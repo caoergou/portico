@@ -1,0 +1,190 @@
+开始 · 1 / 3 · [English](install.md)
+
+# 安装
+
+> 本文对应当前源码。首次公开版的验收条件见[路线图](../roadmap.zh-CN.md)。
+
+部署需要 Docker 和 Compose v2。一个人使用时步骤相同，你自己就是管理员。默认只允许从部署主机访问。**先选择登录方式。** 本地账号适合小范围试用。如果需要公司单点登录，请在首次启动前按下文的 OIDC 章节配置，初始化后无法原地切换。
+
+## 从当前源码新建实例
+
+首次公开发布目标是 **v0.1.0**，目前还没有发布。Compose 文件里默认写的是这个将来的版本，现在不要拉取它，请按下面的步骤显式指定本地镜像。请用全新的数据库和密钥卷。若有旧数据，先阅读[备份与兼容性说明](upgrade-and-backup.zh-CN.md)。
+
+1. 在仓库根目录运行 `docker build -t portico:local .`，把 [compose.yaml](https://github.com/caoergou/portico/blob/main/deploy/selfhost/compose.yaml) 复制到新的空目录。演示若占用 8080 端口，请先停止。
+2. 在新目录创建 `.env`，写入以下两行。选择本机未使用的项目名来隔离数据卷。若终端已设置同名环境变量，先清除或确认值一致。需要 OIDC 时，现在就把[可选 OIDC 登录](#可选-oidc-登录)一节的配置一并写入。
+
+   ```env
+   COMPOSE_PROJECT_NAME=portico-pilot
+   PORTICO_IMAGE=portico:local
+   ```
+
+   运行 `docker compose config --images`，确认输出为 `portico:local`，再运行 `docker compose up -d --pull never`。
+
+   配置了 OIDC 时跳过第 3 到 5 步。这时没有初始化口令，也没有初始化页面。身份提供商会把浏览器带回已配置的公开地址，也就是 `.env` 里的 `PORTICO_PUBLIC_URL` 或 `portico.yaml` 里的 `public_url`。要先确认这个地址能访问到 Portico。远程地址需要先配好 [HTTPS 反向代理](#公开地址https-反向代理与可信代理)。然后打开这个地址，通过身份提供商登录，并保管好你自己提供的封存密钥。
+
+3. 使用本地账号时，查看容器日志，确认 Portico 正在等待首次初始化：
+
+   ```sh
+   docker compose logs portico
+   ```
+
+   Portico 不会将一次性初始化口令打印到日志中。请按启动日志提示，在容器内读取口令：
+
+   ```sh
+   docker compose exec portico portico-server setup-token
+   ```
+
+   若使用 `docker run` 启动容器，请将 `<container>` 替换为实际容器名：
+
+   ```sh
+   docker exec <container> portico-server setup-token
+   ```
+
+   初始化口令在一小时后过期；如已过期，重启容器即可重新生成。
+
+4. 在宿主机上打开 [http://localhost:8080/setup](http://localhost:8080/setup)。输入初始化口令、确认公开地址，并创建首位管理员账号（密码至少 10 个字符）。
+5. 在完成页面上，立即下载一次性凭证封存密钥备份，并将其保存在宿主机与数据卷之外、受访问控制的密钥库中。缺少该密钥时，数据卷丢失后将无法解密已保存的供应商密钥与出站代理凭证。
+
+## 先自己用
+
+用刚创建的管理员账号即可。无需另建分组、服务账号，也不用设置共用额度或 OIDC。以下测试和调用都可能产生费用。
+
+1. 在「供应商」里[添加一个供应商](connect-provider.zh-CN.md#手动录入与模型授权)，选一个模型，核对价格，点击「保存并测试」。显示「未计价」时，点它填写价格，否则费用未知。这一步检查供应商，成功后还要用自己的账号发一次请求。
+2. 打开「模型与额度」，点击模型名，在「试用模型」里点「发送」。收到回复后，打开「我的用量」，在「最近请求」里按时间和模型找到这条记录，点开核对请求 ID 和费用。
+3. **客户端接入** → 选择已安装的客户端 → **更改**，核对模型和操作系统。Cursor 需要公网 HTTPS，本地地址请选择其他客户端。
+    - **创建密钥并复制配置** → 粘贴到页面指定的文件。
+    - **创建密钥并复制命令** → 在本机运行，保存密钥后再把配置复制到指定文件。
+    - 已有密钥？使用模板前，在本机把 `YOUR_PORTICO_API_KEY` 换成已保存的密钥。
+    - 如果有**命令行工具**，可点**复制**，在终端运行命令。首次使用请点**先安装**。[安装说明](member-setup.zh-CN.md#命令行工具)
+4. **验证接入** → 如有提示，先选择密钥 → 按页面提示发一条短消息。在**我的用量**里按时间和模型核对费用。一条消息可能产生多次计费请求。
+
+以后可以在同一实例邀请同事，无需重装或迁移。远程访问先按下文配置 HTTPS。你添加的模型目前只有管理员能用，要先分享：打开「成员与预算」的「分组与上限」，点「默认分组」的「可用模型」一栏，勾选模型并保存。关闭面板，切回「成员」标签页，点「邀请成员」。填写同事的邮箱，确认选择了「默认分组」，点「生成邀请链接」。
+
+## 公开地址、HTTPS 反向代理与可信代理
+
+在邀请远程成员前，请在 Portico 前方配置 HTTPS 反向代理：
+
+- 保持 Portico 仅绑定在 `127.0.0.1:8080`，由反向代理终结 TLS。
+- 保留公开的 `Host` 请求头，并关闭响应缓冲，确保 Server-Sent Events（SSE）流式输出不产生延迟。
+- 在 `.env` 中显式设置公开的 HTTPS 源地址（或在 `portico.yaml` 中设置 `public_url`）——Portico 使用该配置项而非读取 `X-Forwarded-Proto`：
+
+  ```env
+  PORTICO_PUBLIC_URL=https://ai.example.com
+  ```
+
+- 配置可信反向代理的 IP 或 CIDR（在 `portico.yaml` 中设置 `trusted_proxies`，或在 `.env` 中以逗号分隔设置 `PORTICO_TRUSTED_PROXIES`，例如 `127.0.0.1/32,10.0.0.0/8`），并让反向代理转发 `X-Forwarded-For` 或 `X-Real-IP`。这样登录、首次设置与接入码的速率限制会按各真实客户端分别计数，避免全部流量共享反向代理地址；密钥的 IP 白名单与最近使用 IP 也会指向真实客户端，不配置时两者看到的都是反向代理。请求记录里的来源地址遵循同一规则。来自未列入列表对端的转发头会被直接忽略。
+- 如需经由反向代理或从非回环地址抓取 `/metrics`，请在 `.env` 中设置 `PORTICO_METRICS_TOKEN`，并在请求时携带 `Authorization: Bearer <token>`。
+
+修改 `.env` 后执行 `docker compose up -d` 使其生效。其他可选设置（如默认值为 `8080` 的 `PORTICO_PORT`、用于放行私网供应商的 `PORTICO_EGRESS_ALLOW_CIDRS`）详见[自托管指南](https://github.com/caoergou/portico/blob/main/deploy/selfhost/README.zh-CN.md)。
+
+**“当前地址与 Portico 的对外地址不一致。”** 登录前或保存更改被拒绝时（[`403 origin_mismatch`](../api.md#portal-sign-in-methods)），你可能会看到这条提示。请核对浏览器地址和提示地址的协议、主机名和端口。确认是团队使用的地址后再打开。不确定时，先联系管理员核实。
+
+如果提示的地址已过期，管理员可以更正 `.env` 中的 `PORTICO_PUBLIC_URL`，然后执行 `docker compose up -d --pull never`。使用配置文件时，请更正 `portico.yaml` 中的 `public_url` 并重启 Portico。使用 OIDC 时，还要更新已登记的回调地址。请确认反向代理原样转发 `Host` 和 `Origin` 请求头。重新从对外地址登录，再试一次刚才的操作。
+
+## 可选的出站连接上限
+
+如果所用镜像和 Compose 文件支持以下设置，可以调整两批请求之间保留的空闲 HTTP 连接数。每个出站连接池的空闲连接总上限由 `PORTICO_EGRESS_MAX_IDLE_CONNS` 设置，默认 `512`。单个主机的空闲连接上限由 `PORTICO_EGRESS_MAX_IDLE_CONNS_PER_HOST` 设置，默认 `128`。这两项设置不限制在途请求数。
+
+如果经常向同一供应商同时发出 200 个 HTTP/1.1 请求，可尝试在 `.env` 中设置 `PORTICO_EGRESS_MAX_IDLE_CONNS_PER_HOST=256`。调高上限可减少重复握手，但各代理的独立连接池也可能占用更多内存和文件描述符。Portico 在启动时读取正整数，缺失或无效的设置使用各自的默认值，单主机上限不会超过连接池总上限。修改后执行 `docker compose up -d` 使其生效。
+
+## 登录方式：本地账号与可选 OIDC
+
+### 本地账号（默认）
+
+完成 `/setup` 后即可使用本地邮箱与密码登录。密码采用 Argon2id 哈希存储（至少 10 个字符）。管理员可在**成员与预算**页面生成一次性邀请链接（有效期 7 天）以及 1 小时有效的密码重置链接。
+
+### 可选 OIDC 登录
+
+> 请在完成首次 `/setup` **之前**选定 OIDC。已经使用本地账号完成初始化的实例无法原地切换为 OIDC。
+
+通过组织的 OpenID Connect 身份提供商登录的步骤如下：
+
+1. 在身份提供商处将 `<public_url>/auth/callback`（例如 `https://ai.example.com/auth/callback`）登记为回调地址（redirect URI）。
+2. 生成会话密钥（至少 32 字节，例如 `openssl rand -hex 32`）与凭证封存密钥（例如 `openssl rand -base64 32`）。在首次启动前配置 OIDC 时，Portico 会跳过 `/setup`，且不会自动生成这两把密钥，因此必须显式提供。
+3. 启动 Portico 前在 `.env` 中配置 OIDC：
+
+   ```env
+   PORTICO_PUBLIC_URL=https://ai.example.com
+   PORTICO_OIDC_ISSUER=https://idp.example.com
+   PORTICO_OIDC_CLIENT_ID=portico
+   PORTICO_OIDC_CLIENT_SECRET='your-client-secret'
+   PORTICO_SESSION_SECRET='replace-with-at-least-32-random-bytes'
+   PORTICO_CREDENTIAL_SEAL_KEY='replace-with-32-byte-base64-key'
+   PORTICO_ADMIN_SUB='exact-admin-sub-claim'
+   ```
+
+   也可以在 `portico.yaml` 中配置（同时通过环境变量提供 `PORTICO_CREDENTIAL_SEAL_KEY`）：
+
+   ```yaml
+   profile: selfhost
+   public_url: https://ai.example.com
+   database: /var/lib/portico/portico.db
+   oidc:
+     issuer: https://idp.example.com
+     client_id: portico
+     client_secret: !env PORTICO_OIDC_CLIENT_SECRET
+     session_secret: !env PORTICO_SESSION_SECRET
+     user_claim: sub
+     admin_subject: exact-admin-sub-claim
+     default_groups: [members]
+   groups:
+     members:
+       allow: ["model:*"]
+   ```
+
+   > 提示：使用独立 `portico.yaml` 时，若未声明 `plugin_dirs` 与 `optional_plugin_dirs`，Portico 会默认扫描当前工作目录下的 `plugins/` 目录。如果暂不使用静态 YAML 清单，可在运行目录下保留空 `plugins/` 目录，或显式声明 `optional_plugin_dirs`（例如 `optional_plugin_dirs: [{ path: /etc/portico/plugins, when_any_env: [PORTICO_ENABLE_STATIC_PLUGINS] }]`）。
+
+#### 按身份源分配组
+
+要在每次登录时同步组，在 `portico.yaml` 的 `oidc` 下添加以下配置：
+
+```yaml
+scopes: [openid, profile, email, groups]
+groups_claim: groups
+group_map:
+  employee: staff
+admin_groups: [platform_admin]
+```
+
+- 让身份源在 ID Token 中以字符串数组返回 `groups`。身份源无需额外 scope 即可返回该声明时，可以省略 `scopes`，沿用 `openid profile email`。
+- 在顶层 `groups` 中定义 `staff`。组名按原有大小写与空白精确匹配。命中 `admin_groups`，或映射到配置中标为 `admin: true` 的组，都会授予浏览器管理权限。
+- 空数组会清空已保存的声明。声明缺失或格式错误时，保留上次有效声明。手工加入的组和 `default_groups` 分配的组保持不变。
+- **成员与预算**会标明每个分组的来源。登录同步的分组只能在身份源中修改，和手动加入的一样计入组成员名单、每人上限和组共用额度。
+- Portico 按当前配置解释上次有效声明。修改 `group_map` 或 `admin_groups` 后，新配置一加载就生效，成员无需重新登录。
+- 建议保留 `user_claim: sub`。需要使用其他标识时，先确认身份源能保证该标识唯一且稳定，并用 `admin_groups` 授予管理权限。`admin_subject` 只适用于 `sub`。
+
+即使邮箱地址相同，本地账号与 OIDC 账号在 Portico 中仍视为彼此独立的身份。
+
+---
+
+下一篇：[接入第一个供应商 →](connect-provider.zh-CN.md) · [English](install.md)
+
+参考：[自托管指南](https://github.com/caoergou/portico/blob/main/deploy/selfhost/README.zh-CN.md) · [接口参考](../api.md)
+
+## 用命令行管理密钥
+
+打不开网页控制台时，能进入容器的运维人员可以给成员创建、列出和吊销个人密钥。命令通过一个只有服务进程用户能打开的 Unix socket 调用正在运行的服务（默认是 SQLite 数据库旁边的 `operator.sock`；用 `PORTICO_OPERATOR_SOCKET` 改路径，设为 `off` 关闭）。
+
+```sh
+kubectl -n portico exec deploy/portico -- portico-server keys create -user alice@example.com -expires 2h -models deepseek-v4.1-flash -budget 1
+kubectl -n portico exec deploy/portico -- portico-server keys list -user alice@example.com
+kubectl -n portico exec deploy/portico -- portico-server keys revoke -user alice@example.com -id <密钥 ID>
+```
+
+`create` 只把密钥打印到标准输出，详情打印到标准错误。不带 `-expires` 时 24 小时后过期，最长 720h。每次创建和吊销都写入审计日志，操作人记为 `operator-cli`。
+
+## 用命令行查请求记录
+
+`portico-server requests` 通过同一个 socket 列出请求记录，用来查请求为什么慢、为什么失败。
+
+```sh
+kubectl -n portico exec deploy/portico -- portico-server requests -user alice@example.com -since 2h
+kubectl -n portico exec deploy/portico -- portico-server requests -key laptop -status error -limit 200
+kubectl -n portico exec deploy/portico -- portico-server requests -id <请求 ID> -json
+```
+
+- 默认显示最近 24 小时的 50 条，可以用 `-since`、`-until`、`-limit`（最多 500）调整。
+- **UPLOAD MS** 是客户端上传请求用的时间，**REPLY MS** 从上传结束后开始算。上传长、回复短，说明慢在客户端到 Portico 的网络。
+- **FIRST MS** 是收到供应商第一个字节的时间。
+- `-json` 输出全部字段，其中的会话标识可以用在 `-session` 里。
+- 这个命令只读，不显示成员发送和收到的内容。

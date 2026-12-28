@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Try the same onboarding and cost checks across gateways.">
+  <title>Choosing a gateway — Portico Docs</title>
+  <link rel="canonical" href="https://caoergou.github.io/portico/site-docs/comparison.html">
+  <link rel="describedby" href="../llms.txt">
+  <link rel="alternate" type="text/markdown" href="../comparison.md">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%7Bfill%3A%2326262b%3Bstroke%3A%2374747d%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%23111113%22%2F%3E%3Cpath%20d%3D%22M8%2019v-6a5%205%200%200%201%2010%200v6m-5%200v-5%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
+  <link rel="stylesheet" href="../assets/landing.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="bar">
+      <a class="mark" href="../index.html"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%7Bfill%3A%2326262b%3Bstroke%3A%2374747d%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%23111113%22%2F%3E%3Cpath%20d%3D%22M8%2019v-6a5%205%200%200%201%2010%200v6m-5%200v-5%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E" alt="">Portico</a>
+      <nav>
+        <a class="wide-nav" href="../index.html#quickstart">Quick Start</a>
+        <a class="wide-nav" href="../index.html#why-portico">Why Portico</a>
+        <a href="../index.html#docs" class="active">Docs</a>
+        <a class="wide-nav" href="../site-docs/changelog.html">Changelog</a>
+        <a href="https://github.com/caoergou/portico">GitHub</a>
+        <a class="lang-pill" href="../zh/site-docs/comparison.html" hreflang="zh-CN" lang="zh-CN">中文</a>
+      </nav>
+    </div>
+  </header>
+  <div class="docs-shell">
+    <a class="mobile-index" href="#guide-index">Browse all guides</a>
+    <aside id="guide-index" tabindex="-1" class="docs-sidebar" aria-label="Documentation navigation">
+      <div class="nav-group">
+        <p class="nav-group-title">Get started</p>
+        <ul class="nav-list">
+          <li><a href="install.html">Install Portico</a></li>
+          <li><a href="connect-provider.html">Connect a provider</a></li>
+          <li><a href="member-setup.html">Connect people and service accounts</a></li>
+        </ul>
+      </div>
+      <div class="nav-group">
+        <p class="nav-group-title">Operations</p>
+        <ul class="nav-list">
+          <li><a href="limits-and-billing.html">Spending limits and costs</a></li>
+          <li><a href="inspect-request.html">Investigate a request</a></li>
+          <li><a href="upgrade-and-backup.html">Upgrade and backup</a></li>
+          <li><a href="multi-replica.html">Multiple replicas on PostgreSQL</a></li>
+        </ul>
+      </div>
+      <div class="nav-group">
+        <p class="nav-group-title">Evaluate</p>
+        <ul class="nav-list">
+          <li><a href="providers-and-clients.html">Providers and clients</a></li>
+          <li><a href="comparison.html" class="active">Choosing a gateway</a></li>
+          <li><a href="roadmap.html">Roadmap</a></li>
+          <li><a href="known-limitations.html">Known limitations</a></li>
+        </ul>
+      </div>
+      <div class="nav-group">
+        <p class="nav-group-title">Reference</p>
+        <ul class="nav-list">
+          <li><a href="api.html">HTTP API reference</a></li>
+          <li><a href="architecture.html">Architecture</a></li>
+          <li><a href="invariants.html">Engineering invariants</a></li>
+          <li><a href="changelog.html">Changelog</a></li>
+        </ul>
+      </div>
+    </aside>
+    <article class="docs-article">
+      <div class="docs-breadcrumb">Evaluate · <a href="https://github.com/caoergou/portico/blob/main/docs/comparison.md">docs/comparison.md</a></div>
+      <h1 id="choosing-an-ai-gateway-for-your-team">Choosing an AI gateway for your team</h1>
+<p><a href="../zh/site-docs/comparison.html">简体中文</a></p>
+<p>Start with a task you do every week. Several gateways manage keys, connect to multiple providers, and track usage. Try onboarding a teammate or investigating a bill to see where the workflows differ.</p>
+<h2 id="shortlist-by-task">Shortlist by task</h2>
+<table>
+<thead>
+<tr>
+<th>Your main job</th>
+<th>Options to explore</th>
+<th>What to check</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Give teammates and unattended jobs access under a shared limit</td>
+<td><a href="member-setup.html">Portico member setup</a>, <a href="https://www.newapi.ai/zh/ai-gateway">New API</a>, <a href="https://www.litellm.ai/">LiteLLM</a></td>
+<td>Can a member connect independently? Which credentials must you share?</td>
+</tr>
+<tr>
+<td>Call different providers from an application</td>
+<td><a href="https://github.com/BerriAI/litellm">LiteLLM SDK and proxy</a>, <a href="https://github.com/Portkey-AI/gateway">Portkey Gateway</a></td>
+<td>What changes in your SDK? Test streaming, tools, and conversation history</td>
+</tr>
+<tr>
+<td>Manage channels, tokens, groups, and credit distribution</td>
+<td><a href="https://github.com/QuantumNous/new-api">New API</a>, <a href="https://github.com/songquanpeng/one-api">One API</a></td>
+<td>Do the pricing and grouping rules fit? Do you need top-ups or redemption codes?</td>
+</tr>
+<tr>
+<td>Manage models and MCP services together</td>
+<td><a href="https://higress.cn/ai-gateway/">Higress</a>, <a href="https://www.getmaxim.ai/bifrost">Bifrost</a></td>
+<td>Which edition supports your needs? Can your team operate that deployment?</td>
+</tr>
+</tbody>
+</table>
+<h2 id="run-the-same-trial">Run the same trial</h2>
+<ol>
+<li>Give a colleague and a scheduled job separate access to the same model. Record setup time, required choices and which steps need help.</li>
+<li>Set a shared limit. Check who can see the available balance and how a hold affects it. Export the bill and check one request by ID.</li>
+<li>Pick a failed call. Ask the member to share only its request ID. Can an administrator tell a gateway refusal from a provider failure? How does an unknown cost appear?</li>
+<li>Replace a model in a test group. Count the clients that need reconfiguration and verify a tool call before widening access.</li>
+</ol>
+<p>Portico fits an organization that wants to run its own gateway, with one administrator who grants model access without distributing provider credentials. One person can use it alone. Portico does not run or schedule agents. SQLite works on a single host. Your team handles HTTPS, backups and upgrades. Chat and payments require separate products.</p>
+<p>These links describe each project's intended use. Record the exact version, deployment mode, and license for each trial. For instance, <a href="https://docs.litellm.ai/docs/proxy/admin_ui_sso">LiteLLM's OIDC guide</a> describes licensing by user count. Check the version you plan to deploy.</p>
+      <nav class="docs-pager" aria-label="Page navigation">
+      <a class="pager-link" href="providers-and-clients.html"><small>Previous</small><strong>← Providers and clients</strong></a>
+      <a class="pager-link pager-next" href="roadmap.html"><small>Next</small><strong>Roadmap →</strong></a>
+      </nav>
+    </article>
+    <aside class="docs-toc" aria-label="Table of contents">
+      <p class="docs-toc-title">On this page</p>
+      <div class="toc">
+<ul>
+<li><a href="#shortlist-by-task">Shortlist by task</a></li>
+<li><a href="#run-the-same-trial">Run the same trial</a></li>
+</ul>
+</div>
+
+    </aside>
+  </div>
+  <footer class="site-footer">
+    <div>Portico · A self-hosted AI gateway for your organization</div>
+    <div class="footer-links">
+      <a href="../index.html#docs">Docs</a>
+      <a href="../site-docs/invariants.html">Invariants</a>
+      <a href="../site-docs/known-limitations.html">Known Limitations</a>
+      <a href="https://github.com/caoergou/portico/releases">Releases</a>
+      <a href="https://github.com/caoergou/portico/blob/main/SECURITY.md">Security</a>
+      <a href="https://github.com/caoergou/portico/blob/main/LICENSE">Apache-2.0</a>
+    </div>
+  </footer>
+<script>
+document.querySelectorAll('pre > code').forEach(code => {
+  const btn = document.createElement('button');
+  const zh = document.documentElement.lang === 'zh-CN';
+  const label = zh ? '复制' : 'Copy';
+  btn.className = 'copy-btn';
+  btn.type = 'button';
+  btn.textContent = label;
+  btn.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(code.textContent.trim());
+      btn.textContent = zh ? '已复制' : 'Copied';
+    } catch {
+      btn.textContent = zh ? '请手动复制' : 'Copy manually';
+    }
+    setTimeout(() => { btn.textContent = label; }, 1800);
+  });
+  code.parentElement.appendChild(btn);
+});
+const views = document.querySelectorAll('.switcher button');
+views.forEach(button => button.addEventListener('click', () => {
+  views.forEach(view => {
+    view.setAttribute('aria-pressed', String(view === button));
+    document.getElementById(view.getAttribute('aria-controls')).hidden = view !== button;
+  });
+}));
+</script>
+</body>
+</html>

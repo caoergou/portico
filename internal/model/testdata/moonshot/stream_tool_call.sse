@@ -1,0 +1,9 @@
+: Source: https://github.com/vercel/ai/blob/79d95b1053bb2bead60a96c13a6d04ad849f217d/packages/moonshotai/src/__fixtures__/moonshotai-tool-call.chunks.txt
+: Copyright 2023 Vercel, Inc. Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0).
+
+data: {"id":"chatcmpl-stream-tool","object":"chat.completion.chunk","created":1785880004,"model":"kimi-k3","choices":[{"index":0,"delta":{"role":"assistant","tool_calls":[{"index":0,"id":"call_abc123","type":"function","function":{"name":"get_weather","arguments":""}}]},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-stream-tool","object":"chat.completion.chunk","created":1785880004,"model":"kimi-k3","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"{\"city\":\"Paris\"}"}}]},"finish_reason":"tool_calls"}],"usage":{"prompt_tokens":30,"completion_tokens":12,"total_tokens":42}}
+
+data: [DONE]
+

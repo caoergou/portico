@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Choose a release or source build, configure sign-in, and set up HTTPS.">
+  <title>Install Portico — Portico Docs</title>
+  <link rel="canonical" href="https://caoergou.github.io/portico/site-docs/install.html">
+  <link rel="describedby" href="../llms.txt">
+  <link rel="alternate" type="text/markdown" href="../guide/install.md">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%7Bfill%3A%2326262b%3Bstroke%3A%2374747d%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%23111113%22%2F%3E%3Cpath%20d%3D%22M8%2019v-6a5%205%200%200%201%2010%200v6m-5%200v-5%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
+  <link rel="stylesheet" href="../assets/landing.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="bar">
+      <a class="mark" href="../index.html"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%7Bfill%3A%2326262b%3Bstroke%3A%2374747d%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%23111113%22%2F%3E%3Cpath%20d%3D%22M8%2019v-6a5%205%200%200%201%2010%200v6m-5%200v-5%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E" alt="">Portico</a>
+      <nav>
+        <a class="wide-nav" href="../index.html#quickstart">Quick Start</a>
+        <a class="wide-nav" href="../index.html#why-portico">Why Portico</a>
+        <a href="../index.html#docs" class="active">Docs</a>
+        <a class="wide-nav" href="../site-docs/changelog.html">Changelog</a>
+        <a href="https://github.com/caoergou/portico">GitHub</a>
+        <a class="lang-pill" href="../zh/site-docs/install.html" hreflang="zh-CN" lang="zh-CN">中文</a>
+      </nav>
+    </div>
+  </header>
+  <div class="docs-shell">
+    <a class="mobile-index" href="#guide-index">Browse all guides</a>
+    <aside id="guide-index" tabindex="-1" class="docs-sidebar" aria-label="Documentation navigation">
+      <div class="nav-group">
+        <p class="nav-group-title">Get started</p>
+        <ul class="nav-list">
+          <li><a href="install.html" class="active">Install Portico</a></li>
+          <li><a href="connect-provider.html">Connect a provider</a></li>
+          <li><a href="member-setup.html">Connect people and service accounts</a></li>
+        </ul>
+      </div>
+      <div class="nav-group">
+        <p class="nav-group-title">Operations</p>
+        <ul class="nav-list">
+          <li><a href="limits-and-billing.html">Spending limits and costs</a></li>
+          <li><a href="inspect-request.html">Investigate a request</a></li>
+          <li><a href="upgrade-and-backup.html">Upgrade and backup</a></li>
+          <li><a href="multi-replica.html">Multiple replicas on PostgreSQL</a></li>
+        </ul>
+      </div>
+      <div class="nav-group">
+        <p class="nav-group-title">Evaluate</p>
+        <ul class="nav-list">
+          <li><a href="providers-and-clients.html">Providers and clients</a></li>
+          <li><a href="comparison.html">Choosing a gateway</a></li>
+          <li><a href="roadmap.html">Roadmap</a></li>
+          <li><a href="known-limitations.html">Known limitations</a></li>
+        </ul>
+      </div>
+      <div class="nav-group">
+        <p class="nav-group-title">Reference</p>
+        <ul class="nav-list">
+          <li><a href="api.html">HTTP API reference</a></li>
+          <li><a href="architecture.html">Architecture</a></li>
+          <li><a href="invariants.html">Engineering invariants</a></li>
+          <li><a href="changelog.html">Changelog</a></li>
+        </ul>
+      </div>
+    </aside>
+    <article class="docs-article">
+      <div class="docs-breadcrumb">Get started · <a href="https://github.com/caoergou/portico/blob/main/docs/guide/install.md">docs/guide/install.md</a></div>
+      <p>Getting started · 1 / 3 · <a href="../zh/site-docs/install.html">简体中文</a></p>
+<h1 id="install">Install</h1>
+<blockquote>
+<p>This guide describes the source tree. See the <a href="roadmap.html">roadmap</a> for the first public release checks.</p>
+</blockquote>
+<p>Use Docker and Compose v2 on one host. The steps are the same for one person, who is then the administrator. The default configuration listens on loopback. <strong>Choose how members sign in first.</strong> For corporate SSO, configure OIDC as described below before first boot. Instances initialized with local accounts cannot switch to OIDC in place.</p>
+<h2 id="new-instance-from-this-source-tree">New instance from this source tree</h2>
+<p>The first public release target is <strong>v0.1.0</strong>. Nothing is released yet. The Compose file names that future version by default, so do not pull it now. Use the local image override below. Keep existing databases and key volumes separate. If you have older data, read <a href="upgrade-and-backup.html">backup and compatibility</a> before making changes.</p>
+<ol>
+<li>From the repository root, build <code>docker build -t portico:local .</code>. Copy <a href="https://github.com/caoergou/portico/blob/main/deploy/selfhost/compose.yaml">compose.yaml</a> into a new, empty directory. Stop the demo if it occupies port 8080.</li>
+<li>In that directory create a new <code>.env</code> with these settings. Choose a project name unused on this host to isolate the volumes. If the shell already sets either variable, unset it or use the intended value. For OIDC, add the settings from <a href="#optional-oidc-sign-in">Optional OIDC sign-in</a> now.</li>
+</ol>
+<pre><code class="language-env">COMPOSE_PROJECT_NAME=portico-pilot&#10;PORTICO_IMAGE=portico:local</code></pre>
+
+<p>Run <code>docker compose config --images</code> and check for <code>portico:local</code>. Then run <code>docker compose up -d --pull never</code>.</p>
+<p>With OIDC configured, skip steps 3 to 5. There is no setup code and no setup page. The identity provider sends the browser back to the configured public address, which is <code>PORTICO_PUBLIC_URL</code> in <code>.env</code> or <code>public_url</code> in <code>portico.yaml</code>. First make sure that address reaches Portico. For a remote address this means the <a href="#public-url-https-reverse-proxy-and-trusted-proxies">HTTPS reverse proxy</a> is in place. Then open that address, sign in through your identity provider, and keep the sealing key you supplied.</p>
+<ol start="3">
+<li>With local accounts, check the container logs to confirm Portico is waiting for initial setup:</li>
+</ol>
+<pre><code class="language-sh">docker compose logs portico</code></pre>
+
+<p>Portico never prints the one-time setup code into logs. Read the code inside the container using the command logged at startup:</p>
+<pre><code class="language-sh">docker compose exec portico portico-server setup-token</code></pre>
+
+<p>If you started the container with <code>docker run</code>, replace <code>&lt;container&gt;</code> with your container name:</p>
+<pre><code class="language-sh">docker exec &lt;container&gt; portico-server setup-token</code></pre>
+
+<p>The code expires after one hour. Restart the container to generate a new code if it expires.</p>
+<ol start="4">
+<li>Open <a href="http://localhost:8080/setup">http://localhost:8080/setup</a> on the host. Enter the setup code, confirm the public URL, and create the first administrator account with a password of at least 10 characters.</li>
+<li>On the completion screen, download the one-time backup of the credential sealing key and store it in a restricted secret store outside the host and data volume. Without it, saved provider keys and proxy credentials cannot be decrypted after a volume loss.</li>
+</ol>
+<h2 id="use-portico-on-your-own">Use Portico on your own</h2>
+<p>Use the administrator account you just created. You can skip creating groups, service accounts, shared limits and OIDC. The tests and requests below may cost money.</p>
+<ol>
+<li>In <strong>Providers</strong>, <a href="connect-provider.html#enter-a-key-manually-and-grant-access">add one provider</a>, choose one model, check its prices and select <strong>Save and test</strong>. If a price says <strong>Unpriced</strong>, select it to enter one. Otherwise the cost stays unknown. This checks the provider. You still need to send a request of your own.</li>
+<li>In <strong>Models &amp; limits</strong>, open the model and select <strong>Send</strong> under <strong>Try model</strong>. After the reply, open <strong>My usage</strong>. In <strong>Recent requests</strong>, select the row by time and model to check the request ID and cost.</li>
+<li><strong>Client setup</strong> → choose an installed client → <strong>Change</strong>. Check the model and operating system. For a local address, choose a client other than Cursor. Cursor requires public HTTPS.<ul>
+<li><strong>Create key &amp; copy ready config</strong> → paste it in the file shown.</li>
+<li><strong>Create key &amp; copy command</strong> → run it locally to save the key, then copy the settings into the file shown.</li>
+<li>Already have a key? Replace <code>YOUR_PORTICO_API_KEY</code> with it on your computer before using a template.</li>
+<li><strong>Command line</strong> (when available) → <strong>Copy</strong> → run in a terminal. New to <code>portico</code>? Select <strong>Install it first</strong>. <a href="member-setup.html#command-line">Installation guide</a></li>
+</ul>
+</li>
+<li><strong>Verify setup</strong> → select the key if asked → follow the prompt to send a short message. Check <strong>My usage</strong> by time and model. One message can create several billable requests.</li>
+</ol>
+<p>Later, you can invite a colleague on the same instance. No reinstall or migration is needed. For remote access, set up HTTPS as described below first. Only administrators can use the models you added, so share them first: in <strong>Members</strong> → <strong>Groups &amp; limits</strong>, open the <strong>Models</strong> cell of <strong>Default group</strong>, select the models and save. Close the panel, switch to the <strong>Members</strong> tab and select <strong>Invite</strong>. Enter your colleague’s email, confirm <strong>Default group</strong> and select <strong>Create invite link</strong>.</p>
+<h2 id="public-url-https-reverse-proxy-and-trusted-proxies">Public URL, HTTPS reverse proxy, and trusted proxies</h2>
+<p>Before inviting remote members, place an HTTPS reverse proxy in front of Portico:</p>
+<ul>
+<li>Keep Portico bound to <code>127.0.0.1:8080</code> and terminate TLS at the reverse proxy.</li>
+<li>Preserve the public <code>Host</code> header and disable response buffering so Server-Sent Events (SSE) stream without delay.</li>
+<li>Set the public HTTPS origin explicitly in <code>.env</code> (or in <code>portico.yaml</code> as <code>public_url</code>)—Portico uses this configured origin rather than reading <code>X-Forwarded-Proto</code>:</li>
+</ul>
+<pre><code class="language-env">PORTICO_PUBLIC_URL=https://ai.example.com</code></pre>
+
+<ul>
+<li>Configure trusted proxy IPs or CIDRs (<code>trusted_proxies</code> in <code>portico.yaml</code> or comma-separated <code>PORTICO_TRUSTED_PROXIES</code> in <code>.env</code>, for example <code>127.0.0.1/32,10.0.0.0/8</code>) and have your reverse proxy forward <code>X-Forwarded-For</code> or <code>X-Real-IP</code>. This lets sign-in, setup, and connect-code rate limits count each client separately instead of sharing the proxy's address, and it makes a key's IP allowlist and last-used IP refer to the caller. Without it, both see the proxy. The source address in request records follows the same rule. Forwarded headers from unlisted peers are ignored.</li>
+<li>If you scrape <code>/metrics</code> through a reverse proxy or from any non-loopback address, set <code>PORTICO_METRICS_TOKEN</code> in <code>.env</code> and send <code>Authorization: Bearer &lt;token&gt;</code>.</li>
+</ul>
+<p>Apply <code>.env</code> changes with <code>docker compose up -d</code>. Optional settings such as <code>PORTICO_PORT</code> (default <code>8080</code>) and <code>PORTICO_EGRESS_ALLOW_CIDRS</code> (for private-network providers) are documented in the <a href="https://github.com/caoergou/portico/blob/main/deploy/selfhost/README.md">self-hosting reference</a>.</p>
+<p><strong>“This address doesn’t match Portico’s public URL.”</strong> You may see this before signing in or when Portico rejects a change with <a href="api.html#portal-sign-in-methods"><code>403 origin_mismatch</code></a>. Compare the scheme, host and port in your browser with the address shown. Open that address only if you recognize it. If in doubt, check with your administrator.</p>
+<p>If the address is out of date, the administrator can correct <code>PORTICO_PUBLIC_URL</code> in <code>.env</code> and run <code>docker compose up -d --pull never</code>. With a config file, correct <code>public_url</code> in <code>portico.yaml</code> and restart Portico. For OIDC, also update the registered callback URL. Make sure the proxy preserves <code>Host</code> and <code>Origin</code>. Sign in at the public URL and retry the blocked action.</p>
+<h2 id="optional-outbound-connection-limits">Optional outbound connection limits</h2>
+<p>If you run a build and Compose file that support these settings, you can tune how many idle HTTP connections Portico keeps between bursts of requests. Each outbound pool keeps up to <code>PORTICO_EGRESS_MAX_IDLE_CONNS</code> connections (default <code>512</code>), with up to <code>PORTICO_EGRESS_MAX_IDLE_CONNS_PER_HOST</code> per host (default <code>128</code>). Active requests are unaffected.</p>
+<p>For frequent bursts of 200 simultaneous HTTP/1.1 requests to one provider, try <code>PORTICO_EGRESS_MAX_IDLE_CONNS_PER_HOST=256</code> in <code>.env</code>. Higher limits can reduce handshakes but use more memory and file descriptors across separate proxy pools. Portico reads positive integers at startup, uses each setting’s default for missing or invalid values, and caps the per-host limit at the pool total. Run <code>docker compose up -d</code> to apply changes.</p>
+<h2 id="sign-in-methods-local-accounts-and-optional-oidc">Sign-in methods: local accounts and optional OIDC</h2>
+<h3 id="local-accounts-default">Local accounts (default)</h3>
+<p>Local email-and-password accounts are ready as soon as <code>/setup</code> finishes. Passwords are stored with Argon2id (minimum 10 characters). From <strong>Members</strong>, administrators can generate single-use invite links (valid for 7 days) and one-hour password-reset links.</p>
+<h3 id="optional-oidc-sign-in">Optional OIDC sign-in</h3>
+<blockquote>
+<p>Choose OIDC <strong>before</strong> completing first-run <code>/setup</code>. An installation already initialized with local accounts cannot switch to OIDC in place.</p>
+</blockquote>
+<p>To sign in through your organization's OpenID Connect identity provider:</p>
+<ol>
+<li>Register <code>&lt;public_url&gt;/auth/callback</code> (for example <code>https://ai.example.com/auth/callback</code>) as the redirect URI with your identity provider.</li>
+<li>Generate a session secret (at least 32 bytes, for example <code>openssl rand -hex 32</code>) and a credential sealing key (for example <code>openssl rand -base64 32</code>). When OIDC is configured before first start, Portico skips <code>/setup</code> and does not auto-generate these keys, so supply both explicitly.</li>
+<li>Configure OIDC in <code>.env</code> before starting Portico:</li>
+</ol>
+<pre><code class="language-env">PORTICO_PUBLIC_URL=https://ai.example.com&#10;PORTICO_OIDC_ISSUER=https://idp.example.com&#10;PORTICO_OIDC_CLIENT_ID=portico&#10;PORTICO_OIDC_CLIENT_SECRET=&#x27;your-client-secret&#x27;&#10;PORTICO_SESSION_SECRET=&#x27;replace-with-at-least-32-random-bytes&#x27;&#10;PORTICO_CREDENTIAL_SEAL_KEY=&#x27;replace-with-32-byte-base64-key&#x27;&#10;PORTICO_ADMIN_SUB=&#x27;exact-admin-sub-claim&#x27;</code></pre>
+
+<p>Or in <code>portico.yaml</code> (supplying <code>PORTICO_CREDENTIAL_SEAL_KEY</code> in the environment):</p>
+<pre><code class="language-yaml">profile: selfhost&#10;public_url: https://ai.example.com&#10;database: /var/lib/portico/portico.db&#10;oidc:&#10;  issuer: https://idp.example.com&#10;  client_id: portico&#10;  client_secret: !env PORTICO_OIDC_CLIENT_SECRET&#10;  session_secret: !env PORTICO_SESSION_SECRET&#10;  user_claim: sub&#10;  admin_subject: exact-admin-sub-claim&#10;  default_groups: [members]&#10;groups:&#10;  members:&#10;    allow: [&quot;model:*&quot;]</code></pre>
+
+<h4 id="assign-groups-from-the-identity-provider">Assign groups from the identity provider</h4>
+<p>To sync groups at each sign-in, add these settings under <code>oidc</code> in <code>portico.yaml</code>:</p>
+<pre><code class="language-yaml">scopes: [openid, profile, email, groups]
+groups_claim: groups
+group_map:
+  employee: staff
+admin_groups: [platform_admin]
+</code></pre>
+<ul>
+<li>Configure the provider to return <code>groups</code> as an array of strings in the ID token. If it does not require a separate scope, you can omit <code>scopes</code> to keep <code>openid profile email</code>.</li>
+<li>Define <code>staff</code> under the top-level <code>groups</code> section. Portico matches names exactly, including case and whitespace. An <code>admin_groups</code> match or a mapping to a group with <code>admin: true</code> grants browser administration.</li>
+<li>An empty array clears the saved claim. A missing or malformed claim leaves the last valid one in place. Groups assigned manually or through <code>default_groups</code> stay in place.</li>
+<li><strong>Members</strong> shows where each membership comes from. Memberships from sign-in can only be changed in the identity provider. They count toward the group's member list, limit per member and shared group limit like any other.</li>
+<li>Portico applies the current mappings to the last saved claim. Changes to <code>group_map</code> or <code>admin_groups</code> take effect when the new configuration is loaded, without another sign-in.</li>
+<li>Keep <code>user_claim: sub</code> unless you need a different identifier and your provider guarantees that it is unique and stable. With a different <code>user_claim</code>, use <code>admin_groups</code> for administration; <code>admin_subject</code> only applies to <code>sub</code>.</li>
+</ul>
+<p>Local accounts and OIDC accounts that share an email address remain distinct identities.</p>
+<hr />
+<p>Next: <a href="connect-provider.html">Connect your first provider →</a></p>
+<p>Reference: <a href="https://github.com/caoergou/portico/blob/main/deploy/selfhost/README.md">Self-hosting reference</a> · <a href="api.html">API reference</a></p>
+<h2 id="manage-keys-from-the-command-line">Manage keys from the command line</h2>
+<p>When the web console is out of reach, an operator with shell access to the container can create, list and revoke a member's personal keys. The command talks to the running server through a Unix socket that only the server's user can open (<code>operator.sock</code> next to the SQLite database; set <code>PORTICO_OPERATOR_SOCKET</code> to move it or <code>off</code> to disable it).</p>
+<pre><code class="language-sh">kubectl -n portico exec deploy/portico -- portico-server keys create -user alice@example.com -expires 2h -models deepseek-v4.1-flash -budget 1
+kubectl -n portico exec deploy/portico -- portico-server keys list -user alice@example.com
+kubectl -n portico exec deploy/portico -- portico-server keys revoke -user alice@example.com -id &lt;key id&gt;
+</code></pre>
+<p><code>create</code> prints only the key on standard output and its details on standard error. Keys expire after 24 hours unless <code>-expires</code> says otherwise (at most 720h). Every create and revoke is written to the audit log with the actor <code>operator-cli</code>.</p>
+<h2 id="look-up-requests-from-the-command-line">Look up requests from the command line</h2>
+<p><code>portico-server requests</code> lists recorded requests through the same socket. Use it to find out why requests were slow or failed.</p>
+<pre><code class="language-sh">kubectl -n portico exec deploy/portico -- portico-server requests -user alice@example.com -since 2h
+kubectl -n portico exec deploy/portico -- portico-server requests -key laptop -status error -limit 200
+kubectl -n portico exec deploy/portico -- portico-server requests -id &lt;request id&gt; -json
+</code></pre>
+<ul>
+<li>It shows the last 24 hours and 50 requests unless <code>-since</code>, <code>-until</code> or <code>-limit</code> (at most 500) say otherwise.</li>
+<li><strong>UPLOAD MS</strong> is the time the client took to send the request. <strong>REPLY MS</strong> starts after it. A long upload with a short reply points to the network between the client and Portico.</li>
+<li><strong>FIRST MS</strong> is the time until the provider's first byte.</li>
+<li><code>-json</code> prints every field, including the session that <code>-session</code> accepts.</li>
+<li>The command only reads. It never shows what members sent or received.</li>
+</ul>
+      <nav class="docs-pager" aria-label="Page navigation">
+      <span></span>
+      <a class="pager-link pager-next" href="connect-provider.html"><small>Next</small><strong>Connect a provider →</strong></a>
+      </nav>
+    </article>
+    <aside class="docs-toc" aria-label="Table of contents">
+      <p class="docs-toc-title">On this page</p>
+      <div class="toc">
+<ul>
+<li><a href="#new-instance-from-this-source-tree">New instance from this source tree</a></li>
+<li><a href="#use-portico-on-your-own">Use Portico on your own</a></li>
+<li><a href="#public-url-https-reverse-proxy-and-trusted-proxies">Public URL, HTTPS reverse proxy, and trusted proxies</a></li>
+<li><a href="#optional-outbound-connection-limits">Optional outbound connection limits</a></li>
+<li><a href="#sign-in-methods-local-accounts-and-optional-oidc">Sign-in methods: local accounts and optional OIDC</a><ul>
+<li><a href="#local-accounts-default">Local accounts (default)</a></li>
+<li><a href="#optional-oidc-sign-in">Optional OIDC sign-in</a></li>
+</ul>
+</li>
+<li><a href="#manage-keys-from-the-command-line">Manage keys from the command line</a></li>
+<li><a href="#look-up-requests-from-the-command-line">Look up requests from the command line</a></li>
+</ul>
+</div>
+
+    </aside>
+  </div>
+  <footer class="site-footer">
+    <div>Portico · A self-hosted AI gateway for your organization</div>
+    <div class="footer-links">
+      <a href="../index.html#docs">Docs</a>
+      <a href="../site-docs/invariants.html">Invariants</a>
+      <a href="../site-docs/known-limitations.html">Known Limitations</a>
+      <a href="https://github.com/caoergou/portico/releases">Releases</a>
+      <a href="https://github.com/caoergou/portico/blob/main/SECURITY.md">Security</a>
+      <a href="https://github.com/caoergou/portico/blob/main/LICENSE">Apache-2.0</a>
+    </div>
+  </footer>
+<script>
+document.querySelectorAll('pre > code').forEach(code => {
+  const btn = document.createElement('button');
+  const zh = document.documentElement.lang === 'zh-CN';
+  const label = zh ? '复制' : 'Copy';
+  btn.className = 'copy-btn';
+  btn.type = 'button';
+  btn.textContent = label;
+  btn.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(code.textContent.trim());
+      btn.textContent = zh ? '已复制' : 'Copied';
+    } catch {
+      btn.textContent = zh ? '请手动复制' : 'Copy manually';
+    }
+    setTimeout(() => { btn.textContent = label; }, 1800);
+  });
+  code.parentElement.appendChild(btn);
+});
+const views = document.querySelectorAll('.switcher button');
+views.forEach(button => button.addEventListener('click', () => {
+  views.forEach(view => {
+    view.setAttribute('aria-pressed', String(view === button));
+    document.getElementById(view.getAttribute('aria-controls')).hidden = view !== button;
+  });
+}));
+</script>
+</body>
+</html>

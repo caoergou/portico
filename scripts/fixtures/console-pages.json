@@ -1,0 +1,4 @@
+{
+  "bob": ["/connect", "/keys", "/connect/tools", "/cli", "/usage", "/api-reference", "/account"],
+  "alice": ["/overview", "/inbox", "/status", "/traces", "/vendors", "/models", "/people", "/plugins", "/settings", "/changes"]
+}

@@ -1,0 +1,188 @@
+package catalog
+
+import (
+	"regexp"
+	"slices"
+	"strings"
+)
+
+// Sites of a maker that publishes one price list for each.
+const (
+	SiteChina  = "china"
+	SiteGlobal = "global"
+)
+
+// maker is a company that publishes prices for models of its own.
+type maker struct {
+	name, zhName string
+	lists        []makerList
+	// stems start the names of its own models. A maker that also runs a cloud
+	// sells models of others on the same list.
+	stems []string
+}
+
+type makerList struct{ id, site, name string } // name replaces that of the maker
+
+// makers is not the ranking table firstPartyStems: a reseller must never be in
+// it, because its price would be shown as the official one.
+var makers = []maker{
+	{name: "OpenAI", lists: []makerList{{id: "openai"}}},
+	{name: "Anthropic", lists: []makerList{{id: "anthropic"}}},
+	{name: "Google", lists: []makerList{{id: "google"}}},
+	{name: "DeepSeek", lists: []makerList{{id: "deepseek"}}},
+	{name: "xAI", lists: []makerList{{id: "xai"}}},
+	{name: "Mistral AI", lists: []makerList{{id: "mistral"}}, stems: []string{"mistral", "ministral", "magistral", "mixtral", "codestral", "devstral", "pixtral", "voxtral", "open-mistral", "open-mixtral"}},
+	{name: "Meta", lists: []makerList{{id: "meta"}}, stems: []string{"muse", "llama"}},
+	{name: "Cohere", lists: []makerList{{id: "cohere"}}},
+	{name: "Perplexity", lists: []makerList{{id: "perplexity"}}, stems: []string{"sonar"}},
+	{name: "Alibaba Cloud", zhName: "阿里云", lists: []makerList{{id: "alibaba", site: SiteGlobal}, {id: "alibaba-cn", site: SiteChina}}, stems: []string{"qwen", "qwq", "qvq"}},
+	{name: "Zhipu AI", zhName: "智谱 AI", lists: []makerList{{id: "zai", site: SiteGlobal, name: "Z.AI"}, {id: "zhipuai", site: SiteChina}}, stems: []string{"glm"}},
+	{name: "Moonshot AI", zhName: "月之暗面", lists: []makerList{{id: "moonshotai", site: SiteGlobal}, {id: "moonshotai-cn", site: SiteChina}}, stems: []string{"kimi", "moonshot"}},
+	{name: "MiniMax", lists: []makerList{{id: "minimax", site: SiteGlobal}, {id: "minimax-cn", site: SiteChina}}, stems: []string{"minimax"}},
+	{name: "StepFun", zhName: "阶跃星辰", lists: []makerList{{id: "stepfun-ai", site: SiteGlobal}, {id: "stepfun", site: SiteChina}}, stems: []string{"step"}},
+	{name: "Xiaomi", zhName: "小米", lists: []makerList{{id: "xiaomi"}}, stems: []string{"mimo"}},
+	{name: "Volcengine", zhName: "火山引擎", lists: []makerList{{id: "volcengine"}}, stems: []string{"doubao", "seed"}},
+	{name: "Tencent", zhName: "腾讯", lists: []makerList{{id: "tencent-tokenhub"}}, stems: []string{"hy", "hunyuan"}},
+}
+
+// PriceList names one price list of the catalog. Official means that its owner
+// made the model in question.
+type PriceList struct {
+	ID           string            `json:"id"`
+	Name         string            `json:"name"`
+	DisplayNames map[string]string `json:"display_names,omitempty"`
+	Site         string            `json:"site,omitempty"`
+	Official     bool              `json:"official,omitempty"`
+	maker        string
+}
+
+// OfficialPrice is the entry of a model on a list of its maker. Undated is true
+// when only the model without the date of the name asked for has a price.
+type OfficialPrice struct {
+	List    PriceList `json:"list"`
+	Model   string    `json:"model"`
+	Undated bool      `json:"undated,omitempty"`
+}
+
+func (m maker) made(key string) bool {
+	return len(m.stems) == 0 || slices.ContainsFunc(m.stems, func(s string) bool { return strings.HasPrefix(key, s) })
+}
+
+func (m maker) list(l makerList, official bool) PriceList {
+	out := PriceList{ID: l.id, Name: m.name, Site: l.site, Official: official, maker: m.name}
+	if l.name != "" {
+		out.Name = l.name
+	} else if m.zhName != "" {
+		out.DisplayNames = map[string]string{"en": m.name, "zh-CN": m.zhName}
+	}
+	return out
+}
+
+// PriceListFor names the list that has the price of a model.
+func (c *Catalog) PriceListFor(id, model string) PriceList {
+	for _, m := range makers {
+		for _, l := range m.lists {
+			if l.id == id {
+				return m.list(l, m.made(officialKey(model)))
+			}
+		}
+	}
+	out := PriceList{ID: id, Name: id}
+	if c != nil {
+		c.mu.RLock()
+		if name := c.names[id]; name != "" {
+			out.Name = name
+		}
+		c.mu.RUnlock()
+	}
+	return out
+}
+
+var (
+	freeVariantRe     = regexp.MustCompile(`(?:^|[^a-z])free(?:[^a-z]|$)|免费`)
+	officialKeyDashes = strings.NewReplacer(".", "-", "_", "-")
+)
+
+// officialKey is a model name without what a reseller writes around it. It keeps
+// a date, which can have a price of its own. It is empty when the name says that
+// this is a variant with another price.
+func officialKey(raw string) string {
+	s := bedrockVersionSuffixRe.ReplaceAllString(strings.ToLower(strings.TrimSpace(raw)), "")
+	if freeVariantRe.MatchString(s) || strings.Contains(strings.TrimPrefix(s, "model:"), ":") {
+		return ""
+	}
+	s = strings.ToLower(CleanRelayModelSlug(s))
+	s = s[strings.LastIndexByte(s, '/')+1:]
+	for _, prefix := range browseRegionalPfx {
+		s = strings.TrimPrefix(s, prefix)
+	}
+	for _, vendor := range []string{"anthropic.", "amazon.", "meta.", "mistral.", "cohere.", "ai21."} {
+		s = strings.TrimPrefix(s, vendor)
+	}
+	return officialKeyDashes.Replace(s)
+}
+
+// indexOfficial finds the entries that makers have for their own models. Two
+// entries of one list under the same name leave it open which is meant.
+func indexOfficial(entries []SearchEntry) map[string][]int {
+	out, twice := map[string][]int{}, map[string]bool{}
+	for _, m := range makers {
+		for _, l := range m.lists {
+			for i, e := range entries {
+				if e.ProviderID != l.id {
+					continue
+				}
+				key := officialKey(e.Model.ID)
+				if key == "" || !m.made(key) {
+					continue
+				}
+				if at := out[key]; len(at) > 0 {
+					last := entries[at[len(at)-1]].ProviderID
+					twice[key] = twice[key] || last == l.id || !slices.ContainsFunc(m.lists, func(o makerList) bool { return o.id == last })
+				}
+				out[key] = append(out[key], i)
+			}
+		}
+	}
+	for key := range twice {
+		if twice[key] {
+			delete(out, key)
+		}
+	}
+	return out
+}
+
+// OfficialPrices returns the prices that the maker of a model publishes for it,
+// one for each of its sites. It returns none when the maker is not certain, or
+// when an entry has no complete price. The price of another reseller is never
+// among them. account is the list of the account that asks, if it has one: an
+// account at the maker itself already has the maker's price.
+func (c *Catalog) OfficialPrices(name, account string) []OfficialPrice {
+	if c == nil {
+		return nil
+	}
+	key := officialKey(name)
+	out := c.officialPrices(key, false)
+	if undated, ok := UndatedModel(key); ok && len(out) == 0 {
+		out = c.officialPrices(undated, true)
+	}
+	if len(out) > 0 && account != "" && c.PriceListFor(account, name).maker == out[0].List.maker {
+		return nil
+	}
+	return out
+}
+
+func (c *Catalog) officialPrices(key string, undated bool) (out []OfficialPrice) {
+	c.mu.RLock()
+	index := c.index
+	c.mu.RUnlock()
+	for _, at := range index.official[key] {
+		e := index.entries[at]
+		card, ok := c.LookupCard(e.ProviderID, e.Model.ID)
+		if !ok || !slices.ContainsFunc([]string{"USD", "CNY"}, func(cur string) bool { return card.Prices[cur].Complete() }) {
+			continue
+		}
+		out = append(out, OfficialPrice{List: c.PriceListFor(e.ProviderID, e.Model.ID), Model: e.Model.ID, Undated: undated})
+	}
+	return out
+}

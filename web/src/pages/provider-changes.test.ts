@@ -1,0 +1,145 @@
+import { createElement as h, type ReactNode } from "react"
+import { renderToStaticMarkup } from "react-dom/server"
+import { expect, it } from "vitest"
+import { I18nProvider } from "@/i18n"
+import { nextStep, ProviderChanges, ProviderNotice, ReviewDetails, ReviewPanel, useReviewInbox } from "./provider-changes"
+import type { Price } from "./models/data"
+import type { Item } from "./provider-prices"
+
+const quote = (input: number, output: number, currency = "USD") => ({
+  currency, input_microdollars_per_1m: input * 1e6, output_microdollars_per_1m: output * 1e6,
+})
+const item: Item = {
+  id: "opaque", account: "Example", model: "large", kind: "price", source: "list",
+  observed: "2026-12-01T00:00:00Z", deferred: false, before: quote(1.25, 10), after: quote(1.5, 12),
+  groups: ["Engineering"], fixed: ["coding"],
+  callers: [{ name: "Builder", service: true, requests: 100 }],
+  estimate: { currency: "USD", before: 480e6, after: 528e6, difference: 48e6 },
+  effective: { large: { currency: "USD", source: "rate_card", input: 1, output: 2 } },
+}
+const read = (i: Item) => ({ data: { items: [i], unchecked: [] }, error: null, loading: false, reload() {} })
+const view = (children: ReactNode) => renderToStaticMarkup(h(I18nProvider, { children }))
+function Rows({ entry, watch }: { entry: Item; watch: boolean }) {
+  const inbox = useReviewInbox(read(entry), () => {})
+  return h(ProviderChanges, { inbox, watch })
+}
+const row = (entry: Item, watch = false) => view(h(Rows, { entry, watch }))
+
+it("keeps the reach and decision in the row, with grants, usage and cost in details", () => {
+  const html = row(item)
+  for (const text of ["Price up 20%", "$1.25 → $1.50", "$10.00 → $12.00", "1 caller", "1 group", "$1.00 / $2.00",
+    "$1.00 / $2.00 · Custom · ", "may already charge", "Change the price", "Close notice", "Custom", "Remind me in 24 hours", 'aria-haspopup="dialog"']) expect(html).toContain(text)
+  for (const text of ["opaque", "Builder", "Engineering", "Accept", "<table"]) expect(html).not.toContain(text)
+  const details = view(h(ReviewDetails, { item }))
+  for (const text of ["Engineering", "coding", "Builder", "Service account", "100", "$480.00", "$528.00", "$48.00", "Provider before", "Provider now", "Portico", "Cost at the new price", "$48.00 more"]) expect(details).toContain(text)
+  expect(row(item, true)).toBe("")
+  expect(row({ ...item, effective: { ...item.effective, other: null, third: null } })).toContain("+2")
+})
+
+it("reports a percentage only for matching, comparable changes", () => {
+  expect(row({ ...item, after: quote(1, 8) })).toContain("Price down 20%")
+  for (const after of [quote(1, 10), quote(1.5, 12, "EUR"), quote(1.5, 11.999999)]) {
+    expect(row({ ...item, after })).toContain("Price changed")
+  }
+  expect(row({ ...item, before: quote(0, 0) })).toContain("Price changed")
+  const applied = row({ ...item, applies: true })
+  expect(applied).toContain("already uses the new price")
+  expect(applied).toContain("Check the price")
+})
+
+it("shows cache prices, omitted requests, identity and date evidence without guessing", () => {
+  const price = { ...item, source: "catalog", cache_unknown: true, estimate: undefined, excluded: 1,
+    callers: [{ id: "b42", name: "Bob", service: false, requests: 2 }],
+    after: { currency: "USD", cache_write_1h_microdollars_per_1m: 12e6, explicit_cache_read_microdollars_per_1m: 3e6 } }
+  const details = view(h(ReviewDetails, { item: price }))
+  for (const text of ["Model catalog", "Bob (b42)", "1-hour cache write", "$12.00", "Explicit cache read", "$3.00",
+    "Records do not separate", "Excluded one request with unknown cost"]) expect(details).toContain(text)
+  const retirement: Item = { ...item, kind: "retirement", date: "2027-02-01" }
+  expect(row(retirement)).toContain("Retires 2027-02-01")
+  expect(view(h(ReviewDetails, { item: retirement }))).toContain("Provider model list")
+  expect(view(h(ReviewDetails, { item: { ...price, cache_unknown: false, estimate_reason: "usage" } }))).toContain("No estimate. Usage")
+})
+
+it("keeps deferred changes on the affected supplier and in the watch group only", () => {
+  const entry = { ...item, deferred: true, later: item.observed }
+  expect(row(entry)).toBe("")
+  expect(row(entry, true)).toContain("Reminder set for")
+  expect(row(entry, true)).not.toContain("Remind me in")
+  const notice = (account: string) => view(h(ProviderNotice, { read: read(entry), account, upstream: "large", model: "large" }))
+  expect(notice("Example")).toContain("Price up 20%")
+  expect(notice("Example")).toContain("/inbox?providerChange=opaque")
+  expect(notice("Elsewhere")).toBe("")
+})
+
+it("links to the provider route, fixed name or filtered catalog", () => {
+  const accounts = [{ id: "a", name: "Example", deployments: [{ id: "r", public_model: "large", upstream_model: "large", enabled: true }] }]
+  expect(nextStep(item, accounts)).toBe("/models/large?channel=r")
+  expect(nextStep({ ...item, kind: "retirement" })).toBe("/models?tab=aliases&slot=coding")
+  expect(nextStep({ ...item, kind: "addition" }, accounts)).toBe("/vendors/a?candidate=large")
+  expect(nextStep(item, [...accounts, ...accounts])).toBe("/models/large")
+})
+
+it("links every affected fixed name back to its own review from a retirement", () => {
+  const entry = { ...item, kind: "retirement" as const, fixed: ["coding", "portico/coding"] }
+  const html = view(h(ReviewDetails, { item: entry }))
+  expect(row(entry)).toContain("Review coding")
+  for (const name of entry.fixed) expect(html).toContain("/models?tab=aliases&amp;slot=" + encodeURIComponent(name) + "&amp;from=%2Finbox")
+})
+
+it("leads to the model that still needs the new price", () => {
+  const price = (input: number) => ({ currency: "USD", source: "rate_card", input, output: 2 })
+  const mixed: Item = { ...item, applies: false, behind: ["beta"], effective: { alpha: price(1.5), beta: price(1) } }
+  expect(nextStep(mixed)).toBe("/models/beta")
+  expect(row(mixed)).toContain("Portico still uses another price for beta")
+  expect(row(mixed)).toContain("Change the price")
+  const both = row({ ...mixed, applies: true, behind: undefined })
+  expect(both).toContain("already uses the new price")
+  expect(both).not.toContain("still uses")
+  const notice = (model: string) => view(h(ProviderNotice, { read: read(mixed), account: "Example", upstream: "large", model }))
+  expect(notice("beta")).toContain("Price up 20%, not applied here yet")
+  expect(notice("alpha")).not.toContain("not applied")
+})
+
+it("names the model with another cache price, and marks only the rows that take the changed price", () => {
+  const price = (cache_read: number) => ({ currency: "USD", source: "base_model", base_model: "large", input: 1.5, output: 2, cache_read })
+  const cache: Item = { ...item, applies: false, behind: ["beta"], effective: { alpha: price(0.1), beta: price(0.2) } }
+  expect(row(cache)).toContain("Portico still uses another price for beta")
+  // Another price for long requests does not show in these four.
+  expect(row({ ...cache, effective: { alpha: price(0.1), beta: price(0.1) } })).toContain("Portico still uses another price for beta")
+  expect(row({ ...cache, behind: ["alpha", "beta"] })).toContain("Portico still uses another price for alpha, beta")
+  const notice = (upstream: string, own?: Price) => view(h(ProviderNotice, { read: read(cache), account: "Example", upstream, model: "beta", prices: [undefined, own] }))
+  expect(notice("custom", price(0.2))).toContain("Price up 20%")
+  expect(notice("unrelated", { ...price(0.2), base_model: "small" })).toBe("")
+  expect(notice("unrelated", { ...price(0.2), source: "official" })).toBe("")
+  expect(notice("unrelated")).toBe("")
+})
+
+it("offers no step for a model that has no route any more", () => {
+  for (const kind of ["price", "retirement"] as const) {
+    const gone: Item = { ...item, kind, date: "2027-02-01", effective: {}, fixed: [] }
+    const html = row(gone)
+    expect(html).toContain("Portico has no route for this model any more")
+    expect(html).toContain("Close notice")
+    for (const text of ["Change the price", "Check the price", "Choose another model", "may already charge"]) expect(html).not.toContain(text)
+    expect(view(h(ReviewDetails, { item: gone }))).toContain("no route for this model")
+  }
+})
+
+it("keeps stale, failed and incomplete reads visible even without rows", () => {
+  function Status() {
+    const inbox = useReviewInbox({ ...read(item), data: { items: [], unchecked: ["Example"] } }, () => {})
+    return h(ReviewPanel, { inbox: { ...inbox, stale: true, failure: new Error() } })
+  }
+  const html = view(h(Status))
+  for (const text of ["Nothing was saved", 'data-state="error"', "Could not check every model for Example"]) expect(html).toContain(text)
+})
+
+it("gives the specific reason and only known candidate facts", () => {
+  for (const [reason, text] of [["currency", "currencies differ"], ["write", "no price for cache writes"], ["tier", "different service tier"]] as const) {
+    expect(view(h(ReviewDetails, { item: { ...item, estimate: undefined, estimate_reason: reason } }))).toContain(text)
+  }
+  const addition = { ...item, kind: "addition" as const, effective: {} }
+  const candidate = row({ ...addition, inputs: ["image"], context: 128000 })
+  for (const fact of ["128,000 tokens", "Reads Images", "$1.50", "$12.00"]) expect(candidate).toContain(fact)
+  expect(row({ ...addition, after: undefined })).not.toContain("Context")
+})

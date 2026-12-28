@@ -1,0 +1,15 @@
+.git
+.github
+.env
+.env.*
+**/.env
+**/.env.*
+data
+docs
+deploy/helm
+examples/demo/portico.yaml
+*.md
+!plugins/**/*.md
+bin
+web/node_modules
+internal/gateway/webui/dist

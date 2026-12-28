@@ -1,0 +1,73 @@
+// Package hold is the single rule for how long reserved money counts against a
+// limit. A hold is live until its stored expires_at; every total, listing and
+// cleanup compares that column and nothing derives an expiry from the start.
+package hold
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"time"
+)
+
+const (
+	// Duration bounds a hold whose request never reports a cost, counted from its start.
+	Duration = 24 * time.Hour
+	// CanceledDuration is what remains after a client cancels without reported
+	// usage, counted from the end of the request.
+	CanceledDuration = 2 * time.Minute
+	// RenewEvery and RenewFor keep the hold of a request that outlives Duration.
+	RenewEvery = time.Hour
+	RenewFor   = 2 * time.Hour
+
+	// Live and Expired take the current time as their one argument.
+	Live    = `expires_at > ?`
+	Expired = `expires_at <= ?`
+	// DeleteExpired removes holds that no longer count.
+	DeleteExpired = `DELETE FROM quota_reservations WHERE ` + Expired
+	// DeleteExpiredOf does the same for the member that follows it. Transactions of
+	// two members that each removed the holds of everybody could wait for each other.
+	DeleteExpiredOf = DeleteExpired + ` AND user_id = `
+
+	layout = "2006-01-02T15:04:05.000000000Z"
+)
+
+// Timestamp formats t for comparison with stored times.
+func Timestamp(t time.Time) string { return t.UTC().Format(layout) }
+
+// End applies the outcome that the same transaction just recorded for a ledger
+// row: a known charge removes its hold, a client cancellation without usage
+// shortens it, and every other unknown outcome leaves it unchanged.
+func End(ctx context.Context, tx *sql.Tx, rebind func(string) string, attemptID string) error {
+	if _, err := tx.ExecContext(ctx, rebind(`DELETE FROM quota_reservations WHERE request_id = (
+		SELECT request_id FROM ledger_events WHERE id = ? AND microdollars IS NOT NULL
+		AND cost_pending = 0 AND price_source <> 'unknown' AND status NOT IN ('unknown','pending')
+	)`), attemptID); err != nil {
+		return err
+	}
+	var requestID, settled string
+	err := tx.QueryRowContext(ctx, rebind(`SELECT request_id, settled_at FROM ledger_events
+		WHERE id = ? AND status = 'aborted' AND cost_pending = 1 AND settled_at IS NOT NULL
+		AND input_tokens IS NULL AND output_tokens IS NULL AND COALESCE(dims_json,'[]') IN ('','[]')`), attemptID).Scan(&requestID, &settled)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	ended, err := time.Parse(time.RFC3339Nano, settled)
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, rebind(`UPDATE quota_reservations SET expires_at = ? WHERE request_id = ?`),
+		Timestamp(ended.Add(CanceledDuration)), requestID)
+	return err
+}
+
+// Renew keeps the hold of a request that is still running at now.
+func Renew(ctx context.Context, tx *sql.Tx, rebind func(string) string, requestID string, now time.Time) error {
+	until := Timestamp(now.Add(RenewFor))
+	_, err := tx.ExecContext(ctx, rebind(`UPDATE quota_reservations SET expires_at = ? WHERE request_id = ? AND expires_at < ?
+		AND EXISTS(SELECT 1 FROM ledger_events WHERE request_id = ? AND status = 'pending')`), until, requestID, until, requestID)
+	return err
+}

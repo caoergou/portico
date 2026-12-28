@@ -1,0 +1,134 @@
+"""Run after make site. Verify the files published under the project subpath."""
+from html.parser import HTMLParser
+from pathlib import Path
+import re
+import unittest
+from urllib.parse import unquote, urljoin, urlsplit
+
+DOCS = Path(__file__).resolve().parents[1] / "docs"
+
+
+class Page(HTMLParser):
+    def __init__(self, path):
+        super().__init__()
+        self.links = []
+        self.ids = []
+        self.disclosures = []
+        self.in_breadcrumb = False
+        self.source_link = None
+        self.headings = []
+        self.feed(path.read_text(encoding="utf-8"))
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if "id" in attrs:
+            self.ids.append(attrs["id"])
+        if tag == "div":
+            self.in_breadcrumb = attrs.get("class") == "docs-breadcrumb"
+        if tag == "a" and self.in_breadcrumb:
+            self.source_link = attrs["href"]
+            self.in_breadcrumb = False
+        if tag == "link":
+            self.links.append(attrs)
+        if tag == "details":
+            self.disclosures.append(attrs)
+        if tag in ("h3", "h4"):
+            self.headings.append(tag)
+
+    def urls(self, rel):
+        return [a["href"] for a in self.links if a.get("rel") == rel]
+
+
+class PublishedDocs(unittest.TestCase):
+    def test_discovery(self):
+        for language in ("", "zh/"):
+            with self.subTest(language=language):
+                directory = DOCS / language
+                landing = Page(directory / "index.html")
+                root, = landing.urls("canonical")
+                index, = landing.urls("describedby")
+                index_url = urljoin(root, index)
+                text = (directory / index).read_text(encoding="utf-8")
+                links = re.findall(r"^- \[[^\]]+\]\(([^)]+)\)", text, re.M)
+                other = "llms.txt" if language else "zh/llms.txt"
+                site = Page(DOCS / "index.html").urls("canonical")[0]
+                self.assertEqual(urljoin(site, language + "llms.txt"), index_url)
+                self.assertIn(urljoin(site, other), links)
+                targets = [urljoin(site, other)]
+                for file in (directory / "site-docs").glob("*.html"):
+                    page = Page(file)
+                    url, = page.urls("canonical")
+                    described, = page.urls("describedby")
+                    self.assertEqual(urljoin(url, described), index_url, file)
+                    sources = [a["href"] for a in page.links
+                               if a.get("rel") == "alternate" and a.get("type") == "text/markdown"]
+                    if file.stem == "changelog":  # Lives outside the published tree.
+                        self.assertFalse(sources)
+                        targets.append(url)
+                        continue
+                    source, = sources
+                    path = (file.parent / unquote(source)).resolve()
+                    self.assertTrue(path.is_relative_to(DOCS) and path.is_file(), file)
+                    self.assertEqual(path.suffix, ".md")
+                    repo_path = path.relative_to(DOCS.parent).as_posix()
+                    self.assertTrue(page.source_link and page.source_link.endswith("/" + repo_path), file)
+                    targets.append(urljoin(url, source))
+                    # These files are served directly. The HTML link rewriter never runs.
+                    for link in re.findall(r"\]\(([^)\s]+)\)", path.read_text(encoding="utf-8")):
+                        ref = urlsplit(link)
+                        if ref.scheme or not ref.path:
+                            continue
+                        local = (path.parent / unquote(ref.path)).resolve()
+                        self.assertTrue(local.is_relative_to(DOCS) and local.is_file(), (file, link))
+                self.assertCountEqual(targets, links)
+
+    def test_task_entry_points(self):
+        for language in ("", "zh/"):
+            with self.subTest(language=language):
+                home = DOCS / language / "index.html"
+                landing = home.read_text(encoding="utf-8")
+                self.assertIn('href="#docs"', landing)
+                self.assertIn("docs", Page(home).ids)
+                self.assertIn('href="site-docs/inspect-request.html"', landing.split('<section id="docs"')[0])
+                cards = re.findall(r'class="doc-link-card" href="(.*?)"', landing)
+                for slug in ("inspect-request", "limits-and-billing", "member-setup"):
+                    target = f"site-docs/{slug}.html"
+                    self.assertIn(target, cards)
+                    path = home.parent / target
+                    article = path.read_text(encoding="utf-8")
+                    back_links = re.findall(r'href="([^"]+#docs)"', article)
+                    self.assertIn(home.as_uri() + "#docs",
+                                  [urljoin(path.as_uri(), href) for href in back_links])
+                    page = Page(path)
+                    self.assertTrue(page.disclosures)
+                    self.assertEqual(len(page.ids), len(set(page.ids)))
+                    self.assertNotIn('markdown="', article)
+                    if slug == "member-setup":
+                        self.assertIn('href="#cursor"', article)
+                        self.assertIn("cursor", page.ids)
+                    if slug == "limits-and-billing":
+                        self.assertIn('href="#verify-in-console"', article)
+                        self.assertIn("verify-in-console", page.ids)
+                    if slug == "inspect-request":
+                        run, = [link for link in cards if link.startswith(target + "#")]
+                        self.assertIn(unquote(urlsplit(run).fragment), page.ids)
+
+    def test_setup_actions(self):
+        for language, suffix in (("", ""), ("zh/", ".zh-CN")):
+            with self.subTest(language=language):
+                path = DOCS / language / "site-docs/member-setup.html"
+                page = Page(path)
+                source = (DOCS / f"guide/member-setup{suffix}.md").read_text(encoding="utf-8")
+                headings = re.findall(r"^#{3,4} ", source, re.M)
+                self.assertTrue(headings)
+                self.assertEqual(len(headings), len(page.headings))
+                self.assertEqual(len(headings), len(page.disclosures))
+                self.assertFalse(any("open" in d for d in page.disclosures))
+                self.assertEqual(len(set(page.ids)), len(page.ids))
+                landing = (DOCS / language / "index.html").read_text(encoding="utf-8")
+                target, = re.findall(r'href="site-docs/member-setup.html#([^"]+)"', landing)
+                self.assertIn(unquote(target), page.ids)
+
+
+if __name__ == "__main__":
+    unittest.main()

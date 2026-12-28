@@ -1,0 +1,12 @@
+model = "portico/coding"
+model_provider = "portico"
+web_search = "disabled"
+
+[model_providers.portico]
+name = "Portico"
+base_url = "https://ai.example.com/v1"
+wire_api = "responses"
+
+[model_providers.portico.auth]
+command = "sh"
+args = ["-c", ". \"$HOME/.codex/portico.env\" && printf %s \"$PORTICO_API_KEY\""]

@@ -1,0 +1,44 @@
+{
+  "fixture": "deepseek/stream_reasoning_tool_cached.sse",
+  "stream": true,
+  "metered_usage": {
+    "cache_read_tokens": 320,
+    "input_tokens": 19,
+    "output_tokens": 83
+  },
+  "responses_status": "completed",
+  "responses_reasoning": "The user is asking for the weather in San Francisco. I need to use the weather tool to get this information. Let me invoke the weather tool with the location parameter set to \"San Francisco\".",
+  "responses_tool_calls": [
+    "call_00_ioIn7yN9p1ZOMNpDLwd4MgAF:weather:{\"location\": \"San Francisco\"}"
+  ],
+  "responses_wire_usage": {
+    "input_tokens": 339,
+    "input_tokens_details": {
+      "cached_tokens": 320
+    },
+    "output_tokens": 83,
+    "output_tokens_details": {
+      "reasoning_tokens": 39
+    },
+    "total_tokens": 422
+  },
+  "messages_stop_reason": "tool_use",
+  "messages_tool_calls": [
+    "call_00_ioIn7yN9p1ZOMNpDLwd4MgAF:weather:{\"location\": \"San Francisco\"}"
+  ],
+  "messages_wire_usage": {
+    "cache_read_input_tokens": 320,
+    "input_tokens": 19,
+    "output_tokens": 83
+  },
+  "gemini_wire_usage": {
+    "cachedContentTokenCount": 320,
+    "candidatesTokenCount": 83,
+    "promptTokenCount": 339,
+    "totalTokenCount": 422
+  },
+  "catalog_provider": "deepseek",
+  "catalog_model": "deepseek-flash",
+  "settled_microdollars": 107,
+  "cost_pending": false
+}

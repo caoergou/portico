@@ -1,0 +1,12 @@
+{
+  "fixture": "moonshot/stream_no_usage.sse",
+  "stream": true,
+  "metered_usage": null,
+  "responses_status": "completed",
+  "responses_text": "OK.",
+  "messages_stop_reason": "end_turn",
+  "messages_text": "OK.",
+  "catalog_provider": "moonshotai",
+  "catalog_model": "kimi-k2.6",
+  "cost_pending": true
+}

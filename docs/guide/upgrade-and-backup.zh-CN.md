@@ -1,0 +1,176 @@
+日常管理 · 3 / 3 · [English](upgrade-and-backup.md)
+
+# 升级与备份
+
+> 本文对应当前源码。首次公开版的验收条件见[路线图](../roadmap.zh-CN.md)。
+
+单机使用 SQLite 时，Portico 将运行状态存放在一个数据库中，并使用保存在数据卷之外的封存密钥加密供应商凭证。更换镜像前，请先备份数据库和密钥，并核对下文的自动快照条件。
+
+## 需要备份的内容
+
+请将以下两项内容分别保存在宿主机之外：
+
+1. **SQLite 数据卷**（`portico-data`，在 Compose 中挂载于 `/var/lib/portico`，默认目录为 `/data`）：存放 `portico.db`，包含成员、密钥元数据、已封存的供应商账号、花费上限、实时预留、审计记录与用量账本。
+2. **凭证封存密钥**：
+   - 若通过首次 `/setup` 完成初始化，请同时保留 `portico-keys` 数据卷（`/keys`）以及初始化完成时下载的一次性密钥备份。
+   - 若通过环境变量提供封存密钥，请备份 `PORTICO_CREDENTIAL_SEAL_KEY`（轮转期间同步备份 `PORTICO_PREVIOUS_CREDENTIAL_SEAL_KEY`）。默认 `compose.yaml` 已透传这两个变量；如使用 `PORTICO_CREDENTIAL_SEAL_KEYS` 进行多密钥环轮转，请在 `compose.yaml` 的 `services.portico.environment` 下显式补充映射 `PORTICO_CREDENTIAL_SEAL_KEYS`，并同步备份其值。
+   - 务必将封存密钥存放在**宿主机与数据卷之外**、受访问控制的密钥库中。缺失该密钥时，Portico 无法解密已保存的供应商 API Key 或出站代理密码。
+
+## 升级前自动快照与防回退保护
+
+每当 Portico 以不同的程序版本启动，或检测到存在待执行的数据库迁移时，都会在执行任何 DDL 变更前自动保护数据：
+
+- **按编号迁移。** 当前源码用 `schema_migrations` 记录迁移版本，在 SQLite 中同步 `PRAGMA user_version`。首次公开发布之前的构建可能缺少该表。程序会拒绝启动未跟踪或版本过新的数据库。请一起保留旧镜像、数据库和密钥卷。请勿手动补表，或仅凭版本号判断可原地升级。
+- **数据版本 2**。请使用当前源码或明确支持版本 2 的发行版。最低程序版本 `v0.1.0` 指计划中的首个公开版。同名的私测版已撤回，早于这次迁移。
+- **自动 `VACUUM INTO` 快照**：在应用任何 schema 变更之前，Portico 会将一致性 SQLite 快照写入 `<data_dir>/backups/pre-<old-version>-<UTC>.db`（目录权限 `0700`，文件权限 `0600`）。快照中的已封存凭证仍保持密文状态。
+- **备份失败即拒绝启动（fail-closed）**：若快照无法写入（例如权限不足或磁盘空间耗尽），Portico 会直接退出，不会修改 `portico.db`。
+- **保留份数与目录位置**：成功启动后，Portico 默认保留最近 5 份快照。可在 `.env` 中覆盖默认设置：
+
+  ```env
+  PORTICO_BACKUP_DIR=backups
+  PORTICO_BACKUP_RETENTION=5
+  ```
+
+  在数据卷内手动创建的 `PORTICO_BACKUP_DIR` 必须允许 Portico 写入，且目录权限须为 `0700`。
+
+> 自动快照与 `portico.db` 位于同一个数据卷中。请定期将快照复制到宿主机之外，避免数据卷或磁盘故障同时导致数据库与备份丢失。
+
+构建时没有传 `--build-arg VERSION=…` 的镜像版本号为 `dev`。在两个这样的镜像间升级，只有待执行的数据库迁移才会触发快照。请保留原镜像，升级前停止实例，将数据库和密钥备份分别存放到主机之外。
+
+## PostgreSQL
+
+设置 `PORTICO_DATABASE_URL=postgres://…` 后，状态存入 PostgreSQL。首次启动时 Portico 在集群级咨询锁下初始化与 SQLite 一致的 Schema `v1` 基线，并对高版本 `schema_migrations` 执行相同的防回退拒绝保护。
+
+**每次升级前** → 用 `pg_dump` 备份数据库，另存凭证封存密钥。PostgreSQL 模式不自动创建快照。
+
+### 从 SQLite 迁移
+
+1. **保留 SQLite 数据卷**。切换前先备份数据库和密钥。配置了 `persistence.existingClaim` 时，数据卷由 Chart 外部管理。
+    - **Chart 创建的卷** → 核对 Pod 的命名空间和挂载的 PVC 名称。以默认配置安装 `demo` 时，PVC 名为 `demo-portico`。
+    - **执行 `helm upgrade` 前** → 把这两个值代入 `kubectl -n "$NAMESPACE" annotate pvc "$CLAIM" helm.sh/resource-policy=keep`。切换到 PostgreSQL 后 Chart 会移除 PVC 声明，恢复 SQLite 时，用 `persistence.existingClaim` 挂回旧卷。它只包含切换前的数据。
+2. **停止 Portico** → 先试跑，再复制。
+
+```sh
+portico-server migrate-to-postgres --sqlite-path /var/lib/portico/portico.db --postgres-url "$PORTICO_DATABASE_URL" --dry-run
+portico-server migrate-to-postgres --sqlite-path /var/lib/portico/portico.db --postgres-url "$PORTICO_DATABASE_URL"
+```
+
+3. **核对行数和费用合计** → 设置 `PORTICO_DATABASE_URL` → 启动 Portico。原密钥继续有效。
+4. **使用 `portico-server keys`** → 指定 `PORTICO_OPERATOR_SOCKET=/keys/operator.sock`。PostgreSQL 模式没有本地数据库目录。
+
+### 用 Helm 滚动升级
+
+**等新 Pod 就绪** → 旧 Pod 停止接收流量 → 等在途请求结束 → 退出。
+
+1. **停止新流量**。Kubernetes 1.30+ 可设 `lifecycle.preStop.sleep.seconds: 10`，为负载均衡移除旧 Pod 留出 10 秒。
+2. **等在途请求结束**。设 `drainTimeoutSeconds: 45`，让网关在钩子结束后最多等 45 秒。默认等 15 秒，超时会取消剩余请求。
+3. **核对总时长**。按上例，`terminationGracePeriodSeconds` 要大于 55 秒，Chart 默认 120 秒。
+
+### 多副本检查
+
+- **部署** → 使用 [`values-postgres-replicas.yaml`](https://github.com/caoergou/portico/blob/main/deploy/helm/portico/values-postgres-replicas.yaml)。供应商线路、固定模型名、会话暂停和成员可见性仍按 1.5 秒轮询。见[多副本部署](multi-replica.zh-CN.md)和[已知限制](../known-limitations.zh-CN.md)。
+- **验收** → 手动运行 `scripts/multi-replica-acceptance.sh`。三个副本共用 PostgreSQL 16，检查下一请求的授权与护栏、并发额度和流式中断恢复。
+
+<details>
+<summary>护栏返回 503，先查什么？</summary>
+
+- **检查数据库延迟和连接池**。模型尝试、原生 token 计数、本地估算和管理员测试都会读取已保存策略。每条请求最多等 1 秒，含等连接的时间。并发请求可共用读取，一条请求可能连续等两次读取。
+- **先看请求记录**。`503 guardrail_policy_unavailable` 会结束请求，网关不再切换供应商。若已有尝试到达供应商，重试前核对 `X-Should-Retry`。
+- **核对策略**。滚动升级时，旧副本可能沿用缓存的旧策略。已保存策略损坏时，管理员须[替换护栏策略](../api.md#8-safety-guardrails)，否则新副本会拒绝所有受保护的模型请求。
+
+</details>
+
+## 安全升级清单
+
+以下拉取镜像的步骤仅适用于已核实的发布版本及受支持的数据库。使用本地构建时，先用副本验证，保留本地镜像设置，跳过远程拉取。
+
+1. 修改配置前先记下当前的 `PORTICO_IMAGE` 镜像标签，并确认已在宿主机之外保存了凭证封存密钥副本与近期数据库备份。
+2. 更新 `.env` 中的 `PORTICO_IMAGE`（或使用新版本发布的 `compose.yaml` 替换原文件）。
+3. 拉取新镜像并重建容器：
+
+   ```sh
+   docker compose pull portico
+   docker compose up -d portico
+   ```
+
+4. 确认 Portico 健康检查通过，并核对日志中已写入升级前快照：
+
+   ```sh
+   curl -fsS http://127.0.0.1:8080/healthz
+   docker compose logs --tail=50 portico
+   ```
+
+5. 使用已有的个人密钥发送一条测试请求，并确认该请求出现在**请求记录**页面中。
+
+## 安全护栏的个人信息格式
+
+在新增国际电话号码（`INTL_PHONE`）、北美电话号码（`US_PHONE`）、美国社会安全号（`US_SSN`）与国际银行账号 IBAN（`IBAN`）之前保存的护栏策略，升级后仍只检查原来开启的格式。原本已开启个人信息检查（`enable_pii: true`）时，这四类会在运行新版本的各副本读取时视为关闭（不触发写库），**系统设置** → **安全护栏** 会把对应分组显示为 **部分开启**。首次保存会把这四类写入 `off_kinds` 并推进策略代际，因此保存其他修改时它们仍保持关闭。通过 API 关闭再开启 `enable_pii`、且不发送 `off_kinds` 时，也保持关闭。在页面上关闭某个分组并保存后再打开，会检查该组的全部格式。升级前已关闭个人信息检查（`enable_pii: false`）的策略，以及全新安装（个人信息检查默认关闭），在之后开启个人信息时会一并启用全部内置格式。
+
+**开启新格式的方法**：打开 **系统设置** → **安全护栏**，对每个标有 **部分开启** 的分组点一次开关，然后保存。已关闭的分组点开后，也会检查组内全部格式。也可以调用 `PUT /admin/api/guardrails`，在 `off_kinds` 中去掉这几类格式。
+
+**滚动升级期间**，请等所有副本都运行新版本后再修改安全护栏设置。旧版本没有 `kinds_version` 字段，也不认识新增的格式：一旦由旧版本保存策略，它会丢掉 `kinds_version`（导致新版本副本把策略重新当成第 1 代并再次关闭这四类新格式），同时还会从 `off_kinds` 中丢弃 `IBAN` 等不认识的类别。
+
+**回滚之前**，或在旧版本构建保存过安全护栏策略之后，切回新版本时请打开 **系统设置** → **安全护栏**，逐一核对个人信息开关并重新开启新增格式。
+
+## 带前缀的模型名的价格
+
+旧版本会把模型名中 `/` 前面的部分当成价目表。供应商不在目录里时，`google/gemini-2.5-pro` 会直接使用 Google 的价格，没有人选过它。从这个版本起，这类模型要由你选定价格，见[转售商的模型选用官方价](limits-and-billing.zh-CN.md#转售商的模型选用官方价)。
+
+**已经这样取得价格的模型会保留原价。** 首次启动时，Portico 为它们选定目录里的同一个条目。金额不变，来源显示为**Google 官方价**；如果名字指向转售商的价目表，则显示为该供应商的**目录价**。操作审计里每个供应商账号有一条记录。这一步只做一次，多个副本同时启动也一样。
+
+- 设置了目录地址（`PORTICO_CATALOG_URL`）时，要等目录读取成功后才执行，在那之前这些模型沿用旧规则。设为 `off` 时，首次启动就按内置目录执行。
+- 目录里没有的名字，升级前没有价格，升级后也没有。目录以后收录了这个名字，也不会自动计价，需要你来选。
+- 有自定义价格的模型，以及套餐账号的模型，不受影响。以后移除自定义价格时，模型变为未计价，直到你选定价格。
+- **低谷时段的请求可能变贵。** 部分模型（例如 `deepseek/deepseek-v4-pro`）原来在低谷时段按厂商的低价计算，选定的价格始终按高峰价计算。供应商确实收费更低时，请设置自定义价格或合同折扣系数。
+
+**滚动升级期间**，请等所有副本都升级后再选官方价。旧版本不认识这个选择：只要账号还有其他价格来源——例如账号默认价、供应商模型列表，或该供应商自身的目录价（如 OpenRouter）——旧版本就会回退到那个价格，可能把费用算低，让支出限额放行更多请求；没有任何其他价格来源时，模型在旧版本里是未计价，有支出限额的成员在那里无法调用。
+
+**回滚之前**，请为每一个选用了官方价的模型设置自定义价格，而不只是没有前缀的模型名；否则旧版本会改用账号上的其他价格，或让模型变为未计价。已经记录的费用不变，限额照常计入。旧版本的 `migrate-to-postgres` 会拒绝这个版本打开过的 SQLite 数据库，请使用这个版本的命令。
+
+## 确定不再回退之前
+
+数据库里有旧版本不认识的值时，旧版本可能拒绝启动。当前版本会跳过这类值，在日志里写一行说明，并把它留在数据库里给更新的版本用。支持视频输入之前的版本仍会拒绝启动。只要还可能回退到那样的版本：
+
+- 不要对模型运行**视频输入**测试；
+- 不要为供应商开启**视频**，无论在模型页面、通过 API，还是粘贴配置；
+- 不要添加支持视频的模型：新模型接受哪些输入类型，取自供应商的模型列表或模型目录。
+
+如果已经做了其中一项，旧版本会报 `invalid feature probe history in database` 或 `input_modalities must contain text, optionally with image` 并退出。撤销方法：
+
+1. 停止 Portico，并复制一份数据库。
+2. 用 `sqlite3 portico.db` 或 `psql` 在数据库上执行这两条语句：
+
+   ```sql
+   UPDATE deployments SET input_modalities_json = REPLACE(REPLACE(input_modalities_json, ',"video"', ''), '"video",', '') WHERE input_modalities_json LIKE '%"video"%';
+   DELETE FROM channel_feature_probes WHERE probes_json LIKE '%"feature":"video"%';
+   ```
+
+3. 启动旧版本。
+
+第一条语句关闭所有模型的视频输入。第二条删除做过视频测试的那些模型的全部能力测试结果，需要时重新测试即可。请求记录、费用、额度和密钥都不受影响。
+
+## 手动离线备份与安全回滚步骤
+
+如需在 schema 或版本变更后回退到先前版本（或从离线备份恢复）：
+
+1. 正常停止 Portico，确保没有其他进程打开该数据卷：
+
+   ```sh
+   docker compose stop portico
+   ```
+
+2. 替换任何文件前，先将当前的 `portico.db` 以及可能存在的 `-wal`、`-shm`、`-journal` 旁路文件另存一份。
+3. 在可访问已停止数据卷的终端中，将选定的 `pre-<old-version>-<UTC>.db` 快照（或离线备份文件）复制到数据卷根目录的 `portico.db.restore`，保留属主与权限（`0600`）。删除残留的 `portico.db-wal`、`portico.db-shm` 与 `portico.db-journal` 文件，再将 `portico.db.restore` 原子重命名覆盖为 `portico.db`。
+4. 将 `.env` 中的 `PORTICO_IMAGE` 改回该快照文件名记录的程序版本，确保原凭证封存密钥仍然可用，并在不重新拉取镜像的前提下启动：
+
+   ```sh
+   docker compose up -d --pull never portico
+   ```
+
+5. 验证已有个人密钥可正常调用、历史用量记录完整可见，且已保存的供应商账号仍能通过测试探测。
+
+---
+
+[← 排查一笔请求](inspect-request.zh-CN.md) · [English](upgrade-and-backup.md)
+
+**参考**：[接口参考](../api.md) · [自托管指南](https://github.com/caoergou/portico/blob/main/deploy/selfhost/README.zh-CN.md) · [不变量清单](../invariants.md)

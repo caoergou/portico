@@ -1,0 +1,43 @@
+{
+  "fixture": "alibaba/stream_tool_call.sse",
+  "stream": true,
+  "metered_usage": {
+    "cache_read_tokens": 0,
+    "input_tokens": 295,
+    "output_tokens": 22
+  },
+  "responses_status": "completed",
+  "responses_tool_calls": [
+    "call_eee11723464a4b9eb8cee71d:weather:{\"location\": \"San Francisco\"}"
+  ],
+  "responses_wire_usage": {
+    "input_tokens": 295,
+    "input_tokens_details": {
+      "cached_tokens": 0
+    },
+    "output_tokens": 22,
+    "output_tokens_details": {
+      "reasoning_tokens": 0
+    },
+    "total_tokens": 317
+  },
+  "messages_stop_reason": "tool_use",
+  "messages_tool_calls": [
+    "call_eee11723464a4b9eb8cee71d:weather:{\"location\": \"San Francisco\"}"
+  ],
+  "messages_wire_usage": {
+    "cache_read_input_tokens": 0,
+    "input_tokens": 295,
+    "output_tokens": 22
+  },
+  "gemini_wire_usage": {
+    "cachedContentTokenCount": 0,
+    "candidatesTokenCount": 22,
+    "promptTokenCount": 295,
+    "totalTokenCount": 317
+  },
+  "catalog_provider": "alibaba",
+  "catalog_model": "qwen-plus",
+  "settled_microdollars": 144,
+  "cost_pending": false
+}

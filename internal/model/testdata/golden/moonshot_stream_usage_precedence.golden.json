@@ -1,0 +1,36 @@
+{
+  "fixture": "moonshot/stream_usage_precedence.sse",
+  "stream": true,
+  "metered_usage": {
+    "input_tokens": 99,
+    "output_tokens": 33
+  },
+  "responses_status": "completed",
+  "responses_text": "OK",
+  "responses_wire_usage": {
+    "input_tokens": 99,
+    "input_tokens_details": {
+      "cached_tokens": 0
+    },
+    "output_tokens": 33,
+    "output_tokens_details": {
+      "reasoning_tokens": 0
+    },
+    "total_tokens": 132
+  },
+  "messages_stop_reason": "end_turn",
+  "messages_text": "OK",
+  "messages_wire_usage": {
+    "input_tokens": 99,
+    "output_tokens": 33
+  },
+  "gemini_wire_usage": {
+    "candidatesTokenCount": 33,
+    "promptTokenCount": 99,
+    "totalTokenCount": 132
+  },
+  "catalog_provider": "moonshotai",
+  "catalog_model": "kimi-k2.6",
+  "settled_microdollars": 226,
+  "cost_pending": false
+}

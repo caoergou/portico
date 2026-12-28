@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Review deployment, billing, and privacy considerations.">
+  <title>Known limitations — Portico Docs</title>
+  <link rel="canonical" href="https://caoergou.github.io/portico/site-docs/known-limitations.html">
+  <link rel="describedby" href="../llms.txt">
+  <link rel="alternate" type="text/markdown" href="../known-limitations.md">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%7Bfill%3A%2326262b%3Bstroke%3A%2374747d%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%23111113%22%2F%3E%3Cpath%20d%3D%22M8%2019v-6a5%205%200%200%201%2010%200v6m-5%200v-5%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
+  <link rel="stylesheet" href="../assets/landing.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="bar">
+      <a class="mark" href="../index.html"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%7Bfill%3A%2326262b%3Bstroke%3A%2374747d%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%23111113%22%2F%3E%3Cpath%20d%3D%22M8%2019v-6a5%205%200%200%201%2010%200v6m-5%200v-5%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E" alt="">Portico</a>
+      <nav>
+        <a class="wide-nav" href="../index.html#quickstart">Quick Start</a>
+        <a class="wide-nav" href="../index.html#why-portico">Why Portico</a>
+        <a href="../index.html#docs" class="active">Docs</a>
+        <a class="wide-nav" href="../site-docs/changelog.html">Changelog</a>
+        <a href="https://github.com/caoergou/portico">GitHub</a>
+        <a class="lang-pill" href="../zh/site-docs/known-limitations.html" hreflang="zh-CN" lang="zh-CN">中文</a>
+      </nav>
+    </div>
+  </header>
+  <div class="docs-shell">
+    <a class="mobile-index" href="#guide-index">Browse all guides</a>
+    <aside id="guide-index" tabindex="-1" class="docs-sidebar" aria-label="Documentation navigation">
+      <div class="nav-group">
+        <p class="nav-group-title">Get started</p>
+        <ul class="nav-list">
+          <li><a href="install.html">Install Portico</a></li>
+          <li><a href="connect-provider.html">Connect a provider</a></li>
+          <li><a href="member-setup.html">Connect people and service accounts</a></li>
+        </ul>
+      </div>
+      <div class="nav-group">
+        <p class="nav-group-title">Operations</p>
+        <ul class="nav-list">
+          <li><a href="limits-and-billing.html">Spending limits and costs</a></li>
+          <li><a href="inspect-request.html">Investigate a request</a></li>
+          <li><a href="upgrade-and-backup.html">Upgrade and backup</a></li>
+          <li><a href="multi-replica.html">Multiple replicas on PostgreSQL</a></li>
+        </ul>
+      </div>
+      <div class="nav-group">
+        <p class="nav-group-title">Evaluate</p>
+        <ul class="nav-list">
+          <li><a href="providers-and-clients.html">Providers and clients</a></li>
+          <li><a href="comparison.html">Choosing a gateway</a></li>
+          <li><a href="roadmap.html">Roadmap</a></li>
+          <li><a href="known-limitations.html" class="active">Known limitations</a></li>
+        </ul>
+      </div>
+      <div class="nav-group">
+        <p class="nav-group-title">Reference</p>
+        <ul class="nav-list">
+          <li><a href="api.html">HTTP API reference</a></li>
+          <li><a href="architecture.html">Architecture</a></li>
+          <li><a href="invariants.html">Engineering invariants</a></li>
+          <li><a href="changelog.html">Changelog</a></li>
+        </ul>
+      </div>
+    </aside>
+    <article class="docs-article">
+      <div class="docs-breadcrumb">Evaluate · <a href="https://github.com/caoergou/portico/blob/main/docs/known-limitations.md">docs/known-limitations.md</a></div>
+      <h1 id="known-limitations-in-development-builds">Known limitations in development builds</h1>
+<p><a href="../zh/site-docs/known-limitations.html">简体中文摘要</a> · <a href="install.html">Install from source</a> · <a href="roadmap.html">Roadmap</a></p>
+<p>Review these limits before connecting people or unattended agents to a shared gateway.</p>
+<h2 id="task-grouping-and-billing">Task grouping and billing</h2>
+<p>Provider notices depend on the last successful directory read. The date a provider started charging a price may be unknown. Estimates cover only retained requests attributable to that provider model in the last 30 days. The estimate excludes requests with unknown cost and reports how many it left out. When recorded cache quantities do not distinguish separately priced one-hour writes or explicit reads, no estimate is shown. Usage can lag by 30 seconds. An older version writing the directory snapshot can drop notices. Check quotes again after a rolling upgrade.</p>
+<p>A task session is what the client names as one: a run or session header, a conversation, or the session of Claude Code, Codex or a recent OpenCode. A shared prompt cache key is not a session. Requests with no marker can appear as a time-window estimate, which cannot be paused and should not be used for exact allocation. The billing CSV records a task ID for a model request with a recognized marker and the billing group captured for each request (right after authentication for model, search, image, and HTTP skill requests; after parsing a metered MCP tool call; and on refusal for token counting). Older rows without a recorded billing group and administrator tests remain Unallocated. Reconciliation uses retained request rows. <a href="api.html#reconciliation-by-billing-group">Reconciliation by billing group</a> · <a href="inspect-request.html">Check the request trail</a></p>
+<p>A service account can remain active after its owner leaves. Review ownership and group limits. The default for everyone does not cover these accounts. Several limits can cover one charge. A shared group limit adds up the spend of the group's current members, so moving a caller moves its spend for the period.</p>
+<p>Gateway search (<code>POST /v1/search</code>) needs a configured search provider and a grant. With a spending limit, Portico refuses a search whose maximum charge it cannot price. A missing Tavily credit report leaves the charge pending. A lost reply stops fallback.</p>
+<p>Direct Anthropic Messages and OpenAI Responses standard searches cost $10 per 1,000 reported searches. A relay, missing receipt or unknown price leaves the search fee out. Records and the billing CSV flag the omission. Known token costs still count toward limits, and the actual total may be higher. Reports received before a stream breaks still count.</p>
+<p>When a spending limit applies, Portico refuses provider-hosted search with <code>400 request_cost_unbounded</code>, even with <code>max_uses</code>. The provider can count search results again on later turns, so the context window cannot cap the total input charge. Use <code>POST /v1/search</code> with a group grant instead. Callers without a limit and models exempt from limits can use provider-hosted search. The same rule applies to a request that asks the provider to call an MCP server. Where it is allowed, Portico records the token cost only, so check the provider’s invoice for tool fees. <a href="limits-and-billing.html">Review spending rules</a></p>
+<p>A spending limit also blocks search models such as <code>gpt-5-search-api</code> and <code>sonar</code> (including <code>sonar-*</code>). Portico recognizes the OpenRouter <code>web</code> plugin, <code>openrouter:web_search</code> tool and <code>:online</code> suffix. Disabling the plugin for one request does not disable <code>:online</code>.</p>
+<p>Under a spending limit, a request without search skips automatic search models and tries the next eligible route. Without a limit, a regular model can still fail over to a search model after an uncharged refusal. Once a search model receives a request, even a 429 without usage does not prove that no search ran. Portico stops there to avoid a second charge.</p>
+<p>Portico does not detect searches inside <code>openrouter:fusion</code>. When neither the request nor the model name identifies a search, Portico may miss both the spending check and the fee warning.</p>
+<p>Portico prices Anthropic <code>web_search_20250305</code> and <code>web_search_20260209</code> and OpenAI Responses <code>web_search</code> on direct USD routes. Other versions, including <code>web_search_20260318</code> and <code>web_search_preview</code>, have no price in Portico. The account’s cost factor applies to the standard fee just as it does to tokens. Subscription and free-pool accounts count no additional per-search charge. There is no separate search price setting.</p>
+<h2 id="deployment-and-operations">Deployment and operations</h2>
+<ul>
+<li><strong>1.5-second poll.</strong> Provider routes, fixed names, session pauses and member visibility refresh through <code>RevisionPoller</code>. If a poll fails, the replica keeps its last snapshot. A new name can take until the next successful poll to appear.</li>
+<li><strong>Existing fixed name.</strong> On PostgreSQL a request also checks the cached binding’s revision. A mismatch triggers a refresh before route selection. If the binding changes again before dispatch, the request stops. Retry only when Portico says it is safe.</li>
+<li><strong><a href="multi-replica.html">Three replicas on PostgreSQL 16</a>.</strong> The next request reflects a revoked grant or key, disabled service account or tighter guardrail. Concurrent spending limits match a single replica.</li>
+<li><strong>Mid-stream crash.</strong> One ledger entry stays <code>pending</code> with a 24-hour hold. Startup after expiry marks it <code>unknown</code> (<code>settlement_interrupted</code>).</li>
+<li><strong>Test scope.</strong> Run <code>scripts/multi-replica-acceptance.sh</code> manually. Three gateways share one Go test process. Crash recovery uses a child process. Kubernetes, multiple regions and PostgreSQL failover are untested.</li>
+<li><strong>A request waits at most 1 second for the guardrail policy on PostgreSQL.</strong> On PostgreSQL, every guarded model attempt, native token count, local token estimate, and administrator provider test confirms the stored guardrail policy from the database first. Requests that wait at the same time share a read, and no request gets the result of a read that began before it asked. A request can therefore wait for a read in progress and then for the next one, both within its 1 second (including waiting for a database connection). So requests can be refused when the database takes more than half a second for this read, or more than a third of a second while a policy change is being saved on the same replica, because a read that overlaps the change runs again. If the read fails or the second ends, the saved policy is damaged, a policy this replica had already read is gone, or 3 consecutive reads overlap policy activations, the replica refuses the request with <code>503 guardrail_policy_unavailable</code> and makes no provider call. If PostgreSQL cannot be reached at all, the key check fails first with <code>503 ledger_unavailable</code>. With no saved policy in the database, a replica that has not read one before uses the default policy. A slow or overloaded PostgreSQL database can therefore cause <code>503 guardrail_policy_unavailable</code>. A request can also be refused while the policy is being changed at the same moment, after three reads that each overlapped a change on the same replica; <code>TestPostgresReplicaGuardrailReadsUnderLoad</code> logs how often that happens on two replicas and asserts that it does not happen while nobody changes the policy. Such a refusal has <code>X-Should-Retry: true</code> unless an earlier provider attempt of the same request rules that out.</li>
+<li><strong>Guardrail alert and probe edge cases across replicas.</strong> The request records do not name the process that refused, so <code>other_process</code> in <code>guardrail_alert</code> is left out while the answering replica itself cannot read the policy or finds it damaged, and two such replicas do not report each other. A replica whose reads succeed, but too slowly for some requests, shows an alert until no request has run out of time for one minute. While it refuses a request at least every three seconds, that alert does not say that another process refuses requests too. An administrator connectivity test whose request is cancelled, or reaches its 30-second limit, while the policy is being read answers <code>502 upstream_error</code> even though no provider was called; in a pre-publish test, <code>502 upstream_error</code> is recorded as that model's status inside the publish result rather than as the status of the whole response (in both cases the record is <code>denied</code>, with no charge and no attempt, and the route is not enabled; feature tests map this to <code>cancelled</code>). With SQLite, a local token estimate is returned without another check of the policy: the count was checked when it arrived and before each provider.</li>
+<li><strong>Prompt-cache sticky affinity is per-replica in memory.</strong> Weighted routing is deterministic across replicas, but dynamic sticky cache session tracking (<code>internal/affinity</code>) lives in process memory on each replica. In the acceptance run (12 sessions × 6 turns across 2 routes), per-process affinity reuse dropped from 60/72 (83.3%) on 1 replica to 36/72 (50.0%) on 3 replicas behind round-robin. No correctness claim depends on cache affinity.</li>
+<li><strong>Recent interrupted PostgreSQL requests wait 24 hours before auto-recovery.</strong> SQLite marks all leftover <code>pending</code> ledger rows <code>unknown</code> immediately on boot because it is a single writer. On PostgreSQL, startup only marks <code>pending</code> rows older than 24 hours <code>unknown</code> (with <code>settlement_interrupted</code>) so a starting replica never clobbers another replica's in-flight request; a row orphaned by a crashed replica remains <code>pending</code> until a replica starts after that 24-hour hold window. Until then every page shows it as still running: a running request renews its hold for the first time after 23 hours, so nothing that is stored tells the two apart earlier.</li>
+<li><strong>No automatic snapshot on PostgreSQL.</strong> Pre-upgrade snapshots are taken for SQLite only. Run <code>pg_dump</code> before upgrading a PostgreSQL deployment.</li>
+<li><strong>Streams idle for 90 seconds are closed</strong> and the route enters cooldown. This is fixed in code; a provider that pauses longer before its first token can be cut off.</li>
+<li><strong>Check the SQLite snapshot conditions.</strong> A new program version or pending schema migration triggers a snapshot. Two source builds may both report <code>dev</code>. Keep a separate offline backup and the previous image. See <a href="upgrade-and-backup.html#safe-rollback-steps">Upgrade and backup</a>.</li>
+</ul>
+<h2 id="spend-limits-and-billing">Spend limits and billing</h2>
+<ul>
+<li><strong>Unknown costs stop counting after a while.</strong> A request that its client canceled before any usage was reported stops counting toward the cap 2 minutes after it ended, although the provider may still charge for it. Other requests whose cost is unknown (an ambiguous 5xx, a crash, a restart) stop counting 24 hours after they started. Nothing recomputes the cost later.</li>
+<li><strong>Alibaba Cloud Model Studio.</strong> For DeepSeek catalog rates with <a href="limits-and-billing.html#prices-by-the-hour">off-peak pricing</a>, Portico reserves at the adjusted peak rate. If the response ends off-peak, it records <strong>half that rate</strong>. Custom rates stay fixed. Bill comparison pending.</li>
+<li><strong>Holiday calendar.</strong> Portico lists Chinese public holidays for 2027. In other years a weekday holiday can still incur peak pricing. For direct DeepSeek calls, the time used by the provider is undocumented. Portico uses the end of the response.</li>
+<li><strong>Two prices in CNY are too low in peak hours.</strong> For <code>deepseek-v4-1-flash-261017</code> and <code>deepseek-v4-1-flash-261214</code> at Volcengine, the bundled CNY price is the off-peak price. It applies only when the account asks for CNY. Until it is corrected, set a custom price if the peak price matters.</li>
+<li><strong>Some free models are unpriced.</strong> A price of zero counts only when the provider declares the model free, because price lists also have a zero for a fee by song, by second or by request. A free model without such a statement, for example at Amazon Nova or Poolside, is unpriced until you set a price of 0.</li>
+<li><strong>Catalog prices are those of the global endpoint and the standard service tier.</strong> Surcharges of regional endpoints (for example Google Vertex AI, Azure and OpenAI data residency) and of priority tiers are not added. Set a custom price or a cost factor for such an account.</li>
+<li><strong>Requests without a known cost are counted, not priced.</strong> An interrupted stream or a missing price leaves a request unpriced for good (<code>subscription_quota</code> and <code>free_pool</code> accounts settle at zero marginal cost by design). Limits show the known spend and, beside it, the number of finished requests whose cost is unknown. For a member with about 90,000 refused requests in one month, reading the limits takes one to four seconds longer, because every one of them is judged again.</li>
+<li><strong>Anthropic 5m vs. 1h cache-write sub-tiers are not billed separately yet.</strong> When <code>cache_creation_input_tokens</code> has no dedicated <code>CacheWrite</code> rate on a custom route, it falls back conservatively rather than distinguishing 5-minute and 1-hour write TTL multipliers (<code>Wave C</code>, <code>#397</code>).</li>
+<li><strong>Reservations are conservative.</strong> The pre-request hold is estimated from request size and the highest input price, so it can exceed the real charge by more than an order of magnitude for long, cache-heavy contexts. Several concurrent sessions can exhaust a cap before the money is spent.</li>
+<li><strong>Inline encrypted reasoning is sized by its encoded bytes.</strong> Thinking signatures and encrypted reasoning items are reserved from their request-body size, which over-estimates tokens for ordinary ciphertext. If a provider compresses reasoning before encrypting it, the expanded billed input can exceed that estimate. Inputs whose billed tokens are not visible in the body are refused under a cap instead: server-side history handles (<code>compaction</code>, <code>item_reference</code>, <code>previous_response_id</code>, <code>conversation</code>, <code>prompt</code>), a <code>tool_search_output</code> carrying hosted tools, and <code>context_management</code> (server-side compaction).</li>
+<li><strong>Images are reserved at a fixed ceiling, video at the longest input; audio and files are refused under a cap.</strong> Each image part reserves 16,384 input tokens on top of the request size, which over-estimates ordinary screenshots until the request settles at its real usage. A request with a video reserves the price of the longest input that the model reads, because providers bill a clip by its length. That is far more than a short clip costs, so a clip can be refused while a small part of the cap is left. It counts with the price of text: where a model charges more for audio, a clip with sound can cost more than was reserved. Audio, documents, files, and video for a model whose longest input Portico does not know have no such ceiling, so members with a spend cap get <code>request_cost_unbounded</code>.</li>
+<li><strong>A clip is data in the request or a public web link.</strong> Portico refuses IDs of files that were uploaded to a provider, addresses and names of private networks, and data larger than 8 MiB. It does not open a link and does not ask DNS, so it cannot tell whether the provider can open it, whether a public name leads to a private address, or whether a link in the field of a picture leads to a video. It does not translate a clip between API formats, and the Responses API carries none. The length is not checked: the provider refuses or bills a long clip.</li>
+<li><strong>Periods use UTC by default.</strong> Daily and monthly caps reset at 00:00 UTC unless you set a timezone in the limits settings; the soft monthly budget always uses the UTC month.</li>
+</ul>
+<h2 id="identity-and-access">Identity and access</h2>
+<ul>
+<li><strong>Removing administrator rights takes up to 12 hours unless signed out.</strong> Group claims are re-read only at sign-in and browser sessions last 12 hours. Call <code>POST /admin/api/people/{user}/sign-out</code> to end that person's sessions at once. An <code>admin_subject</code> set in configuration can only be removed by editing the configuration.</li>
+<li><strong>Losing a group does not lock a member out automatically.</strong> A member whose groups no longer map to any Portico group can still sign in and create keys, and keys of people who never sign in again keep working. Offboard leavers explicitly with <code>POST /admin/api/people/{user}/offboard</code>.</li>
+<li><strong>Personal key self-service changes are not written to the admin config audit table.</strong> Members creating or revoking their own keys leave no admin configuration audit record.</li>
+<li><strong>The guardrail covers conversation content, not every field or endpoint.</strong> On generation endpoints it reads system prompts, messages, tool arguments, tool results, reasoning history, extra fields of messages and content blocks, decision inputs and the values of catalog-declared parameters. Personal data and custom patterns in other fields are sent as they are: identifiers such as tool call IDs, signatures, encrypted content, file bytes, tool names, descriptions and schemas, output schemas, stop sequences, media URLs other than links to a video, <code>metadata</code>, <code>user</code>, and any top-level request field Portico passes through without knowing it. A link to a video is refused when a custom pattern matches it, and personal data in it is sent as it is. When tokens are counted, numbers and object names are not checked either. Embeddings, rerank, image, audio and search requests, and decisions sent to a native <code>portico-decision</code> upstream, are not checked at all, not even for secrets. Keep sensitive data out of these fields and endpoints.</li>
+</ul>
+<h2 id="providers-and-protocols">Providers and protocols</h2>
+<ul>
+<li><strong>AWS Bedrock supports Bearer API keys and static IAM SigV4 credentials.</strong> Ambient EC2/ECS IMDS instance-profile credential discovery is intentionally disabled so the gateway never probes host metadata (<code>INV-12</code>).</li>
+<li><strong>Thinking history pins a route.</strong> When one public model is served by routes on different provider accounts, requests that carry thinking or encrypted reasoning history must hit a compatible account (<code>X-Portico-Session-Pin</code> or single-account primary routing).</li>
+<li><strong>Outbound secret detection is pattern based.</strong> It recognises common provider and cloud key formats; credentials in custom formats (for example base64-encoded kubeconfig files) pass through unchanged. The <code>block</code> mode, secrets in the model name, and token counting requests with a built-in secret pattern are rejected with HTTP 400.</li>
+</ul>
+      <nav class="docs-pager" aria-label="Page navigation">
+      <a class="pager-link" href="roadmap.html"><small>Previous</small><strong>← Roadmap</strong></a>
+      <a class="pager-link pager-next" href="api.html"><small>Next</small><strong>HTTP API reference →</strong></a>
+      </nav>
+    </article>
+    <aside class="docs-toc" aria-label="Table of contents">
+      <p class="docs-toc-title">On this page</p>
+      <div class="toc">
+<ul>
+<li><a href="#task-grouping-and-billing">Task grouping and billing</a></li>
+<li><a href="#deployment-and-operations">Deployment and operations</a></li>
+<li><a href="#spend-limits-and-billing">Spend limits and billing</a></li>
+<li><a href="#identity-and-access">Identity and access</a></li>
+<li><a href="#providers-and-protocols">Providers and protocols</a></li>
+</ul>
+</div>
+
+    </aside>
+  </div>
+  <footer class="site-footer">
+    <div>Portico · A self-hosted AI gateway for your organization</div>
+    <div class="footer-links">
+      <a href="../index.html#docs">Docs</a>
+      <a href="../site-docs/invariants.html">Invariants</a>
+      <a href="../site-docs/known-limitations.html">Known Limitations</a>
+      <a href="https://github.com/caoergou/portico/releases">Releases</a>
+      <a href="https://github.com/caoergou/portico/blob/main/SECURITY.md">Security</a>
+      <a href="https://github.com/caoergou/portico/blob/main/LICENSE">Apache-2.0</a>
+    </div>
+  </footer>
+<script>
+document.querySelectorAll('pre > code').forEach(code => {
+  const btn = document.createElement('button');
+  const zh = document.documentElement.lang === 'zh-CN';
+  const label = zh ? '复制' : 'Copy';
+  btn.className = 'copy-btn';
+  btn.type = 'button';
+  btn.textContent = label;
+  btn.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(code.textContent.trim());
+      btn.textContent = zh ? '已复制' : 'Copied';
+    } catch {
+      btn.textContent = zh ? '请手动复制' : 'Copy manually';
+    }
+    setTimeout(() => { btn.textContent = label; }, 1800);
+  });
+  code.parentElement.appendChild(btn);
+});
+const views = document.querySelectorAll('.switcher button');
+views.forEach(button => button.addEventListener('click', () => {
+  views.forEach(view => {
+    view.setAttribute('aria-pressed', String(view === button));
+    document.getElementById(view.getAttribute('aria-controls')).hidden = view !== button;
+  });
+}));
+</script>
+</body>
+</html>

@@ -1,0 +1,76 @@
+# 在单机上安装 Portico
+
+[English](README.md)
+
+> 发布包里只带英文版说明，本页供在仓库里阅读。首次公开发布（v0.1.0）之前没有发布包，请按下面的「从源码安装」操作，完整步骤见[安装与登录](../../docs/guide/install.zh-CN.md)。首次启动前先在本地账号和 OIDC 之间选定一种。
+
+## 启动 Portico
+
+### 从发布包安装
+
+发布包里的 `compose.yaml` 已经固定了该版本的镜像。把它放进一个空目录。使用 OIDC 时，先按下文[使用 OIDC 登录](#使用-oidc-登录)填好 `.env`。然后启动 Portico。
+
+```sh
+docker compose up -d
+```
+
+使用本地账号（默认）时，读取一次性初始化口令，再从下面的第 3 步继续。使用 OIDC 时没有初始化口令，也没有初始化页面。身份提供商会把浏览器带回 `PORTICO_PUBLIC_URL` 指向的地址，所以要先配好[公开 HTTPS 地址](#使用公开-https-地址)，再打开这个地址，通过身份提供商登录。
+
+```sh
+docker compose exec portico portico-server setup-token
+```
+
+### 从源码安装
+
+1. 在仓库根目录运行 `docker build -t portico:local .`。将 `deploy/selfhost/compose.yaml` 复制到空目录，选择未使用的 Compose 项目名，避免复用已有数据卷。
+2. 在该目录的 `.env` 分两行写入 `COMPOSE_PROJECT_NAME=portico-pilot` 和 `PORTICO_IMAGE=portico:local`。先运行 `docker compose config --images`，确认输出为 `portico:local`。使用 OIDC 时，现在就写入[使用 OIDC 登录](#使用-oidc-登录)一节的配置，然后启动 Portico。
+
+   ```sh
+   docker compose up -d --pull never
+   ```
+
+   使用本地账号时，读取一次性初始化口令。使用 OIDC 时跳过这一条和第 3 步。先配好[公开 HTTPS 地址](#使用公开-https-地址)，再打开这个地址，通过身份提供商登录。
+
+   ```sh
+   docker compose exec portico portico-server setup-token
+   ```
+
+3. 使用本地账号时，在宿主机上打开[初始化页面](http://localhost:8080/setup)，输入一次性口令，创建管理员并下载凭证封存密钥，将备份放在数据卷之外。邀请远程用户前先配置 HTTPS。然后[接入供应商](../../docs/guide/connect-provider.zh-CN.md)，[给同事或服务账号开通模型](../../docs/guide/member-setup.zh-CN.md)。
+
+## 使用公开 HTTPS 地址
+
+邀请远程成员前，先配置 HTTPS 反向代理。代理转发到 `127.0.0.1:8080`，传递公开 `Host` 和协议，并关闭响应缓冲以支持流式输出。Portico 的 HTTP 端口应继续只监听回环地址。在 `.env` 中将 `PORTICO_PUBLIC_URL` 设为 HTTPS 源地址，例如 `https://ai.example.com`。首次安装且使用本地账号时，从该地址打开 `/setup`。在 `.env` 中将 `PORTICO_TRUSTED_PROXIES` 设为 Portico 看到的反向代理地址或网段（逗号分隔，例如 `127.0.0.1/32` 或内网反代 CIDR），并让反代传递 `X-Forwarded-For` 或 `X-Real-IP`，使登录、首次设置与接入码限流按真实客户端分别计数，避免所有请求共用反代地址。
+
+可选配置及默认值见 `.env.example`。留空使用默认值。`PORTICO_PORT` 可修改主机端口，默认 `8080`。修改后运行 `docker compose up -d` 生效。
+
+## 使用 OIDC 登录
+
+首次设置前选定 OIDC。已初始化的本地账号实例目前不能原地切换到 OIDC。在身份提供商登记回调地址：公开 HTTPS 源地址加 `/auth/callback`。在 `.env` 中设置 `PORTICO_PUBLIC_URL`、`PORTICO_OIDC_ISSUER`、`PORTICO_OIDC_CLIENT_ID`、`PORTICO_OIDC_CLIENT_SECRET` 和 `PORTICO_ADMIN_SUB`（管理员的准确 `sub`）。同时设置 `PORTICO_SESSION_SECRET`（至少 32 字节）和 `PORTICO_CREDENTIAL_SEAL_KEY`。配置 OIDC 后，Portico 会跳过本地账号设置，不显示初始化页面，也不会自动生成这两把密钥。
+
+源码中的 `init-selfhost.sh` 是可选工具。配置 OIDC 或需要自行管理会话密钥与封存密钥时，可用它准备 `.env`。默认首装会自行生成并保存这两把密钥。
+
+## 备份凭证密钥
+
+首次设置成功后，从页面下载凭证密钥，下载机会只有一次。把它保存在主机和数据卷之外、限制访问的密钥库中。若自行设置了 `PORTICO_CREDENTIAL_SEAL_KEY`，请备份该值。保留 `portico-keys` 和 `portico-data` 两个卷：自动生成的密钥位于 `portico-keys`，丢失封存密钥后，Portico 无法解密已经保存的上游凭证或代理密钥。
+
+## 接入内网模型
+
+Portico 默认禁止访问私网与回环地址。在 `.env` 中将 `PORTICO_EGRESS_ALLOW_CIDRS` 设为受信任的上游地址或网段，以逗号分隔，例如 `10.20.30.12/32,10.20.31.0/28`。优先放行单个主机地址。`PORTICO_ALLOW_LOOPBACK_EGRESS=1` 还会放行 **Portico 网络命名空间内**的回环地址，仅在上游也位于该环境时开启。这些设置会扩大 Portico 能访问的内部服务范围，应缩小放行范围，只允许受信任的运维人员修改。`169.254.0.0/16` 内的链路本地地址始终禁止访问，包括云元数据端点。
+
+## 视频需要的内存
+
+Compose 文件没有设置内存上限。Portico 空闲时约占 90 MiB。带视频的请求处理期间，每段视频约占其大小十倍的内存：一段 7 MiB 的视频让总占用最高到 210 MiB，八段同时处理最高到 800 MiB。如果你给容器设置内存上限，而成员会发送视频，请至少设为 1 GiB。上限为 256 MiB 时，同时处理两段这样的视频就会让进程退出。
+
+## 升级与恢复
+
+修改 `PORTICO_IMAGE` 并重建容器前，记下原镜像标签，保管好凭证封存密钥。Portico 用不同程序版本打开已有数据库，或准备迁移数据时，会先在数据卷的 `/var/lib/portico/backups/pre-<旧版本>-<UTC 时间>.db` 保存快照。文件名里的 `unknown` 表示旧库还未记录程序版本，恢复时用你记下的原镜像标签。快照写不出来，或数据版本超出当前程序支持范围，Portico 会拒绝启动。
+
+Portico 启动成功后，默认保留最近五份快照。启动失败后重试会沿用本次升级的原始快照，也不会删除旧快照。在 `.env` 中设置 `PORTICO_BACKUP_RETENTION` 可调整份数，值须为正整数；设置 `PORTICO_BACKUP_DIR` 可修改数据卷内的备份目录名。Compose 会将这两个设置传给 Portico，未填写或留空时使用默认值。手动创建的目录须允许 Portico 写入，权限须为 `0700`。
+
+自动快照和数据库保存在同一个卷里。请把备份另存到主机之外，避免数据卷损坏后同时丢失。
+
+按以下步骤恢复：
+
+1. 运行 `docker compose stop portico`，确保没有其他进程使用数据卷。替换文件前，先另存当前数据库和仍存在的旁路文件。
+2. 在能访问数据卷的 shell 中，把选中的快照复制到卷根目录的 `portico.db.restore`，保留属主和权限（`0600`）。移除存在的 `portico.db-wal`、`portico.db-shm` 和 `portico.db-journal`，再将 `portico.db.restore` 重命名为 `portico.db`，覆盖旧文件。如果配置了其他数据库路径，使用实际路径及其对应的旁路文件名。
+3. 在 `.env` 中将 `PORTICO_IMAGE` 改回生成这份快照时的程序版本，运行 `docker compose up -d --pull never portico`，继续使用原封存密钥。验证已有个人密钥能用、历史用量可查，且上游连接仍可使用已保存的凭证。

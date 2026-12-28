@@ -1,0 +1,287 @@
+{
+ "comment": "Native portal compatibility cases for web/src/test/contract.test.ts and scripts/test_portal_contract.cjs. A hash entry is an administrator's unless it says admin:false. Retired messages must have no effect. A retired path opens the path it lists.",
+ "hashes": [
+  {
+   "hash": "#vendors",
+   "page": "vendors"
+  },
+  {
+   "hash": "#home",
+   "page": "home"
+  },
+  {
+   "hash": "#status",
+   "page": "status"
+  },
+  {
+   "hash": "#models",
+   "page": "models"
+  },
+  {
+   "hash": "#connect",
+   "page": "connect"
+  },
+  {
+   "hash": "#member-connect",
+   "page": "member-connect"
+  },
+  {
+   "hash": "#cli",
+   "page": "cli"
+  },
+  {
+   "hash": "#member-tools",
+   "page": "member-tools"
+  },
+  {
+   "hash": "#member-api",
+   "page": "member-api"
+  },
+  {
+   "hash": "#usage?status=failed",
+   "page": "usage"
+  },
+  {
+   "hash": "#traces?user=bob",
+   "page": "traces"
+  },
+  {
+   "hash": "#people?groups",
+   "page": "people"
+  },
+  {
+   "hash": "#people?pending",
+   "page": "inbox"
+  },
+  {
+   "hash": "#plugins",
+   "page": "plugins"
+  },
+  {
+   "hash": "#settings?tab=x",
+   "page": "settings"
+  },
+  {
+   "hash": "#changes",
+   "page": "changes"
+  },
+  {
+   "hash": "#vendors?q=x",
+   "page": "vendors"
+  },
+  {
+   "hash": "#connect-mcp-demo-docs",
+   "page": "connect"
+  },
+  {
+   "hash": "#catalog",
+   "page": "connect"
+  },
+  {
+   "hash": "#channels",
+   "page": "vendors"
+  },
+  {
+   "hash": "#channels?proxies",
+   "page": "settings"
+  },
+  {
+   "hash": "#review",
+   "page": "home"
+  },
+  {
+   "hash": "#overview",
+   "page": "home"
+  },
+  {
+   "hash": "#requests",
+   "page": "home"
+  },
+  {
+   "hash": "#access",
+   "page": "people"
+  },
+  {
+   "hash": "#audit",
+   "page": "traces"
+  },
+  {
+   "hash": "#proxies",
+   "page": "settings"
+  },
+  {
+   "hash": "#nope",
+   "page": "home",
+   "admin": true
+  },
+  {
+   "hash": "#nope",
+   "page": "connect",
+   "admin": false
+  },
+  {
+   "hash": "#vendors",
+   "page": "connect",
+   "admin": false
+  },
+  {
+   "hash": "#home",
+   "page": "connect",
+   "admin": false
+  },
+  {
+   "hash": "#plugins",
+   "page": "connect",
+   "admin": false
+  },
+  {
+   "hash": "#channels?model=x",
+   "page": "connect",
+   "admin": false
+  }
+ ],
+ "paths": [
+  {
+   "path": "/people?member=team%2Fsam",
+   "to": "/people/team%2Fsam"
+  },
+  {
+   "path": "/people?pending",
+   "to": "/inbox"
+  },
+  {
+   "path": "/people?pending=1",
+   "to": "/inbox"
+  },
+  {
+   "path": "/people?pending&groups",
+   "to": "/inbox"
+  },
+  {
+   "path": "/plugins",
+   "to": "/plugins"
+  },
+  {
+   "path": "/settings?tab=plugins",
+   "to": "/plugins"
+  },
+  {
+   "path": "/settings?tab=audit",
+   "to": "/changes"
+  },
+  {
+   "path": "/changes",
+   "to": "/changes"
+  }
+ ],
+ "locales": [
+  {
+   "prefs": [
+    "zh-CN"
+   ],
+   "locale": "zh-CN"
+  },
+  {
+   "prefs": [
+    null,
+    "fr-FR",
+    "en-GB"
+   ],
+   "locale": "en"
+  },
+  {
+   "prefs": [
+    "",
+    "zh-TW"
+   ],
+   "locale": "zh-CN"
+  },
+  {
+   "prefs": [],
+   "locale": "en"
+  },
+  {
+   "prefs": [
+    "en-US"
+   ],
+   "locale": "en"
+  },
+  {
+   "prefs": [
+    "ZH-cn"
+   ],
+   "locale": "zh-CN"
+  },
+  {
+   "prefs": [
+    "fr"
+   ],
+   "locale": "en"
+  }
+ ],
+ "retiredMessages": [
+  "portico:navigate"
+ ],
+ "returns": [
+  {
+   "next": "/vendors?x=1",
+   "ok": true
+  },
+  {
+   "next": "/",
+   "ok": true
+  },
+  {
+   "next": "/connect/tools",
+   "ok": true
+  },
+  {
+   "next": "/cli",
+   "ok": true
+  },
+  {
+   "next": "/cli/login?code=K7QF-29XM",
+   "ok": true
+  },
+  {
+   "next": "//evil.example",
+   "ok": false
+  },
+  {
+   "next": "/\\evil",
+   "ok": false
+  },
+  {
+   "next": "https://evil.example",
+   "ok": false
+  },
+  {
+   "next": "vendors",
+   "ok": false
+  },
+  {
+   "next": "/legacy/",
+   "ok": false
+  },
+  {
+   "next": "/legacy/index.html",
+   "ok": false
+  },
+  {
+   "next": "/legacy?x",
+   "ok": false
+  },
+  {
+   "next": "/legacy#x",
+   "ok": false
+  },
+  {
+   "next": "/a\u0000b",
+   "ok": false
+  },
+  {
+   "next": "/a\nb",
+   "ok": false
+  }
+ ]
+}

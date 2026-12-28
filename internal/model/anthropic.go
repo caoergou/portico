@@ -1,0 +1,349 @@
+package model
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+
+	"github.com/caoergou/portico/internal/manifest"
+	"github.com/caoergou/portico/internal/pricing"
+)
+
+// ProxyAnthropic passes an Anthropic Messages request through to an upstream
+// that speaks the same protocol, and reads usage from the reply or stream. When
+// omitFailureResponse is set, the caller renders the failure response.
+func ProxyAnthropic(ctx context.Context, m *manifest.Manifest, upstreamModel string, body map[string]any, in http.Header, w http.ResponseWriter, omitFailureResponse bool) (pricing.Usage, int, error) {
+	body["model"] = upstreamModel
+	rwWarns, rwErr := ApplySupplierRequestRules(m, "anthropic", upstreamModel, body)
+	if rwErr != nil {
+		return nil, http.StatusBadRequest, fmt.Errorf("%w: %w", ErrRequestTranslation, rwErr)
+	}
+	AddSupplierWarnings(w.Header(), rwWarns...)
+	resp, err := postMessages(ctx, m, body, in)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer resp.Body.Close()
+	captureRequestID(w.Header(), resp.Header)
+	stream, _ := body["stream"].(bool)
+	if resp.StatusCode >= 300 || (stream && prepareStreamBody(resp)) {
+		return providerFailure(resp, w, omitFailureResponse, (*anthropicUsage).toUsage)
+	}
+	w.Header().Set("Content-Type", resp.Header.Get("Content-Type"))
+	if !stream {
+		raw, err := readCompletion(resp.Body)
+		if err != nil {
+			return nil, resp.StatusCode, err
+		}
+		normRaw, embStatus, embErr := ApplySupplierStatus200Hooks(m, "anthropic", upstreamModel, raw)
+		if embErr != nil {
+			writeEmbeddedStatusError(w, embStatus, omitFailureResponse)
+			return nil, embStatus, embErr
+		}
+		raw = normRaw
+		searchReport(ctx).observeMessagesSearch(raw)
+		var v struct {
+			Type, Role string
+			Content    []json.RawMessage
+			Error      json.RawMessage
+			Usage      *anthropicUsage
+		}
+		if err := json.Unmarshal(raw, &v); err != nil {
+			return nil, resp.StatusCode, err
+		}
+		if v.Type != "message" || v.Role != "assistant" || v.Content == nil || (len(v.Error) > 0 && string(v.Error) != "null") || (len(v.Content) == 0 && hasInlineBaseRespError(raw)) {
+			if pe := inlineProviderError(resp.StatusCode, raw); pe != nil {
+				return v.Usage.toUsage(), resp.StatusCode, pe
+			}
+			return v.Usage.toUsage(), resp.StatusCode, errors.New("provider did not return an assistant Messages response")
+		}
+		w.WriteHeader(resp.StatusCode)
+		_, err = w.Write(raw)
+		return v.Usage.toUsage(), resp.StatusCode, err
+	}
+	w.WriteHeader(resp.StatusCode)
+	sentError := false
+	u, err := readMessagesStreamWithReport(resp.Body, searchReport(ctx), func(event messageEvent, frame []byte) error {
+		if event.Type == "error" {
+			sentError = true
+		}
+		if sentError && omitFailureResponse {
+			_, err := io.WriteString(w, anthropicStreamError)
+			return err
+		}
+		_, err := w.Write(frame)
+		if f, ok := w.(http.Flusher); ok {
+			f.Flush()
+		}
+		return err
+	})
+	if err != nil && !sentError {
+		_, _ = io.WriteString(w, anthropicStreamError)
+	}
+	return u, resp.StatusCode, err
+}
+
+type messageEvent struct {
+	Type    string `json:"type"`
+	Message struct {
+		Usage *anthropicUsage `json:"usage"`
+	} `json:"message"`
+	Usage *anthropicUsage `json:"usage"`
+}
+
+func readMessagesStream(r io.Reader, emit func(messageEvent, []byte) error) (pricing.Usage, error) {
+	return readMessagesStreamWithReport(r, nil, emit)
+}
+
+func readMessagesStreamWithReport(r io.Reader, report *Exchange, emit func(messageEvent, []byte) error) (pricing.Usage, error) {
+	var usage anthropicUsage
+	err := readSSE(r, maxMessagesSSEFrameBytes, func(data, frame []byte) (bool, error) {
+		var e messageEvent
+		if len(data) > 0 {
+			if err := json.Unmarshal(data, &e); err != nil || e.Type == "" {
+				return false, errors.New("invalid Messages event")
+			}
+			report.observeMessagesSearch(data)
+			switch e.Type {
+			case "message_start":
+				usage.update(e.Message.Usage)
+			case "message_delta", "error":
+				usage.update(e.Usage)
+			}
+		}
+		if err := emit(e, frame); err != nil {
+			return false, err
+		}
+		if e.Type == "error" {
+			return false, errors.New("provider returned a stream error")
+		}
+		return e.Type == "message_stop", nil
+	})
+	return usage.toUsage(), err
+}
+
+func postMessages(ctx context.Context, m *manifest.Manifest, body map[string]any, headers http.Header) (*http.Response, error) {
+	b, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	base := strings.TrimSuffix(strings.TrimRight(m.Upstream.URL, "/"), "/v1")
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/v1/messages", bytes.NewReader(b))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	if key := m.Secret("api_key"); key != "" {
+		req.Header.Set("x-api-key", key)
+	}
+	req.Header.Set("anthropic-version", firstNonEmpty(headers.Get("anthropic-version"), "2023-06-01"))
+	if beta := headers.Get("anthropic-beta"); beta != "" {
+		req.Header.Set("anthropic-beta", beta)
+	}
+	return DoChannelRequest(m, req)
+}
+
+const anthropicStreamError = "event: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"api_error\",\"message\":\"The model provider could not complete the request.\"}}\n\n"
+
+type anthropicUsage struct {
+	InputTokens         *float64 `json:"input_tokens"`
+	OutputTokens        *float64 `json:"output_tokens"`
+	CacheReadTokens     *float64 `json:"cache_read_input_tokens"`
+	CacheCreationTokens *float64 `json:"cache_creation_input_tokens"`
+}
+
+// Stream usage events contain cumulative counts and can omit unchanged fields.
+func (a *anthropicUsage) update(v *anthropicUsage) {
+	if v == nil {
+		return
+	}
+	if v.InputTokens != nil {
+		a.InputTokens = v.InputTokens
+	}
+	if v.OutputTokens != nil {
+		a.OutputTokens = v.OutputTokens
+	}
+	if v.CacheReadTokens != nil {
+		a.CacheReadTokens = v.CacheReadTokens
+	}
+	if v.CacheCreationTokens != nil {
+		a.CacheCreationTokens = v.CacheCreationTokens
+	}
+}
+
+func (a *anthropicUsage) toUsage() pricing.Usage {
+	if a == nil {
+		return nil
+	}
+	u := pricing.Usage{}
+	// input_tokens excludes cache reads and writes; each has its own price.
+	if validCount(a.InputTokens) {
+		u["input_tokens"] = *a.InputTokens
+	}
+	if validCount(a.CacheCreationTokens) {
+		u["cache_write_tokens"] = *a.CacheCreationTokens
+	}
+	if validCount(a.CacheReadTokens) {
+		u["cache_read_tokens"] = *a.CacheReadTokens
+	}
+	if validCount(a.OutputTokens) {
+		u["output_tokens"] = *a.OutputTokens
+	}
+	if len(u) == 0 {
+		return nil
+	}
+	return u
+}
+
+func messageUsage(u pricing.Usage) map[string]float64 {
+	usage := make(map[string]float64, len(u))
+	for k, v := range u {
+		switch k {
+		case "cache_read_tokens":
+			k = "cache_read_input_tokens"
+		case "cache_write_tokens":
+			k = "cache_creation_input_tokens"
+		}
+		usage[k] = v
+	}
+	return usage
+}
+
+func firstNonEmpty(xs ...string) string {
+	for _, x := range xs {
+		if x != "" {
+			return x
+		}
+	}
+	return ""
+}
+
+// Recorder captures a non-stream response for translation.
+type Recorder struct {
+	H      http.Header
+	Status int
+	Body   bytes.Buffer
+}
+
+// NewRecorder returns an empty recorder.
+func NewRecorder() *Recorder { return &Recorder{H: http.Header{}, Status: 200} }
+
+// Header implements http.ResponseWriter.
+func (r *Recorder) Header() http.Header { return r.H }
+
+// Write implements http.ResponseWriter.
+func (r *Recorder) Write(p []byte) (int, error) { return r.Body.Write(p) }
+
+// WriteHeader implements http.ResponseWriter.
+func (r *Recorder) WriteHeader(code int) { r.Status = code }
+
+// ErrCountTokensUnsupported indicates an Anthropic-compatible upstream does not
+// expose a native /v1/messages/count_tokens endpoint (404/405/501).
+var ErrCountTokensUnsupported = errors.New("provider does not implement count_tokens")
+
+// ErrCountTokensMissing indicates the provider accepted the request but returned no count.
+var ErrCountTokensMissing = errors.New("provider accepted count_tokens without returning input_tokens")
+
+var allowedCountTokensFields = map[string]bool{
+	"model":       true,
+	"system":      true,
+	"messages":    true,
+	"tools":       true,
+	"tool_choice": true,
+	"thinking":    true,
+}
+
+func filterCountTokensBetaHeader(raw string) string {
+	if raw == "" {
+		return ""
+	}
+	parts := strings.Split(raw, ",")
+	kept := make([]string, 0, len(parts))
+	for _, part := range parts {
+		tok := strings.TrimSpace(part)
+		if tok == "" {
+			continue
+		}
+		low := strings.ToLower(tok)
+		if strings.HasPrefix(low, "files-api-") || strings.HasPrefix(low, "mcp-client-") || strings.HasPrefix(low, "code-execution-") {
+			continue
+		}
+		kept = append(kept, tok)
+	}
+	return strings.Join(kept, ",")
+}
+
+// ProxyAnthropicCountTokens forwards an Anthropic /v1/messages/count_tokens
+// request through Portico's credentialed egress choke point (DoChannelRequest),
+// allowlisting safe top-level fields and rewriting the target model.
+// A failure's usage is evidence of acceptance, separate from the requested count.
+func ProxyAnthropicCountTokens(ctx context.Context, m *manifest.Manifest, upstreamModel string, body map[string]any, headers http.Header) (int64, pricing.Usage, http.Header, int, error) {
+	wire := make(map[string]any, len(allowedCountTokensFields))
+	for k, v := range body {
+		if !allowedCountTokensFields[k] {
+			continue
+		}
+		wire[k] = v
+	}
+	wire["model"] = upstreamModel
+	b, err := json.Marshal(wire)
+	if err != nil {
+		return 0, nil, nil, 0, err
+	}
+	base := strings.TrimSuffix(strings.TrimRight(m.Upstream.URL, "/"), "/v1")
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/v1/messages/count_tokens", bytes.NewReader(b))
+	if err != nil {
+		return 0, nil, nil, 0, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	if key := m.Secret("api_key"); key != "" {
+		req.Header.Set("x-api-key", key)
+	}
+	req.Header.Set("anthropic-version", firstNonEmpty(headers.Get("anthropic-version"), "2023-06-01"))
+	if beta := filterCountTokensBetaHeader(headers.Get("anthropic-beta")); beta != "" {
+		req.Header.Set("anthropic-beta", beta)
+	}
+	resp, err := DoChannelRequest(m, req)
+	if err != nil {
+		return 0, nil, nil, 0, err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode >= 300 {
+		usage, status, err := providerFailure(resp, NewRecorder(), true, (*anthropicUsage).toUsage)
+		if len(usage) == 0 && !errors.Is(err, ErrAcceptanceUnknown) {
+			switch status {
+			case http.StatusNotFound, http.StatusMethodNotAllowed, http.StatusNotImplemented:
+				err = ErrCountTokensUnsupported
+			}
+		}
+		return 0, usage, resp.Header, status, err
+	}
+	raw, readErr := readCompletion(resp.Body)
+	if readErr != nil {
+		return 0, nil, resp.Header, resp.StatusCode, readErr
+	}
+	var parsed struct {
+		Type        string          `json:"type"`
+		InputTokens *float64        `json:"input_tokens"`
+		Error       json.RawMessage `json:"error"`
+	}
+	if err := json.Unmarshal(raw, &parsed); err != nil {
+		return 0, nil, resp.Header, resp.StatusCode, err
+	}
+	if parsed.Type == "error" || (len(parsed.Error) > 0 && string(parsed.Error) != "null") {
+		return 0, nil, resp.Header, resp.StatusCode, errors.New("provider returned an error payload on count_tokens")
+	}
+	if parsed.InputTokens == nil {
+		return 0, nil, resp.Header, resp.StatusCode, ErrCountTokensMissing
+	}
+	if !validCount(parsed.InputTokens) {
+		return 0, nil, resp.Header, resp.StatusCode, errors.New("provider returned an invalid input_tokens count")
+	}
+	return int64(*parsed.InputTokens), nil, resp.Header, http.StatusOK, nil
+}

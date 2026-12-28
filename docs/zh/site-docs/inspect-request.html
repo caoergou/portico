@@ -1,0 +1,425 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="遇到 402 能重试吗？按请求 ID 查原因和费用。">
+  <title>排查请求 — Portico 文档</title>
+  <link rel="canonical" href="https://caoergou.github.io/portico/zh/site-docs/inspect-request.html">
+  <link rel="describedby" href="../llms.txt">
+  <link rel="alternate" type="text/markdown" href="../../guide/inspect-request.zh-CN.md">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%7Bfill%3A%2326262b%3Bstroke%3A%2374747d%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%23111113%22%2F%3E%3Cpath%20d%3D%22M8%2019v-6a5%205%200%200%201%2010%200v6m-5%200v-5%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
+  <link rel="stylesheet" href="../../assets/landing.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="bar">
+      <a class="mark" href="../../zh/index.html"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%7Bfill%3A%2326262b%3Bstroke%3A%2374747d%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%23111113%22%2F%3E%3Cpath%20d%3D%22M8%2019v-6a5%205%200%200%201%2010%200v6m-5%200v-5%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E" alt="">Portico</a>
+      <nav>
+        <a class="wide-nav" href="../../zh/index.html#quickstart">开始使用</a>
+        <a class="wide-nav" href="../../zh/index.html#why-portico">使用场景</a>
+        <a href="../../zh/index.html#docs" class="active">文档</a>
+        <a class="wide-nav" href="../../zh/site-docs/changelog.html">更新记录</a>
+        <a href="https://github.com/caoergou/portico">GitHub</a>
+        <a class="lang-pill" href="../../site-docs/inspect-request.html" hreflang="en" lang="en">English</a>
+      </nav>
+    </div>
+  </header>
+  <div class="docs-shell">
+    <a class="mobile-index" href="#guide-index">浏览文档目录</a>
+    <aside id="guide-index" tabindex="-1" class="docs-sidebar" aria-label="文档导航">
+      <div class="nav-group">
+        <p class="nav-group-title">快速上手</p>
+        <ul class="nav-list">
+          <li><a href="install.html">安装与登录</a></li>
+          <li><a href="connect-provider.html">接入供应商</a></li>
+          <li><a href="member-setup.html">接入同事和服务账号</a></li>
+        </ul>
+      </div>
+      <div class="nav-group">
+        <p class="nav-group-title">日常管理</p>
+        <ul class="nav-list">
+          <li><a href="limits-and-billing.html">花费上限与费用</a></li>
+          <li><a href="inspect-request.html" class="active">排查请求</a></li>
+          <li><a href="upgrade-and-backup.html">升级与备份</a></li>
+          <li><a href="multi-replica.html">PostgreSQL 多副本部署</a></li>
+        </ul>
+      </div>
+      <div class="nav-group">
+        <p class="nav-group-title">选型与版本</p>
+        <ul class="nav-list">
+          <li><a href="providers-and-clients.html">供应商与客户端</a></li>
+          <li><a href="comparison.html">网关选型</a></li>
+          <li><a href="roadmap.html">路线图</a></li>
+          <li><a href="known-limitations.html">已知限制</a></li>
+        </ul>
+      </div>
+      <div class="nav-group">
+        <p class="nav-group-title">技术参考</p>
+        <ul class="nav-list">
+          <li><a href="api.html">HTTP 接口参考（英文）</a></li>
+          <li><a href="architecture.html">系统架构（英文）</a></li>
+          <li><a href="invariants.html">工程约束（英文）</a></li>
+          <li><a href="changelog.html">更新记录（英文）</a></li>
+        </ul>
+      </div>
+    </aside>
+    <article class="docs-article task-guide">
+      <div class="docs-breadcrumb">日常管理 · <a href="https://github.com/caoergou/portico/blob/main/docs/guide/inspect-request.zh-CN.md">Markdown</a></div>
+      <h1 id="排查一笔请求">排查一笔请求</h1>
+<p><strong>收到 <code>402 budget_exhausted</code>？先别重试。</strong> 被额度拦下的这次尝试<strong>不收费</strong>。若在切换供应商时被拦，先按请求 ID 查之前的尝试。已完成的步骤和重试可能收费。</p>
+<p>确认消费已启用、额度够预留，<strong>只重试未完成的步骤</strong>。<a href="#402-哪个上限拦住了请求">怎么判断能否重试？</a></p>
+<p>私发<strong>完整请求 ID 和错误码</strong>给管理员即可。别发对话、代码、密钥或日志。</p>
+<h2 id="在门户中排查">在门户中排查</h2>
+<ul>
+<li><strong>同事</strong>　在 <strong>我的用量</strong> 选时段、搜请求 ID，点开看原因和下一步。如有 <strong>请管理员查看</strong>，点它复制求助消息。</li>
+<li><strong>服务账号负责人</strong>　在 <strong>个人密钥</strong> → <strong>我的服务账号</strong> 核对停用状态和密钥名。个人用量里看不到 Agent 的请求，请管理员查。</li>
+<li><strong>管理员</strong>　在 <strong>请求记录</strong> → <strong>单次请求</strong> 粘贴完整 ID，按 <strong>Enter</strong>。核对调用方、原因和费用。</li>
+</ul>
+<details>
+<summary>
+<h3 id="获取请求-id">获取请求 ID</h3>
+</summary>
+<ul>
+<li>复制响应头 <code>X-Portico-Request-Id</code> 或 JSON 报错里的 <code>request_id</code>。Agent 用失败那一步的响应。</li>
+<li><strong>我的用量</strong>（<code>/usage</code>）的请求详情也能复制 ID。求助消息含模型、时间、结果和记录链接，不含对话或密钥。复制后需自行发送。</li>
+<li><strong>有 ID 却查不到？</strong> 先核对账号、时段和筛选条件。网关可能在写入用量和请求记录前就拒绝请求，例如认证失败（<code>401</code>）、尚未初始化（<code>503</code>）、模型名未知或 JSON 格式错误。</li>
+</ul>
+</details>
+<h2 id="重试与费用">重试与费用</h2>
+<details>
+<summary>
+<h3 id="402-如何核对上限和预留">402 · 如何核对上限和预留？</h3>
+</summary>
+<p><a id="402-哪个上限拦住了请求"></a></p>
+<p><strong>先看这笔请求的过程。</strong> 被拦的尝试没有发出。若已有其他尝试，核对结果和费用，避免重复调用。</p>
+<ol>
+<li>管理员核对 <strong>当时上限</strong>、<strong>已花费</strong>、<strong>在途预留</strong> 和 <strong>本次需预留</strong>。上限 100 元，已花 90 元、预留 8 元，只剩 2 元，无法再预留 3 元。</li>
+<li>有链接时点 <strong>查看当前上限</strong> 或 <strong>查看密钥</strong>。当时的金额和今天的设置可能不同。旧记录缺少明细时，无法用当前设置还原当时的余额。</li>
+<li>管理员核对 Agent 额度用 <strong>成员与预算</strong> → <strong>服务账号</strong> → <strong>管理</strong> → <strong>用量、上限与计费</strong>。</li>
+</ol>
+<p>同事在 <strong>模型与额度</strong> 看余额和重置时间。触发 <strong>组共用额度</strong> 时，成员的拒绝详情不显示全组金额。</p>
+<p><strong>重试前</strong>　<code>X-Should-Retry: false</code> 时不要自动重发。若为 <code>true</code>，按 <code>Retry-After</code> 等待。缺少提示时先查结果。</p>
+<p><strong>哪个上限？</strong> 查看响应中的 <code>error.limit_source</code>（如有）。</p>
+<ul>
+<li>周期上限可等预留释放或到 <code>error.resets_at</code> 重置。也可调低最大输出长度，或请管理员<a href="limits-and-billing.html">核对并调整上限</a>。所有适用上限都要够用。</li>
+<li><code>error.reason</code> 为 <code>paused</code> 时，请管理员核对来源。全员默认值为 0 时调整默认或个人上限。个人或分组暂停时，核对已保存的金额再点 <strong>恢复消费</strong>。</li>
+<li><code>key.total</code> 是密钥的累计上限，不会定期重置。请核对该密钥的剩余额度。</li>
+</ul>
+</details>
+<details>
+<summary>
+<h3 id="其他错误-401403429502503">其他错误 · 401、403、429、502、503</h3>
+</summary>
+<table>
+<thead>
+<tr>
+<th>网关报错</th>
+<th>下一步</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>401 <code>unauthenticated</code></td>
+<td>核对密钥是否有效、账号是否停用。</td>
+</tr>
+<tr>
+<td>403 <code>not_entitled</code></td>
+<td>同事可在 <strong>模型与额度</strong> 申请权限。Agent 请管理员核对分组并<a href="member-setup.html#grant-model">开放模型</a>。</td>
+</tr>
+<tr>
+<td>429 <code>quota_exhausted</code></td>
+<td>等每日用量上限重置。</td>
+</tr>
+<tr>
+<td>429 <code>session_paused</code></td>
+<td>在 <strong>任务会话</strong> 点 <strong>恢复请求</strong>。管理员暂停的请管理员恢复，也可等暂停到期。</td>
+</tr>
+<tr>
+<td>502 <code>upstream_outcome_unknown</code></td>
+<td>供应商可能已执行并计费，先查记录，避免重复执行。</td>
+</tr>
+<tr>
+<td>503 <code>unpriced_model</code></td>
+<td>管理员在 <strong>模型</strong> → <strong>未计价</strong> 核实并补上价格。</td>
+</tr>
+</tbody>
+</table>
+<p>按<a href="api.html#gateway-error-codes">网关错误码（英文）</a>判断。模型响应头 <code>X-Should-Retry</code> 为 <code>false</code> 时，不要自动重发。为 <code>true</code> 且带有 <code>Retry-After</code> 时，等到指定时间再试。缺少重试提示时先核实执行结果。</p>
+</details>
+<details>
+<summary>
+<h3 id="取消或超时后会扣费吗">取消或超时后会扣费吗？</h3>
+</summary>
+<p><strong>取消后仍可能收费。</strong> 先看供应商是否收到请求，再看费用。</p>
+<ul>
+<li><strong>未计费</strong>　例如网关发出前拦截，或供应商返回 HTTP <code>429</code> 明确拒绝且未报告用量。这类拒绝不计入 <strong>供应商</strong> 和 <strong>模型</strong> 的费用未知笔数。</li>
+<li><strong>有金额</strong>　查看用量和费用明细。在控制台添加的模型切到备用供应商时，费用仍在同一笔记录里。</li>
+<li><strong>待确认</strong>　查看仍占用的额度和释放时间。预留释放只恢复可用额度，实际扣费要核对供应商账单。</li>
+</ul>
+<p>管理员点 <strong>概览</strong> 中费用未知的笔数，或在 <strong>请求记录</strong> 选 <strong>费用</strong> → <strong>未知</strong>。点原因查看对应请求。未知金额不能按零计算。</p>
+<table>
+<thead>
+<tr>
+<th>原因</th>
+<th>核对内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>未计价</strong></td>
+<td>打开模型补上价格。只对新请求生效。</td>
+</tr>
+<tr>
+<td><strong>没有返回用量</strong></td>
+<td>核对列出的供应商和模型。</td>
+</tr>
+<tr>
+<td><strong>中途结束</strong></td>
+<td>取消或断开时用量未知。查看还有几笔占用额度。</td>
+</tr>
+<tr>
+<td><strong>还在进行</strong></td>
+<td>等请求结束再查。</td>
+</tr>
+</tbody>
+</table>
+<p>后三种的费用都显示 <strong>待确认</strong>。已结束的请求会说明原因。</p>
+</details>
+<details>
+<summary>
+<h3 id="任务-id-从哪来如何比较两次费用">任务 ID 从哪来？如何比较两次费用？</h3>
+</summary>
+<p><a id="追踪一次任务运行"></a></p>
+<p>客户端每次运行选一个新任务 ID。周报 Agent 给本次两笔请求都加上请求头 <code>X-Portico-Run-Id: report-42</code>。网关逐笔返回 <code>X-Portico-Request-Id</code>。</p>
+<table>
+<thead>
+<tr>
+<th>任务 ID</th>
+<th>步骤（示例）</th>
+<th>请求 ID</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>report-42</code></td>
+<td>摘要成功</td>
+<td><code>req_week_01</code></td>
+</tr>
+<tr>
+<td><code>report-42</code></td>
+<td>写周报被拒</td>
+<td><code>req_week_02</code></td>
+</tr>
+</tbody>
+</table>
+<p>第二步出错，发 <code>req_week_02</code> 给管理员。<a href="#402-哪个上限拦住了请求">收到 402？先核对上限</a>。</p>
+<p><strong>比较两次周报</strong>　管理员在 <strong>请求记录</strong>、同事在 <strong>我的用量</strong> 查看。Agent 请管理员查。</p>
+<p>选覆盖两次运行的时段 → <strong>任务会话</strong> → 打开本次 → <strong>与之前的任务比较</strong> → 选同一调用方的上次周报。两次运行不能重叠。</p>
+<details>
+<summary>
+<h4 id="按模型或步骤定位费用差异">按模型或步骤定位费用差异</h4>
+</summary>
+<p>从最贵的请求核对耗时、缓存用量和失败原因。</p>
+<ul>
+<li>核对币种。合计只含已知费用。显示 <strong>至少</strong> 时，虽有费用未知，差额不会低于这个数。显示 <strong>费用不全</strong> 时，还看不出哪次更贵。占比按本次已知费用计算。</li>
+<li>没有记录模型的请求只显示金额，<strong>不作比较</strong>。给它的步骤加上标签就能比较。</li>
+<li>默认按模型分组。要看步骤，点 <strong>标记步骤</strong> → 给两次运行中对应的请求填同名标签 → <strong>按步骤比较</strong>。标签仅本次有效。</li>
+</ul>
+</details>
+<details>
+<summary>
+<h4 id="设置运行标识和暂停请求">设置运行标识和暂停请求</h4>
+</summary>
+<ul>
+<li>控制台添加的模型切换供应商时共用一个请求 ID。静态配置的模型未预留费用时，每次尝试可能有独立的请求 ID。</li>
+<li>每次运行换新标识，只在发送它的成员或服务账号名下有效。网关只存标识的哈希值，排查单笔请保留请求 ID。</li>
+<li>每笔只发一次运行请求头，勿与 <code>X-Portico-Session-Id</code> 同发。标识最长 4096 字节，不含空格、逗号或控制字符。别写人名、密钥或提示词。见<a href="api.html">接口参考（英文）</a>。</li>
+<li><strong>暂停前</strong>确认任务有独立的运行或会话标识。共用缓存键不能区分任务。按时间估算的分组不能暂停或用于精确分摊。</li>
+<li>暂停只拦截后续匹配的请求。已发出的调用仍可能收费。Portico 不能停止外部任务。请在运行任务的系统里确认是否完成、结果是否可用。</li>
+</ul>
+</details>
+</details>
+<h2 id="管理员常用操作">管理员常用操作</h2>
+<details>
+<summary>
+<h3 id="筛选请求区分测试和导出-csv">筛选请求、区分测试和导出 CSV</h3>
+</summary>
+<p>在 <strong>请求记录</strong>（<code>/traces</code>）搜 ID、成员或模型。也能按名称搜索服务账号。若名称读取失败，搜索结果可能不全，无法导出这次搜索的 CSV。</p>
+<ul>
+<li>选时段，再按结果、费用、类型、成员、模型、供应商、客户端、来源、IP 地址或 <strong>多次尝试</strong> 筛选。手机上点 <strong>筛选</strong>。点 × 移除一项，<strong>清除筛选</strong> 保留搜索词和日期范围。</li>
+<li>搜索和筛选覆盖所有页，包括工具调用。点图表里的柱子可缩小时间范围。<strong>导出 CSV</strong> 包含所有匹配记录。</li>
+<li>侧栏底部切换浏览器时区或 <strong>UTC</strong>。<strong>今天</strong> 和选定日期随之变化。点时间可查看并复制两个时区的时间。筛选链接保留准确起止时刻，CSV 的 <code>time_utc</code> 始终用 UTC。</li>
+</ul>
+<p><strong>谁发起的？</strong></p>
+<ul>
+<li><strong>客户端请求</strong> 来自客户端或程序。<strong>控制台试用</strong> 是成员在门户试用。旧记录未记录来源时默认保留，按这两类筛选时会另列来源未知的笔数。</li>
+<li><strong>管理员测试</strong> 用固定提示词，成员列显示发起人。功能测试还会标出所测功能。模型页点 <strong>这个模型的全部测试</strong>，或从测试结果打开某一笔。</li>
+<li>列表、图表和 CSV 默认排除管理员测试。点 <strong>显示</strong> 加入测试，或选 <strong>来源</strong> → <strong>管理员测试</strong> 单看测试。从 <strong>概览</strong> 打开列表时，只有计入测试的统计项才会显示测试。费用未知笔数不含测试。</li>
+</ul>
+</details>
+<details>
+<summary>
+<h3 id="看懂请求详情和供应商返回的原文">看懂请求详情和供应商返回的原文</h3>
+</summary>
+<p>列表显示时间、成员、模型、客户端与 IP、输入和输出 Token、耗时及费用。输入包含命中缓存的部分。绿点表示成功。失败、多次尝试和脱敏另有说明。</p>
+<p>点一行打开详情。首行显示供应商 HTTP 状态或中断方和时间，可区分客户端取消、供应商断开和网关超时。下方是模型、时间和耗时。</p>
+<ul>
+<li><strong>请求来源</strong>　核对成员、密钥名、客户端、版本和地址。未知客户端显示 <strong>其他客户端</strong>，未声明时显示 <strong>未提供</strong>。成员页点 <strong>查看请求</strong> 可看此人的记录，每个密钥还显示最近的客户端和地址。</li>
+<li><strong>服务账号</strong>　点名称可在 <strong>成员与预算</strong> → <strong>服务账号</strong> 打开。已删除的账号只保留 ID 和 <strong>已删除的服务账号</strong> 标记。</li>
+<li><strong>调用方式</strong>　核对两端协议、网关是否转换、请求地址和供应商模型 ID。点模型名打开模型页。</li>
+<li><strong>为适配该供应商做的调整</strong>　例如把 Anthropic 格式转为 OpenAI 格式。按可能影响费用、回答或无影响分组。报告问题可复制 <strong>技术代码</strong>。</li>
+<li><strong>过程</strong>　按顺序看尝试过的供应商、状态码、耗时、原因，以及跳过的供应商。中断时查看各步时间。</li>
+<li><strong>供应商返回的原文</strong>　失败响应的状态行、响应头和经脱敏的错误正文，保留范围见下方「隐私边界」。管理员测试还显示隐去密钥后的测试请求。</li>
+<li><strong>用量</strong> 和 <strong>其他信息</strong>　查 Token、费用计算、请求 ID、供应商账号、网络路径和未换供应商的原因。旧记录会标明缺失信息。</li>
+</ul>
+<p>点请求 ID 旁的按钮复制 ID。顶部 <strong>复制链接</strong> 可把这笔记录发给另一位管理员。</p>
+</details>
+<details>
+<summary>
+<h3 id="供应商是否异常或变慢">供应商是否异常或变慢？</h3>
+</summary>
+<ul>
+<li><strong>运行状态</strong>（<code>/status</code>）列出告警、状态变化和近期失败原因。点供应商近 24 小时的失败数，查看对应请求。<strong>概览</strong>、<strong>供应商</strong> 列表和详情页显示同一状态。</li>
+<li>供应商或其某个模型满 20 笔有效样本后，失败率达到 5% 显示 <strong>部分失败</strong>，达到 20% 显示 <strong>经常失败</strong>。客户端取消、因内容被拒、未发出和管理员测试不计入失败率。</li>
+<li>最近一次测试失败，或最近三笔请求都在供应商处失败，模型可能显示 <strong>异常</strong>。详见<a href="api.html#health-of-the-providers">状态判定（英文）</a>。</li>
+<li><strong>供应商</strong> → 选供应商，按模型看近 30 天的请求量、成功率、<strong>首字时间</strong> 和 <strong>输出速度</strong>。流式测速需 20 个有效样本，非流式估算包含等待时间。</li>
+</ul>
+</details>
+<details>
+<summary>
+<h3 id="选择护栏检查哪些内容">选择护栏检查哪些内容</h3>
+</summary>
+<p>请求详情的 <strong>安全护栏</strong> 显示当时的处理结果。例如看到 Stripe 密钥未检查，表示当时这类检查已关闭。以后的设置不会改写历史记录。</p>
+<ol>
+<li><strong>系统设置</strong> → <strong>安全护栏</strong>（<code>/settings?tab=guardrails</code>）。选择所有类别共用的处理方式，如可逆脱敏、拦截、仅记录或关闭。</li>
+<li>
+<p>按密钥类别和个人信息分组开关。默认检查所有密钥，不检查个人信息。护栏开启时始终检查 Portico 密钥。个人信息分为四组：</p>
+<ul>
+<li><strong>邮箱</strong>（<code>EMAIL</code>）。</li>
+<li><strong>电话号码</strong>：中国大陆手机号（<code>CN_PHONE</code>）、带 <code>+</code> 和国家码的国际电话号码（<code>INTL_PHONE</code>）、带括号或连字符的北美电话号码（<code>US_PHONE</code>）。文本中含有 diff（某行以 <code>@@ -</code>、<code>diff --git</code> 开头，或有以 <code>```diff</code> 开头的代码块）时，行首的 <code>+</code> 后紧跟四位或更多数字时会按新增行处理，不匹配 <code>INTL_PHONE</code>；这样书写的中国大陆手机号仍会匹配 <code>CN_PHONE</code>。没有这类标记的文本里，同样的一行有 8 至 15 位数字（<code>+1</code> 和 <code>+7</code> 须为 11 位；<code>+1</code> 号码的区号和局号都须以 2 至 9 开头，且不以 <code>11</code> 结尾）时会匹配 <code>INTL_PHONE</code>。国际电话号码后隔一个空格的短数字，可能会和号码一起被覆盖。</li>
+<li><strong>身份证件号</strong>：中国大陆身份证号（<code>CN_ID</code>）、带连字符的美国社会安全号（<code>US_SSN</code>）。</li>
+<li><strong>银行卡与账户</strong>：银行卡号（<code>BANK_CARD</code>）、带校验位的国际银行账号 IBAN（<code>IBAN</code>）。</li>
+</ul>
+<p><code>US_PHONE</code> 和 <code>US_SSN</code> 靠分隔符识别，不结合上下文。只写数字的北美电话号码和美国社会安全号不会被识别；分隔符相同的其他内容则会命中，例如行范围 <code>250-500-1000</code> 会匹配 <code>US_PHONE</code>，<code>100-12-2024</code> 会匹配 <code>US_SSN</code>。</p>
+</li>
+<li>
+<p>在 <strong>试一试</strong> 粘贴虚构示例。预览采用当前选择，无需先保存。</p>
+</li>
+<li>查看底部提示，核对哪些内容将原样发给供应商，再点 <strong>保存保护策略</strong>。</li>
+</ol>
+<p><strong>不会检查</strong> 列出关闭的类别，并说明其他格式的电话号码和身份证件号，以及 IBAN 以外的银行账号，不在识别范围内。组内仅有部分格式开启时会标明 <strong>部分开启</strong>，并列出会检查与不检查的格式；连续点击开关，依次为全部开启、全部关闭、恢复已保存的选择。文字同时匹配两类时，仍按开启的那一类处理。<strong>操作审计</strong>（<code>/changes</code>）记录修改人和类别。</p>
+</details>
+<details>
+<summary>
+<h3 id="通过-api-查询">通过 API 查询</h3>
+</summary>
+<p>使用管理员登录会话调用<a href="api.html">管理接口（英文）</a>。</p>
+<ul>
+<li>单笔请求　<code>GET /admin/api/audit?request_id=&lt;id&gt;&amp;limit=1</code></li>
+<li>请求 CSV　<code>GET /admin/api/audit.csv?from=&lt;YYYY-MM-DD&gt;&amp;to=&lt;YYYY-MM-DD&gt;&amp;model=&lt;name&gt;&amp;status=error</code></li>
+<li>延迟、首字时间与输出速度　<code>GET /admin/api/stats/upstreams?from=&lt;YYYY-MM-DD&gt;&amp;to=&lt;YYYY-MM-DD&gt;</code>。近 60 分钟可改用 <code>?window=1h&amp;bucket=1m</code>。</li>
+<li>切换到备用的统计　<code>GET /admin/api/stats/routing?from=&lt;YYYY-MM-DD&gt;&amp;to=&lt;YYYY-MM-DD&gt;</code></li>
+</ul>
+<p>请求 CSV 的日期按 UTC 整天计算。用 RFC 3339 指定准确时刻时，不含 <code>to</code>。</p>
+<p>模型请求尝试发出后，<code>X-Portico-Provider</code> 标识给出响应或最终错误的供应商。<code>X-Portico-Fallback-From</code> 按先后列出此前失败的供应商 ID，已去重。关闭供应商可见性时两者都省略，仍返回请求 ID。</p>
+</details>
+<details>
+<summary>
+<h3 id="隐私边界">隐私边界</h3>
+</summary>
+<p>Portico 不把对话、工具参数和模型回答写入用量记录、导出 CSV 或服务端日志。成员只看到脱敏报错。个人密钥、供应商密钥和代理凭证不会出现在日志、请求记录或报错里。</p>
+<details>
+<summary>
+<h4 id="供应商错误正文">供应商错误正文</h4>
+</summary>
+<ul>
+<li>仅管理员可查看，最多保留 64 KiB，随请求记录删除。服务端日志只记录状态码和错误码。</li>
+<li>保存前，密钥替换为 <strong>密钥已隐去</strong>。比对成员请求后，重复部分替换为 <strong>成员输入已隐去</strong>。可识别截短、转义和部分引用。</li>
+<li>音频上传、特大请求、非文本响应或可能含模型回答的响应无法安全比对时，不保存正文。记录会说明原因。写入失败也不影响结算。</li>
+<li>翻译、概括、改写、Base64 编码和替换字母可能漏检。没有引号时也可能漏掉少于 12 个字母的单词、含常用词且少于约 12 个字母的短语、不到 4 个汉字或不到 6 位的数字。</li>
+<li>供应商在 HTTP 400 及以上的错误里夹带的模型输出也可能保留。只把管理员权限授予可查看这些内容的人。</li>
+</ul>
+</details>
+<details>
+<summary>
+<h4 id="来源地址">来源地址</h4>
+</summary>
+<ul>
+<li>记录固定名单中的客户端名称、仅含数字和点的版本号、来源 IP。不会保存、记录或展示原始 <code>User-Agent</code>。</li>
+<li>只有管理员能看他人地址，包括请求记录、请求 CSV 和成员密钥。服务器上的 <code>portico-server requests</code> 也能查看。成员能看自己每个密钥的最近地址。成员列表和监控指标不含地址。</li>
+<li>反向代理需列入 <a href="install.html"><code>trusted_proxies</code></a>，否则显示代理地址。点地址可看内置数据估算的公网 IPv4 国家、地区、城市和运营商。VPN、代理和云服务器显示出口位置。</li>
+<li>私有网络显示 <strong>内网地址</strong>。查不到时显示 <strong>没有位置信息</strong>，包括 IPv6。位置按需计算，不保存，也不向第三方发送 IP。</li>
+</ul>
+</details>
+<details>
+<summary>
+<h4 id="登录与保留期限">登录与保留期限</h4>
+</summary>
+<ul>
+<li>默认 90 天后移除请求 IP，保留请求记录。<strong>未记录</strong> 也可能是旧版没有采集地址。密钥最近使用的 IP 从最后一次记录起算，密钥仍有效也一样。</li>
+<li>浏览器登录记录含浏览器、系统、登录方式和时间、最近活动时间（最多每 5 分钟写一次）及最近已知 IP。可能是代理地址时不记录也不覆盖。</li>
+<li>成员在 <strong>账号</strong> 查看和结束自己的登录，管理员在成员页管理。退出立即生效，记录和地址从最后活动起保留同样时长。</li>
+<li><code>portico login</code> 的电脑显示名称、系统和密钥最近地址。<strong>操作审计</strong> 记录谁结束了哪个浏览器和系统上的登录，以及命令行登录完成时的密钥名称和系统（<code>cli_login.collect</code>）。审计不含 IP，不自动删除。</li>
+<li>在 <code>portico.yaml</code> 设置 <code>ip_retention_days</code> 或用 <code>PORTICO_IP_RETENTION_DAYS</code>（1 至 3650 天）。网关启动时和每小时检查。数据库备份仍保留当时的数据。</li>
+</ul>
+</details>
+</details>
+<p><a href="limits-and-billing.html">上限与账单</a> · <a href="upgrade-and-backup.html">升级与备份</a> · <a href="roadmap.html">路线图</a> · <a href="../../site-docs/inspect-request.html">English</a></p>
+      <nav class="docs-pager" aria-label="文章导航">
+      <a class="pager-link" href="limits-and-billing.html"><small>上一篇</small><strong>← 花费上限与费用</strong></a>
+      <a class="pager-link pager-next" href="upgrade-and-backup.html"><small>下一篇</small><strong>升级与备份 →</strong></a>
+      </nav>
+    </article>
+    <aside class="docs-toc" aria-label="本页目录">
+      <p class="docs-toc-title">本页目录</p>
+      <div class="toc">
+<ul>
+<li><a href="#在门户中排查">在门户中排查</a></li>
+<li><a href="#重试与费用">重试与费用</a></li>
+<li><a href="#管理员常用操作">管理员常用操作</a></li>
+</ul>
+</div>
+
+    </aside>
+  </div>
+  <footer class="site-footer">
+    <div>Portico · 组织自托管的 AI 网关</div>
+    <div class="footer-links">
+      <a href="../../zh/index.html#docs">文档</a>
+      <a href="../../zh/site-docs/invariants.html">不变量</a>
+      <a href="../../zh/site-docs/known-limitations.html">已知限制</a>
+      <a href="https://github.com/caoergou/portico/releases">Releases</a>
+      <a href="https://github.com/caoergou/portico/blob/main/SECURITY.md">Security</a>
+      <a href="https://github.com/caoergou/portico/blob/main/LICENSE">Apache-2.0</a>
+    </div>
+  </footer>
+<script>
+document.querySelectorAll('pre > code').forEach(code => {
+  const btn = document.createElement('button');
+  const zh = document.documentElement.lang === 'zh-CN';
+  const label = zh ? '复制' : 'Copy';
+  btn.className = 'copy-btn';
+  btn.type = 'button';
+  btn.textContent = label;
+  btn.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(code.textContent.trim());
+      btn.textContent = zh ? '已复制' : 'Copied';
+    } catch {
+      btn.textContent = zh ? '请手动复制' : 'Copy manually';
+    }
+    setTimeout(() => { btn.textContent = label; }, 1800);
+  });
+  code.parentElement.appendChild(btn);
+});
+const views = document.querySelectorAll('.switcher button');
+views.forEach(button => button.addEventListener('click', () => {
+  views.forEach(view => {
+    view.setAttribute('aria-pressed', String(view === button));
+    document.getElementById(view.getAttribute('aria-controls')).hidden = view !== button;
+  });
+}));
+</script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+: Sanitized synthetic SSE wire fixture for Fireworks AI (deepseek-v3 OpenAI-compatible Chat Completions).
+: No real API keys, account IDs, or user prompts (INV-07, INV-20).
+
+data: {"id":"chatcmpl-fireworks-fixture-001","object":"chat.completion.chunk","created":1766540020,"model":"accounts/fireworks/models/deepseek-v3","choices":[{"index":0,"delta":{"role":"assistant","content":"","reasoning_content":""},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-fireworks-fixture-001","object":"chat.completion.chunk","created":1766540020,"model":"accounts/fireworks/models/deepseek-v3","choices":[{"index":0,"delta":{"reasoning_content":"Checking the input carefully."},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-fireworks-fixture-001","object":"chat.completion.chunk","created":1766540020,"model":"accounts/fireworks/models/deepseek-v3","choices":[{"index":0,"delta":{"content":"All checks passed."},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-fireworks-fixture-001","object":"chat.completion.chunk","created":1766540020,"model":"accounts/fireworks/models/deepseek-v3","choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":200,"completion_tokens":60,"total_tokens":260,"prompt_tokens_details":{"cached_tokens":150},"completion_tokens_details":{"reasoning_tokens":22}}}
+
+data: [DONE]
+
+

@@ -1,0 +1,425 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Check when to retry a 402 or look up a request ID and its cost.">
+  <title>Investigate a request — Portico Docs</title>
+  <link rel="canonical" href="https://caoergou.github.io/portico/site-docs/inspect-request.html">
+  <link rel="describedby" href="../llms.txt">
+  <link rel="alternate" type="text/markdown" href="../guide/inspect-request.md">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%7Bfill%3A%2326262b%3Bstroke%3A%2374747d%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%23111113%22%2F%3E%3Cpath%20d%3D%22M8%2019v-6a5%205%200%200%201%2010%200v6m-5%200v-5%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
+  <link rel="stylesheet" href="../assets/landing.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="bar">
+      <a class="mark" href="../index.html"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%7Bfill%3A%2326262b%3Bstroke%3A%2374747d%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%23111113%22%2F%3E%3Cpath%20d%3D%22M8%2019v-6a5%205%200%200%201%2010%200v6m-5%200v-5%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E" alt="">Portico</a>
+      <nav>
+        <a class="wide-nav" href="../index.html#quickstart">Quick Start</a>
+        <a class="wide-nav" href="../index.html#why-portico">Why Portico</a>
+        <a href="../index.html#docs" class="active">Docs</a>
+        <a class="wide-nav" href="../site-docs/changelog.html">Changelog</a>
+        <a href="https://github.com/caoergou/portico">GitHub</a>
+        <a class="lang-pill" href="../zh/site-docs/inspect-request.html" hreflang="zh-CN" lang="zh-CN">中文</a>
+      </nav>
+    </div>
+  </header>
+  <div class="docs-shell">
+    <a class="mobile-index" href="#guide-index">Browse all guides</a>
+    <aside id="guide-index" tabindex="-1" class="docs-sidebar" aria-label="Documentation navigation">
+      <div class="nav-group">
+        <p class="nav-group-title">Get started</p>
+        <ul class="nav-list">
+          <li><a href="install.html">Install Portico</a></li>
+          <li><a href="connect-provider.html">Connect a provider</a></li>
+          <li><a href="member-setup.html">Connect people and service accounts</a></li>
+        </ul>
+      </div>
+      <div class="nav-group">
+        <p class="nav-group-title">Operations</p>
+        <ul class="nav-list">
+          <li><a href="limits-and-billing.html">Spending limits and costs</a></li>
+          <li><a href="inspect-request.html" class="active">Investigate a request</a></li>
+          <li><a href="upgrade-and-backup.html">Upgrade and backup</a></li>
+          <li><a href="multi-replica.html">Multiple replicas on PostgreSQL</a></li>
+        </ul>
+      </div>
+      <div class="nav-group">
+        <p class="nav-group-title">Evaluate</p>
+        <ul class="nav-list">
+          <li><a href="providers-and-clients.html">Providers and clients</a></li>
+          <li><a href="comparison.html">Choosing a gateway</a></li>
+          <li><a href="roadmap.html">Roadmap</a></li>
+          <li><a href="known-limitations.html">Known limitations</a></li>
+        </ul>
+      </div>
+      <div class="nav-group">
+        <p class="nav-group-title">Reference</p>
+        <ul class="nav-list">
+          <li><a href="api.html">HTTP API reference</a></li>
+          <li><a href="architecture.html">Architecture</a></li>
+          <li><a href="invariants.html">Engineering invariants</a></li>
+          <li><a href="changelog.html">Changelog</a></li>
+        </ul>
+      </div>
+    </aside>
+    <article class="docs-article task-guide">
+      <div class="docs-breadcrumb">Operations · <a href="https://github.com/caoergou/portico/blob/main/docs/guide/inspect-request.md">Markdown</a></div>
+      <h1 id="inspect-a-request">Inspect a request</h1>
+<p><strong><code>402 budget_exhausted</code>? Don’t retry yet.</strong> <strong>The blocked attempt costs nothing.</strong> If a fallback was blocked, look up earlier attempts by request ID. Completed steps and retries may cost money.</p>
+<p>Once spending is enabled and the hold fits, <strong>retry only the unfinished step</strong>. <a href="#402-which-limit-blocked-the-request">Check when to retry</a>.</p>
+<p>Send your admin the <strong>full request ID and error code</strong> privately. Omit chats, code, keys and logs.</p>
+<h2 id="in-the-portal">In the portal</h2>
+<ul>
+<li><strong>Member</strong> · Search by ID and date in <strong>My usage</strong>. Open the request for next steps. When shown, <strong>Ask an administrator</strong> copies a message.</li>
+<li><strong>Service account owner</strong> · Check status and key names in <strong>Personal keys</strong> → <strong>My service accounts</strong>. Your usage excludes the agent’s calls. An admin can check them.</li>
+<li><strong>Administrator</strong> · <strong>Request records</strong> → <strong>Individual requests</strong> → paste the full ID → <strong>Enter</strong>. Check the caller, reason and cost.</li>
+</ul>
+<details>
+<summary>
+<h3 id="get-the-request-id">Get the request ID</h3>
+</summary>
+<ul>
+<li>Copy <code>X-Portico-Request-Id</code> from the gateway response headers or <code>request_id</code> from a JSON error. For an agent, use the response from the failed step.</li>
+<li><strong>My usage</strong> (<code>/usage</code>) also lets you copy the ID from a request. The message for an administrator includes the model, time, result and record link. It omits request content and keys. Send it yourself after copying.</li>
+<li><strong>An ID but no record?</strong> Check the account, date range and filters. Early refusals can have an ID without a usage entry or request record. These include authentication failures (<code>401</code>), incomplete setup (<code>503</code>), unknown model names and malformed JSON rejected before recording.</li>
+</ul>
+</details>
+<h2 id="retries-and-charges">Retries and charges</h2>
+<details>
+<summary>
+<h3 id="402-check-limits-and-holds">402 · Check limits and holds</h3>
+</summary>
+<p><a id="402-which-limit-blocked-the-request"></a></p>
+<p><strong>Check all attempts for the request.</strong> The blocked attempt never left Portico. Check the results and costs of any earlier attempts before trying again.</p>
+<ol>
+<li>Administrators compare <strong>Limit at the time</strong>, <strong>Spent</strong>, <strong>Already reserved</strong> and <strong>This request needed</strong>. For example, $100 minus $90 spent and $8 reserved leaves $2. A $3 reservation fails.</li>
+<li>Follow <strong>View current limit</strong> or <strong>View key</strong> when available. The settings may have changed. Today’s balance cannot tell you how much was available if an older record lacks details.</li>
+<li>Admins check agent limits under <strong>Members</strong> → <strong>Service accounts</strong> → <strong>Manage</strong> → <strong>Usage, limits and billing</strong>.</li>
+</ol>
+<p>Members can check their balance and reset time in <strong>Models &amp; limits</strong>. A <strong>Shared group limit</strong> refusal omits group amounts from the member’s record.</p>
+<p><strong>When can I retry?</strong> If <code>X-Should-Retry</code> is <code>false</code>, avoid automatic retries. If it is <code>true</code>, respect <code>Retry-After</code>. With no hint, check the outcome first.</p>
+<p><strong>Which limit?</strong> Look for <code>error.limit_source</code> in the response.</p>
+<ul>
+<li>For a periodic limit, wait for a hold to clear or the limit to reset at <code>error.resets_at</code>. You can also reduce the maximum output length or ask an administrator to <a href="limits-and-billing.html">review the limits</a>. The reservation must fit every applicable limit.</li>
+<li>If <code>error.reason</code> is <code>paused</code>, ask an admin to check the source. For a zero default, adjust the default or the personal limit. For a paused person or group, verify the saved limits before selecting <strong>Resume spending</strong>.</li>
+<li><code>key.total</code> is the key’s lifetime spending cap. It never resets. Check how much is left on that key.</li>
+</ul>
+</details>
+<details>
+<summary>
+<h3 id="other-errors-401-403-429-502-503">Other errors · 401, 403, 429, 502, 503</h3>
+</summary>
+<table>
+<thead>
+<tr>
+<th>Gateway error</th>
+<th>Next step</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>401 <code>unauthenticated</code></td>
+<td>Check that the key is valid and the account is enabled.</td>
+</tr>
+<tr>
+<td>403 <code>not_entitled</code></td>
+<td>Members can request access under <strong>Models &amp; limits</strong>. For an agent, ask an administrator to check its groups and <a href="member-setup.html#grant-model">grant model access</a>.</td>
+</tr>
+<tr>
+<td>429 <code>quota_exhausted</code></td>
+<td>Wait for the daily usage limit to reset.</td>
+</tr>
+<tr>
+<td>429 <code>session_paused</code></td>
+<td>Select <strong>Resume requests</strong> in <strong>Task sessions</strong>. For an admin pause, ask an admin to resume. You can also wait for expiry.</td>
+</tr>
+<tr>
+<td>502 <code>upstream_outcome_unknown</code></td>
+<td>The provider may have run and billed the call. Check the record to avoid running it twice.</td>
+</tr>
+<tr>
+<td>503 <code>unpriced_model</code></td>
+<td>An administrator can check and set the price in <strong>Models</strong> → <strong>Unpriced</strong>.</td>
+</tr>
+</tbody>
+</table>
+<p>Check the <a href="api.html#gateway-error-codes">gateway error code</a>. For model calls, avoid automatic retries when <code>X-Should-Retry</code> is <code>false</code>. When it is <code>true</code>, observe <code>Retry-After</code> if present. If the retry advice is missing, check the outcome first.</p>
+</details>
+<details>
+<summary>
+<h3 id="can-a-cancellation-or-timeout-cost-money">Can a cancellation or timeout cost money?</h3>
+</summary>
+<p><strong>Yes.</strong> Check whether the provider received the request, then look at the charge.</p>
+<ul>
+<li><strong>Not billed</strong> · Portico stopped the request before sending it, or the provider refused it without reporting usage, for example with HTTP <code>429</code>. These refusals stay out of the unknown cost counts on <strong>Providers</strong> and <strong>Models</strong>.</li>
+<li><strong>An amount</strong> · Review the usage and cost breakdown. For a model added in the console, a backup provider’s charge appears in the same record.</li>
+<li><strong>Pending</strong> · Check the amount still held and when it will be released. Releasing a hold restores available budget. Check the provider invoice for the actual charge.</li>
+</ul>
+<p>Administrators can select the unknown cost count on <strong>Overview</strong> or choose <strong>Cost</strong> → <strong>Unknown</strong> in <strong>Request records</strong>. Select a reason to see its requests. Keep unknown amounts separate from zero.</p>
+<table>
+<thead>
+<tr>
+<th>Reason</th>
+<th>What to check</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Unpriced</strong></td>
+<td>Open the model and set a price. It applies only to new requests.</td>
+</tr>
+<tr>
+<td><strong>No usage reported</strong></td>
+<td>Review the providers and models listed.</td>
+</tr>
+<tr>
+<td><strong>Ended early</strong></td>
+<td>The client canceled or the call broke off before usage was known. Check how many requests still hold funds.</td>
+</tr>
+<tr>
+<td><strong>Still running</strong></td>
+<td>Check again after the request ends.</td>
+</tr>
+</tbody>
+</table>
+<p>The last three show <strong>Pending</strong> for cost. A finished request explains why.</p>
+</details>
+<details>
+<summary>
+<h3 id="how-do-i-set-a-run-id-and-compare-costs">How do I set a run ID and compare costs?</h3>
+</summary>
+<p><a id="trace-one-run-of-a-job"></a></p>
+<p>The client picks a new ID for each run. For one weekly report, the agent adds the <code>X-Portico-Run-Id: report-42</code> header to both requests. Portico returns a distinct <code>X-Portico-Request-Id</code> for each one.</p>
+<table>
+<thead>
+<tr>
+<th>Run ID</th>
+<th>Step</th>
+<th>Example request ID</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>report-42</code></td>
+<td>Summary succeeded</td>
+<td><code>req_week_01</code></td>
+</tr>
+<tr>
+<td><code>report-42</code></td>
+<td>Report refused</td>
+<td><code>req_week_02</code></td>
+</tr>
+</tbody>
+</table>
+<p>For the second step, send <code>req_week_02</code> to your administrator. <a href="#402-which-limit-blocked-the-request">Got a 402? Check the limit</a>.</p>
+<p><strong>Compare weekly reports</strong> in <strong>My usage</strong> for your calls or <strong>Request records</strong> as an administrator. Ask an admin about agent runs.</p>
+<p>Pick a period covering both runs → <strong>Task sessions</strong> → open this run → <strong>Compare with an earlier run</strong> → select last week’s report from the same caller. The runs must not overlap.</p>
+<details>
+<summary>
+<h4 id="find-cost-differences-by-model-or-step">Find cost differences by model or step</h4>
+</summary>
+<p>Start with the costliest request to check latency, cache usage and failures.</p>
+<ul>
+<li>Check the currency. Totals include known charges only. <strong>At least</strong> means that a cost is unknown, but the difference is at least this much. <strong>Costs incomplete</strong> means that nobody can tell yet which run cost more. Shares use this run’s known costs.</li>
+<li>A request without a recorded model shows its amounts and is <strong>not compared</strong>. Label its step to compare it.</li>
+<li>Requests are grouped by model by default. To compare steps, select <strong>Label steps</strong>, give matching requests the same label and select <strong>Apply labels</strong>. Labels last only for this comparison.</li>
+</ul>
+</details>
+<details>
+<summary>
+<h4 id="mark-a-run-and-pause-new-requests">Mark a run and pause new requests</h4>
+</summary>
+<ul>
+<li>Use a fresh opaque ID per run. It applies only to the member or service account sending it. Portico stores a hash of the marker. Keep the request ID for looking up a single call.</li>
+<li>Send the run header once per request and omit <code>X-Portico-Session-Id</code>. Use up to 4096 bytes without spaces, commas or control characters. Keep names, keys and prompts out of IDs. See the <a href="api.html">API reference</a>.</li>
+<li>For models added in the console, provider attempts for one call share a request ID. A statically configured model without a hold can have a different request ID for each attempt.</li>
+<li><strong>Before pausing</strong>, check for a distinct run or session ID. A shared prompt cache key cannot identify a job. Time-window estimates cannot be paused or used for exact cost allocation.</li>
+<li>A pause blocks later matching requests. Calls already sent may still incur charges. Portico cannot stop an external job. Check the system running it for completion and output quality.</li>
+</ul>
+</details>
+</details>
+<h2 id="administrator-checks">Administrator checks</h2>
+<details>
+<summary>
+<h3 id="filter-requests-tests-and-csv-exports">Filter requests, tests and CSV exports</h3>
+</summary>
+<p>In <strong>Request records</strong> (<code>/traces</code>), search by ID, member, model or service account name. If Portico cannot read service account names, matches may be missing and the CSV for that search is unavailable.</p>
+<ul>
+<li>Select a period. Filter by result, cost, type, member, model, provider, client, origin, IP address or <strong>Several attempts</strong>. On a phone, select <strong>Filters</strong>. Use × to remove one filter. <strong>Clear filters</strong> preserves the search and dates.</li>
+<li>Search and filters cover all pages, including tool calls. Select a chart bar to narrow the period. <strong>Export CSV</strong> includes all matching records.</li>
+<li>Switch between your browser’s time zone and <strong>UTC</strong> at the bottom of the sidebar. <strong>Today</strong> and selected dates follow this choice. Select a time to see and copy both zones. Filtered links preserve exact start and end times. CSV column <code>time_utc</code> always uses UTC.</li>
+</ul>
+<p><strong>Who sent it?</strong></p>
+<ul>
+<li><strong>Client requests</strong> come from clients or programs. <strong>Trials</strong> are members trying a model in the console. Older records with no origin appear by default. Filtering by either origin shows a separate count of records with unknown origin.</li>
+<li>An <strong>Administrator test</strong> uses a fixed prompt. The member column names who ran it. Feature tests also name the feature. Select <strong>All tests of this model</strong> on a model page or open the record from a test result.</li>
+<li>The list, chart and CSV omit tests by default. Select <strong>Show</strong> to add them or <strong>Origin</strong> → <strong>Administrator tests</strong> for tests alone. Figures on <strong>Overview</strong> that count tests open the list with tests included. The unknown cost count excludes them.</li>
+</ul>
+</details>
+<details>
+<summary>
+<h3 id="read-the-record-and-the-providers-reply">Read the record and the provider’s reply</h3>
+</summary>
+<p>Rows show time, member, model, client and IP, input and output tokens, duration and cost. Input includes cached tokens. A green dot means success. An extra line flags a failure, several attempts or redaction.</p>
+<p>Open a row. The headline shows the provider’s HTTP status or who ended the request and when. It distinguishes client cancellation, a provider disconnect and a gateway timeout. Below it are the model, time and duration.</p>
+<ul>
+<li><strong>Where it came from</strong> · Check the member, key name, client, version and IP. <strong>Other client</strong> means unrecognized. <strong>Not provided</strong> means the caller named no client. On a member’s page, <strong>View requests</strong> opens their records. Each key shows its last client and address.</li>
+<li><strong>Service account</strong> · Its name opens the account in <strong>Members</strong> → <strong>Service accounts</strong>. A <strong>Deleted service account</strong> has only its ID.</li>
+<li><strong>How it was called</strong> · Check both protocols, any conversion, request URL and provider model ID. Select the model name to open its page.</li>
+<li><strong>Adjusted for this provider</strong> · A conversion from Anthropic to OpenAI format can affect cost, the answer or neither. Changes are grouped by impact. Copy <strong>Technical codes</strong> for a bug report.</li>
+<li><strong>What happened</strong> · Review providers tried in order, status codes, timing, reasons and skipped providers. For an interruption, check the time of each step.</li>
+<li><strong>Original reply from the provider</strong> · Review the status line, headers and redacted error body. See “Privacy boundary” below for what is kept. An administrator test also shows the test request with its key removed.</li>
+<li><strong>Usage</strong> and <strong>Other information</strong> · Review tokens, cost breakdown, request IDs, provider account, network path and why Portico stayed with one provider. Older records flag missing data.</li>
+</ul>
+<p>Use the button beside the request ID to copy it. <strong>Copy link</strong> at the top shares the record with another administrator.</p>
+</details>
+<details>
+<summary>
+<h3 id="is-a-provider-failing-or-slow">Is a provider failing or slow?</h3>
+</summary>
+<ul>
+<li><strong>System health</strong> (<code>/status</code>) shows alerts, status changes and recent failures with their causes. Select a provider’s 24-hour failure count for the matching requests. <strong>Overview</strong>, <strong>Providers</strong> and the provider page show the same status.</li>
+<li>With 20 counted requests for a provider or one of its models, failure rates of 5% and 20% trigger <strong>Some failures</strong> and <strong>Failing often</strong> respectively. Client cancellations, content refusals, unsent requests and administrator tests stay out of this rate.</li>
+<li>A model can show <strong>Failing</strong> after the latest test failed or the last three requests failed at the provider. See <a href="api.html#health-of-the-providers">provider health rules</a>.</li>
+<li>Open a provider in <strong>Providers</strong> for each model’s request count, success rate, <strong>First token</strong> and <strong>Output speed</strong> over 30 days. Streaming speed needs 20 measured samples. Non-streaming estimates include waiting time.</li>
+</ul>
+</details>
+<details>
+<summary>
+<h3 id="choose-what-the-guardrail-checks">Choose what the guardrail checks</h3>
+</summary>
+<p><strong>Secret protection</strong> in the record shows what happened at the time. For example, a Stripe key listed as unchecked means that check was off then. Later settings leave the record unchanged.</p>
+<ol>
+<li>Open <strong>Settings</strong> → <strong>Safety guardrails</strong> (<code>/settings?tab=guardrails</code>). Pick the action for all kinds, such as reversible redaction, blocking, recording only or turning checks off.</li>
+<li>
+<p>Toggle individual key kinds and personal data groups. By default Portico checks all key types and leaves personal data checks off. It always checks Portico keys while the guardrail is on.</p>
+<ul>
+<li><strong>Email address</strong> (<code>EMAIL</code>).</li>
+<li><strong>Phone number</strong>: mainland China mobile numbers (<code>CN_PHONE</code>), international numbers with <code>+</code> and a country code (<code>INTL_PHONE</code>), and North American numbers with brackets or hyphens (<code>US_PHONE</code>). In a text that contains a diff (a line that starts with <code>@@ -</code>, <code>diff --git</code> or a fenced block opened with <code>```diff</code>), a <code>+</code> at the start of a line directly followed by four or more digits is read as an added line, so <code>INTL_PHONE</code> does not match it; a mainland China mobile number written this way still matches <code>CN_PHONE</code>. In text without such a marker the same line matches <code>INTL_PHONE</code> when it has 8 to 15 digits (exactly 11 for <code>+1</code> and <code>+7</code>; in a <code>+1</code> number the area code and the exchange code must each start with 2 to 9 and not end in <code>11</code>). A short number that follows an international phone number after a space can be covered with it.</li>
+<li><strong>ID number</strong>: mainland China resident IDs (<code>CN_ID</code>) and US Social Security numbers with hyphens (<code>US_SSN</code>).</li>
+<li><strong>Bank card and account</strong>: payment card numbers (<code>BANK_CARD</code>) and IBANs with valid check digits (<code>IBAN</code>).</li>
+</ul>
+<p><code>US_PHONE</code> and <code>US_SSN</code> are recognised by their separators, not by the surrounding text. A North American phone number or US Social Security number written as digits only is not recognised, and other values with the same separators do match: a row range <code>250-500-1000</code> matches <code>US_PHONE</code>, and <code>100-12-2024</code> matches <code>US_SSN</code>.</p>
+</li>
+<li>
+<p>Paste a made-up example in <strong>Try it</strong> to preview the choices before saving.</p>
+</li>
+<li>Review the warning at the bottom for what will go to the provider unchanged. Select <strong>Save guardrail policy</strong>.</li>
+</ol>
+<p><strong>Not checked</strong> lists disabled kinds and notes that phone and ID numbers in other formats, and bank account numbers other than IBAN, are not recognised. A personal data group with only some formats enabled shows <strong>Partly on</strong> and lists what is checked. Its switch first turns on every format, then turns all of them off, then goes back to the saved choice. Text that also matches an enabled kind still gets that check. <strong>Change history</strong> (<code>/changes</code>) records each change and who made it.</p>
+</details>
+<details>
+<summary>
+<h3 id="in-the-api">In the API</h3>
+</summary>
+<p>Use an administrator session for these <a href="api.html">API calls</a>.</p>
+<ul>
+<li>One record · <code>GET /admin/api/audit?request_id=&lt;id&gt;&amp;limit=1</code></li>
+<li>Request CSV · <code>GET /admin/api/audit.csv?from=&lt;YYYY-MM-DD&gt;&amp;to=&lt;YYYY-MM-DD&gt;&amp;model=&lt;name&gt;&amp;status=error</code></li>
+<li>Latency, first token and output speed · <code>GET /admin/api/stats/upstreams?from=&lt;YYYY-MM-DD&gt;&amp;to=&lt;YYYY-MM-DD&gt;</code>. For the last 60 minutes use <code>?window=1h&amp;bucket=1m</code> instead.</li>
+<li>Switches to backups · <code>GET /admin/api/stats/routing?from=&lt;YYYY-MM-DD&gt;&amp;to=&lt;YYYY-MM-DD&gt;</code></li>
+</ul>
+<p>CSV date filters select whole UTC days. RFC 3339 timestamps select exact times and exclude the <code>to</code> instant.</p>
+<p>After an outbound model attempt, <code>X-Portico-Provider</code> identifies the provider that responded or produced the final error. <code>X-Portico-Fallback-From</code> lists earlier failed provider IDs in order without duplicates. Hiding providers omits both headers and keeps the request ID.</p>
+</details>
+<details>
+<summary>
+<h3 id="privacy-boundary">Privacy boundary</h3>
+</summary>
+<p>Portico keeps conversations, tool arguments and model replies out of usage records, CSV exports and server logs. Members see sanitized errors. Personal keys, provider keys and proxy credentials stay out of logs, request records and errors.</p>
+<details>
+<summary>
+<h4 id="provider-error-bodies">Provider error bodies</h4>
+</summary>
+<ul>
+<li>Only administrators can read a stored error reply. Its body is limited to 64 KiB and deleted with the record. Server logs get only the status and error code.</li>
+<li>Before storage, Portico replaces keys with <strong>Key removed</strong>. It compares the reply with the member’s request and replaces matching text with <strong>Member input removed</strong>. It can detect shortened, escaped and partial quotes.</li>
+<li>When comparison is unsafe for audio uploads, large requests, non-text replies or possible model output, the body is omitted. The record says why. A failed write leaves settlement intact.</li>
+<li>Translations, summaries, rewording, Base64 and altered letters can escape detection. Without quotes, the comparison can miss words under 12 letters, phrases under about 12 letters containing a common word, fewer than 4 Chinese characters or numbers under 6 digits.</li>
+<li>A provider can also embed model output in an HTTP error of 400 or higher. That text can remain. Limit administrator access to people allowed to read it.</li>
+</ul>
+</details>
+<details>
+<summary>
+<h4 id="source-addresses">Source addresses</h4>
+</summary>
+<ul>
+<li>Records include the client’s name from a fixed list, its version using digits and dots, and its source IP. The raw <code>User-Agent</code> is never stored, logged or displayed.</li>
+<li>Only administrators see other people’s addresses in request records, the request CSV and member keys. The server command <code>portico-server requests</code> also shows them. Members see the last address of each key they own. Member lists and metrics contain no addresses.</li>
+<li>Behind a reverse proxy, list it in <a href="install.html"><code>trusted_proxies</code></a> or the address shown is the proxy’s. Select a public IPv4 address for the estimated country, region, city and network operator. VPNs, proxies and cloud servers show the exit location.</li>
+<li>Private networks show <strong>Internal address</strong>. Missing results, including IPv6, show <strong>No location data</strong>. Portico uses local data on demand, stores no location and sends the address to no third party.</li>
+</ul>
+</details>
+<details>
+<summary>
+<h4 id="sign-ins-and-retention">Sign-ins and retention</h4>
+</summary>
+<ul>
+<li>By default Portico removes the IP after 90 days and keeps the request. <strong>Not recorded</strong> can also mean an older version did not collect it. A key’s last address expires 90 days after it was last seen, even for active keys.</li>
+<li>Browser records include browser, system, sign-in method and time, last activity (updated at most every 5 minutes) and last known IP. A possible proxy address is ignored.</li>
+<li>Members can review and end sessions in <strong>Account</strong>. Administrators use the member’s page. Sign-out is immediate. Records and addresses remain for the same period after last activity.</li>
+<li>Computers using <code>portico login</code> show their name, system and key’s last address. <strong>Change history</strong> records who ended a session, its browser and system, and the key name and system on CLI sign-in (<code>cli_login.collect</code>). These entries contain no IP and stay indefinitely.</li>
+<li>Set <code>ip_retention_days</code> in <code>portico.yaml</code> or <code>PORTICO_IP_RETENTION_DAYS</code> to 1–3650 days. Portico checks at startup and hourly. Database backups keep the data they held.</li>
+</ul>
+</details>
+</details>
+<p><a href="limits-and-billing.html">Spend limits and billing</a> · <a href="upgrade-and-backup.html">Upgrade and backup</a> · <a href="roadmap.html">Roadmap</a> · <a href="../zh/site-docs/inspect-request.html">简体中文</a></p>
+      <nav class="docs-pager" aria-label="Page navigation">
+      <a class="pager-link" href="limits-and-billing.html"><small>Previous</small><strong>← Spending limits and costs</strong></a>
+      <a class="pager-link pager-next" href="upgrade-and-backup.html"><small>Next</small><strong>Upgrade and backup →</strong></a>
+      </nav>
+    </article>
+    <aside class="docs-toc" aria-label="Table of contents">
+      <p class="docs-toc-title">On this page</p>
+      <div class="toc">
+<ul>
+<li><a href="#in-the-portal">In the portal</a></li>
+<li><a href="#retries-and-charges">Retries and charges</a></li>
+<li><a href="#administrator-checks">Administrator checks</a></li>
+</ul>
+</div>
+
+    </aside>
+  </div>
+  <footer class="site-footer">
+    <div>Portico · A self-hosted AI gateway for your organization</div>
+    <div class="footer-links">
+      <a href="../index.html#docs">Docs</a>
+      <a href="../site-docs/invariants.html">Invariants</a>
+      <a href="../site-docs/known-limitations.html">Known Limitations</a>
+      <a href="https://github.com/caoergou/portico/releases">Releases</a>
+      <a href="https://github.com/caoergou/portico/blob/main/SECURITY.md">Security</a>
+      <a href="https://github.com/caoergou/portico/blob/main/LICENSE">Apache-2.0</a>
+    </div>
+  </footer>
+<script>
+document.querySelectorAll('pre > code').forEach(code => {
+  const btn = document.createElement('button');
+  const zh = document.documentElement.lang === 'zh-CN';
+  const label = zh ? '复制' : 'Copy';
+  btn.className = 'copy-btn';
+  btn.type = 'button';
+  btn.textContent = label;
+  btn.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(code.textContent.trim());
+      btn.textContent = zh ? '已复制' : 'Copied';
+    } catch {
+      btn.textContent = zh ? '请手动复制' : 'Copy manually';
+    }
+    setTimeout(() => { btn.textContent = label; }, 1800);
+  });
+  code.parentElement.appendChild(btn);
+});
+const views = document.querySelectorAll('.switcher button');
+views.forEach(button => button.addEventListener('click', () => {
+  views.forEach(view => {
+    view.setAttribute('aria-pressed', String(view === button));
+    document.getElementById(view.getAttribute('aria-controls')).hidden = view !== button;
+  });
+}));
+</script>
+</body>
+</html>

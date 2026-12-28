@@ -1,0 +1,188 @@
+Getting started · 1 / 3 · [简体中文](install.zh-CN.md)
+
+# Install
+
+> This guide describes the source tree. See the [roadmap](../roadmap.md) for the first public release checks.
+
+Use Docker and Compose v2 on one host. The steps are the same for one person, who is then the administrator. The default configuration listens on loopback. **Choose how members sign in first.** For corporate SSO, configure OIDC as described below before first boot. Instances initialized with local accounts cannot switch to OIDC in place.
+
+## New instance from this source tree
+
+The first public release target is **v0.1.0**. Nothing is released yet. The Compose file names that future version by default, so do not pull it now. Use the local image override below. Keep existing databases and key volumes separate. If you have older data, read [backup and compatibility](upgrade-and-backup.md) before making changes.
+
+1. From the repository root, build `docker build -t portico:local .`. Copy [compose.yaml](https://github.com/caoergou/portico/blob/main/deploy/selfhost/compose.yaml) into a new, empty directory. Stop the demo if it occupies port 8080.
+2. In that directory create a new `.env` with these settings. Choose a project name unused on this host to isolate the volumes. If the shell already sets either variable, unset it or use the intended value. For OIDC, add the settings from [Optional OIDC sign-in](#optional-oidc-sign-in) now.
+
+   ```env
+   COMPOSE_PROJECT_NAME=portico-pilot
+   PORTICO_IMAGE=portico:local
+   ```
+
+   Run `docker compose config --images` and check for `portico:local`. Then run `docker compose up -d --pull never`.
+
+   With OIDC configured, skip steps 3 to 5. There is no setup code and no setup page. The identity provider sends the browser back to the configured public address, which is `PORTICO_PUBLIC_URL` in `.env` or `public_url` in `portico.yaml`. First make sure that address reaches Portico. For a remote address this means the [HTTPS reverse proxy](#public-url-https-reverse-proxy-and-trusted-proxies) is in place. Then open that address, sign in through your identity provider, and keep the sealing key you supplied.
+
+3. With local accounts, check the container logs to confirm Portico is waiting for initial setup:
+
+   ```sh
+   docker compose logs portico
+   ```
+
+   Portico never prints the one-time setup code into logs. Read the code inside the container using the command logged at startup:
+
+   ```sh
+   docker compose exec portico portico-server setup-token
+   ```
+
+   If you started the container with `docker run`, replace `<container>` with your container name:
+
+   ```sh
+   docker exec <container> portico-server setup-token
+   ```
+
+   The code expires after one hour. Restart the container to generate a new code if it expires.
+
+4. Open [http://localhost:8080/setup](http://localhost:8080/setup) on the host. Enter the setup code, confirm the public URL, and create the first administrator account with a password of at least 10 characters.
+5. On the completion screen, download the one-time backup of the credential sealing key and store it in a restricted secret store outside the host and data volume. Without it, saved provider keys and proxy credentials cannot be decrypted after a volume loss.
+
+## Use Portico on your own
+
+Use the administrator account you just created. You can skip creating groups, service accounts, shared limits and OIDC. The tests and requests below may cost money.
+
+1. In **Providers**, [add one provider](connect-provider.md#enter-a-key-manually-and-grant-access), choose one model, check its prices and select **Save and test**. If a price says **Unpriced**, select it to enter one. Otherwise the cost stays unknown. This checks the provider. You still need to send a request of your own.
+2. In **Models & limits**, open the model and select **Send** under **Try model**. After the reply, open **My usage**. In **Recent requests**, select the row by time and model to check the request ID and cost.
+3. **Client setup** → choose an installed client → **Change**. Check the model and operating system. For a local address, choose a client other than Cursor. Cursor requires public HTTPS.
+    - **Create key & copy ready config** → paste it in the file shown.
+    - **Create key & copy command** → run it locally to save the key, then copy the settings into the file shown.
+    - Already have a key? Replace `YOUR_PORTICO_API_KEY` with it on your computer before using a template.
+    - **Command line** (when available) → **Copy** → run in a terminal. New to `portico`? Select **Install it first**. [Installation guide](member-setup.md#command-line)
+4. **Verify setup** → select the key if asked → follow the prompt to send a short message. Check **My usage** by time and model. One message can create several billable requests.
+
+Later, you can invite a colleague on the same instance. No reinstall or migration is needed. For remote access, set up HTTPS as described below first. Only administrators can use the models you added, so share them first: in **Members** → **Groups & limits**, open the **Models** cell of **Default group**, select the models and save. Close the panel, switch to the **Members** tab and select **Invite**. Enter your colleague’s email, confirm **Default group** and select **Create invite link**.
+
+## Public URL, HTTPS reverse proxy, and trusted proxies
+
+Before inviting remote members, place an HTTPS reverse proxy in front of Portico:
+
+- Keep Portico bound to `127.0.0.1:8080` and terminate TLS at the reverse proxy.
+- Preserve the public `Host` header and disable response buffering so Server-Sent Events (SSE) stream without delay.
+- Set the public HTTPS origin explicitly in `.env` (or in `portico.yaml` as `public_url`)—Portico uses this configured origin rather than reading `X-Forwarded-Proto`:
+
+  ```env
+  PORTICO_PUBLIC_URL=https://ai.example.com
+  ```
+
+- Configure trusted proxy IPs or CIDRs (`trusted_proxies` in `portico.yaml` or comma-separated `PORTICO_TRUSTED_PROXIES` in `.env`, for example `127.0.0.1/32,10.0.0.0/8`) and have your reverse proxy forward `X-Forwarded-For` or `X-Real-IP`. This lets sign-in, setup, and connect-code rate limits count each client separately instead of sharing the proxy's address, and it makes a key's IP allowlist and last-used IP refer to the caller. Without it, both see the proxy. The source address in request records follows the same rule. Forwarded headers from unlisted peers are ignored.
+- If you scrape `/metrics` through a reverse proxy or from any non-loopback address, set `PORTICO_METRICS_TOKEN` in `.env` and send `Authorization: Bearer <token>`.
+
+Apply `.env` changes with `docker compose up -d`. Optional settings such as `PORTICO_PORT` (default `8080`) and `PORTICO_EGRESS_ALLOW_CIDRS` (for private-network providers) are documented in the [self-hosting reference](https://github.com/caoergou/portico/blob/main/deploy/selfhost/README.md).
+
+**“This address doesn’t match Portico’s public URL.”** You may see this before signing in or when Portico rejects a change with [`403 origin_mismatch`](../api.md#portal-sign-in-methods). Compare the scheme, host and port in your browser with the address shown. Open that address only if you recognize it. If in doubt, check with your administrator.
+
+If the address is out of date, the administrator can correct `PORTICO_PUBLIC_URL` in `.env` and run `docker compose up -d --pull never`. With a config file, correct `public_url` in `portico.yaml` and restart Portico. For OIDC, also update the registered callback URL. Make sure the proxy preserves `Host` and `Origin`. Sign in at the public URL and retry the blocked action.
+
+## Optional outbound connection limits
+
+If you run a build and Compose file that support these settings, you can tune how many idle HTTP connections Portico keeps between bursts of requests. Each outbound pool keeps up to `PORTICO_EGRESS_MAX_IDLE_CONNS` connections (default `512`), with up to `PORTICO_EGRESS_MAX_IDLE_CONNS_PER_HOST` per host (default `128`). Active requests are unaffected.
+
+For frequent bursts of 200 simultaneous HTTP/1.1 requests to one provider, try `PORTICO_EGRESS_MAX_IDLE_CONNS_PER_HOST=256` in `.env`. Higher limits can reduce handshakes but use more memory and file descriptors across separate proxy pools. Portico reads positive integers at startup, uses each setting’s default for missing or invalid values, and caps the per-host limit at the pool total. Run `docker compose up -d` to apply changes.
+
+## Sign-in methods: local accounts and optional OIDC
+
+### Local accounts (default)
+
+Local email-and-password accounts are ready as soon as `/setup` finishes. Passwords are stored with Argon2id (minimum 10 characters). From **Members**, administrators can generate single-use invite links (valid for 7 days) and one-hour password-reset links.
+
+### Optional OIDC sign-in
+
+> Choose OIDC **before** completing first-run `/setup`. An installation already initialized with local accounts cannot switch to OIDC in place.
+
+To sign in through your organization's OpenID Connect identity provider:
+
+1. Register `<public_url>/auth/callback` (for example `https://ai.example.com/auth/callback`) as the redirect URI with your identity provider.
+2. Generate a session secret (at least 32 bytes, for example `openssl rand -hex 32`) and a credential sealing key (for example `openssl rand -base64 32`). When OIDC is configured before first start, Portico skips `/setup` and does not auto-generate these keys, so supply both explicitly.
+3. Configure OIDC in `.env` before starting Portico:
+
+   ```env
+   PORTICO_PUBLIC_URL=https://ai.example.com
+   PORTICO_OIDC_ISSUER=https://idp.example.com
+   PORTICO_OIDC_CLIENT_ID=portico
+   PORTICO_OIDC_CLIENT_SECRET='your-client-secret'
+   PORTICO_SESSION_SECRET='replace-with-at-least-32-random-bytes'
+   PORTICO_CREDENTIAL_SEAL_KEY='replace-with-32-byte-base64-key'
+   PORTICO_ADMIN_SUB='exact-admin-sub-claim'
+   ```
+
+   Or in `portico.yaml` (supplying `PORTICO_CREDENTIAL_SEAL_KEY` in the environment):
+
+   ```yaml
+   profile: selfhost
+   public_url: https://ai.example.com
+   database: /var/lib/portico/portico.db
+   oidc:
+     issuer: https://idp.example.com
+     client_id: portico
+     client_secret: !env PORTICO_OIDC_CLIENT_SECRET
+     session_secret: !env PORTICO_SESSION_SECRET
+     user_claim: sub
+     admin_subject: exact-admin-sub-claim
+     default_groups: [members]
+   groups:
+     members:
+       allow: ["model:*"]
+   ```
+
+#### Assign groups from the identity provider
+
+To sync groups at each sign-in, add these settings under `oidc` in `portico.yaml`:
+
+```yaml
+scopes: [openid, profile, email, groups]
+groups_claim: groups
+group_map:
+  employee: staff
+admin_groups: [platform_admin]
+```
+
+- Configure the provider to return `groups` as an array of strings in the ID token. If it does not require a separate scope, you can omit `scopes` to keep `openid profile email`.
+- Define `staff` under the top-level `groups` section. Portico matches names exactly, including case and whitespace. An `admin_groups` match or a mapping to a group with `admin: true` grants browser administration.
+- An empty array clears the saved claim. A missing or malformed claim leaves the last valid one in place. Groups assigned manually or through `default_groups` stay in place.
+- **Members** shows where each membership comes from. Memberships from sign-in can only be changed in the identity provider. They count toward the group's member list, limit per member and shared group limit like any other.
+- Portico applies the current mappings to the last saved claim. Changes to `group_map` or `admin_groups` take effect when the new configuration is loaded, without another sign-in.
+- Keep `user_claim: sub` unless you need a different identifier and your provider guarantees that it is unique and stable. With a different `user_claim`, use `admin_groups` for administration; `admin_subject` only applies to `sub`.
+
+Local accounts and OIDC accounts that share an email address remain distinct identities.
+
+---
+
+Next: [Connect your first provider →](connect-provider.md)
+
+Reference: [Self-hosting reference](https://github.com/caoergou/portico/blob/main/deploy/selfhost/README.md) · [API reference](../api.md)
+
+## Manage keys from the command line
+
+When the web console is out of reach, an operator with shell access to the container can create, list and revoke a member's personal keys. The command talks to the running server through a Unix socket that only the server's user can open (`operator.sock` next to the SQLite database; set `PORTICO_OPERATOR_SOCKET` to move it or `off` to disable it).
+
+```sh
+kubectl -n portico exec deploy/portico -- portico-server keys create -user alice@example.com -expires 2h -models deepseek-v4.1-flash -budget 1
+kubectl -n portico exec deploy/portico -- portico-server keys list -user alice@example.com
+kubectl -n portico exec deploy/portico -- portico-server keys revoke -user alice@example.com -id <key id>
+```
+
+`create` prints only the key on standard output and its details on standard error. Keys expire after 24 hours unless `-expires` says otherwise (at most 720h). Every create and revoke is written to the audit log with the actor `operator-cli`.
+
+## Look up requests from the command line
+
+`portico-server requests` lists recorded requests through the same socket. Use it to find out why requests were slow or failed.
+
+```sh
+kubectl -n portico exec deploy/portico -- portico-server requests -user alice@example.com -since 2h
+kubectl -n portico exec deploy/portico -- portico-server requests -key laptop -status error -limit 200
+kubectl -n portico exec deploy/portico -- portico-server requests -id <request id> -json
+```
+
+- It shows the last 24 hours and 50 requests unless `-since`, `-until` or `-limit` (at most 500) say otherwise.
+- **UPLOAD MS** is the time the client took to send the request. **REPLY MS** starts after it. A long upload with a short reply points to the network between the client and Portico.
+- **FIRST MS** is the time until the provider's first byte.
+- `-json` prints every field, including the session that `-session` accepts.
+- The command only reads. It never shows what members sent or received.

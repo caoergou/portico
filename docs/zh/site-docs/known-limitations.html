@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="部署前核对多副本、费用计算与隐私限制。">
+  <title>已知限制 — Portico 文档</title>
+  <link rel="canonical" href="https://caoergou.github.io/portico/zh/site-docs/known-limitations.html">
+  <link rel="describedby" href="../llms.txt">
+  <link rel="alternate" type="text/markdown" href="../../known-limitations.zh-CN.md">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%7Bfill%3A%2326262b%3Bstroke%3A%2374747d%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%23111113%22%2F%3E%3Cpath%20d%3D%22M8%2019v-6a5%205%200%200%201%2010%200v6m-5%200v-5%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
+  <link rel="stylesheet" href="../../assets/landing.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="bar">
+      <a class="mark" href="../../zh/index.html"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%7Bfill%3A%2326262b%3Bstroke%3A%2374747d%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%23111113%22%2F%3E%3Cpath%20d%3D%22M8%2019v-6a5%205%200%200%201%2010%200v6m-5%200v-5%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E" alt="">Portico</a>
+      <nav>
+        <a class="wide-nav" href="../../zh/index.html#quickstart">开始使用</a>
+        <a class="wide-nav" href="../../zh/index.html#why-portico">使用场景</a>
+        <a href="../../zh/index.html#docs" class="active">文档</a>
+        <a class="wide-nav" href="../../zh/site-docs/changelog.html">更新记录</a>
+        <a href="https://github.com/caoergou/portico">GitHub</a>
+        <a class="lang-pill" href="../../site-docs/known-limitations.html" hreflang="en" lang="en">English</a>
+      </nav>
+    </div>
+  </header>
+  <div class="docs-shell">
+    <a class="mobile-index" href="#guide-index">浏览文档目录</a>
+    <aside id="guide-index" tabindex="-1" class="docs-sidebar" aria-label="文档导航">
+      <div class="nav-group">
+        <p class="nav-group-title">快速上手</p>
+        <ul class="nav-list">
+          <li><a href="install.html">安装与登录</a></li>
+          <li><a href="connect-provider.html">接入供应商</a></li>
+          <li><a href="member-setup.html">接入同事和服务账号</a></li>
+        </ul>
+      </div>
+      <div class="nav-group">
+        <p class="nav-group-title">日常管理</p>
+        <ul class="nav-list">
+          <li><a href="limits-and-billing.html">花费上限与费用</a></li>
+          <li><a href="inspect-request.html">排查请求</a></li>
+          <li><a href="upgrade-and-backup.html">升级与备份</a></li>
+          <li><a href="multi-replica.html">PostgreSQL 多副本部署</a></li>
+        </ul>
+      </div>
+      <div class="nav-group">
+        <p class="nav-group-title">选型与版本</p>
+        <ul class="nav-list">
+          <li><a href="providers-and-clients.html">供应商与客户端</a></li>
+          <li><a href="comparison.html">网关选型</a></li>
+          <li><a href="roadmap.html">路线图</a></li>
+          <li><a href="known-limitations.html" class="active">已知限制</a></li>
+        </ul>
+      </div>
+      <div class="nav-group">
+        <p class="nav-group-title">技术参考</p>
+        <ul class="nav-list">
+          <li><a href="api.html">HTTP 接口参考（英文）</a></li>
+          <li><a href="architecture.html">系统架构（英文）</a></li>
+          <li><a href="invariants.html">工程约束（英文）</a></li>
+          <li><a href="changelog.html">更新记录（英文）</a></li>
+        </ul>
+      </div>
+    </aside>
+    <article class="docs-article">
+      <div class="docs-breadcrumb">选型与版本 · <a href="https://github.com/caoergou/portico/blob/main/docs/known-limitations.zh-CN.md">docs/known-limitations.zh-CN.md</a></div>
+      <h1 id="部署前需要知道的限制">部署前需要知道的限制</h1>
+<p><a href="../../site-docs/known-limitations.html">English</a></p>
+<p>本文汇总开发分支的主要限制及应对办法。首次公开发布前，请按<a href="install.html">源码指南</a>部署新实例。验收范围见<a href="roadmap.html">路线图</a>。</p>
+<h2 id="任务归属与费用">任务归属与费用</h2>
+<p>供应商变更提醒以最近一次成功读取的目录为准，无法确定供应商何时开始按新价收费。影响估算只覆盖近 30 天仍有记录且能归属到该供应商模型的请求。费用未知的请求会单独列出数量，不计入估算。如果一小时缓存写入或显式缓存读取单独定价，记录又无法区分对应的用量，待办不会估算。用量最多延迟 30 秒。旧版本写回目录快照可能丢失提醒，混合版本运行期间请在升级结束后重新核对报价。</p>
+<p>任务会话以客户端自己标明的为准：运行或会话请求头、对话 ID，或 Claude Code、Codex 与较新版本 OpenCode 的会话。共用的提示词缓存键不算会话。没有标记的请求可能按时间窗显示为估算分组，估算分组不能暂停，也不应用来精确分摊费用。费用 CSV 记录每笔请求捕获的计费分组（模型、搜索、图像和 HTTP 技能请求在认证后立即读取，MCP 调用在解析并进入计费工具后读取，Token 计数仅在记录拒绝时读取），并为有可识别标记的请求记录任务 ID。没有计费分组记录的旧请求和管理员测试归为未分配。对账范围限于仍保留的请求记录。<a href="api.html#reconciliation-by-billing-group">按计费分组对账</a> · <a href="inspect-request.html">排查请求</a></p>
+<p>服务账号在负责人离职后仍可运行。请核对负责人和分组额度。全员默认上限不覆盖服务账号，同一笔支出可能受多个上限约束。组共用额度按当前组成员汇总，调组会带着本期花费一起走。</p>
+<p>网关搜索（<code>POST /v1/search</code>）需要配置搜索供应商并授权。调用方有花费上限时，网关会拒绝无法算出最高费用的搜索。Tavily 没有报告用量时，费用保持待确认。供应商的回复丢失后，网关不会把请求再发给备用供应商。</p>
+<p>直连 Anthropic Messages 和 OpenAI Responses 的标准搜索按报告次数计费，每千次 10 美元。中转服务、缺少用量回执或价格不明时，记录和费用 CSV 会标出未计入的搜索费。已知的 token 费用仍计入额度，实际费用可能更高。流式回复中断前报告的次数仍计费。</p>
+<p>只要本次请求受花费上限约束，网关就会拒绝供应商托管的搜索，返回 <code>400 request_cost_unbounded</code>。即使指定了 <code>max_uses</code>，供应商也可能在后续轮次重复计算搜索结果的输入费用，单次上下文窗口无法限定总费用。请在分组获授权后改用 <code>POST /v1/search</code>。没有花费上限的调用方或豁免上限的模型仍可使用供应商托管的搜索。要求供应商调用 MCP 服务的请求按同样规则处理。允许使用时，Portico 只记录 token 费用，供应商收取的工具费请核对供应商账单。<a href="limits-and-billing.html">核对额度规则</a></p>
+<p>请求受花费上限约束时，网关也会拒绝 <code>gpt-5-search-api</code> 和 <code>sonar</code>（含 <code>sonar-*</code>）等搜索模型。网关能识别 OpenRouter 的 <code>web</code> 插件、<code>openrouter:web_search</code> 工具和 <code>:online</code> 后缀。单次请求停用插件后，<code>:online</code> 仍会启用搜索。</p>
+<p>有花费上限时，普通请求会跳过自动联网搜索的模型，继续尝试其他可用线路。没有花费上限时，普通模型拒绝请求且未收费时，网关仍可切换到备用搜索模型。搜索模型收到请求后，即使返回 429 且没有报告用量，网关也无法确认搜索是否已执行。为避免重复收费，网关不会再切换模型。</p>
+<p>网关无法识别 <code>openrouter:fusion</code> 内部的搜索。请求参数和模型名都没有标明搜索时，网关可能无法事先拦截或标出缺失的费用。</p>
+<p>直连并以美元计费时，网关支持为 Anthropic 的 <code>web_search_20250305</code>、<code>web_search_20260209</code> 和 OpenAI Responses 的 <code>web_search</code> 计价。其他版本（包括 <code>web_search_20260318</code> 和 <code>web_search_preview</code>）暂未定价。标准搜索费和 token 费用使用同一个账号倍率。订阅和免费池账号不另计单次搜索费。暂不支持单独设置搜索价格。</p>
+<h2 id="部署与备份">部署与备份</h2>
+<ul>
+<li><strong>每 1.5 秒轮询。</strong> <code>RevisionPoller</code> 同步供应商线路、固定模型名、会话暂停状态和成员可见性。轮询失败时沿用上次配置。新名称可能要等下一次轮询成功才出现。</li>
+<li><strong>已有固定模型名。</strong> 使用 PostgreSQL 时，请求还会核对缓存的绑定版本。版本不符，先刷新再选线路。发出前绑定若再次变化，请求会停止。只在 Portico 提示可重试时重试。</li>
+<li><strong><a href="multi-replica.html">PostgreSQL 16 上的三个副本</a>。</strong> 收回授权、吊销密钥、停用服务账号或收紧安全护栏，下一条请求即生效。并发花费上限与单副本一致。</li>
+<li><strong>流式响应中途崩溃。</strong> 账本保留一条 <code>pending</code> 记录，额度预留 24 小时。过期后重启，记录转为 <code>unknown</code>（<code>settlement_interrupted</code>）。</li>
+<li><strong>测试范围。</strong> 手动运行 <code>scripts/multi-replica-acceptance.sh</code>。三个网关共用一个 Go 测试进程，崩溃恢复另起子进程。未验证 Kubernetes、跨地域部署和 PostgreSQL 故障切换。</li>
+<li><strong>在 PostgreSQL 上，一条请求最多等安全护栏策略 1 秒。</strong> 在 PostgreSQL 上，每次受安全护栏约束的模型尝试、原生 token 计数、本地 token 估算与管理员测试，都会先向数据库确认已保存的安全护栏策略。同时等待的请求共用一次读取，任何请求都不会拿到在它提出之前就已开始的读取结果。因此一条请求可能先等正在进行的读取，再等下一次读取，两者合计不超过它自己的 1 秒（含等待数据库连接）。所以，数据库单次读取策略超过半秒时，请求可能被拒绝；同一副本正在保存策略修改时，超过三分之一秒就可能被拒绝，因为与修改重叠的读取会再读一次。若读取失败或 1 秒用完、已保存的策略损坏、该副本曾读过的策略消失，或连续 3 次读取与策略激活重叠，副本会以 <code>503 guardrail_policy_unavailable</code> 拒绝请求，不向供应商发请求。若 PostgreSQL 完全不可达，密钥检查会先失败并返回 <code>503 ledger_unavailable</code>。数据库里没有已保存的策略、且该副本此前也没读到过时，使用默认策略。因此数据库变慢或过载时可能返回 <code>503 guardrail_policy_unavailable</code>。策略正在同一时刻被修改时，请求也可能在 3 次读取都与同一副本上的修改重叠后被拒绝；<code>TestPostgresReplicaGuardrailReadsUnderLoad</code> 会在两个副本上记录这种情况出现的次数，并断言无人修改策略时不会发生。这类拒绝带 <code>X-Should-Retry: true</code>，除非同一请求更早的供应商尝试排除了重试。</li>
+<li><strong>跨副本安全护栏告警与测试边界。</strong> 请求记录里没有写明是哪个进程拒绝的，因此当回答请求的副本自己读不到策略或发现策略损坏时，<code>guardrail_alert</code> 不带 <code>other_process</code> 字段，两个这样的副本不会互相上报。副本每次都能读到策略、但对部分请求来说太慢时，也会显示告警，直到连续一分钟没有请求超时为止。若它至少每三秒就拒绝一条请求，这条告警不会说明另一个进程也在拒绝请求。管理员连通性测试若在读取策略期间被取消，或到达 30 秒总时限，会返回 <code>502 upstream_error</code> 即使并未调用供应商；发布前测试中，<code>502 upstream_error</code> 会记在发布结果里该模型对应的状态中，而不是整个响应的状态码（两种情况下请求记录都为 <code>denied</code>、无费用、无尝试，线路也不会启用；能力测试会将其映射为已取消）。使用 SQLite 时，返回本地 token 估算前不会再检查一次策略：该计数请求在到达时和每次调用供应商之前已经检查过。</li>
+<li><strong>提示词缓存粘性亲和按进程保存在内存中。</strong> 加权路由在各副本间确定一致，但动态粘性缓存会话跟踪（<code>internal/affinity</code>）只存在各副本进程内存里。在验收套件（12 个会话 × 6 轮、2 条模拟线路）中，进程内亲和复用率从单副本的 60/72（83.3%）降至轮询三副本的 36/72（50.0%）。没有任何正确性结论依赖缓存亲和。</li>
+<li><strong>备份数据和密钥。</strong> SQLite 在满足版本条件时生成升级快照，恢复需要手动操作。PostgreSQL 升级前请自行执行 <code>pg_dump</code>。保留凭证封存密钥的独立备份。详见<a href="upgrade-and-backup.html">升级与备份</a>。</li>
+<li><strong>流式请求</strong>连续 90 秒没有数据可能被关闭。已经开始输出、已经报告用量或无法确认是否受理时，网关不会自动重发。</li>
+</ul>
+<h2 id="花费与额度">花费与额度</h2>
+<ul>
+<li><strong>可用额度受预留影响。</strong> 长上下文和大量缓存命中的请求可能预留较多。并发任务暂时占满额度时，请先查看进行中的请求。</li>
+<li><strong>未知费用不能当作零。</strong> 客户端在收到用量前取消请求，预留通常在结束 2 分钟后释放。其他结果未知的请求通常从开始算起 24 小时后释放。供应商仍可能收费。PostgreSQL 的进程中断记录还可能等到后续启动才恢复，在此之前页面一直显示为进行中：运行中的请求要到 23 小时后才第一次续期预留，更早时数据库里没有能区分两者的信息。</li>
+<li><strong>阿里云百炼。</strong> 采用<a href="limits-and-billing.html#分时段的价格">分时目录价</a>的 DeepSeek 模型，按账号倍率调整后的高峰价预留。响应在闲时结束，按<strong>该高峰价的一半</strong>记账。自定义价格不分时段。账单对比待完成。</li>
+<li><strong>节假日。</strong> 内置中国法定节假日表覆盖 2027 年。其他年份的工作日假期可能按高峰价计费。DeepSeek 直连未公布计价时点，网关采用响应结束时间。</li>
+<li><strong>火山引擎。</strong> <code>deepseek-v4-1-flash-261017</code> 和 <code>deepseek-v4-1-flash-261214</code> 的内置人民币价格为闲时价，高峰时会偏低。可设置自定义价格。</li>
+<li><strong>其他价格。</strong> 时段折扣、缓存写入档位可能与账单不同。供应商未声明免费的零价格显示为未计价。订阅内单次费用为零不代表订阅免费。</li>
+<li><strong>受限调用必须能估算费用。</strong> 无法计算用量上界的文件、音视频或服务端历史引用可能被拒绝。使用前请验证实际模型和线路。重置时刻以网关配置的时区为准，默认为 UTC。</li>
+<li><strong>视频有几项限制。</strong> 放在请求里的视频最大 8 MiB，更大的请用公网链接；Portico 不接受已上传文件的 ID、内网地址和内网名称。它不打开链接，也不查询 DNS，因此无法发现指向内网地址的公网域名，也不知道图片字段里的链接是不是视频。有花费上限的成员发送视频时，会先按模型最大输入的文本费用预留额度；如果模型的音频单价更高，带声音的视频最终费用可能超过预留额度。视频不会在 API 格式之间转换，Responses 接口不能发送视频。Portico 不检查时长，过长的视频由供应商拒绝或照常计费。</li>
+</ul>
+<h2 id="权限与隐私">权限与隐私</h2>
+<ul>
+<li><strong>离职时主动收回权限。</strong> 组信息在登录时更新，移出身份提供商的组后，已有会话和密钥可能继续生效。请执行离职操作，必要时强制退出，核对密钥已撤销。</li>
+<li><strong>密钥检查有范围。</strong> 护栏按配置的格式检查受支持的对话字段。自定义凭据、附件、元数据、媒体地址以及部分非对话接口可能不受保护。不要在请求中放入真实密钥做测试。</li>
+<li><strong>请求记录与诊断内容不同。</strong> 常规记录不保存对话正文。管理员可能看到经过处理的供应商错误详情，改写或过短的输入片段仍可能残留。请限制管理员范围，并确认供应商自己的数据保留政策。<a href="inspect-request.html">查看隐私边界</a></li>
+</ul>
+<p>其他协议、存储与身份限制见<a href="../../site-docs/known-limitations.html">英文完整清单</a>。</p>
+      <nav class="docs-pager" aria-label="文章导航">
+      <a class="pager-link" href="roadmap.html"><small>上一篇</small><strong>← 路线图</strong></a>
+      <a class="pager-link pager-next" href="api.html"><small>下一篇</small><strong>HTTP 接口参考（英文） →</strong></a>
+      </nav>
+    </article>
+    <aside class="docs-toc" aria-label="本页目录">
+      <p class="docs-toc-title">本页目录</p>
+      <div class="toc">
+<ul>
+<li><a href="#任务归属与费用">任务归属与费用</a></li>
+<li><a href="#部署与备份">部署与备份</a></li>
+<li><a href="#花费与额度">花费与额度</a></li>
+<li><a href="#权限与隐私">权限与隐私</a></li>
+</ul>
+</div>
+
+    </aside>
+  </div>
+  <footer class="site-footer">
+    <div>Portico · 组织自托管的 AI 网关</div>
+    <div class="footer-links">
+      <a href="../../zh/index.html#docs">文档</a>
+      <a href="../../zh/site-docs/invariants.html">不变量</a>
+      <a href="../../zh/site-docs/known-limitations.html">已知限制</a>
+      <a href="https://github.com/caoergou/portico/releases">Releases</a>
+      <a href="https://github.com/caoergou/portico/blob/main/SECURITY.md">Security</a>
+      <a href="https://github.com/caoergou/portico/blob/main/LICENSE">Apache-2.0</a>
+    </div>
+  </footer>
+<script>
+document.querySelectorAll('pre > code').forEach(code => {
+  const btn = document.createElement('button');
+  const zh = document.documentElement.lang === 'zh-CN';
+  const label = zh ? '复制' : 'Copy';
+  btn.className = 'copy-btn';
+  btn.type = 'button';
+  btn.textContent = label;
+  btn.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(code.textContent.trim());
+      btn.textContent = zh ? '已复制' : 'Copied';
+    } catch {
+      btn.textContent = zh ? '请手动复制' : 'Copy manually';
+    }
+    setTimeout(() => { btn.textContent = label; }, 1800);
+  });
+  code.parentElement.appendChild(btn);
+});
+const views = document.querySelectorAll('.switcher button');
+views.forEach(button => button.addEventListener('click', () => {
+  views.forEach(view => {
+    view.setAttribute('aria-pressed', String(view === button));
+    document.getElementById(view.getAttribute('aria-controls')).hidden = view !== button;
+  });
+}));
+</script>
+</body>
+</html>

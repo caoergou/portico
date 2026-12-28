@@ -1,0 +1,727 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="配置 Cursor 或命令行工具，申请服务账号，核对用量。">
+  <title>接入同事和服务账号 — Portico 文档</title>
+  <link rel="canonical" href="https://caoergou.github.io/portico/zh/site-docs/member-setup.html">
+  <link rel="describedby" href="../llms.txt">
+  <link rel="alternate" type="text/markdown" href="../../guide/member-setup.zh-CN.md">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%7Bfill%3A%2326262b%3Bstroke%3A%2374747d%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%23111113%22%2F%3E%3Cpath%20d%3D%22M8%2019v-6a5%205%200%200%201%2010%200v6m-5%200v-5%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
+  <link rel="stylesheet" href="../../assets/landing.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="bar">
+      <a class="mark" href="../../zh/index.html"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%7Bfill%3A%2326262b%3Bstroke%3A%2374747d%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%23111113%22%2F%3E%3Cpath%20d%3D%22M8%2019v-6a5%205%200%200%201%2010%200v6m-5%200v-5%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E" alt="">Portico</a>
+      <nav>
+        <a class="wide-nav" href="../../zh/index.html#quickstart">开始使用</a>
+        <a class="wide-nav" href="../../zh/index.html#why-portico">使用场景</a>
+        <a href="../../zh/index.html#docs" class="active">文档</a>
+        <a class="wide-nav" href="../../zh/site-docs/changelog.html">更新记录</a>
+        <a href="https://github.com/caoergou/portico">GitHub</a>
+        <a class="lang-pill" href="../../site-docs/member-setup.html" hreflang="en" lang="en">English</a>
+      </nav>
+    </div>
+  </header>
+  <div class="docs-shell">
+    <a class="mobile-index" href="#guide-index">浏览文档目录</a>
+    <aside id="guide-index" tabindex="-1" class="docs-sidebar" aria-label="文档导航">
+      <div class="nav-group">
+        <p class="nav-group-title">快速上手</p>
+        <ul class="nav-list">
+          <li><a href="install.html">安装与登录</a></li>
+          <li><a href="connect-provider.html">接入供应商</a></li>
+          <li><a href="member-setup.html" class="active">接入同事和服务账号</a></li>
+        </ul>
+      </div>
+      <div class="nav-group">
+        <p class="nav-group-title">日常管理</p>
+        <ul class="nav-list">
+          <li><a href="limits-and-billing.html">花费上限与费用</a></li>
+          <li><a href="inspect-request.html">排查请求</a></li>
+          <li><a href="upgrade-and-backup.html">升级与备份</a></li>
+          <li><a href="multi-replica.html">PostgreSQL 多副本部署</a></li>
+        </ul>
+      </div>
+      <div class="nav-group">
+        <p class="nav-group-title">选型与版本</p>
+        <ul class="nav-list">
+          <li><a href="providers-and-clients.html">供应商与客户端</a></li>
+          <li><a href="comparison.html">网关选型</a></li>
+          <li><a href="roadmap.html">路线图</a></li>
+          <li><a href="known-limitations.html">已知限制</a></li>
+        </ul>
+      </div>
+      <div class="nav-group">
+        <p class="nav-group-title">技术参考</p>
+        <ul class="nav-list">
+          <li><a href="api.html">HTTP 接口参考（英文）</a></li>
+          <li><a href="architecture.html">系统架构（英文）</a></li>
+          <li><a href="invariants.html">工程约束（英文）</a></li>
+          <li><a href="changelog.html">更新记录（英文）</a></li>
+        </ul>
+      </div>
+    </aside>
+    <article class="docs-article task-guide">
+      <div class="docs-breadcrumb">快速上手 · <a href="https://github.com/caoergou/portico/blob/main/docs/guide/member-setup.zh-CN.md">Markdown</a></div>
+      <h1 id="让同事和服务账号接入">让同事和服务账号接入</h1>
+<div class="setup-flow" id="先选对身份">
+  <p><a href="#在门户中操作"><strong>同事</strong> 用个人密钥</a></p>
+  <p><a href="#agent"><strong>Agent</strong> 用服务账号密钥</a></p>
+  <p><a href="#让同事和-agent-共用部门预算"><code>portico/research</code> <strong>调研组共用额度</strong></a></p>
+</div>
+
+<h2 id="接入步骤">接入步骤</h2>
+<details>
+<summary>
+<h3 id="同事-接受邀请配置-cursor-或命令行工具">同事 · 接受邀请，配置 Cursor 或命令行工具</h3>
+</summary>
+<p><a id="同事-客户端接入-选客户端-复制"></a></p>
+<p><a id="在门户中操作"></a></p>
+<p>打开邀请链接。看到密码框，填密码 → <strong>设置密码并进入</strong>。公司用统一登录时点 <strong>使用组织账号登录</strong>。</p>
+<p>在 <strong>客户端接入</strong> 选择客户端。需要调整模型、系统或接入方式时，在第 2 步点 <strong>更改</strong>。</p>
+<ul>
+<li><strong>Cursor</strong> → <a href="#cursor">手动配置 Cursor</a>。需公网 HTTPS，直接在 Cursor 里填三项。</li>
+<li><strong>命令行工具</strong>（如有）→ 核对系统 → <strong>复制</strong> → 在终端运行。没装过先点 <strong>先安装</strong>。提示登录时核对设备和验证码 → <strong>允许登录</strong>。</li>
+<li><strong>SDK 或 curl</strong> → <a href="#sdk-key">创建个人密钥</a>。</li>
+</ul>
+<p><strong>请求可能收费。</strong> 用所选模型发一条短消息 → <strong>我的用量</strong> → 确认本次请求显示 <strong>成功</strong>。</p>
+</details>
+<details>
+<summary>
+<h3 id="负责人-我的服务账号-申请账号">负责人 · <strong>我的服务账号</strong> → <strong>申请账号</strong></h3>
+</summary>
+<p><a id="agent"></a></p>
+<ol>
+<li><strong>个人密钥</strong> → <strong>我的服务账号</strong> → 填用途「每周调研」→ <strong>申请账号</strong>。</li>
+<li>管理员点 <strong>成员与预算</strong> → <strong>服务账号</strong> → <strong>审批</strong> → 选调研组 → <strong>批准并创建</strong>。</li>
+<li>请管理员核对共用额度。回到 <strong>我的服务账号</strong> → <strong>签发密钥</strong> → 填名称 → <strong>签发密钥</strong> → <strong>复制密钥</strong>。</li>
+</ol>
+<p><strong>密钥只显示一次。</strong> 存入任务的密钥管理工具。</p>
+<p>Agent 由你运行。<a href="api.html#5-service-accounts">服务账号</a>不能登录控制台。</p>
+</details>
+<details>
+<summary>
+<h3 id="管理员-分组与上限-设置上限">管理员 · <strong>分组与上限</strong> → <strong>设置上限</strong></h3>
+</summary>
+<p><a id="让同事和-agent-共用部门预算"></a></p>
+<p>同事和服务账号都已存在？<a href="limits-and-billing.html">直接设置组共用额度</a>。</p>
+<p><strong>1. 设置调研组额度</strong></p>
+<ul>
+<li><strong>成员与预算</strong> → <strong>分组与上限</strong> → 选只含获批成员和服务账号的普通分组。新建时点 <strong>新建分组</strong> → 填「调研组」→ <strong>创建分组</strong>。</li>
+<li><strong>设置上限</strong> → <strong>组共用额度</strong> → 勾选 <strong>启用组共用额度</strong>。</li>
+<li>选周期，按显示币种填获批金额，核对影响 → <strong>保存组共用额度</strong>。</li>
+</ul>
+<details>
+<summary>
+<h4 id="2-管理员开放模型">2. 管理员开放模型</h4>
+</summary>
+<p><a id="grant-model"></a></p>
+<ul>
+<li>已有模型可直接复用。新增时点 <strong>供应商</strong> → <a href="connect-provider.html"><strong>添加供应商</strong></a>。先核对源站和代理，再用获准共用的供应商密钥。</li>
+<li>支持时点 <strong>读取模型</strong>。选已计价、计入上限的 Chat Completions 模型。<strong>对谁开放</strong> 只留调研组等获批组。</li>
+<li><strong>测试可能收费。</strong> 点 <strong>保存并测试</strong>，确认通过且模型已启用。</li>
+<li>要运行下方示例，再点 <strong>模型</strong> → <strong>固定模型名</strong> → <strong>添加固定模型名</strong> → 填 <code>portico/research</code> → 选目标 → <strong>绑定模型</strong>。</li>
+<li><strong>分组与上限</strong> → 点调研组 <strong>可用模型</strong> 下的 <strong>未开放模型</strong> 或数量 → 勾选目标 → <strong>保存</strong>。</li>
+</ul>
+</details>
+<details>
+<summary>
+<h4 id="3-管理员邀请同事审批服务账号">3. 管理员邀请同事、审批服务账号</h4>
+</summary>
+<p><a id="approve-account"></a></p>
+<ul>
+<li><strong>已有成员</strong> → <strong>成员与预算</strong> → <strong>成员</strong> → 点姓名 → 分组旁的 <strong>管理</strong> → <strong>添加分组…</strong> → 选调研组，立即生效。组织登录请同事先登录一次。</li>
+<li><strong>新成员用密码登录</strong> → <strong>邀请成员</strong> → 填邮箱、选组 → <strong>生成邀请链接</strong> → <strong>复制链接</strong>，私发给同事。</li>
+<li>Agent 用 <strong>服务账号</strong> → <strong>审批</strong> → 选组 → <strong>批准并创建</strong>。申请人是负责人，不能自审。</li>
+<li>管理员自用时，点 <strong>新建服务账号</strong> → 填名称、选组 → <strong>创建服务账号</strong>，自己负责。</li>
+</ul>
+<p><strong>签发前核对</strong>　点同事姓名，再看服务账号的 <strong>管理</strong> → <strong>用量、上限与计费</strong>。两边要有同一<a href="limits-and-billing.html">组共用额度</a>、周期和金额。</p>
+<p>检查余额和每人上限。额度缺失或未知先查分组和已保存的上限。全员默认上限不覆盖服务账号。</p>
+</details>
+</details>
+<h2 id="通过网关搜索">通过网关搜索</h2>
+<p>模型调用和联网搜索使用相同的 <code>X-Portico-Session-Id</code> 时，可以在「任务会话」查看合计费用。暂停该会话也会阻止新的搜索。</p>
+<p>管理员配置了搜索供应商，且你的组有 <code>tool:web-search</code> 权限时，可以用自己的密钥向 <code>POST /v1/search</code> 发送 <code>{"query":"example"}</code>。搜索可能收费。密钥的模型名单不限制搜索，密钥的花费上限仍然生效。网关先按最高费用预留额度，再按实际用量结算。结果未知时，请先凭请求 ID 核对，再决定是否重试。</p>
+<p>只要本次请求受花费上限约束，网关就会拒绝供应商托管的搜索，返回 <code>400 request_cost_unbounded</code>。即使指定了 <code>max_uses</code>，供应商也可能在后续轮次重复计算搜索结果的输入费用，单次上下文窗口无法限定总费用。请在分组获授权后改用 <code>POST /v1/search</code>。没有花费上限的调用方或豁免上限的模型仍可使用供应商托管的搜索。</p>
+<p>直连并以美元计费时，网关支持为 Anthropic 的 <code>web_search_20250305</code>、<code>web_search_20260209</code> 和 OpenAI Responses 的 <code>web_search</code> 计价。其他版本（包括 <code>web_search_20260318</code> 和 <code>web_search_preview</code>）暂未定价。已知 token 费用但缺少搜索费时，<code>portico usage</code> 会在金额旁显示“Search fee not included”。</p>
+<p>管理员可在「成员」的分组列表中点开模型权限，勾选或取消「联网搜索」并保存。配置文件授予的权限只能在配置文件里撤销。演示中，Alice 可在请求记录查看 Weekly report 服务账号的搜索，Bob 的个人用量不包含这笔费用。</p>
+<h2 id="验证与排障">验证与排障</h2>
+<details>
+<summary>
+<h3 id="两笔调用是否都计入了共用额度">两笔调用是否都计入了共用额度？</h3>
+</summary>
+<p><a id="分别验证两个身份"></a></p>
+<p>已有客户端？<a href="limits-and-billing.html#verify-in-console">在控制台核对授权和两笔费用</a>。以下用 curl 验证。</p>
+<p><strong>用两方的客户端请求验证。</strong> 管理员测试可能收费，费用单列，不计入组共用额度。</p>
+<ol>
+<li>在 <strong>分组与上限</strong> 记下调研组用量。同事和 Agent 各用自己的密钥设置 <code>PORTICO_API_KEY</code>。</li>
+<li>换成网关公开地址，各运行一次。<strong>每次请求都可能收费。</strong> 记下两个 <code>X-Portico-Request-Id</code>。</li>
+</ol>
+<pre><code class="language-sh">printf 'Authorization: Bearer %s\n' &quot;$PORTICO_API_KEY&quot; |
+  curl -q -sS -i -H @- -H 'Content-Type: application/json' \
+    https://ai.example.com/v1/chat/completions \
+    -d '{&quot;model&quot;:&quot;portico/research&quot;,&quot;max_tokens&quot;:32,
+         &quot;messages&quot;:[{&quot;role&quot;:&quot;user&quot;,&quot;content&quot;:&quot;Reply OK&quot;}]}'
+</code></pre>
+<ol start="3">
+<li><strong>请求记录</strong> → <strong>单次请求</strong> → 粘贴完整请求 ID → <strong>Enter</strong>。<a href="inspect-request.html">逐条核对</a>两次成功的 <strong>客户端请求</strong>。调用方分别是同事和「每周调研」，模型都是 <code>portico/research</code>。</li>
+<li>刷新 <strong>分组与上限</strong>。同一周期和币种，成员不变、无其他调用或未结预留时，<strong>新增用量 = 两笔已结算费用之和</strong>。</li>
+</ol>
+<p><strong>一次任务有多笔请求？</strong> 客户端在同一次运行中发送相同的 <a href="inspect-request.html#追踪一次任务运行"><code>X-Portico-Run-Id</code></a>。网关为每笔请求返回单独的 <code>X-Portico-Request-Id</code>。</p>
+<p><strong>小额变化看不出来？</strong></p>
+<ul>
+<li>月度上限可在调用前后查 <code>GET /admin/api/budget-pools/{group}</code>。</li>
+<li>等 <code>held_monthly_micros</code> 归零，比较 <code>spent_monthly_micros</code>。单位是币种的百万分之一，缺失表示未知。</li>
+</ul>
+</details>
+<details>
+<summary>
+<h3 id="找不到模型或请求被拒绝">找不到模型，或请求被拒绝</h3>
+</summary>
+<p><a id="从失败的一步继续"></a></p>
+<table>
+<thead>
+<tr>
+<th>API 返回</th>
+<th>下一步</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>401 <code>unauthenticated</code></td>
+<td>核对密钥是否有效，服务账号是否停用。</td>
+</tr>
+<tr>
+<td>402 <code>budget_exhausted</code></td>
+<td>请管理员在 <strong>请求记录</strong> 按 ID <a href="inspect-request.html#402-哪个上限拦住了请求">核对上限和重试条件</a>。</td>
+</tr>
+<tr>
+<td>403 <code>not_entitled</code></td>
+<td>管理员核对分组并<a href="#grant-model">开放模型</a>。固定模型名本身不授权。</td>
+</tr>
+<tr>
+<td>503 <code>unpriced_model</code></td>
+<td>管理员点 <strong>模型</strong> → <strong>未计价</strong>，核实并补上单价。</td>
+</tr>
+</tbody>
+</table>
+<p><strong>只重试失败的一步。</strong> 缺价格或授权时保留原账号和密钥。联网搜索和 MCP 见<a href="known-limitations.html">工具限制</a>。</p>
+</details>
+<details>
+<summary>
+<h3 id="负责人离职或需要停用-agent">负责人离职，或需要停用 Agent</h3>
+</summary>
+<ul>
+<li><strong>移交</strong>　管理员点 <strong>服务账号</strong> → <strong>管理</strong> → 选在职负责人 → <strong>确认移交</strong>。旧密钥仍有效，前任可能留有副本时请轮换。</li>
+<li><strong>停用</strong>　<strong>管理</strong> → <strong>停用</strong> → 确认。全部密钥立即停用，负责人仍可撤销。重新启用后，仍有效的密钥恢复可用。</li>
+<li><strong>只用未投用的测试账号验证停用。</strong> 各重发一次，Agent 应返回 401，同事仍为 200。成功调用可能收费。</li>
+</ul>
+</details>
+<h2 id="客户端配置示例">客户端配置示例</h2>
+<details>
+<summary>
+<h3 id="安装登录与密钥">安装、登录与密钥</h3>
+</summary>
+<details>
+<summary>
+<h4 id="命令行工具-安装和登录">命令行工具 · 安装和登录</h4>
+</summary>
+<p><a id="命令行工具"></a></p>
+<p>在 <strong>命令行工具</strong> 下点 <strong>先安装</strong>，进入 <code>/cli</code> 后点 <strong>复制</strong>。没有对应系统的安装包时，<a href="#手动配置">改用手动配置</a>。</p>
+<p>示例中的 <code>https://ai.example.com</code> 换成你的网关地址。</p>
+<p><strong>macOS / Linux</strong></p>
+<pre><code class="language-sh">curl -fsS https://ai.example.com/install.sh | sh
+</code></pre>
+<p><strong>Windows PowerShell</strong></p>
+<pre><code class="language-powershell">irm https://ai.example.com/install.ps1 | iex
+</code></pre>
+<ol>
+<li>打开终端给出的一次性链接，10 分钟内有效。通过 SSH 登录时可在其他电脑打开。</li>
+<li>核对电脑和验证码。本人发起才点 <strong>允许登录</strong>，有疑问点 <strong>拒绝</strong>。</li>
+<li>输入 <code>y</code> 确认要配置的客户端，或点 <strong>回到客户端接入</strong> 沿用原选择。</li>
+</ol>
+<ul>
+<li>密钥保存在用户配置目录，仅本人可读，终端不显示。</li>
+<li><code>portico</code> 先备份，再给各客户端写入同一把密钥。新终端无需设置变量。</li>
+<li>想自己下载文件，点 <strong>其他安装方式</strong>。</li>
+</ul>
+</details>
+<details>
+<summary>
+<h4 id="让助手配置-复制指令">让助手配置 · 复制指令</h4>
+</summary>
+<p><a id="让助手配置"></a></p>
+<ol>
+<li><strong>客户端接入</strong> → 选客户端 → <strong>更改</strong> → <strong>让助手配置</strong> → <strong>复制</strong>，把含模型和档位的指令发给助手。<strong>不要发送密钥和验证码。</strong></li>
+<li>请助手按指令中的网关地址读取 <code>/connect/agent.md</code>，用 <code>--dry-run</code> 预览。核对设备和验证码，只批准你发起的登录。</li>
+<li><strong>测试可能收费。</strong> 确认后，助手用 <code>portico</code> 备份并配置，发一次简短测试，列出改动和恢复方法。</li>
+</ol>
+<p>恢复时复制 <strong>以后如需撤销</strong> 下的指令。选择 Cursor 或没有对应系统的安装包时，向导直接显示 <strong>手动配置</strong>。</p>
+</details>
+<details>
+<summary>
+<h4 id="手动配置-创建或更换个人密钥">手动配置 · 创建或更换个人密钥</h4>
+</summary>
+<p><a id="手动配置"></a></p>
+<p>在 <strong>客户端接入</strong> 选择客户端。如需切换接入方式，点 <strong>更改</strong> → <strong>手动配置</strong>。</p>
+<p><strong>已保存密钥</strong> → 在运行客户端的电脑上替换 <code>YOUR_PORTICO_API_KEY</code>。</p>
+<table>
+<thead>
+<tr>
+<th>客户端</th>
+<th>没有密钥</th>
+<th><strong>找不到密钥？</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Codex、Gemini CLI、DeepSeek Harness</td>
+<td><strong>创建密钥并复制命令</strong></td>
+<td><strong>新建密钥并复制命令</strong></td>
+</tr>
+<tr>
+<td>其他客户端</td>
+<td><strong>创建密钥并复制配置</strong></td>
+<td><strong>新建密钥并复制配置</strong></td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>命令</strong> → 在终端运行，再把配置保存到页面指定的文件。</li>
+<li><strong>配置</strong> → 粘贴到客户端。</li>
+<li><strong>完整密钥只显示一次。</strong> 复制失败时点 <strong>重试复制</strong>，或手动选中保存，再隐藏或离开。</li>
+</ul>
+<p><strong>个人密钥</strong>（<code>/keys</code>）→ <strong>创建密钥</strong>。名称取自本机，可选填有效期、模型、花费上限（按显示币种）和来源地址。</p>
+<p>列表显示上次使用时间、客户端、地址、本月请求数、花费和限制。点密钥名称查看对应的 <strong>我的用量</strong>。</p>
+<p>要更换密钥，打开行末菜单 → <strong>替换</strong> → 选择 <strong>撤销旧密钥</strong> 的时间 → <strong>替换密钥</strong>。在旧密钥失效前更新客户端。</p>
+</details>
+<details>
+<summary>
+<h4 id="验证接入-没有看到成功请求">验证接入 · 没有看到成功请求？</h4>
+</summary>
+<p><a id="验证接入"></a></p>
+<ul>
+<li><strong>Claude Code、Codex、Cursor</strong> 可自动检查。尚未开始时点 <strong>开始检查</strong>，保持页面可见，10 分钟内发送消息。</li>
+<li>使用 <strong>命令行工具</strong> 或 <strong>让助手配置</strong> 时，打开新请求的详情核对密钥。</li>
+<li><strong>手动配置</strong> 时新建的密钥会自动选中。有多把时，在 <strong>验证接入</strong> 选择对应密钥。看到历史成功记录时，点 <strong>检查新请求</strong>。</li>
+<li><strong>我的用量</strong> 里核对时间、客户端和模型。使用备用线路时仍看原请求的固定模型名。<strong>曾用过</strong> 只说明此前调用成功。</li>
+<li>缺模型请管理员核对分组授权。点 <strong>模型与额度 → 我的模型</strong>（<code>/connect</code>）查看状态、能力和上下文窗口。</li>
+<li>输入输出按每百万 token 标价。横线表示未知，标为零才免费。</li>
+</ul>
+</details>
+<details>
+<summary>
+<h4 id="常用命令-切换模型查额度恢复配置">常用命令 · 切换模型、查额度、恢复配置</h4>
+</summary>
+<table>
+<thead>
+<tr>
+<th>操作</th>
+<th>命令</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>重新登录</td>
+<td><code>portico login</code></td>
+</tr>
+<tr>
+<td>配置 Claude Code</td>
+<td><code>portico setup claude</code></td>
+</tr>
+<tr>
+<td>指定模型</td>
+<td><code>portico setup claude --model 'claude-sonnet-4-5'</code></td>
+</tr>
+<tr>
+<td>查看剩余额度和最先触发的上限</td>
+<td><code>portico status</code></td>
+</tr>
+<tr>
+<td>查看本月费用和最近请求</td>
+<td><code>portico usage</code></td>
+</tr>
+<tr>
+<td>查看可用模型和价格</td>
+<td><code>portico models</code></td>
+</tr>
+<tr>
+<td>恢复原配置</td>
+<td><code>portico reset claude</code></td>
+</tr>
+<tr>
+<td>更新工具</td>
+<td><code>portico update</code></td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>预览</strong>　在配置命令后加 <code>--dry-run</code>，只看模型、地址和文件改动。</li>
+<li><strong>默认模型</strong>　优先沿用你指定的可用模型。否则与门户推荐一致，优先选 <code>portico/coding</code> 等固定模型名，其次选非轻量模型。</li>
+<li><strong>测试</strong>　运行 <code>Verify:</code> 后的命令会发一次简短请求，可能收费。</li>
+</ul>
+</details>
+<details>
+<summary>
+<h4 id="安装选项修复旧版和卸载">安装选项、修复旧版和卸载</h4>
+</summary>
+<p>通过 HTTPS 下载，按 <code>/connect/bin/SHA256SUMS</code> 校验，无需管理员权限。没有交互终端时只安装。</p>
+<table>
+<thead>
+<tr>
+<th>Shell</th>
+<th>PowerShell</th>
+<th>效果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--no-login</code></td>
+<td><code>-NoLogin</code></td>
+<td>只安装</td>
+</tr>
+<tr>
+<td><code>--no-modify-path</code></td>
+<td><code>-NoModifyPath</code></td>
+<td>保留当前搜索路径</td>
+</tr>
+<tr>
+<td><code>--allow-http</code></td>
+<td><code>-AllowHttp</code></td>
+<td>允许 HTTP，仅限可信网络</td>
+</tr>
+</tbody>
+</table>
+<p>Shell 选项放在 <code>sh -s --</code> 后。仅支持 HTTP 时，页面会加上允许 HTTP 的选项。</p>
+<p>PowerShell 可用 <code>&amp; ([scriptblock]::Create((irm https://ai.example.com/install.ps1))) -NoLogin</code>。</p>
+<p><strong>修复旧版</strong></p>
+<ul>
+<li>仍要求接入码时，重新运行安装命令，保留现有密钥和配置。</li>
+<li>旧版配的 Codex、Pi、Gemini CLI 或 <code>dsh</code> 无法使用时，运行 <code>portico update</code> 后重跑原配置命令，带上之前的 <code>--model</code>。</li>
+<li>旧版缺少写入记录，或手动改过受管字段时，先核对备份并保存改动。确认可覆盖再加 <code>--force</code>。<code>reset</code> 恢复首次配置前的文件。</li>
+</ul>
+<p><strong>卸载</strong></p>
+<ol>
+<li>运行 <code>portico reset --all</code> 恢复所有客户端，删除本机保存的密钥。在 <strong>个人密钥</strong> 中对 <code>&lt;电脑名&gt;-portico</code> 点 <strong>撤销</strong>。</li>
+<li>删除 <code>~/.local/bin/portico</code> 或 <code>%LOCALAPPDATA%\Portico\bin\portico.exe</code>。</li>
+<li>安装程序若补过 <code>PATH</code>，从列出的配置文件删除 <code># Added by the portico installer</code> 及下一行。Linux 的 Bash 也检查登录配置文件。</li>
+<li>Windows 从用户 <code>Path</code> 移除 <code>%LOCALAPPDATA%\Portico\bin</code>。</li>
+</ol>
+</details>
+</details>
+<details>
+<summary>
+<h3 id="编程客户端">编程客户端</h3>
+</summary>
+<p>将 <code>https://ai.example.com</code> 换成网关公开地址。使用 <strong>客户端接入</strong> 中兼容的模型 ID，在本机填入个人密钥。</p>
+<details>
+<summary>
+<h4 id="claude-code-settingsjson">Claude Code · settings.json</h4>
+</summary>
+<p><a id="claude-code"></a></p>
+<p>运行 <code>portico setup claude</code>。手动配置时，将 <code>env</code> 合并到 <code>~/.claude/settings.json</code>，重启 Claude Code。Messages 地址<strong>不加 <code>/v1</code></strong>。</p>
+<pre><code class="language-json">{
+  &quot;env&quot;: {
+    &quot;ANTHROPIC_BASE_URL&quot;: &quot;https://ai.example.com&quot;,
+    &quot;ANTHROPIC_AUTH_TOKEN&quot;: &quot;ptc_...&quot;,
+    &quot;ANTHROPIC_MODEL&quot;: &quot;claude-sonnet-4-5&quot;
+  }
+}
+</code></pre>
+<p>也可先设置 <code>PORTICO_API_KEY</code>，再从终端启动。</p>
+<pre><code class="language-sh">ANTHROPIC_BASE_URL='https://ai.example.com' \
+ANTHROPIC_API_KEY=&quot;$PORTICO_API_KEY&quot; \
+claude --model claude-sonnet-4-5
+</code></pre>
+</details>
+<details>
+<summary>
+<h4 id="codex-configtoml">Codex · config.toml</h4>
+</summary>
+<p><a id="codex"></a></p>
+<p><strong>自动配置</strong>　Codex 0.118 起，运行 <code>portico setup codex</code> 写入 <code>config.toml</code>，再运行 <code>codex</code>。</p>
+<p><strong>手动配置</strong>　需 Codex 0.134 或更高版本。Windows 请从 <strong>客户端接入</strong> 复制。macOS 和 Linux 先保存密钥。</p>
+<pre><code class="language-sh">(umask 077; mkdir -p ~/.codex &amp;&amp; touch ~/.codex/portico.env &amp;&amp; chmod 600 ~/.codex/portico.env &amp;&amp;
+  printf 'export PORTICO_API_KEY=%s\n' 'ptc_...' &gt; ~/.codex/portico.env)
+</code></pre>
+<p>新建 <code>~/.codex/portico.config.toml</code>。Responses 地址<strong>带 <code>/v1</code></strong>。<code>auth</code> 自动读取密钥。</p>
+<pre><code class="language-toml">model = &quot;gpt-5.4&quot;
+model_provider = &quot;portico&quot;
+web_search = &quot;disabled&quot;
+
+[model_providers.portico]
+name = &quot;Portico&quot;
+base_url = &quot;https://ai.example.com/v1&quot;
+wire_api = &quot;responses&quot;
+
+[model_providers.portico.auth]
+command = &quot;sh&quot;
+args = [&quot;-c&quot;, &quot;. \&quot;$HOME/.codex/portico.env\&quot; &amp;&amp; printf %s \&quot;$PORTICO_API_KEY\&quot;&quot;]
+</code></pre>
+<p>若 <code>config.toml</code> 有旧的 <code>[profiles.portico]</code>，先移除该节。运行 <code>codex --profile portico</code>。</p>
+<ul>
+<li><strong>模型</strong>　可选已授权的 OpenAI 或 Claude 模型。非 OpenAI 模型用本地上下文压缩。</li>
+<li><strong>400</strong>　转为 Messages 时，<code>previous_response_id</code>、<code>conversation</code> 和后台模式在发送前被拒绝。</li>
+<li><strong>联网搜索</strong>　默认关闭。Claude 不支持，花费上限也要求能预估最高费用。无上限且模型支持时可设 <code>web_search = "live"</code>。自动配置保留原设置。</li>
+<li><strong>模型列表</strong>　<code>codex exec</code> 可能提示 <code>failed to refresh available models</code>，不影响调用。</li>
+</ul>
+</details>
+<details>
+<summary>
+<h4 id="cursor-https">Cursor · HTTPS</h4>
+</summary>
+<p><a id="cursor"></a></p>
+<p><strong>需公网 HTTPS。</strong> 请求经 Cursor 云端转发。只有内网地址时，先联系管理员。</p>
+<ol>
+<li><strong>客户端接入</strong> → <strong>Cursor</strong>。需要换模型时，点 <strong>更改</strong> → <strong>默认模型</strong>。</li>
+<li>还没有个人密钥时，点 <strong>创建密钥并复制配置</strong>。已有个人密钥可直接用。<strong>完整密钥只显示一次，请勿分享配置。</strong></li>
+<li>在 Cursor 的 <strong>Settings → Models</strong> 里，按复制的配置逐项填写。</li>
+</ol>
+<table>
+<thead>
+<tr>
+<th>Cursor</th>
+<th>从配置中取值</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Override OpenAI Base URL</strong></td>
+<td>启用后填完整地址，已含 <code>/v1</code></td>
+</tr>
+<tr>
+<td><strong>OpenAI API Key</strong></td>
+<td>个人密钥</td>
+</tr>
+<tr>
+<td><strong>Model</strong></td>
+<td>启用同名模型 ID</td>
+</tr>
+</tbody>
+</table>
+<p><strong>测试可能收费。</strong> 发一条短消息，在 <strong>我的用量</strong> 确认刚才的模型显示 <strong>成功</strong>。<a href="#验证接入">查不到记录？</a></p>
+</details>
+<details>
+<summary>
+<h4 id="opencode-opencodejson">OpenCode · opencode.json</h4>
+</summary>
+<p><a id="opencode"></a></p>
+<p>运行 <code>portico setup opencode</code>，或将 <strong>手动配置</strong> 中的内容合并到 <code>~/.config/opencode/opencode.json</code>。</p>
+</details>
+<details>
+<summary>
+<h4 id="pi-modelsjson">Pi · models.json</h4>
+</summary>
+<p><a id="pi"></a></p>
+<p>运行 <code>portico setup pi</code>，或将 <strong>手动配置</strong> 中的供应商合并到 <code>~/.pi/agent/models.json</code>。在 Pi 中用 <code>/model</code> 选择模型。</p>
+</details>
+<details>
+<summary>
+<h4 id="deepseek-harnessdsh">DeepSeek Harness（dsh）</h4>
+</summary>
+<p><a id="deepseek-harness"></a></p>
+<p><code>dsh</code> 0.3.0 起可运行 <code>portico setup dsh</code>。选 <strong>手动配置</strong> 时，先用页面命令将密钥存入 <code>~/.dsh/.env</code>，再把配置追加到 <code>~/.dsh/cordis.patch.yml</code>。</p>
+</details>
+<details>
+<summary>
+<h4 id="gemini-cli">Gemini CLI</h4>
+</summary>
+<p><a id="gemini-cli-与-google-genai-sdk"></a></p>
+<p>运行 <code>portico setup gemini-cli</code>。手动配置时，在 <code>~/.gemini/.env</code> 中加入密钥和地址，<strong>不加 <code>/v1beta</code></strong>。</p>
+<pre><code class="language-sh">GEMINI_API_KEY=ptc_...
+GOOGLE_GEMINI_BASE_URL=https://ai.example.com
+</code></pre>
+<p>将下列设置合并到 <code>~/.gemini/settings.json</code>。<code>chat-base</code> 去掉了无法转给非 Gemini 模型的 <code>topK</code> 和思考设置。</p>
+<pre><code class="language-json">{
+  &quot;security&quot;: { &quot;auth&quot;: { &quot;selectedType&quot;: &quot;gemini-api-key&quot; } },
+  &quot;model&quot;: { &quot;name&quot;: &quot;gemini-2.5-pro&quot; },
+  &quot;modelConfigs&quot;: {
+    &quot;customAliases&quot;: {
+      &quot;chat-base&quot;: {
+        &quot;extends&quot;: &quot;base&quot;,
+        &quot;modelConfig&quot;: { &quot;generateContentConfig&quot;: { &quot;temperature&quot;: 1, &quot;topP&quot;: 0.95 } }
+      }
+    }
+  }
+}
+</code></pre>
+<p>仅在信任的文件夹中生效。目录内若有 <code>.env</code>，Gemini CLI 只读这一份环境变量文件。</p>
+</details>
+</details>
+<details>
+<summary>
+<h3 id="sdk-与-curl">SDK 与 curl</h3>
+</summary>
+<p>将 <code>https://ai.example.com</code> 换成网关公开地址。使用 <strong>客户端接入</strong> 中兼容的模型 ID，在本机填入个人密钥。</p>
+<details>
+<summary>
+<h4 id="sdk-和-curl-设置个人密钥">SDK 和 curl · 设置个人密钥</h4>
+</summary>
+<p><a id="sdk-key"></a></p>
+<p>同事直接调 API 时，点 <strong>个人密钥</strong> → <strong>创建密钥</strong> → 填名称 → <strong>创建</strong> → <strong>复制密钥</strong>。</p>
+<p>在运行示例的终端中，将 <code>ptc_...</code> 换成你自己的密钥。<strong>不要把密钥发到聊天里或提交到仓库。</strong></p>
+<pre><code class="language-sh">export PORTICO_API_KEY=&quot;ptc_...&quot;
+</code></pre>
+</details>
+<details>
+<summary>
+<h4 id="openai-sdk">OpenAI SDK</h4>
+</summary>
+<p><a id="openai-sdk-与-cursor"></a></p>
+<p>Chat Completions 和 Responses 的地址<strong>带 <code>/v1</code></strong>。请求头用 <code>Authorization: Bearer ptc_...</code>。</p>
+<pre><code class="language-sh">export OPENAI_BASE_URL=&quot;https://ai.example.com/v1&quot;
+export OPENAI_API_KEY=&quot;$PORTICO_API_KEY&quot;
+</code></pre>
+<pre><code class="language-python">import os
+import httpx
+from openai import OpenAI
+
+client = OpenAI(
+    base_url=&quot;https://ai.example.com/v1&quot;,
+    api_key=os.environ[&quot;PORTICO_API_KEY&quot;],
+    max_retries=0,
+    http_client=httpx.Client(follow_redirects=False),
+)
+reply = client.chat.completions.create(
+    model=&quot;gpt-5.4&quot;,
+    messages=[{&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: &quot;Say hello in one sentence.&quot;}],
+)
+print(reply.choices[0].message.content)
+</code></pre>
+</details>
+<details>
+<summary>
+<h4 id="anthropic-sdk-messages">Anthropic SDK · Messages</h4>
+</summary>
+<p><a id="anthropic-sdk"></a></p>
+<p>Messages 地址<strong>不加 <code>/v1</code></strong>。请求头用 <code>x-api-key: ptc_...</code> 或 <code>Authorization: Bearer ptc_...</code>。</p>
+<pre><code class="language-sh">export ANTHROPIC_BASE_URL=&quot;https://ai.example.com&quot;
+export ANTHROPIC_API_KEY=&quot;$PORTICO_API_KEY&quot;
+</code></pre>
+<pre><code class="language-python">import os
+import httpx
+from anthropic import Anthropic
+
+client = Anthropic(
+    base_url=&quot;https://ai.example.com&quot;,
+    api_key=os.environ[&quot;PORTICO_API_KEY&quot;],
+    max_retries=0,
+    http_client=httpx.Client(follow_redirects=False),
+)
+msg = client.messages.create(
+    model=&quot;claude-sonnet-4-5&quot;,
+    max_tokens=256,
+    messages=[{&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: &quot;Say hello in one sentence.&quot;}],
+)
+print(msg.content[0].text)
+</code></pre>
+</details>
+<details>
+<summary>
+<h4 id="google-genai-sdk-python">Google GenAI SDK · Python</h4>
+</summary>
+<p><a id="google-genai-sdk"></a></p>
+<p><code>google-genai</code> 中的 <code>base_url</code> <strong>不加 <code>/v1beta</code></strong>，单独设 <code>api_version="v1beta"</code>。自定义模型缺少输出上限时，设 <code>max_output_tokens</code> 便于估算月度上限下的最高费用。</p>
+<pre><code class="language-python">import os
+from google import genai
+from google.genai import types
+
+client = genai.Client(
+    api_key=os.environ[&quot;PORTICO_API_KEY&quot;],
+    http_options=types.HttpOptions(
+        base_url=&quot;https://ai.example.com&quot;,
+        api_version=&quot;v1beta&quot;,
+        client_args={&quot;follow_redirects&quot;: False},
+        retry_options=types.HttpRetryOptions(attempts=1),
+    ),
+)
+resp = client.models.generate_content(
+    model=&quot;gemini-2.5-pro&quot;,
+    contents=&quot;Say hello in one sentence.&quot;,
+    config=types.GenerateContentConfig(max_output_tokens=256),
+)
+print(resp.text)
+</code></pre>
+</details>
+<details>
+<summary>
+<h4 id="gemini-api-curl">Gemini API · curl</h4>
+</summary>
+<p><a id="gemini-api"></a></p>
+<p>用 <code>x-goog-api-key: ptc_...</code> 或 <code>Authorization: Bearer ptc_...</code>。<strong>密钥只放请求头。</strong> 即使已有请求头，<code>?key=</code>（含空值和大小写变体）也会在认证前返回 400。</p>
+<pre><code class="language-sh">curl -q --max-redirs 0 --retry 0 -fsSL 'https://ai.example.com/v1beta/models/gemini-2.5-pro:generateContent' \
+  -H &quot;x-goog-api-key: $PORTICO_API_KEY&quot; \
+  -H 'Content-Type: application/json' \
+  --data '{&quot;contents&quot;:[{&quot;role&quot;:&quot;user&quot;,&quot;parts&quot;:[{&quot;text&quot;:&quot;Say hello in one sentence.&quot;}]}],&quot;generationConfig&quot;:{&quot;maxOutputTokens&quot;:256}}'
+</code></pre>
+<p>模型可用 <code>gemini-2.5-pro</code> 或指定供应商 <code>gemini/gemini-2.5-pro</code>。</p>
+<ul>
+<li><code>GET /v1beta/models</code></li>
+<li><code>POST /v1beta/models/{model}:generateContent</code></li>
+<li><code>POST /v1beta/models/{model}:streamGenerateContent?alt=sse</code></li>
+<li><code>POST /v1beta/models/{model}:countTokens</code></li>
+</ul>
+</details>
+</details>
+<p><a href="connect-provider.html">接入供应商</a> · <a href="limits-and-billing.html">上限与账单</a> · <a href="roadmap.html">路线图</a> · <a href="../../site-docs/member-setup.html">English</a></p>
+      <nav class="docs-pager" aria-label="文章导航">
+      <a class="pager-link" href="connect-provider.html"><small>上一篇</small><strong>← 接入供应商</strong></a>
+      <a class="pager-link pager-next" href="limits-and-billing.html"><small>下一篇</small><strong>花费上限与费用 →</strong></a>
+      </nav>
+    </article>
+    <aside class="docs-toc" aria-label="本页目录">
+      <p class="docs-toc-title">本页目录</p>
+      <div class="toc">
+<ul>
+<li><a href="#接入步骤">接入步骤</a></li>
+<li><a href="#通过网关搜索">通过网关搜索</a></li>
+<li><a href="#验证与排障">验证与排障</a></li>
+<li><a href="#客户端配置示例">客户端配置示例</a></li>
+</ul>
+</div>
+
+    </aside>
+  </div>
+  <footer class="site-footer">
+    <div>Portico · 组织自托管的 AI 网关</div>
+    <div class="footer-links">
+      <a href="../../zh/index.html#docs">文档</a>
+      <a href="../../zh/site-docs/invariants.html">不变量</a>
+      <a href="../../zh/site-docs/known-limitations.html">已知限制</a>
+      <a href="https://github.com/caoergou/portico/releases">Releases</a>
+      <a href="https://github.com/caoergou/portico/blob/main/SECURITY.md">Security</a>
+      <a href="https://github.com/caoergou/portico/blob/main/LICENSE">Apache-2.0</a>
+    </div>
+  </footer>
+<script>
+document.querySelectorAll('pre > code').forEach(code => {
+  const btn = document.createElement('button');
+  const zh = document.documentElement.lang === 'zh-CN';
+  const label = zh ? '复制' : 'Copy';
+  btn.className = 'copy-btn';
+  btn.type = 'button';
+  btn.textContent = label;
+  btn.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(code.textContent.trim());
+      btn.textContent = zh ? '已复制' : 'Copied';
+    } catch {
+      btn.textContent = zh ? '请手动复制' : 'Copy manually';
+    }
+    setTimeout(() => { btn.textContent = label; }, 1800);
+  });
+  code.parentElement.appendChild(btn);
+});
+const views = document.querySelectorAll('.switcher button');
+views.forEach(button => button.addEventListener('click', () => {
+  views.forEach(view => {
+    view.setAttribute('aria-pressed', String(view === button));
+    document.getElementById(view.getAttribute('aria-controls')).hidden = view !== button;
+  });
+}));
+</script>
+</body>
+</html>

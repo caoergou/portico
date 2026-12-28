@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="查看三副本验收边界、限制与 Helm 部署配置。">
+  <title>PostgreSQL 多副本部署 — Portico 文档</title>
+  <link rel="canonical" href="https://caoergou.github.io/portico/zh/site-docs/multi-replica.html">
+  <link rel="describedby" href="../llms.txt">
+  <link rel="alternate" type="text/markdown" href="../../guide/multi-replica.zh-CN.md">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%7Bfill%3A%2326262b%3Bstroke%3A%2374747d%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%23111113%22%2F%3E%3Cpath%20d%3D%22M8%2019v-6a5%205%200%200%201%2010%200v6m-5%200v-5%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
+  <link rel="stylesheet" href="../../assets/landing.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="bar">
+      <a class="mark" href="../../zh/index.html"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%7Bfill%3A%2326262b%3Bstroke%3A%2374747d%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%23111113%22%2F%3E%3Cpath%20d%3D%22M8%2019v-6a5%205%200%200%201%2010%200v6m-5%200v-5%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E" alt="">Portico</a>
+      <nav>
+        <a class="wide-nav" href="../../zh/index.html#quickstart">开始使用</a>
+        <a class="wide-nav" href="../../zh/index.html#why-portico">使用场景</a>
+        <a href="../../zh/index.html#docs" class="active">文档</a>
+        <a class="wide-nav" href="../../zh/site-docs/changelog.html">更新记录</a>
+        <a href="https://github.com/caoergou/portico">GitHub</a>
+        <a class="lang-pill" href="../../site-docs/multi-replica.html" hreflang="en" lang="en">English</a>
+      </nav>
+    </div>
+  </header>
+  <div class="docs-shell">
+    <a class="mobile-index" href="#guide-index">浏览文档目录</a>
+    <aside id="guide-index" tabindex="-1" class="docs-sidebar" aria-label="文档导航">
+      <div class="nav-group">
+        <p class="nav-group-title">快速上手</p>
+        <ul class="nav-list">
+          <li><a href="install.html">安装与登录</a></li>
+          <li><a href="connect-provider.html">接入供应商</a></li>
+          <li><a href="member-setup.html">接入同事和服务账号</a></li>
+        </ul>
+      </div>
+      <div class="nav-group">
+        <p class="nav-group-title">日常管理</p>
+        <ul class="nav-list">
+          <li><a href="limits-and-billing.html">花费上限与费用</a></li>
+          <li><a href="inspect-request.html">排查请求</a></li>
+          <li><a href="upgrade-and-backup.html">升级与备份</a></li>
+          <li><a href="multi-replica.html" class="active">PostgreSQL 多副本部署</a></li>
+        </ul>
+      </div>
+      <div class="nav-group">
+        <p class="nav-group-title">选型与版本</p>
+        <ul class="nav-list">
+          <li><a href="providers-and-clients.html">供应商与客户端</a></li>
+          <li><a href="comparison.html">网关选型</a></li>
+          <li><a href="roadmap.html">路线图</a></li>
+          <li><a href="known-limitations.html">已知限制</a></li>
+        </ul>
+      </div>
+      <div class="nav-group">
+        <p class="nav-group-title">技术参考</p>
+        <ul class="nav-list">
+          <li><a href="api.html">HTTP 接口参考（英文）</a></li>
+          <li><a href="architecture.html">系统架构（英文）</a></li>
+          <li><a href="invariants.html">工程约束（英文）</a></li>
+          <li><a href="changelog.html">更新记录（英文）</a></li>
+        </ul>
+      </div>
+    </aside>
+    <article class="docs-article">
+      <div class="docs-breadcrumb">日常管理 · <a href="https://github.com/caoergou/portico/blob/main/docs/guide/multi-replica.zh-CN.md">docs/guide/multi-replica.zh-CN.md</a></div>
+      <p>日常管理 · <a href="../../site-docs/multi-replica.html">English</a></p>
+<h1 id="postgresql-多副本部署与验收">PostgreSQL 多副本部署与验收</h1>
+<blockquote>
+<p>本文对应当前源码。“已验证的边界”一节除特别说明外均由仓库验收套件断言；其他章节描述代码与 Chart 的现状。</p>
+</blockquote>
+<p>Portico 默认在 SQLite 上运行单个副本。需要运行多个网关副本时，让所有副本连接同一个 PostgreSQL 数据库。本页记录多副本验收环境、测试断言的各项边界，以及使用 Helm 部署三个副本的方法。</p>
+<h2 id="验收套件配置">验收套件配置</h2>
+<p>仓库提供了一套三副本共连同一个 PostgreSQL 数据库的验收套件：</p>
+<ul>
+<li><strong>脚本：</strong> <a href="https://github.com/caoergou/portico/blob/main/scripts/multi-replica-acceptance.sh"><code>scripts/multi-replica-acceptance.sh</code></a></li>
+<li><strong>测试文件：</strong> <a href="https://github.com/caoergou/portico/blob/main/internal/gateway/multi_replica_postgres_test.go"><code>internal/gateway/multi_replica_postgres_test.go</code></a> 与 <a href="https://github.com/caoergou/portico/blob/main/internal/gateway/multi_replica_crash_postgres_test.go"><code>internal/gateway/multi_replica_crash_postgres_test.go</code></a></li>
+<li><strong>副本数：</strong> <code>TestPostgresReplicaAcceptance</code> 启动 3 个共连同一数据库的网关实例（运行在同一个 Go 测试进程内）；<code>TestPostgresReplicaCrashAcceptance</code> 另起一个独立的操作系统子进程，在流式响应途中用 <code>SIGKILL</code> 终止并启动替代进程，同时保留一个同库副本观察结果。套件不在 Kubernetes 集群中部署。</li>
+<li><strong>PostgreSQL 版本：</strong> <code>postgres:16-alpine</code>（PostgreSQL 16）。脚本在运行 Go 测试前会通过 <code>SHOW server_version</code> 打印精确版本号。</li>
+<li><strong>负载均衡方式：</strong> 测试内置的 HTTP 反向代理（<code>httputil.NewSingleHostReverseProxy</code>）按严格轮询（round-robin）把请求分发到 3 个副本，并在响应头写入 <code>X-Acceptance-Replica</code>。</li>
+<li><strong>这能说明什么：</strong> 权限、安全护栏与花费上限的一致性不依赖负载均衡器的会话粘性，任意副本都能处理下一条请求。</li>
+<li><strong>这不能说明什么：</strong> 套件不测试 TLS 终结、反向代理对 SSE 流式响应的缓冲、健康检查摘除延迟、Pod 停机期间的连接排空或网络分区。</li>
+<li><strong>模拟供应商：</strong> 本地 <code>httptest.Server</code> 模拟 OpenAI Chat Completions（token 计数测试同时模拟 Anthropic Messages 与 Google Gemini 计数接口），统计供应商收到的请求次数，并返回固定用量、模拟的 <code>cached_tokens</code> 或半截 SSE 流。测试不调用真实供应商，也不使用 API 密钥。</li>
+</ul>
+<h3 id="运行验收">运行验收</h3>
+<p>宿主机需要安装 Docker 和 Go：</p>
+<pre><code class="language-sh">bash scripts/multi-replica-acceptance.sh
+</code></pre>
+<p>脚本会在 <code>127.0.0.1</code> 的随机端口启动一个一次性 <code>postgres:16-alpine</code> 容器，然后执行：</p>
+<pre><code class="language-sh">go test -count=1 -timeout=2m -v ./internal/gateway \
+  -run '^TestPostgres(Replica((Crash)?Acceptance|Guardrail.*|CountTokensOffKindsTightening)|AdminProbesConfirmStoredPolicy)$'
+</code></pre>
+<ul>
+<li><strong>耗时：</strong> 脚本最多轮询 <code>pg_isready</code> 60 次（每次间隔 0.25 秒），随后查询 PostgreSQL 版本号，查询失败则脚本到此退出。在共享机器上随后最多等待 20 分钟排队轮次。测试本身 2 分钟超时，包含编译在内的整条命令 10 分钟超时。</li>
+<li><strong>清理情况：</strong> 脚本通过 <code>EXIT</code> trap 删除临时 PostgreSQL 容器及其匿名卷（<code>docker rm -f -v</code>）；崩溃测试把子进程临时目录建在 Go 的 <code>t.TempDir()</code> 下。在 Linux 上，<code>Ctrl-C</code> 只有在整条 <code>go test</code> 命令结束后才会生效，脚本随后删除容器。</li>
+</ul>
+<h2 id="已验证的边界">已验证的边界</h2>
+<p>除非特别说明，下列每一项边界均由验收套件直接断言。</p>
+<h3 id="权限变更">权限变更</h3>
+<p>在一个副本完成一次模型授权收回、服务账号停用或个人密钥吊销后，<strong>所有副本都在下一条请求拒绝该调用方</strong>，供应商调用次数为 0（收回授权返回 <code>403</code>，停用服务账号与吊销密钥返回 <code>401</code>）。测试在写入后立即依次请求 3 个副本，并断言全部 3 次拒绝在 2 秒内完成。</p>
+<p><strong>依据：</strong> 在 PostgreSQL 上，每条请求直接从数据库读取密钥、服务账号状态与模型授权，不等待 1.5 秒的配置轮询。</p>
+<h3 id="安全护栏变更与读取失败">安全护栏变更与读取失败</h3>
+<p>收紧安全护栏策略（或在 token 计数中重新开启某类密钥检测）后，<strong>所有副本都在下一条请求生效</strong>（并在 token 计数的每次重试前重新确认），命中规则的请求返回 <code>400</code>（密钥拦截返回 <code>400 secret_detected</code>），供应商调用次数为 0。</p>
+<p><strong>依据：</strong> 在 PostgreSQL 上，每次受护栏约束的模型尝试、原生 token 计数（<code>/v1/messages/count_tokens</code> 与 Gemini <code>:countTokens</code>）、本地 token 估算以及管理员测试，都会先向 PostgreSQL 确认已保存的安全护栏策略。同时等待的请求共用一次读取，任何请求都不会拿到在它提出之前就已开始的读取结果。每条请求最多等 <strong>1 秒</strong>，包含等待数据库连接和等待正在进行的读取：</p>
+<ul>
+<li>若读取失败或 1 秒用完、已保存的策略损坏、该副本曾读过的策略消失，或连续 3 次读取与策略激活重叠，副本以 <code>503 guardrail_policy_unavailable</code> 拒绝请求，不向供应商发请求。若 PostgreSQL 完全不可达，密钥检查会先失败并返回 <code>503 ledger_unavailable</code>（由仓库里另一个测试 <code>TestPostgresAwayDoesNotEndKeysOrSessions</code> 覆盖，不在本套件内）。数据库里没有已保存的策略、且该副本此前也没读到过时，使用默认策略（依据代码，本套件未断言）。</li>
+<li>单个副本读取策略失败（<code>503</code>）时，其他健康副本仍正常服务（<code>200</code>）。</li>
+<li>客户端在读取策略期间主动断开连接，不会记为策略失败，也不会触发告警。这次读取会为其他请求继续进行，只有它自己的结果才会记为失败或触发告警。</li>
+<li>
+<p>在并发变更测试中（模拟单次策略读取耗时 50 ms，保存策略后连续发起两轮各 40 个并发请求），80 条请求全部成功，0 次 <code>503</code>，无告警；随后收紧为 <code>block</code>，20 条命中请求全部返回 <code>400 secret_detected</code>，供应商调用次数为 0。</p>
+</li>
+<li>
+<p>在负载测试中（<code>TestPostgresReplicaGuardrailReadsUnderLoad</code>，2 个副本各 16 个并发调用方，同时在其中一个副本上接连保存修改），没有调用方拿到比它提出之前最后一次已保存修改更旧的策略，数据库读取次数少于尝试次数。无人修改策略时，没有尝试因修改重叠而被拒绝。</p>
+</li>
+<li>在慢读取测试中（<code>TestPostgresReplicaGuardrailAlertOfSlowReads</code>），每次读取策略耗时 0.6 秒，同时另一个进程也在拒绝请求。只要副本自己的请求还在超时，它就会显示安全护栏告警；自己的拒绝结束后，告警会指出另一个进程。</li>
+</ul>
+<p>策略正在同一时刻被修改时，请求可能在 3 次读取都与同一副本上的修改重叠后，以 <code>503 guardrail_policy_unavailable</code> 被拒绝。负载测试会记录这种情况出现的次数，但不设上限。这类拒绝带 <code>X-Should-Retry: true</code>，遵循该响应头的客户端会重新发送请求，除非同一请求更早的供应商尝试排除了重试。</p>
+<p>数据库变慢或过载时也可能返回 <code>503 guardrail_policy_unavailable</code>。此改动之前的构建会继续用内存里上次读到的有效策略检查请求，而那份策略可能已经过时。详见<a href="upgrade-and-backup.html#postgresql">升级与备份</a>与<a href="api.html#8-safety-guardrails">接口参考</a>。</p>
+<h3 id="并发场景下的花费上限">并发场景下的花费上限</h3>
+<p>当余额只够 1 条请求、12 条并发请求按轮询分散到 3 个副本时，<strong>只有 1 条请求放行并结算</strong>（<code>200</code>，供应商收到 1 次调用，账本写入 1 条已结算记录，剩余预留为 0），其余 <strong>11 条被拒绝</strong>（<code>402 budget_exhausted</code>）。在途预留金额与最终结算金额与同库单副本运行结果完全一致。</p>
+<h3 id="流式请求中途重启副本">流式请求中途重启副本</h3>
+<p>在客户端收到首个 SSE 分片后，用 <code>SIGKILL</code> 杀掉处理请求的副本，账本留下 <strong>1 条记录</strong>：状态为 <code>pending</code>、费用未知（<code>microdollars: NULL</code>、<code>cost_pending: true</code>），同时 <code>quota_reservations</code> 保留一条 <strong>24 小时</strong>的预留记录。</p>
+<ul>
+<li>立即启动替代副本时，这条预留继续生效，其他副本会据此限制花费（余额不足时返回 <code>402 budget_exhausted</code>）。</li>
+<li>超过 24 小时预留期且有副本启动后（测试通过把 <code>created_at</code> 回拨超过 24 小时、把 <code>expires_at</code> 设为已过期来触发真实启动路径），启动恢复会把同一条记录更新为 <code>status: unknown</code>、<code>error_code: settlement_interrupted</code>。费用保持未知，其他副本恢复可花额度（<code>200</code>），供应商全程只收到 <strong>1</strong> 次流式请求。</li>
+</ul>
+<h3 id="按进程维护的提示词缓存亲和">按进程维护的提示词缓存亲和</h3>
+<p>提示词缓存粘性亲和状态保存在各副本进程内存中（<code>internal/affinity</code>）。验收套件在一个模型名下配置 2 条模拟线路，运行 12 个会话 × 6 轮（共 72 条请求）：</p>
+<ul>
+<li><strong>1 个副本：</strong> 进程内亲和复用为 <strong>60 / 72（83.3%）</strong>，提示词缓存命中为 <strong>60 / 72（83.3%）</strong>（12 次冷启动未命中）。</li>
+<li><strong>3 个副本（轮询）：</strong> 进程内亲和复用降至 <strong>36 / 72（50.0%，每个副本 12 / 24）</strong>，因为每个进程只记得自己处理过的会话。两条线路均有命中与未命中，返回的 <code>cached_tokens</code> 与模拟线路统计一致，冷未命中不少于 12 次（3 副本下的具体缓存命中数由测试打印在日志中，未固定为单一阈值）。</li>
+</ul>
+<p><strong>没有任何正确性结论依赖缓存亲和。</strong> 权限检查、安全护栏、花费上限与账本记账都不依赖它。</p>
+<h2 id="本次验收未覆盖的限制">本次验收未覆盖的限制</h2>
+<ul>
+<li><strong>每 1.5 秒轮询。</strong> <code>RevisionPoller</code> 同步供应商线路、固定模型名、会话暂停状态和成员可见性。轮询失败时沿用上次配置。新名称可能要等下一次轮询成功才出现。</li>
+<li><strong>已有固定模型名。</strong> 使用 PostgreSQL 时，请求还会核对缓存的绑定版本。版本不符，先刷新再选线路。发出前绑定若再次变化，请求会停止。只在 Portico 提示可重试时重试。</li>
+<li><strong>安全护栏读取需要足够快的数据库。</strong> 一条请求可能在它的 1 秒内连续等两次策略读取。数据库单次读取策略超过半秒时，请求可能被拒绝；同一副本正在保存策略修改时，超过三分之一秒就可能被拒绝，因为与修改重叠的读取会再读一次。运行高并发多副本负载前请确认 PostgreSQL 延迟与连接容量。</li>
+<li><strong>两个副本同时被阻断时的安全护栏告警。</strong> 它们不会在 <code>other_process</code> 中互相上报，因为请求记录里没有写明是哪个进程拒绝的。因读取太慢而至少每三秒拒绝一条请求的副本也是如此，但它仍会显示自己的告警。</li>
+<li><strong>不在范围内：</strong> 跨地域部署、PostgreSQL 自身的自动故障切换、跨副本共享缓存亲和，以及真实 Kubernetes 集群的长期压测。</li>
+</ul>
+<p>完整限制清单见<a href="known-limitations.html#部署与备份">已知限制</a>。</p>
+<h2 id="用-helm-部署三个副本">用 Helm 部署三个副本</h2>
+<p>Chart 默认是 SQLite 单副本（<code>values.yaml</code>）。部署三个共连同一个 PostgreSQL 数据库的副本时，先创建发布命名空间，并确保 PostgreSQL Secret（<code>database.existingSecret</code>）和站点 Secret（<code>existingSecret</code>）都在同一个命名空间内，然后传入 <a href="https://github.com/caoergou/portico/blob/main/deploy/helm/portico/values-postgres-replicas.yaml"><code>deploy/helm/portico/values-postgres-replicas.yaml</code></a> 以及站点配置文件（包含 <code>publicURL</code>、<code>existingSecret</code>、<code>image.tag</code> 和 <code>ingress</code> 或 <code>httpRoute</code>）：</p>
+<pre><code class="language-sh">kubectl create namespace portico --dry-run=client -o yaml | kubectl apply -f -
+kubectl -n portico create secret generic portico-postgres \
+  --from-literal=PORTICO_DATABASE_URL=&quot;postgres://portico:&lt;password&gt;@db.internal:5432/portico?sslmode=require&quot;
+
+helm upgrade --install portico deploy/helm/portico \
+  -n portico --create-namespace \
+  -f deploy/helm/portico/values-postgres-replicas.yaml \
+  -f values-site.yaml
+</code></pre>
+<p><code>values-postgres-replicas.yaml</code> 仅将副本数和共享数据库设为与验收套件一致，下面的 Kubernetes 配置只通过渲染 Chart 检查：</p>
+<ul>
+<li><code>replicaCount: 3</code>，滚动更新策略 <code>RollingUpdate</code></li>
+<li><code>database.type: postgresql</code>，通过 <code>database.existingSecret: portico-postgres</code> 注入 <code>PORTICO_DATABASE_URL</code></li>
+<li><code>persistence.enabled: false</code>（不创建也不挂载 SQLite 的 <code>PersistentVolumeClaim</code>）</li>
+<li><code>podDisruptionBudget</code>：<code>enabled: true</code>，<code>maxUnavailable: 1</code></li>
+<li><code>extraEnv.PORTICO_OPERATOR_SOCKET: /keys/operator.sock</code>，供 <code>portico-server keys</code> 与 <code>portico-server requests</code> 使用</li>
+<li><code>templates/deployment.yaml</code> 内置就绪探针 <code>GET /readyz</code>（每 5 秒）与存活探针 <code>GET /healthz</code>（每 15 秒）</li>
+</ul>
+<p>在 Kubernetes 1.30+ 上，<code>values-postgres-replicas.yaml</code> 也保留了注释掉的 <code>lifecycle.preStop.sleep.seconds: 10</code> 可选项，用于在停机前让负载均衡停止发送新请求。之后默认 <code>all</code> 角色下的网关最多等待 15 秒让在途请求结束，并取消其余请求。</p>
+<p>不要把这份配置文件与 <code>database.type=sqlite</code> 或单写者数据卷混用：SQLite 最多支持 1 个网关副本，Chart 在 SQLite 模式下会拒绝 <code>replicaCount &gt; 1</code> 和 <code>autoscaling.enabled=true</code>。详见 <a href="https://github.com/caoergou/portico/blob/main/deploy/helm/portico/README.md">Helm Chart 说明</a>。</p>
+<hr />
+<p><a href="upgrade-and-backup.html">← 升级与备份</a> · <a href="../../site-docs/multi-replica.html">English</a></p>
+<p><strong>参考：</strong> <a href="known-limitations.html">已知限制</a> · <a href="api.html">接口参考</a> · <a href="https://github.com/caoergou/portico/blob/main/deploy/helm/portico/README.md">Helm Chart</a></p>
+      <nav class="docs-pager" aria-label="文章导航">
+      <a class="pager-link" href="upgrade-and-backup.html"><small>上一篇</small><strong>← 升级与备份</strong></a>
+      <a class="pager-link pager-next" href="providers-and-clients.html"><small>下一篇</small><strong>供应商与客户端 →</strong></a>
+      </nav>
+    </article>
+    <aside class="docs-toc" aria-label="本页目录">
+      <p class="docs-toc-title">本页目录</p>
+      <div class="toc">
+<ul>
+<li><a href="#验收套件配置">验收套件配置</a><ul>
+<li><a href="#运行验收">运行验收</a></li>
+</ul>
+</li>
+<li><a href="#已验证的边界">已验证的边界</a><ul>
+<li><a href="#权限变更">权限变更</a></li>
+<li><a href="#安全护栏变更与读取失败">安全护栏变更与读取失败</a></li>
+<li><a href="#并发场景下的花费上限">并发场景下的花费上限</a></li>
+<li><a href="#流式请求中途重启副本">流式请求中途重启副本</a></li>
+<li><a href="#按进程维护的提示词缓存亲和">按进程维护的提示词缓存亲和</a></li>
+</ul>
+</li>
+<li><a href="#本次验收未覆盖的限制">本次验收未覆盖的限制</a></li>
+<li><a href="#用-helm-部署三个副本">用 Helm 部署三个副本</a></li>
+</ul>
+</div>
+
+    </aside>
+  </div>
+  <footer class="site-footer">
+    <div>Portico · 组织自托管的 AI 网关</div>
+    <div class="footer-links">
+      <a href="../../zh/index.html#docs">文档</a>
+      <a href="../../zh/site-docs/invariants.html">不变量</a>
+      <a href="../../zh/site-docs/known-limitations.html">已知限制</a>
+      <a href="https://github.com/caoergou/portico/releases">Releases</a>
+      <a href="https://github.com/caoergou/portico/blob/main/SECURITY.md">Security</a>
+      <a href="https://github.com/caoergou/portico/blob/main/LICENSE">Apache-2.0</a>
+    </div>
+  </footer>
+<script>
+document.querySelectorAll('pre > code').forEach(code => {
+  const btn = document.createElement('button');
+  const zh = document.documentElement.lang === 'zh-CN';
+  const label = zh ? '复制' : 'Copy';
+  btn.className = 'copy-btn';
+  btn.type = 'button';
+  btn.textContent = label;
+  btn.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(code.textContent.trim());
+      btn.textContent = zh ? '已复制' : 'Copied';
+    } catch {
+      btn.textContent = zh ? '请手动复制' : 'Copy manually';
+    }
+    setTimeout(() => { btn.textContent = label; }, 1800);
+  });
+  code.parentElement.appendChild(btn);
+});
+const views = document.querySelectorAll('.switcher button');
+views.forEach(button => button.addEventListener('click', () => {
+  views.forEach(view => {
+    view.setAttribute('aria-pressed', String(view === button));
+    document.getElementById(view.getAttribute('aria-controls')).hidden = view !== button;
+  });
+}));
+</script>
+</body>
+</html>

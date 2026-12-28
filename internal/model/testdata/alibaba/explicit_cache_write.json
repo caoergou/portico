@@ -1,0 +1,33 @@
+{
+  "id": "chatcmpl-6ada9ed2-7f33-9de2-8bb0-78bd4035025a",
+  "object": "chat.completion",
+  "created": 1770764844,
+  "model": "qwen-plus",
+  "system_fingerprint": null,
+  "choices": [
+    {
+      "index": 0,
+      "finish_reason": "stop",
+      "logprobs": null,
+      "message": {
+        "role": "assistant",
+        "content": "Summary ready."
+      }
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 2304,
+    "completion_tokens": 128,
+    "total_tokens": 2432,
+    "prompt_tokens_details": {
+      "text_tokens": 2304,
+      "cached_tokens": 0,
+      "cache_creation_input_tokens": 2048,
+      "cache_type": "ephemeral",
+      "cache_creation": {
+        "ephemeral_5m_input_tokens": 2048,
+        "ephemeral_1h_input_tokens": 0
+      }
+    }
+  }
+}

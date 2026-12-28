@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="用同一组接入和费用问题评估不同网关。">
+  <title>网关选型 — Portico 文档</title>
+  <link rel="canonical" href="https://caoergou.github.io/portico/zh/site-docs/comparison.html">
+  <link rel="describedby" href="../llms.txt">
+  <link rel="alternate" type="text/markdown" href="../../comparison.zh-CN.md">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%7Bfill%3A%2326262b%3Bstroke%3A%2374747d%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%23111113%22%2F%3E%3Cpath%20d%3D%22M8%2019v-6a5%205%200%200%201%2010%200v6m-5%200v-5%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
+  <link rel="stylesheet" href="../../assets/landing.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="bar">
+      <a class="mark" href="../../zh/index.html"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%7Bfill%3A%2326262b%3Bstroke%3A%2374747d%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%23111113%22%2F%3E%3Cpath%20d%3D%22M8%2019v-6a5%205%200%200%201%2010%200v6m-5%200v-5%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E" alt="">Portico</a>
+      <nav>
+        <a class="wide-nav" href="../../zh/index.html#quickstart">开始使用</a>
+        <a class="wide-nav" href="../../zh/index.html#why-portico">使用场景</a>
+        <a href="../../zh/index.html#docs" class="active">文档</a>
+        <a class="wide-nav" href="../../zh/site-docs/changelog.html">更新记录</a>
+        <a href="https://github.com/caoergou/portico">GitHub</a>
+        <a class="lang-pill" href="../../site-docs/comparison.html" hreflang="en" lang="en">English</a>
+      </nav>
+    </div>
+  </header>
+  <div class="docs-shell">
+    <a class="mobile-index" href="#guide-index">浏览文档目录</a>
+    <aside id="guide-index" tabindex="-1" class="docs-sidebar" aria-label="文档导航">
+      <div class="nav-group">
+        <p class="nav-group-title">快速上手</p>
+        <ul class="nav-list">
+          <li><a href="install.html">安装与登录</a></li>
+          <li><a href="connect-provider.html">接入供应商</a></li>
+          <li><a href="member-setup.html">接入同事和服务账号</a></li>
+        </ul>
+      </div>
+      <div class="nav-group">
+        <p class="nav-group-title">日常管理</p>
+        <ul class="nav-list">
+          <li><a href="limits-and-billing.html">花费上限与费用</a></li>
+          <li><a href="inspect-request.html">排查请求</a></li>
+          <li><a href="upgrade-and-backup.html">升级与备份</a></li>
+          <li><a href="multi-replica.html">PostgreSQL 多副本部署</a></li>
+        </ul>
+      </div>
+      <div class="nav-group">
+        <p class="nav-group-title">选型与版本</p>
+        <ul class="nav-list">
+          <li><a href="providers-and-clients.html">供应商与客户端</a></li>
+          <li><a href="comparison.html" class="active">网关选型</a></li>
+          <li><a href="roadmap.html">路线图</a></li>
+          <li><a href="known-limitations.html">已知限制</a></li>
+        </ul>
+      </div>
+      <div class="nav-group">
+        <p class="nav-group-title">技术参考</p>
+        <ul class="nav-list">
+          <li><a href="api.html">HTTP 接口参考（英文）</a></li>
+          <li><a href="architecture.html">系统架构（英文）</a></li>
+          <li><a href="invariants.html">工程约束（英文）</a></li>
+          <li><a href="changelog.html">更新记录（英文）</a></li>
+        </ul>
+      </div>
+    </aside>
+    <article class="docs-article">
+      <div class="docs-breadcrumb">选型与版本 · <a href="https://github.com/caoergou/portico/blob/main/docs/comparison.zh-CN.md">docs/comparison.zh-CN.md</a></div>
+      <h1 id="怎样为团队选择-ai-网关">怎样为团队选择 AI 网关</h1>
+<p><a href="../../site-docs/comparison.html">English</a></p>
+<p>先选一件你每周都要处理的事。几款网关都能接入多个模型、管理密钥和查看用量，差别往往要到给同事开通权限或排查费用时才看得出来。</p>
+<h2 id="按任务选择试用对象">按任务选择试用对象</h2>
+<table>
+<thead>
+<tr>
+<th>主要需求</th>
+<th>可以先看</th>
+<th>建议验证</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>同事和定时任务各用各的工具，共用一项组额度，由一位管理员统一管权限</td>
+<td><a href="member-setup.html">Portico 成员指南</a>、<a href="https://www.newapi.ai/zh/ai-gateway">New API</a>、<a href="https://www.litellm.ai/">LiteLLM</a></td>
+<td>成员能否独立接入？需要把什么凭据发给他们？</td>
+</tr>
+<tr>
+<td>在自己的应用里调用多家模型</td>
+<td><a href="https://github.com/BerriAI/litellm">LiteLLM SDK 与代理</a>、<a href="https://github.com/Portkey-AI/gateway">Portkey Gateway</a></td>
+<td>当前 SDK 要改哪些调用？流式输出、工具和历史消息是否兼容？</td>
+</tr>
+<tr>
+<td>管理渠道、令牌、分组和额度分发</td>
+<td><a href="https://github.com/QuantumNous/new-api/blob/main/README.zh_CN.md">New API</a>、<a href="https://github.com/songquanpeng/one-api">One API</a></td>
+<td>计价方式和分组是否匹配？需要充值或兑换码吗？</td>
+</tr>
+<tr>
+<td>同时管理模型和 MCP 服务</td>
+<td><a href="https://higress.cn/ai-gateway/">Higress</a>、<a href="https://www.getmaxim.ai/bifrost">Bifrost</a></td>
+<td>所需功能在哪个版本提供？团队能否承担部署和维护工作？</td>
+</tr>
+</tbody>
+</table>
+<h2 id="用同一个场景试一遍">用同一个场景试一遍</h2>
+<ol>
+<li>给同事和一个定时任务分别开通同一模型。记录配置时间、必选项和需要协助的步骤。</li>
+<li>设置一项组共用额度。核对谁能查看余额、预留如何影响可用额度，再导出账单，凭请求 ID 核对一笔支出。</li>
+<li>找一笔失败的调用。请同事只发请求 ID，检查管理员能否区分网关拒绝和供应商失败，费用未知时又如何显示。</li>
+<li>在试点组替换模型，记录需要重新配置的客户端数量。先验证一次工具调用，再决定是否扩大范围。</li>
+</ol>
+<p>Portico 适合想自己部署网关、由一位管理员统一开通模型访问并保管供应商凭据的组织，一个人自己用也可以。单机可以用 SQLite，你自己负责 HTTPS、备份和升级。聊天界面和收款需另行选择服务，Agent 的运行和调度也不在 Portico 里。</p>
+<p>以上链接介绍各项目的用途。评估时请记录具体版本、部署方式和许可范围。例如 <a href="https://docs.litellm.ai/docs/proxy/admin_ui_sso">LiteLLM 的 OIDC 说明</a>按用户数区分许可。请以实际部署版本为准。</p>
+      <nav class="docs-pager" aria-label="文章导航">
+      <a class="pager-link" href="providers-and-clients.html"><small>上一篇</small><strong>← 供应商与客户端</strong></a>
+      <a class="pager-link pager-next" href="roadmap.html"><small>下一篇</small><strong>路线图 →</strong></a>
+      </nav>
+    </article>
+    <aside class="docs-toc" aria-label="本页目录">
+      <p class="docs-toc-title">本页目录</p>
+      <div class="toc">
+<ul>
+<li><a href="#按任务选择试用对象">按任务选择试用对象</a></li>
+<li><a href="#用同一个场景试一遍">用同一个场景试一遍</a></li>
+</ul>
+</div>
+
+    </aside>
+  </div>
+  <footer class="site-footer">
+    <div>Portico · 组织自托管的 AI 网关</div>
+    <div class="footer-links">
+      <a href="../../zh/index.html#docs">文档</a>
+      <a href="../../zh/site-docs/invariants.html">不变量</a>
+      <a href="../../zh/site-docs/known-limitations.html">已知限制</a>
+      <a href="https://github.com/caoergou/portico/releases">Releases</a>
+      <a href="https://github.com/caoergou/portico/blob/main/SECURITY.md">Security</a>
+      <a href="https://github.com/caoergou/portico/blob/main/LICENSE">Apache-2.0</a>
+    </div>
+  </footer>
+<script>
+document.querySelectorAll('pre > code').forEach(code => {
+  const btn = document.createElement('button');
+  const zh = document.documentElement.lang === 'zh-CN';
+  const label = zh ? '复制' : 'Copy';
+  btn.className = 'copy-btn';
+  btn.type = 'button';
+  btn.textContent = label;
+  btn.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(code.textContent.trim());
+      btn.textContent = zh ? '已复制' : 'Copied';
+    } catch {
+      btn.textContent = zh ? '请手动复制' : 'Copy manually';
+    }
+    setTimeout(() => { btn.textContent = label; }, 1800);
+  });
+  code.parentElement.appendChild(btn);
+});
+const views = document.querySelectorAll('.switcher button');
+views.forEach(button => button.addEventListener('click', () => {
+  views.forEach(view => {
+    view.setAttribute('aria-pressed', String(view === button));
+    document.getElementById(view.getAttribute('aria-controls')).hidden = view !== button;
+  });
+}));
+</script>
+</body>
+</html>

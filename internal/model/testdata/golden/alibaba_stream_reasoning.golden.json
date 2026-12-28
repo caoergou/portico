@@ -1,0 +1,40 @@
+{
+  "fixture": "alibaba/stream_reasoning.sse",
+  "stream": true,
+  "metered_usage": {
+    "cache_read_tokens": 0,
+    "input_tokens": 24,
+    "output_tokens": 1355
+  },
+  "responses_status": "completed",
+  "responses_reasoning": "We are asked: \"How many",
+  "responses_text": "The word **\"strawberry\"**3**",
+  "responses_wire_usage": {
+    "input_tokens": 24,
+    "input_tokens_details": {
+      "cached_tokens": 0
+    },
+    "output_tokens": 1355,
+    "output_tokens_details": {
+      "reasoning_tokens": 1084
+    },
+    "total_tokens": 1379
+  },
+  "messages_stop_reason": "end_turn",
+  "messages_text": "The word **\"strawberry\"**3**",
+  "messages_wire_usage": {
+    "cache_read_input_tokens": 0,
+    "input_tokens": 24,
+    "output_tokens": 1355
+  },
+  "gemini_wire_usage": {
+    "cachedContentTokenCount": 0,
+    "candidatesTokenCount": 1355,
+    "promptTokenCount": 24,
+    "totalTokenCount": 1379
+  },
+  "catalog_provider": "alibaba",
+  "catalog_model": "qwen3.8-max",
+  "settled_microdollars": 8178,
+  "cost_pending": false
+}

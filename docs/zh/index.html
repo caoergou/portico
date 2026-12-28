@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Portico｜开源自托管 AI 网关，按组织管理模型访问</title>
+  <meta name="description" content="供应商密钥留在网关。同事用个人密钥，定时任务用有负责人的服务账号。请求出站前先过花费上限，出了问题凭请求 ID 一起排查。">
+  <meta property="og:title" content="Portico｜开源自托管 AI 网关，按组织管理模型访问">
+  <meta property="og:description" content="供应商密钥留在网关。同事用个人密钥，定时任务用有负责人的服务账号。请求出站前先过花费上限，出了问题凭请求 ID 一起排查。">
+  <meta property="og:url" content="https://caoergou.github.io/portico/zh/">
+  <meta property="og:image" content="https://caoergou.github.io/portico/media/og-card-zh.png">
+  <meta property="og:image:alt" content="Portico｜开源自托管 AI 网关，按组织管理模型访问">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="canonical" href="https://caoergou.github.io/portico/zh/">
+  <link rel="describedby" href="llms.txt">
+  <link rel="alternate" hreflang="en" href="https://caoergou.github.io/portico/">
+  <link rel="alternate" hreflang="zh-CN" href="https://caoergou.github.io/portico/zh/">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%7Bfill%3A%2326262b%3Bstroke%3A%2374747d%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%23111113%22%2F%3E%3Cpath%20d%3D%22M8%2019v-6a5%205%200%200%201%2010%200v6m-5%200v-5%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
+  <link rel="stylesheet" href="../assets/landing.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="bar bar-landing">
+      <a class="mark" href="../zh/index.html"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%7Bfill%3A%2326262b%3Bstroke%3A%2374747d%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%23111113%22%2F%3E%3Cpath%20d%3D%22M8%2019v-6a5%205%200%200%201%2010%200v6m-5%200v-5%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E" alt="">Portico</a>
+      <nav>
+        <a class="wide-nav" href="../zh/index.html#quickstart">开始使用</a>
+        <a class="wide-nav" href="../zh/index.html#why-portico">使用场景</a>
+        <a href="#docs">文档</a>
+        <a class="wide-nav" href="../zh/site-docs/changelog.html">更新记录</a>
+        <a href="https://github.com/caoergou/portico">GitHub</a>
+        <a class="lang-pill" href="../index.html" hreflang="en" lang="en">English</a>
+      </nav>
+    </div>
+  </header>
+<main class="landing-main">
+  <section class="hero">
+    <div class="pitch">
+      <div class="eyebrow">开源自托管 AI 网关 · Apache 2.0</div>
+      <h1>模型接一次<br><span>同事和 Agent 都能用</span></h1>
+      <p>供应商密钥留在网关。同事用个人密钥，定时任务用有负责人的服务账号。请求出站前先过花费上限，出了问题凭请求 ID 一起排查。</p>
+      <div class="actions">
+        <a class="btn btn-primary" href="#quickstart">本地体验</a>
+        <a class="btn btn-secondary" href="site-docs/member-setup.html#在门户中操作">收到邀请？查看接入步骤</a>
+      </div>
+      <p class="release-note"><a href="https://portico-demo-1jbz.onrender.com">打开演示</a> · 免注册。唤醒约 1 分钟，超时请刷新。 <a href="site-docs/inspect-request.html">请求失败？查错误码</a></p>
+    </div>
+    <div class="example">
+      <div class="switcher">
+        <button type="button" aria-pressed="true" aria-controls="member">成员视角</button>
+        <button type="button" aria-pressed="false" aria-controls="admin">管理员视角</button>
+        <span>示例数据</span>
+      </div>
+      <div class="trace">
+        <div class="trace-head"><strong>代码评审</strong><code>portico/coding</code></div>
+        <div class="request-id">14:32:08 · req_demo_cancel</div>
+        <section id="member">
+          <h2>我取消了请求，还会扣费吗？</h2>
+          <dl>
+            <div><dt>请求状态</dt><dd>客户端已取消</dd></div>
+            <div><dt>本次费用</dt><dd class="pending">待确认</dd></div>
+          </dl>
+          <p>把请求 ID 发给管理员就能一起排查，无需转发对话或密钥。</p>
+        </section>
+        <section id="admin" hidden>
+          <h2>取消前，请求已经发出</h2>
+          <dl>
+            <div><dt>首选线路</dt><dd>429 · 限流，未受理</dd></div>
+            <div><dt>备用线路</dt><dd class="pending">已发出，未返回用量</dd></div>
+          </dl>
+          <p>供应商尚未报告用量，费用无法确认。即使预留额度已释放，也要核对供应商账单。</p>
+        </section>
+      </div>
+    </div>
+  </section>
+  <section class="section-block" id="why-portico">
+    <div class="section-head"><h2>管理员常用操作</h2></div>
+    <div class="cases"><section class="use-case"><span class="step">01</span><h3>怎么接入新同事或 Agent？</h3><p>邀请同事用个人密钥接入。定时任务或 Agent 用服务账号，管理员审批后由负责人签发密钥。</p><a href="site-docs/member-setup.html">邀请同事或申请服务账号</a></section>
+<section class="use-case"><span class="step">02</span><h3>怎样让同事和 Agent 共用预算？</h3><p>把同事和服务账号加入同一组。每月共用 100 元，已花 90 元，在途预留 8 元，还能用 2 元。</p><a href="site-docs/limits-and-billing.html">设置组共用额度</a></section>
+<section class="use-case"><span class="step">03</span><h3>哪次调用最贵？</h3><p>客户端给同一次运行的每笔请求带上相同的任务 ID。按任务查看调用明细，找出花费最高的一步。</p><a href="site-docs/inspect-request.html#追踪一次任务运行">查看任务 ID 和费用对比</a></section></div>
+  </section>
+  <section class="section-block" id="quickstart">
+    <div class="section-head"><h2>开始使用 Portico</h2>
+    <p>下面两种方式都使用本机 8080 端口，任选一种即可。</p></div>
+    <div class="installs">
+      <section>
+        <h3>从源码运行演示</h3>
+        <p>在仓库根目录构建镜像。首次构建需联网，演示使用模拟供应商，无需真实密钥。</p>
+        <pre><code>docker build -t portico:local .
+docker run --rm -p 127.0.0.1:8080:8080 portico:local --demo</code></pre>
+        <p>打开 <a href="http://localhost:8080/auth/login">演示登录页</a>，用成员 Bob 和管理员 Alice 分别查看同一请求。本地演示可写，请勿暴露到公网。</p>
+        <div><a href="https://portico-demo-1jbz.onrender.com">打开在线演示</a> · 唤醒约需 1 分钟，超时后请刷新。</div>
+      </section>
+      <section>
+        <h3>新建自己的实例</h3>
+        <p>首次公开版目标为 v0.1.0，发布前请按源码指南构建本地镜像。一个人可以先自己用起来，以后再邀请同事。</p>
+        <p>使用 Compose v2，先选择本地账号或 OIDC，再启动。备份凭证封存密钥，邀请远程成员前配置 HTTPS。</p>
+        <a href="site-docs/install.html">查看单机部署步骤</a>
+      </section>
+    </div>
+  </section>
+  <section id="docs" class="section-block">
+    <div class="section-head"><h2>你要做什么？</h2></div>
+    <div class="docs-cards"><a class="doc-link-card" href="site-docs/inspect-request.html"><strong>排查请求</strong><span>遇到 402 能重试吗？按请求 ID 查原因和费用。</span></a>
+<a class="doc-link-card" href="site-docs/limits-and-billing.html"><strong>花费上限与费用</strong><span>为同事和 Agent 设置组共用额度，核对账单。</span></a>
+<a class="doc-link-card" href="site-docs/member-setup.html"><strong>接入同事和服务账号</strong><span>配置 Cursor 或命令行工具，申请服务账号，核对用量。</span></a>
+<a class="doc-link-card" href="site-docs/inspect-request.html#追踪一次任务运行"><strong>任务 ID 和费用对比</strong><span>给同一次任务的请求加标记，对比两次运行的费用。</span></a>
+<a class="doc-link-card" href="site-docs/install.html"><strong>安装与登录</strong><span>选择安装版本，配置登录方式与 HTTPS。</span></a>
+<a class="doc-link-card" href="site-docs/connect-provider.html"><strong>接入供应商</strong><span>导入已有配置，核对套餐与价格，按组开放模型。</span></a></div>
+    <nav class="more-docs" aria-label="更多文档"><a href="site-docs/upgrade-and-backup.html">升级与备份</a>
+<a href="site-docs/multi-replica.html">PostgreSQL 多副本部署</a>
+<a href="site-docs/providers-and-clients.html">供应商与客户端</a>
+<a href="site-docs/comparison.html">网关选型</a>
+<a href="site-docs/roadmap.html">路线图</a>
+<a href="site-docs/known-limitations.html">已知限制</a>
+<a href="site-docs/api.html">HTTP 接口参考（英文）</a>
+<a href="site-docs/architecture.html">系统架构（英文）</a>
+<a href="site-docs/invariants.html">工程约束（英文）</a>
+<a href="site-docs/changelog.html">更新记录（英文）</a></nav>
+  </section>
+</main>
+  <footer class="site-footer site-footer-landing">
+    <div>Portico · 组织自托管的 AI 网关</div>
+    <div class="footer-links">
+      <a href="#docs">文档</a>
+      <a href="../zh/site-docs/invariants.html">不变量</a>
+      <a href="../zh/site-docs/known-limitations.html">已知限制</a>
+      <a href="https://github.com/caoergou/portico/releases">Releases</a>
+      <a href="https://github.com/caoergou/portico/blob/main/SECURITY.md">Security</a>
+      <a href="https://github.com/caoergou/portico/blob/main/LICENSE">Apache-2.0</a>
+    </div>
+  </footer>
+<script>
+document.querySelectorAll('pre > code').forEach(code => {
+  const btn = document.createElement('button');
+  const zh = document.documentElement.lang === 'zh-CN';
+  const label = zh ? '复制' : 'Copy';
+  btn.className = 'copy-btn';
+  btn.type = 'button';
+  btn.textContent = label;
+  btn.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(code.textContent.trim());
+      btn.textContent = zh ? '已复制' : 'Copied';
+    } catch {
+      btn.textContent = zh ? '请手动复制' : 'Copy manually';
+    }
+    setTimeout(() => { btn.textContent = label; }, 1800);
+  });
+  code.parentElement.appendChild(btn);
+});
+const views = document.querySelectorAll('.switcher button');
+views.forEach(button => button.addEventListener('click', () => {
+  views.forEach(view => {
+    view.setAttribute('aria-pressed', String(view === button));
+    document.getElementById(view.getAttribute('aria-controls')).hidden = view !== button;
+  });
+}));
+</script>
+</body>
+</html>

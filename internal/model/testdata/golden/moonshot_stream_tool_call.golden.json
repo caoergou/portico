@@ -1,0 +1,40 @@
+{
+  "fixture": "moonshot/stream_tool_call.sse",
+  "stream": true,
+  "metered_usage": {
+    "input_tokens": 30,
+    "output_tokens": 12
+  },
+  "responses_status": "completed",
+  "responses_tool_calls": [
+    "call_abc123:get_weather:{\"city\":\"Paris\"}"
+  ],
+  "responses_wire_usage": {
+    "input_tokens": 30,
+    "input_tokens_details": {
+      "cached_tokens": 0
+    },
+    "output_tokens": 12,
+    "output_tokens_details": {
+      "reasoning_tokens": 0
+    },
+    "total_tokens": 42
+  },
+  "messages_stop_reason": "tool_use",
+  "messages_tool_calls": [
+    "call_abc123:get_weather:{\"city\":\"Paris\"}"
+  ],
+  "messages_wire_usage": {
+    "input_tokens": 30,
+    "output_tokens": 12
+  },
+  "gemini_wire_usage": {
+    "candidatesTokenCount": 12,
+    "promptTokenCount": 30,
+    "totalTokenCount": 42
+  },
+  "catalog_provider": "moonshotai",
+  "catalog_model": "kimi-k3",
+  "settled_microdollars": 270,
+  "cost_pending": false
+}

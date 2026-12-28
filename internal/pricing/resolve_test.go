@@ -1,0 +1,184 @@
+package pricing
+
+import (
+	"testing"
+	"time"
+
+	"github.com/caoergou/portico/internal/catalog"
+)
+
+func quote(currency string, in, out int64) catalog.CardCurrencyPrice {
+	return catalog.CardCurrencyPrice{Currency: currency, InputMicrosPer1M: &in, OutputMicrosPer1M: &out}
+}
+
+func priced(id string, in, out float64) catalog.Model {
+	return catalog.Model{ID: id, ModelPrice: catalog.ModelPrice{Input: &in, Output: &out}}
+}
+
+func listOf(model string, q catalog.CardCurrencyPrice, at time.Time) func(string) *ListedPrice {
+	return func(m string) *ListedPrice {
+		if m != model {
+			return nil
+		}
+		return &ListedPrice{CardCurrencyPrice: q, ReadAt: at}
+	}
+}
+
+func TestResolveOrder(t *testing.T) {
+	in, out := 3.0, 4.0
+	cat := catalog.New()
+	cat.SetModels("p", priced("m", in, out), priced("base", in, out), catalog.Model{ID: "bare"})
+	at := time.Date(2026, 12, 24, 1, 2, 3, 0, time.UTC)
+	own := &RateCard{Currency: "USD", InputMicrodollarsPer1M: new(int64(1)), OutputMicrodollarsPer1M: new(int64(2))}
+	partial := &RateCard{Currency: "USD", InputMicrodollarsPer1M: new(int64(1))}
+	listed := listOf("m", quote("USD", 5_000_000, 6_000_000), at)
+	for name, tc := range map[string]struct {
+		req    Request
+		source PriceSource
+		input  int64
+	}{
+		"own price first":                    {Request{Own: own, Model: "m", Listed: listed, BaseModel: "base"}, SourceRateCard, 1},
+		"an incomplete own price is unknown": {Request{Own: partial, Model: "m", Listed: listed, BaseModel: "base"}, SourceUnknown, 0},
+		"then the provider's list":           {Request{Model: "m", Listed: listed, BaseModel: "base"}, SourceProvider, 5_000_000},
+		"then the public catalog":            {Request{Model: "m", BaseModel: "base"}, SourceCatalog, 3_000_000},
+		"then the accepted model":            {Request{Model: "m-0902", BaseModel: "base"}, SourceBaseModel, 3_000_000},
+		"the accepted model's listed price":  {Request{Model: "m-0902", BaseModel: "m", Listed: listed}, SourceBaseModel, 5_000_000},
+		"then unknown":                       {Request{Model: "m-0902"}, SourceUnknown, 0},
+		"accepted model without a price":     {Request{Model: "m-0902", BaseModel: "bare"}, SourceUnknown, 0},
+		"list with half a price":             {Request{Model: "m", Listed: listOf("m", catalog.CardCurrencyPrice{Currency: "USD", InputMicrosPer1M: new(int64(9))}, at)}, SourceCatalog, 3_000_000},
+	} {
+		t.Run(name, func(t *testing.T) {
+			tc.req.Catalog, tc.req.CatalogID = cat, "p"
+			got := Resolve(tc.req)
+			if got.Source != tc.source || tc.input != 0 && *got.InputMicrodollarsPer1M != tc.input || tc.input == 0 && got.InputMicrodollarsPer1M != nil {
+				t.Fatalf("%+v", got)
+			}
+			if (got.Source == SourceProvider) != (got.ReadAt != nil) || got.ReadAt != nil && !got.ReadAt.Equal(at) {
+				t.Fatalf("date of the list: %v", got.ReadAt)
+			}
+			if (got.Source == SourceBaseModel) != (got.BaseModel != "") {
+				t.Fatalf("accepted model: %q", got.BaseModel)
+			}
+		})
+	}
+	plan := Resolve(Request{Own: own, Model: "m", Listed: listed, Policy: AccountBillingPolicy{Mode: BillingSubscriptionQuota}})
+	if *plan.InputMicrodollarsPer1M != 0 || !plan.Source.known() {
+		t.Fatalf("a plan costs nothing per request: %+v", plan)
+	}
+}
+
+// USD is the currency unless the account asks for another one that has a price.
+func TestResolveCurrency(t *testing.T) {
+	cat := catalog.NewEmbedded()
+	const beijing, both, usdOnly = "alibaba-cn", "deepseek-v4.1-flash", "qwen3.7-max"
+	listed := listOf(both, quote("USD", 5_000_000, 6_000_000), time.Now())
+	cny := AccountBillingPolicy{PreferredCurrency: "CNY"}
+	for name, tc := range map[string]struct {
+		req      Request
+		source   PriceSource
+		currency string
+		input    int64
+	}{
+		"USD without a choice":                 {Request{Model: both}, SourceCatalog, "USD", 297_540},
+		"the account's currency":               {Request{Model: both, Policy: cny}, SourceCatalog, "CNY", 2_000_000},
+		"USD when the choice has no price":     {Request{Model: usdOnly, Policy: cny}, SourceCatalog, "USD", 1_650_000},
+		"provider list":                        {Request{Model: both, Listed: listed}, SourceProvider, "USD", 5_000_000},
+		"provider list in a currency not used": {Request{Model: both, Listed: listed, Policy: cny}, SourceCatalog, "CNY", 2_000_000},
+	} {
+		t.Run(name, func(t *testing.T) {
+			tc.req.Catalog, tc.req.CatalogID = cat, beijing
+			if got := Resolve(tc.req); got.Source != tc.source || got.Currency != tc.currency || *got.InputMicrodollarsPer1M != tc.input {
+				t.Fatalf("%s %s %d", got.Source, got.Currency, *got.InputMicrodollarsPer1M)
+			}
+		})
+	}
+}
+
+// A provider's list can leave out cache prices. The catalog adds them only while
+// it describes the same price.
+func TestListedPriceTakesCachePricesOnlyFromTheSamePrice(t *testing.T) {
+	const model = "qwen3.8-max-0902"
+	resolve := func(in int64) ResolvedRates {
+		return Resolve(Request{Catalog: catalog.NewEmbedded(), CatalogID: "alibaba", Model: model, Listed: listOf(model, quote("USD", in, 6_000_000), time.Now())})
+	}
+	usage := Usage{"input_tokens": 1_000, "cache_read_tokens": 100_000, "output_tokens": 1_000}
+	same := resolve(2_000_000)
+	micro, _, pending := ComputeMicrodollars(same, usage)
+	if same.Source != SourceProvider || pending || micro == nil || *micro != 2_000+25_000+6_000 {
+		t.Fatalf("same price: %v %t %+v", micro, pending, same)
+	}
+	if hit := same.WithExplicitCache(true, false).CacheReadMicrodollarsPer1M; hit == nil || *hit != 170_000 {
+		t.Fatalf("explicit cache hit: %v", hit)
+	}
+	changed := resolve(1_000_000)
+	if micro, _, pending := ComputeMicrodollars(changed, usage); micro != nil || !pending || changed.CacheReadMicrodollarsPer1M != nil {
+		t.Fatalf("another price: the cost must be unknown, got %v %+v", micro, changed)
+	}
+}
+
+// The catalog has the peak price, and the discount applies once.
+func TestOffPeakDiscountAppliesOnce(t *testing.T) {
+	cat := catalog.NewEmbedded()
+	peak, off := time.Date(2026, 12, 24, 2, 0, 0, 0, time.UTC), time.Date(2026, 12, 24, 17, 0, 0, 0, time.UTC)
+	usage := Usage{"input_tokens": 1_000_000, "cache_read_tokens": 1_000_000, "output_tokens": 1_000_000}
+	cost := func(r ResolvedRates) int64 {
+		t.Helper()
+		micro, _, pending := ComputeMicrodollars(r, usage)
+		if pending || micro == nil {
+			t.Fatalf("no cost: %+v", r)
+		}
+		return *micro
+	}
+	const full = 1_320_000 + 44_000 + 3_960_000
+	direct := Resolve(Request{Catalog: cat, CatalogID: "deepseek", Model: "deepseek-v4-pro"})
+	if got := cost(direct); got != full {
+		t.Fatalf("held: %d, want the peak price %d", got, full)
+	}
+	if got := cost(direct.At(peak)); got != full {
+		t.Errorf("peak: %d, want %d", got, full)
+	}
+	if got := cost(direct.At(off)); got != full/2 {
+		t.Errorf("off-peak: %d, want %d", got, full/2)
+	}
+	if got := cost(direct.At(off).At(off)); got != full/2 {
+		t.Errorf("the discount applied twice: %d", got)
+	}
+	if got := cost(direct); got != full {
+		t.Errorf("the held rates changed: %d", got)
+	}
+	half := int64(5_000)
+	contract := Resolve(Request{Catalog: cat, CatalogID: "deepseek", Model: "deepseek-v4-pro", Policy: AccountBillingPolicy{CostFactorBPS: &half}})
+	if got := cost(contract.At(off)); got != full/4 {
+		t.Errorf("with the account's factor: %d, want %d", got, full/4)
+	}
+	linked := Resolve(Request{Catalog: cat, CatalogID: "deepseek", Model: "deepseek-v4-pro-0102", BaseModel: "deepseek-v4-pro"})
+	if got := cost(linked.At(off)); linked.Source != SourceBaseModel || got != full/2 {
+		t.Errorf("the accepted model's price: %s %d", linked.Source, got)
+	}
+	own := Resolve(Request{Catalog: cat, CatalogID: "deepseek", Model: "deepseek-v4-pro", Own: &RateCard{InputMicrodollarsPer1M: new(int64(7)), OutputMicrodollarsPer1M: new(int64(8))}})
+	if got := own.At(off); *got.InputMicrodollarsPer1M != 7 || *got.OutputMicrodollarsPer1M != 8 {
+		t.Errorf("an own price has no discount: %+v", got)
+	}
+	for id, want := range map[string]int64{"deepseek-v4-1-flash-261214": 1_000_000, "deepseek-v4-1-flash-261017": 1_000_000} {
+		cny := Resolve(Request{Catalog: cat, CatalogID: "volcengine", Model: id, Policy: AccountBillingPolicy{PreferredCurrency: "CNY"}})
+		if got := cny.At(off); got.Currency != "CNY" || *got.InputMicrodollarsPer1M != want {
+			t.Errorf("%s: a CNY price that already is the lower one: %+v", id, got)
+		}
+	}
+	beijing := Resolve(Request{Catalog: cat, CatalogID: "alibaba-cn", Model: "deepseek-v4.1-flash", Policy: AccountBillingPolicy{PreferredCurrency: "CNY"}})
+	if *beijing.At(peak).InputMicrodollarsPer1M != 2_000_000 || *beijing.At(off).InputMicrodollarsPer1M != 1_000_000 || *beijing.At(off).OutputMicrodollarsPer1M != 4_000_000 {
+		t.Errorf("CNY on Alibaba Cloud: %+v", beijing)
+	}
+}
+
+func TestResolveAppliesTheAccountFactorToEveryPrice(t *testing.T) {
+	half := int64(5_000)
+	q := quote("USD", 10_000_000, 20_000_000)
+	q.CacheReadMicrosPer1M, q.CacheWrite1hMicrosPer1M = new(int64(1_000_000)), new(int64(20_000_000))
+	q.Tiers = []catalog.CardPriceTier{{AboveTokens: 100, InputMicrodollarsPer1M: new(int64(30_000_000)), OutputMicrodollarsPer1M: new(int64(40_000_000))}}
+	got := Resolve(Request{Model: "m", Listed: listOf("m", q, time.Now()), Policy: AccountBillingPolicy{CostFactorBPS: &half}})
+	if got.Source != SourceRateCard || got.FactoredSource != SourceProvider || *got.InputMicrodollarsPer1M != 5_000_000 || *got.CacheReadMicrodollarsPer1M != 500_000 ||
+		*got.CacheWrite1hMicrodollarsPer1M != 10_000_000 || *got.Tiers[0].InputMicrodollarsPer1M != 15_000_000 || *q.Tiers[0].InputMicrodollarsPer1M != 30_000_000 {
+		t.Fatalf("%+v", got)
+	}
+}

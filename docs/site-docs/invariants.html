@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Safety and accounting rules tested in the codebase.">
+  <title>Engineering invariants — Portico Docs</title>
+  <link rel="canonical" href="https://caoergou.github.io/portico/site-docs/invariants.html">
+  <link rel="describedby" href="../llms.txt">
+  <link rel="alternate" type="text/markdown" href="../invariants.md">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%7Bfill%3A%2326262b%3Bstroke%3A%2374747d%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%23111113%22%2F%3E%3Cpath%20d%3D%22M8%2019v-6a5%205%200%200%201%2010%200v6m-5%200v-5%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
+  <link rel="stylesheet" href="../assets/landing.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="bar">
+      <a class="mark" href="../index.html"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%7Bfill%3A%2326262b%3Bstroke%3A%2374747d%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%23111113%22%2F%3E%3Cpath%20d%3D%22M8%2019v-6a5%205%200%200%201%2010%200v6m-5%200v-5%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E" alt="">Portico</a>
+      <nav>
+        <a class="wide-nav" href="../index.html#quickstart">Quick Start</a>
+        <a class="wide-nav" href="../index.html#why-portico">Why Portico</a>
+        <a href="../index.html#docs" class="active">Docs</a>
+        <a class="wide-nav" href="../site-docs/changelog.html">Changelog</a>
+        <a href="https://github.com/caoergou/portico">GitHub</a>
+        <a class="lang-pill" href="../zh/site-docs/invariants.html" hreflang="zh-CN" lang="zh-CN">中文</a>
+      </nav>
+    </div>
+  </header>
+  <div class="docs-shell">
+    <a class="mobile-index" href="#guide-index">Browse all guides</a>
+    <aside id="guide-index" tabindex="-1" class="docs-sidebar" aria-label="Documentation navigation">
+      <div class="nav-group">
+        <p class="nav-group-title">Get started</p>
+        <ul class="nav-list">
+          <li><a href="install.html">Install Portico</a></li>
+          <li><a href="connect-provider.html">Connect a provider</a></li>
+          <li><a href="member-setup.html">Connect people and service accounts</a></li>
+        </ul>
+      </div>
+      <div class="nav-group">
+        <p class="nav-group-title">Operations</p>
+        <ul class="nav-list">
+          <li><a href="limits-and-billing.html">Spending limits and costs</a></li>
+          <li><a href="inspect-request.html">Investigate a request</a></li>
+          <li><a href="upgrade-and-backup.html">Upgrade and backup</a></li>
+          <li><a href="multi-replica.html">Multiple replicas on PostgreSQL</a></li>
+        </ul>
+      </div>
+      <div class="nav-group">
+        <p class="nav-group-title">Evaluate</p>
+        <ul class="nav-list">
+          <li><a href="providers-and-clients.html">Providers and clients</a></li>
+          <li><a href="comparison.html">Choosing a gateway</a></li>
+          <li><a href="roadmap.html">Roadmap</a></li>
+          <li><a href="known-limitations.html">Known limitations</a></li>
+        </ul>
+      </div>
+      <div class="nav-group">
+        <p class="nav-group-title">Reference</p>
+        <ul class="nav-list">
+          <li><a href="api.html">HTTP API reference</a></li>
+          <li><a href="architecture.html">Architecture</a></li>
+          <li><a href="invariants.html" class="active">Engineering invariants</a></li>
+          <li><a href="changelog.html">Changelog</a></li>
+        </ul>
+      </div>
+    </aside>
+    <article class="docs-article">
+      <div class="docs-breadcrumb">Reference · <a href="https://github.com/caoergou/portico/blob/main/docs/invariants.md">docs/invariants.md</a></div>
+      <h1 id="invariants">Invariants</h1>
+<p>Status: v1, 2026-12-02.</p>
+<p>Twenty rules that hold in every package. A task card names the ones it touches by ID; a pull request lists them under "Invariants touched".</p>
+<p>Each entry has four fields:</p>
+<ul>
+<li><strong>Statement</strong>: the rule. Some statements describe the target and are not fully true on <code>main</code> yet; the Guard field says which part is held today.</li>
+<li><strong>Guard</strong>: tests that fail when the rule is broken. <code>known gap — &lt;card&gt;</code> means no test holds that part yet and the named card adds it.</li>
+<li><strong>Applies to</strong>: packages or paths where the rule is enforced.</li>
+<li><strong>Why</strong>: the kind of failure the rule prevents.</li>
+</ul>
+<p>Rules for this file:</p>
+<ul>
+<li>IDs and names are fixed. Do not add, remove or rename an invariant in a task card; propose it to the designer.</li>
+<li>Known gaps are never expressed with <code>t.Skip</code>. Card H2c adds a <code>knownGaps</code> table: the guard asserts the gap still fails and turns red when the gap is fixed but its row remains.</li>
+<li>When your card closes a gap, replace the <code>known gap</code> text with the test name in the same pull request.</li>
+<li>If a statement and its guard test disagree, stop and report.</li>
+</ul>
+<h2 id="inv-01-pipeline-order">INV-01 PIPELINE-ORDER</h2>
+<ul>
+<li><strong>Statement:</strong> Every capability call runs identify, authorize, reserve, route and attempt, settle, record, in that order, through one shared pipeline. A refused call still reaches record.</li>
+<li><strong>Guard:</strong> <code>TestManagedChannelAuditBeforeSelectingUpstream</code> (<code>internal/gateway/channels_test.go</code>), <code>TestManagedDeniedModelIsTraceable</code>, <code>TestManagedFirstDispatchRechecksChannel</code> (<code>internal/gateway/model_failover_test.go</code>), <code>TestW2C_PreIntentSyncSettlementAndRestartRehydrate</code> (<code>internal/meter/meter_test.go</code>), <code>TestWave2_EndToEndVaultCooldownSettlementFOCUSAndMetrics</code> (<code>internal/gateway/wave2_integration_test.go</code>). known gap — D4 (reserve is check-then-count today), X0 (tools, MCP and skills on the same pipeline).</li>
+<li><strong>Applies to:</strong> <code>internal/gateway</code> (<code>beginCall</code>, <code>dispatchModel</code>, <code>finish</code>), <code>internal/hooks</code>, <code>internal/meter</code>.</li>
+<li><strong>Why:</strong> A skipped or reordered step sends a call out unauthorized, unreserved or unrecorded.</li>
+</ul>
+<h2 id="inv-02-no-replay">INV-02 NO-REPLAY</h2>
+<ul>
+<li><strong>Statement:</strong> A request is not sent to another candidate once output reached the client, the upstream reported usage, or acceptance is unknown. A request with hosted tools or bound history goes to the first candidate only.</li>
+<li><strong>Guard:</strong> <code>TestManagedFailoverHonorsErrorUsageAcrossProtocols</code>, <code>TestManagedFailoverKeepsInterruptedStreamOnOriginalDeployment</code>, <code>TestManagedFailoverPreservesUnconfirmedAcceptance</code>, <code>TestManagedFailoverDoesNotReplayBoundRequests</code>, <code>TestManagedFailoverDoesNotReplayImplicitHostedTools</code>, <code>TestManagedStructuredReasoningRequiresPin</code> (all <code>internal/gateway/model_failover_test.go</code>), <code>TestFormatRefusalWithUsageIsFinal</code>, <code>TestFormatRefusedBoundaries</code> (<code>internal/gateway/format_fallback_test.go</code>), <code>TestRetryHeaderSaysWhatTheProviderDid</code> (<code>internal/gateway/retry_advice_test.go</code>; a client is not told to replay either). known gap — H2a (three protocols by five failure kinds), S1 (static manifest models still fail over on 5xx).</li>
+<li><strong>Applies to:</strong> <code>internal/gateway/model_dispatch.go</code>, <code>internal/gateway/routing.go</code>, <code>internal/model</code>.</li>
+<li><strong>Why:</strong> Duplicate inference, duplicate tool execution and duplicate billing.</li>
+</ul>
+<h2 id="inv-03-unknown-is-not-zero">INV-03 UNKNOWN-IS-NOT-ZERO</h2>
+<ul>
+<li><strong>Statement:</strong> A failed read, a failed parse, a missing price and missing usage are "unknown". Unknown is never zero, empty or success. When data that guards access cannot be read, the request is refused.</li>
+<li><strong>Guard:</strong> <code>TestMissingPriceIsDistinctFromAnExplicitFreeRate</code>, <code>TestManifestTokenPricesPreserveMissingAndExplicitZero</code> (<code>internal/pricing/pricing_test.go</code>); <code>TestLegacyManagedPriceAndKnownFreeRemainDistinct</code>, <code>TestLedgerReportsDamagedStorage</code> (<code>internal/meter/meter_test.go</code>); <code>TestInvalidProviderCountsNeverReduceBillableDimensions</code> (<code>internal/model/token_usage_test.go</code>); <code>TestProviderRecordedGoldenFixtures</code> (<code>internal/model/provider_golden_test.go</code>); <code>TestProviderUsageAndCacheSettlement</code> (<code>internal/gateway/provider_usage_settlement_test.go</code>); <code>TestErrorReceiptBoundsAndUnknownUsage</code> (<code>internal/model/completion_errors_test.go</code>); <code>TestUseStoreRejectsInvalidState</code> (<code>internal/access/store_test.go</code>); <code>TestUnreadableStoreIsNotAnInvalidKey</code> (<code>internal/access/unreadable_store_test.go</code>); <code>TestUnreadableStoreDoesNotEndKeysOrSessions</code> (<code>internal/gateway/unreadable_store_520_test.go</code>); <code>TestUnreadableToolVersionsRefuseCalls</code>, <code>TestUnsavedToolChangeRefusesCalls</code>, <code>TestOlderListDoesNotUndoAToolChange</code> (<code>internal/gateway/tool_drift_read_test.go</code>). known gap — H2a (pricing golden: missing, explicit zero, partial dimensions).</li>
+<li><strong>Applies to:</strong> <code>internal/pricing</code>, <code>internal/meter</code>, <code>internal/model</code>, <code>internal/access</code>, every reader of state files.</li>
+<li><strong>Why:</strong> Go zero values turned "not provided" into "free" and "not verified" into "healthy".</li>
+</ul>
+<h2 id="inv-04-usage-monotonic">INV-04 USAGE-MONOTONIC</h2>
+<ul>
+<li><strong>Statement:</strong> Known usage only grows and is never dropped. Each outbound attempt is recorded separately. One logical request has one request ID.</li>
+<li><strong>Guard:</strong> <code>TestChatUsageAccumulatesAcrossEventsIncludingError</code>, <code>TestRelayAccountsForIncompleteStream</code> (<code>internal/model/model_test.go</code>); <code>TestProviderRecordedGoldenFixtures</code> (<code>internal/model/provider_golden_test.go</code>); <code>TestManagedFailoverAttemptsShareOneRequestAndUsage</code> (<code>internal/gateway/model_failover_test.go</code>); <code>TestManagedProtocolMatrix</code> (<code>internal/gateway/protocol_matrix_test.go</code>). known gap — H2b (golden SSE: interleaved tool arguments, usage in error frames), S1 (static manifest fallback writes one row and one request ID per attempt).</li>
+<li><strong>Applies to:</strong> <code>internal/model</code> usage structs and stream readers, <code>internal/gateway/model_dispatch.go</code>, <code>internal/meter</code>.</li>
+<li><strong>Why:</strong> Partial usage frames overwrote each other and usage in an error frame was lost.</li>
+</ul>
+<h2 id="inv-05-request-id">INV-05 REQUEST-ID</h2>
+<ul>
+<li><strong>Statement:</strong> Every response, refusals included, carries a request ID (<code>X-Portico-Request-Id</code>) that the trace page can look up.</li>
+<li><strong>Guard:</strong> <code>TestManagedDeniedModelIsTraceable</code> (<code>internal/gateway/model_failover_test.go</code>), <code>TestSelfhostModelFailuresUseGatewayDiagnostics</code> (<code>internal/gateway/model_failure_test.go</code>), <code>TestManagedChannelAuditBeforeSelectingUpstream</code> (<code>internal/gateway/channels_test.go</code>). known gap — K2b (every registered route, including 401, 403, portal and admin responses).</li>
+<li><strong>Applies to:</strong> every HTTP handler and error writer.</li>
+<li><strong>Why:</strong> Refusals and admin probes could not be traced.</li>
+</ul>
+<h2 id="inv-06-no-egress-fallback">INV-06 NO-EGRESS-FALLBACK</h2>
+<ul>
+<li><strong>Statement:</strong> When a deployment's proxy is missing or its credential cannot be opened, that deployment is skipped. It never falls back to the system proxy or a direct connection.</li>
+<li><strong>Guard:</strong> <code>TestChannelProxyProfiles</code> (<code>internal/model/egress_test.go</code>), <code>TestManagedProxyPersistenceAndFailClosedReload</code> and <code>TestProxyDiagnosticCannotAttributeForwardErrorsToUpstream</code> (<code>internal/gateway/proxies_test.go</code>), <code>TestEnvelopeBindsCredentialsToTheirScopeAndKey</code> (<code>internal/seal/seal_test.go</code>).</li>
+<li><strong>Applies to:</strong> <code>internal/model/egress.go</code>, <code>internal/seal/seal.go</code>, <code>internal/gateway/proxies.go</code>, <code>internal/gateway/channels.go</code>, and the future <code>egress</code> / <code>secrets</code> packages.</li>
+<li><strong>Why:</strong> A silent fallback sends organization traffic and credentials over a path the admin did not choose.</li>
+</ul>
+<h2 id="inv-07-no-secret-leak">INV-07 NO-SECRET-LEAK</h2>
+<ul>
+<li><strong>Statement:</strong> Secrets never appear in logs, the ledger, responses or error messages, and are never written to the data volume in plaintext.</li>
+<li><strong>Guard:</strong> <code>TestChannelConfigurationBoundaries</code>, <code>TestManagedChannelDistribution</code> (<code>internal/gateway/channels_test.go</code>), <code>TestSelfServiceKeyPersistence</code> (<code>internal/gateway/auth_test.go</code>), <code>TestProbeRejectsFailedInference</code> (<code>internal/gateway/channel_probe_test.go</code>), <code>TestChannelProxyProfiles</code> (<code>internal/model/egress_test.go</code>). known gap — SEC2 (marker-secret scan over the data volume, logs, ledger and every API response).</li>
+<li><strong>Applies to:</strong> all packages; most of all <code>internal/access</code>, <code>internal/auth</code>, <code>internal/model/egress.go</code>, admin handlers.</li>
+<li><strong>Why:</strong> One leaked upstream key or proxy password exposes the whole organization's account.</li>
+</ul>
+<h2 id="inv-08-no-content-at-rest">INV-08 NO-CONTENT-AT-REST</h2>
+<ul>
+<li><strong>Statement:</strong> Request and reply bodies are not written to disk and do not enter logs. One exception: the provider's error reply to a failed call is stored for administrators, at most 64 KiB, after secrets and every text it repeats from the member's request are removed. The removal happens before anything is written. When the comparison cannot be made, the body is not stored and the record says so. Every other value that the reply brings along (request ID, content type, retry time, error codes) passes through the same step. The text is written after the charge is settled, and a failed write never undoes the settlement. Model output is never stored. The request itself is stored only for an administrator's own test, which holds no member text. Logs never contain any of it.</li>
+<li><strong>Guard:</strong> <code>TestMemberInputIsRemovedFromStoredReplies</code> (scans the data volume, the log and every page API for a marker prompt), <code>TestReplyBodyIsLeftOutWhenItMayHoldContent</code>, <code>TestStoredReplyKeepsTheProvidersReason</code> (<code>internal/gateway/stored_reply_test.go</code>), <code>TestReplyHeadersNeverRepeatTheMember</code>, <code>TestSettlementSurvivesAFailedTextWrite</code> (<code>internal/gateway/stored_reply_failure_test.go</code>), <code>TestProviderRequestIDIsCleaned</code>, <code>TestErrorInHTTP200HoldsNoAnswer</code> (<code>internal/model/evidence_test.go</code>), <code>TestQuotesAreFound</code>, <code>TestReplyIsNotComparedWhenItCannotBe</code>, <code>TestKnownLimits</code>, <code>FuzzFind</code> (<code>internal/echo</code>). known gap — SEC2 (the marker scan for tool arguments of the Capability Hub).</li>
+<li><strong>Applies to:</strong> <code>internal/gateway</code>, <code>internal/echo</code>, <code>internal/model</code>, <code>internal/meter</code>, <code>internal/mcp</code>, every <code>slog</code> call.</li>
+<li><strong>Why:</strong> Stored prompts turn the gateway into a second copy of everyone's work. Without the provider's own words, an administrator cannot tell why a call failed.</li>
+</ul>
+<h2 id="inv-09-one-authz">INV-09 ONE-AUTHZ</h2>
+<ul>
+<li><strong>Statement:</strong> Authorization has one decision function. Listing and calling use the same decision, and it is rechecked before every outbound attempt.</li>
+<li><strong>Guard:</strong> <code>TestManagedFirstDispatchRechecksChannel</code>, <code>TestManagedFailoverRechecksGrantAndStandbyRevision</code> (<code>internal/gateway/model_failover_test.go</code>), <code>TestEndedSessionStopsTheNextAttempt</code>, <code>TestNextAttemptUsesCurrentLimits</code> (<code>internal/gateway/recheck_before_attempt_test.go</code>). known gap — K1a (<code>authz.Decide</code> wrapping today's checks), K1b (lists and calls share the decision).</li>
+<li><strong>Applies to:</strong> <code>internal/access</code>, <code>internal/gateway</code> (<code>checkDeployment</code>, <code>Capabilities</code>, <code>mcp_provider.go</code>).</li>
+<li><strong>Why:</strong> The first attempt went out without the recheck that standby attempts had; lists and calls disagreed.</li>
+</ul>
+<h2 id="inv-10-admin-surface">INV-10 ADMIN-SURFACE</h2>
+<ul>
+<li><strong>Statement:</strong> Admin routes answer 401 to anonymous callers and 403 to member sessions and personal keys. Under the <code>selfhost</code> profile they accept only a signed-in session. Before initial setup completes, <code>/admin/api/*</code>, <code>/portal/api/*</code> and <code>/v1/*</code> return <code>503 setup_required</code>.</li>
+<li><strong>Guard:</strong> <code>TestSelfhostKeysRequireOIDCSession</code> (<code>internal/gateway/auth_test.go</code>), <code>TestChannelConfigurationBoundaries</code> (<code>internal/gateway/channels_test.go</code>), <code>TestPlaneSplitCredentialMatrix</code>, <code>TestCookieCSRFAndJSONEnforcement</code> (<code>internal/gateway/security_test.go</code>), <code>TestSetupGate</code> and <code>TestSetupINV10AfterSetup</code> (<code>internal/gateway/setup_test.go</code>). known gap — H2c (matrix of today's behavior).</li>
+<li><strong>Applies to:</strong> <code>internal/gateway/gateway.go</code> (<code>admin</code>), <code>channel_handlers.go</code> (<code>channelAdmin</code>), <code>auth_handlers.go</code> (<code>keyManagement</code>).</li>
+<li><strong>Why:</strong> A leaked personal key of an admin-group member must not be an admin credential.</li>
+<li><strong>Operator socket:</strong> <code>portico-server keys</code> reaches key create, list and revoke through a 0600 Unix socket inside the container, not through <code>/admin/api</code>. Opening it already requires running as the server's user, which can read the data volume; it accepts no network connection, and every write is audited as <code>operator-cli</code>. <code>portico-server requests</code> reads request records through the same socket; they never hold what a member sent or received. Guard: <code>TestOperatorSocketCreatesUsableAuditedKey</code>, <code>TestOperatorSocketPathHandling</code> (<code>internal/gateway/operator_socket_test.go</code>), <code>TestOperatorRequests</code> (<code>internal/gateway/upload_test.go</code>).</li>
+</ul>
+<h2 id="inv-11-member-dto">INV-11 MEMBER-DTO</h2>
+<ul>
+<li><strong>Statement:</strong> Responses to members are built from allowlisted fields. Upstream error bodies never reach members, and neither does the stored copy that administrators read.</li>
+<li><strong>Guard:</strong> <code>TestMemberUsageProjectsPublicFieldsAndCountsPendingCosts</code> (<code>internal/gateway/console_test.go</code>), <code>TestMemberUsageRowFieldAllowlist</code> (<code>internal/gateway/member_usage_facts_test.go</code>), <code>TestSelfhostModelFailuresUseGatewayDiagnostics</code> (<code>internal/gateway/model_failure_test.go</code>), <code>TestManagedFailoverHonorsErrorUsageAcrossProtocols</code> (<code>internal/gateway/model_failover_test.go</code>). known gap — H2c (field allowlist snapshot for every member endpoint), K2b (one error exit).</li>
+<li><strong>Applies to:</strong> <code>/portal/api/*</code> and <code>/v1/*</code> handlers, all error writers.</li>
+<li><strong>Why:</strong> A member endpoint serialized a full internal ledger row.</li>
+</ul>
+<h2 id="inv-12-egress-only">INV-12 EGRESS-ONLY</h2>
+<ul>
+<li><strong>Statement:</strong> All outbound HTTP goes through <code>egress</code>. Requests that carry credentials do not follow redirects. Responses have a size limit.</li>
+<li><strong>Guard:</strong> <code>TestChannelProxyProfiles</code>, <code>TestHTTP2PoolsAreIsolatedByEgress</code> (<code>internal/model/egress_test.go</code>), <code>TestErrorReceiptBoundsAndUnknownUsage</code> (<code>internal/model/completion_errors_test.go</code>), <code>TestModelCatalogBoundsAndErrors</code> (<code>internal/provider/models_test.go</code>). known gap — SEC0 (no redirects and bounded responses for MCP upstreams, tool vendors and catalog sync, plus a redirect test for the model client), K3b (one <code>egress</code> package with three address tiers).</li>
+<li><strong>Applies to:</strong> <code>internal/model/egress.go</code> today; <code>internal/mcp/upstream.go</code>, <code>internal/category/vendors.go</code>, <code>internal/catalog/catalog.go</code> are the known exceptions.</li>
+<li><strong>Why:</strong> A client outside the choke point skips proxy selection, origin checks and attempt records, and can carry a credential across a redirect.</li>
+</ul>
+<h2 id="inv-13-one-rule-one-impl">INV-13 ONE-RULE-ONE-IMPL</h2>
+<ul>
+<li><strong>Statement:</strong> One rule has one implementation, shared by every protocol.</li>
+<li><strong>Guard:</strong> <code>TestManagedFailoverHonorsErrorUsageAcrossProtocols</code> (<code>internal/gateway/model_failover_test.go</code>), <code>TestChannelInputPolicyAcrossProtocols</code> (<code>internal/gateway/channel_inputs_test.go</code>), <code>TestManagedProtocolMatrix</code> (<code>internal/gateway/protocol_matrix_test.go</code>), <code>TestRetryHeaderSaysWhatTheProviderDid</code>, <code>TestDocumentedAdviceMatchesTheGateway</code> (<code>internal/gateway/retry_advice_test.go</code>). known gap — H2c (import matrix guard), K2a (five error-envelope writers become one), A1 (adapter contract suite).</li>
+<li><strong>Applies to:</strong> <code>internal/model</code>, <code>internal/gateway/model_dispatch.go</code>, error writers.</li>
+<li><strong>Why:</strong> The same detection lived in two places and disagreed; one fix had to be repeated in three protocol files.</li>
+</ul>
+<h2 id="inv-14-frontend-displays">INV-14 FRONTEND-DISPLAYS</h2>
+<ul>
+<li><strong>Statement:</strong> The frontend displays the backend's verdict and never recomputes it. Interpolation is escaped by default. English and Chinese key sets are identical.</li>
+<li><strong>Guard:</strong> <code>TestPortalsUseRoutableModelProtocols</code> and <code>TestMemberModelProfileFollowsAvailableRoutesAndAccess</code> in <code>internal/gateway/portal_models_test.go</code> check server verdicts. The locale test <code>have the same keys and placeholders</code> in <code>web/src/i18n/i18n.test.ts</code> covers dictionary parity. The shell test <code>writes no raw HTML</code> in <code>web/src/test/guards.test.ts</code> rejects unsafe interpolation. <code>FE-S escapes XSS payloads by default and blocks unsafe URL protocols</code> in <code>scripts/member-records.cjs</code> runs through <code>scripts/test_portal_onboarding.cjs</code>.</li>
+<li><strong>Applies to:</strong> <code>web/</code>, <code>internal/gateway/portal_models.go</code>.</li>
+<li><strong>Why:</strong> The page inferred available protocols from switches and disagreed with the server.</li>
+</ul>
+<h2 id="inv-15-revision-cas">INV-15 REVISION-CAS</h2>
+<ul>
+<li><strong>Statement:</strong> Configuration writes carry a revision number and a stale write is refused. The candidate set of one request is fixed on one snapshot.</li>
+<li><strong>Guard:</strong> <code>TestSharedConnectionCASAndAtomicFailure</code> (<code>internal/gateway/connections_test.go</code>), <code>TestConcurrentChannelEditsAndRecovery</code> (<code>internal/gateway/channels_test.go</code>), <code>TestManagedCatalogRefreshKeepsQualifiedRoutes</code>, <code>TestManagedFailoverRechecksGrantAndStandbyRevision</code> (<code>internal/gateway/model_failover_test.go</code>), <code>TestModelGroupPermissionLifecycle</code> (<code>internal/access/model_groups_test.go</code>), <code>TestGroupModelsWrite</code>, <code>TestGroupModelsTwoReplicas</code> (<code>internal/gateway/group_models_test.go</code>; the revision of a group is a digest over its own grants). known gap — K4b (immutable routing snapshot), unassigned (revisions on admin writes other than channels, connections and model access).</li>
+<li><strong>Applies to:</strong> <code>internal/gateway/connections.go</code>, <code>channels.go</code>, <code>internal/access/model_groups.go</code>, every <code>/admin/api</code> write.</li>
+<li><strong>Why:</strong> Concurrent edits silently overwrote each other; a request must not mix two configurations.</li>
+</ul>
+<h2 id="inv-16-ext-restrict-only">INV-16 EXT-RESTRICT-ONLY</h2>
+<ul>
+<li><strong>Statement:</strong> An extension can only narrow authorization. Every extension point declares what happens when it fails.</li>
+<li><strong>Guard:</strong> <code>TestAuthzNarrowCannotElevateCoreDenial</code>, <code>TestFailClosedPanicAndTimeoutContainment</code>, <code>TestInputGuardCopyOnWritePreservesExactBytes</code>, <code>TestRouteNarrowDropsInjectedUnentitledCandidates</code>, <code>TestWebhookRequiresEgressClientAndBlocksSecretsAndRedirects</code>, <code>TestOTLPMeterSinkExportsContentFreeJSON</code> (<code>internal/ext/ext_test.go</code>), <code>TestGatewayExtAuthzAndFailClosedGuards</code>, <code>TestGatewayExtInputGuardCopyOnWriteAndRouteNarrow</code>, <code>TestGatewayExtMeterDispatcher</code> (<code>internal/gateway/ext_wiring_test.go</code>). (Closes known gap X3.)</li>
+<li><strong>Applies to:</strong> <code>internal/ext</code>, <code>internal/gateway/ext_wiring.go</code>, legacy <code>internal/hooks</code>.</li>
+<li><strong>Why:</strong> An extension that can grant access, or that fails open on a security check, bypasses the one decision of INV-09.</li>
+</ul>
+<h2 id="inv-17-credential-bound">INV-17 CREDENTIAL-BOUND</h2>
+<ul>
+<li><strong>Statement:</strong> A credential is bound to the origin of its outbound destination. Changing the origin requires entering the credential again.</li>
+<li><strong>Guard:</strong> <code>TestPresetCredentialsMatchRegistryOrigins</code>, <code>TestPresetOriginBoundaries</code> (<code>internal/provider/credential_origin_test.go</code>), <code>TestLegacyPresetOriginMismatchRemainsRepairable</code> (<code>internal/gateway/channels_test.go</code>), <code>TestKeyringV2MultiVersionResealAndOriginBinding</code> (<code>internal/seal/seal_test.go</code>), <code>TestW2B_KeyringV2OriginBinding</code> (<code>internal/gateway/vault_test.go</code>). known gap — SEC2 (custom credentials bound through the keyring across non-channel plugins).</li>
+<li><strong>Applies to:</strong> <code>internal/provider/credential_origin.go</code>, <code>internal/model/egress.go</code> (<code>DoChannelRequest</code>), the future <code>secrets</code> package.</li>
+<li><strong>Why:</strong> Editing a base URL would otherwise send an existing key to a different host.</li>
+</ul>
+<h2 id="inv-18-audit-every-write">INV-18 AUDIT-EVERY-WRITE</h2>
+<ul>
+<li><strong>Statement:</strong> Every operation that changes configuration, authorization, credentials or identity state leaves exactly one audit record.</li>
+<li><strong>Guard:</strong> <code>TestW2B_AtomicKeyRotationAndAudit</code>, <code>TestW2B_SQLiteCutoverAndAtomicAuditFailure</code> (<code>internal/gateway/vault_test.go</code>), <code>TestAccessNeedsAnAuditEvent</code> (<code>internal/access/requests_audit_test.go</code>), <code>TestOwnKeysAreRecorded</code> (<code>internal/access/key_audit_test.go</code>). known gap — AU1 (guard enumerates every write route and asserts exactly one record each).</li>
+<li><strong>Applies to:</strong> every non-GET <code>/admin/api</code> route, <code>/portal/api/keys</code>, <code>/portal/api/vault</code>, sign-in and sign-out.</li>
+<li><strong>Why:</strong> Without it nobody can answer who changed what and when; the usage ledger is not a configuration audit.</li>
+</ul>
+<h2 id="inv-19-simple-by-default">INV-19 SIMPLE-BY-DEFAULT</h2>
+<ul>
+<li><strong>Statement:</strong> A create form has at most 3 required fields and at most 7 fields visible by default. The interface shows no internal concept.</li>
+<li><strong>Guard:</strong> <code>admin_3field_minimal_surface</code> in <code>scripts/admin-accounts.cjs</code> runs through <code>scripts/test_admin_onboarding.cjs</code>. <code>single token source enforces DESIGN.md tokens without duplicate overrides</code> in <code>scripts/member-design.cjs</code> runs through <code>scripts/test_portal_onboarding.cjs</code>. <code>web/src/test/guards.test.ts</code> checks visible copy. known gap — DS1 (automated screenshot baseline).</li>
+<li><strong>Applies to:</strong> <code>web/</code>, every admin create form.</li>
+<li><strong>Why:</strong> Configuration that needs explaining is the product failure Portico exists to avoid.</li>
+</ul>
+<h2 id="inv-20-clean-room">INV-20 CLEAN-ROOM</h2>
+<ul>
+<li><strong>Statement:</strong> New API is AGPL. Portico borrows its design only and never copies or line-by-line adapts its code.</li>
+<li><strong>Guard:</strong> known gap — H1 (review only: the pull request checklist; no automated guard).</li>
+<li><strong>Applies to:</strong> the whole repository, including tests, fixtures and comments.</li>
+<li><strong>Why:</strong> Portico is Apache-2.0; copied AGPL code would change the license obligations of everyone who ships it.</li>
+</ul>
+      <nav class="docs-pager" aria-label="Page navigation">
+      <a class="pager-link" href="architecture.html"><small>Previous</small><strong>← Architecture</strong></a>
+      <a class="pager-link pager-next" href="changelog.html"><small>Next</small><strong>Changelog →</strong></a>
+      </nav>
+    </article>
+    <aside class="docs-toc" aria-label="Table of contents">
+      <p class="docs-toc-title">On this page</p>
+      <div class="toc">
+<ul>
+<li><a href="#inv-01-pipeline-order">INV-01 PIPELINE-ORDER</a></li>
+<li><a href="#inv-02-no-replay">INV-02 NO-REPLAY</a></li>
+<li><a href="#inv-03-unknown-is-not-zero">INV-03 UNKNOWN-IS-NOT-ZERO</a></li>
+<li><a href="#inv-04-usage-monotonic">INV-04 USAGE-MONOTONIC</a></li>
+<li><a href="#inv-05-request-id">INV-05 REQUEST-ID</a></li>
+<li><a href="#inv-06-no-egress-fallback">INV-06 NO-EGRESS-FALLBACK</a></li>
+<li><a href="#inv-07-no-secret-leak">INV-07 NO-SECRET-LEAK</a></li>
+<li><a href="#inv-08-no-content-at-rest">INV-08 NO-CONTENT-AT-REST</a></li>
+<li><a href="#inv-09-one-authz">INV-09 ONE-AUTHZ</a></li>
+<li><a href="#inv-10-admin-surface">INV-10 ADMIN-SURFACE</a></li>
+<li><a href="#inv-11-member-dto">INV-11 MEMBER-DTO</a></li>
+<li><a href="#inv-12-egress-only">INV-12 EGRESS-ONLY</a></li>
+<li><a href="#inv-13-one-rule-one-impl">INV-13 ONE-RULE-ONE-IMPL</a></li>
+<li><a href="#inv-14-frontend-displays">INV-14 FRONTEND-DISPLAYS</a></li>
+<li><a href="#inv-15-revision-cas">INV-15 REVISION-CAS</a></li>
+<li><a href="#inv-16-ext-restrict-only">INV-16 EXT-RESTRICT-ONLY</a></li>
+<li><a href="#inv-17-credential-bound">INV-17 CREDENTIAL-BOUND</a></li>
+<li><a href="#inv-18-audit-every-write">INV-18 AUDIT-EVERY-WRITE</a></li>
+<li><a href="#inv-19-simple-by-default">INV-19 SIMPLE-BY-DEFAULT</a></li>
+<li><a href="#inv-20-clean-room">INV-20 CLEAN-ROOM</a></li>
+</ul>
+</div>
+
+    </aside>
+  </div>
+  <footer class="site-footer">
+    <div>Portico · A self-hosted AI gateway for your organization</div>
+    <div class="footer-links">
+      <a href="../index.html#docs">Docs</a>
+      <a href="../site-docs/invariants.html">Invariants</a>
+      <a href="../site-docs/known-limitations.html">Known Limitations</a>
+      <a href="https://github.com/caoergou/portico/releases">Releases</a>
+      <a href="https://github.com/caoergou/portico/blob/main/SECURITY.md">Security</a>
+      <a href="https://github.com/caoergou/portico/blob/main/LICENSE">Apache-2.0</a>
+    </div>
+  </footer>
+<script>
+document.querySelectorAll('pre > code').forEach(code => {
+  const btn = document.createElement('button');
+  const zh = document.documentElement.lang === 'zh-CN';
+  const label = zh ? '复制' : 'Copy';
+  btn.className = 'copy-btn';
+  btn.type = 'button';
+  btn.textContent = label;
+  btn.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(code.textContent.trim());
+      btn.textContent = zh ? '已复制' : 'Copied';
+    } catch {
+      btn.textContent = zh ? '请手动复制' : 'Copy manually';
+    }
+    setTimeout(() => { btn.textContent = label; }, 1800);
+  });
+  code.parentElement.appendChild(btn);
+});
+const views = document.querySelectorAll('.switcher button');
+views.forEach(button => button.addEventListener('click', () => {
+  views.forEach(view => {
+    view.setAttribute('aria-pressed', String(view === button));
+    document.getElementById(view.getAttribute('aria-controls')).hidden = view !== button;
+  });
+}));
+</script>
+</body>
+</html>

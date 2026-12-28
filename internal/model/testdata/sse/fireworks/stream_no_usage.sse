@@ -1,0 +1,15 @@
+: Sanitized synthetic SSE wire fixture for Fireworks AI without usage object (INV-03 guard).
+: Missing usage must remain unknown/nil and never be coerced to zero.
+: No real API keys, account IDs, or user prompts (INV-07, INV-20).
+
+data: {"id":"chatcmpl-fireworks-no-usage-001","object":"chat.completion.chunk","created":1766540030,"model":"accounts/fireworks/models/deepseek-v3","choices":[{"index":0,"delta":{"role":"assistant","content":"","reasoning_content":""},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-fireworks-no-usage-001","object":"chat.completion.chunk","created":1766540030,"model":"accounts/fireworks/models/deepseek-v3","choices":[{"index":0,"delta":{"reasoning_content":"Partial thought."},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-fireworks-no-usage-001","object":"chat.completion.chunk","created":1766540030,"model":"accounts/fireworks/models/deepseek-v3","choices":[{"index":0,"delta":{"content":"Done."},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-fireworks-no-usage-001","object":"chat.completion.chunk","created":1766540030,"model":"accounts/fireworks/models/deepseek-v3","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}
+
+data: [DONE]
+
+

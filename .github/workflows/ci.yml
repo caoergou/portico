@@ -1,0 +1,63 @@
+name: ci
+# While the repository is private, runner minutes are paid: a pull request runs
+# only with the run-ci label, or start the workflow by hand. Once it is public,
+# every pull request that is not a draft runs. Documentation alone never does.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, labeled, edited]
+    paths-ignore: ["**.md"]
+  workflow_dispatch:
+
+# A new push replaces the run before it. The label is part of the name, so
+# adding an unrelated label cancels nothing.
+concurrency:
+  group: ci-${{ github.ref }}-${{ github.event.label.name }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  visual-evidence:
+    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Verify Before & After screenshots for UI/site changes
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: sh scripts/check_pr_visual_evidence.sh
+
+  check:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      contains(github.event.pull_request.labels.*.name, 'run-ci') ||
+      (!github.event.repository.private && !github.event.pull_request.draft && github.event.action != 'labeled')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: azure/setup-helm@v5
+        with:
+          version: v3.17.2
+      - run: make check
+      - run: make vulncheck
+
+  image:
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: sh scripts/check_image.sh

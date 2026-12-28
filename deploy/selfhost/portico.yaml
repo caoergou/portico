@@ -1,0 +1,25 @@
+profile: selfhost
+listen: "${PORTICO_LISTEN:-:8080}"
+public_url: !env PORTICO_PUBLIC_URL
+optional_plugin_dirs:
+  - path: /etc/portico/selfhost/plugins
+    when_any_env: [PORTICO_UPSTREAM_MODEL, PORTICO_UPSTREAM_BASE_URL, PORTICO_SECRET_MODEL_UPSTREAM_API_KEY]
+# Portico persists operational state, sealed credentials, and the usage ledger in SQLite WAL
+# (or PostgreSQL when PORTICO_DATABASE_URL is configured).
+database: /var/lib/portico/portico.db
+catalog_url: "${PORTICO_CATALOG_URL:-https://models.dev/api.json}"
+
+oidc:
+  issuer: !env PORTICO_OIDC_ISSUER
+  client_id: !env PORTICO_OIDC_CLIENT_ID
+  client_secret: !env PORTICO_OIDC_CLIENT_SECRET
+  session_secret: !env PORTICO_SESSION_SECRET
+  user_claim: sub
+  admin_subject: !env-optional PORTICO_ADMIN_SUB
+  default_groups: [selfhost]
+
+groups:
+  selfhost:
+    # Keep the explicitly configured static upstream available. Each managed
+    # model needs a portal group grant, an individual approval or a configured group rule.
+    allow: ["model:upstream/*"]

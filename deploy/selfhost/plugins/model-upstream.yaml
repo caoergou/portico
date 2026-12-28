@@ -1,0 +1,11 @@
+id: model-upstream
+kind: model
+name: OpenAI-compatible upstream
+models:
+  - !env PORTICO_UPSTREAM_MODEL
+upstream:
+  url: !env PORTICO_UPSTREAM_BASE_URL
+  protocol: openai-chat
+supply:
+  api_key: { secret: true }
+credential: org

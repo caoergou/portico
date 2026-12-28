@@ -1,0 +1,127 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 470" role="img" aria-label="Portico Portal Overview">
+  <style>
+    :root {
+      --n0: #ffffff; --n50: #fafafa; --n100: #f4f4f5; --n300: #e0e0e4; --n400: #cfcfd5;
+      --n600: #666670; --n700: #4b4b56; --n800: #2e2e36; --n900: #18181c;
+      --acc: #4e41af; --on-acc: #ffffff; --acc-soft: #eeecfb;
+      --ok: #1f6b42; --ok-soft: #e9f5ee; --warn: #7a4d0b; --warn-soft: #fdf3dc;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --n0: #101013; --n50: #151519; --n100: #1b1b20; --n300: #2b2b33; --n400: #3a3a44;
+        --n600: #9c9ca8; --n700: #bbbbc5; --n800: #dedee4; --n900: #f3f3f6;
+        --acc: #b6adff; --on-acc: #15122b; --acc-soft: #2a2646;
+        --ok: #7fcb9d; --ok-soft: #16281f; --warn: #eec06d; --warn-soft: #2c2415;
+      }
+    }
+    text { font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", sans-serif; fill: var(--n900); }
+    .mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+    .mute { fill: var(--n600); }
+    .sub { fill: var(--n700); }
+  </style>
+
+  <!-- 外框窗口 -->
+  <rect x="1" y="1" width="1118" height="468" rx="10" fill="var(--n0)" stroke="var(--n400)" stroke-width="1.5"/>
+
+  <!-- 左侧边栏 (200px) -->
+  <path d="M11 1.75 h190 v466.5 h-190 a9.25 9.25 0 0 1 -9.25 -9.25 v-448 a9.25 9.25 0 0 1 9.25 -9.25 z" fill="var(--n50)"/>
+  <line x1="201" y1="1" x2="201" y2="469" stroke="var(--n300)"/>
+
+  <!-- 品牌标志 -->
+  <rect x="20" y="20" width="28" height="28" rx="7" fill="var(--acc)"/>
+  <path fill="var(--on-acc)" fill-rule="evenodd" d="M23 43.5V28.3L34 23l11 5.3v15.2h-4.2V30.9L34 27.6l-6.8 3.3v12.6z"/>
+  <path fill="var(--on-acc)" d="M30.3 43.5V33.3L34 31.5l3.7 1.8v10.2h-3V35.2l-.7-.4-.7.4v8.3z"/>
+  <text x="56" y="40" font-size="18" font-weight="600" letter-spacing="-0.3">Portico</text>
+
+  <!-- 侧边栏菜单 -->
+  <rect x="14" y="66" width="173" height="30" rx="6" fill="var(--acc-soft)"/>
+  <text x="28" y="85" font-size="13" font-weight="600" style="fill:var(--acc)">接入指引</text>
+  <text x="28" y="118" font-size="13" class="sub">能力目录</text>
+  <text x="28" y="148" font-size="13" class="sub">个人用量</text>
+
+  <text x="28" y="192" font-size="11" font-weight="600" class="mute">管理员控制台</text>
+  <text x="28" y="218" font-size="13" class="sub">供应商渠道</text>
+  <text x="28" y="248" font-size="13" class="sub">出站代理</text>
+  <text x="28" y="278" font-size="13" class="sub">请求追踪</text>
+
+  <!-- 底部主题与语言标签 -->
+  <rect x="20" y="420" width="160" height="28" rx="6" fill="var(--n0)" stroke="var(--n400)"/>
+  <text x="34" y="438" font-size="12" class="sub">Light / Dark · EN / 中文</text>
+
+  <!-- 中栏：成员 #connect 面板 -->
+  <rect x="222" y="20" width="432" height="430" rx="8" fill="var(--n0)" stroke="var(--n400)"/>
+  <rect x="222.75" y="20.75" width="430.5" height="42" rx="7" fill="var(--n50)"/>
+  <line x1="222" y1="63" x2="654" y2="63" stroke="var(--n300)"/>
+  <text x="238" y="46" font-size="14" font-weight="600">成员侧 · #connect 极简接入</text>
+  <rect x="536" y="31" width="104" height="22" rx="4" fill="var(--ok-soft)"/>
+  <text x="588" y="46" text-anchor="middle" font-size="11" font-weight="600" style="fill:var(--ok)">单列 &lt;= 680px</text>
+
+  <!-- 个人密钥卡片 -->
+  <rect x="238" y="78" width="400" height="58" rx="6" fill="var(--n50)" stroke="var(--n300)"/>
+  <text x="252" y="99" font-size="12" font-weight="600">个人网关密钥 (CRC32 校验)</text>
+  <text x="252" y="121" font-size="12" class="mono" style="fill:var(--acc)">ptc_9d4e81b2c04f7a19_3b8e0a12</text>
+  <rect x="572" y="94" width="54" height="24" rx="5" fill="var(--n0)" stroke="var(--n400)"/>
+  <text x="599" y="110" text-anchor="middle" font-size="11" font-weight="500">Copy</text>
+
+  <!-- 客户端切换 Segmented -->
+  <rect x="238" y="150" width="400" height="30" rx="6" fill="var(--n100)"/>
+  <rect x="241" y="153" width="92" height="24" rx="5" fill="var(--n0)"/>
+  <text x="287" y="169" text-anchor="middle" font-size="12" font-weight="600">Claude Code</text>
+  <text x="372" y="169" text-anchor="middle" font-size="12" class="mute">Codex CLI</text>
+  <text x="446" y="169" text-anchor="middle" font-size="12" class="mute">Cursor</text>
+  <text x="518" y="169" text-anchor="middle" font-size="12" class="mute">SDK</text>
+  <text x="588" y="169" text-anchor="middle" font-size="12" class="mute">cURL</text>
+
+  <!-- Coding Agent 一键配置按钮框 -->
+  <rect x="238" y="194" width="400" height="74" rx="6" fill="var(--acc-soft)" stroke="var(--acc)"/>
+  <text x="252" y="218" font-size="13" font-weight="600" style="fill:var(--acc)">复制 Coding Agent 自动配置提示词</text>
+  <text x="252" y="240" font-size="11.5" class="sub">粘贴至 Claude Code / Codex 自动写入网关地址、MCP 与团队 Skills</text>
+  <text x="252" y="257" font-size="11" class="mono mute">GET /v1/me/limits · /.well-known/agent-skills/index.json</text>
+
+  <!-- 成员模型信息卡 -->
+  <rect x="238" y="282" width="400" height="72" rx="6" fill="var(--n0)" stroke="var(--n400)"/>
+  <text x="252" y="306" font-size="13" font-weight="600" class="mono">claude-sonnet-4-5</text>
+  <rect x="574" y="291" width="52" height="20" rx="4" fill="var(--ok-soft)"/>
+  <circle cx="584" cy="301" r="3" fill="var(--ok)"/>
+  <text x="592" y="305" font-size="11" font-weight="600" style="fill:var(--ok)">Ready</text>
+  <text x="252" y="328" font-size="11.5" class="mute">200K 上下文 · 工具调用 · 推理 · $3 / $15 每百万</text>
+  <text x="252" y="345" font-size="11" class="mono sub">/v1/messages · /v1/chat/completions</text>
+
+  <rect x="238" y="366" width="400" height="66" rx="6" fill="var(--n0)" stroke="var(--n400)"/>
+  <text x="252" y="389" font-size="13" font-weight="600" class="mono">deepseek-reasoner</text>
+  <rect x="574" y="374" width="52" height="20" rx="4" fill="var(--ok-soft)"/>
+  <circle cx="584" cy="384" r="3" fill="var(--ok)"/>
+  <text x="592" y="388" font-size="11" font-weight="600" style="fill:var(--ok)">Ready</text>
+  <text x="252" y="411" font-size="11.5" class="mute">128K · Reasoning · Tool call · /mcp + 2 team skills</text>
+
+  <!-- 右栏：管理员 3 步接入与请求追踪 -->
+  <rect x="670" y="20" width="430" height="430" rx="8" fill="var(--n0)" stroke="var(--n400)"/>
+  <rect x="670.75" y="20.75" width="428.5" height="42" rx="7" fill="var(--n50)"/>
+  <line x1="670" y1="63" x2="1100" y2="63" stroke="var(--n300)"/>
+  <text x="686" y="46" font-size="14" font-weight="600">管理员侧 · 三步零手写渠道接入 &amp; 追踪</text>
+  <rect x="974" y="31" width="112" height="22" rx="4" fill="var(--acc-soft)"/>
+  <text x="1030" y="46" text-anchor="middle" font-size="11" font-weight="600" style="fill:var(--acc)">Vault 密封密钥</text>
+
+  <!-- 三步卡片 -->
+  <rect x="686" y="78" width="398" height="48" rx="6" fill="var(--n50)" stroke="var(--n300)"/>
+  <text x="700" y="106" font-size="12" font-weight="500">1. 选择供应商卡片：Anthropic · DeepSeek · OpenAI · OpenRouter</text>
+
+  <rect x="686" y="136" width="398" height="48" rx="6" fill="var(--n50)" stroke="var(--n300)"/>
+  <text x="700" y="164" font-size="12" font-weight="500">2. 录入 API Key 至 Vault（绑定目标 Origin，支持无感轮换）</text>
+
+  <rect x="686" y="194" width="398" height="48" rx="6" fill="var(--n50)" stroke="var(--n300)"/>
+  <text x="700" y="222" font-size="12" font-weight="500">3. 实时探测 /models 并勾选 models.dev 规格与目录单价卡</text>
+
+  <!-- 真实请求追踪与微美元对账 -->
+  <rect x="686" y="258" width="398" height="174" rx="6" fill="var(--n50)" stroke="var(--n400)"/>
+  <text x="700" y="282" font-size="12" font-weight="600" class="mono">请求追踪 · X-Portico-Request-Id: req_01j9x8k2m4</text>
+  <line x1="686" y1="294" x2="1084" y2="294" stroke="var(--n300)"/>
+
+  <rect x="700" y="306" width="370" height="36" rx="5" fill="var(--warn-soft)"/>
+  <text x="712" y="328" font-size="11.5" font-weight="500" class="mono" style="fill:var(--warn)">#1 east-primary -&gt; 429 限流冷却避让 · 结算 0 微美元</text>
+
+  <rect x="700" y="350" width="370" height="36" rx="5" fill="var(--ok-soft)"/>
+  <text x="712" y="372" font-size="11.5" font-weight="500" class="mono" style="fill:var(--ok)">#2 west-backup  -&gt; 200 完成 (1,420 tok) · 结算 4,860 微美元</text>
+
+  <text x="700" y="414" font-size="11.5" class="mute">SQLite WAL · FinOps FOCUS v1.3 CSV · OTel GenAI v0.1.0</text>
+</svg>

@@ -1,0 +1,40 @@
+{
+  "fixture": "moonshot/reasoning_cached.json",
+  "stream": false,
+  "metered_usage": {
+    "cache_read_tokens": 10,
+    "input_tokens": 10,
+    "output_tokens": 30
+  },
+  "responses_status": "completed",
+  "responses_reasoning": "Let me count the letters carefully.",
+  "responses_text": "There are three.",
+  "responses_wire_usage": {
+    "input_tokens": 20,
+    "input_tokens_details": {
+      "cached_tokens": 10
+    },
+    "output_tokens": 30,
+    "output_tokens_details": {
+      "reasoning_tokens": 22
+    },
+    "total_tokens": 50
+  },
+  "messages_stop_reason": "end_turn",
+  "messages_text": "There are three.",
+  "messages_wire_usage": {
+    "cache_read_input_tokens": 10,
+    "input_tokens": 10,
+    "output_tokens": 30
+  },
+  "gemini_wire_usage": {
+    "cachedContentTokenCount": 10,
+    "candidatesTokenCount": 30,
+    "promptTokenCount": 20,
+    "totalTokenCount": 50
+  },
+  "catalog_provider": "moonshotai",
+  "catalog_model": "kimi-k2.6",
+  "settled_microdollars": 131,
+  "cost_pending": false
+}

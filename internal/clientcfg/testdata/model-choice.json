@@ -1,0 +1,32 @@
+{
+  "about": "The model that 'portico setup' and Client setup recommend when nobody named one. tiers are the models of Claude Code for Opus, Sonnet, Haiku and subagents, and chosen are the tiers that the member picked. Every model speaks all protocols.",
+  "cases": [
+    { "name": "the fixed name for coding comes first", "client": "claude", "model": "portico/coding",
+      "tiers": ["claude-opus-4-5", "claude-sonnet-4-5", "claude-sonnet-4-5", "claude-sonnet-4-5"],
+      "models": [{ "id": "claude-opus-4-5", "claude_code": true }, { "id": "claude-sonnet-4-5", "claude_code": true }, { "id": "portico/coding", "claude_code": true, "fixed_name": true }] },
+    { "name": "then any other fixed name", "client": "codex", "model": "team-coder",
+      "models": [{ "id": "gpt-5" }, { "id": "team-coder", "fixed_name": true }] },
+    { "name": "but not one for a small model", "client": "codex", "model": "gpt-5",
+      "models": [{ "id": "gpt-5" }, { "id": "portico/fast", "fixed_name": true }] },
+    { "name": "without a fixed name, Claude Code starts with a Sonnet", "client": "claude", "model": "claude-sonnet-4-5",
+      "tiers": ["claude-opus-4-5", "claude-sonnet-4-5", "claude-haiku-4-5", "claude-haiku-4-5"],
+      "models": [{ "id": "claude-haiku-4-5", "claude_code": true }, { "id": "claude-opus-4-5", "claude_code": true }, { "id": "claude-sonnet-4-5", "claude_code": true }, { "id": "gpt-5" }] },
+    { "name": "other clients start with the first model that is not small", "client": "opencode", "model": "gpt-5",
+      "models": [{ "id": "gpt-5-mini" }, { "id": "gpt-5" }, { "id": "o3" }] },
+    { "name": "a small model is better than none", "client": "pi", "model": "gpt-5-mini",
+      "models": [{ "id": "gpt-5-mini" }] },
+    { "name": "Claude Code with models of other providers only", "client": "claude", "model": "gpt-5",
+      "tiers": ["o3", "gpt-5", "gpt-5-mini", "gpt-5-mini"],
+      "models": [{ "id": "gpt-5-mini" }, { "id": "gpt-5" }, { "id": "o3" }] },
+    { "name": "tiers do not use a fixed name when a model fits", "client": "claude", "model": "portico/coding",
+      "tiers": ["demo-sonnet-4-5", "demo-sonnet-4-5", "demo-haiku-4-5", "demo-haiku-4-5"],
+      "models": [{ "id": "demo-haiku-4-5", "claude_code": true }, { "id": "demo-sonnet-4-5", "claude_code": true }, { "id": "portico/coding", "claude_code": true, "fixed_name": true }, { "id": "portico/fast", "claude_code": true, "fixed_name": true }, { "id": "demo-gpt-5" }] },
+    { "name": "a tier that the member picked stays, also when an older version would take it anyway", "client": "claude", "model": "portico/coding",
+      "chosen": { "opus": "portico/coding" },
+      "tiers": ["portico/coding", "demo-sonnet-4-5", "demo-haiku-4-5", "demo-haiku-4-5"],
+      "models": [{ "id": "demo-haiku-4-5", "claude_code": true }, { "id": "demo-sonnet-4-5", "claude_code": true }, { "id": "portico/coding", "claude_code": true, "fixed_name": true }] },
+    { "name": "without an Opus, that tier takes a Sonnet before other models", "client": "claude", "model": "claude-sonnet-5",
+      "tiers": ["claude-sonnet-5", "claude-sonnet-5", "claude-haiku-5", "claude-haiku-5"],
+      "models": [{ "id": "claude-fable-5", "claude_code": true }, { "id": "claude-haiku-5", "claude_code": true }, { "id": "claude-sonnet-5", "claude_code": true }] }
+  ]
+}

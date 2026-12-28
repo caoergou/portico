@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Request handling, process roles, and storage.">
+  <title>Architecture — Portico Docs</title>
+  <link rel="canonical" href="https://caoergou.github.io/portico/site-docs/architecture.html">
+  <link rel="describedby" href="../llms.txt">
+  <link rel="alternate" type="text/markdown" href="../architecture.md">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%7Bfill%3A%2326262b%3Bstroke%3A%2374747d%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%23111113%22%2F%3E%3Cpath%20d%3D%22M8%2019v-6a5%205%200%200%201%2010%200v6m-5%200v-5%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
+  <link rel="stylesheet" href="../assets/landing.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="bar">
+      <a class="mark" href="../index.html"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%7Bfill%3A%2326262b%3Bstroke%3A%2374747d%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%23111113%22%2F%3E%3Cpath%20d%3D%22M8%2019v-6a5%205%200%200%201%2010%200v6m-5%200v-5%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E" alt="">Portico</a>
+      <nav>
+        <a class="wide-nav" href="../index.html#quickstart">Quick Start</a>
+        <a class="wide-nav" href="../index.html#why-portico">Why Portico</a>
+        <a href="../index.html#docs" class="active">Docs</a>
+        <a class="wide-nav" href="../site-docs/changelog.html">Changelog</a>
+        <a href="https://github.com/caoergou/portico">GitHub</a>
+        <a class="lang-pill" href="../zh/site-docs/architecture.html" hreflang="zh-CN" lang="zh-CN">中文</a>
+      </nav>
+    </div>
+  </header>
+  <div class="docs-shell">
+    <a class="mobile-index" href="#guide-index">Browse all guides</a>
+    <aside id="guide-index" tabindex="-1" class="docs-sidebar" aria-label="Documentation navigation">
+      <div class="nav-group">
+        <p class="nav-group-title">Get started</p>
+        <ul class="nav-list">
+          <li><a href="install.html">Install Portico</a></li>
+          <li><a href="connect-provider.html">Connect a provider</a></li>
+          <li><a href="member-setup.html">Connect people and service accounts</a></li>
+        </ul>
+      </div>
+      <div class="nav-group">
+        <p class="nav-group-title">Operations</p>
+        <ul class="nav-list">
+          <li><a href="limits-and-billing.html">Spending limits and costs</a></li>
+          <li><a href="inspect-request.html">Investigate a request</a></li>
+          <li><a href="upgrade-and-backup.html">Upgrade and backup</a></li>
+          <li><a href="multi-replica.html">Multiple replicas on PostgreSQL</a></li>
+        </ul>
+      </div>
+      <div class="nav-group">
+        <p class="nav-group-title">Evaluate</p>
+        <ul class="nav-list">
+          <li><a href="providers-and-clients.html">Providers and clients</a></li>
+          <li><a href="comparison.html">Choosing a gateway</a></li>
+          <li><a href="roadmap.html">Roadmap</a></li>
+          <li><a href="known-limitations.html">Known limitations</a></li>
+        </ul>
+      </div>
+      <div class="nav-group">
+        <p class="nav-group-title">Reference</p>
+        <ul class="nav-list">
+          <li><a href="api.html">HTTP API reference</a></li>
+          <li><a href="architecture.html" class="active">Architecture</a></li>
+          <li><a href="invariants.html">Engineering invariants</a></li>
+          <li><a href="changelog.html">Changelog</a></li>
+        </ul>
+      </div>
+    </aside>
+    <article class="docs-article">
+      <div class="docs-breadcrumb">Reference · <a href="https://github.com/caoergou/portico/blob/main/docs/architecture.md">docs/architecture.md</a></div>
+      <h1 id="architecture">Architecture</h1>
+<p>Portico is a self-hosted AI gateway for managing model access across an organization. It manages calls that pass through it and does not run or observe agents. A person uses a personal key. An unattended job uses a service account with an owner, its own credentials and group-based access. Administrators manage providers, permissions, budgets and diagnostics.</p>
+<p>This page describes the source tree. For release scope see the <a href="roadmap.html">roadmap</a>. Start with one instance and SQLite, or read <a href="multi-replica.html">Multiple replicas on PostgreSQL</a> and <a href="known-limitations.html">Known limitations</a> before running several PostgreSQL-backed replicas. Search requires a configured vendor and a grant. Image generation and MCP require the experimental capability hub, disabled by default. Shared skills are served to callers that hold a grant.</p>
+<h2 id="what-each-identifier-answers">What each identifier answers</h2>
+<table>
+<thead>
+<tr>
+<th>Question</th>
+<th>Evidence</th>
+<th>Boundary</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Who can call?</td>
+<td>Authenticated person or service account, grants and key scope</td>
+<td>A task marker cannot grant access. An agent owner can change.</td>
+</tr>
+<tr>
+<td>What can they spend?</td>
+<td>Applicable limits, settled spend and outstanding reservations</td>
+<td>Several shared limits can cover the same call. Adding them can double count spend.</td>
+</tr>
+<tr>
+<td>What happened in a run?</td>
+<td>Caller-scoped session, logical request IDs and provider attempts</td>
+<td>The gateway sees calls that cross it. Read <a href="inspect-request.html">task attribution limits</a> before using inferred groups.</td>
+</tr>
+<tr>
+<td>Which model served it?</td>
+<td>Requested name, selected target and recorded attempts</td>
+<td>Keeping the public name stable cannot guarantee compatibility of tools or bound history.</td>
+</tr>
+</tbody>
+</table>
+<p>For new integrations, keep provider adaptation, task recognition and export formatting separate from mandatory access, reservation, egress and settlement decisions. Claim a plugin capability only after an actual gateway request demonstrates its effect and its failure behavior. See <a href="invariants.html">invariants</a>.</p>
+<h2 id="the-request-path">The request path</h2>
+<p>For a model call, follow the request ID from authentication to settlement. An OIDC sign-in establishes a console session. The client uses a gateway key for model requests. The review order comes from <a href="invariants.html#inv-01-pipeline-order">INV-01</a>.</p>
+<ol>
+<li>Identify the person or service account and authorize the requested model.</li>
+<li>Check the applicable limits and reserve funds before contacting a provider.</li>
+<li>Select a compatible route and recheck access before each attempt. A request can have multiple attempts only when safe to retry.</li>
+<li>Settle known usage and record the outcome. Keep missing usage or prices visible. A refusal must also be traceable.</li>
+</ol>
+<p>Typical responses include <code>401</code> for an unknown caller, <code>403</code> for a missing entitlement, <code>400</code> for unsupported fields, <code>402 budget_exhausted</code> for a spending limit and <code>429</code> for rate limiting. Use <code>X-Portico-Request-Id</code> to distinguish a local refusal from a provider failure.</p>
+<h2 id="symmetric-2n-1-canonical-ir-data-plane-hub">Symmetric <code>2N + 1</code> Canonical IR Data-Plane Hub</h2>
+<p>Instead of maintaining $O(N^2)$ pairwise protocol translators or bypassing governance with raw byte passthrough, Portico converges all four generation dialects—<strong>OpenAI Chat Completions, OpenAI Responses, Anthropic Messages, and Google Gemini</strong>—plus <strong><code>POST /v1/decisions</code></strong> (<code>boolean</code>, <code>choice</code>, and weighted <code>rubric</code> evaluations) onto one superset intermediate representation (<code>CanonicalRequest</code>, <code>CanonicalResponse</code>, <code>CanonicalStreamEvent</code>):</p>
+<ul>
+<li><strong>Lossless same-dialect fidelity (<code>DialectExt</code> + <code>RawFrame</code>)</strong>: When client and upstream share a protocol, <code>DialectExt</code> preserves vendor-specific fields and <code>RawFrame</code> projects single-emission SSE frames without structural loss—while still enforcing S7 shared-credential blocks, <code>GUARD1b</code> reversible secret redaction, <code>portico:rs1:</code> HMAC reasoning-envelope verification, and monotonic <code>pricing.Usage</code> accounting at the IR hub.</li>
+<li><strong>Deterministic 4×4 cross-dialect translation</strong>: Cross-protocol routes (such as Codex CLI <code>/v1/responses</code> on Anthropic <code>/v1/messages</code>, or <code>/v1/decisions</code> failing over from Claude to OpenAI Responses) translate tool schemas, namespace flattening, streaming content blocks, and sealed <code>portico:rs1:</code> reasoning envelopes symmetrically, failing closed (<code>400</code>) before egress on <code>StrictFields</code> that the target dialect cannot represent.</li>
+<li><strong>Hot-reloadable <code>WireConstraints</code></strong>: Declarative per-model <code>allowed_params</code>, <code>vendor_only_params</code>, and <code>disabled_params</code> let administrators admit newly launched stateless vendor parameters on Day 0 without upgrading the gateway binary or weakening S7 isolation, recording cross-vendor parameter stripping transparently in <code>X-Portico-Compat-Warnings</code>.</li>
+</ul>
+<h2 id="modular-monolith-and-storage-topology">Modular monolith and storage topology</h2>
+<p>Portico is organized into five internal dependency layers (<code>L0</code>–<code>L4</code>):</p>
+<table>
+<thead>
+<tr>
+<th>Layer</th>
+<th>Responsibility</th>
+<th>Key packages</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>L0</code> Foundation</td>
+<td>HKDF-SHA256 envelope encryption, SQLite WAL &amp; PostgreSQL repositories, OTel GenAI metrics</td>
+<td><code>internal/seal</code>, <code>internal/access</code>, <code>internal/db</code>, <code>internal/meter</code></td>
+</tr>
+<tr>
+<td><code>L1</code> Transport &amp; Canonical IR</td>
+<td>SSRF-guarded egress, <code>2N + 1</code> Canonical IR codecs, <code>WireConstraints</code>, <code>models.dev</code> catalog + sync</td>
+<td><code>internal/model</code>, <code>internal/catalog</code>, <code>internal/pricing</code></td>
+</tr>
+<tr>
+<td><code>L2</code> Control &amp; Policy</td>
+<td>Local/OIDC auth (<code>groups_claim</code>), RBAC, <code>GUARD1b</code> reversible secret redaction, <code>B7</code> billing policies, audit trail</td>
+<td><code>internal/auth</code>, <code>internal/guardrails</code>, <code>internal/provider</code>, <code>internal/quota</code></td>
+</tr>
+<tr>
+<td><code>L3</code> Routing &amp; Capabilities</td>
+<td>Two-level health cooldown, smooth WRR, HRW Prompt Cache affinity, experimental Capability Hub &amp; MCP</td>
+<td><code>internal/gateway/routing.go</code>, <code>internal/affinity</code>, <code>internal/category</code>, <code>internal/mcp</code></td>
+</tr>
+<tr>
+<td><code>L4</code> Edge &amp; Embedded UI</td>
+<td>Data plane (<code>/v1/*</code>, <code>/v1beta/*</code>, <code>/v1/decisions</code>), control plane (<code>/admin/api/*</code>, <code>/portal/api/*</code>) &amp; React console</td>
+<td><code>internal/gateway</code>, <code>web/</code></td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Storage:</strong> SQLite WAL uses a single-writer directory lock and pre-upgrade snapshots. PostgreSQL supports several replicas and separate admin and proxy roles: access and guardrail checks read PostgreSQL per request/attempt (guardrail reads have a 1-second budget and fail closed), while routes, fixed model names, and session pauses still refresh on the 1.5-second poll interval. See <a href="multi-replica.html">Multiple replicas on PostgreSQL</a> and <a href="upgrade-and-backup.html">Upgrade and backup</a>.</li>
+<li><strong>Logical separation of planes (INV-10)</strong> keeps portal sessions separate from data-plane authentication. A personal key cannot authorize an administrator operation, even when issued to an administrator.</li>
+</ul>
+<h2 id="portal-delivery">Portal delivery</h2>
+<p><code>make web</code> builds the shell, lazy page modules and licensed assets into <code>internal/gateway/webui/dist</code>. The Go build embeds that output. A binary built from a clean checkout without the web build serves build instructions. Rebuild the binary after changing the portal.</p>
+<p>The gateway serves the shell on page reloads. It marks the shell and unversioned artwork for revalidation and gives content-hashed bundles immutable caching. Old <code>/legacy</code> and <code>/legacy/</code> bookmarks redirect to <code>/</code> with the query discarded. The browser retains the fragment for the shell to resolve. Retired resources return 404.</p>
+<p>Setup, invitations and password resets use the same bundle under a separate no-store policy with framing disabled. Before installation the gateway allows the exact scripts, styles and branding needed by setup and blocks API access. Invitation and reset tokens are removed from the browser address before rendering.</p>
+<h2 id="identity">Identity</h2>
+<p>Portico is an OIDC relying party. A dedicated provider client signs people into the portal. Portico checks its local identity and key records for each authenticated call. Disabling access at the provider controls future sign-ins. Automatic deactivation of issued gateway keys based on provider events is planned.</p>
+<h2 id="plugins">Plugins</h2>
+<p>A plugin is a manifest plus, when needed, an adapter. See <a href="https://github.com/caoergou/portico/blob/main/docs/plugin-manifest.md">plugin-manifest.md</a> for the manifest and <a href="https://github.com/caoergou/portico/blob/main/docs/plugin-model.md">plugin-model.md</a> for trust tiers, hooks and service seams.</p>
+<table>
+<thead>
+<tr>
+<th>Kind of plugin</th>
+<th>When</th>
+<th>Where it runs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Manifest only</td>
+<td>Upstream already speaks a standard protocol: OpenAI-compatible models, remote MCP servers, static skill packs</td>
+<td>No new process</td>
+</tr>
+<tr>
+<td>Adapter</td>
+<td>Upstream is a proprietary API; the adapter implements a category interface as a small MCP or HTTP service</td>
+<td>Out of process</td>
+</tr>
+<tr>
+<td>Built-in hook</td>
+<td>Quota, metering, routing strategy, audit</td>
+<td>In process, maintained by the core team</td>
+</tr>
+</tbody>
+</table>
+<h2 id="categories">Categories</h2>
+<p>A category is a versioned standard interface, such as <code>web-search@1</code> or <code>image-generation@1</code>. A plugin that declares a category is one interchangeable vendor behind it. The data plane picks a vendor by the admin's order and by price. Search skips vendors that cannot meet a spending limit. After sending a search, Portico can switch only after a confirmed uncharged refusal. A lost reply stops the search and leaves the hold in place.</p>
+<table>
+<thead>
+<tr>
+<th>Category</th>
+<th>Input</th>
+<th>Output</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>web-search@1</code></td>
+<td><code>query</code>, <code>max_results</code>, <code>depth</code>, <code>time_range</code>, <code>include_domains</code></td>
+<td><code>results[]</code> (<code>title</code>, <code>url</code>, <code>content</code>, <code>published_at</code>), optional <code>answer</code></td>
+</tr>
+<tr>
+<td><code>image-generation@1</code></td>
+<td><code>prompt</code>, <code>size</code>, <code>n</code>, <code>reference_images[]</code>, <code>output_format</code></td>
+<td><code>images[]</code> (re-hosted URLs), <code>usage</code></td>
+</tr>
+</tbody>
+</table>
+<p>Each category is exposed three ways: as a tool on the MCP endpoint, as a REST endpoint, and as a stand-in tool added to model requests for models that cannot do it natively.</p>
+<h2 id="mcp-endpoint">MCP endpoint</h2>
+<p>One MCP endpoint aggregates every MCP server a person is entitled to.</p>
+<ul>
+<li>Tools are named <code>&lt;server&gt;__&lt;tool&gt;</code>.</li>
+<li>Past a threshold of tools, the endpoint offers <code>find_tools</code> and <code>call_tool</code> instead of listing everything, so agents without their own tool search don't fill their context.</li>
+<li>Read and write tools are granted separately.</li>
+<li>For servers that act as the employee, Portico injects the employee's own OAuth token from the vault on each call, in whatever form the upstream expects.</li>
+<li>Tool annotations are treated as untrusted hints; admins own the read/write classification.</li>
+<li>Tool descriptions are hashed at listing time; a changed description pulls the tool until reviewed.</li>
+</ul>
+<p>Section 3 of <a href="api.html">api.md</a> describes the endpoint, and <a href="https://github.com/caoergou/portico/blob/main/docs/plugin-manifest.md">plugin-manifest.md</a> the manifest of a server.</p>
+<h2 id="skills">Skills</h2>
+<p>Skills follow the Agent Skills format. The catalog lists each skill's name and description. Agents read the full skill only when a task fits it. Clients without a local copy can fetch skills through the MCP endpoint or pull them as an archive.</p>
+<h2 id="metering">Metering</h2>
+<p>A meter row records: time, person, gateway key, capability, plugin, and one or more <code>{dimension, quantity, unit_price, currency}</code> entries. Quantities come from the request (images sent), the response (credits used, images returned) or a simple count. Prices can be flat or tiered. Chargeback is a group-by over this one table.</p>
+<h2 id="sandboxes-planned">Sandboxes (planned)</h2>
+<p>A sandbox is a capability whose unit is time. Each session runs in an isolated runtime. Its outbound traffic to models and tools goes back through Portico, so the session holds a short-lived token and never a vendor key.</p>
+<h2 id="multi-role-execution-storage-seams">Multi-role execution &amp; storage seams</h2>
+<p>The single <code>portico-server</code> binary supports three roles via <code>--role</code> / <code>PORTICO_ROLE</code>:</p>
+<ul>
+<li><strong><code>all</code> (default)</strong>: mounts data-plane and control-plane routes in one process (<code>15s</code> default drain timeout).</li>
+<li><strong><code>proxy</code></strong>: mounts only <code>/healthz</code>, <code>/readyz</code>, <code>/metrics</code>, <code>/.well-known/*</code>, <code>/v1/*</code>, <code>/v1beta/*</code>, and <code>/mcp</code>; disables admin/portal/setup/UI routes and background writers; runs <code>RevisionPoller</code> (<code>1.5s</code> watermark poll, zero Redis) to refresh control-plane caches; defaults to <code>180s</code> graceful drain timeout for active SSE streams.</li>
+<li><strong><code>admin</code></strong>: mounts portal, admin, auth, connect, setup, UI, and health/metrics routes while skipping inference endpoints; runs singleton background sync/expiry tasks with a <code>10s</code> default drain timeout.</li>
+</ul>
+<p>Storage access is segmented behind narrow interfaces in <code>internal/access/repositories.go</code> (<code>ConfigRepository</code>, <code>IdentityRepository</code>, <code>QuotaCoordinator</code>, <code>LedgerRetentionStore</code>), while financial totals aggregate atomically into <code>usage_window_rollups</code> inside <code>meter.SettleAttempt</code> so raw <code>ledger_events</code> can be pruned by retention TTL (<code>PruneLedgerEvents</code>).</p>
+      <nav class="docs-pager" aria-label="Page navigation">
+      <a class="pager-link" href="api.html"><small>Previous</small><strong>← HTTP API reference</strong></a>
+      <a class="pager-link pager-next" href="invariants.html"><small>Next</small><strong>Engineering invariants →</strong></a>
+      </nav>
+    </article>
+    <aside class="docs-toc" aria-label="Table of contents">
+      <p class="docs-toc-title">On this page</p>
+      <div class="toc">
+<ul>
+<li><a href="#what-each-identifier-answers">What each identifier answers</a></li>
+<li><a href="#the-request-path">The request path</a></li>
+<li><a href="#symmetric-2n-1-canonical-ir-data-plane-hub">Symmetric 2N + 1 Canonical IR Data-Plane Hub</a></li>
+<li><a href="#modular-monolith-and-storage-topology">Modular monolith and storage topology</a></li>
+<li><a href="#portal-delivery">Portal delivery</a></li>
+<li><a href="#identity">Identity</a></li>
+<li><a href="#plugins">Plugins</a></li>
+<li><a href="#categories">Categories</a></li>
+<li><a href="#mcp-endpoint">MCP endpoint</a></li>
+<li><a href="#skills">Skills</a></li>
+<li><a href="#metering">Metering</a></li>
+<li><a href="#sandboxes-planned">Sandboxes (planned)</a></li>
+<li><a href="#multi-role-execution-storage-seams">Multi-role execution &amp; storage seams</a></li>
+</ul>
+</div>
+
+    </aside>
+  </div>
+  <footer class="site-footer">
+    <div>Portico · A self-hosted AI gateway for your organization</div>
+    <div class="footer-links">
+      <a href="../index.html#docs">Docs</a>
+      <a href="../site-docs/invariants.html">Invariants</a>
+      <a href="../site-docs/known-limitations.html">Known Limitations</a>
+      <a href="https://github.com/caoergou/portico/releases">Releases</a>
+      <a href="https://github.com/caoergou/portico/blob/main/SECURITY.md">Security</a>
+      <a href="https://github.com/caoergou/portico/blob/main/LICENSE">Apache-2.0</a>
+    </div>
+  </footer>
+<script>
+document.querySelectorAll('pre > code').forEach(code => {
+  const btn = document.createElement('button');
+  const zh = document.documentElement.lang === 'zh-CN';
+  const label = zh ? '复制' : 'Copy';
+  btn.className = 'copy-btn';
+  btn.type = 'button';
+  btn.textContent = label;
+  btn.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(code.textContent.trim());
+      btn.textContent = zh ? '已复制' : 'Copied';
+    } catch {
+      btn.textContent = zh ? '请手动复制' : 'Copy manually';
+    }
+    setTimeout(() => { btn.textContent = label; }, 1800);
+  });
+  code.parentElement.appendChild(btn);
+});
+const views = document.querySelectorAll('.switcher button');
+views.forEach(button => button.addEventListener('click', () => {
+  views.forEach(view => {
+    view.setAttribute('aria-pressed', String(view === button));
+    document.getElementById(view.getAttribute('aria-controls')).hidden = view !== button;
+  });
+}));
+</script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+: Source: https://www.alibabacloud.com/help/en/model-studio/explicit-cache-qwen4 and https://www.alibabacloud.com/help/en/model-studio/qwen-api-via-openai-chat-completions
+: Note: Recorded Qwen4 explicit-cache SSE format where prompt_tokens_details reports both cache_write_tokens and cache_creation_input_tokens alongside cache_type=ephemeral and cache_creation.
+: Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0).
+
+data: {"id":"chatcmpl-730609ad-25b4-9809-8bd2-29b3fb280cb9","object":"chat.completion.chunk","created":1794384852,"model":"qwen4-max","choices":[{"index":0,"delta":{"role":"assistant","content":"","reasoning_content":"Checking cached prefix."},"logprobs":null,"finish_reason":null}],"usage":null}
+
+data: {"id":"chatcmpl-730609ad-25b4-9809-8bd2-29b3fb280cb9","object":"chat.completion.chunk","created":1794384858,"model":"qwen4-max","choices":[{"index":0,"delta":{"content":"Done.","reasoning_content":""},"logprobs":null,"finish_reason":null}],"usage":null}
+
+data: {"id":"chatcmpl-730609ad-25b4-9809-8bd2-29b3fb280cb9","object":"chat.completion.chunk","created":1794384861,"model":"qwen4-max","choices":[{"index":0,"delta":{"content":"","reasoning_content":""},"logprobs":null,"finish_reason":"stop"}],"usage":null}
+
+data: {"id":"chatcmpl-730609ad-25b4-9809-8bd2-29b3fb280cb9","object":"chat.completion.chunk","created":1794384861,"model":"qwen4-max","choices":[],"usage":{"prompt_tokens":2560,"completion_tokens":64,"total_tokens":2624,"prompt_tokens_details":{"text_tokens":2560,"cached_tokens":256,"cache_write_tokens":2048,"cache_creation_input_tokens":2048,"cache_type":"ephemeral","cache_creation":{"ephemeral_5m_input_tokens":2048,"ephemeral_1h_input_tokens":0}},"completion_tokens_details":{"reasoning_tokens":18}}}
+
+data: [DONE]
+

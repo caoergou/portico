@@ -1,0 +1,148 @@
+package catalog
+
+import (
+	"slices"
+	"strings"
+	"testing"
+)
+
+func priced(id string, in, out float64) Model {
+	return Model{ID: id, ModelPrice: ModelPrice{Input: &in, Output: &out}}
+}
+
+func makerCatalog() *Catalog {
+	c := New()
+	c.SetModels("openai", priced("gpt-5.5", 5, 30), priced("gpt-4o", 2.5, 10), priced("gpt-4o-2024-08-06", 2, 8), Model{ID: "gpt-secret"})
+	c.SetModels("anthropic", priced("claude-sonnet-4-5", 3, 15))
+	c.SetModels("zai", priced("glm-4.6", 0.6, 2.2))
+	c.SetModels("zhipuai", priced("glm-4.6", 0.3, 1.1))
+	c.SetModels("alibaba-cn", priced("qwen3-max", 1, 4), priced("deepseek-v4", 9, 9), priced("ZHIPU/GLM-4.6", 9, 9))
+	c.SetModels("deepseek", priced("deepseek-v4", 1, 2))
+	c.SetModels("azure", priced("gpt-5.6", 7, 7))
+	return c
+}
+
+func TestOfficialPricesFindTheMakersOwnEntry(t *testing.T) {
+	c := makerCatalog()
+	for name, want := range map[string][]string{
+		"gpt-5.5":        {"openai gpt-5.5"},
+		"openai/gpt-5.5": {"openai gpt-5.5"},
+		"GPT-5-5":        {"openai gpt-5.5"}, // a reseller writes dots and dashes as it likes
+		"vip/gpt-5.5":    {"openai gpt-5.5"},
+		"global.anthropic.claude-sonnet-4-5-v1:0": {"anthropic claude-sonnet-4-5"},
+		"claude-sonnet-4.5":                       {"anthropic claude-sonnet-4-5"},
+		// Both sites of a maker, and no other provider that also has the model.
+		"z-ai/glm-4.6":            {"zai glm-4.6", "zhipuai glm-4.6"},
+		"deepseek-ai/DeepSeek-V4": {"deepseek deepseek-v4"},
+		"qwen3-max":               {"alibaba-cn qwen3-max"},
+		// A dated version has its own price, or the one of the model without the date, marked.
+		"gpt-4o-2024-08-06": {"openai gpt-4o-2024-08-06"},
+		"gpt-4o-2024-11-20": {"openai gpt-4o undated"},
+		// No price of the maker applies.
+		"openai/gpt-5.5:free": nil, "free/gpt-5.5": nil, "[free]gpt-5.5": nil, "【免费】gpt-5.5": nil, "gpt-5.5:thinking": nil,
+		"gpt-5.5-high": nil, "gpt-secret": nil, "gpt-5.6": nil, "raw-model": nil, "": nil, "gpt-4o-4096": nil,
+	} {
+		var got []string
+		for _, p := range c.OfficialPrices(name, "") {
+			s := p.List.ID + " " + p.Model
+			if p.Undated {
+				s += " undated"
+			}
+			got = append(got, s)
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%q: got %v, want %v", name, got, want)
+		}
+	}
+}
+
+func TestAnAccountAtTheMakerNeedsNoOfficialPrice(t *testing.T) {
+	c := makerCatalog()
+	for account, want := range map[string]int{"": 2, "azure": 2, "zhipuai-coding-plan": 2, "zhipuai": 0, "zai": 0} {
+		if got := c.OfficialPrices("glm-4.6", account); len(got) != want {
+			t.Errorf("%q: got %+v, want %d", account, got, want)
+		}
+	}
+}
+
+func TestOfficialPricesNeedOneMakerAndOneEntry(t *testing.T) {
+	c := makerCatalog()
+	c.SetModels("xai", priced("gpt-5.5", 1, 1)) // two makers claim the name
+	if got := c.OfficialPrices("gpt-5.5", ""); got != nil {
+		t.Errorf("two makers: got %v", got)
+	}
+	c = makerCatalog()
+	c.SetModels("openai", priced("gpt-5-5", 1, 1)) // two entries of one list have the name
+	if got := c.OfficialPrices("gpt-5.5", ""); got != nil {
+		t.Errorf("two entries: got %v", got)
+	}
+}
+
+func TestPriceListNames(t *testing.T) {
+	c := makerCatalog()
+	for _, tc := range []struct {
+		list, model, name, site string
+		official                bool
+	}{
+		{"openai", "gpt-5.5", "OpenAI", "", true},
+		{"zhipuai", "glm-4.6", "Zhipu AI", SiteChina, true},
+		{"zai", "glm-4.6", "Z.AI", SiteGlobal, true},
+		{"alibaba-cn", "deepseek-v4", "Alibaba Cloud", SiteChina, false}, // sold there, made elsewhere
+		{"azure", "gpt-5.6", "azure", "", false},
+	} {
+		got := c.PriceListFor(tc.list, tc.model)
+		if got.ID != tc.list || got.Name != tc.name || got.Site != tc.site || got.Official != tc.official {
+			t.Errorf("%s %s: got %+v", tc.list, tc.model, got)
+		}
+	}
+}
+
+// The rule holds for every name that the providers of the bundled catalog use.
+func TestOfficialPricesOnTheBundledCatalog(t *testing.T) {
+	c := NewEmbedded()
+	offers, resellers := 0, map[string]bool{}
+	for provider, models := range c.providers {
+		for id := range models {
+			prices := c.OfficialPrices(id, "")
+			for _, p := range prices {
+				if !p.List.Official || p.List.Name != prices[0].List.Name && p.List.maker != prices[0].List.maker {
+					t.Fatalf("%s/%s: %+v is not the list of one maker", provider, id, prices)
+				}
+				if m, ok := c.providers[p.List.ID][p.Model]; !ok || m.Input == nil || m.Output == nil {
+					t.Fatalf("%s/%s: %+v has no complete price", provider, id, p)
+				}
+				if tag := strings.ToLower(id); strings.Contains(tag, ":free") || strings.Contains(tag, ":thinking") {
+					t.Fatalf("%s/%s got %+v", provider, id, p)
+				}
+			}
+			if len(prices) > 0 {
+				offers++
+				resellers[provider] = true
+			}
+		}
+	}
+	// A maker that also serves the models of others must not price them as its own.
+	families := map[string]string{"deepseek": "DeepSeek", "glm": "Zhipu AI", "qwen": "Alibaba Cloud", "kimi": "Moonshot AI", "minimax": "MiniMax",
+		"gpt": "OpenAI", "claude": "Anthropic", "gemini": "Google", "grok": "xAI", "llama": "Meta", "mistral": "Mistral AI"}
+	for key, at := range c.index.official {
+		for family, want := range families {
+			for _, i := range at {
+				list := c.index.entries[i].ProviderID
+				if got := c.PriceListFor(list, key).maker; strings.Contains(key, family) && got != want {
+					t.Errorf("%s of the list %s passes for a model of %s", key, list, got)
+				}
+			}
+		}
+	}
+	// A renamed list or a changed ID format would silently take the offers away.
+	if offers < 3000 || len(resellers) < 150 {
+		t.Errorf("only %d names of %d providers have an official price", offers, len(resellers))
+	}
+	for _, m := range makers {
+		for _, l := range m.lists {
+			if len(c.providers[l.id]) == 0 {
+				t.Errorf("the bundled catalog has no list %q", l.id)
+			}
+		}
+	}
+}

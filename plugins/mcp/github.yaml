@@ -1,0 +1,76 @@
+# Source: https://github.com/github/github-mcp-server/blob/main/docs/remote-server.md
+# Source: https://github.com/github/github-mcp-server/blob/main/docs/server-configuration.md
+# Source: https://docs.github.com/en/copilot/how-tos/copilot-in-your-ide/customize-copilot/extend-copilot-with-tools-and-context/set-up-the-github-mcp-server
+# Read: 2026-12-18. Check the vendor before relying on endpoints, tool names, or prices.
+#
+# Manifest format gaps surfaced by GitHub's remote MCP server:
+# - oauth: cannot declare authorize/token URLs, PKCE, refresh/expiry, or OAuth
+#   scopes (e.g. repo vs. public_repo, read:org, security_events) or per-tool
+#   OAuth challenge scopes.
+# - supply.oauth_app: cannot distinguish an OAuth App from a GitHub App
+#   (user-to-server vs. ghs_ installation tokens, fine-grained permissions,
+#   private key) or express optional PAT fallback.
+# - upstream.allowed_tools_header: X-MCP-Tools errors on unknown tool names,
+#   unlike X-MCP-Toolsets (which ignores unknowns). There is no field for
+#   per-grant/policy headers such as X-MCP-Readonly (or /readonly URL suffix),
+#   X-MCP-Toolsets, X-MCP-Exclude-Tools, or X-MCP-Lockdown.
+# - upstream.url: fixed URL; cannot template GitHub Enterprise Cloud hosts
+#   (https://copilot-api.<org>.ghe.com/mcp).
+# - meter: cannot express caller-side GitHub license gating (e.g. Copilot
+#   cloud agent tools or private-repo Code Security).
+id: mcp-github
+kind: mcp
+name: GitHub
+upstream:
+  url: https://api.githubcopilot.com/mcp/
+  allowed_tools_header: X-MCP-Tools
+supply:
+  oauth_app: { app_id: "…", app_secret: { secret: true } }
+credential: per_user_oauth
+oauth:
+  provider: github
+  # Trailing space is preserved by mcp_provider.go: h[header] = prefix + tok.
+  inject: { header: Authorization, prefix: "Bearer " }
+tools:
+  read:
+    - get_me
+    - get_teams
+    - get_team_members
+    - get_file_contents
+    - list_branches
+    - list_commits
+    - get_commit
+    - list_tags
+    - get_tag
+    - list_releases
+    - get_latest_release
+    - search_repositories
+    - search_code
+    - search_commits
+    - search_users
+    - issue_read
+    - list_issues
+    - search_issues
+    - get_label
+    - pull_request_read
+    - list_pull_requests
+    - search_pull_requests
+  write:
+    - create_repository
+    - fork_repository
+    - create_branch
+    - create_or_update_file
+    - push_files
+    - issue_write
+    - sub_issue_write
+    - add_issue_comment
+    - create_pull_request
+    - update_pull_request_branch
+    - pull_request_review_write
+    - request_copilot_review
+    - assign_copilot_to_issue
+meter:
+  - dim: call
+    quantity: 1
+    price: { currency: USD, per_unit: 0 }
+defaults: { entitled: everyone, tools: read }

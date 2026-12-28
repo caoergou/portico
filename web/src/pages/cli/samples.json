@@ -1,0 +1,7 @@
+{
+  "portico status": "Account: Alice (alice)\nGroups: Engineering\nGateway: https://ai.example.com\nDefault model: engineering-model\nConfigured clients: claude, codex\nDisplay currency: CNY\nSpending limits:\n  Stops first: Monthly limit (Personal) — 213.80 CNY left of 300.00 CNY (Resets 2027-01-01 00:00 UTC)\n  - Monthly limit (Personal): 213.80 CNY left · 86.20 CNY of 300.00 CNY used · Resets 2027-01-01 00:00 UTC",
+  "portico usage": "This month’s bill: 86.20 CNY (214 requests)\nRecent requests:\n  2026-12-18 09:41:07Z  Succeeded   engineering-model         claude-code   0.42 CNY\n  2026-12-18 09:38:52Z  Succeeded   quick                     codex         0.17 CNY",
+  "portico models": "Your models (2 of 2 available):\n  engineering-model             Available    Input / output per 1M: 21.43 CNY / 107.14 CNY  [Claude Code]\n  quick                         Available    Input / output per 1M: 8.93 CNY / 71.43 CNY  [Responses]",
+  "portico reset claude": "Restored: /home/alice/.claude/settings.json",
+  "portico login": "Confirm the sign-in in your browser:\nhttps://ai.example.com/cli/login?code=K7QF-29XM\n\nCode K7QF-29XM, valid for 10 minutes\nWaiting for confirmation...\nSigned in as Alice.\nNext: portico setup claude (or codex, opencode, pi, gemini-cli, dsh)"
+}

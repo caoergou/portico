@@ -1,0 +1,146 @@
+package gateway
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"time"
+
+	"github.com/caoergou/portico/internal/access"
+	"github.com/caoergou/portico/internal/category"
+	"github.com/caoergou/portico/internal/hooks"
+	"github.com/caoergou/portico/internal/manifest"
+	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/portico/internal/model"
+	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/portico/internal/provider"
+	"github.com/caoergou/portico/internal/quota"
+)
+
+func (g *Gateway) reserveSearch(ctx context.Context, c *Call, m *manifest.Manifest, maxUsage pricing.Usage) error {
+	if err := g.checkCallEntitlement(ctx, c); err != nil {
+		return err
+	}
+	amount, currency, known := dimsMicrosAndCurrency(pricing.Price(m, g.Catalog, "", maxUsage))
+	bound := func() (int64, error) {
+		if !known || amount < 0 || len(maxUsage) == 0 {
+			return 0, quota.ErrNoBound
+		}
+		return amount, nil
+	}
+	var held bool
+	err := g.withReservationPolicy(ctx, c.Principal, func(ctx context.Context, tx access.QuotaTx, policy quotaPolicy) error {
+		if err := quota.CheckPaused(policy.limits); err != nil {
+			return err
+		}
+		var err error
+		held, err = g.reserveSpend(ctx, tx, c, currency, bound, policy)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	c.quotaHeld = c.quotaHeld || held
+	if g.Ledger.HasStore() && c.ledgerIntentID == "" {
+		p, task := c.Principal, taskFromContext(ctx)
+		c.ledgerIntentID, err = g.Ledger.BeginAttempt(ctx, meter.AttemptIntent{
+			RequestID: c.RequestID, CreatedAt: c.Started, Capability: c.Capability, Plugin: m.ID, Client: c.Client,
+			UserID: p.User, PrincipalKind: p.LedgerKind(), KeyID: p.KeyID, KeyName: p.KeyName,
+			SessionKeyHash: task.hash, SessionSource: task.source,
+		})
+		if err != nil {
+			g.releaseModelReservation(ctx, c)
+			return errLedgerUnavailable
+		}
+	}
+	return ctx.Err()
+}
+
+func (g *Gateway) dispatchSearch(ctx context.Context, c *Call, req category.SearchRequest, r *http.Request) (category.SearchResponse, error) {
+	var stop func()
+	var denied, skipped error
+	var started time.Time
+	var exchange *model.Exchange
+	finishAttempt := func(err error) int {
+		if exchange == nil {
+			return 0
+		}
+		last, seen := &c.Attempts[len(c.Attempts)-1], exchange.Facts()
+		last.LatencyMS, last.HTTPStatus = time.Since(started).Milliseconds(), seen.Status
+		if err != nil {
+			last.FailureStage, last.TimedOut = seen.Stage, seen.TimedOut
+		}
+		if errors.Is(err, category.ErrSearchRefused) && seen.Status >= 500 {
+			last.FailureClass = string(provider.FailureOverloaded)
+		}
+		exchange.Release()
+		exchange = nil
+		return last.HTTPStatus
+	}
+	admit := func(m *manifest.Manifest, maxUsage pricing.Usage) (context.Context, error) {
+		finishAttempt(category.ErrSearchRefused) // nothing else lets the next provider try
+		if r != nil {
+			var p *access.Principal
+			p, denied = g.currentModelPrincipal(r)
+			if denied != nil {
+				return nil, denied
+			}
+			c.Principal = p
+		}
+		denied = g.reserveSearch(ctx, c, m, maxUsage)
+		if denied != nil {
+			var detail *BudgetDetail
+			if errors.Is(denied, quota.ErrNoBound) || errors.Is(denied, quota.ErrMissingExchangeRate) || errors.As(denied, &detail) && !detail.Paused {
+				skipped = clearerRefusal(skipped, denied)
+				return nil, category.ErrSkipVendor
+			}
+			return nil, denied
+		}
+		if c.quotaHeld && stop == nil {
+			stop = g.keepQuotaHold(c.RequestID, defaultHoldRenewal)
+		}
+		started = time.Now()
+		var observed context.Context
+		observed, exchange = model.ObserveExchange(ctx, false)
+		c.Attempts = append(c.Attempts, meter.Attempt{ID: newID(), Plugin: m.ID, Status: "error"})
+		return observed, nil
+	}
+	defer func() {
+		if stop != nil {
+			stop()
+		}
+	}()
+	resp, at, err := g.Router.SearchWithAdmission(ctx, g.Plugins(), req, admit)
+	if errors.Is(err, category.ErrSkipVendor) {
+		err, denied = skipped, skipped
+	}
+	if denied != nil && c.ledgerIntentID == "" {
+		c.microdollars, c.priceSource = new(int64), priceNoEgress
+		c.deny(denied)
+		g.recordDenial(ctx, c)
+		return resp, denied
+	}
+	g.priceCall(ctx, c, at.Plugin, "", at.Usage, err)
+	c.costPending = errors.Is(err, model.ErrAcceptanceUnknown) || ((err == nil || len(at.Usage) > 0) && c.microdollars == nil)
+	if err != nil && !c.costPending && len(at.Usage) == 0 {
+		// Only confirmed rejections or local failures can end without usage.
+		c.microdollars, c.priceSource = new(int64), string(pricing.SourceRateCard)
+		if errors.Is(err, model.ErrProviderNotReached) || len(c.Attempts) == 0 {
+			c.priceSource = priceNoEgress
+		}
+	}
+	status := finishAttempt(err)
+	if n := len(c.Attempts); n > 0 {
+		last := &c.Attempts[n-1]
+		last.Status, last.Dims = c.Status, c.Dims
+	}
+	if denied != nil {
+		c.rememberRefusal(denied)
+	}
+	g.settleCallAttempt(ctx, c.Principal, c, status, c.microdollars, c.currency, c.priceSource, c.costPending, clientLeft(ctx), err)
+	if err != nil && !c.costPending && len(at.Usage) == 0 {
+		g.releaseModelReservation(ctx, c) // also when the ledger could not settle it
+	}
+	g.Bus.Emit(ctx, hooks.MeterRecord, c)
+	return resp, err
+}

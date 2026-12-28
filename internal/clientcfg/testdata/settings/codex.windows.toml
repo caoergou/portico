@@ -1,0 +1,13 @@
+model = "portico/coding"
+model_provider = "portico"
+web_search = "disabled"
+
+[model_providers.portico]
+name = "Portico"
+base_url = "https://ai.example.com/v1"
+wire_api = "responses"
+
+[model_providers.portico.auth]
+command = "powershell"
+args = ["-NoProfile", "-NonInteractive", "-Command", "Get-Content -Raw (Join-Path $HOME .codex/portico.env)"]
+timeout_ms = 15000

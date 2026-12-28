@@ -1,0 +1,274 @@
+{
+  "schema_version": 1,
+  "relay_prefixes": [
+    "model:",
+    "managed/",
+    "pro/",
+    "vip/",
+    "free/",
+    "svip/",
+    "渠道/",
+    "特价/"
+  ],
+  "relay_tag_suffixes": [
+    ":free",
+    ":thinking",
+    ":exacto",
+    ":online",
+    ":extended",
+    ":beta"
+  ],
+  "type_rules": [
+    {
+      "model_type": "decision",
+      "contains_any": ["decision", "rubric", "judge-"],
+      "suffixes_any": ["-judge"]
+    },
+    {
+      "model_type": "rerank",
+      "contains_any": ["rerank", "bge-reranker"]
+    },
+    {
+      "model_type": "embedding",
+      "contains_any": ["embed", "bge-"],
+      "prefixes_any": ["text-embedding"]
+    },
+    {
+      "model_type": "audio",
+      "contains_any": ["whisper", "-tts", "speech", "cosyvoice", "paraformer"],
+      "prefixes_any": ["tts-"]
+    },
+    {
+      "model_type": "image",
+      "contains_any": ["imagen", "flux", "dall-e", "gpt-image", "seedream", "wanx"],
+      "suffixes_any": ["-image"]
+    }
+  ],
+  "endpoint_rules": [
+    {
+      "endpoint": "realtime",
+      "contains_any": ["realtime", "livetranslate", "live-translate", "-live-", "native-audio", "nova-sonic", "nova-2-sonic", "grok-voice"],
+      "prefixes_any": ["gummy-"],
+      "suffixes_any": ["-live"]
+    },
+    {
+      "endpoint": "video",
+      "contains_any": ["-t2v", "-i2v", "-r2v", "-s2v", "-kf2v", "cogvideo", "seedance", "hailuo", "imagine-video", "文生视频"],
+      "prefixes_any": ["sora-", "veo-", "kling", "vidu"]
+    },
+    {
+      "endpoint": "images",
+      "contains_any": ["gpt-image", "dall-e", "imagen-", "imagine-image", "cogview", "seedream", "qwen-image", "z-image", "hunyuan-image", "stable-diffusion", "sdxl", "kolors", "-t2i", "文生图", "图像生成"],
+      "prefixes_any": ["wanx", "wan2.", "flux"]
+    }
+  ],
+  "protocol_rules": [
+    {
+      "provider": "anthropic",
+      "protocol": "anthropic-messages"
+    },
+    {
+      "npm": "@ai-sdk/anthropic",
+      "protocol": "anthropic-messages"
+    },
+    {
+      "provider": "openai",
+      "prefixes_any": ["gpt-5", "gpt-6", "o1", "o3", "o4"],
+      "contains_any": ["codex"],
+      "protocol": "openai-responses"
+    }
+  ],
+  "wire_rules": [
+    {
+      "prefixes_any": ["o1", "o3", "o4", "qwq"],
+      "contains_any": ["deepseek-reasoner", "deepseek-r1"],
+      "wire_constraints": {
+        "disabled_params": ["temperature", "top_p", "presence_penalty", "frequency_penalty"]
+      }
+    },
+    {
+      "requires_reasoning": true,
+      "prefixes_any": ["claude-", "gpt-5", "gpt-6", "qwen", "deepseek-v4", "glm-5"],
+      "or_has_reasoning_options": true,
+      "wire_constraints": {
+        "disable_sampling_when_reasoning": true
+      }
+    }
+  ],
+  "description_rules": [
+    {
+      "contains_any": ["claude-opus"],
+      "family_contains_any": ["claude-opus"],
+      "description": "Anthropic flagship frontier reasoning and architecture model for complex multi-file coding and deep agentic workflows.",
+      "description_zh": "Anthropic 旗舰级深度推理与架构模型，适合复杂跨文件工程重构、长链路 Agent 与高难度分析。"
+    },
+    {
+      "contains_any": ["claude-sonnet"],
+      "family_contains_any": ["claude-sonnet"],
+      "description": "Anthropic balanced daily-driver coding and agentic model combining strong tool-use accuracy with fast interactive throughput.",
+      "description_zh": "Anthropic 主力研发与 Agent 模型，兼顾高可靠工具调用、代码生成质量与低延迟交互体验。"
+    },
+    {
+      "contains_any": ["claude-haiku"],
+      "family_contains_any": ["claude-haiku"],
+      "description": "Anthropic low-latency, cost-efficient model for sub-agents, classification, and high-concurrency interactive tasks.",
+      "description_zh": "Anthropic 低延迟高性价比模型，适合子 Agent 并发执行、实时分类与高频轻量交互。"
+    },
+    {
+      "contains_any": ["codex"],
+      "description": "OpenAI software engineering specialist optimized for terminal agents, repository navigation, and verified patch generation.",
+      "description_zh": "OpenAI 专为终端编程 Agent、代码库检索与补丁验证优化的软件工程模型。"
+    },
+    {
+      "prefixes_any": ["gpt-5", "gpt-6"],
+      "must_also_contain_any": ["mini", "nano"],
+      "description": "OpenAI fast multimodal reasoning model tuned for high-throughput tool calling and structured outputs.",
+      "description_zh": "OpenAI 高吞吐多模态推理轻量模型，适合大规模工具调用与结构化输出。"
+    },
+    {
+      "prefixes_any": ["gpt-5", "gpt-6"],
+      "description": "OpenAI flagship multimodal reasoning model supporting native Responses API, deep tool orchestration, and long-context synthesis.",
+      "description_zh": "OpenAI 旗舰多模态推理模型，原生支持 Responses 协议、复杂工具编排与长上下文综合推理。"
+    },
+    {
+      "contains_any": ["gemini"],
+      "must_also_contain_any": ["flash"],
+      "description": "Google high-speed 1M-context multimodal model balancing native vision/audio understanding with configurable thinking budgets.",
+      "description_zh": "Google 高速百万上下文多模态模型，兼顾原生图文音视频理解与可调思考预算。"
+    },
+    {
+      "contains_any": ["gemini"],
+      "description": "Google frontier 1M-context multimodal reasoning model for repository-scale analysis, document synthesis, and coding.",
+      "description_zh": "Google 旗舰百万上下文多模态深度推理模型，擅长全仓代码分析、长文档综合与跨模态推理。"
+    },
+    {
+      "contains_any": ["deepseek"],
+      "must_also_contain_any": ["pro", "reasoner", "r1"],
+      "description": "DeepSeek frontier reasoning model optimized for STEM derivations, competitive coding, and rigorous multi-step tool workflows.",
+      "description_zh": "DeepSeek 旗舰深度思考模型，针对复杂代码推理、数理推导与多步工具调用深度优化。"
+    },
+    {
+      "contains_any": ["deepseek"],
+      "description": "DeepSeek high-efficiency long-context model delivering strong coding, tool-use, and reasoning throughput at low token cost.",
+      "description_zh": "DeepSeek 高效长上下文主力模型，以极低单价提供强劲的代码生成、工具调用与可控思考能力。"
+    },
+    {
+      "contains_any": ["qwen"],
+      "must_also_contain_any": ["max", "plus"],
+      "description": "Alibaba Qwen enterprise multimodal & reasoning model with tiered long-context support and strong bilingual tool calling.",
+      "description_zh": "通义千问企业级主力推理与多模态模型，支持百万级阶梯上下文与高准确中英双语工具调用。"
+    },
+    {
+      "contains_any": ["qwen"],
+      "description": "Alibaba Qwen low-latency model optimized for high-concurrency tasks and controllable thinking budgets.",
+      "description_zh": "通义千问低延迟轻量模型，支持按需思考预算控制与高并发在线任务。"
+    },
+    {
+      "contains_any": ["doubao-seed"],
+      "description": "Volcengine Doubao Seed multimodal reasoning model built for low-latency agent execution and long-document understanding.",
+      "description_zh": "火山方舟豆包 Seed 多模态推理模型，针对低延迟 Agent 编排与长文档跨模态理解优化。"
+    },
+    {
+      "contains_any": ["glm"],
+      "description": "Zhipu GLM bilingual coding and agentic reasoning model optimized for tool orchestration and structured generation.",
+      "description_zh": "智谱 GLM 双语代码与 Agent 推理模型，擅长复杂工具编排、结构化生成与长文本处理。"
+    },
+    {
+      "contains_any": ["kimi"],
+      "description": "Moonshot Kimi long-context coding and agentic reasoning model built for multi-step autonomous tool execution.",
+      "description_zh": "月之暗面 Kimi 长上下文代码与 Agent 模型，专为多步自主工具调用与仓库级研发任务打造。"
+    },
+    {
+      "contains_any": ["minimax"],
+      "description": "MiniMax high-throughput long-context reasoning model tuned for coding agents and rapid streaming generation.",
+      "description_zh": "MiniMax 高吞吐长上下文推理模型，面向编程 Agent 与高速流式输出优化。"
+    }
+  ],
+  "holidays": {
+    "CN": {
+      "source_url": "https://www.gov.cn/zhengce/content/202611/content_7085101.htm",
+      "dates": [
+        "2027-01-01", "2027-01-02", "2027-01-03",
+        "2027-02-05", "2027-02-06", "2027-02-07", "2027-02-08", "2027-02-09", "2027-02-10", "2027-02-11", "2027-02-12", "2027-02-13",
+        "2027-04-03", "2027-04-04", "2027-04-05",
+        "2027-05-01", "2027-05-02", "2027-05-03", "2027-05-04", "2027-05-05",
+        "2027-06-09",
+        "2027-09-15",
+        "2027-10-01", "2027-10-02", "2027-10-03", "2027-10-04", "2027-10-05", "2027-10-06", "2027-10-07"
+      ]
+    }
+  },
+  "cache_price_rules": [
+    { "provider": "alibaba-cn", "models": ["qwen3.7-max", "qwen3.7-plus", "qwen3.7-flash", "qwen-plus", "qwen-flash", "qwen3-coder-flash", "qwen3-vl-plus"], "explicit_read_bps": 1000 },
+    { "provider": "alibaba-cn", "models": ["qwen3.5-plus", "qwen3.5-flash"], "write_bps": 12500, "explicit_read_bps": 1000 },
+    { "provider": "alibaba-cn", "models": ["kimi-k3", "kimi-k3.1-pro"], "write_bps": 10000, "write_1h_bps": 20000 },
+    { "provider": "alibaba", "models": ["qwen3.7-max", "qwen3.7-plus", "qwen3.7-flash", "qwen-plus", "qwen-flash", "qwen3-coder-flash", "qwen3-vl-plus"], "explicit_read_bps": 1000 },
+    { "provider": "alibaba", "models": ["qwen3.5-plus", "qwen3.5-flash"], "write_bps": 12500, "explicit_read_bps": 1000 },
+    { "provider": "alibaba", "models": ["kimi-k3", "kimi-k3.1-pro"], "write_bps": 10000, "write_1h_bps": 20000 },
+    { "provider": "alibaba-cn", "models": ["deepseek-v4-pro"], "read_bps": 833 }
+  ],
+  "currency_price_overrides": {
+    "alibaba-cn/deepseek-v4.1-flash": {
+      "currency": "CNY",
+      "input_microdollars_per_1m": 2000000,
+      "output_microdollars_per_1m": 8000000,
+      "cache_read_microdollars_per_1m": 40000
+    },
+    "alibaba-cn/deepseek-v4.1-flash-1214": {
+      "currency": "CNY",
+      "input_microdollars_per_1m": 2000000,
+      "output_microdollars_per_1m": 8000000,
+      "cache_read_microdollars_per_1m": 40000
+    },
+    "alibaba-cn/deepseek-v4-pro": {
+      "currency": "CNY",
+      "input_microdollars_per_1m": 12000000,
+      "output_microdollars_per_1m": 24000000,
+      "cache_read_microdollars_per_1m": 1000000
+    },
+    "alibaba-cn/qwen3.8-max": {
+      "source_url": "https://help.aliyun.com/zh/model-studio/qwen3-8-max",
+      "read_on": "2026-12-24",
+      "currency": "CNY",
+      "input_microdollars_per_1m": 12000000,
+      "output_microdollars_per_1m": 36000000,
+      "cache_read_microdollars_per_1m": 1500000,
+      "cache_write_microdollars_per_1m": 15000000,
+      "explicit_cache_read_microdollars_per_1m": 1000000
+    },
+    "alibaba-cn/qwen3.8-max-0902": {
+      "source_url": "https://help.aliyun.com/zh/model-studio/qwen3-8-max",
+      "read_on": "2026-12-24",
+      "currency": "CNY",
+      "input_microdollars_per_1m": 12000000,
+      "output_microdollars_per_1m": 36000000,
+      "cache_read_microdollars_per_1m": 1500000,
+      "cache_write_microdollars_per_1m": 15000000,
+      "explicit_cache_read_microdollars_per_1m": 1000000
+    },
+    "alibaba-cn/qwen3.8-max-2026-09-02": {
+      "source_url": "https://help.aliyun.com/zh/model-studio/qwen3-8-max",
+      "read_on": "2026-12-24",
+      "currency": "CNY",
+      "input_microdollars_per_1m": 12000000,
+      "output_microdollars_per_1m": 36000000,
+      "cache_read_microdollars_per_1m": 1500000,
+      "cache_write_microdollars_per_1m": 15000000,
+      "explicit_cache_read_microdollars_per_1m": 1000000
+    },
+    "volcengine/deepseek-v4-1-flash-261017": {
+      "currency": "CNY",
+      "flat": true,
+      "input_microdollars_per_1m": 1000000,
+      "output_microdollars_per_1m": 4000000,
+      "cache_read_microdollars_per_1m": 20000
+    },
+    "volcengine/deepseek-v4-1-flash-261214": {
+      "currency": "CNY",
+      "flat": true,
+      "input_microdollars_per_1m": 1000000,
+      "output_microdollars_per_1m": 4000000,
+      "cache_read_microdollars_per_1m": 20000
+    }
+  }
+}

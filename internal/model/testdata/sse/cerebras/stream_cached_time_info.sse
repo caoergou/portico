@@ -1,0 +1,14 @@
+: Sanitized synthetic SSE wire fixture for Cerebras (llama-3.3-70b OpenAI-compatible Chat Completions with time_info).
+: No real API keys, account IDs, or user prompts (INV-07, INV-20).
+
+data: {"id":"chatcmpl-cerebras-fixture-001","object":"chat.completion.chunk","created":1766540010,"model":"llama-3.3-70b","system_fingerprint":"fp_cerebras_sanitized","choices":[{"index":0,"delta":{"role":"assistant","content":""},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-cerebras-fixture-001","object":"chat.completion.chunk","created":1766540010,"model":"llama-3.3-70b","system_fingerprint":"fp_cerebras_sanitized","choices":[{"index":0,"delta":{"content":"Fast "},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-cerebras-fixture-001","object":"chat.completion.chunk","created":1766540010,"model":"llama-3.3-70b","system_fingerprint":"fp_cerebras_sanitized","choices":[{"index":0,"delta":{"content":"inference ready."},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-cerebras-fixture-001","object":"chat.completion.chunk","created":1766540010,"model":"llama-3.3-70b","system_fingerprint":"fp_cerebras_sanitized","choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"time_info":{"queue_time":0.0012,"prompt_time":0.0045,"completion_time":0.0089,"total_time":0.0146,"created":1766540010.0},"usage":{"prompt_tokens":80,"completion_tokens":12,"total_tokens":92,"prompt_tokens_details":{"cached_tokens":32}}}
+
+data: [DONE]
+
+

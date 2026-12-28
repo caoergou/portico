@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Import a configuration, check subscription pricing, and grant model access.">
+  <title>Connect a provider — Portico Docs</title>
+  <link rel="canonical" href="https://caoergou.github.io/portico/site-docs/connect-provider.html">
+  <link rel="describedby" href="../llms.txt">
+  <link rel="alternate" type="text/markdown" href="../guide/connect-provider.md">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%7Bfill%3A%2326262b%3Bstroke%3A%2374747d%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%23111113%22%2F%3E%3Cpath%20d%3D%22M8%2019v-6a5%205%200%200%201%2010%200v6m-5%200v-5%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
+  <link rel="stylesheet" href="../assets/landing.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="bar">
+      <a class="mark" href="../index.html"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%7Bfill%3A%2326262b%3Bstroke%3A%2374747d%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%23111113%22%2F%3E%3Cpath%20d%3D%22M8%2019v-6a5%205%200%200%201%2010%200v6m-5%200v-5%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E" alt="">Portico</a>
+      <nav>
+        <a class="wide-nav" href="../index.html#quickstart">Quick Start</a>
+        <a class="wide-nav" href="../index.html#why-portico">Why Portico</a>
+        <a href="../index.html#docs" class="active">Docs</a>
+        <a class="wide-nav" href="../site-docs/changelog.html">Changelog</a>
+        <a href="https://github.com/caoergou/portico">GitHub</a>
+        <a class="lang-pill" href="../zh/site-docs/connect-provider.html" hreflang="zh-CN" lang="zh-CN">中文</a>
+      </nav>
+    </div>
+  </header>
+  <div class="docs-shell">
+    <a class="mobile-index" href="#guide-index">Browse all guides</a>
+    <aside id="guide-index" tabindex="-1" class="docs-sidebar" aria-label="Documentation navigation">
+      <div class="nav-group">
+        <p class="nav-group-title">Get started</p>
+        <ul class="nav-list">
+          <li><a href="install.html">Install Portico</a></li>
+          <li><a href="connect-provider.html" class="active">Connect a provider</a></li>
+          <li><a href="member-setup.html">Connect people and service accounts</a></li>
+        </ul>
+      </div>
+      <div class="nav-group">
+        <p class="nav-group-title">Operations</p>
+        <ul class="nav-list">
+          <li><a href="limits-and-billing.html">Spending limits and costs</a></li>
+          <li><a href="inspect-request.html">Investigate a request</a></li>
+          <li><a href="upgrade-and-backup.html">Upgrade and backup</a></li>
+          <li><a href="multi-replica.html">Multiple replicas on PostgreSQL</a></li>
+        </ul>
+      </div>
+      <div class="nav-group">
+        <p class="nav-group-title">Evaluate</p>
+        <ul class="nav-list">
+          <li><a href="providers-and-clients.html">Providers and clients</a></li>
+          <li><a href="comparison.html">Choosing a gateway</a></li>
+          <li><a href="roadmap.html">Roadmap</a></li>
+          <li><a href="known-limitations.html">Known limitations</a></li>
+        </ul>
+      </div>
+      <div class="nav-group">
+        <p class="nav-group-title">Reference</p>
+        <ul class="nav-list">
+          <li><a href="api.html">HTTP API reference</a></li>
+          <li><a href="architecture.html">Architecture</a></li>
+          <li><a href="invariants.html">Engineering invariants</a></li>
+          <li><a href="changelog.html">Changelog</a></li>
+        </ul>
+      </div>
+    </aside>
+    <article class="docs-article">
+      <div class="docs-breadcrumb">Get started · <a href="https://github.com/caoergou/portico/blob/main/docs/guide/connect-provider.md">docs/guide/connect-provider.md</a></div>
+      <p>Getting started · 2 / 3 · <a href="../zh/site-docs/connect-provider.html">简体中文</a></p>
+<h1 id="connect-your-first-provider">Connect your first provider</h1>
+<blockquote>
+<p>This guide describes the source tree. See the <a href="roadmap.html">roadmap</a> for the first public release checks.</p>
+</blockquote>
+<p>Start with one model to verify access, price, and a successful call. <strong>Save and test</strong> sends a real request and may incur charges.</p>
+<h2 id="before-sharing-a-coding-plan-through-the-api">Before sharing a Coding Plan through the API</h2>
+<p>Check the terms for the exact provider, plan, region and client. Forwarding a subscription, sharing it with colleagues or automating calls may violate the agreement and lead to restrictions, suspension or a ban. For example, <a href="https://help.aliyun.com/zh/model-studio/coding-plan-faq">Alibaba Cloud's FAQ</a> restricts sharing personal plans.</p>
+<p>Importing, saving or testing a new subscription grants no access. A preset or risk acknowledgement grants no extra rights. Portico blocks approval for plans it identifies as restricted. Check the contract even when no restriction appears.</p>
+<ol>
+<li>Open <strong>Providers → Add provider → Subscription access</strong> (<code>/vendors/new/subscription</code>). Choose a plan, or select <strong>Other · Organization API agreement</strong> and verify the HTTPS address. Restricted plans show their terms without asking for a key. For an eligible plan enter its organization API key and model IDs. Presets use OpenAI Chat. For a custom address choose the protocol first. If an API already uses the model name, give the subscription a separate name. Choose <strong>Save and review</strong>. This saves the account without testing the provider, granting model permissions or approving distribution.</li>
+<li>Review the saved account. You can return to it under <strong>Providers → Subscriptions → Accounts</strong>. Use <strong>Models</strong> to change who can use each model. Check the actual address, upstream model, fixed names and any metered primary. Expand the counts to see who already has model access. Future members follow the same model permissions.</li>
+<li>Check the plan, region, eligible callers, fee and expiry. If evidence is missing, choose <strong>Download verification form</strong>, follow the operator steps below and reopen the review. For a service account conflict, choose a model with suitable permissions under <strong>Models</strong>. Check that the provider stops at the limit with auto-purchase and balance debit off. Choose <strong>Approve access</strong> once.</li>
+<li>In <strong>Overview</strong>, click the member’s name. Under <strong>Usage source</strong>, select a subscription to see its requests for the same dates. Two plans can share a name. Use the short reference to tell them apart. Open a request to check the actual account. A zero request cost does not confirm the provider deducted any allowance.</li>
+<li><strong>Withdraw access</strong> stops new calls on that subscription. Requests already sent may consume quota. History stays available. A different key, destination or fixed name needs review. See the <a href="api.html#subscription-distribution-consent">API contract</a>.</li>
+</ol>
+<p>After a disconnect, choose <strong>Retry</strong> to check the original operation. Review the current state after refreshing. Even a backup change requires a fresh review of that fixed name.</p>
+<p><strong>Subscription</strong> and <strong>Metered API</strong> identify each usage source. A request that never left Portico stays in the log and does not affect the shares.</p>
+<p>Open a member’s page or expand <strong>Usage, limits and billing</strong> for a service account. Under <strong>Usage source this month</strong>, select a row to review the same requests and dates. The count follows the caller. Requests by a service account stay with that account. Open a request to check the actual account and expand <strong>Account selection details</strong> for the recorded resources.</p>
+<p>Open the <strong>estimated amount</strong> in the request details to see how Portico values subscription use. It applies the model’s metered rates at the time of the call to reported usage, including cached tokens. The subscription estimate excludes plan fees and does not debit a budget. The subtotal covers every page of the filtered results and appears only when all subscription usage can be valued. Metered API charges stay separate.</p>
+<p><strong>Subscriptions → Usage and resets</strong> shows linked, read-only reports. On a fixed window, the tick shows even use at the time of the reading. If the fill passes the tick, usage is ahead of that pace. Unexpired resets can include unavailable grants. Open <strong>Resets</strong> to check the limits of each grant. Automatic reads sample a local file every five minutes without sending model calls or spending resets.</p>
+<p><strong>Available 0 / 20 · 18 enabled</strong> means that the supplier limits currently block all 18 enabled accounts for the model. Check the limiting window first. If the weekly allowance is empty, a short-window reset alone cannot restore access. A rolling window shows only the next partial release. A dash means the evidence is incomplete. This estimate of capacity cannot guarantee a successful call.</p>
+<p>Use the account ID to distinguish identical names. After replacing a key, verify the report and reconnect it. The page checks for a fresh local reading when the current one expires.</p>
+<p>Members keep their existing key and model name. They see their usage and unit prices. The account pool, billing arrangement and plan fee are visible only to administrators.</p>
+<p>Portico records token usage separately from the plan fee. It does not switch a subscription request to a metered backup. An existing metered primary shown during review and separate metered model names keep their own prices. A name protected at approval stays protected after an account is removed.</p>
+<h3 id="add-or-pause-a-second-account">Add or pause a second account</h3>
+<p>Use <strong>Subscription access</strong> again and select the same public model. Verify
+that both agreements <a href="api.html#managing-interchangeable-accounts">permit switching</a>.
+Check the preview before approval. If available accounts increase from one
+to two while allowances stay at one, the accounts share a limit.</p>
+<p>Under <strong>Subscriptions</strong>, open an account to see the affected models.
+<strong>Pause account</strong> stops it across models. <strong>Pause model subscriptions</strong>
+also covers accounts you add later. Review who will stop or resume, then
+confirm. Requests already sent can still consume quota. Restoring a model
+leaves individually paused accounts stopped.</p>
+<p>Portico prefers the previous eligible account for an ongoing conversation.
+If a provider requires the original conversation and it is unavailable,
+start a new one. In request details, expand <strong>Account selection details</strong> for
+the reason. Cache usage comes from the provider separately.</p>
+<h3 id="verify-the-agreement-as-the-deployment-operator">Verify the agreement as the deployment operator</h3>
+<p>Set <code>PORTICO_SUBSCRIPTION_DIR</code> to a directory mounted read-only on every gateway, for example <code>/etc/portico/subscriptions</code>. Use the <a href="api.html#subscription-agreement-file">agreement file example</a>. Keep the downloaded filename, binding and destinations. Omit keys. Verify the plan, region, HTTPS terms URL, review date and expiry with the provider.</p>
+<p>When your provider confirms that two accounts draw from the same subscription, use the <a href="api.html#subscription-agreement-file">optional instance fields</a> in each account’s agreement. Keep the subscription ID for a verified renewal and change it for a replacement. Without this evidence, Portico keeps each key and agreement separate.</p>
+<p>Set <code>use</code> to <code>organization_members</code>, or to <code>organization_members_and_services</code> when automation is explicitly permitted. Set <code>overage</code> to <code>provider_stop</code> and both <code>automatic_purchase</code> and <code>balance_debit</code> to <code>off</code> only after checking the provider enforces those conditions. The file cannot change the provider settings.</p>
+<p>Omit <code>plan_fee</code> if unknown. A USD 12.50 monthly fee is <code>{"micros":12500000,"currency":"USD","period":"month"}</code>. Install the form as a regular file in that directory and refresh the review. Review expired or changed terms again. Download a fresh form after replacing a key.</p>
+<h3 id="connect-through-a-provider-plugin">Connect through a provider plugin</h3>
+<p>In <strong>Plugins → Provider</strong>, look for <strong>Subscription · Model calls</strong>. Review the publisher, destination and terms. After installation choose <strong>Connect subscription</strong> to open that plan. Download the verification form with its plugin reference and send it to the operator for <a href="api.html#author-a-provider-preset">review</a>. Verify the plugin and version before granting access. <strong>Usage only</strong> plugins can read reports independently.</p>
+<p>Disabling a plugin stops new calls. Select an affected account to review or withdraw access. After a version change or reactivation, update the reference and approve again.</p>
+<h2 id="add-a-usage-report">Add a usage report</h2>
+<p>In the public demo or a local demo without a staged catalog, open <strong>Plugins → Studio usage · Demo → Review and install</strong>. Check the read-only access, select <strong>Install demo plugin</strong>, then <strong>Connect sample report</strong>. This tab shows a sample weekly limit. No package is downloaded and nothing changes on the gateway. Disconnect the sample before removing the plugin.</p>
+<p>Open <strong>Plugins</strong> and choose <strong>Provider</strong>. Look for <strong>Subscription</strong> and the
+<strong>Usage only</strong> permission. You can also search for a vendor or product.
+Check the source, permissions, terms and signing key, then install the entry.
+Choose <strong>Connect a report</strong> and enter the name supplied by your operator.
+Select accounts only if they share this allowance. You can read a report
+on its own. Installing a reader never opens model access or signs anyone in.</p>
+<p>For shared balances, compare the supplier entitlement with the organization's approved agreement. Select a verified account under <strong>Connect report</strong> and copy its <strong>Allowance reference</strong> to the collector. When the references match, Portico counts the shared balance once. Open <strong>Requests</strong> to compare the gateway records for that period. The supplier may include other clients or report later.</p>
+<p>An account can have both private and shared limits. Connect one report per billing resource. If several limits apply together, the last one to recover determines when to check again. If their relationship is unknown, check the supplier terms before relying on the available count.</p>
+<p>For a daily export, leave accounts blank. Check the report date and usage. A daily total gives no current balance.</p>
+<h2 id="import-an-existing-configuration">Import an existing configuration</h2>
+<ol>
+<li>As an administrator, open <strong>Providers → Add provider → API access</strong>. Paste only the fields you need into the key field. Smart Paste reads JSON from Claude Code, OpenCode, Cline or Roo Code, Codex TOML, <code>.env</code>, <code>curl</code> and supported cloud IAM credentials offline in your browser. Pasting alone sends no key or probe.</li>
+<li>Check the provider and <strong>Region</strong>. For example, choose <strong>Bailian Public (China)</strong> for a mainland metered account. Personal coding plans cannot supply the organization.</li>
+<li>Below the key, confirm both <strong>Target origin</strong> (scheme, host and port) and <strong>Outbound proxy</strong> before selecting <strong>Fetch models</strong> or <strong>Save and test</strong>. Either action can send your key. Change the proxy under <strong>More settings</strong> if needed.</li>
+<li>Confirm <strong>Settlement mode</strong> for metered or free API usage. If Smart Paste recognizes a subscription address, follow the link to the matching plan and enter its key there. Only the public plan identifier is carried over.</li>
+</ol>
+<table>
+<thead>
+<tr>
+<th>Purchase</th>
+<th>Settlement mode</th>
+<th>What Portico records</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Metered service</td>
+<td>Pay-as-you-go (<code>paygo</code>)</td>
+<td>Usage at catalog or custom rates. For 20% off catalog prices, enter <code>0.80</code> under <strong>Contract multiplier</strong></td>
+</tr>
+<tr>
+<td>Fixed-fee plan permitting API forwarding for your organization</td>
+<td>Subscription / Coding Plan (<code>subscription_quota</code>)</td>
+<td>Actual usage and an estimated settlement at the metered rates recorded for the call. The fixed fee is separate</td>
+</tr>
+<tr>
+<td>Dedicated free allowance</td>
+<td>Free / trial quota (<code>free_pool</code>)</td>
+<td>Token usage at zero cost. A missing price alone does not qualify a model for this mode</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Off-peak rates</strong> apply automatically to pay-as-you-go catalog prices. A custom price overrides both the schedule and the contract multiplier.</p>
+<p>If you maintain a catalog, check the provider, region and <a href="https://github.com/caoergou/portico/blob/main/internal/catalog/enrichment_test.go">catalog example</a> for your Portico version. For a model with a single <code>off_peak</code> window, 09:00–11:00 in Beijing is 01:00–03:00 UTC. Count minutes from midnight UTC. Set <code>start_minute_utc</code> to <code>60</code> (inclusive) and <code>end_minute_utc</code> to <code>180</code> (exclusive). For half-price input and output, set both <code>input_bps</code> and <code>output_bps</code> to <code>5000</code>. If your version lists <code>peak</code> windows instead, those mark full-price hours.</p>
+<h2 id="enter-a-key-manually-and-grant-access">Enter a key manually and grant access</h2>
+<p>If you imported a configuration, continue at step 3. Once the model is enabled, members of authorized groups can see it under <strong>Models &amp; limits</strong>. A new subscription route also requires approval for those members. If you publish a fixed model name, use it when <a href="member-setup.html">checking client setup</a>. You can set <a href="limits-and-billing.html">shared group limits</a> separately.</p>
+<ol>
+<li>Sign in as an administrator, open <strong>Providers</strong> (<code>/vendors</code>) and select <strong>Add provider → API access</strong>.</li>
+<li><strong>Choose a provider and paste its API key</strong>:
+   - Pick a built-in provider preset (<strong>OpenAI</strong>, <strong>Anthropic</strong>, <strong>Google Gemini</strong>, <strong>Azure OpenAI</strong>, <strong>DeepSeek</strong>, and others) or <strong>Custom compatible API</strong>, and give the account a display name.
+   - Paste the provider API key. Portico seals it with AES-256-GCM bound to that provider's origin and never shows the plaintext key again. Changing a provider origin requires re-entering the key.
+   - Built-in presets use their reserved provider IDs. For a custom compatible endpoint, the portal derives a lowercase provider ID automatically from the display name; if you need a specific custom ID (<code>[a-z0-9-]{2,32}</code>), set <code>provider</code> via the Admin API.
+   - <strong>Native Google Gemini</strong>: the <strong>Google Gemini</strong> preset knows the OpenAI-compatible endpoint (<code>/v1beta/openai</code>) and the native endpoint (<code>/v1beta</code>). A published model gets one route per API format the provider supports, shown as one row, so Gemini CLI and the Google GenAI SDK can use the native <code>/v1beta/models*</code> paths without extra settings.</li>
+<li><strong>Select models, review pricing, and choose group access</strong>:
+   - Pick models discovered from the provider or from the <code>models.dev</code> catalog, or enter a provider model ID manually. The newest generation of each line stays open unless the whole line is over a year behind the latest release of its kind. <strong>Select all current</strong> leaves out <strong>Earlier models</strong> even when expanded. Search or filter to include them. Retired models stay separate.
+   - For a private ID, open <strong>Enter model ID</strong>. Type the ID your provider gave you. Search for the matching catalog model by name, provider or release date and select it before you choose <strong>Add</strong>. The results favor the maker’s listing. Type the seller’s full model ID to find its listing. Selecting a model saves its ID, not a price. For an ID outside the catalog, choose <strong>Use this ID</strong>. The model supplies capabilities and limits. The page cannot show the price before you save. After you choose <strong>Add</strong>, set a price in the model row, or save and check the price Portico uses on the provider’s page. Members with spending limits cannot use unpriced models.
+   - Review the pre-filled input, output, and cache-read prices (per 1M tokens). A price is kept in the currency you enter, such as CNY for a mainland supplier; set its exchange rate in <strong>Settings</strong>. Without one, members whose spending limit is in another currency cannot use the price. <strong>Edit price</strong> sets a contract price.
+   - Later, the model's page names the source of each price: <strong>Custom</strong>, the <strong>Official price</strong> of the maker, <strong>From the provider</strong>, <strong>Public catalog</strong> or <strong>Priced as</strong> another model. <strong>Remove custom price</strong> under <strong>Settings</strong> says first which price then applies. Save applies the removal with your other edits. Cancel discards them together. If someone else saved first, compare the saved settings with your draft, then keep your edits or discard them. Only the fields that you changed are kept, and keeping them still requires Save. If the currency of the saved price changed, enter your amounts again. For a provider that resells models, the price form offers the official price of the maker. A model without a price says what follows from it; see <a href="limits-and-billing.html#where-a-price-comes-from">Where a price comes from</a>.
+   - For your own use, leave <strong>Open to groups</strong> empty, and remove any group that is already selected. You can continue if it says “No member groups available.” To share new models, select the groups that need them, or open the models later in <strong>Members</strong> → <strong>Groups &amp; limits</strong>. Existing model names keep their current group rules.</li>
+<li>Select <strong>Save and test</strong>. Portico sends one small verification probe (capped at 64 output tokens) to each newly added model. When all probes in the batch succeed, the saved models are enabled automatically; if any probe fails, the newly saved models remain disabled until repaired and re-tested.</li>
+</ol>
+<h2 id="multiple-accounts-failover-and-providermodel">Multiple accounts, failover, and <code>&lt;provider&gt;/&lt;model&gt;</code></h2>
+<h3 id="several-providers-for-one-model">Several providers for one model</h3>
+<p>When two or more providers serve the same model, the model's page lists one row per provider in order: <strong>First choice</strong>, <strong>Backup 1</strong>, and so on. Move a row up or down to change the order; the whole order is saved in one change. A provider that serves the model in several API formats still has one row, with the formats as labels. <strong>Remove from this provider</strong> takes the model off that provider; past requests keep their records.</p>
+<ul>
+<li>Requests go to the first choice; a backup is tried only when the first choice cannot answer before a response starts.</li>
+<li>A failed subscription attempt ends the request, even on a refusal that would allow another route for pay-as-you-go traffic.</li>
+<li>Portico fails over to another eligible route only on safe pre-acceptance errors (for example, HTTP <code>429</code> with no reported usage).</li>
+<li>Portico <strong>never</strong> replays a request once output has reached the client, usage was reported, or provider acceptance is unknown.</li>
+</ul>
+<h3 id="pinning-a-provider-with-providermodel">Pinning a provider with <code>&lt;provider&gt;/&lt;model&gt;</code></h3>
+<p>Members normally send the canonical model name listed by <code>/v1/models</code> (for example <code>gpt-5.4</code> or <code>gemini-2.5-pro</code>). When a model has routes across multiple providers, a caller can target one provider explicitly by writing <code>&lt;provider&gt;/&lt;model&gt;</code> (for example <code>openai/gpt-5.4</code> or <code>gemini/gemini-2.5-pro</code>):</p>
+<ul>
+<li>Authorization and usage rollups still follow the canonical model name.</li>
+<li>Routing and any permitted failover stay strictly within enabled accounts of that named provider.</li>
+<li>If the request also specifies <code>provider.only</code> or <code>provider.ignore</code> in the body and the intersection with the named provider is empty, Portico returns <code>400 provider_conflict</code> before egress.</li>
+</ul>
+<h2 id="when-the-provider-changes-a-model-or-price">When the provider changes a model or price</h2>
+<ol>
+<li>Open <strong>Inbox → Provider changes</strong>, or select <strong>Open in Inbox</strong> beside the price on a model’s page. Automatic refresh reports new candidates, changed quotes and dated retirements. A missing model may reflect limited permissions.</li>
+<li>Open a notice. Check the affected fixed names, groups with access and request counts by member or service account over the last 30 days.</li>
+<li>Check the current price and its source. The provider may already charge the new rate. A catalog refresh or upgrade can change future charges before the next list check.</li>
+<li><strong>Close notice</strong> removes it from Inbox. <strong>Remind me in 24 hours</strong> moves it to <strong>For your information</strong> and keeps it on the model’s page. Neither action changes billing, past charges, access or fixed names.</li>
+</ol>
+<p><strong>How to read the figures</strong></p>
+<ul>
+<li><strong>Coverage.</strong> Price and retirement notices cover configured models and those used in the last 30 days. The first successful read at each address sets a baseline. Existing retirement dates create no notice. Nor do manual reads with automatic refresh off.</li>
+<li><strong>Price changes.</strong> Inbox compares the first and latest quotes. Returning to the original price clears the notice. Switching to a subscription or free pool clears price notices. Returning to pay-as-you-go starts a new baseline at the next read.</li>
+<li><strong>Estimate.</strong> Portico prices the same usage at both published rates, excluding custom rates and discounts. It counts unknown costs separately and omits them from the estimate. Different currencies or no usable records mean no estimate.</li>
+</ul>
+<h2 id="replace-a-model-behind-a-fixed-name">Replace a model behind a fixed name</h2>
+<p><strong>Administrator</strong> → <strong>Models → Fixed model names</strong>, or open the fixed name in a retirement notice.</p>
+<ol>
+<li><strong>Edit</strong> → choose a model and fallback order → <strong>Review change</strong>. For a suggested successor, select <strong>Review [model name]</strong>. Review sends no tests.</li>
+<li>Compare <strong>Current</strong> and <strong>Proposed</strong> providers, prices, groups and limits. Expand the caller counts for the last 30 days.</li>
+<li>Check tools, streaming, context and conversation continuity. Ask the client owner about each <strong>Unknown</strong> item before checking its box.</li>
+<li><strong>Confirm replacement</strong> keeps the same address and fixed name. New requests use the reviewed order. If the review expires, reload and review again.</li>
+</ol>
+<p><strong>Direct model ID?</strong> Update that client separately. Get approval for any charges before testing a tool call and a follow-up with the intended client.</p>
+<p><strong>Before you switch</strong></p>
+<ul>
+<li><strong>Unknown.</strong> Tool use comes from requests that declared tools in the last 30 days. Older records may lack this information. Wait for pending requests to finish.</li>
+<li><strong>Tools or streaming unverified.</strong> On the proposed model, open the provider menu → <strong>Test tools, images and more</strong>. Text alone cannot verify tools. Get approval for possible charges before selecting <strong>Test feature</strong>.</li>
+<li><strong>Subscription approval.</strong> Keep the current order. Under <strong>Providers → Subscriptions → Accounts</strong>, check the fixed names and paid destinations. Approval of the old order does not cover a replacement.</li>
+<li><strong>Incompatible.</strong> Check API formats, input size, access and limits. Choose another model.</li>
+<li><strong>Pinned conversations.</strong> Removing their target stops them with HTTP 400. The previous model is not added as a fallback.</li>
+<li><strong>Skip review</strong> bypasses compatibility checks. Use it only after checking access and limits yourself.</li>
+</ul>
+<p><strong>After the change</strong></p>
+<ul>
+<li>Select <strong>View last change</strong>, then <strong>Refresh</strong> in the page header. Check failures since the change within the last 30 days. Open <strong>Latest failure</strong> for the request.</li>
+<li><strong>Restore previous models</strong> requires a fresh check of the original order and a recent success on an available route for the previous first choice. If the old model is gone, keep the current order and select <strong>Check providers</strong>.</li>
+</ul>
+<h2 id="in-yaml-config">In YAML config</h2>
+<p>For Git-managed configuration, you can also declare static models as YAML manifests in a directory listed under <code>plugin_dirs</code> in <code>portico.yaml</code> (<code>plugins/</code> is loaded automatically only when both <code>plugin_dirs</code> and <code>optional_plugin_dirs</code> are unset):</p>
+<pre><code class="language-yaml"># plugins/model/deepseek.yaml
+id: model-deepseek
+kind: model
+name: DeepSeek
+catalog:
+  source: models.dev
+  provider: deepseek
+  models: &quot;*&quot;
+upstream:
+  url: https://api.deepseek.com
+  protocol: openai-chat
+supply:
+  api_key: { secret: true }
+  price_override: {}
+meter:
+  - dim: tokens
+    quantity: response.usage
+    price: { from: catalog }
+credential: org
+defaults: { entitled: everyone }
+</code></pre>
+<p>Supply the secret via the environment variable <code>PORTICO_SECRET_&lt;ID&gt;_API_KEY</code> (uppercase, with hyphens replaced by underscores—for <code>model-deepseek</code>, set <code>PORTICO_SECRET_MODEL_DEEPSEEK_API_KEY</code>).</p>
+<p>Validate your configuration and manifests before restarting Portico:</p>
+<pre><code class="language-sh">portico-server validate -config portico.yaml
+</code></pre>
+<hr />
+<p><a href="install.html">← Install</a> · <a href="member-setup.html">Connect people and agents →</a></p>
+      <nav class="docs-pager" aria-label="Page navigation">
+      <a class="pager-link" href="install.html"><small>Previous</small><strong>← Install Portico</strong></a>
+      <a class="pager-link pager-next" href="member-setup.html"><small>Next</small><strong>Connect people and service accounts →</strong></a>
+      </nav>
+    </article>
+    <aside class="docs-toc" aria-label="Table of contents">
+      <p class="docs-toc-title">On this page</p>
+      <div class="toc">
+<ul>
+<li><a href="#before-sharing-a-coding-plan-through-the-api">Before sharing a Coding Plan through the API</a><ul>
+<li><a href="#add-or-pause-a-second-account">Add or pause a second account</a></li>
+<li><a href="#verify-the-agreement-as-the-deployment-operator">Verify the agreement as the deployment operator</a></li>
+<li><a href="#connect-through-a-provider-plugin">Connect through a provider plugin</a></li>
+</ul>
+</li>
+<li><a href="#add-a-usage-report">Add a usage report</a></li>
+<li><a href="#import-an-existing-configuration">Import an existing configuration</a></li>
+<li><a href="#enter-a-key-manually-and-grant-access">Enter a key manually and grant access</a></li>
+<li><a href="#multiple-accounts-failover-and-providermodel">Multiple accounts, failover, and &lt;provider&gt;/&lt;model&gt;</a><ul>
+<li><a href="#several-providers-for-one-model">Several providers for one model</a></li>
+<li><a href="#pinning-a-provider-with-providermodel">Pinning a provider with &lt;provider&gt;/&lt;model&gt;</a></li>
+</ul>
+</li>
+<li><a href="#when-the-provider-changes-a-model-or-price">When the provider changes a model or price</a></li>
+<li><a href="#replace-a-model-behind-a-fixed-name">Replace a model behind a fixed name</a></li>
+<li><a href="#in-yaml-config">In YAML config</a></li>
+</ul>
+</div>
+
+    </aside>
+  </div>
+  <footer class="site-footer">
+    <div>Portico · A self-hosted AI gateway for your organization</div>
+    <div class="footer-links">
+      <a href="../index.html#docs">Docs</a>
+      <a href="../site-docs/invariants.html">Invariants</a>
+      <a href="../site-docs/known-limitations.html">Known Limitations</a>
+      <a href="https://github.com/caoergou/portico/releases">Releases</a>
+      <a href="https://github.com/caoergou/portico/blob/main/SECURITY.md">Security</a>
+      <a href="https://github.com/caoergou/portico/blob/main/LICENSE">Apache-2.0</a>
+    </div>
+  </footer>
+<script>
+document.querySelectorAll('pre > code').forEach(code => {
+  const btn = document.createElement('button');
+  const zh = document.documentElement.lang === 'zh-CN';
+  const label = zh ? '复制' : 'Copy';
+  btn.className = 'copy-btn';
+  btn.type = 'button';
+  btn.textContent = label;
+  btn.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(code.textContent.trim());
+      btn.textContent = zh ? '已复制' : 'Copied';
+    } catch {
+      btn.textContent = zh ? '请手动复制' : 'Copy manually';
+    }
+    setTimeout(() => { btn.textContent = label; }, 1800);
+  });
+  code.parentElement.appendChild(btn);
+});
+const views = document.querySelectorAll('.switcher button');
+views.forEach(button => button.addEventListener('click', () => {
+  views.forEach(view => {
+    view.setAttribute('aria-pressed', String(view === button));
+    document.getElementById(view.getAttribute('aria-controls')).hidden = view !== button;
+  });
+}));
+</script>
+</body>
+</html>

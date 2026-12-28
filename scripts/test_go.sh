@@ -1,0 +1,77 @@
+#!/bin/sh
+# Runs every Go test; "make check" calls this. Most tests of internal/gateway run
+# one after another and take longer than all other packages together, so that
+# package is compiled once and its tests are divided among several processes.
+#   RACE=-race   run with the race detector
+#   SHARDS=4     number of gateway batches, by default one per CPU and at most four
+#   SHARD_JOBS=2 run at most two of those batches at once (default: all)
+# More batches than workers let a free worker pick up another batch without
+# keeping an extra copy of the test binary and database fixtures in memory.
+set -eu
+race=${RACE-}
+cpus=$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)
+shards=${SHARDS:-$(( cpus < 4 ? cpus : 4 ))}
+jobs=${SHARD_JOBS:-$shards}
+for count in "$shards" "$jobs"; do
+  case "$count" in
+    0*|*[!0-9]*|'') echo "SHARDS and SHARD_JOBS must be positive integers" >&2; exit 2 ;;
+  esac
+done
+pkg=internal/gateway
+out=$PWD/bin/test-go # each run overwrites the files of the run before it
+mkdir -p "$out"
+
+# shellcheck disable=SC2086 # an empty RACE is no argument
+go test $race -c -o "$out/gateway.test" "./$pkg" &
+compile=$!
+others=0
+# shellcheck disable=SC2046,SC2086
+go test $race -timeout 30m $(go list ./... | grep -v "/$pkg\$") || others=1
+wait "$compile"
+
+cd "$pkg"
+"$out/gateway.test" -test.list '.*' | grep -E '^(Test|Example|Fuzz)' >"$out/all"
+export out shards
+# xargs and not "&": a shell lets background processes ignore SIGINT, and some
+# tests press Ctrl-C. The flags are those that "go test" passes to a test binary.
+awk -v n="$shards" 'BEGIN { for (i = 0; i < n; i++) print i }' | xargs -P "$jobs" -I '{}' sh -c '
+  awk -v n="$shards" -v i="$1" "NR % n == i" "$out/all" >"$out/names.$1"
+  echo unfinished >"$out/status.$1"
+  status=0
+  "$out/gateway.test" -test.paniconexit0 -test.timeout 30m -test.v \
+    -test.run "^($(paste -s -d "|" "$out/names.$1"))\$" >"$out/out.$1" 2>&1 || status=$?
+  echo "$status" >"$out/status.$1"' process '{}'
+
+failed=0 ran=0 skipped=0 i=0
+while [ "$i" -lt "$shards" ]; do
+  n=$(grep -acE '^--- (PASS|FAIL|SKIP): ' "$out/out.$i" || true)
+  ran=$((ran + n))
+  # This worktree can contain output from a previous run with more batches.
+  k=$(grep -ac '^--- SKIP: ' "$out/out.$i" || true)
+  skipped=$((skipped + k))
+  if [ "$(cat "$out/status.$i")" != 0 ]; then
+    failed=1
+    # Only what the failed tests wrote. A line belongs to the test that "go test"
+    # named last. The log of the gateway stays in the file.
+    awk '/^=== / { split($3, part, "/"); name = part[1]; next }
+         /^ *--- (PASS|SKIP): / || /^20[0-9][0-9]\/[0-9][0-9]\/[0-9][0-9] / { next }
+         { if (/^ *--- FAIL: /) { split($3, part, "/"); name = part[1]; failed[name] }
+           if (/^(panic|fatal error): / || /^WARNING: DATA RACE/) failed[name]
+           text[name] = text[name] $0 "\n" }
+         END { for (name in failed) printf "%s\n", text[name] }' "$out/out.$i"
+    echo "process $i ended with $(cat "$out/status.$i"); all of its output is in $out/out.$i"
+  fi
+  i=$((i + 1))
+done
+want=$(($(wc -l <"$out/all")))
+if [ "$failed" = 0 ] && [ "$ran" -ne "$want" ]; then
+  echo "$pkg: only $ran of $want tests ran"
+  failed=1
+fi
+if [ "$failed" = 0 ]; then
+  echo "ok  	$pkg	$want tests in $shards processes, $skipped skipped"
+  [ -n "${PORTICO_TEST_POSTGRES_URL-}" ] || echo "PostgreSQL tests were skipped: PORTICO_TEST_POSTGRES_URL is not set"
+else
+  echo "FAIL	$pkg"
+fi
+exit $((failed | others))

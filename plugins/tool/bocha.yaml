@@ -1,0 +1,29 @@
+# API and prices read 2026-12-24: https://docs.bocha.cn/api/web-search
+# https://docs.bocha.cn/pricing (pay-as-you-go, excluding resource packs)
+# https://open.bocha.cn/privacy-policy §5.1 covers personal information
+# collected in domestic operations. End-to-end data residency is unknown.
+id: search-bocha
+kind: tool
+category: web-search@1
+adapter: bocha
+priority: 30
+name: Bocha web search
+upstream:
+  url: https://api.bocha.cn/v1/web-search
+  map:
+    query: query
+    max_results: count
+    time_range: freshness     # day/week/month/year -> oneDay/oneWeek/oneMonth/oneYear
+    include_domains: include  # comma-separated domains
+  fixed: { summary: true }    # summaries are included, no advanced retrieval mode
+provides: { mcp_tool: web_search, rest: /v1/search, stand_in: web_search }
+supply:
+  api_key: { secret: true }
+  plan: { name: pay-as-you-go }
+  egress: system
+meter:
+  - dim: call
+    quantity: usage.call
+    price: { currency: CNY, per_unit: 0.036 }
+credential: org
+defaults: { entitled: request-only }

@@ -1,0 +1,9 @@
+model = "granted-gpt"
+model_provider = "portico"
+web_search = "disabled"
+
+[model_providers.portico]
+name = "Portico"
+base_url = "https://gateway.example/v1"
+env_key = "PORTICO_API_KEY"
+wire_api = "responses"

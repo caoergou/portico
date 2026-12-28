@@ -1,0 +1,80 @@
+import { StatusDot, type StatusTone } from "@/components/status-dot"
+import { useI18n } from "@/i18n"
+import { useTime } from "@/lib/time-zone"
+import { causeKey, formatCount, formatPercent, LINK } from "../overview/overview-data"
+import { failuresPath, type CallFigures, type HealthVerdict, type Period, type ProviderHealth, type ProviderState } from "./health"
+
+const tones: Record<ProviderState, StatusTone> = {
+  working: "ok", warning: "warn", degraded: "danger", failing: "danger", credential_error: "danger", cooldown: "warn", untested: "muted", disabled: "muted", unknown: "muted",
+}
+const colors: Record<StatusTone, string> = { ok: "text-success", danger: "text-destructive", warn: "text-warning", muted: "text-muted-foreground" }
+
+export const stateText = (t: ReturnType<typeof useI18n>["t"], state: ProviderState) =>
+  state === "cooldown" || state === "credential_error" ? t(`overview.state.${state}`) : t(`models.s_${state}`)
+
+export function StateDot({ state, children }: { state: ProviderState; children?: React.ReactNode }) {
+  const { t } = useI18n()
+  return <StatusDot tone={tones[state]} hollow={state === "disabled"} className={colors[tones[state]]} label={children ?? stateText(t, state)} />
+}
+
+/** The state of a provider. Without a verdict it is unknown, never working. */
+export function ProviderDot({ health }: { health?: ProviderHealth }) {
+  const { t } = useI18n()
+  const time = useTime()
+  if (!health) return <StateDot state="unknown" />
+  const { state, failing, models, cooldown_until: until } = health
+  return <StateDot state={state}>
+    {state === "failing" && models > 1 ? t("vendors.modelsFailing", failing, models) : stateText(t, state)}
+    {until && " · " + t("status.providers.cooldown_until", time.minute(until))}
+  </StateDot>
+}
+
+/** How many of the latest requests failed, with a link to them. `model` narrows
+ * them to one model of the account, and `name` says which one it is. */
+export function RecentFailures({ period, figures, account, model, name }: {
+  period?: Period; figures?: CallFigures; account?: string; model?: string; name?: string
+}) {
+  const { t, locale } = useI18n()
+  if (!period || !figures?.failures) return null
+  const text = t(name ? "health.model_failures" : account ? "health.failures" : "health.all_failures",
+    formatCount(figures.failures, locale), formatCount(figures.requests, locale), formatPercent(figures.failure_rate, locale), name ?? "")
+  return <a data-failures={figures.failures} href={failuresPath(period, { ...(account && { account }), ...(model && { provider_model: model }) })}
+    onClick={(e) => e.stopPropagation()} className={`${LINK} text-xs wrap-anywhere tabular-nums`}>{text}</a>
+}
+
+/** What failed at a provider: at the model that decides its state, else at all its models. */
+export function ProviderFailures({ period, health }: { period?: Period; health?: ProviderHealth }) {
+  const worst = health?.worst_model
+  return <RecentFailures period={period} figures={worst ?? health} account={health?.connection} model={worst?.upstream_model} name={worst?.model} />
+}
+
+/** All providers in one line. `healthy` stands there while none needs a look. */
+export function HealthLine({ verdict, healthy }: { verdict?: HealthVerdict; healthy: React.ReactNode }) {
+  const { t, locale } = useI18n()
+  const muted = (text: string) => <StatusDot tone="muted" label={<b className="font-semibold">{text}</b>} />
+  if (!verdict || verdict.state === "unknown") return muted(t("health.unknown"))
+  if (verdict.state === "healthy") return healthy
+  const all = { ...verdict, requests: verdict.provider_requests, failures: verdict.provider_failures }
+  if (verdict.state === "insufficient_samples") return <>{muted(t("health.few", formatCount(all.requests, locale)))}<RecentFailures period={verdict} figures={all} /></>
+  const [worst] = verdict.providers
+  const needy = verdict.providers.filter((p) => tones[p.state] === "danger" || tones[p.state] === "warn").length
+  // Below the smallest number of requests of one provider, the gateway judges all of them together.
+  if (!needy) return <>
+    {verdict.state !== "unreachable" && <StateDot state={verdict.state} />}
+    <RecentFailures period={verdict} figures={all} />
+    <TopCause of={all} />
+  </>
+  return <>
+    <b className="font-semibold wrap-anywhere">{worst.from_config ? worst.name
+      : <a href={"/vendors/" + encodeURIComponent(worst.connection)} className="underline-offset-4 hover:underline">{worst.name}</a>}</b>
+    <ProviderDot health={worst} />
+    <ProviderFailures period={verdict} health={worst} />
+    <TopCause of={worst.worst_model ?? worst} />
+    {needy > 1 && <span className="text-muted-foreground">{t("overview.status.more", formatCount(needy - 1, locale))}</span>}
+  </>
+}
+
+function TopCause({ of: { top_cause: cause } }: { of: CallFigures }) {
+  const { t } = useI18n()
+  return cause && <span className="text-xs text-muted-foreground">{t("health.top_cause", t(causeKey(cause, true)))}</span>
+}

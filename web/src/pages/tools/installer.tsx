@@ -1,0 +1,253 @@
+import { demoVersion } from "@/lib/demo-version"
+import { useEffect, useEffectEvent, useRef, useState, type RefObject } from "react"
+import { Heading } from "@/components/heading"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Button } from "@/components/ui/button"
+import { PortalErrorView, PortalLoading } from "@/components/portal"
+import { Time } from "@/components/time"
+import { clientName, unknownClient } from "@/lib/client-name"
+import { useI18n } from "@/i18n"
+import { cliAvailable, useCliManifest, type ManifestQuery } from "@/lib/cli-manifest"
+import { portalJSON } from "@/lib/portal"
+import type { KeyOptionItem } from "../usage/data"
+import { CommandLine } from "../reference/blocks"
+import { names, type SetupClient } from "../reference/clients"
+import type { Model } from "../reference/examples"
+import type { OS } from "../reference/os-icons"
+import {
+  buildsFor,
+  canVerifyClient,
+  verificationEvidence,
+  setupCommand,
+  setupQuery,
+  toolClients,
+  validUsage,
+  verifiedModel,
+  type Config,
+  type Preferences,
+  type Usage,
+} from "./presets"
+
+export function SetupTool({ config, os, prefs, watch, onCopyContext, manifest: sharedManifest }: {
+  config: Config; os: OS; prefs: Preferences; watch: () => void; onCopyContext?: () => void; manifest?: ManifestQuery
+}) {
+  const { t } = useI18n()
+  const fallbackManifest = useCliManifest(!sharedManifest)
+  const manifest = sharedManifest ?? fallbackManifest
+  if (!toolClients.includes(config.client)) return <p className="text-muted-foreground">{t("tools.toolUnsupported", names[config.client])}</p>
+  if (manifest.error) return <PortalErrorView error={manifest.error} retry={manifest.reload} />
+  if (manifest.loading) return <PortalLoading />
+  const command = setupCommand(config)
+  if (!command || !cliAvailable(manifest.data) || !buildsFor(manifest.data?.targets ?? [], os).length) return <p className="rounded-lg rounded-ss-none border border-input p-3 text-muted-foreground">{t("tools.toolMissing")}</p>
+  const choices = setupQuery(config.client, { model: config.model, os, claudeTiers: prefs.claudeTiers })
+  return (
+    <div className="space-y-2">
+      <CommandLine primary key={command} label={t("tools.runLabel")} value={command} onCopy={() => { onCopyContext?.(); watch() }} />
+      <p>
+        <span className="text-muted-foreground">{t("tools.notInstalled")}</span>{" "}
+        {/* Keep the choices in this entry too, so the browser's Back button restores them. */}
+        <a className="text-primary hover:underline max-md:inline-flex max-md:items-center" href={"/cli" + choices}
+          onClick={() => window.history.replaceState(null, "", "/connect/tools" + choices)}>{t("tools.installFirst")}</a>
+      </p>
+    </div>
+  )
+}
+
+type Result = { match?: { time: string; request_id: string }; recent?: boolean; timeout?: boolean; error?: unknown }
+
+type VerificationProps = { client: SetupClient; model: string; models: Model[]; keyId?: string; observeOnly?: boolean; onSuccess: () => void }
+
+function usageQuery(keyId?: string, filters?: Record<string, string>) {
+  const params = new URLSearchParams(filters)
+  if (keyId) params.set("key", keyId)
+  return params.size ? "?" + params : ""
+}
+
+function Watch({ client, model, models, keyId, observeOnly, onSuccess, stop, retry, freshOnly, ignoredRef }: VerificationProps & {
+  stop: () => void; retry: () => void; freshOnly: boolean; ignoredRef: RefObject<Set<string>>
+}) {
+  const { t } = useI18n()
+  const [result, setResult] = useState<Result>()
+  const [activity, setActivity] = useState<Usage>()
+  const [startedChecking, setStartedChecking] = useState(false)
+  const [earlier, setEarlier] = useState<Result["match"]>()
+  const evidence = useEffectEvent((recent: Usage[], now: number) => verificationEvidence(recent, client, model, models, ignoredRef.current, now, keyId))
+  const verified = useEffectEvent(onSuccess)
+  useEffect(() => {
+    // The first read is the boundary, not the clipboard event. Show
+    // earlier activity separately, and invite a new call only once ready.
+    const pendingBefore = new Set<string>()
+    const started = performance.now()
+    const localStart = Date.now()
+    let gatewayStart: number | undefined
+    const controller = new AbortController()
+    const { signal } = controller
+    const ignored = ignoredRef.current
+    const path = "/portal/api/usage" + usageQuery(keyId, { n: "20" })
+    let first = true
+    let timer: number | undefined
+    const timeout = window.setTimeout(() => { controller.abort(); setResult({ timeout: true }) }, 600000)
+    async function check() {
+      if (signal.aborted) return
+      if (!document.hidden) {
+        try {
+          const { recent } = await portalJSON<{ recent: Usage[] }>(path, {
+            onReadBoundary: (boundary) => { if (first) gatewayStart = boundary },
+            signal, validate: (data) => validUsage(data) && data.recent.every((row) => typeof row.request_id === "string" && !!row.request_id),
+          })
+          if (signal.aborted) return
+          const since = gatewayStart ?? localStart
+          const needsNew = observeOnly || freshOnly
+          // A proxy may strip both clock headers. After the initial snapshot
+          // compare ledger times with each other, never with the browser.
+          const now = gatewayStart === undefined && !first
+            ? recent.reduce((latest, row) => Math.max(latest, Date.parse(row.time ?? "") || 0), 0)
+            : since + (performance.now() - started)
+          const before = (row: Usage) => {
+            if (!needsNew) return false
+            // Without a server clock, compare request IDs with the first
+            // snapshot. A pending request may finish on the next read.
+            if (!row.request_id || pendingBefore.has(row.request_id)) return true
+            if (gatewayStart === undefined) return first
+            return !row.time || Date.parse(row.time) < since
+          }
+          const { match, activity } = evidence(recent.filter((row) => !before(row)), now)
+          if (needsNew && !match) {
+            const prior = evidence(recent.filter(before), now).match
+            if (prior) setEarlier(prior)
+          }
+          for (const row of recent) {
+            if (!row.request_id || (keyId && row.key_id !== keyId)) continue
+            if (row.status !== "pending") ignored.add(row.request_id)
+            else if ((first && gatewayStart === undefined) || before(row)) pendingBefore.add(row.request_id)
+          }
+          if (first) setStartedChecking(true)
+          if (match) {
+            window.clearTimeout(timeout)
+            const prior = !!keyId && (gatewayStart === undefined
+              ? first || pendingBefore.has(match.request_id)
+              : Date.parse(match.time) < gatewayStart)
+            setResult({ match, recent: prior })
+            if (!prior) verified()
+            return
+          }
+          if (activity) setActivity(activity)
+          first = false
+        } catch (error) {
+          window.clearTimeout(timeout)
+          if (!signal.aborted) setResult({ error })
+          return
+        }
+      }
+      timer = window.setTimeout(check, 4000)
+    }
+    check()
+    return () => { controller.abort(); window.clearTimeout(timer); window.clearTimeout(timeout) }
+  }, [freshOnly, ignoredRef, keyId, observeOnly])
+  const source = activity?.client && !unknownClient(activity.client) && clientName(activity.client, t)
+  const received = activity && verifiedModel(activity, models)
+  const buttonLabel = result
+    ? (result.recent ? "tools.watchNew" : "shell.retry")
+    : "tools.stop"
+  return (
+    <div className="space-y-2" role="status">
+      {result?.error ? <PortalErrorView error={result.error} retry={retry} /> : <>
+        {result?.match ? <>
+          {observeOnly
+            ? <p>{t("tools.observed", names[client], model)}</p>
+            : result.recent ? <p>{t("tools.previous", names[client], model)}</p>
+              : <p className="text-success">{t("tools.verified", names[client], model)}</p>}
+          <div className="flex flex-wrap items-center gap-x-3">
+            <Time value={result.match.time} />
+            <a className="text-primary hover:underline" href={"/usage" + usageQuery(keyId, { record: result.match.request_id })}>
+              {t("usage.detail", result.match.request_id)}
+            </a>
+          </div>
+        </> : result?.timeout ? <p>{t("tools.timeout")}</p> : <>
+          {activity && <p className="text-muted-foreground">
+            {source ? (received ? t("tools.activityModel", source, received) : t("tools.activity", source)) :
+              <>{received && t("tools.sent", received)} {t("tools.unknownSource")}</>}
+          </p>}
+          {earlier && <p className="text-muted-foreground">
+            {t("tools.beforeRead")}{" "}
+            <a className="text-primary hover:underline" href={"/usage" + usageQuery(keyId, { record: earlier.request_id })}>
+              {t("usage.detail", earlier.request_id)}
+            </a>
+          </p>}
+          <p>{!startedChecking ? t("tools.starting") : t("tools.waiting", names[client], model)}</p>
+        </>}
+        <Button variant="outline" onClick={result ? retry : stop}>{t(buttonLabel)}</Button>
+      </>}
+    </div>
+  )
+}
+
+export function Verification({ client, model, models, keyId: issuedId, choices, observeOnly, active, setActive, onSuccess }: VerificationProps & {
+  choices?: KeyOptionItem[]
+  active: boolean; setActive: (active: boolean) => void
+}) {
+  const { t } = useI18n()
+  const [attempt, setAttempt] = useState(0)
+  const [freshOnly, setFreshOnly] = useState(false)
+  const ignoredRef = useRef<Set<string>>(new Set())
+  const [picked, pick] = useState("")
+  // If the chosen key expires, wait for a new choice. Never transfer its check.
+  const chooseKey = choices && choices.length > 0 && (choices.length > 1 || !!picked)
+  const keyId = issuedId ?? (chooseKey ? choices.find((k) => k.id === picked)?.id : choices?.[0]?.id)
+  const automatic = !demoVersion && canVerifyClient(client)
+  const usage = "/usage" + usageQuery(keyId, automatic ? undefined : { model })
+  return (
+    <section className="space-y-2 border-t pt-4">
+      <div className="flex flex-wrap items-center justify-between gap-x-3">
+        <Heading level={2}>3. {t("tools.verify")}</Heading>
+        {(!choices || keyId) && <Button variant="link" className="px-0" asChild><a href={usage}>{t("nav.usage")}</a></Button>}
+      </div>
+      {chooseKey && !keyId && automatic && <p>{t("tools.chooseToCheck", names[client], model)}</p>}
+      {chooseKey && (
+        <Select value={keyId ?? ""} onValueChange={(id) => {
+          pick(id)
+          setFreshOnly(false)
+          setActive(true)
+        }}>
+          <SelectTrigger aria-label={t("tools.whichKey")} className="w-full sm:w-80">
+            <SelectValue placeholder={t("tools.whichKey")} />
+          </SelectTrigger>
+          <SelectContent>{choices.map((k) => <SelectItem key={k.id} value={k.id}>{k.label}</SelectItem>)}</SelectContent>
+        </Select>
+      )}
+      {choices && !choices.length ? (
+        <p>{t("tools.afterCreate", names[client])}</p>
+      ) : choices && !keyId ? null : !automatic ? (
+        <p>{t("tools.manualCheck", names[client], model)}</p>
+      ) : active ? (
+        <Watch
+          key={JSON.stringify([client, model, keyId, attempt])}
+          keyId={keyId}
+          model={model}
+          models={models}
+          freshOnly={freshOnly}
+          observeOnly={observeOnly}
+          ignoredRef={ignoredRef}
+          retry={() => {
+            setFreshOnly(true)
+            setAttempt((n) => n + 1)
+          }}
+          client={client}
+          onSuccess={onSuccess}
+          stop={() => setActive(false)}
+        />
+      ) : (
+        <>
+          <p>{t("tools.beforeCheck", names[client], model)}</p>
+          <Button variant="outline" onClick={() => {
+            setFreshOnly(false)
+            setAttempt((n) => n + 1)
+            setActive(true)
+          }}>
+            {t("tools.watch")}
+          </Button>
+        </>
+      )}
+    </section>
+  )
+}

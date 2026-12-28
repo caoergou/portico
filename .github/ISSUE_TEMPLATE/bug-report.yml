@@ -1,0 +1,42 @@
+name: Bug report
+description: Something broke, returned the wrong status or miscalculated usage
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Do not paste real provider API keys, personal `ptc_...` keys, session cookies, or private prompt contents.** For suspected security vulnerabilities, report privately via the repository **Security** tab instead of a public issue.
+  - type: input
+    id: version
+    attributes:
+      label: Portico version or image digest
+      placeholder: e.g. v0.1.0, ghcr.io/caoergou/portico@sha256:...
+    validations: { required: true }
+  - type: dropdown
+    id: deployment
+    attributes:
+      label: Deployment mode
+      options:
+        - Docker (single container + SQLite)
+        - Docker Compose (self-host bundle)
+        - Kubernetes / Helm (PostgreSQL)
+        - Kubernetes / Helm (SQLite)
+        - Standalone binary / --demo
+    validations: { required: true }
+  - type: input
+    id: path
+    attributes:
+      label: Client & upstream protocol / provider
+      placeholder: e.g. Codex CLI (OpenAI Responses) -> Anthropic Messages (claude-sonnet-4-5)
+    validations: { required: false }
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce & observed behavior
+      description: Include the redacted request ID (X-Portico-Request-Id), HTTP status, error code, or console screen if available.
+    validations: { required: true }
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations: { required: true }

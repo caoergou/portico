@@ -1,0 +1,84 @@
+import { describe, expect, it } from "vitest"
+
+import { en } from "./en"
+import { LOCALES, pickLocale, translate } from "./index"
+import { zhCN } from "./zh-CN"
+
+const placeholders = (s: string) => [...s.matchAll(/\{\d+\}/g)].map((m) => m[0]).sort()
+
+describe("locales", () => {
+  it("have the same keys and placeholders", () => {
+    for (const [code, messages] of Object.entries(LOCALES)) {
+      expect(Object.keys(messages).sort(), code).toEqual(Object.keys(en).sort())
+      for (const key of Object.keys(en) as (keyof typeof en)[]) {
+        expect(placeholders(messages[key]), `${code} ${key}`).toEqual(placeholders(en[key]))
+        expect(messages[key].trim(), `${code} ${key}`).not.toBe("")
+      }
+    }
+  })
+
+  it("use full-width punctuation in Chinese", () => {
+    for (const [key, value] of Object.entries(zhCN)) {
+      expect(value, key).not.toMatch(/[一-鿿][,.;:!?]|[,;:!?][一-鿿]/)
+    }
+  })
+
+  it("pick the saved language, then the browser's, then English", () => {
+    expect(pickLocale(["zh-CN", "en-US"])).toBe("zh-CN")
+    expect(pickLocale(["", "zh-TW"])).toBe("zh-CN")
+    expect(pickLocale(["en", "zh-CN"])).toBe("en")
+    expect(pickLocale(["fr-FR"])).toBe("en")
+    expect(pickLocale([])).toBe("en")
+  })
+
+  it("fill placeholders", () => {
+    expect(translate("zh-CN", "shell.request_id", "abc")).toBe("请求 ID abc")
+  })
+})
+
+describe("first-run and gateway terminology", () => {
+  it("uses current navigation labels and keeps the two kinds of codes separate", () => {
+    expect(en["settings.budgetHint"]).toContain("in " + en["nav.people"])
+    expect(en["devices.allAsk"]).toContain("connect codes")
+    // The sign-in page names a button and the page it is on.
+    for (const texts of [en, zhCN]) for (const name of ["devices.others", "nav.account"] as const) expect(texts["signin.browserOnly"]).toContain(texts[name])
+    expect(en["setup.token"]).toBe("Setup code")
+    expect(zhCN["tools.secret"]).toContain("不要让我在聊天中粘贴密钥。")
+    expect(translate("en", "tools.sent", "target")).toBe("New request received for model target.")
+  })
+
+  it("keeps periods, unknown prices and permission outcomes distinct", () => {
+    expect(en["people.unused"]).toBe("No calls this month")
+    expect(en["usage.cache"]).toBe("Cache hit rate")
+    expect(zhCN["usage.unknown"]).toBe("未知")
+    expect(zhCN["usage.unknown"]).not.toBe(zhCN["usage.unpriced"])
+    expect(zhCN["models.slots"]).toBe("固定模型名")
+    for (const locale of [en, zhCN]) {
+      expect(locale["connect.pdf"]).toBe(locale["models.pdf"])
+      expect(locale["setup.address"]).toBe(locale["settings.url"])
+      expect(locale["usage.denied"]).toBe(locale["status.denied"])
+      expect(locale["invite.invalid"]).toContain("1,024")
+    }
+  })
+
+  it("keeps the public terms on the existing identifiers", () => {
+    expect(en["overview.flow.supplier"]).toBe("Provider")
+    expect(zhCN["overview.live.failovers"]).toBe("切换到备用")
+    expect(zhCN["people.revoke"]).toBe("撤销")
+    expect(zhCN["traces.copy"]).toBe(zhCN["usage.copy"])
+    expect(zhCN["status.id"]).toBe("请求 ID")
+    expect(en["status.denied"]).toBe("Denied")
+    expect(zhCN["status.denied"]).toBe("已拦截")
+  })
+})
+
+it("warns visitors about sharing, resets and private data before and after sign-in", () => {
+  for (const key of ["demo.intro", "demo.notice"] as const) {
+    for (const phrase of ["Shared demo", "Others can see", "resets regularly", "Never enter real keys or personal information"]) {
+      expect(en[key]).toContain(phrase)
+    }
+    for (const phrase of ["共享演示", "其他人能看到", "定期重置", "请勿输入真实密钥或个人信息"]) {
+      expect(zhCN[key]).toContain(phrase)
+    }
+  }
+})

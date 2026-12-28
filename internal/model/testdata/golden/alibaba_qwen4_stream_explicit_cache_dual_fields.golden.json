@@ -1,0 +1,43 @@
+{
+  "fixture": "alibaba/stream_explicit_cache_qwen4.sse",
+  "stream": true,
+  "metered_usage": {
+    "cache_read_tokens": 256,
+    "cache_write_tokens": 2048,
+    "input_tokens": 256,
+    "output_tokens": 64
+  },
+  "responses_status": "completed",
+  "responses_reasoning": "Checking cached prefix.",
+  "responses_text": "Done.",
+  "responses_wire_usage": {
+    "input_tokens": 2560,
+    "input_tokens_details": {
+      "cache_write_tokens": 2048,
+      "cached_tokens": 256
+    },
+    "output_tokens": 64,
+    "output_tokens_details": {
+      "reasoning_tokens": 18
+    },
+    "total_tokens": 2624
+  },
+  "messages_stop_reason": "end_turn",
+  "messages_text": "Done.",
+  "messages_wire_usage": {
+    "cache_creation_input_tokens": 2048,
+    "cache_read_input_tokens": 256,
+    "input_tokens": 256,
+    "output_tokens": 64
+  },
+  "gemini_wire_usage": {
+    "cachedContentTokenCount": 256,
+    "candidatesTokenCount": 64,
+    "promptTokenCount": 2560,
+    "totalTokenCount": 2624
+  },
+  "catalog_provider": "alibaba",
+  "catalog_model": "qwen4-max",
+  "settled_microdollars": 4270,
+  "cost_pending": false
+}

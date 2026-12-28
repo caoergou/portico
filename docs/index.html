@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Portico · Open-source, self-hosted AI gateway for organization-wide model access</title>
+  <meta name="description" content="Keep provider keys on your gateway. People use personal keys and unattended jobs use owned service accounts. Spending limits apply before a request leaves, and a request ID lets both sides investigate the same call.">
+  <meta property="og:title" content="Portico · Open-source, self-hosted AI gateway for organization-wide model access">
+  <meta property="og:description" content="Keep provider keys on your gateway. People use personal keys and unattended jobs use owned service accounts. Spending limits apply before a request leaves, and a request ID lets both sides investigate the same call.">
+  <meta property="og:url" content="https://caoergou.github.io/portico/">
+  <meta property="og:image" content="https://caoergou.github.io/portico/media/og-card.png">
+  <meta property="og:image:alt" content="Portico · Open-source, self-hosted AI gateway for organization-wide model access">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="canonical" href="https://caoergou.github.io/portico/">
+  <link rel="describedby" href="llms.txt">
+  <link rel="alternate" hreflang="en" href="https://caoergou.github.io/portico/">
+  <link rel="alternate" hreflang="zh-CN" href="https://caoergou.github.io/portico/zh/">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%7Bfill%3A%2326262b%3Bstroke%3A%2374747d%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%23111113%22%2F%3E%3Cpath%20d%3D%22M8%2019v-6a5%205%200%200%201%2010%200v6m-5%200v-5%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
+  <link rel="stylesheet" href="assets/landing.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="bar bar-landing">
+      <a class="mark" href="index.html"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%7Bfill%3A%2326262b%3Bstroke%3A%2374747d%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%23111113%22%2F%3E%3Cpath%20d%3D%22M8%2019v-6a5%205%200%200%201%2010%200v6m-5%200v-5%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E" alt="">Portico</a>
+      <nav>
+        <a class="wide-nav" href="index.html#quickstart">Quick Start</a>
+        <a class="wide-nav" href="index.html#why-portico">Why Portico</a>
+        <a href="#docs">Docs</a>
+        <a class="wide-nav" href="site-docs/changelog.html">Changelog</a>
+        <a href="https://github.com/caoergou/portico">GitHub</a>
+        <a class="lang-pill" href="zh/index.html" hreflang="zh-CN" lang="zh-CN">中文</a>
+      </nav>
+    </div>
+  </header>
+<main class="landing-main">
+  <section class="hero">
+    <div class="pitch">
+      <div class="eyebrow">Open-source · Self-hosted · Apache 2.0</div>
+      <h1>Connect models once<br><span>for teammates and agents.</span></h1>
+      <p>Keep provider keys on your gateway. People use personal keys and unattended jobs use owned service accounts. Spending limits apply before a request leaves, and a request ID lets both sides investigate the same call.</p>
+      <div class="actions">
+        <a class="btn btn-primary" href="#quickstart">Try locally</a>
+        <a class="btn btn-secondary" href="site-docs/member-setup.html#in-the-portal">Invited? See setup steps</a>
+      </div>
+      <p class="release-note"><a href="https://portico-demo-1jbz.onrender.com">Open the demo</a> · Sample data. No sign-up. Allow a minute to wake up. Reload on timeout. <a href="site-docs/inspect-request.html">Request failed? Check the error</a></p>
+    </div>
+    <div class="example">
+      <div class="switcher">
+        <button type="button" aria-pressed="true" aria-controls="member">Member view</button>
+        <button type="button" aria-pressed="false" aria-controls="admin">Admin view</button>
+        <span>Example data</span>
+      </div>
+      <div class="trace">
+        <div class="trace-head"><strong>Code review</strong><code>portico/coding</code></div>
+        <div class="request-id">14:32:08 · req_demo_cancel</div>
+        <section id="member">
+          <h2>I canceled the request. Will I be charged?</h2>
+          <dl>
+            <div><dt>Status</dt><dd>Canceled by client</dd></div>
+            <div><dt>Cost</dt><dd class="pending">Pending</dd></div>
+          </dl>
+          <p>Share the request ID with an admin to investigate together. Keep conversations and keys private.</p>
+        </section>
+        <section id="admin" hidden>
+          <h2>The gateway sent the request</h2>
+          <dl>
+            <div><dt>Primary route</dt><dd>429 · Rate limited</dd></div>
+            <div><dt>Backup route</dt><dd class="pending">Sent, no usage reported</dd></div>
+          </dl>
+          <p>The provider did not report usage. Check its invoice for a charge even if the reservation has expired.</p>
+        </section>
+      </div>
+    </div>
+  </section>
+  <section class="section-block" id="why-portico">
+    <div class="section-head"><h2>Common admin tasks</h2></div>
+    <div class="cases"><section class="use-case"><span class="step">01</span><h3>How do I onboard a teammate or agent?</h3><p>Invite a teammate to use a personal key. For an agent, an admin approves the service account and its owner issues the key.</p><a href="site-docs/member-setup.html">Invite a teammate or request an account</a></section>
+<section class="use-case"><span class="step">02</span><h3>How can a teammate and an agent share a budget?</h3><p>Put both accounts in one group. With a $100 monthly limit, $90 spent and $8 reserved, they have $2 left.</p><a href="site-docs/limits-and-billing.html">Set a shared group limit</a></section>
+<section class="use-case"><span class="step">03</span><h3>Which call cost the most?</h3><p>A client can send the same run ID with every request in a job. Open the run to see which step cost the most.</p><a href="site-docs/inspect-request.html#trace-one-run-of-a-job">See run IDs and compare costs</a></section></div>
+  </section>
+  <section class="section-block" id="quickstart">
+    <div class="section-head"><h2>Get started with Portico</h2>
+    <p>Choose one option. Both use port 8080 on your machine.</p></div>
+    <div class="installs">
+      <section>
+        <h3>Run the demo from source</h3>
+        <p>Build at the repository root. The build downloads dependencies. The demo uses simulated providers and needs no API key.</p>
+        <pre><code>docker build -t portico:local .
+docker run --rm -p 127.0.0.1:8080:8080 portico:local --demo</code></pre>
+        <p>Open <a href="http://localhost:8080/auth/login">the demo sign-in page</a> and compare the same request as Bob and Alice. Keep this writable sandbox on loopback.</p>
+        <div><a href="https://portico-demo-1jbz.onrender.com">Open the hosted demo</a> · Allow a minute to wake up. Reload on timeout.</div>
+      </section>
+      <section>
+        <h3>Start your own instance</h3>
+        <p>First public release target is v0.1.0. Until then, build a local image with the source guide. One person can start alone and invite colleagues later.</p>
+        <p>Use Compose v2. Choose local accounts or OIDC before first boot, back up the sealing key and configure HTTPS before inviting remote users.</p>
+        <a href="site-docs/install.html">Follow the single-host guide</a>
+      </section>
+    </div>
+  </section>
+  <section id="docs" class="section-block">
+    <div class="section-head"><h2>What do you need to do?</h2></div>
+    <div class="docs-cards"><a class="doc-link-card" href="site-docs/inspect-request.html"><strong>Investigate a request</strong><span>Check when to retry a 402 or look up a request ID and its cost.</span></a>
+<a class="doc-link-card" href="site-docs/limits-and-billing.html"><strong>Spending limits and costs</strong><span>Set a shared group limit for a teammate and an agent. Check the bill.</span></a>
+<a class="doc-link-card" href="site-docs/member-setup.html"><strong>Connect people and service accounts</strong><span>Set up Cursor or a CLI, request a service account and check usage.</span></a>
+<a class="doc-link-card" href="site-docs/inspect-request.html#trace-one-run-of-a-job"><strong>Run IDs and costs</strong><span>Tag every request in a job and compare two runs.</span></a>
+<a class="doc-link-card" href="site-docs/install.html"><strong>Install Portico</strong><span>Choose a release or source build, configure sign-in, and set up HTTPS.</span></a>
+<a class="doc-link-card" href="site-docs/connect-provider.html"><strong>Connect a provider</strong><span>Import a configuration, check subscription pricing, and grant model access.</span></a></div>
+    <nav class="more-docs" aria-label="More guides"><a href="site-docs/upgrade-and-backup.html">Upgrade and backup</a>
+<a href="site-docs/multi-replica.html">Multiple replicas on PostgreSQL</a>
+<a href="site-docs/providers-and-clients.html">Providers and clients</a>
+<a href="site-docs/comparison.html">Choosing a gateway</a>
+<a href="site-docs/roadmap.html">Roadmap</a>
+<a href="site-docs/known-limitations.html">Known limitations</a>
+<a href="site-docs/api.html">HTTP API reference</a>
+<a href="site-docs/architecture.html">Architecture</a>
+<a href="site-docs/invariants.html">Engineering invariants</a>
+<a href="site-docs/changelog.html">Changelog</a></nav>
+  </section>
+</main>
+  <footer class="site-footer site-footer-landing">
+    <div>Portico · A self-hosted AI gateway for your organization</div>
+    <div class="footer-links">
+      <a href="#docs">Docs</a>
+      <a href="site-docs/invariants.html">Invariants</a>
+      <a href="site-docs/known-limitations.html">Known Limitations</a>
+      <a href="https://github.com/caoergou/portico/releases">Releases</a>
+      <a href="https://github.com/caoergou/portico/blob/main/SECURITY.md">Security</a>
+      <a href="https://github.com/caoergou/portico/blob/main/LICENSE">Apache-2.0</a>
+    </div>
+  </footer>
+<script>
+document.querySelectorAll('pre > code').forEach(code => {
+  const btn = document.createElement('button');
+  const zh = document.documentElement.lang === 'zh-CN';
+  const label = zh ? '复制' : 'Copy';
+  btn.className = 'copy-btn';
+  btn.type = 'button';
+  btn.textContent = label;
+  btn.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(code.textContent.trim());
+      btn.textContent = zh ? '已复制' : 'Copied';
+    } catch {
+      btn.textContent = zh ? '请手动复制' : 'Copy manually';
+    }
+    setTimeout(() => { btn.textContent = label; }, 1800);
+  });
+  code.parentElement.appendChild(btn);
+});
+const views = document.querySelectorAll('.switcher button');
+views.forEach(button => button.addEventListener('click', () => {
+  views.forEach(view => {
+    view.setAttribute('aria-pressed', String(view === button));
+    document.getElementById(view.getAttribute('aria-controls')).hidden = view !== button;
+  });
+}));
+</script>
+</body>
+</html>

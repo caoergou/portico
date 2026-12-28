@@ -1,0 +1,461 @@
+import * as React from "react"
+import { renderToStaticMarkup } from "react-dom/server"
+import { afterEach, describe, expect, it, vi } from "vitest"
+
+import { I18nProvider, translate } from "@/i18n"
+import * as i18n from "@/i18n"
+import { setDisplayCurrency } from "@/lib/currency"
+import * as portal from "@/lib/portal"
+import { PortalError } from "@/lib/portal"
+import { Limits, SharedPoolLimits } from "./actions"
+import { ChangeLimit } from "./change-limit"
+import type { BudgetPool, BudgetPoolPreview, EveryoneEffect, Group, LimitEffect, PausableQuota, Person } from "./data"
+import { EveryoneLimit } from "./everyone"
+import { Members } from "./list"
+import type { MemberPolicy } from "./policy"
+
+type Fiber = {
+  states: unknown[]
+  refs: { current: unknown }[]
+  memos: { value: unknown; deps?: readonly unknown[] }[]
+  sIdx: number
+  rIdx: number
+  mIdx: number
+}
+
+const activeFibers = vi.hoisted(() => ({ current: null as Fiber | null }))
+
+vi.mock("react", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("react")>()
+  const depsEqual = (a?: readonly unknown[], b?: readonly unknown[]) =>
+    !!a && !!b && a.length === b.length && a.every((v, i) => Object.is(v, b[i]))
+  const useState = ((init?: unknown) => {
+    const f = activeFibers.current
+    if (!f) return (actual.useState as (i?: unknown) => unknown)(init)
+    const i = f.sIdx++
+    if (!(i in f.states)) f.states[i] = typeof init === "function" ? (init as () => unknown)() : init
+    const set = (next: unknown) => {
+      f.states[i] = typeof next === "function" ? (next as (prev: unknown) => unknown)(f.states[i]) : next
+    }
+    return [f.states[i], set]
+  }) as typeof actual.useState
+  const useRef = ((init: unknown) => {
+    const f = activeFibers.current
+    if (!f) return actual.useRef(init)
+    const i = f.rIdx++
+    if (!(i in f.refs)) f.refs[i] = { current: init }
+    return f.refs[i]
+  }) as typeof actual.useRef
+  const useMemo = ((fn: () => unknown, deps: React.DependencyList) => {
+    const f = activeFibers.current
+    if (!f) return actual.useMemo(fn, deps)
+    const i = f.mIdx++
+    if (!(i in f.memos) || !depsEqual(f.memos[i].deps, deps)) f.memos[i] = { value: fn(), deps }
+    return f.memos[i].value
+  }) as typeof actual.useMemo
+  const useCallback = ((fn: unknown, deps?: readonly unknown[]) => {
+    if (!activeFibers.current) return actual.useCallback(fn as never, deps as never)
+    return fn
+  }) as typeof actual.useCallback
+  const useEffect = ((effect: React.EffectCallback, deps?: React.DependencyList) => {
+    if (!activeFibers.current) actual.useEffect(effect, deps)
+  }) as typeof actual.useEffect
+  const useId = (() => (activeFibers.current ? "test-id" : actual.useId())) as typeof actual.useId
+  const useSyncExternalStore = ((sub: () => () => void, getSnap: () => unknown, getServerSnap?: () => unknown) => {
+    if (!activeFibers.current) return actual.useSyncExternalStore(sub, getSnap, getServerSnap)
+    return getSnap()
+  }) as typeof actual.useSyncExternalStore
+  const useDeferredValue = ((v: unknown) => (activeFibers.current ? v : actual.useDeferredValue(v))) as typeof actual.useDeferredValue
+  const useContext = ((ctx: React.Context<unknown>) => {
+    if (!activeFibers.current) return actual.useContext(ctx)
+    return (ctx as unknown as { _currentValue?: unknown })._currentValue
+  }) as typeof actual.useContext
+  const wrapped = { ...actual, useState, useRef, useMemo, useCallback, useEffect, useLayoutEffect: useEffect, useId, useSyncExternalStore, useDeferredValue, useContext }
+  return { ...wrapped, default: wrapped }
+})
+
+vi.mock("./panel", () => ({
+  SidePanel: ({ open, children, title, close }: { open: boolean; title: string; close: () => void; children?: React.ReactNode }) =>
+    open ? React.createElement("div", { "data-mock-panel": title, "data-close-handler": close }, children) : null,
+}))
+
+// The hooks above are stand-ins, and no page is refreshed here.
+vi.mock("@/lib/use-refresh", () => ({ useRefresh() {} }))
+
+vi.mock("@/components/ui/dialog", () => ({
+  Dialog: ({ open, children }: { open?: boolean; onOpenChange?: (v: boolean) => void; children?: React.ReactNode }) =>
+    open ? React.createElement("div", { "data-mock-dialog": "open" }, children) : null,
+  DialogContent: ({ children, ...rest }: React.ComponentProps<"div"> & { showCloseButton?: boolean }) => {
+    const props = { ...rest }
+    delete (props as { showCloseButton?: boolean }).showCloseButton
+    return React.createElement("div", props, children)
+  },
+  DialogHeader: ({ children, ...rest }: React.ComponentProps<"div">) => React.createElement("div", rest, children),
+  DialogTitle: ({ children, ...rest }: React.ComponentProps<"h2">) => React.createElement("h2", rest, children),
+  DialogDescription: ({ children, ...rest }: React.ComponentProps<"p">) => React.createElement("p", rest, children),
+  DialogFooter: ({ children, ...rest }: React.ComponentProps<"div">) => React.createElement("div", rest, children),
+}))
+
+type El = React.ReactElement<Record<string, unknown>>
+
+function walkElements(node: React.ReactNode, visit: (el: El) => void): void {
+  if (Array.isArray(node)) {
+    for (const item of node) walkElements(item, visit)
+    return
+  }
+  if (!React.isValidElement(node)) return
+  const el = node as El
+  visit(el)
+  walkElements(el.props.children as React.ReactNode, visit)
+}
+
+function createHarness<P extends Record<string, unknown>>(Comp: (props: P) => React.ReactNode) {
+  const fiber: Fiber = { states: [], refs: [], memos: [], sIdx: 0, rIdx: 0, mIdx: 0 }
+  let tree: React.ReactNode = null
+  let lastProps!: P
+  const run = (p: P) => {
+    lastProps = p
+    fiber.sIdx = 0
+    fiber.rIdx = 0
+    fiber.mIdx = 0
+    activeFibers.current = fiber
+    try {
+      tree = Comp(p)
+    } finally {
+      activeFibers.current = null
+    }
+    return tree
+  }
+  return {
+    render: (p?: P) => run(p ?? lastProps),
+    find: (pred: (el: El) => boolean): El | undefined => {
+      let found: El | undefined
+      walkElements(tree, (el) => {
+        if (!found && pred(el)) found = el
+      })
+      return found
+    },
+    findAll: (pred: (el: El) => boolean): El[] => {
+      const list: El[] = []
+      walkElements(tree, (el) => {
+        if (pred(el)) list.push(el)
+      })
+      return list
+    },
+    text: () => {
+      const out: string[] = []
+      walkElements(tree, (el) => {
+        if (typeof el.props.children === "string") out.push(el.props.children)
+      })
+      return out.join(" ")
+    },
+  }
+}
+
+function mockEnglish() {
+  vi.spyOn(i18n, "useI18n").mockReturnValue({
+    locale: "en",
+    setLocale: vi.fn(),
+    t: (key, ...args) => translate("en", key, ...args),
+  })
+}
+
+const emptyLevel = { status: "none" as const, limits: [] }
+const makePolicy = (overrides: Partial<MemberPolicy> = {}): MemberPolicy => ({
+  revision: 3,
+  timezone: "UTC",
+  paused: false,
+  limits: [{ period: "monthly", currency: "USD", amount: 100_000_000 }],
+  groups: [{ id: "eng", name: "Engineering" }],
+  groups_unknown: false,
+  periods: (["monthly", "weekly", "daily"] as const).map((period) => ({
+    period,
+    personal: period === "monthly" ? { status: "set" as const, limits: [{ currency: "USD", amount: 100_000_000 }] } : emptyLevel,
+    group: emptyLevel,
+    everyone: emptyLevel,
+    source: period === "monthly" ? "person" as const : "none" as const,
+    in_effect: [],
+  })),
+  shared: [],
+  next_request_refused: false,
+  missing_exchange_rates: [],
+  ...overrides,
+})
+
+const testGroup: Group = {
+  name: "eng",
+  admin: false,
+  members: ["alice", "bob"],
+  allow: ["*"],
+}
+
+afterEach(() => {
+  vi.restoreAllMocks()
+  setDisplayCurrency(undefined)
+})
+
+describe("ChangeLimit (#621)", () => {
+  function mountForm(saved: MemberPolicy, preview: MemberPolicy, opts: { close?: () => void } = {}) {
+    mockEnglish()
+    setDisplayCurrency({ display: "USD", rates: {} })
+    vi.spyOn(portal, "usePortal").mockImplementation((path) => {
+      if (!path) return { data: undefined, error: null, loading: false, refreshing: false, reload: vi.fn() }
+      if (path.includes("limits=")) return { data: preview, error: null, loading: false, refreshing: false, reload: vi.fn() }
+      return { data: saved, error: null, loading: false, refreshing: false, reload: vi.fn() }
+    })
+    vi.spyOn(portal, "useLastGood").mockReturnValue(saved)
+    vi.spyOn(portal, "useDebounced").mockImplementation((v) => v)
+    const outer = createHarness(ChangeLimit)
+    const props = { user: "alice", name: "Alice", groupName: (g: string) => g, close: opts.close ?? vi.fn() }
+    outer.render(props)
+    outer.render(props)
+    const formEl = outer.find((el) => typeof el.type === "function" && el.type.name === "Form")!
+    const form = createHarness(formEl.type as (p: Record<string, unknown>) => React.ReactNode)
+    form.render(formEl.props)
+    return { outer, form }
+  }
+
+  it("opens centered confirmation when lowering would immediately block, and closes it on edit", async () => {
+    const put = vi.spyOn(portal, "portalJSON").mockResolvedValue({ revision: 4, paused: false, limits: [] })
+    const { form } = mountForm(
+      makePolicy({ next_request_refused: false }),
+      makePolicy({ next_request_refused: true }),
+    )
+    const input = form.find((el) => el.props?.name === "limit-monthly")!
+    ;(input.props.onChange as (e: { currentTarget: { value: string } }) => void)({ currentTarget: { value: "10" } })
+    form.render()
+
+    const formNode = form.find((el) => el.type === "form")!
+    await (formNode.props.onSubmit as (e: { preventDefault: () => void }) => Promise<void>)({ preventDefault: vi.fn() })
+    form.render()
+
+    // Must not PUT before confirmation.
+    expect(put).not.toHaveBeenCalled()
+    expect(form.find((el) => el.props?.open === true)).toBeDefined()
+
+    // Any edit closes the confirmation immediately.
+    const editedInput = form.find((el) => el.props?.name === "limit-monthly")!
+    ;(editedInput.props.onChange as (e: { currentTarget: { value: string } }) => void)({ currentTarget: { value: "12" } })
+    form.render()
+    expect(form.find((el) => el.props?.open === true)).toBeUndefined()
+  })
+
+  it("sends the confirmed snapshot when confirmed", async () => {
+    const put = vi.spyOn(portal, "portalJSON").mockResolvedValue({ revision: 4, paused: false, limits: [] })
+    const { form } = mountForm(
+      makePolicy({ next_request_refused: false }),
+      makePolicy({ next_request_refused: true }),
+    )
+    const input = form.find((el) => el.props?.name === "limit-monthly")!
+    ;(input.props.onChange as (e: { currentTarget: { value: string } }) => void)({ currentTarget: { value: "10" } })
+    form.render()
+    await (form.find((el) => el.type === "form")!.props.onSubmit as (e: { preventDefault: () => void }) => Promise<void>)({ preventDefault: vi.fn() })
+    form.render()
+
+    const confirmDialog = form.find((el) => el.props?.open === true)!
+    await (confirmDialog.props.onConfirm as () => void)()
+    expect(put).toHaveBeenCalledWith(
+      "/admin/api/limits/members/alice",
+      expect.objectContaining({
+        method: "PUT",
+        body: { revision: 3, limits: [{ period: "monthly", currency: "USD", amount: 10_000_000 }] },
+      }),
+    )
+  })
+})
+
+describe("EveryoneLimit (#621)", () => {
+  function mountEditor(effect: EveryoneEffect) {
+    mockEnglish()
+    setDisplayCurrency({ display: "USD", rates: {} })
+    const quota = { revision: 2, limits: [{ period: "monthly" as const, currency: "USD", amount: 500_000_000 }] }
+    vi.spyOn(portal, "usePortal").mockImplementation((path) => {
+      if (!path) return { data: undefined, error: null, loading: false, refreshing: false, reload: vi.fn() }
+      if (path.includes("/preview")) return { data: effect, error: null, loading: false, refreshing: false, reload: vi.fn() }
+      return { data: quota, error: null, loading: false, refreshing: false, reload: vi.fn() }
+    })
+    vi.spyOn(portal, "useDebounced").mockImplementation((v) => v)
+    const outer = createHarness(EveryoneLimit)
+    outer.render({ limitsZone: "UTC" })
+    const editorEl = outer.find((el) => typeof el.type === "function" && el.type.name === "Editor")!
+    const editor = createHarness(editorEl.type as (p: Record<string, unknown>) => React.ReactNode)
+    editor.render(editorEl.props)
+    return editor
+  }
+
+  it("saves in one click when nobody would be refused", async () => {
+    const put = vi.spyOn(portal, "portalJSON").mockResolvedValue({ revision: 3, limits: [] })
+    const editor = mountEditor({ affected: 2, refused: 0, newly_refused: 0, unlimited: 0, unknown: 0, without_limit: 0, members: [], service_accounts_without_limit: [] })
+    const input = editor.find((el) => el.props?.name === "everyone-monthly")!
+    ;(input.props.onChange as (e: { currentTarget: { value: string } }) => void)({ currentTarget: { value: "600" } })
+    editor.render()
+
+    await (editor.find((el) => el.type === "form")!.props.onSubmit as (e: { preventDefault: () => void }) => Promise<void>)({ preventDefault: vi.fn() })
+    expect(put).toHaveBeenCalledTimes(1)
+    expect(editor.find((el) => el.props?.open === true)).toBeUndefined()
+  })
+
+  it("opens centered confirmation when refused > 0 and closes it on edit", async () => {
+    const put = vi.spyOn(portal, "portalJSON").mockResolvedValue({ revision: 3, limits: [] })
+    const editor = mountEditor({ affected: 2, refused: 1, newly_refused: 1, unlimited: 0, unknown: 1, without_limit: 0, members: [], service_accounts_without_limit: [] })
+    const input = editor.find((el) => el.props?.name === "everyone-monthly")!
+    ;(input.props.onChange as (e: { currentTarget: { value: string } }) => void)({ currentTarget: { value: "50" } })
+    editor.render()
+
+    await (editor.find((el) => el.type === "form")!.props.onSubmit as (e: { preventDefault: () => void }) => Promise<void>)({ preventDefault: vi.fn() })
+    editor.render()
+    expect(put).not.toHaveBeenCalled()
+    expect(editor.find((el) => el.props?.open === true)).toBeDefined()
+
+    const edited = editor.find((el) => el.props?.name === "everyone-monthly")!
+    ;(edited.props.onChange as (e: { currentTarget: { value: string } }) => void)({ currentTarget: { value: "60" } })
+    editor.render()
+    expect(editor.find((el) => el.props?.open === true)).toBeUndefined()
+  })
+
+  it("shows conflict banner on 409 instead of retrying stale revision", async () => {
+    vi.spyOn(portal, "portalJSON").mockRejectedValue(new PortalError(409, "req-409"))
+    const editor = mountEditor({ affected: 1, refused: 0, newly_refused: 0, unlimited: 0, unknown: 0, without_limit: 0, members: [], service_accounts_without_limit: [] })
+    const input = editor.find((el) => el.props?.name === "everyone-monthly")!
+    ;(input.props.onChange as (e: { currentTarget: { value: string } }) => void)({ currentTarget: { value: "600" } })
+    editor.render()
+
+    await (editor.find((el) => el.type === "form")!.props.onSubmit as (e: { preventDefault: () => void }) => Promise<void>)({ preventDefault: vi.fn() })
+    editor.render()
+    expect(editor.find((el) => el.props?.["data-testid"] === "everyone-conflict")).toBeDefined()
+  })
+})
+
+describe("Group Limits editor (#621)", () => {
+  function mountLimits(saved: PausableQuota, effect: (limits: string) => LimitEffect) {
+    mockEnglish()
+    setDisplayCurrency({ display: "USD", rates: {} })
+    vi.spyOn(portal, "useDebounced").mockImplementation((v) => v)
+    vi.spyOn(portal, "usePortal").mockImplementation((path) => ({
+      data: !path ? undefined : path.includes("/preview") ? effect(decodeURIComponent(path)) : saved, error: null, loading: false, refreshing: false, reload: vi.fn(),
+    }))
+    const outer = createHarness(Limits)
+    outer.render({ path: "/admin/api/limits/groups/eng", group: testGroup, limitsZone: "UTC" })
+    const editorEl = outer.find((el) => typeof el.type === "function" && el.type.name === "LimitsEditor")!
+    const editor = createHarness(editorEl.type as (p: Record<string, unknown>) => React.ReactNode)
+    editor.render(editorEl.props)
+    return editor
+  }
+
+  it("saves directly when nobody is blocked anew, confirms when somebody is, and closes confirm on edit", async () => {
+    const put = vi.spyOn(portal, "portalJSON").mockResolvedValue({ revision: 2, paused: false, limits: [] })
+    const editor = mountLimits({ revision: 1, paused: false, limits: [{ period: "monthly", currency: "USD", amount: 100_000_000 }] },
+      (limits) => ({ affected: 2, refused: 2, newly_refused: limits.includes(":50000000") ? 1 : 0, unlimited: 0, unknown: 0, members: [] }))
+
+    const input = editor.find((el) => el.props?.name === "monthlyUSD")!
+    ;(input.props.onChange as (e: { currentTarget: { value: string } }) => void)({ currentTarget: { value: "200" } })
+    editor.render()
+    await (editor.find((el) => el.type === "form")!.props.onSubmit as (e: { preventDefault: () => void }) => Promise<void>)({ preventDefault: vi.fn() })
+    expect(put).toHaveBeenCalledTimes(1)
+
+    put.mockClear()
+    const input2 = editor.find((el) => el.props?.name === "monthlyUSD")!
+    ;(input2.props.onChange as (e: { currentTarget: { value: string } }) => void)({ currentTarget: { value: "50" } })
+    editor.render()
+    await (editor.find((el) => el.type === "form")!.props.onSubmit as (e: { preventDefault: () => void }) => Promise<void>)({ preventDefault: vi.fn() })
+    editor.render()
+    expect(put).not.toHaveBeenCalled()
+    expect(editor.find((el) => el.props?.open === true)).toBeDefined()
+
+    const input3 = editor.find((el) => el.props?.name === "monthlyUSD")!
+    ;(input3.props.onChange as (e: { currentTarget: { value: string } }) => void)({ currentTarget: { value: "60" } })
+    editor.render()
+    expect(editor.find((el) => el.props?.open === true)).toBeUndefined()
+  })
+})
+
+describe("SharedPoolLimits (#621)", () => {
+  function mountPool(pool: BudgetPool, answer: Partial<BudgetPoolPreview> = {}) {
+    mockEnglish()
+    setDisplayCurrency({ display: "USD", rates: {} })
+    vi.spyOn(portal, "useDebounced").mockImplementation((v) => v)
+    vi.spyOn(portal, "usePortal").mockImplementation((path) => ({
+      data: path ? { ...pool, ...JSON.parse(new URLSearchParams(path.split("?")[1]).get("pool")!), blocks: false, ...answer } : undefined,
+      error: null, loading: false, refreshing: false, reload: vi.fn(),
+    }))
+    const harness = createHarness(SharedPoolLimits)
+    harness.render({ group: testGroup, displayName: "Engineering", pool, limitsZone: "UTC", updated: vi.fn() })
+    return harness
+  }
+
+  const basePool = (overrides: Partial<BudgetPool> = {}): BudgetPool => ({
+    group_id: "eng",
+    name: "Engineering",
+    shared_pool_enabled: true,
+    shared_pool_currency: "USD",
+    shared_pool_daily_micros: 0,
+    shared_pool_weekly_micros: 0,
+    shared_pool_monthly_micros: 200_000_000,
+    spent_monthly_micros: 80_000_000,
+    held_monthly_micros: 20_000_000,
+    ...overrides,
+  })
+
+  it("asks before saving exactly when the gateway says that saving blocks", async () => {
+    const put = vi.spyOn(portal, "portalJSON").mockResolvedValue(basePool())
+    for (const blocks of [false, true]) {
+      put.mockClear()
+      const pool = mountPool(basePool(), { blocks, monthly_state: "reached" })
+      const input = pool.find((el) => el.props?.name === "pool-monthly")!
+      ;(input.props.onChange as (e: { currentTarget: { value: string } }) => void)({ currentTarget: { value: "100" } })
+      pool.render()
+      await (pool.find((el) => el.type === "form")!.props.onSubmit as (e: { preventDefault: () => void }) => Promise<void>)({ preventDefault: vi.fn() })
+      pool.render()
+      expect(put).toHaveBeenCalledTimes(blocks ? 0 : 1)
+      expect(!!pool.find((el) => el.props?.open === true)).toBe(blocks)
+    }
+  })
+
+  it("shows usage unknown warning when spent is undefined instead of claiming nobody is blocked", () => {
+    const pool = mountPool(basePool({ spent_monthly_micros: undefined, held_monthly_micros: undefined }))
+    const input = pool.find((el) => el.props?.name === "pool-monthly")!
+    ;(input.props.onChange as (e: { currentTarget: { value: string } }) => void)({ currentTarget: { value: "100" } })
+    pool.render()
+    const preview = pool.find((el) => el.props?.["data-testid"] === "shared-pool-preview")
+    expect(preview).toBeDefined()
+    expect(pool.text()).toContain("Current usage is unknown")
+  })
+})
+
+describe("Members blocked view and Everyone default summary (#621)", () => {
+  it("renders blocked segment, unknown warning when unreadable, and distinct unknown Everyone default", () => {
+    const prevWindow = globalThis.window
+    vi.stubGlobal("window", {
+      location: { pathname: "/people", search: "?show=blocked" },
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    })
+    try {
+      const unknownPerson: Person = {
+        user: "u1",
+        name: "Unknown Member",
+        source: "local_account",
+        groups: ["eng"],
+        calls: 1,
+        spent: {},
+        pending_cost_rows: 0,
+        limit_state: "unknown",
+        limits: [],
+      }
+      const html = renderToStaticMarkup(React.createElement(I18nProvider, null, React.createElement(Members, {
+        people: [unknownPerson],
+        groups: [testGroup],
+        everyoneLimitSet: undefined,
+        groupName: (id: string) => id,
+        page: { current: null },
+        openGroups: vi.fn(),
+      })))
+      expect(html).toContain("Blocked")
+      expect(html).toContain("people-blocked-unknown")
+      expect(html).not.toContain("No blocked members.")
+      expect(html).toContain("Default for everyone: could not be read")
+    } finally {
+      vi.stubGlobal("window", prevWindow)
+    }
+  })
+})

@@ -1,0 +1,37 @@
+{
+  "fixture": "moonshot/stream_reasoning.sse",
+  "stream": true,
+  "metered_usage": {
+    "input_tokens": 9,
+    "output_tokens": 12
+  },
+  "responses_status": "completed",
+  "responses_reasoning": "Thinking aloud. ",
+  "responses_text": "Hello!",
+  "responses_wire_usage": {
+    "input_tokens": 9,
+    "input_tokens_details": {
+      "cached_tokens": 0
+    },
+    "output_tokens": 12,
+    "output_tokens_details": {
+      "reasoning_tokens": 7
+    },
+    "total_tokens": 21
+  },
+  "messages_stop_reason": "end_turn",
+  "messages_text": "Hello!",
+  "messages_wire_usage": {
+    "input_tokens": 9,
+    "output_tokens": 12
+  },
+  "gemini_wire_usage": {
+    "candidatesTokenCount": 12,
+    "promptTokenCount": 9,
+    "totalTokenCount": 21
+  },
+  "catalog_provider": "moonshotai",
+  "catalog_model": "kimi-k3",
+  "settled_microdollars": 207,
+  "cost_pending": false
+}

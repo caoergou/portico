@@ -1,0 +1,36 @@
+{
+  "fixture": "moonshot/text.json",
+  "stream": false,
+  "metered_usage": {
+    "input_tokens": 9,
+    "output_tokens": 5
+  },
+  "responses_status": "completed",
+  "responses_text": "Hello, world!",
+  "responses_wire_usage": {
+    "input_tokens": 9,
+    "input_tokens_details": {
+      "cached_tokens": 0
+    },
+    "output_tokens": 5,
+    "output_tokens_details": {
+      "reasoning_tokens": 0
+    },
+    "total_tokens": 14
+  },
+  "messages_stop_reason": "end_turn",
+  "messages_text": "Hello, world!",
+  "messages_wire_usage": {
+    "input_tokens": 9,
+    "output_tokens": 5
+  },
+  "gemini_wire_usage": {
+    "candidatesTokenCount": 5,
+    "promptTokenCount": 9,
+    "totalTokenCount": 14
+  },
+  "catalog_provider": "moonshotai",
+  "catalog_model": "kimi-k3",
+  "settled_microdollars": 102,
+  "cost_pending": false
+}

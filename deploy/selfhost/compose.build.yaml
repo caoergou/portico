@@ -1,0 +1,6 @@
+services:
+  portico:
+    image: portico:selfhost-local
+    pull_policy: build
+    build:
+      context: ../..

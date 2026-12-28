@@ -1,0 +1,38 @@
+# Endpoint: https://exa.ai/docs/reference/search
+# Pricing: https://exa.ai/docs/reference/pricing
+# Read: 2026-12-24. Developer list prices, excluding promotional credits.
+id: search-exa
+kind: tool
+category: web-search@1
+adapter: exa
+priority: 20
+name: Exa web search
+upstream:
+  url: https://api.exa.ai/search
+  map:
+    query: query
+    max_results: numResults
+    depth: type                     # basic -> lite, advanced -> auto
+    time_range: startPublishedDate  # rolling UTC cutoff
+    include_domains: includeDomains
+  fixed: { contents: { highlights: true } }
+provides: { mcp_tool: web_search, rest: /v1/search, stand_in: web_search }
+supply:
+  api_key: { secret: true }
+  plan: { name: pay-as-you-go }
+  egress: system
+  data_leaves_region: true
+# The adapter computes the quantities. The schema cannot express the depth
+# switch or the ten included results. No AI page summaries are requested.
+meter:
+  - dim: lite_search
+    quantity: usage.lite_search
+    price: { currency: USD, per_unit: 0.004 }
+  - dim: auto_search
+    quantity: usage.auto_search
+    price: { currency: USD, per_unit: 0.007 }
+  - dim: additional_result
+    quantity: usage.additional_result
+    price: { currency: USD, per_unit: 0.001 }
+credential: org
+defaults: { entitled: request-only }

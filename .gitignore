@@ -1,0 +1,6 @@
+bin/
+data/
+.env
+/internal/gateway/webui/dist/*
+!/internal/gateway/webui/dist/.gitkeep
+/web/node_modules/

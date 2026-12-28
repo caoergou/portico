@@ -1,0 +1,34 @@
+# Example Caddy reverse proxy configuration for Portico (automatic HTTPS + zero-buffered SSE).
+#
+# Prerequisites in Portico's environment (.env or /etc/portico/portico.env):
+#   PORTICO_PUBLIC_URL=https://ai.example.com
+#   PORTICO_TRUSTED_PROXIES=127.0.0.1/32,::1/128
+#
+# If Caddy runs in Docker Compose on a shared network with Portico:
+#   1. Replace 127.0.0.1:8080 below with portico:8080.
+#   2. Set PORTICO_TRUSTED_PROXIES to your Docker proxy network CIDR (for example 172.18.0.0/16)
+#      so Portico trusts X-Forwarded-For for per-client sign-in and setup rate limits.
+
+ai.example.com {
+	# Match Portico's 16 MiB API request body limit.
+	request_body {
+		max_size 16MiB
+	}
+
+	# Use portico:8080 instead of 127.0.0.1:8080 when Caddy shares a Docker network with Portico.
+	reverse_proxy 127.0.0.1:8080 {
+		# Disable response buffering so SSE tokens flush immediately without stalling.
+		flush_interval -1
+
+		# Forward original host, client address, and scheme for OIDC callbacks and rate limits.
+		header_up Host {http.request.host}
+		header_up X-Forwarded-For {http.request.remote.host}
+		header_up X-Forwarded-Proto {http.request.scheme}
+
+		transport http {
+			# Allow long-running streaming and reasoning model responses.
+			read_timeout 600s
+			write_timeout 600s
+		}
+	}
+}

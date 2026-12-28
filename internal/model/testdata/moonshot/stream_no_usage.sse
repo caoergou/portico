@@ -1,0 +1,12 @@
+: Source: https://github.com/vercel/ai/blob/79d95b1053bb2bead60a96c13a6d04ad849f217d/packages/moonshotai/src/__fixtures__/moonshotai-stream-choice-usage.chunks.txt
+: Note: Recorded Moonshot stream with usage omitted from the terminal choice chunk to guard INV-03 unknown-is-not-zero settlement.
+: Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0).
+
+data: {"id":"chatcmpl-6a8de8b0aa0c275363b2fc8a","object":"chat.completion.chunk","created":1787685040,"model":"kimi-k2.5","choices":[{"index":0,"delta":{"role":"assistant","content":""},"finish_reason":null}],"system_fingerprint":"fpv0_1c3effa9"}
+
+data: {"id":"chatcmpl-6a8de8b0aa0c275363b2fc8a","object":"chat.completion.chunk","created":1787685040,"model":"kimi-k2.5","choices":[{"index":0,"delta":{"content":"OK."},"finish_reason":null}],"system_fingerprint":"fpv0_1c3effa9"}
+
+data: {"id":"chatcmpl-6a8de8b0aa0c275363b2fc8a","object":"chat.completion.chunk","created":1787685040,"model":"kimi-k2.5","choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"system_fingerprint":"fpv0_1c3effa9"}
+
+data: [DONE]
+

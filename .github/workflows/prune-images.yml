@@ -1,0 +1,179 @@
+name: Prune old GHCR images
+on:
+  schedule:
+    # Weekly cleanup on Sundays at 04:00 UTC.
+    - cron: '0 4 * * 0'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: List candidate versions without deleting them
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: prune-images
+  cancel-in-progress: false
+
+jobs:
+  prune:
+    if: github.repository == 'caoergou/portico'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      GH_TOKEN: ${{ secrets.GHCR_PRUNE_TOKEN || github.token }}
+      HAS_PRUNE_PAT: ${{ secrets.GHCR_PRUNE_TOKEN != '' }}
+      OWNER_TYPE: ${{ github.event.repository.owner.type }}
+      KEEP_SHA_COUNT: "20"
+      KEEP_SHA_DAYS: "30"
+      KEEP_RC_COUNT: "5"
+      KEEP_RC_DAYS: "14"
+      DRY_RUN: ${{ inputs.dry_run || false }}
+    steps:
+      - name: Apply GHCR image retention policy
+        shell: bash
+        run: |
+          OWNER="${GITHUB_REPOSITORY_OWNER,,}"
+          REPO_NAME="${GITHUB_REPOSITORY##*/}"
+          PKG="${REPO_NAME,,}"
+          if [[ "$OWNER_TYPE" == "Organization" ]]; then
+            API_BASE="/orgs/$OWNER/packages/container/$PKG"
+          elif [[ "$HAS_PRUNE_PAT" == "true" ]]; then
+            API_BASE="/user/packages/container/$PKG"
+          else
+            API_BASE="/users/$OWNER/packages/container/$PKG"
+          fi
+
+          raw_versions="$(mktemp)"
+          versions_json="$(mktemp)"
+          api_err="$(mktemp)"
+          trap 'rm -f "$raw_versions" "$versions_json" "$api_err"' EXIT
+
+          if ! gh api --paginate "$API_BASE/versions?per_page=100" --jq '.[]' > "$raw_versions" 2> "$api_err"; then
+            err_msg="$(cat "$api_err")"
+            if [[ "$OWNER_TYPE" != "Organization" && "$HAS_PRUNE_PAT" != "true" && "$err_msg" == *"HTTP 403"* ]]; then
+              echo "::notice::Skipping GHCR prune: GitHub REST API for user-owned Packages requires secrets.GHCR_PRUNE_TOKEN (PAT with read:packages and delete:packages)."
+              {
+                echo "### GHCR image retention skipped"
+                echo ""
+                echo "GitHub's Packages REST API denies \`GITHUB_TOKEN\` on personal user accounts (\`HTTP 403\`). Configure repository secret \`GHCR_PRUNE_TOKEN\` with \`read:packages\` and \`delete:packages\` scopes to enable automated pruning."
+              } >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            if [[ "$err_msg" == *"HTTP 404"* ]]; then
+              echo "::notice::Container package $PKG does not exist yet; nothing to prune."
+              exit 0
+            fi
+            cat "$api_err" >&2
+            exit 1
+          fi
+
+          jq -s 'sort_by(.created_at) | reverse' "$raw_versions" > "$versions_json"
+
+          now_epoch="$(date -u +%s)"
+          sha_cutoff="$((now_epoch - KEEP_SHA_DAYS * 86400))"
+          rc_cutoff="$((now_epoch - KEEP_RC_DAYS * 86400))"
+
+          sha_seen=0
+          rc_seen=0
+          pruned=0
+          kept=0
+
+          {
+            echo "### GHCR image retention report (dry_run=$DRY_RUN)"
+            echo ""
+            echo "Policy: keep all formal releases (\`vX.Y.Z\`) and \`edge\`; keep last $KEEP_SHA_COUNT \`sha-*\` images or newer than ${KEEP_SHA_DAYS}d; keep last $KEEP_RC_COUNT \`v*-rc.*\` images or newer than ${KEEP_RC_DAYS}d."
+            echo ""
+            echo "| Action | Version ID | Tags | Created | Reason |"
+            echo "| --- | --- | --- | --- | --- |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          while IFS= read -r row; do
+            vid="$(jq -r '.id' <<< "$row")"
+            created_at="$(jq -r '.created_at' <<< "$row")"
+            tags_json="$(jq -c '.metadata.container.tags // []' <<< "$row")"
+            tags_len="$(jq 'length' <<< "$tags_json")"
+            tags_str="$(jq -r 'join(", ")' <<< "$tags_json")"
+            created_epoch="$(date -u -d "$created_at" +%s)"
+
+            if [[ "$tags_len" -eq 0 ]]; then
+              kept=$((kept + 1))
+              continue
+            fi
+
+            has_protected=0
+            has_unknown=0
+            has_rc=0
+            has_sha=0
+            while IFS= read -r tag; do
+              if [[ "$tag" == "edge" ]] || [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+                has_protected=1
+                break
+              elif [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$ ]]; then
+                has_rc=1
+              elif [[ "$tag" =~ ^sha-[a-f0-9]+$ ]]; then
+                has_sha=1
+              else
+                has_unknown=1
+                break
+              fi
+            done < <(jq -r '.[]' <<< "$tags_json")
+
+            if [[ "$has_protected" -eq 1 ]]; then
+              echo "| keep | $vid | \`$tags_str\` | $created_at | protected tag |" >> "$GITHUB_STEP_SUMMARY"
+              kept=$((kept + 1))
+              continue
+            fi
+            if [[ "$has_unknown" -eq 1 ]]; then
+              echo "| keep | $vid | \`$tags_str\` | $created_at | unrecognized tag |" >> "$GITHUB_STEP_SUMMARY"
+              kept=$((kept + 1))
+              continue
+            fi
+
+            if [[ "$has_rc" -eq 0 && "$has_sha" -eq 1 ]]; then
+              sha_seen=$((sha_seen + 1))
+              if [[ "$sha_seen" -le "$KEEP_SHA_COUNT" ]]; then
+                echo "| keep | $vid | \`$tags_str\` | $created_at | recent sha ($sha_seen/$KEEP_SHA_COUNT) |" >> "$GITHUB_STEP_SUMMARY"
+                kept=$((kept + 1))
+                continue
+              fi
+              if [[ "$created_epoch" -ge "$sha_cutoff" ]]; then
+                echo "| keep | $vid | \`$tags_str\` | $created_at | within ${KEEP_SHA_DAYS}d |" >> "$GITHUB_STEP_SUMMARY"
+                kept=$((kept + 1))
+                continue
+              fi
+              reason="expired sha (>$KEEP_SHA_COUNT and >${KEEP_SHA_DAYS}d)"
+            elif [[ "$has_rc" -eq 1 ]]; then
+              rc_seen=$((rc_seen + 1))
+              if [[ "$rc_seen" -le "$KEEP_RC_COUNT" ]]; then
+                echo "| keep | $vid | \`$tags_str\` | $created_at | recent rc ($rc_seen/$KEEP_RC_COUNT) |" >> "$GITHUB_STEP_SUMMARY"
+                kept=$((kept + 1))
+                continue
+              fi
+              if [[ "$created_epoch" -ge "$rc_cutoff" ]]; then
+                echo "| keep | $vid | \`$tags_str\` | $created_at | within ${KEEP_RC_DAYS}d |" >> "$GITHUB_STEP_SUMMARY"
+                kept=$((kept + 1))
+                continue
+              fi
+              reason="expired rc (>$KEEP_RC_COUNT and >${KEEP_RC_DAYS}d)"
+            else
+              echo "| keep | $vid | \`$tags_str\` | $created_at | unrecognized tag |" >> "$GITHUB_STEP_SUMMARY"
+              kept=$((kept + 1))
+              continue
+            fi
+
+            if [[ "$DRY_RUN" == "true" ]]; then
+              echo "| would-prune | $vid | \`$tags_str\` | $created_at | $reason |" >> "$GITHUB_STEP_SUMMARY"
+            else
+              gh api -X DELETE "$API_BASE/versions/$vid"
+              echo "| pruned | $vid | \`$tags_str\` | $created_at | $reason |" >> "$GITHUB_STEP_SUMMARY"
+            fi
+            pruned=$((pruned + 1))
+          done < <(jq -c '.[]' "$versions_json")
+
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "Kept: $kept, Pruned: $pruned (dry_run=$DRY_RUN)." >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,16 @@
+- insert:
+    - id: llm-pi-ai-portico
+      name: "@deepseek-ai/dsh-llm-pi-ai/provider"
+      config:
+        provider: portico
+        displayName: Portico
+        apiKeyEnv: PORTICO_API_KEY
+        api: openai-completions
+        baseURL: "https://ai.example.com/v1"
+        models:
+          - id: "portico/coding"
+          - id: "gpt-5"
+- id: agent-default-model
+  config:
+    provider: portico
+    model: "portico/coding"

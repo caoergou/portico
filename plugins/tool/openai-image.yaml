@@ -1,0 +1,41 @@
+# Source: https://models.dev (provider "openai", model "gpt-image-2")
+# Endpoint: https://developers.openai.com/api/reference/resources/images/methods/generate/
+# Pricing: https://developers.openai.com/api/docs/pricing
+# Model docs: https://developers.openai.com/api/docs/models/gpt-image-2
+# Read: 2026-12-18. Check the vendor before relying on endpoints or prices.
+id: image-openai
+kind: tool
+category: image-generation@1
+adapter: openai-image
+priority: 20
+name: OpenAI GPT Image 2
+catalog:
+  source: models.dev
+  provider: openai              # model ID resolves to openai/gpt-image-2
+  models:
+    - gpt-image-2
+upstream:
+  url: https://api.openai.com/v1/images/generations
+  model: gpt-image-2
+  map:
+    prompt: prompt
+    size: size
+    n: n
+    output_format: output_format
+provides: { mcp_tool: generate_image, rest: /v1/images/generations }
+supply:
+  api_key: { secret: true }
+  egress: proxy-overseas
+  data_leaves_region: true
+  price_override: {}            # contract prices win over catalog list prices when set
+# Gap note: internal/catalog/models_dev_snapshot.json only stores per-million-token
+# pricing keys (i, o, r, w) — never per-image or per-resolution tiers — and omits
+# pricing (`p`) for openai/gpt-image-2. Leave meter pointing at catalog so missing
+# rates record PriceStatus="unknown" (cost_pending) rather than fabricating $0 (INV-03/INV-04).
+meter:
+  - dim: tokens
+    quantity: response.usage
+    price: { from: catalog }
+post: { rehost: object-storage }
+credential: org
+defaults: { entitled: request-only, quota: { output_image_per_month: 300 } }

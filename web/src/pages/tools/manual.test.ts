@@ -1,0 +1,143 @@
+import { createElement } from "react"
+import { renderToStaticMarkup } from "react-dom/server"
+import { describe, expect, it, vi } from "vitest"
+import { I18nProvider, type Locale } from "@/i18n"
+import { TimeZoneProvider } from "@/lib/time-zone"
+import { Setup } from "./manual"
+import type { ManifestQuery } from "@/lib/cli-manifest"
+import type { IssuedKeys } from "./issued-keys"
+import { preferencesFrom, setupCommand, type Config, type Preferences } from "./presets"
+
+let activeLocale: Locale = "en"
+
+vi.mock("@/lib/prefs", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/prefs")>()
+  return {
+    ...actual,
+    readPref: (k: string) => (k === actual.LOCALE_KEY ? activeLocale : null),
+    writePref: () => {},
+  }
+})
+
+vi.mock("./installer", () => ({
+  SetupTool: () => null,
+  Verification: () => null,
+}))
+
+const config: Config = {
+  client: "claude",
+  base: "https://ai.example.com",
+  model: "claude-sonnet-4",
+  protocol: "anthropic",
+  platform: "unix",
+  os: "macos",
+}
+
+const issued: IssuedKeys = { keys: {}, pending: false, error: undefined, asked: undefined, issue: () => {}, forget: () => {} }
+
+const texts = (html: string) => html.replace(/&#x27;/g, "'").replace(/<[^>]+>/g, "\n")
+
+const offeredBuild = { data: { available: true, targets: [{ os: "darwin", arch: "arm64", filename: "portico-darwin-arm64", url: "/connect/bin/darwin/arm64" }] }, loading: false, error: null, reload: () => {} } as unknown as ManifestQuery
+function renderSetup(locale: Locale, prefs: Preferences, shown = config, manifest: ManifestQuery = offeredBuild, handoffCopied = false) {
+  activeLocale = locale
+  return renderToStaticMarkup(
+    createElement(
+      I18nProvider,
+      null,
+      createElement(
+        TimeZoneProvider,
+        { local: "UTC", children: createElement(Setup, { config: shown, manifest, models: [], prefs, update: () => {}, seen: () => {}, handoffCopied, issued }) },
+      ),
+    ),
+  )
+}
+
+describe("Setup assistant tab", () => {
+  it("renders one-prompt and undo blocks pointing to /connect/agent.md in English", () => {
+    const html = renderSetup("en", { path: "agent" })
+    expect(html).toContain("Follow https://ai.example.com/connect/agent.md to set up Claude Code with Portico.")
+    expect(html).toContain("To undo it later")
+    expect(html).toContain("Follow https://ai.example.com/connect/agent.md to remove Portico from Claude Code.")
+    expect(html).toContain("Your browser opens once to ask for permission.")
+    expect(html).toContain("Manual setup")
+    expect(html).not.toContain("ptc_")
+    expect(html).not.toContain("ANTHROPIC_AUTH_TOKEN")
+    expect(html).not.toContain("PORTICO_API_KEY")
+  })
+
+  it("renders one-prompt and undo blocks pointing to /connect/agent.md in Chinese", () => {
+    const html = renderSetup("zh-CN", { path: "agent" })
+    expect(html).toContain("请按 https://ai.example.com/connect/agent.md 的说明，为 Claude Code 配置 Portico。")
+    expect(html).toContain("以后如需撤销")
+    expect(html).toContain("请按 https://ai.example.com/connect/agent.md 的说明，从 Claude Code 移除 Portico 并恢复原有设置。")
+    expect(html).toContain("浏览器会打开一次请求授权")
+    expect(html).toContain("手动配置")
+    expect(html).not.toContain("ptc_")
+    expect(html).not.toContain("ANTHROPIC_AUTH_TOKEN")
+    expect(html).not.toContain("PORTICO_API_KEY")
+  })
+
+  it("carries the model and the tiers chosen on the page, as the command does", () => {
+    const chosen = { ...config, model: "portico/coding", claudeTiers: { opus: "claude-opus-4-5", sonnet: "portico/coding", haiku: "claude-haiku-4-5", subagent: "claude-haiku-4-5" } }
+    const options = "--model portico/coding --opus-model claude-opus-4-5 --sonnet-model portico/coding --haiku-model claude-haiku-4-5 --subagent-model claude-haiku-4-5"
+    expect(renderSetup("en", { path: "agent" }, chosen)).toContain(`set up Claude Code with Portico. Use these options with portico setup: ${options}<`)
+    expect(renderSetup("zh-CN", { path: "agent" }, chosen)).toContain(`配置 Portico。运行 portico setup 时加上这些选项：${options}<`)
+    expect(setupCommand(chosen)!.replace(/[\\\n']+/g, "").replace(/ +/g, " ")).toContain(options)
+    // Removing needs no choices.
+    expect(renderSetup("en", { path: "agent" }, chosen)).toContain("to remove Portico from Claude Code.<")
+  })
+
+  it("offers an assistant only where portico can do the setup", () => {
+    const manifest = (targets: object[]) => ({ data: { available: true, targets }, loading: false, error: null, reload: () => {} }) as unknown as ManifestQuery
+    const linux = manifest([{ os: "linux", arch: "amd64", filename: "portico-linux-amd64", url: "/connect/bin/linux/amd64" }])
+    expect(texts(renderSetup("en", {}, config, linux))).not.toContain("Command line")
+    expect(texts(renderSetup("en", {}, config, linux))).toContain("Manual setup")
+    expect(texts(renderSetup("en", { path: "tool" }, config, manifest([])))).not.toContain("Command line")
+    const offered = (html: string) => /Ask an assistant|让助手配置/.test(texts(html))
+    expect(offered(renderSetup("en", {}, { ...config, os: "linux" }, linux))).toBe(true)
+    expect(offered(renderSetup("en", {}, config, offeredBuild))).toBe(true)
+    expect(offered(renderSetup("en", {}, config, manifest([])))).toBe(false)
+    for (const locale of ["en", "zh-CN"] as const) {
+      // An assistant chosen earlier must not stay on the screen either.
+      for (const prefs of [{}, { path: "agent" }] as Preferences[]) {
+        for (const html of [renderSetup(locale, prefs, { ...config, client: "cursor", protocol: "openai-chat" }, linux), renderSetup(locale, prefs, config, linux)]) {
+          expect(offered(html)).toBe(false)
+          expect(html).not.toContain("/connect/agent.md")
+          expect(html).toMatch(/YOUR_PORTICO_API_KEY/)
+        }
+      }
+    }
+  })
+
+  it("waits for a stale download list before offering to issue a manual key", () => {
+    const stale = { ...offeredBuild, data: { available: false, targets: [] }, refreshing: true }
+    expect(renderSetup("en", {}, config, stale)).not.toContain('data-testid="tools-one-click-setup"')
+    expect(renderSetup("en", { path: "manual" }, config, stale)).toContain('data-testid="tools-one-click-setup"')
+  })
+
+  it("preserves Manual setup mode", () => {
+    const html = renderSetup("en", { path: "manual" })
+    expect(html).toContain("Create key &amp; copy ready config")
+    expect(html).toContain("ANTHROPIC_BASE_URL")
+  })
+
+  it("guides pasting the copied key without nudging duplicate creation on handoff", () => {
+    expect(preferencesFrom(new URLSearchParams("client=claude&path=manual&handoff=copied"))).toEqual({
+      model: "",
+      path: "manual",
+    })
+    const enHtml = renderSetup("en", { path: "manual" }, config, undefined, true)
+    expect(enHtml).toContain('data-testid="tools-key-handoff-notice"')
+    expect(enHtml).toContain("Save the key you just copied, then copy the configuration below and paste the key into it.")
+    expect(enHtml).toContain('href="/keys"')
+    expect(enHtml).not.toContain('data-testid="tools-one-click-setup"')
+    expect(enHtml).toContain("ANTHROPIC_BASE_URL")
+
+    const codexConfig: Config = { ...config, client: "codex", protocol: "openai-responses" }
+    const zhCommandHtml = renderSetup("zh-CN", { path: "manual" }, codexConfig, undefined, true)
+    expect(zhCommandHtml).toContain("请先保存好刚复制的密钥，再复制下方命令并填入密钥。")
+    expect(zhCommandHtml).toContain("新建或更换密钥")
+    expect(zhCommandHtml).toContain('href="/keys"')
+    expect(zhCommandHtml).not.toContain('data-testid="tools-one-click-setup"')
+  })
+})

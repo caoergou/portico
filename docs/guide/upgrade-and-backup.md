@@ -1,0 +1,176 @@
+Day-to-day operations · 3 / 3 · [简体中文](upgrade-and-backup.zh-CN.md)
+
+# Upgrade and backup
+
+> This guide describes the source tree. See the [roadmap](../roadmap.md) for the first public release checks.
+
+On SQLite, Portico stores its state in a single SQLite database and seals provider credentials with a key kept outside the data volume. Back up the database and sealing key before changing images. Check when the automatic snapshot applies below.
+
+## What to back up
+
+Keep off-host backups of two separate things:
+
+1. **SQLite data volume** (`portico-data`, mounted at `/var/lib/portico` in Compose or `/data` by default): stores `portico.db`, including members, key metadata, sealed provider accounts, spend limits, holds, audit records, and the usage ledger.
+2. **Credential sealing key**:
+   - If you used first-run `/setup`, keep both the `portico-keys` volume (`/keys`) and the one-time key backup you downloaded after setup.
+   - If you supply the sealing key through the environment, back up `PORTICO_CREDENTIAL_SEAL_KEY` (and `PORTICO_PREVIOUS_CREDENTIAL_SEAL_KEY` when rotating). The default `compose.yaml` forwards those two variables; if you use `PORTICO_CREDENTIAL_SEAL_KEYS` for multi-key keyring rotation, add `PORTICO_CREDENTIAL_SEAL_KEYS` explicitly under `services.portico.environment` in `compose.yaml` and back up its value as well.
+   - Store the sealing key in a restricted secret store **outside** the host and data volume. Without it, Portico cannot decrypt saved provider API keys or outbound proxy passwords.
+
+## Automatic pre-migration snapshots and downgrade protection
+
+Every time Portico starts with a different program version or detects pending database migrations, it protects your data before executing any DDL:
+
+- **Numbered migrations.** The current source tracks migrations in `schema_migrations` and mirrors the version in SQLite's `PRAGMA user_version`. A build made before the first public release can lack that table. Startup refuses an untracked or newer database. Preserve the old image, database and key volume together. Do not invent migration rows or assume an in-place upgrade based on a version label.
+- **Data version 2**. Use the current source or a release that supports version 2. The minimum program label `v0.1.0` refers to the first public release target. The withdrawn private preview used the same number and predates this migration.
+- **Automatic `VACUUM INTO` snapshot**: Before applying any schema changes, Portico writes a consistent SQLite snapshot to `<data_dir>/backups/pre-<old-version>-<UTC>.db` (directory mode `0700`, file mode `0600`). Sealed credentials remain encrypted inside the snapshot.
+- **Fail-closed on backup error**: If the snapshot cannot be written (for example due to permissions or disk space), Portico exits without modifying `portico.db`.
+- **Retention and location**: After a successful start, Portico keeps the 5 most recent snapshots by default. Override in `.env`:
+
+  ```env
+  PORTICO_BACKUP_DIR=backups
+  PORTICO_BACKUP_RETENTION=5
+  ```
+
+  Any manually created `PORTICO_BACKUP_DIR` inside the data volume must be writable by Portico and have mode `0700`.
+
+> Automatic snapshots live on the same volume as `portico.db`. Copy them off-host regularly so a volume or disk failure cannot take both the database and its backups.
+
+Source images built without `--build-arg VERSION=…` report `dev`. Changing between two such builds will only trigger a snapshot if a schema migration is pending. Keep the exact previous image. Stop the instance and copy the database and key backups off-host before upgrading.
+
+## PostgreSQL
+
+Set `PORTICO_DATABASE_URL=postgres://…` to keep state in PostgreSQL instead of SQLite. Portico initializes the same Schema `v1` baseline under a cluster-wide advisory lock on first start and refuses to start against a newer `schema_migrations` version.
+
+**Before every upgrade**, back up the database with `pg_dump` and keep the sealing key separately. PostgreSQL deployments have no automatic snapshot.
+
+### Move from SQLite
+
+1. **Keep the SQLite volume**. Back up the database and key before switching. With `persistence.existingClaim`, the volume is already managed outside the chart.
+    - **Chart-created claim** → check the pod's namespace and mounted claim name. The default release `demo` uses `demo-portico`.
+    - **Before `helm upgrade`** → run `kubectl -n "$NAMESPACE" annotate pvc "$CLAIM" helm.sh/resource-policy=keep` with those values. Switching to PostgreSQL drops the claim from the chart. To return to SQLite, mount the saved claim with `persistence.existingClaim`. It contains only the data from before the switch.
+2. **Stop Portico** → run the dry run → copy the database.
+
+```sh
+portico-server migrate-to-postgres --sqlite-path /var/lib/portico/portico.db --postgres-url "$PORTICO_DATABASE_URL" --dry-run
+portico-server migrate-to-postgres --sqlite-path /var/lib/portico/portico.db --postgres-url "$PORTICO_DATABASE_URL"
+```
+
+3. **Check row counts and spend totals** → set `PORTICO_DATABASE_URL` → start Portico. Existing keys keep working.
+4. **Using `portico-server keys`?** Set `PORTICO_OPERATOR_SOCKET=/keys/operator.sock`. PostgreSQL deployments have no local database directory.
+
+### Rolling upgrades with Helm
+
+**Wait for the new pod** → stop new traffic to the old pod → finish running requests → exit.
+
+1. **Stop new traffic**. On Kubernetes 1.30+, set `lifecycle.preStop.sleep.seconds: 10` to give the load balancer ten seconds to remove the old pod.
+2. **Finish running requests**. Set `drainTimeoutSeconds: 45` for a 45-second wait after the hook. The default is 15 seconds. Portico cancels requests still running at the deadline.
+3. **Check the total**. With these settings, keep `terminationGracePeriodSeconds` above 55 seconds. The chart default is 120.
+
+### Check multiple replicas
+
+- **Deploy** with [`values-postgres-replicas.yaml`](https://github.com/caoergou/portico/blob/main/deploy/helm/portico/values-postgres-replicas.yaml). Provider routes, fixed model names, session pauses and member visibility still poll every 1.5 seconds. See [Multiple replicas](multi-replica.md) and [Known limitations](../known-limitations.md).
+- **Verify** with a manual run of `scripts/multi-replica-acceptance.sh`. Three replicas share PostgreSQL 16 to check next-request access and guardrails, concurrent spending limits and a crash during a stream.
+
+<details>
+<summary>Guardrails returned 503. What should I check?</summary>
+
+- **Database latency and pool capacity**. Guarded model attempts, native token counts, local estimates and administrator tests read the saved policy. Each request waits at most one second including connection time. Concurrent requests can share a read and a request may wait for two reads in a row.
+- **Request record**. A `503 guardrail_policy_unavailable` ends the request without trying another provider. If a previous attempt reached a provider, check `X-Should-Retry` before retrying.
+- **Policy**. Older replicas may use a cached policy until replaced. A damaged policy blocks all guarded model requests on the new replicas until an administrator [replaces it](../api.md#8-safety-guardrails).
+
+</details>
+
+## Safe upgrade checklist
+
+Use these registry steps only for a verified release and a supported source database. For a local build, test with a copy first, keep the local image override and skip the registry pull.
+
+1. Record the current `PORTICO_IMAGE` tag before making changes, and confirm you have an off-host copy of the credential sealing key and a recent database backup.
+2. Update `PORTICO_IMAGE` in `.env` (or replace `compose.yaml` from the new release).
+3. Pull and recreate the container:
+
+   ```sh
+   docker compose pull portico
+   docker compose up -d portico
+   ```
+
+4. Confirm Portico is healthy and check that the pre-upgrade snapshot was written:
+
+   ```sh
+   curl -fsS http://127.0.0.1:8080/healthz
+   docker compose logs --tail=50 portico
+   ```
+
+5. Send one test request with an existing personal key and verify it appears under **Request records**.
+
+## Guardrail personal data formats
+
+A guardrail policy saved before international phone numbers (`INTL_PHONE`), North American phone numbers (`US_PHONE`), US Social Security numbers (`US_SSN`) and IBANs (`IBAN`) were added keeps checking only what it checked before. When `enable_pii` was already on, those four kinds start off in memory on every replica running this build without writing on read, and **Settings** → **Safety guardrails** shows the affected groups as **Partly on**. The first save writes those four kinds into `off_kinds` and moves the policy to the new generation, so saving other changes keeps them off. Turning `enable_pii` off and back on through the API without sending `off_kinds` also keeps them off. On the page, a group that you turn off, save and turn on again checks all its formats. When `enable_pii` was already off before the upgrade (or on a fresh installation, where personal data checks start off), turning personal data on afterwards enables all built-in formats.
+
+**To turn the new formats on**, open **Settings** → **Safety guardrails**, click the switch of each group marked **Partly on** once, and save. A group that is off also turns on with all its formats. Or send `PUT /admin/api/guardrails` with an `off_kinds` that does not name those kinds.
+
+**During a rolling update,** change guardrail settings only after every replica runs the new build. An earlier binary has no `kinds_version` field and does not recognise the new kinds: when it saves the policy, it drops `kinds_version` (so newer replicas read the policy as generation 1 and switch the four new kinds off again) and drops unknown kinds such as `IBAN` from `off_kinds`.
+
+**Before a rollback,** or after any build before this change has saved the guardrail policy, plan to re-check personal data settings once you are back on the new build: open **Settings** → **Safety guardrails**, check the personal data switches, and turn the new formats on again.
+
+## Prices of model names with a prefix
+
+Earlier versions read the part of a model name before `/` as a price list. A model `google/gemini-2.5-pro` at a provider that the catalog does not know had the price of Google without anyone choosing it. This version prices such a model only after you choose; see [Use the official price for a reseller](limits-and-billing.md#use-the-official-price-for-a-reseller).
+
+**Models that have a price this way keep it.** At the first start, Portico chooses the same entry of the catalog for them. The amounts stay the same, and the source reads **Official price of Google**, or **Catalog price of** another provider when the name led to the list of a reseller. The change history has one record for each provider account. It happens once, also when several replicas start together.
+
+- With a catalog address (`PORTICO_CATALOG_URL`), this waits until the catalog has been read. Until then the earlier rule applies to these models. With `off`, the bundled catalog decides at the first start.
+- A name that is not in the catalog had no price before and has none afterwards. It gets no price later when the catalog adds the name: choose it then.
+- A model with a custom price, or at a subscription, is left alone. When you remove the custom price later, the model is unpriced until you choose.
+- **Requests outside peak hours can cost more.** Some models, such as `deepseek/deepseek-v4-pro`, had the lower price of their maker at those hours. A chosen price is always the peak price. Set a custom price or a contract multiplier when the provider does charge less.
+
+**During a rolling update,** choose official prices only after every replica runs this version. An earlier version does not know the choice: it falls back to another price source if the account has one—such as the account's default price, the provider's model list, or the catalog entry of the provider (for example OpenRouter)—which can count costs too low and let spending limits pass more requests. When there is no other source of a price, the earlier version treats the model as unpriced, so members with a spending limit cannot call it there.
+
+**Before a rollback,** set a custom price for every model whose official price was chosen, not only for names without a prefix. Otherwise the earlier version uses another price from the account or leaves the model unpriced. Costs that are already recorded stay, and limits still count them. The earlier `migrate-to-postgres` refuses a SQLite database that this version has opened; run the command of this version.
+
+## Until the upgrade is settled
+
+An earlier version can refuse to start on a database that holds a value it does not know. This version leaves such a value out, writes one line about it to its log, and keeps it in the database for the later version. A version from before video input still refuses. As long as you may return to one:
+
+- run no **Video input** test of a model;
+- do not turn on **Video** for a provider, neither on the page of a model nor through the API or a pasted configuration;
+- add no model that takes video: a new model accepts the input types that the model list of its provider or the catalog names.
+
+If one of these happened, the earlier version stops with `invalid feature probe history in database` or `input_modalities must contain text, optionally with image`. To undo it:
+
+1. Stop Portico and copy the database.
+2. Run these two statements on the database, with `sqlite3 portico.db` or `psql`:
+
+   ```sql
+   UPDATE deployments SET input_modalities_json = REPLACE(REPLACE(input_modalities_json, ',"video"', ''), '"video",', '') WHERE input_modalities_json LIKE '%"video"%';
+   DELETE FROM channel_feature_probes WHERE probes_json LIKE '%"feature":"video"%';
+   ```
+
+3. Start the earlier version.
+
+The first statement turns video off for every model. The second removes the results of all feature tests of the models that had a video test; run the tests again when you need them. Requests, costs, limits and keys stay as they are.
+
+## Safe rollback steps
+
+If you need to roll back to a previous version after a schema or version change:
+
+1. Stop Portico cleanly and ensure no other process has the data volume open:
+
+   ```sh
+   docker compose stop portico
+   ```
+
+2. Save a separate copy of the current `portico.db` and any `-wal`, `-shm`, or `-journal` sidecar files before replacing anything.
+3. From a shell with access to the stopped data volume, copy the chosen `pre-<old-version>-<UTC>.db` snapshot to `portico.db.restore` in the volume root, preserving owner and mode (`0600`). Remove `portico.db-wal`, `portico.db-shm`, and `portico.db-journal` if present, then atomically rename `portico.db.restore` over `portico.db`.
+4. Set `PORTICO_IMAGE` in `.env` back to the program version recorded in that snapshot's filename, keep the original credential sealing key available, and start without re-pulling:
+
+   ```sh
+   docker compose up -d --pull never portico
+   ```
+
+5. Verify that an existing personal key works, historical usage is visible, and a saved provider account still passes a test probe.
+
+---
+
+[← Inspect a request](inspect-request.md)
+
+**Reference**: [API reference](../api.md) · [Self-hosting reference](https://github.com/caoergou/portico/blob/main/deploy/selfhost/README.md) · [Invariants](../invariants.md)

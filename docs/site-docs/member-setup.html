@@ -1,0 +1,728 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Set up Cursor or a CLI, request a service account and check usage.">
+  <title>Connect people and service accounts — Portico Docs</title>
+  <link rel="canonical" href="https://caoergou.github.io/portico/site-docs/member-setup.html">
+  <link rel="describedby" href="../llms.txt">
+  <link rel="alternate" type="text/markdown" href="../guide/member-setup.md">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%7Bfill%3A%2326262b%3Bstroke%3A%2374747d%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%23111113%22%2F%3E%3Cpath%20d%3D%22M8%2019v-6a5%205%200%200%201%2010%200v6m-5%200v-5%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
+  <link rel="stylesheet" href="../assets/landing.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="bar">
+      <a class="mark" href="../index.html"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%7Bfill%3A%2326262b%3Bstroke%3A%2374747d%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%23111113%22%2F%3E%3Cpath%20d%3D%22M8%2019v-6a5%205%200%200%201%2010%200v6m-5%200v-5%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E" alt="">Portico</a>
+      <nav>
+        <a class="wide-nav" href="../index.html#quickstart">Quick Start</a>
+        <a class="wide-nav" href="../index.html#why-portico">Why Portico</a>
+        <a href="../index.html#docs" class="active">Docs</a>
+        <a class="wide-nav" href="../site-docs/changelog.html">Changelog</a>
+        <a href="https://github.com/caoergou/portico">GitHub</a>
+        <a class="lang-pill" href="../zh/site-docs/member-setup.html" hreflang="zh-CN" lang="zh-CN">中文</a>
+      </nav>
+    </div>
+  </header>
+  <div class="docs-shell">
+    <a class="mobile-index" href="#guide-index">Browse all guides</a>
+    <aside id="guide-index" tabindex="-1" class="docs-sidebar" aria-label="Documentation navigation">
+      <div class="nav-group">
+        <p class="nav-group-title">Get started</p>
+        <ul class="nav-list">
+          <li><a href="install.html">Install Portico</a></li>
+          <li><a href="connect-provider.html">Connect a provider</a></li>
+          <li><a href="member-setup.html" class="active">Connect people and service accounts</a></li>
+        </ul>
+      </div>
+      <div class="nav-group">
+        <p class="nav-group-title">Operations</p>
+        <ul class="nav-list">
+          <li><a href="limits-and-billing.html">Spending limits and costs</a></li>
+          <li><a href="inspect-request.html">Investigate a request</a></li>
+          <li><a href="upgrade-and-backup.html">Upgrade and backup</a></li>
+          <li><a href="multi-replica.html">Multiple replicas on PostgreSQL</a></li>
+        </ul>
+      </div>
+      <div class="nav-group">
+        <p class="nav-group-title">Evaluate</p>
+        <ul class="nav-list">
+          <li><a href="providers-and-clients.html">Providers and clients</a></li>
+          <li><a href="comparison.html">Choosing a gateway</a></li>
+          <li><a href="roadmap.html">Roadmap</a></li>
+          <li><a href="known-limitations.html">Known limitations</a></li>
+        </ul>
+      </div>
+      <div class="nav-group">
+        <p class="nav-group-title">Reference</p>
+        <ul class="nav-list">
+          <li><a href="api.html">HTTP API reference</a></li>
+          <li><a href="architecture.html">Architecture</a></li>
+          <li><a href="invariants.html">Engineering invariants</a></li>
+          <li><a href="changelog.html">Changelog</a></li>
+        </ul>
+      </div>
+    </aside>
+    <article class="docs-article task-guide">
+      <div class="docs-breadcrumb">Get started · <a href="https://github.com/caoergou/portico/blob/main/docs/guide/member-setup.md">Markdown</a></div>
+      <h1 id="connect-a-teammate-or-a-service-account">Connect a teammate or a service account</h1>
+<div class="setup-flow" id="choose-the-identity-first">
+  <p><a href="#in-the-portal"><strong>Teammate</strong> Personal key</a></p>
+  <p><a href="#agent"><strong>Agent</strong> Service account key</a></p>
+  <p><a href="#share-a-budget-with-a-colleague-and-an-agent"><code>portico/research</code> <strong>Shared limit for Research</strong></a></p>
+</div>
+
+<h2 id="setup">Setup</h2>
+<details>
+<summary>
+<h3 id="teammate-accept-an-invitation-and-set-up-cursor-or-a-cli">Teammate · Accept an invitation and set up Cursor or a CLI</h3>
+</summary>
+<p><a id="teammate-client-setup-pick-a-client-copy"></a></p>
+<p><a id="in-the-portal"></a></p>
+<p>Open the invitation. If prompted, enter a password → <strong>Set password &amp; enter</strong>. For single sign-on, choose <strong>Continue with your organization</strong>.</p>
+<p>Open <strong>Client setup</strong> and choose your client. In step 2, select <strong>Change</strong> to adjust the model, system or setup method.</p>
+<ul>
+<li><strong>Cursor</strong> → <a href="#cursor">Set up Cursor manually</a>. You need public HTTPS and three values for Cursor.</li>
+<li><strong>Command line</strong> (if available) → check your system → <strong>Copy</strong> → run in a terminal. New to the CLI? Choose <strong>Install it first</strong>. If prompted, verify the device and code → <strong>Allow</strong>.</li>
+<li><strong>SDK or curl</strong> → <a href="#sdk-key">Create a personal key</a>.</li>
+</ul>
+<p><strong>Requests may cost money.</strong> Send a short message with the selected model. In <strong>My usage</strong>, look for <strong>Succeeded</strong> at that time.</p>
+</details>
+<details>
+<summary>
+<h3 id="owner-my-service-accounts-request-account">Owner · <strong>My service accounts</strong> → <strong>Request account</strong></h3>
+</summary>
+<p><a id="agent"></a></p>
+<ol>
+<li><strong>Personal keys</strong> → <strong>My service accounts</strong> → enter “Weekly research” as the purpose → <strong>Request account</strong>.</li>
+<li>Ask an administrator to open <strong>Members</strong> → <strong>Service accounts</strong> → <strong>Review</strong> → select Research → <strong>Approve and create</strong>.</li>
+<li>Ask the admin to check the shared limit. Return to <strong>My service accounts</strong> → <strong>Issue key</strong> → name it → <strong>Issue key</strong> → <strong>Copy key</strong>.</li>
+</ol>
+<p><strong>The full key appears once.</strong> Save it in the job’s secret manager.</p>
+<p>You run the agent. Its <a href="api.html#5-service-accounts">service account</a> cannot sign in to the console.</p>
+</details>
+<details>
+<summary>
+<h3 id="admin-groups-limits-set-limits">Admin · <strong>Groups &amp; limits</strong> → <strong>Set limits</strong></h3>
+</summary>
+<p><a id="share-a-budget-with-a-colleague-and-an-agent"></a></p>
+<p>Both accounts already exist? <a href="limits-and-billing.html">Set a shared group limit</a>.</p>
+<p><strong>1. Set the limit for Research</strong></p>
+<ul>
+<li><strong>Members</strong> → <strong>Groups &amp; limits</strong> → choose a non-admin group with only approved members and service accounts. To add one, select <strong>New group</strong> → enter “Research” → <strong>Create group</strong>.</li>
+<li><strong>Set limits</strong> → <strong>Shared group limit</strong> → <strong>Turn on shared group limit</strong>.</li>
+<li>Choose a period and enter the approved amount in the currency shown. Review the impact → <strong>Save shared group limit</strong>.</li>
+</ul>
+<details>
+<summary>
+<h4 id="2-admin-grant-model-access">2. Admin · Grant model access</h4>
+</summary>
+<p><a id="grant-model"></a></p>
+<ul>
+<li>Reuse a model or open <strong>Providers</strong> → <a href="connect-provider.html"><strong>Add provider</strong></a>. Check the destination and proxy before using a provider key approved for shared access.</li>
+<li>Select <strong>Fetch models</strong> if available. Choose a priced Chat Completions model subject to limits. Under <strong>Open to groups</strong>, keep only approved groups including Research.</li>
+<li><strong>The test may cost money.</strong> Select <strong>Save and test</strong>. Check that it passes and the model is enabled.</li>
+<li>For the example below, select <strong>Models</strong> → <strong>Fixed model names</strong> → <strong>Add fixed model name</strong> → enter <code>portico/research</code> → select the target → <strong>Bind model</strong>.</li>
+<li><strong>Groups &amp; limits</strong> → select <strong>No models</strong> or the count under <strong>Models</strong> for Research → check the target → <strong>Save</strong>.</li>
+</ul>
+</details>
+<details>
+<summary>
+<h4 id="3-admin-invite-a-teammate-and-approve-an-account">3. Admin · Invite a teammate and approve an account</h4>
+</summary>
+<p><a id="approve-account"></a></p>
+<ul>
+<li><strong>Existing teammate</strong> → <strong>Members</strong> → select their name → <strong>Manage</strong> next to groups → <strong>Add group…</strong> → Research. Changes apply immediately. Organization users must sign in once first.</li>
+<li><strong>New password user</strong> → <strong>Members</strong> → <strong>Invite</strong> → enter email and select the group → <strong>Create invite link</strong> → <strong>Copy link</strong>. Share it privately.</li>
+<li><strong>Service accounts</strong> → <strong>Review</strong> → select Research → <strong>Approve and create</strong>. The applicant becomes the owner. Applicants cannot approve their own requests.</li>
+<li>To own the account yourself as an admin, select <strong>New service account</strong> → enter a name and group → <strong>Create service account</strong>.</li>
+</ul>
+<p><strong>Before issuing keys</strong> open the teammate’s name, then the account’s <strong>Manage</strong> → <strong>Usage, limits and billing</strong>. Check for the same <a href="limits-and-billing.html">shared group limit</a>, period and amount.</p>
+<p>Check the remaining balance and per-member limits. If amounts are unknown or missing, check membership and the saved limit first. The default for everyone excludes service accounts.</p>
+</details>
+</details>
+<h2 id="search-through-the-gateway">Search through the gateway</h2>
+<p>Send the same <code>X-Portico-Session-Id</code> on model calls and searches to see their combined cost in <strong>Task sessions</strong>. Pausing that session stops new searches too.</p>
+<p>If your group has <code>tool:web-search</code> and an administrator configured a search provider, send <code>{"query":"example"}</code> to <code>POST /v1/search</code> with your key. A search can cost money. A key’s model list does not restrict search, but its spending limit applies. Portico reserves the maximum charge under each applicable limit and settles the actual cost. If the outcome is unknown, check the request ID before trying again.</p>
+<p>When a spending limit applies, Portico refuses provider-hosted search with <code>400 request_cost_unbounded</code>, even with <code>max_uses</code>. The provider can count search results again on later turns, so the context window cannot cap the total input charge. Use <code>POST /v1/search</code> with a group grant instead. Callers without a limit and models exempt from limits can use provider-hosted search.</p>
+<p>Portico prices Anthropic <code>web_search_20250305</code> and <code>web_search_20260209</code> and OpenAI Responses <code>web_search</code> on direct USD routes. Other versions, including <code>web_search_20260318</code> and <code>web_search_preview</code>, have no price in Portico. When only the search fee is missing, <code>portico usage</code> shows “Search fee not included” beside the amount.</p>
+<p>In <strong>Members</strong>, open the model permissions of a group, change <strong>Web search</strong> and save. Only the configuration file can withdraw a grant it supplies. In the demo Alice can see the Weekly report service account’s search in <strong>Request records</strong>. Bob’s own usage excludes that cost.</p>
+<h2 id="verification-and-help">Verification and help</h2>
+<details>
+<summary>
+<h3 id="did-both-calls-count-toward-the-shared-limit">Did both calls count toward the shared limit?</h3>
+</summary>
+<p><a id="check-both-callers"></a></p>
+<p>Already using a client? <a href="limits-and-billing.html#verify-in-console">Verify access and both charges in the console</a>. The steps below use curl.</p>
+<p><strong>Verify both callers with client requests.</strong> Admin tests can cost money. Portico lists those costs separately and excludes them from the shared group limit.</p>
+<ol>
+<li>Note Research usage in <strong>Groups &amp; limits</strong>. Set <code>PORTICO_API_KEY</code> separately for each caller with its own key.</li>
+<li>Replace the example address with the public gateway address. Run once per caller. <strong>Each call may cost money.</strong> Save both <code>X-Portico-Request-Id</code> values.</li>
+</ol>
+<pre><code class="language-sh">printf 'Authorization: Bearer %s\n' &quot;$PORTICO_API_KEY&quot; |
+  curl -q -sS -i -H @- -H 'Content-Type: application/json' \
+    https://ai.example.com/v1/chat/completions \
+    -d '{&quot;model&quot;:&quot;portico/research&quot;,&quot;max_tokens&quot;:32,
+         &quot;messages&quot;:[{&quot;role&quot;:&quot;user&quot;,&quot;content&quot;:&quot;Reply OK&quot;}]}'
+</code></pre>
+<ol start="3">
+<li><strong>Request records</strong> → <strong>Individual requests</strong> → paste the full ID → <strong>Enter</strong>. <a href="inspect-request.html">Check both records</a> for a successful <strong>Client request</strong> to <code>portico/research</code>, one by the teammate and one by Weekly research.</li>
+<li>Refresh <strong>Groups &amp; limits</strong>. With the same period, currency and members, no other calls and no outstanding holds, <strong>the increase equals both settled charges combined</strong>.</li>
+</ol>
+<p><strong>Several requests in one run?</strong> The client sends the same <a href="inspect-request.html#trace-one-run-of-a-job"><code>X-Portico-Run-Id</code></a> for that run. The gateway returns a separate <code>X-Portico-Request-Id</code> for each request.</p>
+<p><strong>Rounded amount?</strong></p>
+<ul>
+<li>For a monthly limit, read <code>GET /admin/api/budget-pools/{group}</code> before and after the calls.</li>
+<li>Wait for <code>held_monthly_micros</code> to reach zero. Compare <code>spent_monthly_micros</code> in millionths of the currency. Missing amounts are unknown.</li>
+</ul>
+</details>
+<details>
+<summary>
+<h3 id="missing-model-or-refused-request">Missing model or refused request</h3>
+</summary>
+<p><a id="resume-after-a-problem"></a></p>
+<table>
+<thead>
+<tr>
+<th>API response</th>
+<th>Next step</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>401 <code>unauthenticated</code></td>
+<td>Check that the key is valid and the service account is enabled.</td>
+</tr>
+<tr>
+<td>402 <code>budget_exhausted</code></td>
+<td>Ask an admin to look up the ID in <strong>Request records</strong> and <a href="inspect-request.html#402-which-limit-blocked-the-request">check when to retry</a>.</td>
+</tr>
+<tr>
+<td>403 <code>not_entitled</code></td>
+<td>An admin can check group membership and <a href="#grant-model">grant model access</a>. A fixed name grants no access.</td>
+</tr>
+<tr>
+<td>503 <code>unpriced_model</code></td>
+<td>An admin can check the rate and add it under <strong>Models</strong> → <strong>Unpriced</strong>.</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Retry only the failed step.</strong> Keep existing accounts and keys when fixing a missing grant or price. See <a href="known-limitations.html">tool limits</a> for web search and MCP.</p>
+</details>
+<details>
+<summary>
+<h3 id="transfer-ownership-or-disable-an-agent">Transfer ownership or disable an agent</h3>
+</summary>
+<ul>
+<li><strong>Transfer</strong> As an admin, open <strong>Service accounts</strong> → <strong>Manage</strong> → choose an active owner → <strong>Confirm transfer</strong>. Existing keys still work. Rotate any keys the previous owner may have kept.</li>
+<li><strong>Disable</strong> <strong>Manage</strong> → <strong>Disable</strong> → confirm. All keys stop working. The owner can still revoke keys. Re-enabling restores keys that remain valid.</li>
+<li><strong>Test disabling only on an unused test account.</strong> Retry each call once. Expect 401 for the agent and 200 for the teammate. Successful requests may cost money.</li>
+</ul>
+</details>
+<h2 id="client-configurations">Client configurations</h2>
+<details>
+<summary>
+<h3 id="installation-sign-in-and-keys">Installation, sign-in and keys</h3>
+</summary>
+<details>
+<summary>
+<h4 id="command-line-install-and-sign-in">Command line · Install and sign in</h4>
+</summary>
+<p><a id="command-line"></a></p>
+<p>Under <strong>Command line</strong>, select <strong>Install it first</strong> → <strong>Copy</strong> on <code>/cli</code>. If there’s no download for your system, <a href="#manual-setup">use manual setup</a>.</p>
+<p>Replace <code>https://ai.example.com</code> with your gateway URL.</p>
+<p><strong>macOS / Linux</strong></p>
+<pre><code class="language-sh">curl -fsS https://ai.example.com/install.sh | sh
+</code></pre>
+<p><strong>Windows PowerShell</strong></p>
+<pre><code class="language-powershell">irm https://ai.example.com/install.ps1 | iex
+</code></pre>
+<ol>
+<li>Open the one-time link from the terminal within 10 minutes. Over SSH, open it on another computer.</li>
+<li>Check the computer and code. Select <strong>Allow</strong> only for a sign-in you started. If unsure, select <strong>Deny</strong>.</li>
+<li>Type <code>y</code> for each client to configure or select <strong>Back to Client setup</strong> to keep your choices.</li>
+</ol>
+<ul>
+<li>Your key stays private in your user configuration directory. The terminal never prints it.</li>
+<li><code>portico</code> backs up each client and writes the same key to its files. New terminals need no extra variables.</li>
+<li>For a manual download, select <strong>Other ways to install</strong>.</li>
+</ul>
+</details>
+<details>
+<summary>
+<h4 id="ask-an-assistant-copy-the-prompt">Ask an assistant · Copy the prompt</h4>
+</summary>
+<p><a id="ask-an-assistant"></a></p>
+<ol>
+<li><strong>Client setup</strong> → choose your client → <strong>Change</strong> → <strong>Ask an assistant</strong> → <strong>Copy</strong>. Paste the prompt with your model and tier settings. <strong>Keep keys and codes out of chat.</strong></li>
+<li>Ask it to read <code>/connect/agent.md</code> on the gateway in the prompt and preview changes with <code>--dry-run</code>. Check the device and code before approving your own sign-in.</li>
+<li><strong>Tests may cost money.</strong> On approval, the assistant uses <code>portico</code> to back up and apply settings, runs a short test and shows how to undo changes.</li>
+</ol>
+<p>Copy <strong>To undo it later</strong> to restore settings. For Cursor or systems without a <code>portico</code> download, the wizard shows <strong>Manual setup</strong> directly.</p>
+</details>
+<details>
+<summary>
+<h4 id="manual-setup-create-or-replace-a-personal-key">Manual setup · Create or replace a personal key</h4>
+</summary>
+<p><a id="manual-setup"></a></p>
+<p>Choose your client in <strong>Client setup</strong>. If needed, select <strong>Change</strong> → <strong>Manual setup</strong>.</p>
+<p><strong>Saved key</strong> → Replace <code>YOUR_PORTICO_API_KEY</code> on the client computer.</p>
+<table>
+<thead>
+<tr>
+<th>Client</th>
+<th>No key</th>
+<th><strong>Lost your key?</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Codex, Gemini CLI, DeepSeek Harness</td>
+<td><strong>Create key &amp; copy command</strong></td>
+<td><strong>Create new key &amp; copy command</strong></td>
+</tr>
+<tr>
+<td>Other clients</td>
+<td><strong>Create key &amp; copy ready config</strong></td>
+<td><strong>Create new key &amp; copy config</strong></td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Command</strong> → Run it in your terminal, then save the settings in the file shown.</li>
+<li><strong>Config</strong> → Paste it in the client.</li>
+<li><strong>The full key appears once.</strong> If copying fails, select <strong>Retry copy</strong> or save the text by hand before hiding it or leaving.</li>
+</ul>
+<p><strong>Personal keys</strong> (<code>/keys</code>) → <strong>Create key</strong> suggests this computer’s name. Optionally set expiry, models, spending limit (display currency) or source addresses.</p>
+<p>Check last use (time, client, address), monthly requests, spend and limits. Select a key name for its requests in <strong>My usage</strong>.</p>
+<p>Open the row menu → <strong>Replace</strong> → choose when to <strong>Revoke the old key</strong> → <strong>Replace key</strong>. Update clients before the old key expires.</p>
+</details>
+<details>
+<summary>
+<h4 id="verify-setup-no-matching-request">Verify setup · No matching request?</h4>
+</summary>
+<p><a id="check-the-setup"></a></p>
+<ul>
+<li><strong>Claude Code, Codex and Cursor</strong> support automatic checks. Select <strong>Start checking</strong> if needed, keep the page visible and send a message within 10 minutes.</li>
+<li>With <strong>Command line</strong> or <strong>Ask an assistant</strong>, open the new request to check which key the client used.</li>
+<li>In <strong>Manual setup</strong>, test with the key you just created. Select your key under <strong>Verify setup</strong>. If you see a previous success, select <strong>Check a new request</strong>.</li>
+<li>In <strong>My usage</strong>, match the time, client and model. Look for the original fixed model name even if a backup answered. <strong>Used before</strong> marks a past success.</li>
+<li>Missing a model? Ask an administrator to check group access. See <strong>Models &amp; limits → Your models</strong> (<code>/connect</code>) for status, capabilities and context window.</li>
+<li>Input and output rates are per million tokens. A dash means unknown. Only zero means free.</li>
+</ul>
+</details>
+<details>
+<summary>
+<h4 id="commands-switch-models-check-limits-or-restore-settings">Commands · Switch models, check limits or restore settings</h4>
+</summary>
+<table>
+<thead>
+<tr>
+<th>Action</th>
+<th>Command</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Sign in again</td>
+<td><code>portico login</code></td>
+</tr>
+<tr>
+<td>Set up Claude Code</td>
+<td><code>portico setup claude</code></td>
+</tr>
+<tr>
+<td>Choose a model</td>
+<td><code>portico setup claude --model 'claude-sonnet-4-5'</code></td>
+</tr>
+<tr>
+<td>Check remaining limits and which applies first</td>
+<td><code>portico status</code></td>
+</tr>
+<tr>
+<td>Check monthly spend and recent requests</td>
+<td><code>portico usage</code></td>
+</tr>
+<tr>
+<td>List models and prices</td>
+<td><code>portico models</code></td>
+</tr>
+<tr>
+<td>Restore settings</td>
+<td><code>portico reset claude</code></td>
+</tr>
+<tr>
+<td>Update the tool</td>
+<td><code>portico update</code></td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Preview</strong> — Add <code>--dry-run</code> to see the model, address and file changes without writing them.</li>
+<li><strong>Default model</strong> — Your last compatible choice, then a fixed name like <code>portico/coding</code>, then a non-lightweight model. The portal uses the same recommendations.</li>
+<li><strong>Test</strong> — Running the command after <code>Verify:</code> sends one short request that may cost money.</li>
+</ul>
+</details>
+<details>
+<summary>
+<h4 id="installer-options-repairs-and-removal">Installer options, repairs and removal</h4>
+</summary>
+<p>The installer downloads over HTTPS and checks <code>/connect/bin/SHA256SUMS</code>. No administrator rights required. Without a terminal, it only installs.</p>
+<table>
+<thead>
+<tr>
+<th>Shell</th>
+<th>PowerShell</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--no-login</code></td>
+<td><code>-NoLogin</code></td>
+<td>Install only</td>
+</tr>
+<tr>
+<td><code>--no-modify-path</code></td>
+<td><code>-NoModifyPath</code></td>
+<td>Leave your path unchanged</td>
+</tr>
+<tr>
+<td><code>--allow-http</code></td>
+<td><code>-AllowHttp</code></td>
+<td>Accept HTTP on trusted networks only</td>
+</tr>
+</tbody>
+</table>
+<p>Put shell options after <code>sh -s --</code>. The portal adds the HTTP option on HTTP-only gateways.</p>
+<p>For PowerShell, use <code>&amp; ([scriptblock]::Create((irm https://ai.example.com/install.ps1))) -NoLogin</code>.</p>
+<p><strong>Repair an older version</strong></p>
+<ul>
+<li>Asked for a connect code? Run the installer again. Existing keys and settings stay in place.</li>
+<li>For broken Codex, Pi, Gemini CLI or <code>dsh</code> settings, run <code>portico update</code> and repeat the original setup command with any previous <code>--model</code> choice.</li>
+<li>Missing change records or manual edits can trigger a <code>--force</code> prompt. Check the backup and save your edits first. <code>reset</code> restores files to their state before setup.</li>
+</ul>
+<p><strong>Remove</strong></p>
+<ol>
+<li>Run <code>portico reset --all</code> to restore all clients and delete the local key. Under <strong>Personal keys</strong>, select <strong>Revoke</strong> for <code>&lt;computer&gt;-portico</code>.</li>
+<li>Delete <code>~/.local/bin/portico</code> or <code>%LOCALAPPDATA%\Portico\bin\portico.exe</code>.</li>
+<li>If the installer changed <code>PATH</code>, remove <code># Added by the portico installer</code> and the next line from each listed profile. Include login profiles for Bash on Linux.</li>
+<li>On Windows, remove <code>%LOCALAPPDATA%\Portico\bin</code> from your user <code>Path</code>.</li>
+</ol>
+</details>
+</details>
+<details>
+<summary>
+<h3 id="coding-clients">Coding clients</h3>
+</summary>
+<p>Replace <code>https://ai.example.com</code> with your gateway's public URL. Use a compatible model ID from <strong>Client setup</strong> and fill in your personal key locally.</p>
+<details>
+<summary>
+<h4 id="claude-code-settingsjson">Claude Code · settings.json</h4>
+</summary>
+<p><a id="claude-code"></a></p>
+<p>Run <code>portico setup claude</code>. For manual setup, merge <code>env</code> into <code>~/.claude/settings.json</code> and restart Claude Code. The Messages URL <strong>omits <code>/v1</code></strong>.</p>
+<pre><code class="language-json">{
+  &quot;env&quot;: {
+    &quot;ANTHROPIC_BASE_URL&quot;: &quot;https://ai.example.com&quot;,
+    &quot;ANTHROPIC_AUTH_TOKEN&quot;: &quot;ptc_...&quot;,
+    &quot;ANTHROPIC_MODEL&quot;: &quot;claude-sonnet-4-5&quot;
+  }
+}
+</code></pre>
+<p>Or set <code>PORTICO_API_KEY</code> and launch from the terminal.</p>
+<pre><code class="language-sh">ANTHROPIC_BASE_URL='https://ai.example.com' \
+ANTHROPIC_API_KEY=&quot;$PORTICO_API_KEY&quot; \
+claude --model claude-sonnet-4-5
+</code></pre>
+</details>
+<details>
+<summary>
+<h4 id="codex-configtoml">Codex · config.toml</h4>
+</summary>
+<p><a id="codex"></a></p>
+<p><strong>Automatic setup</strong> — On Codex 0.118 or later, run <code>portico setup codex</code> to update <code>config.toml</code>, then run <code>codex</code>.</p>
+<p><strong>Manual setup</strong> — Requires Codex 0.134 or later. On Windows, copy the commands from <strong>Client setup</strong>. On macOS or Linux, save the key first.</p>
+<pre><code class="language-sh">(umask 077; mkdir -p ~/.codex &amp;&amp; touch ~/.codex/portico.env &amp;&amp; chmod 600 ~/.codex/portico.env &amp;&amp;
+  printf 'export PORTICO_API_KEY=%s\n' 'ptc_...' &gt; ~/.codex/portico.env)
+</code></pre>
+<p>Create <code>~/.codex/portico.config.toml</code>. The Responses URL <strong>includes <code>/v1</code></strong>. The <code>auth</code> command reads the key automatically.</p>
+<pre><code class="language-toml">model = &quot;gpt-5.4&quot;
+model_provider = &quot;portico&quot;
+web_search = &quot;disabled&quot;
+
+[model_providers.portico]
+name = &quot;Portico&quot;
+base_url = &quot;https://ai.example.com/v1&quot;
+wire_api = &quot;responses&quot;
+
+[model_providers.portico.auth]
+command = &quot;sh&quot;
+args = [&quot;-c&quot;, &quot;. \&quot;$HOME/.codex/portico.env\&quot; &amp;&amp; printf %s \&quot;$PORTICO_API_KEY\&quot;&quot;]
+</code></pre>
+<p>Remove any old <code>[profiles.portico]</code> section from <code>config.toml</code>. Run <code>codex --profile portico</code>.</p>
+<ul>
+<li><strong>Models</strong> — Use an authorized OpenAI or Claude model. For non-OpenAI models, use local context compaction.</li>
+<li><strong>400</strong> — When translating to Messages, Portico rejects <code>previous_response_id</code>, <code>conversation</code> and background mode before forwarding.</li>
+<li><strong>Web search</strong> — Off by default. Claude rejects it. Spending limits need predictable maximum costs. Set <code>web_search = "live"</code> only for supported models without a limit. Automatic setup preserves your choice.</li>
+<li><strong>Model list</strong> — <code>codex exec</code> may report <code>failed to refresh available models</code>. This does not affect the request.</li>
+</ul>
+</details>
+<details>
+<summary>
+<h4 id="cursor-https">Cursor · HTTPS</h4>
+</summary>
+<p><a id="cursor"></a></p>
+<p><strong>Public HTTPS required.</strong> Cursor relays requests through its cloud. If your gateway is private, contact your admin first.</p>
+<ol>
+<li><strong>Client setup</strong> → <strong>Cursor</strong>. To switch models, select <strong>Change</strong> → <strong>Default model</strong>.</li>
+<li>No personal key yet? Select <strong>Create key &amp; copy ready config</strong>. You can also use an existing personal key. <strong>The full key appears once. Keep the configuration private.</strong></li>
+<li>In Cursor <strong>Settings → Models</strong>, enter the copied values one at a time.</li>
+</ol>
+<table>
+<thead>
+<tr>
+<th>Cursor</th>
+<th>From the configuration</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Override OpenAI Base URL</strong></td>
+<td>Enable it and enter the full address, including the supplied <code>/v1</code></td>
+</tr>
+<tr>
+<td><strong>OpenAI API Key</strong></td>
+<td>Your personal key</td>
+</tr>
+<tr>
+<td><strong>Model</strong></td>
+<td>Enable the exact model ID</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Testing may cost money.</strong> Send a short message. In <strong>My usage</strong>, look for <strong>Succeeded</strong> for that model and time. <a href="#check-the-setup">Missing request?</a></p>
+</details>
+<details>
+<summary>
+<h4 id="opencode-opencodejson">OpenCode · opencode.json</h4>
+</summary>
+<p><a id="opencode"></a></p>
+<p>Run <code>portico setup opencode</code> or merge the <strong>Manual setup</strong> settings into <code>~/.config/opencode/opencode.json</code>.</p>
+</details>
+<details>
+<summary>
+<h4 id="pi-modelsjson">Pi · models.json</h4>
+</summary>
+<p><a id="pi"></a></p>
+<p>Run <code>portico setup pi</code> or merge the <strong>Manual setup</strong> provider into <code>~/.pi/agent/models.json</code>. In Pi, use <code>/model</code> to choose a model.</p>
+</details>
+<details>
+<summary>
+<h4 id="deepseek-harness-dsh">DeepSeek Harness (dsh)</h4>
+</summary>
+<p><a id="deepseek-harness"></a></p>
+<p>For <code>dsh</code> 0.3.0 or later, run <code>portico setup dsh</code>. In <strong>Manual setup</strong>, run the command to save the key in <code>~/.dsh/.env</code>, then append the settings to <code>~/.dsh/cordis.patch.yml</code>.</p>
+</details>
+<details>
+<summary>
+<h4 id="gemini-cli">Gemini CLI</h4>
+</summary>
+<p><a id="gemini-cli-and-google-genai-sdk"></a></p>
+<p>Run <code>portico setup gemini-cli</code>. For manual setup, add the key and address to <code>~/.gemini/.env</code>. <strong>Omit <code>/v1beta</code></strong>.</p>
+<pre><code class="language-sh">GEMINI_API_KEY=ptc_...
+GOOGLE_GEMINI_BASE_URL=https://ai.example.com
+</code></pre>
+<p>Merge these settings into <code>~/.gemini/settings.json</code>. <code>chat-base</code> omits <code>topK</code> and thinking settings that cannot be translated for non-Gemini models.</p>
+<pre><code class="language-json">{
+  &quot;security&quot;: { &quot;auth&quot;: { &quot;selectedType&quot;: &quot;gemini-api-key&quot; } },
+  &quot;model&quot;: { &quot;name&quot;: &quot;gemini-2.5-pro&quot; },
+  &quot;modelConfigs&quot;: {
+    &quot;customAliases&quot;: {
+      &quot;chat-base&quot;: {
+        &quot;extends&quot;: &quot;base&quot;,
+        &quot;modelConfig&quot;: { &quot;generateContentConfig&quot;: { &quot;temperature&quot;: 1, &quot;topP&quot;: 0.95 } }
+      }
+    }
+  }
+}
+</code></pre>
+<p>Use a trusted folder. If it has a local <code>.env</code> file, Gemini CLI reads only that environment file.</p>
+</details>
+</details>
+<details>
+<summary>
+<h3 id="sdks-and-curl">SDKs and curl</h3>
+</summary>
+<p>Replace <code>https://ai.example.com</code> with your gateway's public URL. Use a compatible model ID from <strong>Client setup</strong> and fill in your personal key locally.</p>
+<details>
+<summary>
+<h4 id="sdks-and-curl-set-your-personal-key">SDKs and curl · Set your personal key</h4>
+</summary>
+<p><a id="sdk-key"></a></p>
+<p>For personal API access, select <strong>Personal keys</strong> → <strong>Create key</strong> → enter a name → <strong>Create</strong> → <strong>Copy key</strong>.</p>
+<p>Replace <code>ptc_...</code> in the terminal where you run the examples. <strong>Keep your key out of chat and version control.</strong></p>
+<pre><code class="language-sh">export PORTICO_API_KEY=&quot;ptc_...&quot;
+</code></pre>
+</details>
+<details>
+<summary>
+<h4 id="openai-sdk-chat-completions">OpenAI SDK · Chat Completions</h4>
+</summary>
+<p><a id="openai-sdk-and-cursor"></a></p>
+<p>Chat Completions and Responses URLs <strong>include <code>/v1</code></strong>. Send <code>Authorization: Bearer ptc_...</code>.</p>
+<pre><code class="language-sh">export OPENAI_BASE_URL=&quot;https://ai.example.com/v1&quot;
+export OPENAI_API_KEY=&quot;$PORTICO_API_KEY&quot;
+</code></pre>
+<pre><code class="language-python">import os
+import httpx
+from openai import OpenAI
+
+client = OpenAI(
+    base_url=&quot;https://ai.example.com/v1&quot;,
+    api_key=os.environ[&quot;PORTICO_API_KEY&quot;],
+    max_retries=0,
+    http_client=httpx.Client(follow_redirects=False),
+)
+reply = client.chat.completions.create(
+    model=&quot;gpt-5.4&quot;,
+    messages=[{&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: &quot;Say hello in one sentence.&quot;}],
+)
+print(reply.choices[0].message.content)
+</code></pre>
+</details>
+<details>
+<summary>
+<h4 id="anthropic-sdk-messages">Anthropic SDK · Messages</h4>
+</summary>
+<p><a id="anthropic-sdk"></a></p>
+<p>The Messages URL <strong>omits <code>/v1</code></strong>. Send <code>x-api-key: ptc_...</code> or <code>Authorization: Bearer ptc_...</code>.</p>
+<pre><code class="language-sh">export ANTHROPIC_BASE_URL=&quot;https://ai.example.com&quot;
+export ANTHROPIC_API_KEY=&quot;$PORTICO_API_KEY&quot;
+</code></pre>
+<pre><code class="language-python">import os
+import httpx
+from anthropic import Anthropic
+
+client = Anthropic(
+    base_url=&quot;https://ai.example.com&quot;,
+    api_key=os.environ[&quot;PORTICO_API_KEY&quot;],
+    max_retries=0,
+    http_client=httpx.Client(follow_redirects=False),
+)
+msg = client.messages.create(
+    model=&quot;claude-sonnet-4-5&quot;,
+    max_tokens=256,
+    messages=[{&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: &quot;Say hello in one sentence.&quot;}],
+)
+print(msg.content[0].text)
+</code></pre>
+</details>
+<details>
+<summary>
+<h4 id="google-genai-sdk-python">Google GenAI SDK · Python</h4>
+</summary>
+<p><a id="google-genai-sdk"></a></p>
+<p>With <code>google-genai</code>, <strong>omit <code>/v1beta</code></strong> from <code>base_url</code>. Set <code>api_version="v1beta"</code> separately.</p>
+<p>For custom models without an output cap, set <code>max_output_tokens</code> so Portico can estimate maximum cost under a monthly limit.</p>
+<pre><code class="language-python">import os
+from google import genai
+from google.genai import types
+
+client = genai.Client(
+    api_key=os.environ[&quot;PORTICO_API_KEY&quot;],
+    http_options=types.HttpOptions(
+        base_url=&quot;https://ai.example.com&quot;,
+        api_version=&quot;v1beta&quot;,
+        client_args={&quot;follow_redirects&quot;: False},
+        retry_options=types.HttpRetryOptions(attempts=1),
+    ),
+)
+resp = client.models.generate_content(
+    model=&quot;gemini-2.5-pro&quot;,
+    contents=&quot;Say hello in one sentence.&quot;,
+    config=types.GenerateContentConfig(max_output_tokens=256),
+)
+print(resp.text)
+</code></pre>
+</details>
+<details>
+<summary>
+<h4 id="gemini-api-curl">Gemini API · curl</h4>
+</summary>
+<p><a id="gemini-api"></a></p>
+<p>Use <code>x-goog-api-key: ptc_...</code> or <code>Authorization: Bearer ptc_...</code>. <strong>Keep keys in headers.</strong> Even with a header, <code>?key=</code> returns 400 before authentication, including empty or mixed-case variants.</p>
+<pre><code class="language-sh">curl -q --max-redirs 0 --retry 0 -fsSL 'https://ai.example.com/v1beta/models/gemini-2.5-pro:generateContent' \
+  -H &quot;x-goog-api-key: $PORTICO_API_KEY&quot; \
+  -H 'Content-Type: application/json' \
+  --data '{&quot;contents&quot;:[{&quot;role&quot;:&quot;user&quot;,&quot;parts&quot;:[{&quot;text&quot;:&quot;Say hello in one sentence.&quot;}]}],&quot;generationConfig&quot;:{&quot;maxOutputTokens&quot;:256}}'
+</code></pre>
+<p>Use <code>gemini-2.5-pro</code> or specify the provider with <code>gemini/gemini-2.5-pro</code>.</p>
+<ul>
+<li><code>GET /v1beta/models</code></li>
+<li><code>POST /v1beta/models/{model}:generateContent</code></li>
+<li><code>POST /v1beta/models/{model}:streamGenerateContent?alt=sse</code></li>
+<li><code>POST /v1beta/models/{model}:countTokens</code></li>
+</ul>
+</details>
+</details>
+<p><a href="connect-provider.html">Connect a provider</a> · <a href="limits-and-billing.html">Spend limits</a> · <a href="roadmap.html">Roadmap</a> · <a href="../zh/site-docs/member-setup.html">简体中文</a></p>
+      <nav class="docs-pager" aria-label="Page navigation">
+      <a class="pager-link" href="connect-provider.html"><small>Previous</small><strong>← Connect a provider</strong></a>
+      <a class="pager-link pager-next" href="limits-and-billing.html"><small>Next</small><strong>Spending limits and costs →</strong></a>
+      </nav>
+    </article>
+    <aside class="docs-toc" aria-label="Table of contents">
+      <p class="docs-toc-title">On this page</p>
+      <div class="toc">
+<ul>
+<li><a href="#setup">Setup</a></li>
+<li><a href="#search-through-the-gateway">Search through the gateway</a></li>
+<li><a href="#verification-and-help">Verification and help</a></li>
+<li><a href="#client-configurations">Client configurations</a></li>
+</ul>
+</div>
+
+    </aside>
+  </div>
+  <footer class="site-footer">
+    <div>Portico · A self-hosted AI gateway for your organization</div>
+    <div class="footer-links">
+      <a href="../index.html#docs">Docs</a>
+      <a href="../site-docs/invariants.html">Invariants</a>
+      <a href="../site-docs/known-limitations.html">Known Limitations</a>
+      <a href="https://github.com/caoergou/portico/releases">Releases</a>
+      <a href="https://github.com/caoergou/portico/blob/main/SECURITY.md">Security</a>
+      <a href="https://github.com/caoergou/portico/blob/main/LICENSE">Apache-2.0</a>
+    </div>
+  </footer>
+<script>
+document.querySelectorAll('pre > code').forEach(code => {
+  const btn = document.createElement('button');
+  const zh = document.documentElement.lang === 'zh-CN';
+  const label = zh ? '复制' : 'Copy';
+  btn.className = 'copy-btn';
+  btn.type = 'button';
+  btn.textContent = label;
+  btn.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(code.textContent.trim());
+      btn.textContent = zh ? '已复制' : 'Copied';
+    } catch {
+      btn.textContent = zh ? '请手动复制' : 'Copy manually';
+    }
+    setTimeout(() => { btn.textContent = label; }, 1800);
+  });
+  code.parentElement.appendChild(btn);
+});
+const views = document.querySelectorAll('.switcher button');
+views.forEach(button => button.addEventListener('click', () => {
+  views.forEach(view => {
+    view.setAttribute('aria-pressed', String(view === button));
+    document.getElementById(view.getAttribute('aria-controls')).hidden = view !== button;
+  });
+}));
+</script>
+</body>
+</html>

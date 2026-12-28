@@ -1,0 +1,22 @@
+// Preserve the original non-secret preference keys across upgrades.
+export const THEME_KEY = "portico-theme"
+export const LOCALE_KEY = "portico-lang"
+export const TIME_ZONE_KEY = "portico-time-zone"
+export const PERSONAL_NAV_KEY = "portico-personal-nav"
+
+export function readPref(key: string): string {
+  try {
+    return localStorage.getItem(key) ?? ""
+  } catch {
+    return ""
+  }
+}
+
+export function writePref(key: string, value: string) {
+  try {
+    if (value) localStorage.setItem(key, value)
+    else localStorage.removeItem(key)
+  } catch {
+    // Storage can be unavailable (private mode); the choice then lasts for this page only.
+  }
+}

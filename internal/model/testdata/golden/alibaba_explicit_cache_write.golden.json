@@ -1,0 +1,42 @@
+{
+  "fixture": "alibaba/explicit_cache_write.json",
+  "stream": false,
+  "metered_usage": {
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 2048,
+    "input_tokens": 256,
+    "output_tokens": 128
+  },
+  "responses_status": "completed",
+  "responses_text": "Summary ready.",
+  "responses_wire_usage": {
+    "input_tokens": 2304,
+    "input_tokens_details": {
+      "cache_write_tokens": 2048,
+      "cached_tokens": 0
+    },
+    "output_tokens": 128,
+    "output_tokens_details": {
+      "reasoning_tokens": 0
+    },
+    "total_tokens": 2432
+  },
+  "messages_stop_reason": "end_turn",
+  "messages_text": "Summary ready.",
+  "messages_wire_usage": {
+    "cache_creation_input_tokens": 2048,
+    "cache_read_input_tokens": 0,
+    "input_tokens": 256,
+    "output_tokens": 128
+  },
+  "gemini_wire_usage": {
+    "cachedContentTokenCount": 0,
+    "candidatesTokenCount": 128,
+    "promptTokenCount": 2304,
+    "totalTokenCount": 2432
+  },
+  "catalog_provider": "alibaba",
+  "catalog_model": "qwen-plus",
+  "settled_microdollars": 1280,
+  "cost_pending": false
+}

@@ -1,0 +1,637 @@
+package ext
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"sync"
+	"sync/atomic"
+	"time"
+)
+
+// AuthzRequest carries non-secret authorization context to AuthzNarrow hooks.
+// Core INV-09 authorization MUST already have run before calling this stage.
+type AuthzRequest struct {
+	RequestID  string
+	UserID     string
+	KeyID      string
+	Groups     []string
+	Capability string
+	Model      string
+	// CoreAllowed reflects the core INV-09 decision. AuthzNarrow can never
+	// elevate CoreAllowed=false to true (INV-16).
+	CoreAllowed bool
+}
+
+// AuthzDecision is the restrictive-only return type of AuthzNarrow.
+type AuthzDecision struct {
+	Allowed bool
+	Code    string
+	Reason  string
+}
+
+// AuthzNarrow is Stage 1 (Per-Request, default FailClosed). It can only narrow
+// access after core INV-09 authorization.
+type AuthzNarrow interface {
+	NarrowAuthz(ctx context.Context, req AuthzRequest) (AuthzDecision, error)
+}
+
+type authzEntry struct {
+	meta HookMeta
+	hook AuthzNarrow
+}
+
+// InputGuardRequest carries raw request bytes for Stage 2 inspection or redaction.
+type InputGuardRequest struct {
+	RequestID  string
+	UserID     string
+	Capability string
+	Model      string
+	RawBody    []byte
+}
+
+// InputGuardResult uses Copy-on-Write semantics. When Modified is false, the
+// pipeline preserves the exact original RawBody slice byte-for-byte (protecting
+// Prompt Cache prefixes, cache_control, and thinking.signature).
+type InputGuardResult struct {
+	Modified bool
+	Body     []byte
+	Denied   bool
+	Code     string
+	Reason   string
+	Action   string
+}
+
+// InputGuard is Stage 2 (Per-Request, default FailClosed).
+type InputGuard interface {
+	InspectInput(ctx context.Context, req InputGuardRequest) (InputGuardResult, error)
+}
+
+type inputGuardEntry struct {
+	meta HookMeta
+	hook InputGuard
+}
+
+// Candidate summarizes one already-entitled routing candidate for Stage 4.
+type Candidate struct {
+	ID       string
+	Provider string
+	Model    string
+	Weight   int
+	Region   string
+	ZDR      bool
+}
+
+// RouteNarrowRequest carries the entitled candidate pool from a single INV-15
+// routing snapshot.
+type RouteNarrowRequest struct {
+	RequestID  string
+	UserID     string
+	Capability string
+	Model      string
+	Candidates []Candidate
+}
+
+// RouteNarrow is Stage 4 (Per-Request, default FailClosed). It may filter or
+// re-weight already-entitled candidates; any unknown/injected candidate ID is
+// silently dropped by the pipeline runner.
+type RouteNarrow interface {
+	NarrowRoutes(ctx context.Context, req RouteNarrowRequest) ([]Candidate, error)
+}
+
+type routeNarrowEntry struct {
+	meta HookMeta
+	hook RouteNarrow
+}
+
+// AttemptPrepareRequest carries mutable per-attempt data BEFORE the immutable
+// credential/SigV4 signing seal executes. No hook runs after signing.
+type AttemptPrepareRequest struct {
+	RequestID   string
+	Attempt     int
+	CandidateID string
+	Model       string
+	Headers     http.Header
+}
+
+// AttemptPrepare is Stage 5 (Per-Upstream-Attempt, default FailClosed).
+type AttemptPrepare interface {
+	PrepareAttempt(ctx context.Context, req *AttemptPrepareRequest) error
+}
+
+type attemptPrepareEntry struct {
+	meta HookMeta
+	hook AttemptPrepare
+}
+
+// ResponseHeaderEvent is the final pre-commit checkpoint before SSE headers flush.
+type ResponseHeaderEvent struct {
+	RequestID   string
+	Attempt     int
+	CandidateID string
+	StatusCode  int
+	Headers     http.Header
+}
+
+// ResponseHeadersHook is Stage 6a (Per-Upstream-Attempt, default FailOpen).
+type ResponseHeadersHook interface {
+	OnResponseHeaders(ctx context.Context, ev ResponseHeaderEvent) error
+}
+
+type responseHeaderEntry struct {
+	meta HookMeta
+	hook ResponseHeadersHook
+}
+
+// StreamObserver is Stage 6b (zero-copy, read-only SSE frame tee).
+// It observes raw frame bytes without buffering or mutating TTFT.
+type StreamObserver interface {
+	ObserveFrame(ctx context.Context, frame []byte)
+}
+
+type streamObserverEntry struct {
+	meta HookMeta
+	hook StreamObserver
+}
+
+// StreamTransformer is Stage 6c (opt-in sliding-window frame rewriter, e.g.
+// active token restoration such as GUARD1b).
+type StreamTransformer interface {
+	TransformFrame(ctx context.Context, frame []byte) ([]byte, error)
+}
+
+type streamTransformEntry struct {
+	meta HookMeta
+	hook StreamTransformer
+}
+
+// MeterEvent is the immutable, content-free post-settlement event emitted in
+// Stage 7 (INV-08 NO-CONTENT-AT-REST: never contains prompt/reply text or secrets).
+type MeterEvent struct {
+	RequestID    string            `json:"request_id"`
+	UserID       string            `json:"user_id"`
+	KeyID        string            `json:"key_id,omitempty"`
+	Capability   string            `json:"capability"`
+	Model        string            `json:"model,omitempty"`
+	ChannelID    string            `json:"channel_id,omitempty"`
+	Status       string            `json:"status"`
+	HTTPStatus   int               `json:"http_status,omitempty"`
+	InputTokens  int64             `json:"input_tokens,omitempty"`
+	OutputTokens int64             `json:"output_tokens,omitempty"`
+	CacheRead    int64             `json:"cache_read_tokens,omitempty"`
+	CacheWrite   int64             `json:"cache_write_tokens,omitempty"`
+	Currency     string            `json:"currency,omitempty"`
+	CostMicros   int64             `json:"cost_micros,omitempty"`
+	LatencyMS    int64             `json:"latency_ms,omitempty"`
+	OccurredAt   time.Time         `json:"occurred_at"`
+	Attributes   map[string]string `json:"attributes,omitempty"`
+}
+
+// MeterSink receives post-settlement MeterEvents in Stage 7 via a bounded
+// worker pool. Sinks are always FailOpen so telemetry outages never block or
+// abort client traffic.
+type MeterSink interface {
+	ID() string
+	Emit(ctx context.Context, ev MeterEvent) error
+}
+
+// Builder constructs an immutable Snapshot and validates all registered hooks
+// and Ring 1 modules before swapping into a Pipeline.
+type Builder struct {
+	snap    *Snapshot
+	errList []error
+}
+
+// NewBuilder returns a new Snapshot Builder.
+func NewBuilder(modules ...Module) *Builder {
+	return &Builder{snap: newSnapshot(modules)}
+}
+
+// OnCleanup attaches an optional callback invoked after all refs drop and
+// Cleanup finishes.
+func (b *Builder) OnCleanup(fn func(error)) *Builder {
+	b.snap.onCleanup = fn
+	return b
+}
+
+// AddAuthzNarrow registers a Stage 1 AuthzNarrow hook (default FailClosed).
+func (b *Builder) AddAuthzNarrow(meta HookMeta, h AuthzNarrow) *Builder {
+	if h == nil {
+		b.errList = append(b.errList, fmt.Errorf("ext: authz hook %q is nil", meta.ID))
+		return b
+	}
+	m, err := meta.validate(FailClosed)
+	if err != nil {
+		b.errList = append(b.errList, err)
+		return b
+	}
+	b.snap.authzNarrow = append(b.snap.authzNarrow, authzEntry{meta: m, hook: h})
+	return b
+}
+
+// AddInputGuard registers a Stage 2 InputGuard hook (default FailClosed).
+func (b *Builder) AddInputGuard(meta HookMeta, h InputGuard) *Builder {
+	if h == nil {
+		b.errList = append(b.errList, fmt.Errorf("ext: input guard %q is nil", meta.ID))
+		return b
+	}
+	m, err := meta.validate(FailClosed)
+	if err != nil {
+		b.errList = append(b.errList, err)
+		return b
+	}
+	b.snap.inputGuards = append(b.snap.inputGuards, inputGuardEntry{meta: m, hook: h})
+	return b
+}
+
+// AddRouteNarrow registers a Stage 4 RouteNarrow hook (default FailClosed).
+func (b *Builder) AddRouteNarrow(meta HookMeta, h RouteNarrow) *Builder {
+	if h == nil {
+		b.errList = append(b.errList, fmt.Errorf("ext: route narrow hook %q is nil", meta.ID))
+		return b
+	}
+	m, err := meta.validate(FailClosed)
+	if err != nil {
+		b.errList = append(b.errList, err)
+		return b
+	}
+	b.snap.routeNarrowers = append(b.snap.routeNarrowers, routeNarrowEntry{meta: m, hook: h})
+	return b
+}
+
+// AddAttemptPrepare registers a Stage 5 AttemptPrepare hook (default FailClosed).
+func (b *Builder) AddAttemptPrepare(meta HookMeta, h AttemptPrepare) *Builder {
+	if h == nil {
+		b.errList = append(b.errList, fmt.Errorf("ext: attempt prepare hook %q is nil", meta.ID))
+		return b
+	}
+	m, err := meta.validate(FailClosed)
+	if err != nil {
+		b.errList = append(b.errList, err)
+		return b
+	}
+	b.snap.attemptPrepares = append(b.snap.attemptPrepares, attemptPrepareEntry{meta: m, hook: h})
+	return b
+}
+
+// AddResponseHeaders registers a Stage 6a ResponseHeadersHook (default FailOpen).
+func (b *Builder) AddResponseHeaders(meta HookMeta, h ResponseHeadersHook) *Builder {
+	if h == nil {
+		b.errList = append(b.errList, fmt.Errorf("ext: response headers hook %q is nil", meta.ID))
+		return b
+	}
+	m, err := meta.validate(FailOpen)
+	if err != nil {
+		b.errList = append(b.errList, err)
+		return b
+	}
+	b.snap.responseHeaders = append(b.snap.responseHeaders, responseHeaderEntry{meta: m, hook: h})
+	return b
+}
+
+// AddStreamObserver registers a Stage 6b read-only StreamObserver (default FailOpen).
+func (b *Builder) AddStreamObserver(meta HookMeta, h StreamObserver) *Builder {
+	if h == nil {
+		b.errList = append(b.errList, fmt.Errorf("ext: stream observer %q is nil", meta.ID))
+		return b
+	}
+	m, err := meta.validate(FailOpen)
+	if err != nil {
+		b.errList = append(b.errList, err)
+		return b
+	}
+	b.snap.streamObservers = append(b.snap.streamObservers, streamObserverEntry{meta: m, hook: h})
+	return b
+}
+
+// AddStreamTransformer registers a Stage 6c StreamTransformer (default FailClosed).
+func (b *Builder) AddStreamTransformer(meta HookMeta, h StreamTransformer) *Builder {
+	if h == nil {
+		b.errList = append(b.errList, fmt.Errorf("ext: stream transformer %q is nil", meta.ID))
+		return b
+	}
+	m, err := meta.validate(FailClosed)
+	if err != nil {
+		b.errList = append(b.errList, err)
+		return b
+	}
+	b.snap.streamXforms = append(b.snap.streamXforms, streamTransformEntry{meta: m, hook: h})
+	return b
+}
+
+// Build provisions and validates all Ring 1 modules and returns the immutable
+// Snapshot. On failure, already-provisioned modules are cleaned up.
+func (b *Builder) Build(ctx context.Context) (*Snapshot, error) {
+	if len(b.errList) > 0 {
+		return nil, errors.Join(b.errList...)
+	}
+	var provisioned []Module
+	for _, m := range b.snap.modules {
+		if m == nil {
+			continue
+		}
+		if err := m.Provision(ctx); err != nil {
+			for i := len(provisioned) - 1; i >= 0; i-- {
+				_ = provisioned[i].Cleanup()
+			}
+			return nil, fmt.Errorf("ext: provision module %q: %w", m.ID(), err)
+		}
+		provisioned = append(provisioned, m)
+		if err := m.Validate(); err != nil {
+			for i := len(provisioned) - 1; i >= 0; i-- {
+				_ = provisioned[i].Cleanup()
+			}
+			return nil, fmt.Errorf("ext: validate module %q: %w", m.ID(), err)
+		}
+	}
+	return b.snap, nil
+}
+
+// RunAuthzNarrow executes Stage 1. It strictly enforces INV-16: if CoreAllowed
+// is false, no hook can elevate it to true, and hooks are not even allowed to
+// override a core denial.
+func (s *Snapshot) RunAuthzNarrow(ctx context.Context, req AuthzRequest) (AuthzDecision, []*HookError) {
+	if !req.CoreAllowed {
+		return AuthzDecision{Allowed: false, Code: "core_denied", Reason: "denied by core authorization"}, nil
+	}
+	if s == nil || len(s.authzNarrow) == 0 {
+		return AuthzDecision{Allowed: true}, nil
+	}
+	var nonFatal []*HookError
+	for _, e := range s.authzNarrow {
+		dec, hErr := runHook(ctx, "authz_narrow", e.meta, func(hctx context.Context) (AuthzDecision, error) {
+			return e.hook.NarrowAuthz(hctx, req)
+		})
+		if hErr != nil {
+			if e.meta.Policy == FailClosed {
+				return AuthzDecision{Allowed: false, Code: "extension_error", Reason: hErr.Error()}, append(nonFatal, hErr)
+			}
+			nonFatal = append(nonFatal, hErr)
+			continue
+		}
+		if !dec.Allowed {
+			code := dec.Code
+			if code == "" {
+				code = "extension_denied"
+			}
+			return AuthzDecision{Allowed: false, Code: code, Reason: dec.Reason}, nonFatal
+		}
+	}
+	return AuthzDecision{Allowed: true}, nonFatal
+}
+
+// RunInputGuard executes Stage 2 with Copy-on-Write raw byte preservation.
+// When no guard modifies the body, the exact original RawBody slice is returned.
+func (s *Snapshot) RunInputGuard(ctx context.Context, req InputGuardRequest) (body []byte, denied *AuthzDecision, errs []*HookError) {
+	body = req.RawBody
+	if s == nil || len(s.inputGuards) == 0 {
+		return body, nil, nil
+	}
+	cur := req
+	for _, e := range s.inputGuards {
+		res, hErr := runHook(ctx, "input_guard", e.meta, func(hctx context.Context) (InputGuardResult, error) {
+			return e.hook.InspectInput(hctx, cur)
+		})
+		if hErr != nil {
+			if e.meta.Policy == FailClosed {
+				d := AuthzDecision{Allowed: false, Code: "guard_error", Reason: hErr.Error()}
+				return nil, &d, append(errs, hErr)
+			}
+			errs = append(errs, hErr)
+			continue
+		}
+		if res.Denied {
+			code := res.Code
+			if code == "" {
+				code = "guard_denied"
+			}
+			d := AuthzDecision{Allowed: false, Code: code, Reason: res.Reason}
+			return nil, &d, errs
+		}
+		if res.Modified {
+			body = res.Body
+			cur.RawBody = res.Body
+		}
+	}
+	return body, nil, errs
+}
+
+// RunRouteNarrow executes Stage 4. Any candidate ID not present in the original
+// entitled input slice is dropped so extensions can never inject unentitled
+// channels (INV-16).
+func (s *Snapshot) RunRouteNarrow(ctx context.Context, req RouteNarrowRequest) ([]Candidate, []*HookError) {
+	if s == nil || len(s.routeNarrowers) == 0 {
+		return req.Candidates, nil
+	}
+	allowedIDs := make(map[string]struct{}, len(req.Candidates))
+	for _, c := range req.Candidates {
+		allowedIDs[c.ID] = struct{}{}
+	}
+	cur := req
+	var errs []*HookError
+	for _, e := range s.routeNarrowers {
+		next, hErr := runHook(ctx, "route_narrow", e.meta, func(hctx context.Context) ([]Candidate, error) {
+			return e.hook.NarrowRoutes(hctx, cur)
+		})
+		if hErr != nil {
+			if e.meta.Policy == FailClosed {
+				return nil, append(errs, hErr)
+			}
+			errs = append(errs, hErr)
+			continue
+		}
+		filtered := make([]Candidate, 0, len(next))
+		for _, c := range next {
+			if _, ok := allowedIDs[c.ID]; ok {
+				filtered = append(filtered, c)
+			}
+		}
+		cur.Candidates = filtered
+	}
+	return cur.Candidates, errs
+}
+
+// RunAttemptPrepare executes Stage 5 before credential/SigV4 signing.
+func (s *Snapshot) RunAttemptPrepare(ctx context.Context, req *AttemptPrepareRequest) []*HookError {
+	if s == nil || len(s.attemptPrepares) == 0 {
+		return nil
+	}
+	var errs []*HookError
+	for _, e := range s.attemptPrepares {
+		_, hErr := runHook(ctx, "attempt_prepare", e.meta, func(hctx context.Context) (struct{}, error) {
+			return struct{}{}, e.hook.PrepareAttempt(hctx, req)
+		})
+		if hErr != nil {
+			errs = append(errs, hErr)
+			if e.meta.Policy == FailClosed {
+				return errs
+			}
+		}
+	}
+	return errs
+}
+
+// RunResponseHeaders executes Stage 6a (pre-commit failover checkpoint).
+func (s *Snapshot) RunResponseHeaders(ctx context.Context, ev ResponseHeaderEvent) []*HookError {
+	if s == nil || len(s.responseHeaders) == 0 {
+		return nil
+	}
+	var errs []*HookError
+	for _, e := range s.responseHeaders {
+		_, hErr := runHook(ctx, "response_headers", e.meta, func(hctx context.Context) (struct{}, error) {
+			return struct{}{}, e.hook.OnResponseHeaders(hctx, ev)
+		})
+		if hErr != nil {
+			errs = append(errs, hErr)
+			if e.meta.Policy == FailClosed {
+				return errs
+			}
+		}
+	}
+	return errs
+}
+
+// ObserveStreamFrame invokes all Stage 6b zero-copy observers.
+func (s *Snapshot) ObserveStreamFrame(ctx context.Context, frame []byte) {
+	if s == nil || len(s.streamObservers) == 0 {
+		return
+	}
+	for _, e := range s.streamObservers {
+		_, _ = runHook(ctx, "stream_observer", e.meta, func(hctx context.Context) (struct{}, error) {
+			e.hook.ObserveFrame(hctx, frame)
+			return struct{}{}, nil
+		})
+	}
+}
+
+// HasStreamTransformers reports whether any active Stage 6c transformer is
+// registered. When false, callers stream directly with zero extra buffering.
+func (s *Snapshot) HasStreamTransformers() bool {
+	return s != nil && len(s.streamXforms) > 0
+}
+
+// TransformStreamFrame invokes registered Stage 6c transformers in order.
+func (s *Snapshot) TransformStreamFrame(ctx context.Context, frame []byte) ([]byte, []*HookError) {
+	if s == nil || len(s.streamXforms) == 0 {
+		return frame, nil
+	}
+	cur := frame
+	var errs []*HookError
+	for _, e := range s.streamXforms {
+		out, hErr := runHook(ctx, "stream_transform", e.meta, func(hctx context.Context) ([]byte, error) {
+			return e.hook.TransformFrame(hctx, cur)
+		})
+		if hErr != nil {
+			errs = append(errs, hErr)
+			if e.meta.Policy == FailClosed {
+				return nil, errs
+			}
+			continue
+		}
+		cur = out
+	}
+	return cur, errs
+}
+
+// MeterDispatcher fans out immutable Stage 7 MeterEvents to registered sinks
+// using a bounded queue and fixed worker pool (never unbounded goroutines).
+type MeterDispatcher struct {
+	sinks   []MeterSink
+	queue   chan MeterEvent
+	wg      sync.WaitGroup
+	dropped atomic.Int64
+	errs    atomic.Int64
+	closed  atomic.Bool
+	closeCh chan struct{}
+	once    sync.Once
+}
+
+// NewMeterDispatcher starts workers draining a bounded queue to sinks.
+func NewMeterDispatcher(bufferSize, workers int, sinks ...MeterSink) *MeterDispatcher {
+	if bufferSize <= 0 {
+		bufferSize = 1024
+	}
+	if workers <= 0 {
+		workers = 2
+	}
+	d := &MeterDispatcher{
+		sinks:   append([]MeterSink(nil), sinks...),
+		queue:   make(chan MeterEvent, bufferSize),
+		closeCh: make(chan struct{}),
+	}
+	for i := 0; i < workers; i++ {
+		d.wg.Add(1)
+		go d.worker()
+	}
+	return d
+}
+
+func (d *MeterDispatcher) worker() {
+	defer d.wg.Done()
+	for ev := range d.queue {
+		for _, sink := range d.sinks {
+			if sink == nil {
+				continue
+			}
+			func() {
+				defer func() {
+					if recover() != nil {
+						d.errs.Add(1)
+					}
+				}()
+				ctx, cancel := context.WithTimeout(context.Background(), MaxSyncTimeout)
+				defer cancel()
+				if err := sink.Emit(ctx, ev); err != nil {
+					d.errs.Add(1)
+				}
+			}()
+		}
+	}
+}
+
+// Emit enqueues ev without blocking. If the queue is full or closed, the drop
+// counter increments and the caller returns immediately (FailOpen).
+func (d *MeterDispatcher) Emit(ev MeterEvent) bool {
+	if d == nil || d.closed.Load() {
+		if d != nil {
+			d.dropped.Add(1)
+		}
+		return false
+	}
+	select {
+	case d.queue <- ev:
+		return true
+	default:
+		d.dropped.Add(1)
+		return false
+	}
+}
+
+// Dropped returns the number of events dropped due to saturation or closure.
+func (d *MeterDispatcher) Dropped() int64 {
+	if d == nil {
+		return 0
+	}
+	return d.dropped.Load()
+}
+
+// Errors returns the number of sink emit errors or recovered panics.
+func (d *MeterDispatcher) Errors() int64 {
+	if d == nil {
+		return 0
+	}
+	return d.errs.Load()
+}
+
+// Close drains queued events and waits for all workers to exit.
+func (d *MeterDispatcher) Close() {
+	if d == nil {
+		return
+	}
+	d.once.Do(func() {
+		d.closed.Store(true)
+		close(d.queue)
+		d.wg.Wait()
+	})
+}

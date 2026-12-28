@@ -1,0 +1,39 @@
+{
+  "fixture": "alibaba/implicit_cache_hit.json",
+  "stream": false,
+  "metered_usage": {
+    "cache_read_tokens": 2048,
+    "input_tokens": 971,
+    "output_tokens": 104
+  },
+  "responses_status": "completed",
+  "responses_text": "I am a large-scale language model developed by Alibaba Cloud. My name is Qwen.",
+  "responses_wire_usage": {
+    "input_tokens": 3019,
+    "input_tokens_details": {
+      "cached_tokens": 2048
+    },
+    "output_tokens": 104,
+    "output_tokens_details": {
+      "reasoning_tokens": 0
+    },
+    "total_tokens": 3123
+  },
+  "messages_stop_reason": "end_turn",
+  "messages_text": "I am a large-scale language model developed by Alibaba Cloud. My name is Qwen.",
+  "messages_wire_usage": {
+    "cache_read_input_tokens": 2048,
+    "input_tokens": 971,
+    "output_tokens": 104
+  },
+  "gemini_wire_usage": {
+    "cachedContentTokenCount": 2048,
+    "candidatesTokenCount": 104,
+    "promptTokenCount": 3019,
+    "totalTokenCount": 3123
+  },
+  "catalog_provider": "alibaba",
+  "catalog_model": "qwen-plus",
+  "settled_microdollars": 677,
+  "cost_pending": false
+}
