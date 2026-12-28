@@ -2,33 +2,59 @@
 
 **给组织自己部署的 AI 网关：谁能用哪些模型、最多花多少钱、一条请求发生了什么，都在一个地方管。**
 
+> **早期版本，迭代很快。** 目前还没有安装包，需要从源码构建，不同提交之间行为可能变化。首个正式版本 v0.1.0 会覆盖模型调用和联网搜索。
+
+[English](README.md) · [打开演示](https://portico-demo-1jbz.onrender.com) · [本地体验](#体验-portico) · [文档](#文档)
+
 如果同事总来找你要 API 密钥，你只需把每家供应商接入一次，密钥留在网关里。每个人领自己的 Portico 密钥，原来用什么工具，现在还用什么。
 
-- **权限**：按分组开放模型。停掉一个人的密钥，不影响其他人。
-- **花费**：给个人或整个分组设上限。会超出上限的请求，在发给供应商之前就被拒绝。
-- **记录**：搜请求 ID，就能查到试过哪家供应商、为什么失败、花了多少钱。
-- **工具和供应商**：`portico setup` 可以配置 Claude Code、Codex CLI、Gemini CLI、OpenCode 等客户端。支持 OpenAI、Anthropic、Gemini、DeepSeek、通义千问、豆包，也能接你自己的 OpenAI 兼容接口。[完整清单](docs/providers-and-clients.zh-CN.md)
+## 能做什么
 
-[English](README.md) · [打开演示](https://portico-demo-1jbz.onrender.com) · [本地体验](#体验-portico)
+**权限**：按分组开放模型。停掉一个人的密钥，不影响其他人。
 
-![示例：同一笔取消的请求，成员看到费用待确认，管理员能看到备用线路没有返回用量。](docs/media/request-zh.png)
+![分组列表：每个分组能用的模型、每人上限和全组共用额度](docs/media/console-groups-zh.png)
+
+**花费**：给个人或整个分组设上限。会超出上限的请求，在发给供应商之前就被拒绝。
+
+![一个月的概览：已确认花费、请求数、失败数和按模型的每日花费](docs/media/console-overview-zh.png)
+
+**记录**：搜请求 ID，就能查到是谁发的、试过哪家供应商、为什么失败、花了多少钱。
+
+![一条被拒绝的请求：当时的上限、已花金额和这条请求需要的金额](docs/media/console-request-zh.png)
+
+**工具和供应商**：`portico setup` 可以配置 Claude Code、Codex CLI、Gemini CLI、OpenCode 等客户端。支持 OpenAI、Anthropic、Gemini、DeepSeek、阿里云百炼、火山方舟，也能接你自己的 OpenAI 兼容接口。[完整清单](docs/providers-and-clients.zh-CN.md)
+
+截图来自演示环境，人员是虚构的，供应商是模拟的。
+
+## 不做什么
+
+- **不做聊天界面。** Portico 没有对话页面，大家用自己的客户端。
+- **不做充值和转售。** 没有充值、预付额度、兑换码，也不处理收款。如果你要向用户卖额度，New API、One API 这类网关就是为此设计的，见[网关选型](docs/comparison.zh-CN.md)。
+- **不运行 Agent。** Portico 只能看到经过网关的请求，不运行、不调度、也不监控 Agent。
+- **还没做完。** 远程 MCP 服务器和图像生成仍在实验阶段，默认关闭。见[已知限制](docs/known-limitations.zh-CN.md)。
+
+## 设计取舍
+
+- **部署要小。** 单机只要一个程序加一个 SQLite 文件。需要多副本时再换 PostgreSQL 和 Helm。
+- **设置要少。** 一家供应商、一个人、没有平台团队，就能用起来。路由、代理和重试都是可选项。
+- **先拒绝，再发送。** 请求发出前先检查上限并预留费用，被拒绝的请求不花钱。
+- **未知不当作零。** 确认不了的费用显示为「未知」，不显示成免费。
+- **不留对话内容。** 请求和回复不落盘，也不进日志。唯一的例外是供应商的报错回复：去掉其中你的原文后，留给管理员排查。
+- **只有一个版本。** 登录、审计和上限都在同一份 [Apache-2.0](LICENSE) 源码里。
 
 ## 体验 Portico
 
 [在线演示](https://portico-demo-1jbz.onrender.com)免注册。服务休眠后，首次打开可能要等一分钟。
 
-想在自己电脑上试，需要先装好 Git 和 Docker。首次构建要联网下载依赖。演示用的是模拟供应商，不需要 API 密钥。
+想在自己电脑上跑演示，只需要 Docker。下面一行命令会从本仓库构建并启动，首次构建要几分钟。演示用的是模拟供应商，不需要 API 密钥。
 
 ```sh
-git clone https://github.com/caoergou/portico.git
-cd portico
-docker build -t portico:local .
-docker run --rm -p 127.0.0.1:8080:8080 portico:local --demo
+docker build -t portico https://github.com/caoergou/portico.git && docker run --rm -p 127.0.0.1:8080:8080 portico --demo
 ```
 
 1. 打开[本地演示](http://localhost:8080/auth/login)，以成员 **Bob** 登录。在「我的用量」里点开一条请求，复制请求 ID。
 2. 用隐私窗口打开同一链接，以管理员 **Alice** 登录。在「请求记录」里搜索刚才的 ID，看看管理员能多查到哪些信息。
-3. 打开「成员与预算」，查看一个分组能用哪些模型、全组共用多少额度。
+3. 打开「成员与预算」→「分组与上限」，查看一个分组能用哪些模型、全组共用多少额度。
 
 演示仅限本机访问，请只用示例数据。停止容器后，所做的修改会清空。
 
@@ -42,11 +68,7 @@ docker run --rm -p 127.0.0.1:8080:8080 portico:local --demo
 
 邀请同事远程访问前，先配好 HTTPS。同事用个人密钥。定时任务或 Agent 用单独的[服务账号](docs/guide/member-setup.zh-CN.md)，并指定负责人。
 
-## 支持范围与限制
-
-**目前是早期版本。** 还没有安装包，需要从源码构建，不同提交之间可能有变化。首个正式版本 v0.1.0 会覆盖模型调用和联网搜索。[通过网关搜索](docs/guide/member-setup.zh-CN.md#通过网关搜索)需要先配置搜索供应商，再给分组授权。花费上限生效时，Portico 会拦截它能识别的供应商内置搜索。远程 MCP 服务器和图像生成仍在实验阶段，默认关闭。
-
-Portico 只能看到经过网关的请求，无法运行、调度或监控 Agent。请使用自己的客户端。Portico 没有聊天界面，也不提供转售或收款功能。
+[通过网关搜索](docs/guide/member-setup.zh-CN.md#通过网关搜索)需要先配置搜索供应商，再给分组授权。花费上限生效时，Portico 会拦截它能识别的供应商内置搜索。
 
 ## 文档
 
@@ -54,6 +76,4 @@ Portico 只能看到经过网关的请求，无法运行、调度或监控 Agent
 - [上限与账单](docs/guide/limits-and-billing.zh-CN.md) · [排查一笔请求](docs/guide/inspect-request.zh-CN.md)
 - [已知限制](docs/known-limitations.zh-CN.md) · [路线图](docs/roadmap.zh-CN.md) · [网关选型](docs/comparison.zh-CN.md)
 
-所有功能都在同一个开源版本里，采用 [Apache-2.0 许可](LICENSE)。
-
-[贡献指南](CONTRIBUTING.md) · [报告安全问题](SECURITY.md)
+[贡献指南](CONTRIBUTING.md) · [报告安全问题](SECURITY.md) · [Apache-2.0 许可](LICENSE)
