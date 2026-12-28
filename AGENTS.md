@@ -51,7 +51,7 @@ Portico is a self-hosted AI gateway for managing model access across an organiza
 1. Commit, and merge the current `origin/main` into your branch, so that the run covers what will be on `main`.
 2. Push the branch and open or update the pull request. Red line 11 applies to this push like to any other: when you may not push, say in your report that the run is missing, and leave it to the person who gave you the task.
 3. Read the result with `gh pr checks`.
-4. The workflow has no database service yet, so it skips the PostgreSQL tests. For money, access, storage or concurrency changes, run `make check-tests` with `PORTICO_TEST_POSTGRES_URL` and report the output.
+4. The run starts PostgreSQL 18 and includes the PostgreSQL tests. To run them yourself, set `PORTICO_TEST_POSTGRES_URL` for `make check-tests`.
 5. After a failure, read the log and run the failing part by itself: `make check-web`, `make check-go` or `make check-tests`. Repair the cause and push to the same branch. Never repeat a failed run without a change: a test that fails now and then is a fault to report.
 6. After a success, write the commit and the address of the run into the Verification section of the pull request.
 
