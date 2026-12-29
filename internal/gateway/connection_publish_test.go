@@ -271,7 +271,19 @@ func TestPublishRequiresCurrentRevision(t *testing.T) {
 			}
 
 			tc.fields["models"] = []string{"model-a"}
-			code, data, _ := e.doAdminCookie(http.MethodPost, "/admin/api/connections/pub-revision/publish", admin, tc.fields)
+			body, err := json.Marshal(tc.fields)
+			if err != nil {
+				t.Fatal(err)
+			}
+			resp := limitsResponse(e, http.MethodPost, "/admin/api/connections/pub-revision/publish", "alice", "", string(body))
+			if resp.Header().Get("X-Portico-Request-Id") == "" {
+				t.Error("publish rejection has no request ID")
+			}
+			var data map[string]any
+			if err := json.Unmarshal(resp.Body.Bytes(), &data); err != nil {
+				t.Fatal(err)
+			}
+			code := resp.Code
 			failure, _ := data["error"].(map[string]any)
 			if code != tc.status || failure["type"] != tc.kind {
 				t.Errorf("publish returned %d %v, want %d %s", code, failure["type"], tc.status, tc.kind)

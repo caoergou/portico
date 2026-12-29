@@ -558,6 +558,7 @@ func (g *Gateway) probePublishDeployments(ctx context.Context, w http.ResponseWr
 }
 
 func (g *Gateway) handleConnectionPublish(w http.ResponseWriter, r *http.Request) {
+	ensureRequestID(w)
 	w.Header().Set("Cache-Control", "no-store")
 	if media, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); media != "application/json" {
 		writeSyncError(w, http.StatusUnsupportedMediaType, "invalid_request", "Send the publish request as application/json.")
