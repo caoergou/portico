@@ -125,7 +125,7 @@ func memberTotals(ctx context.Context, tx *sql.Tx, out map[string]memberTotal, m
 		return err
 	}
 
-	query, args := `SELECT user_id, 1, currency, amount, usd_amount`+holdSource+`WHERE `+holdWhere, append(users, "", timestamp(at))
+	query, args := `SELECT user_id, 1, currency, amount, usd_rate`+holdSource+`WHERE `+holdWhere, append(users, "", timestamp(at))
 	if anyOther {
 		query, args = `SELECT user_id, 0, currency, microdollars, NULL`+otherCurrencyRows+ledgerWhere+` UNION ALL `+query, append(ledgerArgs, args...)
 	}
@@ -138,15 +138,15 @@ func memberTotals(ctx context.Context, tx *sql.Tx, out map[string]memberTotal, m
 		var user, from string
 		var isHold bool
 		var amount int64
-		var usd sql.NullInt64
-		err := rows.Scan(&user, &isHold, &from, &amount, &usd)
+		var rate sql.NullFloat64
+		err := rows.Scan(&user, &isHold, &from, &amount, &rate)
 		total := out[user]
 		if total.err != nil {
 			continue
 		}
 		var converted int64
 		if err == nil {
-			converted, err = convertSpend(amount, from, currency, isHold, usd, rates)
+			converted, err = convertSpend(amount, from, currency, isHold, rate, rates)
 		}
 		into := &total.spent
 		if isHold {

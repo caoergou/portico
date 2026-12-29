@@ -335,7 +335,7 @@ func schemaDomainDDL(d db.Dialect) []string {
 		`CREATE INDEX IF NOT EXISTS idx_quota_reservations_expires ON quota_reservations(expires_at)`,
 		`CREATE TABLE IF NOT EXISTS quota_reservation_usd (
 			hold_id TEXT PRIMARY KEY REFERENCES quota_reservations(request_id) ON DELETE CASCADE,
-			usd_amount BIGINT NOT NULL CHECK (usd_amount >= 0)
+			usd_rate TEXT NOT NULL
 		)`,
 		`CREATE TABLE IF NOT EXISTS quota_released (
 			request_id TEXT PRIMARY KEY,
