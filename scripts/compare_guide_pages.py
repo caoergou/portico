@@ -26,7 +26,7 @@ PROSE: Final = re.compile(r"""
   | </(?:a|h[1-4])>
   | <[bh]r[ ]/>
   | <h[1-4][ ]id="[\w-]+">
-  | <a[ ]href="[^"&<>\s]+">
+  | <a[ ]href="[^"&<>\t\n\r\f\v]+">
   | <a[ ]id="[\w-]+">(?=</a>)
   | <code[ ]class="language-[\w+-]+">
   | <ol[ ]start="[0-9]+">

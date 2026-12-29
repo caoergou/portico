@@ -435,6 +435,7 @@ test("asks for no screenshots: everything that plain Markdown makes", () => with
     table: "<table>\n<thead>\n<tr>\n<th>A</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td>1</td>\n</tr>\n</tbody>\n</table>",
     "code block": '<pre><code class="language-sh">echo &quot;$HOME&quot;\n</code></pre>\n<pre><code>plain\n</code></pre>',
     link: '<p><a href="../index.html">Home</a> <a id="target"></a></p>',
+    "link with a space in its address": '<p><a href="../notes/Release notes.html#First run">Read the notes</a></p>',
     quote: "<blockquote>\n<p>Note</p>\n</blockquote>\n<hr />",
   })) needsNothing(name, { files: withProse(prose) });
   needsNothing("heading and its entry in the outline", { files: { [EN]: page(`${PROSE}\n<h2 id="next">Next</h2>\n<h3 id="a">A</h3>\n<h4 id="b">B</h4>`, { toc: '\n<li><a href="#next">Next</a><ul>\n<li><a href="#a">A</a></li>\n</ul></li>' }) } });
