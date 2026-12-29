@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Back up your database and sealing key before upgrading.">
   <title>Upgrade and backup — Portico Docs</title>
-  <link rel="canonical" href="https://caoergou.github.io/portico/site-docs/upgrade-and-backup.html">
+  <link rel="canonical" href="https://eric.run.place/portico/site-docs/upgrade-and-backup.html">
   <link rel="describedby" href="../llms.txt">
   <link rel="alternate" type="text/markdown" href="../guide/upgrade-and-backup.md">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%7Bfill%3A%2326262b%3Bstroke%3A%2374747d%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%23111113%22%2F%3E%3Cpath%20d%3D%22M8%2019v-6a5%205%200%200%201%2010%200v6m-5%200v-5%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
@@ -73,7 +73,7 @@
 <h2 id="what-to-back-up">What to back up</h2>
 <p>Keep off-host backups of two separate things:</p>
 <ol>
-<li><strong>SQLite data volume</strong> (<code>portico-data</code>, mounted at <code>/var/lib/portico</code> in Compose and in the <code>docker run</code> command of the <a href="install.html">installation guide</a>, or at <code>/data</code> by default): stores <code>portico.db</code>, including members, key metadata, sealed provider accounts, spend limits, holds, audit records, and the usage ledger.</li>
+<li><strong>SQLite data volume</strong> (<code>portico-data</code>, mounted at <code>/var/lib/portico</code> for the Docker image in both <a href="install.html">installation methods</a>, with <code>/data</code> as the standalone binary’s default directory): stores <code>portico.db</code>, including members, key metadata, sealed provider accounts, spend limits, holds, audit records, and the usage ledger.</li>
 <li><strong>Credential sealing key</strong>:
    - If you used first-run <code>/setup</code>, keep both the <code>portico-keys</code> volume (<code>/keys</code>) and the one-time key backup you downloaded after setup.
    - If you supply the sealing key through the environment, back up <code>PORTICO_CREDENTIAL_SEAL_KEY</code> (and <code>PORTICO_PREVIOUS_CREDENTIAL_SEAL_KEY</code> when rotating). The default <code>compose.yaml</code> forwards those two variables; if you use <code>PORTICO_CREDENTIAL_SEAL_KEYS</code> for multi-key keyring rotation, add <code>PORTICO_CREDENTIAL_SEAL_KEYS</code> explicitly under <code>services.portico.environment</code> in <code>compose.yaml</code> and back up its value as well.

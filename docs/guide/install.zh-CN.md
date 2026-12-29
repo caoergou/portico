@@ -87,7 +87,7 @@
 
 ### 给其他人使用的主机用 Compose
 
-**已经在用 `docker run` 运行 Portico？请停在这里。** 下面的步骤会另外创建一个空实例。它不会搬走原实例的数据，还要用原实例占着的端口。
+**已经在用 `docker run` 运行 Portico？** 请[把已有实例迁到 Compose](#把已有实例迁到-compose)。下面的步骤会另外创建一个空实例。
 
 Compose v2 使用同一个镜像。它会将容器的根文件系统设为只读，移除全部 Linux capability，并启用自动重启。模型目录和价格会定期更新。
 
@@ -110,6 +110,89 @@ Compose v2 使用同一个镜像。它会将容器的根文件系统设为只读
    ```sh
    docker compose exec portico portico-server setup-token
    ```
+
+### 把已有实例迁到 Compose
+
+以下步骤适用于按本指南创建的 `portico` 容器，使用两个命名卷和本机回环端口。请保留原启动命令和设置。如果用了 `--rm`、自定义网络或其他启动命令，请停在这里。安排停机时间，验证完成前暂停对外服务。
+
+**准备新目录。** 把 [compose.yaml](https://github.com/caoergou/portico/blob/main/deploy/selfhost/compose.yaml) 复制到该目录，在这里打开新的 Bash 终端。确认项目名 `portico-move` 和本地镜像标签 `portico:move` 尚未使用。终端变量优先于 `.env`，所以先清除它们。列出挂载、变量名和端口，再给当前运行的镜像打标签。即便回滚到了 `portico:previous`，也会用对镜像。
+
+```sh
+unset "${!PORTICO_@}" "${!COMPOSE_@}" DATABASE_URL
+docker inspect --format '{{range .Mounts}}{{println .Type .Name .Destination}}{{end}}' portico
+docker inspect --format '{{range .Config.Env}}{{println (index (split . "=") 0)}}{{end}}' portico
+docker port portico
+docker tag "$(docker inspect --format '{{.Image}}' portico)" portico:move
+```
+
+**新建仅自己可读写的 `.env`**（权限 `600`）。按本指南首次启动的实例可用以下设置。若改过模型目录设置，请沿用原值。若主机端口不是 8080，请把 `PORTICO_PORT` 设为原端口。
+
+```env
+COMPOSE_PROJECT_NAME=portico-move
+PORTICO_IMAGE=portico:move
+PORTICO_CATALOG_URL=off
+```
+
+把原 `portico.env` 中的设置和所有 `-e` 选项都写进去，包括对外地址和密钥。每个变量只保留实际生效的值。密钥值用单引号括起来。对照上面的变量名逐一核对。找不到原值就停下。`docker inspect` 和 `docker compose config` 的原始输出可能含有密钥。
+
+**在 `compose.yaml` 旁保存 `compose.override.yaml`。** 对照上面 `/var/lib/portico` 和 `/keys` 对应的卷名，**只改两处 `name:` 后面的值**。服务引用的是上一行的键名。改了键名，服务可能挂载空卷。
+
+```yaml
+volumes:
+  portico-data:
+    name: portico-data
+    external: true
+  portico-keys:
+    name: portico-keys
+    external: true
+```
+
+Compose 只传递列出的变量。每个额外变量都要在覆盖文件的 `services.portico.environment` 下加一行，例如 `PORTICO_OPERATOR_SOCKET: ${PORTICO_OPERATOR_SOCKET:?required}`。用过 `PORTICO_DATABASE_URL` 或 `PORTICO_CREDENTIAL_SEAL_KEYS` 也要照此添加。在 `services.portico.volumes` 下补齐原来的文件挂载，保留主机绝对路径、容器内路径和读写权限。参见[配置文件示例](#用配置文件设置-oidc)。
+
+**切换前核对。** 只创建新容器，暂不启动。下面的 Python 3 脚本会比较镜像、挂载、端口和所有原环境变量的值，不输出变量值。任一命令失败或没看到 `OK`，都请保持原容器运行，改正文件后重新核对。
+
+```sh
+docker compose create --pull never &&
+python3 - <<'PY'
+import json, subprocess
+
+def docker(*args):
+    return subprocess.check_output(["docker", *args]).decode().strip()
+
+def mounts(c):
+    return {m["Destination"]: (m["Type"], m.get("Name"), m["Source"], m["RW"])
+            for m in c["Mounts"]}
+
+def env(c):
+    return dict(v.split("=", 1) for v in c["Config"]["Env"])
+
+new_id = docker("compose", "ps", "--all", "-q", "portico")
+old, new = json.loads(docker("inspect", "portico", new_id))
+if old["Image"] != new["Image"] or mounts(old) != mounts(new):
+    raise SystemExit("Check image and mounts")
+if old["HostConfig"]["PortBindings"] != new["HostConfig"]["PortBindings"]:
+    raise SystemExit("Check ports")
+before, after = env(old), env(new)
+for key, value in before.items():
+    if after.get(key) != value:
+        raise SystemExit("Check " + key)
+defaults = {"PORTICO_CATALOG_URL": "off", "PORTICO_ALLOW_LOOPBACK_EGRESS": "0",
+            "PORTICO_DATA_DIR": "/var/lib/portico", "PORTICO_KEYS_DIR": "/keys"}
+for key in after.keys() - before.keys():
+    if after[key] and after[key] != defaults.get(key):
+        raise SystemExit("Unexpected " + key)
+print("OK")
+PY
+```
+
+**切换容器。** 运行 `docker stop -t 30 portico` 释放端口。趁停机把[数据库和密钥备份](upgrade-and-backup.zh-CN.md#需要备份的内容)到主机外。让原容器保持停止状态，只启动刚核对过的新容器。
+
+```sh
+docker compose start portico
+docker compose ps --all
+```
+
+等状态变为 `healthy` 后，用原管理员账号登录，核对成员和设置。如果出现初始化页面，**不要继续初始化**。要恢复原容器，执行 `docker compose down && docker start portico`。确认迁移成功后，用 `docker rm portico` 移除已停止的原容器。保留两个卷和覆盖文件。
 
 ## 先自己用
 

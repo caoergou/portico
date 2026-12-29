@@ -22,7 +22,7 @@ Portico separates **data-plane** endpoints (authenticated with a `ptc_...` perso
 
 ### First-run setup and local sign-in
 
-Without a config file, `portico-server serve` listens on `:8080`. Mount separate volumes at `/data` and `/keys` (override with `PORTICO_DATA_DIR` and `PORTICO_KEYS_DIR`). The `portico-server setup-token` command reads the current setup code inside the container. The code expires after one hour; restart an uninitialized instance to generate another one.
+Without a config file, `portico-server serve` listens on `:8080`. In the Docker image, mount separate volumes at `/var/lib/portico` and `/keys`. The image sets `PORTICO_DATABASE=/var/lib/portico/portico.db`, which takes precedence over `PORTICO_DATA_DIR`. The standalone binary defaults to `/data/portico.db` and `/keys` (override the directories with `PORTICO_DATA_DIR` and `PORTICO_KEYS_DIR`). The `portico-server setup-token` command reads the current setup code inside the container. The code expires after one hour; restart an uninitialized instance to generate another one.
 
 - `GET /setup` serves the setup page. Before installation, `/admin/api/*`, `/portal/api/*`, `/v1/*` and `/v1beta/*` return `503` with error type `setup_required`.
 - `POST /setup` accepts same-origin JSON with `token`, `publicURL`, `name` (optional), `email` and `password` (at least 10 characters). Success creates the first administrator, sets a session cookie, and returns `backup_available`. The setup page then closes to new visits.
@@ -31,7 +31,7 @@ Without a config file, `portico-server serve` listens on `:8080`. Mount separate
 - On **`429 try_later`**, wait the number of seconds in **`Retry-After`** before retrying a login, accepting an invite or resetting a password.
 - `POST /auth/logout` also works for local sessions. For a cookie with a session ID, it ends that session on the server, cancels the member's unused connect codes and approved command-line sign-ins, writes one `session.end` audit record and answers `204` (also without a session). A cookie issued before sign-in recording has no session ID, so `POST /auth/logout` removes the cookie and cancels unused connect codes (writing `connect_code.revoke_unused` when any were cancelled) but cannot end that session on the server: copies work for up to 12 hours unless ended at once with `POST /portal/api/session/sign-out-others` (**Sign out everywhere else**) or **Sign out everywhere**. `POST /auth/logout` always removes the cookie of a same-origin request. `503 session_not_ended` means that this browser is signed out, but Portico could not read or write its records: a copy of the cookie works until the session is over or somebody ends it, and unused connect codes stay valid until they expire.
 
-To verify a locally built image, run `docker run --rm -p 127.0.0.1:8080:8080 -v portico-data:/data -v portico-keys:/keys <image>`. Use fresh volume names for an isolated check. Open `http://localhost:8080/setup`; `/healthz` should return `200` and `/v1/models` should return `503 setup_required` before setup.
+To verify a locally built image, choose two unused volume names for an isolated check. For example, run `docker run --rm -p 127.0.0.1:8080:8080 -v portico-check-data:/var/lib/portico -v portico-check-keys:/keys <image>`. Open `http://localhost:8080/setup`; `/healthz` should return `200` and `/v1/models` should return `503 setup_required` before setup.
 
 ### Local account links
 

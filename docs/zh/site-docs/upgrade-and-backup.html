@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="升级前备份数据库和凭证封存密钥，了解如何恢复。">
   <title>升级与备份 — Portico 文档</title>
-  <link rel="canonical" href="https://caoergou.github.io/portico/zh/site-docs/upgrade-and-backup.html">
+  <link rel="canonical" href="https://eric.run.place/portico/zh/site-docs/upgrade-and-backup.html">
   <link rel="describedby" href="../llms.txt">
   <link rel="alternate" type="text/markdown" href="../../guide/upgrade-and-backup.zh-CN.md">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%7Bfill%3A%2326262b%3Bstroke%3A%2374747d%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%23111113%22%2F%3E%3Cpath%20d%3D%22M8%2019v-6a5%205%200%200%201%2010%200v6m-5%200v-5%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
@@ -73,7 +73,7 @@
 <h2 id="需要备份的内容">需要备份的内容</h2>
 <p>请将以下两项内容分别保存在宿主机之外：</p>
 <ol>
-<li><strong>SQLite 数据卷</strong>（<code>portico-data</code>，在 Compose 和<a href="install.html">安装指南</a>的 <code>docker run</code> 命令中挂载于 <code>/var/lib/portico</code>，默认目录为 <code>/data</code>）：存放 <code>portico.db</code>，包含成员、密钥元数据、已封存的供应商账号、花费上限、实时预留、审计记录与用量账本。</li>
+<li><strong>SQLite 数据卷</strong>（<code>portico-data</code>，<a href="install.html">安装指南</a>中的两种方式都将它挂载到 Docker 镜像的 <code>/var/lib/portico</code>，直接运行二进制文件时默认使用 <code>/data</code>）：存放 <code>portico.db</code>，包含成员、密钥元数据、已封存的供应商账号、花费上限、实时预留、审计记录与用量账本。</li>
 <li><strong>凭证封存密钥</strong>：
    - 若通过首次 <code>/setup</code> 完成初始化，请同时保留 <code>portico-keys</code> 数据卷（<code>/keys</code>）以及初始化完成时下载的一次性密钥备份。
    - 若通过环境变量提供封存密钥，请备份 <code>PORTICO_CREDENTIAL_SEAL_KEY</code>（轮转期间同步备份 <code>PORTICO_PREVIOUS_CREDENTIAL_SEAL_KEY</code>）。默认 <code>compose.yaml</code> 已透传这两个变量；如使用 <code>PORTICO_CREDENTIAL_SEAL_KEYS</code> 进行多密钥环轮转，请在 <code>compose.yaml</code> 的 <code>services.portico.environment</code> 下显式补充映射 <code>PORTICO_CREDENTIAL_SEAL_KEYS</code>，并同步备份其值。
