@@ -255,8 +255,13 @@ function SavedRoute({
             )}
           >
             {hasCustomRate && <span className="rounded bg-muted px-1 text-foreground">{t("vendors.customPriceTag")}</span>}
-            {samePrice && !own && price?.official_pricing ? <ContractPrice price={price as Price} type={type} /> : <span>{priceText}</span>}
-            {samePrice && price?.source && <span data-price-source={price.source}>· <PriceSource price={price as Price} /></span>}
+            {samePrice && !own && price?.official_pricing
+              // One text, which wraps as a whole on a phone.
+              ? <span data-price-source={price.source} className="min-w-0 text-start"><ContractPrice price={price as Price} type={type} /> · <PriceSource price={price as Price} /></span>
+              : <>
+                <span>{priceText}</span>
+                {samePrice && price?.source && <span data-price-source={price.source}>· <PriceSource price={price as Price} /></span>}
+              </>}
             {isUnpriced ? (
               <span className="underline decoration-dashed underline-offset-4">{t("vendors.setPriceShort")}</span>
             ) : (
