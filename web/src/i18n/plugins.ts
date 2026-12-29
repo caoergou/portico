@@ -68,7 +68,15 @@ export const en = {
   "plugins.review": "Review and install",
   "plugins.more": "Details",
   "plugins.types": "Type",
-  "plugins.configured": "Configured"
+  "plugins.configured": "Configured",
+  "plugins.badKey": "The signing public key is not usable. Check that PORTICO_EXTENSION_PUBLIC_KEY is a base64-encoded Ed25519 PKIX public key (not a PEM file).",
+  "plugins.dirUnreadable": "The configured plugin directory could not be read. Check that PORTICO_EXTENSION_DIR exists and is readable by Portico.",
+  "plugins.dirEmpty": "No signed packages were found in the configured plugin directory.",
+  "plugins.unreadable": "Packages that could not be read · {0}",
+  "plugins.badSig": "Packages skipped because the signature did not match · {0}",
+  "plugins.invalidManifest": "Packages skipped because the package manifest is invalid · {0}",
+  "plugins.reportUnreadable": "The usage report file could not be read. Check that reports/<source>.usage.json exists, is readable by Portico, and is at most 32 KB.",
+  "plugins.reportInvalid": "The usage report file is not valid for this plugin. Check that it contains valid usage report JSON matching this plugin."
 }
 
 export const zhCN: Record<keyof typeof en, string> = {
@@ -141,5 +149,13 @@ export const zhCN: Record<keyof typeof en, string> = {
   "plugins.review": "查看并安装",
   "plugins.more": "详情",
   "plugins.types": "类型",
-  "plugins.configured": "已配置"
+  "plugins.configured": "已配置",
+  "plugins.badKey": "签名公钥不可用。请确认 PORTICO_EXTENSION_PUBLIC_KEY 是 Base64 编码的 Ed25519 PKIX 公钥（不是 PEM 文件）。",
+  "plugins.dirUnreadable": "无法读取已配置的插件目录。请确认 PORTICO_EXTENSION_DIR 存在且 Portico 有读取权限。",
+  "plugins.dirEmpty": "已配置的插件目录中没有找到签名插件包。",
+  "plugins.unreadable": "无法读取的插件包 · {0}",
+  "plugins.badSig": "签名不匹配而跳过的插件包 · {0}",
+  "plugins.invalidManifest": "插件清单无效而跳过的插件包 · {0}",
+  "plugins.reportUnreadable": "无法读取用量报告文件。请确认 reports/<source>.usage.json 存在、Portico 有读取权限且不超过 32 KB。",
+  "plugins.reportInvalid": "用量报告文件内容不符合此插件要求。请确认其中包含适用于此插件的有效用量报告 JSON。"
 }
