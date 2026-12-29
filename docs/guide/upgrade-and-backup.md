@@ -84,7 +84,7 @@ portico-server migrate-to-postgres --sqlite-path /var/lib/portico/portico.db --p
 
 Use these registry steps only for a verified release and a supported source database. For a local build, test with a copy first, keep the local image override and skip the registry pull.
 
-1. Record the current `PORTICO_IMAGE` tag before making changes, and confirm you have an off-host copy of the credential sealing key and a recent database backup.
+1. Read the [steps for each release](#steps-for-each-release) after yours. Record the current `PORTICO_IMAGE` tag before making changes, and confirm you have an off-host copy of the credential sealing key and a recent database backup.
 2. Update `PORTICO_IMAGE` in `.env` (or replace `compose.yaml` from the new release).
 3. Pull and recreate the container:
 
@@ -101,6 +101,48 @@ Use these registry steps only for a verified release and a supported source data
    ```
 
 5. Send one test request with an existing personal key and verify it appears under **Request records**.
+
+## Steps for each release
+
+Before you upgrade, read the steps of every release after the one you run, newest first. Changes that need nothing from you are in the [release notes](https://github.com/caoergou/portico/releases). Before `1.0.0`, a minor version may change configuration or behavior.
+
+### v0.1.0 (not released yet)
+
+These steps are for an instance that runs an earlier build of the source. A new installation needs none of them.
+
+**Before the upgrade:**
+
+- **Shared group limits.** They now count the service accounts of the group, disabled ones included, so a group can reach its limit at once. In **Members** → **Groups & limits**, compare each **Shared group limit** with what its members and service accounts spent together. Raise it, or move the service accounts to a group of their own.
+- **Members of several groups.** When their groups limit the same period in several currencies, one group now decides. Check the limits on the page of each such member.
+- **Search.** With a search plugin, everyone with a grant for `tool:web-search` or `*` can search right after the upgrade. Review these grants.
+- **Reverse proxy.** Set [`trusted_proxies`](install.md). Otherwise request records and sign-ins do not show the address of the caller. With it, a key whose IP allowlist holds only the address of the proxy refuses its callers: list their addresses instead.
+- **Stored addresses.** Portico keeps the source IP of every request for 90 days. Set `ip_retention_days` for another period.
+- **Video.** Set `resources.limits.memory` of the Helm chart to `1Gi` if members send video. See [Memory for video](https://github.com/caoergou/portico/blob/main/deploy/selfhost/README.md#memory-for-video) and [Until the upgrade is settled](#until-the-upgrade-is-settled).
+- **PostgreSQL with a large ledger.** Choose a quiet time. The first start creates indexes, and model requests wait for them, also on earlier replicas. With millions of records this can take minutes.
+- **Your own catalog** (`PORTICO_CATALOG_URL`). `off_peak` has a new form with `peak` hours. Add `prices` or `off_peak` to an entry that has to replace the bundled price.
+
+**During a rolling update,** replace all replicas soon after each other. Pause task sessions and accept changed MCP tools only after the last one, and see the notes on [guardrails](#guardrail-personal-data-formats) and [official prices](#prices-of-model-names-with-a-prefix).
+
+**After the upgrade:**
+
+- **Provider accounts.** Earlier builds could erase billing settings. Open **Edit provider** → **More settings** on each account with a subscription, a contract multiplier or a preferred catalog currency, and set again what is missing.
+- **Prices.** Open **Inbox** for models without a price or an exchange rate: members with a spending limit cannot call them. Add the cache write price to custom prices of providers in the Messages format. DeepSeek now costs the official price, up to twice as much as before, so check the limits of its users.
+- **Paused spending.** It stays paused, but the limits from before are not known. For a member, choose **Check limits**; for a group, open it. Save the limits, then choose **Resume spending**. Saving limits alone no longer resumes.
+- **Paused task sessions.** A session that was known only by its cache key starts again as a new one. Pause the new one if it still has to stop.
+- **Sign-ins.** Signing out does not end a session from before the upgrade on the server. To end one at once, choose **Sign out everywhere** on the page of the member.
+- **Codex, Pi, Gemini CLI and `dsh`.** Ask members to run `portico update` and then the same `portico setup` command again. The earlier settings do not work. Codex has to be 0.118 or later, `dsh` 0.3.0 or later.
+
+**Scripts that call the management API** need these changes:
+
+| Call | Change |
+| --- | --- |
+| `PUT /admin/api/connections/{id}` | A billing setting that you leave out is kept. To reset it, send `"billing_mode": "paygo"`, `"cost_factor_bps": 10000` or `"preferred_currency": ""`. |
+| `PUT /admin/api/limits/…` | An amount above zero no longer resumes paused spending. Send `{"revision":…,"paused":false}` to `…/pause` too. |
+| `PUT /admin/api/guardrails` | `"enable_secrets": false` returns `400` while the guardrail is on. Name the kinds to turn off in `off_kinds`. |
+| `POST /admin/api/models/rename` | Send `fixed_names`, also when these names stay as they are. |
+| `POST /admin/api/drift/{server}/{tool}` | Send `pending` from `GET /admin/api/drift`. |
+| `GET /admin/api/audit` and its CSV | Add `origin=all` to include the tests of administrators. The first CSV column, `time`, is now named `time_utc`. A `from` or `to` that is neither a date nor an RFC 3339 time returns `400`. |
+| `GET /admin/api/usage` | `cost` in `by_user` leaves out the tests of administrators. Add `test_cost` for the earlier sum. |
 
 ## Guardrail personal data formats
 
