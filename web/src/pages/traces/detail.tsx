@@ -10,7 +10,7 @@ import { useI18n } from "@/i18n"
 import { en } from "@/i18n/en"
 import { PortalError, usePortal } from "@/lib/portal"
 import { costWords } from "@/lib/charge"
-import { estimateAmount, inDisplay, unitMoney } from "@/lib/currency"
+import { estimateAmount, formatUnitMoney, inDisplay } from "@/lib/currency"
 import { auditPath, exact, exactBill, outcome, shownStatus, validAudit, type Audit, type Trace } from "./data"
 import { costReasonName } from "./filters"
 import { RequestView } from "./request"
@@ -45,13 +45,13 @@ export function planSettlement(row: Trace) {
   return row.funding?.mode === "subscription_quota" && costKnown(row) && Object.values(exactBill(row).cost).every(amount => amount === 0)
 }
 
-/** The cost of a request in words, the same in the list and in the record. */
-export function costText(row: Trace, t: T): string {
+/** The list uses display settings. The record keeps the currencies of its parts. */
+export function costText(row: Trace, t: T, recorded = false): string {
   const amounts = exactBill(row).cost
   if (planSettlement(row)) {
     return row.subscription_estimate ? t("vendors.fundEstimated", estimateAmount(row.subscription_estimate)) : t("vendors.fundEstimateMissing")
   }
-  const known = Object.entries(inDisplay(amounts)).map(([code, amount]) => unitMoney(amount, code))
+  const known = Object.entries(recorded ? amounts : inDisplay(amounts)).map(([code, amount]) => formatUnitMoney(amount, code))
   return costWords(known, row.charge, costKnown(row), t)
 }
 

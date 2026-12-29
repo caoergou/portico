@@ -112,10 +112,14 @@ export function unitAmount(value: number) {
   return value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: digits })
 }
 
+export function formatUnitMoney(value: number, code: string) {
+  return sign(unitAmount(value), code)
+}
+
 // A unit price converted like money(). Editors, stored prices and settlement keep the exact value.
 export function unitMoney(value: number, code = "USD") {
   const [shown, amount] = toDisplay(value, code)
-  return sign(unitAmount(amount), shown)
+  return formatUnitMoney(amount, shown)
 }
 
 // An input and an output price. The currency code is written once.

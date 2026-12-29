@@ -3,7 +3,7 @@ import { validBudgetRefusal, type BudgetRefusal } from "@/components/budget-refu
 import { addDays, dayOf, isDay, startOfMonth } from "@/lib/time"
 import { eventCost } from "../status/data"
 import { costWords, type Charge as Verdict } from "@/lib/charge"
-import { displayCurrency, formatMoney, inDisplay, toDisplay, unitMoney } from "@/lib/currency"
+import { displayCurrency, formatMoney, formatUnitMoney, inDisplay, toDisplay, unitMoney } from "@/lib/currency"
 import type { Limit } from "../connect/data"
 
 export type Amounts = Record<string, number>
@@ -174,10 +174,10 @@ export function knownTotal(b: Bill) {
   return b.pending_cost_rows || b.unpriced_rows ? "—" : formatMoney(0, displayCurrency())
 }
 
-// A price or per-request amount in the display currency, never rounded to zero.
-export function unitPrice(value?: number | null, code?: string) {
+// A price or per-request amount, in the recorded currency for audit details.
+export function unitPrice(value?: number | null, code?: string, recorded = false) {
   if (value == null || !Number.isFinite(value) || !code || !currency(code)) return "—"
-  return unitMoney(value, code)
+  return recorded ? formatUnitMoney(value, code) : unitMoney(value, code)
 }
 
 function addAmounts(sum: Amounts, cost: Amounts) {
