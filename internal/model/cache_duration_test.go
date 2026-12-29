@@ -76,9 +76,9 @@ func TestMessagesCacheReadStream(t *testing.T) {
 }
 
 func TestMessagesInvalidCacheReadStaysOffWire(t *testing.T) {
-	u := pricing.Usage{"input_tokens": 8, "output_tokens": 100, "cache_read_tokens": 2, pricing.InvalidCacheRead: 1}
-	if _, sent := messageUsage(u)["cache_read_input_tokens"]; sent {
-		t.Error("a lower bound is not a confirmed cache read")
+	u := pricing.Usage{"input_tokens": 8, "output_tokens": 100, "cache_read_tokens": 2, "cache_write_tokens": 3, pricing.InvalidCacheRead: 1}
+	if got := messageUsage(u); !maps.Equal(got, map[string]float64{"input_tokens": 8, "output_tokens": 100, "cache_creation_input_tokens": 3}) {
+		t.Errorf("Messages must keep independent counts only: %v", got)
 	}
 	for _, protocol := range []Protocol{ProtocolMessages, ProtocolChat, ProtocolResponses, ProtocolGemini} {
 		codec, _ := LookupProtocolCodec(protocol)
@@ -86,9 +86,24 @@ func TestMessagesInvalidCacheReadStaysOffWire(t *testing.T) {
 		if err != nil || strings.Contains(string(raw), pricing.InvalidCacheRead) {
 			t.Errorf("%s: invalid cache read marker in client response or encoding failed: %v", protocol, err)
 		}
+		if protocol != ProtocolMessages {
+			checkCacheReadOutputOnly(t, protocol, string(raw))
+		}
 	}
 	if u["cache_read_tokens"] != 2 || u[pricing.InvalidCacheRead] != 1 {
 		t.Error("client encoding changed the receipt")
+	}
+}
+
+func checkCacheReadOutputOnly(t *testing.T, client Protocol, raw string) {
+	t.Helper()
+	want := map[Protocol]string{
+		ProtocolChat:      `"usage":{"completion_tokens":100}`,
+		ProtocolResponses: `"usage":{"output_tokens":100}`,
+		ProtocolGemini:    `"usageMetadata":{"candidatesTokenCount":100}`,
+	}
+	if !strings.Contains(raw, want[client]) || strings.Count(raw, `"usage":`)+strings.Count(raw, `"usageMetadata":`) != 1 {
+		t.Errorf("%s: unknown prompt size, want only confirmed output: %s", client, raw)
 	}
 }
 
@@ -101,6 +116,9 @@ func TestMessagesCacheReadClientStream(t *testing.T) {
 	}{
 		{"damaged", `"input_tokens":8,"output_tokens":100,"cache_read_input_tokens":2`,
 			pricing.Usage{"input_tokens": 8, "output_tokens": 100, "cache_read_tokens": 2, pricing.InvalidCacheRead: 1}},
+		{"independent write", `"input_tokens":8,"output_tokens":100,"cache_read_input_tokens":2,"cache_creation_input_tokens":3`,
+			pricing.Usage{"input_tokens": 8, "output_tokens": 100, "cache_read_tokens": 2, "cache_write_tokens": 3, pricing.InvalidCacheRead: 1}},
+		{"write alone", `"cache_creation_input_tokens":3`, pricing.Usage{"cache_write_tokens": 3, pricing.InvalidCacheRead: 1}},
 		{"marker alone", "", pricing.Usage{pricing.InvalidCacheRead: 1}},
 		{"only a lower bound", `"cache_read_input_tokens":2`, pricing.Usage{"cache_read_tokens": 2, pricing.InvalidCacheRead: 1}},
 	} {
@@ -125,16 +143,13 @@ func TestMessagesCacheReadClientStream(t *testing.T) {
 				if got == "" || strings.Contains(got, pricing.InvalidCacheRead) || strings.Contains(got, `"cached_tokens":2`) || strings.Contains(got, `"cachedContentTokenCount"`) {
 					t.Errorf("unexpected client stream: %s", got)
 				}
-				if _, known := u["input_tokens"]; !known {
+				if _, known := u["output_tokens"]; !known {
 					if strings.Contains(got, `"usage"`) || strings.Contains(got, `"usageMetadata"`) || strings.Contains(got, `"choices":[]`) {
 						t.Errorf("extra usage in stream: %s", got)
 					}
 					return
 				}
-				prompt := map[Protocol]string{ProtocolChat: `"prompt_tokens":8`, ProtocolResponses: `"input_tokens":8`, ProtocolGemini: `"promptTokenCount":8`}
-				if !strings.Contains(got, prompt[client]) || !(strings.Contains(got, `"total_tokens":108`) || strings.Contains(got, `"totalTokenCount":108`)) {
-					t.Errorf("expected only confirmed counts: %s", got)
-				}
+				checkCacheReadOutputOnly(t, client, got)
 			})
 		}
 	}

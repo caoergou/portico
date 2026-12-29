@@ -2164,7 +2164,9 @@ func encodeIRUserPartsToChat(parts []IRPart, origin Protocol) (any, []string, er
 }
 
 func pricingUsageToChatUsageMap(u pricing.Usage, reasoningTokens ...*float64) map[string]any {
-	u = clientUsage(u)
+	if output, invalid := usageWithInvalidCacheRead(u, "completion_tokens"); invalid {
+		return output
+	}
 	if len(u) == 0 {
 		return nil
 	}

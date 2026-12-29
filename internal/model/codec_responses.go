@@ -2965,7 +2965,9 @@ func encodeIRToolResultOutputToResponses(p IRPart, origin Protocol) (any, error)
 }
 
 func pricingUsageToResponsesUsageMap(u pricing.Usage, reasoningTokens *float64) map[string]any {
-	u = clientUsage(u)
+	if output, invalid := usageWithInvalidCacheRead(u, "output_tokens"); invalid {
+		return output
+	}
 	if len(u) == 0 && reasoningTokens == nil {
 		return nil
 	}

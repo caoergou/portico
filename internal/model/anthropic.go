@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"maps"
 	"net/http"
 	"strings"
 
@@ -343,29 +342,28 @@ func clearRepairedCacheCounts(previous, snapshot pricing.Usage) {
 	repaired("cache_write_tokens", pricing.InvalidCacheWrite)
 }
 
-// A damaged Messages read count is a lower bound for accounting. Clients
-// must not include it in their prompt totals or see the validation marker.
-func clientUsage(u pricing.Usage) pricing.Usage {
+// Chat, Responses and Gemini include cache reads in their prompt count.
+// A damaged read leaves only the output count safe to report.
+func usageWithInvalidCacheRead(u pricing.Usage, outputField string) (map[string]any, bool) {
 	if _, invalid := u[pricing.InvalidCacheRead]; !invalid {
-		return u
+		return nil, false
 	}
-	visible := maps.Clone(u)
-	delete(visible, "cache_read_tokens")
-	delete(visible, pricing.InvalidCacheRead)
-	if len(visible) == 0 {
-		return nil
+	if output, ok := u["output_tokens"]; ok {
+		return map[string]any{outputField: output}, true
 	}
-	return visible
+	return nil, true
 }
 
 func messageUsage(u pricing.Usage) map[string]float64 {
-	u = clientUsage(u)
 	usage := make(map[string]float64, len(u))
 	for k, v := range u {
 		switch k {
-		case pricing.Write5m, pricing.Write1h, pricing.InvalidCacheWrite:
+		case pricing.Write5m, pricing.Write1h, pricing.InvalidCacheWrite, pricing.InvalidCacheRead:
 			continue // billing metadata, never top-level Messages fields
 		case "cache_read_tokens":
+			if _, invalid := u[pricing.InvalidCacheRead]; invalid {
+				continue // a lower bound for accounting, not a confirmed read
+			}
 			k = "cache_read_input_tokens"
 		case "cache_write_tokens":
 			k = "cache_creation_input_tokens"
