@@ -19,7 +19,6 @@
         <a class="wide-nav" href="../../zh/index.html#quickstart">开始使用</a>
         <a class="wide-nav" href="../../zh/index.html#why-portico">能做什么</a>
         <a href="../../zh/index.html#docs" class="active">文档</a>
-        <a class="wide-nav" href="../../zh/site-docs/changelog.html">更新记录</a>
         <a href="https://github.com/caoergou/portico">GitHub</a>
         <a class="lang-pill" href="../../site-docs/upgrade-and-backup.html" hreflang="en" lang="en">English</a>
       </nav>
@@ -60,7 +59,6 @@
           <li><a href="api.html">HTTP 接口参考（英文）</a></li>
           <li><a href="architecture.html">系统架构（英文）</a></li>
           <li><a href="invariants.html">工程约束（英文）</a></li>
-          <li><a href="changelog.html">更新记录（英文）</a></li>
         </ul>
       </div>
     </aside>
@@ -140,7 +138,7 @@ portico-server migrate-to-postgres --sqlite-path /var/lib/portico/portico.db --p
 <h2 id="安全升级清单">安全升级清单</h2>
 <p>以下拉取镜像的步骤仅适用于已核实的发布版本及受支持的数据库。使用本地构建时，先用副本验证，保留本地镜像设置，跳过远程拉取。</p>
 <ol>
-<li>修改配置前先记下当前的 <code>PORTICO_IMAGE</code> 镜像标签，并确认已在宿主机之外保存了凭证封存密钥副本与近期数据库备份。</li>
+<li>先读<a href="#各版本的升级步骤">各版本的升级步骤</a>中当前版本之后的部分。修改配置前记下当前的 <code>PORTICO_IMAGE</code> 镜像标签，并确认已在宿主机之外保存了凭证封存密钥副本与近期数据库备份。</li>
 <li>更新 <code>.env</code> 中的 <code>PORTICO_IMAGE</code>（或使用新版本发布的 <code>compose.yaml</code> 替换原文件）。</li>
 <li>拉取新镜像并重建容器：</li>
 </ol>
@@ -154,6 +152,84 @@ portico-server migrate-to-postgres --sqlite-path /var/lib/portico/portico.db --p
 <ol start="5">
 <li>使用已有的个人密钥发送一条测试请求，并确认该请求出现在<strong>请求记录</strong>页面中。</li>
 </ol>
+<h2 id="各版本的升级步骤">各版本的升级步骤</h2>
+<p>升级前，请从新到旧读完当前版本之后每个版本的步骤。不需要你操作的变化见<a href="https://github.com/caoergou/portico/releases">发布说明</a>。<code>1.0.0</code> 之前，次版本号更新也可能改变配置或行为。</p>
+<h3 id="v010尚未发布">v0.1.0（尚未发布）</h3>
+<p>以下步骤适用于正在运行较早源码构建的实例。全新安装不需要执行。</p>
+<p><strong>升级之前：</strong></p>
+<ul>
+<li><strong>组共用额度。</strong> 现在会计入组内的服务账号，包括已停用的，因此有的组升级后可能立刻达到上限。打开 <strong>成员与预算</strong> → <strong>分组与上限</strong>，把每个组的 <strong>组共用额度</strong> 与成员和服务账号的合计花费对比。不够时调高额度，或把服务账号移到单独的组。</li>
+<li><strong>属于多个组的成员。</strong> 某个周期如果成员还有一个未暂停的组也设了上限，已暂停的组就不再让他在这个周期暂停，按未暂停的组的上限计算。某个周期只有已暂停的组设了上限时，成员仍然暂停。要停下某个人，请暂停这个成员。未暂停的组在同一周期用多种币种设限、并且配置了汇率时，Portico 会换算后比较，这个周期只按其中一个组的上限计算。没有汇率时，按这些组里每种币种的最高金额计算。请在这些成员的页面核对上限。</li>
+<li><strong>搜索。</strong> 装有搜索插件时，凡是有 <code>tool:web-search</code> 或 <code>*</code> 权限的人，升级后就能搜索。请先核对这些授权。</li>
+<li><strong>反向代理。</strong> 请设置 <a href="install.html"><code>trusted_proxies</code></a>，否则请求记录和登录记录里没有调用方的真实地址。设置后，IP 白名单只写了代理地址的密钥会拒绝经过代理的调用方，请改填调用方的地址。</li>
+<li><strong>保存的地址。</strong> Portico 会把每笔请求的来源 IP 保存 90 天。需要其他期限时，设置 <code>ip_retention_days</code>（Compose 里是 <code>PORTICO_IP_RETENTION_DAYS</code>）。</li>
+<li><strong>发送视频的客户端。</strong> 有些带视频的请求现在会在发往供应商之前被拒绝：上传到供应商的文件 ID、私有网络里的地址或带用户名的地址、不是 base64 或解码后超过 8 MiB 的内联数据，以及 Chat Completions 里放在 system 或 assistant 消息中的视频。请把这些客户端改成在 user 消息里使用公开的网页链接或内联 base64 数据。</li>
+<li><strong>视频。</strong> 成员会发送视频时，把 Helm Chart 的 <code>resources.limits.memory</code> 设为 <code>1Gi</code>。见<a href="https://github.com/caoergou/portico/blob/main/deploy/selfhost/README.zh-CN.md#视频需要的内存">视频需要的内存</a>和<a href="#确定不再回退之前">确定不再回退之前</a>。</li>
+<li><strong>账本较大的 PostgreSQL。</strong> 请选空闲时段升级。首次启动会创建索引，期间模型请求要等待，旧副本上的请求也一样。记录达到数百万条时可能需要几分钟。</li>
+<li><strong>自建目录</strong>（<code>PORTICO_CATALOG_URL</code>）。<code>off_peak</code> 改用新格式，写明高峰时段 <code>peak</code>。条目要替换内置价格时，请加上 <code>prices</code> 或 <code>off_peak</code>。</li>
+</ul>
+<p><strong>滚动升级期间</strong>，请尽快依次替换所有副本。等最后一个副本升级完，再暂停任务会话或接受有变化的 MCP 工具。升级前打开的 <strong>待办</strong> 页面要重新加载后再接受工具。另请留意<a href="#安全护栏的个人信息格式">安全护栏</a>和<a href="#带前缀的模型名的价格">官方价</a>的说明。</p>
+<p><strong>升级之后：</strong></p>
+<ul>
+<li><strong>组共用额度下出现 <code>503 ledger_unavailable</code>。</strong> 请先看网关日志，这个返回有多种原因。只有日志指出某个服务账号所属的组读不到时，才适用下面的做法，这时调高额度没有用。它来自直接改数据库的操作，控制台无法修复：请把 <code>principals</code> 表里该账号的 <code>groups_json</code> 设为它实际所属的组 ID 列表，例如 <code>["eng"]</code>。账号已删除时，恢复它的记录，或者等它有花费或仍有预留的周期结束。</li>
+<li><strong>供应商账号。</strong> 较早的构建可能清掉计费设置。对使用套餐、合同折扣系数或优先目录币种的账号，逐个打开 <strong>编辑供应商</strong>，补上缺少的设置：套餐在 <strong>结算方式</strong> 里，另外两项在 <strong>更多设置</strong> 里。</li>
+<li><strong>价格。</strong> 在 <strong>待办</strong> 里查看没有价格的模型，以及价格币种与花费上限不同而又缺少汇率的模型，有这类上限的成员无法调用它们。Messages 格式供应商的自定义价格要补上缓存创建价格。使用目录价格的 DeepSeek 现在按官方价计费，最高为原来的两倍，请核对相关成员的上限。你自己设置的价格保持不变。</li>
+<li><strong>已暂停的消费。</strong> 暂停仍然有效，但暂停前的上限已无法得知。成员点 <strong>核对上限</strong>，分组则直接打开，保存上限后再点 <strong>恢复消费</strong>。只保存上限不再自动恢复。</li>
+<li><strong>已暂停的任务会话。</strong> 缓存键不再构成会话。原来按缓存键识别的会话（例如 Codex 的）会变成新会话，对旧会话的暂停不再起作用：仍需停止时，请暂停新会话。只发送缓存键的客户端（例如较早的 OpenCode）没有会话，无法按会话暂停。要停下它，请暂停成员或服务账号。</li>
+<li><strong>登录状态。</strong> 对升级前的登录，退出操作不会在服务端结束会话。滚动升级期间仍在运行较早构建的副本也结束不了新会话，所以升级期间退出过的人同样受影响。要立即结束这些会话，请在所有副本替换完之后，在成员页面点 <strong>全部退出登录</strong>。成员也可以自己在 <strong>账号</strong> 里点 <strong>退出其他登录</strong>。</li>
+<li><strong>Codex、Pi、Gemini CLI 和 <code>dsh</code>。</strong> 请成员运行 <code>portico update</code>，再重新执行原来的 <code>portico setup</code> 命令。旧设置无法使用。以前用 <code>--model</code> 选过模型的成员要再写一次：不带选项时，setup 现在使用推荐的模型。此后 <code>portico reset</code> 可能要求加 <code>--force</code>，请先确认首次设置之后有没有手动改过这些文件。Codex 需 0.118 或更高版本，<code>dsh</code> 需 0.3.0 或更高版本。</li>
+</ul>
+<p><strong>调用管理 API 的脚本</strong>需要相应修改：</p>
+<table>
+<thead>
+<tr>
+<th>调用</th>
+<th>改动</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>PUT /admin/api/connections/{id}</code></td>
+<td>没有发送的计费设置会保留。要恢复默认值，请发送 <code>"billing_mode": "paygo"</code>、<code>"cost_factor_bps": 10000</code> 或 <code>"preferred_currency": ""</code>。</td>
+</tr>
+<tr>
+<td><code>PUT /admin/api/limits/…</code></td>
+<td>设置大于零的金额不再恢复已暂停的消费，还要用 <code>PUT</code> 向 <code>/admin/api/limits/members/{user}/pause</code> 或 <code>/admin/api/limits/groups/{group}/pause</code> 发送 <code>{"revision":…,"paused":false}</code>。</td>
+</tr>
+<tr>
+<td><code>PUT /admin/api/groups/{group}/members</code></td>
+<td>ID 前后带空白时返回 <code>400</code>，不做任何修改。以前会自动去掉空白。</td>
+</tr>
+<tr>
+<td><code>PUT /admin/api/channels/{id}</code></td>
+<td>带新的 <code>base_url</code> 时，账号从按量计费开始，不再带原来的套餐、合同折扣系数和优先币种。新地址也有套餐或合同价时，请重新设置。用这个调用把共享账号的一条线路拆成单独账号时，请核对新账号。</td>
+</tr>
+<tr>
+<td><code>PUT /admin/api/guardrails</code></td>
+<td><code>"enable_secrets": false</code> 与 <code>off</code> 以外的 <code>action</code> 一起发送时返回 <code>400</code>。请在 <code>off_kinds</code> 中列出要关闭的类型。以前这样保存的策略继续有效，也可以再次保存。</td>
+</tr>
+<tr>
+<td><code>POST /admin/api/models/rename</code></td>
+<td>有固定模型名指向该模型时，要在 <code>fixed_names</code> 里发送它们，保持不变时也一样。不发送按空列表处理，与实际不符时返回 <code>409</code> 和当前的名称。读取固定模型名需要用账号登录，不能用密钥。</td>
+</tr>
+<tr>
+<td><code>POST /admin/api/drift/{server}/{tool}</code></td>
+<td>必须发送 <code>GET /admin/api/drift</code> 返回的 <code>pending</code>。有另一个版本在等待时返回 <code>409</code>。读不到变更时，<code>GET /admin/api/drift</code> 返回 <code>503 ledger_unavailable</code>，不再是空列表。</td>
+</tr>
+<tr>
+<td><code>GET /admin/api/channels</code></td>
+<td><code>account_results</code> 已移除。请读取 <code>health_verdict</code>，里面有每个供应商的状态和数字。</td>
+</tr>
+<tr>
+<td><code>GET /admin/api/audit</code> 及其 CSV</td>
+<td>要包含管理员测试，请加 <code>origin=all</code>。CSV 第一列由 <code>time</code> 改名为 <code>time_utc</code>。<code>from</code> 或 <code>to</code> 既不是日期也不是 RFC 3339 时间时返回 <code>400</code>。在 <code>kind=config</code> 的 JSON 里，新的 <code>billing_group.update</code> 事件的 <code>target_kind</code> 是 <code>person</code> 或 <code>service_account</code>，新的 <code>oidc.sign_in</code> 事件是 <code>person</code>；以前的事件仍是 <code>principal</code>。</td>
+</tr>
+<tr>
+<td><code>GET /admin/api/usage</code></td>
+<td><code>by_user</code> 的 <code>cost</code> 和 <code>pending_cost_rows</code> 不含管理员测试。要得到原来的合计，请把 <code>test_cost</code> 加到 <code>cost</code> 上。</td>
+</tr>
+</tbody>
+</table>
 <h2 id="安全护栏的个人信息格式">安全护栏的个人信息格式</h2>
 <p>在新增国际电话号码（<code>INTL_PHONE</code>）、北美电话号码（<code>US_PHONE</code>）、美国社会安全号（<code>US_SSN</code>）与国际银行账号 IBAN（<code>IBAN</code>）之前保存的护栏策略，升级后仍只检查原来开启的格式。原本已开启个人信息检查（<code>enable_pii: true</code>）时，这四类会在运行新版本的各副本读取时视为关闭（不触发写库），<strong>系统设置</strong> → <strong>安全护栏</strong> 会把对应分组显示为 <strong>部分开启</strong>。首次保存会把这四类写入 <code>off_kinds</code> 并推进策略代际，因此保存其他修改时它们仍保持关闭。通过 API 关闭再开启 <code>enable_pii</code>、且不发送 <code>off_kinds</code> 时，也保持关闭。在页面上关闭某个分组并保存后再打开，会检查该组的全部格式。升级前已关闭个人信息检查（<code>enable_pii: false</code>）的策略，以及全新安装（个人信息检查默认关闭），在之后开启个人信息时会一并启用全部内置格式。</p>
 <p><strong>开启新格式的方法</strong>：打开 <strong>系统设置</strong> → <strong>安全护栏</strong>，对每个标有 <strong>部分开启</strong> 的分组点一次开关，然后保存。已关闭的分组点开后，也会检查组内全部格式。也可以调用 <code>PUT /admin/api/guardrails</code>，在 <code>off_kinds</code> 中去掉这几类格式。</p>
@@ -226,6 +302,10 @@ portico-server migrate-to-postgres --sqlite-path /var/lib/portico/portico.db --p
 </ul>
 </li>
 <li><a href="#安全升级清单">安全升级清单</a></li>
+<li><a href="#各版本的升级步骤">各版本的升级步骤</a><ul>
+<li><a href="#v010尚未发布">v0.1.0（尚未发布）</a></li>
+</ul>
+</li>
 <li><a href="#安全护栏的个人信息格式">安全护栏的个人信息格式</a></li>
 <li><a href="#带前缀的模型名的价格">带前缀的模型名的价格</a></li>
 <li><a href="#确定不再回退之前">确定不再回退之前</a></li>

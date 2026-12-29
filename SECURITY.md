@@ -15,7 +15,7 @@ Report privately through GitHub: open the repository's **Security** tab and choo
 
 Include the Portico version (`portico-server version`, the source revision or the image digest), how it is deployed (Compose, Helm, binary), the steps to reproduce and what an attacker gains. Never send real provider keys, personal keys, session cookies or prompt contents; use placeholders or freshly revoked keys.
 
-You should get an acknowledgement within 7 days. Fixes are released as a patch version and described in [CHANGELOG.md](CHANGELOG.md) once users can upgrade.
+You should get an acknowledgement within 7 days. Fixes are released as a patch version and described in its [release notes](https://github.com/caoergou/portico/releases) once users can upgrade. Steps that an operator has to take are in the [upgrade guide](docs/guide/upgrade-and-backup.md#steps-for-each-release).
 
 ## In scope
 

@@ -58,11 +58,11 @@ See the [repository map](AGENTS.md#map) for package responsibilities and [How to
 
 1. For anything larger than a small fix, open an issue first so the approach is agreed before the code.
 2. Work on a branch. Keep one pull request to one purpose; moving code and changing behavior go in separate commits.
-3. Write commit titles as [Conventional Commits](https://www.conventionalcommits.org/) in English, for example `fix(gateway): keep usage from failed responses`.
+3. Write commit titles as [Conventional Commits](https://www.conventionalcommits.org/) in English, for example `fix(gateway): keep usage from failed responses`. There is no changelog. The title of the pull request becomes the release note, so write it for the person who upgrades.
 4. A fix comes with a test that fails without it.
 5. Fill in the pull request template. The Verification section lists the commands you actually ran and what they printed; checks you did not run go under "Not run".
 6. Do not add a Go module or an npm package without discussing it in an issue first.
-7. Update the affected guides in both languages. Update both READMEs when a public promise, a first step or a limitation changes. Keep proposed behavior in the issue and roadmap until readers can try it.
+7. Update the affected guides in both languages. Update both READMEs when a public promise, a first step or a limitation changes. Keep proposed behavior in the issue and roadmap until readers can try it. When an operator has to do something to upgrade, add the step to the [upgrade guide](docs/guide/upgrade-and-backup.md#steps-for-each-release).
 
 ### What every change must respect
 

@@ -62,10 +62,6 @@ class PublishedDocs(unittest.TestCase):
                     self.assertEqual(urljoin(url, described), index_url, file)
                     sources = [a["href"] for a in page.links
                                if a.get("rel") == "alternate" and a.get("type") == "text/markdown"]
-                    if file.stem == "changelog":  # Lives outside the published tree.
-                        self.assertFalse(sources)
-                        targets.append(url)
-                        continue
                     source, = sources
                     path = (file.parent / unquote(source)).resolve()
                     self.assertTrue(path.is_relative_to(DOCS) and path.is_file(), file)
@@ -101,6 +97,15 @@ class PublishedDocs(unittest.TestCase):
                 self.assertEqual(landing.count("onrender.com"), 1)
                 self.assertIn("onrender.com", demo)
                 self.assertIn("502", demo)
+
+    def test_no_changelog(self):
+        # Pull request titles become the release notes. The page is gone, so a link to it is dead.
+        files = [f for pattern in ("*.html", "llms.txt") for f in DOCS.rglob(pattern)]
+        self.assertGreater(len(files), 4)
+        for file in files:
+            with self.subTest(file=file.relative_to(DOCS).as_posix()):
+                self.assertNotEqual(file.name, "changelog.html")
+                self.assertNotIn("changelog.html", file.read_text(encoding="utf-8"))
 
     def test_task_entry_points(self):
         for language in ("", "zh/"):

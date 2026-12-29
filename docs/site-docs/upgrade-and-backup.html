@@ -19,7 +19,6 @@
         <a class="wide-nav" href="../index.html#quickstart">Quick Start</a>
         <a class="wide-nav" href="../index.html#why-portico">What it does</a>
         <a href="../index.html#docs" class="active">Docs</a>
-        <a class="wide-nav" href="../site-docs/changelog.html">Changelog</a>
         <a href="https://github.com/caoergou/portico">GitHub</a>
         <a class="lang-pill" href="../zh/site-docs/upgrade-and-backup.html" hreflang="zh-CN" lang="zh-CN">中文</a>
       </nav>
@@ -60,7 +59,6 @@
           <li><a href="api.html">HTTP API reference</a></li>
           <li><a href="architecture.html">Architecture</a></li>
           <li><a href="invariants.html">Engineering invariants</a></li>
-          <li><a href="changelog.html">Changelog</a></li>
         </ul>
       </div>
     </aside>
@@ -140,7 +138,7 @@ portico-server migrate-to-postgres --sqlite-path /var/lib/portico/portico.db --p
 <h2 id="safe-upgrade-checklist">Safe upgrade checklist</h2>
 <p>Use these registry steps only for a verified release and a supported source database. For a local build, test with a copy first, keep the local image override and skip the registry pull.</p>
 <ol>
-<li>Record the current <code>PORTICO_IMAGE</code> tag before making changes, and confirm you have an off-host copy of the credential sealing key and a recent database backup.</li>
+<li>Read the <a href="#steps-for-each-release">steps for each release</a> after yours. Record the current <code>PORTICO_IMAGE</code> tag before making changes, and confirm you have an off-host copy of the credential sealing key and a recent database backup.</li>
 <li>Update <code>PORTICO_IMAGE</code> in <code>.env</code> (or replace <code>compose.yaml</code> from the new release).</li>
 <li>Pull and recreate the container:</li>
 </ol>
@@ -154,6 +152,84 @@ portico-server migrate-to-postgres --sqlite-path /var/lib/portico/portico.db --p
 <ol start="5">
 <li>Send one test request with an existing personal key and verify it appears under <strong>Request records</strong>.</li>
 </ol>
+<h2 id="steps-for-each-release">Steps for each release</h2>
+<p>Before you upgrade, read the steps of every release after the one you run, newest first. Changes that need nothing from you are in the <a href="https://github.com/caoergou/portico/releases">release notes</a>. Before <code>1.0.0</code>, a minor version may change configuration or behavior.</p>
+<h3 id="v010-not-released-yet">v0.1.0 (not released yet)</h3>
+<p>These steps are for an instance that runs an earlier build of the source. A new installation needs none of them.</p>
+<p><strong>Before the upgrade:</strong></p>
+<ul>
+<li><strong>Shared group limits.</strong> They now count the service accounts of the group, disabled ones included, so a group can reach its limit at once. In <strong>Members</strong> → <strong>Groups &amp; limits</strong>, compare each <strong>Shared group limit</strong> with what its members and service accounts spent together. Raise it, or move the service accounts to a group of their own.</li>
+<li><strong>Members of several groups.</strong> For a period that a group of the member which is not paused limits too, a paused group no longer pauses the member: the limits of the groups that are not paused apply. Where only paused groups limit a period, the member stays paused. To stop one person, pause that member. When the groups that are not paused limit the same period in several currencies and the exchange rate is set, Portico compares the amounts, and the limits of one group apply for that period. Without the rate, the highest amount of each currency among these groups applies. Check the limits on the page of each such member.</li>
+<li><strong>Search.</strong> With a search plugin, everyone with a grant for <code>tool:web-search</code> or <code>*</code> can search right after the upgrade. Review these grants.</li>
+<li><strong>Reverse proxy.</strong> Set <a href="install.html"><code>trusted_proxies</code></a>. Otherwise request records and sign-ins do not show the address of the caller. With it, a key whose IP allowlist holds only the address of the proxy refuses its callers: list their addresses instead.</li>
+<li><strong>Stored addresses.</strong> Portico keeps the source IP of every request for 90 days. Set <code>ip_retention_days</code> (<code>PORTICO_IP_RETENTION_DAYS</code> in Compose) for another period.</li>
+<li><strong>Clients that send video.</strong> Some requests with a clip are now refused before they reach a provider: the ID of a file uploaded to a provider, an address in a private network or with a user name, inline data that is not base64 or is over 8 MiB when decoded, and, in Chat Completions, a clip in a system or assistant message. Change these clients to a public web link or to inline base64 data, in a user message.</li>
+<li><strong>Video.</strong> Set <code>resources.limits.memory</code> of the Helm chart to <code>1Gi</code> if members send video. See <a href="https://github.com/caoergou/portico/blob/main/deploy/selfhost/README.md#memory-for-video">Memory for video</a> and <a href="#until-the-upgrade-is-settled">Until the upgrade is settled</a>.</li>
+<li><strong>PostgreSQL with a large ledger.</strong> Choose a quiet time. The first start creates indexes, and model requests wait for them, also on earlier replicas. With millions of records this can take minutes.</li>
+<li><strong>Your own catalog</strong> (<code>PORTICO_CATALOG_URL</code>). <code>off_peak</code> has a new form with <code>peak</code> hours. Add <code>prices</code> or <code>off_peak</code> to an entry that has to replace the bundled price.</li>
+</ul>
+<p><strong>During a rolling update,</strong> replace all replicas soon after each other. Pause task sessions and accept changed MCP tools only after the last one. Load an <strong>Inbox</strong> page from before the upgrade again before you accept a tool. See the notes on <a href="#guardrail-personal-data-formats">guardrails</a> and <a href="#prices-of-model-names-with-a-prefix">official prices</a>.</p>
+<p><strong>After the upgrade:</strong></p>
+<ul>
+<li><strong><code>503 ledger_unavailable</code> under a shared group limit.</strong> Read the gateway log first: this answer has several causes. Only when the log names a service account whose groups cannot be read does the following apply, and a higher limit does not help then. It comes from a change made directly in the database, so the console cannot repair it: set <code>groups_json</code> of the account in the table <code>principals</code> to the list of the groups it belongs to, such as <code>["eng"]</code>. For a deleted account, restore its record, or wait until the periods in which it spent money or still holds a reservation have ended.</li>
+<li><strong>Provider accounts.</strong> Earlier builds could erase billing settings. Open <strong>Edit provider</strong> on each account with a subscription, a contract multiplier or a preferred catalog currency, and set again what is missing: the subscription under <strong>Settlement mode</strong>, the other two under <strong>More settings</strong>.</li>
+<li><strong>Prices.</strong> Open <strong>Inbox</strong> for models without a price, and for models whose price is in another currency than a spending limit while the exchange rate is missing: members with such a limit cannot call them. Add the cache write price to custom prices of providers in the Messages format. DeepSeek at the catalog price now costs the official price, up to twice as much as before, so check the limits of its users. A price that you set yourself stays as it is.</li>
+<li><strong>Paused spending.</strong> It stays paused, but the limits from before are not known. For a member, choose <strong>Check limits</strong>; for a group, open it. Save the limits, then choose <strong>Resume spending</strong>. Saving limits alone no longer resumes.</li>
+<li><strong>Paused task sessions.</strong> A cache key no longer makes a session. A session that was known by its cache key, such as one of Codex, starts again as a new one, and the pause of the old one has no effect: pause the new one if it still has to stop. A client that sends only a cache key, such as an older OpenCode, has no session and cannot be paused as one. To stop it, pause the member or the service account.</li>
+<li><strong>Sign-ins.</strong> Signing out does not end a session from before the upgrade on the server. A replica that still ran the earlier build during a rolling update could not end a new session either, so this also concerns everyone who signed out during the update. To end these sessions at once, choose <strong>Sign out everywhere</strong> on the page of the member once all replicas are replaced. Members can choose <strong>Sign out everywhere else</strong> under <strong>Account</strong> themselves.</li>
+<li><strong>Codex, Pi, Gemini CLI and <code>dsh</code>.</strong> Ask members to run <code>portico update</code> and then the same <code>portico setup</code> command again. The earlier settings do not work. A member who chose a model with <code>--model</code> names it again: without options, setup now takes the recommended one. After this, <code>portico reset</code> can ask for <code>--force</code>; check first whether you changed the files since the first setup. Codex has to be 0.118 or later, <code>dsh</code> 0.3.0 or later.</li>
+</ul>
+<p><strong>Scripts that call the management API</strong> need these changes:</p>
+<table>
+<thead>
+<tr>
+<th>Call</th>
+<th>Change</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>PUT /admin/api/connections/{id}</code></td>
+<td>A billing setting that you leave out is kept. To reset it, send <code>"billing_mode": "paygo"</code>, <code>"cost_factor_bps": 10000</code> or <code>"preferred_currency": ""</code>.</td>
+</tr>
+<tr>
+<td><code>PUT /admin/api/limits/…</code></td>
+<td>An amount above zero no longer resumes paused spending. Send <code>{"revision":…,"paused":false}</code> with <code>PUT</code> to <code>/admin/api/limits/members/{user}/pause</code> or <code>/admin/api/limits/groups/{group}/pause</code> too.</td>
+</tr>
+<tr>
+<td><code>PUT /admin/api/groups/{group}/members</code></td>
+<td>An ID with white space around it returns <code>400</code> and changes nothing. It was trimmed before.</td>
+</tr>
+<tr>
+<td><code>PUT /admin/api/channels/{id}</code></td>
+<td>With a new <code>base_url</code>, the account starts as pay-as-you-go, without its subscription, contract multiplier and preferred currency. Set them again when the new address has a plan or a contract price too. When the call moves one route of a shared account to an account of its own, check that new account.</td>
+</tr>
+<tr>
+<td><code>PUT /admin/api/guardrails</code></td>
+<td><code>"enable_secrets": false</code> together with an <code>action</code> other than <code>off</code> returns <code>400</code>. Name the kinds to turn off in <code>off_kinds</code>. A policy that was saved this way before keeps working and can be saved again.</td>
+</tr>
+<tr>
+<td><code>POST /admin/api/models/rename</code></td>
+<td>When fixed names point at the model, send them in <code>fixed_names</code>, also when they stay as they are. A missing list counts as empty, and a mismatch returns <code>409</code> with the current names. Reading the fixed names needs a sign-in with an account, not a key.</td>
+</tr>
+<tr>
+<td><code>POST /admin/api/drift/{server}/{tool}</code></td>
+<td>Send <code>pending</code> from <code>GET /admin/api/drift</code>. The answer is <code>409</code> when another version waits. <code>GET /admin/api/drift</code> answers <code>503 ledger_unavailable</code>, not an empty list, when the changes cannot be read.</td>
+</tr>
+<tr>
+<td><code>GET /admin/api/channels</code></td>
+<td><code>account_results</code> is gone. Read <code>health_verdict</code>, which has a state and figures for each provider.</td>
+</tr>
+<tr>
+<td><code>GET /admin/api/audit</code> and its CSV</td>
+<td>Add <code>origin=all</code> to include the tests of administrators. The first CSV column, <code>time</code>, is now named <code>time_utc</code>. A <code>from</code> or <code>to</code> that is neither a date nor an RFC 3339 time returns <code>400</code>. In the JSON of <code>kind=config</code>, new <code>billing_group.update</code> events have the <code>target_kind</code> <code>person</code> or <code>service_account</code> and new <code>oidc.sign_in</code> events have <code>person</code>; earlier events keep <code>principal</code>.</td>
+</tr>
+<tr>
+<td><code>GET /admin/api/usage</code></td>
+<td><code>cost</code> and <code>pending_cost_rows</code> in <code>by_user</code> leave out the tests of administrators. Add <code>test_cost</code> to <code>cost</code> for the earlier sum.</td>
+</tr>
+</tbody>
+</table>
 <h2 id="guardrail-personal-data-formats">Guardrail personal data formats</h2>
 <p>A guardrail policy saved before international phone numbers (<code>INTL_PHONE</code>), North American phone numbers (<code>US_PHONE</code>), US Social Security numbers (<code>US_SSN</code>) and IBANs (<code>IBAN</code>) were added keeps checking only what it checked before. When <code>enable_pii</code> was already on, those four kinds start off in memory on every replica running this build without writing on read, and <strong>Settings</strong> → <strong>Safety guardrails</strong> shows the affected groups as <strong>Partly on</strong>. The first save writes those four kinds into <code>off_kinds</code> and moves the policy to the new generation, so saving other changes keeps them off. Turning <code>enable_pii</code> off and back on through the API without sending <code>off_kinds</code> also keeps them off. On the page, a group that you turn off, save and turn on again checks all its formats. When <code>enable_pii</code> was already off before the upgrade (or on a fresh installation, where personal data checks start off), turning personal data on afterwards enables all built-in formats.</p>
 <p><strong>To turn the new formats on</strong>, open <strong>Settings</strong> → <strong>Safety guardrails</strong>, click the switch of each group marked <strong>Partly on</strong> once, and save. A group that is off also turns on with all its formats. Or send <code>PUT /admin/api/guardrails</code> with an <code>off_kinds</code> that does not name those kinds.</p>
@@ -226,6 +302,10 @@ portico-server migrate-to-postgres --sqlite-path /var/lib/portico/portico.db --p
 </ul>
 </li>
 <li><a href="#safe-upgrade-checklist">Safe upgrade checklist</a></li>
+<li><a href="#steps-for-each-release">Steps for each release</a><ul>
+<li><a href="#v010-not-released-yet">v0.1.0 (not released yet)</a></li>
+</ul>
+</li>
 <li><a href="#guardrail-personal-data-formats">Guardrail personal data formats</a></li>
 <li><a href="#prices-of-model-names-with-a-prefix">Prices of model names with a prefix</a></li>
 <li><a href="#until-the-upgrade-is-settled">Until the upgrade is settled</a></li>
