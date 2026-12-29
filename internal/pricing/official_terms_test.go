@@ -129,9 +129,51 @@ func TestAccountTermsRoundTheExplicitCachePriceOnce(t *testing.T) {
 			}
 		}
 	}
-	// The same holds for the factor of an account without the terms.
-	plain := Resolve(Request{Catalog: c, CatalogID: "openai", Model: "small", Policy: AccountBillingPolicy{CostFactorBPS: new(int64(100))}}).WithExplicitCache(true, false)
-	amounts(t, []*int64{plain.CacheReadMicrodollarsPer1M}, 1)
+}
+
+// The settlement of an account without the terms is that of the releases before them:
+// a small price may round to zero there, and no share is taken of a raised one. With
+// the terms each amount is the maker's price for the same request times the contract.
+// The first case costs 100 x 5 = 500 at the maker, the second more than an int64 holds.
+func TestOnlyAccountTermsKeepASmallPrice(t *testing.T) {
+	for _, tc := range []struct {
+		name                        string
+		long, explicit, factor      int64
+		atMaker, plain, withTheRule int64
+	}{
+		{"a long context", 5, 100, 4_000, 500, 40, 200},
+		{"a long context at the limit", math.MaxInt64, 6, 4_999, math.MaxInt64, 3, math.MaxInt64},
+		{"a small cache price", 1, 1, 4_000, 1, 0, 1},
+	} {
+		one := int64(1)
+		rates := ResolvedRates{Source: "official:openai", Currency: "USD", InputMicrodollarsPer1M: &one, OutputMicrodollarsPer1M: &one,
+			ExplicitCacheReadMicrodollarsPer1M: &tc.explicit, Tiers: []PriceTier{{AboveTokens: 100, InputMicrodollarsPer1M: &tc.long, OutputMicrodollarsPer1M: &one}}}
+		settle := func(p AccountBillingPolicy) int64 {
+			r := rates
+			if p.Official != nil {
+				r.Charged = &OfficialCharge{OfficialTerms: *p.Official, From: "USD"}
+			}
+			cost, _, pending := ComputeMicrodollars(Request{Policy: p}.adjust(r).WithExplicitCache(true, false),
+				Usage{"input_tokens": 0, "output_tokens": 0, "cache_read_tokens": 1_000_000})
+			if pending {
+				t.Fatalf("%s: no settlement", tc.name)
+			}
+			return *cost
+		}
+		for _, c := range []struct {
+			account string
+			policy  AccountBillingPolicy
+			want    int64
+		}{
+			{"without a factor", AccountBillingPolicy{}, tc.atMaker},
+			{"with a factor", AccountBillingPolicy{CostFactorBPS: &tc.factor}, tc.plain},
+			{"with official pricing", chargedPolicy(tc.factor, 1_000_000, "USD"), tc.withTheRule},
+		} {
+			if got := settle(c.policy); got != c.want {
+				t.Errorf("%s, an account %s: settled %d, want %d", tc.name, c.account, got, c.want)
+			}
+		}
+	}
 }
 
 func show(p *int64) any {

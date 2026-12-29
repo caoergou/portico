@@ -88,9 +88,9 @@ func (p AccountBillingPolicy) charge(from string) (by ratio, ok bool) {
 	if p.Official == nil || !p.Official.Valid() || p.CostFactorBPS == nil || *p.CostFactorBPS <= 0 || *p.CostFactorBPS > MaxCostFactorBPS {
 		return ratio{}, false
 	}
-	by = bps(*p.CostFactorBPS)
+	by = ratio{num: *p.CostFactorBPS, den: 10_000, neverFree: true}
 	if from != p.Official.Currency {
-		by = ratio{by.num * p.Official.RateMicros, by.den * 1_000_000}
+		by.num, by.den = by.num*p.Official.RateMicros, by.den*1_000_000
 	}
 	return by, true
 }
@@ -114,30 +114,36 @@ func (p AccountBillingPolicy) EffectiveFactorBPS() int64 {
 }
 
 // ratio is a factor of a price. den is positive.
-type ratio struct{ num, den int64 }
+type ratio struct {
+	num, den int64
+	// neverFree keeps a positive price from becoming zero because it is small. Only the
+	// terms for official prices have it, and always as the last step: the result is no
+	// base for another share.
+	neverFree bool
+}
 
-func bps(n int64) ratio { return ratio{max(n, 0), 10_000} }
+func bps(n int64) ratio { return ratio{num: max(n, 0), den: 10_000} }
 
 // scaleMicros returns the rate times all factors. It is the only place that rounds a
-// unit price: once, half up and saturating. A price is not free because it is small,
-// so only a rate or a factor of zero gives zero.
+// unit price: once, half up and saturating.
 func scaleMicros(rate *int64, by ...ratio) *int64 {
 	if rate == nil {
 		return nil
 	}
-	num, den := big.NewInt(max(*rate, 0)), big.NewInt(1)
+	num, den, neverFree := big.NewInt(max(*rate, 0)), big.NewInt(1), false
 	for _, f := range by {
 		num.Mul(num, big.NewInt(f.num))
 		den.Mul(den, big.NewInt(f.den))
+		neverFree = neverFree || f.neverFree
 	}
-	free := num.Sign() == 0
+	neverFree = neverFree && num.Sign() > 0
 	num.Add(num, new(big.Int).Rsh(den, 1))
 	num.Quo(num, den)
 	out := int64(math.MaxInt64)
 	if num.IsInt64() {
 		out = num.Int64()
 	}
-	if out == 0 && !free {
+	if out == 0 && neverFree {
 		out = 1
 	}
 	return &out

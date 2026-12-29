@@ -295,12 +295,9 @@ func fillCachePrices(listed *ResolvedRates, cat ResolvedRates) {
 // its source: records must name its list. An official price also gets the currency
 // of an account that charges those.
 func (r Request) adjust(rates ResolvedRates) ResolvedRates {
-	if rates.Source == SourceUnknown {
-		return ResolvedRates{Source: SourceUnknown}
-	}
 	if rates.Charged != nil {
 		by, ok := r.Policy.charge(rates.Charged.From)
-		if !ok {
+		if !ok || rates.Source == SourceUnknown {
 			return ResolvedRates{Source: SourceUnknown}
 		}
 		stated := rates
@@ -310,7 +307,7 @@ func (r Request) adjust(rates ResolvedRates) ResolvedRates {
 		return rates.scaled(by, by)
 	}
 	factor := r.Policy.EffectiveFactorBPS()
-	if factor == DefaultCostFactorBPS {
+	if factor == DefaultCostFactorBPS || rates.Source == SourceUnknown {
 		return rates
 	}
 	rates.FactoredSource = rates.Source

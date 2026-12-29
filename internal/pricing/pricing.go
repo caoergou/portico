@@ -371,7 +371,7 @@ type ResolvedRates struct {
 // price, since usage does not tell the lifetimes apart. A price that an account
 // converts is worked out from the one of the maker, so that it is rounded once.
 func (r ResolvedRates) WithExplicitCache(marked, oneHour bool) ResolvedRates {
-	from, by := r, ratio{1, 1}
+	from, by := r, ratio{num: 1, den: 1}
 	if c := r.Charged; c != nil && c.stated != nil {
 		from, by = *c.stated, c.by
 	}
@@ -379,7 +379,7 @@ func (r ResolvedRates) WithExplicitCache(marked, oneHour bool) ResolvedRates {
 	special := func(input, exact *int64, share int64) *int64 {
 		switch {
 		case exact != nil && base != nil && input != nil && *base > 0 && *input != *base:
-			return scaleMicros(exact, ratio{*input, *base}, by)
+			return scaleMicros(exact, ratio{num: *input, den: *base}, by)
 		case exact != nil:
 			return scaleMicros(exact, by)
 		case share > 0:
