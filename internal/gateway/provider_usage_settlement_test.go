@@ -344,12 +344,25 @@ data: {"type":"message_stop"}
 
 `
 	const chat = `{"model":"pool","max_tokens":200,"stream":true,"messages":[{"role":"user","content":"hello"}]}`
-	for _, tc := range []struct{ path, body string }{
-		{"/v1/messages", chat},
-		{"/v1/chat/completions", chat},
-		{"/v1/responses", `{"model":"pool","max_output_tokens":200,"stream":true,"input":"hello"}`},
+	cacheStream := strings.NewReplacer(`"output_tokens":100`, `"output_tokens":100,"cache_read_input_tokens":2`,
+		`"output_tokens":-1`, `"cache_read_input_tokens":-1`).Replace(stream)
+	const cacheJSON = `{"id":"msg_mock","type":"message","role":"assistant","model":"claude-sonnet-4-6","content":[{"type":"text","text":"ok"}],"stop_reason":"end_turn","usage":{"input_tokens":8,"output_tokens":100,"cache_read_input_tokens":-1}}`
+	for _, tc := range []struct{ path, body, receipt string }{
+		{"/v1/messages", chat, stream},
+		{"/v1/chat/completions", chat, stream},
+		{"/v1/responses", `{"model":"pool","max_output_tokens":200,"stream":true,"input":"hello"}`, stream},
+		{"/v1/messages", chat, cacheStream},
+		{"/v1/chat/completions", chat, cacheStream},
+		{"/v1/messages", strings.Replace(chat, `"stream":true`, `"stream":false`, 1), cacheJSON},
 	} {
-		t.Run(strings.TrimPrefix(tc.path, "/v1/"), func(t *testing.T) {
+		name := strings.TrimPrefix(tc.path, "/v1/")
+		if tc.receipt != stream {
+			name += "/cache-read"
+		}
+		if tc.receipt == cacheJSON {
+			name += "/plain"
+		}
+		t.Run(name, func(t *testing.T) {
 			e := limitsFixture(t)
 			var hits atomic.Int64
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -358,14 +371,17 @@ data: {"type":"message_stop"}
 					t.Error("unexpected endpoint")
 				}
 				w.Header().Set("Content-Type", "text/event-stream")
-				_, _ = w.Write([]byte(stream))
+				if tc.receipt == cacheJSON {
+					w.Header().Set("Content-Type", "application/json")
+				}
+				_, _ = w.Write([]byte(tc.receipt))
 			}))
 			t.Cleanup(server.Close)
-			input, output := int64(1_000_000), int64(2_000_000)
+			input, output, read := int64(1_000_000), int64(2_000_000), int64(3_000_000)
 			ch := Channel{
 				ID: "local-usage", Name: "local-usage", Protocol: string(messagesAPI),
 				BaseURL: server.URL, PublicModel: "pool", UpstreamModel: "claude-sonnet-4-6", Priority: 10, Enabled: true,
-				RateCard: &pricing.RateCard{Currency: "USD", InputMicrodollarsPer1M: &input, OutputMicrodollarsPer1M: &output},
+				RateCard: &pricing.RateCard{Currency: "USD", InputMicrodollarsPer1M: &input, OutputMicrodollarsPer1M: &output, CacheReadMicrodollarsPer1M: &read},
 			}
 			if code, _, raw := e.do("POST", "/admin/api/channels", "ka", ch); code != http.StatusCreated {
 				t.Fatalf("add channel: %d %s", code, raw)
@@ -382,10 +398,27 @@ data: {"type":"message_stop"}
 			}
 			row := rows[0]
 			if row.Microdollars != nil {
-				t.Errorf("settled %d microdollars despite invalid final output", *row.Microdollars)
+				t.Errorf("settled %d microdollars despite invalid final usage", *row.Microdollars)
 			}
-			if !row.CostPending || !first.CostPending || first.Microdollars != nil || row.InputTokens == nil || *row.InputTokens != 8 || row.OutputTokens != nil {
-				t.Error("want known input only and a pending cost in both ledger and audit")
+			if !row.CostPending || !first.CostPending || first.Microdollars != nil || row.InputTokens == nil || *row.InputTokens != 8 {
+				t.Error("want known input and a pending cost in both ledger and audit")
+			}
+			if tc.receipt == stream {
+				if row.OutputTokens != nil {
+					t.Error("invalid final output count was used")
+				}
+				return
+			}
+			if row.OutputTokens == nil || *row.OutputTokens != 100 || strings.Contains(w.Body.String(), pricing.InvalidCacheRead) {
+				t.Error("damaged cache read changed the output or leaked a billing marker")
+			}
+			if tc.receipt == cacheStream && (row.CacheReadTokens == nil || *row.CacheReadTokens != 2) || tc.receipt == cacheJSON && row.CacheReadTokens != nil {
+				t.Error("only an earlier valid read quantity can be retained")
+			}
+			export := limitsRequest(t, e, "GET", "/admin/api/usage/export.csv?request_id="+id, "alice", "", "", 200)
+			byID, cols := failureReconciliationCSVRows(t, export, "x_portico_request_id")
+			if line := byID[id]; len(byID) != 1 || line == nil || line[cols["x_portico_cost_pending"]] != "true" || line[cols["BilledCost"]] != "" || line[cols["EffectiveCost"]] != "" {
+				t.Error("expected one matching CSV row with pending cost and no amount")
 			}
 		})
 	}
