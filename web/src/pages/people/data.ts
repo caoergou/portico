@@ -61,7 +61,7 @@ export type GroupAccess = { web_search?: boolean; search_configured?: boolean; s
   other: string[]; revision: string }
 /** A model of the configuration file. */
 export type ConfiguredModel = { public_model: string; display_name?: string; family?: string; model_type?: string; retired?: boolean; context?: number; price: Price | null }
-export type Grant = { user: string; name?: string; capability: string; by: string; at: string }
+export type Grant = { user: string; name?: string; capability: string; by: string; at: string; revision: string }
 export type Entitlements = { groups: Group[]; grants: Grant[]; default_groups?: string[]; configured_models?: ConfiguredModel[] }
 export type Key = { id: string; name: string; prefix: string; service_account?: boolean; last_used_at?: string; last_client?: string; last_used_ip?: string; last_used_ip_location?: Place }
 export type ServiceReview = {
@@ -108,7 +108,7 @@ export const validEntitlements = (d: Entitlements) => Array.isArray(d?.groups) &
     && strings(g.members) && (!g.limits || validQuota({ revision: 0, limits: g.limits }))
     && (!g.access || validAccess(g.access)) && (!g.member_limits || validQuota({ revision: 0, limits: g.member_limits })) && (g.allow === null || strings(g.allow)) && (!g.joined_by || strings(g.joined_by)))
   && d.grants.every((g) => id(g?.user) && optional(g.name) && typeof g.capability === "string"
-    && g.capability.split("/").every(id) && typeof g.by === "string" && typeof g.at === "string")
+    && g.capability.split("/").every(id) && id(g.revision) && typeof g.by === "string" && typeof g.at === "string")
 export const validKeys = (d: { keys: Key[] }) => Array.isArray(d?.keys) && d.keys.every((k) =>
   id(k?.id) && typeof k.name === "string" && typeof k.prefix === "string" && optional(k.last_used_at) && optional(k.last_client)
   && (k.last_used_ip === undefined || typeof k.last_used_ip === "string") && validPlace(k.last_used_ip_location))
@@ -133,9 +133,12 @@ export function validServiceReview(r?: ServiceReview): r is ServiceReview {
     && validRefusal(r.last_refusal) && (r.billing_group === undefined || (id(r.billing_group?.id) && id(r.billing_group.name)))
 }
 
-/** With `request`, only the grant that the approval of that request made. */
-export const grantPath = (g: Pick<Grant, "user" | "capability">, request?: string) =>
-  "/admin/api/grants/" + [g.user,...g.capability.split("/")].map(encodeURIComponent).join("/") + (request ? "?" + new URLSearchParams({ request }) : "")
+/** Remove only the reviewed grant, or undo the approval of one inbox request. */
+export function grantPath(...args: [Pick<Grant, "user" | "capability" | "revision">] | [Pick<Grant, "user" | "capability">, string]) {
+  const g = args[0]
+  const query = new URLSearchParams(args.length === 1 ? { revision: args[0].revision } : { request: args[1] })
+  return "/admin/api/grants/" + [g.user,...g.capability.split("/")].map(encodeURIComponent).join("/") + "?" + query
+}
 export function linkURL(value: string, flow: "accept" | "reset") {
   try {
     const url = new URL(value)

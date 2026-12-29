@@ -320,7 +320,7 @@ function Page({ person: p, everyone, back, monthStart, period, peopleError, relo
               : usable.error ? <PortalErrorView error={usable.error} retry={usable.reload} /> : <p className="text-muted-foreground">{t("shell.loading")}</p>}</Row>
             <Row label={t("member.extra")} testId="member-grants">
               {grants.length ? <div className="-my-3 min-w-0 flex-1 divide-y">{grants.map((g) =>
-                <GrantRow key={g.capability} grant={g} name={name} peopleNames={peopleNames} reload={() => { access.reload(); usable.reload() }} />)}</div>
+                <GrantRow key={g.revision} grant={g} name={name} peopleNames={peopleNames} reload={() => { access.reload(); usable.reload() }} />)}</div>
                 : <p className="text-muted-foreground">{t("member.none")}</p>}
             </Row>
           </>}

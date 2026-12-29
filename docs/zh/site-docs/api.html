@@ -2466,7 +2466,12 @@ historical source. Estimates have no effect on <code>settled_micros</code> or
 <li><strong><code>400</code></strong> — Check for missing sign-in members, empty IDs, leading or trailing spaces, or service account IDs. The whole update is rejected.</li>
 <li><strong><code>200</code></strong> — Portico matches IDs exactly and creates a person for each new ID. It returns <code>{"group_id": "&lt;group&gt;", "members": [...]}</code> and records one <code>group.members.update</code> audit event.</li>
 </ul>
-<p><code>DELETE /admin/api/grants/{user}/{permission}</code> removes a permission of one person. With <code>?request=&lt;id&gt;</code> it removes only the one that the approval of that access request made, and answers <code>404</code> when there is none, for example because the person had it before.</p>
+<p><code>DELETE /admin/api/grants/{user}/{permission}</code> removes one person's individual grant. Supply exactly one of these query parameters.</p>
+<ul>
+<li><code>?revision=&lt;revision&gt;</code> uses the grant's <code>revision</code> from <code>GET /admin/api/entitlements</code>. If another grant replaced it, Portico returns <code>409</code> and leaves the new grant in place. Reload and review it before trying again.</li>
+<li><code>?request=&lt;id&gt;</code> undoes only the grant made by that access request's approval. It leaves a pre-existing or later grant in place.</li>
+</ul>
+<p>An empty, missing or repeated selector, or sending both, returns <code>400</code>. If no matching grant exists, the response is <code>404</code>.</p>
 <p><code>GET /admin/api/people/{user}/models</code> says which models a member can use now and what gives them, decided by the checks that a request goes through:</p>
 <pre><code class="language-json">{
   &quot;user&quot;: &quot;bob&quot;, &quot;disabled&quot;: false, &quot;groups_unknown&quot;: false,

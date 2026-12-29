@@ -115,7 +115,7 @@ func TestSelfhostManagedModelRequiresPilotGrant(t *testing.T) {
 	request("POST", "/admin/api/requests/"+pending.ID, `{"approve":true}`, sessions["admin"], "", 200)
 	check("pilot-member", 200)
 	check("other-member", 403)
-	request("DELETE", "/admin/api/grants/pilot-member/model:managed/team-code", "", sessions["admin"], "", 200)
+	request("DELETE", "/admin/api/grants/pilot-member/model:managed/team-code?revision="+g.Access.Grants()["pilot-member"][0].Revision, "", sessions["admin"], "", 200)
 	check("pilot-member", 403)
 	if got := hits.Load(); got != 2 {
 		t.Fatalf("upstream received %d requests, want only the 2 authorized calls", got)

@@ -193,6 +193,7 @@ portico-server migrate-to-postgres --sqlite-path /var/lib/portico/portico.db --p
 <li><strong>自建目录</strong>（<code>PORTICO_CATALOG_URL</code>）。<code>off_peak</code> 改用新格式，写明高峰时段 <code>peak</code>。条目要替换内置价格时，请加上 <code>prices</code> 或 <code>off_peak</code>。</li>
 </ul>
 <p><strong>滚动升级期间</strong>，请尽快依次替换所有副本。等最后一个副本升级完，再暂停任务会话或接受有变化的 MCP 工具。升级前打开的 <strong>待办</strong> 页面要重新加载后再接受工具。另请留意<a href="#安全护栏的个人信息格式">安全护栏</a>和<a href="#带前缀的模型名的价格">官方价</a>的说明。</p>
+<p>等所有副本升级完再移除个人权限。旧副本会忽略授权版本，可能误删刚更新的权限。请重新加载<strong>成员与预算</strong>，再次核对要移除的权限。</p>
 <p><strong>升级之后：</strong></p>
 <ul>
 <li><strong>组共用额度下出现 <code>503 ledger_unavailable</code>。</strong> 请先看网关日志，这个返回有多种原因。只有日志指出某个服务账号所属的组读不到时，才适用下面的做法，这时调高额度没有用。它来自直接改数据库的操作，控制台无法修复：请把 <code>principals</code> 表里该账号的 <code>groups_json</code> 设为它实际所属的组 ID 列表，例如 <code>["eng"]</code>。账号已删除时，恢复它的记录，或者等它有花费或仍有预留的周期结束。</li>
@@ -212,6 +213,10 @@ portico-server migrate-to-postgres --sqlite-path /var/lib/portico/portico.db --p
 </tr>
 </thead>
 <tbody>
+<tr>
+<td><code>DELETE /admin/api/grants/{user}/{permission}</code></td>
+<td>从 <code>GET /admin/api/entitlements</code> 读取授权版本并传入 <code>?revision=&lt;revision&gt;</code>，或用 <code>?request=&lt;id&gt;</code> 撤销一次审批。两者都不传会返回 <code>400</code>。若返回 <code>409</code>，请重新读取并核对新授权，再决定是否移除。</td>
+</tr>
 <tr>
 <td><code>PUT /admin/api/connections/{id}</code></td>
 <td>没有发送的计费设置会保留。要恢复默认值，请发送 <code>"billing_mode": "paygo"</code>、<code>"cost_factor_bps": 10000</code> 或 <code>"preferred_currency": ""</code>。</td>
