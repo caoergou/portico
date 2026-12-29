@@ -1866,6 +1866,9 @@ func (g *Gateway) dispatchModel(w http.ResponseWriter, r *http.Request, q *model
 			providerID := c.memberProviderID()
 			setSupplierResponseHeaders(a.Header(), showProviders, providerID, tried)
 			attemptCtx, exchange := model.ObserveExchange(r.Context(), false)
+			if c.revision != 0 && c.deploymentID != "" {
+				exchange.OnRateLimits(func(h http.Header) { g.observeHeadroom(c, h) })
+			}
 			exchange.CompareWith(q.body, c.upstream, asked, c.effectiveModel())
 			var u pricing.Usage
 			func() {
@@ -1899,7 +1902,11 @@ func (g *Gateway) dispatchModel(w http.ResponseWriter, r *http.Request, q *model
 				err = withFailureClass(err, failureClass)
 			}
 			clientCanceled := ctx.Err() != nil && !errors.Is(err, model.ErrStreamIdleTimeout)
-			finishAttempt(status, err, exchange.RateLimitHeaders(a.Header().Get("Retry-After")), clientCanceled)
+			headers := a.Header()
+			if status >= 400 {
+				headers = exchange.RateLimitHeaders(headers.Get("Retry-After"))
+			}
+			finishAttempt(status, err, headers, clientCanceled)
 			result, sendErr := "ok", err
 			if err != nil {
 				result = "error"

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -123,7 +124,7 @@ func TestUpstreamRateLimitCooldownHeaders(t *testing.T) {
 				hdr.Set("anthropic-ratelimit-input-tokens-remaining", "0")
 				hdr.Set("anthropic-ratelimit-input-tokens-reset", clock.at().Add(20*time.Second).Format(time.RFC3339))
 			}
-			parsed := ParseUpstreamRateLimitHeaders("a", hdr, http.StatusTooManyRequests, clock.at(), nil)
+			parsed := ParseUpstreamRateLimitHeaders("a", hdr, http.StatusTooManyRequests, clock.at())
 			if !parsed.HasCooldown || parsed.ShortCooldown != short ||
 				short && parsed.Cooldown != 1500*time.Millisecond ||
 				!short && (parsed.Cooldown < 21*time.Second || parsed.Cooldown > 23*time.Second) {
@@ -324,5 +325,89 @@ func TestBatchHeadroomCompletesPartialQuotaBeforeReset(t *testing.T) {
 	clock.advance(5 * time.Second)
 	if w := call(); w.Code != http.StatusOK || hits.Load() != 3 {
 		t.Fatalf("quota outlived its reset: HTTP %d hits %d", w.Code, hits.Load())
+	}
+}
+
+func TestBatchHeadroomUsesHeaderArrival(t *testing.T) {
+	for _, tc := range []struct {
+		name, first, second, reset string
+		want                       int
+	}{
+		{"absolute reset during response", "1", "", "5s", http.StatusOK},
+		{"relative reset during response", "1", "", "relative", http.StatusOK},
+		{"late high does not release newer reserve", "90", "1", "30s", http.StatusTooManyRequests},
+		{"late low does not hide recovered quota", "1", "90", "30s", http.StatusOK},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := setup(t)
+			clock := newHealthClock(e)
+			reset := "5s"
+			if tc.reset != "relative" {
+				d, err := time.ParseDuration(tc.reset)
+				if err != nil {
+					t.Fatal(err)
+				}
+				reset = clock.at().Add(d).Format(time.RFC3339)
+			}
+			release := make(chan struct{})
+			unblock := sync.OnceFunc(func() { close(release) })
+			defer unblock()
+			var calls atomic.Int32
+			_, hits := addPoolDeployment(t, e, "a", chatAPI, 10, func(w http.ResponseWriter, r *http.Request) {
+				n := calls.Add(1)
+				left := tc.second
+				if n == 1 {
+					left = tc.first
+				}
+				if left != "" {
+					w.Header().Set("X-RateLimit-Limit-Requests", "100")
+					w.Header().Set("X-RateLimit-Remaining-Requests", left)
+					w.Header().Set("X-RateLimit-Reset-Requests", reset)
+				}
+				if n == 1 {
+					w.Header().Set("Content-Type", "application/json")
+					w.(http.Flusher).Flush()
+					select {
+					case <-release:
+					case <-r.Context().Done():
+						return
+					}
+				}
+				poolReply(chatAPI)(w, r)
+			})
+			call := func(headers map[string]string) int {
+				return pinCall(e, "kb", "/v1/chat/completions", pinChat, headers).Code
+			}
+			done := make(chan int, 1)
+			go func() { done <- call(nil) }()
+			// Synchronize on the gateway reading the headers. A flush on
+			// the server alone does not guarantee the client has read them.
+			rs := e.g.router()
+			deadline := time.Now().Add(5 * time.Second)
+			for {
+				rs.mu.Lock()
+				seen := rs.headroom["a"] != nil
+				rs.mu.Unlock()
+				if seen {
+					break
+				}
+				if time.Now().After(deadline) {
+					t.Fatal("no headroom while response body was in flight")
+				}
+				time.Sleep(time.Millisecond)
+			}
+			clock.advance(8 * time.Second)
+			if tc.second != "" && call(nil) != http.StatusOK {
+				t.Fatal("newer interactive request failed")
+			}
+			unblock()
+			if status := <-done; status != http.StatusOK {
+				t.Fatalf("slow response: HTTP %d", status)
+			}
+			status := call(map[string]string{TrafficClassHeader: "batch"})
+			if status != tc.want {
+				t.Fatalf("batch HTTP %d want %d, provider calls %d", status, tc.want, hits.Load())
+			}
+		})
 	}
 }
