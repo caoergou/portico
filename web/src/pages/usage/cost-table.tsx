@@ -22,7 +22,7 @@ export function dimName(dim: string, cached: boolean, t: T) {
 const isCache = (d: Dimension) => d.dim === "cache_read_tokens" || isCacheWrite(d.dim)
 
 // How the cost of one request adds up. A cache that was not used has no row.
-export function CostTable({ dims: all, cost, saved: savings, recorded = false }: { dims: Dimension[]; cost: React.ReactNode; saved?: Amounts; recorded?: boolean }) {
+export function CostTable({ dims: all, cost, saved: savings, totalLabel }: { dims: Dimension[]; cost: React.ReactNode; saved?: Amounts; totalLabel?: string }) {
   const { t, locale } = useI18n()
   const dims = all.filter(d => d.quantity > 0 || !isCache(d))
   const cached = dims.some(isCache)
@@ -30,11 +30,11 @@ export function CostTable({ dims: all, cost, saved: savings, recorded = false }:
   const onlyTokens = dims.every(perToken)
   const price = (d: Dimension) => {
     if (!priced(d) || d.unit_price == null) return "—"
-    if (!perToken(d)) return unitPrice(d.unit_price, d.currency, recorded)
-    const million = unitPrice(d.unit_price * 1e6, d.currency, recorded)
+    if (!perToken(d)) return unitPrice(d.unit_price, d.currency)
+    const million = unitPrice(d.unit_price * 1e6, d.currency)
     return onlyTokens ? million : t("usage.per_million", million)
   }
-  const saved = Object.entries(savings ?? {}).map(([code, amount]) => unitPrice(amount, code, recorded)).join(" + ")
+  const saved = Object.entries(savings ?? {}).map(([code, amount]) => unitPrice(amount, code)).join(" + ")
   const number = "text-right text-xs"
   if (!dims.length) return null
   return <Section title={t("usage.adds_up")}>
@@ -49,10 +49,10 @@ export function CostTable({ dims: all, cost, saved: savings, recorded = false }:
         <TableCell className="ps-0 whitespace-normal">{dimName(d.dim, cached, t)}</TableCell>
         <TableCell className={number}>{d.dim === "unpriced_search_fee" ? "—" : d.quantity.toLocaleString(locale)}</TableCell>
         <TableCell className={number}>{price(d)}</TableCell>
-        <TableCell className={`pe-0 ${number}`}>{priced(d) ? unitPrice(d.cost, d.currency, recorded) : d.price_status === "unknown" ? t("usage.unpriced") : "—"}</TableCell>
+        <TableCell className={`pe-0 ${number}`}>{priced(d) ? unitPrice(d.cost, d.currency) : d.price_status === "unknown" ? t("usage.unpriced") : "—"}</TableCell>
       </TableRow>)}</TableBody>
       <TableFooter className="bg-transparent"><TableRow>
-        <TableCell colSpan={2} className="ps-0">{t("usage.total")}</TableCell>
+        <TableCell colSpan={2} className="ps-0">{totalLabel ?? t("usage.total")}</TableCell>
         <TableCell colSpan={2} className={`pe-0 ${number} whitespace-normal`}>{cost}</TableCell>
       </TableRow></TableFooter>
     </Table>

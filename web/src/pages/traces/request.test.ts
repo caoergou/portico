@@ -435,8 +435,12 @@ describe("the currency recorded on a request", () => {
     expect(shown).toContain("Original charge|0.002582 CNY")
     expect(shown).toContain("Converted to USD|0.000361 USD")
     expect(shown).toContain("1 CNY ≈ 0.1400 USD")
-    expect(shown).toContain("$1.81")
-    expect(shown).not.toContain("EUR")
+    expect(shown).toContain("Current display rate|1 USD ≈ 0.8 EUR")
+    expect(shown).toContain("1.45 EUR")
+    expect(shown).toContain("Before rounding|0.000289 EUR")
+    const usd = text(render({ ...row, native_currency: "USD", native_cost_micros: 361, fx_rate_bps: 10000 }, "en"))
+    expect(usd).toContain("Original charge|0.000361 USD")
+    expect(usd).toContain("1.45 EUR")
     expect(shown).not.toContain("0.2800")
     const zh = text(render({ ...row, dims: undefined }))
     expect(zh).toContain("原币费用|0.002582 CNY")
@@ -444,7 +448,7 @@ describe("the currency recorded on a request", () => {
     expect(zh).toContain("1 CNY ≈ 0.1400 USD")
   })
 
-  it("does not invent rates, convert native-only prices or present pending usage as settled", () => {
+  it("distinguishes current display rates from missing settlement rates and pending usage", () => {
     setDisplayCurrency({ display: "USD", rates: { CNY: 0.28 } })
     const missing = text(render({ ...row, fx_rate_bps: undefined }, "en"))
     expect(missing).toContain("Rate not recorded")
@@ -452,7 +456,7 @@ describe("the currency recorded on a request", () => {
     const native = text(render({ ...row, currency: "CNY", microdollars: 2582, fx_rate_bps: 10000,
       dims: [{ dim: "input_tokens", quantity: 199, currency: "CNY", unit_price: 0.00001296, cost: 0.002582 }] }, "en"))
     expect(native).toContain("0.002582 CNY")
-    expect(native).toContain("12.96 CNY")
+    expect(native).toContain("Current display rate|1 CNY ≈ 0.28 USD")
     expect(native).not.toContain("Converted to USD")
     for (const change of [{ charge: "pending" as const }, { charge: "not_billed" as const },
       { native_cost_micros: undefined }, { native_cost_micros: -1 }, { native_currency: "?" }]) {
@@ -460,5 +464,18 @@ describe("the currency recorded on a request", () => {
       expect(shown).not.toContain("Original charge")
       expect(shown).not.toContain("Converted to USD")
     }
+  })
+
+  it("separates a rounded settlement from the parts and retains a missing fee", () => {
+    const tiny = { ...row, native_cost_micros: 10, microdollars: 1,
+      dims: [{ dim: "input_tokens", quantity: 1, currency: "USD", unit_price: 0.0000014, cost: 0.0000014 }] }
+    const shown = text(render(tiny, "en"))
+    expect(shown).toContain("Converted to USD|0.000001 USD")
+    expect(shown).toContain("Before rounding|$0.0000014")
+    const partial = text(render({ ...tiny, charge: "unpriced_search_fee",
+      dims: [...tiny.dims, { dim: "unpriced_search_fee", quantity: 1, price_status: "unknown" }] }, "en"))
+    expect(partial).toContain("Priced portion|0.000010 CNY")
+    expect(partial).toContain("Search fee not included")
+    expect(partial).not.toContain("Original charge")
   })
 })
