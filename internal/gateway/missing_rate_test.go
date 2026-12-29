@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/caoergou/portico/internal/pricing"
@@ -98,6 +99,36 @@ func TestAPriceWithoutARateIsAnnounced(t *testing.T) {
 	e.rates(0, `{"CNY":0.14}`)
 	expect("with a rate", "")
 	e.call()
+}
+
+// Without the rate only the route in CNY is refused. The upgrade guide names the
+// two cases in which the model still answers.
+func TestAMissingRateStopsTheRouteAndNotTheModel(t *testing.T) {
+	const rateCard = `"rate_card":{"currency":%q,"input_microdollars_per_1m":2000000,"output_microdollars_per_1m":8000000,"cache_read_microdollars_per_1m":40000}`
+	setUp := func(t *testing.T) priceEnv {
+		e := newPriceEnv(t)
+		e.limitEng()
+		e.save("{"+fmt.Sprintf(rateCard, "CNY")+"}", 200)
+		readActionable(t, limitsResponse(e.env, "POST", "/v1/chat/completions", "", "kb", priceChat), 503, "missing_exchange_rate")
+		return e
+	}
+	t.Run("a model outside the limits", func(t *testing.T) {
+		e := setUp(t)
+		limitsRequest(t, e.env, "PUT", "/admin/api/limits/models/managed/pool", "alice", "", `{"revision":0,"quota_exempt":true}`, 200)
+		if row := e.call(); row.DeploymentID != "a" || !row.QuotaExempt {
+			t.Errorf("answered by %q, exempt %t", row.DeploymentID, row.QuotaExempt)
+		}
+	})
+	t.Run("another route needs no rate", func(t *testing.T) {
+		e := setUp(t)
+		_, hits := addPoolDeployment(t, e.env, "b", chatAPI, 10, cachedReply) // after a, which has 20
+		refs, _ := json.Marshal(routeRefs(t, e.env, "b", "pool"))
+		limitsRequest(t, e.env, "PUT", "/admin/api/suppliers", "alice", "", fmt.Sprintf(`{"routes":%s,"settings":{%s}}`, refs, fmt.Sprintf(rateCard, "USD")), 200)
+		row := e.call()
+		if row.DeploymentID != "b" || row.Currency != "USD" || hits.Load() != 1 || !strings.Contains(row.SkippedJSON, `"deployment_id":"a"`) {
+			t.Errorf("answered by %q in %s after %d calls, skipped %s", row.DeploymentID, row.Currency, hits.Load(), row.SkippedJSON)
+		}
+	})
 }
 
 func TestModelListsAllMissingRatesInRouteOrder(t *testing.T) {
