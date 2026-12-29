@@ -44,7 +44,7 @@ Issues, branches, pull requests and review records live in this repository, and 
 
 ## The gate
 
-- **Documentation only.** Check examples against the current commands, links and anchors in both languages, then run `git diff --check`. For pages served from `docs/`, install the pinned Python-Markdown with `python3 -m pip install -r scripts/requirements-site.txt`, run `make site` and include the generated output. `make check-site` confirms that the pages match their sources, and CI runs it. Inspect desktop and mobile renders. Apply F13 for site visuals; new wording in a guide needs no screenshots. CI runs the full gate for it as for any pull request; you need not run it yourself.
+- **Documentation only.** Check examples against the current commands, links and anchors in both languages, then run `git diff --check`. For pages served from `docs/`, install the pinned Python-Markdown with `python3 -m pip install -r scripts/requirements-site.txt`, run `make site`, include the generated output and confirm with `make check-site` that the pages match their sources. CI runs the same check. Inspect desktop and mobile renders. Apply F13 for site visuals; new wording in a guide needs no screenshots. CI runs the full gate for it as for any pull request; you need not run it yourself.
 - **Application or tooling changes.** Run the whole `make check-fast` target before and after changes. Run the full `make check` with the race detector for money, access, credentials, outbound calls, storage or concurrency on a suitable dedicated machine. PostgreSQL tests require `PORTICO_TEST_POSTGRES_URL`. Preserve every guard. Report any failure or skipped coverage.
 - **Shared machines.** Follow [the scheduling rules](#several-agents-on-one-machine). The CI run of the pull request is the full merge gate for code changes.
 
@@ -65,7 +65,7 @@ A run covers one commit. After a new commit, or when `main` has changed the same
 
 When multiple contributors share a machine these scheduling rules replace the local full run. Many full runs side by side have used up its memory and stopped each other.
 
-1. **Heavy commands wait for a turn.** Run `go build`, `go vet`, `go test`, `tsc`, `vitest`, `eslint`, `vite`, `make site` and `make check-site` through `scripts/shared_machine.sh run <command>`. Exit code 75 means that nothing ran.
+1. **Heavy commands wait for a turn.** Run `go build`, `go vet`, `go test`, `tsc`, `vitest`, `eslint`, `vite` and `make site` through `scripts/shared_machine.sh run <command>`. Exit code 75 means that nothing ran.
 2. **Test here only what you touch.** The race detector, the whole of `internal/gateway`, PostgreSQL and the image belong to the full gate.
 3. **Reuse what is there.** In a new worktree, `scripts/shared_machine.sh deps` provides `web/node_modules` and `scripts/shared_machine.sh web` the built console. Never use a symlink for `web/node_modules`: `tsc -b` keeps its state in it and then passes with type errors.
 4. **Do not repeat a green check.** A commit with a green run is not tested again, a reviewer included, who runs only what proves a finding.
