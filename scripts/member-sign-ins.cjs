@@ -40,7 +40,7 @@ const bob = { user: 'team/bob', name: 'Bob', everywhere: 'all' };
 test('browsers and computers are separate, and a sign-in is not a request', async t => {
   const ui = await section(t, bob, full);
   assert.match(part(ui, 'last-sign-in').textContent, /^Last sign-in30 minutes ago · Single sign-on$/);
-  assert.match(part(ui, 'last-request').textContent, /^Last request2 minutes ago$/);
+  assert.match(part(ui, 'last-request').textContent, /^Last personal request2 minutes ago$/);
   assert.match(part(ui, 'browsers').textContent, /Chrome on Windows.*Last active 3 minutes ago · Signed in 30 minutes ago · Single sign-on.*203\.0\.113\.7.*United States · Example Net.*Safari on iPhone.*Password.*10\.0\.0\.8/);
   assert.match(part(ui, 'computers').textContent, /laptop · Linux.*Last used 10 minutes ago · Signed in \d days ago.*198\.51\.100\.4/);
   assert.deepEqual(buttons(ui), ['Sign out everywhere', 'Sign out Chrome on Windows', 'Sign out Safari on iPhone', 'Revoke laptop']);
@@ -129,7 +129,7 @@ test('nothing recorded reads as nothing recorded', async t => {
   await t.test('on a new installation', async t => {
     const fresh = await section(t, bob, none);
     assert.match(part(fresh, 'last-sign-in').textContent, /None in the last 30 days/);
-    assert.match(part(fresh, 'last-request').textContent, /Never used/);
+    assert.match(part(fresh, 'last-request').textContent, /^Last personal requestNever used$/);
     assert.match(part(fresh, 'browsers').textContent, /No open sign-in is recorded/);
     assert.match(part(fresh, 'computers').textContent, /No computer is signed in/);
     assert.equal(fresh.el.all(n => n.getAttribute('data-testid') === 'ended-sign-ins').length, 0);

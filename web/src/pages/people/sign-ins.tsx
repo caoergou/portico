@@ -112,7 +112,7 @@ export function SignIns({ user, read, name = "", everywhere, revoked }: {
       {data.last_sign_in ? <p><Time form="relative" value={data.last_sign_in.at} /> · {t(`devices.${data.last_sign_in.method}`)}</p>
         : <p className="text-muted-foreground">{data.recorded_since ? t("devices.notBefore", full(data.recorded_since)) : data.kept_days === 1 ? t("devices.noneOne") : t("devices.none", data.kept_days)}</p>}
     </Row>}
-    {data && <Row label={t("people.lastRequest")} testId="last-request">
+    {data && <Row label={t(own ? "people.lastRequest" : "people.lastPersonalRequest")} testId="last-request">
       {data.last_request_at ? <p><Time form="relative" value={data.last_request_at} /></p> : <p className="text-muted-foreground">{t("people.neverUsed")}</p>}
     </Row>}
     {data ? <>
