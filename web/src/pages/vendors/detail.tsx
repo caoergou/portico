@@ -30,7 +30,7 @@ import { SupplierSettings } from "../models/supplier-settings"
 import { type Supplier, type SupplierState, type SupplierStatus } from "../models/suppliers"
 import { editableRate } from "../models/validation"
 import { OfficialPrices, toConfirm } from "./official-prices"
-import { candidates, gap, whyUnpriced } from "./official-pricing"
+import { candidates, sentences, whyUnpriced } from "./official-pricing"
 import type { Account as ModelAccount, Directory as ModelsDirectory, Price, Route as ModelRoute } from "../models/data"
 import { pricePair } from "@/lib/model-price"
 import { catalogRate, contractOf, defaultRate, formatRatePair, modelRef, resolvedRate } from "./account"
@@ -93,7 +93,7 @@ function SavedRoute({
   /** What is not saved yet. The results of a test replace the page and its drafts. */
   unsaved?: string
 }) {
-  const { t, locale } = useI18n()
+  const { t } = useI18n()
   const [removing, setRemoving] = React.useState(false)
   const [asking, setAsking] = React.useState(false)
   if (asking && (!unsaved || hasPendingSwitch || removing)) setAsking(false)
@@ -176,8 +176,8 @@ function SavedRoute({
   const contract = contractOf(account)
   const confirms = !!contract && toConfirm(account, directory).some(row => row.routes.some(r => r.id === route.id))
   const missing = lacksPrice(routes, directory)
-  const why = !contract || !stat ? "" : missing ? whyUnpriced(t, { offers: supplier?.official_offers, published_in: supplier?.published_in }) + gap(locale) + t(confirms ? "vendors.officialConfirmHere" : "vendors.officialSetHere")
-    : confirms ? t(supplier?.own_price ? "vendors.officialInsteadOwn" : "vendors.officialInstead", candidates(t, supplier?.official_offers)) + gap(locale) + t("vendors.officialConfirmHere") : ""
+  const why = !contract || !stat ? "" : missing ? sentences(t, whyUnpriced(t, { offers: supplier?.official_offers, published_in: supplier?.published_in }), t(confirms ? "vendors.officialConfirmHere" : "vendors.officialSetHere"))
+    : confirms ? sentences(t, t(supplier?.own_price ? "vendors.officialInsteadOwn" : "vendors.officialInstead", candidates(t, supplier?.official_offers)), t("vendors.officialConfirmHere")) : ""
   const fallbackStatus: SupplierStatus = {
     model: route.public_model,
     connection_id: account.id,
@@ -377,7 +377,7 @@ function TestedModels({ tested, names, directory, saved, done }: {
 const NO_NAMES: ReadonlyMap<string, string> = new Map()
 
 export function AccountDetail({ edited, fullPage, back, refreshAction, stats, account: original, directory, groupNames, edit, complete, changed, refresh, saved }: Props) {
-  const { t, locale } = useI18n()
+  const { t } = useI18n()
   const time = useTime()
   const begin = useVendorWrite("/admin/api/connections")
   const [paused, setPause] = React.useState<{ updated: Account; prior: string[] }>()
@@ -622,7 +622,7 @@ export function AccountDetail({ edited, fullPage, back, refreshAction, stats, ac
           </div>
           <p className="text-xs text-muted-foreground">
             {!account.deployments.length ? t("vendors.noSavedRoutes") : !contractOf(account) ? t("vendors.routeHint")
-              : [t("vendors.officialSavedHint"), unpricedRows > 0 && t("vendors.officialSavedUnpriced", unpricedRows), t("vendors.officialSavedLink")].filter(Boolean).join(gap(locale))}
+              : sentences(t, t("vendors.officialSavedHint"), unpricedRows > 0 && t("vendors.officialSavedUnpriced", unpricedRows), t("vendors.officialSavedLink"))}
           </p>
           {!(activeRow && rows.indexOf(activeRow) >= page * PAGE_SIZE && rows.indexOf(activeRow) < (page + 1) * PAGE_SIZE) && changes.feedback}
           <OfficialPrices account={account} directory={directory} disabled={blocked || confirm} done={applied => { if (applied) savedRoutes(); refresh() }} />

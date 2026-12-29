@@ -60,8 +60,9 @@ function usePreview(account: Account, body: string, delay: number) {
 
 type T = ReturnType<typeof useI18n>["t"]
 
-/** What stands between two sentences. */
-export const gap = (locale: string) => locale.startsWith("zh") ? "" : " "
+/** Sentences in a row, the missing ones left out. */
+export const sentences = (t: T, ...parts: (string | false | undefined)[]) =>
+  parts.reduce<string>((all, next) => all && next ? t("vendors.twoSentences", all, next) : all || next || "", "")
 
 /** The models whose official price can be meant. */
 export const candidates = (t: T, offers?: OfficialPrice[]) => [...new Set(offers?.map(o => o.model))].join(t("vendors.listSeparator"))
@@ -115,18 +116,17 @@ export function OfficialPricingFields({ account, protocols, askedPrices, factor,
 }
 
 function PricePreview({ account, protocols, body }: { account: Account; protocols: Directory["protocols"]; body: string }) {
-  const { t, locale } = useI18n()
+  const { t } = useI18n()
   const { preview, error, retry } = usePreview(account, body, 300) // typing a number changes the body with every key
   if (error) return <PortalErrorView error={error} retry={retry} />
   if (!preview) return <PortalLoading />
   const lines = linesOf(preview.models)
   const count = (...of: PreviewModel["result"][]) => lines.filter(m => of.includes(m.result)).length
   const unpriced = count("confirm", "unmatched")
-  const sep = gap(locale)
   return <section data-official-preview="" className="space-y-2">
     <input type="hidden" name="official_previewed" value={body} />
     <p className="font-medium" role="status">{preview.models.length
-      ? [t("vendors.officialPreview", count("official"), count("own", "other")), unpriced > 0 && t("vendors.officialPreviewUnpriced", unpriced, count("confirm"), count("unmatched"))].filter(Boolean).join(sep)
+      ? sentences(t, t("vendors.officialPreview", count("official"), count("own", "other")), unpriced > 0 && t("vendors.officialPreviewUnpriced", unpriced, count("confirm"), count("unmatched")))
       : t("vendors.officialPreviewEmpty")}</p>
     <MissingRate currency={preview.missing_rate} link />
     <ul className="divide-y border-y text-xs">
@@ -137,9 +137,9 @@ function PricePreview({ account, protocols, body }: { account: Account; protocol
           {m.price ? <>
             <p><ContractPrice price={m.price} cache /></p>
             <p className="text-muted-foreground">{m.result === "official" ? <><PriceSource price={m.price} cache /> · {m.price.base_model}</>
-              : m.result === "own" ? t("vendors.officialKeepsOwn") : <>{t("vendors.officialKeepsOther") + sep}<PriceSource price={m.price} /></>}</p>
-            {m.result === "other" && !!m.offers?.length && <p>{t("vendors.officialInstead", candidates(t, m.offers)) + sep + t("vendors.officialConfirmLater")}</p>}
-          </> : <p className="text-warning">{whyUnpriced(t, m) + sep + t(m.result === "confirm" ? "vendors.officialConfirmLater" : "vendors.officialSetLater")}</p>}
+              : m.result === "own" ? t("vendors.officialKeepsOwn") : <>{t("vendors.officialKeepsOther")}<PriceSource price={m.price} /></>}</p>
+            {m.result === "other" && !!m.offers?.length && <p>{sentences(t, t("vendors.officialInstead", candidates(t, m.offers)), t("vendors.officialConfirmLater"))}</p>}
+          </> : <p className="text-warning">{sentences(t, whyUnpriced(t, m), t(m.result === "confirm" ? "vendors.officialConfirmLater" : "vendors.officialSetLater"))}</p>}
         </li>
       ))}
     </ul>
@@ -151,11 +151,11 @@ function PricePreview({ account, protocols, body }: { account: Account; protocol
 export function PriceWhenAdded({ account, model, baseModel, children }: {
   account: Account; model: string; baseModel?: string; children: (otherwise?: Otherwise) => React.ReactNode
 }) {
-  const { t, locale } = useI18n()
+  const { t } = useI18n()
   const { preview, error, retry } = usePreview(account, JSON.stringify({ revision: account.revision,
     models: [baseModel ? { upstream_model: model, base_model: baseModel } : model] }), 0)
   if (error) return <><PortalErrorView error={error} retry={retry} />{children()}</>
   if (!preview) return <PortalLoading />
   const m = preview.models.find(m => !m.price) ?? preview.models[0] // a format without a price needs one
-  return children(m && { price: m.price, effect: "skipped", note: m.result === "confirm" ? whyUnpriced(t, m) + gap(locale) + t("vendors.officialConfirmLater") : m.published_in?.length ? whyUnpriced(t, m) : undefined })
+  return children(m && { price: m.price, effect: "skipped", note: m.result === "confirm" ? sentences(t, whyUnpriced(t, m), t("vendors.officialConfirmLater")) : m.published_in?.length ? whyUnpriced(t, m) : undefined })
 }
