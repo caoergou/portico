@@ -256,6 +256,8 @@ details[open] > summary .lucide-chevron-down {
   [role="button"],
   [role="menuitem"],
   a[href],
+  /* A current or disabled destination can be a Button without an href. */
+  a[data-slot="button"],
   select,
   input:not([type="checkbox"]):not([type="radio"]) {
     min-height: 44px;

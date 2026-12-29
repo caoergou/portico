@@ -51,7 +51,7 @@ export function PortalPage({ title, titleCopy, back, status, refresh, actions, t
                 }) : undefined}><ArrowLeftIcon />{back.label}</a>
               </Button>}
               <div className={cn("min-w-0", back && "max-sm:order-last max-sm:basis-full")}>
-                {titleCopy ? <CopyName key={titleCopy} name={titleCopy}>{heading}</CopyName> : heading}
+                {titleCopy ? <CopyName key={titleCopy} name={titleCopy} size="icon">{heading}</CopyName> : heading}
               </div>
               {status && <div className="text-xs text-muted-foreground">{status}</div>}
             </div>

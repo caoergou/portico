@@ -2,11 +2,28 @@ import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
+import { I18nProvider } from "@/i18n"
+import { CopyName } from "./copy-id"
 import { Table, TableBody, TableCell, TableRow } from "./ui/table"
-import { PortalTabs } from "./portal"
+import { PortalPage, PortalTabs } from "./portal"
 
 afterEach(() => {
   vi.restoreAllMocks()
+})
+
+it("uses a standard copy button in the page header and a compact one in a row", () => {
+  const page = createElement(PortalPage, {
+    title: "Model",
+    titleCopy: "client-model",
+    children: createElement(CopyName, { name: "row-model", children: "Row" }),
+  })
+  const html = renderToStaticMarkup(createElement(I18nProvider, null, page))
+  const buttons = html.match(/<button\b[^>]*data-copy-name="[^"]*"[^>]*>/g)
+  expect(buttons).toHaveLength(2)
+  expect(buttons?.[0]).toContain('data-copy-name="client-model"')
+  expect(buttons?.[0]).toContain('data-size="icon"')
+  expect(buttons?.[1]).toContain('data-copy-name="row-model"')
+  expect(buttons?.[1]).toContain('data-size="icon-sm"')
 })
 
 describe("TableRow hover hygiene", () => {
