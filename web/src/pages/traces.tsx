@@ -217,7 +217,7 @@ export function useRecent(path: string | null, paused: boolean, list: React.RefO
 export function useTraceReturn(id: string, listed: string, ready: boolean,
   scroller: React.RefObject<HTMLDivElement | null>) {
   const opener = React.useRef<HTMLElement | null>(null)
-  const pending = React.useRef<{ top: number; of: string; id: string }>(undefined)
+  const pending = React.useRef<{ top: number; of: string; id: string; waiting?: boolean }>(undefined)
   // Read the detail entry when it opens. A list response can arrive while Back
   // has already switched history.state to the list, before the address updates.
   React.useLayoutEffect(() => {
@@ -234,8 +234,15 @@ export function useTraceReturn(id: string, listed: string, ready: boolean,
       pending.current = undefined
       return
     }
-    if (!ready) return
+    if (!ready) {
+      entry.waiting = true
+      return
+    }
     pending.current = undefined
+    // The toolbar is usable while rows load. Never pull someone back from
+    // a control they have moved to since dismissing the panel.
+    const active = document.activeElement
+    if (entry.waiting && active && active !== document.body && !active.closest('[role="dialog"]')) return
     const page = scroller.current
     page?.scrollTo?.({ top: entry.top })
     // After reload the original opener is gone. Arrow keys can also have
