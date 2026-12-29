@@ -49,9 +49,21 @@ it("counts the known cost when only the cache read lacks a price", () => {
   expect(html).toContain("The total includes only known costs.")
   const summary = sumBills([record(row, publicNames())])
   expect(knownTotal(summary)).toBe("$0.14")
-  expect(incompleteCosts(summary, (k, ...args) => translate("en", k, ...args), "en")).toBe("1 with missing prices")
-  expect(incompleteCosts(summary, (k, ...args) => translate("zh-CN", k, ...args), "zh-CN")).toBe("1 笔缺少单价")
+  expect(incompleteCosts(summary, (k, ...args) => translate("en", k, ...args), "en")).toBe("1 with unpriced usage")
+  expect(incompleteCosts(summary, (k, ...args) => translate("zh-CN", k, ...args), "zh-CN")).toBe("1 笔含未计价用量")
   expect(translate("zh-CN", "usage.charge_unpriced")).toContain("合计只包含已计价的部分")
+})
+
+it("does not infer why usage could not be priced or who needs to fix it", () => {
+  const damaged = { charge: "unpriced" as const, cost_pending: true,
+    dims: [{ dim: "input_tokens", quantity: 8, price_status: "unknown" }, { dim: "output_tokens", quantity: 100, price_status: "unknown" }] }
+  const note = translate("en", "usage.charge_unpriced")
+  expect(note).toContain("Some usage could not be priced.")
+  expect(note).not.toMatch(/price is missing|model has no price|ask an administrator/i)
+  for (const admin of [false, true]) {
+    expect(details(damaged, admin)).toContain(note)
+  }
+  expect(translate("zh-CN", "usage.charge_unpriced")).not.toMatch(/缺少|没有价格|管理员/)
 })
 
 it("says once that a search fee is missing", () => {
