@@ -238,7 +238,7 @@ func TestSnapshotDiffNamesProvidersAndModels(t *testing.T) {
 		t.Errorf("the other fields of a new model:\n%s", full)
 	}
 	for _, want := range []string{
-		"== New providers: 1 provider\nhere\n    models: 2\n    address: \"https://here.example\"\n",
+		"== New providers: 1 provider\nhere\n    models: 2\n    address: none → \"https://here.example\"\n",
 		"== Removed providers: 1 provider\ngone\n    models: 1\n",
 		"== New models: 4 models\nhere\n  y: no price\n  z: no price\nlab\n  comes: input 1, output 2\n  comes too: no price\n",
 		"== Removed models: 2 models\ngone\n  x\nlab\n  goes\n",
