@@ -204,7 +204,7 @@ portico-server migrate-to-postgres --sqlite-path /var/lib/portico/portico.db --p
 - 有自定义价格的模型和套餐账号的模型不受这次迁移影响。以后移除自定义价格时，请先核对将要采用的价格。如果没有其他可用价格，模型就会变为未计价。
 - **低谷时段的请求可能变贵。** 部分模型（例如 `deepseek/deepseek-v4-pro`）原来在低谷时段按厂商的低价计算，选定的价格始终按高峰价计算。供应商确实收费更低时，请设置自定义价格或合同折扣系数。
 
-**用脚本选官方价时**，调用 `PUT /admin/api/suppliers`（请求里有 `official_price`）和 `PUT /admin/api/suppliers/official-prices` 这两个写入的脚本现在必须带 `connection_revision`。这个值取自 `GET /admin/api/channels` 返回的 `suppliers` 中列出候选报价的那一项。不带时返回 `400`，供应商设置在读取后有变化时返回 `409`，两种情况都不会保存。
+**用脚本选用官方价时**，无论是通过 `PUT /admin/api/suppliers` 提交 `settings.official_price`，还是调用 `PUT /admin/api/suppliers/official-prices` 批量选价，都必须在请求体顶层传入 `connection_revision`。请从 `GET /admin/api/channels` 返回的 `suppliers` 中找到列出对应候选报价的那一项，使用其中的 `connection_revision`。缺少此字段时返回 `400`，读取后供应商设置发生变化时返回 `409`。两种情况都不会保存。
 
 **滚动升级期间**，请等所有副本都升级后，再为模型选官方价或为供应商启用 **按厂商官方价收费**。只支持为单个模型选价的旧版本仍会使用已选的报价，但不会按新设置的合同汇率换算。不支持某项设置的旧版本会按原有规则计价，可能改用供应商报价或公共目录价，低估费用，让有花费上限的成员发出更多请求。若没有可用价格，这些成员就无法通过该线路调用模型。旧版本还可能给按官方价收费的供应商存下默认价格。这不影响新版本计价：按官方价收费期间，新版本不使用默认价格。
 
