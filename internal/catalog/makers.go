@@ -21,7 +21,16 @@ type maker struct {
 	stems []string
 }
 
-type makerList struct{ id, site, name string } // name replaces that of the maker
+type makerList struct {
+	id, site, name string // name replaces that of the maker
+	// yuan marks a list without a site that states its prices in CNY.
+	yuan bool
+}
+
+// inUSD reports whether the maker states the prices of this list in USD. The USD
+// amounts that the catalog has for the other lists are converted from CNY at a
+// rate of its own, so they are no price that the maker published.
+func (l makerList) inUSD() bool { return l.site != SiteChina && !l.yuan }
 
 // makers is not the ranking table firstPartyStems: a reseller must never be in
 // it, because its price would be shown as the official one.
@@ -41,8 +50,8 @@ var makers = []maker{
 	{name: "MiniMax", lists: []makerList{{id: "minimax", site: SiteGlobal}, {id: "minimax-cn", site: SiteChina}}, stems: []string{"minimax"}},
 	{name: "StepFun", zhName: "阶跃星辰", lists: []makerList{{id: "stepfun-ai", site: SiteGlobal}, {id: "stepfun", site: SiteChina}}, stems: []string{"step"}},
 	{name: "Xiaomi", zhName: "小米", lists: []makerList{{id: "xiaomi"}}, stems: []string{"mimo"}},
-	{name: "Volcengine", zhName: "火山引擎", lists: []makerList{{id: "volcengine"}}, stems: []string{"doubao", "seed"}},
-	{name: "Tencent", zhName: "腾讯", lists: []makerList{{id: "tencent-tokenhub"}}, stems: []string{"hy", "hunyuan"}},
+	{name: "Volcengine", zhName: "火山引擎", lists: []makerList{{id: "volcengine", yuan: true}}, stems: []string{"doubao", "seed"}},
+	{name: "Tencent", zhName: "腾讯", lists: []makerList{{id: "tencent-tokenhub", yuan: true}}, stems: []string{"hy", "hunyuan"}},
 }
 
 // PriceList names one price list of the catalog. Official means that its owner
@@ -170,6 +179,33 @@ func (c *Catalog) OfficialPrices(name, account string) []OfficialPrice {
 		return nil
 	}
 	return out
+}
+
+// OfficialMatch returns the one entry whose USD price the maker of a model
+// publishes under that name, however a reseller writes it. A name that needs a
+// decision has none: a dated version that only the model without the date has a
+// price for, a maker that states its price in CNY only, or two possible makers.
+func (c *Catalog) OfficialMatch(name string) (match OfficialPrice, ok bool) {
+	if c == nil {
+		return OfficialPrice{}, false
+	}
+	for _, p := range c.officialPrices(officialKey(name), false) {
+		card, _ := c.LookupCard(p.List.ID, p.Model)
+		if !listInUSD(p.List.ID) || !card.Prices["USD"].Complete() {
+			continue
+		}
+		if ok {
+			return OfficialPrice{}, false
+		}
+		match, ok = p, true
+	}
+	return match, ok
+}
+
+func listInUSD(id string) bool {
+	return slices.ContainsFunc(makers, func(m maker) bool {
+		return slices.ContainsFunc(m.lists, func(l makerList) bool { return l.id == id && l.inUSD() })
+	})
 }
 
 func (c *Catalog) officialPrices(key string, undated bool) (out []OfficialPrice) {

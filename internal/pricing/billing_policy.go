@@ -38,6 +38,43 @@ type AccountBillingPolicy struct {
 	Mode              BillingMode `json:"billing_mode,omitempty"`
 	CostFactorBPS     *int64      `json:"cost_factor_bps,omitempty"`
 	PreferredCurrency string      `json:"preferred_currency,omitempty"`
+	// Official is set when the account charges the official prices of the makers.
+	Official *OfficialTerms `json:"official_pricing,omitempty"`
+}
+
+// OfficialTerms says how an account charges the official price of a maker: the
+// price in USD, times the cost factor of the account, in Currency at a fixed
+// rate. The rate is the one of the contract. It is not the exchange rate that
+// spending limits use.
+type OfficialTerms struct {
+	Currency   string `json:"currency"`
+	RateMicros int64  `json:"rate_micros"` // units of Currency for one USD, times 1e6
+}
+
+// MaxOfficialRateMicros is a million units of a currency for one USD.
+const MaxOfficialRateMicros int64 = 1_000_000_000_000
+
+// Valid reports whether the terms state a currency and a rate. One USD is one USD.
+func (t OfficialTerms) Valid() bool {
+	return ValidCurrency(t.Currency) && t.RateMicros > 0 && t.RateMicros <= MaxOfficialRateMicros &&
+		(t.Currency != "USD" || t.RateMicros == 1_000_000)
+}
+
+// charge converts a price in USD, rounded once. ok is false without a stated
+// multiplier or rate: neither is ever taken for 1 or for zero.
+func (p AccountBillingPolicy) charge() (convert func(*int64) *int64, ok bool) {
+	if p.Official == nil || !p.Official.Valid() || p.CostFactorBPS == nil || *p.CostFactorBPS <= 0 || *p.CostFactorBPS > MaxCostFactorBPS {
+		return nil, false
+	}
+	num, den := *p.CostFactorBPS*p.Official.RateMicros, DefaultCostFactorBPS*1_000_000
+	return func(usd *int64) *int64 {
+		if usd == nil || *usd <= 0 {
+			return copyInt64Ptr(usd)
+		}
+		out := scaleMicros(usd, num, den)
+		*out = max(*out, 1) // a price is not free because it is small
+		return out
+	}, true
 }
 
 // EffectiveFactorBPS returns the active basis-point multiplier (10000 = 1.00x).

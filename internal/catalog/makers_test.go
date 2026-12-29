@@ -78,6 +78,32 @@ func TestOfficialPricesNeedOneMakerAndOneEntry(t *testing.T) {
 	}
 }
 
+// A price applies without a question only when one USD entry of a maker is meant.
+func TestOfficialMatchIsCertain(t *testing.T) {
+	c := makerCatalog()
+	c.SetModels("volcengine", priced("doubao-9", 0.44, 2.2))
+	for name, want := range map[string]string{
+		"gpt-5.5": "openai gpt-5.5", "openai/GPT-5-5": "openai gpt-5.5", "claude-sonnet-4.5": "anthropic claude-sonnet-4-5",
+		"gpt-4o-2024-08-06": "openai gpt-4o-2024-08-06",  // the date has an entry
+		"z-ai/glm-4.6":      "zai glm-4.6",               // the site that states USD
+		"gpt-4o-1017":       "", "gpt-4o-2024-11-20": "", // only the model without the date
+		"qwen3-max": "", "doubao-9": "", // converted from CNY
+		"gpt-5.5:free": "", "gpt-5.5-high": "", "gpt-secret": "", "gpt-5.6": "", "house-model": "", "": "",
+	} {
+		got := ""
+		if p, ok := c.OfficialMatch(name); ok {
+			got = p.List.ID + " " + p.Model
+		}
+		if got != want {
+			t.Errorf("%q: got %q, want %q", name, got, want)
+		}
+	}
+	c.SetModels("xai", priced("gpt-5.5", 1, 1))
+	if p, ok := c.OfficialMatch("gpt-5.5"); ok {
+		t.Errorf("two makers: got %+v", p)
+	}
+}
+
 func TestPriceListNames(t *testing.T) {
 	c := makerCatalog()
 	for _, tc := range []struct {
