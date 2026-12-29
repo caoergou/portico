@@ -228,14 +228,18 @@ func TestSnapshotDiffListsEveryPartOfAPrice(t *testing.T) {
 
 func TestSnapshotDiffNamesProvidersAndModels(t *testing.T) {
 	before := writeSnapshot(t, "2026-12-22", `{"lab":{"a":"https://old.example/v1","m":{"stays":{},"goes":{}}},"gone":{"m":{"x":{}}}}`)
-	after := writeSnapshot(t, "2026-12-29", `{"lab":{"a":"https://new.example/v1","m":{"stays":{},"comes":{"p":{"i":1,"o":2}},"comes too":{}}},"here":{"m":{"y":{},"z":{}}}}`)
-	changed, summary, _ := diffSnapshots(t, before, after)
+	after := writeSnapshot(t, "2026-12-29", `{"lab":{"a":"https://new.example/v1","m":{"stays":{},"comes":{"p":{"i":1,"o":2}},"comes too":{}}},"here":{"a":"https://here.example","m":{"y":{"l":{"c":7}},"z":{}}}}`)
+	changed, summary, full := diffSnapshots(t, before, after)
 	if !changed {
 		t.Error("not a change")
 	}
+	const other = "== Other fields of new and changed models: 1 model\n"
+	if !strings.Contains(full, other+"here\n  y\n    context and output limit: none → {\"c\": 7}\n") || !strings.Contains(summary, other+"[not shown here: 1 of 1]\n") {
+		t.Errorf("the other fields of a new model:\n%s", full)
+	}
 	for _, want := range []string{
-		"== New providers: 1 provider\nhere\n  models: 2\n",
-		"== Removed providers: 1 provider\ngone\n  models: 1\n",
+		"== New providers: 1 provider\nhere\n    models: 2\n    address: \"https://here.example\"\n",
+		"== Removed providers: 1 provider\ngone\n    models: 1\n",
 		"== New models: 4 models\nhere\n  y: no price\n  z: no price\nlab\n  comes: input 1, output 2\n  comes too: no price\n",
 		"== Removed models: 2 models\ngone\n  x\nlab\n  goes\n",
 		"== Changed facts of providers: 1 provider\nlab\n    address: \"https://old.example/v1\" → \"https://new.example/v1\"\n",
@@ -272,7 +276,7 @@ func TestSnapshotDiffKeepsNamesInsideCode(t *testing.T) {
 	}
 	_, summary, full := diffSnapshots(t, writeSnapshot(t, "2026-12-22", providers(1)), writeSnapshot(t, "2026-12-29", providers(2)))
 	for name, text := range map[string]string{"summary": summary, "full": full} {
-		for _, title := range []string{"Changed prices", "Changed facts of providers", "New providers", "Removed providers", "New models", "Removed models", "Other changed fields"} {
+		for _, title := range []string{"Changed prices", "Changed facts of providers", "New providers", "Removed providers", "New models", "Removed models", "Other fields of new and changed models"} {
 			if !strings.Contains(text, "== "+title) {
 				t.Fatalf("%s: the test has nothing under %q", name, title)
 			}

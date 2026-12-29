@@ -134,19 +134,23 @@ def compare(old, new):
         facts.append(("the snapshot itself", as_lines(top, {})))
     for provider in sorted(before.keys() | after.keys()):
         name, was, now = clean(provider), before.get(provider, {"m": {}}), after.get(provider, {"m": {}})
+        about = {"n": "name", "a": "address", "p": "package"}
         if provider not in before:
-            providers.append((name, [f"  models: {len(now['m'])}"]))
+            providers.append((name, [f"    models: {len(now['m'])}", *as_lines(differences({}, now, "m"), about)]))
         elif provider not in after:
-            gone.append((name, [f"  models: {len(was['m'])}"]))
+            gone.append((name, [f"    models: {len(was['m'])}"]))
         else:
             changes = differences(was, now, "m")
             if changes:
-                facts.append((name, as_lines(changes, {"n": "name", "a": "address", "p": "package"})))
+                facts.append((name, as_lines(changes, about)))
         for model in sorted(was["m"].keys() | now["m"].keys()):
             entry = f"  {clean(model)}"
             if model not in was["m"]:
                 price = ", ".join(f"{label} {value}" for label, value in price_facts(now["m"][model]).items())
                 came.append((name, [f"{entry}: {price or 'no price'}"]))
+                rest = differences({}, now["m"][model], PRICE_FIELDS)
+                if rest:
+                    others.append((name, [entry, *as_lines(rest, OTHER_FIELDS)]))
             elif model not in now["m"]:
                 went.append((name, [entry]))
             else:
@@ -160,7 +164,7 @@ def compare(old, new):
                     # Only another heading: the lines are the same, so nothing is hidden by it.
                     kind = begun if announced(was["m"][model], now["m"][model], new["captured_at"]) else prices
                     kind.append((name, [entry, *lines]))
-                rest = {key: pair for key, pair in changes.items() if key not in PRICE_FIELDS}
+                rest = differences(was["m"][model], now["m"][model], PRICE_FIELDS)
                 if rest:
                     others.append((name, [entry, *as_lines(rest, OTHER_FIELDS)]))
     return [
@@ -171,7 +175,7 @@ def compare(old, new):
         ("Removed providers", "provider", None, gone),
         ("New models", "model", LISTED_MODELS, came),
         ("Removed models", "model", LISTED_MODELS, went),
-        ("Other changed fields", "model", 0, others),
+        ("Other fields of new and changed models", "model", 0, others),
     ]
 
 
@@ -212,7 +216,7 @@ def render(old, new, sections, limit=None):
             "Prices are in USD per million tokens, old → new.\n\n"
             + "\n".join(listed)
             + (f"\n\n{fence}text\n{code}{fence}\n" if block else "\nNo differences.\n")
-            + "\nOf a new model, only the price is shown. Nothing here was compared with a provider's own price page.\n"
+            + "\nOf a removed model or provider, only the name is shown. Nothing here was compared with a provider's own price page.\n"
         )
 
     if limit is None:

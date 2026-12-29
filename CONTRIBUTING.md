@@ -74,7 +74,7 @@ The server binary carries a snapshot of [models.dev](https://models.dev), `inter
    bash scripts/catalog_sync.sh report
    ```
 
-2. **If models.dev has a wrong price, do not merge.** [Report it to models.dev](https://github.com/anomalyco/models.dev/issues) and wait. Do not edit the snapshot by hand. The next run proposes the data of its day, so check that price again.
+2. **If models.dev has a wrong price, do not merge.** [Report it to models.dev](https://github.com/anomalyco/models.dev/issues) and wait. Close the pull request if you opened one; step 5 says when to delete the branch. Do not edit the snapshot by hand. The next run proposes the data of its day, so check that price again.
 3. **Open the pull request** with the link in the issue. Two rounds of review apply, as for any pull request. Fill in the template like this:
    - Title: `chore(catalog): update the models.dev snapshot to <date>`. First line: `Closes #` with the number of the issue.
    - What changed for the user: the date of the new snapshot, and how many prices, models and providers changed. The issue has the numbers.
@@ -96,7 +96,7 @@ The server binary carries a snapshot of [models.dev](https://models.dev), `inter
 
 What a run does:
 
-- **It replaces the branch** only when the branch ends with the workflow's own commit and no pull request from it is open. Otherwise it leaves the branch and writes in the issue why, and what to do. When there is no open issue, it opens one for that; name it after `Closes #` as well.
+- **It replaces the branch** only when the branch ends with the workflow's own commit and the run finds no open pull request from it. When there is no branch, it makes one. Otherwise it leaves the branch and writes in the issue why, and what to do. When there is no open issue, it opens one for that; name it after `Closes #` as well.
 - **It closes the issue** when the snapshot on `main` already has the current data.
 - **It fails and changes nothing** when models.dev does not answer or the generator refuses its data. When it fails after the push, the branch is new and the issue is not; start another run.
 - **It opens no pull request.** The settings of this repository do not let it, and the gate of such a pull request would wait until somebody with write access [approves its runs](https://docs.github.com/en/actions/concepts/security/github_token).

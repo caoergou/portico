@@ -6,7 +6,7 @@ name: catalog-sync
 # (https://docs.github.com/en/actions/concepts/security/github_token).
 #
 # A run replaces the branch only when it ends with the workflow's own commit and
-# no pull request from it is open. The push names the commit that was checked, so
+# the run finds no open pull request from it. The push names the commit that was checked, so
 # GitHub refuses it when somebody pushed in between.
 #
 # The rules are in scripts/catalog_sync.sh and scripts/catalog_snapshot_diff.py,
