@@ -88,3 +88,32 @@ func TestDomainSchemaAndCallerTransaction(t *testing.T) {
 	mustUpgrade(t, ApplyTargetSchema(ctx, db.DialectSQLite, pool))
 	checkSchemaVersion(t, pool, TargetSchemaVersion())
 }
+
+// A rolling restart must serialize with both member and global writes.
+// A second connection tries the shared lock without a timing assumption.
+func TestPostgresSchemaHoldsStoreLockUntilCommit(t *testing.T) {
+	ctx := t.Context()
+	pool, err := db.OpenPostgresPool(postgresAccessTestDSN(t), db.PGPoolConfig{MaxOpenConns: 2, MaxIdleConns: 2})
+	mustUpgrade(t, err)
+	defer pool.Close()
+	writer, err := pool.Conn(ctx)
+	mustUpgrade(t, err)
+	defer writer.Close()
+	canWrite := func(want bool) {
+		t.Helper()
+		var got bool
+		mustUpgrade(t, writer.QueryRowContext(ctx, "SELECT pg_try_advisory_xact_lock_shared($1)", pgWriteLockKey).Scan(&got))
+		if got != want {
+			t.Fatalf("store lock available to member write = %v, want %v", got, want)
+		}
+	}
+	mustUpgrade(t, ApplyTargetSchema(ctx, db.DialectPostgres, pool))
+	canWrite(true)
+	tx, err := pool.BeginTx(ctx, nil)
+	mustUpgrade(t, err)
+	defer tx.Rollback()
+	mustUpgrade(t, ApplyTargetSchema(ctx, db.DialectPostgres, tx))
+	canWrite(false)
+	mustUpgrade(t, tx.Commit())
+	canWrite(true)
+}

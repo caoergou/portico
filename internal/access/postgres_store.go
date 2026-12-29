@@ -560,18 +560,31 @@ func runSchema(ctx context.Context, d db.Dialect, exec db.TxExecer, apply func(c
 	starter, ok := exec.(interface {
 		BeginTx(context.Context, *sql.TxOptions) (*sql.Tx, error)
 	})
-	if !ok {
-		return apply(ctx, d, exec)
+	var owned *sql.Tx
+	if ok {
+		var opts *sql.TxOptions
+		if d == db.DialectPostgres {
+			opts = &sql.TxOptions{Isolation: sql.LevelReadCommitted}
+		}
+		tx, err := starter.BeginTx(ctx, opts)
+		if err != nil {
+			return fmt.Errorf("begin schema transaction (%s): %w", d, err)
+		}
+		defer tx.Rollback()
+		exec, owned = tx, tx
 	}
-	tx, err := starter.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("begin schema transaction (%s): %w", d, err)
+	// CREATE INDEX IF NOT EXISTS can lock even an existing table. Keep
+	// writers out before taking any table lock: a reservation can touch
+	// quota_released and quota_reservations in the opposite order.
+	if d == db.DialectPostgres {
+		if _, err := exec.ExecContext(ctx, "SELECT pg_advisory_xact_lock($1)", pgWriteLockKey); err != nil {
+			return fmt.Errorf("lock schema for writes: %w", err)
+		}
 	}
-	defer tx.Rollback()
-	if err := apply(ctx, d, tx); err != nil {
+	if err := apply(ctx, d, exec); err != nil || owned == nil {
 		return err
 	}
-	if err := tx.Commit(); err != nil {
+	if err := owned.Commit(); err != nil {
 		return fmt.Errorf("commit schema transaction (%s): %w", d, err)
 	}
 	return nil
