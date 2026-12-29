@@ -158,6 +158,8 @@ portico-server migrate-to-postgres --sqlite-path /var/lib/portico/portico.db --p
 
 **滚动升级期间**，请尽快依次替换所有副本。等最后一个副本升级完，再暂停任务会话或接受有变化的 MCP 工具。升级前打开的 **待办** 页面要重新加载后再接受工具。另请留意[安全护栏](#安全护栏的个人信息格式)和[官方价](#带前缀的模型名的价格)的说明。
 
+等所有副本升级完再移除个人权限。旧副本会忽略授权版本，可能误删刚更新的权限。请重新加载**成员与预算**，再次核对要移除的权限。
+
 **升级之后：**
 
 - **组共用额度下出现 `503 ledger_unavailable`。** 请先看网关日志，这个返回有多种原因。只有日志指出某个服务账号所属的组读不到时，才适用下面的做法，这时调高额度没有用。它来自直接改数据库的操作，控制台无法修复：请把 `principals` 表里该账号的 `groups_json` 设为它实际所属的组 ID 列表，例如 `["eng"]`。账号已删除时，恢复它的记录，或者等它有花费或仍有预留的周期结束。
@@ -172,6 +174,7 @@ portico-server migrate-to-postgres --sqlite-path /var/lib/portico/portico.db --p
 
 | 调用 | 改动 |
 | --- | --- |
+| `DELETE /admin/api/grants/{user}/{permission}` | 从 `GET /admin/api/entitlements` 读取授权版本并传入 `?revision=<revision>`，或用 `?request=<id>` 撤销一次审批。两者都不传会返回 `400`。若返回 `409`，请重新读取并核对新授权，再决定是否移除。 |
 | `PUT /admin/api/connections/{id}` | 没有发送的计费设置会保留。要恢复默认值，请发送 `"billing_mode": "paygo"`、`"cost_factor_bps": 10000` 或 `"preferred_currency": ""`。 |
 | `PUT /admin/api/limits/…` | 设置大于零的金额不再恢复已暂停的消费，还要用 `PUT` 向 `/admin/api/limits/members/{user}/pause` 或 `/admin/api/limits/groups/{group}/pause` 发送 `{"revision":…,"paused":false}`。 |
 | `PUT /admin/api/groups/{group}/members` | ID 前后带空白时返回 `400`，不做任何修改。以前会自动去掉空白。 |

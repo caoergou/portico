@@ -193,6 +193,7 @@ portico-server migrate-to-postgres --sqlite-path /var/lib/portico/portico.db --p
 <li><strong>Your own catalog</strong> (<code>PORTICO_CATALOG_URL</code>). <code>off_peak</code> has a new form with <code>peak</code> hours. Add <code>prices</code> or <code>off_peak</code> to an entry that has to replace the bundled price.</li>
 </ul>
 <p><strong>During a rolling update,</strong> replace all replicas soon after each other. Pause task sessions and accept changed MCP tools only after the last one. Load an <strong>Inbox</strong> page from before the upgrade again before you accept a tool. See the notes on <a href="#guardrail-personal-data-formats">guardrails</a> and <a href="#prices-of-model-names-with-a-prefix">official prices</a>.</p>
+<p>Wait until every replica is upgraded before removing individual permissions. An older replica ignores the grant revision and can remove a replacement permission. Reload <strong>Members</strong> and review the grant again before removing it.</p>
 <p><strong>After the upgrade:</strong></p>
 <ul>
 <li><strong><code>503 ledger_unavailable</code> under a shared group limit.</strong> Read the gateway log first: this answer has several causes. Only when the log names a service account whose groups cannot be read does the following apply, and a higher limit does not help then. It comes from a change made directly in the database, so the console cannot repair it: set <code>groups_json</code> of the account in the table <code>principals</code> to the list of the groups it belongs to, such as <code>["eng"]</code>. For a deleted account, restore its record, or wait until the periods in which it spent money or still holds a reservation have ended.</li>
@@ -212,6 +213,10 @@ portico-server migrate-to-postgres --sqlite-path /var/lib/portico/portico.db --p
 </tr>
 </thead>
 <tbody>
+<tr>
+<td><code>DELETE /admin/api/grants/{user}/{permission}</code></td>
+<td>Pass the grant’s <code>?revision=&lt;revision&gt;</code> from <code>GET /admin/api/entitlements</code> or use <code>?request=&lt;id&gt;</code> to undo one approval. Without either, the request returns <code>400</code>. On <code>409</code>, reload and review the new grant before deciding whether to remove it.</td>
+</tr>
 <tr>
 <td><code>PUT /admin/api/connections/{id}</code></td>
 <td>A billing setting that you leave out is kept. To reset it, send <code>"billing_mode": "paygo"</code>, <code>"cost_factor_bps": 10000</code> or <code>"preferred_currency": ""</code>.</td>
