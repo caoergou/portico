@@ -50,7 +50,7 @@ it("counts the known cost when only the cache read lacks a price", () => {
   const summary = sumBills([record(row, publicNames())])
   expect(knownTotal(summary)).toBe("$0.14")
   expect(incompleteCosts(summary, (k, ...args) => translate("en", k, ...args), "en")).toBe("1 with unpriced usage")
-  expect(incompleteCosts(summary, (k, ...args) => translate("zh-CN", k, ...args), "zh-CN")).toBe("1 笔含未计价用量")
+  expect(incompleteCosts(summary, (k, ...args) => translate("zh-CN", k, ...args), "zh-CN")).toBe("1 笔未完全计价")
   expect(translate("zh-CN", "usage.charge_unpriced")).toContain("合计只包含已计价的部分")
 })
 
