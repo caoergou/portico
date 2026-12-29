@@ -19,6 +19,9 @@ type maker struct {
 	// stems start the names of its own models. A maker that also runs a cloud
 	// sells models of others on the same list.
 	stems []string
+	// aliases are other names that the resellers of the bundled catalog put before "/"
+	// for this maker. Each was checked against the models that it stands before.
+	aliases []string
 }
 
 type makerList struct {
@@ -39,19 +42,19 @@ var makers = []maker{
 	{name: "Anthropic", lists: []makerList{{id: "anthropic"}}},
 	{name: "Google", lists: []makerList{{id: "google"}}},
 	{name: "DeepSeek", lists: []makerList{{id: "deepseek"}}},
-	{name: "xAI", lists: []makerList{{id: "xai"}}},
-	{name: "Mistral AI", lists: []makerList{{id: "mistral"}}, stems: []string{"mistral", "ministral", "magistral", "mixtral", "codestral", "devstral", "pixtral", "voxtral", "open-mistral", "open-mixtral"}},
+	{name: "xAI", lists: []makerList{{id: "xai"}}, aliases: []string{"x-ai"}},
+	{name: "Mistral AI", lists: []makerList{{id: "mistral"}}, stems: []string{"mistral", "ministral", "magistral", "mixtral", "codestral", "devstral", "pixtral", "voxtral", "open-mistral", "open-mixtral"}, aliases: []string{"mistralai"}},
 	{name: "Meta", lists: []makerList{{id: "meta"}}, stems: []string{"muse", "llama"}},
 	{name: "Cohere", lists: []makerList{{id: "cohere"}}},
 	{name: "Perplexity", lists: []makerList{{id: "perplexity"}}, stems: []string{"sonar"}},
 	{name: "Alibaba Cloud", zhName: "阿里云", lists: []makerList{{id: "alibaba", site: SiteGlobal}, {id: "alibaba-cn", site: SiteChina}}, stems: []string{"qwen", "qwq", "qvq"}},
-	{name: "Zhipu AI", zhName: "智谱 AI", lists: []makerList{{id: "zai", site: SiteGlobal, name: "Z.AI"}, {id: "zhipuai", site: SiteChina}}, stems: []string{"glm"}},
+	{name: "Zhipu AI", zhName: "智谱 AI", lists: []makerList{{id: "zai", site: SiteGlobal, name: "Z.AI"}, {id: "zhipuai", site: SiteChina}}, stems: []string{"glm"}, aliases: []string{"z-ai"}},
 	{name: "Moonshot AI", zhName: "月之暗面", lists: []makerList{{id: "moonshotai", site: SiteGlobal}, {id: "moonshotai-cn", site: SiteChina}}, stems: []string{"kimi", "moonshot"}},
 	{name: "MiniMax", lists: []makerList{{id: "minimax", site: SiteGlobal}, {id: "minimax-cn", site: SiteChina}}, stems: []string{"minimax"}},
 	{name: "StepFun", zhName: "阶跃星辰", lists: []makerList{{id: "stepfun-ai", site: SiteGlobal}, {id: "stepfun", site: SiteChina}}, stems: []string{"step"}},
 	{name: "Xiaomi", zhName: "小米", lists: []makerList{{id: "xiaomi"}}, stems: []string{"mimo"}},
 	{name: "Volcengine", zhName: "火山引擎", lists: []makerList{{id: "volcengine", yuan: true}}, stems: []string{"doubao", "seed"}},
-	{name: "Tencent", zhName: "腾讯", lists: []makerList{{id: "tencent-tokenhub", yuan: true}}, stems: []string{"hy", "hunyuan"}},
+	{name: "Tencent", zhName: "腾讯", lists: []makerList{{id: "tencent-tokenhub", yuan: true}}, stems: []string{"hy", "hunyuan"}, aliases: []string{"tencent"}},
 }
 
 // PriceList names one price list of the catalog. Official means that its owner
@@ -110,7 +113,6 @@ func (c *Catalog) PriceListFor(id, model string) PriceList {
 var (
 	freeVariantRe     = regexp.MustCompile(`(?:^|[^a-z])free(?:[^a-z]|$)|免费`)
 	officialKeyDashes = strings.NewReplacer(".", "-", "_", "-")
-	makerNameMarks    = strings.NewReplacer(" ", "", ".", "", "-", "")
 )
 
 // officialKey is a model name without what a reseller writes around it. It keeps
@@ -183,8 +185,9 @@ func (c *Catalog) OfficialPrices(name, account string) []OfficialPrice {
 }
 
 // OfficialMatch returns the one entry that the maker of a model publishes under that
-// name, for an account that charges in currency. Only case, a dot written as a dash,
-// and the name of that maker in front of a "/" may differ. Whatever else a reseller
+// name, for an account that charges in currency. Only case, a dot and a dash for each
+// other, and that maker in front of a "/" may differ. The maker decides which entries
+// count, and the currency then chooses among its sites. Whatever else a reseller
 // writes around a name can mean another price, so it needs a decision: another prefix,
 // a region, a version of a cloud, a date that the maker has no price for. So does an
 // entry whose maker publishes neither a price in that currency nor one in USD.
@@ -227,21 +230,23 @@ func PublishedQuote(card ModelInfoCard, currency string) (q CardCurrencyPrice, c
 	})
 }
 
-// sameOfficialName reports whether name is that of the entry, alone or after its maker's.
+// sameOfficialName reports whether name is that of the entry, alone or after its maker.
 func sameOfficialName(name string, p OfficialPrice) bool {
 	name = strings.TrimSpace(name)
-	if prefix, rest, ok := strings.Cut(name, "/"); ok && isMakerName(prefix, p.List) {
+	if prefix, rest, ok := strings.Cut(name, "/"); ok && isMaker(prefix, p.List.maker) {
 		name = rest
 	}
 	fold := func(s string) string { return strings.ReplaceAll(strings.ToLower(s), ".", "-") }
 	return fold(name) == fold(p.Model)
 }
 
-// isMakerName reports whether s is the name of the maker of a list, or of the
-// list itself. Names differ in spaces, dots and dashes: xAI is also x-ai.
-func isMakerName(s string, list PriceList) bool {
-	fold := func(s string) string { return strings.ToLower(makerNameMarks.Replace(s)) }
-	return s != "" && slices.ContainsFunc([]string{list.ID, list.Name, list.maker}, func(n string) bool { return fold(n) == fold(s) })
+// isMaker reports whether s is the ID of a list of the maker, or an alias of it. No
+// other spelling counts: one that nobody checked can be the name of a reseller.
+func isMaker(s, name string) bool {
+	return slices.ContainsFunc(makers, func(m maker) bool {
+		return m.name == name && (slices.ContainsFunc(m.lists, func(l makerList) bool { return strings.EqualFold(l.id, s) }) ||
+			slices.ContainsFunc(m.aliases, func(a string) bool { return strings.EqualFold(a, s) }))
+	})
 }
 
 func (c *Catalog) officialPrices(key string, undated bool) (out []OfficialPrice) {

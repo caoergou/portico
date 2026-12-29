@@ -102,6 +102,7 @@ func TestOfficialMatchIsCertain(t *testing.T) {
 	// A name with anything else around it can have another price. The entry is an offer.
 	for _, name := range []string{
 		"gpt-5.5-v2:0", "vip/gpt-5.5:12", "gpt-5.5:12", "vip/gpt-5.5", "Pro/openai/gpt-5.5", "router/openai/gpt-5.5", "anthropic/gpt-5.5",
+		"o.p.e.n.a.i/gpt-5.5", "op-en-ai/gpt-5.5", "Open AI/gpt-5.5", "openai./gpt-5.5", "zai-/glm-4.6", "Z.AI/glm-4.6", // no spelling of a maker is guessed
 		"/gpt-5.5", "gpt_5.5", "[sale]gpt-5.5", "claude-sonnet-4-5-v1:0", "anthropic.claude-sonnet-4-5", "global.anthropic.claude-sonnet-4-5-v1:0", "zhipu/glm-4.6",
 	} {
 		if p, ok := c.OfficialMatch(name, "USD"); ok {
@@ -132,6 +133,8 @@ func TestOfficialMatchTakesThePublishedCurrency(t *testing.T) {
 	c.SetModels("minimax-cn", in("CNY", priced("minimax-9", 1, 2), false))
 	for _, tc := range []struct{ name, currency, want string }{
 		{"qwen4", "CNY", "alibaba-cn qwen4"}, {"qwen4", "USD", "alibaba qwen4"}, {"qwen4", "EUR", "alibaba qwen4"},
+		// The site in the name says who the maker is, not which of its prices counts.
+		{"alibaba/qwen4", "CNY", "alibaba-cn qwen4"}, {"alibaba-cn/qwen4", "CNY", "alibaba-cn qwen4"}, {"alibaba-cn/qwen4", "USD", "alibaba qwen4"}, {"Alibaba/QWEN4", "EUR", "alibaba qwen4"},
 		{"qwen4-flat", "CNY", "alibaba qwen4-flat"}, // the flat price is not the one of the peak hours
 		{"qwen4-home", "CNY", "alibaba-cn qwen4-home"}, {"qwen4-home", "USD", ""},
 		{"doubao-9", "CNY", "volcengine doubao-9"}, {"doubao-9", "USD", ""}, {"doubao-9", "EUR", ""},
@@ -148,6 +151,31 @@ func TestOfficialMatchTakesThePublishedCurrency(t *testing.T) {
 		}
 		if tc.want == "" && len(c.OfficialPrices(tc.name, "")) == 0 {
 			t.Errorf("%s in %s: no offer", tc.name, tc.currency)
+		}
+	}
+}
+
+// Every alias is in use on one of these lists of the bundled catalog, for models of that maker only.
+func TestMakerAliasesAreInUse(t *testing.T) {
+	c := NewEmbedded()
+	for _, m := range makers {
+		for _, alias := range m.aliases {
+			found := 0
+			for _, reseller := range []string{"302ai", "aihubmix", "openrouter", "volcengine", "tencent-tokenhub"} {
+				for id := range c.providers[reseller] {
+					if prefix, _, ok := strings.Cut(id, "/"); !ok || prefix != alias {
+						continue
+					}
+					for _, p := range c.OfficialPrices(id, "") {
+						if found++; p.List.maker != m.name {
+							t.Errorf("%s: %+v is not of %s", id, p, m.name)
+						}
+					}
+				}
+			}
+			if found == 0 {
+				t.Errorf("%s: no reseller uses %q", m.name, alias)
+			}
 		}
 	}
 }
