@@ -38,9 +38,10 @@ export function PriceText({ price, type }: Shown) {
   </>
 }
 
-export function PriceHead({ className }: { className?: string }) {
+/** Without a unit when the rows are not in the display currency and each names its own. */
+export function PriceHead({ className, unit = true }: { className?: string; unit?: boolean }) {
   const { t } = useI18n()
-  return <span className={cn("shrink-0 text-end", className)}>{t("vendors.priceHead")}<br />{t("vendors.priceUnit", displayCurrency())}</span>
+  return <span className={cn("shrink-0 text-end", className)}>{t("vendors.priceHead")}{unit && <><br />{t("vendors.priceUnit", displayCurrency())}</>}</span>
 }
 
 type RowSelection = {

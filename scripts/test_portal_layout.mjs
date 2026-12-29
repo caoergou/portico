@@ -3,6 +3,7 @@
 //   make web && make build
 //   node scripts/test_portal_layout.mjs [bin/portico-server] [chromium]
 //   node scripts/test_portal_layout.mjs bin/portico-server chromium --history
+//   node scripts/test_portal_layout.mjs bin/portico-server chromium --choose-again
 // Requires Node 22.12+ and a local Chromium executable. No browser download,
 // existing profile, debug port, external site or configured gateway is used.
 import assert from "node:assert/strict"
@@ -270,6 +271,10 @@ async function exercise(page, origin) {
 
   let scenarios = 0, headings = 0, controls = 0
   const failures = []
+  if (process.argv.includes("--choose-again")) {
+    const { checkChooseAgain } = await import("./portal-choose-again.mjs")
+    return checkChooseAgain(page, origin)
+  }
   if (process.argv.includes("--rows")) {
     const { checkRows } = await import("./portal-rows.mjs")
     return checkRows(page, origin)

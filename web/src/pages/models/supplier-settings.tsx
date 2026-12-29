@@ -87,25 +87,37 @@ export function SupplierSettings({ d, supplier, changes, close, refresh, toPrice
   const version = JSON.stringify(row.routes.map(r => [r.id, r.revision]).sort())
   const base = price?.source === "base_model" ? price.base_model : undefined
   const latest = {
-    version, currency: saved.currency, own: !!status.own_price, initial: current,
+    version, account: status.connection_revision, currency: saved.currency, own: !!status.own_price, initial: current,
     on: text(row.routes.map(r => r.enabled)),
     settings: text([base, status.own_price, saved, current, row.routes.map(r => ({ ...r, revision: 0, enabled: true }))]),
   }
   const [baseline, setBaseline] = React.useState(latest)
   const { initial } = baseline
   const [conflict, setConflict] = React.useState(false)
-  // The revision of the account that a refused choice of an official price was made at.
-  const [refusedAt, setRefusedAt] = React.useState<number>()
+  // What the page showed when an official price was chosen here: another revision can mean another amount.
+  const [chosenAt, setChosenAt] = React.useState<{ version: string; account?: number }>()
   const [chooseAgain, setChooseAgain] = React.useState(false)
   // A pause also makes a new version. When nothing else is new, there is nothing to compare.
   if (!conflict && baseline.version !== version && baseline.on !== latest.on && baseline.settings === latest.settings) setBaseline(latest)
-  const newTerms = conflict && refusedAt !== undefined && refusedAt !== status.connection_revision
-  const stale = baseline.version !== version || newTerms
+  // The settings of the account are not in this form, so they only matter to a save that was refused.
+  if (!conflict && baseline.version === version && baseline.account !== latest.account) setBaseline({ ...baseline, account: latest.account })
+  const stale = baseline.version !== version || baseline.account !== latest.account
   const held = useHeldDraft()
   const lock = lockOf(!!held.error, stale, conflict)
   const blocked = !!lock
   const { form, message } = useLockFocus<HTMLFormElement>(lock)
   const [draft, setDraft] = React.useState(initial)
+  if (!changes.busy && chosenAt && (chosenAt.version !== version || chosenAt.account !== latest.account)) {
+    setDraft({ ...draft, choice: initial.choice })
+    setChosenAt(undefined)
+    setChooseAgain(true)
+  }
+  const note = React.useRef<HTMLParagraphElement>(null)
+  // After the focus of the lock, which goes to a place from which the note can be out of view.
+  React.useEffect(() => {
+    const at = document.activeElement
+    if (chooseAgain && (!at?.isConnected || at === document.body || form.current?.contains(at))) note.current?.focus()
+  }, [chooseAgain, lock, form])
   const remove = status.own_price && !start ? "own" : base ? "base" : undefined
   // The prices to choose belong to the saved model.
   const other = !!start && draft.model.trim() !== initial.model
@@ -150,7 +162,9 @@ export function SupplierSettings({ d, supplier, changes, close, refresh, toPrice
     setOutcome(undefined)
     setError(undefined)
     setProblem(undefined)
+    if (!("choice" in next)) return
     setChooseAgain(false)
+    setChosenAt(next.choice?.startsWith("list:") && next.choice !== initial.choice ? { version, account: latest.account } : undefined)
   }
   function settings(): Settings | undefined {
     const out: Settings = {}
@@ -196,13 +210,10 @@ export function SupplierSettings({ d, supplier, changes, close, refresh, toPrice
     if (!Object.keys(next).length) return close()
     changes.save(async () => {
       try {
-        await saveSupplier(row, next, status.connection_revision)
+        await saveSupplier(row, next, chosenAt?.account)
         close()
       } catch (e) {
-        if (e instanceof PortalError && e.status === 409) {
-          setConflict(true)
-          setRefusedAt(next.official_price && status.connection_revision)
-        }
+        if (e instanceof PortalError && e.status === 409) setConflict(true)
         throw e
       }
     })
@@ -212,19 +223,18 @@ export function SupplierSettings({ d, supplier, changes, close, refresh, toPrice
     // The newer settings can have no price of that kind to remove, or one that this form cannot change.
     if (next.remove === "own" ? !status.own_price : !base) next.remove = undefined
     if (!priced) Object.assign(next, draftOf(saved), { choice: start })
-    // The amount that was chosen is not the one that would be charged now.
-    const again = newTerms && !!contractOf(account) && !!next.choice?.startsWith("list:") && next.choice !== start
-    if (again) next.choice = start
     setBaseline(latest)
     setNewCurrency(priced ? newCurrency : undefined)
     setConflict(false)
     edit(next)
-    setChooseAgain(again)
+    setChosenAt(undefined)
+    setChooseAgain(chooseAgain)
   }
   const failed = outcome?.results.filter((r) => !r.ok) ?? []
   const slowest = Math.max(0, ...(outcome?.results.map((r) => r.elapsed_ms) ?? []))
   return (
     <form ref={form} tabIndex={-1} onSubmit={submit} data-supplier-settings="" className="mt-3 rounded-lg bg-muted p-4 outline-none">
+      {chooseAgain && <p ref={note} tabIndex={-1} role="status" data-choose-again="" className="mb-4 scroll-mt-60 text-sm text-warning outline-none md:scroll-mt-24">{t("models.officialChooseAgain")}</p>}
       <DraftReview ref={message} lock={lock} held={held} refresh={refresh} keep={keep} discard={close}>
         {row.routes.map(r => <p key={r.id}>{protocolName(d, r.protocol)} · {r.upstream_model} · {inputs(r)} · <SavedPrice price={d.route_stats[r.id]?.price ?? null} type={modelType(d, row.routes)} /></p>)}
         {!priced && <p className="text-warning">{t("models.readOnlyRate")}</p>}
@@ -244,7 +254,6 @@ export function SupplierSettings({ d, supplier, changes, close, refresh, toPrice
               factorPath={factorPath}
             />
             <CurrencyChanged change={newCurrency} />
-            {chooseAgain && <p role="status" data-choose-again="" className="text-xs text-warning">{t("models.officialChooseAgain")}</p>}
             <PriceForm status={offers} choice={other ? undefined : draft.choice} choose={(choice) => edit({ choice })} factorPath={factorPath} showFactor={!factorApplies}
               draft={draft} change={(next) => { setNewCurrency(undefined); edit(next) }} currency={saved.currency} problem={problem === "badModel" ? undefined : problem}
               otherwise={withoutOwn(status, price)} type={modelType(d, row.routes)} autoFocus={toPrice} />

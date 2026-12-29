@@ -766,7 +766,7 @@ test('an account charges official prices only after the effect on each model was
     const show = saved => mount(t, CatalogPicker, { base: saved.base_url, snapshot: [card], selected: [], change() {}, prices: new Map(), setPrices() {}, billing: saved, account: saved })
     const page = await show(on)
     const row = page.by('data-model-id', card.id)
-    assert.match(row.textContent, /By official price/)
+    assert.match(row.textContent, /By provider settings/)
     assert.doesNotMatch(row.textContent, /0\.19|15\.9|\$/)
     await row.by('data-testid', 'vendor-price').click()
     for (let i = 0; i < 100 && !page.by('data-price-empty', ''); i++) { await new Promise(done => setTimeout(done, 20)); await settle() }
@@ -795,6 +795,11 @@ test('an account charges official prices only after the effect on each model was
       assert.deepEqual([...typed], [['house', { currency: 'CNY', input_microdollars_per_1m: 2000000, output_microdollars_per_1m: 8000000 }]])
     })
     await t.test('the row shows it as it is charged', async t => assert.match((await show(t)).by('data-testid', 'vendor-price').textContent, /Input 2\.00 CNY · Output 8\.00 CNY/))
+    for (const [name, saved, unit] of [['no currency, because its rows name their own', on, undefined], ['the display currency at another account', account, 'USD']]) await t.test('the head of the column names ' + name, async t => {
+      const page = await mount(t, CatalogPicker, { snapshot: [{ id: 'house', status: 'new' }], selected: [], change() {}, prices: typed, setPrices() {}, billing: saved, account: saved })
+      const head = page.tags('span').find(n => n.textContent.startsWith('Input / output price'))
+      assert.equal(head.textContent.match(/USD|CNY/)?.[0], unit)
+    })
   })
   await t.test('the editor of a saved model does the same, and never converts a typed price', async t => {
     const { SupplierSettings } = await load('pages/models/supplier-settings.tsx')
@@ -859,6 +864,8 @@ test('an account charges official prices only after the effect on each model was
       assert.match(line('listed'), /Now: Input 0\.72 USD · Output 1\.44 USD.*Public catalog.*Once confirmed: Input 19\.44 CNY/)
       assert.match(line('typed'), /Now: Input 2\.00 CNY.*Custom.*Once confirmed: Input 19\.44 CNY/)
       assert.deepEqual([line('matched'), line('house'), line('yuan')], [undefined, undefined, undefined])
+      const replaces = name => panel.by('data-official-row', name).by('data-official-replaces', '')?.textContent
+      assert.deepEqual(['dated', 'listed', 'typed'].map(replaces), [undefined, undefined, 'Confirming replaces the price you set.'])
       // All of a maker at once leaves a typed price alone.
       await panel.by('data-official-list', 'openai').click()
       await panel.by('data-official-apply', '').click()
@@ -881,6 +888,32 @@ test('an account charges official prices only after the effect on each model was
       assert.ok(document.activeElement === panel.by('role', 'alert'))
       await page.button('Try again').click()
       assert.equal(read, 1)
+    })
+    for (const [name, saved] of [['with official prices', on], ['without them', account]]) await t.test('a tick holds only for the amounts that were on the page, at an account ' + name, async t => {
+      const calls = network(t, () => ({ ok: true }))
+      const props = (revision, input, route = 1) => ({ account: { ...saved, deployments: routes(['dated']).map(r => ({ ...r, revision: route })) }, changed() {}, saved() {}, refresh() {},
+        directory: { ...directory, channel_status: { dated: { state: 'ready' } }, route_stats: { dated: { price: null } },
+          suppliers: [{ model: 'dated', connection_id: 'lab', connection_revision: revision, upstream_model: 'dated', status: 'untested', test_requests: 1, formats: [{ route_id: 'dated', protocol: 'anthropic', enabled: true, status: 'untested' }], unpriced: true, official_offers: [{ ...offers[0], price: price(input) }] }] } })
+      const page = await mount(t, AccountDetail, props(12, 19.44))
+      await page.by('data-official-open', '').click()
+      const panel = page.by('data-official-prices', '')
+      const box = () => panel.all(n => n.type === 'checkbox')[0]
+      await box().click()
+      await page.render(AccountDetail, props(12, 19.44))
+      assert.equal(box().checked, true, 'nothing changed')
+      assert.equal(panel.by('role', 'alert'), undefined)
+      for (const [what, next, amount] of [['the account', props(13, 38.88), /38\.88/], ['the route', props(13, 38.88, 2), /38\.88/]]) {
+        await page.render(AccountDetail, next)
+        assert.match(panel.textContent, amount)
+        assert.equal(box().checked, false, what)
+        assert.match(panel.by('role', 'alert').textContent, /Nothing was saved, and nothing is ticked any more/)
+        assert.equal(panel.by('data-official-apply', '').disabled, true)
+        assert.deepEqual(calls, [])
+        await box().click()
+        assert.equal(panel.by('role', 'alert'), undefined)
+      }
+      await panel.by('data-official-apply', '').click()
+      assert.deepEqual(calls.map(c => [c.body.connection_revision, c.body.models[0].routes]), [[13, [{ id: 'dated', revision: 2 }]]])
     })
     await t.test('without a missing price the button has no number, and the priced models can still be chosen', async t => {
       const { page } = await open(t, on, ['matched', 'listed', 'typed'])
@@ -907,7 +940,7 @@ test('several models without a price get the official one, each ticked by the ad
   const row = (id, model, revision) => ({ ...route, id, revision, name: model, public_model: model, upstream_model: model })
   const deployments = [row('a1', 'gpt', 4), { ...row('a2', 'gpt', 5), protocol: 'openai-chat', base_path: '' }, row('b', 'glm', 6), row('c', 'mine', 7), row('d', 'raw', 8)]
   const offer = (id, name, input, site, extra) => ({ model: name, list: { id, name: id, site, official: true }, price: { currency: 'USD', source: 'official', input, output: input * 4 }, ...extra })
-  const supplier = (model, ids, extra) => ({ model, connection_id: 'lab', upstream_model: model, status: 'untested', test_requests: 1, formats: ids.map(id => ({ route_id: id, protocol: 'anthropic', enabled: true, status: 'untested' })), unpriced: true, ...extra })
+  const supplier = (model, ids, extra) => ({ model, connection_id: 'lab', connection_revision: 12, upstream_model: model, status: 'untested', test_requests: 1, formats: ids.map(id => ({ route_id: id, protocol: 'anthropic', enabled: true, status: 'untested' })), unpriced: true, ...extra })
   const open = async (t, answer = () => ({ ok: true })) => {
     const calls = network(t, answer)
     let read = 0
@@ -946,7 +979,7 @@ test('several models without a price get the official one, each ticked by the ad
     await box('openai').click()
     assert.equal(apply().textContent, 'Use for 2 models')
     await apply().click()
-    assert.deepEqual(calls.map(c => [c.method, c.path, c.body]), [['PUT', '/admin/api/suppliers/official-prices', { models: [
+    assert.deepEqual(calls.map(c => [c.method, c.path, c.body]), [['PUT', '/admin/api/suppliers/official-prices', { connection_revision: 12, models: [
       { routes: [{ id: 'a1', revision: 4 }, { id: 'a2', revision: 5 }], official_price: { list: 'openai', model: 'gpt' } },
       { routes: [{ id: 'b', revision: 6 }], official_price: { list: 'zhipuai', model: 'glm' } },
     ] }]])
@@ -975,14 +1008,14 @@ test('several models without a price get the official one, each ticked by the ad
     await panel.by('data-official-list', 'zai').click()
     assert.deepEqual(ticked(), [])
   })
-  await t.test('a change by somebody else saves nothing and keeps the ticks', async t => {
+  await t.test('a change by somebody else saves nothing and clears the ticks', async t => {
     const { panel, box, ticked, apply, page, read } = await open(t, () => failure(409, 'bulk-conflict'))
     await box('openai').click()
     await apply().click()
     const alert = panel.by('role', 'alert')
     assert.match(alert.textContent, /Nothing was saved.*bulk-conflict/)
     assert.ok(document.activeElement === alert, `focus should move to alert, got ${document.activeElement?.tagName}`)
-    assert.deepEqual(ticked(), ['openai'])
+    assert.deepEqual(ticked(), [])
     assert.equal(read(), 0)
     await page.button('Try again').click()
     assert.equal(read(), 1)

@@ -388,7 +388,7 @@ export function CatalogPicker({
         <div aria-hidden className="flex items-end gap-4 px-2.5 pb-1 text-xs text-muted-foreground max-sm:hidden">
           <span className="grow ps-7">{t("vendors.model")}</span>
           <span className="w-24 shrink-0">{t("vendors.releaseDate")}</span>
-          <PriceHead className="w-44" />
+          <PriceHead className="w-44" unit={!contractOf(account)} />
         </div>
         <div className="max-h-110 scroll-pt-10 overflow-y-auto border-y" data-state="ready" data-testid="vendor-model-list">
           {groups.map(({ key, label, rows }) => <FamilySection key={key} label={label} count={rows.length}
