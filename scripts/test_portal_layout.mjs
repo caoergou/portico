@@ -33,6 +33,7 @@ for (const [path, testId] of Object.entries({
   "/traces?status=error": "traces-page",
   "/traces?q=layout": "traces-page",
   "/vendors/new": "vendor-model-sort",
+  "/vendors/new/subscription": "vendors-page",
   "/vendors/demo-openai": "vendor-model-metrics",
   "/models?tab=aliases": "slots-panel",
   "/models/demo-gpt-6-2-sol": "model-detail-page",
@@ -66,6 +67,8 @@ async function measure({ path, testId, lang, theme, width }) {
   const requested = new URL(path, location.origin)
   const ready = () => document.querySelector("main h1") &&
     !document.querySelector('main [aria-busy="true"],main [data-state="loading"]') &&
+    // The daily usage request supplies the link independently of models and limits.
+    (path !== "/connect" || document.querySelector('main [data-testid=member-limits] a[href="/usage"]')) &&
     (!testId || document.querySelector('main [data-testid="' + testId + '"]'))
   const deadline = performance.now() + 10000
   while (!ready() && performance.now() < deadline) await new Promise(r => setTimeout(r, 50))
@@ -81,8 +84,9 @@ async function measure({ path, testId, lang, theme, width }) {
   }
 
   const main = document.querySelector("main")
-  const visible = selector => [...main.querySelectorAll(selector)].filter(el =>
-    el.checkVisibility({ visibilityProperty: true }) && el.getClientRects().length)
+  const shown = el => el?.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && el.getClientRects().length
+  const visible = selector => [...main.querySelectorAll(selector)].filter(shown)
+  const clipped = el => el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight
   const errors = []
   const check = (el, property, actual, expected) => {
     if (actual !== expected) {
@@ -109,7 +113,30 @@ async function measure({ path, testId, lang, theme, width }) {
   ].join(",")).filter(el => !el.closest('tr,li,[role=row],[role=listitem],[data-variant=link]'))
   const chips = visible("span:has(> button[data-filter]),span:has(> button[data-filter]) + button")
   if (requested.searchParams.has("status") && !chips.length) throw new Error("No active filter chips")
-  for (const el of controls) check(el, "height", el.getBoundingClientRect().height, width < 640 ? 44 : 36)
+  if (path === "/vendors/new" || path === "/vendors/new/subscription") {
+    const choices = controls.filter(el => el.matches("nav a[data-slot=button]"))
+    const other = path === "/vendors/new" ? "/vendors/new/subscription" : "/vendors/new"
+    if (choices.length !== 2 || !choices.some(el => el.matches('[aria-current="page"]:not([href])')) ||
+        !choices.some(el => el.getAttribute("href") === other)) throw new Error("Missing provider access choices")
+    if (choices.some(clipped)) {
+      errors.push("clipped provider access choice")
+    }
+  }
+  if (path === "/models/demo-gpt-6-2-sol" && !controls.some(el => el.matches('header button[data-copy-name="demo-gpt-6-2-sol"]'))) {
+    throw new Error("Missing model name copy button")
+  }
+  for (const el of controls) {
+    // Each of these buttons is a whole list row. A wrapped address or amount
+    // needs room for every line, in addition to the minimum touch target.
+    const proxy = el.matches("button[data-proxy-id][aria-haspopup=dialog]")
+    const funding = el.matches("[data-testid=traces-page] section[aria-label] button[aria-pressed][data-variant=ghost]:has(> span.tabular-nums)")
+    if (proxy || funding) {
+      const row = proxy ? "proxy" : "funding"
+      if (el.getBoundingClientRect().height < 44) errors.push(row + " row below 44px")
+      const cells = el.querySelectorAll(proxy ? ":scope > code" : ":scope > span.tabular-nums")
+      if (clipped(el) || [...cells].some(clipped)) errors.push("clipped " + row + " row")
+    } else check(el, "height", el.getBoundingClientRect().height, width < 640 ? 44 : 36)
+  }
   for (const el of chips) check(el, "chip height", el.getBoundingClientRect().height, width < 640 ? 44 : 32)
   if (!headings.some(el => el.localName === "h1") || !controls.some(el => !el.matches("[data-slot=sidebar-trigger]"))) {
     throw new Error("No visible page title or controls")
@@ -120,9 +147,9 @@ async function measure({ path, testId, lang, theme, width }) {
       if (el && el.scrollWidth > el.clientWidth) errors.push("horizontal scrolling on " + (el.dataset.testid || el.localName))
     }
     const fits = (el, label) => {
-      if (!el?.getClientRects().length) throw new Error("Missing " + label)
+      if (!shown(el)) throw new Error("Missing " + label)
       const rect = el.getBoundingClientRect()
-      if (el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight || rect.left < 0 || rect.right > width) {
+      if (clipped(el) || rect.left < 0 || rect.right > width) {
         errors.push("clipped " + label)
       }
       return rect
@@ -133,15 +160,42 @@ async function measure({ path, testId, lang, theme, width }) {
       }
     }
     if (path === "/connect") {
+      // The font extends above and below the h1 line box. Check the text
+      // against the header that holds it, including its vertical padding.
+      const heading = visible("header h1")[0]
+      if (!heading) throw new Error("Missing page title")
+      const header = fits(heading.closest("header"), "page header")
+      const text = document.createRange()
+      text.selectNodeContents(heading)
+      const pageTitle = text.getBoundingClientRect()
+      if (!pageTitle.width || pageTitle.left < header.left || pageTitle.top < header.top ||
+          pageTitle.bottom > header.bottom || pageTitle.right > header.right ||
+          heading.scrollWidth > heading.clientWidth ||
+          (getComputedStyle(heading).overflowY !== "visible" && heading.scrollHeight > heading.clientHeight)) {
+        errors.push("clipped page title")
+      }
+      const refresh = fits(main.querySelector("header button[data-refresh][aria-label]"), "refresh")
+      if (pageTitle.bottom <= refresh.top || pageTitle.top >= refresh.bottom || pageTitle.right > refresh.left) {
+        errors.push("refresh outside title row")
+      }
       const limits = main.querySelector('[data-testid="member-limits"]')
       const title = fits(limits.querySelector("h2"), "limits title")
-      const refresh = fits(limits.querySelector("button[aria-label]"), "refresh")
-      const details = limits.querySelector('a[href="/usage"]')
-      const amount = fits(details.previousElementSibling, "month spend")
-      const link = fits(details, "details link")
-      if (title.bottom <= refresh.top || title.top >= refresh.bottom || amount.top < title.bottom ||
-          amount.bottom <= link.top || amount.top >= link.bottom) errors.push("limits header rows")
-      for (const el of limits.querySelectorAll("dd")) fits(el, "limit amount")
+      const link = fits(limits.querySelector('a[href="/usage"]'), "details link")
+      if (title.bottom <= link.top || title.top >= link.bottom || title.right > link.left) errors.push("limits header rows")
+      // The demo member's monthly card carries the same spend as the summary.
+      // Check that it fits below the title and the link to the full report.
+      const month = limits.querySelector('article[data-period="monthly"]')
+      const card = fits(month, "monthly limit")
+      if (card.top < Math.max(title.bottom, link.bottom)) errors.push("overlapping monthly limit")
+      for (const limit of limits.querySelectorAll("article[data-period]")) {
+        const left = limit.querySelector("h3")
+        const usage = limit.querySelector(":scope > div:last-of-type > span:first-child")
+        fits(left, "remaining amount")
+        fits(usage, "limit amount")
+        if (!/\$\d/.test(left.textContent) || usage.textContent.match(/\$\d/g)?.length !== 2) {
+          errors.push("missing remaining, spent or limit amount")
+        }
+      }
     }
     if (path === "/changes") {
       const value = visible("tbody td span").find(el => el.textContent.endsWith("InfrastructureOperationsInternational"))
