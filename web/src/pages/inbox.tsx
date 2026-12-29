@@ -29,7 +29,6 @@ import {
   failingRoutes,
   formatCount,
   groupLabel,
-  isCredentialErrorState,
   LINK,
   PENDING_CHANGED,
   type AccessRequest,
@@ -42,6 +41,7 @@ import {
 import { formatPoolMicros, grantPath, groupPoolMeters, validBudgetPools, validServices, type BudgetPool, type Service, type ServiceDirectory } from "./people/data"
 import { ServiceReviewInfo } from "./people/service-review"
 import { activeServiceOwners } from "./people/service-writes"
+import { routeState, StateDot } from "./status/verdict"
 
 const REQUESTS_URL = "/admin/api/requests?status=pending"
 const DRIFT_URL = "/admin/api/drift"
@@ -501,18 +501,8 @@ export default function InboxPage() {
                     const status = routes.data?.channel_status?.[route.id]
                     const connectionId = status?.connection_id || route.connection_id || ""
                     const label = (connectionId && accountNames.get(connectionId)) || route.name || route.id
-                    const credErr = isCredentialErrorState(status?.state)
-                    const isPaused = !route.enabled || status?.state === "disabled"
-                    const state = status?.state === "cooldown"
-                      ? "status.cooldown"
-                      : isPaused
-                        ? "status.credential_paused"
-                        : credErr
-                          ? "overview.state.credential_error"
-                          : "status.error"
                     const modelName = route.public_model || route.model
                     const href = connectionId ? VENDOR_FILTER_URL(connectionId) : "/vendors"
-                    const isWarn = status?.state === "cooldown"
                     return (
                       <li
                         key={route.id}
@@ -521,11 +511,7 @@ export default function InboxPage() {
                         <div className="flex min-w-0 flex-wrap items-center gap-3">
                           <span className="font-semibold text-foreground">{label}</span>
                           {modelName && <code className="font-mono text-xs text-muted-foreground">{modelName}</code>}
-                          <StatusDot
-                            tone={isWarn ? "warn" : "danger"}
-                            className={isWarn ? "text-xs text-warning" : "text-xs text-destructive"}
-                            label={t(state)}
-                          />
+                          <span className="text-xs"><StateDot state={route.enabled ? routeState(status?.state) : "disabled"} /></span>
                         </div>
                         <Button asChild variant="outline">
                           <a href={withInboxReturn(href)}>

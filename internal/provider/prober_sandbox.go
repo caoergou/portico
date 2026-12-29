@@ -12,6 +12,8 @@ import (
 	"path"
 	"strings"
 	"unicode"
+
+	"github.com/caoergou/portico/internal/manifest"
 )
 
 const (
@@ -40,9 +42,10 @@ const (
 )
 
 // ProberSandbox is a capability-restricted HTTP execution host for RelayDialectProber
-// implementations. It makes path-prefix credential escape, public-endpoint secret
-// leakage, unbounded request amplification, and oversized responses structurally
-// impossible regardless of individual prober logic.
+// implementations. Whatever a prober does, scoped requests stay inside the
+// configured base, public requests carry no credential header and no manifest
+// that holds one, sub-requests are counted against a budget, and response
+// bodies are bounded in size. One listing uses it from one goroutine.
 type ProberSandbox struct {
 	q         directoryQuery
 	maxCalls  int
@@ -125,64 +128,125 @@ func (s *ProberSandbox) GetScoped(ctx context.Context, relPath string, auth Prob
 			hdr = s.q.keyHeader("Authorization", "Bearer ")
 		}
 	}
-	return s.doBounded(ctx, http.MethodGet, target.String(), hdr, nil)
+	return s.doBounded(ctx, s.q.channel, http.MethodGet, target.String(), hdr, nil)
 }
 
-// GetPublicOrigin performs an unauthenticated GET against an origin-root path
-// (e.g. "/api/pricing"). Credentials are NEVER attached.
-func (s *ProberSandbox) GetPublicOrigin(ctx context.Context, rootPath string) ([]byte, http.Header, error) {
-	p := strings.TrimSpace(rootPath)
-	if !strings.HasPrefix(p, "/") || strings.HasPrefix(p, "//") || strings.Contains(p, "\\") || strings.ContainsAny(p, "?#") {
-		return nil, nil, errProberPathViolation
-	}
-	for _, seg := range strings.Split(strings.TrimPrefix(p, "/"), "/") {
-		if seg == "." || seg == ".." {
-			return nil, nil, errProberPathViolation
-		}
-	}
-	origin, ok := endpointOriginRoot(s.q.url)
-	if !ok {
-		return nil, nil, errProberPathViolation
-	}
-	if err := s.consumeBudget(); err != nil {
+// GetPublicMount performs an unauthenticated GET for a path that a relay or
+// engine serves beside its API (e.g. "/api/pricing"). The path is resolved
+// under the mount of the configured base (see relayMount), so a relay at
+// /team/v1 is asked at /team/api/pricing and not at the origin root, which may
+// belong to another application. The request carries no credential header
+// and goes out with a manifest that holds no credential.
+func (s *ProberSandbox) GetPublicMount(ctx context.Context, rootPath string) ([]byte, http.Header, error) {
+	target, err := s.publicTarget(ctx, rootPath)
+	if err != nil {
 		return nil, nil, err
 	}
-	return s.doBounded(ctx, http.MethodGet, origin+path.Clean(p), http.Header{}, nil)
+	return s.doBounded(ctx, s.publicChannel(), http.MethodGet, target, http.Header{}, nil)
 }
 
-// PostLocalUnauthJSON performs an unauthenticated JSON POST against an origin-root
-// path ONLY when no credential was supplied (e.g. local Ollama /api/show). If the
-// query carries any credential, this method fails closed with zero network calls.
+// publicTarget is the address of one public request. Nothing is spent on an
+// ended context. A request that is refused for its address still takes its
+// place in the budget, so that a refusal never leaves a later prober a request
+// it would not have had.
+func (s *ProberSandbox) publicTarget(ctx context.Context, rootPath string) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	target, refused := s.mountTarget(rootPath)
+	if err := s.consumeBudget(); err != nil {
+		return "", err
+	}
+	return target, refused
+}
+
+// mountTarget is the address of rootPath under the mount of the configured
+// base. A mount that contains the account's key is refused: the key must not
+// travel in the address of a request that is meant to be anonymous.
+func (s *ProberSandbox) mountTarget(rootPath string) (string, error) {
+	p := strings.TrimSpace(rootPath)
+	if !strings.HasPrefix(p, "/") || strings.HasPrefix(p, "//") || strings.Contains(p, "\\") || strings.ContainsAny(p, "?#%") {
+		return "", errProberPathViolation
+	}
+	for _, seg := range strings.Split(strings.TrimPrefix(p, "/"), "/") {
+		if seg == "" || seg == "." || seg == ".." {
+			return "", errProberPathViolation
+		}
+	}
+	u, mount, ok := relayMount(s.q.url)
+	if !ok || (s.q.key != "" && strings.Contains(mount, s.q.key)) {
+		return "", errProberPathViolation
+	}
+	return (&url.URL{Scheme: u.Scheme, Host: u.Host, Path: mount + p}).String(), nil
+}
+
+// relayMount returns the folder under which a relay serves the paths beside
+// its API. Only one shape is taken as a mount: a base that ends in /v1 below
+// at least one folder, so /hub/v1/models gives "/hub". Every other base gives
+// the origin root (""), as before mounts were known. The path is a guess: it
+// cannot prove that the document found there belongs to the same relay, so a
+// price read from it is only ever offered as a suggestion. ok is false when a mount
+// cannot be rebuilt without changing its meaning: escaped separators, dot or
+// empty segments, or characters that a URL reads as punctuation.
+func relayMount(modelsURL string) (*url.URL, string, bool) {
+	u, err := url.Parse(strings.TrimSpace(modelsURL))
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil {
+		return nil, "", false
+	}
+	dir, listed := strings.CutSuffix(u.Path, "/models")
+	if !listed {
+		dir = strings.TrimSuffix(dir, "/")
+	}
+	mount, versioned := strings.CutSuffix(dir, "/v1")
+	if !versioned || mount == "" {
+		return u, "", true
+	}
+	if u.RawPath != "" || !strings.HasPrefix(mount, "/") {
+		return nil, "", false
+	}
+	for _, seg := range strings.Split(mount[1:], "/") {
+		if seg == "" || seg == "." || seg == ".." || strings.ContainsAny(seg, "?#%;\\") {
+			return nil, "", false
+		}
+	}
+	return u, mount, true
+}
+
+// PostLocalUnauthJSON performs an unauthenticated JSON POST for a path under the
+// mount of the configured base ONLY when no credential was supplied (e.g. local
+// Ollama /api/show). If the query carries any credential, this method fails
+// closed with zero network calls.
 func (s *ProberSandbox) PostLocalUnauthJSON(ctx context.Context, rootPath string, payload any) ([]byte, http.Header, error) {
 	if s.HasCredential() {
 		return nil, nil, errProberAuthForbidden
-	}
-	p := strings.TrimSpace(rootPath)
-	if !strings.HasPrefix(p, "/") || strings.HasPrefix(p, "//") || strings.Contains(p, "\\") || strings.ContainsAny(p, "?#") {
-		return nil, nil, errProberPathViolation
-	}
-	for _, seg := range strings.Split(strings.TrimPrefix(p, "/"), "/") {
-		if seg == "." || seg == ".." {
-			return nil, nil, errProberPathViolation
-		}
-	}
-	origin, ok := endpointOriginRoot(s.q.url)
-	if !ok {
-		return nil, nil, errProberPathViolation
 	}
 	bodyBytes, err := json.Marshal(payload)
 	if err != nil {
 		return nil, nil, err
 	}
-	if err := s.consumeBudget(); err != nil {
+	target, err := s.publicTarget(ctx, rootPath)
+	if err != nil {
 		return nil, nil, err
 	}
 	hdr := http.Header{}
 	hdr.Set("Content-Type", "application/json")
-	return s.doBounded(ctx, http.MethodPost, origin+path.Clean(p), hdr, bytes.NewReader(bodyBytes))
+	return s.doBounded(ctx, s.publicChannel(), http.MethodPost, target, hdr, bytes.NewReader(bodyBytes))
 }
 
-func (s *ProberSandbox) doBounded(ctx context.Context, method, targetURL string, hdr http.Header, body io.Reader) ([]byte, http.Header, error) {
+// publicChannel is the account's outbound route without its credential. The
+// egress adds a credential from the manifest it is given, so a request that
+// must leave anonymously gets a manifest that holds none. The empty APIKeyEnv
+// is deliberate: a nil one makes the manifest look up a default environment
+// variable. The proxy stays: a public probe takes the same way out as the
+// listing (INV-12).
+func (s *ProberSandbox) publicChannel() *manifest.Manifest {
+	if s.q.channel == nil {
+		return nil
+	}
+	return &manifest.Manifest{ProxyProfile: s.q.channel.ProxyProfile, ProxyURL: s.q.channel.ProxyURL, APIKeyEnv: new(string)}
+}
+
+func (s *ProberSandbox) doBounded(ctx context.Context, channel *manifest.Manifest, method, targetURL string, hdr http.Header, body io.Reader) ([]byte, http.Header, error) {
 	req, err := http.NewRequestWithContext(ctx, method, targetURL, body)
 	if err != nil {
 		return nil, nil, err
@@ -193,7 +257,7 @@ func (s *ProberSandbox) doBounded(ctx context.Context, method, targetURL string,
 		}
 	}
 	req.Header.Set("Accept", "application/json")
-	resp, err := s.q.do(s.q.channel, req)
+	resp, err := s.q.do(channel, req)
 	if err != nil {
 		return nil, nil, err
 	}

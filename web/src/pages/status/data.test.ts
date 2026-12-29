@@ -14,7 +14,7 @@ import { EventList } from "../status"
 import { useHealthHistory } from "./history"
 import { validVerdict, type HealthVerdict, type ProviderHealth as Provider } from "./health"
 import { ProviderHealth } from "./upstreams"
-import { HealthLine } from "./verdict"
+import { AlertText, HealthLine, routeState, StateDot } from "./verdict"
 
 // 透传 Table 组件并记录最近渲染的 TableRow / TableCell 属性，以便在 Node 中触发真实点击回调。
 const capturedRows: Array<{ "data-testid"?: string; onClick?: (e: MouseEvent) => void }> = []
@@ -148,11 +148,52 @@ describe("health history", () => {
 describe("an alert's impact", () => {
   const zh = (key: Parameters<typeof translate>[1], ...args: (string | number)[]) => translate("zh-CN", key, ...args)
   it("says a fixed name is on its backup while direct calls to the model fail", () => {
-    const alert = { model: "claude-sonnet", direct_fails: true, fixed_names: [{ name: "portico/coding", served_by: "gpt-5" }, { name: "portico/fast" }] }
+    const alert = { connection: "a", backups: [], model: "claude-sonnet", direct_fails: true, fixed_names: [{ name: "portico/coding", served_by: "gpt-5" }, { name: "portico/fast" }] }
     expect(validImpact(alert)).toBe(true)
-    expect(impactText(alert, zh)).toEqual(["portico/coding 已切换到备用：gpt-5", "调用 portico/fast 会失败", "直接调用 claude-sonnet 会失败"])
-    expect(impactText({ model: "claude-sonnet", direct_fails: false, fixed_names: [] }, zh)).toEqual(["有备用线路"])
+    expect(impactText(alert, zh, "zh-CN")).toEqual(["portico/coding 已切换到备用：gpt-5", "调用 portico/fast 会失败", "直接调用 claude-sonnet 会失败"])
+    // Without a fixed name nobody needs to know what a direct call is.
+    expect(impactText({ ...alert, fixed_names: [] }, zh, "zh-CN")).toEqual(["调用 claude-sonnet 会失败"])
+    // "Members are not affected" never stands beside a name that fails.
+    expect(impactText({ ...alert, direct_fails: false, backups: [{ connection: "b", name: "Peer" }], fixed_names: [{ name: "portico/fast" }] }, zh, "zh-CN"))
+      .toEqual(["调用 portico/fast 会失败", "直接调用 claude-sonnet 仍然可用"])
     expect(validImpact({ ...alert, fixed_names: [{ name: "portico/coding", served_by: 1 }] } as never)).toBe(false)
+  })
+
+  it("names the providers that answer instead, and not the one that the alert is about", () => {
+    const en = (key: Parameters<typeof translate>[1], ...args: (string | number)[]) => translate("en", key, ...args)
+    const own = { connection: "a", name: "Lab" }, b = { connection: "b", name: "Peer" }, c = { connection: "c", name: "Third" }
+    const alert = { connection: "a", model: "m", direct_fails: false, fixed_names: [], backups: [b] }
+    expect(impactText(alert, en, "en")).toEqual(["m goes to Peer instead, members are not affected"])
+    expect(impactText({ ...alert, backups: [own, b, c] }, en, "en")).toEqual(["m goes to Peer and Third instead, members are not affected"])
+    expect(impactText({ ...alert, backups: [b, c] }, zh, "zh-CN")).toEqual(["m 由 Peer和Third 接替，成员不受影响"])
+    // Another endpoint of the same provider answers, or a provider without a name.
+    for (const backups of [[own], [{ ...b, name: "" }]]) expect(impactText({ ...alert, backups }, zh, "zh-CN")).toEqual(["m 由备用线路接替，成员不受影响"])
+    expect(validImpact(alert)).toBe(true)
+    expect(validImpact({ ...alert, backups: undefined } as never)).toBe(false)
+  })
+})
+
+describe("the state of a route", () => {
+  const draw = (node: ReactNode) => renderToStaticMarkup(h(I18nProvider, null, node))
+  const alert = { connection: "a", name: "Lab", model: "m", remaining_seconds: 0, direct_fails: false, fixed_names: [], backups: [{ connection: "b", name: "Peer" }], members_affected: false }
+
+  it("has the word and the color of its provider in an alert", () => {
+    const pairs = { disabled: "disabled", cooldown: "cooldown", credential_paused: "credential_error", missing_credential: "credential_error",
+      unopenable_credential: "credential_error", credential_origin_mismatch: "credential_error", missing_seal_key: "credential_error", failed: "credential_error" } as const
+    for (const [route, provider] of Object.entries(pairs)) {
+      expect(routeState(route), route).toBe(provider)
+      expect(draw(h(AlertText, { alert: { ...alert, state: route } })), route).toContain(draw(h(StateDot, { state: provider })))
+    }
+    // An alert in a state that this version does not know is no good news.
+    expect(draw(h(AlertText, { alert: { ...alert, state: "new-state" } }))).toContain(draw(h(StateDot, { state: "failing" })))
+  })
+
+  it("names the provider and its state, then who is affected, and is red only when somebody is", () => {
+    const html = draw(h(AlertText, { alert: { ...alert, state: "disabled" } }))
+    expect(html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()).toBe("Lab Disabled m goes to Peer instead, members are not affected")
+    expect(html).not.toMatch(/text-destructive|text-warning/)
+    expect(draw(h(AlertText, { alert: { ...alert, state: "disabled", direct_fails: true, members_affected: true } })))
+      .toMatch(/text-destructive[^>]*>Requests to m fail/)
   })
 })
 
@@ -171,16 +212,16 @@ describe("the provider table", () => {
       { ...p, connection: "bad", name: "R&D <Lab>", state: "degraded", failures: 14, failure_rate: 0.35 },
       { ...p, connection: "cool", name: "Cool", state: "cooldown", cooldown_until: "2026-12-24T09:00:00Z" },
       p, { ...p, connection: "off", name: "Switched off", state: "disabled" }))
-    const [key, bad, cool, fine, ...more] = rows(html)
+    const [key, bad, cool, fine, off, ...more] = rows(html)
     expect(more).toEqual([])
     expect(html).toContain("Last 24 hours")
-    expect(html).not.toContain("Switched off")
-    expect(words(key)).toContain("Key 2 active model(s) Credential error 0 — ")
+    expect(words(off)).toContain("Switched off Enabled models 2 Requests 40 Latency P50 120 ms P95 480 ms Disabled")
+    expect(words(key)).toContain("Key Enabled models 2 Requests 0 Credential error 0 — ")
     expect(bad).toContain("R&amp;D &lt;Lab&gt;")
     expect(words(bad)).toContain("Failing often 40 14 (35%)")
     expect(words(cool)).toMatch(/Cooldown · Until \d/)
-    expect(words(fine)).toContain("Working 40 0 40 reqs 120 ms / 480 ms")
-    for (const row of [key, bad, cool]) expect(row).not.toContain("bg-success")
+    expect(words(fine)).toContain("Working 40 0 120 ms / 480 ms")
+    for (const row of [key, bad, cool, off]) expect(row).not.toContain("bg-success")
     expect(fine).toContain("bg-success")
   })
 
@@ -195,8 +236,8 @@ describe("the provider table", () => {
   it("has no page to open for a provider of the configuration file, and no percentile of a few requests", () => {
     const [row] = rows(draw(verdict({ ...p, connection: "plugin", name: "From file", from_config: true, models: 0, requests: 3, p50_latency_ms: null, p95_latency_ms: null })))
     expect(row).not.toContain("/vendors/")
-    expect(row).not.toContain("active model")
-    expect(row).toContain("Not enough samples")
+    expect(row).not.toContain("Enabled models")
+    expect(words(row)).toContain("Latency Not enough samples")
   })
 
   it("uses SPA navigation, marks the provider link as the row action, and distinguishes the records icon", () => {

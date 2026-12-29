@@ -304,9 +304,20 @@ func TestDemoPagesShowTheSameFigures(t *testing.T) {
 		ByGroup map[string]struct {
 			SettledMicros map[string]int64 `json:"settled_micros"`
 		} `json:"by_group"`
+		Requests []struct {
+			RequestID string `json:"request_id"`
+			State     string `json:"state"`
+			Cost      *int64 `json:"cost_micros"`
+			Currency  string `json:"currency"`
+		} `json:"requests"`
 		Count int `json:"count"`
 	}
 	getJSON(t, alice, address+"/admin/api/usage/billing?month="+billMonth, &billing)
+	for _, r := range billing.Requests {
+		if r.State == "not_billed" && (r.Cost == nil || *r.Cost != 0 || r.Currency == "") {
+			t.Errorf("demo billing report not_billed %s = cost=%v currency=%q, want 0 and currency", r.RequestID, r.Cost, r.Currency)
+		}
+	}
 	if billing.ByGroup["data"].SettledMicros["USD"] != pool.Spent {
 		t.Errorf("billing data group = %d, shared pool = %d", billing.ByGroup["data"].SettledMicros["USD"], pool.Spent)
 	}
@@ -330,8 +341,17 @@ func TestDemoPagesShowTheSameFigures(t *testing.T) {
 	}
 	fCost := slices.Index(focusRows[0], "BilledCost")
 	fCur := slices.Index(focusRows[0], "BillingCurrency")
+	fPending := slices.Index(focusRows[0], "x_portico_cost_pending")
+	fCharge := slices.Index(focusRows[0], "x_portico_charge")
 	focusSum := map[string]int64{}
+	var focusNotBilled int64
 	for _, r := range focusRows[1:] {
+		if r[fCharge] == "not_billed" {
+			focusNotBilled++
+			if r[fCost] != "0.000000" || r[fPending] != "false" || r[fCur] == "" {
+				t.Errorf("demo FOCUS CSV not_billed row = cost=%q currency=%q pending=%q, want 0.000000/non-empty/false", r[fCost], r[fCur], r[fPending])
+			}
+		}
 		if r[fCost] == "" {
 			continue
 		}
@@ -340,6 +360,9 @@ func TestDemoPagesShowTheSameFigures(t *testing.T) {
 			t.Fatal(err)
 		}
 		focusSum[r[fCur]] += micros
+	}
+	if focusNotBilled != billing.Totals.Requests["not_billed"] {
+		t.Errorf("FOCUS CSV not_billed = %d, billing totals = %d", focusNotBilled, billing.Totals.Requests["not_billed"])
 	}
 	if focusSum["USD"] != billing.Totals.SettledMicros["USD"] {
 		t.Errorf("FOCUS CSV sum = %v, billing totals = %v", focusSum, billing.Totals.SettledMicros)

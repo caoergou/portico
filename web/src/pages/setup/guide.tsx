@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useI18n } from "@/i18n"
+import { STATUS_LINE } from "../overview/overview-data"
 import { guideHidden, guideOpen, hideStartup, restoreStartup, inFirstRun, markStartup, startupExtras } from "./data"
 import { stepMarks, useStartup } from "./steps"
 
@@ -72,11 +73,11 @@ export function StartupGuide({ finished, onFinish }: { finished?: boolean; onFin
     if (focused.current || !open || !inFirstRun()) return
     focused.current = true
     const at = document.activeElement
-    if (!at || at === document.body || at.id === "main" || (dismissed === false && at.id === "live-heading")) link.current?.focus()
+    if (!at || at === document.body || at.id === "main" || (dismissed === false && at.id === STATUS_LINE)) link.current?.focus()
   }, [dismissed, next, open])
   if (hidden && restore && onFinish) return (
     <Button variant="link" className="self-start px-0" onClick={() => {
-      document.getElementById("live-heading")?.focus()
+      document.getElementById(STATUS_LINE)?.focus()
       restoreStartup(restore)
       focused.current = false
       setOpened(false)
@@ -93,7 +94,7 @@ export function StartupGuide({ finished, onFinish }: { finished?: boolean; onFin
           <CardTitle>{t("setup.firstRequest")}</CardTitle>
           {(request?.preference || complete) && <Button variant="ghost" onClick={() => {
             if (!complete && request?.preference) hideStartup(request.preference)
-            document.getElementById("live-heading")?.focus()
+            document.getElementById(STATUS_LINE)?.focus()
             setDismissed(true)
           }}>{t("setup.hideGuide")}</Button>}
         </div>

@@ -52,17 +52,11 @@ export function rowTotals(ids: string[], directory: Directory): Totals {
   return { requests, success: judged ? succeeded / judged : null }
 }
 
-function routesOf(account: Account) { return account.deployments }
-function routeModel(route: Account["deployments"][number]) { return route.public_model }
-function isOn(route: Account["deployments"][number]) { return route.enabled }
 
 type Props = { name: string; accounts: Account[]; directory: Directory; stats: Map<string, Attempts> }
 
 export function ProviderSummary({ name, accounts, directory, stats }: Props) {
   const { t, locale } = useI18n()
-  const routes = accounts.flatMap(routesOf)
-  const models = new Set(routes.map(routeModel))
-  const enabled = new Set(routes.filter(isOn).map(routeModel))
   // The gateway lists the account that needs a look first at the top.
   const order = directory.health_verdict?.providers.map((p) => p.connection) ?? []
   const states = accounts.map((a) => accountHealth(a, directory)).sort((a, b) => order.indexOf(a?.connection ?? "") - order.indexOf(b?.connection ?? ""))
@@ -73,8 +67,8 @@ export function ProviderSummary({ name, accounts, directory, stats }: Props) {
     <TableCell colSpan={4} className="whitespace-normal wrap-anywhere">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 py-1 text-xs tabular-nums">
         <strong className="text-foreground">{name} · {t("vendors.accounts", accounts.length)}</strong>
-        {worst && <StateDot state={worst.state}>{worst.state === "working" ? undefined : `${stateText(t, worst.state)} · ${worst.name}`}</StateDot>}
-        <span>{t("vendors.activeModels", enabled.size, models.size)}</span>
+        {/* Every account below names its own state. This row repeats only the one that needs a look. */}
+        {worst && worst.state !== "working" && <StateDot state={worst.state}>{stateText(t, worst.state)} · {worst.name}</StateDot>}
         <span className="ms-auto">{t("vendors.success")} {summary?.success == null ? "—" : formatPercent(summary.success, locale)}
           {summary && " · " + t("vendors.requests", summary.requests.toLocaleString(locale))}</span>
         <span>{t("vendors.cost")} {amount == null ? "—" : formatUSD(amount)} {summary?.pending ? t("vendors.waiting", summary.pending) : ""}</span>

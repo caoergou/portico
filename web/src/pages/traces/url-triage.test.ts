@@ -98,6 +98,7 @@ describe("Cross-page pre-filtered triage deep-links and URL state hydration", ()
               remaining_seconds: 45,
               direct_fails: false,
               fixed_names: [],
+              backups: [{ connection: "backup", name: "Backup" }],
               members_affected: false,
             },
           ],

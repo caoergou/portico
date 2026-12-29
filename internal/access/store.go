@@ -64,7 +64,7 @@ func openStore(path string, upgrade UpgradeOptions) (*store, error) {
 	trimmed := strings.TrimSpace(path)
 	lower := strings.ToLower(trimmed)
 	if strings.HasPrefix(lower, "postgres://") || strings.HasPrefix(lower, "postgresql://") {
-		pgStore, err := OpenPostgresStore(context.Background(), trimmed, db.PGPoolConfig{})
+		pgStore, err := openPostgresStore(context.Background(), trimmed, db.PGPoolConfig{}, upgrade.ProgramVersion)
 		if err != nil {
 			return nil, err
 		}

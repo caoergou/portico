@@ -4,13 +4,10 @@ import * as React from "react"
 import { Heading } from "@/components/heading"
 import { Button } from "@/components/ui/button"
 import { useI18n } from "@/i18n"
-import { countdown } from "@/lib/time"
 import { useTime } from "@/lib/time-zone"
-import { usePortal } from "@/lib/portal"
-import { ApiError, readJSON } from "./api"
-import { Stat } from "./cards"
-import { hasCoolingPlugin, liveAccounts, type Catalog, type LiveDirectory } from "./live-accounts"
-import { formatCount, formatPercent, isCredentialErrorState, isLiveHour, liveReading, LIVE_BUCKETS, recordsPath, type LiveStats } from "./overview-data"
+import { ApiError, readJSON } from "../overview/api"
+import { Stat } from "../overview/cards"
+import { formatCount, formatPercent, isLiveHour, liveReading, LIVE_BUCKETS, recordsPath, type LiveStats } from "../overview/overview-data"
 
 const LIVE_URL = "/admin/api/stats/upstreams?window=1h&bucket=1m"
 const REFRESH_MS = 30_000
@@ -22,61 +19,9 @@ type State =
   | { kind: "error"; requestId: string }
   | { kind: "ready"; data: LiveStats; received: number }
 
-type Snapshot = { data: LiveStats; received: number; directory: LiveDirectory }
-
-function AccountAlerts({ data, received, directory }: Snapshot) {
-  const { t } = useI18n()
-  const time = useTime()
-  const catalog = usePortal<Catalog>(hasCoolingPlugin(data) ? "/portal/api/me" : null)
-  const alerts = React.useMemo(() => liveAccounts(data, received, directory, catalog.data), [data, received, directory, catalog.data])
-  const ticking = alerts.some(row => !!row.seconds)
-  const [now, setNow] = React.useState(received)
-  React.useEffect(() => {
-    if (!ticking) return
-    let timer: ReturnType<typeof setInterval> | undefined
-    function resume() {
-      clearInterval(timer)
-      if (!document.hidden) {
-        setNow(Date.now())
-        timer = setInterval(() => setNow(Date.now()), 1000)
-      }
-    }
-    resume()
-    document.addEventListener("visibilitychange", resume)
-    return () => {
-      document.removeEventListener("visibilitychange", resume)
-      clearInterval(timer)
-    }
-  }, [ticking])
-  if (!alerts.length) return null
-  return (
-    <ul className="divide-y text-sm">
-      {alerts.map(row => (
-        <li key={row.id} className="flex flex-wrap items-baseline justify-between gap-2 py-2 wrap-anywhere">
-          <span>{row.name}</span>
-          <span className={isCredentialErrorState(row.state) || row.state === "failed" ? "tabular-nums text-destructive" : "tabular-nums text-warning"}>
-            {row.until !== null ? t("overview.live.cooldown", time.clock(row.until)) :
-              isCredentialErrorState(row.state) ? t("overview.state.credential_error") :
-              row.state === "cooldown" ? t("status.cooldown") :
-              row.state === "credential_paused" ? t("status.credential_paused") :
-              row.state === "disabled" ? t("overview.state.disabled") :
-              row.state === "failed" ? t("status.error") : t("overview.state.unknown")}
-            {row.seconds !== null && <span data-cooldown={row.seconds}> · {countdown(row.seconds - Math.max(0, Math.floor((now - received) / 1000)))}</span>}
-          </span>
-        </li>
-      ))}
-    </ul>
-  )
-}
-
 // The last hour, minute by minute. It reads the live endpoint on its own and
 // keeps reading it, so the page above it never waits for the strip.
-export function LiveStrip({
-  showAlerts = true,
-  independentRange = false,
-  refresh,
-  ...directory
-}: LiveDirectory & { showAlerts?: boolean; independentRange?: boolean; /** Counts up when the page is refreshed. */ refresh?: number }) {
+export function LiveStrip({ refresh }: { /** Counts up when the page is refreshed. */ refresh?: number }) {
   const { t, locale } = useI18n()
   const [state, setState] = React.useState<State>({ kind: "loading" })
   const [attempt, setAttempt] = React.useState(0)
@@ -141,14 +86,12 @@ export function LiveStrip({
   const activeTime = activeIndex !== null && reading ? reading.times[activeIndex] : null
 
   return (
-    <section data-testid="live-strip" className="space-y-2 rounded-lg border p-3.5">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <Heading id="live-heading" tabIndex={-1} level={2}>{t("overview.live.title")}</Heading>
-          <p className="text-xs text-muted-foreground">
-            {t(independentRange ? "overview.live.independent_window" : "overview.live.window")}
-          </p>
-        </div>
+    <section data-testid="live-strip" className="space-y-2">
+      <div className="flex flex-wrap items-baseline gap-x-2">
+        <Heading level={2}>{t("overview.live.title")}</Heading>
+        {state.kind === "ready" && <time className="text-xs text-muted-foreground tabular-nums" dateTime={new Date(state.received).toISOString()}>
+          {t("overview.live.updated", time.clock(state.received))}
+        </time>}
       </div>
       <div data-live-content>
         {state.kind === "unavailable" && <p className="text-muted-foreground text-sm">{t("overview.live.unavailable")}</p>}
@@ -168,12 +111,10 @@ export function LiveStrip({
         )}
         {reading && (
           <div className="flex flex-col gap-3">
-            <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
-              <div className="col-span-2 sm:col-span-1">
-                <Stat label={t("overview.live.requests")} value={reading.requests === null ? "—" : formatCount(reading.requests, locale)}
-                  href={reading.requests ? recordsPath({ ...hour }) : undefined} />
-              </div>
-              <Stat label={t("overview.live.error_rate")} value={reading.rate === null ? "—" : formatPercent(reading.rate, locale)}
+            <div className="grid grid-cols-3 gap-3 text-sm">
+              <Stat label={t("overview.live.requests")} value={reading.requests === null ? "—" : formatCount(reading.requests, locale)}
+                href={reading.requests ? recordsPath({ ...hour }) : undefined} />
+              <Stat label={t("overview.spend.error_rate")} value={reading.rate === null ? "—" : formatPercent(reading.rate, locale)}
                 href={reading.rate ? recordsPath({ status: "failure", ...hour }) : undefined} />
               <Stat label={t("overview.live.failovers")} value={reading.failovers === null ? "—" : formatCount(reading.failovers, locale)} />
             </div>
@@ -253,20 +194,12 @@ export function LiveStrip({
               </div>
             </div>
             {reading.requests === 0 && <p className="text-muted-foreground text-sm">{t("overview.live.empty")}</p>}
-            {state.kind === "ready" && (
-              <>
-                {showAlerts && <AccountAlerts data={state.data} received={state.received} directory={directory} />}
-                <time className="text-muted-foreground text-xs" dateTime={new Date(state.received).toISOString()}>
-                  {t("overview.live.updated", time.clock(state.received))}
-                </time>
-              </>
-            )}
             {/* DESIGN.md: a chart carries a tabular alternative. */}
             <table className="sr-only">
               <caption>{t("overview.live.requests")}</caption>
               <thead>
                 <tr>
-                  <th>{t("overview.live.window")}</th>
+                  <th>{t("overview.live.title")}</th>
                   <th>{t("overview.spend.calls")}</th>
                 </tr>
               </thead>

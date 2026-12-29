@@ -173,7 +173,7 @@ func (r *routeReach) impact(model string) (directFails bool, fixed []fixedNameRe
 		if !slices.Contains(slot.FallbackModels, model) && slot.PrimaryModel != model {
 			continue
 		}
-		if by := r.servedBy(slot); by != slot.PrimaryModel && (directFails || by == "") {
+		if by := r.servedBy(slot); by != slot.PrimaryModel && (slot.PrimaryModel == model || directFails || by == "") {
 			fixed = append(fixed, fixedNameReach{slot.Name, by})
 		}
 	}

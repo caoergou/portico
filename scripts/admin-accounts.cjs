@@ -984,7 +984,8 @@ test('provider summary shows success with requests and spend, never speed, and r
   const { minuteTime, browserZone } = await load('lib/time.ts')
   for (const value of ['ENV_NAME', 'mask-123', 'Solo', 'Lab 0', 'Lab 1', minuteTime(expiry, browserZone())])
     assert.ok(page.textContent.includes(value), value)
-  assert.match(summary(), /Enabled models 1\/1/)
+  // Each account says how many models it has.
+  assert.doesNotMatch(summary(), /Enabled models/)
   // The accounts of a provider have the state of the one that needs a look first.
   assert.match(summary(), /Failing often · Lab two/)
   const show = upstreams => page.render(AccountList, { ...props, history: { data: { upstreams } } })
@@ -2754,13 +2755,13 @@ test('the overview keeps a finished guide for this visit, over another period an
     await settle()
     assert.match(page.textContent, /3 of 3 complete/)
     assert.equal(marked(prefs), false)
-    // One button reads the figures of the period and the live strip.
+    // One button reads the figures of the period. The live strip stands on System health.
     const seen = part => globalThis.fetch.mock.calls.filter(call => String(call.arguments[0]).includes(part)).length
     const before = ['/admin/api/overview?', 'window=1h'].map(seen)
     assert.equal(page.all(n => n.getAttribute('data-refresh') !== null).length, 1)
     await page.all(n => n.getAttribute('data-refresh') !== null)[0].click()
     await settle()
-    assert.deepEqual(['/admin/api/overview?', 'window=1h'].map(seen), before.map(n => n + 1))
+    assert.deepEqual(['/admin/api/overview?', 'window=1h'].map(seen), [before[0] + 1, 0])
     await show(past)
     assert.doesNotMatch(page.textContent, /3 of 3 complete/)
     await show(month)
@@ -2773,7 +2774,7 @@ test('the overview keeps a finished guide for this visit, over another period an
     await settle()
     assert.match(page.textContent, /2 of 3 complete/)
     await page.button('Hide guide').click()
-    assert.equal(document.activeElement?.getAttribute('id'), 'live-heading')
+    assert.equal(document.activeElement?.getAttribute('id'), 'overview-status')
     await page.button('Show first request guide').click()
     await settle()
     assert.match(page.textContent, /2 of 3 complete/)
@@ -2781,7 +2782,7 @@ test('the overview keeps a finished guide for this visit, over another period an
     answers.first = { guide_open: false, answered: true }
     await page.button('Show first request guide').click()
     await settle()
-    assert.equal(document.activeElement?.getAttribute('id'), 'live-heading')
+    assert.equal(document.activeElement?.getAttribute('id'), 'overview-status')
     assert.doesNotMatch(page.textContent, /Show first request guide|Make your first request/)
     await page.render(() => null)
   } finally {

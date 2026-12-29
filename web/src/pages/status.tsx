@@ -15,24 +15,24 @@ import { clientName, clientPart } from "@/lib/client-name"
 import { providerSummary } from "@/lib/pending"
 import { countdown, exactDuration } from "@/lib/time"
 import { useTime } from "@/lib/time-zone"
-import { usePortal } from "@/lib/portal"
-import { causeKey, formatCount, isCredentialErrorState, LINK, recordsPath, type Account } from "./overview/overview-data"
+import { useLastGood, usePortal } from "@/lib/portal"
+import { causeKey, formatCount, LINK, recordsPath, type Account } from "./overview/overview-data"
 import { LiveSessions } from "./sessions/control"
-import { accountsPath, alertGroups, eventCostText, filtered, filters, impactText, tracePath, type Filter, type RequestEvent, type Snapshot } from "./status/data"
+import { accountsPath, alertGroups, alertProvider, eventCostText, filtered, filters, tracePath, type Alert, type Filter, type RequestEvent, type Snapshot } from "./status/data"
 import { PausedAccount } from "./status/paused-account"
 import { HealthHistory } from "./status/history"
+import { LiveStrip } from "./status/live-strip"
 import { heldEvents, useStatusEvents } from "./status/poll"
 import { ProviderHealth } from "./status/upstreams"
-import { HealthLine } from "./status/verdict"
+import { AlertText, HealthLine } from "./status/verdict"
 import { Outcome } from "./traces/detail"
 
 const MAX_RECENT_EVENTS = 10
 
-export type AlertItem = Snapshot["alerts"][number]
-
-export function Alerts({ alerts }: { alerts: AlertItem[] }) {
+/** What keeps requests away from a provider now, those that members feel first. */
+export function Alerts({ alerts }: { alerts: Alert[] }) {
   const { t } = useI18n()
-  const [tick, setTick] = React.useState<{ alerts: AlertItem[]; elapsed: number }>({ alerts, elapsed: 0 })
+  const [tick, setTick] = React.useState<{ alerts: Alert[]; elapsed: number }>({ alerts, elapsed: 0 })
   const groups = React.useMemo(() => alertGroups(alerts), [alerts])
   const hasCountdown = alerts.some((a) => a.remaining_seconds > 0)
 
@@ -62,7 +62,7 @@ export function Alerts({ alerts }: { alerts: AlertItem[] }) {
 
   if (!alerts.length) return null
   return (
-    <section aria-label={t("status.health")} className="text-sm">
+    <section aria-label={t("status.health")} data-testid="status-alerts" className="text-sm">
       <div className="flex flex-wrap items-baseline gap-2">
         <Heading level={2}>{t("status.health")}</Heading>
         <span className="text-muted-foreground tabular-nums">{groups.length}</span>
@@ -74,44 +74,13 @@ export function Alerts({ alerts }: { alerts: AlertItem[] }) {
             return <li key={`paused:${a.connection}`} className="py-3"><PausedAccount alerts={group} elapsed={elapsed} /></li>
           }
           const remaining = Math.max(0, a.remaining_seconds - elapsed)
-          const vendorHref = a.connection
-            ? `/vendors?connection=${encodeURIComponent(a.connection)}`
-            : a.name ? `/vendors?${new URLSearchParams({ q: a.name })}` : "/vendors"
-          // A failed test can be the reason too.
-          const tracesHref = recordsPath({ status: "error", ...(a.model && { model: a.model }) })
-          const broken = a.state === "credential_paused"
-            ? a.members_affected
-            : isCredentialErrorState(a.state) || a.state === "failed" || a.state === "disabled"
-          const stateText = a.state === "credential_paused" ? t("overview.status.paused")
-            : isCredentialErrorState(a.state) ? t("overview.state.credential_error")
-            : a.state === "cooldown"
-              ? t("status.cooldown")
-              : a.state === "disabled"
-                ? t("status.credential_paused")
-                : a.state === "half_open"
-                  ? t("status.half_open")
-                  : t("status.error")
-          const classifiedReason = a.reason && ["balance_exhausted", "key_invalid", "model_not_found", "region_refused", "overloaded", "rate_limited"].includes(a.reason)
-            ? t(causeKey(a.reason, true))
-            : ""
           return (
-            <li key={i} className="flex flex-wrap items-center gap-x-4 gap-y-1.5 py-3 wrap-anywhere">
-              <StatusDot
-                tone={a.members_affected || broken ? "danger" : "warn"}
-                label={<span className="font-semibold">{a.name || t("status.account")}</span>}
-              />
-              <code className="font-mono text-xs text-muted-foreground">{a.model}</code>
-              <span className={`tabular-nums ${broken ? "text-destructive" : "text-warning"}`} data-remaining={a.remaining_seconds > 0 ? remaining : undefined}>
-                {stateText}
-                {classifiedReason && ` · ${classifiedReason}`}
-                {a.remaining_seconds > 0 && ` · ${t("status.remaining", countdown(remaining))}`}
-              </span>
-              <span className="text-xs text-muted-foreground md:ml-auto">
-                {impactText(a, t).join(" · ")}
-              </span>
-              <span className="flex gap-x-4">
-                <a href={tracesHref} data-testid="status-alert-traces" className={`${LINK} text-xs`}>{t("status.view_errors")}</a>
-                <a href={vendorHref} className={`${LINK} text-xs`}>{t("status.troubleshoot")}</a>
+            <li key={i} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3 wrap-anywhere">
+              <AlertText alert={a} left={a.remaining_seconds > 0 && <span className="tabular-nums" data-remaining={remaining}> · {t("status.remaining", countdown(remaining))}</span>} />
+              <span className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                {/* A failed test can be the reason too. */}
+                <a href={recordsPath({ status: "error", ...(a.model && { model: a.model }) })} data-testid="status-alert-traces" className={`${LINK} text-xs`}>{t("status.view_errors")}</a>
+                <Button asChild variant="outline" size="sm"><a href={alertProvider(a)}>{t("status.troubleshoot")}</a></Button>
               </span>
             </li>
           )
@@ -232,12 +201,17 @@ export function EventList({ events: latest, panel }: Pick<Snapshot, "events"> & 
 type AccountsPayload = { connections: Account[] }
 const validAccounts = (data?: AccountsPayload): data is AccountsPayload => Array.isArray(data?.connections)
 
+type People = { people: { user: string; name: string }[] }
+const validPeople = (data?: People): data is People => Array.isArray(data?.people)
+
 export default function StatusPage() {
   const { t, locale } = useI18n()
   const time = useTime()
   const [attempt, setAttempt] = React.useState(0)
   const answer = useStatusEvents(attempt)
   const accounts = usePortal<AccountsPayload>(accountsPath, 0, validAccounts)
+  const people = usePortal<People>("/admin/api/directory/names", 0, validPeople)
+  const directory = useLastGood(people)
   const snapshot = answer?.snapshot
   const pending = answer?.attempt !== attempt
   const state = answer?.state === "ready" && !answer.snapshot.events.length ? "empty" : answer?.state ?? "loading"
@@ -245,6 +219,7 @@ export default function StatusPage() {
     if (!pending) {
       setAttempt(n => n + 1)
       accounts.reload()
+      people.reload()
     }
   }
   const scroller = React.useRef<HTMLDivElement>(null)
@@ -259,6 +234,7 @@ export default function StatusPage() {
     }
   }, [answer])
 
+  const names = React.useMemo(() => new Map(directory?.people.map((p) => [p.user, p.name || p.user])), [directory])
   const accountNames = React.useMemo(() => {
     const map = new Map<string, string>()
     const byModel = new Map<string, Set<string>>()
@@ -278,31 +254,11 @@ export default function StatusPage() {
   }, [accounts.data])
 
   // The gateway decides every alert and its impact; the page only shows them.
-  const allAlerts: AlertItem[] = snapshot?.alerts ?? []
+  const allAlerts = snapshot?.alerts ?? []
   // "No problems" also needs the event list: an unread list is not a quiet day.
   const quiet = !!snapshot && !snapshot.events.length && answer?.state === "ready"
   const connList = accounts.data?.connections
   const { noProviders, noRoutes, untested } = providerSummary(snapshot?.health_verdict, connList)
-  const affected = allAlerts.filter(a => a.members_affected)
-  const groups = alertGroups(allAlerts)
-  const credentials = groups.filter(([a]) => isCredentialErrorState(a.state) || a.state === "failed")
-  const credAlertCount = credentials.length
-  const pausedAlertCount = groups.filter(([a]) => a.state === "disabled").length
-  const otherAlertCount = groups.length - credAlertCount - pausedAlertCount
-  const danger = affected.length > 0 || credentials.some(([a]) => a.state !== "credential_paused")
-  const onlyPausedKeys = allAlerts.length > 0 && allAlerts.every(a => a.state === "credential_paused")
-  const affectedModels = new Set(affected.map(a => a.model)).size
-  const keySummary = onlyPausedKeys
-    ? credAlertCount === 1 ? t("status.one_key_paused") : t("status.keys_paused", formatCount(credAlertCount, locale))
-    : t("status.overview_cred", formatCount(credAlertCount, locale))
-  const impactSummary = !affected.length ? t("status.overview_standby")
-    : !onlyPausedKeys || affected.some(a => !a.direct_fails) ? t("status.overview_impacted", formatCount(affected.length, locale))
-      : affectedModels === 1 ? t("status.one_model_affected") : t("status.models_affected", formatCount(affectedModels, locale))
-  const alertSummaryParts = [
-    credAlertCount > 0 ? keySummary : "",
-    pausedAlertCount > 0 ? t("status.overview_paused", formatCount(pausedAlertCount, locale)) : "",
-    otherAlertCount > 0 ? t("status.overview_cool", formatCount(otherAlertCount, locale)) : "",
-  ].filter(Boolean)
 
   return (
     <PortalPage
@@ -317,49 +273,33 @@ export default function StatusPage() {
     >
       <div className="space-y-8">
         <GuardrailNotice alert={snapshot?.guardrail_alert} />
-        <section data-testid="status-health-overview" className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm tabular-nums">
-          {snapshot ? (
-            !allAlerts.length && noProviders ? (
-              <>
-                <StatusDot tone="muted" label={<span className="font-semibold">{t("overview.status.no_providers")}</span>} />
-                <a href="/vendors/new" className={LINK}>{t("models.newAccount")}</a>
-              </>
-            ) : !allAlerts.length && noRoutes ? (
-              <>
-                <StatusDot tone="muted" label={<span className="font-semibold">{t("overview.status.no_models")}</span>} />
-                <a href="/vendors" className={LINK}>{t("overview.status.publish_models")}</a>
-              </>
-            ) : allAlerts.length > 0 ? (
-              <StatusDot
-                tone={danger ? "danger" : "warn"}
-                label={
-                  <>
-                    <span className={danger ? "font-semibold text-destructive" : "font-semibold text-warning"}>
-                      {alertSummaryParts.join(" · ")}
-                    </span>
-                    <span className="text-muted-foreground">
-                      {" · "}
-                      {impactSummary}
-                    </span>
-                  </>
-                }
-              />
-            ) : (
-              <HealthLine verdict={snapshot.health_verdict} healthy={<StatusDot
-                tone="ok"
-                label={
-                  <span className="font-semibold">
-                    {t(untested ? "setup.testedHealthy" : "status.healthy")}
-                    {quiet && <span className="font-normal text-muted-foreground">{t("status.quiet")}</span>}
-                  </span>
-                }
-              />} />
-            )
-          ) : (
+        {snapshot && <Alerts alerts={allAlerts} />}
+        {!allAlerts.length && <section data-testid="status-health-overview" className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm tabular-nums">
+          {!snapshot ? (
             <span className="text-muted-foreground">{t("shell.loading")}</span>
+          ) : noProviders ? (
+            <>
+              <StatusDot tone="muted" label={<span className="font-semibold">{t("overview.status.no_providers")}</span>} />
+              <a href="/vendors/new" className={LINK}>{t("models.newAccount")}</a>
+            </>
+          ) : noRoutes ? (
+            <>
+              <StatusDot tone="muted" label={<span className="font-semibold">{t("overview.status.no_models")}</span>} />
+              <a href="/vendors" className={LINK}>{t("overview.status.publish_models")}</a>
+            </>
+          ) : (
+            <HealthLine verdict={snapshot.health_verdict} healthy={<StatusDot
+              tone="ok"
+              label={
+                <span className="font-semibold">
+                  {t(untested ? "setup.testedHealthy" : "status.healthy")}
+                  {quiet && <span className="font-normal text-muted-foreground">{t("status.quiet")}</span>}
+                </span>
+              }
+            />} />
           )}
           {untested && snapshot?.health_verdict?.state === "healthy" && <span>{t("setup.someUntested")}</span>}
-        </section>
+        </section>}
 
         {!answer && (
           <div aria-busy="true" aria-label={t("shell.loading")} className="space-y-4">
@@ -374,9 +314,9 @@ export default function StatusPage() {
             <Button data-testid="retry-events" aria-disabled={pending} onClick={refresh}>{t("shell.retry")}</Button>
           </div>
         )}
-        {snapshot && <Alerts alerts={allAlerts} />}
         <ProviderHealth verdict={snapshot?.health_verdict} />
-        <LiveSessions scope="admin" refresh={attempt} compact />
+        <LiveStrip refresh={attempt} />
+        <LiveSessions scope="admin" refresh={attempt} names={names} compact />
         <HealthHistory refresh={attempt} accountNames={accountNames} />
         {snapshot && (
           <section>

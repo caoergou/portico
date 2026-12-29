@@ -3,7 +3,7 @@
 <div class="setup-flow" id="先选对身份">
   <p><a href="#在门户中操作"><strong>同事</strong> 用个人密钥</a></p>
   <p><a href="#agent"><strong>Agent</strong> 用服务账号密钥</a></p>
-  <p><a href="#让同事和-agent-共用部门预算"><code>portico/research</code> <strong>调研组共用额度</strong></a></p>
+  <p><a href="#让同事和-agent-共用组额度"><code>portico/research</code> <strong>调研组共用额度</strong></a></p>
 </div>
 
 ## 接入步骤
@@ -56,6 +56,8 @@ Agent 由你运行。[服务账号](../api.md#5-service-accounts)不能登录控
 ### 管理员 · **分组与上限** → **设置上限**
 
 </summary>
+
+<a id="让同事和-agent-共用组额度"></a>
 
 <a id="让同事和-agent-共用部门预算"></a>
 

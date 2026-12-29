@@ -857,7 +857,7 @@ function visibility(doc) {
 }
 
 test('live strip refreshes on demand, skips hidden reads and stops on denial or navigation', async t => {
-  const { LiveStrip } = await load('pages/overview/live-strip.tsx');
+  const { LiveStrip } = await load('pages/status/live-strip.tsx');
   const data = { from: '2026-12-05T08:00:00Z', to: '2026-12-05T09:00:00Z', bucket_seconds: 60,
     overall: Array.from({ length: 60 }, () => ({ requests: 0, errors: 0, failovers: 0 })),
     requests: Array.from({ length: 60 }, () => ({ requests: 0, errors: 0, failovers: 0 })) };
@@ -991,27 +991,14 @@ test('invite groups show a readable name without persisting the single-use link'
   }
 });
 
-test('live cooldowns resolve account and plugin names, with a fixed local deadline', async t => {
-  const { LiveStrip } = await load('pages/overview/live-strip.tsx');
-  const accounts = [{ id: 'research', name: 'Research account' }, { id: 'backup', name: 'Backup account' }];
-  const routes = {
-    channels: [{ id: 'cooling', name: 'Cooling route', enabled: true }, { id: 'ready', enabled: true }],
-    channel_status: { cooling: { connection_id: 'research', state: 'ready' }, ready: { connection_id: 'backup', state: 'ready' } },
-  };
-  const overall = Array.from({ length: 60 }, () => ({ requests: 0, errors: 0, failovers: 0 }));
-  const live = { from: '2026-12-05T08:00:00Z', to: '2026-12-05T09:00:00Z', bucket_seconds: 60, overall, requests: overall,
-    upstreams: [
-      { upstream_id: 'deployment:cooling', cooldown_remaining_seconds: 42, buckets: overall },
-      { upstream_id: 'deployment:ready', cooldown_remaining_seconds: 0, buckets: overall },
-      { upstream_id: 'plugin:fixture', cooldown_remaining_seconds: 5, buckets: overall },
-    ] };
-  const catalog = { capabilities: [{ plugin: 'fixture', provider: 'Plugin fixture', name: 'fallback' }] };
+test('current alerts name the provider, then who is affected, count a cooldown down and stop while the page is hidden', async t => {
+  const { Alerts } = await load('pages/status.tsx');
+  const alert = { connection: 'research', name: 'Research account', model: 'm', state: 'cooldown', reason: 'rate_limited', remaining_seconds: 42, direct_fails: true, fixed_names: [], backups: [], members_affected: true };
+  const alerts = [alert, { ...alert, connection: '', name: 'Backup account', state: 'disabled', reason: undefined, remaining_seconds: 0, direct_fails: false, backups: [{ connection: 'peer', name: 'Peer' }], members_affected: false }];
   for (const lang of ['en', 'zh-CN']) await t.test(lang, async t => {
-    const ui = await mount(t, null, { prefs: { 'portico-lang': lang },
-      api: path => Response.json(path === '/portal/api/me' ? catalog : live) });
+    const ui = await mount(t, null, { prefs: { 'portico-lang': lang } });
     const hide = visibility(ui.doc);
-    const received = Date.parse('2026-12-05T09:02:44Z');
-    let now = received;
+    let now = Date.parse('2026-12-05T09:02:44Z');
     t.mock.method(Date, 'now', () => now);
     const timers = new Set();
     t.mock.method(globalThis, 'setInterval', (fn, ms) => {
@@ -1020,19 +1007,17 @@ test('live cooldowns resolve account and plugin names, with a fixed local deadli
       return fn;
     });
     t.mock.method(globalThis, 'clearInterval', fn => timers.delete(fn));
-    await ui.render(h(LiveStrip, { routes, accounts }));
-    const until = new Intl.DateTimeFormat(lang, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(received + 42000);
-    const deadline = (lang === 'en' ? 'Cooling until ' : '冷却到 ') + until;
-    const item = ui.find('li', node => node.textContent.includes('Research account'));
-    assert.ok(item.textContent.includes(deadline));
-    assert.match(item.by('data-cooldown', '42').textContent, /0:42/);
-    assert.match(ui.el.textContent, /Plugin fixture/);
-    assert.doesNotMatch(ui.el.textContent, /Cooling route|Backup account|Unknown|未知|待核对|fallback|Z/);
+    await ui.render(h(Alerts, { alerts }));
+    const [cooling, off] = ui.el.tags('li');
+    assert.match(cooling.textContent, lang === 'en' ? /^Research account.*Cooldown.*0:42 left.*Requests to m fail/ : /^Research account.*冷却中.*剩余 0:42.*调用 m 会失败/);
+    assert.match(off.textContent, lang === 'en' ? /^Backup account.*Disabled.*m goes to Peer instead, members are not affected/ : /^Backup account.*已停用.*m 由 Peer 接替，成员不受影响/);
+    assert.equal(off.by('data-remaining', '0'), undefined);
+    // One main action each: the provider, by its ID or else by its name.
+    assert.deepEqual([cooling, off].map(row => row.tags('a').at(-1).getAttribute('href')), ['/vendors?connection=research', '/vendors?q=Backup+account']);
     assert.equal(timers.size, 1);
     now += 3000;
     await act(async () => { for (const tick of timers) tick(); });
-    assert.match(item.textContent, /0:39/);
-    assert.ok(item.textContent.includes(deadline));
+    assert.match(cooling.textContent, /0:39/);
     await hide(true);
     assert.equal(timers.size, 0);
     await hide(false);
@@ -1136,8 +1121,8 @@ test('billing by group reconciles totals per currency, drills into a group, filt
   assert.equal(new URL(ui.win.location.href).searchParams.get('page'), null);
   assert.match(ui.el.by('data-testid', 'billing-stat-settled').textContent, /90\.000000 USD/);
   assert.equal(ui.el.by('data-testid', 'billing-summary').textContent,
-    'Settled total90.000000 USD6 requestsNot in this total: 1 not billed · 1 known zero · 1 cost unknown · 1 in progress', 'and nothing else');
-  assert.match(ui.el.by('data-testid', 'billing-not-in-total').textContent, /Not in this total: 1 not billed · 1 known zero · 1 cost unknown · 1 in progress$/);
+    'Settled total90.000000 USD6 requestsNo charge: 1 not billed · 1 known zeroNot in this total: 1 unpriced · 1 in progress', 'and nothing else');
+  assert.match(ui.el.by('data-testid', 'billing-not-in-total').textContent, /Not in this total: 1 unpriced · 1 in progress$/);
   assert.match(ui.el.by('data-testid', 'billing-groups-table').textContent, /Design.*4\.800000 USD.*Eng.*84\.200000 USD.*Unallocated.*1\.000000 USD/);
   assert.match(ui.el.by('data-testid', 'native-cost-req-1').textContent, /673\.600000 CNY · rate 0\.1250/);
 

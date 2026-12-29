@@ -366,6 +366,11 @@ func MigrateSQLiteToPostgres(ctx context.Context, opts MigrateOptions) (Migratio
 		if spec.Name == "schema_migrations" && want == 0 && got == 1 {
 			continue
 		}
+		if spec.Name == "portico_upgrade_metadata" {
+			var srcMin2 int64
+			_ = srcDB.QueryRowContext(ctx, `SELECT COUNT(*) FROM portico_upgrade_metadata WHERE name = 'minimum_program_2'`).Scan(&srcMin2)
+			want += 1 - srcMin2
+		}
 		if got != want {
 			return MigrationReport{}, fmt.Errorf("migration row count parity mismatch on %s: source=%d target=%d", spec.Name, want, got)
 		}

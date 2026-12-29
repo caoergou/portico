@@ -9,7 +9,7 @@ import { livePath, validLive, validPause, type LiveList, type Summary } from "./
 import { RequestView } from "../traces/request"
 import { noEgress, validAudit, type Trace } from "../traces/data"
 
-const session = { id: "a".repeat(64), source: "header", pause: { revision: 0 } } as Summary
+const session = { id: "a".repeat(64), model: "m-1", source: "header", pause: { revision: 0 } } as Summary
 const paused = { revision: 1, paused_until: "2026-12-13T20:00:00Z" }
 const origin = "https://portal.invalid"
 const signal = new AbortController().signal
@@ -45,6 +45,9 @@ it("hides missing and inferred controls and refuses writes with a personal key",
   }))
   expect(render(session)).toContain("Pause new requests")
   expect(render({ ...session, pause: paused })).toContain("Resume requests")
+  // Two sessions of one client, or of none, have names of their own: the client or else the model, and the ID.
+  for (const [client, named] of [["codex", "Codex"], [undefined, "m-1"], ["none", "m-1"]] as const)
+    expect(render({ ...session, client }), named).toContain(`aria-label="Pause new requests · ${named} · #aaaaaaaa"`)
   const lockedHtml = render({ ...session, pause: { ...paused, admin_paused: true } })
   expect(lockedHtml).toContain("Paused by policy")
   expect(lockedHtml).toContain("resumes automatically when the timer expires")

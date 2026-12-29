@@ -20,7 +20,6 @@ import { showStartup } from "./setup/data"
 import { StartupGuide } from "./setup/guide"
 import { MembersCard, SpendCard, StatusLine } from "./overview/cards"
 import { FlowSankey, Running, TestsLink, Unsent, type Tests } from "./overview/flow-sankey"
-import { LiveStrip } from "./overview/live-strip"
 import { validImpact } from "./status/data"
 import { validVerdict } from "./status/health"
 import { SpendChart } from "./overview/spend-chart"
@@ -86,7 +85,6 @@ export default function OverviewPage({ hash }: { hash: string }) {
   const [guideDone, setGuideDone] = React.useState<boolean>()
 
   const [turn, redraw] = React.useReducer((n: number) => n + 1, 0)
-  const [live, readLive] = React.useReducer((n: number) => n + 1, 0)
   React.useEffect(() => {
     const onPop = () => redraw()
     window.addEventListener("popstate", onPop)
@@ -197,7 +195,7 @@ export default function OverviewPage({ hash }: { hash: string }) {
       testId="overview-page"
       title={t("nav.home")}
       status={ready && (ready.query !== query || refreshing) ? <span role="status">{t("shell.loading")}</span> : utc ? undefined : t("time.utc_days")}
-      refresh={{ busy: refreshing || overview.loading || flows.loading, onClick: () => { reloadRange(); reloadStatus(); reloadPending(); readLive() } }}
+      refresh={{ busy: refreshing || overview.loading || flows.loading, onClick: () => { reloadRange(); reloadStatus(); reloadPending() } }}
       actions={<PeriodMenu value={choice === "custom" ? "" : choice} options={PRESETS} choose={(preset) => setRange(presetRange(preset, today))}
         text={days} full={days} calendar={{ days: range, today, choose: setRange }} className="max-md:min-w-0" />}
     >
@@ -224,7 +222,6 @@ export default function OverviewPage({ hash }: { hash: string }) {
             {guide}
           </>
         )}
-        <LiveStrip refresh={live} routes={statusRead.data} accounts={accounts} showAlerts={false} independentRange />
         {ready && sankey && (
           ready.overview.calls === 0 ? !guide && (
             <section className="py-12 text-center">

@@ -68,7 +68,8 @@ it("subscribes to only lean reads on mount without fetching full directories", (
   for (const path of retired) expect(paths).not.toContain(path)
   expect(html).toContain('aria-busy="true"')
   expect(html).toContain('data-testid="overview-page"')
-  expect(html).toContain('data-testid="live-strip"')
+  // The last hour stands on System health, which it is about.
+  expect(html).not.toContain('data-testid="live-strip"')
 })
 
 it("keeps the last complete chart and its daily divisor until both new answers arrive", () => {
@@ -226,6 +227,7 @@ it("reports no providers connected instead of healthy when zero providers exist 
     remaining_seconds: 0,
     direct_fails: true,
     fixed_names: [],
+    backups: [],
     members_affected: true,
   }
   const pausedHtml = page({
@@ -241,7 +243,10 @@ it("reports no providers connected instead of healthy when zero providers exist 
   }).html
   expect(pausedHtml).toContain("Demo Anthropic Primary")
   expect(pausedHtml).toContain("demo-haiku-4-5")
-  expect(pausedHtml).toContain("Paused")
+  expect(pausedHtml).toContain("Requests to demo-haiku-4-5 fail")
+  // The word that Providers and System health use for it.
+  expect(pausedHtml).toContain("Disabled")
+  expect(pausedHtml).not.toContain("Paused")
   expect(pausedHtml).not.toContain("All providers healthy")
 })
 

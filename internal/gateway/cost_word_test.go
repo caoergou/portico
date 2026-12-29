@@ -147,9 +147,22 @@ func TestOneChargeOnEveryPage(t *testing.T) {
 		cols := indexCSVColumns(lines[0])
 		exported := []record{}
 		for _, line := range lines[1:] {
-			exported = append(exported, record{ID: line[cols["x_portico_request_id"]], Charge: line[cols["x_portico_charge"]]})
-			if amount := line[cols["BilledCost"]]; want[exported[len(exported)-1].ID] != "" && strings.Trim(amount, "0.") != "" {
-				t.Errorf("export: %v has an amount and no known cost", line)
+			id := line[cols["x_portico_request_id"]]
+			exported = append(exported, record{ID: id, Charge: line[cols["x_portico_charge"]]})
+			amount, pending := line[cols["BilledCost"]], line[cols["x_portico_cost_pending"]]
+			switch want[id] {
+			case "":
+				if amount == "" || pending != "false" {
+					t.Errorf("export: %v settled row missing amount or still pending", line)
+				}
+			case chargeNotBilled:
+				if amount != "0.000000" || pending != "false" {
+					t.Errorf("export: %v unbilled row has amount %q pending %q, want 0.000000/false", line, amount, pending)
+				}
+			default:
+				if amount != "" || pending != "true" {
+					t.Errorf("export: %v unknown-cost row has amount %q pending %q, want empty/true", line, amount, pending)
+				}
 			}
 		}
 		check("export", exported, all...)

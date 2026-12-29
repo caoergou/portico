@@ -66,7 +66,7 @@ Members can check their balance and reset time in **Models & limits**. A **Share
 | 401 `unauthenticated` | Check that the key is valid and the account is enabled. |
 | 403 `not_entitled` | Members can request access under **Models & limits**. For an agent, ask an administrator to check its groups and [grant model access](member-setup.md#grant-model). |
 | 429 `quota_exhausted` | Wait for the daily usage limit to reset. |
-| 429 `session_paused` | Select **Resume requests** in **Task sessions**. For an admin pause, ask an admin to resume. You can also wait for expiry. |
+| 429 `session_paused` | Select **Resume** in **Task sessions**. For an admin pause, ask an admin to resume. You can also wait for expiry. |
 | 502 `upstream_outcome_unknown` | The provider may have run and billed the call. Check the record to avoid running it twice. |
 | 503 `unpriced_model` | An administrator can check and set the price in **Models** → **Unpriced**. |
 

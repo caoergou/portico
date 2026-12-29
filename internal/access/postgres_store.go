@@ -517,10 +517,13 @@ func postgresMigrationsDDL() []string {
 			IF (SELECT version FROM schema_migrations WHERE id = 1) = 1 THEN
 				ALTER TABLE groups ADD COLUMN IF NOT EXISTS shared_pool_currency TEXT NOT NULL DEFAULT 'USD';
 				ALTER TABLE api_keys ADD COLUMN IF NOT EXISTS sub_budget_currency TEXT NOT NULL DEFAULT 'USD';
+				INSERT INTO portico_upgrade_metadata(name, value) VALUES ('minimum_program_2', 'v0.1.0')
+					ON CONFLICT (name) DO UPDATE SET value = excluded.value;
 				UPDATE schema_migrations SET version = 2 WHERE id = 1 AND version = 1;
 			END IF;
 		END
 		$v2$`,
+		`INSERT INTO portico_upgrade_metadata(name, value) VALUES ('minimum_program_2', 'v0.1.0') ON CONFLICT (name) DO NOTHING`,
 	}
 }
 
@@ -617,6 +620,9 @@ func applyTargetMigrations(ctx context.Context, d db.Dialect, exec db.TxExecer) 
 				}
 			}
 		}
+		if _, err := exec.ExecContext(ctx, `INSERT INTO portico_upgrade_metadata(name, value) VALUES ('minimum_program_2', 'v0.1.0') ON CONFLICT(name) DO UPDATE SET value = excluded.value`); err != nil {
+			return fmt.Errorf("record target minimum_program_2: %w", err)
+		}
 		if _, err := exec.ExecContext(ctx, `UPDATE schema_migrations SET version = 2 WHERE id = 1 AND version < 2`); err != nil {
 			return fmt.Errorf("advance target schema_migrations v2: %w", err)
 		}
@@ -628,13 +634,19 @@ func applyTargetMigrations(ctx context.Context, d db.Dialect, exec db.TxExecer) 
 }
 
 func verifyTargetSchemaVersion(ctx context.Context, d db.Dialect, q db.RowQuerier) error {
+	return verifyTargetSchemaVersionForProgram(ctx, d, q, "")
+}
+
+func verifyTargetSchemaVersionForProgram(ctx context.Context, d db.Dialect, q db.RowQuerier, programVersion string) error {
 	ver, err := db.MigrationVersion(ctx, q)
 	if err != nil {
 		return fmt.Errorf("verify %s schema_migrations version: %w", d, err)
 	}
 	maxVersion := int64(sqliteSchemaVersion + len(sqliteMigrations))
 	if ver > maxVersion {
-		return fmt.Errorf("%s data version %d is newer than supported version %d; use a Portico release that supports data version %d or restore a compatible backup", d, ver, maxVersion, ver)
+		var minimum string
+		_ = q.QueryRowContext(ctx, db.Rebind(d, `SELECT value FROM portico_upgrade_metadata WHERE name = ?`), fmt.Sprintf("minimum_program_%d", ver)).Scan(&minimum)
+		return unsupportedSchemaVersionError(d.String(), ver, maxVersion, minimum, programVersion)
 	}
 	return nil
 }
@@ -643,6 +655,10 @@ func verifyTargetSchemaVersion(ctx context.Context, d db.Dialect, q db.RowQuerie
 // applies pool options from PORTICO_DB_* env vars when poolCfg is zero, and runs
 // Schema v1 initialization + forward-only version verification under an advisory lock.
 func OpenPostgresStore(ctx context.Context, dsn string, poolCfg db.PGPoolConfig) (*SQLiteStore, error) {
+	return openPostgresStore(ctx, dsn, poolCfg, "")
+}
+
+func openPostgresStore(ctx context.Context, dsn string, poolCfg db.PGPoolConfig, programVersion string) (*SQLiteStore, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -666,7 +682,7 @@ func OpenPostgresStore(ctx context.Context, dsn string, poolCfg db.PGPoolConfig)
 		if err := ApplyTargetSchema(mCtx, db.DialectPostgres, pool); err != nil {
 			return err
 		}
-		return verifyTargetSchemaVersion(mCtx, db.DialectPostgres, pool)
+		return verifyTargetSchemaVersionForProgram(mCtx, db.DialectPostgres, pool, programVersion)
 	}); err != nil {
 		_ = pool.Close()
 		return nil, err

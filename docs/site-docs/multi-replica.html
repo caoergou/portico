@@ -85,7 +85,7 @@
 <li><strong>Simulated provider:</strong> Local HTTP test servers (<code>httptest.Server</code>) speaking OpenAI Chat Completions (plus Anthropic Messages and Google Gemini token-counting endpoints in the token-counting tests) that count upstream calls and return fixed usage, simulated <code>cached_tokens</code>, or a partial SSE stream. The tests call no real provider and use no API key.</li>
 </ul>
 <h3 id="run-the-suite">Run the suite</h3>
-<p>Docker and Go are required on the host:</p>
+<p>CI runs this script in <code>.github/workflows/ci.yml</code> (<code>multi-replica</code> job). To run it locally, Docker and Go are required on the host:</p>
 <pre><code class="language-sh">bash scripts/multi-replica-acceptance.sh
 </code></pre>
 <p>The script starts a disposable <code>postgres:16-alpine</code> container bound to <code>127.0.0.1</code> on an ephemeral port and runs:</p>
@@ -162,7 +162,7 @@ helm upgrade --install portico deploy/helm/portico \
 <li><code>extraEnv.PORTICO_OPERATOR_SOCKET: /keys/operator.sock</code> for <code>portico-server keys</code> and <code>portico-server requests</code></li>
 <li>Readiness probe <code>GET /readyz</code> (every 5s) and liveness probe <code>GET /healthz</code> (every 15s) from <code>templates/deployment.yaml</code></li>
 </ul>
-<p>On Kubernetes 1.30+, <code>values-postgres-replicas.yaml</code> also includes a commented <code>lifecycle.preStop.sleep.seconds: 10</code> option so load balancers stop sending new requests before shutdown begins. The gateway in default <code>all</code> role then waits up to 15 s for running requests and cancels the rest.</p>
+<p>On Kubernetes 1.30+, <code>values-postgres-replicas.yaml</code> also includes a commented <code>lifecycle.preStop.sleep.seconds: 10</code> option so load balancers stop sending new requests before shutdown begins. The gateway in default <code>all</code> role then waits up to <code>drainTimeoutSeconds</code> (default 15 s) for running requests and cancels the rest.</p>
 <p>Do not combine this values file with <code>database.type=sqlite</code> or a single-writer volume: SQLite supports at most one gateway replica, and the chart rejects <code>replicaCount &gt; 1</code> or <code>autoscaling.enabled=true</code> in SQLite mode. See the <a href="https://github.com/caoergou/portico/blob/main/deploy/helm/portico/README.md">Helm chart README</a>.</p>
 <hr />
 <p><a href="upgrade-and-backup.html">← Upgrade and backup</a></p>

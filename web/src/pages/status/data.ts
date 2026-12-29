@@ -33,41 +33,10 @@ export type RequestEvent = {
 export type Snapshot = {
   as_of: string
   truncated: boolean
-  alerts: (AlertImpact & {
-    connection: string
-    name: string
-    state: string
-    reason?: string
-    remaining_seconds: number
-    members_affected: boolean
-  })[]
+  alerts: Alert[]
   events: RequestEvent[]
   health_verdict?: HealthVerdict
   guardrail_alert?: GuardrailAlertData
-}
-
-export type AlertItem = Snapshot["alerts"][number]
-
-// Keep the gateway's priority order, including when another alert separates
-// two models. Only a paused key ties alerts to the same account-wide problem.
-export function alertGroups(alerts: AlertItem[]) {
-  const groups: AlertItem[][] = []
-  const paused = new Map<string, AlertItem[]>()
-  for (const alert of alerts) {
-    if (alert.state !== "credential_paused" || !alert.connection) {
-      groups.push([alert])
-      continue
-    }
-    const group = paused.get(alert.connection)
-    if (group) {
-      group.push(alert)
-    } else {
-      const rows = [alert]
-      paused.set(alert.connection, rows)
-      groups.push(rows)
-    }
-  }
-  return groups
 }
 
 export function filtered(events: RequestEvent[], filter: Filter) {
@@ -77,6 +46,10 @@ export function filtered(events: RequestEvent[], filter: Filter) {
 export function tracePath(requestId: string) {
   return "/traces?" + new URLSearchParams({ id: requestId })
 }
+
+/** The provider that an alert is about. */
+export const alertProvider = (a: Pick<Alert, "connection" | "name">) => a.connection ? `/vendors?connection=${encodeURIComponent(a.connection)}`
+  : a.name ? `/vendors?${new URLSearchParams({ q: a.name })}` : "/vendors"
 
 /** The filters of a link to the records. Without a period of its own it asks for all dates, not for the default of the page. */
 export const allDates = (query: Record<string, string>) => query.from || query.to ? query : { ...query, range: "all" }
@@ -98,20 +71,65 @@ export function eventCost(event: Pick<RequestEvent, "cost" | "pending">, pending
 // A fixed model name that uses the alert's model; served_by names the model
 // that answers it now, and is absent when its requests fail.
 export type FixedName = { name: string; served_by?: string }
-export type AlertImpact = { model: string; direct_fails: boolean; fixed_names: FixedName[] }
+export type AlertImpact = {
+  connection: string
+  model: string
+  direct_fails: boolean
+  fixed_names: FixedName[]
+  /** The providers that answer the model now. The alert's own provider is one of them when another of its endpoints does. */
+  backups: { connection: string; name: string }[]
+}
+export type Alert = AlertImpact & {
+  name: string
+  state: string
+  reason?: string
+  remaining_seconds: number
+  members_affected: boolean
+}
+export type AlertItem = Alert
 
-export const validImpact = (a: AlertImpact) => typeof a?.model === "string" && typeof a.direct_fails === "boolean" &&
-  Array.isArray(a.fixed_names) && a.fixed_names.every(f =>
-    typeof f?.name === "string" && (f.served_by === undefined || typeof f.served_by === "string"))
-
-// What members see while the alert lasts, as the gateway decided it: each fixed
-// name on its backup or failing, then direct calls to the model.
-export function impactText(a: AlertImpact, t: (key: MessageKey, ...args: (string | number)[]) => string) {
-  return [...fixedNameImpact(a, t), a.direct_fails ? t("status.impact.direct_fails", a.model) : t("status.standby")]
+// Keep the gateway's priority order, including when another alert separates
+// two models. Only a paused key ties alerts to the same account-wide problem.
+export function alertGroups(alerts: Alert[]) {
+  const groups: Alert[][] = []
+  const paused = new Map<string, Alert[]>()
+  for (const alert of alerts) {
+    if (alert.state !== "credential_paused" || !alert.connection) {
+      groups.push([alert])
+      continue
+    }
+    const group = paused.get(alert.connection)
+    if (group) {
+      group.push(alert)
+    } else {
+      const rows = [alert]
+      paused.set(alert.connection, rows)
+      groups.push(rows)
+    }
+  }
+  return groups
 }
 
-export function fixedNameImpact(a: AlertImpact, t: (key: MessageKey, ...args: (string | number)[]) => string) {
+export function fixedNameImpact(a: Pick<AlertImpact, "fixed_names">, t: (key: MessageKey, ...args: (string | number)[]) => string) {
   return a.fixed_names.map(f => f.served_by
     ? t("status.impact.fixed_backup", f.name, f.served_by)
     : t("status.impact.fixed_fails", f.name))
+}
+
+export const validImpact = (a: AlertImpact) => typeof a?.model === "string" && typeof a.direct_fails === "boolean" &&
+  Array.isArray(a.fixed_names) && a.fixed_names.every(f =>
+    typeof f?.name === "string" && (f.served_by === undefined || typeof f.served_by === "string")) &&
+  Array.isArray(a.backups) && a.backups.every(b => typeof b?.connection === "string" && typeof b.name === "string")
+
+// What members see while the alert lasts, as the gateway decided it: each fixed
+// name on its backup or failing, then direct calls to the model.
+export function impactText(a: AlertImpact, t: (key: MessageKey, ...args: (string | number)[]) => string, locale: string) {
+  const parts = fixedNameImpact(a, t)
+  const others = new Set(a.backups.filter(b => b.connection !== a.connection && b.name).map(b => b.name))
+  // Without a fixed name there is only one way to ask for the model.
+  parts.push(parts.length ? t(a.direct_fails ? "status.impact.direct_fails" : "status.impact.direct_works", a.model)
+    : a.direct_fails ? t("status.impact.fixed_fails", a.model)
+    : others.size ? t("status.impact.served_by", a.model, new Intl.ListFormat(locale).format(others))
+    : t("status.impact.none", a.model))
+  return parts
 }
