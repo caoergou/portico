@@ -1,11 +1,17 @@
 name: ci
 # Every pull request that is not a draft runs, documentation included: "check"
 # is required for a merge, and a workflow that does not start leaves it
-# waiting. No label starts or skips a run. An edit of the description starts
-# none either: the tests do not read it. The check that does is
-# visual-evidence.yml.
+# waiting. No label starts or skips a run. An edit of the title, the
+# description or the base branch starts none either: the tests read neither
+# text, and the check that reads the description is visual-evidence.yml.
+#
+# Only pull requests into main run. A pull request into another branch has no
+# "check" at all, so that one moved to main later cannot be merged on a result
+# for another base: it stays blocked until a push, or closing and reopening
+# it, runs the gate against main.
 on:
   pull_request:
+    branches: [main]
     types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 

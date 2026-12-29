@@ -1,6 +1,6 @@
 name: visual-evidence
-# Reads the description of the pull request, so it runs again when the
-# description is edited. It takes seconds. The tests are in ci.yml and do not
+# Reads the description of the pull request, so it runs again when the title,
+# the description or the base branch is edited. It takes seconds. The tests are in ci.yml and do not
 # run again for an edit.
 on:
   pull_request:
