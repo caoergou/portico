@@ -195,7 +195,7 @@ func TestEmbeddedModelsDevSnapshotOffline(t *testing.T) {
 	// digest) and the validator together until the next snapshot refresh.
 	wantGenerator := snapshot.GeneratorSHA256
 	if fmt.Sprintf("%x", sha256.Sum256(embeddedSnapshotJSON)) == "7759c2daeeb018de35baaaf4e2dadfa0678132bfbb273abd078b3ca02302d59b" {
-		wantGenerator = "7bad9c12b95ffa65a1ee97da99e010236057509ab53fd4b4b3a4509a8a4b1e4e"
+		wantGenerator = "89b4290ea62d8e354f4dc9e52274ddb4162d13f0514968c0903fd917b30afa26"
 	}
 	if currentSHA := fmt.Sprintf("%x", sha256.Sum256(generator)); currentSHA != wantGenerator {
 		t.Fatalf("embedded snapshot generator_sha256 mismatch: got %q, want %q", currentSHA, wantGenerator)

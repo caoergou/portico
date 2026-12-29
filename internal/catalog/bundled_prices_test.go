@@ -441,6 +441,7 @@ func TestGeneratorEvaluatesConditionsForAStandardRequest(t *testing.T) {
 		"free input only":       priceJSON("0", "2", ""),
 		"free text, paid video": `{"text":{"input":{"price":0},"output":{"price":0}},"video":{"input":{"price":1}}}`,
 		"free answers":          priceJSON("1", "0", ""),
+		"discarded rate":        priceJSON("1"+strings.Repeat("0", 308), "2", `{"when":{"utc_days":{"equals":"sat"}},"factor":2},{"when":{"utc_days":{"equals":"sun"}},"factor":3}`),
 		"discarded threshold":   priceJSON("1", "2", `{"when":{"context":{"gt":2.0}},"factor":2},{"when":{"utc_days":{"equals":"sat"}},"factor":2},{"when":{"utc_days":{"equals":"sun"}},"factor":3}`),
 		"three prices a week":   priceJSON("1", "2", `{"when":{"utc_days":{"in":["mon"]}},"factor":2},{"when":{"utc_days":{"in":["tue"]}},"factor":3}`),
 		"uneven discount":       `{"text":{"input":{"price":1,"cache":{"read":0.1}},"output":{"price":2}},"multipliers":[{"when":{` + weekdayPeak + `},"factor":{"text":{"input":{"price":2}}}}]}`,

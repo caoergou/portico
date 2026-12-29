@@ -288,8 +288,6 @@ def price_at(cost, at):
             raise NoPrice(f"condition {json.dumps(rule['when'], sort_keys=True)}")
         if applies:
             rates = {name: rate * factors[name] for name, rate in rates.items()}
-    if any(type(rate) is int and not valid_rate(rate) for rate in rates.values()):
-        raise ValueError("invalid price after multiplication")
     return {name: round(rate, 10) for name, rate in rates.items()}
 
 
@@ -452,11 +450,18 @@ def standard_price(provider_id, model_id, model, captured_at):
         elif price != current:
             out.setdefault("nx", []).append({"d": day, **price})
             current = price
-    # A later condition can discard the entire schedule. Check only
-    # thresholds that survive into a current or future snapshot price.
+    # Check derived numbers only after resolving all dates. A later
+    # condition can leave the model unpriced, discarding the whole schedule.
     for entry in (out, *out.get("nx", [])):
-        if any(not valid_int(tier["a"]) for tier in entry["p"].get("t", [])):
+        price = entry["p"]
+        tiers = price.get("t", [])
+        if any(not valid_int(tier["a"]) for tier in tiers):
             raise ValueError("invalid context threshold")
+        # allow_nan=False catches floats, but Python integers can grow past
+        # the Go reader's float64 range without becoming infinity.
+        for rates in (price, *tiers):
+            if any(type(rate) is int and not valid_rate(rate) for rate in rates.values()):
+                raise ValueError("invalid price after multiplication")
     return out
 
 
