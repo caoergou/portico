@@ -33,6 +33,18 @@ func newTermsEnv(t *testing.T) priceEnv {
 	return e
 }
 
+// newTermsEnvWith has the answers of reply in place of cachedReply.
+func newTermsEnvWith(t *testing.T, reply http.HandlerFunc) priceEnv {
+	t.Helper()
+	e := priceEnv{limitsFixture(t)}
+	addPoolDeployment(t, e.env, "a", chatAPI, 20, reply)
+	e.g.Catalog = upgradeCatalog()
+	e.limitEng()
+	e.rates(0, `{"CNY":0.14}`)
+	e.save(`{"upstream_model":"gpt-x"}`, 200)
+	return e
+}
+
 func (e priceEnv) preview(body string, want int) officialPricingPreview {
 	e.t.Helper()
 	body = strings.Replace(body, "{", fmt.Sprintf(`{"revision":%d,`, e.conn().Revision), 1)
@@ -753,6 +765,99 @@ func TestSavingAnotherAccountKeepsOfficialPricing(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
+	})
+}
+
+// The rate of the contract turns the maker's price into the one of the account. The
+// rate of the settings then turns the charge into USD. A request keeps both as they
+// were when it reserved its money.
+func TestOfficialPricingKeepsBothRatesOfARequest(t *testing.T) {
+	var e priceEnv
+	change := func() {}
+	e = newTermsEnvWith(t, func(w http.ResponseWriter, r *http.Request) {
+		change()
+		cachedReply(w, r)
+	})
+	e.billing(yuanTerms)
+	change = func() {
+		change = func() {}
+		e.billing(`{"official_pricing":{"currency":"CNY","rate_micros":14400000}}`)
+		e.rates(1, `{"CNY":0.28}`)
+	}
+	checkSettled(t, e.call(), "USD", 4_173, "CNY", 29_808, 1_400)    // 29,808 x 0.14
+	checkSettled(t, e.call(), "USD", 16_692, "CNY", 2*29_808, 2_800) // 59,616 x 0.28
+}
+
+// Embeddings and rerank reserve and settle at the price that a chat request has.
+func TestOfficialPricingOfEmbeddingsAndRerank(t *testing.T) {
+	const typed = `{"rate_card":{"currency":"CNY","input_microdollars_per_1m":2000000,"output_microdollars_per_1m":8000000}}`
+	for _, tc := range []struct {
+		name, path, body, upstream, settings string
+		confirm                              bool
+		source                               string
+		price                                int64 // millionths of CNY for a million tokens
+	}{
+		{"embeddings", "/v1/embeddings", `{"model":"pool","input":"hello"}`, "gpt-x", "", false, "official:openai", 19_440_000},
+		{"rerank", "/v1/rerank", `{"model":"pool","query":"hello","documents":["a"]}`, "gpt-x", "", false, "official:openai", 19_440_000},
+		{"a typed price", "/v1/embeddings", `{"model":"pool","input":"hello"}`, "gpt-x", typed, false, "rate_card", 2_000_000},
+		{"a confirmed price", "/v1/embeddings", `{"model":"pool","input":"hello"}`, "gpt-x-1017", "", true, "official:openai", 19_440_000},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var e priceEnv
+			e = newTermsEnvWith(t, func(w http.ResponseWriter, r *http.Request) {
+				var held int64
+				var currency string
+				if err := e.g.Access.SQLiteStore().DB().QueryRowContext(r.Context(), `SELECT amount, currency FROM quota_reservations WHERE user_id='bob'`).Scan(&held, &currency); err != nil {
+					t.Error(err)
+				}
+				if want := (r.ContentLength*tc.price + 999_999) / 1_000_000; held != want || currency != "CNY" {
+					t.Errorf("held %d %s, want %d CNY", held, currency, want)
+				}
+				e.billing(`{"official_pricing":{"currency":"CNY","rate_micros":14400000}}`) // for the next request
+				fmt.Fprint(w, `{"data":[],"results":[],"usage":{"prompt_tokens":1000}}`)
+			})
+			e.save(fmt.Sprintf(`{"upstream_model":%q}`, tc.upstream), 200)
+			e.billing(yuanTerms)
+			if tc.settings != "" {
+				e.save(tc.settings, 200)
+			}
+			if tc.confirm {
+				e.confirm(e.supplier().ConnectionRevision, routeRefs(t, e.env, "a", "pool"), 200)
+			}
+			e.native(limitsLedgerEvent(t, e.env, limitsRequest(t, e.env, "POST", tc.path, "", "kb", tc.body, 200)), tc.source, tc.price/1_000)
+		})
+	}
+}
+
+// A replica that has not read the newest terms shows the price at the old ones, with
+// the revision that belongs to it. The write finds the newer account in the store.
+func TestAStaleReplicaConfirmsNoOfficialPrice(t *testing.T) {
+	replicaStores(t, func(t *testing.T, admin, replica *env) {
+		a, b := priceEnv{admin}, priceEnv{replica}
+		a.g.Catalog, b.g.Catalog = upgradeCatalog(), upgradeCatalog()
+		addPoolDeployment(t, admin, "a", chatAPI, 20, cachedReply)
+		a.rates(0, `{"CNY":0.14}`)
+		a.save(`{"upstream_model":"gpt-x-1017"}`, 200)
+		a.billing(yuanTerms)
+		mark, _, err := b.g.RefreshIfChanged(t.Context(), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		a.billing(`{"official_pricing":{"currency":"CNY","rate_micros":14400000}}`)
+		read := b.supplier()
+		if *read.OfficialOffers[0].Price.Input != 19.44 {
+			t.Fatalf("the replica knows the new terms, so this shows nothing: %+v", read)
+		}
+		b.confirm(read.ConnectionRevision, routeRefs(t, replica, "a", "pool"), 409)
+		b.choose(read.ConnectionRevision, routeRefs(t, replica, "a", "pool"), 409)
+		if _, changed, err := b.g.RefreshIfChanged(t.Context(), &mark); err != nil || !changed {
+			t.Fatalf("poll: %v %v", changed, err)
+		}
+		if s := b.supplier(); s.OfficialPrice != nil || !s.Unpriced {
+			t.Fatalf("saved: %+v", s)
+		}
+		b.choose(b.supplier().ConnectionRevision, routeRefs(t, replica, "a", "pool"), 200)
+		b.native(b.call(), "official:openai", 2*29_808)
 	})
 }
 
