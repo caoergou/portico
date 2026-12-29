@@ -114,7 +114,7 @@ export function CopyValue({ value, label, syntax, primary, onCopy, iconOnly, cop
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span>{label}</span>{warning}{copyButton ?? button}
       </div>
-      <pre tabIndex={0} className={"bg-muted rounded-lg p-3 font-mono text-xs leading-5 " + (syntax ? "overflow-x-auto whitespace-pre" : "wrap-anywhere whitespace-pre-wrap")}><code ref={target}>
+      <pre tabIndex={0} className="bg-muted rounded-lg p-3 font-mono text-xs leading-5 wrap-anywhere whitespace-pre-wrap"><code ref={target}>
         {syntax ? tokenize(value, syntax).map(({ text, kind }, index) => <span key={index} className={tokenColor[kind]}>{text}</span>) : value}
       </code></pre>
     </div>
