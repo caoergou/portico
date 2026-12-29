@@ -348,6 +348,7 @@ data: {"type":"message_stop"}
 		`"output_tokens":-1`, `"cache_read_input_tokens":-1`).Replace(stream)
 	const cacheJSON = `{"id":"msg_mock","type":"message","role":"assistant","model":"claude-sonnet-4-6","content":[{"type":"text","text":"ok"}],"stop_reason":"end_turn","usage":{"input_tokens":8,"output_tokens":100,"cache_read_input_tokens":-1}}`
 	const cacheError = `{"type":"error","error":{"type":"overloaded_error","message":"try later"},"usage":{"input_tokens":8,"output_tokens":100,"cache_read_input_tokens":-1}}`
+	badReadType := strings.Replace(cacheError, `"cache_read_input_tokens":-1`, `"cache_read_input_tokens":"bad"`, 1)
 	plain := strings.Replace(chat, `"stream":true`, `"stream":false`, 1)
 	for _, tc := range []struct{ name, path, body, receipt string }{
 		{"messages", "/v1/messages", chat, stream},
@@ -357,21 +358,23 @@ data: {"type":"message_stop"}
 		{"chat/completions/cache-read", "/v1/chat/completions", chat, cacheStream},
 		{"messages/cache-read/plain", "/v1/messages", plain, cacheJSON},
 		{"messages/cache-read/error", "/v1/messages", plain, cacheError},
+		{"messages/cache-read/error-string", "/v1/messages", plain, badReadType},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e := limitsFixture(t)
+			upstreamError := tc.receipt == cacheError || tc.receipt == badReadType
 			var hits atomic.Int64
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				hits.Add(1)
 				if r.Method != "POST" || r.URL.Path != "/v1/messages" {
 					t.Error("unexpected endpoint")
 				}
-				if tc.receipt == cacheJSON || tc.receipt == cacheError {
+				if tc.receipt == cacheJSON || upstreamError {
 					w.Header().Set("Content-Type", "application/json")
 				} else {
 					w.Header().Set("Content-Type", "text/event-stream")
 				}
-				if tc.receipt == cacheError {
+				if upstreamError {
 					w.WriteHeader(http.StatusServiceUnavailable)
 				}
 				_, _ = w.Write([]byte(tc.receipt))
@@ -388,7 +391,7 @@ data: {"type":"message_stop"}
 			}
 			w := limitsResponse(e, "POST", tc.path, "", "kb", tc.body)
 			success := w.Code == 200 && strings.Contains(w.Body.String(), `"ok"`)
-			if hits.Load() != 1 || (tc.receipt != cacheError && !success) || (tc.receipt == cacheError && w.Code != http.StatusServiceUnavailable) {
+			if hits.Load() != 1 || (!upstreamError && !success) || (upstreamError && w.Code != http.StatusServiceUnavailable) {
 				t.Fatalf("hits=%d status=%d, body=%s", hits.Load(), w.Code, w.Body)
 			}
 			id := w.Header().Get("X-Portico-Request-Id")
@@ -401,7 +404,7 @@ data: {"type":"message_stop"}
 				t.Fatalf("ledger rows=%d err=%v", len(rows), err)
 			}
 			row := rows[0]
-			if tc.receipt == cacheError {
+			if upstreamError {
 				if len(first.Attempts) != 1 {
 					t.Fatalf("unexpected attempts: %d", len(first.Attempts))
 				}

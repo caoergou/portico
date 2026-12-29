@@ -302,9 +302,9 @@ func (r *failureReceipt[T]) counts(raw json.RawMessage, frame, total reflect.Val
 			}
 			mergeReceiptCount(field.Addr().Interface().(**float64), n)
 			if a, ok := any(&r.total).(*anthropicUsage); ok && key == "cache_read_input_tokens" {
-				// Observe each numeric occurrence before a duplicate can mask
-				// damage. Null and wrong types only affect acceptance.
-				if n == nil && (value[0] == '-' || value[0] >= '0' && value[0] <= '9') {
+				// Null supplies no count. Any other rejected value, including
+				// a quoted number, makes the read price uncertain until repaired.
+				if n == nil && !bytes.Equal(value, []byte("null")) {
 					n = new(-1.0)
 				}
 				mergeMessagesCount(&a.CacheReadTokens, n, &a.badRead)
