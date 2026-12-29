@@ -418,6 +418,7 @@ func TestGeneratorEvaluatesConditionsForAStandardRequest(t *testing.T) {
 		cost    string
 		in, out float64
 	}{
+		"image threshold":   {priceJSON("1", "2", `{"when":{"context":{"gt":2.0}},"factor":{"image":2}}`), 1, 2},
 		"plain":             {priceJSON("1", "2", ""), 1, 2},
 		"service tier":      {priceJSON("1", "2", `{"when":{"service_tier":{"equals":"priority"}},"factor":2}`), 1, 2},
 		"batch":             {priceJSON("1", "2", `{"when":{"batch":{"equals":true}},"factor":0.5}`), 1, 2},
@@ -431,6 +432,7 @@ func TestGeneratorEvaluatesConditionsForAStandardRequest(t *testing.T) {
 		"embedding":         {priceJSON("1", "0", ""), 1, 0},
 	}
 	unknown := map[string]string{
+		"unrecognized context":  priceJSON("1", "2", `{"when":{"context":{"future_operator":"large"}},"factor":2}`),
 		"unknown condition":     priceJSON("1", "2", `{"when":{"moon":{"equals":"full"}},"factor":3}`),
 		"unknown operator":      priceJSON("1", "2", `{"when":{"region":{"near":"eu"}},"factor":3}`),
 		"unknown in override":   `{"text":{"input":{"price":1,"overrides":[{"when":{"moon":{"equals":"full"}},"price":9}]},"output":{"price":2}}}`,
@@ -439,6 +441,8 @@ func TestGeneratorEvaluatesConditionsForAStandardRequest(t *testing.T) {
 		"free input only":       priceJSON("0", "2", ""),
 		"free text, paid video": `{"text":{"input":{"price":0},"output":{"price":0}},"video":{"input":{"price":1}}}`,
 		"free answers":          priceJSON("1", "0", ""),
+		"discarded rate":        priceJSON("1"+strings.Repeat("0", 308), "2", `{"when":{"utc_days":{"equals":"sat"}},"factor":2},{"when":{"utc_days":{"equals":"sun"}},"factor":3}`),
+		"discarded threshold":   priceJSON("1", "2", `{"when":{"context":{"gt":2.0}},"factor":2},{"when":{"utc_days":{"equals":"sat"}},"factor":2},{"when":{"utc_days":{"equals":"sun"}},"factor":3}`),
 		"three prices a week":   priceJSON("1", "2", `{"when":{"utc_days":{"in":["mon"]}},"factor":2},{"when":{"utc_days":{"in":["tue"]}},"factor":3}`),
 		"uneven discount":       `{"text":{"input":{"price":1,"cache":{"read":0.1}},"output":{"price":2}},"multipliers":[{"when":{` + weekdayPeak + `},"factor":{"text":{"input":{"price":2}}}}]}`,
 	}
