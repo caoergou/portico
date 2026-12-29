@@ -2,6 +2,50 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
+  <script id="site-language">
+(() => {
+  const key = 'portico.site.language';
+  const directory = location.pathname.endsWith('/');
+  if (directory && document.documentElement.lang === 'en') {
+    let choice;
+    try {
+      choice = localStorage.getItem(key);
+    } catch { /* Storage is optional. */ }
+    const languages = navigator.languages?.length ? navigator.languages : [navigator.language];
+    if (choice !== 'en' && choice !== 'zh-CN') {
+      choice = languages.find(tag => /^(en|zh)(-|$)/i.test(tag));
+    }
+    if (/^zh(-|$)/i.test(choice)) {
+      location.replace('zh/' + location.search + location.hash);
+      return;
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    const link = document.querySelector('a.lang-pill');
+    // Guides can link to their translation in the article as well as the header.
+    for (const anchor of document.links) {
+      if (anchor.href !== link.href) continue;
+      anchor.addEventListener('click', () => {
+        try {
+          localStorage.setItem(key, link.getAttribute('hreflang'));
+        } catch { /* The explicit link still works. */ }
+      });
+    }
+    // Homepage sections share IDs across languages. Guide headings can differ.
+    if (directory || location.pathname.endsWith('/index.html')) {
+      const target = new URL(link.href);
+      const sync = () => {
+        target.search = location.search;
+        target.hash = location.hash;
+        link.href = target.href;
+      };
+      sync();
+      window.addEventListener('hashchange', sync);
+    }
+  });
+})();
+</script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Portico｜管理团队模型权限的开源自托管 AI 网关</title>
   <meta name="description" content="每家供应商只需接入一次，密钥保存在网关里。同事和定时任务各用自己的 Portico 密钥。你可以按组开放模型，设置花费上限。遇到问题，用请求 ID 查记录。">
@@ -39,6 +83,7 @@
     <div class="actions">
       <a class="btn btn-primary" href="#quickstart">在本机运行演示</a>
       <a class="btn btn-secondary" href="#demo">体验在线演示</a>
+      <a class="btn btn-secondary" href="#ai-deploy">用 AI 部署</a>
     </div>
     <p class="note">按 Apache-2.0 开源。目前是早期版本，还没有安装包，需要从源码构建。 <a href="site-docs/member-setup.html#在门户中操作">收到同事邀请？查看接入步骤</a></p>
     <figure class="shot"><picture><source media="(max-width: 760px)" srcset="../media/landing-overview-phone-zh.png" width="390" height="640"><img src="../media/console-overview-zh.png" width="1280" height="498" alt="管理员概览：本月已确认花费、请求数、失败数、活跃成员数和各模型每日花费"></picture><figcaption>管理员的「概览」页。本页截图均来自演示环境，成员是虚构的，供应商由程序模拟。</figcaption></figure>
@@ -154,6 +199,27 @@ claude -p "Hello"</code></pre>
     <p>启动后打开 <a href="http://localhost:8080/auth/login">localhost:8080</a>，按在线演示的步骤操作。请只允许本机访问。停止容器后，演示数据会清空。</p>
     <h3>准备接入真实供应商？</h3>
     <p>可以先自己用，再邀请同事。 <a href="site-docs/install.html">按单机安装指南部署</a>。首个公开版本暂定为 v0.1.0。目前尚未发布，需从源码构建。</p>
+  </section>
+  <section class="section-block" id="ai-deploy">
+    <div class="section-head"><h2>用 AI 部署</h2>
+    <p>把这段提示词复制给能在本机执行终端命令的 AI 编程助手。它会启动一个使用本地账号、保留数据的实例。</p></div>
+    <p class="note">已有演示镜像、需要公司单点登录（OIDC）或多人共用服务器？ <a href="site-docs/install.html">请按安装指南操作</a></p>
+    <pre><code>请在这台电脑上新部署一个使用本地账号的 Portico 实例。
+先确认 Docker 引擎在本机运行。若不可用、连接的是远程引擎、
+8080 端口被占用，或下列镜像标签、容器名、任一卷名已存在，就停下说明原因。
+不要改动已有资源、对外开放端口或配置隧道。
+
+从 https://github.com/caoergou/portico.git 构建镜像 portico:latest。
+用这个镜像后台启动名为 portico 的容器，加 --pull=never，不加 --demo。
+只映射 127.0.0.1:8080:8080，
+挂载两个新卷 portico-data:/var/lib/portico 和 portico-keys:/keys。
+
+最多等 90 秒，确认 http://localhost:8080/readyz 返回 200 和 ready，
+且 /setup 返回 200。失败时说明原因。成功后给我 http://localhost:8080/setup
+和这条命令 docker exec portico portico-server setup-token，只展示，不执行。
+我会自行创建管理员并备份凭证封存密钥。不要读取或输出任何密钥、初始化口令，
+也不要调用供应商。告诉我如何保留两个卷并停止、重新启动容器。</code></pre>
+    <p>请在自己的终端里获取初始化口令，别把口令发到对话里。创建管理员并备份凭证封存密钥后，就可以<a href="site-docs/connect-provider.html">接入供应商</a>。</p>
   </section>
   <section id="docs" class="section-block">
     <div class="section-head"><h2>你要做什么？</h2></div>

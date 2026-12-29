@@ -4,7 +4,7 @@
 
 > **Early and moving fast.** There is no packaged release yet, so you build from source, and behavior can change between commits. The first release, v0.1.0, will cover models and web search.
 
-[简体中文](README.zh-CN.md) · [Website](https://eric.run.place/portico/) · [Open the demo](https://portico-demo-1jbz.onrender.com) · [Try it locally](#try-portico) · [Documentation](#documentation)
+[简体中文](README.zh-CN.md) · [Website](https://eric.run.place/portico/) · [Open the demo](https://portico-demo-1jbz.onrender.com) · [Deploy with AI](#deploy-with-ai) · [Try it locally](#try-portico) · [Documentation](#documentation)
 
 Connect each provider once and keep its key on the gateway. Teammates use their own Portico keys in tools like Claude Code and Codex CLI. A scheduled job uses a service account with an owner.
 
@@ -60,11 +60,39 @@ docker build -t portico https://github.com/caoergou/portico.git && docker run --
 
 Keep the demo on localhost and use only sample data. Stopping the container clears your changes.
 
+## Deploy with AI
+
+Copy this prompt into a coding assistant with terminal access on your computer. It starts a persistent instance with local accounts. If you already built the demo image, need company sign-in (OIDC) or plan to share the server, [use the installation guide](docs/guide/install.md#start-a-new-instance).
+
+```text
+Deploy a new Portico instance on this computer with local accounts.
+Use a local Docker engine. Stop if Docker is unavailable or remote,
+port 8080 is busy, or the image tag, container or either volume exists.
+Do not change existing resources, open public ports or create tunnels.
+
+Build portico:latest from https://github.com/caoergou/portico.git
+Run it detached as portico with --pull=never and without --demo.
+Publish only 127.0.0.1:8080:8080 and use two new named volumes.
+Mount portico-data:/var/lib/portico and portico-keys:/keys.
+
+Wait up to 90 seconds for http://localhost:8080/readyz to return
+200 with ready and /setup to return 200. Report any failure.
+On success give me http://localhost:8080/setup and show me the command
+docker exec portico portico-server setup-token without running it.
+I will create the admin and back up the sealing key myself.
+Never read or print secrets or call a provider. Show how to stop and
+restart the container while keeping both volumes.
+```
+
+Run the setup command yourself in a private terminal. Keep the code out of chat. Once you have created the administrator and backed up the sealing key, [connect a provider](docs/guide/connect-provider.md).
+
 ## Make your first real call
+
+If you already finished setup with the AI prompt, continue at step 3.
 
 You can be your own administrator and invite colleagues later. **To sign in through OIDC, do not follow these steps.** Use the [installation guide](docs/guide/install.md#start-a-new-instance) before the first start, because an instance set up with local accounts cannot switch.
 
-1. Stop the demo and start your own instance from the same image. If you skipped the demo, run the `docker build` part of the command above first. The two volumes keep your data and keys. A first installation needs new ones: if `docker volume ls` already lists `portico-data` or `portico-keys`, they belong to an earlier installation, so read the [installation guide](docs/guide/install.md#start-a-new-instance) first.
+1. Stop the demo and start your own instance from the same image. If you skipped the demo, run the `docker build` part of the command in [Try Portico](#try-portico) first. The two volumes keep your data and keys. A first installation needs new ones: if `docker volume ls` already lists `portico-data` or `portico-keys`, they belong to an earlier installation, so read the [installation guide](docs/guide/install.md#start-a-new-instance) first.
 
    ```sh
    docker run -d --name portico -p 127.0.0.1:8080:8080 -v portico-data:/var/lib/portico -v portico-keys:/keys portico
