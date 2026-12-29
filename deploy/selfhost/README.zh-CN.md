@@ -4,16 +4,16 @@
 
 > 发布包里只带英文版说明，本页供在仓库里阅读。首次公开发布（v0.1.0）之前没有发布包，请按下面的「从源码安装」操作，完整步骤见[安装与登录](../../docs/guide/install.zh-CN.md)。首次启动前先在本地账号和 OIDC 之间选定一种。
 
-本页介绍 Compose 部署，适合给其他人使用的主机。自己先用一个实例时，[一条 `docker run`](../../docs/guide/install.zh-CN.md#新建实例) 就够了，以后可以把它的卷转给 Compose。
+本页介绍 Compose 部署，适合给其他人使用的主机。自己先用一个实例时，[一条 `docker run`](../../docs/guide/install.zh-CN.md#新建实例) 就够了，以后可以[换到 Compose](../../docs/guide/install.zh-CN.md#把正在运行的实例换到-compose)。如果你已经有这样的实例，请直接按这个链接操作：下面的步骤会另外创建一个空实例。
 
 ## 启动 Portico
 
 ### 从发布包安装
 
-发布包里的 `compose.yaml` 已经固定了该版本的镜像。把它放进一个空目录。使用 OIDC 时，先按下文[使用 OIDC 登录](#使用-oidc-登录)填好 `.env`。然后启动 Portico。
+发布包里的 `compose.yaml` 已经固定了该版本的镜像。把它放进一个空目录。使用 OIDC 时，先按下文[使用 OIDC 登录](#使用-oidc-登录)填好 `.env`。然后启动 Portico。命令会等到 Portico 就绪才返回。如果失败，用 `docker compose logs portico` 查看原因。
 
 ```sh
-docker compose up -d
+docker compose up -d --wait
 ```
 
 使用本地账号（默认）时，读取一次性初始化口令，再从下面的第 3 步继续。使用 OIDC 时没有初始化口令，也没有初始化页面。身份提供商会把浏览器带回 `PORTICO_PUBLIC_URL` 指向的地址，所以要先配好[公开 HTTPS 地址](#使用公开-https-地址)，再打开这个地址，通过身份提供商登录。
@@ -24,11 +24,11 @@ docker compose exec portico portico-server setup-token
 
 ### 从源码安装
 
-1. 在仓库根目录运行 `docker build -t portico:local .`。将 `deploy/selfhost/compose.yaml` 复制到空目录，选择未使用的 Compose 项目名，避免复用已有数据卷。
-2. 在该目录的 `.env` 分两行写入 `COMPOSE_PROJECT_NAME=portico-pilot` 和 `PORTICO_IMAGE=portico:local`。先运行 `docker compose config --images`，确认输出为 `portico:local`。使用 OIDC 时，现在就写入[使用 OIDC 登录](#使用-oidc-登录)一节的配置，然后启动 Portico。
+1. 在仓库根目录运行 `docker build -t portico .`。将 `deploy/selfhost/compose.yaml` 复制到空目录，选择未使用的 Compose 项目名，避免复用已有数据卷。
+2. 在该目录的 `.env` 分两行写入 `COMPOSE_PROJECT_NAME=portico-pilot` 和 `PORTICO_IMAGE=portico`。先运行 `docker compose config --images`，确认输出为 `portico`。使用 OIDC 时，现在就写入[使用 OIDC 登录](#使用-oidc-登录)一节的配置，然后启动 Portico。命令会等到 Portico 就绪才返回。
 
    ```sh
-   docker compose up -d --pull never
+   docker compose up -d --wait --pull never
    ```
 
    使用本地账号时，读取一次性初始化口令。使用 OIDC 时跳过这一条和第 3 步。先配好[公开 HTTPS 地址](#使用公开-https-地址)，再打开这个地址，通过身份提供商登录。

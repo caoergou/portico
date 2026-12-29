@@ -60,19 +60,19 @@ Keep the demo on localhost and use only sample data. Stopping the container clea
 
 ## Make your first real call
 
-You can be your own administrator and invite colleagues later.
+You can be your own administrator and invite colleagues later. **To sign in through OIDC, do not follow these steps.** Use the [installation guide](docs/guide/install.md#start-a-new-instance) before the first start, because an instance set up with local accounts cannot switch.
 
-1. Stop the demo and start your own instance from the same image. If you skipped the demo, run the `docker build` part of the command above first. The two volumes keep your data and keys.
+1. Stop the demo and start your own instance from the same image. If you skipped the demo, run the `docker build` part of the command above first. The two volumes keep your data and keys. A first installation needs new ones: if `docker volume ls` already lists `portico-data` or `portico-keys`, choose two other names.
 
    ```sh
    docker run -d --name portico -p 127.0.0.1:8080:8080 -v portico-data:/var/lib/portico -v portico-keys:/keys portico
    ```
 
-2. Run `docker exec portico portico-server setup-token` to read the setup code. Open the [setup page](http://localhost:8080/setup), create the administrator and download the credential sealing key. Store it away from this host.
+2. Run `docker logs portico` until it shows `portico listening`. Then run `docker exec portico portico-server setup-token` to read the setup code. Open the [setup page](http://localhost:8080/setup), create the administrator and download the credential sealing key. Store it away from this host.
 3. [Connect a provider](docs/guide/connect-provider.md) and check the model price. Tests and calls can cost money.
 4. In **Client setup**, choose a client such as Claude Code or Codex CLI. Follow the setup instructions and send a short message, then check **My usage** for the request and its cost.
 
-To sign in through OIDC, read the [installation guide](docs/guide/install.md) before the first start. On a host that runs for other people, use [Compose](docs/guide/install.md#use-compose-when-the-host-runs-for-other-people): it adds a read-only root file system, dropped capabilities, automatic restarts and one file for all settings.
+To change a setting or upgrade later, follow the [installation guide](docs/guide/install.md#change-settings-later). On a host that runs for other people, use [Compose](docs/guide/install.md#use-compose-when-the-host-runs-for-other-people): it adds a read-only root file system, dropped capabilities, automatic restarts and one file for all settings.
 
 Before inviting remote users, set up HTTPS. People use personal keys. For a scheduled job or agent, [create a service account](docs/guide/member-setup.md) and assign an owner.
 
