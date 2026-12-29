@@ -256,6 +256,51 @@
       "cache_write_microdollars_per_1m": 15000000,
       "explicit_cache_read_microdollars_per_1m": 1000000
     },
+    "tencent-tokenhub/hy-mt3-lite": {
+      "source_url": "https://cloud.tencent.com/document/product/1823/130055",
+      "read_on": "2026-12-29",
+      "currency": "CNY",
+      "input_microdollars_per_1m": 300000,
+      "output_microdollars_per_1m": 1200000
+    },
+    "tencent-tokenhub/hy-mt3-plus": {
+      "source_url": "https://cloud.tencent.com/document/product/1823/130055",
+      "read_on": "2026-12-29",
+      "currency": "CNY",
+      "input_microdollars_per_1m": 500000,
+      "output_microdollars_per_1m": 2000000
+    },
+    "tencent-tokenhub/hy-mt3-pro": {
+      "source_url": "https://cloud.tencent.com/document/product/1823/130055",
+      "read_on": "2026-12-29",
+      "currency": "CNY",
+      "input_microdollars_per_1m": 500000,
+      "output_microdollars_per_1m": 2000000
+    },
+    "tencent-tokenhub/hy3": {
+      "source_url": "https://cloud.tencent.com/document/product/1823/130055",
+      "read_on": "2026-12-29",
+      "currency": "CNY",
+      "input_microdollars_per_1m": 1000000,
+      "output_microdollars_per_1m": 4000000,
+      "cache_read_microdollars_per_1m": 250000
+    },
+    "tencent-tokenhub/hy4": {
+      "source_url": "https://cloud.tencent.com/document/product/1823/130055",
+      "read_on": "2026-12-29",
+      "currency": "CNY",
+      "input_microdollars_per_1m": 6000000,
+      "output_microdollars_per_1m": 18000000,
+      "cache_read_microdollars_per_1m": 300000
+    },
+    "tencent-tokenhub/hy4-flash": {
+      "source_url": "https://cloud.tencent.com/document/product/1823/130055",
+      "read_on": "2026-12-29",
+      "currency": "CNY",
+      "input_microdollars_per_1m": 500000,
+      "output_microdollars_per_1m": 2000000,
+      "cache_read_microdollars_per_1m": 20000
+    },
     "volcengine/deepseek-v4-1-flash-261017": {
       "source_url": "https://docs.volcengine.com/docs/ark/model-pricing?lang=zh",
       "read_on": "2026-12-29",
