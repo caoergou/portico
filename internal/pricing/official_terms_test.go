@@ -32,7 +32,7 @@ func amounts(t *testing.T, got []*int64, want ...int64) {
 
 // Every amount of the entry is official x multiplier x rate, in the currency of the account.
 func TestAccountChargesTheOfficialPrice(t *testing.T) {
-	got := Resolve(Request{Catalog: tieredCatalog(), Model: "vendor/GPT-Long", Policy: chargedPolicy(9_000, 7_200_000, "CNY")})
+	got := Resolve(Request{Catalog: tieredCatalog(), Model: "openai/GPT-Long", Policy: chargedPolicy(9_000, 7_200_000, "CNY")})
 	if got.Source != "official:openai" || got.FactoredSource != got.Source || got.BaseModel != "gpt-long" || got.Currency != "CNY" || got.Charged == nil || got.Charged.RateMicros != 7_200_000 {
 		t.Fatalf("%+v", got)
 	}
@@ -93,6 +93,8 @@ func TestAccountTermsOrder(t *testing.T) {
 		"without a match the provider's applies": {Request{Model: "house-model", Listed: listed("house-model")}, SourceProvider, "USD", 5_000_000},
 		"nothing matches":                        {Request{Model: "house-model"}, SourceUnknown, "", 0},
 		"a dated version is not certain":         {Request{Model: "gpt-x-1017"}, SourceUnknown, "", 0},
+		"a version of a cloud is not certain":    {Request{Model: "gpt-x-v2:0"}, SourceUnknown, "", 0},
+		"another prefix is not certain":          {Request{Model: "vip/gpt-x"}, SourceUnknown, "", 0},
 		"a list in CNY is not certain":           {Request{Model: "glm-9"}, SourceUnknown, "", 0},
 		"another effort is another model":        {Request{Model: "gpt-x-high"}, SourceUnknown, "", 0},
 	} {

@@ -110,6 +110,7 @@ func (c *Catalog) PriceListFor(id, model string) PriceList {
 var (
 	freeVariantRe     = regexp.MustCompile(`(?:^|[^a-z])free(?:[^a-z]|$)|免费`)
 	officialKeyDashes = strings.NewReplacer(".", "-", "_", "-")
+	makerNameMarks    = strings.NewReplacer(" ", "", ".", "", "-", "")
 )
 
 // officialKey is a model name without what a reseller writes around it. It keeps
@@ -182,16 +183,18 @@ func (c *Catalog) OfficialPrices(name, account string) []OfficialPrice {
 }
 
 // OfficialMatch returns the one entry whose USD price the maker of a model
-// publishes under that name, however a reseller writes it. A name that needs a
-// decision has none: a dated version that only the model without the date has a
-// price for, a maker that states its price in CNY only, or two possible makers.
+// publishes under that name. Only case, a dot written as a dash, and the name of
+// that maker in front of a "/" may differ. Whatever else a reseller writes around
+// a name can mean another price, so it needs a decision: another prefix, a region,
+// a version of a cloud, a date that the maker has no price for. So does a maker
+// that states its price in CNY only.
 func (c *Catalog) OfficialMatch(name string) (match OfficialPrice, ok bool) {
 	if c == nil {
 		return OfficialPrice{}, false
 	}
 	for _, p := range c.officialPrices(officialKey(name), false) {
 		card, _ := c.LookupCard(p.List.ID, p.Model)
-		if !listInUSD(p.List.ID) || !card.Prices["USD"].Complete() {
+		if !sameOfficialName(name, p) || !listInUSD(p.List.ID) || !card.Prices["USD"].Complete() {
 			continue
 		}
 		if ok {
@@ -200,6 +203,23 @@ func (c *Catalog) OfficialMatch(name string) (match OfficialPrice, ok bool) {
 		match, ok = p, true
 	}
 	return match, ok
+}
+
+// sameOfficialName reports whether name is that of the entry, alone or after its maker's.
+func sameOfficialName(name string, p OfficialPrice) bool {
+	name = strings.TrimSpace(name)
+	if prefix, rest, ok := strings.Cut(name, "/"); ok && isMakerName(prefix, p.List) {
+		name = rest
+	}
+	fold := func(s string) string { return strings.ReplaceAll(strings.ToLower(s), ".", "-") }
+	return fold(name) == fold(p.Model)
+}
+
+// isMakerName reports whether s is the name of the maker of a list, or of the
+// list itself. Names differ in spaces, dots and dashes: xAI is also x-ai.
+func isMakerName(s string, list PriceList) bool {
+	fold := func(s string) string { return strings.ToLower(makerNameMarks.Replace(s)) }
+	return s != "" && slices.ContainsFunc([]string{list.ID, list.Name, list.maker}, func(n string) bool { return fold(n) == fold(s) })
 }
 
 func listInUSD(id string) bool {

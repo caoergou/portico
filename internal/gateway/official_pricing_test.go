@@ -148,9 +148,11 @@ func TestOfficialPricingLeavesAnUncertainModelUnpriced(t *testing.T) {
 		result string
 		offers []string
 	}{
-		"house-model": {pricingUnmatched, nil},
-		"gpt-x-high":  {pricingUnmatched, nil},
-		"gpt-x-1017":  {pricingConfirm, []string{"openai gpt-x 19.44"}},
+		"house-model":  {pricingUnmatched, nil},
+		"gpt-x-high":   {pricingUnmatched, nil},
+		"gpt-x-1017":   {pricingConfirm, []string{"openai gpt-x 19.44"}},
+		"gpt-x-v2:0":   {pricingConfirm, []string{"openai gpt-x 19.44"}},
+		"vip/gpt-x:12": {pricingConfirm, []string{"openai gpt-x 19.44"}},
 	} {
 		e.save(fmt.Sprintf(`{"upstream_model":%q}`, upstream), 200)
 		m := e.preview(yuanTerms, 200).Models[0]

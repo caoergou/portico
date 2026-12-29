@@ -84,9 +84,10 @@ func TestOfficialMatchIsCertain(t *testing.T) {
 	c.SetModels("volcengine", priced("doubao-9", 0.44, 2.2))
 	for name, want := range map[string]string{
 		"gpt-5.5": "openai gpt-5.5", "openai/GPT-5-5": "openai gpt-5.5", "claude-sonnet-4.5": "anthropic claude-sonnet-4-5",
-		"gpt-4o-2024-08-06": "openai gpt-4o-2024-08-06",  // the date has an entry
-		"z-ai/glm-4.6":      "zai glm-4.6",               // the site that states USD
-		"gpt-4o-1017":       "", "gpt-4o-2024-11-20": "", // only the model without the date
+		"gpt-4o-2024-08-06": "openai gpt-4o-2024-08-06", // the date has an entry
+		"z-ai/glm-4.6":      "zai glm-4.6",              // the site that states USD
+		"zhipuai/GLM-4-6":   "zai glm-4.6", "Anthropic/claude-sonnet-4.5": "anthropic claude-sonnet-4-5",
+		"gpt-4o-1017": "", "gpt-4o-2024-11-20": "", // only the model without the date
 		"qwen3-max": "", "doubao-9": "", // converted from CNY
 		"gpt-5.5:free": "", "gpt-5.5-high": "", "gpt-secret": "", "gpt-5.6": "", "house-model": "", "": "",
 	} {
@@ -96,6 +97,18 @@ func TestOfficialMatchIsCertain(t *testing.T) {
 		}
 		if got != want {
 			t.Errorf("%q: got %q, want %q", name, got, want)
+		}
+	}
+	// A name with anything else around it can have another price. The entry is an offer.
+	for _, name := range []string{
+		"gpt-5.5-v2:0", "vip/gpt-5.5:12", "gpt-5.5:12", "vip/gpt-5.5", "Pro/openai/gpt-5.5", "router/openai/gpt-5.5", "anthropic/gpt-5.5",
+		"/gpt-5.5", "gpt_5.5", "[sale]gpt-5.5", "claude-sonnet-4-5-v1:0", "anthropic.claude-sonnet-4-5", "global.anthropic.claude-sonnet-4-5-v1:0", "zhipu/glm-4.6",
+	} {
+		if p, ok := c.OfficialMatch(name); ok {
+			t.Errorf("%q: matched %s %s without a decision", name, p.List.ID, p.Model)
+		}
+		if len(c.OfficialPrices(name, "")) == 0 {
+			t.Errorf("%q: no offer", name)
 		}
 	}
 	c.SetModels("xai", priced("gpt-5.5", 1, 1))
