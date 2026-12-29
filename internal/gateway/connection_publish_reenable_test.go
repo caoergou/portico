@@ -31,7 +31,7 @@ func TestPublishReenablesDisabledDeployments(t *testing.T) {
 	createSyncTestConnection(t, e, admin, "pub-reenable", srv.URL+"/v1", "test-r5e2-8n17-4", nil, []string{"model-a", "model-b", "model-c"})
 	publish := func(model string, extra map[string]any) (map[string]any, string) {
 		t.Helper()
-		code, data, raw := e.doAdminCookie(http.MethodPost, "/admin/api/connections/pub-reenable/publish", admin, publishBody([]string{model}, extra))
+		code, data, raw := e.doAdminCookie(http.MethodPost, "/admin/api/connections/pub-reenable/publish", admin, e.publishBody("pub-reenable", []string{model}, extra))
 		if code != http.StatusOK {
 			t.Fatalf("publish %s: %d %s", model, code, raw)
 		}
@@ -138,7 +138,7 @@ func TestPublishReenableHonorsSelectedProtocols(t *testing.T) {
 	}
 	publish := func(selection map[string]any) map[string]map[string]any {
 		t.Helper()
-		code, data, raw := e.doAdminCookie(http.MethodPost, "/admin/api/connections/pub-proto/publish", admin, map[string]any{"models": []any{selection}})
+		code, data, raw := e.doAdminCookie(http.MethodPost, "/admin/api/connections/pub-proto/publish", admin, e.publishBody("pub-proto", []any{selection}, nil))
 		if code != http.StatusOK {
 			t.Fatalf("publish %v: %d %s", selection, code, raw)
 		}

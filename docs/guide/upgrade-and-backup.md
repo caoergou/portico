@@ -176,6 +176,7 @@ Wait until every replica is upgraded before removing individual permissions. An 
 | --- | --- |
 | `DELETE /admin/api/grants/{user}/{permission}` | Pass the grant’s `?revision=<revision>` from `GET /admin/api/entitlements` or use `?request=<id>` to undo one approval. Without either, the request returns `400`. On `409`, reload and review the new grant before deciding whether to remove it. |
 | `PUT /admin/api/connections/{id}` | A billing setting that you leave out is kept. To reset it, send `"billing_mode": "paygo"`, `"cost_factor_bps": 10000` or `"preferred_currency": ""`. |
+| `POST /admin/api/connections/{id}/publish` | Include the account’s `revision` from `GET /admin/api/connections` in the JSON body. A missing or `null` revision returns `400`. On `409`, reload the account and review the changes before publishing again. |
 | `PUT /admin/api/limits/…` | An amount above zero no longer resumes paused spending. Send `{"revision":…,"paused":false}` with `PUT` to `/admin/api/limits/members/{user}/pause` or `/admin/api/limits/groups/{group}/pause` too. |
 | `PUT /admin/api/groups/{group}/members` | An ID with white space around it returns `400` and changes nothing. It was trimmed before. |
 | `PUT /admin/api/channels/{id}` | With a new `base_url`, the account starts as pay-as-you-go, without its subscription, contract multiplier and preferred currency. Set them again when the new address has a plan or a contract price too. When the call moves one route of a shared account to an account of its own, check that new account. |

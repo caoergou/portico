@@ -159,7 +159,7 @@ func TestRemovingAProviderRowArchivesItsRoutes(t *testing.T) {
 	}
 
 	// The same model can be published again from the provider's directory.
-	code, data, raw = e.doAdminCookie(http.MethodPost, "/admin/api/connections/rows/publish", admin, publishBody([]string{"model-a"}, nil))
+	code, data, raw = e.doAdminCookie(http.MethodPost, "/admin/api/connections/rows/publish", admin, e.publishBody("rows", []string{"model-a"}, nil))
 	if code != http.StatusOK {
 		t.Fatalf("publish again: %d %s", code, raw)
 	}

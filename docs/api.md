@@ -85,6 +85,15 @@ Send the current `revision` on a PUT.
 A stale revision returns `409`. Each successful write creates one audit event,
 which names every changed setting with its earlier and its new value.
 
+`POST /admin/api/connections/{id}/publish` requires the account's numeric
+`revision` from `GET /admin/api/connections` in the JSON body, even when
+staging models with `"probe": false`. For example, if the account is at
+revision 3, send `{"models":["model-a"],"revision":3,"probe":false}` to
+stage a new model. A missing or `null` revision returns `400`. A stale
+revision returns `409`. In either case Portico makes no provider call and
+writes nothing. On `409`, reload the account and review the changes before
+publishing again.
+
 A PUT needs `id`, `revision`, `name` and `base_url`; without `name` or
 `base_url` it returns `400`. `credential_env`, `proxy` and `default_groups`
 become empty when it leaves them out. `deployments` has to name every route of the

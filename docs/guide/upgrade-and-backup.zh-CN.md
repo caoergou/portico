@@ -176,6 +176,7 @@ portico-server migrate-to-postgres --sqlite-path /var/lib/portico/portico.db --p
 | --- | --- |
 | `DELETE /admin/api/grants/{user}/{permission}` | 从 `GET /admin/api/entitlements` 读取授权版本并传入 `?revision=<revision>`，或用 `?request=<id>` 撤销一次审批。两者都不传会返回 `400`。若返回 `409`，请重新读取并核对新授权，再决定是否移除。 |
 | `PUT /admin/api/connections/{id}` | 没有发送的计费设置会保留。要恢复默认值，请发送 `"billing_mode": "paygo"`、`"cost_factor_bps": 10000` 或 `"preferred_currency": ""`。 |
+| `POST /admin/api/connections/{id}/publish` | 从 `GET /admin/api/connections` 读取供应商账号的 `revision`，并在 JSON 请求体中传入。省略该字段或传入 `null` 会返回 `400`。若返回 `409`，请重新读取账号并核对变更，再决定是否发布。 |
 | `PUT /admin/api/limits/…` | 设置大于零的金额不再恢复已暂停的消费，还要用 `PUT` 向 `/admin/api/limits/members/{user}/pause` 或 `/admin/api/limits/groups/{group}/pause` 发送 `{"revision":…,"paused":false}`。 |
 | `PUT /admin/api/groups/{group}/members` | ID 前后带空白时返回 `400`，不做任何修改。以前会自动去掉空白。 |
 | `PUT /admin/api/channels/{id}` | 带新的 `base_url` 时，账号从按量计费开始，不再带原来的套餐、合同折扣系数和优先币种。新地址也有套餐或合同价时，请重新设置。用这个调用把共享账号的一条线路拆成单独账号时，请核对新账号。 |

@@ -573,6 +573,10 @@ func (g *Gateway) handleConnectionPublish(w http.ResponseWriter, r *http.Request
 		writeSyncError(w, http.StatusBadRequest, "invalid_request", "Invalid publish JSON or unknown field.")
 		return
 	}
+	if body.Revision == nil {
+		writeSyncError(w, http.StatusBadRequest, "invalid_request", "Include the connection revision when publishing models.")
+		return
+	}
 	selections, err := parsePublishSelections(body.Models)
 	if err != nil {
 		writeErr(w, err)
@@ -589,7 +593,7 @@ func (g *Gateway) handleConnectionPublish(w http.ResponseWriter, r *http.Request
 		writeSyncError(w, http.StatusNotFound, "not_found", "The selected connection was not found.")
 		return
 	}
-	if body.Revision != nil && *body.Revision != conn.Revision {
+	if *body.Revision != conn.Revision {
 		writeSyncError(w, http.StatusConflict, "conflict", "Connection revision changed; reload before publishing.")
 		return
 	}

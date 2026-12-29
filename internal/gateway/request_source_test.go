@@ -453,7 +453,7 @@ func TestAdministratorTestsRecordTheirClient(t *testing.T) {
 			t.Errorf("%s: %q from %q %q", name, rows[0].Capability, rows[0].ClientIP, rows[0].Client)
 		}
 	}
-	run("publish", "/admin/api/connections/tests/publish", publishBody([]string{"model-a"}, nil))
+	run("publish", "/admin/api/connections/tests/publish", e.publishBody("tests", []string{"model-a"}, nil))
 	id := e.g.listConnections()[0].Deployments[0].ID
 	revision := e.g.listConnections()[0].Deployments[0].Revision
 	run("route test", "/admin/api/channels/"+id+"/probe", nil)

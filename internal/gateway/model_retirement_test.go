@@ -17,7 +17,7 @@ func TestArchiveAndRepublishRejectsPreviousGroup(t *testing.T) {
 	createSyncTestConnection(t, e, admin, "account", srv.URL+"/v1", "test-for-archive", nil, nil)
 	publish := func() {
 		t.Helper()
-		code, _, raw := e.doAdminCookie("POST", "/admin/api/connections/account/publish", admin, publishBody([]string{"model-a"}, map[string]any{"groups": []string{}}))
+		code, _, raw := e.doAdminCookie("POST", "/admin/api/connections/account/publish", admin, e.publishBody("account", []string{"model-a"}, map[string]any{"groups": []string{}}))
 		if code != 200 {
 			t.Fatalf("publish %d, %s", code, raw)
 		}
@@ -147,7 +147,7 @@ func TestUnroutedGrantsClearedOnUpgradeAndPublication(t *testing.T) {
 	checkDesignAccess(t, e, false)
 	// An older writer may leave a fresh orphan even after startup.
 	grant()
-	if code, _, raw := e.doAdminCookie("POST", "/admin/api/connections/account/publish", admin, publishBody([]string{"model-a"}, map[string]any{"groups": []string{}})); code != 200 {
+	if code, _, raw := e.doAdminCookie("POST", "/admin/api/connections/account/publish", admin, e.publishBody("account", []string{"model-a"}, map[string]any{"groups": []string{}})); code != 200 {
 		t.Fatalf("publish %d %s", code, raw)
 	}
 	checkDesignAccess(t, e, false)

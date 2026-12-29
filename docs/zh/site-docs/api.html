@@ -217,6 +217,14 @@ custom endpoints are replaced under these same rules.</p>
 Send the current <code>revision</code> on a PUT.
 A stale revision returns <code>409</code>. Each successful write creates one audit event,
 which names every changed setting with its earlier and its new value.</p>
+<p><code>POST /admin/api/connections/{id}/publish</code> requires the account's numeric
+<code>revision</code> from <code>GET /admin/api/connections</code> in the JSON body, even when
+staging models with <code>"probe": false</code>. For example, if the account is at
+revision 3, send <code>{"models":["model-a"],"revision":3,"probe":false}</code> to
+stage a new model. A missing or <code>null</code> revision returns <code>400</code>. A stale
+revision returns <code>409</code>. In either case Portico makes no provider call and
+writes nothing. On <code>409</code>, reload the account and review the changes before
+publishing again.</p>
 <p>A PUT needs <code>id</code>, <code>revision</code>, <code>name</code> and <code>base_url</code>; without <code>name</code> or
 <code>base_url</code> it returns <code>400</code>. <code>credential_env</code>, <code>proxy</code> and <code>default_groups</code>
 become empty when it leaves them out. <code>deployments</code> has to name every route of the
