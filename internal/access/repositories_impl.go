@@ -488,7 +488,7 @@ var ErrRoutingChanged = errors.New("routing snapshot changed")
 
 // CommitRouting atomically reconciles proxies, channels, deployments, feature
 // probe blobs, and the optional audit event in a single transaction.
-func (s *SQLiteStore) CommitRouting(ctx context.Context, expected RoutingRevisions, channels []ChannelRecord, probeBlobs map[string]json.RawMessage, proxies []ProxyRecord, auditEv *AuditEvent) error {
+func (s *SQLiteStore) CommitRouting(ctx context.Context, expected *RoutingRevisions, channels []ChannelRecord, probeBlobs map[string]json.RawMessage, proxies []ProxyRecord, auditEv *AuditEvent) error {
 	return s.WithTx(ctx, func(tx *sql.Tx) error {
 		if err := s.resetChangedModelsTx(ctx, tx, channels, auditEv); err != nil {
 			return err
@@ -497,7 +497,7 @@ func (s *SQLiteStore) CommitRouting(ctx context.Context, expected RoutingRevisio
 	})
 }
 
-func (s *SQLiteStore) commitRoutingTx(ctx context.Context, tx *sql.Tx, expected RoutingRevisions, channels []ChannelRecord, probeBlobs map[string]json.RawMessage, proxies []ProxyRecord, auditEv *AuditEvent) error {
+func (s *SQLiteStore) commitRoutingTx(ctx context.Context, tx *sql.Tx, expected *RoutingRevisions, channels []ChannelRecord, probeBlobs map[string]json.RawMessage, proxies []ProxyRecord, auditEv *AuditEvent) error {
 	preparing := slices.ContainsFunc(channels, func(c ChannelRecord) bool { return c.PrepareSubscription })
 	if preparing {
 		if err := checkSubscriptionDrafts(ctx, tx, channels); err != nil {
@@ -511,16 +511,25 @@ func (s *SQLiteStore) commitRoutingTx(ctx context.Context, tx *sql.Tx, expected 
 	for _, p := range proxies {
 		keepProxies[p.ID] = true
 	}
-	pRows, err := tx.QueryContext(ctx, `SELECT id FROM proxies`)
+	pRows, err := tx.QueryContext(ctx, `SELECT id, revision FROM proxies`)
 	if err != nil {
 		return err
 	}
 	var deleteProxies []string
+	seenProxies := 0
 	for pRows.Next() {
 		var id string
-		if err := pRows.Scan(&id); err != nil {
+		var revision uint64
+		if err := pRows.Scan(&id, &revision); err != nil {
 			pRows.Close()
 			return err
+		}
+		if expected != nil {
+			if want, ok := expected.Proxies[id]; !ok || want != revision {
+				pRows.Close()
+				return ErrRoutingChanged
+			}
+			seenProxies++
 		}
 		if !keepProxies[id] {
 			deleteProxies = append(deleteProxies, id)
@@ -531,6 +540,9 @@ func (s *SQLiteStore) commitRoutingTx(ctx context.Context, tx *sql.Tx, expected 
 		return err
 	}
 	pRows.Close()
+	if expected != nil && seenProxies != len(expected.Proxies) {
+		return ErrRoutingChanged
+	}
 	for _, id := range deleteProxies {
 		if _, err := tx.ExecContext(ctx, s.rebind(`DELETE FROM proxies WHERE id = ?`), id); err != nil {
 			return err
@@ -577,8 +589,7 @@ func (s *SQLiteStore) commitRoutingTx(ctx context.Context, tx *sql.Tx, expected 
 		}
 	}
 
-	cRows, err := tx.QueryContext(ctx, `SELECT c.id, c.revision, COALESCE(b.billing_mode, '') FROM channels c
-		LEFT JOIN channel_billing_policies b ON b.channel_id=c.id`)
+	cRows, err := tx.QueryContext(ctx, `SELECT id, revision, sync_state_json FROM channels`)
 	if err != nil {
 		return err
 	}
@@ -587,15 +598,17 @@ func (s *SQLiteStore) commitRoutingTx(ctx context.Context, tx *sql.Tx, expected 
 	for cRows.Next() {
 		var id string
 		var revision uint64
-		var mode string
-		if err := cRows.Scan(&id, &revision, &mode); err != nil {
+		var state sql.NullString
+		if err := cRows.Scan(&id, &revision, &state); err != nil {
 			cRows.Close()
 			return err
 		}
-		// Check both sides of a subscription transition. A plain metered
-		// bootstrap can still reconcile a database before its first load.
-		if want, ok := expected[id]; expected != nil && (preparing || ok || mode == billingSubscription) {
-			if !ok || want != revision {
+		// A nil snapshot is reserved for bootstrap. Even an empty snapshot
+		// must reject an account created elsewhere or the save would delete it.
+		if expected != nil {
+			want, ok := expected.Accounts[id]
+			raw := expected.SyncState[id]
+			if !ok || want != revision || (raw != nil) != state.Valid || raw != nil && *raw != state.String {
 				cRows.Close()
 				return ErrRoutingChanged
 			}
@@ -610,7 +623,7 @@ func (s *SQLiteStore) commitRoutingTx(ctx context.Context, tx *sql.Tx, expected 
 		return err
 	}
 	cRows.Close()
-	if expected != nil && seen != len(expected) {
+	if expected != nil && seen != len(expected.Accounts) {
 		return ErrRoutingChanged
 	}
 	for _, id := range deleteChs {

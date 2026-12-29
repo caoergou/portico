@@ -32,7 +32,7 @@ const managedModelPrefix = "model:managed/"
 
 // CommitModelRename saves the renamed routes, the access granted for the old
 // name and the chosen fixed model names in one transaction with one audit record.
-func (s *SQLiteStore) CommitModelRename(ctx context.Context, expected RoutingRevisions, channels []ChannelRecord, probeBlobs map[string]json.RawMessage, proxies []ProxyRecord, rename ModelRename, ev AuditEvent) error {
+func (s *SQLiteStore) CommitModelRename(ctx context.Context, expected *RoutingRevisions, channels []ChannelRecord, probeBlobs map[string]json.RawMessage, proxies []ProxyRecord, rename ModelRename, ev AuditEvent) error {
 	return s.WithTx(ctx, func(tx *sql.Tx) error {
 		// WriteModelSlot takes this same lock. A replica can have an older
 		// snapshot than the one committed before we acquired it.
