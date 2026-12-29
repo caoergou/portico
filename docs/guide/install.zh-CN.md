@@ -16,7 +16,7 @@
    docker build -t portico https://github.com/caoergou/portico.git
    ```
 
-2. 确认本文使用的两个卷名在本机上还没有被占用。
+2. 如果本地演示还在运行，先停止演示，它占用 8080 端口。然后确认本文使用的两个卷名在本机上还没有被占用。
 
    ```sh
    docker volume ls -q --filter 'name=^portico-(data|keys)$'
@@ -24,7 +24,7 @@
 
    没有输出，说明两个卷名都可用。如果有输出，说明以前安装时已用过列出的卷名。请先停在这里，阅读[备份与兼容性说明](upgrade-and-backup.zh-CN.md)。本文只适用于新建实例。
 
-3. 如果本地演示还在运行，先停止演示，它占用 8080 端口。**使用 OIDC 时，不要运行下面这条命令。** 请改用[可选 OIDC 登录](#可选-oidc-登录)一节的启动命令。使用本地账号时，运行下面的命令启动 Portico。
+3. **使用 OIDC 时，不要运行下面这条命令。** 请改用[可选 OIDC 登录](#可选-oidc-登录)一节的启动命令。使用本地账号时，运行下面的命令启动 Portico。
 
    ```sh
    docker run -d --name portico -p 127.0.0.1:8080:8080 -v portico-data:/var/lib/portico -v portico-keys:/keys portico
@@ -91,9 +91,9 @@
 
 升级或回滚请按[升级单个容器](upgrade-and-backup.zh-CN.md#升级单个容器)操作。
 
-### 给其他人使用的主机改用 Compose
+### 给其他人使用的主机用 Compose
 
-**已经在用 `docker run` 运行 Portico？** 这里的步骤会另外创建一个空实例，不会搬走原实例的数据。
+**已经在用 `docker run` 运行 Portico？请停在这里。** 下面的步骤会另外创建一个空实例。它不会搬走原实例的数据，还要用原实例占着的端口。
 
 Compose v2 使用同一个镜像。它会将容器的根文件系统设为只读，移除全部 Linux capability，并启用自动重启。模型目录和价格会定期更新。
 
@@ -169,7 +169,7 @@ Compose v2 使用同一个镜像。它会将容器的根文件系统设为只读
 
 > 请在完成首次 `/setup` **之前**选定 OIDC。已经使用本地账号完成初始化的实例无法原地切换为 OIDC。
 
-要通过组织的 OpenID Connect 身份提供商登录，请先完成[新建实例](#新建实例)的第 1、2 步。如果使用 Compose，请改为执行[改用 Compose](#给其他人使用的主机改用-compose) 的第 1、2 步。然后按以下步骤配置 OIDC。
+要通过组织的 OpenID Connect 身份提供商登录，请先完成[新建实例](#新建实例)的第 1、2 步。如果使用 Compose，请改为执行[改用 Compose](#给其他人使用的主机用-compose) 的第 1、2 步。然后按以下步骤配置 OIDC。
 
 1. 在身份提供商处将 `<public_url>/auth/callback`（例如 `https://ai.example.com/auth/callback`）登记为回调地址（redirect URI）。
 2. 生成会话密钥（至少 32 字节，例如 `openssl rand -hex 32`）与凭证封存密钥（例如 `openssl rand -base64 32`）。在首次启动前配置 OIDC 时，Portico 会跳过 `/setup`，且不会自动生成这两把密钥，因此必须显式提供。

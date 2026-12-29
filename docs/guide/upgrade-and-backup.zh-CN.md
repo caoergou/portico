@@ -231,7 +231,7 @@ portico-server migrate-to-postgres --sqlite-path /var/lib/portico/portico.db --p
 
 ## 手动离线备份与安全回滚步骤
 
-如需在 schema 或版本变更后回退到先前版本（或从离线备份恢复），使用 Compose 时按以下步骤操作。使用 `docker run` 时，请按[回滚单个容器](#回滚单个容器)操作。
+如需在 schema 或版本变更后回退到先前版本（或从离线备份恢复），使用 Compose 时按以下步骤操作。使用 `docker run` 和默认的 SQLite 数据库时，请按[回滚单个容器](#回滚单个容器)操作。
 
 1. 正常停止 Portico，确保没有其他进程打开该数据卷：
 
@@ -251,7 +251,7 @@ portico-server migrate-to-postgres --sqlite-path /var/lib/portico/portico.db --p
 
 ### 回滚单个容器
 
-以下步骤会回到[升级单个容器](#升级单个容器)时保留的镜像和数据副本。请先阅读上文以**回滚之前**开头的说明，以及[确定不再回退之前](#确定不再回退之前)。
+以下步骤只适用于默认的 SQLite 数据库，会回到[升级单个容器](#升级单个容器)时保留的镜像和数据副本。请先阅读上文以**回滚之前**开头的说明，以及[确定不再回退之前](#确定不再回退之前)。
 
 1. 在 `portico-run.sh` 里，把最后一行的 `portico` 改成 `portico:previous`。然后替换容器并查看日志：
 

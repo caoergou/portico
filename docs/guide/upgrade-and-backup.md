@@ -231,7 +231,7 @@ The first statement turns video off for every model. The second removes the resu
 
 ## Safe rollback steps
 
-If you need to roll back to a previous version after a schema or version change, follow these steps with Compose. With `docker run`, use [Roll back a single container](#roll-back-a-single-container).
+If you need to roll back to a previous version after a schema or version change, follow these steps with Compose. With `docker run` and the default SQLite database, use [Roll back a single container](#roll-back-a-single-container).
 
 1. Stop Portico cleanly and ensure no other process has the data volume open:
 
@@ -251,7 +251,7 @@ If you need to roll back to a previous version after a schema or version change,
 
 ### Roll back a single container
 
-These steps return to the image and the copy that you kept in [Upgrade a single container](#upgrade-a-single-container). First read the notes that start with **Before a rollback** above, and [Until the upgrade is settled](#until-the-upgrade-is-settled).
+These steps are for the default SQLite database. They return to the image and the copy that you kept in [Upgrade a single container](#upgrade-a-single-container). First read the notes that start with **Before a rollback** above, and [Until the upgrade is settled](#until-the-upgrade-is-settled).
 
 1. In `portico-run.sh`, change the last line from `portico` to `portico:previous`. Then replace the container and read the log:
 

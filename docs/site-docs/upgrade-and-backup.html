@@ -288,7 +288,7 @@ portico-server migrate-to-postgres --sqlite-path /var/lib/portico/portico.db --p
 </ol>
 <p>The first statement turns video off for every model. The second removes the results of all feature tests of the models that had a video test; run the tests again when you need them. Requests, costs, limits and keys stay as they are.</p>
 <h2 id="safe-rollback-steps">Safe rollback steps</h2>
-<p>If you need to roll back to a previous version after a schema or version change, follow these steps with Compose. With <code>docker run</code>, use <a href="#roll-back-a-single-container">Roll back a single container</a>.</p>
+<p>If you need to roll back to a previous version after a schema or version change, follow these steps with Compose. With <code>docker run</code> and the default SQLite database, use <a href="#roll-back-a-single-container">Roll back a single container</a>.</p>
 <ol>
 <li>Stop Portico cleanly and ensure no other process has the data volume open:</li>
 </ol>
@@ -305,7 +305,7 @@ portico-server migrate-to-postgres --sqlite-path /var/lib/portico/portico.db --p
 <li>Verify that an existing personal key works, historical usage is visible, and a saved provider account still passes a test probe.</li>
 </ol>
 <h3 id="roll-back-a-single-container">Roll back a single container</h3>
-<p>These steps return to the image and the copy that you kept in <a href="#upgrade-a-single-container">Upgrade a single container</a>. First read the notes that start with <strong>Before a rollback</strong> above, and <a href="#until-the-upgrade-is-settled">Until the upgrade is settled</a>.</p>
+<p>These steps are for the default SQLite database. They return to the image and the copy that you kept in <a href="#upgrade-a-single-container">Upgrade a single container</a>. First read the notes that start with <strong>Before a rollback</strong> above, and <a href="#until-the-upgrade-is-settled">Until the upgrade is settled</a>.</p>
 <ol>
 <li>In <code>portico-run.sh</code>, change the last line from <code>portico</code> to <code>portico:previous</code>. Then replace the container and read the log:</li>
 </ol>

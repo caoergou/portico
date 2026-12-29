@@ -72,7 +72,7 @@ docker build -t portico https://github.com/caoergou/portico.git && docker run --
 3. [接入供应商](docs/guide/connect-provider.zh-CN.md)，核对模型价格。测试和调用都可能收费。
 4. 在「客户端接入」里选用 Claude Code、Codex CLI 等客户端。配好后发一条短消息，到「我的用量」核对请求和费用。
 
-以后修改设置或升级，请看[安装指南](docs/guide/install.zh-CN.md#以后修改设置)。如果这台主机要为其他人提供 Portico 服务，请用 [Compose](docs/guide/install.zh-CN.md#给其他人使用的主机改用-compose) 部署。Compose 会将容器的根文件系统设为只读，移除 Linux capability，并启用自动重启。
+以后修改设置或升级，请看[安装指南](docs/guide/install.zh-CN.md#以后修改设置)。如果这台主机要为其他人提供 Portico 服务，请用 [Compose](docs/guide/install.zh-CN.md#给其他人使用的主机用-compose) 部署。Compose 会将容器的根文件系统设为只读，移除 Linux capability，并启用自动重启。
 
 邀请同事远程访问前，先配好 HTTPS。同事用个人密钥。定时任务或 Agent 用单独的[服务账号](docs/guide/member-setup.zh-CN.md)，并指定负责人。
 

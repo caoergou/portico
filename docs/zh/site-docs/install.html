@@ -78,13 +78,13 @@
 <pre><code class="language-sh">docker build -t portico https://github.com/caoergou/portico.git</code></pre>
 
 <ol start="2">
-<li>确认本文使用的两个卷名在本机上还没有被占用。</li>
+<li>如果本地演示还在运行，先停止演示，它占用 8080 端口。然后确认本文使用的两个卷名在本机上还没有被占用。</li>
 </ol>
 <pre><code class="language-sh">docker volume ls -q --filter &#x27;name=^portico-(data|keys)$&#x27;</code></pre>
 
 <p>没有输出，说明两个卷名都可用。如果有输出，说明以前安装时已用过列出的卷名。请先停在这里，阅读<a href="upgrade-and-backup.html">备份与兼容性说明</a>。本文只适用于新建实例。</p>
 <ol start="3">
-<li>如果本地演示还在运行，先停止演示，它占用 8080 端口。<strong>使用 OIDC 时，不要运行下面这条命令。</strong> 请改用<a href="#可选-oidc-登录">可选 OIDC 登录</a>一节的启动命令。使用本地账号时，运行下面的命令启动 Portico。</li>
+<li><strong>使用 OIDC 时，不要运行下面这条命令。</strong> 请改用<a href="#可选-oidc-登录">可选 OIDC 登录</a>一节的启动命令。使用本地账号时，运行下面的命令启动 Portico。</li>
 </ol>
 <pre><code class="language-sh">docker run -d --name portico -p 127.0.0.1:8080:8080 -v portico-data:/var/lib/portico -v portico-keys:/keys portico</code></pre>
 
@@ -127,8 +127,8 @@
 <p>然后运行 <code>docker logs portico</code>，直到出现 <code>portico listening</code>。如果 Docker 或日志报错，改正文件后重做这一步。</p>
 <p><strong>下文各节以 Compose 为例。</strong> 提到 <code>.env</code> 时，改用 <code>portico.env</code>。提到 <code>docker compose up -d</code> 时，重做第 3 步。<code>PORTICO_PORT</code> 只在 Compose 中有效。</p>
 <p>升级或回滚请按<a href="upgrade-and-backup.html#升级单个容器">升级单个容器</a>操作。</p>
-<h3 id="给其他人使用的主机改用-compose">给其他人使用的主机改用 Compose</h3>
-<p><strong>已经在用 <code>docker run</code> 运行 Portico？</strong> 这里的步骤会另外创建一个空实例，不会搬走原实例的数据。</p>
+<h3 id="给其他人使用的主机用-compose">给其他人使用的主机用 Compose</h3>
+<p><strong>已经在用 <code>docker run</code> 运行 Portico？请停在这里。</strong> 下面的步骤会另外创建一个空实例。它不会搬走原实例的数据，还要用原实例占着的端口。</p>
 <p>Compose v2 使用同一个镜像。它会将容器的根文件系统设为只读，移除全部 Linux capability，并启用自动重启。模型目录和价格会定期更新。</p>
 <ol>
 <li>按<a href="#新建实例">新建实例</a>的第 1 步构建镜像，把 <a href="https://github.com/caoergou/portico/blob/main/deploy/selfhost/compose.yaml">compose.yaml</a> 复制到新的空目录。</li>
@@ -187,7 +187,7 @@
 <blockquote>
 <p>请在完成首次 <code>/setup</code> <strong>之前</strong>选定 OIDC。已经使用本地账号完成初始化的实例无法原地切换为 OIDC。</p>
 </blockquote>
-<p>要通过组织的 OpenID Connect 身份提供商登录，请先完成<a href="#新建实例">新建实例</a>的第 1、2 步。如果使用 Compose，请改为执行<a href="#给其他人使用的主机改用-compose">改用 Compose</a> 的第 1、2 步。然后按以下步骤配置 OIDC。</p>
+<p>要通过组织的 OpenID Connect 身份提供商登录，请先完成<a href="#新建实例">新建实例</a>的第 1、2 步。如果使用 Compose，请改为执行<a href="#给其他人使用的主机用-compose">改用 Compose</a> 的第 1、2 步。然后按以下步骤配置 OIDC。</p>
 <ol>
 <li>在身份提供商处将 <code>&lt;public_url&gt;/auth/callback</code>（例如 <code>https://ai.example.com/auth/callback</code>）登记为回调地址（redirect URI）。</li>
 <li>生成会话密钥（至少 32 字节，例如 <code>openssl rand -hex 32</code>）与凭证封存密钥（例如 <code>openssl rand -base64 32</code>）。在首次启动前配置 OIDC 时，Portico 会跳过 <code>/setup</code>，且不会自动生成这两把密钥，因此必须显式提供。</li>
@@ -292,7 +292,7 @@ kubectl -n portico exec deploy/portico -- portico-server requests -id &lt;请求
 <ul>
 <li><a href="#新建实例">新建实例</a><ul>
 <li><a href="#以后修改设置">以后修改设置</a></li>
-<li><a href="#给其他人使用的主机改用-compose">给其他人使用的主机改用 Compose</a></li>
+<li><a href="#给其他人使用的主机用-compose">给其他人使用的主机用 Compose</a></li>
 </ul>
 </li>
 <li><a href="#先自己用">先自己用</a></li>

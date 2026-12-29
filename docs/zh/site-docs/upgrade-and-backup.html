@@ -288,7 +288,7 @@ portico-server migrate-to-postgres --sqlite-path /var/lib/portico/portico.db --p
 </ol>
 <p>第一条语句关闭所有模型的视频输入。第二条删除做过视频测试的那些模型的全部能力测试结果，需要时重新测试即可。请求记录、费用、额度和密钥都不受影响。</p>
 <h2 id="手动离线备份与安全回滚步骤">手动离线备份与安全回滚步骤</h2>
-<p>如需在 schema 或版本变更后回退到先前版本（或从离线备份恢复），使用 Compose 时按以下步骤操作。使用 <code>docker run</code> 时，请按<a href="#回滚单个容器">回滚单个容器</a>操作。</p>
+<p>如需在 schema 或版本变更后回退到先前版本（或从离线备份恢复），使用 Compose 时按以下步骤操作。使用 <code>docker run</code> 和默认的 SQLite 数据库时，请按<a href="#回滚单个容器">回滚单个容器</a>操作。</p>
 <ol>
 <li>正常停止 Portico，确保没有其他进程打开该数据卷：</li>
 </ol>
@@ -305,7 +305,7 @@ portico-server migrate-to-postgres --sqlite-path /var/lib/portico/portico.db --p
 <li>验证已有个人密钥可正常调用、历史用量记录完整可见，且已保存的供应商账号仍能通过测试探测。</li>
 </ol>
 <h3 id="回滚单个容器">回滚单个容器</h3>
-<p>以下步骤会回到<a href="#升级单个容器">升级单个容器</a>时保留的镜像和数据副本。请先阅读上文以<strong>回滚之前</strong>开头的说明，以及<a href="#确定不再回退之前">确定不再回退之前</a>。</p>
+<p>以下步骤只适用于默认的 SQLite 数据库，会回到<a href="#升级单个容器">升级单个容器</a>时保留的镜像和数据副本。请先阅读上文以<strong>回滚之前</strong>开头的说明，以及<a href="#确定不再回退之前">确定不再回退之前</a>。</p>
 <ol>
 <li>在 <code>portico-run.sh</code> 里，把最后一行的 <code>portico</code> 改成 <code>portico:previous</code>。然后替换容器并查看日志：</li>
 </ol>

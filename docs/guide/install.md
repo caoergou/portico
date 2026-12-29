@@ -16,7 +16,7 @@ The first public release target is **v0.1.0**. Nothing is released yet, so do no
    docker build -t portico https://github.com/caoergou/portico.git
    ```
 
-2. Check that the two volume names of this guide are free on this host.
+2. If the local demo is still running, stop it: it occupies port 8080. Then check that the two volume names of this guide are free on this host.
 
    ```sh
    docker volume ls -q --filter 'name=^portico-(data|keys)$'
@@ -24,7 +24,7 @@ The first public release target is **v0.1.0**. Nothing is released yet, so do no
 
    No output means that both are free. If a name appears, it belongs to an earlier installation. Stop here and read [backup and compatibility](upgrade-and-backup.md) first: this guide is for a new instance.
 
-3. If the local demo is still running, stop it first: it occupies port 8080. **For OIDC, do not run the command below.** Continue with [Optional OIDC sign-in](#optional-oidc-sign-in), which has its own start command. For local accounts, start Portico.
+3. **For OIDC, do not run the command below.** Continue with [Optional OIDC sign-in](#optional-oidc-sign-in), which has its own start command. For local accounts, start Portico.
 
    ```sh
    docker run -d --name portico -p 127.0.0.1:8080:8080 -v portico-data:/var/lib/portico -v portico-keys:/keys portico
@@ -93,7 +93,7 @@ To upgrade or roll back, follow [Upgrade a single container](upgrade-and-backup.
 
 ### Use Compose when the host runs for other people
 
-**Already running Portico with `docker run`?** The steps here create a new, empty instance. They do not move the data of the one you run.
+**Already running Portico with `docker run`? Stop here.** The steps below create a second, empty instance. They do not move the data of the one you run, and they need the port that it holds.
 
 Compose v2 runs the same image with a read-only root file system, no Linux capabilities, automatic restarts and regular updates of the model catalog and its prices.
 

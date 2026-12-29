@@ -78,13 +78,13 @@
 <pre><code class="language-sh">docker build -t portico https://github.com/caoergou/portico.git</code></pre>
 
 <ol start="2">
-<li>Check that the two volume names of this guide are free on this host.</li>
+<li>If the local demo is still running, stop it: it occupies port 8080. Then check that the two volume names of this guide are free on this host.</li>
 </ol>
 <pre><code class="language-sh">docker volume ls -q --filter &#x27;name=^portico-(data|keys)$&#x27;</code></pre>
 
 <p>No output means that both are free. If a name appears, it belongs to an earlier installation. Stop here and read <a href="upgrade-and-backup.html">backup and compatibility</a> first: this guide is for a new instance.</p>
 <ol start="3">
-<li>If the local demo is still running, stop it first: it occupies port 8080. <strong>For OIDC, do not run the command below.</strong> Continue with <a href="#optional-oidc-sign-in">Optional OIDC sign-in</a>, which has its own start command. For local accounts, start Portico.</li>
+<li><strong>For OIDC, do not run the command below.</strong> Continue with <a href="#optional-oidc-sign-in">Optional OIDC sign-in</a>, which has its own start command. For local accounts, start Portico.</li>
 </ol>
 <pre><code class="language-sh">docker run -d --name portico -p 127.0.0.1:8080:8080 -v portico-data:/var/lib/portico -v portico-keys:/keys portico</code></pre>
 
@@ -128,7 +128,7 @@
 <p><strong>The sections below are written for Compose.</strong> Where they say <code>.env</code>, use <code>portico.env</code>. Where they say <code>docker compose up -d</code>, repeat step 3. <code>PORTICO_PORT</code> works only in Compose.</p>
 <p>To upgrade or roll back, follow <a href="upgrade-and-backup.html#upgrade-a-single-container">Upgrade a single container</a>.</p>
 <h3 id="use-compose-when-the-host-runs-for-other-people">Use Compose when the host runs for other people</h3>
-<p><strong>Already running Portico with <code>docker run</code>?</strong> The steps here create a new, empty instance. They do not move the data of the one you run.</p>
+<p><strong>Already running Portico with <code>docker run</code>? Stop here.</strong> The steps below create a second, empty instance. They do not move the data of the one you run, and they need the port that it holds.</p>
 <p>Compose v2 runs the same image with a read-only root file system, no Linux capabilities, automatic restarts and regular updates of the model catalog and its prices.</p>
 <ol>
 <li>Build the image as in step 1 of <a href="#start-a-new-instance">Start a new instance</a>. Copy <a href="https://github.com/caoergou/portico/blob/main/deploy/selfhost/compose.yaml">compose.yaml</a> into a new, empty directory.</li>
