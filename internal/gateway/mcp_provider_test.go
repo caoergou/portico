@@ -18,25 +18,36 @@ import (
 
 func TestMCPAccountInstructions(t *testing.T) {
 	checkServerLocaleKeys(t, "mcpAccountInstructions", mcpAccountInstructions)
-	e := setup(t) // Bob has read access but has not added his token.
-	e.g.Cfg.PublicURL = "https://gateway.example.test/"
+	f := newSvcFixture(t)
+	_, service, _ := f.createIssue("eng") // Both callers have read access and no saved token.
+	f.g.Cfg.PublicURL = "https://gateway.example.test/"
 	const link = "https://gateway.example.test/keys?open=mcp%3Amcp-demo-docs"
 	const en = "Open " + link + " and add your Demo docs personal access token, then try again."
 	const zh = "请打开 " + link + " 添加你的 Demo docs 个人访问令牌，然后重试。"
+	const serviceEN = "Ask your administrator to check the service account credentials for Demo docs."
+	const serviceZH = "请联系管理员检查 Demo docs 的服务账号凭据。"
 	for _, tc := range []struct {
-		tool, language, want string
-		isError              bool
+		key, tool, language, want string
+		isError                   bool
 	}{
-		{"connect", "en", en, false},
-		{"connect", "en;q=0.2, zh-Hans;q=0.9", zh, false},
-		{"whoami", "en", en, true},
-		{"whoami", "zh-CN", zh, true},
-		{"whoami", "fr", en, true},
-		{"create-doc", "zh-CN", "", true}, // A token cannot grant write access.
+		{"kb", "connect", "en", en, false},
+		{"kb", "connect", "en;q=0.2, zh-Hans;q=0.9", zh, false},
+		{"kb", "whoami", "en", en, true},
+		{"kb", "whoami", "zh-CN", zh, true},
+		{"kb", "whoami", "fr", en, true},
+		{"kb", "create-doc", "zh-CN", "", true}, // A token cannot grant write access.
+		{service.Key, "connect", "en", serviceEN, false},
+		{service.Key, "connect", "zh-CN", serviceZH, false},
+		{service.Key, "whoami", "en", serviceEN, true},
+		{service.Key, "whoami", "zh-CN", serviceZH, true},
 	} {
-		t.Run(tc.tool+"/"+tc.language, func(t *testing.T) {
+		name := tc.tool + "/" + tc.language
+		if tc.key == service.Key {
+			name = "service/" + name
+		}
+		t.Run(name, func(t *testing.T) {
 			body := `{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"mcp-demo-docs__` + tc.tool + `","arguments":{}}}`
-			w := pinCall(e, "kb", "/mcp", body, map[string]string{"Content-Type": "application/json", "Accept-Language": tc.language})
+			w := pinCall(f.env, tc.key, "/mcp", body, map[string]string{"Content-Type": "application/json", "Accept-Language": tc.language})
 			id := w.Header().Get("X-Portico-Request-Id")
 			var reply struct {
 				ID     int
@@ -61,6 +72,30 @@ func TestMCPAccountInstructions(t *testing.T) {
 				t.Errorf("got %q, want %q", text, want)
 			}
 		})
+	}
+}
+
+func TestMCPAccountInstructionsPublicURL(t *testing.T) {
+	const origin = "https://gateway.example.test"
+	for _, tc := range []struct{ suffix, path string }{
+		{"?", ""}, {"#", ""}, {"/?", ""}, {"/?#", ""},
+		{"/team%3F%23/?#", "/team%3F%23"}, // Escaped delimiters belong to the path.
+	} {
+		base := origin + tc.suffix
+		if !config.ValidSetupURL(base) {
+			t.Fatalf("not a valid self-hosted URL: %s", base)
+		}
+		pr := mcpProvider{g: &Gateway{Cfg: &config.Config{PublicURL: base}}}
+		got := pr.accountInstructions(t.Context(), &manifest.Manifest{ID: "docs", Name: "Docs"})
+		want := origin + tc.path + "/keys?open=mcp%3Adocs"
+		if !strings.Contains(got, want) {
+			t.Errorf("public URL %q: got %q, want a link to %q", base, got, want)
+		}
+	}
+	for _, suffix := range []string{"?existing=value", "#section"} {
+		if config.ValidSetupURL(origin + suffix) {
+			t.Errorf("unexpectedly valid nonempty query or fragment %q", suffix)
+		}
 	}
 }
 

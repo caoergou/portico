@@ -297,15 +297,28 @@ func mcpToolError(ctx context.Context, err error, show bool, id string) mcp.Resu
 	return withMCPRequestID(memberToolError(err, show, requestLocale(ctx)), id)
 }
 
-var mcpAccountInstructions = map[string]string{
-	"en":    "Open %s and add your %s personal access token, then try again.",
-	"zh-CN": "请打开 %s 添加你的 %s 个人访问令牌，然后重试。",
+var mcpAccountInstructions = map[string]struct{ member, service string }{
+	"en": {
+		member:  "Open %s and add your %s personal access token, then try again.",
+		service: "Ask your administrator to check the service account credentials for %s.",
+	},
+	"zh-CN": {
+		member:  "请打开 %s 添加你的 %s 个人访问令牌，然后重试。",
+		service: "请联系管理员检查 %s 的服务账号凭据。",
+	},
 }
 
 func (pr mcpProvider) accountInstructions(ctx context.Context, m *manifest.Manifest) string {
+	text := localized(mcpAccountInstructions, requestLocale(ctx))
+	name := firstNonEmptyStr(m.Name, m.ID)
+	if p := principalFrom(ctx); p != nil && p.Kind == access.PrincipalKindService {
+		return fmt.Sprintf(text.service, name)
+	}
+	// A self-hosted public URL can end with empty query or fragment delimiters.
+	base := strings.TrimRight(pr.g.Cfg.PublicURL, "/?#")
 	// The keys page selects a resource by its capability ID.
-	link := strings.TrimRight(pr.g.Cfg.PublicURL, "/") + "/keys?open=" + url.QueryEscape("mcp:"+m.ID)
-	return fmt.Sprintf(localized(mcpAccountInstructions, requestLocale(ctx)), link, firstNonEmptyStr(m.Name, m.ID))
+	link := base + "/keys?open=" + url.QueryEscape("mcp:"+m.ID)
+	return fmt.Sprintf(text.member, link, name)
 }
 
 func (pr mcpProvider) CallTool(ctx context.Context, name string, args map[string]any) (mcp.Result, error) {
