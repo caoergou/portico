@@ -4,7 +4,7 @@
 
 > **早期版本，迭代很快。** 目前还没有安装包，需要从源码构建，不同提交之间行为可能变化。首个正式版本 v0.1.0 会覆盖模型调用和联网搜索。
 
-[English](README.md) · [官网](https://eric.run.place/portico/zh/) · [打开演示](https://portico-demo-1jbz.onrender.com) · [本地体验](#体验-portico) · [文档](#文档)
+[English](README.md) · [官网](https://eric.run.place/portico/zh/) · [打开演示](https://portico-demo-1jbz.onrender.com) · [用 AI 部署](#用-ai-部署) · [本地体验](#体验-portico) · [文档](#文档)
 
 每家供应商只需接入一次，密钥留在网关里。同事在 Claude Code、Codex CLI 等工具里使用自己的 Portico 密钥。定时任务使用有负责人的服务账号。
 
@@ -60,11 +60,37 @@ docker build -t portico https://github.com/caoergou/portico.git && docker run --
 
 演示仅限本机访问，请只用示例数据。停止容器后，所做的修改会清空。
 
+## 用 AI 部署
+
+复制下面的提示词，交给能在这台电脑上执行终端命令的 AI 编程助手。它会启动一个使用本地账号、保留数据的实例。如果已构建过演示镜像、需要公司单点登录（OIDC）或准备让多人共用服务器，请按[安装指南](docs/guide/install.zh-CN.md#新建实例)操作。
+
+```text
+请在这台电脑上新部署一个使用本地账号的 Portico 实例。
+先确认 Docker 引擎在本机运行。若不可用、连接的是远程引擎、
+8080 端口被占用，或下列镜像标签、容器名、任一卷名已存在，就停下说明原因。
+不要改动已有资源、对外开放端口或配置隧道。
+
+从 https://github.com/caoergou/portico.git 构建镜像 portico:latest。
+用这个镜像后台启动名为 portico 的容器，加 --pull=never，不加 --demo。
+只映射 127.0.0.1:8080:8080，
+挂载两个新卷 portico-data:/var/lib/portico 和 portico-keys:/keys。
+
+最多等 90 秒，确认 http://localhost:8080/readyz 返回 200 和 ready，
+且 /setup 返回 200。失败时说明原因。成功后给我 http://localhost:8080/setup
+和这条命令 docker exec portico portico-server setup-token，只展示，不执行。
+我会自行创建管理员并备份凭证封存密钥。不要读取或输出任何密钥、初始化口令，
+也不要调用供应商。告诉我如何保留两个卷并停止、重新启动容器。
+```
+
+请在自己的终端里获取初始化口令，别把口令发到对话里。创建管理员并备份凭证封存密钥后，就可以[接入供应商](docs/guide/connect-provider.zh-CN.md)。
+
 ## 发出第一次真实请求
+
+如果已用 AI 提示词部署并完成初始化，请从第 3 步继续。
 
 你可以先自己当管理员，跑通后再邀请同事。**需要 OIDC 登录时，不要按下面的步骤操作。** 请在首次启动前按[安装指南](docs/guide/install.zh-CN.md#新建实例)配置 OIDC。用本地账号初始化后，就无法切换到 OIDC。
 
-1. 停止演示，用同一个镜像启动自己的实例。如果没有运行过演示，先运行上面命令里的 `docker build` 部分。两个卷用来保存数据和密钥。首次安装要用全新的卷：如果 `docker volume ls` 里已经有 `portico-data` 或 `portico-keys`，那是以前的安装，请先看[安装指南](docs/guide/install.zh-CN.md#新建实例)。
+1. 停止演示，用同一个镜像启动自己的实例。如果没有运行过演示，先运行[体验 Portico](#体验-portico) 里命令的 `docker build` 部分。两个卷用来保存数据和密钥。首次安装要用全新的卷：如果 `docker volume ls` 里已经有 `portico-data` 或 `portico-keys`，那是以前的安装，请先看[安装指南](docs/guide/install.zh-CN.md#新建实例)。
 
    ```sh
    docker run -d --name portico -p 127.0.0.1:8080:8080 -v portico-data:/var/lib/portico -v portico-keys:/keys portico

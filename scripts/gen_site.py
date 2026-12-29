@@ -31,6 +31,43 @@ RUN_DEMO: Final[str] = (
     " && docker run --rm -p 127.0.0.1:8080:8080 portico --demo"
 )
 
+# Keep the copyable text identical to the corresponding README section.
+AI_DEPLOY: Final[dict[str, str]] = {
+    "en": """Deploy a new Portico instance on this computer with local accounts.
+Use a local Docker engine. Stop if Docker is unavailable or remote,
+port 8080 is busy, or the image tag, container or either volume exists.
+Do not change existing resources, open public ports or create tunnels.
+
+Build portico:latest from https://github.com/caoergou/portico.git
+Run it detached as portico with --pull=never and without --demo.
+Publish only 127.0.0.1:8080:8080 and use two new named volumes.
+Mount portico-data:/var/lib/portico and portico-keys:/keys.
+
+Wait up to 90 seconds for http://localhost:8080/readyz to return
+200 with ready and /setup to return 200. Report any failure.
+On success give me http://localhost:8080/setup and show me the command
+docker exec portico portico-server setup-token without running it.
+I will create the admin and back up the sealing key myself.
+Never read or print secrets or call a provider. Show how to stop and
+restart the container while keeping both volumes.""",
+    "zh-CN": """请在这台电脑上新部署一个使用本地账号的 Portico 实例。
+先确认 Docker 引擎在本机运行。若不可用、连接的是远程引擎、
+8080 端口被占用，或下列镜像标签、容器名、任一卷名已存在，就停下说明原因。
+不要改动已有资源、对外开放端口或配置隧道。
+
+从 https://github.com/caoergou/portico.git 构建镜像 portico:latest。
+用这个镜像后台启动名为 portico 的容器，加 --pull=never，不加 --demo。
+只映射 127.0.0.1:8080:8080，
+挂载两个新卷 portico-data:/var/lib/portico 和 portico-keys:/keys。
+
+最多等 90 秒，确认 http://localhost:8080/readyz 返回 200 和 ready，
+且 /setup 返回 200。失败时说明原因。成功后给我 http://localhost:8080/setup
+和这条命令 docker exec portico portico-server setup-token，只展示，不执行。
+我会自行创建管理员并备份凭证封存密钥。不要读取或输出任何密钥、初始化口令，
+也不要调用供应商。告诉我如何保留两个卷并停止、重新启动容器。""",
+}
+
+
 BRAND_SVG: Final[str] = "data:image/svg+xml," + quote(
     (REPO / "web/public/portico.svg").read_text(encoding="utf-8").strip(),
     safe="",
@@ -586,6 +623,7 @@ X-Portico-Request-Id: e1fb0408995714ab"""
     <div class="actions">
       <a class="btn btn-primary" href="#quickstart">{tr('在本机运行演示', 'Run the demo locally')}</a>
       <a class="btn btn-secondary" href="#demo">{tr('体验在线演示', 'Try it online')}</a>
+      <a class="btn btn-secondary" href="#ai-deploy">{tr('用 AI 部署', 'Deploy with AI')}</a>
     </div>
     <p class="note">{tr('按 Apache-2.0 开源。目前是早期版本，还没有安装包，需要从源码构建。', 'Open source, Apache-2.0. Early version: there is no packaged release yet, so you build it from source.')} <a href="site-docs/member-setup.html#{tr('在门户中操作', 'in-the-portal')}">{tr('收到同事邀请？查看接入步骤', 'Invited by a colleague? See the setup steps')}</a></p>
     {picture("console-overview", tr("管理员概览：本月已确认花费、请求数、失败数、活跃成员数和各模型每日花费", "Administrator overview: confirmed spend this month, requests, failures, active members and daily spend by model"),
@@ -680,6 +718,13 @@ claude -p "Hello"</code></pre>
     <p>{tr('启动后打开', 'Then open')} <a href="http://localhost:8080/auth/login">localhost:8080</a>{tr('，按在线演示的步骤操作。请只允许本机访问。停止容器后，演示数据会清空。', ' and follow the steps above. Do not expose the demo to a network. Stopping the container clears its data.')}</p>
     <h3>{tr('准备接入真实供应商？', 'Ready to connect a real provider?')}</h3>
     <p>{tr('可以先自己用，再邀请同事。', 'You can start alone and invite colleagues later.')} <a href="site-docs/install.html">{tr('按单机安装指南部署', 'Follow the single-host installation guide')}</a>{tr(f'。首个公开版本暂定为 {RELEASE_TARGET}。目前尚未发布，需从源码构建。', f'. The first public release target is {RELEASE_TARGET}. Nothing is released yet, so you build from source.')}</p>
+  </section>
+  <section class="section-block" id="ai-deploy">
+    <div class="section-head"><h2>{tr('用 AI 部署', 'Deploy with AI')}</h2>
+    <p>{tr('把这段提示词复制给能在本机执行终端命令的 AI 编程助手。它会启动一个使用本地账号、保留数据的实例。', 'Copy this prompt into a coding assistant with terminal access on this computer. It starts a persistent instance with local accounts.')}</p></div>
+    <p class="note">{tr('已有演示镜像、需要公司单点登录（OIDC）或多人共用服务器？', 'Already built the demo image, need company sign-in (OIDC) or sharing a server?')} <a href="site-docs/install.html">{tr('请按安装指南操作', 'Use the installation guide')}</a></p>
+    <pre><code>{esc(AI_DEPLOY[lang])}</code></pre>
+    <p>{tr('请在自己的终端里获取初始化口令，别把口令发到对话里。创建管理员并备份凭证封存密钥后，就可以', 'Run the setup command yourself in a private terminal. Keep the code out of chat. After creating the administrator and backing up the sealing key, ')}<a href="site-docs/connect-provider.html">{tr('接入供应商', 'connect a provider')}</a>{tr('。', '.')}</p>
   </section>
   <section id="docs" class="section-block">
     <div class="section-head"><h2>{tr('你要做什么？', 'What do you need to do?')}</h2></div>

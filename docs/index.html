@@ -39,6 +39,7 @@
     <div class="actions">
       <a class="btn btn-primary" href="#quickstart">Run the demo locally</a>
       <a class="btn btn-secondary" href="#demo">Try it online</a>
+      <a class="btn btn-secondary" href="#ai-deploy">Deploy with AI</a>
     </div>
     <p class="note">Open source, Apache-2.0. Early version: there is no packaged release yet, so you build it from source. <a href="site-docs/member-setup.html#in-the-portal">Invited by a colleague? See the setup steps</a></p>
     <figure class="shot"><picture><source media="(max-width: 760px)" srcset="media/landing-overview-phone-en.png" width="390" height="640"><img src="media/console-overview-en.png" width="1280" height="498" alt="Administrator overview: confirmed spend this month, requests, failures, active members and daily spend by model"></picture><figcaption>The administrator&#x27;s overview. All pictures on this page show the demo, with invented people and simulated providers.</figcaption></figure>
@@ -154,6 +155,29 @@ claude -p "Hello"</code></pre>
     <p>Then open <a href="http://localhost:8080/auth/login">localhost:8080</a> and follow the steps above. Do not expose the demo to a network. Stopping the container clears its data.</p>
     <h3>Ready to connect a real provider?</h3>
     <p>You can start alone and invite colleagues later. <a href="site-docs/install.html">Follow the single-host installation guide</a>. The first public release target is v0.1.0. Nothing is released yet, so you build from source.</p>
+  </section>
+  <section class="section-block" id="ai-deploy">
+    <div class="section-head"><h2>Deploy with AI</h2>
+    <p>Copy this prompt into a coding assistant with terminal access on this computer. It starts a persistent instance with local accounts.</p></div>
+    <p class="note">Already built the demo image, need company sign-in (OIDC) or sharing a server? <a href="site-docs/install.html">Use the installation guide</a></p>
+    <pre><code>Deploy a new Portico instance on this computer with local accounts.
+Use a local Docker engine. Stop if Docker is unavailable or remote,
+port 8080 is busy, or the image tag, container or either volume exists.
+Do not change existing resources, open public ports or create tunnels.
+
+Build portico:latest from https://github.com/caoergou/portico.git
+Run it detached as portico with --pull=never and without --demo.
+Publish only 127.0.0.1:8080:8080 and use two new named volumes.
+Mount portico-data:/var/lib/portico and portico-keys:/keys.
+
+Wait up to 90 seconds for http://localhost:8080/readyz to return
+200 with ready and /setup to return 200. Report any failure.
+On success give me http://localhost:8080/setup and show me the command
+docker exec portico portico-server setup-token without running it.
+I will create the admin and back up the sealing key myself.
+Never read or print secrets or call a provider. Show how to stop and
+restart the container while keeping both volumes.</code></pre>
+    <p>Run the setup command yourself in a private terminal. Keep the code out of chat. After creating the administrator and backing up the sealing key, <a href="site-docs/connect-provider.html">connect a provider</a>.</p>
   </section>
   <section id="docs" class="section-block">
     <div class="section-head"><h2>What do you need to do?</h2></div>

@@ -1,4 +1,5 @@
 """Run after make site. Verify the files published under the project subpath."""
+from html import unescape
 from html.parser import HTMLParser
 from pathlib import Path
 import re
@@ -100,6 +101,28 @@ class PublishedDocs(unittest.TestCase):
                 root, = Page(base / "index.html").urls("canonical")
                 for section in ("demo", "quickstart"):
                     self.assertIn(f'href="{root}#{section}"', article)
+
+    def test_ai_deployment_prompt(self):
+        for lang, filename, anchor in (("", "README.md", "deploy-with-ai"),
+                                       ("zh/", "README.zh-CN.md", "用-ai-部署")):
+            with self.subTest(lang=lang):
+                home = (DOCS / lang / "index.html").read_text(encoding="utf-8")
+                self.assertIn('href="#ai-deploy"', home.split('</section>', 1)[0])
+                section = home.split('id="ai-deploy"', 1)[1].split('</section>', 1)[0]
+                code, = re.findall(r'<pre><code>(.*?)</code></pre>', section, re.S)
+                prompt = unescape(code)
+                readme = (DOCS.parent / filename).read_text(encoding="utf-8")
+                self.assertIn(f'](#{anchor})', readme.split('\n## ', 1)[0])
+                title = '用 AI 部署' if lang else 'Deploy with AI'
+                block = readme.split(f'## {title}\n', 1)[1].split('\n## ', 1)[0]
+                self.assertIn(f'```text\n{prompt}\n```', block)
+                # The install guide uses bare "portico" when recreating the container.
+                for part in ('https://github.com/caoergou/portico.git', 'portico:latest', '--pull=never',
+                             '127.0.0.1:8080:8080',
+                             'portico-data:/var/lib/portico', 'portico-keys:/keys',
+                             'http://localhost:8080/readyz', 'http://localhost:8080/setup',
+                             'docker exec portico portico-server setup-token'):
+                    self.assertIn(part, prompt)
 
     def test_landing_pictures_and_demo_warning(self):
         for language, suffix in (("", "en"), ("zh/", "zh")):
