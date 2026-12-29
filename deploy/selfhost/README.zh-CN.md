@@ -73,15 +73,15 @@ Compose 文件没有设置内存上限。Portico 空闲时约占 90 MiB。带视
    install -m 0640 local/bundles/*.portico.json /srv/portico-extensions/
    ```
 
-3. 在 `.env` 中加入三行。公钥须与签名私钥配对，填 DER 格式的 base64 编码。签名私钥不要放在这台主机上。
+3. 在 `.env` 中加入三行。公钥须与签名私钥配对，填 DER 格式的 base64 编码。签名私钥不要放在这台主机上。已经在用 `compose.override.yaml` 的，把它也写进 `COMPOSE_FILE`，放在另外两个文件之间：设置了 `COMPOSE_FILE` 之后，Compose 不再自动加载它。
 
    ```env
    COMPOSE_FILE=compose.yaml:compose.extensions.yaml
-   PORTICO_EXTENSION_DIR=/srv/portico-extensions
+   PORTICO_EXTENSION_HOST_DIR=/srv/portico-extensions
    PORTICO_EXTENSION_PUBLIC_KEY=<base64 公钥>
    ```
 
-4. 用原来的 `docker compose up -d` 命令启动 Portico，然后打开**插件**页。Compose 以只读方式挂载该目录，目录或公钥没有设置时会拒绝启动。有了 `COMPOSE_FILE`，以后的命令（包括升级）都会继续加载插件包。新增或替换文件后无需重启。
+4. 用原来的 `docker compose up -d` 命令启动 Portico，然后打开**插件**页。Compose 以只读方式挂载该目录，目录或公钥没有设置时会拒绝启动。有了 `COMPOSE_FILE`，以后的命令（包括升级）都会继续加载插件包，前提是不带 `-f`：带 `-f` 的命令只用它列出的文件。shell 里导出的值优先于 `.env`，所以运行 `docker compose` 的 shell 里不要把 `PORTICO_EXTENSION_PUBLIC_KEY` 和 `PORTICO_EXTENSION_HOST_DIR` 设成别的值。新增或替换文件后无需重启。
 
 用量报告放在 `reports/` 中，权限为 `0640`。portico-plugins 的工具默认写成 `0600`，Portico 读不到。工具支持 `--group-readable` 时请加上，否则每次写入后对报告执行 `chmod 0640`。采集程序使用单独账号时，须以组 `65532` 运行，并拥有 `reports/` 目录。这样它能写报告，但不能改动插件包。
 

@@ -7,7 +7,7 @@ services:
       PORTICO_EXTENSION_PUBLIC_KEY: ${PORTICO_EXTENSION_PUBLIC_KEY:?set it in .env to the base64 public key that signed the packages}
     volumes:
       - type: bind
-        source: ${PORTICO_EXTENSION_DIR:?set it in .env to the host directory with the signed packages}
+        source: ${PORTICO_EXTENSION_HOST_DIR:?set it in .env to the host directory with the signed packages}
         target: /etc/portico/extensions
         read_only: true
         bind:

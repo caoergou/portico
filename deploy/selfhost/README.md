@@ -73,15 +73,15 @@ Signed packages add optional plugins, such as the usage readers in [portico-plug
    install -m 0640 local/bundles/*.portico.json /srv/portico-extensions/
    ```
 
-3. Add three lines to `.env`. The key is the base64-encoded DER public key that belongs to the signing key. Keep the signing key itself off this host.
+3. Add three lines to `.env`. The key is the base64-encoded DER public key that belongs to the signing key. Keep the signing key itself off this host. If you already use a `compose.override.yaml`, name it in `COMPOSE_FILE` too, between the other two: Compose stops loading it by itself once `COMPOSE_FILE` is set.
 
    ```env
    COMPOSE_FILE=compose.yaml:compose.extensions.yaml
-   PORTICO_EXTENSION_DIR=/srv/portico-extensions
+   PORTICO_EXTENSION_HOST_DIR=/srv/portico-extensions
    PORTICO_EXTENSION_PUBLIC_KEY=<base64 public key>
    ```
 
-4. Start Portico with the same `docker compose up -d` command as before, then open **Plugins**. Compose mounts the directory read-only and refuses to start when the directory or the key is not set. `COMPOSE_FILE` keeps the packages in later commands, upgrades included. New and replaced files need no restart.
+4. Start Portico with the same `docker compose up -d` command as before, then open **Plugins**. Compose mounts the directory read-only and refuses to start when the directory or the key is not set. `COMPOSE_FILE` keeps the packages in later commands, upgrades included, as long as you do not pass `-f`: a command with `-f` uses only the files it names. A value exported in the shell wins over `.env`, so run `docker compose` in a shell where `PORTICO_EXTENSION_PUBLIC_KEY` and `PORTICO_EXTENSION_HOST_DIR` are not set to something else. New and replaced files need no restart.
 
 Usage reports go into `reports/` with mode `0640`. The tools in portico-plugins write mode `0600`, which Portico cannot read. Use `--group-readable` where a tool has it, or run `chmod 0640` on the report after each write. A collector with its own account must run with group `65532` and own `reports/`. It can then write reports and cannot change packages.
 
