@@ -44,6 +44,9 @@ export type Observed = { kind: string; account?: string; http_status?: number; s
 // One kind of change made for the provider. The gateway decides its effect.
 export type Adjustment = { kind: string; effect: string; names?: string[]; codes: string[] }
 export type Trace = Bill & {
+  native_currency?: string
+  native_cost_micros?: number
+  fx_rate_bps?: number
   subscription_estimate?: Record<string, number>
   funding?: Funding
   service_account?: ServiceAccount
