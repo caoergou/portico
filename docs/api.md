@@ -765,7 +765,9 @@ When a caller supplies an unknown model name, Portico responds with `400 invalid
 
 `401` means that the store was read and does not accept the caller. While the store cannot be read, every key gets `503 ledger_unavailable`, keys of the configuration file too, and nothing is sent to a provider. The same goes for the console: a session stays valid and works again afterwards, unless its owner signs out, and `POST /auth/password/login` does not count the attempt as wrong. Requests to `/api/v1/*` with a token or key get `503 store_unavailable`. The log of the gateway has the reason.
 
-Before a model request goes on to another provider, the key or the console session is checked again. Requests that generate text also use the limits that apply at that moment; embeddings, rerank and audio requests check the limits once, at the start. After the key or session has ended, nothing more is sent.
+Before sending a model request to another provider, Portico checks the key or console session again. An expired key or session stops the request. For text generation, embeddings and reranking, Portico also checks the current spending limits before each attempt. Audio requests check those limits once, at the start.
+
+For embeddings and reranking, Portico uses the price it read before sending the request to calculate both the hold and the final charge. Under a spending limit it reserves enough for the full input. Reranking counts the query once per document, even if you ask for only the top result. If Portico cannot bound the cost, it refuses the request before sending it. If the provider reports additional units with no known price, the cost stays pending.
 
 #### Depends on what happened
 
