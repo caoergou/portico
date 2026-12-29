@@ -1,10 +1,28 @@
 name: ci
-# Every pull request that is not a draft runs, documentation included: "check"
+# Runs for every pull request into main, documentation included: "check-main"
 # is required for a merge, and a workflow that does not start leaves it
-# waiting. No label starts or skips a run.
+# waiting. No label starts or skips a run. An edit of the title, the
+# description or the base branch starts none either: the tests read neither
+# text, and the check that reads the description is visual-evidence.yml.
+#
+# What starts a run: opening or reopening a pull request into main, a push to
+# it, and marking it ready for review while its base is main. Moving a pull
+# request from another base to main starts nothing, so it stays blocked until
+# a push, or closing and reopening it, runs the gate against main. A pull
+# request into another branch gets no "check-main" from this file.
+#
+# A run that starts while the pull request is a draft skips the parts and
+# fails "check-main". GitHub counts a skipped required check as passed, and a
+# draft could then reach main with no test run. A result from before the pull
+# request became a draft stays.
+#
+# The required check was named "check" until 2026-12-29. The name changed
+# because results under the old name do not prove a run against main: earlier
+# versions of this file ran for any base, and skipped "check" on a draft.
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, edited]
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 
 # A new push replaces the run before it.
@@ -16,22 +34,7 @@ permissions:
   contents: read
 
 jobs:
-  visual-evidence:
-    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - name: Verify Before & After screenshots for UI/site changes
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
-          PR_BODY: ${{ github.event.pull_request.body }}
-        run: sh scripts/check_pr_visual_evidence.sh
-
-  # The parts of "make check", each on its own machine. "check" below is the
+  # The parts of "make check", each on its own machine. "check-main" below is the
   # one result that says whether all of them passed.
   web:
     if: github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft
@@ -193,17 +196,21 @@ jobs:
       - run: make web
       - run: PART=gateway SHARDS=16 SHARD_ONLY="12 13 14 15" make check-tests
 
-  # Runs whenever the parts were due, also after a failure or a cancellation,
-  # and is skipped only together with them.
-  check:
-    if: always() && (github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft)
+  # Always runs, also after a failure or a cancellation, and on a draft, where
+  # the parts are skipped and this fails.
+  check-main:
+    if: always()
     needs: [web, static, test-packages, test-gateway-1, test-gateway-2, test-gateway-3, test-gateway-4, multi-replica, image]
     runs-on: ubuntu-latest
     steps:
       - name: Every part of the gate passed
         env:
           NEEDS: ${{ toJSON(needs) }}
+          DRAFT: ${{ github.event.pull_request.draft }}
         run: |
+          if [ "$DRAFT" = "true" ]; then
+            echo "This pull request is a draft, so the gate did not run. Mark it ready for review to start it."
+          fi
           echo "$NEEDS" | jq -r 'to_entries[] | "\(.key) \(.value.result)"'
           echo "$NEEDS" | jq -e 'length == 9 and all(.[]; .result == "success")' >/dev/null
 
