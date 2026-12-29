@@ -352,9 +352,6 @@ func (r *failureReceipt[T]) add(raw json.RawMessage) {
 		return
 	}
 	before := r.total
-	if a, ok := any(&r.total).(*anthropicUsage); ok {
-		mergeUsageField(&a.priorWrites, a.writeTotal())
-	}
 	var frame T
 	found, nonempty, badDetails := r.counts(raw, reflect.ValueOf(&frame).Elem(), reflect.ValueOf(&r.total).Elem())
 	if !found {
@@ -363,6 +360,9 @@ func (r *failureReceipt[T]) add(raw json.RawMessage) {
 			r.unknown = true
 		}
 		return
+	}
+	if a, ok := any(&r.total).(*anthropicUsage); ok {
+		a.mergeWriteTotal(any(&before).(*anthropicUsage), any(&frame).(*anthropicUsage))
 	}
 	if badDetails || r.invalidSplit(&frame) || r.invalidSplit(&r.total) {
 		// Roll back only the invalid input split. Output in the same

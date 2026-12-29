@@ -96,3 +96,53 @@ func TestMessagesCacheWriteDerivedTotalNeverShrinks(t *testing.T) {
 		t.Errorf("lost known writes on an error stream: %v", r.usage)
 	}
 }
+
+func TestMessagesCacheWriteNewerBreakdown(t *testing.T) {
+	var a anthropicUsage
+	r := failureReceipt[anthropicUsage]{field: "usage", quantities: (*anthropicUsage).toUsage}
+	for i, raw := range []string{
+		`{"input_tokens":8,"cache_creation_input_tokens":1000}`,
+		`{"output_tokens":10,"cache_creation":{"ephemeral_5m_input_tokens":900,"ephemeral_1h_input_tokens":300}}`,
+		`{"output_tokens":15,"cache_creation":{"ephemeral_1h_input_tokens":400}}`,
+		`{"output_tokens":16,"cache_creation":{"ephemeral_1h_input_tokens":401},"cache_creation_input_tokens":1302}`,
+	} {
+		var frame anthropicUsage
+		if err := json.Unmarshal([]byte(raw), &frame); err != nil {
+			t.Fatal(err)
+		}
+		a.update(&frame)
+		r.add([]byte(raw))
+		for _, u := range []pricing.Usage{a.toUsage(), r.usage} {
+			if want := []float64{1000, 1200, 1300, 1302}[i]; u["cache_write_tokens"] != want {
+				t.Errorf("frame %d: writes should be %g, got %v", i, want, u)
+			}
+			if i == 0 {
+				continue
+			}
+			zero := new(int64)
+			rates := pricing.ResolvedRates{Source: pricing.SourceCatalog, InputMicrodollarsPer1M: zero, OutputMicrodollarsPer1M: zero, CacheWriteMicrodollarsPer1M: zero}
+			if _, _, pending := pricing.ComputeMicrodollars(rates, u); pending != (i == 3) {
+				t.Errorf("frame %d pending=%v, want only last conflicting frame pending", i, pending)
+			}
+		}
+	}
+}
+
+func TestMessagesCacheWriteRecovery(t *testing.T) {
+	var a anthropicUsage
+	for _, raw := range []string{
+		`{"input_tokens":8,"output_tokens":-1,"cache_creation_input_tokens":1000}`,
+		`{"cache_creation_input_tokens":-1,"cache_creation":{"ephemeral_1h_input_tokens":"bad"}}`,
+		`{"output_tokens":10,"cache_creation_input_tokens":1200,"cache_creation":{"ephemeral_5m_input_tokens":900,"ephemeral_1h_input_tokens":300}}`,
+	} {
+		var frame anthropicUsage
+		if err := json.Unmarshal([]byte(raw), &frame); err != nil {
+			t.Fatal(err)
+		}
+		a.update(&frame)
+	}
+	u := a.toUsage()
+	if u["cache_write_tokens"] != 1200 || u["output_tokens"] != 10 || u[pricing.Write1h] != 300 || u[pricing.InvalidCacheWrite] != 0 {
+		t.Errorf("a valid later frame must recover the affected counters: %v", u)
+	}
+}

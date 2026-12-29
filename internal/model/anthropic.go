@@ -193,12 +193,38 @@ func (a *anthropicUsage) writeTotal() *float64 {
 	if validCount(a.CacheCreationTokens) {
 		return a.CacheCreationTokens
 	}
-	five, hour := a.CacheCreation.FiveMinutes, a.CacheCreation.OneHour
-	if a.CacheCreationTokens == nil && validCount(five) && validCount(hour) && *five+*hour <= maxExactTokens {
-		sum := *five + *hour
+	if a.CacheCreationTokens == nil {
+		return a.CacheCreation.total()
+	}
+	return nil
+}
+
+func (c cacheCreationUsage) total() *float64 {
+	if validCount(c.FiveMinutes) && validCount(c.OneHour) && *c.FiveMinutes+*c.OneHour <= maxExactTokens {
+		sum := *c.FiveMinutes + *c.OneHour
 		return &sum
 	}
 	return nil
+}
+
+// A separate cumulative total may stop arriving before the breakdown.
+// Advance it from a complete new observation, or a change to one part
+// of a previously reconciled split. Never repair a same-frame conflict.
+func (a *anthropicUsage) mergeWriteTotal(before, frame *anthropicUsage) {
+	previous := before.writeTotal()
+	mergeUsageField(&a.priorWrites, previous)
+	if frame.CacheCreationTokens != nil || a.CacheCreationTokens == nil {
+		return
+	}
+	next := frame.CacheCreation.total()
+	if next == nil && (frame.CacheCreation.FiveMinutes != nil || frame.CacheCreation.OneHour != nil) {
+		if prior := before.CacheCreation.total(); prior != nil && previous != nil && *prior == *previous {
+			next = a.CacheCreation.total()
+		}
+	}
+	if next != nil {
+		mergeReceiptCount(&a.CacheCreationTokens, next)
+	}
 }
 
 // Stream usage events contain cumulative counts and can omit unchanged fields.
@@ -206,13 +232,28 @@ func (a *anthropicUsage) update(v *anthropicUsage) {
 	if v == nil {
 		return
 	}
-	mergeUsageField(&a.priorWrites, a.writeTotal())
-	mergeUsageField(&a.InputTokens, v.InputTokens)
-	mergeUsageField(&a.OutputTokens, v.OutputTokens)
-	mergeUsageField(&a.CacheReadTokens, v.CacheReadTokens)
-	mergeUsageField(&a.CacheCreationTokens, v.CacheCreationTokens)
-	mergeUsageField(&a.CacheCreation.FiveMinutes, v.CacheCreation.FiveMinutes)
-	mergeUsageField(&a.CacheCreation.OneHour, v.CacheCreation.OneHour)
+	before := *a
+	merge := func(dst **float64, n *float64) {
+		if n != nil {
+			mergeReceiptCount(dst, n)
+		}
+	}
+	merge(&a.InputTokens, v.InputTokens)
+	merge(&a.OutputTokens, v.OutputTokens)
+	merge(&a.CacheReadTokens, v.CacheReadTokens)
+	// A damaged split blocks pricing until corrected. Its last known
+	// aggregate is tracked independently by mergeWriteTotal.
+	write := func(dst **float64, n *float64) {
+		if n != nil && !validCount(n) {
+			*dst = n
+			return
+		}
+		merge(dst, n)
+	}
+	write(&a.CacheCreationTokens, v.CacheCreationTokens)
+	write(&a.CacheCreation.FiveMinutes, v.CacheCreation.FiveMinutes)
+	write(&a.CacheCreation.OneHour, v.CacheCreation.OneHour)
+	a.mergeWriteTotal(&before, v)
 }
 
 func (a *anthropicUsage) toUsage() pricing.Usage {
