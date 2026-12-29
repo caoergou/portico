@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -105,7 +106,11 @@ func TestDeepSeekOnAlibabaHasThePublishedPeakHours(t *testing.T) {
 // says that the discount does not apply to it.
 func TestCurrencyPricesFitTheDiscount(t *testing.T) {
 	c := NewEmbedded()
-	for key, override := range builtinOverlays().CurrencyPriceOverrides {
+	var written OverlayRules // builtinOverlays has the names in lower case
+	if err := json.Unmarshal(embeddedOverlaysJSON, &written); err != nil {
+		t.Fatal(err)
+	}
+	for key, override := range written.CurrencyPriceOverrides {
 		provider, id, _ := strings.Cut(key, "/")
 		card, ok := c.LookupCard(provider, id)
 		if !ok || card.InputMicrodollarsPer1M == nil {
@@ -116,6 +121,68 @@ func TestCurrencyPricesFitTheDiscount(t *testing.T) {
 		}
 		if ratio := float64(*override.InputMicrosPer1M) / float64(*card.InputMicrodollarsPer1M); ratio < 6.3 || ratio > 7.7 {
 			t.Errorf("%s: %s %d is not the peak price %d in USD", key, override.Currency, *override.InputMicrosPer1M, *card.InputMicrodollarsPer1M)
+		}
+	}
+}
+
+// Bills are computed from these prices. Each one belongs to a model of the catalog
+// under exactly this name, is read as it is written, and names its source.
+func TestCurrencyPricesAreCompleteAndNameTheirSource(t *testing.T) {
+	var file map[string]json.RawMessage
+	if err := json.Unmarshal(embeddedOverlaysJSON, &file); err != nil {
+		t.Fatal(err)
+	}
+	var overrides map[string]struct {
+		SourceURL string `json:"source_url"`
+		ReadOn    string `json:"read_on"`
+		CardCurrencyPrice
+	}
+	strict := json.NewDecoder(bytes.NewReader(file["currency_price_overrides"]))
+	strict.DisallowUnknownFields() // a misspelled price would be left out in silence
+	if err := strict.Decode(&overrides); err != nil {
+		t.Fatal(err)
+	}
+	// Added before the table kept its sources. Do not add to this list.
+	unsourced := []string{"alibaba-cn/deepseek-v4.1-flash", "alibaba-cn/deepseek-v4.1-flash-1214", "alibaba-cn/deepseek-v4-pro"}
+	c := NewEmbedded()
+	for key, p := range overrides {
+		provider, id, _ := strings.Cut(key, "/")
+		card, ok := c.LookupCard(provider, id)
+		if !ok || card.ID != id {
+			t.Errorf("%s is not in the catalog", key)
+			continue
+		}
+		if got := card.Prices[p.Currency]; p.Currency != "CNY" || !reflect.DeepEqual(got, p.CardCurrencyPrice) {
+			t.Errorf("%s: the catalog has %+v, want %+v", key, got, p.CardCurrencyPrice)
+		}
+		if _, err := time.Parse(time.DateOnly, p.ReadOn); (err != nil || !strings.HasPrefix(p.SourceURL, "https://")) && !slices.Contains(unsourced, key) {
+			t.Errorf("%s: source %q, read on %q", key, p.SourceURL, p.ReadOn)
+		}
+		positive := func(name string, amount *int64, required bool) {
+			if amount == nil && required || amount != nil && *amount <= 0 {
+				t.Errorf("%s: %s is not a positive amount", key, name)
+			}
+		}
+		positive("input", p.InputMicrosPer1M, true)
+		// A vendor of embeddings charges for the input only.
+		if out := p.OutputMicrosPer1M; card.ModelType != ModelTypeEmbedding || out == nil || *out != 0 {
+			positive("output", out, true)
+		}
+		positive("cache read", p.CacheReadMicrosPer1M, false)
+		positive("cache write", p.CacheWriteMicrosPer1M, false)
+		positive("cache write 5m", p.CacheWrite5mMicrosPer1M, false)
+		positive("cache write 1h", p.CacheWrite1hMicrosPer1M, false)
+		positive("explicit cache read", p.ExplicitCacheReadMicrosPer1M, false)
+		above := int64(0)
+		for _, tier := range p.Tiers {
+			if tier.AboveTokens <= above {
+				t.Errorf("%s: the tier above %d does not follow %d", key, tier.AboveTokens, above)
+			}
+			above = tier.AboveTokens
+			positive("input of a tier", tier.InputMicrodollarsPer1M, true)
+			positive("output of a tier", tier.OutputMicrodollarsPer1M, true)
+			positive("cache read of a tier", tier.CacheReadMicrodollarsPer1M, p.CacheReadMicrosPer1M != nil)
+			positive("cache write of a tier", tier.CacheWriteMicrodollarsPer1M, p.CacheWriteMicrosPer1M != nil)
 		}
 	}
 }
