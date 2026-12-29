@@ -3,11 +3,13 @@
 
 Prints `changed=true` or `changed=false`. Two snapshots are the same only when they
 agree in everything but the day and the digests of the run that made them. Values are
-compared as JSON: true and 1 differ, and so do 1 and 1.0, or null and a missing key.
+compared as the file has them: true and 1 differ, and so do 1 and 1.0, 1e2 and 100, or
+null and a missing key. The order of keys and the space between them do not count.
 
---full writes a report with every change, uncut. --summary writes the same report for
-the body of an issue: cut to a size, and it says where. Names and values come from a
-public catalog that anybody can edit, so render() puts all of them in one code block.
+--full writes the complete report. --summary writes the same report for the body of an
+issue: cut to a size, and it says where. "-" is the standard output. Names and values
+come from a public catalog that anybody can edit, so render() puts all of them in one
+code block.
 """
 
 import argparse
@@ -39,14 +41,25 @@ OTHER_FIELDS = {
 MISSING = object()
 
 
+class Number(str):
+    """A number as the file has it. As a float, 0.10000000000000000001 would be 0.1."""
+
+
+def unique(pairs):
+    found = dict(pairs)
+    if len(found) != len(pairs):
+        raise ValueError("a key is there twice in one object")
+    return found
+
+
 def clean(text):
     """One printable line: no line break, control, invisible or direction character."""
     return "".join(c if c.isprintable() else f"\\u{ord(c):04x}" for c in str(text))
 
 
 def load(path):
-    snapshot = json.loads(path.read_bytes())
-    if snapshot["schema_version"] != 1:
+    snapshot = json.loads(path.read_bytes(), parse_int=Number, parse_float=Number, object_pairs_hook=unique)
+    if raw(snapshot["schema_version"]) != "1":
         raise ValueError(f"{path}: unknown schema_version")
     if not snapshot["providers"] or not all(isinstance(p["m"], dict) for p in snapshot["providers"].values()):
         raise ValueError(f"{path}: no providers with models")
@@ -54,17 +67,21 @@ def load(path):
     return snapshot
 
 
-def raw(value):
-    """The JSON of a value. Python itself takes true, 1 and 1.0 for the same."""
-    return None if value is MISSING else json.dumps(value, sort_keys=True)
+def raw(value, ascii=True):
+    """The JSON of a value, with its numbers as the file has them."""
+    if value is MISSING:
+        return None
+    if type(value) is Number:
+        return str(value)
+    if isinstance(value, dict):
+        return "{" + ", ".join(f"{json.dumps(key, ensure_ascii=ascii)}: {raw(value[key], ascii)}" for key in sorted(value)) + "}"
+    if isinstance(value, list):
+        return "[" + ", ".join(raw(item, ascii) for item in value) + "]"
+    return json.dumps(value, ensure_ascii=ascii)
 
 
 def compact(value):
-    return "none" if value is MISSING else clean(json.dumps(value, ensure_ascii=False, sort_keys=True))
-
-
-def number(value):
-    return format(Decimal(repr(value)).normalize(), "f") if type(value) in (int, float) else compact(value)
+    return "none" if value is MISSING else clean(raw(value, ascii=False))
 
 
 def price_facts(model, prefix=""):
@@ -81,17 +98,17 @@ def price_facts(model, prefix=""):
 
     cost = model.get("p") or {}
     for key in sorted(cost.keys() - {"t"}, key=lambda key: (list(RATES) + [key]).index(key)):
-        add(prefix + named(key, RATES), number(cost[key]), cost[key])
+        add(prefix + named(key, RATES), compact(cost[key]), cost[key])
     if "t" in cost:
         add(prefix + "price tiers above (tokens)", None, cost["t"] and [tier["a"] for tier in cost["t"]])
     for tier in cost.get("t") or []:
         for key, value in tier.items():
             if key != "a":
-                add(f"{prefix}above {compact(tier['a'])} tokens, {named(key, RATES)}", number(value), value)
+                add(f"{prefix}above {compact(tier['a'])} tokens, {named(key, RATES)}", compact(value), value)
     for key, value in (model.get("op") or {}).items():
-        text = number(value)
-        if key in ("input_bps", "output_bps") and type(value) in (int, float):
-            text = f"{value / 100:g}% of the peak price"
+        text = compact(value)
+        if key in ("input_bps", "output_bps") and type(value) is Number:
+            text = f"{float(value) / 100:g}% of the peak price"
         elif key == "peak":
             text = hours(value)
         add(f"{prefix}off-peak {named(key, OFF_PEAK)}" if key != "peak" else prefix + "peak hours (UTC)", text, value)
@@ -109,13 +126,17 @@ def price_facts(model, prefix=""):
 
 
 def hours(peak):
+    """The hours in short, or their JSON when there is anything else in them."""
     try:
+        if any(w.keys() != {"days", "start_minute_utc", "end_minute_utc"} for w in peak):
+            return compact(peak)
         return clean(", ".join(f"{' '.join(w['days'])} {clock(w['start_minute_utc'])}-{clock(w['end_minute_utc'])}" for w in peak))
-    except (KeyError, TypeError, ValueError):
+    except (AttributeError, TypeError, ValueError):
         return compact(peak)
 
 
 def clock(minutes):
+    minutes = int(minutes)
     return f"{minutes // 60:02d}:{minutes % 60:02d}"
 
 
@@ -265,7 +286,7 @@ def main():
     parser.add_argument("old", type=Path)
     parser.add_argument("new", type=Path)
     parser.add_argument("--summary", type=Path, help="write the report for an issue here, cut to --limit")
-    parser.add_argument("--full", type=Path, help="write the report with every change here")
+    parser.add_argument("--full", type=Path, help="write the complete report here")
     parser.add_argument("--limit", type=int, default=DEFAULT_LIMIT, help="bytes of --summary")
     args = parser.parse_args()
     try:
@@ -274,11 +295,15 @@ def main():
         sections = compare(old, new)
         if changed != any(entries for *_, entries in sections):
             raise ValueError("the report does not agree with the comparison")
-        texts = {args.summary: render(old, new, sections, args.limit), args.full: render(old, new, sections)}
+        texts = [(args.summary, render(old, new, sections, args.limit)), (args.full, render(old, new, sections))]
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
         sys.exit(f"catalog_snapshot_diff.py: {type(error).__name__}: {clean(error)}")
-    for path, text in texts.items():
-        if path:
+    sys.stdout.reconfigure(encoding="utf-8")
+    for path, text in texts:
+        if path in (Path("-"), Path("/dev/stdout")):
+            # Opened again, a file behind the standard output would be written from its start.
+            sys.stdout.write(text)
+        elif path:
             path.write_text(text, encoding="utf-8")
     print(f"changed={str(changed).lower()}")
 

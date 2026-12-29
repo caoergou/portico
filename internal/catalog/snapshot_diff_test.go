@@ -81,6 +81,10 @@ func TestSnapshotDiffIgnoresTheDateAndTheDigests(t *testing.T) {
 	if changed, summary, _ := diffSnapshots(t, writeSnapshot(t, "2026-12-22", model), writeSnapshot(t, "2026-12-29", model)); changed {
 		t.Fatalf("the same data on another day is a change:\n%s", summary)
 	}
+	other := oneModel(`"p" : {"o":2, "i":1}, "n":"One"`)
+	if changed, summary, _ := diffSnapshots(t, writeSnapshot(t, "2026-12-22", model), writeSnapshot(t, "2026-12-29", other)); changed {
+		t.Fatalf("another order of the keys is a change:\n%s", summary)
+	}
 }
 
 // Any other difference is a change, in every place of a snapshot, and the full
@@ -137,6 +141,7 @@ func TestSnapshotDiffTellsTypesApart(t *testing.T) {
 		"no tiers, [] and no key":  {`"r":7,"t":[{"a":200000,"i":3,"o":4}]`, `"r":7,"t":[]`, "price tiers above (tokens): [200000] → []"},
 		"off-peak":                 {`"input_bps":5000`, `"input_bps":5000.0`, "off-peak input: 5000 → 5000.0"},
 		"peak hours":               {`"end_minute_utc":240`, `"end_minute_utc":240.0`, `"end_minute_utc": 240.0`},
+		"hours and another field":  {`"end_minute_utc":240`, `"end_minute_utc":300,"zone":"CN"`, `"zone": "CN"`},
 		"announced price":          {`"i":5`, `"i":5.0`, "from 2027-06-01, input: 5 → 5.0"},
 		"mark for a sync":          {`"k":true`, `"k":1`, "bundled price stays after a sync: yes → 1"},
 		"announced prices, a null": {`"nx":[{"d":"2027-06-01","p":{"i":5,"o":6}}]`, `"nx":null`, `→ null`},
@@ -157,6 +162,54 @@ func TestSnapshotDiffTellsTypesApart(t *testing.T) {
 	before, after := writeSnapshot(t, "2026-12-22", `{"lab":{"":1,"m":{"x":{}}}}`), writeSnapshot(t, "2026-12-29", `{"lab":{"":1.0,"m":{"x":{}}}}`)
 	if changed, _, full := diffSnapshots(t, before, after); !changed || !strings.Contains(full, "    : 1 → 1.0\n") {
 		t.Errorf("changed %t:\n%s", changed, full)
+	}
+}
+
+// A float has about 16 digits and one way to write a value. The report has the
+// numbers as they stand in the two files.
+func TestSnapshotDiffComparesNumbersAsWritten(t *testing.T) {
+	for old, now := range map[string]string{
+		"0.10000000000000000001": "0.10000000000000000002",
+		"1e2":                    "100",
+		"1.50":                   "1.5",
+		"1":                      "1.0",
+		"9007199254740993":       "9007199254740992.0",
+	} {
+		for label, fields := range map[string]string{"input": `"p":{"i":%s,"o":2}`, "z": `"z":%s`, "context and output limit": `"l":{"c":%s}`} {
+			snapshot := func(day, value string) string { return writeSnapshot(t, day, oneModel(fmt.Sprintf(fields, value))) }
+			want := fmt.Sprintf("    %s: %s → %s", label, old, now)
+			if label[0] == 'c' {
+				want = fmt.Sprintf(`    %s: {"c": %s} → {"c": %s}`, label, old, now)
+			}
+			if changed, summary, full := diffSnapshots(t, snapshot("2026-12-22", old), snapshot("2026-12-29", now)); !changed || !strings.Contains(full, want) || label == "input" && !strings.Contains(summary, want) {
+				t.Errorf("changed %t, want %q in:\n%s", changed, want, full)
+			}
+			if changed, _, full := diffSnapshots(t, snapshot("2026-12-22", old), snapshot("2026-12-29", old)); changed {
+				t.Errorf("%s is not the same as itself:\n%s", old, full)
+			}
+		}
+	}
+}
+
+// The guide prints the report and the answer to one place, which can be a file.
+func TestSnapshotDiffWritesTheReportBeforeTheAnswer(t *testing.T) {
+	before, after := writeSnapshot(t, "2026-12-22", oneModel(`"p":{"i":1,"o":2}`)), writeSnapshot(t, "2026-12-29", oneModel(`"p":{"i":3,"o":2}`))
+	_, _, full := diffSnapshots(t, before, after)
+	for _, target := range []string{"/dev/stdout", "-"} {
+		path := filepath.Join(t.TempDir(), "report")
+		out, err := os.Create(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		command := exec.Command("python3", "../../scripts/catalog_snapshot_diff.py", before, after, "--full", target)
+		command.Stdout = out
+		if err := command.Run(); err != nil {
+			t.Fatal(err)
+		}
+		_ = out.Close()
+		if got, err := os.ReadFile(path); err != nil || string(got) != full+"changed=true\n" {
+			t.Errorf("%s: %v, the file has:\n%s", target, err, got)
+		}
 	}
 }
 
@@ -186,7 +239,7 @@ func TestSnapshotDiffShowsAnAnnouncedPriceOnItsDate(t *testing.T) {
 	}
 	changed, summary, _ := diffSnapshots(t, at("2026-12-29"), at("2027-01-05"))
 	if !changed || strings.Contains(summary, "== Changed prices") ||
-		!strings.Contains(summary, "== Announced prices that are now in effect: 1 model\nlab\n  model-1\n    input: 1 → 2 (+100.0%)\n    output: 2 → 4 (+100.0%)\n") {
+		!strings.Contains(summary, "== Announced prices that are now in effect: 1 model\nlab\n  model-1\n    input: 1.0 → 2 (+100.0%)\n    output: 2.0 → 4 (+100.0%)\n") {
 		t.Errorf("changed %t:\n%s", changed, summary)
 	}
 	// Another price than the announced one is an ordinary change.
@@ -406,6 +459,7 @@ func TestSnapshotDiffRefusesWhatItCannotRead(t *testing.T) {
 		"other schema":   `{"schema_version":2,"captured_at":"2026-12-29","providers":{"lab":{"m":{}}}}`,
 		"no providers":   `{"schema_version":1,"captured_at":"2026-12-29","providers":{}}`,
 		"no models":      `{"schema_version":1,"captured_at":"2026-12-29","providers":{"lab":{}}}`,
+		"a key twice":    `{"schema_version":1,"captured_at":"2026-12-29","providers":{"lab":{"m":{"model-1":{"n":"One","n":"One"}}}}}`,
 		"no date":        `{"schema_version":1,"captured_at":"@someone","providers":{"lab":{"m":{}}}}`,
 		"a broken price": `{"schema_version":1,"captured_at":"2026-12-29","providers":{"lab":{"m":{"model-1":{"p":[1]}}}}}`,
 	} {
