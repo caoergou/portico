@@ -472,6 +472,10 @@ describe("the currency recorded on a request", () => {
     const shown = text(render(tiny, "en"))
     expect(shown).toContain("Converted to USD|0.000001 USD")
     expect(shown).toContain("Before rounding|$0.0000014")
+    const native = text(render({ ...tiny, currency: "CNY", native_cost_micros: 1, fx_rate_bps: 10000,
+      dims: [{ ...tiny.dims[0], currency: "CNY" }] }, "en"))
+    expect(native).toContain("Original charge|0.000001 CNY")
+    expect(native).toContain("Before rounding|0.0000014 CNY")
     const partial = text(render({ ...tiny, charge: "unpriced_search_fee",
       dims: [...tiny.dims, { dim: "unpriced_search_fee", quantity: 1, price_status: "unknown" }] }, "en"))
     expect(partial).toContain("Priced portion|0.000010 CNY")

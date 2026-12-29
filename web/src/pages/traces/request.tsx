@@ -201,7 +201,7 @@ function Wire({ title, text }: { title: string; text: WireText }) {
 
 // The ledger keeps the supplier total and an approximate rate. Today's
 // display settings apply only to the breakdown, never to the settlement.
-function recordedCharge(row: Trace, t: T): { facts: Fact[]; converted?: boolean } {
+function recordedCharge(row: Trace, t: T): { facts: Fact[]; hasOriginal?: boolean } {
   const { native_currency: source, native_cost_micros: original, currency, microdollars: settled, fx_rate_bps: rate } = row
   const partial = row.charge === "unpriced_search_fee"
   if ((!costKnown(row) && !partial) || planSettlement(row)) return { facts: [] }
@@ -215,9 +215,9 @@ function recordedCharge(row: Trace, t: T): { facts: Fact[]; converted?: boolean 
   if (!currencyCode(source) || original == null || !Number.isSafeInteger(original) || original < 0 ||
     (source === "USD" && !facts.length)) return { facts }
   const charge = { label: t(partial ? "request.priced_part" : "request.original_charge"), value: formatExactMicros(original, source) }
-  if (source === currency) return { facts: [charge, ...facts] }
+  if (source === currency) return { hasOriginal: true, facts: [charge, ...facts] }
   if (currency !== "USD" || settled == null || !Number.isSafeInteger(settled) || settled < 0) return { facts }
-  return { converted: true, facts: [charge,
+  return { hasOriginal: true, facts: [charge,
     { label: t("request.usd_charge"), value: formatExactMicros(settled, currency) },
     { label: t("request.recorded_rate"), value: rate != null && Number.isSafeInteger(rate) && rate > 0
       ? `1 ${source} ≈ ${formatFxRate(rate)} USD` : t("request.rate_missing") },
@@ -375,7 +375,7 @@ export function RequestView({ row, names }: { row: Trace; names: Map<string, str
     <Facts testId="request-usage" title={t("request.usage")} facts={usage} />
     {itemized(row) && <>
       <CostTable dims={row.dims!} cost={costText(row, t)} saved={row.cache_saved}
-        totalLabel={charge.converted ? t("request.before_rounding") : undefined} />
+        totalLabel={charge.hasOriginal ? t("request.before_rounding") : undefined} />
       {costSetPrice && <p className="mt-1">{costSetPrice}</p>}
     </>}
   </>
