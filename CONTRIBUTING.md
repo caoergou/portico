@@ -64,6 +64,30 @@ See the [repository map](AGENTS.md#map) for package responsibilities and [How to
 6. Do not add a Go module or an npm package without discussing it in an issue first.
 7. Update the affected guides in both languages. Update both READMEs when a public promise, a first step or a limitation changes. Keep proposed behavior in the issue and roadmap until readers can try it. When an operator has to do something to upgrade, add the step to the [upgrade guide](docs/guide/upgrade-and-backup.md#steps-for-each-release).
 
+### Updating the bundled model catalog
+
+The server binary carries a snapshot of [models.dev](https://models.dev), `internal/catalog/models_dev_snapshot.json`. The [`catalog-sync`](.github/workflows/catalog-sync.yml) workflow compares it with models.dev every Tuesday. When the data differs, the workflow pushes the new snapshot to the branch `bot/catalog-snapshot` and describes the changes in the issue "Update the bundled models.dev snapshot". The rest is up to a maintainer:
+
+1. **Read the changed prices in the issue.** Portico charges with these prices, and anybody can propose a change to models.dev. Compare a surprising price with the provider's own page.
+2. **Open a pull request** with the link in the issue, and write `Closes #` with the number of the issue in it. The gate and the review rounds apply as for any pull request.
+3. **Correct the tests that the new data contradicts.** Some tests in `internal/catalog` and `internal/gateway` state prices, dates and models of the snapshot. Check the new value at its source, then push the correction to the same branch.
+
+- **To start a run by hand**, run `gh workflow run catalog-sync.yml`, or use **Actions** → **catalog-sync** → **Run workflow**. A run without a change says so and closes the issue.
+- **Without an open pull request, each run replaces the branch** with `main` and one commit. Open the pull request before you add a commit, or the next run removes it.
+- **With an open pull request, no run touches the branch.** A push would replace commits that were reviewed and corrections that you added. The run leaves a comment in the issue. After the merge, the next run proposes what is left.
+- **The workflow opens no pull request itself.** The settings of this repository do not let it, and the gate of such a pull request would wait until somebody with write access [approves its runs](https://docs.github.com/en/actions/concepts/security/github_token).
+- **A failed run changes nothing** when models.dev does not answer or the generator refuses its data. When GitHub fails between the branch and the issue, the next run repairs the issue.
+- **GitHub turns off the schedule** after 60 days without activity in the repository. [Enable the workflow again](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows#enabling-a-workflow) under **Actions**.
+
+An announced price that reaches its date is not a change: the snapshot has it with its date, and the server applies it on that day. For the summary without a size limit, run this in a checkout:
+
+```bash
+git fetch origin main bot/catalog-snapshot
+git show origin/main:internal/catalog/models_dev_snapshot.json > /tmp/old.json
+git show origin/bot/catalog-snapshot:internal/catalog/models_dev_snapshot.json > /tmp/new.json
+python3 scripts/catalog_snapshot_diff.py /tmp/old.json /tmp/new.json --full /tmp/changes.md
+```
+
 ### What every change must respect
 
 [`docs/invariants.md`](docs/invariants.md) lists twenty rules with the tests that guard them: for example, a request that an upstream may have accepted is never replayed, unknown usage or price is never recorded as zero, and secrets never reach logs or responses. A pull request names the invariants it touches.
