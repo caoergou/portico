@@ -438,3 +438,82 @@ func TestSharedConnectionCASAndAtomicFailure(t *testing.T) {
 		t.Fatal("failed persistence published partial changes")
 	}
 }
+
+func TestRoutingSaveChecksAllAccounts(t *testing.T) {
+	testRoutingSaveChecksAllAccounts(t, newConsentEnv(t))
+}
+
+func TestPostgresRoutingSaveChecksAllAccounts(t *testing.T) {
+	testRoutingSaveChecksAllAccounts(t, newConsentEnvOn(t, postgresTestDSN(t)))
+}
+
+func testRoutingSaveChecksAllAccounts(t *testing.T, first *consentEnv) {
+	first.account("east", "paygo", "east-m", 0)
+	first.account("west", "paygo", "west-m", 0)
+	stale := first.replica()
+	update := func(e *consentEnv, id string, status int) {
+		t.Helper()
+		body := e.conn(id)
+		body["name"] = "new " + id
+		e.admin(http.MethodPut, "/admin/api/connections/"+id, body, status)
+	}
+
+	update(first, "east", http.StatusOK)
+	update(stale, "west", http.StatusConflict)
+	fresh := first.replica()
+	if east := fresh.conn("east"); east["name"] != "new east" || east["revision"] != float64(2) {
+		t.Fatalf("lost the first edit: name=%v revision=%v", east["name"], east["revision"])
+	}
+	if west := fresh.conn("west"); west["name"] != "west" || west["revision"] != float64(1) {
+		t.Fatalf("stale edit persisted: name=%v revision=%v", west["name"], west["revision"])
+	}
+	var edits int
+	if err := first.g.configRepo().WithTx(context.Background(), func(tx *sql.Tx) error {
+		return tx.QueryRow("SELECT COUNT(*) FROM audit_events WHERE action='connection.update'").Scan(&edits)
+	}); err != nil || edits != 1 {
+		t.Fatalf("want exactly one audited edit, got %d: %v", edits, err)
+	}
+
+	// A new account is absent from every revision that the old replica knows.
+	first.account("north", "paygo", "north-m", 0)
+	update(fresh, "west", http.StatusConflict)
+	reloaded := first.replica()
+	reloaded.conn("north")
+	update(reloaded, "west", http.StatusOK)
+}
+
+func TestRoutingSaveChecksDirectoryAndProxies(t *testing.T) {
+	first := newConsentEnv(t)
+	first.account("east", "paygo", "east-m", 0)
+	first.account("west", "paygo", "west-m", 0)
+	reject := func(stale *consentEnv) {
+		t.Helper()
+		edit := stale.conn("west")
+		edit["name"] = "changed"
+		stale.admin(http.MethodPut, "/admin/api/connections/west", edit, http.StatusConflict)
+	}
+	stale := first.replica()
+	if err := first.g.persistSyncState(t.Context(), "east", 1, &connectionSyncState{}, access.AuditEvent{Action: "connection.sync"}); err != nil {
+		t.Fatal(err)
+	}
+	reject(stale)
+	stale = first.replica()
+	input := proxyInput{proxySpec: proxySpec{Name: "Shared", Scheme: "http", Address: "example.test:8080"}}
+	view, err := first.g.saveProxy("proxy-shared", input, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reject(stale)
+	stale = first.replica()
+	input.Revision = view.Revision
+	input.Name = "Updated"
+	if _, err := first.g.saveProxy("proxy-shared", input, false); err != nil {
+		t.Fatal(err)
+	}
+	reject(stale)
+	stale = first.replica()
+	if err := first.g.deleteProxy("proxy-shared", view.Revision+1); err != nil {
+		t.Fatal(err)
+	}
+	reject(stale)
+}

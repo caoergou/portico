@@ -126,6 +126,7 @@ var migrationTables = []migrationTableSpec{
 	{"quota_reservations", []string{"request_id"}, "request_id ASC", []string{
 		"request_id", "user_id", "currency", "amount", "created_at", "expires_at",
 	}},
+	{"quota_reservation_usd", []string{"hold_id"}, "hold_id ASC", []string{"hold_id", "usd_rate"}},
 	{"quota_released", []string{"request_id"}, "request_id ASC", []string{"request_id", "user_id", "released_at"}},
 	{"subscription_observations", []string{"source_hash"}, "source_hash ASC", []string{
 		"source_hash", "observed_at", "receipt_hash", "previous_hash",

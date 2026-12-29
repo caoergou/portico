@@ -1235,12 +1235,17 @@ func (g *Gateway) commitRoutingRename(conns []Connection, proxies map[string]sav
 		rename = &r
 	}
 	if repo := g.configRepo(); repo != nil {
-		expected := make(access.RoutingRevisions)
-		preparing := slices.ContainsFunc(conns, func(c Connection) bool { return c.prepareSubscription })
+		expected := &access.RoutingRevisions{
+			Accounts:  make(map[string]uint64, len(g.channels.connections)),
+			SyncState: make(map[string]*string, len(g.channels.connections)),
+			Proxies:   make(map[string]uint64, len(g.channels.proxies)),
+		}
 		for _, c := range g.channels.connections {
-			if preparing || c.onSubscription() {
-				expected[c.ID] = c.Revision
-			}
+			expected.Accounts[c.ID] = c.Revision
+			expected.SyncState[c.ID] = snapshotText(c.SyncState)
+		}
+		for id, p := range g.channels.proxies {
+			expected.Proxies[id] = p.Revision
 		}
 		switch err := commitRenameRepo(context.Background(), repo, expected, conns, g.channels.probeHistory, proxies, auditEv, rename); {
 		case errors.Is(err, access.ErrRoutingChanged):
@@ -1282,7 +1287,7 @@ func commitRoutingRepo(ctx context.Context, repo access.ConfigRepository, conns 
 	return commitRenameRepo(ctx, repo, nil, conns, history, proxies, auditEv, nil)
 }
 
-func commitRenameRepo(ctx context.Context, repo access.ConfigRepository, expected access.RoutingRevisions, conns []Connection, history map[string][]savedFeatureProbe, proxies map[string]savedProxy, auditEv *access.AuditEvent, rename *access.ModelRename) error {
+func commitRenameRepo(ctx context.Context, repo access.ConfigRepository, expected *access.RoutingRevisions, conns []Connection, history map[string][]savedFeatureProbe, proxies map[string]savedProxy, auditEv *access.AuditEvent, rename *access.ModelRename) error {
 	now := time.Now().UTC()
 	proxyRecs := make([]access.ProxyRecord, 0, len(proxies))
 	for id, p := range proxies {
