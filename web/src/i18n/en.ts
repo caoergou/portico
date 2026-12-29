@@ -252,7 +252,7 @@ export const en = {
   "overview.flow.unsent": "{0} more were never sent to a provider: {1}",
   "overview.flow.view": "View requests",
   "overview.flow.merged": "Lines under 2% are merged into “Other”",
-  "overview.flow.scope": "Counts model requests only; the spend card also counts tool requests and administrator tests ({0}).",
+  "overview.flow.scope": "This section counts model requests. The request total includes {0} more, such as tool calls or administrator tests.",
   "overview.flow.tests": "View {0} administrator tests",
   "overview.flow.test_one": "View 1 administrator test",
   "overview.flow.empty": "Nothing to show for this range",

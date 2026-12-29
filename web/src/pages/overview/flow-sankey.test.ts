@@ -33,13 +33,19 @@ it("wraps a long sender on a phone, apart from a count that stays on one line", 
 })
 
 it("opens exactly the tests that it counts", () => {
-  const line = (count: number, locale = "en") => {
+  const line = (count: number, locale = "en", outside = 5) => {
     vi.stubGlobal("localStorage", { getItem: () => locale })
-    return renderToStaticMarkup(h(I18nProvider, null, h(FlowSankey, { model, measure: "calls", outside: 5, tests: { count, from: "2026-12-01", to: "2026-12-24" } })))
+    return renderToStaticMarkup(h(I18nProvider, null, h(FlowSankey, { model, measure: "calls", outside, tests: { count, from: "2026-12-01", to: "2026-12-24" } })))
   }
   expect(line(3)).toMatch(/<a [^>]*href="\/traces\?from=2026-12-01&amp;to=2026-12-24&amp;origin=test">View 3 administrator tests<\/a>/)
   expect(line(1)).toContain(">View 1 administrator test<")
-  expect(line(3, "zh-CN")).toContain("（5 次）。 <a ")
+  expect(line(1, "en", 2)).toContain("The request total includes 2 more, such as tool calls or administrator tests.")
+  expect(line(1, "zh-CN", 2)).toContain("请求总数还包括其他 2 笔，例如工具调用或管理员测试。 <a ")
+  expect(line(1, "zh-CN", 2)).toContain(">查看 1 笔管理员测试<")
+  expect(line(0, "en", 1)).toContain("The request total includes 1 more,")
+  expect(line(0, "zh-CN", 1)).toContain("请求总数还包括其他 1 笔")
+  expect(line(0, "zh-CN", 1)).not.toContain("origin=test")
+  expect(line(0, "en", 0)).not.toContain("The request total includes")
   expect(line(0)).not.toContain("origin=test")
 })
 

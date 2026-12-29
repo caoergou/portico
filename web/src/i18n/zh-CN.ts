@@ -254,7 +254,7 @@ export const zhCN: Record<MessageKey, string> = {
   "overview.flow.unsent": "另有 {0} 次没有发给供应商：{1}",
   "overview.flow.view": "查看请求",
   "overview.flow.merged": "占比不到 2% 的连线并入「其他」",
-  "overview.flow.scope": "这里只统计模型请求；花费卡还包含工具请求和管理员测试（{0} 次）。",
+  "overview.flow.scope": "这里只统计模型请求。请求总数还包括其他 {0} 笔，例如工具调用或管理员测试。",
   "overview.flow.tests": "查看 {0} 笔管理员测试",
   "overview.flow.test_one": "查看 1 笔管理员测试",
   "overview.flow.empty": "这段时间没有可显示的请求",
