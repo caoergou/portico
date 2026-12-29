@@ -271,7 +271,7 @@ export function AccountOptions(props: OptionsProps) {
         official={official} setOfficial={setOfficial} askedPrices={askedPrices}
       />
       {official ? <p data-default-rates-off="" className="border-t pt-3 text-xs text-muted-foreground">
-        {t("vendors.officialNoDefault")}{account?.rate_card && <> {t("vendors.officialRemovesDefault")}</>}
+        {t("vendors.officialNoDefault")}{account?.rate_card && <> {t("vendors.officialKeepsDefault")}</>}
       </p> : <DefaultRateFields account={account} invalid={invalidField === "rates"} clearInvalid={clearInvalidField} />}
       <input type="hidden" name="icon" value={icon} />
       <IconPicker presets={directory.presets} provider={preset?.id} icon={icon} choose={setIcon} busy={props.setUploading} />

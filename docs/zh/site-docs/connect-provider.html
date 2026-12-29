@@ -175,7 +175,7 @@
 <li>需要确认的模型还没有价格。例如，<code>deepseek-v4-pro-0813</code> 可能适用 <code>deepseek-v4-pro</code> 的报价。请先保存，再到供应商页点 <strong>为未计价的模型选用官方价</strong>，核对并勾选适用的报价。只选一个模型时，点 <strong>用于 1 个模型</strong>。</li>
 <li>如果模型既没有价格，也没有候选报价，请先保存，再到供应商页，在该模型所在行点 <strong>设置价格</strong>，填写自定义价格。</li>
 </ul>
-<p>供应商的默认价格与“按厂商官方价收费”不能同时使用。勾选后，默认价格会隐藏。保存后，原有的默认价格会被清除，之后取消勾选也不会恢复。</p>
+<p>按厂商官方价收费期间，不使用供应商的默认价格，表单也不显示。已保存的默认价格会保留，取消勾选并保存后恢复使用。</p>
 <p>合同汇率用于计算供应商收费。如果成员的花费上限与模型价格币种不同，还要在 <strong>系统设置 → 币种与汇率</strong> 中设置换算汇率。缺少所需汇率时，成员无法使用这条线路。</p>
 <p>按量计费且使用目录价时，Portico 会自动应用<strong>闲时折扣</strong>。自定义单价优先，既不叠加闲时折扣，也不再乘以合同折扣系数。</p>
 <p>如果自行维护目录，请核对供应商和区域，并参考所用 Portico 版本的<a href="https://github.com/caoergou/portico/blob/main/internal/catalog/enrichment_test.go">目录示例</a>。以模型只设一个 <code>off_peak</code> 闲时时段为例，北京时间 09:00 至 11:00 对应 UTC 01:00 至 03:00。从 UTC 零点起按分钟计算，<code>start_minute_utc</code> 填 <code>60</code>（含），<code>end_minute_utc</code> 填 <code>180</code>（不含）。输入和输出均为五折时，<code>input_bps</code>、<code>output_bps</code> 均填 <code>5000</code>。如果所用版本列出的是 <code>peak</code> 时段，这些时段表示按原价计费的高峰期。</p>

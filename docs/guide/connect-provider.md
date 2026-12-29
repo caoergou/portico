@@ -121,7 +121,7 @@ Before you save, the form lists the price of every model with its currency and i
 - To confirm a candidate, such as `deepseek-v4-pro` for `deepseek-v4-pro-0813`, save, then select **Choose official prices for models without a price** on the provider's page.
 - For a model without a price and without a candidate, save, then select **Set price** in its row on the provider's page.
 
-The default prices of a provider and its official prices exclude each other. The form hides the default prices, and saving removes them.
+While a provider charges official prices, its default prices are not used, and the form hides them. The saved ones stay and apply again when you turn the setting off.
 
 Set an exchange rate for the currency in **Settings**. Without one, members whose limit is in another currency cannot use these prices.
 

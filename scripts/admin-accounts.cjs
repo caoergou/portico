@@ -628,7 +628,7 @@ test('an account charges official prices only after the effect on each model was
   }
   // What decides a price in the save is what the gateway was asked about, value by value.
   const same = (asked, saved) => {
-    const keys = ['base_url', 'provider', 'credential_env', 'billing_mode', 'cost_factor_bps', 'preferred_currency', 'official_pricing', 'rate_card', 'clear_rate_card', 'revision']
+    const keys = ['base_url', 'provider', 'credential_env', 'billing_mode', 'cost_factor_bps', 'preferred_currency', 'official_pricing', 'revision']
     assert.deepEqual(Object.fromEntries(keys.map(k => [k, asked[k]])), Object.fromEntries(keys.map(k => [k, saved[k]])))
     assert.deepEqual(Object.keys(asked).filter(k => !keys.includes(k)), [])
   }
@@ -687,9 +687,9 @@ test('an account charges official prices only after the effect on each model was
     await choose(page, 'Settlement mode', 'paygo')
     assert.ok(field('input_microdollars_per_1m'))
     await field('official_pricing').click()
-    // Both would price every model, so the default prices leave the form and the save.
+    // The gateway does not use the default prices then, and keeps them because the save leaves them out.
     assert.equal(field('input_microdollars_per_1m'), undefined)
-    assert.match(page.by('data-default-rates-off', '').textContent, /has no default prices.*saved earlier are removed/)
+    assert.match(page.by('data-default-rates-off', '').textContent, /default prices of the provider are not used.*saved ones stay, and apply again/)
     await field('cost_factor').input('0.9')
     await choose(page, 'Charged in', 'CNY')
     await field('official_rate').input('7.2')
@@ -710,8 +710,7 @@ test('an account charges official prices only after the effect on each model was
     }
     await submit()
     await page.by('data-testid', 'vendor-confirm-submit').closest('form').emit('submit')
-    assert.equal(writes()[0].body.clear_rate_card, true)
-    assert.equal('rate_card' in writes()[0].body, false)
+    assert.deepEqual(['rate_card', 'clear_rate_card'].filter(k => k in writes()[0].body), [])
     same(previews().at(-1).body, writes()[0].body)
   })
   const on = { ...account, cost_factor_bps: 9000, official_pricing: terms }

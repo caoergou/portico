@@ -100,7 +100,7 @@ export function officialTerms(factor: string, currency: string, rate: string) {
 export const sameTerms = (a?: OfficialTerms | null, b?: OfficialTerms | null) =>
   a?.currency === b?.currency && a?.rate_micros === b?.rate_micros
 
-export function parseBillingPolicy(form: FormData, saved?: Account): Pick<Draft, "billing_mode" | "cost_factor_bps" | "preferred_currency" | "official_pricing" | "clear_rate_card"> {
+export function parseBillingPolicy(form: FormData, saved?: Account): Pick<Draft, "billing_mode" | "cost_factor_bps" | "preferred_currency" | "official_pricing"> {
   const rawMode = String(form.get("billing_mode") ?? "").trim() || "paygo"
   if (rawMode !== "paygo" && rawMode !== "subscription_quota" && rawMode !== "free_pool") throw new Error()
   const rawFactor = String(form.get("cost_factor") ?? "").trim()
@@ -136,8 +136,6 @@ export function parseBillingPolicy(form: FormData, saved?: Account): Pick<Draft,
     const terms = officialTerms(rawFactor, String(form.get("official_currency") ?? ""), String(form.get("official_rate") ?? ""))
     if (!terms) throw new OfficialPricingError()
     Object.assign(out, terms)
-    // Both would price every model, so the form hides the default prices.
-    if (saved?.rate_card) out.clear_rate_card = true
   } else if (saved?.official_pricing && form.has("official_pricing_shown")) {
     out.official_pricing = null
   }
@@ -185,6 +183,9 @@ export function resolvedRate(price: ResolvedPrice | null | undefined): Rate {
     catalog_rate_card: { currency: price.currency },
   })
 }
+
+/** The default prices in use. Official prices replace them, as in the gateway. */
+export const defaultRate = (account: Pick<Account, "rate_card" | "official_pricing">) => account.official_pricing ? undefined : account.rate_card
 
 // The account's current default, when present, takes precedence over a
 // catalog preview when currencies match.
@@ -293,11 +294,10 @@ export type Draft = {
   default_groups: string[]; auto_sync: boolean; icon: string; weight: number; rate_card?: Rate
   billing_mode?: BillingMode; cost_factor_bps?: number; preferred_currency?: string
   official_pricing?: OfficialTerms | null
-  clear_rate_card?: true
 }
 
 const pricedBy = ["base_url", "provider", "credential_env", "billing_mode", "cost_factor_bps", "preferred_currency",
-  "official_pricing", "rate_card", "clear_rate_card"] as const
+  "official_pricing"] as const
 
 /** The part of a save that decides prices, as the gateway is asked for them before the
  * save. It is taken from the same draft, so nothing can be sent that was not shown. */

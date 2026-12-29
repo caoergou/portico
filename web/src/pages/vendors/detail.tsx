@@ -32,7 +32,7 @@ import { editableRate } from "../models/validation"
 import { OfficialPrices } from "./official-prices"
 import type { Account as ModelAccount, Directory as ModelsDirectory, Price, Route as ModelRoute } from "../models/data"
 import { pricePair } from "@/lib/model-price"
-import { catalogRate, formatRatePair, modelRef, resolvedRate } from "./account"
+import { catalogRate, defaultRate, formatRatePair, modelRef, resolvedRate } from "./account"
 import { AlreadyAdded, AccountSaveError, BlockedAddress, RateLimited, publish, retryRoute, setPaused, sync } from "./actions"
 import { CatalogPicker, ModelFacts } from "./catalog"
 import { PAGE_SIZE, type Account, type Directory, type Model, type Outcome, type Rate, type Route } from "./contract"
@@ -147,7 +147,7 @@ function SavedRoute({
   const samePrice = routes.every(r => JSON.stringify(directory.route_stats?.[r.id]?.price ?? null) === JSON.stringify(price ?? null) &&
     JSON.stringify(r.rate_card ?? null) === JSON.stringify(route.rate_card ?? null))
   // A chosen official price applies before the default price of the provider.
-  const effective = route.rate_card ?? (supplier?.official_price ? undefined : account.rate_card) ??
+  const effective = route.rate_card ?? (supplier?.official_price ? undefined : defaultRate(account)) ??
     (stat ? resolvedRate(price) : catalogRate(card ?? { id: route.upstream_model }))
   const own = !stat ? route.rate_card : undefined
   const type = source?.model_type ?? card?.model_type ?? modelSummary?.model_type

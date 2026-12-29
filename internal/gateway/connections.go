@@ -104,6 +104,15 @@ func (c *Connection) releaseUnrouted() {
 	}
 }
 
+// defaultPrice is the price in use for the routes without one of their own. Official
+// prices replace it. It stays saved then, and applies again once they are off.
+func (c Connection) defaultPrice() *string {
+	if c.OfficialPricing != nil {
+		return nil
+	}
+	return c.rateCardID
+}
+
 func (c Connection) billingPolicy() pricing.AccountBillingPolicy {
 	return pricing.AccountBillingPolicy{
 		Mode:              pricing.BillingMode(strings.TrimSpace(c.BillingMode)),
@@ -556,7 +565,7 @@ func (c Connection) channel(d Deployment) (Channel, error) {
 			weight = c.weight
 		}
 	}
-	rc, accountPrice := parseRateCard(d.rateCardID), parseRateCard(c.rateCardID)
+	rc, accountPrice := parseRateCard(d.rateCardID), parseRateCard(c.defaultPrice())
 	ownPrice := rc != nil
 	if !ownPrice && d.OfficialPrice == nil {
 		rc = accountPrice
@@ -1633,7 +1642,7 @@ func draftConnection(input, previous Connection, exists bool) (Connection, error
 	} else {
 		c.rateCardID, c.ClearRateCard = rateCardID, false
 	}
-	if err := c.checkOfficialPricing(omitted, c.RateCard != nil); err != nil {
+	if err := c.checkOfficialPricing(omitted); err != nil {
 		return Connection{}, err
 	}
 	c.SyncState = previous.SyncState.clone()
@@ -2007,7 +2016,7 @@ func (g *Gateway) saveChannelWithSecretAndAudit(c Channel, create bool, upd secr
 		if c.Weight > 0 {
 			d.weight = c.Weight
 		}
-		if c.ClearRateCard && conn.liveRoutes() == 1 {
+		if c.ClearRateCard && conn.defaultPrice() != nil && conn.liveRoutes() == 1 {
 			// Creating a single route also stored its price as the account default.
 			conn.rateCardID, conn.RateCard = nil, nil
 		}
@@ -2044,7 +2053,7 @@ func (g *Gateway) saveChannelWithSecretAndAudit(c Channel, create bool, upd secr
 			splitFrom.weight = cmp.Or(d.weight, conn.weight)
 			inheritedIcon = cloneStrPtr(conn.Icon)
 			if inheritedPrice = d.rateCardID; inheritedPrice == nil && !cleared && d.OfficialPrice == nil {
-				inheritedPrice = cloneStrPtr(conn.rateCardID) // the account default this route was billed at
+				inheritedPrice = cloneStrPtr(conn.defaultPrice()) // the account default this route was billed at
 			}
 			conn.Deployments = slices.Delete(conn.Deployments, di, di+1)
 			conn.releaseUnrouted()
@@ -2144,6 +2153,9 @@ func (g *Gateway) saveChannelWithSecretAndAudit(c Channel, create bool, upd secr
 		}
 		c.ClearRateCard = false
 		conn.rateCardID, conn.Deployments[0].rateCardID = cloneStrPtr(price), price
+		if price == nil && conn.OfficialPricing != nil {
+			conn.rateCardID = cloneStrPtr(splitFrom.rateCardID) // not in use, and not lost either
+		}
 		conn.Icon = inheritedIcon
 		secAction, err = g.applyConnectionSecret(&conn, Connection{}, upd, true)
 		if err != nil {

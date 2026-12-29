@@ -156,7 +156,7 @@ func TestOfficialPricingPreviewIsWhatIsSaved(t *testing.T) {
 		{`{"billing_mode":"free_pool"}`, `{"billing_mode":"paygo","cost_factor_bps":9000,"official_pricing":{"currency":"CNY","rate_micros":7200000}}`, pricingOfficial},
 		{`{"billing_mode":"paygo"}`, `{"billing_mode":"free_pool","cost_factor_bps":9000,"official_pricing":{"currency":"CNY","rate_micros":7200000}}`, pricingOther},
 		{`{"billing_mode":"paygo","official_pricing":null,"rate_card":{"currency":"USD","input_microdollars_per_1m":1000000,"output_microdollars_per_1m":1000000}}`,
-			`{"cost_factor_bps":8000,"official_pricing":{"currency":"CNY","rate_micros":7000000},"rate_card":null,"clear_rate_card":true}`, pricingOfficial},
+			`{"cost_factor_bps":8000,"official_pricing":{"currency":"CNY","rate_micros":7000000}}`, pricingOfficial},
 		{`{}`, `{"cost_factor_bps":7000}`, pricingOfficial}, // the saved terms stay
 	} {
 		e.billing(tc.saved)
@@ -175,8 +175,6 @@ func TestOfficialPricingPreviewIsWhatIsSaved(t *testing.T) {
 	// A provider that is left out follows the address, as in a save.
 	e.preview(`{"base_url":"https://api.openai.com/v1",`+yuanTerms[1:], 200)
 	// What a save refuses, the preview refuses.
-	e.billing(`{"official_pricing":null,"rate_card":{"currency":"USD","input_microdollars_per_1m":1,"output_microdollars_per_1m":1}}`)
-	e.preview(yuanTerms, 400)
 	e.preview(`{"billing_mode":"other",`+yuanTerms[1:], 400)
 	e.preview(`{"base_url":"nonsense",`+yuanTerms[1:], 400)
 }
@@ -369,7 +367,6 @@ func TestOfficialPricingRefusesIncompleteTerms(t *testing.T) {
 	}
 	// The saved multiplier was stated for something else.
 	write(`"official_pricing":{"currency":"CNY","rate_micros":7200000}`, 400)
-	write(`"cost_factor_bps":9000,"official_pricing":{"currency":"CNY","rate_micros":7200000},"rate_card":{"currency":"USD","input_microdollars_per_1m":1,"output_microdollars_per_1m":1}`, 400)
 	if now := e.conn(); now.Revision != before || now.OfficialPricing != nil {
 		t.Fatalf("a refused write changed the account: %+v", now)
 	}
@@ -380,7 +377,100 @@ func TestOfficialPricingRefusesIncompleteTerms(t *testing.T) {
 		t.Fatalf("terms: %+v", terms)
 	}
 	write(`"cost_factor_bps":null`, 400) // it would become 1 without a word
-	write(`"rate_card":{"currency":"USD","input_microdollars_per_1m":1,"output_microdollars_per_1m":1}`, 400)
+}
+
+const defaultPrice = `"rate_card":{"currency":"USD","input_microdollars_per_1m":33000000,"output_microdollars_per_1m":44000000}`
+
+// Nothing stops a write that leaves an account with both. The default price of the
+// account just does not count while official prices do.
+func TestOfficialPricingReplacesTheDefaultPrice(t *testing.T) {
+	e := newTermsEnv(t)
+	e.save(`{"upstream_model":"house-model"}`, 200)
+	e.billing("{" + defaultPrice + "}")
+	if p := e.adminPrice(); p == nil || *p.Input != 33 {
+		t.Fatalf("the default price: %+v", p)
+	}
+	if m := e.preview(yuanTerms, 200).Models[0]; m.Result != pricingUnmatched || m.Price != nil || *m.Before.Input != 33 {
+		t.Fatalf("preview: %+v", m)
+	}
+	e.billing(yuanTerms)
+	if p := e.adminPrice(); p != nil {
+		t.Fatalf("billed at %+v", p)
+	}
+	e.refused()
+	if ch, _ := e.g.findChannel("a"); ch.RateCard != nil {
+		t.Fatalf("the page offers the default price as the one of the route: %+v", ch.RateCard)
+	}
+	e.save(`{"upstream_model":"gpt-x-1017"}`, 200)
+	e.save(`{"official_price":{"list":"openai","model":"gpt-x"}}`, 200)
+	e.save(`{"clear_official_price":true}`, 200)
+	if p := e.adminPrice(); p != nil {
+		t.Fatalf("after a choice was taken back: %+v", p)
+	}
+	e.billing(`{"official_pricing":null,"cost_factor_bps":10000}`)
+	if p := e.adminPrice(); p == nil || *p.Input != 33 || p.Currency != "USD" {
+		t.Fatalf("the default price did not come back: %+v", p)
+	}
+}
+
+// A route that moves to an account of its own takes the terms along, and its typed
+// price becomes the default price there. That account holds both.
+func TestOfficialPricingOfARouteSplitOff(t *testing.T) {
+	for _, tc := range []struct {
+		name, typed string // the price typed for the route
+		price       any
+	}{{"a typed price", "{" + defaultPrice + "}", 33.0}, {"no price of its own", "", 6.3}} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newTermsEnv(t)
+			e.save(`{"upstream_model":"gpt-y"}`, 200)
+			c := e.conn()
+			c.Deployments = append(c.Deployments, Deployment{ID: "b", Name: "b", Protocol: string(chatAPI), PublicModel: "pool-b", UpstreamModel: "gpt-x"})
+			if _, err := e.g.saveConnection(c, false); err != nil {
+				t.Fatal(err)
+			}
+			if tc.typed == "" {
+				e.billing("{" + defaultPrice + "}")
+			} else {
+				e.save(tc.typed, 200)
+			}
+			e.billing(yuanTerms)
+
+			row, _ := e.g.findChannel("a")
+			row.Proxy = "direct"
+			if code, _, raw := e.do("PUT", "/admin/api/channels/a", "ka", row); code != 200 {
+				t.Fatalf("split off: %d %s", code, raw)
+			}
+			moved, _ := e.g.findChannel("a")
+			own, _ := e.g.findConnection(moved.ConnectionID)
+			if own.ID == "a" || own.OfficialPricing == nil || own.rateCardID == nil {
+				t.Fatalf("the account of its own: %+v", own)
+			}
+			resolve := func() *adminModelPrice {
+				ch, _ := e.g.findChannel("a")
+				return e.g.resolveAdminModelPrice(ch, "")
+			}
+			if p := resolve(); p == nil || *p.Input != tc.price {
+				t.Fatalf("the price changed with the proxy: %+v", p)
+			}
+			refs, _ := json.Marshal(routeRefs(t, e.env, own.ID, "pool"))
+			limitsRequest(t, e.env, "PUT", "/admin/api/suppliers", "alice", "", fmt.Sprintf(`{"routes":%s,"settings":{"upstream_model":"house-model","clear_rate_card":true}}`, refs), 200)
+			own, _ = e.g.findConnection(own.ID)
+			if p := resolve(); p != nil {
+				t.Fatalf("a model without a match is billed at the default price: %+v", p)
+			}
+			p, err := e.g.previewOfficialPricing(t.Context(), own.ID, pricingDraft{Revision: own.Revision})
+			if err != nil || len(p.Models) != 1 || p.Models[0].Result != pricingUnmatched || p.Models[0].Price != nil {
+				t.Fatalf("preview: %+v %v", p, err)
+			}
+			own.OfficialPricing = nil
+			if _, err := e.g.saveConnection(own, false); err != nil {
+				t.Fatal(err)
+			}
+			if p := resolve(); p == nil || *p.Input != 33 {
+				t.Fatalf("the default price did not come back: %+v", p)
+			}
+		})
+	}
 }
 
 // One revisioned write, one record, and the other replica prices the next request.

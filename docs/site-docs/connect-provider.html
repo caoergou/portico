@@ -188,7 +188,7 @@ on its own. Installing a reader never opens model access or signs anyone in.</p>
 <li>To confirm a candidate, such as <code>deepseek-v4-pro</code> for <code>deepseek-v4-pro-0813</code>, save, then select <strong>Choose official prices for models without a price</strong> on the provider's page.</li>
 <li>For a model without a price and without a candidate, save, then select <strong>Set price</strong> in its row on the provider's page.</li>
 </ul>
-<p>The default prices of a provider and its official prices exclude each other. The form hides the default prices, and saving removes them.</p>
+<p>While a provider charges official prices, its default prices are not used, and the form hides them. The saved ones stay and apply again when you turn the setting off.</p>
 <p>Set an exchange rate for the currency in <strong>Settings</strong>. Without one, members whose limit is in another currency cannot use these prices.</p>
 <p><strong>Off-peak rates</strong> apply automatically to pay-as-you-go catalog prices. A custom price overrides both the schedule and the contract multiplier.</p>
 <p>If you maintain a catalog, check the provider, region and <a href="https://github.com/caoergou/portico/blob/main/internal/catalog/enrichment_test.go">catalog example</a> for your Portico version. For a model with a single <code>off_peak</code> window, 09:00–11:00 in Beijing is 01:00–03:00 UTC. Count minutes from midnight UTC. Set <code>start_minute_utc</code> to <code>60</code> (inclusive) and <code>end_minute_utc</code> to <code>180</code> (exclusive). For half-price input and output, set both <code>input_bps</code> and <code>output_bps</code> to <code>5000</code>. If your version lists <code>peak</code> windows instead, those mark full-price hours.</p>

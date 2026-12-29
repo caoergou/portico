@@ -18,7 +18,7 @@ import (
 // checkOfficialPricing refuses terms that leave a number out. What a write omits
 // keeps its saved value, but the multiplier has to come with the terms: the saved
 // one can be a default that nobody stated for them.
-func (c *Connection) checkOfficialPricing(omitted omittedBilling, setsAccountPrice bool) error {
+func (c *Connection) checkOfficialPricing(omitted omittedBilling) error {
 	terms := c.OfficialPricing
 	if terms == nil {
 		return nil
@@ -33,8 +33,6 @@ func (c *Connection) checkOfficialPricing(omitted omittedBilling, setsAccountPri
 		return badRequestHint("Set official_pricing.rate_micros to the units of the currency for one USD times 1000000, from 1 to 1000000000000.")
 	case c.CostFactorBPS == nil || *c.CostFactorBPS <= 0 || !omitted.official && omitted.factor:
 		return badRequestHint("Send cost_factor_bps from 1 to 1000000 with official_pricing (10000 = 1.00x).")
-	case c.rateCardID != nil && (setsAccountPrice || !omitted.official):
-		return badRequestHint("The price of the account applies to all of its models. Clear rate_card, or send official_pricing as null.")
 	}
 	return nil
 }
@@ -76,8 +74,6 @@ type pricingDraft struct {
 	CostFactorBPS     sent[*int64]                 `json:"cost_factor_bps"`
 	PreferredCurrency sent[string]                 `json:"preferred_currency"`
 	OfficialPricing   sent[*pricing.OfficialTerms] `json:"official_pricing"`
-	RateCard          *pricing.RateCard            `json:"rate_card"`
-	ClearRateCard     bool                         `json:"clear_rate_card"`
 	// Models are names that the account does not have yet, as in its publish
 	// endpoint. The answer is then about them instead of the saved models.
 	Models []json.RawMessage `json:"models"`
@@ -95,7 +91,7 @@ func (d pricingDraft) apply(saved Connection) (Connection, error) {
 	}
 	next.BillingMode, next.CostFactorBPS, next.PreferredCurrency, next.OfficialPricing = d.BillingMode.value, d.CostFactorBPS.value, d.PreferredCurrency.value, d.OfficialPricing.value
 	next.omitted = omittedBilling{mode: !d.BillingMode.present, factor: !d.CostFactorBPS.present, currency: !d.PreferredCurrency.present, official: !d.OfficialPricing.present}
-	next.RateCard, next.ClearRateCard = d.RateCard, d.ClearRateCard
+	next.RateCard = nil // official prices replace the default price, so it is not part of a draft
 	return draftConnection(next, saved, true)
 }
 
