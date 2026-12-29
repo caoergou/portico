@@ -765,6 +765,70 @@
       "cache_write_microdollars_per_1m": 26000000,
       "cache_write_1h_microdollars_per_1m": 52000000
     },
+    "stepfun/step-1o-turbo-vision": {
+      "source_url": "https://platform.stepfun.com/docs/zh/guides/pricing/details",
+      "read_on": "2026-12-29",
+      "currency": "CNY",
+      "input_microdollars_per_1m": 2500000,
+      "output_microdollars_per_1m": 8000000,
+      "cache_read_microdollars_per_1m": 500000
+    },
+    "stepfun/step-3.5-flash": {
+      "source_url": "https://platform.stepfun.com/docs/zh/guides/pricing/details",
+      "read_on": "2026-12-29",
+      "currency": "CNY",
+      "input_microdollars_per_1m": 700000,
+      "output_microdollars_per_1m": 2100000,
+      "cache_read_microdollars_per_1m": 140000
+    },
+    "stepfun/step-3.5-flash-2603": {
+      "source_url": "https://platform.stepfun.com/docs/zh/guides/pricing/details",
+      "read_on": "2026-12-29",
+      "currency": "CNY",
+      "input_microdollars_per_1m": 700000,
+      "output_microdollars_per_1m": 2100000,
+      "cache_read_microdollars_per_1m": 140000
+    },
+    "stepfun/step-3.7-flash": {
+      "source_url": "https://platform.stepfun.com/docs/zh/guides/pricing/details",
+      "read_on": "2026-12-29",
+      "currency": "CNY",
+      "input_microdollars_per_1m": 1350000,
+      "output_microdollars_per_1m": 8100000,
+      "cache_read_microdollars_per_1m": 270000
+    },
+    "stepfun/step-5": {
+      "source_url": "https://platform.stepfun.com/docs/zh/guides/pricing/details",
+      "read_on": "2026-12-29",
+      "currency": "CNY",
+      "input_microdollars_per_1m": 7000000,
+      "output_microdollars_per_1m": 20000000,
+      "cache_read_microdollars_per_1m": 700000
+    },
+    "stepfun/step-5-preview": {
+      "source_url": "https://platform.stepfun.com/docs/zh/guides/pricing/details",
+      "read_on": "2026-12-29",
+      "currency": "CNY",
+      "input_microdollars_per_1m": 7000000,
+      "output_microdollars_per_1m": 20000000,
+      "cache_read_microdollars_per_1m": 700000
+    },
+    "stepfun/stepaudio-2.5-chat": {
+      "source_url": "https://platform.stepfun.com/docs/zh/guides/pricing/details",
+      "read_on": "2026-12-29",
+      "currency": "CNY",
+      "input_microdollars_per_1m": 13000000,
+      "output_microdollars_per_1m": 32000000,
+      "cache_read_microdollars_per_1m": 3000000
+    },
+    "stepfun/stepaudio-3-chat": {
+      "source_url": "https://platform.stepfun.com/docs/zh/guides/pricing/details",
+      "read_on": "2026-12-29",
+      "currency": "CNY",
+      "input_microdollars_per_1m": 2700000,
+      "output_microdollars_per_1m": 22000000,
+      "cache_read_microdollars_per_1m": 700000
+    },
     "tencent-tokenhub/hy-mt3-lite": {
       "source_url": "https://cloud.tencent.com/document/product/1823/130055",
       "read_on": "2026-12-29",
