@@ -25,7 +25,18 @@ func alertReplica(t *testing.T, dsn string, role Role) *env {
 		t.Fatal(err)
 	}
 	e.g.SetRole(role)
-	addPoolDeployment(t, e, "a", chatAPI, 0, poolReply(chatAPI))
+	// The console owns the shared deployment. A second replica must
+	// load it, just as a proxy does at startup.
+	if role == RoleProxy {
+		if err := e.g.LoadChannels(); err != nil {
+			t.Fatal(err)
+		}
+		if conns := e.g.listConnections(); len(conns) != 1 || conns[0].ID != "a" {
+			t.Fatal("proxy did not load the console's account")
+		}
+	} else {
+		addPoolDeployment(t, e, "a", chatAPI, 0, poolReply(chatAPI))
+	}
 	return e
 }
 
