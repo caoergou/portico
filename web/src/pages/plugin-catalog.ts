@@ -24,7 +24,9 @@ export type Catalog = {
   demo?: boolean
   dependencies?: Record<string, Impact>
   revision: number; unavailable: boolean; installed: Record<string, Installation>; managed: Plugin[]
-  bindings: Record<string, number>; catalog: { configured: boolean; rejected: number; offers: Offer[] }
+  bindings: Record<string, number>; catalog: {
+    configured: boolean; load_error?: string; unreadable?: number; bad_signature?: number; rejected: number; offers: Offer[]
+  }
 }
 export type Change = { preview?: string; previous?: string; action: "replace" | "install" | "remove" | "enable" | "disable"; plugin: string; digest: string; origin?: string; acknowledge_risk?: boolean }
 export type Entry = Plugin & { installed?: Installation; impact?: Impact; offer?: Offer; replacement?: Offer; fromFile?: boolean }

@@ -43,6 +43,8 @@ const (
 	hintRenewConnectCode
 	hintMetricsAccess
 	hintAvailableModel
+	hintReportUnreadable
+	hintReportInvalid
 )
 
 var requestHints = map[safeRequestHint]map[string]string{
@@ -61,6 +63,8 @@ var requestHints = map[safeRequestHint]map[string]string{
 	hintStatsWindow:       {"en": "Omit from and to, and choose a window of at most 24 hours that is a positive multiple of the whole-minute bucket.", "zh-CN": "请省略 from 和 to，选择不超过 24 小时的时间窗口；窗口须为分桶时长的正整数倍，分桶按整分钟设置。"},
 	hintMetricsAccess:     {"en": "Configure a metrics token or connect from the server itself.", "zh-CN": "请配置指标访问令牌，或从服务器本机访问。"},
 	hintRenewConnectCode:  {"en": "This connect code is invalid, expired or already used. Install the current portico from the Command line page, then run portico login.", "zh-CN": "接入码无效、已过期或已使用。请在「命令行工具」页安装新版 portico，再运行 portico login。"},
+	hintReportUnreadable:  {"en": "The usage report file could not be read. Check that reports/<source>.usage.json exists, is readable by Portico, and is at most 32 KB.", "zh-CN": "无法读取用量报告文件。请确认 reports/<source>.usage.json 存在、Portico 有读取权限且不超过 32 KB。"},
+	hintReportInvalid:     {"en": "The usage report file is not valid for this plugin. Check that it contains valid usage report JSON matching this plugin.", "zh-CN": "用量报告文件内容不符合此插件要求。请确认其中包含适用于此插件的有效用量报告 JSON。"},
 }
 
 func (h safeRequestHint) Error() string { return requestHints[h][serverFallbackLocale] }
@@ -536,6 +540,12 @@ func actionableErrorBody(w http.ResponseWriter, code, typ string, err error) (ca
 	if !modelAPI && errors.As(err, &hint) {
 		if text, ok := requestHints[hint]; ok {
 			copy.next = localized(text, lang)
+		}
+		switch hint {
+		case hintReportUnreadable:
+			param = "report_unreadable"
+		case hintReportInvalid:
+			param = "report_invalid"
 		}
 	}
 	if advice, ok := searchAdvice(err, lang); ok {
