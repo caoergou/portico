@@ -20,6 +20,12 @@ import { Action } from "../people/actions"
 import { MemberGroups, Services } from "../people/access"
 import { ServiceApprovals } from "../people/service-approvals"
 
+// Radix checks for a DOM at module load, before mountHost installs the test window.
+vi.hoisted(() => {
+  vi.stubGlobal("window", { document: { createElement: () => {} } })
+})
+vi.unstubAllGlobals()
+
 const PopoverCtx = createContext<{ open: boolean; onOpenChange: (v: boolean) => void }>({
   open: false,
   onOpenChange: () => {},
@@ -167,6 +173,7 @@ const clean: Record<string, unknown> = {
 }
 
 class HostNode {
+  static readonly DOCUMENT_NODE = 9
   nodeType: number
   nodeName: string
   tagName: string
@@ -323,11 +330,20 @@ async function mountHost(element: ReactElement, locale = "en", initialUrl = "htt
     navigator: { languages: [locale] },
     HTMLIFrameElement: class {},
     HTMLSelectElement: HostNode,
+    getComputedStyle: () => ({ animationName: "none" }),
     matchMedia: () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }),
     setTimeout,
     clearTimeout,
   })
   Object.assign(doc, { defaultView: win, oninput: null })
+  vi.stubGlobal("Node", HostNode)
+  vi.stubGlobal("DocumentFragment", class extends HostNode {
+    constructor() { super("#document-fragment", 11) }
+  })
+  // The host has no fieldsets. Radix still creates and disconnects an observer.
+  vi.stubGlobal("MutationObserver", class {
+    disconnect() {}
+  })
   vi.stubGlobal("Element", HostNode)
   vi.stubGlobal("HTMLElement", HostNode)
   vi.stubGlobal("window", win)

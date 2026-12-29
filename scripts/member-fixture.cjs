@@ -64,15 +64,14 @@ async function pickFilter(ui, id, value) {
 /** Lets a dialog open here. */
 function openable(t) {
   const Host = document.body.constructor;
-  const types = { Node: class {}, NodeFilter: {}, ResizeObserver: class { observe() {} unobserve() {} disconnect() {} }, MutationObserver: class { observe() {} disconnect() {} } };
+  const types = { NodeFilter: {}, ResizeObserver: class { observe() {} unobserve() {} disconnect() {} } };
   const methods = {
     offsetParent: { then() {} }, // its place on the screen, which never comes here
-    contains(node) { for (; node; node = node.parentNode) if (node === this) return true; return false; },
     remove() { this.parentNode?.removeChild(this); },
     insertAdjacentElement(_, node) { this.appendChild(node); },
   };
   Object.assign(document, { getElementById: () => null, querySelectorAll: () => [], createTreeWalker: () => ({ nextNode: () => false }), getElementsByTagName: () => [new Host('head')] });
-  Object.assign(window, types, { getComputedStyle });
+  Object.assign(window, types);
   Object.assign(globalThis, types);
   Object.assign(Host.prototype, methods);
   document.body.querySelectorAll = () => [];
