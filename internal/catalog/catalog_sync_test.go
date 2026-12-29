@@ -684,22 +684,25 @@ func TestCatalogSyncTakesFilesAsData(t *testing.T) {
 
 func TestCatalogSyncFailsWithoutAnEffect(t *testing.T) {
 	t.Parallel()
-	for name, breakIt := range map[string]func(*catalogSync){
-		"no models.dev": func(s *catalogSync) { s.run(s.fake, "rm", "prices.json") },
-		"refused input": func(s *catalogSync) { s.write("api.json", "{}") },
-		"GitHub refuses the push": func(s *catalogSync) {
+	for name, tc := range map[string]struct {
+		step    int // the one that fails
+		breakIt func(*catalogSync)
+	}{
+		"no models.dev": {1, func(s *catalogSync) { s.run(s.fake, "rm", "prices.json") }},
+		"refused input": {1, func(s *catalogSync) { s.write("api.json", "{}") }},
+		"GitHub refuses the push": {2, func(s *catalogSync) {
 			hook := s.remote + "/hooks/pre-receive"
 			s.write("hook", "#!/bin/sh\nexit 1\n")
 			s.run(s.fake, "mkdir", "-p", s.remote+"/hooks")
 			s.run(s.fake, "cp", "hook", hook)
-		},
+		}},
 	} {
 		s := newCatalogSync(t)
 		s.write("issues", "["+syncIssue+"]")
 		s.upstream(3)
-		breakIt(s)
-		if logs, err := s.try(); err == nil || s.read("calls") != "" || s.tip() != "" {
-			t.Errorf("%s: error %v, calls %q, branch %q\n%s", name, err, s.read("calls"), s.tip(), logs)
+		tc.breakIt(s)
+		if logs, err := s.try(); err == nil || len(logs) != tc.step || s.read("calls") != "" || s.tip() != "" {
+			t.Errorf("%s: error %v in step %d, calls %q, branch %q\n%s", name, err, len(logs), s.read("calls"), s.tip(), logs)
 		}
 	}
 	// The issues cannot be read: a second issue would be wrong.
