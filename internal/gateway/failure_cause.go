@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"net/http"
 	"slices"
 	"strconv"
 	"strings"
@@ -259,6 +260,10 @@ func untracedTest(row meter.Row) bool {
 	return meter.IsProbe(row.Capability) && row.Status == "error" && len(row.Attempts) == 0 && len(row.Skipped) == 0
 }
 
+func providerRefusedRequest(status int) bool {
+	return status == http.StatusBadRequest || status == http.StatusUnprocessableEntity
+}
+
 func rowCause(row meter.Row) string {
 	// A crash during a call leaves the status "unknown" without the call.
 	cause := failureCause(row.Status, row.Error, len(row.Attempts) != 0 || row.Status == "unknown" || untracedTest(row))
@@ -268,11 +273,14 @@ func rowCause(row meter.Row) string {
 		}
 	}
 	if cause == causeProvider && len(row.Attempts) > 0 {
-		if c := stageCause(row.Attempts[len(row.Attempts)-1]); c != "" {
+		last := row.Attempts[len(row.Attempts)-1]
+		// A backup's refusal of the search request supersedes an earlier overload.
+		if row.Capability == access.WebSearch && providerRefusedRequest(last.HTTPStatus) {
+			return callCause(last)
+		}
+		if c := stageCause(last); c != "" {
 			return c
 		}
-	}
-	if cause == causeProvider && len(row.Attempts) > 0 {
 		for i := len(row.Attempts) - 1; i >= 0; i-- {
 			if c := causeForFailureClass(row.Attempts[i].FailureClass); c != "" {
 				return c
