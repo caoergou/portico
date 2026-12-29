@@ -1310,6 +1310,7 @@ func (g *Gateway) couldReserve(ctx context.Context, q *modelRequest, c candidate
 func (g *Gateway) tryModelReservation(ctx context.Context, q *modelRequest, c candidate, call *Call, rates attemptRates, destination channelDestination, priorUncharged, keep bool) error {
 	var exempt bool
 	held := call.quotaHeld
+	var exchangeRates map[string]float64
 	// Sizing a request reads its whole body, and the transaction below holds locks
 	// that others wait for. The result, an error included, only matters where
 	// a limit applies: without one, a request with no known maximum goes out.
@@ -1356,6 +1357,7 @@ func (g *Gateway) tryModelReservation(ctx context.Context, q *modelRequest, c ca
 				return refusal(reserveErr)
 			}
 			held = held || reserved
+			exchangeRates = holdRates(reserved, policy.rates)
 		}
 		if call.ledgerIntentID != "" && call.quotaExempt != exempt {
 			if tx == nil {
@@ -1372,6 +1374,7 @@ func (g *Gateway) tryModelReservation(ctx context.Context, q *modelRequest, c ca
 	})
 	if err == nil {
 		call.quotaExempt, call.quotaHeld = exempt, held
+		call.holdRates = exchangeRates
 	}
 	return err
 }
