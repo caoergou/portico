@@ -204,6 +204,11 @@ out:</p>
 <td><code>""</code></td>
 </tr>
 <tr>
+<td><code>official_pricing</code></td>
+<td><code>{"currency":"CNY","rate_micros":7200000}</code>: the account charges the makers' official prices, see <a href="#an-account-that-charges-official-prices">below</a></td>
+<td><code>null</code></td>
+</tr>
+<tr>
 <td><code>rate_card</code>, also of a route</td>
 <td>Price of the account, or of one route</td>
 <td><code>"clear_rate_card": true</code></td>
@@ -226,6 +231,51 @@ out:</p>
 </tbody>
 </table>
 <p><code>null</code> also returns the first three to their default.</p>
+<h3 id="an-account-that-charges-official-prices">An account that charges official prices</h3>
+<p>Some resellers charge the official price of the maker times one fixed multiplier, in their own currency. State this once on the account instead of a price for each model:</p>
+<pre><code class="language-json">{&quot;cost_factor_bps&quot;: 9000, &quot;official_pricing&quot;: {&quot;currency&quot;: &quot;CNY&quot;, &quot;rate_micros&quot;: 7200000}}
+</code></pre>
+<p><code>rate_micros</code> is what the contract charges for one USD, in millionths of <code>currency</code>; for <code>USD</code> it is <code>1000000</code>. It is not the exchange rate of the spending limits. Every amount of the maker's entry becomes <code>official price in USD × cost_factor_bps / 10000 × rate_micros / 1000000</code>, rounded once to a millionth. This includes context tiers and cache prices, and off-peak hours apply.</p>
+<p>A write that sends <code>official_pricing</code> must send <code>cost_factor_bps</code> too. A missing, zero, malformed or out-of-range multiplier, currency or rate returns <code>400</code>, and so does the setting together with a <code>rate_card</code> of the account. A write that omits <code>official_pricing</code> keeps it.</p>
+<p>A model gets the price when its name leads to exactly one entry that its maker publishes in USD. Letter case, dots or dashes, a prefix such as <code>vendor/</code> or <code>vip/</code>, a region and a Bedrock version do not matter. When the model itself has no such entry, its accepted <code>base_model</code> is tried. These names get no price on their own:</p>
+<ul>
+<li>a dated version, such as <code>model-max-1017</code>, that only <code>model-max</code> has a price for;</li>
+<li>a model whose maker states its price in CNY only;</li>
+<li>a name with an addition such as <code>-high</code>, <code>:free</code> or <code>:thinking</code>, and a name that two makers or two entries share.</li>
+</ul>
+<p>To confirm or correct a match, choose an entry of <code>official_offers</code> with <code>PUT /admin/api/suppliers/official-prices</code>, or <code>official_price</code> with <code>PUT /admin/api/suppliers</code>. The chosen entry is charged at the same terms.</p>
+<p><code>POST /admin/api/connections/{id}/official-pricing/preview</code> shows the effect and saves nothing. Send the <code>revision</code> of the account, <code>cost_factor_bps</code>, <code>official_pricing</code>, and <code>"clear_rate_card": true</code> when the same write will remove the price of the account. <code>models</code> has one entry for each model with its <code>price</code>, the price <code>before</code>, and a <code>result</code>:</p>
+<table>
+<thead>
+<tr>
+<th><code>result</code></th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>official</code></td>
+<td>The official price applies</td>
+</tr>
+<tr>
+<td><code>own</code></td>
+<td>The price set for the model stays</td>
+</tr>
+<tr>
+<td><code>other</code></td>
+<td>No official price matches, so the price of the provider's list or of the catalog stays</td>
+</tr>
+<tr>
+<td><code>confirm</code></td>
+<td>No price. <code>offers</code> lists the entries to choose from</td>
+</tr>
+<tr>
+<td><code>unmatched</code></td>
+<td>No price, and nothing to choose from</td>
+</tr>
+</tbody>
+</table>
+<p><code>missing_rate</code> names a currency that has no exchange rate, so spending limits in another currency refuse its prices.</p>
 <h3 id="subscription-distribution-consent">Subscription distribution consent</h3>
 <p>An administrator approves one upstream for the organization's use. <strong>Models</strong>
 owns caller permissions. A new member with an applicable grant can use the
@@ -1391,7 +1441,7 @@ The two supplier response headers now return supplier IDs.</p>
 <tr>
 <td>2</td>
 <td><code>official:&lt;list&gt;</code></td>
-<td>The price that the maker of the model publishes, after an administrator chose it. <code>&lt;list&gt;</code> is the maker's list in the public catalog, such as <code>official:openai</code></td>
+<td>The price that the maker of the model publishes, after an administrator chose it for the model or stated that the <a href="#an-account-that-charges-official-prices">account charges official prices</a>. A choice for the model comes first. <code>&lt;list&gt;</code> is the maker's list in the public catalog, such as <code>official:openai</code></td>
 </tr>
 <tr>
 <td>3</td>
@@ -1415,8 +1465,8 @@ The two supplier response headers now return supplier IDs.</p>
 </tr>
 </tbody>
 </table>
-<p>An official price is a link to an entry of the catalog, not a copy: a change of the catalog changes the price of later requests. It never applies without a choice, because a reseller can charge another amount. It is always the peak price, contains the cost factor of the account and keeps its name when it does. When the entry leaves the catalog, the price is unknown, and no other source takes its place. <code>catalog:&lt;list&gt;</code> stands for a link to a list that is not the maker's; only the upgrade from a version without official prices creates one. The part of a model name before <code>/</code>, as in <code>google/gemini-2.5-pro</code>, does not choose a list.</p>
-<p>A provider's list is used only where the provider documents its prices with their currency: OpenRouter. A price with an unknown unit, billing item or condition, such as an hour of the day, is unknown as a whole, and the catalog's price applies. Reading the list again changes the price of later requests only; a failed read, or a list that no longer states a price, keeps the last one. A changed price is written to the change history as <code>list_price</code> and <code>list_cache_price</code>. Cache prices that the list leaves out come from the catalog only when both state the same input and output prices. A price is in USD unless the account asks for another currency that the catalog has.</p>
+<p>An official price is a link to an entry of the catalog, not a copy: a change of the catalog changes the price of later requests. It never applies without a choice, because a reseller can charge another amount. It is always the peak price, except on an account that charges official prices, contains the cost factor of the account and keeps its name when it does. When the entry leaves the catalog, the price is unknown, and no other source takes its place. <code>catalog:&lt;list&gt;</code> stands for a link to a list that is not the maker's; only the upgrade from a version without official prices creates one. The part of a model name before <code>/</code>, as in <code>google/gemini-2.5-pro</code>, does not choose a list.</p>
+<p>A provider's list is used only where the provider documents its prices with their currency: OpenRouter. A price with an unknown unit, billing item or condition, such as an hour of the day, is unknown as a whole, and the catalog's price applies. Reading the list again changes the price of later requests only; a failed read, or a list that no longer states a price, keeps the last one. A changed price is written to the change history as <code>list_price</code> and <code>list_cache_price</code>. For an account that charges official prices, a daily refresh of its model list also writes the makers' changes, as <code>official_list_price</code> and <code>official_list_cache_price</code> in USD. Cache prices that the list leaves out come from the catalog only when both state the same input and output prices. A price is in USD unless the account asks for another currency that the catalog has.</p>
 <p>Some catalog prices depend on the hour, for example those of DeepSeek. The price is then the peak price, and <code>off_peak</code> in <code>model_summaries</code> holds the <code>peak</code> hours in UTC, the calendar of public <code>holidays</code> that count as off-peak, the factors in basis points and a <code>label</code> in English and Chinese. A request is settled by the time its response ended, and its hold uses the peak price. A settled request keeps its cost.</p>
 <p>In <code>model_summaries</code>, <code>price</code>, <code>off_peak</code>, <code>supplier_status</code> and <code>supplier_note</code> describe one supplier of the model, and <code>first_supplier</code> names it by <code>connection_id</code> and <code>upstream_model</code>. It is the first supplier in routing order that is on and that no setting stops, such as a missing key; it stays the same while requests pass over it for a time. A format that is off does not count for the order. <code>suppliers</code> lists the suppliers of each model in that order. <code>health_verdict</code> sums them up for each provider account (see <a href="#health-of-the-providers">Health of the providers</a>).</p>
 <p>The bundled catalog holds the price of a standard request: no batch, the standard service tier, the provider's global endpoint. A model whose price depends on a condition that Portico does not know has no price. An announced price applies from its date on, 00:00 UTC. A synced catalog in the models.dev v1 format cannot state hours, announced prices and some models. For those, the bundled price stays; an entry with its own <code>off_peak</code> or <code>prices</code> replaces it.</p>
@@ -2697,6 +2747,7 @@ catalog and billing calculations are unchanged.</p>
 <li><a href="#first-run-setup-and-local-sign-in">First-run setup and local sign-in</a></li>
 <li><a href="#local-account-links">Local account links</a></li>
 <li><a href="#upstream-accounts">Upstream accounts</a></li>
+<li><a href="#an-account-that-charges-official-prices">An account that charges official prices</a></li>
 <li><a href="#subscription-distribution-consent">Subscription distribution consent</a></li>
 <li><a href="#plugins-and-subscription-reports">Plugins and subscription reports</a></li>
 <li><a href="#account-pools">Account pools</a></li>

@@ -100,6 +100,15 @@ For a daily export, leave accounts blank. Check the report date and usage. A dai
 | Fixed-fee plan permitting API forwarding for your organization | Subscription / Coding Plan (`subscription_quota`) | Actual usage and an estimated settlement at the metered rates recorded for the call. The fixed fee is separate |
 | Dedicated free allowance | Free / trial quota (`free_pool`) | Token usage at zero cost. A missing price alone does not qualify a model for this mode |
 
+**A reseller that charges official prices.** Some resellers charge the maker's official price in USD times one fixed rate, in their own currency. After adding the provider, open **Edit provider → More settings → Billing policy** and turn on **Charges the makers' official prices**. Enter the multiplier, the currency and the rate of your contract. For a quotation of 7.2 CNY per official dollar, enter `1`, `CNY` and `7.2`.
+
+Before you save, the form lists the price of every model in the contract currency. Compare a few with the quotation. Long-context prices, cache prices and off-peak hours follow the public catalog, and later changes of a maker apply to later requests. A price that you set for a model stays. Models without a certain match stay without a price:
+
+- For a dated name such as `model-max-1017`, select **Choose official prices for models without a price** on the provider's page and confirm the model.
+- For a name that no maker uses, set a price for the model.
+
+Set an exchange rate for the currency in **Settings**. Without one, members whose limit is in another currency cannot use these prices.
+
 **Off-peak rates** apply automatically to pay-as-you-go catalog prices. A custom price overrides both the schedule and the contract multiplier.
 
 If you maintain a catalog, check the provider, region and [catalog example](https://github.com/caoergou/portico/blob/main/internal/catalog/enrichment_test.go) for your Portico version. For a model with a single `off_peak` window, 09:00–11:00 in Beijing is 01:00–03:00 UTC. Count minutes from midnight UTC. Set `start_minute_utc` to `60` (inclusive) and `end_minute_utc` to `180` (exclusive). For half-price input and output, set both `input_bps` and `output_bps` to `5000`. If your version lists `peak` windows instead, those mark full-price hours.

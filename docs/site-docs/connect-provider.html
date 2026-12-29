@@ -157,6 +157,13 @@ on its own. Installing a reader never opens model access or signs anyone in.</p>
 </tr>
 </tbody>
 </table>
+<p><strong>A reseller that charges official prices.</strong> Some resellers charge the maker's official price in USD times one fixed rate, in their own currency. After adding the provider, open <strong>Edit provider → More settings → Billing policy</strong> and turn on <strong>Charges the makers' official prices</strong>. Enter the multiplier, the currency and the rate of your contract. For a quotation of 7.2 CNY per official dollar, enter <code>1</code>, <code>CNY</code> and <code>7.2</code>.</p>
+<p>Before you save, the form lists the price of every model in the contract currency. Compare a few with the quotation. Long-context prices, cache prices and off-peak hours follow the public catalog, and later changes of a maker apply to later requests. A price that you set for a model stays. Models without a certain match stay without a price:</p>
+<ul>
+<li>For a dated name such as <code>model-max-1017</code>, select <strong>Choose official prices for models without a price</strong> on the provider's page and confirm the model.</li>
+<li>For a name that no maker uses, set a price for the model.</li>
+</ul>
+<p>Set an exchange rate for the currency in <strong>Settings</strong>. Without one, members whose limit is in another currency cannot use these prices.</p>
 <p><strong>Off-peak rates</strong> apply automatically to pay-as-you-go catalog prices. A custom price overrides both the schedule and the contract multiplier.</p>
 <p>If you maintain a catalog, check the provider, region and <a href="https://github.com/caoergou/portico/blob/main/internal/catalog/enrichment_test.go">catalog example</a> for your Portico version. For a model with a single <code>off_peak</code> window, 09:00–11:00 in Beijing is 01:00–03:00 UTC. Count minutes from midnight UTC. Set <code>start_minute_utc</code> to <code>60</code> (inclusive) and <code>end_minute_utc</code> to <code>180</code> (exclusive). For half-price input and output, set both <code>input_bps</code> and <code>output_bps</code> to <code>5000</code>. If your version lists <code>peak</code> windows instead, those mark full-price hours.</p>
 <h2 id="enter-a-key-manually-and-grant-access">Enter a key manually and grant access</h2>

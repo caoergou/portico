@@ -226,7 +226,7 @@
 <p>The model page names the source. Holds, bills and exports use the first source below with both input and output prices.</p>
 <ol>
 <li><strong>Custom</strong> uses the admin’s rates. Select <strong>Remove custom price</strong> to see the next price or the effect of leaving the model unpriced before saving.</li>
-<li><strong>Official price</strong> follows the maker’s public catalog entry once selected.</li>
+<li><strong>Official price</strong> follows the maker’s public catalog entry once selected for a model, or for every matching model of a provider that <a href="connect-provider.html#import-an-existing-configuration">charges official prices</a>.</li>
 <li><strong>From the provider</strong> uses OpenRouter’s model list and shows when Portico read it. Other providers’ lists lack documented prices with currencies.</li>
 <li><strong>Public catalog</strong> ships with each release. Check automatic updates in <strong>Settings</strong> → <strong>Model catalog</strong>. Set <code>PORTICO_CATALOG_URL=https://models.dev/api.json</code> for updates every 6 hours. Rates the feed cannot express, such as hourly pricing, keep the bundled values and dates. A zero rate requires an explicit free offer.</li>
 <li><strong>Priced as</strong> another model can match <code>model-max-0902</code> with <code>model-max</code>. Check the price, source and date before selecting <strong>Use this price</strong>.</li>

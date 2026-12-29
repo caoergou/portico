@@ -144,6 +144,13 @@
 </tr>
 </tbody>
 </table>
+<p><strong>按官方价收费的转售商</strong>：有些转售商按“美元官方价 × 固定汇率”以自己的币种收费。添加供应商后，打开<strong>编辑供应商 → 更多设置 → 计费策略</strong>，勾选<strong>按厂商官方价收费</strong>，填写合同里的系数、币种和汇率。例如报价为每 1 美元官方价收 7.2 元人民币，就填 <code>1</code>、<code>CNY</code> 和 <code>7.2</code>。</p>
+<p>保存前，表单会按合同币种列出每个模型的价格，请挑几个与报价单核对。长上下文价、缓存价和错峰时段随公共目录更新，厂商之后调价只影响后续请求。你为单个模型设置的价格不变。无法确定对应关系的模型仍然没有价格：</p>
+<ul>
+<li><code>model-max-1017</code> 这类带日期的名称，在供应商页点<strong>为未计价的模型选用官方价</strong>，核对后确认。</li>
+<li>没有厂商使用的名称，请为该模型单独设置价格。</li>
+</ul>
+<p>还要在<strong>系统设置</strong>里为这个币种设置汇率。没有汇率时，限额使用其他币种的成员用不了这些价格。</p>
 <p>按量计费且使用目录价时，Portico 会自动应用<strong>闲时折扣</strong>。自定义单价优先，既不叠加闲时折扣，也不再乘以合同折扣系数。</p>
 <p>如果自行维护目录，请核对供应商和区域，并参考所用 Portico 版本的<a href="https://github.com/caoergou/portico/blob/main/internal/catalog/enrichment_test.go">目录示例</a>。以模型只设一个 <code>off_peak</code> 闲时时段为例，北京时间 09:00 至 11:00 对应 UTC 01:00 至 03:00。从 UTC 零点起按分钟计算，<code>start_minute_utc</code> 填 <code>60</code>（含），<code>end_minute_utc</code> 填 <code>180</code>（不含）。输入和输出均为五折时，<code>input_bps</code>、<code>output_bps</code> 均填 <code>5000</code>。如果所用版本列出的是 <code>peak</code> 时段，这些时段表示按原价计费的高峰期。</p>
 <h2 id="手动录入与模型授权">手动录入与模型授权</h2>

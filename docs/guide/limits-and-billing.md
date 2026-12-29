@@ -218,7 +218,7 @@ A dash (—) is an unknown rate. Only an explicit zero is free. Add a missing pr
 The model page names the source. Holds, bills and exports use the first source below with both input and output prices.
 
 1. **Custom** uses the admin’s rates. Select **Remove custom price** to see the next price or the effect of leaving the model unpriced before saving.
-2. **Official price** follows the maker’s public catalog entry once selected.
+2. **Official price** follows the maker’s public catalog entry once selected for a model, or for every matching model of a provider that [charges official prices](connect-provider.md#import-an-existing-configuration).
 3. **From the provider** uses OpenRouter’s model list and shows when Portico read it. Other providers’ lists lack documented prices with currencies.
 4. **Public catalog** ships with each release. Check automatic updates in **Settings** → **Model catalog**. Set `PORTICO_CATALOG_URL=https://models.dev/api.json` for updates every 6 hours. Rates the feed cannot express, such as hourly pricing, keep the bundled values and dates. A zero rate requires an explicit free offer.
 5. **Priced as** another model can match `model-max-0902` with `model-max`. Check the price, source and date before selecting **Use this price**.
