@@ -166,7 +166,7 @@ function ReplaceForm({ item, pending, error, submit, cancel }: {
     <>
       <DialogHeader>
         <DialogTitle className="wrap-anywhere">{t("keys.replace_title", item.name)}</DialogTitle>
-        <DialogDescription>{t("keys.replace_hint")} {t(hours ? "keys.replace_grace" : "keys.replace_now")}</DialogDescription>
+        <DialogDescription>{t("keys.replace_hint")}<span className="block">{t(hours ? "keys.replace_grace" : "keys.replace_now")}</span></DialogDescription>
       </DialogHeader>
       <label className="grid gap-1.5">
         {t("keys.grace")}

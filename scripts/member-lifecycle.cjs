@@ -1841,7 +1841,7 @@ test('a key that is only on the clipboard cannot be left behind without saying t
   await dialog().button('Copy key').click();
   assert.ok(!dialog().tags('button').some(b => b.textContent.trim() === 'Close' && b.getAttribute('data-variant') !== 'ghost'));
   await dialog().tags('button').find(b => b.getAttribute('data-variant') === 'ghost').click();
-  assert.match(dialog().textContent, /This key is shown only once\. Have you saved it\?/);
+  assert.match(dialog().textContent, /Have you saved this key\?/);
   assert.ok(dialog().textContent.includes(key));
   await dialog().button('Cancel').click();
   await dialog().button('I saved it, close').click();
@@ -1864,7 +1864,7 @@ test('the note in the dialog that replaces a key follows the choice', async t =>
   keySheetHost(t, ui);
   await ui.click('Replace');
   const dialog = () => ui.doc.body.by('data-slot', 'dialog-content');
-  const now = /old key stops working as soon as you replace it/, grace = /Until then, both keys work/;
+  const now = /old key stops working as soon as you replace it/, grace = /Both keys work until the old key is revoked/;
   assert.match(dialog().textContent, now);
   assert.doesNotMatch(dialog().textContent, grace);
   const choose = async hours => {

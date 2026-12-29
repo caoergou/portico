@@ -111,7 +111,7 @@ function Manual({ config, watch, stop, onCopyContext, onKeyCreated, hasExistingK
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p role="status" className="text-sm">{clipboard.value
               ? t(separate ? "tools.commandCopied" : "tools.oneClickCopied")
-              : t("tools.keyCreated")} {t("tools.keyOnce")}</p>
+              : t("tools.keyCreated")}<span className="block">{t("tools.keyOnce")}</span></p>
             <Button type="button" variant="outline" onClick={() => { clipboard.clear(); setCommandCopied(false); stop(); issued.forget(client) }}>
               {t("tools.hideKey")}
             </Button>
@@ -212,7 +212,7 @@ export function Setup({ config, models, prefs, update, seen, onCopyContext, mani
           </ToggleGroup>}
         </div>
       </details>
-      {path !== "manual" && held && <p role="status" className="text-sm">{t("tools.keyWaiting")} {t("tools.keyOnce")}</p>}
+      {path !== "manual" && held && <p role="status" className="text-sm">{t("tools.keyWaiting")}<span className="block">{t("tools.keyOnce")}</span></p>}
       {path === "tool" && <SetupTool config={config} os={os} prefs={prefs} watch={watch} onCopyContext={onCopyContext} manifest={manifest} computers={computers} />}
       {path === "agent" && <Agent config={config} watch={watch} onCopyContext={onCopyContext} />}
       {path === "manual" && <Manual key={context} config={config} watch={watch} stop={() => setChecking(undefined)} onCopyContext={onCopyContext}
