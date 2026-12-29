@@ -24,8 +24,8 @@ func TestMCPAccountInstructions(t *testing.T) {
 	const link = "https://gateway.example.test/keys?open=mcp%3Amcp-demo-docs"
 	const en = "Open " + link + " and add your Demo docs personal access token, then try again."
 	const zh = "请打开 " + link + " 添加你的 Demo docs 个人访问令牌，然后重试。"
-	const serviceEN = "Ask your administrator to check the service account credentials for Demo docs."
-	const serviceZH = "请联系管理员检查 Demo docs 的服务账号凭据。"
+	const serviceEN = "Service accounts cannot add a personal access token for Demo docs in the console. Contact your administrator."
+	const serviceZH = "服务账号无法在控制台为 Demo docs 添加个人访问令牌。请联系管理员。"
 	for _, tc := range []struct {
 		key, tool, language, want string
 		isError                   bool

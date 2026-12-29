@@ -300,11 +300,11 @@ func mcpToolError(ctx context.Context, err error, show bool, id string) mcp.Resu
 var mcpAccountInstructions = map[string]struct{ member, service string }{
 	"en": {
 		member:  "Open %s and add your %s personal access token, then try again.",
-		service: "Ask your administrator to check the service account credentials for %s.",
+		service: "Service accounts cannot add a personal access token for %s in the console. Contact your administrator.",
 	},
 	"zh-CN": {
 		member:  "请打开 %s 添加你的 %s 个人访问令牌，然后重试。",
-		service: "请联系管理员检查 %s 的服务账号凭据。",
+		service: "服务账号无法在控制台为 %s 添加个人访问令牌。请联系管理员。",
 	},
 }
 
