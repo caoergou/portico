@@ -61,6 +61,9 @@ type geminiReply struct {
 // geminiUsageFromPricing renders client-facing usageMetadata from metered usage.
 // Unknown dimensions stay absent rather than becoming zero (INV-03).
 func geminiUsageFromPricing(u pricing.Usage) map[string]any {
+	if output, invalid := usageWithInvalidCacheRead(u, "candidatesTokenCount"); invalid {
+		return output
+	}
 	if len(u) == 0 {
 		return nil
 	}

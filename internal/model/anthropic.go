@@ -254,27 +254,28 @@ func (a *anthropicUsage) conflicts() bool {
 	return validCount(five) && *five > total || validCount(hour) && *hour > total
 }
 
+// Keep each maximum even through damaged frames. Only an observation
+// at least as large repairs that counter.
+func mergeMessagesCount(dst **float64, n *float64, bad *bool) {
+	if n == nil {
+		return
+	}
+	mergeReceiptCount(dst, n)
+	*bad = !validCount(n) || *bad && *n < **dst
+}
+
 // Stream usage events contain cumulative counts and can omit unchanged fields.
 func (a *anthropicUsage) update(v *anthropicUsage) {
 	if v == nil {
 		return
 	}
 	before := *a
-	// Keep each maximum even through damaged frames. Only an observation
-	// at least as large repairs that counter.
-	merge := func(dst **float64, n *float64, bad *bool) {
-		if n == nil {
-			return
-		}
-		mergeReceiptCount(dst, n)
-		*bad = !validCount(n) || *bad && *n < **dst
-	}
-	merge(&a.InputTokens, v.InputTokens, &a.badInput)
-	merge(&a.OutputTokens, v.OutputTokens, &a.badOutput)
-	merge(&a.CacheReadTokens, v.CacheReadTokens, &a.badRead)
-	merge(&a.CacheCreationTokens, v.CacheCreationTokens, &a.badTotal)
-	merge(&a.CacheCreation.FiveMinutes, v.CacheCreation.FiveMinutes, &a.badFive)
-	merge(&a.CacheCreation.OneHour, v.CacheCreation.OneHour, &a.badHour)
+	mergeMessagesCount(&a.InputTokens, v.InputTokens, &a.badInput)
+	mergeMessagesCount(&a.OutputTokens, v.OutputTokens, &a.badOutput)
+	mergeMessagesCount(&a.CacheReadTokens, v.CacheReadTokens, &a.badRead)
+	mergeMessagesCount(&a.CacheCreationTokens, v.CacheCreationTokens, &a.badTotal)
+	mergeMessagesCount(&a.CacheCreation.FiveMinutes, v.CacheCreation.FiveMinutes, &a.badFive)
+	mergeMessagesCount(&a.CacheCreation.OneHour, v.CacheCreation.OneHour, &a.badHour)
 	a.mergeWriteTotal(&before, v)
 }
 
@@ -310,8 +311,14 @@ func (a *anthropicUsage) toUsage() pricing.Usage {
 			u[pricing.InvalidCacheWrite] = 1
 		}
 	}
-	if !a.badRead && validCount(a.CacheReadTokens) {
+	// Keep the last known count as a lower bound, but do not settle a
+	// damaged receipt as if the optional cache read had been omitted.
+	validRead := validCount(a.CacheReadTokens)
+	if validRead {
 		u["cache_read_tokens"] = *a.CacheReadTokens
+	}
+	if a.badRead || a.CacheReadTokens != nil && !validRead {
+		u[pricing.InvalidCacheRead] = 1
 	}
 	if !a.badOutput && validCount(a.OutputTokens) {
 		u["output_tokens"] = *a.OutputTokens
@@ -322,24 +329,42 @@ func (a *anthropicUsage) toUsage() pricing.Usage {
 	return u
 }
 
-// A cumulative Messages snapshot owns its validation status. A correction
-// can clear the marker, even if the price still needs another duration.
+// A cumulative Messages snapshot can repair reads and writes independently.
 // Pricing decides whether the reported quantities suffice for this route.
-func clearRepairedWrite(previous, snapshot pricing.Usage) {
-	_, total := snapshot["cache_write_tokens"]
-	_, invalid := snapshot[pricing.InvalidCacheWrite]
-	if total && !invalid {
-		delete(previous, pricing.InvalidCacheWrite)
+func clearRepairedCacheCounts(previous, snapshot pricing.Usage) {
+	repaired := func(count, marker string) {
+		_, reported := snapshot[count]
+		_, invalid := snapshot[marker]
+		if reported && !invalid {
+			delete(previous, marker)
+		}
 	}
+	repaired("cache_read_tokens", pricing.InvalidCacheRead)
+	repaired("cache_write_tokens", pricing.InvalidCacheWrite)
+}
+
+// Chat, Responses and Gemini include cache reads in their prompt count.
+// A damaged read leaves only the output count safe to report.
+func usageWithInvalidCacheRead(u pricing.Usage, outputField string) (map[string]any, bool) {
+	if _, invalid := u[pricing.InvalidCacheRead]; !invalid {
+		return nil, false
+	}
+	if output, ok := u["output_tokens"]; ok {
+		return map[string]any{outputField: output}, true
+	}
+	return nil, true
 }
 
 func messageUsage(u pricing.Usage) map[string]float64 {
 	usage := make(map[string]float64, len(u))
 	for k, v := range u {
 		switch k {
-		case pricing.Write5m, pricing.Write1h, pricing.InvalidCacheWrite:
+		case pricing.Write5m, pricing.Write1h, pricing.InvalidCacheWrite, pricing.InvalidCacheRead:
 			continue // billing metadata, never top-level Messages fields
 		case "cache_read_tokens":
+			if _, invalid := u[pricing.InvalidCacheRead]; invalid {
+				continue // a lower bound for accounting, not a confirmed read
+			}
 			k = "cache_read_input_tokens"
 		case "cache_write_tokens":
 			k = "cache_creation_input_tokens"

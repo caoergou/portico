@@ -46,7 +46,7 @@ func PriceWithTier(m *manifest.Manifest, cat *catalog.Catalog, model string, u U
 			}
 			rates := CatalogReferenceRates(cat, providerID, modelID)
 			tokenUsage := Usage{}
-			for _, tk := range []string{"input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens", Write5m, Write1h, InvalidCacheWrite} {
+			for _, tk := range []string{"input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens", Write5m, Write1h, InvalidCacheWrite, InvalidCacheRead} {
 				if v, ok := u[tk]; ok {
 					tokenUsage[tk] = v
 					used[tk] = true
@@ -238,7 +238,8 @@ func ModelBoundRates(m *manifest.Manifest, cat *catalog.Catalog, model string, i
 }
 
 func priceModelWithTier(m *manifest.Manifest, cat *catalog.Catalog, model string, u Usage) ([]meter.Dim, int) {
-	if u.hasWriteDetails() || u["cache_write_tokens"] > 0 && manifestUsesCatalog(m) && m.Provider() == "anthropic" {
+	_, invalidRead := u[InvalidCacheRead]
+	if invalidRead || u.hasWriteDetails() || u["cache_write_tokens"] > 0 && manifestUsesCatalog(m) && m.Provider() == "anthropic" {
 		_, dims, _, tier := ComputeMicrodollarsWithTier(ResolveManifestModelRates(m, cat, model), u)
 		return dims, tier
 	}
@@ -496,6 +497,16 @@ func ComputeMicrodollars(rates ResolvedRates, u Usage) (microdollars *int64, dim
 	return microdollars, dims, costPending
 }
 
+// A subscription or free pool has an explicit zero price for every
+// dimension. An uncertain cache read cannot move it into a paid tier.
+func (r ResolvedRates) zeroMarginalRates() bool {
+	zero := func(p *int64) bool { return p != nil && *p == 0 }
+	return len(r.Tiers) == 0 && r.defaultWrites == nil &&
+		zero(r.InputMicrodollarsPer1M) && zero(r.OutputMicrodollarsPer1M) &&
+		zero(r.CacheReadMicrodollarsPer1M) && zero(r.CacheWriteMicrodollarsPer1M) &&
+		(r.CacheWrite1hMicrodollarsPer1M == nil || zero(r.CacheWrite1hMicrodollarsPer1M))
+}
+
 // ComputeMicrodollarsWithTier computes the exact cost of one model attempt from
 // resolved per-1M-token rates (selecting the highest matching context price tier
 // where total prompt context tokens strictly exceed AboveTokens) and returns the
@@ -519,7 +530,11 @@ func ComputeMicrodollarsWithTier(rates ResolvedRates, u Usage) (microdollars *in
 		currency = "USD"
 	}
 	sortedTiers, tiersValid := cloneAndSortPriceTiers(rates.Tiers)
-	ratesKnown := rates.Source.known() &&
+	// A damaged read count leaves the full prompt size unknown. Keep valid
+	// quantities (including any previous read maximum) for limits, but do
+	// not apply a tier or let a dimensions-only caller bill a partial sum.
+	_, invalidRead := u[InvalidCacheRead]
+	ratesKnown := (!invalidRead || rates.zeroMarginalRates()) && rates.Source.known() &&
 		ValidCurrency(currency) &&
 		tiersValid &&
 		rates.InputMicrodollarsPer1M != nil && *rates.InputMicrodollarsPer1M >= 0 &&
@@ -632,7 +647,7 @@ func ComputeMicrodollarsWithTier(rates ResolvedRates, u Usage) (microdollars *in
 	var extraKeys []string
 	for k := range u {
 		switch k {
-		case "input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens", "pixels", Write5m, Write1h, InvalidCacheWrite:
+		case "input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens", "pixels", Write5m, Write1h, InvalidCacheWrite, InvalidCacheRead:
 			continue
 		default:
 			extraKeys = append(extraKeys, k)

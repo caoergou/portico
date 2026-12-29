@@ -1601,9 +1601,11 @@ func (e *chatIRStreamEncoder) WriteEvent(ev CanonicalStreamEvent) error {
 		if err := e.writeChunk([]any{map[string]any{"index": 0, "delta": map[string]any{}, "finish_reason": finish}}, nil); err != nil {
 			return err
 		}
-		if (e.state == nil || e.state.IncludeUsage) && len(e.latestUse) > 0 {
-			if err := e.writeChunk([]any{}, pricingUsageToChatUsageMap(e.latestUse, e.reasoningTokens)); err != nil {
-				return err
+		if e.state == nil || e.state.IncludeUsage {
+			if usage := pricingUsageToChatUsageMap(e.latestUse, e.reasoningTokens); usage != nil {
+				if err := e.writeChunk([]any{}, usage); err != nil {
+					return err
+				}
 			}
 		}
 		e.sentDone = true
@@ -2162,6 +2164,9 @@ func encodeIRUserPartsToChat(parts []IRPart, origin Protocol) (any, []string, er
 }
 
 func pricingUsageToChatUsageMap(u pricing.Usage, reasoningTokens ...*float64) map[string]any {
+	if output, invalid := usageWithInvalidCacheRead(u, "completion_tokens"); invalid {
+		return output
+	}
 	if len(u) == 0 {
 		return nil
 	}

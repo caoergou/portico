@@ -301,6 +301,15 @@ func (r *failureReceipt[T]) counts(raw json.RawMessage, frame, total reflect.Val
 				n = nil
 			}
 			mergeReceiptCount(field.Addr().Interface().(**float64), n)
+			if a, ok := any(&r.total).(*anthropicUsage); ok && key == "cache_read_input_tokens" {
+				// Observe each numeric occurrence before a duplicate can mask
+				// damage. Null and wrong types only affect acceptance.
+				if n == nil && (value[0] == '-' || value[0] >= '0' && value[0] <= '9') {
+					n = new(-1.0)
+				}
+				mergeMessagesCount(&a.CacheReadTokens, n, &a.badRead)
+				return
+			}
 			mergeReceiptCount(total.Field(i).Addr().Interface().(**float64), n)
 			return
 		}
@@ -374,7 +383,11 @@ func (r *failureReceipt[T]) add(raw json.RawMessage) {
 		}
 	}
 	known := r.quantities(&r.total)
-	clearRepairedWrite(r.usage, known)
+	if len(known) == 1 && known[pricing.InvalidCacheRead] != 0 {
+		// Damage alone isn't a quantity. Keep it in total for later frames.
+		known = nil
+	}
+	clearRepairedCacheCounts(r.usage, known)
 	for k := range r.usage {
 		if _, ok := known[k]; !ok {
 			// A contradictory later split cannot erase a previous receipt.

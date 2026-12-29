@@ -13,6 +13,8 @@ const (
 	Write5m           = "cache_write_5m_tokens"
 	Write1h           = "cache_write_1h_tokens"
 	InvalidCacheWrite = "invalid_cache_write"
+	// A damaged optional read makes the receipt incomplete until corrected.
+	InvalidCacheRead = "invalid_cache_read"
 )
 
 func (u Usage) hasWriteDetails() bool {
