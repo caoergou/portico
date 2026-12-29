@@ -369,16 +369,27 @@ admin_groups: [platform_admin]
 <p>Reference: <a href="https://github.com/caoergou/portico/blob/main/deploy/selfhost/README.md">Self-hosting reference</a> · <a href="api.html">API reference</a></p>
 <h2 id="manage-keys-from-the-command-line">Manage keys from the command line</h2>
 <p>When the web console is out of reach, an operator with shell access to the container can create, list and revoke a member's personal keys. The command talks to the running server through a Unix socket that only the server's user can open (<code>operator.sock</code> next to the SQLite database; set <code>PORTICO_OPERATOR_SOCKET</code> to move it or <code>off</code> to disable it).</p>
-<pre><code class="language-sh">kubectl -n portico exec deploy/portico -- portico-server keys create -user alice@example.com -expires 2h -models deepseek-v4.1-flash -budget 1
-kubectl -n portico exec deploy/portico -- portico-server keys list -user alice@example.com
-kubectl -n portico exec deploy/portico -- portico-server keys revoke -user alice@example.com -id &lt;key id&gt;
+<p>In a local POSIX shell, set <code>member_id</code> to the member’s Portico user ID, for example <code>member_id='alice@example.com'</code>. Check the member and copy only the action you need.</p>
+<p><strong>List this member’s keys</strong></p>
+<pre><code class="language-sh">kubectl -n portico exec deploy/portico -- portico-server keys list -user &quot;${member_id:?}&quot;
+</code></pre>
+<p><strong>Create a key that expires in two hours.</strong> Run this in a private terminal. The command prints the secret key.</p>
+<pre><code class="language-sh">kubectl -n portico exec deploy/portico -- portico-server keys create -user &quot;${member_id:?}&quot; -expires 2h -models deepseek-v4.1-flash -budget 1
 </code></pre>
 <p><code>create</code> prints only the key on standard output and its details on standard error. Keys expire after 24 hours unless <code>-expires</code> says otherwise (at most 720h). Every create and revoke is written to the audit log with the actor <code>operator-cli</code>.</p>
+<p><strong>Revoke one key.</strong> Check the key ID returned by <code>keys list</code> above. Set <code>key_id</code> to that ID in the same shell. Keep the secret key out of this command.</p>
+<pre><code class="language-sh">kubectl -n portico exec deploy/portico -- portico-server keys revoke -user &quot;${member_id:?}&quot; -id &quot;${key_id:?}&quot;
+</code></pre>
 <h2 id="look-up-requests-from-the-command-line">Look up requests from the command line</h2>
 <p><code>portico-server requests</code> lists recorded requests through the same socket. Use it to find out why requests were slow or failed.</p>
-<pre><code class="language-sh">kubectl -n portico exec deploy/portico -- portico-server requests -user alice@example.com -since 2h
-kubectl -n portico exec deploy/portico -- portico-server requests -key laptop -status error -limit 200
-kubectl -n portico exec deploy/portico -- portico-server requests -id &lt;request id&gt; -json
+<p><strong>One member’s requests over the last two hours.</strong> Set <code>member_id</code> to the member’s Portico user ID in your local POSIX shell.</p>
+<pre><code class="language-sh">kubectl -n portico exec deploy/portico -- portico-server requests -user &quot;${member_id:?}&quot; -since 2h
+</code></pre>
+<p><strong>Up to 200 failed requests for a key named <code>laptop</code></strong></p>
+<pre><code class="language-sh">kubectl -n portico exec deploy/portico -- portico-server requests -key laptop -status error -limit 200
+</code></pre>
+<p><strong>One request in JSON.</strong> Set <code>request_id</code> to the full value of the <code>X-Portico-Request-Id</code> response header.</p>
+<pre><code class="language-sh">kubectl -n portico exec deploy/portico -- portico-server requests -id &quot;${request_id:?}&quot; -json
 </code></pre>
 <ul>
 <li>It shows the last 24 hours and 50 requests unless <code>-since</code>, <code>-until</code> or <code>-limit</code> (at most 500) say otherwise.</li>

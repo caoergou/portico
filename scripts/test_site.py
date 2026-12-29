@@ -180,6 +180,26 @@ for (const file of Object.keys(pages)) visit(file, [file.startsWith('zh/') ? 'en
                 for section in ("demo", "quickstart"):
                     self.assertIn(f'href="{root}#{section}"', article)
 
+    def test_operator_commands_copy_one_action(self):
+        # Compare the whole clipboard payload without running a command from the guide.
+        prefix = "kubectl -n portico exec deploy/portico -- portico-server "
+        member = '-user "${member_id:?}"'
+        actions = [
+            "keys list " + member,
+            "keys create " + member + " -expires 2h -models deepseek-v4.1-flash -budget 1",
+            "keys revoke " + member + ' -id "${key_id:?}"',
+            "requests " + member + " -since 2h",
+            "requests -key laptop -status error -limit 200",
+            'requests -id "${request_id:?}" -json',
+        ]
+        for language in ("", "zh/"):
+            with self.subTest(language=language):
+                page = (DOCS / language / "site-docs/install.html").read_text(encoding="utf-8")
+                blocks = re.findall(r'<pre><code[^>]*>(.*?)</code></pre>', page, re.S)
+                commands = [unescape(block).strip() for block in blocks
+                            if "portico-server keys" in block or "portico-server requests" in block]
+                self.assertEqual(commands, [prefix + action for action in actions])
+
     def test_ai_deployment_prompt(self):
         for lang, filename, anchor in (("", "README.md", "deploy-with-ai"),
                                        ("zh/", "README.zh-CN.md", "用-ai-部署")):
