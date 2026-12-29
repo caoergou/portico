@@ -10,7 +10,7 @@ On SQLite, Portico stores its state in a single SQLite database and seals provid
 
 Keep off-host backups of two separate things:
 
-1. **SQLite data volume** (`portico-data`, mounted at `/var/lib/portico` in Compose or `/data` by default): stores `portico.db`, including members, key metadata, sealed provider accounts, spend limits, holds, audit records, and the usage ledger.
+1. **SQLite data volume** (`portico-data`, mounted at `/var/lib/portico` in Compose and in the `docker run` command of the [installation guide](install.md), or at `/data` by default): stores `portico.db`, including members, key metadata, sealed provider accounts, spend limits, holds, audit records, and the usage ledger.
 2. **Credential sealing key**:
    - If you used first-run `/setup`, keep both the `portico-keys` volume (`/keys`) and the one-time key backup you downloaded after setup.
    - If you supply the sealing key through the environment, back up `PORTICO_CREDENTIAL_SEAL_KEY` (and `PORTICO_PREVIOUS_CREDENTIAL_SEAL_KEY` when rotating). The default `compose.yaml` forwards those two variables; if you use `PORTICO_CREDENTIAL_SEAL_KEYS` for multi-key keyring rotation, add `PORTICO_CREDENTIAL_SEAL_KEYS` explicitly under `services.portico.environment` in `compose.yaml` and back up its value as well.
@@ -82,6 +82,8 @@ portico-server migrate-to-postgres --sqlite-path /var/lib/portico/portico.db --p
 
 ## Safe upgrade checklist
 
+These steps are for Compose. For an instance that runs with `docker run`, use [Upgrade a single container](#upgrade-a-single-container).
+
 Use these registry steps only for a verified release and a supported source database. For a local build, test with a copy first, keep the local image override and skip the registry pull.
 
 1. Read the [steps for each release](#steps-for-each-release) after yours. Record the current `PORTICO_IMAGE` tag before making changes, and confirm you have an off-host copy of the credential sealing key and a recent database backup.
@@ -101,6 +103,37 @@ Use these registry steps only for a verified release and a supported source data
    ```
 
 5. Send one test request with an existing personal key and verify it appears under **Request records**.
+
+### Upgrade a single container
+
+These steps are for an instance that runs with `docker run`. They use `portico-run.sh` and `portico.env`. If you do not have these files yet, do steps 1 and 2 of [Change settings later](install.md#change-settings-later) first. Run all commands in the directory of the two files.
+
+1. Do step 1 of the checklist above. Then give the image that you run now a second name, and build the new one. Portico keeps running meanwhile.
+
+   ```sh
+   docker tag "$(docker inspect --format '{{.Image}}' portico)" portico:previous
+   docker build -t portico https://github.com/caoergou/portico.git
+   ```
+
+2. Stop Portico and copy its data directory out of the volume. Move an earlier copy with this name away first. With PostgreSQL, also use `pg_dump`, because the database is not in this copy.
+
+   ```sh
+   docker stop portico
+   (umask 077; docker cp portico:/var/lib/portico - > portico-data-backup.tar)
+   ```
+
+   Store a copy of this file off the host. It does not contain the sealing key, which you keep separately.
+
+3. Check that the last line of `portico-run.sh` is `portico`, also after an earlier rollback. Then start the new image:
+
+   ```sh
+   docker rm portico
+   sh portico-run.sh
+   ```
+
+   Run `docker logs portico` until it shows `portico listening`. If it shows an error instead, [roll back](#roll-back-a-single-container).
+
+4. Do step 5 of the checklist above.
 
 ## Steps for each release
 
@@ -198,7 +231,7 @@ The first statement turns video off for every model. The second removes the resu
 
 ## Safe rollback steps
 
-If you need to roll back to a previous version after a schema or version change:
+If you need to roll back to a previous version after a schema or version change, follow these steps with Compose. With `docker run`, use [Roll back a single container](#roll-back-a-single-container).
 
 1. Stop Portico cleanly and ensure no other process has the data volume open:
 
@@ -215,6 +248,35 @@ If you need to roll back to a previous version after a schema or version change:
    ```
 
 5. Verify that an existing personal key works, historical usage is visible, and a saved provider account still passes a test probe.
+
+### Roll back a single container
+
+These steps return to the image and the copy that you kept in [Upgrade a single container](#upgrade-a-single-container). First read the notes that start with **Before a rollback** above, and [Until the upgrade is settled](#until-the-upgrade-is-settled).
+
+1. In `portico-run.sh`, change the last line from `portico` to `portico:previous`. Then replace the container and read the log:
+
+   ```sh
+   docker stop portico
+   docker rm portico
+   sh portico-run.sh
+   docker logs portico
+   ```
+
+   Repeat the last command until the log shows `portico listening` or an error. With `portico listening`, all data is kept: go to step 4. If the log shows an error instead, such as a data version that `is newer than supported version`, the earlier image cannot read the upgraded database: go on with step 2.
+
+2. Stop Portico and restore the copy into a new volume. The current volume stays as it is. If `portico-data-restored` already exists from an earlier rollback, use another new name.
+
+   ```sh
+   docker stop portico
+   docker create --name portico-restore -v portico-data-restored:/var/lib/portico portico:previous
+   docker cp - portico-restore:/var/lib < portico-data-backup.tar
+   docker rm -v portico-restore
+   ```
+
+   The copy ends at the moment of the upgrade. Requests, spending and changes after it are only in the old volume.
+
+3. In `portico-run.sh`, change `portico-data` to `portico-data-restored`. Then repeat the commands of step 1.
+4. Do step 5 above.
 
 ---
 

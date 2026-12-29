@@ -10,7 +10,7 @@
 
 请将以下两项内容分别保存在宿主机之外：
 
-1. **SQLite 数据卷**（`portico-data`，在 Compose 中挂载于 `/var/lib/portico`，默认目录为 `/data`）：存放 `portico.db`，包含成员、密钥元数据、已封存的供应商账号、花费上限、实时预留、审计记录与用量账本。
+1. **SQLite 数据卷**（`portico-data`，在 Compose 和[安装指南](install.zh-CN.md)的 `docker run` 命令中挂载于 `/var/lib/portico`，默认目录为 `/data`）：存放 `portico.db`，包含成员、密钥元数据、已封存的供应商账号、花费上限、实时预留、审计记录与用量账本。
 2. **凭证封存密钥**：
    - 若通过首次 `/setup` 完成初始化，请同时保留 `portico-keys` 数据卷（`/keys`）以及初始化完成时下载的一次性密钥备份。
    - 若通过环境变量提供封存密钥，请备份 `PORTICO_CREDENTIAL_SEAL_KEY`（轮转期间同步备份 `PORTICO_PREVIOUS_CREDENTIAL_SEAL_KEY`）。默认 `compose.yaml` 已透传这两个变量；如使用 `PORTICO_CREDENTIAL_SEAL_KEYS` 进行多密钥环轮转，请在 `compose.yaml` 的 `services.portico.environment` 下显式补充映射 `PORTICO_CREDENTIAL_SEAL_KEYS`，并同步备份其值。
@@ -82,6 +82,8 @@ portico-server migrate-to-postgres --sqlite-path /var/lib/portico/portico.db --p
 
 ## 安全升级清单
 
+以下步骤适用于 Compose。用 `docker run` 运行的实例请按[升级单个容器](#升级单个容器)操作。
+
 以下拉取镜像的步骤仅适用于已核实的发布版本及受支持的数据库。使用本地构建时，先用副本验证，保留本地镜像设置，跳过远程拉取。
 
 1. 先读[各版本的升级步骤](#各版本的升级步骤)中当前版本之后的部分。修改配置前记下当前的 `PORTICO_IMAGE` 镜像标签，并确认已在宿主机之外保存了凭证封存密钥副本与近期数据库备份。
@@ -101,6 +103,37 @@ portico-server migrate-to-postgres --sqlite-path /var/lib/portico/portico.db --p
    ```
 
 5. 使用已有的个人密钥发送一条测试请求，并确认该请求出现在**请求记录**页面中。
+
+### 升级单个容器
+
+以下步骤适用于用 `docker run` 运行的实例，会用到 `portico-run.sh` 和 `portico.env`。还没有这两个文件时，先做[以后修改设置](install.zh-CN.md#以后修改设置)的第 1、2 步。所有命令都在这两个文件所在的目录里运行。
+
+1. 先做上面清单的第 1 步。然后给正在运行的镜像另起一个名字，再构建新镜像。这期间 Portico 继续运行。
+
+   ```sh
+   docker tag "$(docker inspect --format '{{.Image}}' portico)" portico:previous
+   docker build -t portico https://github.com/caoergou/portico.git
+   ```
+
+2. 停止 Portico，把数据目录从卷里复制出来。如果已有同名的旧副本，先把它移走。使用 PostgreSQL 时，还要用 `pg_dump` 备份，因为这份副本不含数据库。
+
+   ```sh
+   docker stop portico
+   (umask 077; docker cp portico:/var/lib/portico - > portico-data-backup.tar)
+   ```
+
+   把这个文件另存一份到宿主机之外。它不含封存密钥，封存密钥要单独保存。
+
+3. 确认 `portico-run.sh` 的最后一行是 `portico`，以前回滚过的也要确认。然后启动新镜像：
+
+   ```sh
+   docker rm portico
+   sh portico-run.sh
+   ```
+
+   运行 `docker logs portico`，直到出现 `portico listening`。如果日志报错，请[回滚](#回滚单个容器)。
+
+4. 做上面清单的第 5 步。
 
 ## 各版本的升级步骤
 
@@ -198,7 +231,7 @@ portico-server migrate-to-postgres --sqlite-path /var/lib/portico/portico.db --p
 
 ## 手动离线备份与安全回滚步骤
 
-如需在 schema 或版本变更后回退到先前版本（或从离线备份恢复）：
+如需在 schema 或版本变更后回退到先前版本（或从离线备份恢复），使用 Compose 时按以下步骤操作。使用 `docker run` 时，请按[回滚单个容器](#回滚单个容器)操作。
 
 1. 正常停止 Portico，确保没有其他进程打开该数据卷：
 
@@ -215,6 +248,35 @@ portico-server migrate-to-postgres --sqlite-path /var/lib/portico/portico.db --p
    ```
 
 5. 验证已有个人密钥可正常调用、历史用量记录完整可见，且已保存的供应商账号仍能通过测试探测。
+
+### 回滚单个容器
+
+以下步骤会回到[升级单个容器](#升级单个容器)时保留的镜像和数据副本。请先阅读上文以**回滚之前**开头的说明，以及[确定不再回退之前](#确定不再回退之前)。
+
+1. 在 `portico-run.sh` 里，把最后一行的 `portico` 改成 `portico:previous`。然后替换容器并查看日志：
+
+   ```sh
+   docker stop portico
+   docker rm portico
+   sh portico-run.sh
+   docker logs portico
+   ```
+
+   重复最后一条命令，直到日志出现 `portico listening` 或报错。出现 `portico listening` 时，所有数据都还在，直接做第 4 步。如果日志报错，例如数据版本 `is newer than supported version`，说明旧镜像读不了升级后的数据库，请继续第 2 步。
+
+2. 停止 Portico，把副本恢复到一个新卷里。现在的卷保持原样。如果以前回滚时已经建过 `portico-data-restored`，请换一个新名字。
+
+   ```sh
+   docker stop portico
+   docker create --name portico-restore -v portico-data-restored:/var/lib/portico portico:previous
+   docker cp - portico-restore:/var/lib < portico-data-backup.tar
+   docker rm -v portico-restore
+   ```
+
+   副本只到升级的那一刻。之后的请求、花费和修改只在旧卷里。
+
+3. 在 `portico-run.sh` 里，把 `portico-data` 改成 `portico-data-restored`，再运行第 1 步的命令。
+4. 做上面的第 5 步。
 
 ---
 
