@@ -487,6 +487,181 @@
       "currency": "CNY",
       "input_microdollars_per_1m": 1200000,
       "output_microdollars_per_1m": 3600000
+    },
+    "zhipuai/glm-4.5v": {
+      "source_url": "https://docs.bigmodel.cn/cn/guide/start/pricing",
+      "read_on": "2026-12-29",
+      "currency": "CNY",
+      "input_microdollars_per_1m": 2000000,
+      "output_microdollars_per_1m": 6000000,
+      "cache_read_microdollars_per_1m": 400000,
+      "tiers": [
+        {
+          "above_tokens": 32000,
+          "input_microdollars_per_1m": 4000000,
+          "output_microdollars_per_1m": 12000000,
+          "cache_read_microdollars_per_1m": 800000
+        }
+      ]
+    },
+    "zhipuai/glm-4.6v": {
+      "source_url": "https://docs.bigmodel.cn/cn/guide/start/pricing",
+      "read_on": "2026-12-29",
+      "currency": "CNY",
+      "input_microdollars_per_1m": 1000000,
+      "output_microdollars_per_1m": 3000000,
+      "cache_read_microdollars_per_1m": 200000,
+      "tiers": [
+        {
+          "above_tokens": 32000,
+          "input_microdollars_per_1m": 2000000,
+          "output_microdollars_per_1m": 6000000,
+          "cache_read_microdollars_per_1m": 400000
+        }
+      ]
+    },
+    "zhipuai/glm-4.6v-flashx": {
+      "source_url": "https://docs.bigmodel.cn/cn/guide/start/pricing",
+      "read_on": "2026-12-29",
+      "currency": "CNY",
+      "input_microdollars_per_1m": 150000,
+      "output_microdollars_per_1m": 1500000,
+      "cache_read_microdollars_per_1m": 30000,
+      "tiers": [
+        {
+          "above_tokens": 32000,
+          "input_microdollars_per_1m": 300000,
+          "output_microdollars_per_1m": 3000000,
+          "cache_read_microdollars_per_1m": 30000
+        }
+      ]
+    },
+    "zhipuai/glm-4.7-flashx": {
+      "source_url": "https://docs.bigmodel.cn/cn/guide/start/pricing",
+      "read_on": "2026-12-29",
+      "currency": "CNY",
+      "input_microdollars_per_1m": 500000,
+      "output_microdollars_per_1m": 3000000,
+      "cache_read_microdollars_per_1m": 100000
+    },
+    "zhipuai/glm-5": {
+      "source_url": "https://docs.bigmodel.cn/cn/guide/start/pricing",
+      "read_on": "2026-12-29",
+      "currency": "CNY",
+      "input_microdollars_per_1m": 4000000,
+      "output_microdollars_per_1m": 18000000,
+      "cache_read_microdollars_per_1m": 1000000,
+      "tiers": [
+        {
+          "above_tokens": 32000,
+          "input_microdollars_per_1m": 6000000,
+          "output_microdollars_per_1m": 22000000,
+          "cache_read_microdollars_per_1m": 1500000
+        }
+      ]
+    },
+    "zhipuai/glm-5-turbo": {
+      "source_url": "https://docs.bigmodel.cn/cn/guide/start/pricing",
+      "read_on": "2026-12-29",
+      "currency": "CNY",
+      "input_microdollars_per_1m": 5000000,
+      "output_microdollars_per_1m": 22000000,
+      "cache_read_microdollars_per_1m": 1200000,
+      "tiers": [
+        {
+          "above_tokens": 32000,
+          "input_microdollars_per_1m": 7000000,
+          "output_microdollars_per_1m": 26000000,
+          "cache_read_microdollars_per_1m": 1800000
+        }
+      ]
+    },
+    "zhipuai/glm-5.1": {
+      "source_url": "https://docs.bigmodel.cn/cn/guide/start/pricing",
+      "read_on": "2026-12-29",
+      "currency": "CNY",
+      "input_microdollars_per_1m": 6000000,
+      "output_microdollars_per_1m": 24000000,
+      "cache_read_microdollars_per_1m": 1300000,
+      "tiers": [
+        {
+          "above_tokens": 32000,
+          "input_microdollars_per_1m": 8000000,
+          "output_microdollars_per_1m": 28000000,
+          "cache_read_microdollars_per_1m": 2000000
+        }
+      ]
+    },
+    "zhipuai/glm-5.2": {
+      "source_url": "https://docs.bigmodel.cn/cn/guide/start/pricing",
+      "read_on": "2026-12-29",
+      "currency": "CNY",
+      "input_microdollars_per_1m": 8000000,
+      "output_microdollars_per_1m": 28000000,
+      "cache_read_microdollars_per_1m": 2000000
+    },
+    "zhipuai/glm-5.3": {
+      "source_url": "https://docs.bigmodel.cn/cn/guide/start/pricing",
+      "read_on": "2026-12-29",
+      "currency": "CNY",
+      "input_microdollars_per_1m": 8000000,
+      "output_microdollars_per_1m": 28000000,
+      "cache_read_microdollars_per_1m": 2000000
+    },
+    "zhipuai/glm-5.3-flash": {
+      "source_url": "https://docs.bigmodel.cn/cn/guide/start/pricing",
+      "read_on": "2026-12-29",
+      "currency": "CNY",
+      "input_microdollars_per_1m": 800000,
+      "output_microdollars_per_1m": 2800000,
+      "cache_read_microdollars_per_1m": 230000
+    },
+    "zhipuai/glm-5.3-flashx": {
+      "source_url": "https://docs.bigmodel.cn/cn/guide/start/pricing",
+      "read_on": "2026-12-29",
+      "currency": "CNY",
+      "input_microdollars_per_1m": 2000000,
+      "output_microdollars_per_1m": 7000000,
+      "cache_read_microdollars_per_1m": 570000
+    },
+    "zhipuai/glm-5.3-flashx-legal": {
+      "source_url": "https://docs.bigmodel.cn/cn/guide/start/pricing",
+      "read_on": "2026-12-29",
+      "currency": "CNY",
+      "input_microdollars_per_1m": 2000000,
+      "output_microdollars_per_1m": 7000000,
+      "cache_read_microdollars_per_1m": 570000
+    },
+    "zhipuai/glm-5.4": {
+      "source_url": "https://docs.bigmodel.cn/cn/guide/start/pricing",
+      "read_on": "2026-12-29",
+      "currency": "CNY",
+      "input_microdollars_per_1m": 8000000,
+      "output_microdollars_per_1m": 28000000,
+      "cache_read_microdollars_per_1m": 2000000
+    },
+    "zhipuai/glm-5v-turbo": {
+      "source_url": "https://docs.bigmodel.cn/cn/guide/start/pricing",
+      "read_on": "2026-12-29",
+      "currency": "CNY",
+      "input_microdollars_per_1m": 5000000,
+      "output_microdollars_per_1m": 22000000,
+      "cache_read_microdollars_per_1m": 1200000,
+      "tiers": [
+        {
+          "above_tokens": 32000,
+          "input_microdollars_per_1m": 7000000,
+          "output_microdollars_per_1m": 26000000,
+          "cache_read_microdollars_per_1m": 1800000
+        }
+      ]
+    },
+    "zhipuai/glm-ocr": {
+      "source_url": "https://docs.bigmodel.cn/cn/guide/start/pricing",
+      "read_on": "2026-12-29",
+      "currency": "CNY",
+      "input_microdollars_per_1m": 200000,
+      "output_microdollars_per_1m": 200000
     }
   }
 }
