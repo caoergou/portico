@@ -485,8 +485,8 @@ def render_landing(lang: Lang) -> str:
       <section>
         <h3>{tr('从源码运行演示', 'Run the demo from source')}</h3>
         <p>{tr('在仓库根目录构建镜像。首次构建需联网，演示使用模拟供应商，无需真实密钥。', 'Build at the repository root. The build downloads dependencies. The demo uses simulated providers and needs no API key.')}</p>
-        <pre><code>docker build -t portico:local .
-docker run --rm -p 127.0.0.1:8080:8080 portico:local --demo</code></pre>
+        <pre><code>docker build -t portico .
+docker run --rm -p 127.0.0.1:8080:8080 portico --demo</code></pre>
         <p>{tr('打开', 'Open')} <a href="http://localhost:8080/auth/login">{tr('演示登录页', 'the demo sign-in page')}</a>{tr('，用成员 Bob 和管理员 Alice 分别查看同一请求。本地演示可写，请勿暴露到公网。', ' and compare the same request as Bob and Alice. Keep this writable sandbox on loopback.')}</p>
         <div><a href="{DEMO}">{tr('打开在线演示', 'Open the hosted demo')}</a> · {tr('唤醒约需 1 分钟，超时后请刷新。', 'Allow a minute to wake up. Reload on timeout.')}</div>
       </section>

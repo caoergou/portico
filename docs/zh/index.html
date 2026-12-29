@@ -84,8 +84,8 @@
       <section>
         <h3>从源码运行演示</h3>
         <p>在仓库根目录构建镜像。首次构建需联网，演示使用模拟供应商，无需真实密钥。</p>
-        <pre><code>docker build -t portico:local .
-docker run --rm -p 127.0.0.1:8080:8080 portico:local --demo</code></pre>
+        <pre><code>docker build -t portico .
+docker run --rm -p 127.0.0.1:8080:8080 portico --demo</code></pre>
         <p>打开 <a href="http://localhost:8080/auth/login">演示登录页</a>，用成员 Bob 和管理员 Alice 分别查看同一请求。本地演示可写，请勿暴露到公网。</p>
         <div><a href="https://portico-demo-1jbz.onrender.com">打开在线演示</a> · 唤醒约需 1 分钟，超时后请刷新。</div>
       </section>
