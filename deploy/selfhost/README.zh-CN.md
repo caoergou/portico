@@ -65,7 +65,7 @@ Compose 文件没有设置内存上限。Portico 空闲时约占 90 MiB。带视
 
 签名插件包用来添加可选插件，例如 [portico-plugins](https://github.com/caoergou/portico-plugins) 里的用量读取插件。不做以下步骤，Portico 不会加载任何插件包。以下命令适用于 Linux 主机。
 
-1. 把 [compose.extensions.yaml](https://github.com/caoergou/portico/blob/main/deploy/selfhost/compose.extensions.yaml) 放到 `compose.yaml` 旁边。
+1. 把 [compose.extensions.yaml](https://github.com/caoergou/portico/blob/main/deploy/selfhost/compose.extensions.yaml) 放到 `compose.yaml` 旁边。发布包里已经带上。
 2. 创建主机目录，再复制已签名的插件包，这里假设它们在 `local/bundles`。Portico 以用户和组 `65532` 运行。这样设置后，该组可以读取，其他账号无法访问，新文件会沿用这个组。
 
    ```sh

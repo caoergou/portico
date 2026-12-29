@@ -65,7 +65,7 @@ The Compose file sets no memory limit. At rest, Portico takes about 90 MiB. A vi
 
 Signed packages add optional plugins, such as the usage readers in [portico-plugins](https://github.com/caoergou/portico-plugins). An installation without these steps loads none. The commands are for a Linux host.
 
-1. Put [compose.extensions.yaml](https://github.com/caoergou/portico/blob/main/deploy/selfhost/compose.extensions.yaml) next to `compose.yaml`.
+1. Put [compose.extensions.yaml](https://github.com/caoergou/portico/blob/main/deploy/selfhost/compose.extensions.yaml) next to `compose.yaml`. The release bundle contains it.
 2. Create the host directory and copy the packages you signed into it, here from `local/bundles`. Portico runs as user and group `65532`. The group gets read access, other accounts get none, and new files inherit the group.
 
    ```sh
