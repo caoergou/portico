@@ -270,6 +270,10 @@ portico-server migrate-to-postgres --sqlite-path /var/lib/portico/portico.db --p
 <td>没有发送的计费设置会保留。要恢复默认值，请发送 <code>"billing_mode": "paygo"</code>、<code>"cost_factor_bps": 10000</code> 或 <code>"preferred_currency": ""</code>。</td>
 </tr>
 <tr>
+<td><code>POST /admin/api/connections/{id}/publish</code></td>
+<td>从 <code>GET /admin/api/connections</code> 读取供应商账号的 <code>revision</code>，并在 JSON 请求体中传入。省略该字段或传入 <code>null</code> 会返回 <code>400</code>。若返回 <code>409</code>，请重新读取账号并核对变更，再决定是否发布。</td>
+</tr>
+<tr>
 <td><code>PUT /admin/api/limits/…</code></td>
 <td>设置大于零的金额不再恢复已暂停的消费，还要用 <code>PUT</code> 向 <code>/admin/api/limits/members/{user}/pause</code> 或 <code>/admin/api/limits/groups/{group}/pause</code> 发送 <code>{"revision":…,"paused":false}</code>。</td>
 </tr>

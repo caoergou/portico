@@ -431,7 +431,7 @@ func TestSupplierSettingsKeepDifferences(t *testing.T) {
 	}
 	// Taking the provider model of another row would merge the two rows.
 	code, _, raw := e.doAdminCookie(http.MethodPost, "/admin/api/connections/rows/publish", admin,
-		map[string]any{"models": []any{map[string]any{"upstream_model": "second", "public_model": "model-a"}}})
+		e.publishBody("rows", []any{map[string]any{"upstream_model": "second", "public_model": "model-a"}}, nil))
 	// It comes in the two formats this custom account already uses.
 	if code != http.StatusOK || len(liveDeployments(t, e, "rows", "model-a")) != 4 {
 		t.Fatalf("add a second provider model: %d %s", code, raw)
@@ -598,7 +598,7 @@ func TestAddingASupplierJoinsTheModelAsLastBackup(t *testing.T) {
 	rowAccount(t, e, admin, "first", up.URL+"/v1")
 	createSyncTestConnection(t, e, admin, "second", up.URL+"/v1", "test-p1u4-7b29-5", nil, nil)
 	code, _, raw := e.doAdminCookie(http.MethodPost, "/admin/api/connections/second/publish", admin,
-		map[string]any{"models": []any{map[string]any{"upstream_model": "vendor/model-a", "public_model": "model-a"}}})
+		e.publishBody("second", []any{map[string]any{"upstream_model": "vendor/model-a", "public_model": "model-a"}}, nil))
 	added := liveDeployments(t, e, "second", "model-a")
 	if code != http.StatusOK || len(added) != 1 || !added[0].Enabled || added[0].UpstreamModel != "vendor/model-a" {
 		t.Fatalf("add a supplier: %d %s", code, raw)
@@ -610,7 +610,7 @@ func TestAddingASupplierJoinsTheModelAsLastBackup(t *testing.T) {
 	}
 	// The same provider model can also be published under its own name.
 	if code, _, raw := e.doAdminCookie(http.MethodPost, "/admin/api/connections/second/publish", admin,
-		map[string]any{"models": []any{map[string]any{"upstream_model": "vendor/model-a", "public_model": "own"}}}); code != http.StatusOK || len(liveDeployments(t, e, "second", "own")) != 1 {
+		e.publishBody("second", []any{map[string]any{"upstream_model": "vendor/model-a", "public_model": "own"}}, nil)); code != http.StatusOK || len(liveDeployments(t, e, "second", "own")) != 1 {
 		t.Fatalf("second name: %d %s", code, raw)
 	}
 }

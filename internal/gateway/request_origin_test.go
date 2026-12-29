@@ -58,7 +58,7 @@ func TestEveryRequestRecordsItsOrigin(t *testing.T) {
 			t.Errorf("%s left no record", name)
 		}
 	}
-	run("publish", "/admin/api/connections/origins/publish", admin, publishBody([]string{"model-a"}, map[string]any{"groups": []string{"eng"}}), "alice", "test", "route")
+	run("publish", "/admin/api/connections/origins/publish", admin, e.publishBody("origins", []string{"model-a"}, map[string]any{"groups": []string{"eng"}}), "alice", "test", "route")
 	route := func() (string, uint64) {
 		d := e.g.listConnections()[0].Deployments[0]
 		return d.ID, d.Revision

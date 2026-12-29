@@ -308,7 +308,7 @@ func TestGatewayBedrockIAMLiveCatalogSyncProbeAndSigV4Inference(t *testing.T) {
 
 	// 4. Batch-publish (probes via SigV4 and enables) then run member /v1/chat/completions inference signed with SigV4.
 	wPublish := qwenRequest(h, http.MethodPost, "/admin/api/connections/bedrock-prod/publish", adminAuth,
-		`{"models":["anthropic.claude-sonnet-4-6"]}`)
+		`{"models":["anthropic.claude-sonnet-4-6"],"revision":1}`)
 	if wPublish.Code != http.StatusOK || !strings.Contains(wPublish.Body.String(), `"status": "enabled"`) {
 		t.Fatalf("batch publish + probe: HTTP %d: %s", wPublish.Code, wPublish.Body)
 	}

@@ -115,7 +115,7 @@ func TestAdminProbesGuardDraftsAndPublication(t *testing.T) {
 		t.Errorf("a blocked draft should only report the gateway refusal, got %d calls", up.hits.Load())
 	}
 	code, _, raw := e.doAdminCookie("POST", "/admin/api/connections/rows/publish", admin,
-		publishBody([]string{"model-c", "bge-m3-embed", "bge-reranker-v2-m3"}, nil))
+		e.publishBody("rows", []string{"model-c", "bge-m3-embed", "bge-reranker-v2-m3"}, nil))
 	var batch struct{ Results []publishModelResult }
 	if code != http.StatusOK || json.Unmarshal([]byte(raw), &batch) != nil || len(batch.Results) != 3 || up.hits.Load() != 0 {
 		t.Fatalf("publication returned HTTP %d with %d models and %d calls", code, len(batch.Results), up.hits.Load())

@@ -270,6 +270,10 @@ portico-server migrate-to-postgres --sqlite-path /var/lib/portico/portico.db --p
 <td>A billing setting that you leave out is kept. To reset it, send <code>"billing_mode": "paygo"</code>, <code>"cost_factor_bps": 10000</code> or <code>"preferred_currency": ""</code>.</td>
 </tr>
 <tr>
+<td><code>POST /admin/api/connections/{id}/publish</code></td>
+<td>Include the account’s <code>revision</code> from <code>GET /admin/api/connections</code> in the JSON body. A missing or <code>null</code> revision returns <code>400</code>. On <code>409</code>, reload the account and review the changes before publishing again.</td>
+</tr>
+<tr>
 <td><code>PUT /admin/api/limits/…</code></td>
 <td>An amount above zero no longer resumes paused spending. Send <code>{"revision":…,"paused":false}</code> with <code>PUT</code> to <code>/admin/api/limits/members/{user}/pause</code> or <code>/admin/api/limits/groups/{group}/pause</code> too.</td>
 </tr>

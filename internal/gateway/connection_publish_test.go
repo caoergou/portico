@@ -49,8 +49,9 @@ func publishTestUpstream(t *testing.T, failModels map[string]bool) (*httptest.Se
 	return srv, &probes, &maxActive
 }
 
-func publishBody(models []string, extra map[string]any) map[string]any {
-	body := map[string]any{"models": models}
+func (e *env) publishBody(id string, models any, extra map[string]any) map[string]any {
+	e.t.Helper()
+	body := map[string]any{"models": models, "revision": mustConnection(e.t, e, id).Revision}
 	for k, v := range extra {
 		body[k] = v
 	}
@@ -71,7 +72,7 @@ func TestPublishProbesEnablesAndGrantsNewModels(t *testing.T) {
 	}
 
 	code, data, raw := e.doAdminCookie(http.MethodPost, "/admin/api/connections/pub-relay/publish", admin,
-		publishBody([]string{"model-a", "model-b"}, map[string]any{"groups": "inherit"}))
+		e.publishBody("pub-relay", []string{"model-a", "model-b"}, map[string]any{"groups": "inherit"}))
 	if code != http.StatusOK {
 		t.Fatalf("publish: %d %s", code, raw)
 	}
@@ -156,7 +157,7 @@ func TestPublishBoundsParallelProbes(t *testing.T) {
 	srv, probes, maxActive := publishTestUpstream(t, nil)
 	createSyncTestConnection(t, e, admin, "pub-parallel", srv.URL+"/v1", "test-p9a2-1r84-3", nil, nil)
 	models := []string{"m1", "m2", "m3", "m4", "m5", "m6"}
-	code, _, raw := e.doAdminCookie(http.MethodPost, "/admin/api/connections/pub-parallel/publish", admin, publishBody(models, nil))
+	code, _, raw := e.doAdminCookie(http.MethodPost, "/admin/api/connections/pub-parallel/publish", admin, e.publishBody("pub-parallel", models, nil))
 	if code != http.StatusOK {
 		t.Fatalf("publish: %d %s", code, raw)
 	}
@@ -180,7 +181,7 @@ func TestPublishExplicitGroupsAndExistingNamesKeepGrants(t *testing.T) {
 		t.Fatalf("seed existing grant: %d %s", code, raw)
 	}
 	code, data, raw := e.doAdminCookie(http.MethodPost, "/admin/api/connections/pub-groups/publish", admin,
-		publishBody([]string{"model-a", "model-c"}, map[string]any{"groups": []string{"eng"}}))
+		e.publishBody("pub-groups", []string{"model-a", "model-c"}, map[string]any{"groups": []string{"eng"}}))
 	if code != http.StatusOK {
 		t.Fatalf("publish: %d %s", code, raw)
 	}
@@ -223,7 +224,7 @@ func TestPublishProbeFalseStagesDisabledWithoutGrants(t *testing.T) {
 	srv, probes, _ := publishTestUpstream(t, nil)
 	createSyncTestConnection(t, e, admin, "pub-stage", srv.URL+"/v1", "test-s7t2-4a18-6", nil, nil)
 	code, data, raw := e.doAdminCookie(http.MethodPost, "/admin/api/connections/pub-stage/publish", admin,
-		publishBody([]string{"model-a"}, map[string]any{"probe": false}))
+		e.publishBody("pub-stage", []string{"model-a"}, map[string]any{"probe": false}))
 	if code != http.StatusOK {
 		t.Fatalf("stage: %d %s", code, raw)
 	}
@@ -243,30 +244,90 @@ func TestPublishProbeFalseStagesDisabledWithoutGrants(t *testing.T) {
 	}
 }
 
+func TestPublishRequiresCurrentRevision(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		fields map[string]any
+		status int
+		kind   string
+	}{
+		{"stale", map[string]any{"revision": 1}, http.StatusConflict, "conflict"},
+		{"zero", map[string]any{"revision": 0}, http.StatusConflict, "conflict"},
+		{"missing", map[string]any{}, http.StatusBadRequest, "invalid_request"},
+		{"null", map[string]any{"revision": nil}, http.StatusBadRequest, "invalid_request"},
+		{"stage without revision", map[string]any{"probe": false}, http.StatusBadRequest, "invalid_request"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			catalogTestSealKey(t)
+			e, admin, _ := newVaultTestEnv(t, t.TempDir(), true)
+			srv, probes, _ := publishTestUpstream(t, nil)
+			createSyncTestConnection(t, e, admin, "pub-revision", srv.URL+"/v1", "test-p1u4-7b29-5", nil, nil)
+			// A second administrator changes the groups after the caller reads revision 1.
+			conn := mustConnection(t, e, "pub-revision")
+			conn.DefaultGroups = []string{"eng"}
+			current, err := e.g.saveConnection(conn, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			tc.fields["models"] = []string{"model-a"}
+			body, err := json.Marshal(tc.fields)
+			if err != nil {
+				t.Fatal(err)
+			}
+			resp := limitsResponse(e, http.MethodPost, "/admin/api/connections/pub-revision/publish", "alice", "", string(body))
+			if resp.Header().Get("X-Portico-Request-Id") == "" {
+				t.Error("publish rejection has no request ID")
+			}
+			var data map[string]any
+			if err := json.Unmarshal(resp.Body.Bytes(), &data); err != nil {
+				t.Fatal(err)
+			}
+			code := resp.Code
+			failure, _ := data["error"].(map[string]any)
+			if code != tc.status || failure["type"] != tc.kind {
+				t.Errorf("publish returned %d %v, want %d %s", code, failure["type"], tc.status, tc.kind)
+			}
+			if got := mustConnection(t, e, conn.ID); got.Revision != current.Revision || len(got.Deployments) != 0 {
+				t.Errorf("publish changed the account to revision %d with %d deployments", got.Revision, len(got.Deployments))
+			}
+			if n := probes.Load(); n != 0 {
+				t.Errorf("publish made %d probes", n)
+			}
+			if policy := e.g.Access.ModelGroups("model:managed/model-a"); policy.Revision != 0 || len(policy.Groups) != 0 {
+				t.Errorf("publish changed grants: %+v", policy)
+			}
+			if auditCount(t, e, "connection.publish") != 0 || auditCount(t, e, "model.groups.update") != 0 {
+				t.Error("publish recorded a write")
+			}
+		})
+	}
+}
+
 func TestPublishStaleRevisionAndAdminSurface(t *testing.T) {
 	catalogTestSealKey(t)
 	e, admin, member := newVaultTestEnv(t, t.TempDir(), true)
 	srv, probes, _ := publishTestUpstream(t, nil)
 	createSyncTestConnection(t, e, admin, "pub-guard", srv.URL+"/v1", "test-g8u2-9a47-2", nil, nil)
 	const path = "/admin/api/connections/pub-guard/publish"
-	if code, _, _ := e.do(http.MethodPost, path, "", publishBody([]string{"m"}, nil)); code != http.StatusUnauthorized {
+	if code, _, _ := e.do(http.MethodPost, path, "", e.publishBody("pub-guard", []string{"m"}, nil)); code != http.StatusUnauthorized {
 		t.Fatalf("anonymous publish: %d", code)
 	}
-	if code, _, _ := e.do(http.MethodPost, path, "kb", publishBody([]string{"m"}, nil)); code != http.StatusForbidden {
+	if code, _, _ := e.do(http.MethodPost, path, "kb", e.publishBody("pub-guard", []string{"m"}, nil)); code != http.StatusForbidden {
 		t.Fatalf("personal key publish: %d", code)
 	}
-	if code, _, _ := e.doAdminCookie(http.MethodPost, path, member, publishBody([]string{"m"}, nil)); code != http.StatusForbidden {
+	if code, _, _ := e.doAdminCookie(http.MethodPost, path, member, e.publishBody("pub-guard", []string{"m"}, nil)); code != http.StatusForbidden {
 		t.Fatalf("member publish: %d", code)
 	}
-	code, _, raw := e.doAdminCookie(http.MethodPost, path, admin, publishBody([]string{"m"}, map[string]any{"revision": 99}))
+	code, _, raw := e.doAdminCookie(http.MethodPost, path, admin, e.publishBody("pub-guard", []string{"m"}, map[string]any{"revision": 99}))
 	if code != http.StatusConflict || probes.Load() != 0 {
 		t.Fatalf("stale revision must refuse before any probe: %d %s", code, raw)
 	}
-	code, _, raw = e.doAdminCookie(http.MethodPost, path, admin, publishBody(nil, nil))
+	code, _, raw = e.doAdminCookie(http.MethodPost, path, admin, e.publishBody("pub-guard", nil, nil))
 	if code != http.StatusBadRequest {
 		t.Fatalf("empty selection: %d %s", code, raw)
 	}
-	code, _, raw = e.doAdminCookie(http.MethodPost, path, admin, publishBody([]string{"m"}, map[string]any{"groups": []string{"no-such-group"}}))
+	code, _, raw = e.doAdminCookie(http.MethodPost, path, admin, e.publishBody("pub-guard", []string{"m"}, map[string]any{"groups": []string{"no-such-group"}}))
 	if code != http.StatusBadRequest {
 		t.Fatalf("unknown group: %d %s", code, raw)
 	}
@@ -408,7 +469,7 @@ func TestPublishEnableReconcilesSyncStateVerdicts(t *testing.T) {
 		t.Fatalf("sync: %d %s", code, raw)
 	}
 	code, data, raw := e.doAdminCookie(http.MethodPost, "/admin/api/connections/pub-snap/publish", admin,
-		publishBody([]string{"model-a", "model-b"}, map[string]any{"groups": "inherit"}))
+		e.publishBody("pub-snap", []string{"model-a", "model-b"}, map[string]any{"groups": "inherit"}))
 	if code != http.StatusOK {
 		t.Fatalf("publish: %d %s", code, raw)
 	}
