@@ -178,7 +178,7 @@ const rowModel = { ...model, routes: twoFormats, s: { ...model.s, supplier_statu
 const refs = [{ id: 'a-chat', revision: 3 }, { id: 'a-resp', revision: 2 }]
 
 // The provider list of one model, as the page builds it.
-async function supplierList(t, handle, { d = rowDirectory, model = rowModel, slots, focused } = {}) {
+async function supplierList(t, handle, { d = rowDirectory, model = rowModel, slots, focused, owners = accounts } = {}) {
   const { rowEditorKey, useBindingEditor } = await load('pages/models/binding-editor.ts')
   const { useChanges } = await load('pages/models/changes.tsx')
   const { SupplierRow } = await load('pages/models/supplier-row.tsx')
@@ -196,7 +196,7 @@ async function supplierList(t, handle, { d = rowDirectory, model = rowModel, slo
   function List({ d, model }) {
     const changes = useChanges(refresh)
     const editor = useBindingEditor()
-    const list = suppliersOf(model, d, accounts)
+    const list = suppliersOf(model, d, owners)
     const activeSupplier = editor.active ? list.find(s => rowEditorKey(s.row) === editor.active.key) : undefined
     return h(TooltipProvider, null, changes.feedback, h('ol', null, list.map((s, index) => {
       const rowKey = rowEditorKey(s.row)
@@ -1149,7 +1149,8 @@ test('an official price is chosen by an administrator, with the amounts of each 
   })
   await t.test('an official price is saved at the terms that were read, and chosen again after they changed', async t => {
     const at = (revision, input) => priceList(price, { own_price: true, connection_revision: revision, official_offers: [onList('zhipuai', 'china', input, 4.2)] })
-    const ui = await supplierList(t, () => failure(409, 'terms-409'), at(7, 1.2))
+    const owners = accounts.map(a => ({ ...a, cost_factor_bps: 9000, official_pricing: { currency: 'USD', rate_micros: 1000000 } }))
+    const ui = await supplierList(t, () => failure(409, 'terms-409'), { ...at(7, 1.2), owners })
     await ui.row(other.id).by('data-edit-supplier', '').click()
     const form = ui.page.tags('form')[0]
     const chosen = () => form.all(n => n.type === 'radio').find(n => n.checked).value

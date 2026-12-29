@@ -213,7 +213,7 @@ export function SupplierSettings({ d, supplier, changes, close, refresh, toPrice
     if (next.remove === "own" ? !status.own_price : !base) next.remove = undefined
     if (!priced) Object.assign(next, draftOf(saved), { choice: start })
     // The amount that was chosen is not the one that would be charged now.
-    const again = newTerms && !!next.choice?.startsWith("list:") && next.choice !== start
+    const again = newTerms && !!contractOf(account) && !!next.choice?.startsWith("list:") && next.choice !== start
     if (again) next.choice = start
     setBaseline(latest)
     setNewCurrency(priced ? newCurrency : undefined)

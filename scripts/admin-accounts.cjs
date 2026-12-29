@@ -676,7 +676,7 @@ test('an account charges official prices only after the effect on each model was
     assert.match(text, /qwenInput 10\.80 CNY.*Official price of Alibaba \(China\) \(12\.00 \/ 48\.00 CNY\) × 0\.9 · qwen/)
     assert.match(text, /mineInput 3\.00 CNY.*The price you set stays/)
     assert.match(text, /listedInput 1\.80 USD.*No official price is used\. After saving, the amounts above are charged\. Source: Public catalog · contract multiplier 0\.9 appliedThe official price of gpt may apply instead\./)
-    assert.doesNotMatch(preview().toString() + page.tags('ul').map(n => n.className).join(' '), /sm:overflow-y-auto/)
+    assert.equal(preview().all(n => /overflow-y/.test(n.getAttribute('class') ?? '')).length, 0)
     await field('official_rate').input('7.1')
     await settle()
     assert.equal(preview(), undefined)
@@ -854,7 +854,7 @@ test('an account charges official prices only after the effect on each model was
       const panel = page.by('data-official-prices', '')
       const line = name => panel.by('data-official-row', name)?.textContent
       assert.deepEqual(panel.all(n => n.attrs?.has('data-official-row')).map(n => n.attrs.get('data-official-row')), ['dated', 'listed', 'typed'], 'without a price first')
-      assert.equal(panel.all(n => /overflow-y/.test(n.className)).length, 0, 'the list scrolls with the page')
+      assert.equal(panel.all(n => /overflow-y/.test(n.getAttribute('class') ?? '')).length, 0, 'the list scrolls with the page')
       assert.match(line('dated'), /Now: no price.*Once confirmed: Input 19\.44 CNY/)
       assert.match(line('listed'), /Now: Input 0\.72 USD · Output 1\.44 USD.*Public catalog.*Once confirmed: Input 19\.44 CNY/)
       assert.match(line('typed'), /Now: Input 2\.00 CNY.*Custom.*Once confirmed: Input 19\.44 CNY/)
