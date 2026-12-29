@@ -33,13 +33,58 @@ jobs:
           PR_BODY: ${{ github.event.pull_request.body }}
         run: sh scripts/check_pr_visual_evidence.sh
 
-  check:
+  # The parts of "make check", each on its own machine. "check" below is the
+  # one result that says whether all of them passed.
+  web:
     if: >-
       github.event_name == 'workflow_dispatch' ||
       contains(github.event.pull_request.labels.*.name, 'run-ci') ||
       (!github.event.repository.private && !github.event.pull_request.draft && github.event.action != 'labeled')
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: make check-web
+
+  static:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      contains(github.event.pull_request.labels.*.name, 'run-ci') ||
+      (!github.event.repository.private && !github.event.pull_request.draft && github.event.action != 'labeled')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: azure/setup-helm@v5
+        with:
+          version: v3.17.2
+      - run: make web
+      - run: make check-go
+      - run: make vulncheck
+
+  test-packages:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      contains(github.event.pull_request.labels.*.name, 'run-ci') ||
+      (!github.event.repository.private && !github.event.pull_request.draft && github.event.action != 'labeled')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - name: Start a throwaway PostgreSQL for the tests
@@ -57,11 +102,53 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: web/package-lock.json
-      - uses: azure/setup-helm@v5
+      - run: make web
+      - run: PART=others make check-tests
+
+  # 16 batches of the gateway tests, four on each of four machines.
+  test-gateway:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      contains(github.event.pull_request.labels.*.name, 'run-ci') ||
+      (!github.event.repository.private && !github.event.pull_request.draft && github.event.action != 'labeled')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        batches: ["0 1 2 3", "4 5 6 7", "8 9 10 11", "12 13 14 15"]
+    steps:
+      - uses: actions/checkout@v7
+      - name: Start a throwaway PostgreSQL for the tests
+        run: |
+          pw=$(openssl rand -hex 16)
+          echo "::add-mask::$pw"
+          docker run -d --name gate-postgres -e POSTGRES_PASSWORD="$pw" -p 127.0.0.1:5432:5432 postgres:18-alpine -c max_connections=500
+          timeout 60 sh -c 'until docker exec gate-postgres pg_isready -h 127.0.0.1 -U postgres; do sleep 1; done'
+          echo "PORTICO_TEST_POSTGRES_URL=postgres://postgres:$pw@127.0.0.1:5432/postgres?sslmode=disable" >> "$GITHUB_ENV"
+      - uses: actions/setup-go@v7
         with:
-          version: v3.17.2
-      - run: make check
-      - run: make vulncheck
+          go-version-file: go.mod
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: make web
+      - run: PART=gateway SHARDS=16 SHARD_ONLY="${{ matrix.batches }}" make check-tests
+
+  check:
+    if: always()
+    needs: [web, static, test-packages, test-gateway]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every part of the gate passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          # All parts share one condition: they are skipped together or not at all.
+          for r in $RESULTS; do [ "$r" = success ] || [ "$r" = skipped ] || exit 1; done
 
   multi-replica:
     if: >-
@@ -84,7 +171,10 @@ jobs:
       - run: bash scripts/multi-replica-acceptance.sh
 
   image:
-    needs: [check, multi-replica]
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      contains(github.event.pull_request.labels.*.name, 'run-ci') ||
+      (!github.event.repository.private && !github.event.pull_request.draft && github.event.action != 'labeled')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

@@ -50,7 +50,7 @@ Issues, branches, pull requests and review records live in this repository, and 
 
 ### Before a merge: the full gate
 
-**Code changes require a green full gate before merge.** The [`ci` workflow](.github/workflows/ci.yml) runs `make check`, `make vulncheck` and the image check on a clean machine for every pull request that is not a draft. A change to documentation alone starts no run.
+**Code changes require a green full gate before merge.** The [`ci` workflow](.github/workflows/ci.yml) runs the parts of `make check` side by side on clean machines, with `make vulncheck` and the image check, for every pull request that is not a draft. Its `check` result passes only when every part did. A change to documentation alone starts no run.
 
 1. Commit, and merge the current `origin/main` into your branch, so that the run covers what will be on `main`.
 2. Push the branch and open or update the pull request. Red line 11 applies to this push like to any other: when you may not push, say in your report that the run is missing, and leave it to the person who gave you the task.
