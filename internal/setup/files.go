@@ -64,12 +64,55 @@ func checkDir(dir string) error {
 
 func Read(dir, name string) (string, error) { return read(dir, name, time.Time{}) }
 
-func ReadToken(dir string, now time.Time) (string, error) {
-	value, err := read(dir, "setup-token", now)
-	if errors.Is(err, os.ErrNotExist) {
-		return "", errors.New("setup token has expired or setup is complete; restart an uninitialized Portico to generate a new token")
+var errExpired = errors.New("setup token has expired, restart an uninitialized Portico to generate a new token")
+
+// The database remains authoritative. This empty file lets the separate CLI
+// distinguish a completed installation from a server still starting up.
+// A read-only key volume must not prevent the server from starting.
+func MarkComplete(dir string) {
+	if checkDir(dir) != nil {
+		return
 	}
-	return value, err
+	f, err := os.OpenFile(filepath.Join(dir, "setup-complete"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err == nil {
+		_ = f.Close()
+	}
+}
+
+func complete(dir string) bool {
+	info, err := os.Lstat(filepath.Join(dir, "setup-complete"))
+	return err == nil && info.Mode().IsRegular() && info.Mode().Perm() == 0600 && info.Size() == 0 && ownedBy(info, os.Geteuid())
+}
+
+// GenerateToken starts a fresh local setup, including when a key volume
+// outlives its database.
+func GenerateToken(dir string) (string, error) {
+	token, err := Generate(dir, "setup-token", true)
+	if err == nil && complete(dir) {
+		_ = os.Remove(filepath.Join(dir, "setup-complete"))
+	}
+	return token, err
+}
+
+// ReadToken waits only for a missing file. Unsafe files, I/O errors and
+// tokens that are already too old must not look like a starting server.
+func ReadToken(dir string, now time.Time) (string, error) {
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		value, err := read(dir, "setup-token", now)
+		if !errors.Is(err, os.ErrNotExist) {
+			return value, err
+		}
+		if complete(dir) {
+			return "", errors.New("setup is complete, sign in with your existing account")
+		}
+		remaining := time.Until(deadline)
+		if remaining <= 0 {
+			return "", errors.New("no setup token found: the server may still be starting, the token may have expired, or setup may be complete. Try again after startup. Restart only an uninitialized Portico with an expired token")
+		}
+		time.Sleep(min(remaining, 100*time.Millisecond))
+		now = time.Now()
+	}
 }
 
 func read(dir, name string, now time.Time) (string, error) {
@@ -90,7 +133,7 @@ func read(dir, name string, now time.Time) (string, error) {
 		return "", errors.New("key file must be a regular file with mode 0600 owned by the current uid")
 	}
 	if !now.IsZero() && !now.Before(info.ModTime().Add(TokenLifetime)) {
-		return "", os.ErrNotExist
+		return "", errExpired
 	}
 	b, err := io.ReadAll(io.LimitReader(f, 128))
 	if err != nil {

@@ -22,6 +22,7 @@ import (
 	"github.com/caoergou/portico/internal/auth"
 	"github.com/caoergou/portico/internal/config"
 	"github.com/caoergou/portico/internal/meter"
+	setupfiles "github.com/caoergou/portico/internal/setup"
 )
 
 const setupOrigin = "http://localhost:8080"
@@ -388,6 +389,9 @@ func TestSetupTokenNotPersisted(t *testing.T) {
 	expectSetupStatus(t, setupSubmit(h, token, setupOrigin), 200)
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Fatal("setup token file still exists")
+	}
+	if value, err := setupfiles.ReadToken(filepath.Dir(path), time.Now()); value != "" || err == nil || !strings.HasPrefix(err.Error(), "setup is complete") {
+		t.Fatal("the setup command must report completed setup")
 	}
 	if strings.Contains(log.String(), token) || !strings.Contains(log.String(), "portico-server setup-token") {
 		t.Fatal("unexpected setup log contents")
