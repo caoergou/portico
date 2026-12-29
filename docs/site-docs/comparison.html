@@ -2,10 +2,57 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <script id="site-language">
+(() => {
+  const key = 'portico.site.language';
+  const directory = location.pathname.endsWith('/');
+  if (directory && document.documentElement.lang === 'en') {
+    let choice;
+    try {
+      choice = localStorage.getItem(key);
+    } catch { /* Storage is optional. */ }
+    const languages = navigator.languages?.length ? navigator.languages : [navigator.language];
+    if (choice !== 'en' && choice !== 'zh-CN') {
+      choice = languages.find(tag => /^(en|zh)(-|$)/i.test(tag));
+    }
+    if (/^zh(-|$)/i.test(choice)) {
+      location.replace('zh/' + location.search + location.hash);
+      return;
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    const link = document.querySelector('a.lang-pill');
+    // Guides can link to their translation in the article as well as the header.
+    for (const anchor of document.links) {
+      if (anchor.href !== link.href) continue;
+      anchor.addEventListener('click', () => {
+        try {
+          localStorage.setItem(key, link.getAttribute('hreflang'));
+        } catch { /* The explicit link still works. */ }
+      });
+    }
+    // Homepage sections share IDs across languages. Guide headings can differ.
+    if (directory || location.pathname.endsWith('/index.html')) {
+      const target = new URL(link.href);
+      const sync = () => {
+        target.search = location.search;
+        target.hash = location.hash;
+        link.href = target.href;
+      };
+      sync();
+      window.addEventListener('hashchange', sync);
+    }
+  });
+})();
+</script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Try the same onboarding and cost checks across gateways.">
   <title>Choosing a gateway — Portico Docs</title>
   <link rel="canonical" href="https://eric.run.place/portico/site-docs/comparison.html">
+  <link rel="sitemap" type="application/xml" href="https://eric.run.place/portico/sitemap.xml">
+  <link rel="alternate" hreflang="en" href="https://eric.run.place/portico/site-docs/comparison.html">
+  <link rel="alternate" hreflang="zh-CN" href="https://eric.run.place/portico/zh/site-docs/comparison.html">
   <link rel="describedby" href="../llms.txt">
   <link rel="alternate" type="text/markdown" href="../comparison.md">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%7Bfill%3A%2326262b%3Bstroke%3A%2374747d%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%23111113%22%2F%3E%3Cpath%20d%3D%22M8%2019v-6a5%205%200%200%201%2010%200v6m-5%200v-5%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
@@ -33,6 +80,7 @@
           <li><a href="install.html">Install Portico</a></li>
           <li><a href="connect-provider.html">Connect a provider</a></li>
           <li><a href="member-setup.html">Connect people and service accounts</a></li>
+          <li><a href="shared-budget.html">Check a shared budget</a></li>
         </ul>
       </div>
       <div class="nav-group">
@@ -66,48 +114,50 @@
       <div class="docs-breadcrumb">Evaluate · <a href="https://github.com/caoergou/portico/blob/main/docs/comparison.md">docs/comparison.md</a></div>
       <h1 id="choosing-an-ai-gateway-for-your-team">Choosing an AI gateway for your team</h1>
 <p><a href="../zh/site-docs/comparison.html">简体中文</a></p>
-<p>Start with a task you do every week. Several gateways manage keys, connect to multiple providers, and track usage. Try onboarding a teammate or investigating a bill to see where the workflows differ.</p>
+<p>Start with a task you do every week. Try onboarding a teammate or investigating a bill to see where the workflows differ.</p>
 <h2 id="shortlist-by-task">Shortlist by task</h2>
+<p>We checked the linked project documentation on <strong>29 December 2026</strong>. The table suggests what to try. We have not tested these gateways side by side.</p>
 <table>
 <thead>
 <tr>
-<th>Your main job</th>
-<th>Options to explore</th>
+<th>Task</th>
+<th>Project docs</th>
 <th>What to check</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td>Give teammates and unattended jobs access under a shared limit</td>
-<td><a href="member-setup.html">Portico member setup</a>, <a href="https://www.newapi.ai/zh/ai-gateway">New API</a>, <a href="https://www.litellm.ai/">LiteLLM</a></td>
-<td>Can a member connect independently? Which credentials must you share?</td>
+<td>Give a teammate and a scheduled job separate keys under one spending limit</td>
+<td><a href="limits-and-billing.html">Portico shared group limit</a>, <a href="https://docs.litellm.ai/docs/proxy/team_budgets">LiteLLM team budgets</a></td>
+<td>Which calls count toward the limit? When does the gateway block the next call?</td>
 </tr>
 <tr>
 <td>Call different providers from an application</td>
 <td><a href="https://github.com/BerriAI/litellm">LiteLLM SDK and proxy</a>, <a href="https://github.com/Portkey-AI/gateway">Portkey Gateway</a></td>
-<td>What changes in your SDK? Test streaming, tools, and conversation history</td>
+<td>What changes in your SDK? Test streaming, tools and conversation history.</td>
 </tr>
 <tr>
-<td>Manage channels, tokens, groups, and credit distribution</td>
-<td><a href="https://github.com/QuantumNous/new-api">New API</a>, <a href="https://github.com/songquanpeng/one-api">One API</a></td>
-<td>Do the pricing and grouping rules fit? Do you need top-ups or redemption codes?</td>
+<td>Manage provider channels and distribute access tokens with quotas</td>
+<td><a href="https://www.newapi.ai/en/ai-gateway">New API</a>, <a href="https://github.com/songquanpeng/one-api/blob/main/README.en.md">One API</a></td>
+<td>Does a quota apply to a token, an account or a group? Do you need top-ups or redemption codes?</td>
 </tr>
 <tr>
 <td>Manage models and MCP services together</td>
-<td><a href="https://higress.cn/ai-gateway/">Higress</a>, <a href="https://www.getmaxim.ai/bifrost">Bifrost</a></td>
+<td><a href="https://github.com/higress-group/higress">Higress</a>, <a href="https://www.getmaxim.ai/bifrost">Bifrost</a></td>
 <td>Which edition supports your needs? Can your team operate that deployment?</td>
 </tr>
 </tbody>
 </table>
 <h2 id="run-the-same-trial">Run the same trial</h2>
+<p>In the <a href="shared-budget.html">Portico weekly report example</a>, a job stops on step nine. The first eight requests still count against the shared limit. Try tracing the charges in each gateway you evaluate.</p>
 <ol>
-<li>Give a colleague and a scheduled job separate access to the same model. Record setup time, required choices and which steps need help.</li>
-<li>Set a shared limit. Check who can see the available balance and how a hold affects it. Export the bill and check one request by ID.</li>
+<li><a href="member-setup.html">Give a colleague and a scheduled job separate access</a> to the same model. Record setup time, required choices and which steps need help.</li>
+<li>Set a shared limit. Check who can see the balance and how a hold affects it. Export the bill and check one request by ID.</li>
 <li>Pick a failed call. Ask the member to share only its request ID. Can an administrator tell a gateway refusal from a provider failure? How does an unknown cost appear?</li>
 <li>Replace a model in a test group. Count the clients that need reconfiguration and verify a tool call before widening access.</li>
 </ol>
+<p>Record the version, deployment mode and license for each trial. Mark any step you could not verify. For example, check the user count and version requirements in <a href="https://docs.litellm.ai/docs/proxy/admin_ui_sso">LiteLLM's Admin UI OIDC guide</a> before planning single sign-on.</p>
 <p>Portico fits an organization that wants to run its own gateway, with one administrator who grants model access without distributing provider credentials. One person can use it alone. Portico does not run or schedule agents. SQLite works on a single host. Your team handles HTTPS, backups and upgrades. Chat and payments require separate products.</p>
-<p>These links describe each project's intended use. Record the exact version, deployment mode, and license for each trial. For instance, <a href="https://docs.litellm.ai/docs/proxy/admin_ui_sso">LiteLLM's OIDC guide</a> describes licensing by user count. Check the version you plan to deploy.</p>
       <nav class="docs-pager" aria-label="Page navigation">
       <a class="pager-link" href="providers-and-clients.html"><small>Previous</small><strong>← Providers and clients</strong></a>
       <a class="pager-link pager-next" href="roadmap.html"><small>Next</small><strong>Roadmap →</strong></a>
@@ -130,6 +180,7 @@
       <a href="../index.html#docs">Docs</a>
       <a href="../site-docs/invariants.html">Invariants</a>
       <a href="../site-docs/known-limitations.html">Known Limitations</a>
+      <a href="../sitemap.xml">Sitemap</a>
       <a href="https://github.com/caoergou/portico/releases">Releases</a>
       <a href="https://github.com/caoergou/portico/blob/main/SECURITY.md">Security</a>
       <a href="https://github.com/caoergou/portico/blob/main/LICENSE">Apache-2.0</a>

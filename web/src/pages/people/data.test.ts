@@ -51,8 +51,13 @@ it("accepts only absolute account links for the matching action", () => {
 })
 
 it("preserves grant segments and rejects unexpected or unsafe identifiers", () => {
-  expect(grantPath({ user: "name@org", capability: "model:managed/a+b" })).toBe("/admin/api/grants/name%40org/model%3Amanaged/a%2Bb")
-  expect(validEntitlements({ groups: [], grants: [{ user: "a", at: "", by: "b", capability: "model:managed/../b" }] })).toBe(false)
+  const grant = { user: "name@org", capability: "model:managed/a+b", revision: "rev1", at: "", by: "b" }
+  const path = "/admin/api/grants/name%40org/model%3Amanaged/a%2Bb"
+  expect(grantPath(grant)).toBe(path+"?revision=rev1")
+  expect(grantPath(grant, "id+1")).toBe(path+"?request=id%2B1")
+  expect(validEntitlements({ groups: [], grants: [grant] })).toBe(true)
+  expect(validEntitlements({ groups: [], grants: [{ ...grant, revision: "" }] })).toBe(false)
+  expect(validEntitlements({ groups: [], grants: [{ ...grant, capability: "model:managed/../b" }] })).toBe(false)
 })
 
 it("filters the directory, sorts confirmed totals and guards spreadsheet cells", () => {

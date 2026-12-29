@@ -6,7 +6,7 @@ Portico helps an organization manage model access: who may call, how much they m
 
 ## Available in the current source
 
-[Run the local demo](https://github.com/caoergou/portico/blob/main/README.md#try-it-locally) with simulated providers or [start a self-hosted instance](guide/install.md). Inspect the same call from two roles. Try personal keys, service accounts with an owner, shared group limits, task sessions, billing reconciliation by billing group, the billing CSV and fixed model names. Read the [current limitations](known-limitations.md) before connecting real users.
+[Run the local demo](https://github.com/caoergou/portico/blob/main/README.md#try-portico) with simulated providers or [start a self-hosted instance](guide/install.md). Inspect the same call from two roles. Try personal keys, service accounts with an owner, shared group limits, task sessions, billing reconciliation by billing group, the billing CSV and fixed model names. Read the [current limitations](known-limitations.md) before connecting real users.
 
 - [Review provider changes](guide/connect-provider.md#when-the-provider-changes-a-model-or-price) in Inbox. See who used a model before acting on a new price or retirement date.
 - [Replace a model behind a fixed name](guide/connect-provider.md#replace-a-model-behind-a-fixed-name). Check client needs, access and fallback order before you confirm.

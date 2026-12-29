@@ -2,6 +2,50 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <script id="site-language">
+(() => {
+  const key = 'portico.site.language';
+  const directory = location.pathname.endsWith('/');
+  if (directory && document.documentElement.lang === 'en') {
+    let choice;
+    try {
+      choice = localStorage.getItem(key);
+    } catch { /* Storage is optional. */ }
+    const languages = navigator.languages?.length ? navigator.languages : [navigator.language];
+    if (choice !== 'en' && choice !== 'zh-CN') {
+      choice = languages.find(tag => /^(en|zh)(-|$)/i.test(tag));
+    }
+    if (/^zh(-|$)/i.test(choice)) {
+      location.replace('zh/' + location.search + location.hash);
+      return;
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    const link = document.querySelector('a.lang-pill');
+    // Guides can link to their translation in the article as well as the header.
+    for (const anchor of document.links) {
+      if (anchor.href !== link.href) continue;
+      anchor.addEventListener('click', () => {
+        try {
+          localStorage.setItem(key, link.getAttribute('hreflang'));
+        } catch { /* The explicit link still works. */ }
+      });
+    }
+    // Homepage sections share IDs across languages. Guide headings can differ.
+    if (directory || location.pathname.endsWith('/index.html')) {
+      const target = new URL(link.href);
+      const sync = () => {
+        target.search = location.search;
+        target.hash = location.hash;
+        link.href = target.href;
+      };
+      sync();
+      window.addEventListener('hashchange', sync);
+    }
+  });
+})();
+</script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Portico · Open-source, self-hosted AI gateway for organization-wide model access</title>
   <meta name="description" content="Connect each model provider once and keep its key on your gateway. People and scheduled jobs get Portico keys of their own. You decide which models they can use and how much they can spend, and look up a request by its ID when something goes wrong.">
@@ -12,9 +56,10 @@
   <meta property="og:image:alt" content="Portico · Open-source, self-hosted AI gateway for organization-wide model access">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="canonical" href="https://eric.run.place/portico/">
-  <link rel="describedby" href="llms.txt">
+  <link rel="sitemap" type="application/xml" href="https://eric.run.place/portico/sitemap.xml">
   <link rel="alternate" hreflang="en" href="https://eric.run.place/portico/">
   <link rel="alternate" hreflang="zh-CN" href="https://eric.run.place/portico/zh/">
+  <link rel="describedby" href="llms.txt">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%7Bfill%3A%2326262b%3Bstroke%3A%2374747d%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%23111113%22%2F%3E%3Cpath%20d%3D%22M8%2019v-6a5%205%200%200%201%2010%200v6m-5%200v-5%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
   <link rel="stylesheet" href="assets/landing.css">
 </head>
@@ -38,6 +83,7 @@
     <div class="actions">
       <a class="btn btn-primary" href="#quickstart">Run the demo locally</a>
       <a class="btn btn-secondary" href="#demo">Try it online</a>
+      <a class="btn btn-secondary" href="#ai-deploy">Deploy with AI</a>
     </div>
     <p class="note">Open source, Apache-2.0. Early version: there is no packaged release yet, so you build it from source. <a href="site-docs/member-setup.html#in-the-portal">Invited by a colleague? See the setup steps</a></p>
     <figure class="shot"><picture><source media="(max-width: 760px)" srcset="media/landing-overview-phone-en.png" width="390" height="640"><img src="media/console-overview-en.png" width="1280" height="498" alt="Administrator overview: confirmed spend this month, requests, failures, active members and daily spend by model"></picture><figcaption>The administrator&#x27;s overview. All pictures on this page show the demo, with invented people and simulated providers.</figcaption></figure>
@@ -132,6 +178,7 @@ claude -p "Hello"</code></pre>
   <section class="section-block" id="demo">
     <div class="section-head"><h2>The hosted demo</h2>
     <p>An invented team with sample data and simulated providers. No sign-up, no API key, nothing to pay.</p></div>
+    <p class="note"><a href="site-docs/shared-budget.html">What does a job cost if step nine is refused?</a> Check the sample bill without signing in.</p>
     <div class="demo">
       <ol>
         <li>On the sign-in page choose <strong>Bob</strong>, a member. There is no password. In <strong>My usage</strong>, open a request and copy its ID.</li>
@@ -153,6 +200,29 @@ claude -p "Hello"</code></pre>
     <h3>Ready to connect a real provider?</h3>
     <p>You can start alone and invite colleagues later. <a href="site-docs/install.html">Follow the single-host installation guide</a>. The first public release target is v0.1.0. Nothing is released yet, so you build from source.</p>
   </section>
+  <section class="section-block" id="ai-deploy">
+    <div class="section-head"><h2>Deploy with AI</h2>
+    <p>Copy this prompt into a coding assistant with terminal access on this computer. It starts a persistent instance with local accounts.</p></div>
+    <p class="note">Already built the demo image, need company sign-in (OIDC) or sharing a server? <a href="site-docs/install.html">Use the installation guide</a></p>
+    <pre><code>Deploy a new Portico instance on this computer with local accounts.
+Use a local Docker engine. Stop if Docker is unavailable or remote,
+port 8080 is busy, or the image tag, container or either volume exists.
+Do not change existing resources, open public ports or create tunnels.
+
+Build portico:latest from https://github.com/caoergou/portico.git
+Run it detached as portico with --pull=never and without --demo.
+Publish only 127.0.0.1:8080:8080 and use two new named volumes.
+Mount portico-data:/var/lib/portico and portico-keys:/keys.
+
+Wait up to 90 seconds for http://localhost:8080/readyz to return
+200 with ready and /setup to return 200. Report any failure.
+On success give me http://localhost:8080/setup and show me the command
+docker exec portico portico-server setup-token without running it.
+I will create the admin and back up the sealing key myself.
+Never read or print secrets or call a provider. Show how to stop and
+restart the container while keeping both volumes.</code></pre>
+    <p>Run the setup command yourself in a private terminal. Keep the code out of chat. After creating the administrator and backing up the sealing key, <a href="site-docs/connect-provider.html">connect a provider</a>.</p>
+  </section>
   <section id="docs" class="section-block">
     <div class="section-head"><h2>What do you need to do?</h2></div>
     <div class="docs-cards"><a class="doc-link-card" href="site-docs/inspect-request.html"><strong>Investigate a request</strong><span>Check when to retry a 402 or look up a request ID and its cost.</span></a>
@@ -161,7 +231,8 @@ claude -p "Hello"</code></pre>
 <a class="doc-link-card" href="site-docs/inspect-request.html#trace-one-run-of-a-job"><strong>Run IDs and costs</strong><span>Tag every request in a job and compare two runs.</span></a>
 <a class="doc-link-card" href="site-docs/install.html"><strong>Install Portico</strong><span>Install on one host, configure sign-in, and set up HTTPS.</span></a>
 <a class="doc-link-card" href="site-docs/connect-provider.html"><strong>Connect a provider</strong><span>Import a configuration, check subscription pricing, and grant model access.</span></a></div>
-    <nav class="more-docs" aria-label="More guides"><a href="site-docs/upgrade-and-backup.html">Upgrade and backup</a>
+    <nav class="more-docs" aria-label="More guides"><a href="site-docs/shared-budget.html">Check a shared budget</a>
+<a href="site-docs/upgrade-and-backup.html">Upgrade and backup</a>
 <a href="site-docs/multi-replica.html">Multiple replicas on PostgreSQL</a>
 <a href="site-docs/providers-and-clients.html">Providers and clients</a>
 <a href="site-docs/comparison.html">Choosing a gateway</a>
@@ -178,6 +249,7 @@ claude -p "Hello"</code></pre>
       <a href="#docs">Docs</a>
       <a href="site-docs/invariants.html">Invariants</a>
       <a href="site-docs/known-limitations.html">Known Limitations</a>
+      <a href="sitemap.xml">Sitemap</a>
       <a href="https://github.com/caoergou/portico/releases">Releases</a>
       <a href="https://github.com/caoergou/portico/blob/main/SECURITY.md">Security</a>
       <a href="https://github.com/caoergou/portico/blob/main/LICENSE">Apache-2.0</a>

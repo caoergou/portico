@@ -24,6 +24,8 @@ docker compose exec portico portico-server setup-token
 
 ### Install from source
 
+The repository copy of `compose.yaml` uses the local `portico` image and never pulls automatically. Build any local override before starting. For a verified registry release, set `PORTICO_IMAGE`, check the reference with `docker compose config --images` and fetch it with `docker compose pull --policy always portico`. The release bundle has its own file that pulls the pinned digest.
+
 1. In the repository root, run `docker build -t portico .`. Copy `deploy/selfhost/compose.yaml` to an empty directory. Choose an unused Compose project name so existing volumes stay separate.
 2. In that directory, set `COMPOSE_PROJECT_NAME=portico-pilot` and `PORTICO_IMAGE=portico` on separate lines in `.env`. Verify `docker compose config --images` prints `portico`. For OIDC, add the settings from [Use OIDC instead of local accounts](#use-oidc-instead-of-local-accounts) now, then start Portico. The command returns when Portico is ready.
 

@@ -2,10 +2,57 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <script id="site-language">
+(() => {
+  const key = 'portico.site.language';
+  const directory = location.pathname.endsWith('/');
+  if (directory && document.documentElement.lang === 'en') {
+    let choice;
+    try {
+      choice = localStorage.getItem(key);
+    } catch { /* Storage is optional. */ }
+    const languages = navigator.languages?.length ? navigator.languages : [navigator.language];
+    if (choice !== 'en' && choice !== 'zh-CN') {
+      choice = languages.find(tag => /^(en|zh)(-|$)/i.test(tag));
+    }
+    if (/^zh(-|$)/i.test(choice)) {
+      location.replace('zh/' + location.search + location.hash);
+      return;
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    const link = document.querySelector('a.lang-pill');
+    // Guides can link to their translation in the article as well as the header.
+    for (const anchor of document.links) {
+      if (anchor.href !== link.href) continue;
+      anchor.addEventListener('click', () => {
+        try {
+          localStorage.setItem(key, link.getAttribute('hreflang'));
+        } catch { /* The explicit link still works. */ }
+      });
+    }
+    // Homepage sections share IDs across languages. Guide headings can differ.
+    if (directory || location.pathname.endsWith('/index.html')) {
+      const target = new URL(link.href);
+      const sync = () => {
+        target.search = location.search;
+        target.hash = location.hash;
+        link.href = target.href;
+      };
+      sync();
+      window.addEventListener('hashchange', sync);
+    }
+  });
+})();
+</script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Back up your database and sealing key before upgrading.">
   <title>Upgrade and backup — Portico Docs</title>
   <link rel="canonical" href="https://eric.run.place/portico/site-docs/upgrade-and-backup.html">
+  <link rel="sitemap" type="application/xml" href="https://eric.run.place/portico/sitemap.xml">
+  <link rel="alternate" hreflang="en" href="https://eric.run.place/portico/site-docs/upgrade-and-backup.html">
+  <link rel="alternate" hreflang="zh-CN" href="https://eric.run.place/portico/zh/site-docs/upgrade-and-backup.html">
   <link rel="describedby" href="../llms.txt">
   <link rel="alternate" type="text/markdown" href="../guide/upgrade-and-backup.md">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%7Bfill%3A%2326262b%3Bstroke%3A%2374747d%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%23111113%22%2F%3E%3Cpath%20d%3D%22M8%2019v-6a5%205%200%200%201%2010%200v6m-5%200v-5%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
@@ -33,6 +80,7 @@
           <li><a href="install.html">Install Portico</a></li>
           <li><a href="connect-provider.html">Connect a provider</a></li>
           <li><a href="member-setup.html">Connect people and service accounts</a></li>
+          <li><a href="shared-budget.html">Check a shared budget</a></li>
         </ul>
       </div>
       <div class="nav-group">
@@ -140,10 +188,10 @@ portico-server migrate-to-postgres --sqlite-path /var/lib/portico/portico.db --p
 <p>Use these registry steps only for a verified release and a supported source database. For a local build, test with a copy first, keep the local image override and skip the registry pull.</p>
 <ol>
 <li>Read the <a href="#steps-for-each-release">steps for each release</a> after yours. Record the current <code>PORTICO_IMAGE</code> tag before making changes, and confirm you have an off-host copy of the credential sealing key and a recent database backup.</li>
-<li>Update <code>PORTICO_IMAGE</code> in <code>.env</code> (or replace <code>compose.yaml</code> from the new release).</li>
-<li>Pull and recreate the container:</li>
+<li>Set <code>PORTICO_IMAGE</code> in <code>.env</code> to the verified release image. Alternatively, use the new release’s <code>compose.yaml</code> and remove any image override. Run <code>docker compose config --images</code>. Stop if the image differs from the verified reference.</li>
+<li>Pull the verified image and recreate the container. The source Compose file disables automatic pulls, so override the pull policy for this command only.</li>
 </ol>
-<pre><code class="language-sh">docker compose pull portico&#10;docker compose up -d portico</code></pre>
+<pre><code class="language-sh">docker compose pull --policy always portico&#10;docker compose up -d portico</code></pre>
 
 <ol start="4">
 <li>Confirm Portico is healthy and check that the pre-upgrade snapshot was written:</li>
@@ -193,6 +241,7 @@ portico-server migrate-to-postgres --sqlite-path /var/lib/portico/portico.db --p
 <li><strong>Your own catalog</strong> (<code>PORTICO_CATALOG_URL</code>). <code>off_peak</code> has a new form with <code>peak</code> hours. Add <code>prices</code> or <code>off_peak</code> to an entry that has to replace the bundled price.</li>
 </ul>
 <p><strong>During a rolling update,</strong> replace all replicas soon after each other. Pause task sessions and accept changed MCP tools only after the last one. Load an <strong>Inbox</strong> page from before the upgrade again before you accept a tool. See the notes on <a href="#guardrail-personal-data-formats">guardrails</a> and <a href="#prices-of-model-names-with-a-prefix">official prices</a>.</p>
+<p>Wait until every replica is upgraded before removing individual permissions. An older replica ignores the grant revision and can remove a replacement permission. Reload <strong>Members</strong> and review the grant again before removing it.</p>
 <p><strong>After the upgrade:</strong></p>
 <ul>
 <li><strong><code>503 ledger_unavailable</code> under a shared group limit.</strong> Read the gateway log first: this answer has several causes. Only when the log names a service account whose groups cannot be read does the following apply, and a higher limit does not help then. It comes from a change made directly in the database, so the console cannot repair it: set <code>groups_json</code> of the account in the table <code>principals</code> to the list of the groups it belongs to, such as <code>["eng"]</code>. For a deleted account, restore its record, or wait until the periods in which it spent money or still holds a reservation have ended.</li>
@@ -212,6 +261,10 @@ portico-server migrate-to-postgres --sqlite-path /var/lib/portico/portico.db --p
 </tr>
 </thead>
 <tbody>
+<tr>
+<td><code>DELETE /admin/api/grants/{user}/{permission}</code></td>
+<td>Pass the grant’s <code>?revision=&lt;revision&gt;</code> from <code>GET /admin/api/entitlements</code> or use <code>?request=&lt;id&gt;</code> to undo one approval. Without either, the request returns <code>400</code>. On <code>409</code>, reload and review the new grant before deciding whether to remove it.</td>
+</tr>
 <tr>
 <td><code>PUT /admin/api/connections/{id}</code></td>
 <td>A billing setting that you leave out is kept. To reset it, send <code>"billing_mode": "paygo"</code>, <code>"cost_factor_bps": 10000</code> or <code>"preferred_currency": ""</code>.</td>
@@ -369,6 +422,7 @@ portico-server migrate-to-postgres --sqlite-path /var/lib/portico/portico.db --p
       <a href="../index.html#docs">Docs</a>
       <a href="../site-docs/invariants.html">Invariants</a>
       <a href="../site-docs/known-limitations.html">Known Limitations</a>
+      <a href="../sitemap.xml">Sitemap</a>
       <a href="https://github.com/caoergou/portico/releases">Releases</a>
       <a href="https://github.com/caoergou/portico/blob/main/SECURITY.md">Security</a>
       <a href="https://github.com/caoergou/portico/blob/main/LICENSE">Apache-2.0</a>

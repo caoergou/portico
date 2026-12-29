@@ -55,3 +55,60 @@ func TestResolve_CNYDiscountAndCodingPlan(t *testing.T) {
 		t.Fatalf("unexpected manifest resolved rates: %+v", mRates)
 	}
 }
+
+func TestAccountFactorKeepsUnknownCachePricesPending(t *testing.T) {
+	usage := Usage{"input_tokens": 0, "output_tokens": 0, "cache_read_tokens": 1_000_000}
+	for _, tc := range []struct {
+		name            string
+		rate, bps, want int64
+	}{
+		{"unchanged", -1, DefaultCostFactorBPS, -1},
+		{"discount", -1, 5_000, -1},
+		{"markup", -1, 15_000, -1},
+		{"zero factor", -1, 0, 0},
+		{"explicitly free", 0, 5_000, 0},
+		{"known discount", 200, 5_000, 100},
+		{"known markup", 200, 15_000, 300},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			q := quote("USD", 1_000, 2_000)
+			q.ExplicitCacheReadMicrosPer1M = &tc.rate
+			cat := catalog.New()
+			cat.SetModels("p", catalog.Model{ID: "m", Prices: map[string]catalog.CardCurrencyPrice{"USD": q}})
+			rates := Resolve(Request{Catalog: cat, CatalogID: "p", Model: "m", Policy: AccountBillingPolicy{CostFactorBPS: &tc.bps}}).WithExplicitCache(true, false)
+			cost, dims, pending := ComputeMicrodollars(rates, usage)
+			if len(dims) != 3 || dims[2].Dim != "cache_read_tokens" {
+				t.Fatalf("missing cache usage: %+v", dims)
+			}
+			if tc.want < 0 {
+				if cost != nil || !pending || dims[2].PriceStatus != "unknown" {
+					t.Errorf("unknown cache price: pending=%v dims=%+v", pending, dims)
+				}
+			} else if cost == nil || *cost != tc.want || pending || dims[2].PriceStatus != "known" {
+				t.Errorf("want %d micros: pending=%v dims=%+v", tc.want, pending, dims)
+			}
+			if rates.CacheReadMicrodollarsPer1M == nil {
+				t.Fatal("explicit cache price was dropped")
+			}
+			if got := *rates.CacheReadMicrodollarsPer1M; got != tc.want {
+				t.Errorf("cache rate = %d, want %d", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestTierKeepsUnknownOneHourWritePrice(t *testing.T) {
+	// A 5/4 tier price would round -1 to zero if treated as a real amount.
+	rates := ResolvedRates{
+		InputMicrodollarsPer1M:        new(int64(4)),
+		CacheWrite1hMicrodollarsPer1M: new(int64(-1)),
+		Tiers:                         []PriceTier{{InputMicrodollarsPer1M: new(int64(5))}},
+	}
+	got := rates.WithExplicitCache(true, true).Tiers[0].CacheWriteMicrodollarsPer1M
+	if got == nil {
+		t.Fatal("one-hour write price was dropped")
+	}
+	if *got != -1 {
+		t.Errorf("one-hour write price = %d, want unknown", *got)
+	}
+}

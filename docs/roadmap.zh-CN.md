@@ -6,7 +6,7 @@ Portico 帮一个组织管理模型访问：谁能调用，能花多少，发生
 
 ## 当前源码可体验
 
-用模拟供应商[运行本地演示](https://github.com/caoergou/portico/blob/main/README.zh-CN.md#本地体验)，或[新建自托管实例](guide/install.zh-CN.md)。从两个角色查看同一次调用。试用个人密钥、有负责人的服务账号、组共用额度、任务会话、按计费分组对账、费用 CSV 和固定模型名。接入真实用户前，请先了解[当前限制](known-limitations.zh-CN.md)。
+用模拟供应商[运行本地演示](https://github.com/caoergou/portico/blob/main/README.zh-CN.md#体验-portico)，或[新建自托管实例](guide/install.zh-CN.md)。从两个角色查看同一次调用。试用个人密钥、有负责人的服务账号、组共用额度、任务会话、按计费分组对账、费用 CSV 和固定模型名。接入真实用户前，请先了解[当前限制](known-limitations.zh-CN.md)。
 
 - 在待办中[核对供应商变更](guide/connect-provider.zh-CN.md#供应商调整模型或价格时)，收到调价或停用提醒后先看谁用过该模型。
 - [保留固定模型名，更换模型](guide/connect-provider.zh-CN.md#保留固定模型名更换模型)。确认前核对客户端需求、权限和备选顺序。

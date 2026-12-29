@@ -7,6 +7,7 @@
 - [Install Portico](https://eric.run.place/portico/guide/install.md) — Install on one host, configure sign-in, and set up HTTPS.
 - [Connect a provider](https://eric.run.place/portico/guide/connect-provider.md) — Import a configuration, check subscription pricing, and grant model access.
 - [Connect people and service accounts](https://eric.run.place/portico/guide/member-setup.md) — Set up Cursor or a CLI, request a service account and check usage.
+- [Check a shared budget](https://eric.run.place/portico/guide/shared-budget.md) — Follow a weekly report through eight charges and one refusal on a team budget.
 
 ## Operations
 

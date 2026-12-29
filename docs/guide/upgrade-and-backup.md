@@ -87,11 +87,11 @@ These steps are for Compose. For an instance that runs with `docker run`, use [U
 Use these registry steps only for a verified release and a supported source database. For a local build, test with a copy first, keep the local image override and skip the registry pull.
 
 1. Read the [steps for each release](#steps-for-each-release) after yours. Record the current `PORTICO_IMAGE` tag before making changes, and confirm you have an off-host copy of the credential sealing key and a recent database backup.
-2. Update `PORTICO_IMAGE` in `.env` (or replace `compose.yaml` from the new release).
-3. Pull and recreate the container:
+2. Set `PORTICO_IMAGE` in `.env` to the verified release image. Alternatively, use the new release’s `compose.yaml` and remove any image override. Run `docker compose config --images`. Stop if the image differs from the verified reference.
+3. Pull the verified image and recreate the container. The source Compose file disables automatic pulls, so override the pull policy for this command only.
 
    ```sh
-   docker compose pull portico
+   docker compose pull --policy always portico
    docker compose up -d portico
    ```
 
@@ -158,6 +158,8 @@ These steps are for an instance that runs an earlier build of the source. A new 
 
 **During a rolling update,** replace all replicas soon after each other. Pause task sessions and accept changed MCP tools only after the last one. Load an **Inbox** page from before the upgrade again before you accept a tool. See the notes on [guardrails](#guardrail-personal-data-formats) and [official prices](#prices-of-model-names-with-a-prefix).
 
+Wait until every replica is upgraded before removing individual permissions. An older replica ignores the grant revision and can remove a replacement permission. Reload **Members** and review the grant again before removing it.
+
 **After the upgrade:**
 
 - **`503 ledger_unavailable` under a shared group limit.** Read the gateway log first: this answer has several causes. Only when the log names a service account whose groups cannot be read does the following apply, and a higher limit does not help then. It comes from a change made directly in the database, so the console cannot repair it: set `groups_json` of the account in the table `principals` to the list of the groups it belongs to, such as `["eng"]`. For a deleted account, restore its record, or wait until the periods in which it spent money or still holds a reservation have ended.
@@ -172,6 +174,7 @@ These steps are for an instance that runs an earlier build of the source. A new 
 
 | Call | Change |
 | --- | --- |
+| `DELETE /admin/api/grants/{user}/{permission}` | Pass the grant’s `?revision=<revision>` from `GET /admin/api/entitlements` or use `?request=<id>` to undo one approval. Without either, the request returns `400`. On `409`, reload and review the new grant before deciding whether to remove it. |
 | `PUT /admin/api/connections/{id}` | A billing setting that you leave out is kept. To reset it, send `"billing_mode": "paygo"`, `"cost_factor_bps": 10000` or `"preferred_currency": ""`. |
 | `PUT /admin/api/limits/…` | An amount above zero no longer resumes paused spending. Send `{"revision":…,"paused":false}` with `PUT` to `/admin/api/limits/members/{user}/pause` or `/admin/api/limits/groups/{group}/pause` too. |
 | `PUT /admin/api/groups/{group}/members` | An ID with white space around it returns `400` and changes nothing. It was trimmed before. |

@@ -1,7 +1,10 @@
 """Run after make site. Verify the files published under the project subpath."""
+from html import unescape
 from html.parser import HTMLParser
 from pathlib import Path
+import json
 import re
+import subprocess
 import unittest
 from urllib.parse import unquote, urljoin, urlsplit
 
@@ -57,7 +60,10 @@ class PublishedDocs(unittest.TestCase):
                 targets = [urljoin(site, other)]
                 for file in (directory / "site-docs").glob("*.html"):
                     page = Page(file)
-                    url, = page.urls("canonical")
+                    # Relative links resolve against the served page, even on
+                    # a Chinese navigation page with an English canonical.
+                    url = urljoin(site, file.relative_to(DOCS).as_posix())
+                    self.assertEqual(len(page.urls("canonical")), 1, file)
                     described, = page.urls("describedby")
                     self.assertEqual(urljoin(url, described), index_url, file)
                     sources = [a["href"] for a in page.links
@@ -77,6 +83,124 @@ class PublishedDocs(unittest.TestCase):
                         local = (path.parent / unquote(ref.path)).resolve()
                         self.assertTrue(local.is_relative_to(DOCS) and local.is_file(), (file, link))
                 self.assertCountEqual(targets, links)
+
+    def test_home_language(self):
+        # Run the inline program with each published page's own language switch.
+        pages = {}
+        for path in DOCS.rglob("*.html"):
+            name = path.relative_to(DOCS).as_posix()
+            html = path.read_text(encoding="utf-8")
+            scripts = re.findall(r'<script id="site-language">(.*?)</script>', html.split("</head>")[0], re.S)
+            self.assertEqual(len(scripts), 1, name)
+            lang, = re.findall(r'<html [^>]*lang="([^"]+)"', html)
+            pill, = re.findall(r'<a [^>]*class="lang-pill"[^>]*>', html)
+            pages[name] = [scripts[0], lang, dict(re.findall(r'(\w+)="([^"]*)"', pill))]
+
+        runner = r"""
+const assert = require('node:assert/strict');
+const vm = require('node:vm');
+const pages = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+const root = 'https://example.test/portico/', suffix = '?from=docs%2Fintro#ai-deploy';
+const key = 'portico.site.language';
+function visit(path, languages, {language = languages?.[0], saved, blocked, redirect} = {}) {
+    const file = !path || path.endsWith('/') ? path + 'index.html' : path;
+    const [script, lang, attrs] = pages[file];
+    const context = JSON.stringify({path, languages, language, saved, blocked});
+    const location = new URL(root + path + suffix);
+    const redirects = [], events = {}, storage = new Map([[key, saved]]);
+    location.replace = target => redirects.push(new URL(target, location).href);
+    const listen = (event, fn) => { events[event] = fn; };
+    const link = {href: new URL(attrs.href, location).href, getAttribute: k => attrs[k], addEventListener: listen};
+    // Some guides link to their translation in both the header and the article.
+    const article = {href: link.href, addEventListener: (_, f) => { events.article = f; }};
+    const browser = {
+        URL, location, navigator: {languages, language}, addEventListener: listen,
+        document: {documentElement: {lang}, addEventListener: listen, links: [link, article],
+                   querySelector: s => s === 'a.lang-pill' ? link : null},
+        get localStorage() {
+            if (blocked) throw Error('storage disabled');
+            return {getItem: k => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, v)};
+        }
+    };
+    browser.window = browser;
+    vm.runInNewContext(script, browser, {filename: file});
+    events.DOMContentLoaded?.();
+    assert.deepEqual(redirects, redirect ? [root + 'zh/' + suffix] : [], context);
+    if (redirect) return;
+
+    const zh = file.startsWith('zh/');
+    const target = root + (zh ? file.slice(3) : 'zh/' + file);
+    if (file.endsWith('index.html')) {
+        assert.equal(new URL(link.href, location).href, target + suffix, context);
+        location.hash = '#docs';
+        events.hashchange?.();
+        assert.equal(new URL(link.href, location).href, target + location.search + '#docs', context);
+    } else {
+        assert.equal(new URL(link.href, location).pathname, new URL(target).pathname, context);
+    }
+    if (!file.endsWith('index.html')) {
+        events.article();
+        assert.equal(storage.get(key), zh ? 'en' : 'zh-CN', context);
+        storage.delete(key);
+    }
+    events.click?.();
+    if (!blocked) assert.equal(storage.get(key), zh ? 'en' : 'zh-CN', context);
+}
+visit('', ['fr', 'zh-CN', 'en'], {redirect: true});
+visit('', ['de', 'en-GB', 'zh-CN']);
+visit('', ['fr', 'de']);
+visit('', undefined, {language: 'zh-CN', redirect: true});
+visit('', ['zh-CN'], {saved: 'en'});
+visit('', ['en'], {saved: 'zh-CN', redirect: true});
+visit('', ['zh-CN'], {blocked: true, redirect: true});
+visit('', ['en'], {blocked: true});
+visit('zh/', ['en'], {saved: 'en'});
+for (const file of Object.keys(pages)) visit(file, [file.startsWith('zh/') ? 'en' : 'zh-CN']);
+"""
+        result = subprocess.run(["node", "-e", runner], input=json.dumps(pages), text=True, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_shared_budget_walkthrough(self):
+        for language, suffix in (("", ""), ("zh/", ".zh-CN")):
+            with self.subTest(language=language):
+                base = DOCS / language
+                home = (base / "index.html").read_text(encoding="utf-8")
+                demo = home.split('id="demo"', 1)[1].split("</section>", 1)[0]
+                target = "site-docs/shared-budget.html"
+                self.assertIn(f'href="{target}"', demo)
+                path = base / target
+                page = Page(path)
+                self.assertTrue(page.source_link and page.source_link.endswith(f"/guide/shared-budget{suffix}.md"))
+                article = path.read_text(encoding="utf-8").split("<article", 1)[1].split("</article>", 1)[0]
+                self.assertIn("Weekly report", article)
+                self.assertIn("not_billed", article)
+                self.assertIn('href="limits-and-billing.html"', article)
+                self.assertIn('href="inspect-request.html"', article)
+                root, = Page(base / "index.html").urls("canonical")
+                for section in ("demo", "quickstart"):
+                    self.assertIn(f'href="{root}#{section}"', article)
+
+    def test_ai_deployment_prompt(self):
+        for lang, filename, anchor in (("", "README.md", "deploy-with-ai"),
+                                       ("zh/", "README.zh-CN.md", "用-ai-部署")):
+            with self.subTest(lang=lang):
+                home = (DOCS / lang / "index.html").read_text(encoding="utf-8")
+                self.assertIn('href="#ai-deploy"', home.split('</section>', 1)[0])
+                section = home.split('id="ai-deploy"', 1)[1].split('</section>', 1)[0]
+                code, = re.findall(r'<pre><code>(.*?)</code></pre>', section, re.S)
+                prompt = unescape(code)
+                readme = (DOCS.parent / filename).read_text(encoding="utf-8")
+                self.assertIn(f'](#{anchor})', readme.split('\n## ', 1)[0])
+                title = '用 AI 部署' if lang else 'Deploy with AI'
+                block = readme.split(f'## {title}\n', 1)[1].split('\n## ', 1)[0]
+                self.assertIn(f'```text\n{prompt}\n```', block)
+                # The install guide uses bare "portico" when recreating the container.
+                for part in ('https://github.com/caoergou/portico.git', 'portico:latest', '--pull=never',
+                             '127.0.0.1:8080:8080',
+                             'portico-data:/var/lib/portico', 'portico-keys:/keys',
+                             'http://localhost:8080/readyz', 'http://localhost:8080/setup',
+                             'docker exec portico portico-server setup-token'):
+                    self.assertIn(part, prompt)
 
     def test_landing_pictures_and_demo_warning(self):
         for language, suffix in (("", "en"), ("zh/", "zh")):

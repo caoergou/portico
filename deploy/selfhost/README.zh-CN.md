@@ -24,6 +24,8 @@ docker compose exec portico portico-server setup-token
 
 ### 从源码安装
 
+仓库里的 `compose.yaml` 默认使用本地的 `portico` 镜像，不会自动拉取。如果指定其他本地镜像，请先构建。使用已核实的发布镜像时，设置 `PORTICO_IMAGE`，用 `docker compose config --images` 确认镜像地址，再运行 `docker compose pull --policy always portico` 拉取。发布包里的配置会按固定的摘要拉取镜像。
+
 1. 在仓库根目录运行 `docker build -t portico .`。将 `deploy/selfhost/compose.yaml` 复制到空目录，选择未使用的 Compose 项目名，避免复用已有数据卷。
 2. 在该目录的 `.env` 中分两行写入 `COMPOSE_PROJECT_NAME=portico-pilot` 和 `PORTICO_IMAGE=portico`。先运行 `docker compose config --images`，确认输出为 `portico`。如果使用 OIDC，先写入[使用 OIDC 登录](#使用-oidc-登录)一节的配置。然后启动 Portico。命令会等到 Portico 就绪才返回。
 

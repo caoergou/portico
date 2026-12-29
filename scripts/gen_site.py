@@ -7,6 +7,7 @@ import posixpath
 import re
 import struct
 import sys
+import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from html import escape as esc
 from pathlib import Path
@@ -29,6 +30,43 @@ RUN_DEMO: Final[str] = (
     "docker build -t portico https://github.com/caoergou/portico.git"
     " && docker run --rm -p 127.0.0.1:8080:8080 portico --demo"
 )
+
+# Keep the copyable text identical to the corresponding README section.
+AI_DEPLOY: Final[dict[str, str]] = {
+    "en": """Deploy a new Portico instance on this computer with local accounts.
+Use a local Docker engine. Stop if Docker is unavailable or remote,
+port 8080 is busy, or the image tag, container or either volume exists.
+Do not change existing resources, open public ports or create tunnels.
+
+Build portico:latest from https://github.com/caoergou/portico.git
+Run it detached as portico with --pull=never and without --demo.
+Publish only 127.0.0.1:8080:8080 and use two new named volumes.
+Mount portico-data:/var/lib/portico and portico-keys:/keys.
+
+Wait up to 90 seconds for http://localhost:8080/readyz to return
+200 with ready and /setup to return 200. Report any failure.
+On success give me http://localhost:8080/setup and show me the command
+docker exec portico portico-server setup-token without running it.
+I will create the admin and back up the sealing key myself.
+Never read or print secrets or call a provider. Show how to stop and
+restart the container while keeping both volumes.""",
+    "zh-CN": """请在这台电脑上新部署一个使用本地账号的 Portico 实例。
+先确认 Docker 引擎在本机运行。若不可用、连接的是远程引擎、
+8080 端口被占用，或下列镜像标签、容器名、任一卷名已存在，就停下说明原因。
+不要改动已有资源、对外开放端口或配置隧道。
+
+从 https://github.com/caoergou/portico.git 构建镜像 portico:latest。
+用这个镜像后台启动名为 portico 的容器，加 --pull=never，不加 --demo。
+只映射 127.0.0.1:8080:8080，
+挂载两个新卷 portico-data:/var/lib/portico 和 portico-keys:/keys。
+
+最多等 90 秒，确认 http://localhost:8080/readyz 返回 200 和 ready，
+且 /setup 返回 200。失败时说明原因。成功后给我 http://localhost:8080/setup
+和这条命令 docker exec portico portico-server setup-token，只展示，不执行。
+我会自行创建管理员并备份凭证封存密钥。不要读取或输出任何密钥、初始化口令，
+也不要调用供应商。告诉我如何保留两个卷并停止、重新启动容器。""",
+}
+
 
 BRAND_SVG: Final[str] = "data:image/svg+xml," + quote(
     (REPO / "web/public/portico.svg").read_text(encoding="utf-8").strip(),
@@ -82,6 +120,17 @@ DOCS_CATALOG: Final[tuple[DocEntry, ...]] = (
         desc_zh="配置 Cursor 或命令行工具，申请服务账号，核对用量。",
         src_en="docs/guide/member-setup.md",
         src_zh="docs/guide/member-setup.zh-CN.md",
+    ),
+    DocEntry(
+        slug="shared-budget",
+        section_en="Get started",
+        section_zh="快速上手",
+        title_en="Check a shared budget",
+        title_zh="核对共用额度下的周报费用",
+        desc_en="Follow a weekly report through eight charges and one refusal on a team budget.",
+        desc_zh="同事和周报任务共用月度额度。核对八笔费用，看看第九次请求为什么被拦下。",
+        src_en="docs/guide/shared-budget.md",
+        src_zh="docs/guide/shared-budget.zh-CN.md",
     ),
     DocEntry(
         slug="limits-and-billing",
@@ -219,6 +268,36 @@ def doc_groups(lang: Lang) -> dict[str, list[DocEntry]]:
     return groups
 
 
+def page_urls(entry: DocEntry | None = None) -> dict[Lang, str]:
+    """Canonical pages for a guide or the home page, one per source language."""
+    path = f"site-docs/{entry.slug}.html" if entry else ""
+    urls: dict[Lang, str] = {"en": SITE + path}
+    # The Chinese navigation also wraps some English-only reference pages.
+    if entry is None or entry.src_zh != entry.src_en:
+        urls["zh-CN"] = SITE + "zh/" + path
+    return urls
+
+
+def discovery_links(urls: dict[Lang, str], lang: Lang) -> str:
+    links = [
+        f'<link rel="canonical" href="{esc(urls.get(lang, urls["en"]))}">',
+        f'<link rel="sitemap" type="application/xml" href="{SITE}sitemap.xml">',
+    ]
+    if len(urls) > 1:
+        links.extend(f'<link rel="alternate" hreflang="{code}" href="{esc(url)}">'
+                     for code, url in urls.items())
+    return "\n  ".join(links)
+
+
+def render_sitemap() -> str:
+    root = ET.Element("urlset", xmlns="http://www.sitemaps.org/schemas/sitemap/0.9")
+    for entry in (None, *DOCS_CATALOG):
+        for url in page_urls(entry).values():
+            ET.SubElement(ET.SubElement(root, "url"), "loc").text = url
+    ET.indent(root)
+    return ET.tostring(root, encoding="unicode", xml_declaration=True) + "\n"
+
+
 def published_markdown(src: str) -> str:
     # Only docs/ is published, so every source has to be in that tree.
     return src.removeprefix("docs/")
@@ -239,6 +318,54 @@ def render_llms_txt(lang: Lang) -> str:
     lines.extend(["", "## 其他语言" if zh else "## Other languages", "",
                   f"- [English]({SITE}llms.txt)" if zh else f"- [简体中文]({SITE}zh/llms.txt)"])
     return "\n".join(lines) + "\n"
+
+
+# Select a translation only at the project root. Explicit index.html links
+# keep the language switch usable even if the browser blocks storage.
+LANGUAGE_SCRIPT: Final[str] = """<script id="site-language">
+(() => {
+  const key = 'portico.site.language';
+  const directory = location.pathname.endsWith('/');
+  if (directory && document.documentElement.lang === 'en') {
+    let choice;
+    try {
+      choice = localStorage.getItem(key);
+    } catch { /* Storage is optional. */ }
+    const languages = navigator.languages?.length ? navigator.languages : [navigator.language];
+    if (choice !== 'en' && choice !== 'zh-CN') {
+      choice = languages.find(tag => /^(en|zh)(-|$)/i.test(tag));
+    }
+    if (/^zh(-|$)/i.test(choice)) {
+      location.replace('zh/' + location.search + location.hash);
+      return;
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    const link = document.querySelector('a.lang-pill');
+    // Guides can link to their translation in the article as well as the header.
+    for (const anchor of document.links) {
+      if (anchor.href !== link.href) continue;
+      anchor.addEventListener('click', () => {
+        try {
+          localStorage.setItem(key, link.getAttribute('hreflang'));
+        } catch { /* The explicit link still works. */ }
+      });
+    }
+    // Homepage sections share IDs across languages. Guide headings can differ.
+    if (directory || location.pathname.endsWith('/index.html')) {
+      const target = new URL(link.href);
+      const sync = () => {
+        target.search = location.search;
+        target.hash = location.hash;
+        link.href = target.href;
+      };
+      sync();
+      window.addEventListener('hashchange', sync);
+    }
+  });
+})();
+</script>"""
 
 
 INTERACTIVE_SCRIPT: Final[str] = """<script>
@@ -353,6 +480,7 @@ def footer_html(lang: Lang, *, root_prefix: str, is_landing: bool) -> str:
       <a href="{docs_href}">{'文档' if zh else 'Docs'}</a>
       <a href="{inv_href}">{'工程约束' if zh else 'Invariants'}</a>
       <a href="{lim_href}">{'已知限制' if zh else 'Known Limitations'}</a>
+      <a href="{root_prefix}sitemap.xml">{'网站地图' if zh else 'Sitemap'}</a>
       <a href="{GITHUB}/releases">{'发布记录' if zh else 'Releases'}</a>
       <a href="{SOURCE}/SECURITY.md">{'安全政策' if zh else 'Security'}</a>
       <a href="{SOURCE}/LICENSE">Apache-2.0</a>
@@ -371,7 +499,7 @@ def render_landing(lang: Lang) -> str:
     zh = lang == "zh-CN"
     root = "../" if zh else ""
     alt = "../index.html" if zh else "zh/index.html"
-    canonical = f"{SITE}{'zh/' if zh else ''}"
+    urls = page_urls()
 
     def tr(cn: str, en: str) -> str:
         return cn if zh else en
@@ -520,19 +648,18 @@ X-Portico-Request-Id: e1fb0408995714ab"""
 <html lang="{lang}">
 <head>
   <meta charset="utf-8">
+  {LANGUAGE_SCRIPT}
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{esc(title)}</title>
   <meta name="description" content="{esc(intro)}">
   <meta property="og:title" content="{esc(title)}">
   <meta property="og:description" content="{esc(intro)}">
-  <meta property="og:url" content="{canonical}">
+  <meta property="og:url" content="{urls[lang]}">
   <meta property="og:image" content="{SITE}media/og-card{tr('-zh', '')}.png">
   <meta property="og:image:alt" content="{esc(title)}">
   <meta name="twitter:card" content="summary_large_image">
-  <link rel="canonical" href="{canonical}">
+  {discovery_links(urls, lang)}
   <link rel="describedby" href="llms.txt">
-  <link rel="alternate" hreflang="en" href="{SITE}">
-  <link rel="alternate" hreflang="zh-CN" href="{SITE}zh/">
   <link rel="icon" type="image/svg+xml" href="{BRAND_SVG}">
   <link rel="stylesheet" href="{root}assets/landing.css">
 </head>
@@ -545,6 +672,7 @@ X-Portico-Request-Id: e1fb0408995714ab"""
     <div class="actions">
       <a class="btn btn-primary" href="#quickstart">{tr('在本机运行演示', 'Run the demo locally')}</a>
       <a class="btn btn-secondary" href="#demo">{tr('体验在线演示', 'Try it online')}</a>
+      <a class="btn btn-secondary" href="#ai-deploy">{tr('用 AI 部署', 'Deploy with AI')}</a>
     </div>
     <p class="note">{tr('按 Apache-2.0 开源。目前是早期版本，还没有安装包，需要从源码构建。', 'Open source, Apache-2.0. Early version: there is no packaged release yet, so you build it from source.')} <a href="site-docs/member-setup.html#{tr('在门户中操作', 'in-the-portal')}">{tr('收到同事邀请？查看接入步骤', 'Invited by a colleague? See the setup steps')}</a></p>
     {picture("console-overview", tr("管理员概览：本月已确认花费、请求数、失败数、活跃成员数和各模型每日花费", "Administrator overview: confirmed spend this month, requests, failures, active members and daily spend by model"),
@@ -618,6 +746,7 @@ claude -p "Hello"</code></pre>
   <section class="section-block" id="demo">
     <div class="section-head"><h2>{tr('在线演示', 'The hosted demo')}</h2>
     <p>{tr('演示使用示例数据，团队成员是虚构的，供应商由程序模拟。无需注册或提供 API 密钥，也不收费。', 'An invented team with sample data and simulated providers. No sign-up, no API key, nothing to pay.')}</p></div>
+    <p class="note"><a href="site-docs/shared-budget.html">{tr('周报在第九步被拦下，前八步还收费吗？', 'What does a job cost if step nine is refused?')}</a> {tr('不用登录也能核对这笔模拟账单。', 'Check the sample bill without signing in.')}</p>
     <div class="demo">
       <ol>
         <li>{tr('在登录页选择成员 <strong>Bob</strong>，无需密码。打开「我的用量」，点开一条请求，复制请求 ID。', 'On the sign-in page choose <strong>Bob</strong>, a member. There is no password. In <strong>My usage</strong>, open a request and copy its ID.')}</li>
@@ -638,6 +767,13 @@ claude -p "Hello"</code></pre>
     <p>{tr('启动后打开', 'Then open')} <a href="http://localhost:8080/auth/login">localhost:8080</a>{tr('，按在线演示的步骤操作。请只允许本机访问。停止容器后，演示数据会清空。', ' and follow the steps above. Do not expose the demo to a network. Stopping the container clears its data.')}</p>
     <h3>{tr('准备接入真实供应商？', 'Ready to connect a real provider?')}</h3>
     <p>{tr('可以先自己用，再邀请同事。', 'You can start alone and invite colleagues later.')} <a href="site-docs/install.html">{tr('按单机安装指南部署', 'Follow the single-host installation guide')}</a>{tr(f'。首个公开版本暂定为 {RELEASE_TARGET}。目前尚未发布，需从源码构建。', f'. The first public release target is {RELEASE_TARGET}. Nothing is released yet, so you build from source.')}</p>
+  </section>
+  <section class="section-block" id="ai-deploy">
+    <div class="section-head"><h2>{tr('用 AI 部署', 'Deploy with AI')}</h2>
+    <p>{tr('把这段提示词复制给能在本机执行终端命令的 AI 编程助手。它会启动一个使用本地账号、保留数据的实例。', 'Copy this prompt into a coding assistant with terminal access on this computer. It starts a persistent instance with local accounts.')}</p></div>
+    <p class="note">{tr('已有演示镜像、需要公司单点登录（OIDC）或多人共用服务器？', 'Already built the demo image, need company sign-in (OIDC) or sharing a server?')} <a href="site-docs/install.html">{tr('请按安装指南操作', 'Use the installation guide')}</a></p>
+    <pre><code>{esc(AI_DEPLOY[lang])}</code></pre>
+    <p>{tr('请在自己的终端里获取初始化口令，别把口令发到对话里。创建管理员并备份凭证封存密钥后，就可以', 'Run the setup command yourself in a private terminal. Keep the code out of chat. After creating the administrator and backing up the sealing key, ')}<a href="site-docs/connect-provider.html">{tr('接入供应商', 'connect a provider')}</a>{tr('。', '.')}</p>
   </section>
   <section id="docs" class="section-block">
     <div class="section-head"><h2>{tr('你要做什么？', 'What do you need to do?')}</h2></div>
@@ -667,14 +803,17 @@ def render_doc_page(lang: Lang, idx: int) -> str:
         toc_depth = "2-2"
     md = markdown.Markdown(
         extensions=extensions,
-        extension_configs={"toc": {"permalink": False, "toc_depth": toc_depth, "slugify": slugify_unicode}},
+        extension_configs={
+            "toc": {"permalink": False, "toc_depth": toc_depth, "slugify": slugify_unicode},
+            # Keep column alignment in the markup without adding inline styles.
+            "tables": {"use_align_attribute": True},
+        },
     )
     body_html = rewrite_md_links(md.convert(preprocess_list_fences(md_text)), src_rel, lang)
     toc_html = getattr(md, "toc", "")
 
     root_prefix = "../../" if zh else "../"
     alt_href = f"../../site-docs/{entry.slug}.html" if zh else f"../zh/site-docs/{entry.slug}.html"
-    canonical = f"{SITE}{'zh/' if zh else ''}site-docs/{entry.slug}.html"
     source = published_markdown(src_rel)
     alternate = f'\n  <link rel="alternate" type="text/markdown" href="{root_prefix}{source}">'
 
@@ -728,10 +867,11 @@ def render_doc_page(lang: Lang, idx: int) -> str:
 <html lang="{lang}">
 <head>
   <meta charset="utf-8">
+  {LANGUAGE_SCRIPT}
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="{esc(entry.desc_zh if zh else entry.desc_en)}">
   <title>{esc(page_title)} — Portico {'文档' if zh else 'Docs'}</title>
-  <link rel="canonical" href="{canonical}">
+  {discovery_links(page_urls(entry), lang)}
   <link rel="describedby" href="../llms.txt">{alternate}
   <link rel="icon" type="image/svg+xml" href="{BRAND_SVG}">
   <link rel="stylesheet" href="{root_prefix}assets/landing.css">
@@ -768,6 +908,8 @@ def main(repo: Path = REPO) -> None:
     (repo / "docs/zh/index.html").write_text(render_landing("zh-CN"), encoding="utf-8")
     (repo / "docs/llms.txt").write_text(render_llms_txt("en"), encoding="utf-8")
     (repo / "docs/zh/llms.txt").write_text(render_llms_txt("zh-CN"), encoding="utf-8")
+
+    (repo / "docs/sitemap.xml").write_text(render_sitemap(), encoding="utf-8")
 
     en_docs_dir = repo / "docs/site-docs"
     zh_docs_dir = repo / "docs/zh/site-docs"

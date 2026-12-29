@@ -133,7 +133,7 @@ tr:last-child td { border-bottom: 0; }
 .doc-link-card strong { display: block; font-size: 15px; margin-bottom: 4px; }
 .doc-link-card span { display: block; font-size: 13.5px; color: var(--muted); }
 
-/* The copy button sits beside the command. A phone keeps it above, so that the lines stay long. */
+/* On wider screens the copy button sits beside the command. */
 @media (min-width: 761px) {
   .landing-main pre:has(> code) { flex-direction: row; justify-content: space-between; gap: 12px; }
   .landing-main .copy-btn { align-self: start; flex: none; }
@@ -209,6 +209,33 @@ tr:last-child td { border-bottom: 0; }
   .bar nav, .mark, .bar { gap: 10px; }
   .bar a, .footer-links a, .note a, .feature div > a, .pair section > a, .docs-sidebar a, .copy-btn { display: inline-flex; min-height: 44px; align-items: center; }
   .bar nav { flex-wrap: nowrap; }
+  .landing-main .feature + .feature, .landing-main .feature + .pair, .landing-main .pair + .pair { margin-top: 28px; }
+  .landing-main .pair { gap: 20px; }
+  .landing-main .pair p, .landing-main .feature p { margin-bottom: 8px; }
+  .landing-main .pair pre { margin: 8px 0; }
+  .landing-main .pair > section > pre:last-child { margin-bottom: 0; }
+  .landing-main .pair > section > pre:first-child { margin-top: 0; }
+  .landing-main pre { padding: 10px 12px; line-height: 1.6; }
+  /* Keep short commands and Copy on one row. If they cannot fit, the
+     button wraps above the command, leaving the whole line for code. */
+  .landing-main pre:has(> code) {
+    flex-flow: row wrap-reverse;
+    align-items: center;
+    gap: 4px 8px;
+    padding: 6px 10px;
+  }
+  .landing-main pre > code { min-width: 0; flex: auto; }
+  .landing-main .copy-btn { flex: none; align-self: center; margin-left: auto; min-width: 44px; justify-content: center; }
+  .landing-main .pair pre { font-size: clamp(12px, 3.5vw, 13px); }
+  .landing-main .pair pre > code { padding-block: 4px; text-wrap-style: pretty; }
+  .landing-main .hero .actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin: 16px 0 10px;
+  }
+  .landing-main .hero .btn { justify-content: center; text-align: center; min-height: 44px; height: 100%; padding-inline: 6px; }
+  .landing-main .hero .btn-primary { grid-column: 1 / -1; }
   .actions { gap: 8px; }
   .btn { padding: 10px 12px; font-size: 14px; }
   .docs-cards { gap: 8px; }

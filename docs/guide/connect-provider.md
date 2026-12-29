@@ -77,9 +77,10 @@ In the public demo or a local demo without a staged catalog, open **Plugins → 
 Open **Plugins** and choose **Provider**. Look for **Subscription** and the
 **Usage only** permission. You can also search for a vendor or product.
 Check the source, permissions, terms and signing key, then install the entry.
-Choose **Connect a report** and enter the name supplied by your operator.
+Choose **Go to Usage and resets**. Under the installed reader, expand **Connect report**.
+In **Source name**, enter the name your operator provided, without the `.usage.json` suffix.
 Select accounts only if they share this allowance. You can read a report
-on its own. Installing a reader never opens model access or signs anyone in.
+on its own. Select **Connect report** to finish. Installing a reader never opens model access or signs anyone in.
 
 For shared balances, compare the supplier entitlement with the organization's approved agreement. Select a verified account under **Connect report** and copy its **Allowance reference** to the collector. When the references match, Portico counts the shared balance once. Open **Requests** to compare the gateway records for that period. The supplier may include other clients or report later.
 

@@ -2,10 +2,55 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
+  <script id="site-language">
+(() => {
+  const key = 'portico.site.language';
+  const directory = location.pathname.endsWith('/');
+  if (directory && document.documentElement.lang === 'en') {
+    let choice;
+    try {
+      choice = localStorage.getItem(key);
+    } catch { /* Storage is optional. */ }
+    const languages = navigator.languages?.length ? navigator.languages : [navigator.language];
+    if (choice !== 'en' && choice !== 'zh-CN') {
+      choice = languages.find(tag => /^(en|zh)(-|$)/i.test(tag));
+    }
+    if (/^zh(-|$)/i.test(choice)) {
+      location.replace('zh/' + location.search + location.hash);
+      return;
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    const link = document.querySelector('a.lang-pill');
+    // Guides can link to their translation in the article as well as the header.
+    for (const anchor of document.links) {
+      if (anchor.href !== link.href) continue;
+      anchor.addEventListener('click', () => {
+        try {
+          localStorage.setItem(key, link.getAttribute('hreflang'));
+        } catch { /* The explicit link still works. */ }
+      });
+    }
+    // Homepage sections share IDs across languages. Guide headings can differ.
+    if (directory || location.pathname.endsWith('/index.html')) {
+      const target = new URL(link.href);
+      const sync = () => {
+        target.search = location.search;
+        target.hash = location.hash;
+        link.href = target.href;
+      };
+      sync();
+      window.addEventListener('hashchange', sync);
+    }
+  });
+})();
+</script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="查看模型调用、管理接口与故障诊断方法。">
   <title>HTTP 接口参考（英文） — Portico 文档</title>
-  <link rel="canonical" href="https://eric.run.place/portico/zh/site-docs/api.html">
+  <link rel="canonical" href="https://eric.run.place/portico/site-docs/api.html">
+  <link rel="sitemap" type="application/xml" href="https://eric.run.place/portico/sitemap.xml">
   <link rel="describedby" href="../llms.txt">
   <link rel="alternate" type="text/markdown" href="../../api.md">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%7Bfill%3A%2326262b%3Bstroke%3A%2374747d%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%23111113%22%2F%3E%3Cpath%20d%3D%22M8%2019v-6a5%205%200%200%201%2010%200v6m-5%200v-5%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
@@ -33,6 +78,7 @@
           <li><a href="install.html">安装与登录</a></li>
           <li><a href="connect-provider.html">接入供应商</a></li>
           <li><a href="member-setup.html">接入同事和服务账号</a></li>
+          <li><a href="shared-budget.html">核对共用额度下的周报费用</a></li>
         </ul>
       </div>
       <div class="nav-group">
@@ -2466,7 +2512,12 @@ historical source. Estimates have no effect on <code>settled_micros</code> or
 <li><strong><code>400</code></strong> — Check for missing sign-in members, empty IDs, leading or trailing spaces, or service account IDs. The whole update is rejected.</li>
 <li><strong><code>200</code></strong> — Portico matches IDs exactly and creates a person for each new ID. It returns <code>{"group_id": "&lt;group&gt;", "members": [...]}</code> and records one <code>group.members.update</code> audit event.</li>
 </ul>
-<p><code>DELETE /admin/api/grants/{user}/{permission}</code> removes a permission of one person. With <code>?request=&lt;id&gt;</code> it removes only the one that the approval of that access request made, and answers <code>404</code> when there is none, for example because the person had it before.</p>
+<p><code>DELETE /admin/api/grants/{user}/{permission}</code> removes one person's individual grant. Supply exactly one of these query parameters.</p>
+<ul>
+<li><code>?revision=&lt;revision&gt;</code> uses the grant's <code>revision</code> from <code>GET /admin/api/entitlements</code>. If another grant replaced it, Portico returns <code>409</code> and leaves the new grant in place. Reload and review it before trying again.</li>
+<li><code>?request=&lt;id&gt;</code> undoes only the grant made by that access request's approval. It leaves a pre-existing or later grant in place.</li>
+</ul>
+<p>An empty, missing or repeated selector, or sending both, returns <code>400</code>. If no matching grant exists, the response is <code>404</code>.</p>
 <p><code>GET /admin/api/people/{user}/models</code> says which models a member can use now and what gives them, decided by the checks that a request goes through:</p>
 <pre><code class="language-json">{
   &quot;user&quot;: &quot;bob&quot;, &quot;disabled&quot;: false, &quot;groups_unknown&quot;: false,
@@ -2762,6 +2813,7 @@ catalog and billing calculations are unchanged.</p>
       <a href="../../zh/index.html#docs">文档</a>
       <a href="../../zh/site-docs/invariants.html">工程约束</a>
       <a href="../../zh/site-docs/known-limitations.html">已知限制</a>
+      <a href="../../sitemap.xml">网站地图</a>
       <a href="https://github.com/caoergou/portico/releases">发布记录</a>
       <a href="https://github.com/caoergou/portico/blob/main/SECURITY.md">安全政策</a>
       <a href="https://github.com/caoergou/portico/blob/main/LICENSE">Apache-2.0</a>
