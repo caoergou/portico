@@ -113,3 +113,47 @@ func TestCacheWriteBreakdownBoundaries(t *testing.T) {
 		t.Fatal("expected 4 + 2 + 0.5 at tier 2")
 	}
 }
+
+func TestInvalidCacheReadKeepsAmountsPending(t *testing.T) {
+	in, out, read := int64(1_000_000), int64(2_000_000), int64(3_000_000)
+	rates := ResolvedRates{
+		Source: SourceRateCard, InputMicrodollarsPer1M: &in, OutputMicrodollarsPer1M: &out, CacheReadMicrodollarsPer1M: &read,
+		Tiers: []PriceTier{{AboveTokens: 9, InputMicrodollarsPer1M: &out, OutputMicrodollarsPer1M: &out, CacheReadMicrodollarsPer1M: &read}},
+	}
+	for _, tc := range []struct {
+		name string
+		u    Usage
+		want int64
+		tier int
+	}{
+		{"omitted", Usage{"input_tokens": 8, "output_tokens": 100}, 208, 0},
+		{"zero", Usage{"input_tokens": 8, "output_tokens": 100, "cache_read_tokens": 0}, 208, 0},
+		{"known", Usage{"input_tokens": 8, "output_tokens": 100, "cache_read_tokens": 2}, 222, 9},
+		{"invalid", Usage{"input_tokens": 8, "output_tokens": 100, InvalidCacheRead: 1}, -1, 0},
+		{"invalid after prior read", Usage{"input_tokens": 8, "output_tokens": 100, "cache_read_tokens": 2, InvalidCacheRead: 1}, -1, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cost, dims, pending, tier := ComputeMicrodollarsWithTier(rates, tc.u)
+			if tier != tc.tier || pending != (tc.want < 0) || (cost == nil) != pending || cost != nil && *cost != tc.want {
+				t.Errorf("wrong settlement, pending=%v tier=%d", pending, tier)
+			}
+			q := Quantities(dims)
+			if _, leak := q[InvalidCacheRead]; leak || q["input_tokens"] != 8 || q["output_tokens"] != 100 || q["cache_read_tokens"] != tc.u["cache_read_tokens"] {
+				t.Errorf("wrong quantities: %v", q)
+			}
+			if tc.want < 0 {
+				for _, d := range dims {
+					if d.PriceStatus != "unknown" || d.Cost != 0 {
+						t.Errorf("incomplete context got a price: %v", d)
+					}
+				}
+			}
+		})
+	}
+
+	m := &manifest.Manifest{Kind: manifest.KindModel, Catalog: &manifest.Catalog{Provider: "anthropic"}, Meter: []manifest.MeterDim{{Dim: "tokens", Price: manifest.Price{From: "catalog"}}}}
+	u := Usage{"input_tokens": 8, "output_tokens": 100, InvalidCacheRead: 1}
+	if ds := Price(m, catalog.NewEmbedded(), "claude-sonnet-4-6", u); len(ds) != 2 || ds[0].PriceStatus != "unknown" || ds[1].PriceStatus != "unknown" {
+		t.Fatalf("model manifest priced a damaged receipt: %+v", ds)
+	}
+}
