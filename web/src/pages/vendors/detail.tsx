@@ -655,7 +655,7 @@ export function AccountDetail({ edited, fullPage, back, refreshAction, stats, ac
             message={directoryError instanceof RateLimited ? t("vendors.rateLimited") : undefined} />}
           {snapshot?.last_error && snapshot.upstream.length > 0 && <p role="status" className="text-warning">{t("vendors.syncError")}</p>}
           <fieldset disabled={!!busy || !!read.error || !!review} className="min-w-0">
-            <CatalogPicker initialQuery={candidate ?? ""} billing={account} prices={prices} setPrices={setPrices} baseModels={baseModels} setBaseModels={setBaseModels}
+            <CatalogPicker initialQuery={candidate ?? ""} billing={account} account={account} prices={prices} setPrices={setPrices} baseModels={baseModels} setBaseModels={setBaseModels}
               configured={configured} onNames={setNames}
               preset={preset} base={account.base_url} snapshot={snapshot?.upstream}
               hideLocalNotice={preset?.model_catalog === false}

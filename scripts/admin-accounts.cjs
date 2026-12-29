@@ -598,55 +598,121 @@ test('the price form of the provider page takes empty fields as an answer, as th
 
 test('an account charges official prices only after the effect on each model was shown', async t => {
   const { AccountEditor } = await load('pages/vendors/editor.tsx')
-  const price = (input, extra) => ({ currency: 'CNY', source: 'official', list: { id: 'openai', name: 'OpenAI', official: true }, base_model: 'gpt', input, output: input * 4, ...extra })
+  const terms = { currency: 'CNY', rate_micros: 7200000 }
+  const price = (input, extra) => ({ currency: 'CNY', source: 'official', list: { id: 'openai', name: 'OpenAI', official: true }, base_model: 'gpt', input, output: input * 4,
+    cost_factor_bps: 9000, official_pricing: { ...terms, from: 'USD' }, ...extra })
   const effect = { missing_rate: 'CNY', models: [
     { model: 'gpt', upstream_model: 'gpt', enabled: true, result: 'official', price: price(19.44, { cache_read: 1.944 }), before: null },
-    { model: 'mine', upstream_model: 'mine', enabled: true, result: 'own', price: price(3, { source: 'rate_card', list: undefined }), before: null },
+    { model: 'qwen', upstream_model: 'qwen', enabled: true, result: 'official', before: null,
+      price: price(10.8, { base_model: 'qwen', list: { id: 'alibaba-cn', name: 'Alibaba', site: 'china', official: true }, official_pricing: { ...terms, from: 'CNY' } }) },
+    { model: 'mine', upstream_model: 'mine', enabled: true, result: 'own', price: price(3, { source: 'rate_card', list: undefined, cost_factor_bps: undefined, official_pricing: undefined }), before: null },
+    { model: 'listed', upstream_model: 'listed', enabled: true, result: 'other', price: price(1.8, { currency: 'USD', source: 'catalog', list: undefined, official_pricing: undefined }), before: null },
     { model: 'dated', upstream_model: 'gpt-1017', enabled: true, result: 'confirm', price: null, before: null, offers: [{ model: 'gpt', list: { id: 'openai', name: 'OpenAI' }, price: price(19.44) }] },
     { model: 'house', upstream_model: 'house', enabled: true, result: 'unmatched', price: null, before: null },
   ] }
   const open = async (t, saved = account, answer = () => effect) => {
-    const calls = network(t, r => r.method === 'GET' ? { groups: [], default_groups: [] } : r.path.endsWith('/official-pricing/preview') ? answer(r)
+    // An answer waits until the test asks for it, however slow the machine is.
+    let release, answered = new Promise(done => { release = done })
+    const calls = network(t, async r => r.method === 'GET' ? { groups: [], default_groups: [] } : r.path.endsWith('/official-pricing/preview') ? (await answered, answer(r))
       : { ...saved, revision: saved.revision + 1 })
     const page = await mount(t, AccountEditor, { accounts: [saved], account: saved, directory, groupNames: new Map(), completed() {} })
     const field = name => page.tags('input').find(i => i.name === name)
-    const shown = async () => { await new Promise(done => setTimeout(done, 350)); await settle() }
-    return { page, field, shown, submit: () => page.tags('form')[0].emit('submit'),
+    const shown = async () => {
+      release()
+      for (let i = 0; i < 100 && !page.by('data-official-preview', '') && !page.by('data-state', 'error'); i++) { await new Promise(done => setTimeout(done, 50)); await settle() }
+      answered = new Promise(done => { release = done })
+    }
+    return { page, field, shown, submit: () => page.tags('form')[0].emit('submit'), preview: () => page.by('data-official-preview', ''),
+      hints: () => page.all(n => n.attrs?.has('data-missing')).map(n => n.textContent),
       previews: () => calls.filter(c => c.path.endsWith('/preview')), writes: () => calls.filter(c => c.method === 'PUT') }
+  }
+  // What decides a price in the save is what the gateway was asked about, value by value.
+  const same = (asked, saved) => {
+    const keys = ['base_url', 'provider', 'credential_env', 'billing_mode', 'cost_factor_bps', 'preferred_currency', 'official_pricing', 'rate_card', 'clear_rate_card', 'revision']
+    assert.deepEqual(Object.fromEntries(keys.map(k => [k, asked[k]])), Object.fromEntries(keys.map(k => [k, saved[k]])))
+    assert.deepEqual(Object.keys(asked).filter(k => !keys.includes(k)), [])
   }
   await t.test('off, a save says nothing about it', async t => {
     const { page, field, submit, writes } = await open(t)
     assert.equal(field('official_pricing').checked, false)
     assert.equal(page.by('data-official-pricing', ''), undefined)
+    assert.ok(field('input_microdollars_per_1m'))
     await submit()
-    assert.equal('official_pricing' in writes()[0].body, false)
+    assert.deepEqual(['official_pricing', 'clear_rate_card'].filter(k => k in writes()[0].body), [])
   })
-  await t.test('a missing number is never filled in', async t => {
-    const { page, field, submit, writes, previews, shown } = await open(t)
+  await t.test('each missing number is asked for beside its field, and never filled in', async t => {
+    const { page, field, hints, submit, writes, previews, shown } = await open(t)
     await field('official_pricing').click()
+    assert.deepEqual(hints().map(h => h.split(':')[0].split('.')[0]), ['Enter the multiplier', 'Choose the currency that the provider charges'])
     await field('cost_factor').input('0.9')
-    await shown()
+    assert.deepEqual(hints(), ['Choose the currency that the provider charges.'])
+    await choose(page, 'Charged in', 'CNY')
+    assert.match(hints().join(), /^Enter how many CNY your contract counts for 1 USD/)
+    await new Promise(done => setTimeout(done, 350))
+    await settle()
     await submit()
     assert.match(page.textContent, /Enter a multiplier above 0/)
     assert.deepEqual([previews(), writes()], [[], []])
+    await choose(page, 'Charged in', 'USD')
+    assert.deepEqual([hints(), field('official_rate')], [[], undefined])
+    await shown()
+    assert.deepEqual(previews()[0].body.official_pricing, { currency: 'USD', rate_micros: 1000000 })
   })
-  const terms = { currency: 'CNY', rate_micros: 7200000 }
-  await t.test('the saved terms show their effect, as the gateway worked it out', async t => {
-    const { page, field, submit, writes, previews, shown } = await open(t, { ...account, cost_factor_bps: 10000, official_pricing: terms })
+  await t.test('the effect of saved terms is shown, with the source and the currency of each price', async t => {
+    const { page, field, submit, writes, previews, shown, preview } = await open(t, { ...account, cost_factor_bps: 10000, official_pricing: terms })
     assert.equal(field('cost_factor').value, '1')
     assert.equal(field('official_rate').value, '7.2')
     await submit()
     assert.match(page.textContent, /Check the price of each model first/)
     assert.deepEqual(writes(), [])
     await shown()
-    assert.deepEqual(previews()[0].body, { revision: account.revision, cost_factor_bps: 10000, official_pricing: terms, clear_rate_card: true })
-    const preview = page.by('data-official-preview', '')
-    assert.match(preview.textContent, /After saving: 2 models with a price, 2 without.*no exchange rate for CNY.*dated.*It may be gpt\..*house.*no maker publishes.*gpt.*19\.44 \/ 77\.76 CNY · Cache hit 1\.94 CNY.*Official price of OpenAI · gpt.*mine.*The price you set stays/)
+    const text = preview().textContent
+    assert.match(text, /After saving: 2 at the official price, 2 at another price, 1 to confirm, 1 without a price/)
+    assert.match(text, /no exchange rate for CNY.*dated.*It may be gpt\..*house.*select “Set price” in the row of this model on the provider page/)
+    assert.match(text, /gptInput 19\.44 CNY · Output 77\.76 CNY · Cache hit 1\.94 CNY · per million tokensOfficial price of OpenAI \(USD\) × 0\.9 × 7\.2 · gpt/)
+    assert.match(text, /qwenInput 10\.80 CNY.*Official price of Alibaba \(China\) \(CNY\) × 0\.9 · qwen/)
+    assert.match(text, /mineInput 3\.00 CNY.*The price you set stays/)
+    assert.match(text, /listedInput 1\.80 USD.*No official price applies\. This price stays: Public catalog · contract multiplier 0\.9 applied/)
     await field('official_rate').input('7.1')
-    assert.equal(page.by('data-official-preview', ''), undefined)
+    await settle()
+    assert.equal(preview(), undefined)
     await shown()
     await submit()
     assert.deepEqual([writes()[0].body.cost_factor_bps, writes()[0].body.official_pricing], [10000, { currency: 'CNY', rate_micros: 7100000 }])
+    same(previews().at(-1).body, writes()[0].body)
+  })
+  await t.test('the whole draft is previewed, and any field that changes a price asks again', async t => {
+    const { page, field, submit, writes, previews, shown, preview } = await open(t, { ...account, provider: 'own-lab', base_url: 'https://own.invalid/v1', billing_mode: 'free_pool', rate_card: { currency: 'USD', input_microdollars_per_1m: 1000000, output_microdollars_per_1m: 1000000 } })
+    assert.equal(field('official_pricing'), undefined)
+    await choose(page, 'Settlement mode', 'paygo')
+    assert.ok(field('input_microdollars_per_1m'))
+    await field('official_pricing').click()
+    // Both would price every model, so the default prices leave the form and the save.
+    assert.equal(field('input_microdollars_per_1m'), undefined)
+    assert.match(page.by('data-default-rates-off', '').textContent, /has no default prices.*saved earlier are removed/)
+    await field('cost_factor').input('0.9')
+    await choose(page, 'Charged in', 'CNY')
+    await field('official_rate').input('7.2')
+    await shown()
+    assert.ok(preview())
+    assert.equal(previews().at(-1).body.billing_mode, 'paygo')
+    for (const [change, key, value] of [
+      [() => page.tags('input').find(i => i.type === 'url').input('https://own.invalid/v2'), 'base_url', 'https://own.invalid/v2'],
+      [() => field('provider').input('own-lab-2'), 'provider', 'own-lab-2'],
+    ]) {
+      await change()
+      await settle()
+      assert.equal(preview(), undefined, key)
+      await submit()
+      assert.deepEqual(writes(), [], key)
+      await shown()
+      assert.equal(previews().at(-1).body[key], value)
+    }
+    await submit()
+    await page.by('data-testid', 'vendor-confirm-submit').closest('form').emit('submit')
+    assert.equal(writes()[0].body.clear_rate_card, true)
+    assert.equal('rate_card' in writes()[0].body, false)
+    same(previews().at(-1).body, writes()[0].body)
   })
   const on = { ...account, cost_factor_bps: 9000, official_pricing: terms }
   await t.test('nothing is saved when the effect could not be read', async t => {
@@ -661,6 +727,29 @@ test('an account charges official prices only after the effect on each model was
     await field('official_pricing').click()
     await submit()
     assert.equal(writes()[0].body.official_pricing, null)
+  })
+  await t.test('the provider page shows the same amounts in the currency of the contract', async t => {
+    const { AccountDetail } = await load('pages/vendors/detail.tsx')
+    network(t, () => ({}))
+    const page = await mount(t, AccountDetail, { account: { ...on, deployments: [{ ...route, public_model: 'gpt', upstream_model: 'gpt' }] }, changed() {}, saved() {}, refresh() {},
+      directory: { ...directory, channel_status: { saved: { state: 'ready' } }, route_stats: { saved: { price: effect.models[0].price } } } })
+    assert.match(page.by('data-testid', 'vendor-price').textContent, /^Input 19\.44 CNY · Output 77\.76 CNY · per million tokens· Official price of OpenAI \(USD\) × 0\.9 × 7\.2/)
+  })
+  await t.test('before a model is added, only the gateway states its price', async t => {
+    const { CatalogPicker } = await load('pages/vendors/catalog.tsx')
+    const card = { id: 'moonshotai/kimi-k3', status: 'new', input_per_mtok: 0.19, output_per_mtok: 15.9 }
+    const calls = network(t, () => ({ models: [{ ...effect.models[0], model: card.id, upstream_model: card.id }] }))
+    const show = saved => mount(t, CatalogPicker, { base: saved.base_url, snapshot: [card], selected: [], change() {}, prices: new Map(), setPrices() {}, billing: saved, account: saved })
+    const page = await show(on)
+    const row = page.by('data-model-id', card.id)
+    assert.match(row.textContent, /By official price/)
+    assert.doesNotMatch(row.textContent, /0\.19|15\.9|\$/)
+    await row.by('data-testid', 'vendor-price').click()
+    for (let i = 0; i < 100 && !page.by('data-price-empty', ''); i++) { await new Promise(done => setTimeout(done, 20)); await settle() }
+    assert.deepEqual(calls.map(c => [c.method, c.path, c.body]), [['POST', '/admin/api/connections/lab/official-pricing/preview', { revision: account.revision, models: [card.id] }]])
+    assert.match(page.by('data-price-empty', '').textContent, /this price applies: Input 19\.44 CNY · Output 77\.76 CNY.*Official price of OpenAI \(USD\) × 0\.9 × 7\.2/)
+    assert.deepEqual(page.by('data-price-form', '').tags('input').map(i => i.value), ['', '', '', ''])
+    assert.doesNotMatch(page.textContent, /0\.19|15\.9|\$/)
   })
 })
 

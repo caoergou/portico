@@ -97,14 +97,10 @@ export function officialTerms(factor: string, currency: string, rate: string) {
   return { cost_factor_bps, official_pricing: { currency, rate_micros } }
 }
 
-/** Names stated terms, so that a save can tell whether their effect was shown. */
-export const termsKey = (terms: { cost_factor_bps?: number; official_pricing?: OfficialTerms | null }) =>
-  [terms.cost_factor_bps, terms.official_pricing?.currency, terms.official_pricing?.rate_micros].join("/")
-
 export const sameTerms = (a?: OfficialTerms | null, b?: OfficialTerms | null) =>
   a?.currency === b?.currency && a?.rate_micros === b?.rate_micros
 
-export function parseBillingPolicy(form: FormData, saved?: Account): Pick<Draft, "billing_mode" | "cost_factor_bps" | "preferred_currency" | "official_pricing"> {
+export function parseBillingPolicy(form: FormData, saved?: Account): Pick<Draft, "billing_mode" | "cost_factor_bps" | "preferred_currency" | "official_pricing" | "clear_rate_card"> {
   const rawMode = String(form.get("billing_mode") ?? "").trim() || "paygo"
   if (rawMode !== "paygo" && rawMode !== "subscription_quota" && rawMode !== "free_pool") throw new Error()
   const rawFactor = String(form.get("cost_factor") ?? "").trim()
@@ -138,19 +134,17 @@ export function parseBillingPolicy(form: FormData, saved?: Account): Pick<Draft,
   }
   if (form.has("official_pricing")) {
     const terms = officialTerms(rawFactor, String(form.get("official_currency") ?? ""), String(form.get("official_rate") ?? ""))
-    if (!terms) throw new OfficialPricingError("invalidOfficialPricing")
-    if (rateFields.some(([key]) => String(form.get(key) ?? "").trim())) throw new OfficialPricingError("officialNeedsNoDefault")
+    if (!terms) throw new OfficialPricingError()
     Object.assign(out, terms)
+    // Both would price every model, so the form hides the default prices.
+    if (saved?.rate_card) out.clear_rate_card = true
   } else if (saved?.official_pricing && form.has("official_pricing_shown")) {
     out.official_pricing = null
   }
   return out
 }
 
-export class OfficialPricingError extends Error {
-  readonly key: "invalidOfficialPricing" | "officialNeedsNoDefault"
-  constructor(key: OfficialPricingError["key"]) { super(key); this.key = key }
-}
+export class OfficialPricingError extends Error {}
 
 export function catalogRate(model: Model): Rate {
   const source = model.catalog_rate_card
@@ -299,7 +293,16 @@ export type Draft = {
   default_groups: string[]; auto_sync: boolean; icon: string; weight: number; rate_card?: Rate
   billing_mode?: BillingMode; cost_factor_bps?: number; preferred_currency?: string
   official_pricing?: OfficialTerms | null
+  clear_rate_card?: true
 }
+
+const pricedBy = ["base_url", "provider", "credential_env", "billing_mode", "cost_factor_bps", "preferred_currency",
+  "official_pricing", "rate_card", "clear_rate_card"] as const
+
+/** The part of a save that decides prices, as the gateway is asked for them before the
+ * save. It is taken from the same draft, so nothing can be sent that was not shown. */
+export const priceRequest = (saved: Account, draft: Draft) => JSON.stringify({ revision: saved.revision,
+  ...Object.fromEntries(pricedBy.map(key => [key, draft[key]])) })
 
 // Construct the write shape explicitly. Echoing the whole view would resend
 // the directory (up to 1,000 entries), masked hints and other read-only data.
