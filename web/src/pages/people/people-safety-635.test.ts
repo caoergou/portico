@@ -435,6 +435,26 @@ describe("issue #635 Fix 1: personal limit save refreshes Members list and surfa
   })
 })
 
+it("keeps all three Members destinations and counts on a phone while labels wrap", () => {
+  vi.stubGlobal("window", Object.assign(new EventTarget(), { location: new URL("https://portal.invalid/people") }))
+  const empty = { people: [] }
+  vi.spyOn(portal, "usePortal").mockImplementation((path) => ({
+    data: path === "/admin/api/people" ? empty : undefined,
+    loading: false, refreshing: false, error: null, reload: vi.fn(),
+  }))
+  const html = renderToStaticMarkup(
+    React.createElement(I18nProvider, null, React.createElement(TimeZoneProvider, { local: "UTC", children: React.createElement(People, { hash: "" }) })),
+  )
+  const tabs = [...html.matchAll(/<button [^>]*role="tab"[^>]*>.*?<\/button>/g)].map(([tab]) => tab)
+  expect(tabs.map((tab) => tab.match(/data-tab="([^"]+)"/)?.[1])).toEqual(["members", "groups", "services"])
+  expect(tabs[0]).toContain('aria-selected="true"')
+  expect(tabs[0]).toMatch(/data-slot="badge"[^>]*>0</)
+  for (const tab of tabs) {
+    expect(tab).toContain("max-md:shrink")
+    expect(tab).toContain("max-md:whitespace-normal")
+  }
+})
+
 describe("issue #635 Fix 2 & Fix 3: Service account disable confirmation and owner reassignment disclosure", () => {
   const activeUnassigned: Service = { id: "sa-unassigned", name: "ci-bot", owner: "", disabled: false, revision: 2, groups: ["engineering"], keys: [] }
   const activeOwned: Service = { id: "sa-owned", name: "eval-bot", owner: "dana@acme.dev", disabled: false, revision: 3, groups: ["engineering"], keys: [] }

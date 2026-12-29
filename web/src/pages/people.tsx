@@ -236,7 +236,7 @@ function PeopleTabs({ hash = "" }: Partial<PageProps>) {
       <Plus />{t("people.serviceNewToggle")}
     </Button>
   ) : undefined}>
-    <PortalTabs tabs={tabItems} active={tab} onChange={switchTab} label={t("nav.people")} />
+    <PortalTabs fitOnPhone tabs={tabItems} active={tab} onChange={switchTab} label={t("nav.people")} />
     {access.error && <PortalErrorView error={access.error} retry={access.reload} />}
     {tab === "services" ? (
       <Services
