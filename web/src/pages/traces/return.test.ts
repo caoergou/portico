@@ -71,12 +71,15 @@ it("does not restore a different list or carry an offset into a direct link", as
   expect(first.focus).not.toHaveBeenCalled()
 })
 
-it("leaves a new selection alone if the operator focused the search field while waiting", async () => {
+it.each([
+  { control: "search field", closest: () => null },
+  { control: "filter dialog", closest: (selector: string) => selector === '[role="dialog"]' ? {} : null },
+])("keeps focus in a $control the operator used while waiting", async ({ closest }) => {
   const { render, scrollTo, history, first } = mount()
   await render("req-75", false)
   history.state = null
   await render("", false)
-  Object.assign(document, { activeElement: { closest: () => null } })
+  Object.assign(document, { activeElement: { closest } })
   await render("", true)
   expect(scrollTo).not.toHaveBeenCalled()
   expect(first.focus).not.toHaveBeenCalled()

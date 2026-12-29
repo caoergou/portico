@@ -243,7 +243,7 @@ export function useTraceReturn(id: string, listed: string, ready: boolean,
     // kept old rows mounted. Leave an operator who moved elsewhere alone.
     const active = document.activeElement
     if (entry.waiting && active && active !== document.body && active !== opener.current &&
-        !active.closest('[role="dialog"]')) return
+        !active.closest('[data-slot="sheet-content"][data-state="closed"]')) return
     const page = scroller.current
     page?.scrollTo?.({ top: entry.top })
     // After reload the original opener is gone. Arrow keys can also have
