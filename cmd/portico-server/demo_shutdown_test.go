@@ -83,14 +83,14 @@ func TestDemoShutdownWithUnfinishedBody(t *testing.T) {
 	cancel()
 	select {
 	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
 		if !slices.Equal(waits, []time.Duration{5 * time.Second, 2 * time.Second}) {
 			t.Errorf("shutdown timeouts = %v, want 5s then 2s", waits)
 		}
 		if !log.finished.Load() || log.failed.Load() {
 			t.Errorf("handler finished: %t, settlement failed: %t", log.finished.Load(), log.failed.Load())
-		}
-		if err != nil {
-			t.Fatal(err)
 		}
 	case <-time.After(10 * time.Second):
 		conn.Close()
