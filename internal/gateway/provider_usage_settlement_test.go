@@ -347,22 +347,18 @@ data: {"type":"message_stop"}
 	cacheStream := strings.NewReplacer(`"output_tokens":100`, `"output_tokens":100,"cache_read_input_tokens":2`,
 		`"output_tokens":-1`, `"cache_read_input_tokens":-1`).Replace(stream)
 	const cacheJSON = `{"id":"msg_mock","type":"message","role":"assistant","model":"claude-sonnet-4-6","content":[{"type":"text","text":"ok"}],"stop_reason":"end_turn","usage":{"input_tokens":8,"output_tokens":100,"cache_read_input_tokens":-1}}`
-	for _, tc := range []struct{ path, body, receipt string }{
-		{"/v1/messages", chat, stream},
-		{"/v1/chat/completions", chat, stream},
-		{"/v1/responses", `{"model":"pool","max_output_tokens":200,"stream":true,"input":"hello"}`, stream},
-		{"/v1/messages", chat, cacheStream},
-		{"/v1/chat/completions", chat, cacheStream},
-		{"/v1/messages", strings.Replace(chat, `"stream":true`, `"stream":false`, 1), cacheJSON},
+	const cacheError = `{"type":"error","error":{"type":"overloaded_error","message":"try later"},"usage":{"input_tokens":8,"output_tokens":100,"cache_read_input_tokens":-1}}`
+	plain := strings.Replace(chat, `"stream":true`, `"stream":false`, 1)
+	for _, tc := range []struct{ name, path, body, receipt string }{
+		{"messages", "/v1/messages", chat, stream},
+		{"chat/completions", "/v1/chat/completions", chat, stream},
+		{"responses", "/v1/responses", `{"model":"pool","max_output_tokens":200,"stream":true,"input":"hello"}`, stream},
+		{"messages/cache-read", "/v1/messages", chat, cacheStream},
+		{"chat/completions/cache-read", "/v1/chat/completions", chat, cacheStream},
+		{"messages/cache-read/plain", "/v1/messages", plain, cacheJSON},
+		{"messages/cache-read/error", "/v1/messages", plain, cacheError},
 	} {
-		name := strings.TrimPrefix(tc.path, "/v1/")
-		if tc.receipt != stream {
-			name += "/cache-read"
-		}
-		if tc.receipt == cacheJSON {
-			name += "/plain"
-		}
-		t.Run(name, func(t *testing.T) {
+		t.Run(tc.name, func(t *testing.T) {
 			e := limitsFixture(t)
 			var hits atomic.Int64
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -370,9 +366,13 @@ data: {"type":"message_stop"}
 				if r.Method != "POST" || r.URL.Path != "/v1/messages" {
 					t.Error("unexpected endpoint")
 				}
-				w.Header().Set("Content-Type", "text/event-stream")
-				if tc.receipt == cacheJSON {
+				if tc.receipt == cacheJSON || tc.receipt == cacheError {
 					w.Header().Set("Content-Type", "application/json")
+				} else {
+					w.Header().Set("Content-Type", "text/event-stream")
+				}
+				if tc.receipt == cacheError {
+					w.WriteHeader(http.StatusServiceUnavailable)
 				}
 				_, _ = w.Write([]byte(tc.receipt))
 			}))
@@ -386,17 +386,36 @@ data: {"type":"message_stop"}
 			if code, _, raw := e.do("POST", "/admin/api/channels", "ka", ch); code != http.StatusCreated {
 				t.Fatalf("add channel: %d %s", code, raw)
 			}
-			w := limitsRequest(t, e, "POST", tc.path, "", "kb", tc.body, 200)
-			if hits.Load() != 1 || !strings.Contains(w.Body.String(), `"ok"`) {
-				t.Fatalf("hits=%d, stream=%s", hits.Load(), w.Body)
+			w := limitsResponse(e, "POST", tc.path, "", "kb", tc.body)
+			success := w.Code == 200 && strings.Contains(w.Body.String(), `"ok"`)
+			if hits.Load() != 1 || (tc.receipt != cacheError && !success) || (tc.receipt == cacheError && w.Code != http.StatusServiceUnavailable) {
+				t.Fatalf("hits=%d status=%d, body=%s", hits.Load(), w.Code, w.Body)
 			}
 			id := w.Header().Get("X-Portico-Request-Id")
+			if id == "" {
+				t.Fatal("missing request ID")
+			}
 			first := waitForAuditRow(t, e, id)
 			rows, err := e.g.Ledger.QueryHistory(t.Context(), meter.UsageFilter{RequestID: id})
 			if err != nil || len(rows) != 1 {
 				t.Fatalf("ledger rows=%d err=%v", len(rows), err)
 			}
 			row := rows[0]
+			if tc.receipt == cacheError {
+				if len(first.Attempts) != 1 {
+					t.Fatalf("unexpected attempts: %d", len(first.Attempts))
+				}
+				for _, group := range [][]meter.Dim{first.Dims, first.Attempts[0].Dims} {
+					for _, dim := range group {
+						if dim.PriceStatus != "unknown" || dim.Cost != 0 {
+							t.Errorf("damaged error receipt priced %s at %v", dim.Dim, dim.Cost)
+						}
+					}
+				}
+				if row.Status != "unknown" {
+					t.Errorf("expected unknown status, got %s", row.Status)
+				}
+			}
 			if row.Microdollars != nil {
 				t.Errorf("settled %d microdollars despite invalid final usage", *row.Microdollars)
 			}
@@ -409,10 +428,13 @@ data: {"type":"message_stop"}
 				}
 				return
 			}
+			if summary := first.CostSummary(); len(summary.Cost) != 0 || summary.PendingCostRows != 1 {
+				t.Errorf("damaged cache read contributed to cost summary: %+v", summary)
+			}
 			if row.OutputTokens == nil || *row.OutputTokens != 100 || strings.Contains(w.Body.String(), pricing.InvalidCacheRead) {
 				t.Error("damaged cache read changed the output or leaked a billing marker")
 			}
-			if tc.receipt == cacheStream && (row.CacheReadTokens == nil || *row.CacheReadTokens != 2) || tc.receipt == cacheJSON && row.CacheReadTokens != nil {
+			if tc.receipt == cacheStream && (row.CacheReadTokens == nil || *row.CacheReadTokens != 2) || tc.receipt != cacheStream && row.CacheReadTokens != nil {
 				t.Error("only an earlier valid read quantity can be retained")
 			}
 			export := limitsRequest(t, e, "GET", "/admin/api/usage/export.csv?request_id="+id, "alice", "", "", 200)
