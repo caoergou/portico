@@ -196,6 +196,10 @@ export function rateToEdit(rate: Rate, own: boolean, contract?: OfficialTerms): 
   return own || rate.currency === contract.currency ? rate : { currency: contract.currency }
 }
 
+/** Whether the gateway has no price for a format of the model. Without an answer nothing is known. */
+export const lacksPrice = (routes: Route[], directory: Directory) =>
+  routes.some(r => directory.route_stats?.[r.id] && !directory.route_stats[r.id].price)
+
 /** The default prices in use. Official prices replace them, as in the gateway. */
 export const defaultRate = (account: Pick<Account, "rate_card" | "official_pricing">) => account.official_pricing ? undefined : account.rate_card
 

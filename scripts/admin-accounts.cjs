@@ -698,6 +698,13 @@ test('an account charges official prices only after the effect on each model was
     assert.match(lines[2], /^twogptChatInput 33\.00 USD/)
     assert.ok(preview())
   })
+  await t.test('a model without a price counts once in the summary, as on the provider page', async t => {
+    const dated = effect.models.find(m => m.model === 'dated')
+    const { shown, preview } = await open(t, { ...account, cost_factor_bps: 9000, official_pricing: terms }, () => ({ models: [
+      { ...dated, route_id: 'd1', protocol: 'openai-chat' }, { ...dated, route_id: 'd2', protocol: 'anthropic', offers: [{ ...dated.offers[0], model: 'gpt-2' }] }] }))
+    await shown()
+    assert.match(preview().textContent, /Without a price: 1 \(1 to confirm, 0 without a candidate\)/)
+  })
   await t.test('the whole draft is previewed, and any field that changes a price asks again', async t => {
     const { page, field, submit, writes, previews, shown, preview } = await open(t, { ...account, provider: 'own-lab', base_url: 'https://own.invalid/v1', billing_mode: 'free_pool', rate_card: { currency: 'USD', input_microdollars_per_1m: 1000000, output_microdollars_per_1m: 1000000 } })
     assert.equal(field('official_pricing'), undefined)
@@ -813,15 +820,15 @@ test('an account charges official prices only after the effect on each model was
   })
   await t.test('each saved row says why it has no official price and what to do, and the numbers match the rows', async t => {
     const { AccountDetail } = await load('pages/vendors/detail.tsx')
-    const names = ['matched', 'dated', 'house', 'yuan', 'listed', 'typed']
-    const deployments = names.map((name, i) => ({ ...route, id: name, revision: i + 1, name, public_model: name, upstream_model: name, ...(name === 'typed' && { rate_card: { currency: 'CNY', input_microdollars_per_1m: 2000000, output_microdollars_per_1m: 8000000 } }) }))
+    const all = ['matched', 'listed', 'typed', 'dated', 'house', 'yuan']
+    const routes = names => names.map((name, i) => ({ ...route, id: name, revision: i + 1, name, public_model: name, upstream_model: name, ...(name === 'typed' && { rate_card: { currency: 'CNY', input_microdollars_per_1m: 2000000, output_microdollars_per_1m: 8000000 } }) }))
     const offers = [{ model: 'gpt', list: { id: 'openai', name: 'OpenAI', official: true }, price: price(19.44) }]
     const about = { matched: { official_offers: offers }, dated: { unpriced: true, official_offers: offers }, house: { unpriced: true }, yuan: { unpriced: true, published_in: ['CNY'] },
       listed: { official_offers: offers }, typed: { own_price: true, official_offers: offers } }
     const charged = { matched: price(19.44), listed: { currency: 'USD', source: 'catalog', input: 0.72, output: 1.44, cost_factor_bps: 9000 }, typed: { currency: 'CNY', source: 'rate_card', input: 2, output: 8 } }
-    const open = async (t, saved) => {
+    const open = async (t, saved, names = all) => {
       const calls = network(t, () => ({ ok: true }))
-      return { calls, page: await mount(t, AccountDetail, { account: { ...saved, deployments }, changed() {}, saved() {}, refresh() {},
+      return { calls, page: await mount(t, AccountDetail, { account: { ...saved, deployments: routes(names) }, changed() {}, saved() {}, refresh() {},
         directory: { ...directory, channel_status: Object.fromEntries(names.map(n => [n, { state: 'ready' }])), route_stats: Object.fromEntries(names.map(n => [n, { price: charged[n] ?? null }])),
           suppliers: names.map(n => ({ model: n, connection_id: 'lab', upstream_model: n, status: 'untested', test_requests: 1, formats: [{ route_id: n, protocol: 'anthropic', enabled: true, status: 'untested' }], ...about[n] })) } }) }
     }
@@ -838,13 +845,16 @@ test('an account charges official prices only after the effect on each model was
       assert.equal(page.all(n => n.attrs?.has('data-official-why') && n.textContent.includes('Confirm official prices')).length, 3)
       assert.deepEqual(['dated', 'house'].map(n => row(n).by('data-testid', 'vendor-price').textContent), ['—Confirm official price', '—Set price'])
       assert.match(row('typed').by('data-testid', 'vendor-price').textContent, /Input 2\.00 CNY · Output 8\.00 CNY/)
-      assert.match(page.textContent, /Models without a price: 3\. Their rows say why/)
+      assert.match(page.textContent, /Models without a price: 3 \(1 to confirm, 2 without a candidate\)\. Their rows say why/)
 
       // Whatever prices a model now, one with a candidate can be confirmed here.
-      assert.equal(page.by('data-official-open', '').textContent, 'Confirm official prices (3)')
+      // Only a model without a price counts: the catalog price of 'listed' and the typed one can be right as they are.
+      assert.equal(page.by('data-official-open', '').textContent, 'Confirm official prices (1)')
       await page.by('data-official-open', '').click()
       const panel = page.by('data-official-prices', '')
       const line = name => panel.by('data-official-row', name)?.textContent
+      assert.deepEqual(panel.all(n => n.attrs?.has('data-official-row')).map(n => n.attrs.get('data-official-row')), ['dated', 'listed', 'typed'], 'without a price first')
+      assert.equal(panel.all(n => /overflow-y/.test(n.className)).length, 0, 'the list scrolls with the page')
       assert.match(line('dated'), /Now: no price.*Once confirmed: Input 19\.44 CNY/)
       assert.match(line('listed'), /Now: Input 0\.72 USD · Output 1\.44 USD.*Public catalog.*Once confirmed: Input 19\.44 CNY/)
       assert.match(line('typed'), /Now: Input 2\.00 CNY.*Custom.*Once confirmed: Input 19\.44 CNY/)
@@ -853,6 +863,18 @@ test('an account charges official prices only after the effect on each model was
       await panel.by('data-official-list', 'openai').click()
       await panel.by('data-official-apply', '').click()
       assert.deepEqual(calls.at(-1).body.models.map(m => m.routes[0].id), ['dated', 'listed'])
+    })
+    await t.test('without a missing price the button has no number, and the priced models can still be chosen', async t => {
+      const { page } = await open(t, on, ['matched', 'listed', 'typed'])
+      assert.equal(page.by('data-official-open', '').textContent, 'Confirm official prices')
+      assert.doesNotMatch(page.textContent, /Models without a price/)
+      await page.by('data-official-open', '').click()
+      assert.equal(page.all(n => n.attrs?.has('data-official-row')).length, 2)
+    })
+    await t.test('without a candidate there is no button', async t => {
+      const { page } = await open(t, on, ['matched', 'house', 'yuan'])
+      assert.equal(page.by('data-official-open', ''), undefined)
+      assert.match(page.textContent, /Models without a price: 2 \(0 to confirm, 2 without a candidate\)/)
     })
     await t.test('another account keeps the list of the models without a price', async t => {
       const other = (await open(t, account)).page

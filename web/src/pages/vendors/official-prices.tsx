@@ -11,21 +11,22 @@ import { AccountPrice, cacheText, PriceSource } from "../models/facts"
 import type { Price } from "../models/data"
 import { completePrice } from "../models/validation"
 import { chooseOfficialPrices, type OfficialPrice, type SupplierStatus } from "../models/suppliers"
-import { contractOf } from "./account"
+import { contractOf, lacksPrice } from "./account"
 import { MAX_SELECTION, type Account, type Directory, type Route } from "./contract"
 
-type Row = { key: string; status: SupplierStatus; offers: OfficialPrice[]; routes: Route[] }
+type Row = { key: string; status: SupplierStatus; offers: OfficialPrice[]; routes: Route[]; /** No cost is known without a choice here. */ unpriced: boolean }
 
 /** The models that an administrator can give an official price here. Those are the ones
- * without a price; at an account that charges official prices, all that do not have one yet. */
+ * without a price; at an account that charges official prices, all that do not have one yet,
+ * and those without any price come first. */
 export function toConfirm(account: Account, directory: Directory): Row[] {
   const contract = contractOf(account)
   return (directory.suppliers ?? []).flatMap((status) => {
     if (status.connection_id !== account.id || !status.official_offers?.length) return []
     if (contract ? status.formats.every((f) => directory.route_stats?.[f.route_id]?.price?.official_pricing) : !status.unpriced || status.own_price) return []
     const routes = status.formats.flatMap((f) => account.deployments.find((d) => d.id === f.route_id) ?? [])
-    return routes.length === status.formats.length ? [{ key: status.model + "\n" + status.upstream_model, status, offers: status.official_offers, routes }] : []
-  })
+    return routes.length === status.formats.length ? [{ key: status.model + "\n" + status.upstream_model, status, offers: status.official_offers, routes, unpriced: contract ? lacksPrice(routes, directory) : true }] : []
+  }).sort((a, b) => Number(b.unpriced) - Number(a.unpriced))
 }
 
 /** What the model costs before an official price is confirmed. */
@@ -56,6 +57,8 @@ export function OfficialPrices({ account, directory, disabled, done }: { account
   }
   const contract = contractOf(account)
   const rows = toConfirm(account, directory)
+  // A price in use can be right as it is, so only a missing one asks for something.
+  const waiting = rows.filter((row) => row.unpriced).length
   const chosen = rows.flatMap((row) => {
     const offer = row.offers.find((o) => o.list.id === picks.get(row.key))
     return offer ? [{ row, offer }] : []
@@ -97,7 +100,7 @@ export function OfficialPrices({ account, directory, disabled, done }: { account
     {saved > 0 && <p ref={target("status")} tabIndex={-1} role="status" data-official-saved="" className="text-xs text-success outline-none">
       {t(saved === 1 ? "vendors.officialSavedOne" : "vendors.officialSaved", saved)}
     </p>}
-    {rows.length > 0 && <Button ref={target("opener")} variant="outline" className="h-auto min-h-9 max-w-full py-1.5 text-start whitespace-normal" data-official-open="" disabled={disabled} onClick={() => { focus.current = "title"; setOpen(true); setSaved(0) }}>{t(contract ? "vendors.officialConfirmOpen" : "vendors.officialOpen", rows.length)}</Button>}
+    {rows.length > 0 && <Button ref={target("opener")} variant="outline" className="h-auto min-h-9 max-w-full py-1.5 text-start whitespace-normal" data-official-open="" disabled={disabled} onClick={() => { focus.current = "title"; setOpen(true); setSaved(0) }}>{!contract ? t("vendors.officialOpen", waiting) : waiting > 0 ? t("vendors.officialConfirmOpen", waiting) : t("vendors.officialConfirmTitle")}</Button>}
   </div>
   return (
     <section data-official-prices="" className="space-y-3 rounded-lg border p-4">
@@ -117,7 +120,7 @@ export function OfficialPrices({ account, directory, disabled, done }: { account
             </Toggle>
           })}
         </div>
-        <div className="max-h-110 divide-y overflow-y-auto border-y">
+        <div className="divide-y border-y">
           {rows.map((row) => (
             <fieldset key={row.key} data-official-row={row.status.model} className="min-w-0 py-2">
               <legend className="float-left w-full font-mono wrap-anywhere">

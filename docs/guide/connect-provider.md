@@ -122,7 +122,7 @@ Before you save, the form lists the price of every model with its currency, its 
 
 - A price that you set for a model stays. If you chose an official price for a model earlier, it is now worked out with the multiplier, the currency and the rate of the provider.
 - Without a match, the price from the provider, the public catalog or an accepted other model applies, times the multiplier and in its own currency. It can be another currency than the one of your contract.
-- To confirm candidates, save, then select **Confirm official prices** on the provider's page. The list has every model with a candidate, also when another price applies now. Each line shows the price now and the one after. Nothing is ticked in advance, and ticking all models of a maker leaves out those with a custom price.
+- To confirm candidates, save, then select **Confirm official prices** on the provider's page. The list has every model with a candidate, also when another price applies now. Each line shows the price now and the one after, and the models without a price come first. The number on the button counts only those, so it goes away once every candidate without a price is dealt with. Nothing is ticked in advance, and ticking all models of a maker leaves out those with a custom price.
 - For a model without a price and without a candidate, save, then select **Set price** in its row on the provider's page. The row says why there is no price. Type the amounts in the currency beside the fields, which is the one of your contract. They are charged as typed, without the multiplier.
 
 While a provider charges official prices, its default prices are not used, and the form hides them. The saved ones stay and apply again when you turn the setting off.

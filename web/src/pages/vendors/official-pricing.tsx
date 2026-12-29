@@ -20,17 +20,18 @@ type PreviewModel = {
 }
 type Preview = { models: PreviewModel[]; missing_rate?: string }
 
+const nameOf = (m: PreviewModel) => m.model + "\n" + m.upstream_model
+
 /** Routes of a model with the same price from the same source are one line. Otherwise
  * each line names its formats. */
 function linesOf(models: PreviewModel[]) {
-  const name = (m: PreviewModel) => m.model + "\n" + m.upstream_model
   const lines = new Map<string, PreviewModel & { protocols: string[]; alone: boolean }>()
   for (const m of models) {
-    const key = JSON.stringify([name(m), m.result, m.price, m.offers])
+    const key = JSON.stringify([nameOf(m), m.result, m.price, m.offers])
     lines.set(key, { ...m, protocols: [...lines.get(key)?.protocols ?? [], m.protocol], alone: true })
   }
   const all = [...lines.values()]
-  return all.map(line => ({ ...line, alone: all.filter(other => name(other) === name(line)).length === 1 }))
+  return all.map(line => ({ ...line, alone: all.filter(other => nameOf(other) === nameOf(line)).length === 1 }))
 }
 
 const field = "block min-w-0 space-y-1"
@@ -122,11 +123,13 @@ function PricePreview({ account, protocols, body }: { account: Account; protocol
   if (!preview) return <PortalLoading />
   const lines = linesOf(preview.models)
   const count = (...of: PreviewModel["result"][]) => lines.filter(m => of.includes(m.result)).length
-  const unpriced = count("confirm", "unmatched")
+  // By model, as on the provider page, and not by line.
+  const names = (result?: PreviewModel["result"]) => new Set(lines.filter(m => !m.price && (!result || m.result === result)).map(nameOf)).size
+  const [unpriced, confirm] = [names(), names("confirm")]
   return <section data-official-preview="" className="space-y-2">
     <input type="hidden" name="official_previewed" value={body} />
     <p className="font-medium" role="status">{preview.models.length
-      ? sentences(t, t("vendors.officialPreview", count("official"), count("own", "other")), unpriced > 0 && t("vendors.officialPreviewUnpriced", unpriced, count("confirm"), count("unmatched")))
+      ? sentences(t, t("vendors.officialPreview", count("official"), count("own", "other")), unpriced > 0 && t("vendors.officialPreviewUnpriced", unpriced, confirm, unpriced - confirm))
       : t("vendors.officialPreviewEmpty")}</p>
     <MissingRate currency={preview.missing_rate} link />
     <ul className="divide-y border-y text-xs">

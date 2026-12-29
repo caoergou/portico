@@ -33,7 +33,7 @@ import { OfficialPrices, toConfirm } from "./official-prices"
 import { candidates, sentences, whyUnpriced } from "./official-pricing"
 import type { Account as ModelAccount, Directory as ModelsDirectory, Price, Route as ModelRoute } from "../models/data"
 import { pricePair } from "@/lib/model-price"
-import { catalogRate, contractOf, defaultRate, formatRatePair, modelRef, resolvedRate } from "./account"
+import { catalogRate, contractOf, defaultRate, formatRatePair, lacksPrice, modelRef, resolvedRate } from "./account"
 import { AlreadyAdded, AccountSaveError, BlockedAddress, RateLimited, publish, retryRoute, setPaused, sync } from "./actions"
 import { CatalogPicker, ModelFacts } from "./catalog"
 import { PAGE_SIZE, type Account, type Directory, type Model, type Outcome, type Rate, type Route } from "./contract"
@@ -71,10 +71,6 @@ function toModelsDirectory(directory: Directory): ModelsDirectory {
     stats_30d: { available: false, requests: null, success_rate: null, failovers: null, cost: {}, pending_cost_rows: null },
   }
 }
-
-/** Whether the gateway has no price for a format of the model. Without an answer nothing is known. */
-const lacksPrice = (routes: Route[], directory: Directory) =>
-  routes.some(r => directory.route_stats?.[r.id] && !directory.route_stats[r.id].price)
 
 // One row is one provider model on this account. Its API formats share one
 // state, price and place in the provider order, and change together.
@@ -454,7 +450,9 @@ export function AccountDetail({ edited, fullPage, back, refreshAction, stats, ac
   // The gateway saves the routes of one public model at a time, so each public model has its own row.
   const rows = providerRows(account.deployments, d => d.public_model)
     .sort((a, b) => a.routes[0].public_model.localeCompare(b.routes[0].public_model) || a.upstream.localeCompare(b.upstream))
+  // The same counts as in the preview, and the second one as on the button.
   const unpricedRows = rows.filter(row => lacksPrice(row.routes, directory)).length
+  const confirmRows = toConfirm(account, directory).filter(row => row.unpriced).length
   const activeRow = bindingEditor.active ? rows.find(r => rowEditorKey(r) === bindingEditor.active!.key) : undefined
   const labelOf = ({ public_model, upstream_model }: Route) => public_model === upstream_model ? public_model : `${public_model} (${upstream_model})`
   const unsaved = [
@@ -622,7 +620,7 @@ export function AccountDetail({ edited, fullPage, back, refreshAction, stats, ac
           </div>
           <p className="text-xs text-muted-foreground">
             {!account.deployments.length ? t("vendors.noSavedRoutes") : !contractOf(account) ? t("vendors.routeHint")
-              : sentences(t, t("vendors.officialSavedHint"), unpricedRows > 0 && t("vendors.officialSavedUnpriced", unpricedRows), t("vendors.officialSavedLink"))}
+              : sentences(t, t("vendors.officialSavedHint"), unpricedRows > 0 && t("vendors.officialSavedUnpriced", unpricedRows, confirmRows, unpricedRows - confirmRows), t("vendors.officialSavedLink"))}
           </p>
           {!(activeRow && rows.indexOf(activeRow) >= page * PAGE_SIZE && rows.indexOf(activeRow) < (page + 1) * PAGE_SIZE) && changes.feedback}
           <OfficialPrices account={account} directory={directory} disabled={blocked || confirm} done={applied => { if (applied) savedRoutes(); refresh() }} />
