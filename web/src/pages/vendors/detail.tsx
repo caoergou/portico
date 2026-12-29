@@ -20,7 +20,7 @@ import { ProviderFailures, RecentFailures } from "../status/verdict"
 import { AccountDot, accountHealth } from "./account-state"
 import { ModelMetrics } from "./history"
 import type { Attempts } from "./history-data"
-import { MissingRate, PriceSource } from "../models/facts"
+import { ContractPrice, MissingRate, PriceSource } from "../models/facts"
 import { SupplierDot, SupplierNotes } from "../models/result"
 import { Confirm, ConfirmRemoval } from "../models/removal-warning"
 import { otherRemains, places, providerRows, removeRow } from "../models/rows"
@@ -255,7 +255,7 @@ function SavedRoute({
             )}
           >
             {hasCustomRate && <span className="rounded bg-muted px-1 text-foreground">{t("vendors.customPriceTag")}</span>}
-            <span>{priceText}</span>
+            {samePrice && !own && price?.official_pricing ? <ContractPrice price={price as Price} type={type} /> : <span>{priceText}</span>}
             {samePrice && price?.source && <span data-price-source={price.source}>· <PriceSource price={price as Price} /></span>}
             {isUnpriced ? (
               <span className="underline decoration-dashed underline-offset-4">{t("vendors.setPriceShort")}</span>

@@ -7,7 +7,7 @@ import { Toggle } from "@/components/ui/toggle"
 import { useI18n } from "@/i18n"
 import { listOwner, listPrice, type PriceList } from "@/lib/model-price"
 import { PortalError } from "@/lib/portal"
-import { cacheText, Rates } from "../models/facts"
+import { AccountPrice, cacheText, PriceSource } from "../models/facts"
 import { chooseOfficialPrices, type OfficialPrice, type SupplierStatus } from "../models/suppliers"
 import { MAX_SELECTION, type Account, type Directory, type Route } from "./contract"
 
@@ -110,8 +110,8 @@ export function OfficialPrices({ account, directory, disabled, done }: { account
                     <input type="checkbox" value={o.list.id} checked={picks.get(row.key) === o.list.id} className="mt-0.5 size-4 shrink-0 accent-primary"
                       onChange={(e) => tick([row], o.list.id, e.target.checked)} />
                     <span className="min-w-0 tabular-nums">
-                      <span className="block">{listPrice(t, locale, o.list)}</span>
-                      <span className="block text-muted-foreground"><Rates price={o.price} type={directory.model_summaries?.[row.status.model]?.model_type} />{o.price && cacheText(t, o.price) && " · " + cacheText(t, o.price)}</span>
+                      <span className="block">{o.price?.official_pricing ? <PriceSource price={o.price} /> : listPrice(t, locale, o.list)}</span>
+                      <span className="block text-muted-foreground"><AccountPrice price={o.price} type={directory.model_summaries?.[row.status.model]?.model_type} />{o.price && !o.price.official_pricing && cacheText(t, o.price) && " · " + cacheText(t, o.price)}</span>
                       {o.undated && <span className="block text-muted-foreground">{t("models.officialUndated", o.model)}</span>}
                       {o.peak_only && <span data-official-peak="" className="block text-muted-foreground">{t("models.officialPeakOnly")}</span>}
                     </span>

@@ -6,7 +6,8 @@ import { CopyName } from "@/components/copy-id"
 import { StatusDot } from "@/components/status-dot"
 import { localizedCopy, localizedList, useI18n } from "@/i18n"
 import { keepInboxReturn } from "@/lib/inbox-return"
-import { listPrice, pricePair } from "@/lib/model-price"
+import { unitAmount } from "@/lib/currency"
+import { inputOnly, listPrice, pricePair } from "@/lib/model-price"
 import { usePortal } from "@/lib/portal"
 import { dayName, dayOf, formatDuration, UTC } from "@/lib/time"
 import { useTime } from "@/lib/time-zone"
@@ -55,6 +56,22 @@ export function Rates({ price: p, type }: { price: Price | null; type?: string }
   return completePrice(p) ? pricePair(t, type, p.input, p.output, p.currency) : t("models.unpriced")
 }
 
+/** A price in the currency that the provider charges, to compare with its quotation.
+ * Other prices are in the display currency. An amount stays beside its currency. */
+export function ContractPrice({ price: p, type, cache }: { price: Price; type?: string; cache?: boolean }) {
+  const { t } = useI18n()
+  const one = (value?: number | null) => value != null && unitAmount(value) + " " + p.currency
+  const [input, output, read, write] = [one(p.input), !inputOnly(type, p.output) && one(p.output), cache && one(p.cache_read), cache && one(p.cache_write)]
+  const parts = [input && t("vendors.input") + " " + input, output && t("vendors.output") + " " + output,
+    read && t("models.cacheHit", read), write && t("models.cacheCreation", write), t("models.perMillionTokens")].filter(Boolean)
+  return <span data-contract-price={p.currency} className="tabular-nums">{parts.map((part, i) =>
+    <React.Fragment key={i}>{i > 0 && " · "}<span className="whitespace-nowrap">{part}</span></React.Fragment>)}</span>
+}
+
+/** The price of a model at one provider. At one that charges official prices it is in the contract's currency. */
+export const AccountPrice = ({ price, type }: { price: Price | null; type?: string }) =>
+  price?.official_pricing ? <ContractPrice price={price} type={type} cache /> : <Rates price={price} type={type} />
+
 /** A saved price on one line: the amounts, the source and the cache prices. */
 export function SavedPrice({ price, type }: { price: Price | null; type?: string }) {
   const { t } = useI18n()
@@ -68,9 +85,13 @@ type PricedFrom = Pick<Price, "read_at" | "base_model" | "cost_factor_bps" | "li
 /** Where a price comes from, and the factor of the account that it contains. */
 export function PriceSource({ price, unknown }: { price: PricedFrom; unknown?: string }) {
   const { t } = useI18n()
-  const source = useSource(price) || unknown
+  const source = useSource(price) || unknown || ""
   const terms = price.official_pricing
-  if (terms) return [source, t("models.officialTerms", (price.cost_factor_bps ?? 0) / 10000, terms.rate_micros / 1e6, terms.currency)].join(" · ")
+  if (terms) {
+    const from = terms.converted ? t("models.officialConverted", terms.from) : terms.from
+    const factor = (price.cost_factor_bps ?? 0) / 10000
+    return terms.from === terms.currency ? t("models.officialTermsOwn", source, from, factor) : t("models.officialTerms", source, from, factor, terms.rate_micros / 1e6)
+  }
   return [source, price.cost_factor_bps != null && t("models.factorApplied", String(price.cost_factor_bps / 10000))].filter(Boolean).join(" · ")
 }
 

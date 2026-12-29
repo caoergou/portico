@@ -1,5 +1,5 @@
 import type { PriceList } from "@/lib/model-price"
-import type { OffPeakSchedule } from "../models/data"
+import type { OffPeakSchedule, Price } from "../models/data"
 import type { SupplierStatus } from "../models/suppliers"
 import type { Deployment, Group, RouteStatus } from "../overview/overview-data"
 import type { HealthVerdict } from "../status/health"
@@ -76,7 +76,7 @@ export type Model = {
 
 export type Snapshot = { last_synced_at?: string; last_error?: string; upstream: Model[] }
 export type ResolvedPrice = {
-  source?: string; read_at?: string; base_model?: string; cost_factor_bps?: number; list?: PriceList; official_pricing?: OfficialTerms
+  source?: string; read_at?: string; base_model?: string; cost_factor_bps?: number; list?: PriceList; official_pricing?: Price["official_pricing"]
   currency: string; input: number | null; output: number | null
   cache_read?: number | null; cache_write?: number | null
 }
