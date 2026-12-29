@@ -244,9 +244,9 @@ type statsBucket struct {
 	Failovers int `json:"failovers"`
 }
 
-func (b *statsBucket) add(a meter.Attempt, failover bool) {
+func (b *statsBucket) add(result callResult, failover bool) {
 	b.Requests++
-	if resultOf(a, false) == callFailed {
+	if result == callFailed {
 		b.Errors++
 	}
 	if failover {
@@ -258,6 +258,20 @@ type liveUpstream struct {
 	ID                       string        `json:"upstream_id"`
 	Buckets                  []statsBucket `json:"buckets"`
 	CooldownRemainingSeconds *int64        `json:"cooldown_remaining_seconds"`
+}
+
+// lastCallCanceled supplies the request-level fallback for both stats views.
+// Search records interrupted reads in FailureStage, without the timing and
+// stream fields of a model call. A search reply read without interruption
+// can still be unusable before the caller leaves.
+func lastCallCanceled(capability, status, recorded string, attempts []meter.Attempt) bool {
+	if capability == access.WebSearch && len(attempts) > 0 {
+		last := attempts[len(attempts)-1]
+		if last.HTTPStatus > 0 && last.FailureStage == "" {
+			return false
+		}
+	}
+	return canceledRequest(status, recorded, attempts)
 }
 
 func (g *Gateway) handleLiveStats(w http.ResponseWriter, r *http.Request) {
@@ -298,6 +312,7 @@ func (g *Gateway) handleLiveStats(w http.ResponseWriter, r *http.Request) {
 			b.Errors++
 		}
 		isTest := len(row.Attempts) > 0 && row.Attempts[0].Test
+		canceled := lastCallCanceled(row.Capability, row.Status, row.Error, row.Attempts)
 		var rowFailover bool
 		for j, a := range row.Attempts {
 			id := resolveAttemptConnectionID(a, depToConn)
@@ -306,9 +321,10 @@ func (g *Gateway) handleLiveStats(w http.ResponseWriter, r *http.Request) {
 				rowFailover = true
 			}
 			if !isTest {
-				overall[i].add(a, failover)
+				result := resultOf(a, canceled && j == len(row.Attempts)-1)
+				overall[i].add(result, failover)
 				if id != "" {
-					account(id).Buckets[i].add(a, failover)
+					account(id).Buckets[i].add(result, failover)
 				}
 			}
 		}
@@ -560,7 +576,7 @@ func (s attemptStats) addStatsRow(row meter.StatsRow, from, chartStart time.Time
 		if settled {
 			rc = row.RowCostSummary()
 		}
-		s.add(row.Attempts, row.RequestID, row.Status, row.Time, from, chartStart, upstreams, settled, rc, canceledRequest(row.Status, row.ErrorCode, row.Attempts))
+		s.add(row.Attempts, row.RequestID, row.Status, row.Time, from, chartStart, upstreams, settled, rc, lastCallCanceled(row.Capability, row.Status, row.ErrorCode, row.Attempts))
 		return
 	}
 	if !upstreams || !strings.HasPrefix(row.Capability, "model:") || (row.Status != "ok" && row.Status != "succeeded") {
