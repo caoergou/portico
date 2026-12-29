@@ -1,14 +1,20 @@
 name: ci
-# Every pull request that is not a draft runs, documentation included: "check"
-# is required for a merge, and a workflow that does not start leaves it
-# waiting. No label starts or skips a run. An edit of the title, the
-# description or the base branch starts none either: the tests read neither
-# text, and the check that reads the description is visual-evidence.yml.
+# Every pull request into main that is not a draft runs, documentation
+# included: "check" is required for a merge, and a workflow that does not
+# start leaves it waiting. No label starts or skips a run. An edit of the
+# title, the description or the base branch starts none either: the tests read
+# neither text, and the check that reads the description is
+# visual-evidence.yml.
 #
-# Only pull requests into main run. A pull request into another branch has no
-# "check" at all, so that one moved to main later cannot be merged on a result
-# for another base: it stays blocked until a push, or closing and reopening
-# it, runs the gate against main.
+# Only pull requests into main run. With this file on its base, a pull request
+# into another branch gets no "check", so that one moved to main later cannot
+# be merged on a result for another base: it stays blocked until a push, or
+# closing and reopening it, runs the gate against main. A base branch that
+# still carries an earlier version of this file runs that version.
+#
+# A draft gets a failed "check", not a skipped one. GitHub counts a skipped
+# required check as passed, and a draft could then reach main with no test
+# run after a change of its base and back.
 on:
   pull_request:
     branches: [main]
@@ -189,14 +195,18 @@ jobs:
   # Runs whenever the parts were due, also after a failure or a cancellation,
   # and is skipped only together with them.
   check:
-    if: always() && (github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft)
+    if: always()
     needs: [web, static, test-packages, test-gateway-1, test-gateway-2, test-gateway-3, test-gateway-4, multi-replica, image]
     runs-on: ubuntu-latest
     steps:
       - name: Every part of the gate passed
         env:
           NEEDS: ${{ toJSON(needs) }}
+          DRAFT: ${{ github.event.pull_request.draft }}
         run: |
+          if [ "$DRAFT" = "true" ]; then
+            echo "This pull request is a draft, so the gate did not run. Mark it ready for review to start it."
+          fi
           echo "$NEEDS" | jq -r 'to_entries[] | "\(.key) \(.value.result)"'
           echo "$NEEDS" | jq -e 'length == 9 and all(.[]; .result == "success")' >/dev/null
 
