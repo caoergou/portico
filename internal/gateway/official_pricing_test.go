@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -63,7 +64,7 @@ func TestOfficialPricingIsOffByDefault(t *testing.T) {
 	if body := e.get("/admin/api/connections", "alice", "").Body.String(); strings.Contains(body, "official_pricing") {
 		t.Fatalf("an account without the setting names it: %s", body)
 	}
-	e.save(`{"official_price":{"list":"openai","model":"gpt-x"}}`, 200)
+	e.confirm(e.supplier().ConnectionRevision, routeRefs(t, e.env, "a", "pool"), 200)
 	if row := e.call(); row.PriceSource != "official:openai" || row.NativeCurrency == "CNY" || *row.Microdollars != 2_700+1_080+360 {
 		t.Fatalf("a chosen official price changed: %+v", row)
 	}
@@ -298,9 +299,22 @@ func TestOfficialPricingLeavesAnUncertainModelUnpriced(t *testing.T) {
 	if m := e.preview(`{"cost_factor_bps":9000,"official_pricing":{"currency":"USD","rate_micros":1000000}}`, 200).Models[0]; m.Result != pricingUnmatched || m.Offers != nil || !slices.Equal(m.PublishedIn, []string{"CNY"}) {
 		t.Errorf("a price in CNY only: %+v", m)
 	}
+	// The maker of another one publishes in EUR only. It has an offer for a contract in EUR.
+	e.g.Catalog.SetModels("volcengine", catalog.Model{ID: "doubao-9", Prices: map[string]catalog.CardCurrencyPrice{"EUR": {Currency: "EUR", InputMicrosPer1M: new(int64(12_000_000)), OutputMicrosPer1M: new(int64(20_000_000))}}})
+	if m := e.preview(`{"cost_factor_bps":9000,"official_pricing":{"currency":"USD","rate_micros":1000000}}`, 200).Models[0]; m.Result != pricingUnmatched || m.Offers != nil || !slices.Equal(m.PublishedIn, []string{"EUR"}) {
+		t.Errorf("a price in EUR only: %+v", m)
+	}
+	euros := `{"cost_factor_bps":9000,"official_pricing":{"currency":"EUR","rate_micros":900000}}`
+	if m := e.preview(euros, 200).Models[0]; m.Price == nil || m.Price.Source != "official" || m.Price.List.ID != "volcengine" || *m.Price.Input != 10.8 || m.PublishedIn != nil {
+		t.Errorf("a contract in EUR: %+v %+v", m, m.Price)
+	}
+	e.save(`{"upstream_model":"doubao-9-1017"}`, 200)
+	if m := e.preview(euros, 200).Models[0]; m.Result != pricingConfirm || len(m.Offers) != 1 || *m.Offers[0].Price.Input != 10.8 {
+		t.Errorf("a dated name with a contract in EUR: %+v", m)
+	}
 	// The administrator confirms the match. The price has the terms of the account.
 	e.save(`{"upstream_model":"gpt-x-1017"}`, 200)
-	e.save(`{"official_price":{"list":"openai","model":"gpt-x"}}`, 200)
+	e.confirm(e.supplier().ConnectionRevision, routeRefs(t, e.env, "a", "pool"), 200)
 	e.native(e.call(), "official:openai", 29_808)
 }
 
@@ -312,8 +326,7 @@ func TestOfficialPricesReplaceAnotherPriceOnlyWithTheTerms(t *testing.T) {
 	e.readList(map[string]provider.ModelCard{"gpt-x-1017": {Price: quoteUSD(2_000_000, 10_000_000, 500_000), PriceStated: true}})
 	choose := func(refs []map[string]any, want int) {
 		t.Helper()
-		body, _ := json.Marshal(map[string]any{"models": []any{map[string]any{"routes": refs, "official_price": map[string]string{"list": "openai", "model": "gpt-x"}}}})
-		limitsRequest(t, e.env, "PUT", "/admin/api/suppliers/official-prices", "alice", "", string(body), want)
+		e.choose(e.supplier().ConnectionRevision, refs, want)
 	}
 	choose(routeRefs(t, e.env, "a", "pool"), 409)
 
@@ -331,6 +344,80 @@ func TestOfficialPricesReplaceAnotherPriceOnlyWithTheTerms(t *testing.T) {
 	choose(routeRefs(t, e.env, "a", "pool"), 200)
 	e.native(e.call(), "official:openai", 29_808)
 	choose(routeRefs(t, e.env, "a", "pool"), 200) // chosen already
+}
+
+// confirm chooses the price of one model, as its settings do.
+func (e priceEnv) confirm(account uint64, refs []map[string]any, want int) {
+	e.t.Helper()
+	e.put("/admin/api/suppliers", account, map[string]any{"routes": refs, "settings": map[string]any{"official_price": map[string]string{"list": "openai", "model": "gpt-x"}}}, want)
+}
+
+// choose sends it as the list of several models does.
+func (e priceEnv) choose(account uint64, refs []map[string]any, want int) {
+	e.t.Helper()
+	e.put("/admin/api/suppliers/official-prices", account, map[string]any{"models": []any{map[string]any{"routes": refs, "official_price": map[string]string{"list": "openai", "model": "gpt-x"}}}}, want)
+}
+
+func (e priceEnv) put(path string, account uint64, body map[string]any, want int) {
+	e.t.Helper()
+	if account != 0 {
+		body["connection_revision"] = account
+	}
+	raw, _ := json.Marshal(body)
+	limitsRequest(e.t, e.env, "PUT", path, "alice", "", string(raw), want)
+}
+
+// The amounts of an offer come from the terms of the account and from the route. A
+// confirmation of what one of them made different saves nothing, for one model and for several.
+func TestOfficialPricesAreConfirmedAtTheTermsThatWereRead(t *testing.T) {
+	for name, write := range map[string]func(e priceEnv, account uint64, refs []map[string]any, want int){"one model": priceEnv.confirm, "several models": priceEnv.choose} {
+		t.Run(name, func(t *testing.T) {
+			e := newTermsEnv(t)
+			routes := func() []map[string]any { return routeRefs(t, e.env, "a", "pool") }
+			e.save(`{"upstream_model":"gpt-x-1017"}`, 200)
+			e.billing(yuanTerms)
+			read, old := e.supplier(), routes()
+			if len(read.OfficialOffers) != 1 || *read.OfficialOffers[0].Price.Input != 19.44 || read.ConnectionRevision != e.conn().Revision {
+				t.Fatalf("read: %+v", read)
+			}
+			e.billing(`{"official_pricing":{"currency":"CNY","rate_micros":14400000}}`)
+			if !reflect.DeepEqual(old, routes()) {
+				t.Fatal("the routes have new revisions too, so this shows nothing")
+			}
+			write(e, read.ConnectionRevision, old, 409)
+			write(e, 0, old, 400)
+			now := e.supplier()
+			if !now.Unpriced || now.OfficialPrice != nil || *now.OfficialOffers[0].Price.Input != 38.88 {
+				t.Fatalf("after the refusal: %+v", now)
+			}
+			e.refused()
+
+			// The revision of the route alone refuses it as well.
+			e.save(`{"rate_card":{"currency":"CNY","input_microdollars_per_1m":1,"output_microdollars_per_1m":1}}`, 200)
+			write(e, e.supplier().ConnectionRevision, old, 409)
+			e.save(`{"clear_rate_card":true}`, 200)
+
+			// At the terms that were read, the price is the one that was shown.
+			write(e, e.supplier().ConnectionRevision, routes(), 200)
+			e.native(e.call(), "official:openai", 2*29_808)
+			e.billing(yuanTerms)
+			e.native(e.call(), "official:openai", 29_808)
+		})
+		// The multiplier decides the amounts at an account without the terms.
+		t.Run(name+" without the terms", func(t *testing.T) {
+			e := newTermsEnv(t)
+			e.save(`{"upstream_model":"gpt-x-1017"}`, 200)
+			read := e.supplier()
+			e.billing(`{"cost_factor_bps":5000}`)
+			write(e, read.ConnectionRevision, routeRefs(t, e.env, "a", "pool"), 409)
+			write(e, e.supplier().ConnectionRevision, routeRefs(t, e.env, "a", "pool"), 200)
+		})
+	}
+	// Other settings of a model do not depend on the terms.
+	e := newTermsEnv(t)
+	e.billing(yuanTerms)
+	e.put("/admin/api/suppliers", 1, map[string]any{"routes": routeRefs(t, e.env, "a", "pool"), "settings": map[string]any{"inputs": map[string]bool{"image": true}}}, 400)
+	e.save(`{"inputs":{"image":true}}`, 200)
 }
 
 func TestOwnPriceWinsOverOfficialPricing(t *testing.T) {
@@ -415,7 +502,7 @@ func TestOfficialPricingWhenTheEntryLeavesTheCatalog(t *testing.T) {
 	refresh()
 
 	e.g.Catalog = upgradeCatalog()
-	e.save(`{"official_price":{"list":"openai","model":"gpt-x"}}`, 200)
+	e.confirm(e.supplier().ConnectionRevision, routeRefs(t, e.env, "a", "pool"), 200)
 	e.g.Catalog = catalog.New()
 	if p, s := e.adminPrice(), e.supplier(); p != nil || !s.Unpriced || s.OfficialPrice == nil || s.OfficialPrice.Price != nil {
 		t.Fatalf("chosen: %+v %+v", p, s)
@@ -503,7 +590,7 @@ func TestOfficialPricingReplacesTheDefaultPrice(t *testing.T) {
 		t.Fatalf("the page offers the default price as the one of the route: %+v", ch.RateCard)
 	}
 	e.save(`{"upstream_model":"gpt-x-1017"}`, 200)
-	e.save(`{"official_price":{"list":"openai","model":"gpt-x"}}`, 200)
+	e.confirm(e.supplier().ConnectionRevision, routeRefs(t, e.env, "a", "pool"), 200)
 	e.save(`{"clear_official_price":true}`, 200)
 	if p := e.adminPrice(); p != nil {
 		t.Fatalf("after a choice was taken back: %+v", p)

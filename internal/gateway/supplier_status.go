@@ -55,17 +55,20 @@ type supplierFormat struct {
 }
 
 type supplierView struct {
-	place         int              // in routing order
-	Model         string           `json:"model"`
-	ConnectionID  string           `json:"connection_id"`
-	UpstreamModel string           `json:"upstream_model"`
-	Status        string           `json:"status"`
-	Problem       string           `json:"problem,omitempty"` // a setting that stops every call
-	Skipped       bool             `json:"skipped,omitempty"` // routing passes over it now
-	SkippedUntil  *time.Time       `json:"skipped_until,omitempty"`
-	TestRequests  int              `json:"test_requests"` // provider requests one test sends
-	Formats       []supplierFormat `json:"formats"`
-	Recent        *callFigures     `json:"recent,omitempty"` // the last 24 hours of this model at this account
+	place        int    // in routing order
+	Model        string `json:"model"`
+	ConnectionID string `json:"connection_id"`
+	// ConnectionRevision is the one of the account from which the prices here were
+	// worked out, or an older one.
+	ConnectionRevision uint64           `json:"connection_revision,omitempty"`
+	UpstreamModel      string           `json:"upstream_model"`
+	Status             string           `json:"status"`
+	Problem            string           `json:"problem,omitempty"` // a setting that stops every call
+	Skipped            bool             `json:"skipped,omitempty"` // routing passes over it now
+	SkippedUntil       *time.Time       `json:"skipped_until,omitempty"`
+	TestRequests       int              `json:"test_requests"` // provider requests one test sends
+	Formats            []supplierFormat `json:"formats"`
+	Recent             *callFigures     `json:"recent,omitempty"` // the last 24 hours of this model at this account
 
 	// Unpriced: a format in use has no price. PriceOffer is a price that an
 	// administrator can accept for it. PriceWithoutOwn applies after the own or

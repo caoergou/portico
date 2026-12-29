@@ -93,6 +93,19 @@ func (g *Gateway) checkOfficialPrice(c Connection, d Deployment, s supplierSetti
 	return badRequestHint("The maker of this model has no such price. Reload to see the prices that you can choose.")
 }
 
+// checkOfferRevision refuses to choose an official price at other terms than the ones
+// at which it was shown. revision is that of the account when the offers were read. It
+// is zero when the caller did not send one, which only an account without the terms allows.
+func (c *Connection) checkOfferRevision(revision uint64) error {
+	switch {
+	case revision == 0 && c.OfficialPricing != nil:
+		return badRequestHint("Send connection_revision from the list of suppliers that has the offers.")
+	case revision != 0 && revision != c.Revision:
+		return fmt.Errorf("%w: the provider changed, reload before saving", channelConflict)
+	}
+	return nil
+}
+
 // officialChoice is the official price that an administrator ticked for a supplier.
 type officialChoice struct {
 	Routes        []routeRef           `json:"routes"`
@@ -104,13 +117,18 @@ type officialChoice struct {
 // was read is a conflict, because nobody chose to replace that price. An account that
 // charges official prices replaces any other price this way. The page names the one
 // that applies now, and the revision of the route covers a price typed meanwhile.
-func (g *Gateway) chooseOfficialPrices(models []officialChoice, actor auditActorContext) error {
+// The terms of the account decide the amounts too, and they have the revision of the
+// account: the one that the page read together with the offers.
+func (g *Gateway) chooseOfficialPrices(account uint64, models []officialChoice, actor auditActorContext) error {
 	if len(models) == 0 || len(models) > maxOfficialChoices {
 		return badRequestHint("Choose the price of 1 to 200 models.")
 	}
 	list := make([]supplierChange, len(models))
 	for i, m := range models {
 		list[i] = supplierChange{m.Routes, func(c *Connection, first Deployment, routes []*Deployment) error {
+			if err := c.checkOfferRevision(account); err != nil {
+				return err
+			}
 			var todo []*Deployment
 			for _, d := range routes {
 				if d.rateCardID == nil && d.OfficialPrice.Same(&m.OfficialPrice) {
@@ -141,10 +159,11 @@ const maxOfficialChoices = 200
 // handleChooseOfficialPrices serves PUT /admin/api/suppliers/official-prices.
 func (g *Gateway) handleChooseOfficialPrices(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Models []officialChoice `json:"models"`
+		ConnectionRevision uint64           `json:"connection_revision"`
+		Models             []officialChoice `json:"models"`
 	}
 	if !readSupplierJSON(w, r, 256<<10, &body) {
 		return
 	}
-	writeChannelSaveResult(w, false, map[string]any{"ok": true}, g.chooseOfficialPrices(body.Models, g.auditActor(w, r)))
+	writeChannelSaveResult(w, false, map[string]any{"ok": true}, g.chooseOfficialPrices(body.ConnectionRevision, body.Models, g.auditActor(w, r)))
 }

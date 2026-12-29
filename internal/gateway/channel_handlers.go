@@ -336,6 +336,9 @@ func (g *Gateway) adminModelClients(rows []Channel) map[string]adminModelClient 
 
 func (g *Gateway) handleListChannels(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
+	// Read before the routes: a write between the two then makes the revision too old for
+	// the prices, never the prices too old for the revision.
+	conns := g.listConnections()
 	rows := g.channels.snapshot()
 	if rows == nil {
 		rows = []Channel{}
@@ -380,7 +383,6 @@ func (g *Gateway) handleListChannels(w http.ResponseWriter, r *http.Request) {
 		entry.Failing = true
 		statuses[id] = entry
 	}
-	conns := g.listConnections()
 	includeModelMetrics := r.URL.Query().Get("model_metrics") == "1"
 	modelSummaries, routeStats, overview30d, groupBriefs, log, calls := g.adminModelSummariesShared(
 		r.Context(), rows, conns, statuses, now, includeModelMetrics,
@@ -394,6 +396,13 @@ func (g *Gateway) handleListChannels(w http.ResponseWriter, r *http.Request) {
 		calls = g.recentCalls(r.Context(), rows, now.UTC())
 	}
 	suppliers := supplierViews(rows, statuses, health, calls)
+	revisions := make(map[string]uint64, len(conns))
+	for _, c := range conns {
+		revisions[c.ID] = c.Revision
+	}
+	for i := range suppliers {
+		suppliers[i].ConnectionRevision = revisions[suppliers[i].ConnectionID]
+	}
 	ratesErr := g.addPrices(r.Context(), suppliers, rows, routeStats, statuses, modelSummaries)
 	byModel := map[string][]supplierView{}
 	for _, v := range suppliers {
