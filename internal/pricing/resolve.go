@@ -109,8 +109,8 @@ func (r Request) Match() *OfficialLink {
 }
 
 // official returns the price of the linked entry. A discount outside peak hours
-// is left out: a reseller need not pass it on, and the cost must not be too low.
-// An account that charges the official prices states that it does pass it on.
+// is left out, also for an account that charges the official prices: a reseller
+// need not pass it on, and the cost must not be too low.
 func (r Request) official() ResolvedRates {
 	var card catalog.ModelInfoCard
 	if r.Catalog != nil && r.Official.List != "" {
@@ -123,9 +123,7 @@ func (r Request) official() ResolvedRates {
 	if rates.Source == SourceUnknown {
 		return rates
 	}
-	if r.Policy.Official == nil {
-		rates.OffPeak = nil
-	}
+	rates.OffPeak = nil
 	rates.Source, rates.BaseModel = SourceOfficial, r.Official.Model
 	if !r.Catalog.PriceListFor(r.Official.List, r.Official.Model).Official {
 		rates.Source = SourceCatalog // kept from an earlier version, see PrefixLink

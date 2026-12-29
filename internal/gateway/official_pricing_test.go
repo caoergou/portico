@@ -121,7 +121,7 @@ func TestOfficialPricingUsesTheLongContextPrice(t *testing.T) {
 	e.native(e.call(), "official:openai", 240_000*42+100*56)
 }
 
-func TestOfficialPricingFollowsTheHours(t *testing.T) {
+func TestOfficialPricingIgnoresTheHours(t *testing.T) {
 	e := newTermsEnv(t)
 	m := priced("deepseek-v9", 2, 4)
 	m.Cache = new(0.2)
@@ -135,9 +135,9 @@ func TestOfficialPricingFollowsTheHours(t *testing.T) {
 	if p := e.adminPrice(); *p.Input != 14 || *p.Output != 28 {
 		t.Fatalf("the page shows the peak price: %+v", p)
 	}
-	e.native(e.call(), "official:deepseek", 1_000*7+4_000*7/10+100*7)
-	if s := e.supplier(); s.OfficialOffers[0].PeakOnly {
-		t.Fatal("an offer says that the hours do not count")
+	e.native(e.call(), "official:deepseek", 1_000*14+4_000*14/10+100*28)
+	if s := e.supplier(); !s.OfficialOffers[0].PeakOnly {
+		t.Fatal("an offer does not say that the hours do not count")
 	}
 }
 

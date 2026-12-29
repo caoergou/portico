@@ -25,8 +25,12 @@ func (g *Gateway) officialPrice(ch Channel, catalogID string, link pricing.Offic
 	ch.RateCard, ch.OfficialPrice = nil, &link
 	price := g.resolveAdminModelPrice(ch, catalogID)
 	peakOnly := false
-	if price != nil && price.OfficialPricing == nil && g.Catalog != nil && link.List != "" {
-		if card, ok := g.Catalog.LookupCard(link.List, link.Model); ok && card.OffPeak != nil && !card.Prices[price.Currency].Flat {
+	if price != nil && g.Catalog != nil && link.List != "" {
+		currency := price.Currency
+		if price.OfficialPricing != nil {
+			currency = "USD" // the terms start from this price
+		}
+		if card, ok := g.Catalog.LookupCard(link.List, link.Model); ok && card.OffPeak != nil && !card.Prices[currency].Flat {
 			peakOnly = true
 		}
 	}

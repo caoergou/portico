@@ -59,15 +59,32 @@ func TestAccountTermsRoundOnceAndNeverToFree(t *testing.T) {
 	}
 }
 
-func TestAccountTermsFollowThePeakHours(t *testing.T) {
-	cat, off := catalog.NewEmbedded(), time.Date(2026, 12, 24, 17, 0, 0, 0, time.UTC)
-	direct := Resolve(Request{Catalog: cat, CatalogID: "deepseek", Model: "deepseek-v4-pro"})
-	got := Resolve(Request{Catalog: cat, Model: "deepseek-v4-pro", Policy: chargedPolicy(10_000, 2_000_000, "CNY")})
-	if *direct.At(off).InputMicrodollarsPer1M >= *direct.InputMicrodollarsPer1M {
+// An account may not get the discount of the maker, so the hour changes nothing and
+// each amount is rounded once.
+func TestAccountTermsIgnoreTheHour(t *testing.T) {
+	odd := priced("odd", 0.000003, 0.000003)
+	odd.Cache, odd.CacheWrite = new(0.000003), new(0.000003)
+	odd.Tiers = []catalog.CostTier{{AboveTokens: 100, Input: new(0.000003), Output: new(0.000003), Cache: new(0.000003), CacheWrite: new(0.000003)}}
+	odd.OffPeak = &catalog.OffPeakSchedule{InputBps: 5_000, OutputBps: 5_000, Peak: []catalog.PeakHours{{Days: []string{"mon"}, StartMinuteUTC: 60, EndMinuteUTC: 120}}}
+	c, off := officialCatalog(), time.Date(2026, 12, 24, 17, 0, 0, 0, time.UTC)
+	c.SetModels("openai", odd)
+	if direct := Resolve(Request{Catalog: c, CatalogID: "openai", Model: "odd"}); *direct.At(off).InputMicrodollarsPer1M >= *direct.InputMicrodollarsPer1M {
 		t.Fatal("the test needs a model with a discount")
 	}
-	if *got.InputMicrodollarsPer1M != 2**direct.InputMicrodollarsPer1M || *got.At(off).InputMicrodollarsPer1M != 2**direct.At(off).InputMicrodollarsPer1M {
-		t.Errorf("peak %d, off-peak %d", *got.InputMicrodollarsPer1M, *got.At(off).InputMicrodollarsPer1M)
+	for _, tc := range []struct{ factor, rate, want int64 }{
+		{5_000, 7_000_000, 11}, // 10.5
+		{100, 1_000_000, 1},    // 0.03
+	} {
+		currency := "CNY"
+		if tc.rate == 1_000_000 {
+			currency = "USD"
+		}
+		got := Resolve(Request{Catalog: c, Model: "odd", Policy: chargedPolicy(tc.factor, tc.rate, currency)})
+		for _, r := range []ResolvedRates{got, got.At(off)} {
+			amounts(t, []*int64{r.InputMicrodollarsPer1M, r.OutputMicrodollarsPer1M, r.CacheReadMicrodollarsPer1M, r.CacheWriteMicrodollarsPer1M,
+				r.Tiers[0].InputMicrodollarsPer1M, r.Tiers[0].OutputMicrodollarsPer1M, r.Tiers[0].CacheReadMicrodollarsPer1M, r.Tiers[0].CacheWriteMicrodollarsPer1M},
+				tc.want, tc.want, tc.want, tc.want, tc.want, tc.want, tc.want, tc.want)
+		}
 	}
 }
 
