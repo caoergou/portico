@@ -536,6 +536,30 @@ func TestLiveStatsSearchCancellation(t *testing.T) {
 		}
 		checkLiveAndHistory(t, e, statsBucket{Requests: 2}, statsBucket{Requests: 2, Errors: 1},
 			map[string]statsBucket{"plugin:invalid": {Requests: 1, Errors: 1}, "plugin:interrupted": {Requests: 1}})
+
+		// The request itself was canceled in both cases. Only the completed
+		// unusable reply belongs in the list of provider failures.
+		const query = "type=search&status=provider_failure"
+		var got listedRequests
+		readAsAdmin(t, e, "audit?"+query, &got)
+		if ids := requestIDs(got.Rows); !reflect.DeepEqual(ids, []string{"invalid"}) || got.Matched != 1 || got.Summary.Calls != 1 || got.Summary.Failed != 0 {
+			t.Errorf("provider failures %v, matched %d, calls %d, failed requests %d", ids, got.Matched, got.Summary.Calls, got.Summary.Failed)
+		}
+		csv := limitsResponse(e, http.MethodGet, "/admin/api/audit.csv?"+query, "alice", "", "")
+		exported, _ := failureReconciliationCSVRows(t, csv, "request_id")
+		if len(exported) != 1 || exported["invalid"] == nil {
+			t.Errorf("exported provider failures %v, want only invalid", exported)
+		}
+		for filter, want := range map[string]int{
+			"status=canceled": 2, "cause=canceled": 2,
+			"status=unanswered": 0, "cause=provider": 0, "status=failure": 0,
+		} {
+			var records listedRequests
+			readAsAdmin(t, e, "audit?type=search&"+filter, &records)
+			if records.Matched != want || len(records.Rows) != want || records.Summary.Stopped != want {
+				t.Errorf("%s: %v, matched %d, stopped %d, want %d", filter, requestIDs(records.Rows), records.Matched, records.Summary.Stopped, want)
+			}
+		}
 	})
 }
 

@@ -269,7 +269,8 @@ func (f auditFilter) failedAtProvider(r meter.Row) (failed bool) {
 	if f.providerModel != "" {
 		group = callModel
 	}
-	eachResult(r, group, func(m providerModel, _ meter.Attempt, result callResult) {
+	canceled := lastCallCanceled(r.Capability, r.Status, r.Error, r.Attempts)
+	eachGroupResult(r, canceled, group, func(m providerModel, _ meter.Attempt, result callResult) {
 		failed = failed || result == callFailed && f.called(m) && (f.attemptAccount == "" || m.account == f.attemptAccount)
 	})
 	return failed

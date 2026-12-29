@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/caoergou/portico/internal/access"
 	"github.com/caoergou/portico/internal/manifest"
 	"github.com/caoergou/portico/internal/meter"
 )
@@ -74,6 +75,20 @@ func canceledRequest(status, recorded string, attempts []meter.Attempt) bool {
 	return rowCause(meter.Row{Status: status, Error: recorded, Attempts: attempts}) == causeCanceled
 }
 
+// lastCallCanceled supplies the request-level fallback for stats and request filters.
+// Search records interrupted reads in FailureStage, without the timing and
+// stream fields of a model call. A search reply read without interruption
+// can still be unusable before the caller leaves.
+func lastCallCanceled(capability, status, recorded string, attempts []meter.Attempt) bool {
+	if capability == access.WebSearch && len(attempts) > 0 {
+		last := attempts[len(attempts)-1]
+		if last.HTTPStatus > 0 && last.FailureStage == "" {
+			return false
+		}
+	}
+	return canceledRequest(status, recorded, attempts)
+}
+
 // callCause names why a call failed at the provider.
 func callCause(a meter.Attempt) string {
 	return cmp.Or(stageCause(a), causeForFailureClass(a.FailureClass), causeProvider)
@@ -83,10 +98,17 @@ func callCause(a meter.Attempt) string {
 // calls, such as the calls to one account. The last call of a group that says
 // something decides; a group without one is not visited.
 func eachResult[K comparable](row meter.Row, group func(meter.Attempt) K, visit func(K, meter.Attempt, callResult)) {
+	canceled := canceledRequest(row.Status, row.Error, row.Attempts)
+	eachGroupResult(row, canceled, group, visit)
+}
+
+// The provider filter can judge an already completed search reply even
+// when the request as a whole was canceled.
+func eachGroupResult[K comparable](row meter.Row, canceled bool, group func(meter.Attempt) K, visit func(K, meter.Attempt, callResult)) {
 	if auditOutcome(row.Status) == "pending" {
 		return
 	}
-	canceled, last := canceledRequest(row.Status, row.Error, row.Attempts), len(row.Attempts)-1
+	last := len(row.Attempts) - 1
 	seen := make(map[K]bool, 1)
 	for i, a := range slices.Backward(row.Attempts) {
 		k := group(a)
