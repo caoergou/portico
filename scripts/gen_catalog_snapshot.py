@@ -20,6 +20,17 @@ MAX_INPUT_BYTES = 32 * 1024 * 1024
 FREE_MODELS = json.loads((Path(__file__).resolve().parents[1] / "internal/catalog/free_models.json").read_text())
 UNDECLARED_ZERO = "a zero that is not declared as free"
 COST_RATE_FIELDS = {"input": "i", "output": "o", "cache_read": "r", "cache_write": "w"}
+# The scalar fields of snapshotModel in internal/catalog/cards.go.
+MODEL_FIELDS = {
+    "name": ("n", str),
+    "canonical_model_id": ("c", str),
+    "family": ("f", str),
+    "release_date": ("d", str),
+    "last_updated": ("u", str),
+    "tool_call": ("t", bool),
+    "reasoning": ("r", bool),
+    "structured_output": ("s", bool),
+}
 
 
 def selected_fields(source, names):
@@ -481,19 +492,15 @@ def drop_undeclared_zeros(providers):
 def trim_model(provider_id, model_id, model):
     if not isinstance(model, dict):
         raise ValueError(f"model {provider_id}/{model_id} must be an object")
-    trimmed = selected_fields(
-        model,
-        {
-            "name": "n",
-            "canonical_model_id": "c",
-            "family": "f",
-            "release_date": "d",
-            "last_updated": "u",
-            "tool_call": "t",
-            "reasoning": "r",
-            "structured_output": "s",
-        },
-    )
+    trimmed = {}
+    for field, (key, expected) in MODEL_FIELDS.items():
+        value = model.get(field)
+        if value is None:
+            continue
+        if not isinstance(value, expected):
+            raise ValueError(f"model {provider_id}/{model_id} has invalid {field}")
+        if value != "":
+            trimmed[key] = value
     raw_status = model.get("status")
     if isinstance(raw_status, str) and raw_status.strip():
         trimmed["st"] = raw_status.strip().lower()
