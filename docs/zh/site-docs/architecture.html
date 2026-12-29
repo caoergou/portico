@@ -2,6 +2,46 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
+  <script id="site-language">
+(() => {
+  const key = 'portico.site.language';
+  const directory = location.pathname.endsWith('/');
+  if (directory && document.documentElement.lang === 'en') {
+    let choice;
+    try {
+      choice = localStorage.getItem(key);
+    } catch { /* Storage is optional. */ }
+    const languages = navigator.languages?.length ? navigator.languages : [navigator.language];
+    if (choice !== 'en' && choice !== 'zh-CN') {
+      choice = languages.find(tag => /^(en|zh)(-|$)/i.test(tag));
+    }
+    if (/^zh(-|$)/i.test(choice)) {
+      location.replace('zh/' + location.search + location.hash);
+      return;
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    const link = document.querySelector('a.lang-pill');
+    link.addEventListener('click', () => {
+      try {
+        localStorage.setItem(key, link.getAttribute('hreflang'));
+      } catch { /* The explicit link still works. */ }
+    });
+    // Homepage sections share IDs across languages. Guide headings can differ.
+    if (directory || location.pathname.endsWith('/index.html')) {
+      const target = new URL(link.href);
+      const sync = () => {
+        target.search = location.search;
+        target.hash = location.hash;
+        link.href = target.href;
+      };
+      sync();
+      window.addEventListener('hashchange', sync);
+    }
+  });
+})();
+</script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="了解请求处理、进程职责和存储方式。">
   <title>系统架构（英文） — Portico 文档</title>

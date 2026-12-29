@@ -2,7 +2,9 @@
 from html import unescape
 from html.parser import HTMLParser
 from pathlib import Path
+import json
 import re
+import subprocess
 import unittest
 from urllib.parse import unquote, urljoin, urlsplit
 
@@ -81,6 +83,75 @@ class PublishedDocs(unittest.TestCase):
                         local = (path.parent / unquote(ref.path)).resolve()
                         self.assertTrue(local.is_relative_to(DOCS) and local.is_file(), (file, link))
                 self.assertCountEqual(targets, links)
+
+    def test_home_language(self):
+        # Run the inline program with each published page's own language switch.
+        pages = {}
+        for path in DOCS.rglob("*.html"):
+            name = path.relative_to(DOCS).as_posix()
+            html = path.read_text(encoding="utf-8")
+            scripts = re.findall(r'<script id="site-language">(.*?)</script>', html.split("</head>")[0], re.S)
+            self.assertEqual(len(scripts), 1, name)
+            lang, = re.findall(r'<html [^>]*lang="([^"]+)"', html)
+            pill, = re.findall(r'<a [^>]*class="lang-pill"[^>]*>', html)
+            pages[name] = [scripts[0], lang, dict(re.findall(r'(\w+)="([^"]*)"', pill))]
+
+        runner = r"""
+const assert = require('node:assert/strict');
+const vm = require('node:vm');
+const pages = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+const root = 'https://example.test/portico/', suffix = '?from=docs%2Fintro#ai-deploy';
+const key = 'portico.site.language';
+function visit(path, languages, {language = languages?.[0], saved, blocked, redirect} = {}) {
+    const file = !path || path.endsWith('/') ? path + 'index.html' : path;
+    const [script, lang, attrs] = pages[file];
+    const context = JSON.stringify({path, languages, language, saved, blocked});
+    const location = new URL(root + path + suffix);
+    const redirects = [], events = {}, storage = new Map([[key, saved]]);
+    location.replace = target => redirects.push(new URL(target, location).href);
+    const listen = (event, fn) => { events[event] = fn; };
+    const link = {href: new URL(attrs.href, location).href, getAttribute: k => attrs[k], addEventListener: listen};
+    const browser = {
+        URL, location, navigator: {languages, language}, addEventListener: listen,
+        document: {documentElement: {lang}, addEventListener: listen,
+                   querySelector: s => s === 'a.lang-pill' ? link : null},
+        get localStorage() {
+            if (blocked) throw Error('storage disabled');
+            return {getItem: k => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, v)};
+        }
+    };
+    browser.window = browser;
+    vm.runInNewContext(script, browser, {filename: file});
+    events.DOMContentLoaded?.();
+    assert.deepEqual(redirects, redirect ? [root + 'zh/' + suffix] : [], context);
+    if (redirect) return;
+
+    const zh = file.startsWith('zh/');
+    const target = root + (zh ? file.slice(3) : 'zh/' + file);
+    if (file.endsWith('index.html')) {
+        assert.equal(new URL(link.href, location).href, target + suffix, context);
+        location.hash = '#docs';
+        events.hashchange?.();
+        assert.equal(new URL(link.href, location).href, target + location.search + '#docs', context);
+    } else {
+        assert.equal(new URL(link.href, location).pathname, new URL(target).pathname, context);
+    }
+    events.click?.();
+    if (!blocked) assert.equal(storage.get(key), zh ? 'en' : 'zh-CN', context);
+}
+visit('', ['fr', 'zh-CN', 'en'], {redirect: true});
+visit('', ['de', 'en-GB', 'zh-CN']);
+visit('', ['fr', 'de']);
+visit('', undefined, {language: 'zh-CN', redirect: true});
+visit('', ['zh-CN'], {saved: 'en'});
+visit('', ['en'], {saved: 'zh-CN', redirect: true});
+visit('', ['zh-CN'], {blocked: true, redirect: true});
+visit('', ['en'], {blocked: true});
+visit('zh/', ['en'], {saved: 'en'});
+for (const file of Object.keys(pages)) visit(file, [file.startsWith('zh/') ? 'en' : 'zh-CN']);
+"""
+        result = subprocess.run(["node", "-e", runner], input=json.dumps(pages), text=True, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_shared_budget_walkthrough(self):
         for language, suffix in (("", ""), ("zh/", ".zh-CN")):
