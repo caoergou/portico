@@ -109,8 +109,7 @@ function Invoke-PorticoSignIn {
 
 function Invoke-PorticoNativeBinary {
     param([string]$Arch)
-    $primaryName = "portico-windows-$Arch.exe"
-    $legacyName = "portico-connect-windows-$Arch.exe"
+    $binName = "portico-windows-$Arch.exe"
     $tmpDir = Join-Path ([IO.Path]::GetTempPath()) ("portico-cli-" + [Guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $tmpDir -Force | Out-Null
     try {
@@ -122,22 +121,17 @@ function Invoke-PorticoNativeBinary {
         # Windows PowerShell 5.1 returns a refused redirect as an answer.
         if ($sumsResp.StatusCode -ne 200) { return $false }
         $expectedSha = $null
-        $matchedName = $primaryName
-        foreach ($candidate in @($primaryName, $legacyName)) {
-            foreach ($line in ($sumsResp.Content -split "`n")) {
-                $parts = $line.Trim() -split '\s+'
-                if ($parts.Length -ge 2 -and $parts[1].TrimStart('*') -eq $candidate) {
-                    $expectedSha = $parts[0].ToLowerInvariant()
-                    $matchedName = $candidate
-                    break
-                }
+        foreach ($line in ($sumsResp.Content -split "`n")) {
+            $parts = $line.Trim() -split '\s+'
+            if ($parts.Length -ge 2 -and $parts[1].TrimStart('*') -eq $binName) {
+                $expectedSha = $parts[0].ToLowerInvariant()
+                break
             }
-            if ($expectedSha) { break }
         }
         if (-not $expectedSha -or ($expectedSha -notmatch '^[0-9a-f]{64}$')) {
             return $false
         }
-        $binPath = Join-Path $tmpDir $matchedName
+        $binPath = Join-Path $tmpDir $binName
         try {
             Invoke-WebRequest -UseBasicParsing -MaximumRedirection 0 -ErrorAction Stop -TimeoutSec 60 -Uri "$base/connect/bin/windows/$Arch" -OutFile $binPath
         } catch {
@@ -145,7 +139,7 @@ function Invoke-PorticoNativeBinary {
         }
         $actualSha = (Get-FileHash -Path $binPath -Algorithm SHA256).Hash.ToLowerInvariant()
         if ($actualSha -ne $expectedSha) {
-            throw "SHA-256 checksum verification failed for $matchedName; aborting without fallback."
+            throw "SHA-256 checksum verification failed for $binName; aborting without fallback."
         }
         $execPath = $binPath
         if ($mode -ne 'preview') {

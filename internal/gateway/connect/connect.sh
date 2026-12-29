@@ -100,7 +100,6 @@ portico_detect_platform() {
         *) return 1 ;;
     esac
     portico_bin_name="portico-${portico_bin_os}-${portico_bin_arch}"
-    portico_legacy_bin_name="portico-connect-${portico_bin_os}-${portico_bin_arch}"
     return 0
 }
 
@@ -280,19 +279,14 @@ portico_try_native() {
         portico_tmp_dir=''
         return 1
     fi
-    portico_matched_name=$portico_bin_name
     portico_expected_sha=$(awk -v f="$portico_bin_name" '{ name=$2; sub(/^\*/, "", name); if (name == f) { print $1; exit } }' "$portico_sums_file" | tr '[:upper:]' '[:lower:]')
-    if [ -z "$portico_expected_sha" ]; then
-        portico_matched_name=$portico_legacy_bin_name
-        portico_expected_sha=$(awk -v f="$portico_legacy_bin_name" '{ name=$2; sub(/^\*/, "", name); if (name == f) { print $1; exit } }' "$portico_sums_file" | tr '[:upper:]' '[:lower:]')
-    fi
     if ! printf '%s\n' "$portico_expected_sha" | grep -Eq '^[0-9a-f]{64}$'; then
         portico_cleanup_tmp
         portico_tmp_dir=''
         return 1
     fi
 
-    portico_bin_path="$portico_tmp_dir/$portico_matched_name"
+    portico_bin_path="$portico_tmp_dir/$portico_bin_name"
     if ! portico_http_download "${base}/connect/bin/${portico_bin_os}/${portico_bin_arch}" "$portico_bin_path"; then
         portico_cleanup_tmp
         portico_tmp_dir=''
@@ -302,7 +296,7 @@ portico_try_native() {
     if [ "$portico_actual_sha" != "$portico_expected_sha" ]; then
         portico_cleanup_tmp
         portico_tmp_dir=''
-        printf '%s\n' "SHA-256 checksum verification failed for ${portico_matched_name}; aborting without fallback." >&2
+        printf '%s\n' "SHA-256 checksum verification failed for ${portico_bin_name}; aborting without fallback." >&2
         exit 1
     fi
     chmod 0755 "$portico_bin_path" || {

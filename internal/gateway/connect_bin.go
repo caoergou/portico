@@ -3,7 +3,6 @@ package gateway
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -75,11 +74,6 @@ func inspectConnectBinFile(dir string, spec connectBinSpec) (connectBinTarget, b
 	}
 	fullPath := filepath.Join(dir, spec.Filename)
 	info, err := os.Lstat(fullPath)
-	if errors.Is(err, os.ErrNotExist) {
-		legacyName := strings.Replace(spec.Filename, "portico-", "portico-connect-", 1)
-		fullPath = filepath.Join(dir, legacyName)
-		info, err = os.Lstat(fullPath)
-	}
 	if err != nil || info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() || info.Size() <= 0 {
 		return connectBinTarget{}, false
 	}
