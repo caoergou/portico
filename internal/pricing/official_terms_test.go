@@ -290,6 +290,50 @@ func TestAccountChargesThePublishedPriceInItsCurrency(t *testing.T) {
 	}
 }
 
+// The catalog in the build has prices in CNY for the makers in China. An account that
+// charges in CNY takes each of them, whatever its rate is, and one that charges in USD
+// takes none. A maker that publishes only in USD is still converted.
+func TestAccountTermsWithTheCatalogOfTheBuild(t *testing.T) {
+	c := catalog.NewEmbedded()
+	published, matched, converted := 0, 0, 0
+	for _, card := range c.ListCards("") {
+		if !c.PriceListFor(card.ProviderID, card.ID).Official {
+			continue
+		}
+		cny := card.Prices["CNY"]
+		if !cny.Complete() || cny.Flat {
+			if got := Resolve(Request{Catalog: c, Model: card.ID, Policy: chargedPolicy(9_000, 7_200_000, "CNY")}); got.Charged != nil && got.Charged.From == "USD" {
+				converted++
+				if want := *scaleMicros(got.Charged.Stated().InputMicrodollarsPer1M, bps(9_000), ratio{num: 7_200_000, den: 1_000_000}); got.Currency != "CNY" || max(want, min(1, *got.Charged.Stated().InputMicrodollarsPer1M)) != *got.InputMicrodollarsPer1M {
+					t.Errorf("%s/%s from USD: %d, want %d", card.ProviderID, card.ID, *got.InputMicrodollarsPer1M, want)
+				}
+			}
+			continue
+		}
+		published++
+		links := []*OfficialLink{{List: card.ProviderID, Model: card.ID}}
+		if m, ok := c.OfficialMatch(card.ID, "CNY"); ok && m.List.ID == card.ProviderID && m.Model == card.ID {
+			matched++
+			links = append(links, nil)
+		}
+		for _, link := range links {
+			for _, rate := range []int64{7_200_000, 1} {
+				got := Resolve(Request{Catalog: c, Model: card.ID, Official: link, Policy: chargedPolicy(9_000, rate, "CNY")})
+				if got.Charged == nil || got.Charged.From != "CNY" || got.Charged.Converted || got.Currency != "CNY" ||
+					*got.InputMicrodollarsPer1M != *scaleMicros(cny.InputMicrosPer1M, bps(9_000)) || *got.OutputMicrodollarsPer1M != *scaleMicros(cny.OutputMicrosPer1M, bps(9_000)) {
+					t.Errorf("%s/%s at %d, chosen %v: %+v", card.ProviderID, card.ID, rate, link != nil, got)
+				}
+			}
+		}
+		if got := Resolve(Request{Catalog: c, Model: card.ID, Policy: chargedPolicy(9_000, 1_000_000, "USD")}); got.Charged != nil && got.Charged.From != "USD" {
+			t.Errorf("%s/%s in USD: %+v", card.ProviderID, card.ID, got)
+		}
+	}
+	if published == 0 || matched == 0 || converted == 0 {
+		t.Fatalf("compared %d prices in CNY, %d of them matched, and %d in USD", published, matched, converted)
+	}
+}
+
 // A model without an official price costs the same with the terms and without them.
 func TestAccountTermsLeaveAnUnmatchedModelAlone(t *testing.T) {
 	c := officialCatalog()
