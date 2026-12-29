@@ -2611,16 +2611,6 @@ func (messagesProtocolCodec) NewStreamEncoder(w http.ResponseWriter, state *IRCo
 	}
 }
 
-func (e *messagesIRStreamEncoder) modelName() string {
-	if e.state != nil && e.state.PublicModel != "" {
-		return e.state.PublicModel
-	}
-	if e.state != nil {
-		return e.state.UpstreamModel
-	}
-	return ""
-}
-
 func (e *messagesIRStreamEncoder) writeRaw(raw []byte) error {
 	out := raw
 	if e.state != nil && e.state.PublicModel != "" {
@@ -2662,7 +2652,7 @@ func (e *messagesIRStreamEncoder) ensureStarted() error {
 			"id":            e.msgID,
 			"type":          "message",
 			"role":          "assistant",
-			"model":         e.modelName(),
+			"model":         e.state.modelName(),
 			"content":       []any{},
 			"stop_reason":   nil,
 			"stop_sequence": nil,

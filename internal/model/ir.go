@@ -723,6 +723,16 @@ type IRCodecState struct {
 	Namespaces          *NamespaceToolCodec
 }
 
+func (s *IRCodecState) modelName() string {
+	if s != nil && s.PublicModel != "" {
+		return s.PublicModel
+	}
+	if s != nil {
+		return s.UpstreamModel
+	}
+	return ""
+}
+
 func (s *IRCodecState) sealFamily(defaultFamily string) string {
 	if s != nil && s.TargetVendor != "" {
 		return s.TargetVendor
