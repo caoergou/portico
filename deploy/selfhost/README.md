@@ -4,14 +4,16 @@
 
 > This file ships alone in the release bundle, so its links point to the repository. Before the first public release (v0.1.0) there is no bundle. Use **Install from source** below. [Installation and sign-in](https://github.com/caoergou/portico/blob/main/docs/guide/install.md) has the full steps. Decide between local accounts and OIDC before the first start.
 
+This is the Compose setup, for a host that runs Portico for other people. For a first instance of your own, [one `docker run`](https://github.com/caoergou/portico/blob/main/docs/guide/install.md#start-a-new-instance) is enough. If you already run such an instance, stop here: the steps below create a second, empty one. They do not move its data, and they need the port that it holds.
+
 ## Start Portico
 
 ### Install from the release bundle
 
-The `compose.yaml` in the bundle pins the image of that release. Put it in an empty directory. For OIDC, fill in `.env` first as described under [Use OIDC instead of local accounts](#use-oidc-instead-of-local-accounts). Then start Portico.
+The `compose.yaml` in the bundle pins the image of that release. Put it in an empty directory. For OIDC, fill in `.env` first as described under [Use OIDC instead of local accounts](#use-oidc-instead-of-local-accounts). Then start Portico. The command returns when Portico is ready. If it fails, `docker compose logs portico` says why.
 
 ```sh
-docker compose up -d
+docker compose up -d --wait
 ```
 
 With local accounts, which is the default, read the one-time setup code and continue with step 3 below. With OIDC there is no setup code and no setup page. The identity provider sends the browser back to the address in `PORTICO_PUBLIC_URL`, so set up [the public HTTPS address](#use-a-public-https-address) first, then open it and sign in through your identity provider.
@@ -22,11 +24,11 @@ docker compose exec portico portico-server setup-token
 
 ### Install from source
 
-1. In the repository root, run `docker build -t portico:local .`. Copy `deploy/selfhost/compose.yaml` to an empty directory. Choose an unused Compose project name so existing volumes stay separate.
-2. In that directory, set `COMPOSE_PROJECT_NAME=portico-pilot` and `PORTICO_IMAGE=portico:local` on separate lines in `.env`. Verify `docker compose config --images` prints `portico:local`. For OIDC, add the settings from [Use OIDC instead of local accounts](#use-oidc-instead-of-local-accounts) now, then start Portico.
+1. In the repository root, run `docker build -t portico .`. Copy `deploy/selfhost/compose.yaml` to an empty directory. Choose an unused Compose project name so existing volumes stay separate.
+2. In that directory, set `COMPOSE_PROJECT_NAME=portico-pilot` and `PORTICO_IMAGE=portico` on separate lines in `.env`. Verify `docker compose config --images` prints `portico`. For OIDC, add the settings from [Use OIDC instead of local accounts](#use-oidc-instead-of-local-accounts) now, then start Portico. The command returns when Portico is ready.
 
    ```sh
-   docker compose up -d --pull never
+   docker compose up -d --wait --pull never
    ```
 
    With local accounts, read the one-time setup code. With OIDC, skip this and step 3. Set up [the public HTTPS address](#use-a-public-https-address) first, then open it and sign in through your identity provider.

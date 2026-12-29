@@ -4,46 +4,118 @@ Getting started · 1 / 3 · [简体中文](install.zh-CN.md)
 
 > This guide describes the source tree. See the [roadmap](../roadmap.md) for the first public release checks.
 
-Use Docker and Compose v2 on one host. The steps are the same for one person, who is then the administrator. The default configuration listens on loopback. **Choose how members sign in first.** For corporate SSO, configure OIDC as described below before first boot. Instances initialized with local accounts cannot switch to OIDC in place.
+Use Docker on one host. The steps are the same for one person, who is then the administrator. The default configuration listens on loopback. **Choose how members sign in before the first start.** Local accounts are the default. For corporate SSO, configure [OIDC](#optional-oidc-sign-in) before first boot. Instances initialized with local accounts cannot switch to OIDC in place.
 
-## New instance from this source tree
+## Start a new instance
 
-The first public release target is **v0.1.0**. Nothing is released yet. The Compose file names that future version by default, so do not pull it now. Use the local image override below. Keep existing databases and key volumes separate. If you have older data, read [backup and compatibility](upgrade-and-backup.md) before making changes.
+The first public release target is **v0.1.0**. Nothing is released yet, so do not pull an image from the registry. Until one is published, step 1 builds it on your machine. A new instance needs new volumes. Keep existing databases and key volumes separate. If you have older data, read [backup and compatibility](upgrade-and-backup.md) before making changes.
 
-1. From the repository root, build `docker build -t portico:local .`. Copy [compose.yaml](https://github.com/caoergou/portico/blob/main/deploy/selfhost/compose.yaml) into a new, empty directory. Stop the demo if it occupies port 8080.
-2. In that directory create a new `.env` with these settings. Choose a project name unused on this host to isolate the volumes. If the shell already sets either variable, unset it or use the intended value. For OIDC, add the settings from [Optional OIDC sign-in](#optional-oidc-sign-in) now.
+1. Build the image. The first build takes a few minutes. Skip this step if you built `portico` for the local demo.
+
+   ```sh
+   docker build -t portico https://github.com/caoergou/portico.git
+   ```
+
+2. If the local demo is still running, stop it: it occupies port 8080. Then check that the two volume names of this guide are free on this host.
+
+   ```sh
+   docker volume ls -q --filter 'name=^portico-(data|keys)$'
+   ```
+
+   No output means that both are free. If a name appears, it belongs to an earlier installation. Stop here and read [backup and compatibility](upgrade-and-backup.md) first: this guide is for a new instance.
+
+3. **For OIDC, do not run the command below.** Continue with [Optional OIDC sign-in](#optional-oidc-sign-in), which has its own start command. For local accounts, start Portico.
+
+   ```sh
+   docker run -d --name portico -p 127.0.0.1:8080:8080 -v portico-data:/var/lib/portico -v portico-keys:/keys portico
+   ```
+
+   `portico-data` holds the database and `portico-keys` the generated keys. Keep both volumes. Without them, removing the container deletes your data.
+
+   If Docker says that the port is already allocated, run `docker rm portico`. Then repeat the command with another number instead of the first `8080`, and use that number in the address in step 6.
+
+4. Repeat this command until the log shows `portico listening`. It takes a few seconds. If the container stopped instead, the last line of the log says why.
+
+   ```sh
+   docker logs portico
+   ```
+
+5. Read the one-time setup code. Portico never prints it into logs.
+
+   ```sh
+   docker exec portico portico-server setup-token
+   ```
+
+   The code expires after one hour. To get a new one, run `docker restart portico`, wait until the log shows a second line with `portico listening`, and repeat this step.
+
+6. Open [http://localhost:8080/setup](http://localhost:8080/setup) on the host. Enter the setup code, confirm the public URL, and create the first administrator account with a password of at least 10 characters. Until this is done, model calls such as `/v1/models` answer `503 setup_required`.
+7. On the completion screen, download the one-time backup of the credential sealing key and store it in a restricted secret store outside the host and data volume. Without it, saved provider keys and proxy credentials cannot be decrypted after a volume loss.
+
+### Change settings later
+
+To change a setting, you create the container again with the same options plus the change. The volumes keep your data. Keep the options in two files, so that none gets lost. This also adds the protections that Compose has.
+
+1. In a directory of its own, save your settings as `portico.env`. If you started with OIDC, you have this file: add the line below to it. Write values **without quotes**, because Docker would pass the quotes to Portico. The file can hold secrets, so run `chmod 600 portico.env`.
+
+   ```env
+   PORTICO_CATALOG_URL=https://models.dev/api.json
+   ```
+
+   This setting updates the model catalog and its prices regularly.
+
+2. Next to it, save the complete command as `portico-run.sh`. If you started Portico with another port or more options, write yours here.
+
+   ```sh
+   docker run -d --name portico \
+     --read-only --cap-drop ALL --security-opt no-new-privileges \
+     --restart unless-stopped --stop-timeout 20 \
+     --env-file portico.env \
+     -p 127.0.0.1:8080:8080 \
+     -v portico-data:/var/lib/portico -v portico-keys:/keys \
+     portico
+   ```
+
+   The container gets a read-only root file system, no Linux capabilities and automatic restarts.
+
+3. Replace the container. Repeat this step after every change to one of the two files.
+
+   ```sh
+   docker stop portico
+   docker rm portico
+   sh portico-run.sh
+   ```
+
+   Then run `docker logs portico` until it shows `portico listening`. If Docker or the log reports an error, correct the file and repeat this step.
+
+**The sections below are written for Compose.** Where they say `.env`, use `portico.env`. Where they say `docker compose up -d`, repeat step 3. `PORTICO_PORT` works only in Compose.
+
+To upgrade or roll back, follow [Upgrade a single container](upgrade-and-backup.md#upgrade-a-single-container).
+
+### Use Compose when the host runs for other people
+
+**Already running Portico with `docker run`? Stop here.** The steps below create a second, empty instance. They do not move the data of the one you run, and they need the port that it holds.
+
+Compose v2 runs the same image with a read-only root file system, no Linux capabilities, automatic restarts and regular updates of the model catalog and its prices.
+
+1. Build the image as in step 1 of [Start a new instance](#start-a-new-instance). Copy [compose.yaml](https://github.com/caoergou/portico/blob/main/deploy/selfhost/compose.yaml) into a new, empty directory.
+2. In that directory create a new `.env` with these settings. Choose a project name unused on this host to isolate the volumes. If the shell already sets either variable, unset it or use the intended value. For OIDC, add the settings from [Optional OIDC sign-in](#optional-oidc-sign-in) now. The Compose file names the future release by default, so the image setting is required until then.
 
    ```env
    COMPOSE_PROJECT_NAME=portico-pilot
-   PORTICO_IMAGE=portico:local
+   PORTICO_IMAGE=portico
    ```
 
-   Run `docker compose config --images` and check for `portico:local`. Then run `docker compose up -d --pull never`.
-
-   With OIDC configured, skip steps 3 to 5. There is no setup code and no setup page. The identity provider sends the browser back to the configured public address, which is `PORTICO_PUBLIC_URL` in `.env` or `public_url` in `portico.yaml`. First make sure that address reaches Portico. For a remote address this means the [HTTPS reverse proxy](#public-url-https-reverse-proxy-and-trusted-proxies) is in place. Then open that address, sign in through your identity provider, and keep the sealing key you supplied.
-
-3. With local accounts, check the container logs to confirm Portico is waiting for initial setup:
+3. Run `docker compose config --images` and check for `portico`. Then start it. The command returns when Portico is ready. If it fails, `docker compose logs portico` says why.
 
    ```sh
-   docker compose logs portico
+   docker compose up -d --wait --pull never
    ```
 
-   Portico never prints the one-time setup code into logs. Read the code inside the container using the command logged at startup:
+4. With local accounts, read the setup code, then do steps 6 and 7 of [Start a new instance](#start-a-new-instance). With OIDC, open the public address instead.
 
    ```sh
    docker compose exec portico portico-server setup-token
    ```
-
-   If you started the container with `docker run`, replace `<container>` with your container name:
-
-   ```sh
-   docker exec <container> portico-server setup-token
-   ```
-
-   The code expires after one hour. Restart the container to generate a new code if it expires.
-
-4. Open [http://localhost:8080/setup](http://localhost:8080/setup) on the host. Enter the setup code, confirm the public URL, and create the first administrator account with a password of at least 10 characters.
-5. On the completion screen, download the one-time backup of the credential sealing key and store it in a restricted secret store outside the host and data volume. Without it, saved provider keys and proxy credentials cannot be decrypted after a volume loss.
 
 ## Use Portico on your own
 
@@ -97,40 +169,81 @@ Local email-and-password accounts are ready as soon as `/setup` finishes. Passwo
 
 > Choose OIDC **before** completing first-run `/setup`. An installation already initialized with local accounts cannot switch to OIDC in place.
 
-To sign in through your organization's OpenID Connect identity provider:
+To sign in through your organization's OpenID Connect identity provider, first do steps 1 and 2 of [Start a new instance](#start-a-new-instance). For Compose, do steps 1 and 2 of [Use Compose](#use-compose-when-the-host-runs-for-other-people). Then:
 
 1. Register `<public_url>/auth/callback` (for example `https://ai.example.com/auth/callback`) as the redirect URI with your identity provider.
 2. Generate a session secret (at least 32 bytes, for example `openssl rand -hex 32`) and a credential sealing key (for example `openssl rand -base64 32`). When OIDC is configured before first start, Portico skips `/setup` and does not auto-generate these keys, so supply both explicitly.
-3. Configure OIDC in `.env` before starting Portico:
+3. Write the settings to a file before you start Portico. With `docker run`, name it `portico.env` and leave the values **without quotes**, because Docker would pass the quotes to Portico. With Compose, add them to `.env` and put the secret values in single quotes. The file holds secrets, so run `chmod 600` on it.
 
    ```env
    PORTICO_PUBLIC_URL=https://ai.example.com
    PORTICO_OIDC_ISSUER=https://idp.example.com
    PORTICO_OIDC_CLIENT_ID=portico
-   PORTICO_OIDC_CLIENT_SECRET='your-client-secret'
-   PORTICO_SESSION_SECRET='replace-with-at-least-32-random-bytes'
-   PORTICO_CREDENTIAL_SEAL_KEY='replace-with-32-byte-base64-key'
-   PORTICO_ADMIN_SUB='exact-admin-sub-claim'
+   PORTICO_OIDC_CLIENT_SECRET=your-client-secret
+   PORTICO_SESSION_SECRET=replace-with-at-least-32-random-bytes
+   PORTICO_CREDENTIAL_SEAL_KEY=replace-with-32-byte-base64-key
+   PORTICO_ADMIN_SUB=exact-admin-sub-claim
    ```
 
-   Or in `portico.yaml` (supplying `PORTICO_CREDENTIAL_SEAL_KEY` in the environment):
+4. Start Portico for the first time. In the directory of `portico.env`, run:
 
-   ```yaml
-   profile: selfhost
-   public_url: https://ai.example.com
-   database: /var/lib/portico/portico.db
-   oidc:
-     issuer: https://idp.example.com
-     client_id: portico
-     client_secret: !env PORTICO_OIDC_CLIENT_SECRET
-     session_secret: !env PORTICO_SESSION_SECRET
-     user_claim: sub
-     admin_subject: exact-admin-sub-claim
-     default_groups: [members]
-   groups:
-     members:
-       allow: ["model:*"]
+   ```sh
+   docker run -d --name portico --env-file portico.env -p 127.0.0.1:8080:8080 -v portico-data:/var/lib/portico -v portico-keys:/keys portico
    ```
+
+   With Compose, run `docker compose up -d --wait --pull never` instead.
+
+5. Run `docker logs portico`, or `docker compose logs portico`, until it shows `portico listening`. The log must also show `OIDC sign-in enabled`. If it shows `setup required` instead, Portico did not get the settings. Do not open the setup page. Correct the file, run `docker rm -f portico` and repeat step 4. With Compose, only repeat step 4.
+6. Make sure that the public address reaches Portico, because the identity provider sends the browser back to it. For a remote address this means that the [HTTPS reverse proxy](#public-url-https-reverse-proxy-and-trusted-proxies) is in place. Then open that address and sign in through your identity provider. There is no setup code and no setup page.
+7. Store a copy of `PORTICO_CREDENTIAL_SEAL_KEY` in a restricted secret store outside the host and data volume. Without it, saved provider keys and proxy credentials cannot be decrypted.
+
+#### Use a configuration file for OIDC
+
+Instead of the settings in step 3, you can use a `portico.yaml`, for example to assign groups:
+
+```yaml
+profile: selfhost
+public_url: https://ai.example.com
+database: /var/lib/portico/portico.db
+optional_plugin_dirs:
+  - path: /etc/portico/selfhost/plugins
+    when_any_env: [PORTICO_UPSTREAM_MODEL]
+oidc:
+  issuer: https://idp.example.com
+  client_id: portico
+  client_secret: !env PORTICO_OIDC_CLIENT_SECRET
+  session_secret: !env PORTICO_SESSION_SECRET
+  user_claim: sub
+  admin_subject: exact-admin-sub-claim
+  default_groups: [members]
+groups:
+  members:
+    allow: ["model:*"]
+```
+
+The file in step 3 then holds only the three secrets and the path of the configuration inside the container:
+
+```env
+PORTICO_CONFIG=/etc/portico/portico.yaml
+PORTICO_OIDC_CLIENT_SECRET=your-client-secret
+PORTICO_SESSION_SECRET=replace-with-at-least-32-random-bytes
+PORTICO_CREDENTIAL_SEAL_KEY=replace-with-32-byte-base64-key
+```
+
+In step 4, also mount `portico.yaml`. Portico runs as user `65532` and must be able to read it.
+
+```sh
+docker run -d --name portico --env-file portico.env -v "$PWD/portico.yaml:/etc/portico/portico.yaml:ro" -p 127.0.0.1:8080:8080 -v portico-data:/var/lib/portico -v portico-keys:/keys portico
+```
+
+With Compose, add the mount to a `compose.override.yaml` next to `compose.yaml`:
+
+```yaml
+services:
+  portico:
+    volumes:
+      - ./portico.yaml:/etc/portico/portico.yaml:ro
+```
 
 #### Assign groups from the identity provider
 

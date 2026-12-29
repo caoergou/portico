@@ -17,7 +17,7 @@
       <a class="mark" href="../index.html"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%7Bfill%3A%2326262b%3Bstroke%3A%2374747d%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%23111113%22%2F%3E%3Cpath%20d%3D%22M8%2019v-6a5%205%200%200%201%2010%200v6m-5%200v-5%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E" alt="">Portico</a>
       <nav>
         <a class="wide-nav" href="../index.html#quickstart">Quick Start</a>
-        <a class="wide-nav" href="../index.html#why-portico">Why Portico</a>
+        <a class="wide-nav" href="../index.html#why-portico">What it does</a>
         <a href="../index.html#docs" class="active">Docs</a>
         <a href="https://github.com/caoergou/portico">GitHub</a>
         <a class="lang-pill" href="../zh/site-docs/upgrade-and-backup.html" hreflang="zh-CN" lang="zh-CN">中文</a>
@@ -73,7 +73,7 @@
 <h2 id="what-to-back-up">What to back up</h2>
 <p>Keep off-host backups of two separate things:</p>
 <ol>
-<li><strong>SQLite data volume</strong> (<code>portico-data</code>, mounted at <code>/var/lib/portico</code> in Compose or <code>/data</code> by default): stores <code>portico.db</code>, including members, key metadata, sealed provider accounts, spend limits, holds, audit records, and the usage ledger.</li>
+<li><strong>SQLite data volume</strong> (<code>portico-data</code>, mounted at <code>/var/lib/portico</code> in Compose and in the <code>docker run</code> command of the <a href="install.html">installation guide</a>, or at <code>/data</code> by default): stores <code>portico.db</code>, including members, key metadata, sealed provider accounts, spend limits, holds, audit records, and the usage ledger.</li>
 <li><strong>Credential sealing key</strong>:
    - If you used first-run <code>/setup</code>, keep both the <code>portico-keys</code> volume (<code>/keys</code>) and the one-time key backup you downloaded after setup.
    - If you supply the sealing key through the environment, back up <code>PORTICO_CREDENTIAL_SEAL_KEY</code> (and <code>PORTICO_PREVIOUS_CREDENTIAL_SEAL_KEY</code> when rotating). The default <code>compose.yaml</code> forwards those two variables; if you use <code>PORTICO_CREDENTIAL_SEAL_KEYS</code> for multi-key keyring rotation, add <code>PORTICO_CREDENTIAL_SEAL_KEYS</code> explicitly under <code>services.portico.environment</code> in <code>compose.yaml</code> and back up its value as well.
@@ -136,6 +136,7 @@ portico-server migrate-to-postgres --sqlite-path /var/lib/portico/portico.db --p
 </details>
 
 <h2 id="safe-upgrade-checklist">Safe upgrade checklist</h2>
+<p>These steps are for Compose. For an instance that runs with <code>docker run</code>, use <a href="#upgrade-a-single-container">Upgrade a single container</a>.</p>
 <p>Use these registry steps only for a verified release and a supported source database. For a local build, test with a copy first, keep the local image override and skip the registry pull.</p>
 <ol>
 <li>Read the <a href="#steps-for-each-release">steps for each release</a> after yours. Record the current <code>PORTICO_IMAGE</code> tag before making changes, and confirm you have an off-host copy of the credential sealing key and a recent database backup.</li>
@@ -151,6 +152,28 @@ portico-server migrate-to-postgres --sqlite-path /var/lib/portico/portico.db --p
 
 <ol start="5">
 <li>Send one test request with an existing personal key and verify it appears under <strong>Request records</strong>.</li>
+</ol>
+<h3 id="upgrade-a-single-container">Upgrade a single container</h3>
+<p>These steps are for an instance that runs with <code>docker run</code> and keeps its data in the default SQLite database. They use <code>portico-run.sh</code> and <code>portico.env</code>. If you do not have these files yet, do steps 1 and 2 of <a href="install.html#change-settings-later">Change settings later</a> first. Run all commands in the directory of the two files.</p>
+<ol>
+<li>Do step 1 of the checklist above. Then give the image that you run now a second name, and build the new one. Portico keeps running meanwhile.</li>
+</ol>
+<pre><code class="language-sh">docker tag &quot;$(docker inspect --format &#x27;{{.Image}}&#x27; portico)&quot; portico:previous&#10;docker build -t portico https://github.com/caoergou/portico.git</code></pre>
+
+<ol start="2">
+<li>Stop Portico and copy its data directory out of the volume. Move an earlier copy with this name away first.</li>
+</ol>
+<pre><code class="language-sh">docker stop portico&#10;(umask 077; docker cp portico:/var/lib/portico - &gt; portico-data-backup.tar)</code></pre>
+
+<p>Store a copy of this file off the host. It does not contain the sealing key, which you keep separately.</p>
+<ol start="3">
+<li>Check that the last line of <code>portico-run.sh</code> is <code>portico</code>, also after an earlier rollback. Then start the new image:</li>
+</ol>
+<pre><code class="language-sh">docker rm portico&#10;sh portico-run.sh</code></pre>
+
+<p>Run <code>docker logs portico</code> until it shows <code>portico listening</code>. If it shows an error instead, <a href="#roll-back-a-single-container">roll back</a>.</p>
+<ol start="4">
+<li>Do step 5 of the checklist above.</li>
 </ol>
 <h2 id="steps-for-each-release">Steps for each release</h2>
 <p>Before you upgrade, read the steps of every release after the one you run, newest first. Changes that need nothing from you are in the <a href="https://github.com/caoergou/portico/releases">release notes</a>. Before <code>1.0.0</code>, a minor version may change configuration or behavior.</p>
@@ -265,7 +288,7 @@ portico-server migrate-to-postgres --sqlite-path /var/lib/portico/portico.db --p
 </ol>
 <p>The first statement turns video off for every model. The second removes the results of all feature tests of the models that had a video test; run the tests again when you need them. Requests, costs, limits and keys stay as they are.</p>
 <h2 id="safe-rollback-steps">Safe rollback steps</h2>
-<p>If you need to roll back to a previous version after a schema or version change:</p>
+<p>If you need to roll back to a previous version after a schema or version change, follow these steps with Compose. With <code>docker run</code> and the default SQLite database, use <a href="#roll-back-a-single-container">Roll back a single container</a>.</p>
 <ol>
 <li>Stop Portico cleanly and ensure no other process has the data volume open:</li>
 </ol>
@@ -280,6 +303,24 @@ portico-server migrate-to-postgres --sqlite-path /var/lib/portico/portico.db --p
 
 <ol start="5">
 <li>Verify that an existing personal key works, historical usage is visible, and a saved provider account still passes a test probe.</li>
+</ol>
+<h3 id="roll-back-a-single-container">Roll back a single container</h3>
+<p>These steps are for the default SQLite database. They return to the image and the copy that you kept in <a href="#upgrade-a-single-container">Upgrade a single container</a>. First read the notes that start with <strong>Before a rollback</strong> above, and <a href="#until-the-upgrade-is-settled">Until the upgrade is settled</a>.</p>
+<ol>
+<li>In <code>portico-run.sh</code>, change the last line from <code>portico</code> to <code>portico:previous</code>. Then replace the container and read the log:</li>
+</ol>
+<pre><code class="language-sh">docker stop portico&#10;docker rm portico&#10;sh portico-run.sh&#10;docker logs portico</code></pre>
+
+<p>Repeat the last command until the log shows <code>portico listening</code> or an error. With <code>portico listening</code>, all data is kept: go to step 4. If the log shows an error instead, such as a data version that <code>is newer than supported version</code>, the earlier image cannot read the upgraded database: go on with step 2.</p>
+<ol start="2">
+<li>Stop Portico and restore the copy into a new volume. The current volume stays as it is. If <code>portico-data-restored</code> already exists from an earlier rollback, use another new name.</li>
+</ol>
+<pre><code class="language-sh">docker stop portico&#10;docker create --name portico-restore -v portico-data-restored:/var/lib/portico portico:previous&#10;docker cp - portico-restore:/var/lib &lt; portico-data-backup.tar&#10;docker rm -v portico-restore</code></pre>
+
+<p>The copy ends at the moment of the upgrade. Requests, spending and changes after it are only in the old volume.</p>
+<ol start="3">
+<li>In <code>portico-run.sh</code>, change <code>portico-data</code> to <code>portico-data-restored</code>. Then repeat the commands of step 1.</li>
+<li>Do step 5 above.</li>
 </ol>
 <hr />
 <p><a href="inspect-request.html">← Inspect a request</a></p>
@@ -301,7 +342,10 @@ portico-server migrate-to-postgres --sqlite-path /var/lib/portico/portico.db --p
 <li><a href="#check-multiple-replicas">Check multiple replicas</a></li>
 </ul>
 </li>
-<li><a href="#safe-upgrade-checklist">Safe upgrade checklist</a></li>
+<li><a href="#safe-upgrade-checklist">Safe upgrade checklist</a><ul>
+<li><a href="#upgrade-a-single-container">Upgrade a single container</a></li>
+</ul>
+</li>
 <li><a href="#steps-for-each-release">Steps for each release</a><ul>
 <li><a href="#v010-not-released-yet">v0.1.0 (not released yet)</a></li>
 </ul>
@@ -309,7 +353,10 @@ portico-server migrate-to-postgres --sqlite-path /var/lib/portico/portico.db --p
 <li><a href="#guardrail-personal-data-formats">Guardrail personal data formats</a></li>
 <li><a href="#prices-of-model-names-with-a-prefix">Prices of model names with a prefix</a></li>
 <li><a href="#until-the-upgrade-is-settled">Until the upgrade is settled</a></li>
-<li><a href="#safe-rollback-steps">Safe rollback steps</a></li>
+<li><a href="#safe-rollback-steps">Safe rollback steps</a><ul>
+<li><a href="#roll-back-a-single-container">Roll back a single container</a></li>
+</ul>
+</li>
 </ul>
 </div>
 
@@ -345,13 +392,6 @@ document.querySelectorAll('pre > code').forEach(code => {
   });
   code.parentElement.appendChild(btn);
 });
-const views = document.querySelectorAll('.switcher button');
-views.forEach(button => button.addEventListener('click', () => {
-  views.forEach(view => {
-    view.setAttribute('aria-pressed', String(view === button));
-    document.getElementById(view.getAttribute('aria-controls')).hidden = view !== button;
-  });
-}));
 </script>
 </body>
 </html>
