@@ -627,12 +627,13 @@ describe("inbox workbench", () => {
   })
 
   it("names every missing currency once, including when the same model also needs a price", () => {
-    const both = { public_model: "chat", price: null, unpriced_effect: "refused",
+    const both = { public_model: "chat", price: null, unpriced_effect: "skipped",
       missing_rate: "EUR", missing_rates: ["EUR", "CNY", "EUR"] }
     const html = inbox({ chat: both })
     expect(html.match(/data-unpriced-model="chat"/g)).toHaveLength(1)
     expect(html).not.toContain('data-testid="inbox-rates"')
-    expect(html).toContain("Exchange rates are missing for EUR and CNY.")
+    expect(html).toContain("Requests from members with a spending limit skip providers without a price.")
+    expect(html).toContain("Exchange rates are missing for EUR and CNY. A price needs an exchange rate when a spending limit uses a different currency.")
     expect(html.match(/href="\/settings\?from=%2Finbox"/g)).toHaveLength(1)
     const rates = inbox({ chat: { public_model: "chat", missing_rates: ["EUR", "CNY"] } })
     expect(rates.match(/data-rateless-model="chat"/g)).toHaveLength(1)
