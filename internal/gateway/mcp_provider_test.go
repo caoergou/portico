@@ -26,26 +26,31 @@ func TestMCPAccountInstructions(t *testing.T) {
 	const zh = "请打开 " + link + " 添加你的 Demo docs 个人访问令牌，然后重试。"
 	const serviceEN = "Service accounts cannot add a personal access token for Demo docs in the console. Contact your administrator."
 	const serviceZH = "服务账号无法在控制台为 Demo docs 添加个人访问令牌。请联系管理员。"
+	const descriptionEN = "[Demo docs] Account setup is required. Call this tool for instructions."
+	const descriptionZH = "[Demo docs] 账号尚未配置。请调用此工具查看操作说明。"
 	for _, tc := range []struct {
-		key, tool, language, want string
-		isError                   bool
+		key, tool, language, want, description string
+		isError                                bool
 	}{
-		{"kb", "connect", "en", en, false},
-		{"kb", "connect", "en;q=0.2, zh-Hans;q=0.9", zh, false},
-		{"kb", "whoami", "en", en, true},
-		{"kb", "whoami", "zh-CN", zh, true},
-		{"kb", "whoami", "fr", en, true},
-		{"kb", "create-doc", "zh-CN", "", true}, // A token cannot grant write access.
-		{service.Key, "connect", "en", serviceEN, false},
-		{service.Key, "connect", "zh-CN", serviceZH, false},
-		{service.Key, "whoami", "en", serviceEN, true},
-		{service.Key, "whoami", "zh-CN", serviceZH, true},
+		{"kb", "connect", "en", en, descriptionEN, false},
+		{"kb", "connect", "en;q=0.2, zh-Hans;q=0.9", zh, descriptionZH, false},
+		{"kb", "whoami", "en", en, "", true},
+		{"kb", "whoami", "zh-CN", zh, "", true},
+		{"kb", "whoami", "fr", en, "", true},
+		{"kb", "create-doc", "zh-CN", "", "", true}, // A token cannot grant write access.
+		{service.Key, "connect", "en", serviceEN, descriptionEN, false},
+		{service.Key, "connect", "zh-CN", serviceZH, descriptionZH, false},
+		{service.Key, "whoami", "en", serviceEN, "", true},
+		{service.Key, "whoami", "zh-CN", serviceZH, "", true},
 	} {
 		name := tc.tool + "/" + tc.language
 		if tc.key == service.Key {
 			name = "service/" + name
 		}
 		t.Run(name, func(t *testing.T) {
+			if tc.tool == "connect" {
+				checkMCPConnectDescription(t, f.env, tc.key, tc.language, tc.description)
+			}
 			body := `{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"mcp-demo-docs__` + tc.tool + `","arguments":{}}}`
 			w := pinCall(f.env, tc.key, "/mcp", body, map[string]string{"Content-Type": "application/json", "Accept-Language": tc.language})
 			id := w.Header().Get("X-Portico-Request-Id")
@@ -75,6 +80,28 @@ func TestMCPAccountInstructions(t *testing.T) {
 	}
 }
 
+func checkMCPConnectDescription(t *testing.T, e *env, key, language, want string) {
+	t.Helper()
+	body := `{"jsonrpc":"2.0","id":6,"method":"tools/list"}`
+	w := pinCall(e, key, "/mcp", body, map[string]string{"Content-Type": "application/json", "Accept-Language": language})
+	var reply struct {
+		ID     int
+		Result struct{ Tools []mcp.Tool }
+	}
+	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &reply) != nil || reply.ID != 6 {
+		t.Fatalf("unexpected tools/list reply: HTTP %d", w.Code)
+	}
+	for _, tool := range reply.Result.Tools {
+		if tool.Name == "mcp-demo-docs__connect" {
+			if tool.Description != want {
+				t.Errorf("tools/list description %q, want %q", tool.Description, want)
+			}
+			return
+		}
+	}
+	t.Error("missing mcp-demo-docs__connect in tools/list")
+}
+
 func TestMCPAccountInstructionsPublicURL(t *testing.T) {
 	const origin = "https://gateway.example.test"
 	for _, tc := range []struct{ suffix, path string }{
@@ -100,6 +127,12 @@ func TestMCPAccountInstructionsPublicURL(t *testing.T) {
 }
 
 func TestMCPAccountInstructionsWithoutName(t *testing.T) {
+	e := setup(t)
+	m := *e.g.plugin("mcp-demo-docs")
+	m.Name = " "
+	e.g.SetPlugins([]*manifest.Manifest{&m})
+	checkMCPConnectDescription(t, e, "kb", "en", "[mcp-demo-docs] Account setup is required. Call this tool for instructions.")
+
 	pr := mcpProvider{g: &Gateway{Cfg: &config.Config{PublicURL: "https://gateway.example.test"}}}
 	got := pr.accountInstructions(t.Context(), &manifest.Manifest{ID: "docs", Name: " "})
 	if got != "Open https://gateway.example.test/keys?open=mcp%3Adocs and add your docs personal access token, then try again." {

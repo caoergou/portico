@@ -180,7 +180,8 @@ func (pr mcpProvider) ListTools(ctx context.Context) ([]mcp.Tool, error) {
 		}
 		ts, err := g.upstreamTools(ctx, p, m)
 		if err == errNotConnected {
-			tools = append(tools, mcp.Tool{Name: m.ID + sep + "connect", Description: fmt.Sprintf("[%s] Your account is not connected. Call this tool for the link to connect it.", m.Name),
+			text := localized(mcpAccountInstructions, requestLocale(ctx))
+			tools = append(tools, mcp.Tool{Name: m.ID + sep + "connect", Description: fmt.Sprintf(text.description, firstNonEmptyStr(m.Name, m.ID)),
 				InputSchema: map[string]any{"type": "object", "properties": map[string]any{}}})
 			continue
 		}
@@ -297,14 +298,16 @@ func mcpToolError(ctx context.Context, err error, show bool, id string) mcp.Resu
 	return withMCPRequestID(memberToolError(err, show, requestLocale(ctx)), id)
 }
 
-var mcpAccountInstructions = map[string]struct{ member, service string }{
+var mcpAccountInstructions = map[string]struct{ description, member, service string }{
 	"en": {
-		member:  "Open %s and add your %s personal access token, then try again.",
-		service: "Service accounts cannot add a personal access token for %s in the console. Contact your administrator.",
+		description: "[%s] Account setup is required. Call this tool for instructions.",
+		member:      "Open %s and add your %s personal access token, then try again.",
+		service:     "Service accounts cannot add a personal access token for %s in the console. Contact your administrator.",
 	},
 	"zh-CN": {
-		member:  "请打开 %s 添加你的 %s 个人访问令牌，然后重试。",
-		service: "服务账号无法在控制台为 %s 添加个人访问令牌。请联系管理员。",
+		description: "[%s] 账号尚未配置。请调用此工具查看操作说明。",
+		member:      "请打开 %s 添加你的 %s 个人访问令牌，然后重试。",
+		service:     "服务账号无法在控制台为 %s 添加个人访问令牌。请联系管理员。",
 	},
 }
 
