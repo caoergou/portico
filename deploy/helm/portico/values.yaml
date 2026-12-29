@@ -72,6 +72,15 @@ extraPlugins: {}
 #    id: search-exa
 #    ...
 
+# Signed packages and reports, separate from extraPlugins. When enabled, supply
+# both names in the release namespace. The chart creates neither resource.
+extensions:
+  enabled: false
+  # Dedicated PVC with *.portico.json and reports/, mounted read-only.
+  existingClaim: ""
+  # PORTICO_EXTENSION_PUBLIC_KEY holds the base64 Ed25519 PKIX DER public key.
+  existingSecret: ""
+
 # Provide PORTICO_OIDC_*, PORTICO_SESSION_SECRET, PORTICO_ADMIN_SUB, PORTICO_METRICS_TOKEN,
 # and provider credentials via an existing Secret in production.
 secretEnv: {}

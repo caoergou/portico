@@ -119,6 +119,39 @@ What the acceptance suite in the repository (`scripts/multi-replica-acceptance.s
 
 See the [multi-replica deployment guide](../../../docs/guide/multi-replica.md), [upgrade and backup](../../../docs/guide/upgrade-and-backup.md#postgresql), and [known limitations](../../../docs/known-limitations.md).
 
+### Load signed packages and usage reports
+
+This option is off by default. For a reader from [portico-plugins](https://github.com/caoergou/portico-plugins), prepare two resources in the release namespace. The chart creates neither of them.
+
+1. Provision a dedicated filesystem PVC, here `portico-packages`. Put signed `<package-id>.portico.json` files at its root and usage reports in `reports/<source>.usage.json`. Use regular files up to 32 KiB each. The gateway mounts the entire claim read-only at `/etc/portico/extensions`. Keep it separate from the writable SQLite volume. For multiple replicas, choose storage that every gateway pod can mount at the same time.
+2. Give the gateway read access. The defaults use UID `65532` and filesystem group `65532`. On the writer side, set group `65532` on the root, `reports/` and their files. Use mode `2750` for directories and `0640` for files, including each replacement. A separate collector can own `reports/` while only the publisher can change the packages. Keep reports private. Check the effective permissions if your storage driver manages group ownership.
+3. Obtain the trusted publisher's **public** Ed25519 key as base64 text encoding the PKIX DER bytes. Save that text in `publisher.pub.b64`. Keep the private signing key outside the cluster. The command below reads the text directly and Kubernetes handles the Secret's own encoding.
+
+   ```sh
+   kubectl -n portico create secret generic portico-package-key \
+     --from-file=PORTICO_EXTENSION_PUBLIC_KEY=publisher.pub.b64
+   ```
+
+Add the following to your release values file and run the same Helm upgrade command as above, keeping your other values files. Remove `PORTICO_EXTENSION_DIR` and `PORTICO_EXTENSION_PUBLIC_KEY` from `extraEnv` and `secretEnv` first. Installations that supply these variables themselves can keep doing so with this option off.
+
+```yaml
+extensions:
+  enabled: true
+  existingClaim: portico-packages
+  existingSecret: portico-package-key
+```
+
+Open **Plugins** as an administrator. On the reader, open **Review and install** and **View signature details**. Check the signing key fingerprint, review the permissions and risks, acknowledge them and choose **Install**. Then select **Go to Usage and resets** and open **Connect report**. For `reports/team.usage.json`, enter `team` as the **Source name** and choose **Connect report**. Verify that the report shows the expected usage.
+
+Refresh **Plugins** after replacing files on the claim. New files need no pod restart. Review changed packages before using the new version. If you change the public key in the same Secret, restart the gateway pods to refresh their environment. For the release above, run `kubectl -n portico rollout restart deployment/portico` and wait for `kubectl -n portico rollout status deployment/portico`.
+
+| Symptom | What to check |
+|---|---|
+| Pod cannot start | Inspect pod events with `kubectl -n portico describe pod <pod-name>`. Check the claim, Secret and required key in that namespace. |
+| **Plugins** reports an unusable key or a signature mismatch | Check the public key format and the package signer. A PEM file or the base64 of a PEM file will fail. |
+| Directory unreadable, packages skipped or no packages found | Check the mounted root, names, file types and permissions. The root can have at most 512 entries. The gateway logs a reason such as `directory_unreadable` or `package_unreadable`. |
+| Report unreadable | Check the source name, size and group permissions after the last write. A collector's mode `0600` excludes the gateway if the collector owns the file. |
+
 ---
 
 ## 3. Key Configuration Values
@@ -137,6 +170,9 @@ See the [multi-replica deployment guide](../../../docs/guide/multi-replica.md), 
 | `existingSecret` | `""` | Name of an existing `Secret` injected via `envFrom` (`PORTICO_OIDC_*`, `PORTICO_SESSION_SECRET`, `PORTICO_CREDENTIAL_SEAL_KEY`, `PORTICO_ADMIN_SUB`, `PORTICO_METRICS_TOKEN`). |
 | `secretEnv` | `{}` | Inline secret map (only for ephemeral testing; prefer `existingSecret` in production). |
 | `extraPlugins` | `{}` | Additional YAML plugin manifests mounted read-only at `/etc/portico/extra-plugins`. |
+| `extensions.enabled` | `false` | [Load signed packages and usage reports](#load-signed-packages-and-usage-reports) with both references below. |
+| `extensions.existingClaim` | `""` | Existing package and report PVC mounted read-only at `/etc/portico/extensions`. |
+| `extensions.existingSecret` | `""` | Existing Secret with the public key under `PORTICO_EXTENSION_PUBLIC_KEY`. |
 | `persistence.enabled` | `true` | Mounts a PVC at `/var/lib/portico` storing `portico.db` in `sqlite` mode (ignored when `database.type=postgresql`). |
 | `persistence.existingClaim` | `""` | Pre-existing PVC name to mount at `/var/lib/portico`; skips creating a new PVC when set. |
 | `resources.limits.memory` | `256Mi` | Enough without video. A clip takes about ten times its size in memory while its request is on the way: with `256Mi`, two clips of 7 MiB at once end the process. If members send video, set `1Gi`, which held eight of them. The chart sets `GOMEMLIMIT` to 90% of this limit (given in `Mi`, `Gi`, `M` or `G`), so the gateway frees unused memory before it reaches the limit; `extraEnv.GOMEMLIMIT` overrides it. |
