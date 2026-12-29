@@ -17,6 +17,32 @@
 {{- fail "drainTimeoutSeconds must be a whole number of seconds from 0 to 9223372036." -}}
 {{- end -}}
 {{- end -}}
+{{- $extensions := .Values.extensions | default dict -}}
+{{- if or (not (kindIs "map" $extensions)) (and (hasKey $extensions "enabled") (not (kindIs "bool" $extensions.enabled))) -}}
+{{- fail "extensions.enabled must be true or false." -}}
+{{- end -}}
+{{- if $extensions.enabled -}}
+{{- if omit $extensions "enabled" "existingClaim" "existingSecret" -}}
+{{- fail "extensions accepts only enabled, existingClaim and existingSecret." -}}
+{{- end -}}
+{{- range $field := list "existingClaim" "existingSecret" -}}
+{{- $name := get $extensions $field -}}
+{{- if or (not (kindIs "string" $name)) (gt (len $name) 253) (not (regexMatch "^[a-z0-9]([a-z0-9-]*[a-z0-9])?([.][a-z0-9]([a-z0-9-]*[a-z0-9])?)*$" $name)) -}}
+{{- fail (printf "Set extensions.%s to a valid Kubernetes resource name in the release namespace." $field) -}}
+{{- end -}}
+{{- end -}}
+{{- if and (not $isPostgres) .Values.persistence.enabled (eq $extensions.existingClaim (include "portico.pvcName" .)) -}}
+{{- fail "Use a separate extensions.existingClaim from the writable SQLite data claim." -}}
+{{- end -}}
+{{- if and (not .Values.existingSecret) (eq $extensions.existingSecret (include "portico.secretName" .)) -}}
+{{- fail "Set extensions.existingSecret to an existing Secret separate from the Secret this chart creates." -}}
+{{- end -}}
+{{- range $key := list "PORTICO_EXTENSION_DIR" "PORTICO_EXTENSION_PUBLIC_KEY" -}}
+{{- if or (hasKey ($.Values.extraEnv | default dict) $key) (hasKey ($.Values.secretEnv | default dict) $key) -}}
+{{- fail (printf "Remove %s from extraEnv and secretEnv before enabling extensions." $key) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -61,6 +87,12 @@ spec:
             - { name: http, containerPort: 8080 }
           env:
             - { name: PORTICO_CONFIG, value: /etc/portico/config/portico.yaml }
+            {{- if $extensions.enabled }}
+            - { name: PORTICO_EXTENSION_DIR, value: /etc/portico/extensions }
+            - name: PORTICO_EXTENSION_PUBLIC_KEY
+              valueFrom:
+                secretKeyRef: { name: {{ $extensions.existingSecret | quote }}, key: PORTICO_EXTENSION_PUBLIC_KEY }
+            {{- end }}
             {{- if .Values.publicURL }}
             - { name: PORTICO_PUBLIC_URL, value: {{ .Values.publicURL | quote }} }
             {{- end }}
@@ -98,6 +130,9 @@ spec:
           volumeMounts:
             - { name: config, mountPath: /etc/portico/config }
             - { name: extra-plugins, mountPath: /etc/portico/extra-plugins }
+            {{- if $extensions.enabled }}
+            - { name: extensions, mountPath: /etc/portico/extensions, readOnly: true }
+            {{- end }}
             {{- if $isPostgres }}
             - { name: keys, mountPath: /keys }
             {{- else }}
@@ -119,6 +154,10 @@ spec:
           configMap: { name: {{ include "portico.fullname" . }} }
         - name: extra-plugins
           configMap: { name: {{ include "portico.fullname" . }}-plugins }
+        {{- if $extensions.enabled }}
+        - name: extensions
+          persistentVolumeClaim: { claimName: {{ $extensions.existingClaim | quote }}, readOnly: true }
+        {{- end }}
         {{- if $isPostgres }}
         - name: keys
           emptyDir:

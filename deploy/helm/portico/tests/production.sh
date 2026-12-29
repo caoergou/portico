@@ -112,6 +112,57 @@ helm template demo "$chart" \
 assert_not_contains "$tmp/existing-claim.yaml" "kind: PersistentVolumeClaim" "existingClaim skips PVC creation"
 assert_contains "$tmp/existing-claim.yaml" "claimName: preexisting-portico-data" "existingClaim mounted in Deployment"
 
+# Signed packages use a separate, read-only claim on either database backend.
+assert_not_contains "$tmp/default.yaml" "PORTICO_EXTENSION_" "no package settings by default"
+assert_not_contains "$tmp/default.yaml" "name: extensions" "no package volume by default"
+refs=extensions.existingClaim=portico-packages,extensions.existingSecret=portico-package-key
+helm template demo "$chart" --set "extensions.enabled=true,$refs" >"$tmp/packages.yaml"
+helm template demo "$chart" -f "$chart/values-postgres-replicas.yaml" \
+    --set "extensions.enabled=true,$refs" >"$tmp/pg-packages.yaml"
+for rendered in "$tmp/packages.yaml" "$tmp/pg-packages.yaml"; do
+    assert_contains "$rendered" '{ name: PORTICO_EXTENSION_DIR, value: /etc/portico/extensions }' "package directory"
+    assert_contains "$rendered" '- name: PORTICO_EXTENSION_PUBLIC_KEY' "signing public key"
+    assert_contains "$rendered" 'secretKeyRef: { name: "portico-package-key", key: PORTICO_EXTENSION_PUBLIC_KEY }' "required Secret key"
+    assert_contains "$rendered" '{ name: extensions, mountPath: /etc/portico/extensions, readOnly: true }' "read-only mount"
+    assert_contains "$rendered" 'persistentVolumeClaim: { claimName: "portico-packages", readOnly: true }' "read-only source"
+    assert_contains "$rendered" "runAsUser: 65532" "package reader user"
+    assert_contains "$rendered" "fsGroup: 65532" "package reader group"
+done
+assert_contains "$tmp/packages.yaml" "claimName: demo-portico" "separate SQLite data"
+assert_not_contains "$tmp/pg-packages.yaml" "kind: PersistentVolumeClaim" "no PVC created for packages"
+assert_contains "$tmp/pg-packages.yaml" "mountPath: /keys" "PostgreSQL keys retained"
+
+# Sites that already provide these variables can keep doing so with the option off.
+helm template demo "$chart" --set "$refs" \
+    --set extraEnv.PORTICO_EXTENSION_DIR=/existing,extraEnv.PORTICO_EXTENSION_PUBLIC_KEY=external >"$tmp/own.yaml"
+assert_contains "$tmp/own.yaml" '{ name: PORTICO_EXTENSION_DIR, value: "/existing" }' "custom package directory"
+assert_contains "$tmp/own.yaml" '{ name: PORTICO_EXTENSION_PUBLIC_KEY, value: "external" }' "custom public key"
+assert_not_contains "$tmp/own.yaml" "name: extensions" "custom settings add no claim"
+
+reject_packages() {
+    expected=$1
+    shift
+    if helm template demo "$chart" --set extensions.enabled=true "$@" >"$tmp/bad.yaml" 2>"$tmp/bad.err"; then
+        echo "FAIL: missing validation for $expected" >&2
+        exit 1
+    fi
+    assert_contains "$tmp/bad.err" "$expected" "package configuration error"
+}
+reject_packages extensions.existingClaim --set extensions.existingSecret=portico-package-key
+reject_packages extensions.existingSecret --set extensions.existingClaim=portico-packages
+reject_packages extensions.existingClaim --set "$refs" --set-string 'extensions.existingClaim= '
+reject_packages extensions.existingSecret --set "$refs" --set extensions.existingSecret=bad/name
+reject_packages extensions.existingSecret --set "$refs" --set extensions.existingSecret=demo-portico
+reject_packages extensions.enabled --set "$refs" --set-string extensions.enabled=false
+reject_packages extensions --set "$refs" --set extensions.mountPath=/custom
+reject_packages extensions --set "$refs" --set extensions.readOnly=false
+reject_packages extensions.existingClaim --set "$refs" --set extensions.existingClaim=demo-portico
+reject_packages extensions.existingClaim --set "$refs" --set persistence.existingClaim=portico-packages
+for variable in PORTICO_EXTENSION_DIR PORTICO_EXTENSION_PUBLIC_KEY; do
+    reject_packages "$variable" --set "$refs" --set "extraEnv.$variable=duplicate"
+    reject_packages "$variable" --set "$refs" --set "secretEnv.$variable=duplicate"
+done
+
 # 4. Ingress streaming defaults, override, and opt-out.
 helm template demo "$chart" \
     --set ingress.enabled=true \
