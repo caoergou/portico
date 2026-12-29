@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"math"
 	"net/http"
-	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -248,14 +247,6 @@ func mergeProviderModelCards(base, over ModelCard) ModelCard {
 	return base
 }
 
-func endpointOriginRoot(rawURL string) (string, bool) {
-	u, err := url.Parse(strings.TrimSpace(rawURL))
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil {
-		return "", false
-	}
-	return u.Scheme + "://" + u.Host, true
-}
-
 // 1. LiteLLM Proxy Prober (scoped relative "model/info")
 type liteLLMProber struct{}
 
@@ -329,8 +320,12 @@ func (liteLLMProber) Probe(ctx context.Context, sb *ProberSandbox, _ []compatibl
 	return out
 }
 
-// 2. New-API / One-API Relay Prober (public unauthenticated "/api/pricing")
+// 2. New-API / One-API Relay Prober (public unauthenticated "/api/pricing" under the relay mount)
 type newAPIProber struct{}
+
+// newAPIPlaceholderRatio is what New-API lists for a model whose ratio nobody
+// set. It is not a price: resellers show it for models they sell at another one.
+const newAPIPlaceholderRatio = 37.5
 
 func (newAPIProber) Name() string { return "newapi" }
 
@@ -351,7 +346,7 @@ func (newAPIProber) Matches(header http.Header, items []compatibleModelItem) boo
 }
 
 func (newAPIProber) Probe(ctx context.Context, sb *ProberSandbox, _ []compatibleModelItem) map[string]ModelCard {
-	raw, _, err := sb.GetPublicOrigin(ctx, "/api/pricing")
+	raw, _, err := sb.GetPublicMount(ctx, "/api/pricing")
 	if err != nil {
 		return nil
 	}
@@ -366,10 +361,21 @@ func (newAPIProber) Probe(ctx context.Context, sb *ProberSandbox, _ []compatible
 	if json.Unmarshal(raw, &payload) != nil || len(payload.Data) == 0 {
 		return nil
 	}
+	// A model with the placeholder in any of its rows gets no price from this
+	// list, whatever its other rows say: unknown stays unknown (INV-03).
+	placeholder := map[string]bool{}
+	for _, row := range payload.Data {
+		if row.ModelRatio != nil && *row.ModelRatio == newAPIPlaceholderRatio {
+			placeholder[strings.TrimSpace(row.ModelName)] = true
+		}
+	}
 	out := make(map[string]ModelCard, len(payload.Data))
 	for _, row := range payload.Data {
 		id := strings.TrimSpace(row.ModelName)
 		if id == "" || row.QuotaType != 0 || row.ModelRatio == nil || math.IsNaN(*row.ModelRatio) || math.IsInf(*row.ModelRatio, 0) || *row.ModelRatio < 0 {
+			continue
+		}
+		if placeholder[id] {
 			continue
 		}
 		comp := 1.0
@@ -538,7 +544,7 @@ func (sglangProber) Probe(ctx context.Context, sb *ProberSandbox, items []compat
 	if len(items) == 0 {
 		return nil
 	}
-	raw, _, err := sb.GetPublicOrigin(ctx, "/get_model_info")
+	raw, _, err := sb.GetPublicMount(ctx, "/get_model_info")
 	if err != nil {
 		return nil
 	}

@@ -295,3 +295,51 @@ it("keeps the caller's implicit dates while reconciling requests and bills in ei
     })
   }
 })
+
+it("pops back instead of leaving two equal requests entries after visiting billing, unless shared filters changed", () => {
+  const pushState = vi.fn()
+  const replaceState = vi.fn()
+  const back = vi.fn()
+  const dispatchEvent = vi.fn()
+  vi.stubGlobal("PopStateEvent", class extends Event {})
+  vi.stubGlobal("window", {
+    location: { href: "https://portal.invalid/traces?user=bob&range=7d" },
+    dispatchEvent,
+  })
+  vi.stubGlobal("history", { state: null, pushState, replaceState, back })
+  renderToStaticMarkup(createElement(I18nProvider, {
+    children: createElement(SessionSwitch, { active: false, showBilling: true }),
+  }))
+  capturedTabs.at(-1)!.onChange!("billing")
+  expect(pushState).toHaveBeenCalledTimes(1)
+  const pushedState = pushState.mock.calls[0][0]
+  expect(pushedState).toEqual({ billingFromRequests: "https://portal.invalid/traces?user=bob&range=7d" })
+
+  // Switching back to Requests (even after changing billing-only filters like team_id/page) pops history.back().
+  vi.stubGlobal("window", {
+    location: { href: "https://portal.invalid/traces?user=bob&range=7d&view=billing&team_id=eng&page=2" },
+    dispatchEvent,
+  })
+  vi.stubGlobal("history", { state: pushedState, pushState, replaceState, back })
+  renderToStaticMarkup(createElement(I18nProvider, {
+    children: createElement(SessionSwitch, { active: false, billing: true, showBilling: true }),
+  }))
+  capturedTabs.at(-1)!.onChange!("requests")
+  expect(back).toHaveBeenCalledTimes(1)
+  expect(replaceState).not.toHaveBeenCalled()
+
+  // If a shared filter (e.g. user=alice) was changed on Billing, keep it via replaceState instead of popping back to bob.
+  back.mockClear()
+  vi.stubGlobal("window", {
+    location: { href: "https://portal.invalid/traces?user=alice&range=7d&view=billing" },
+    dispatchEvent,
+  })
+  vi.stubGlobal("history", { state: pushedState, pushState, replaceState, back })
+  renderToStaticMarkup(createElement(I18nProvider, {
+    children: createElement(SessionSwitch, { active: false, billing: true, showBilling: true }),
+  }))
+  capturedTabs.at(-1)!.onChange!("requests")
+  expect(back).not.toHaveBeenCalled()
+  expect(replaceState).toHaveBeenCalledTimes(1)
+  expect(replaceState.mock.calls[0][2].toString()).toBe("https://portal.invalid/traces?user=alice&range=7d")
+})

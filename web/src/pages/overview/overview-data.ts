@@ -14,6 +14,8 @@ import type { HealthVerdict } from "../status/health"
 export { failingRoutes, formatCount, PENDING_CHANGED } from "@/lib/pending"
 
 // One link style on the overview and status pages: accent text, underlined on hover.
+/** The ID of the line about the providers on Overview, where the keyboard goes on when the guide below it closes. */
+export const STATUS_LINE = "overview-status"
 export const LINK = "inline-flex min-h-6 items-center text-primary underline-offset-4 hover:underline max-sm:min-h-11"
 
 // The gateway names why a request failed or was never sent. A cause this
@@ -85,14 +87,12 @@ export type FlowRow = {
 }
 
 export type FlowAccount = { id: string; name: string }
-export type FlowBackup = { connection: string; name: string }
 export type FlowAlert = AlertImpact & {
-  connection: string
   name: string
   state: string
+  reason?: string
   remaining_seconds: number
   recent_failures: number
-  backups: FlowBackup[]
   members_affected: boolean
   needs_admin: boolean
 }
@@ -558,60 +558,6 @@ const CREDENTIAL_ERROR_STATES = new Set([
 ])
 
 export const isCredentialErrorState = (state?: string) => !!state && CREDENTIAL_ERROR_STATES.has(state)
-
-// --- the classic route map --------------------------------------------------
-
-export type RouteOrigin = { label: string; sub: string }
-export type RouteStation = { id: string; label: string; sub: string; weight: number }
-export type ClassicRoutes = { origins: RouteOrigin[]; stations: RouteStation[] }
-
-export type ClassicRouteLabels = {
-  adminGroup: string
-  noGroup: string
-  people: string
-  otherAccounts: (count: number) => string
-  calls: (count: number) => string
-}
-
-const CLASSIC_STATIONS = 6
-const CLASSIC_ORIGINS = 4
-
-// The classic overview map: the groups that called most on the left, the models
-// that spent most on the right, and the accounts that serve each of them.
-export function classicRoutes(overview: Overview, accounts: Account[], labels: ClassicRouteLabels): ClassicRoutes {
-  const usage = new Map<string, { weight: number; calls: number }>()
-  for (const row of overview.by_capability) {
-    if (!isModel(row.capability)) continue
-    const id = modelName(row.capability)
-    const entry = usage.get(id) ?? { weight: 0, calls: 0 }
-    entry.weight += inCurrency(row.cost, "USD").USD ?? 0
-    entry.calls += row.calls
-    usage.set(id, entry)
-  }
-  const names = new Map<string, Set<string>>()
-  for (const account of accounts) {
-    for (const deployment of account.deployments ?? []) {
-      if (!deployment.public_model || !deployment.enabled) continue
-      const serving = names.get(deployment.public_model) ?? new Set<string>()
-      serving.add(account.name)
-      names.set(deployment.public_model, serving)
-    }
-  }
-  const stations = [...usage.entries()]
-    .sort((a, b) => b[1].weight - a[1].weight || b[1].calls - a[1].calls || a[0].localeCompare(b[0]))
-    .slice(0, CLASSIC_STATIONS)
-    .map(([id, entry]) => {
-      const serving = [...(names.get(id) ?? [])]
-      const sub = [serving[0], serving.length > 1 ? labels.otherAccounts(serving.length - 1) : ""].filter(Boolean).join(" · ")
-      return { id, label: id, sub, weight: entry.weight }
-    })
-  const origins = overview.by_group.slice(0, CLASSIC_ORIGINS).map((group) => ({
-    label: groupLabel(group.group, labels.adminGroup) || labels.noGroup,
-    sub: labels.calls(group.calls),
-  }))
-  if (origins.length === 0) origins.push({ label: labels.people, sub: "" })
-  return { origins, stations }
-}
 
 // --- member limits ----------------------------------------------------------
 

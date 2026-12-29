@@ -32,6 +32,7 @@ import (
 	"github.com/caoergou/portico/internal/manifest"
 	"github.com/caoergou/portico/internal/mcp"
 	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/portico/internal/model"
 	"github.com/caoergou/portico/internal/pricing"
 )
 
@@ -1765,18 +1766,25 @@ func TestFOCUSAndBillingExportPreEgressRefusalsAsKnownZero(t *testing.T) {
 	}
 }
 
-// A refusal has a known cost of zero but is no settled charge: it adds neither a
-// currency nor a zero to the totals of the period and of its billing group.
+// A refusal or unpriced skill read has a known cost of zero but is no settled
+// charge: it adds neither a currency nor a zero to the totals of the period and
+// of its billing group.
 func TestBillingTotalsLeaveOutRefusals(t *testing.T) {
 	e := limitsFixture(t)
 	created := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
 	for _, row := range []meter.Row{
-		{RequestID: "charged", Status: "ok", PriceSource: "rate_card", Microdollars: new(int64(4_800_000)), Currency: "CNY", TeamID: new("eng"),
+		{RequestID: "charged", Capability: "model:managed/demo", Status: "ok", PriceSource: "rate_card", Microdollars: new(int64(4_800_000)), Currency: "CNY", TeamID: new("eng"),
 			Dims: []meter.Dim{{Dim: "input_tokens", Quantity: 1, Currency: "CNY", PriceStatus: "known"}}},
-		{RequestID: "refused-beside", Status: "denied", Error: "budget exhausted", PriceSource: "unknown", CostPending: true, TeamID: new("eng")},
-		{RequestID: "refused-alone", Status: "denied", PriceSource: priceNoEgress, Microdollars: new(int64), Currency: "USD", TeamID: new("ops")},
+		{RequestID: "refused-beside", Capability: "model:managed/demo", Status: "denied", Error: "budget exhausted", PriceSource: "unknown", CostPending: true, TeamID: new("eng")},
+		{RequestID: "provider-429-beside", Capability: "model:managed/demo", Status: "error", Error: errModelFailure.Error(), PriceSource: "unknown", CostPending: true, TeamID: new("eng"),
+			Attempts: []meter.Attempt{{Status: "error", HTTPStatus: http.StatusTooManyRequests}}},
+		{RequestID: "skill-beside", Capability: "skill:notes", Status: "ok", CostPending: true, TeamID: new("eng"),
+			Dims: []meter.Dim{{Dim: "read", Quantity: 1, PriceStatus: "unknown"}}},
+		{RequestID: "refused-alone", Capability: "model:managed/demo", Status: "denied", PriceSource: priceNoEgress, Microdollars: new(int64), Currency: "USD", TeamID: new("ops")},
+		{RequestID: "provider-503-alone", Capability: "model:managed/demo", Status: "error", Error: errModelFailure.Error(), PriceSource: "unknown", CostPending: true, TeamID: new("ops"),
+			Attempts: []meter.Attempt{{Status: "error", HTTPStatus: http.StatusServiceUnavailable, FailureClass: "overloaded"}}},
 	} {
-		row.Time, row.User, row.Capability = created, "bob", "model:managed/demo"
+		row.Time, row.User = created, "bob"
 		if err := e.g.Ledger.RecordDurable(row); err != nil {
 			t.Fatal(err)
 		}
@@ -1787,7 +1795,9 @@ func TestBillingTotalsLeaveOutRefusals(t *testing.T) {
 		ByGroup  map[string]billingTotals `json:"by_group"`
 		Requests []struct {
 			RequestID string `json:"request_id"`
+			State     string `json:"state"`
 			Cost      *int64 `json:"cost_micros"`
+			Currency  string `json:"currency"`
 		} `json:"requests"`
 	}
 	if err := json.Unmarshal(w.Body.Bytes(), &report); err != nil {
@@ -1800,12 +1810,18 @@ func TestBillingTotalsLeaveOutRefusals(t *testing.T) {
 	if got := report.ByGroup["eng"].SettledMicros; !maps.Equal(got, cny) {
 		t.Errorf("by_group.eng.settled_micros = %v, want %v", got, cny)
 	}
-	if got := report.ByGroup["ops"]; len(got.SettledMicros) != 0 || got.Requests[chargeNotBilled] != 1 {
-		t.Errorf("by_group.ops = %+v, want one refusal and no settled currency", got)
+	if got := report.ByGroup["ops"]; len(got.SettledMicros) != 0 || got.Requests[chargeNotBilled] != 2 {
+		t.Errorf("by_group.ops = %+v, want two refusals and no settled currency", got)
 	}
 	for _, row := range report.Requests {
-		if want := map[string]int64{"charged": 4_800_000}[row.RequestID]; row.Cost == nil || *row.Cost != want {
-			t.Errorf("%s cost_micros = %v, want %d", row.RequestID, row.Cost, want)
+		want := map[string]int64{"charged": 4_800_000}[row.RequestID]
+		wantState := chargeNotBilled
+		wantCur := "USD"
+		if row.RequestID == "charged" {
+			wantState, wantCur = "settled", "CNY"
+		}
+		if row.State != wantState || row.Cost == nil || *row.Cost != want || row.Currency != wantCur {
+			t.Errorf("%s = state=%q cost=%v currency=%q, want %s/%d/%s", row.RequestID, row.State, row.Cost, row.Currency, wantState, want, wantCur)
 		}
 	}
 }
@@ -1815,35 +1831,55 @@ func TestBillingTotalsLeaveOutRefusals(t *testing.T) {
 func TestBillingExportKeepsDamagedRowsUnknown(t *testing.T) {
 	e := limitsFixture(t)
 	created := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
-	refusal := meter.Row{Status: "denied", Error: "budget exhausted", PriceSource: "unknown", CostPending: true}
-	unsent := meter.Row{Status: "error", Error: "route_cooling_down", PriceSource: "unknown", CostPending: true}
-	zero := meter.Row{Status: "denied", Error: "budget exhausted", PriceSource: priceNoEgress, Microdollars: new(int64), Currency: "USD"}
+	refusal := meter.Row{Capability: "model:managed/demo", Status: "denied", Error: "budget exhausted", PriceSource: "unknown", CostPending: true}
+	unsent := meter.Row{Capability: "model:managed/demo", Status: "error", Error: "route_cooling_down", PriceSource: "unknown", CostPending: true}
+	zero := meter.Row{Capability: "model:managed/demo", Status: "denied", Error: "budget exhausted", PriceSource: priceNoEgress, Microdollars: new(int64), Currency: "USD"}
+	provider429 := meter.Row{Capability: "model:managed/demo", Status: "error", Error: errModelFailure.Error(), PriceSource: "unknown", CostPending: true,
+		Attempts: []meter.Attempt{{Status: "error", HTTPStatus: http.StatusTooManyRequests}}}
+	skillRead := meter.Row{Capability: "skill:notes", Status: "ok", CostPending: true,
+		Dims: []meter.Dim{{Dim: "read", Quantity: 1, PriceStatus: "unknown"}}}
 	for id, tc := range map[string]struct {
-		row    meter.Row
-		damage string // SET clause
-		known  bool
+		row        meter.Row
+		damage     string // SET clause
+		known      bool
+		wantCharge string // defaults to chargeNotBilled
 	}{
-		"readable":            {refusal, `attempts_json = '[]'`, true},
-		"readable-unsent":     {unsent, `input_tokens = 0`, true},
-		"readable-zero":       {zero, `native_cost_micros = 0`, true},
-		"truncated-attempts":  {refusal, `attempts_json = '[{"status":"error","http_status":500}'`, false},
-		"object-attempts":     {unsent, `attempts_json = '{"oops":1}'`, false},
-		"truncated-dims":      {refusal, `dims_json = '[{"dim":"input_tokens","quantity":7'`, false},
-		"dims-of-texts":       {refusal, `dims_json = '["x"]'`, false},
-		"dims-with-usage":     {refusal, `dims_json = '[{"dim":"input_tokens","quantity":7}]'`, false},
-		"amount-pending":      {refusal, `microdollars = 700`, false},
-		"zero-pending":        {zero, `cost_pending = 1`, false},
-		"zero-unknown-source": {zero, `price_source = 'unknown'`, false},
-		"negative-amount":     {zero, `microdollars = -700`, false},
-		"amount-no-currency":  {zero, `microdollars = 700, currency = '?'`, false},
-		"zero-no-currency":    {zero, `currency = '?'`, false},
-		"native-amount":       {zero, `native_currency = 'USD', native_cost_micros = 700`, false},
-		"native-negative":     {zero, `native_currency = 'USD', native_cost_micros = -700`, false},
-		"tokens-unsent":       {unsent, `input_tokens = 7`, false},
-		"tokens-refused":      {refusal, `cache_write_tokens = 7`, false},
+		"readable":                        {refusal, `attempts_json = '[]'`, true, ""},
+		"readable-unsent":                 {unsent, `input_tokens = 0`, true, ""},
+		"readable-zero":                   {zero, `native_cost_micros = 0`, true, ""},
+		"readable-provider-429":           {provider429, `input_tokens = 0`, true, ""},
+		"readable-skill":                  {skillRead, `input_tokens = 0`, true, ""},
+		"null-attempts":                   {refusal, `attempts_json = 'null'`, false, ""},
+		"truncated-attempts":              {refusal, `attempts_json = '[{"status":"error","http_status":500}'`, false, ""},
+		"object-attempts":                 {unsent, `attempts_json = '{"oops":1}'`, false, ""},
+		"provider-429-corrupt-field":      {provider429, `attempts_json = '[{"status":"error","http_status":429,"latency_ms":"oops"}]'`, false, ""},
+		"provider-429-truncated-attempts": {provider429, `attempts_json = '[{"status":"error","http_status":429}'`, false, chargePending},
+		"provider-429-tokens":             {provider429, `input_tokens = 7`, false, ""},
+		"provider-429-settled-cost":       {provider429, `settled_cost_micros = 700`, false, ""},
+		"provider-429-native-amount":      {provider429, `native_currency = 'USD', native_cost_micros = 700`, false, ""},
+		"provider-429-zero-pending":       {provider429, `microdollars = 0, cost_pending = 1`, false, ""},
+		"provider-429-bad-currency":       {provider429, `currency = '?'`, false, ""},
+		"skill-with-attempts":             {skillRead, `attempts_json = '[{"status":"ok","http_status":200}]'`, false, ""},
+		"skill-with-token-dim":            {skillRead, `dims_json = '[{"dim":"input_tokens","quantity":5}]'`, false, ""},
+		"skill-with-tokens":               {skillRead, `input_tokens = 5`, false, ""},
+		"skill-truncated-dims":            {skillRead, `dims_json = '[{"dim":"read"'`, false, ""},
+		"truncated-dims":                  {refusal, `dims_json = '[{"dim":"input_tokens","quantity":7'`, false, ""},
+		"dims-of-texts":                   {refusal, `dims_json = '["x"]'`, false, ""},
+		"dims-with-usage":                 {refusal, `dims_json = '[{"dim":"input_tokens","quantity":7}]'`, false, ""},
+		"amount-pending":                  {refusal, `microdollars = 700`, false, ""},
+		"settled-cost-refusal":            {refusal, `settled_cost_micros = 700`, false, ""},
+		"zero-pending":                    {zero, `cost_pending = 1`, false, ""},
+		"zero-unknown-source":             {zero, `price_source = 'unknown'`, false, ""},
+		"negative-amount":                 {zero, `microdollars = -700`, false, ""},
+		"amount-no-currency":              {zero, `microdollars = 700, currency = '?'`, false, ""},
+		"zero-no-currency":                {zero, `currency = '?'`, false, ""},
+		"native-amount":                   {zero, `native_currency = 'USD', native_cost_micros = 700`, false, ""},
+		"native-negative":                 {zero, `native_currency = 'USD', native_cost_micros = -700`, false, ""},
+		"tokens-unsent":                   {unsent, `input_tokens = 7`, false, ""},
+		"tokens-refused":                  {refusal, `cache_write_tokens = 7`, false, ""},
 	} {
 		t.Run(id, func(t *testing.T) {
-			tc.row.Time, tc.row.RequestID, tc.row.User, tc.row.Capability = created, id, "bob", "model:managed/demo"
+			tc.row.Time, tc.row.RequestID, tc.row.User = created, id, "bob"
 			if err := e.g.Ledger.RecordDurable(tc.row); err != nil {
 				t.Fatal(err)
 			}
@@ -1851,12 +1887,122 @@ func TestBillingExportKeepsDamagedRowsUnknown(t *testing.T) {
 				`UPDATE ledger_events SET `+tc.damage+` WHERE request_id = ?`, id); err != nil {
 				t.Fatal(err)
 			}
-			want, wantCost := []string{"", "", "", "", "", "true", chargeNotBilled}, ""
+			wantCharge := cmp.Or(tc.wantCharge, chargeNotBilled)
+			want, wantCost := []string{"", "", "", "", "", "true", wantCharge}, ""
 			if tc.known {
 				want, wantCost = knownZeroCells, "0"
 			}
 			if got, cost := billingExportOf(t, e, "?month=2026-12&request_id="+id); !slices.Equal(got, want) || cost != wantCost {
 				t.Errorf("CSV amounts, currency, pending and charge = %q, want %q; report cost_micros = %q, want %q", got, want, cost, wantCost)
+			}
+		})
+	}
+}
+
+func TestRecordedNothingRejectsAttemptDimsAndNullLists(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		ev   meter.LedgerEvent
+	}{
+		{"attempt_with_dims", meter.LedgerEvent{
+			Status:       "error",
+			Capability:   "model:managed/demo",
+			AttemptsJSON: `[{"status":"error","http_status":429,"dims":[{"dim":"input_tokens","quantity":7}]}]`,
+			DimsJSON:     `[]`,
+		}},
+		{"null_attempts_json", meter.LedgerEvent{
+			Status:       "denied",
+			Capability:   "model:managed/demo",
+			AttemptsJSON: `null`,
+			DimsJSON:     `[]`,
+		}},
+		{"settled_cost_micros_nonzero", meter.LedgerEvent{
+			Status:            "error",
+			Capability:        "model:managed/demo",
+			AttemptsJSON:      `[{"status":"error","http_status":429}]`,
+			DimsJSON:          `[]`,
+			SettledCostMicros: 700,
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			row := meter.VerdictRow(tc.ev, true)
+			if cur, ok := recordedNothing(tc.ev, row); ok {
+				t.Errorf("recordedNothing(%s) = (%q, true), want unknown (false)", tc.name, cur)
+			}
+		})
+	}
+}
+
+func TestBillingExportByRecordKind(t *testing.T) {
+	e := limitsFixture(t)
+	created := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	firstByte := int64(42)
+	unknown := func(charge string) []string { return []string{"", "", "", "", "", "true", charge} }
+	modelErr := func(attempts ...meter.Attempt) meter.Row {
+		return meter.Row{Capability: "model:managed/demo", Status: "error", Error: errModelFailure.Error(), CostPending: true, Attempts: attempts}
+	}
+	for _, tc := range []struct {
+		id, damage, wantState, wantCost, wantCurrency string
+		row                                           meter.Row
+		wantCells                                     []string
+	}{
+		{"never-sent", "", chargeNotBilled, "0", `"USD"`, meter.Row{Capability: "model:managed/demo", Status: "denied", Error: access.ErrBudget.Error(), PriceSource: "unknown", CostPending: true}, knownZeroCells},
+		{"never-connected", "", chargeNotBilled, "0", `"USD"`, modelErr(meter.Attempt{Status: "error", FailureStage: model.StageConnect}), knownZeroCells},
+		{"provider-429", "", chargeNotBilled, "0", `"USD"`, modelErr(meter.Attempt{Status: "error", HTTPStatus: http.StatusTooManyRequests}), knownZeroCells},
+		{"provider-503-overloaded", "", chargeNotBilled, "0", `"USD"`, modelErr(meter.Attempt{Status: "error", HTTPStatus: http.StatusServiceUnavailable, FailureClass: "overloaded"}), knownZeroCells},
+		{"provider-503-unclassified", "", chargePending, "", "", modelErr(meter.Attempt{Status: "error", HTTPStatus: http.StatusServiceUnavailable}), unknown(chargePending)},
+		{"http-200-inline-error", "", chargeNotBilled, "0", `"USD"`, modelErr(meter.Attempt{Status: "error", HTTPStatus: http.StatusOK, FailureClass: "overloaded"}), knownZeroCells},
+		{"first-byte-then-error", "", chargePending, "", "", modelErr(meter.Attempt{Status: "error", HTTPStatus: http.StatusOK, FailureClass: "overloaded", FirstByteMS: &firstByte}), unknown(chargePending)},
+		{"client-left", "", chargePending, "", "", meter.Row{Capability: "model:managed/demo", Status: "aborted", Error: context.Canceled.Error(), CostPending: true, Attempts: []meter.Attempt{{Status: "error", HTTPStatus: http.StatusOK, FailureClass: "overloaded", EndedBy: meter.EndedByClient}}}, unknown(chargePending)},
+		{"damaged-attempts", `attempts_json = '[{"status":"error","http_status":429,"latency_ms":"oops"}]'`, chargeNotBilled, "", "", modelErr(meter.Attempt{Status: "error", HTTPStatus: http.StatusTooManyRequests}), unknown(chargeNotBilled)},
+		{"token-count-present", `input_tokens = 7`, chargeNotBilled, "", "", modelErr(meter.Attempt{Status: "error", HTTPStatus: http.StatusTooManyRequests}), unknown(chargeNotBilled)},
+		{"skill-read", "", chargeNotBilled, "0", `"USD"`, meter.Row{Capability: "skill:notes", Status: "ok", CostPending: true, Dims: []meter.Dim{{Dim: "read", Quantity: 1, PriceStatus: "unknown"}}}, knownZeroCells},
+		{"mcp-tool-failed", "", chargeNotBilled, "", "", meter.Row{Capability: "mcp:docs", Status: "error", Error: mcp.ErrRefused.Error() + ": HTTP 404", CostPending: true}, unknown(chargeNotBilled)},
+		{"mcp-not-reached", "", chargeNotBilled, "0", `"USD"`, meter.Row{Capability: "mcp:docs", Status: "error", Error: mcp.ErrNotReached.Error(), CostPending: true}, knownZeroCells},
+		{"status-unknown", "", chargePending, "", "", meter.Row{Capability: "model:managed/demo", Status: "unknown", Error: model.ErrAcceptanceUnknown.Error(), CostPending: true, Attempts: []meter.Attempt{{Status: "unknown"}}}, unknown(chargePending)},
+		{"status-pending", "", "running", "", "", meter.Row{Capability: "model:managed/demo", Status: "pending"}, unknown(chargePending)},
+	} {
+		t.Run(tc.id, func(t *testing.T) {
+			tc.row.Time, tc.row.RequestID, tc.row.User = created, tc.id, "bob"
+			if err := e.g.Ledger.RecordDurable(tc.row); err != nil {
+				t.Fatal(err)
+			}
+			if tc.damage != "" {
+				if _, err := e.g.Access.SQLiteStore().DB().ExecContext(t.Context(),
+					`UPDATE ledger_events SET `+tc.damage+` WHERE request_id = ?`, tc.id); err != nil {
+					t.Fatal(err)
+				}
+			}
+			query := "?month=2026-12&request_id=" + tc.id
+			records, err := csv.NewReader(limitsRequest(t, e, "GET", "/admin/api/usage/export.csv"+query, "alice", "", "", http.StatusOK).Body).ReadAll()
+			if err != nil || len(records) != 2 {
+				t.Fatalf("CSV = %v, %v", records, err)
+			}
+			cols := indexCSVColumns(records[0])
+			var gotCells []string
+			for _, name := range []string{"ListCost", "BilledCost", "EffectiveCost", "x_portico_native_cost", "BillingCurrency", "x_portico_cost_pending", "x_portico_charge"} {
+				gotCells = append(gotCells, records[1][cols[name]])
+			}
+			if !slices.Equal(gotCells, tc.wantCells) {
+				t.Errorf("CSV cells = %q, want %q", gotCells, tc.wantCells)
+			}
+			var report struct {
+				Requests []map[string]json.RawMessage `json:"requests"`
+			}
+			w := limitsRequest(t, e, "GET", "/admin/api/usage/billing"+query, "alice", "", "", http.StatusOK)
+			if err := json.Unmarshal(w.Body.Bytes(), &report); err != nil || len(report.Requests) != 1 {
+				t.Fatalf("report = %s, %v", w.Body, err)
+			}
+			r := report.Requests[0]
+			if gotState := string(r["state"]); gotState != strconv.Quote(tc.wantState) {
+				t.Errorf("report state = %s, want %q", gotState, tc.wantState)
+			}
+			if gotCost := string(r["cost_micros"]); gotCost != tc.wantCost {
+				t.Errorf("report cost_micros = %q, want %q", gotCost, tc.wantCost)
+			}
+			if gotCur := string(r["currency"]); gotCur != tc.wantCurrency {
+				t.Errorf("report currency = %q, want %q", gotCur, tc.wantCurrency)
 			}
 		})
 	}
@@ -2679,4 +2825,106 @@ func TestBillingReconciliationAcrossPeriodBoundaryAndCSVAgreement(t *testing.T) 
 			"design": {"USD": 2_500_000},
 			"":       {"EUR": 3_250_000},
 		}, 3)
+}
+
+func TestSubscriptionRefusalsSettleAtZeroWithoutEnteringSubscriptionEstimate(t *testing.T) {
+	e := newConsentEnv(t)
+	e.account("research", "subscription_quota", "studio", 0)
+	e.mustEnable("research", map[string]any{
+		"rate_card": map[string]any{"currency": "USD", "input_microdollars_per_1m": 2000000, "output_microdollars_per_1m": 5000000},
+	})
+	// 1. Local unsent refusal before approval (never sent, mode=unsent).
+	code, _ := doWaveBJSON(t, e.srv, http.MethodPost, "/v1/chat/completions", consentBob, map[string]any{
+		"model": "studio", "messages": []map[string]string{{"role": "user", "content": "unsent"}},
+	})
+	if code == http.StatusOK {
+		t.Fatal("expected local refusal before subscription approval")
+	}
+	// 2. Approved successful subscription request ($0.000007 metered equivalent).
+	e.approve("research")
+	e.call(consentBob, "studio", "research", http.StatusOK, 1)
+	// 3. Upstream 429 refusal from the subscription provider (no usage).
+	e.onCall["research"] = func() bool { return true }
+	code, _ = doWaveBJSON(t, e.srv, http.MethodPost, "/v1/chat/completions", consentBob, map[string]any{
+		"model": "studio", "messages": []map[string]string{{"role": "user", "content": "429"}},
+	})
+	if code != http.StatusTooManyRequests {
+		t.Fatalf("expected 429 refusal, got %d", code)
+	}
+	e.g.Bus.Wait()
+
+	rows := mustLedgerRecent(t, e.g.Ledger, "bob", 3)
+	if len(rows) != 3 {
+		t.Fatalf("expected 3 ledger rows, got %d", len(rows))
+	}
+	month := rows[0].Time.UTC().Format("2006-01")
+	var bill struct {
+		Totals struct {
+			Settled map[string]int64 `json:"settled_micros"`
+			Plans   int              `json:"subscription_zero_requests"`
+			Reqs    map[string]int64 `json:"requests"`
+		} `json:"totals"`
+		Requests []struct {
+			ID       string        `json:"request_id"`
+			State    string        `json:"state"`
+			Cost     *int64        `json:"cost_micros"`
+			Currency string        `json:"currency"`
+			Estimate meter.Amounts `json:"subscription_estimate_micros"`
+		} `json:"requests"`
+	}
+	if err := json.Unmarshal(e.admin("GET", "/admin/api/usage/billing?user=bob&month="+month, nil, 200), &bill); err != nil {
+		t.Fatal(err)
+	}
+	if len(bill.Totals.Settled) != 1 || bill.Totals.Settled["USD"] != 0 || bill.Totals.Plans != 1 || bill.Totals.Reqs["zero"] != 1 || bill.Totals.Reqs["not_billed"] != 2 {
+		t.Fatalf("unexpected billing totals: %+v", bill.Totals)
+	}
+	for _, r := range rows {
+		if r.Status != "ok" {
+			var onlyRefusal struct {
+				Totals struct {
+					Settled  map[string]int64 `json:"settled_micros"`
+					Estimate meter.Amounts    `json:"subscription_estimate_micros"`
+					Plans    int              `json:"subscription_zero_requests"`
+				} `json:"totals"`
+			}
+			if err := json.Unmarshal(e.admin("GET", "/admin/api/usage/billing?request_id="+r.RequestID+"&month="+month, nil, 200), &onlyRefusal); err != nil {
+				t.Fatal(err)
+			}
+			if len(onlyRefusal.Totals.Settled) != 0 || len(onlyRefusal.Totals.Estimate) != 0 || onlyRefusal.Totals.Plans != 0 {
+				t.Fatalf("refusal-only totals leaked currency or subscription estimate: %+v", onlyRefusal.Totals)
+			}
+		}
+	}
+	notBilled := 0
+	for _, req := range bill.Requests {
+		if req.State == "not_billed" {
+			notBilled++
+			if req.Cost == nil || *req.Cost != 0 || req.Currency != "USD" || len(req.Estimate) != 0 {
+				t.Fatalf("refusal row must settle at 0 USD without subscription estimate: %+v", req)
+			}
+		}
+	}
+	if notBilled != 2 {
+		t.Fatalf("expected 2 not_billed rows, got %d", notBilled)
+	}
+
+	rawCSV := e.admin("GET", "/admin/api/usage/export.csv?user=bob&month="+month, nil, 200)
+	records, err := csv.NewReader(strings.NewReader(string(rawCSV))).ReadAll()
+	if err != nil || len(records) != 4 {
+		t.Fatalf("CSV rows = %d, err = %v", len(records), err)
+	}
+	cols := indexCSVColumns(records[0])
+	csvRefusals := 0
+	for _, r := range records[1:] {
+		if r[cols["x_portico_charge"]] == "not_billed" {
+			csvRefusals++
+			if r[cols["BilledCost"]] != "0.000000" || r[cols["BillingCurrency"]] != "USD" || r[cols["x_portico_cost_pending"]] != "false" ||
+				r[cols["x_portico_subscription_estimate"]] != "" || r[cols["x_portico_subscription_estimate_currency"]] != "" {
+				t.Fatalf("CSV refusal row leaked pending or subscription estimate: %v", r)
+			}
+		}
+	}
+	if csvRefusals != 2 {
+		t.Fatalf("expected 2 CSV not_billed rows, got %d", csvRefusals)
+	}
 }

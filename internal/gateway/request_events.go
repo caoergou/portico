@@ -28,6 +28,7 @@ type requestAlert struct {
 	State            HealthState      `json:"state"`
 	Reason           string           `json:"reason,omitempty"`
 	RemainingSeconds int64            `json:"remaining_seconds"`
+	Backups          []flowBackup     `json:"backups"`
 	DirectFails      bool             `json:"direct_fails"`
 	FixedNames       []fixedNameReach `json:"fixed_names"`
 	MembersAffected  bool             `json:"members_affected"`
@@ -151,7 +152,7 @@ func (g *Gateway) handleRequestEvents(w http.ResponseWriter, r *http.Request) {
 		names[c.ID] = c.Name
 	}
 	for _, a := range g.flowAlerts(conns, now, nil) {
-		out.Alerts = append(out.Alerts, requestAlert{a.Connection, a.Name, a.Model, a.State, a.Reason, a.RemainingSeconds, a.DirectFails, a.FixedNames, a.MembersAffected})
+		out.Alerts = append(out.Alerts, requestAlert{a.Connection, a.Name, a.Model, a.State, a.Reason, a.RemainingSeconds, a.Backups, a.DirectFails, a.FixedNames, a.MembersAffected})
 	}
 	out.HealthVerdict = g.currentHealth(conns, routes, g.completeCalls(r.Context(), calls), now, len(out.Alerts))
 	people := map[string]string{}

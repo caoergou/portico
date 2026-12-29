@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { useI18n } from "@/i18n"
 import { inboxReturnFrom, keepInboxReturn } from "@/lib/inbox-return"
-import { useLastGood, usePortal } from "@/lib/portal"
+import { SessionContext, useLastGood, usePortal } from "@/lib/portal"
 import { namedZone } from "@/lib/time"
 import { cn } from "@/lib/utils"
 import { GrantRow, groupSource, Keys, MemberGroups } from "./access"
@@ -171,21 +171,26 @@ const validAuth = (a: { password?: boolean }) => !!a && typeof a === "object" &&
 
 export function MemberPage({ user }: { user: string }) {
   const { t } = useI18n()
+  const session = React.useContext(SessionContext)
   const people = usePortal<People>("/admin/api/people", 0, validPeople)
-  // A notice and an open panel outlive the reload that follows a change.
-  const list = useLastGood(people)
+  // Keep an open member page and any unsaved billing group choice mounted when a later reload fails.
+  const [retained, setRetained] = React.useState<{ session: typeof session; data: People }>()
+  if (people.data && (people.data !== retained?.data || session !== retained.session)) {
+    setRetained({ session, data: people.data })
+  }
+  const list = people.data ?? (retained?.session === session ? retained?.data : undefined)
   const person = list?.people.find((p) => p.user === user)
   const { search } = useAddress()
   const inboxBack = inboxReturnFrom(search)
   const back = <a className={linkClass} href={inboxBack ?? leftList.path}><ArrowLeft aria-hidden className="me-1.5 size-4" />{t(inboxBack ? "inbox.back" : "nav.people")}</a>
-  if (person) return <Page key={user} person={person} everyone={list!.people} back={back} monthStart={list!.month_start} period={list!.usage_period} reloadPeople={people.reload} />
+  if (person) return <Page key={user} person={person} everyone={list!.people} back={back} monthStart={list!.month_start} period={list!.usage_period} peopleError={people.error} reloadPeople={people.reload} />
   return <PortalPage testId="member-page" title={t("nav.people")}>
     {people.loading || people.refreshing ? <PortalLoading /> : people.error ? <PortalErrorView error={people.error} retry={people.reload} />
       : <PortalEmpty testId="member-missing" title={t("member.missing")}>{back}</PortalEmpty>}
   </PortalPage>
 }
 
-function Page({ person: p, everyone, back, monthStart, period, reloadPeople }: { person: Person; everyone: Person[]; back: React.ReactNode; monthStart?: string; period?: People["usage_period"]; reloadPeople: () => void }) {
+function Page({ person: p, everyone, back, monthStart, period, peopleError, reloadPeople }: { person: Person; everyone: Person[]; back: React.ReactNode; monthStart?: string; period?: People["usage_period"]; peopleError?: Error | null; reloadPeople: () => void }) {
   const { t } = useI18n()
   const access = usePortal<Entitlements>("/admin/api/entitlements", 0, validEntitlements)
   const pools = usePortal<{ pools: BudgetPool[] }>("/admin/api/budget-pools", 0, validBudgetPools)
@@ -258,6 +263,7 @@ function Page({ person: p, everyone, back, monthStart, period, reloadPeople }: {
               {p.added_at && <> · {t("member.added")} <Time form="relative" value={p.added_at} /></>}
             </p>
           </div>
+          {peopleError && <PortalErrorView error={peopleError} retry={reloadPeople} />}
           {/* Without these reads the menu leaves out actions, so it says why. */}
           {self.error && <PortalErrorView message={t("member.menuIncomplete")} error={self.error} retry={self.reload} />}
           {auth.error && <PortalErrorView message={t("member.menuIncomplete")} error={auth.error} retry={auth.reload} />}

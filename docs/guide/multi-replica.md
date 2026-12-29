@@ -21,7 +21,7 @@ The repository includes an acceptance suite for three replicas sharing one Postg
 
 ### Run the suite
 
-Docker and Go are required on the host:
+CI runs this script in `.github/workflows/ci.yml` (`multi-replica` job). To run it locally, Docker and Go are required on the host:
 
 ```sh
 bash scripts/multi-replica-acceptance.sh
@@ -119,7 +119,7 @@ helm upgrade --install portico deploy/helm/portico \
 - `extraEnv.PORTICO_OPERATOR_SOCKET: /keys/operator.sock` for `portico-server keys` and `portico-server requests`
 - Readiness probe `GET /readyz` (every 5s) and liveness probe `GET /healthz` (every 15s) from `templates/deployment.yaml`
 
-On Kubernetes 1.30+, `values-postgres-replicas.yaml` also includes a commented `lifecycle.preStop.sleep.seconds: 10` option so load balancers stop sending new requests before shutdown begins. The gateway in default `all` role then waits up to 15 s for running requests and cancels the rest.
+On Kubernetes 1.30+, `values-postgres-replicas.yaml` also includes a commented `lifecycle.preStop.sleep.seconds: 10` option so load balancers stop sending new requests before shutdown begins. The gateway in default `all` role then waits up to `drainTimeoutSeconds` (default 15 s) for running requests and cancels the rest.
 
 Do not combine this values file with `database.type=sqlite` or a single-writer volume: SQLite supports at most one gateway replica, and the chart rejects `replicaCount > 1` or `autoscaling.enabled=true` in SQLite mode. See the [Helm chart README](https://github.com/caoergou/portico/blob/main/deploy/helm/portico/README.md).
 

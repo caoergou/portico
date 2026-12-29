@@ -621,10 +621,12 @@ func formatFOCUSSelection(ev meter.LedgerEvent, subscription string) []string {
 }
 
 // billingExportAmount is the known cost of a request, or the reason why it has
-// none. A request that was never sent is a known zero and keeps its reason.
+// none. Every not_billed request whose record proves that nothing can have been
+// charged is a known zero and keeps its reason; a failed MCP tool call that
+// reached its server stays unknown.
 func billingExportAmount(ev meter.LedgerEvent) (int64, string, bool, string) {
 	row, charge := eventCharge(ev)
-	if charge == chargeNotBilled && neverSent(row) && !toolFailed(row) {
+	if charge == chargeNotBilled && !toolFailed(row) {
 		if currency, ok := recordedNothing(ev, row); ok {
 			return 0, currency, true, charge
 		}
@@ -639,12 +641,23 @@ func billingExportAmount(ev meter.LedgerEvent) (int64, string, bool, string) {
 	return amount, currency, true, charge
 }
 
-// recordedNothing reports that the record of a request that was never sent has no
-// amount and no usage, and gives the currency of its zero. A record that says
-// something else is damaged and proves nothing (INV-03), like a list that cannot
-// be read, which the verdict takes for an empty one.
+// recordedNothing reports that a not_billed record holds no amount and no
+// billable usage, and gives the currency of its zero. A record with an
+// unreadable list, a token count, a non-zero amount, or contradictory evidence
+// is damaged and proves nothing (INV-03).
 func recordedNothing(ev meter.LedgerEvent, row meter.Row) (currency string, ok bool) {
-	if !readableList[meter.Attempt](ev.AttemptsJSON) || !readableList[meter.Dim](ev.DimsJSON) || len(row.Dims) != 0 || ev.NativeCostMicros != 0 {
+	attempts, ok := readList[meter.Attempt](ev.AttemptsJSON)
+	if !ok {
+		return "", false
+	}
+	dims, ok := readList[meter.Dim](ev.DimsJSON)
+	if !ok {
+		return "", false
+	}
+	if _, ok := readList[meter.SkippedChannel](ev.SkippedJSON); !ok {
+		return "", false
+	}
+	if ev.NativeCostMicros != 0 || ev.SettledCostMicros != 0 {
 		return "", false
 	}
 	for _, tokens := range []*int64{ev.InputTokens, ev.OutputTokens, ev.CacheReadTokens, ev.CacheWriteTokens} {
@@ -652,8 +665,27 @@ func recordedNothing(ev meter.LedgerEvent, row meter.Row) (currency string, ok b
 			return "", false
 		}
 	}
-	// Most refusals are stored without an amount, and so as pending. A stored
-	// amount has to be a settled zero.
+	if strings.HasPrefix(row.Capability, "skill:") {
+		if len(attempts) != 0 {
+			return "", false
+		}
+		for _, d := range dims {
+			if (d.Dim != "read" && d.Dim != "pull") || d.Cost != 0 || d.UnitPrice != 0 {
+				return "", false
+			}
+		}
+	} else {
+		if len(dims) != 0 {
+			return "", false
+		}
+		for _, a := range attempts {
+			if len(a.Dims) != 0 {
+				return "", false
+			}
+		}
+	}
+	// Most refusals and unpriced skill reads are stored without an amount, and
+	// so as pending. A stored amount has to be a settled zero.
 	if row.Microdollars == nil {
 		row.Microdollars, row.CostPending, row.PriceSource = new(int64), false, ""
 	}
@@ -661,9 +693,15 @@ func recordedNothing(ev meter.LedgerEvent, row meter.Row) (currency string, ok b
 	return currency, known && amount == 0
 }
 
-func readableList[T any](raw string) bool {
+func readList[T any](raw string) ([]T, bool) {
+	if raw == "" {
+		return nil, true
+	}
 	var list []T
-	return raw == "" || json.Unmarshal([]byte(raw), &list) == nil
+	if err := json.Unmarshal([]byte(raw), &list); err != nil || list == nil {
+		return nil, false
+	}
+	return list, true
 }
 
 func nativeBillingCost(ev meter.LedgerEvent, amount int64, currency string) (int64, string, int64) {

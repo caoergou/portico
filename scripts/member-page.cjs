@@ -46,10 +46,11 @@ function gateway(change = {}) {
     '/admin/api/channels': catalog, '/admin/api/people/bob/keys': { keys: [] }, '/admin/api/people/bob/sign-ins': { kept_days: 30, browsers: [], ended: [], computers: [], browsers_truncated: false, ended_truncated: false },
     '/admin/api/people/bob/models': { disabled: false, groups_unknown: false, models: [{ id: 'managed/gpt-6', groups: ['eng_team'], grant: false, administrator: false }] }, '/admin/api/limits/members/bob/holds': { holds: [] },
     '/admin/api/billing-groups/bob': { primary_billing_group_id: 'eng_team', revision: 'rev-1' } };
-  const api = (path, { method, body } = {}) => {
+  const api = (path, init = {}) => {
+    const { method, body, signal } = init;
     const { pathname, searchParams } = new URL(path, 'https://portal.invalid');
     const answer = change[method + ' ' + pathname] ?? change[pathname];
-    if (answer) return answer(store, { searchParams, body: body && JSON.parse(body) });
+    if (answer) return answer(store, { searchParams, body: body && JSON.parse(body), signal });
     if (method === 'PUT') {
       const { revision, ...next } = JSON.parse(body);
       if (revision !== store.revision) return Response.json({}, { status: 409 });
@@ -911,4 +912,147 @@ test('Manage opens one addressable service, then Back returns to the service lis
   assert.equal(ui.win.location.search, '?services');
   assert.equal(manage.getAttribute('aria-expanded'), 'false');
   assert.equal(ui.win.history.length, 1);
+});
+
+test('BillingGroupField aborts an in-flight save on unmount and ignores late answers (#789)', async t => {
+  const { BillingGroupField } = await load('components/billing-group-field.tsx');
+  let putSignal;
+  let resolvePut;
+  let getCalls = 0;
+  let savedCalls = 0;
+  const api = (path, init = {}) => {
+    if (init.method === 'PUT') {
+      putSignal = init.signal;
+      return new Promise(resolve => { resolvePut = resolve; });
+    }
+    getCalls++;
+    return Response.json({ primary_billing_group_id: 'eng_team', revision: 'rev-1' });
+  };
+  const ui = await mount(t, h(BillingGroupField, {
+    callerId: 'bob',
+    groups,
+    groupName: id => id,
+    onSaved: () => { savedCalls++; },
+  }), { api });
+  const select = ui.el.by('data-testid', 'billing-group-select-bob');
+  select.value = 'design';
+  await select.emit('change');
+  await ui.el.by('data-testid', 'billing-group-save-bob').click();
+  assert.ok(putSignal instanceof AbortSignal, 'PUT must carry an AbortSignal');
+  assert.equal(putSignal.aborted, false);
+  const readsBeforeUnmount = getCalls;
+
+  await ui.render(null);
+  assert.equal(putSignal.aborted, true, 'unmount must abort the in-flight PUT');
+
+  await act(async () => {
+    resolvePut(Response.json({ error: { type: 'conflict' } }, { status: 409 }));
+  });
+  assert.equal(savedCalls, 0);
+  assert.equal(getCalls, readsBeforeUnmount, 'late 409 after unmount must not read again');
+});
+
+test('BillingGroupField finishes rereading after an A-B-A revision bounce and Reset clears a remembered refusal (#789)', async t => {
+  const { BillingGroupField } = await load('components/billing-group-field.tsx');
+  const pendingGets = [];
+  let initialDone = false;
+  let current = { primary_billing_group_id: 'eng_team', revision: 'rev-1' };
+  const api = (_path, init = {}) => {
+    if (init.method === 'PUT') {
+      return Response.json({ error: { type: 'conflict' } }, { status: 409 });
+    }
+    if (!initialDone) {
+      initialDone = true;
+      return Response.json(current);
+    }
+    return new Promise((resolve, reject) => {
+      pendingGets.push({ signal: init.signal, resolve });
+      init.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')));
+    });
+  };
+  const renderField = rev => h(BillingGroupField, {
+    callerId: 'bob',
+    groups,
+    groupName: id => id === 'eng_team' ? 'Eng Team' : id === 'design' ? 'Design' : id,
+    accountRevision: rev,
+  });
+  const ui = await mount(t, renderField('A'), { api });
+  const part = name => ui.el.by('data-testid', `billing-group-${name}-bob`);
+  part('select').value = 'design';
+  await part('select').emit('change');
+
+  // 1. Trigger 409 -> readAgain starts (pendingGets[0]).
+  await act(async () => { part('save').click(); });
+  assert.equal(pendingGets.length, 1);
+
+  // 2. Account revision moves A -> B -> A while reads are in flight.
+  await ui.render(renderField('B'));
+  assert.equal(pendingGets[0].signal.aborted, true);
+  assert.equal(pendingGets.length, 2);
+
+  await ui.render(renderField('A'));
+  assert.equal(pendingGets[1].signal.aborted, true);
+  assert.equal(pendingGets.length, 3, 'A -> B -> A bounce must start a fresh read for the new A state');
+
+  // Suppose that read fails -> unread notice appears; clicking Reset clears the refusal and re-reads cleanly.
+  current = { primary_billing_group_id: 'eng_team', revision: 'rev-3' };
+  await act(async () => {
+    pendingGets[2].resolve(Response.json({}, { status: 503 }));
+  });
+  assert.ok(part('conflict'));
+
+  await act(async () => { part('reset').click(); });
+  assert.equal(pendingGets.length, 4);
+  await act(async () => {
+    pendingGets[3].resolve(Response.json(current));
+  });
+  assert.equal(!!part('conflict'), false);
+
+  // Picking a new draft and observing a later account revision C must NOT show a stale "account was changed" conflict.
+  part('select').value = 'design';
+  await part('select').emit('change');
+  await ui.render(renderField('C'));
+  assert.equal(pendingGets.length, 5);
+  await act(async () => {
+    pendingGets[4].resolve(Response.json({ primary_billing_group_id: 'eng_team', revision: 'rev-4' }));
+  });
+  assert.equal(!!part('conflict'), false, 'Reset must have cleared the remembered refusal');
+});
+
+test('a failed reload of the people list keeps an unsaved billing group and the question before leaving (#789)', async t => {
+  const { SessionContext, useSessionReads } = await load('lib/portal.ts');
+  const { default: People } = await load('pages/people.tsx');
+  const me = { principal: { user: 'operator', admin: true } };
+  let peopleDown = false;
+  const { api } = gateway({
+    '/admin/api/people': () => peopleDown
+      ? Response.json({}, { status: 503 })
+      : Response.json({ people: [bob, eve], everyone_limit_set: true, limits_timezone: 'UTC' }),
+    '/admin/api/limits/members/bob/holds': () => Response.json({ holds: [{ request_id: 'r1', amount: usd(2), currency: 'USD', held_until: '2026-12-10T10:00:00Z', started_at: '2026-12-10T09:00:00Z', model: 'gpt-6', state: 'unconfirmed' }] }),
+    'DELETE /admin/api/limits/members/bob/holds/r1': () => Response.json({ released: { request_id: 'r1' } }),
+  });
+  const ui = await open(t, '/people/bob', api);
+  await ui.render(null);
+  await ui.render(h(() => h(SessionContext.Provider, { value: useSessionReads(me) }, h(People, { hash: '' }))));
+  const part = name => ui.el.by('data-testid', `billing-group-${name}-bob`);
+  part('select').value = 'design';
+  await part('select').emit('change');
+
+  peopleDown = true;
+  await ui.click('Release');
+  await ui.click('Release');
+  assert.ok(ui.el.by('role', 'alert'), 'failed reload of people shows an error notice');
+  assert.ok(part('save'), 'the unsaved billing group choice stays mounted');
+  assert.equal(part('select').tags('option').find(o => o.selected)?.value ?? part('select').value, 'design');
+
+  let confirms = 0;
+  ui.win.confirm = () => { confirms++; return false; };
+  const leave = new CustomEvent('portico:before-navigate', { cancelable: true, detail: { to: '/people', go: () => {} } });
+  await act(async () => { ui.win.dispatchEvent(leave); });
+  assert.deepEqual([confirms, leave.defaultPrevented], [1, true]);
+
+  peopleDown = false;
+  await ui.click('Try again');
+  assert.equal(!!ui.el.by('role', 'alert'), false);
+  assert.ok(part('save'));
 });

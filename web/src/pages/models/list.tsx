@@ -14,7 +14,8 @@ import { modelPath } from "./changes"
 import { type Account, type Directory, type Model } from "./data"
 import { count, Mark, unpricedEffect } from "./facts"
 import { PassedRecords, protocolName, resultTitle, SupplierDot } from "./result"
-import { firstSupplier, suppliersOf, testSupplier, type Result, type TestOutcome } from "./suppliers"
+import { StateDot, stateText } from "../status/verdict"
+import { firstSupplier, suppliersOf, testSupplier, trouble, type Result, type TestOutcome } from "./suppliers"
 import { completePrice } from "./validation"
 
 function TotalTime({ summary }: { summary: Model["s"] }) {
@@ -90,6 +91,8 @@ export function ModelRow({ model, d, accounts, refresh, open }: RowProps) {
   const mark = unpricedEffect(t, s.unpriced_effect, "mark")
   const failed = outcome?.results.find((r) => !r.ok)
   const note = s.supplier_note && s.supplier_note in notes ? t(notes[s.supplier_note as keyof typeof notes]) : ""
+  // The state above is the one of the first choice. A provider in another state that needs a look, or that is off, is named.
+  const others = note ? [] : suppliers.filter(({ status: { status } }) => status !== s.supplier_status && (status === "disabled" || trouble(status) > 0))
   const line = (r: Result) => who + (outcome?.works ? protocolName(d, r.protocol) + " " : "") + resultTitle(t, r) + " · " + exactDuration(r.elapsed_ms, locale, t)
   return (
     <li data-model-row={key} className="grid grid-cols-12 items-center gap-x-4 gap-y-1 py-3"
@@ -138,6 +141,9 @@ export function ModelRow({ model, d, accounts, refresh, open }: RowProps) {
       </p>
       <div role="status" className="col-span-12 min-w-0 text-sm @max-4xl:order-last @4xl:col-span-2">
         <SupplierDot status={s.supplier_status ?? "unknown"} testing={testing} />
+        {others.map(({ key, name, status: { status } }) => <div key={key} data-other-state={status} className="text-xs wrap-anywhere">
+          <StateDot state={status}>{stateText(t, status)} · {name}</StateDot>
+        </div>)}
         {failedTest instanceof PortalError ? <PortalErrorView error={failedTest} /> : !testing && (
           <p data-row-result="" className="text-xs wrap-anywhere text-muted-foreground">
             {failedTest ? t(failedTest) : failed ? line(failed)

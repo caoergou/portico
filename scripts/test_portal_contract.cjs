@@ -1007,13 +1007,13 @@ test('System health counts a configured provider even without console accounts o
 
 const pausedModel = (model, props) => ({
   connection: 'key / 1', name: 'Studio', model, state: 'credential_paused', reason: 'key_invalid',
-  remaining_seconds: 0, direct_fails: true, fixed_names: [], members_affected: true, ...props,
+  remaining_seconds: 0, direct_fails: true, fixed_names: [], backups: [], members_affected: true, ...props,
 })
 const pausedModels = [
   pausedModel('alpha', { remaining_seconds: 18, fixed_names: [{ name: 'portico/coding', served_by: 'reserve' }] }),
   pausedModel('beta', { remaining_seconds: 32, fixed_names: [{ name: 'portico/report' }] }),
   ...Array.from({ length: 7 }, (_, i) => pausedModel('model-' + i)),
-  pausedModel('beta / 2', { direct_fails: false, members_affected: false }),
+  pausedModel('beta / 2', { direct_fails: false, backups: [{ connection: 'peer', name: 'Peer' }], members_affected: false }),
 ]
 const dangerMarks = row => row.all(n => /(?:bg|text)-destructive/.test(n.getAttribute('class')))
 
@@ -1063,20 +1063,19 @@ test('#795 System health counts one key problem and keeps working backups out of
   const { page } = await open(t, '/status', { prefs: new Map([['portico-lang', 'en']]), answers: { ...answers,
     '/admin/api/stats/events': { ...answers['/admin/api/stats/events'], alerts: pausedModels } } })
   await settle()
-  const summary = page.by('data-testid', 'status-health-overview')
-  assert.match(summary.textContent, /1 key paused/)
-  assert.match(summary.textContent, /Direct calls fail for 9 models/)
-  assert.match(page.textContent, /Current alerts1/)
+  assert.equal(page.by('data-testid', 'status-health-overview'), undefined)
+  const alerts = page.by('data-testid', 'status-alerts')
+  assert.match(alerts.textContent, /Current alerts1/)
+  assert.match(alerts.textContent, /Direct calls fail for 9 models/)
 })
 
-test('#795 an account with a backup for its only model stays amber on System health', async t => {
+test('#795 an account with a backup for its only model keeps its impact line out of red on System health', async t => {
   const { page } = await open(t, '/status', { prefs: new Map([['portico-lang', 'en']]), answers: { ...answers,
     '/admin/api/stats/events': { ...answers['/admin/api/stats/events'], alerts: [pausedModels.at(-1)] } } })
   await settle()
-  const summary = page.by('data-testid', 'status-health-overview')
-  assert.match(summary.textContent, /standby routes are serving members/)
-  assert.equal(dangerMarks(summary).length, 0)
-  assert.equal(dangerMarks(page.tags('li').find(row => row.textContent.includes('beta / 2'))).length, 0)
+  const row = page.by('data-testid', 'status-alerts').tags('li')[0]
+  assert.match(row.textContent, /beta \/ 2 goes to Peer instead, members are not affected/)
+  assert.equal(dangerMarks(row.tags('p')[1]).length, 0)
 })
 
 test('#795 Overview reaches a paused account behind an unrelated alert and keeps alerts separate by account ID', async t => {
@@ -1087,7 +1086,7 @@ test('#795 Overview reaches a paused account behind an unrelated alert and keeps
     pausedModel('no-id-a', { connection: '' }), pausedModel('no-id-b', { connection: '' }),
   ]
   const page = await mount(t, StatusLine, { flows: { alerts }, inboxCount: 1 })
-  assert.match(page.textContent, /other.*Cooldown/)
+  assert.match(page.textContent, /other.*Cooldown|Cooldown.*other/)
   const more = page.button('Show all 5 alerts')
   assert.equal(more.getAttribute('aria-expanded'), 'false')
   await more.click()
@@ -1213,4 +1212,51 @@ test('console shots cover every route and menu entry with the right role', async
       for (const page of section.pages) assert.ok(shots[page.admin ? 'alice' : 'bob'].includes(page.path), page.path)
     }
   }
+})
+
+test('the changes of state come in short pages, without a box that scrolls by itself', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: clock })
+  const change = answers['/admin/api/stats/health-history'].events[0]
+  let length = 12
+  const { page } = await open(t, '/status', { prefs: new Map([['portico-lang', 'en']]), answers: { ...answers,
+    '/admin/api/stats/health-history': () => ({ as_of: at, truncated: false, events: Array.from({ length }, (_, i) => ({ ...change, id: i + 1, model: 'm' + (i + 1) })) }) } })
+  await settle()
+  const section = page.by('data-testid', 'health-history'), rows = () => section.tags('li').length
+  assert.equal(rows(), 10)
+  assert.match(section.textContent, /1–10 of 12/)
+  assert.doesNotMatch(section.tags('ol')[0].getAttribute('class'), /overflow|max-h/)
+  await page.by('data-testid', 'next-health-history').click()
+  assert.equal(rows(), 2)
+  assert.match(section.textContent, /11–12 of 12.*m11.*m12/)
+  length = 3
+  await button(page, 'aria-label', 'Refresh').click()
+  await settle()
+  assert.equal(rows(), 3)
+})
+
+test('System health puts the alert first, titles a session by its person, and one refresh reads all of it', async t => {
+  let named = false
+  const events = { ...answers['/admin/api/stats/events'], alerts: [{ connection: 'a', name: 'Lab', model: 'm', state: 'disabled', remaining_seconds: 0, direct_fails: false, fixed_names: [], backups: [{ connection: 'b', name: 'Peer' }], members_affected: false }] }
+  const buckets = Array.from({ length: 60 }, () => ({ requests: 1, errors: 0, failovers: 0 }))
+  const live = { from: '2026-12-23T01:21:00Z', to: '2026-12-23T02:21:00Z', bucket_seconds: 60, overall: buckets, requests: buckets, upstreams: [] }
+  const { page } = await open(t, '/status', { prefs: new Map([['portico-lang', 'en']]), answers: { ...answers, '/admin/api/stats/events': events,
+    '/admin/api/stats/upstreams': live, '/admin/api/directory/names': () => named ? { people: [{ user: 'sam', name: 'Sam Lee' }] } : failure(503, 'req-names'),
+    '/admin/api/sessions/live': { sessions: [{ ...session, user: 'sam', client: 'claude-code', state: 'passive_observed', in_flight: 0, cost_pending: false, pause: { revision: 1 } }], total: 1 } } })
+  await settle()
+  const text = page.by('id', 'main').textContent
+  assert.match(text, /Lab.*Disabled.*m goes to Peer instead, members are not affected.*Last 60 minutes/)
+  assert.equal(page.by('data-testid', 'status-health-overview'), undefined)
+  const row = () => page.by('data-testid', 'live-sessions').tags('li')[0]
+  const pause = row().by('data-pause-id', session.id)
+  assert.equal(pause.textContent, 'Pause')
+  assert.equal(pause.getAttribute('title'), 'Pause new requests')
+  assert.equal(row().by('data-row-title', '').textContent, 'sam · Claude Code')
+  named = true
+  const reads = part => globalThis.fetch.mock.calls.filter(call => String(call.arguments[0]).includes(part)).length
+  const parts = ['stats/events', 'window=1h', 'sessions/live', 'directory/names', 'connections', 'health-history'], before = parts.map(reads)
+  await page.all(n => n.getAttribute('data-refresh') !== null)[0].click()
+  await settle()
+  assert.deepEqual(parts.map(reads), before.map(n => n + 1))
+  assert.equal(row().by('data-row-title', '').textContent, 'Sam Lee · Claude Code')
+  assert.equal(row().by('data-pause-id', session.id).getAttribute('aria-label'), 'Pause new requests · Sam Lee · Claude Code · #task-1')
 })

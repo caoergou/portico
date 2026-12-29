@@ -53,11 +53,11 @@ test('model and provider bookmarks stay in the authorized view', async () => {
   }
 })
 
-test('System health links to escaped providers and omits those that are off', async () => {
+test('System health links to escaped providers, also to one that is off', async () => {
   const { ProviderHealth } = await load('pages/status/upstreams.tsx')
   const provider = { connection: owner.id, name: owner.name, state: 'cooldown', models: 1, failing: 0, requests: 0, failures: 0, failure_rate: 0, p50_latency_ms: null, p95_latency_ms: null }
   const verdict = (state) => ({ state: 'unreachable', from: '2026-12-24T10:00:00Z', to: '2026-12-25T10:00:00Z', provider_requests: 0, provider_failures: 0, failure_rate: 0, providers: [{ ...provider, state }] })
-  assert.equal(markup(ProviderHealth, { verdict: verdict('disabled') }), '')
+  assert.match(markup(ProviderHealth, { verdict: verdict('disabled') }), /href="\/vendors\/team%3C1%3E".*Disabled/)
   const html = markup(ProviderHealth, { verdict: verdict('cooldown') })
   assert.match(html, /R&amp;D &lt;Lab&gt;/)
   assert.match(html, /href="\/vendors\/team%3C1%3E"/)
@@ -555,6 +555,19 @@ test('a test in the list runs at once and shows the first choice in place', asyn
   await button.click()
   assert.match(result(), /The test could not be started/)
   assert.equal(opened, 0)
+})
+
+test('the list names a provider that is off or in trouble beside one that works', async t => {
+  const ModelRow = await modelRowWithTooltip()
+  const row = (state, summary) => markup(ModelRow, { accounts, model: { ...rowModel, s: { ...rowModel.s, supplier_note: undefined, ...summary } },
+    d: { ...rowDirectory, suppliers: [suppliers[0], { ...suppliers[1], status: state }] } })
+  const named = html => [...html.matchAll(/data-other-state="(\w+)".*?<\/div>/g)].map(([part, state]) => state + ': ' + part.replace(/^[^>]*>|<[^>]+>/g, ''))
+  assert.deepEqual(named(row('disabled')), ['disabled: Disabled · R&amp;D &lt;Lab&gt;'])
+  assert.deepEqual(named(row('degraded')), ['degraded: Failing often · R&amp;D &lt;Lab&gt;'])
+  for (const state of ['working', 'untested', 'unknown']) assert.deepEqual(named(row(state)), [], state)
+  // Said once: by the note of the gateway, or by the state of the model.
+  assert.deepEqual(named(row('failing', { supplier_note: 'backup_failing' })), [])
+  assert.deepEqual(named(row('disabled', { supplier_status: 'disabled' })), [])
 })
 
 test('an old address opens the model at the provider that holds the route', async t => {
