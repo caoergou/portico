@@ -291,3 +291,38 @@ func TestBatchHeadroomKeepsEachProviderWindow(t *testing.T) {
 		t.Fatalf("expired request quota kept batch out: HTTP %d hits %d", w.Code, hits.Load())
 	}
 }
+
+func TestBatchHeadroomCompletesPartialQuotaBeforeReset(t *testing.T) {
+	e := setup(t)
+	clock := newHealthClock(e)
+	var replies atomic.Int32
+	_, hits := addPoolDeployment(t, e, "a", chatAPI, 10, func(w http.ResponseWriter, r *http.Request) {
+		switch replies.Add(1) {
+		case 1:
+			w.Header().Set("X-RateLimit-Remaining-Requests", "1")
+			w.Header().Set("X-RateLimit-Reset-Requests", "15s")
+		case 2:
+			w.Header().Set("X-RateLimit-Limit-Requests", "100")
+		}
+		poolReply(chatAPI)(w, r)
+	})
+	call := func() *httptest.ResponseRecorder {
+		return pinCall(e, "kb", "/v1/chat/completions", pinChat, map[string]string{TrafficClassHeader: "batch"})
+	}
+	if w := call(); w.Code != http.StatusOK {
+		t.Fatalf("first call: HTTP %d", w.Code)
+	}
+	clock.advance(10 * time.Second)
+	if w := call(); w.Code != http.StatusOK {
+		t.Fatalf("cannot infer a ratio from a remaining count alone: HTTP %d", w.Code)
+	}
+	w := call()
+	readActionable(t, w, http.StatusTooManyRequests, "batch_throttled")
+	if hits.Load() != 2 || w.Header().Get("Retry-After") != "5" {
+		t.Fatalf("second reply must complete the original window: hits %d retry %q", hits.Load(), w.Header().Get("Retry-After"))
+	}
+	clock.advance(5 * time.Second)
+	if w := call(); w.Code != http.StatusOK || hits.Load() != 3 {
+		t.Fatalf("quota outlived its reset: HTTP %d hits %d", w.Code, hits.Load())
+	}
+}

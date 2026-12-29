@@ -166,8 +166,12 @@ func mergeHeadroomObservations(updates quotaBuckets, prev *UpstreamHeadroomSnaps
 		}
 		old := snap.buckets[i]
 		if now.Before(old.resetAt) {
-			// A limit alone cannot release or extend an existing reservation.
+			// A later limit can complete a remaining count. It cannot
+			// release a known low quota or extend its original window.
 			if !b.hasRem && old.hasRem {
+				if old.limit == 0 {
+					snap.buckets[i].limit = b.limit
+				}
 				continue
 			}
 			if b.limit == 0 {
