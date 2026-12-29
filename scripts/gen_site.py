@@ -420,7 +420,7 @@ X-Portico-Request-Id: a92519093524120d
         (tr("按分组开放模型", "Decide who can use which models"),
          [tr("同事用个人密钥。定时任务或 Agent 用服务账号，每个账号都要指定负责人。撤销一把密钥不影响其他人。",
              "Open models to a group. Each person has a personal key. A scheduled job or an agent uses a service account with a named owner. You can turn off one key without touching anyone else's."),
-          tr("Data 组有三位同事和一个写周报的服务账号。全组每月共用 $7.00，本月已用 98%。",
+          tr("截图里，Data 组有三位同事和一个写周报的服务账号。全组每月共用 $7.00，本月已用 98%。",
              "In the picture, the group Data has three colleagues and a service account that writes a weekly report. The four share $7.00 a month and have used 98% of it.")],
          "member-setup.html", tr("为同事和服务账号授权", "Connect people and service accounts"),
          picture("landing-groups", tr("两个分组的可用模型和花费上限。Data 组的共用额度即将用完", "Two groups with their models and spending limits. Data is close to its shared limit"),
@@ -471,9 +471,10 @@ X-Portico-Request-Id: e1fb0408995714ab"""
          tr("汇总金额可能不完整，请核对供应商账单。费用未知时，预留金额会暂时占用额度。成员页列出了每笔预留的释放时间。",
             "Some totals are incomplete, so check the provider's invoice. A request with an unknown cost also holds part of the limit for a while. The member's page shows when each hold is released.")),
         (tr("不保存对话内容", "Requests and replies are not stored"),
-         tr("请求和回复不写入磁盘或日志。唯一的例外是供应商的报错回复。网关先删去其中引用的请求原文，再保存报错供管理员排查。",
-            "They are not written to disk or to logs. One exception: a provider's error reply is kept for administrators after your own text is removed from it."),
-         tr("排查时无法回看对话。", "You cannot read a conversation back to see what was asked or answered.")),
+         tr("请求和回复不写入磁盘或日志。供应商的报错回复是例外：脱敏后保留，仅管理员可查看。",
+            "They are not written to disk or to logs. A provider's error reply is the exception: it is kept after redaction, for administrators only."),
+         tr("排查时无法回看对话。报错回复的脱敏可能有遗漏，范围见排查指南的「隐私边界」。",
+            "You cannot read a conversation back to see what was asked or answered. Redaction of an error reply can miss text: see \"Privacy boundary\" in the guide to investigating a request.")),
         (tr("只有一个版本", "One edition"),
          tr("登录、审计和花费上限功能都按 Apache-2.0 开源。", "Sign-in, audit and limits are all in the same Apache-2.0 source."),
          tr("网关由你维护。你需要配置 HTTPS，负责备份和升级。", "You run it yourself. HTTPS, backups and upgrades are your job.")),
@@ -504,7 +505,7 @@ X-Portico-Request-Id: e1fb0408995714ab"""
         for d in (by_slug[slug] for slug in featured)
     ]
     tasks.insert(3, (f"inspect-request.html#{run_anchor}", tr("按任务 ID 对比费用", "Run IDs and costs"),
-                     tr("同一次运行的请求共用一个任务 ID，方便对比两次运行的费用。",
+                     tr("给同一次运行的请求加上同一个任务 ID，再对比两次运行的费用。",
                         "Tag every request in a job and compare two runs.")))
     cards = "\n".join(
         f'<a class="doc-link-card" href="site-docs/{target}">'
