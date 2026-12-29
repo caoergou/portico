@@ -257,7 +257,26 @@ func reserveTx(ctx context.Context, tx *sql.Tx, ownOnly bool, requestID, user, c
 	if err := cleanUp(hold.DeleteExpired, now); err != nil {
 		return err
 	}
-	return putHold(ctx, tx, requestID, user, currency, amount, at, expires)
+	if err := putHold(ctx, tx, requestID, user, currency, amount, at, expires); err != nil {
+		return err
+	}
+	// A fallback can replace a foreign hold with a USD or unconvertible one.
+	if oldCurrency != "" && oldCurrency != "USD" {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM quota_reservation_usd WHERE hold_id=?`, requestID); err != nil {
+			return err
+		}
+	}
+	if currency == "USD" || exchange[currency] <= 0 {
+		return nil
+	}
+	// Store the rounded-up bound, not the rounded rate on a settled row.
+	// It follows the hold through renewal and is deleted with it.
+	usd, err := Convert(amount, currency, "USD", exchange)
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO quota_reservation_usd(hold_id,usd_amount) VALUES(?,?)`, requestID, usd)
+	return err
 }
 
 // RefusedTotalsInTx looks up a different, more restrictive limit selected
@@ -308,15 +327,20 @@ const (
 	sameCurrencyRows = `request_id, microdollars, CASE WHEN native_currency=? AND native_cost_micros>0 THEN native_cost_micros WHEN currency=? THEN microdollars END AS amt
 		FROM ledger_events WHERE ` + countedSQL + ` AND `
 	// otherCurrencySQL reads those others.
-	otherCurrencySQL  = `SELECT 0, currency, microdollars` + otherCurrencyRows
+	otherCurrencySQL  = `SELECT 0, currency, microdollars, NULL` + otherCurrencyRows
 	otherCurrencyRows = ` FROM ledger_events
 		WHERE NOT (native_currency=? AND native_cost_micros>0) AND currency<>? AND ` + countedSQL + ` AND `
-	holdsSQL = `SELECT 1, currency, amount FROM quota_reservations WHERE `
+	holdSource = ` FROM quota_reservations LEFT JOIN quota_reservation_usd ON hold_id=request_id `
+	holdsSQL   = `SELECT 1, currency, amount, usd_amount` + holdSource + `WHERE `
 )
 
-// Legacy ledger codes may be padded or lowercase. Holds carry their original
-// reservation currency and must still require a rate when it differs.
-func convertSpend(amount int64, from, to string, isHold bool, rates map[string]float64) (int64, error) {
+// Count the original hold for a matching limit. For any other limit,
+// use its locked USD bound when available, as we do for the settled cost.
+// Legacy holds have no snapshot and still need the current rate.
+func convertSpend(amount int64, from, to string, isHold bool, usd sql.NullInt64, rates map[string]float64) (int64, error) {
+	if isHold && from != to && usd.Valid {
+		return Convert(usd.Int64, "USD", to, rates)
+	}
 	if !isHold {
 		from = cost.SettlementCurrency(from)
 	}
@@ -350,10 +374,11 @@ func sumSpendAndHolds(ctx context.Context, tx *sql.Tx, currency string, rates ma
 		var isHold bool
 		var from string
 		var amount int64
-		if err := rows.Scan(&isHold, &from, &amount); err != nil {
+		var usd sql.NullInt64
+		if err := rows.Scan(&isHold, &from, &amount, &usd); err != nil {
 			return 0, 0, err
 		}
-		converted, err := convertSpend(amount, from, currency, isHold, rates)
+		converted, err := convertSpend(amount, from, currency, isHold, usd, rates)
 		if err != nil {
 			return 0, 0, err
 		}
@@ -466,9 +491,9 @@ const userRollupSQL = `scope_kind='user' AND scope_id=? AND bucket_start>=? AND 
 func RollupTotals(ctx context.Context, tx *sql.Tx, user, currency, requestID string, start, end, at time.Time, rates map[string]float64) (spent, held int64, err error) {
 	bStart := timestamp(start.UTC().Truncate(time.Hour))
 	bEnd := timestamp(end.UTC().Truncate(time.Hour))
-	rows, err := tx.QueryContext(ctx, `SELECT currency, settled_micros, 0 FROM usage_window_rollups
+	rows, err := tx.QueryContext(ctx, `SELECT currency, settled_micros, 0, NULL FROM usage_window_rollups
 		WHERE `+userRollupSQL+`
-		UNION ALL SELECT currency, amount, 1 FROM quota_reservations
+		UNION ALL SELECT currency, amount, 1, usd_amount`+holdSource+`
 		WHERE user_id=? AND request_id<>? AND created_at>=? AND created_at<? AND `+hold.Live,
 		user, bStart, bEnd, user, requestID, timestamp(start), timestamp(end), timestamp(at))
 	if err != nil {
@@ -479,7 +504,8 @@ func RollupTotals(ctx context.Context, tx *sql.Tx, user, currency, requestID str
 		var from string
 		var amount int64
 		var hold bool
-		if err := rows.Scan(&from, &amount, &hold); err != nil {
+		var usd sql.NullInt64
+		if err := rows.Scan(&from, &amount, &hold, &usd); err != nil {
 			return 0, 0, err
 		}
 		if !hold {
@@ -488,7 +514,7 @@ func RollupTotals(ctx context.Context, tx *sql.Tx, user, currency, requestID str
 				continue
 			}
 		}
-		converted, err := Convert(amount, from, currency, rates)
+		converted, err := convertSpend(amount, from, currency, hold, usd, rates)
 		if err != nil {
 			return 0, 0, err
 		}
@@ -589,7 +615,7 @@ func reserveTotals(ctx context.Context, tx *sql.Tx, user, currency, requestID st
 		rollupSpent += conv
 	}
 
-	hRows, err := tx.QueryContext(ctx, `SELECT currency, amount FROM quota_reservations
+	hRows, err := tx.QueryContext(ctx, `SELECT currency, amount, usd_amount`+holdSource+`
 		WHERE user_id=? AND request_id<>? AND created_at>=? AND created_at<? AND `+hold.Live,
 		user, requestID, timestamp(start), timestamp(end), timestamp(at))
 	if err != nil {
@@ -599,10 +625,11 @@ func reserveTotals(ctx context.Context, tx *sql.Tx, user, currency, requestID st
 	for hRows.Next() {
 		var hCur string
 		var hAmt int64
-		if err := hRows.Scan(&hCur, &hAmt); err != nil {
+		var usd sql.NullInt64
+		if err := hRows.Scan(&hCur, &hAmt, &usd); err != nil {
 			return 0, 0, err
 		}
-		conv, cerr := Convert(hAmt, hCur, currency, rates)
+		conv, cerr := convertSpend(hAmt, hCur, currency, true, usd, rates)
 		if cerr != nil {
 			return 0, 0, cerr
 		}
