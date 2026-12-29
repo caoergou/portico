@@ -1,7 +1,8 @@
 name: visual-evidence
-# Reads the description of the pull request, so it runs again when the title,
-# the description or the base branch is edited. It takes seconds. The tests are in ci.yml and do not
-# run again for an edit.
+# Reads the description of the pull request, so the workflow starts again when
+# the title, the description or the base branch is edited; the job runs unless
+# the pull request is a draft. It takes seconds. The tests are in ci.yml and
+# do not run again for an edit.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, edited]
