@@ -20,7 +20,7 @@ Lang = Literal["en", "zh-CN"]
 
 REPO: Final[Path] = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[1]
 GITHUB: Final[str] = "https://github.com/caoergou/portico"
-SITE: Final[str] = "https://caoergou.github.io/portico/"
+SITE: Final[str] = "https://eric.run.place/portico/"
 DEMO: Final[str] = "https://portico-demo-1jbz.onrender.com"
 SOURCE: Final[str] = f"{GITHUB}/blob/main"
 RELEASE_TARGET: Final[str] = "v0.1.0"
@@ -462,17 +462,17 @@ X-Portico-Request-Id: a92519093524120d
 X-Portico-Request-Id: e1fb0408995714ab"""
     trade_offs = [
         (tr("发送前检查额度", "Refuse before sending"),
-         tr("剩余额度不足时，请求就停在网关。Carol 的这次请求没有产生费用。",
-            "When the limit cannot cover a request, it stops at the gateway and is not sent to a provider. Carol's request cost nothing."),
+         tr("额度不足时，Portico 会在发送前拦下本次尝试。这次尝试不收费，先前的尝试仍可能产生费用。",
+            "When the limit blocks an attempt before Portico sends it, that attempt costs nothing. Earlier attempts may still cost money."),
          tr("预留金额可能是实际费用的好几倍。即使还有额度，请求也可能被拒绝。限制回答长度可减少预留。",
             "The amount set aside is a high estimate and can be many times the real cost, so a request can be refused with money left. Limiting the answer length lowers it.")),
         (tr("费用未知时单独标注", "Unknown is not zero"),
          tr("无法确认的费用标为「未知」，不会显示为免费。", "A cost that cannot be confirmed is shown as unknown, never as free."),
          tr("汇总金额可能不完整，请核对供应商账单。费用未知时，预留金额会暂时占用额度。成员页列出了每笔预留的释放时间。",
             "Some totals are incomplete, so check the provider's invoice. A request with an unknown cost also holds part of the limit for a while. The member's page shows when each hold is released.")),
-        (tr("不保存对话内容", "Requests and replies are not stored"),
-         tr("请求和回复不写入磁盘或日志。供应商的报错回复是例外：脱敏后保留，仅管理员可查看。",
-            "They are not written to disk or to logs. A provider's error reply is the exception: it is kept after redaction, for administrators only."),
+        (tr("不保存成员的对话", "No archive of member conversations"),
+         tr("Portico 不保存成员的对话历史，日志里也不记录对话内容。管理员可查看自己的测试请求，以及脱敏后最多 64 KiB 的供应商报错回复。若无法与请求原文比对，Portico 就不保存报错正文。",
+            "Portico neither archives member conversations nor logs their content. Administrators can review their own test requests and up to 64 KiB of a provider's error reply after redaction. If Portico cannot check the reply against the request, it discards the reply body."),
          tr("排查时无法回看对话。报错回复的脱敏可能有遗漏，范围见排查指南的「隐私边界」。",
             "You cannot read a conversation back to see what was asked or answered. Redaction of an error reply can miss text: see \"Privacy boundary\" in the guide to investigating a request.")),
         (tr("只有一个版本", "One edition"),
