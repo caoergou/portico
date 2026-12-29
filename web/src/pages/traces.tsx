@@ -214,6 +214,45 @@ export function useRecent(path: string | null, paused: boolean, list: React.RefO
   }
 }
 
+export function useTraceReturn(id: string, listed: string, ready: boolean,
+  scroller: React.RefObject<HTMLDivElement | null>) {
+  const opener = React.useRef<HTMLElement | null>(null)
+  const pending = React.useRef<{ top: number; of: string; id: string }>(undefined)
+  // Read the detail entry when it opens. A list response can arrive while Back
+  // has already switched history.state to the list, before the address updates.
+  React.useLayoutEffect(() => {
+    if (!id) return
+    const state = window.history?.state
+    pending.current = state?.traceScroll === undefined ? undefined :
+      { top: state.traceScroll, of: state.traceList ?? listed, id }
+  }, [id, listed])
+
+  React.useLayoutEffect(() => {
+    const entry = pending.current
+    if (id || !entry) return
+    if (entry.of !== listed) {
+      pending.current = undefined
+      return
+    }
+    if (!ready) return
+    pending.current = undefined
+    const page = scroller.current
+    page?.scrollTo?.({ top: entry.top })
+    // After reload the original opener is gone. Arrow keys can also have
+    // moved to another record since the panel opened.
+    const row = Array.from(page?.querySelectorAll<HTMLElement>("[data-request-id]") ?? [])
+      .find(el => el.dataset.requestId === entry.id)
+    if (row) {
+      opener.current = row
+      row.focus({ preventScroll: true })
+    }
+  }, [id, listed, ready, scroller])
+  return {
+    remember: () => { opener.current = document.activeElement as HTMLElement },
+    restore: () => opener.current?.focus({ preventScroll: true }),
+  }
+}
+
 export default function Traces({ hash }: Partial<PageProps>) {
   const { t } = useI18n()
   const { params: q, search: effectiveSearch, page, write } = useListQuery("/traces", resolveTracesSearch(hash))
@@ -225,7 +264,6 @@ export default function Traces({ hash }: Partial<PageProps>) {
   const search = searchInput && searchInput.base === urlQ ? searchInput.value : urlQ
   const bucketWindow = selectedWindow(q)
   const scroller = React.useRef<HTMLDivElement>(null)
-  const restoreScroll = React.useRef<{ top?: number; of: string }>(undefined)
   const returning = React.useRef(false)
   const [exporting, setExporting] = React.useState(false)
   const [sessionsTurn, readSessions] = React.useReducer((n: number) => n + 1, 0)
@@ -233,7 +271,6 @@ export default function Traces({ hash }: Partial<PageProps>) {
   const [billingTurn, readBilling] = React.useReducer((n: number) => n + 1, 0)
   const [billingRows, setBillingRows] = React.useState<BillingEntry[]>([])
   const list = React.useRef<HTMLDivElement>(null)
-  const opener = React.useRef<HTMLElement | null>(null)
   const time = useTime()
   const { zone } = time
   const today = time.today()
@@ -265,17 +302,7 @@ export default function Traces({ hash }: Partial<PageProps>) {
   React.useEffect(() => {
     if (recent.data && !recent.updating && page > lastPage) write({ page: pageValue(lastPage) })
   }, [lastPage, page, recent.data, recent.updating, write])
-  // The page scrolls inside the shell. A detail entry keeps the position even
-  // across a reload, when its list may still be loading as the user goes Back.
-  React.useEffect(() => {
-    if (id) restoreScroll.current = { top: window.history?.state?.traceScroll, of: window.history?.state?.traceList ?? listed }
-    else if (recent.data && !recent.updating && restoreScroll.current) {
-      const { top, of } = restoreScroll.current
-      restoreScroll.current = undefined
-      // A link in the details can lead to another list, which starts at its top.
-      if (of === listed && top !== undefined) scroller.current?.scrollTo?.({ top })
-    }
-  }, [id, listed, recent.data, recent.updating])
+  const { remember, restore } = useTraceReturn(id, listed, !!recent.data && !recent.updating, scroller)
   React.useEffect(() => { returning.current = false }, [id])
   const ipRefused = recent.error instanceof PortalError && recent.error.param === "ip"
   // While its field is open, the refusal stands there.
@@ -302,7 +329,7 @@ export default function Traces({ hash }: Partial<PageProps>) {
   }, !active && !billing)
   function open(next: string) {
     if (!id && next) {
-      opener.current = document.activeElement as HTMLElement
+      remember()
       write({ id: next, ...(implicitRange && !active && detailPeriod) }, {
         traceScroll: scroller.current?.scrollTop ?? 0, traceList: listed,
       })
@@ -352,7 +379,7 @@ export default function Traces({ hash }: Partial<PageProps>) {
         write={write}
         open={open}
       />
-      <TraceSheet id={id} rows={billingRows} names={names} select={open} restore={() => opener.current?.focus({ preventScroll: true })} />
+      <TraceSheet id={id} rows={billingRows} names={names} select={open} restore={restore} />
       </> : <>
       {error != null && <PortalErrorView error={error} retry={download} />}
       <div className="mb-3">
@@ -397,7 +424,7 @@ export default function Traces({ hash }: Partial<PageProps>) {
             </section>
           </>}
       </div>
-      <TraceSheet id={id} rows={rows} names={names} select={open} restore={() => opener.current?.focus({ preventScroll: true })} />
+      <TraceSheet id={id} rows={rows} names={names} select={open} restore={restore} />
       </>}
     </TooltipProvider>
   </PortalPage>

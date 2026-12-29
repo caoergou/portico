@@ -1,0 +1,72 @@
+import { act, createElement, StrictMode, useEffect } from "react"
+import { createRoot } from "react-dom/client"
+import { expect, it, onTestFinished, vi } from "vitest"
+import { useTraceReturn } from "../traces"
+
+function mount() {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
+  vi.stubGlobal("document", new EventTarget())
+  const history = { state: { traceScroll: 1399, traceList: "page=2" } as object | null }
+  vi.stubGlobal("window", { document, history, HTMLIFrameElement: class {}, setTimeout, clearTimeout })
+  const root = createRoot(Object.assign(new EventTarget(), { nodeType: 1, tagName: "DIV", ownerDocument: document }) as HTMLElement)
+  onTestFinished(async () => {
+    await act(async () => root.unmount())
+    vi.unstubAllGlobals()
+  })
+  const first = { dataset: { requestId: "req-75" }, focus: vi.fn() }
+  const last = { dataset: { requestId: "req+76/1" }, focus: vi.fn() }
+  const scrollTo = vi.fn()
+  const scroller = { current: { scrollTo, querySelectorAll: () => [first, last] } as unknown as HTMLDivElement }
+  let restore: () => void
+  function Probe({ id, listed, ready }: { id: string; listed: string; ready: boolean }) {
+    const actions = useTraceReturn(id, listed, ready, scroller)
+    useEffect(() => { restore = actions.restore })
+    return null
+  }
+  return {
+    scrollTo, first, last, history, restore: () => restore(),
+    render: (id: string, ready: boolean, listed = "page=2") => act(async () => {
+      root.render(createElement(StrictMode, null, createElement(Probe, { id, listed, ready })))
+    }),
+  }
+}
+
+it("keeps the detail entry's offset when the list resolves during Back", async () => {
+  const { render, scrollTo, history, first } = mount()
+  await render("req-75", false)
+  // The browser has switched entries but React still has the detail address.
+  history.state = null
+  await render("req-75", true)
+  await render("", true)
+  expect(scrollTo).toHaveBeenCalledWith({ top: 1399 })
+  expect(first.focus).toHaveBeenCalledWith({ preventScroll: true })
+})
+
+it("waits for rows after reload and returns once to the last request viewed", async () => {
+  const { render, scrollTo, history, first, last, restore } = mount()
+  await render("req-75", false)
+  await render("req+76/1", false)
+  history.state = null
+  await render("", false)
+  expect(scrollTo).not.toHaveBeenCalled()
+  await render("", true)
+  await render("", false)
+  await render("", true)
+  expect(scrollTo).toHaveBeenCalledTimes(1)
+  expect(last.focus).toHaveBeenCalledTimes(1)
+  restore()
+  expect(last.focus).toHaveBeenCalledTimes(2)
+  expect(first.focus).not.toHaveBeenCalled()
+})
+
+it("does not restore a different list or carry an offset into a direct link", async () => {
+  const { render, scrollTo, history, first } = mount()
+  await render("req-75", true)
+  history.state = null
+  await render("", false, "q=other")
+  await render("", true)
+  await render("req-75", true)
+  await render("", true)
+  expect(scrollTo).not.toHaveBeenCalled()
+  expect(first.focus).not.toHaveBeenCalled()
+})
