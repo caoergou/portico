@@ -83,12 +83,14 @@ export function PortalTabs({
   onChange,
   label,
   className,
+  fitOnPhone,
 }: {
   tabs: readonly PortalTabItem[]
   active: string
   onChange: (id: string) => void
   label: string
   className?: string
+  fitOnPhone?: boolean
 }) {
   const tabRefs = React.useRef<(HTMLButtonElement | null)[]>([])
   // One Tab key press leaves the list from any tab; coming back lands on the open one.
@@ -118,7 +120,7 @@ export function PortalTabs({
         aria-label={label}
         onKeyDown={onKeyDown}
         onBlur={(e) => { if (!tabRefs.current.some((tab) => tab && tab === e.relatedTarget)) setFocused(undefined) }}
-        className="-mb-px flex flex-nowrap items-center gap-x-5 overflow-x-auto"
+        className={cn("-mb-px flex flex-nowrap items-center gap-x-5 overflow-x-auto", fitOnPhone && "max-md:gap-x-3 max-md:items-stretch")}
       >
         {tabs.map((tab, index) => {
           return (
@@ -134,6 +136,7 @@ export function PortalTabs({
               onClick={() => onChange(tab.id)}
               className={cn(
                 "inline-flex min-h-9 shrink-0 whitespace-nowrap cursor-pointer items-center gap-1.5 border-b-2 py-2 text-sm transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden max-md:min-h-11",
+                fitOnPhone && "max-md:min-w-0 max-md:shrink max-md:flex-wrap max-md:content-center max-md:justify-center max-md:gap-y-0.5 max-md:whitespace-normal max-md:text-balance max-md:wrap-anywhere",
                 tab.id === active
                   ? "border-primary font-semibold text-foreground"
                   : "border-transparent text-muted-foreground hover:border-border hover:text-foreground",
