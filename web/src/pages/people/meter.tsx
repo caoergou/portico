@@ -19,9 +19,19 @@ function limitSource(t: Translate, l: MemberLimit, groupName: GroupName) {
   }
 }
 
+// The gateway rounds down to a whole percent. A positive amount can still
+// display as zero. If costs are missing, the upper bound is unknown.
+function limitPercent(t: Translate, l: MemberLimit) {
+  if (l.used_percent === null) return ""
+  if (l.used_percent === 0 && l.spent !== null && l.held !== null && (l.spent > 0 || l.held > 0)) {
+    return l.used_is_lower_bound ? "> 0%" : "< 1%"
+  }
+  return l.used_is_lower_bound ? t("people.atLeast", l.used_percent) : `${l.used_percent}%`
+}
+
 /** How full a limit is, in numbers, words and color, as the gateway judged it. */
 export function limitVerdict(t: Translate, l: MemberLimit) {
-  const percent = l.used_percent === null ? "" : l.used_is_lower_bound ? t("people.atLeast", l.used_percent) : `${l.used_percent}%`
+  const percent = limitPercent(t, l)
   if (l.state === "reached") return { percent, word: t("people.reached"), tone: "text-destructive", bar: "destructive" } as const
   if (l.state === "near") return { percent, word: t("people.nearLimit"), tone: "text-warning", bar: "warning" } as const
   return { percent, word: "", tone: "text-muted-foreground", bar: "primary" } as const
