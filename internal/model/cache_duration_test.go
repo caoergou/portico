@@ -182,6 +182,7 @@ func TestMessagesCacheReadErrorReceipt(t *testing.T) {
 	const bad = `"cache_read_input_tokens":-1`
 	frame := func(fields string) string { return `data: {"type":"error","usage":{` + fields + "}}\n\n" }
 	start := frame(base+","+two) + frame(bad)
+	duplicate := frame(base + `,"cache_read_input_tokens":{},"cache_read_input_tokens":2`)
 	rates := pricing.ResolvedRates{Source: pricing.SourceRateCard,
 		InputMicrodollarsPer1M: new(int64(1_000_000)), OutputMicrodollarsPer1M: new(int64(2_000_000)),
 		CacheReadMicrodollarsPer1M: new(int64(3_000_000)), CacheWriteMicrodollarsPer1M: new(int64(4_000_000))}
@@ -193,6 +194,10 @@ func TestMessagesCacheReadErrorReceipt(t *testing.T) {
 	}{
 		{"json", `{"error":{},"usage":{` + base + "," + bad + "}}", pricing.Usage{pricing.InvalidCacheRead: 1}, -1},
 		{"wrong type", frame(base + `,"cache_read_input_tokens":"2"`), pricing.Usage{pricing.InvalidCacheRead: 1}, -1},
+		{"valid duplicate cannot repair", duplicate, pricing.Usage{"cache_read_tokens": 2, pricing.InvalidCacheRead: 1}, -1},
+		{"later frame can repair", duplicate + frame(two), pricing.Usage{"cache_read_tokens": 2}, 214},
+		{"repeated usage", `{"error":{},"usage":{"cache_read_input_tokens":"bad"},"usage":{` + base + "," + two + "}}", pricing.Usage{"cache_read_tokens": 2, pricing.InvalidCacheRead: 1}, -1},
+		{"nested usage", `{"error":{"usage":{"cache_read_input_tokens":"bad"}},"usage":{` + base + "," + two + "}}", pricing.Usage{"cache_read_tokens": 2, pricing.InvalidCacheRead: 1}, -1},
 		{"object after count", frame(base+","+two) + frame(`"cache_read_input_tokens":{}`), pricing.Usage{"cache_read_tokens": 2, pricing.InvalidCacheRead: 1}, -1},
 		{"array then correction", frame(base+`,"cache_read_input_tokens":[]`) + frame(two), pricing.Usage{"cache_read_tokens": 2}, 214},
 		{"boolean then lower", frame(base+","+two) + frame(`"cache_read_input_tokens":false`) + frame(`"cache_read_input_tokens":1`), pricing.Usage{"cache_read_tokens": 2, pricing.InvalidCacheRead: 1}, -1},

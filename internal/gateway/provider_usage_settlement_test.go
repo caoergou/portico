@@ -349,6 +349,7 @@ data: {"type":"message_stop"}
 	const cacheJSON = `{"id":"msg_mock","type":"message","role":"assistant","model":"claude-sonnet-4-6","content":[{"type":"text","text":"ok"}],"stop_reason":"end_turn","usage":{"input_tokens":8,"output_tokens":100,"cache_read_input_tokens":-1}}`
 	const cacheError = `{"type":"error","error":{"type":"overloaded_error","message":"try later"},"usage":{"input_tokens":8,"output_tokens":100,"cache_read_input_tokens":-1}}`
 	badReadType := strings.Replace(cacheError, `"cache_read_input_tokens":-1`, `"cache_read_input_tokens":"bad"`, 1)
+	duplicateRead := strings.Replace(badReadType, `"bad"`, `"bad","cache_read_input_tokens":2`, 1)
 	plain := strings.Replace(chat, `"stream":true`, `"stream":false`, 1)
 	for _, tc := range []struct{ name, path, body, receipt string }{
 		{"messages", "/v1/messages", chat, stream},
@@ -359,10 +360,11 @@ data: {"type":"message_stop"}
 		{"messages/cache-read/plain", "/v1/messages", plain, cacheJSON},
 		{"messages/cache-read/error", "/v1/messages", plain, cacheError},
 		{"messages/cache-read/error-string", "/v1/messages", plain, badReadType},
+		{"messages/cache-read/error-duplicate", "/v1/messages", plain, duplicateRead},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e := limitsFixture(t)
-			upstreamError := tc.receipt == cacheError || tc.receipt == badReadType
+			upstreamError := tc.receipt == cacheError || tc.receipt == badReadType || tc.receipt == duplicateRead
 			var hits atomic.Int64
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				hits.Add(1)
@@ -437,8 +439,9 @@ data: {"type":"message_stop"}
 			if row.OutputTokens == nil || *row.OutputTokens != 100 || strings.Contains(w.Body.String(), pricing.InvalidCacheRead) {
 				t.Error("damaged cache read changed the output or leaked a billing marker")
 			}
-			if tc.receipt == cacheStream && (row.CacheReadTokens == nil || *row.CacheReadTokens != 2) || tc.receipt != cacheStream && row.CacheReadTokens != nil {
-				t.Error("only an earlier valid read quantity can be retained")
+			hasRead := tc.receipt == cacheStream || tc.receipt == duplicateRead
+			if hasRead && (row.CacheReadTokens == nil || *row.CacheReadTokens != 2) || !hasRead && row.CacheReadTokens != nil {
+				t.Error("retain only the known read quantity")
 			}
 			export := limitsRequest(t, e, "GET", "/admin/api/usage/export.csv?request_id="+id, "alice", "", "", 200)
 			byID, cols := failureReconciliationCSVRows(t, export, "x_portico_request_id")

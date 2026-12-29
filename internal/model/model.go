@@ -222,6 +222,9 @@ type failureReceipt[T failureCounts] struct {
 	total      T
 	usage      pricing.Usage
 	unknown    bool
+
+	// Nested and repeated usage objects belong to the same receipt.
+	damagedReadInEnvelope bool
 }
 
 // Visit every member in wire order. Decoding straight into a map would
@@ -306,8 +309,14 @@ func (r *failureReceipt[T]) counts(raw json.RawMessage, frame, total reflect.Val
 				// a quoted number, makes the read price uncertain until repaired.
 				if n == nil && !bytes.Equal(value, []byte("null")) {
 					n = new(-1.0)
+					r.damagedReadInEnvelope = true
 				}
 				mergeMessagesCount(&a.CacheReadTokens, n, &a.badRead)
+				// A duplicate can raise the lower bound, but only a later
+				// receipt can confirm the count after an invalid value.
+				if r.damagedReadInEnvelope {
+					a.badRead = true
+				}
 				return
 			}
 			mergeReceiptCount(total.Field(i).Addr().Interface().(**float64), n)
@@ -402,6 +411,9 @@ func (r *failureReceipt[T]) add(raw json.RawMessage) {
 }
 
 func (r *failureReceipt[T]) envelope(raw []byte, depth int) bool {
+	if depth == 0 {
+		r.damagedReadInEnvelope = false
+	}
 	if r.search != nil {
 		switch any(&r.total).(type) {
 		case *responsesUsage:
