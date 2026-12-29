@@ -182,27 +182,49 @@ func (c *Catalog) OfficialPrices(name, account string) []OfficialPrice {
 	return out
 }
 
-// OfficialMatch returns the one entry whose USD price the maker of a model
-// publishes under that name. Only case, a dot written as a dash, and the name of
-// that maker in front of a "/" may differ. Whatever else a reseller writes around
-// a name can mean another price, so it needs a decision: another prefix, a region,
-// a version of a cloud, a date that the maker has no price for. So does a maker
-// that states its price in CNY only.
-func (c *Catalog) OfficialMatch(name string) (match OfficialPrice, ok bool) {
+// OfficialMatch returns the one entry that the maker of a model publishes under that
+// name, for an account that charges in currency. Only case, a dot written as a dash,
+// and the name of that maker in front of a "/" may differ. Whatever else a reseller
+// writes around a name can mean another price, so it needs a decision: another prefix,
+// a region, a version of a cloud, a date that the maker has no price for. So does an
+// entry whose maker publishes neither a price in that currency nor one in USD.
+func (c *Catalog) OfficialMatch(name, currency string) (match OfficialPrice, ok bool) {
 	if c == nil {
 		return OfficialPrice{}, false
 	}
+	exact, twice := false, false
 	for _, p := range c.officialPrices(officialKey(name), false) {
 		card, _ := c.LookupCard(p.List.ID, p.Model)
-		if !sameOfficialName(name, p) || !listInUSD(p.List.ID) || !card.Prices["USD"].Complete() {
+		q, converted := PublishedQuote(card, currency)
+		if !sameOfficialName(name, p) || converted || !q.Complete() {
 			continue
 		}
-		if ok {
-			return OfficialPrice{}, false
+		// The site that publishes in the currency of the account is before the other one.
+		switch own := q.Currency == currency; {
+		case !ok || own && !exact:
+			match, ok, exact, twice = p, true, own, false
+		case own == exact:
+			twice = true
 		}
-		match, ok = p, true
+	}
+	if twice {
+		return OfficialPrice{}, false
 	}
 	return match, ok
+}
+
+// PublishedQuote returns the price of an entry from which an account that charges in
+// currency starts: the one that the maker publishes in that currency, or else the one
+// in USD. The catalog has a price in another currency only when somebody published it,
+// and never works one out. A list in USD can hold converted amounts, and converted
+// says so. A flat price is the one outside peak hours, so it is not taken.
+func PublishedQuote(card ModelInfoCard, currency string) (q CardCurrencyPrice, converted bool) {
+	if own := card.Prices[currency]; currency != "USD" && own.Complete() && !own.Flat {
+		return own, false
+	}
+	return card.Prices["USD"], slices.ContainsFunc(makers, func(m maker) bool {
+		return slices.ContainsFunc(m.lists, func(l makerList) bool { return l.id == card.ProviderID && !l.inUSD() })
+	})
 }
 
 // sameOfficialName reports whether name is that of the entry, alone or after its maker's.
@@ -220,12 +242,6 @@ func sameOfficialName(name string, p OfficialPrice) bool {
 func isMakerName(s string, list PriceList) bool {
 	fold := func(s string) string { return strings.ToLower(makerNameMarks.Replace(s)) }
 	return s != "" && slices.ContainsFunc([]string{list.ID, list.Name, list.maker}, func(n string) bool { return fold(n) == fold(s) })
-}
-
-func listInUSD(id string) bool {
-	return slices.ContainsFunc(makers, func(m maker) bool {
-		return slices.ContainsFunc(m.lists, func(l makerList) bool { return l.id == id && l.inUSD() })
-	})
 }
 
 func (c *Catalog) officialPrices(key string, undated bool) (out []OfficialPrice) {

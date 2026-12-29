@@ -28,7 +28,7 @@ func (g *Gateway) officialPrice(ch Channel, catalogID string, link pricing.Offic
 	if price != nil && g.Catalog != nil && link.List != "" {
 		currency := price.Currency
 		if price.OfficialPricing != nil {
-			currency = "USD" // the terms start from this price
+			currency = price.OfficialPricing.From // the terms start from this price
 		}
 		if card, ok := g.Catalog.LookupCard(link.List, link.Model); ok && card.OffPeak != nil && !card.Prices[currency].Flat {
 			peakOnly = true

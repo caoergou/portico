@@ -357,9 +357,9 @@ type ResolvedRates struct {
 	// factor, which makes Source rate_card, except for an official price. It is
 	// empty without a factor.
 	FactoredSource PriceSource `json:"-"`
-	// Charged is set when the amounts are an official price in USD times the
-	// account's factor, converted at these terms.
-	Charged *OfficialTerms `json:"-"`
+	// Charged is set when the amounts are an official price at the terms of the
+	// account.
+	Charged *OfficialCharge `json:"-"`
 	// OffPeak is the discount outside peak hours that the rates do not contain yet; see At.
 	OffPeak *catalog.OffPeakSchedule `json:"-"`
 }

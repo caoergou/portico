@@ -2,6 +2,7 @@ package pricing
 
 import (
 	"math"
+	"reflect"
 	"testing"
 	"time"
 
@@ -84,6 +85,89 @@ func TestAccountTermsIgnoreTheHour(t *testing.T) {
 			amounts(t, []*int64{r.InputMicrodollarsPer1M, r.OutputMicrodollarsPer1M, r.CacheReadMicrodollarsPer1M, r.CacheWriteMicrodollarsPer1M,
 				r.Tiers[0].InputMicrodollarsPer1M, r.Tiers[0].OutputMicrodollarsPer1M, r.Tiers[0].CacheReadMicrodollarsPer1M, r.Tiers[0].CacheWriteMicrodollarsPer1M},
 				tc.want, tc.want, tc.want, tc.want, tc.want, tc.want, tc.want, tc.want)
+		}
+	}
+}
+
+func yuanCatalog() *catalog.Catalog {
+	in := func(id string, usd float64, cny int64) catalog.Model {
+		m := priced(id, usd, usd)
+		m.Cache, m.CacheWrite = new(usd), new(usd)
+		n := func(v int64) *int64 { return &v }
+		m.Prices = map[string]catalog.CardCurrencyPrice{"CNY": {Currency: "CNY", InputMicrosPer1M: n(cny), OutputMicrosPer1M: n(4 * cny), CacheReadMicrosPer1M: n(cny / 10), CacheWriteMicrosPer1M: n(2 * cny),
+			Tiers: []catalog.CardPriceTier{{AboveTokens: 1_000, InputMicrodollarsPer1M: n(3 * cny), OutputMicrodollarsPer1M: n(5 * cny), CacheReadMicrodollarsPer1M: n(cny / 5), CacheWriteMicrodollarsPer1M: n(6 * cny)}}}}
+		return m
+	}
+	c := officialCatalog()
+	c.SetModels("volcengine", in("doubao-9", 0.28, 2_000_000), priced("doubao-8", 0.28, 1.1))
+	c.SetModels("openai", in("gpt-both", 1, 9_000_000), priced("gpt-x", 3, 4))
+	return c
+}
+
+// A maker that publishes in the currency of the account gives that price: the rate of
+// the contract plays no part, in no tier and for no cache.
+func TestAccountChargesThePublishedPriceInItsCurrency(t *testing.T) {
+	c := yuanCatalog()
+	for _, rate := range []int64{7_200_000, 1, 9_000_000_000} {
+		got := Resolve(Request{Catalog: c, Model: "doubao-9", Policy: chargedPolicy(9_000, rate, "CNY")})
+		if got.Source != "official:volcengine" || got.Currency != "CNY" || got.Charged == nil || got.Charged.From != "CNY" || got.Charged.Converted || len(got.Tiers) != 1 {
+			t.Fatalf("%+v", got)
+		}
+		tier := got.Tiers[0]
+		amounts(t, []*int64{got.InputMicrodollarsPer1M, got.OutputMicrodollarsPer1M, got.CacheReadMicrodollarsPer1M, got.CacheWriteMicrodollarsPer1M,
+			tier.InputMicrodollarsPer1M, tier.OutputMicrodollarsPer1M, tier.CacheReadMicrodollarsPer1M, tier.CacheWriteMicrodollarsPer1M},
+			1_800_000, 7_200_000, 180_000, 3_600_000, 5_400_000, 9_000_000, 360_000, 10_800_000)
+	}
+	for name, tc := range map[string]struct {
+		model, currency string
+		link            *OfficialLink
+		from            string
+		input           int64
+		converted       bool
+	}{
+		"both published, in CNY":      {"gpt-both", "CNY", nil, "CNY", 8_100_000, false},
+		"both published, in USD":      {"gpt-both", "USD", nil, "USD", 900_000, false},
+		"published in USD":            {"gpt-x", "CNY", nil, "USD", 19_440_000, false},
+		"chosen, published in CNY":    {"any", "CNY", &OfficialLink{List: "volcengine", Model: "doubao-9"}, "CNY", 1_800_000, false},
+		"chosen, converted to USD":    {"any", "CNY", &OfficialLink{List: "volcengine", Model: "doubao-8"}, "USD", 1_814_400, true},
+		"converted, and nobody chose": {"doubao-8", "CNY", nil, "", 0, false},
+		"in CNY only, charged in USD": {"doubao-9", "USD", nil, "", 0, false},
+		"in CNY only, charged in EUR": {"doubao-9", "EUR", nil, "", 0, false},
+	} {
+		rate := int64(7_200_000)
+		if tc.currency == "USD" {
+			rate = 1_000_000
+		}
+		got := Resolve(Request{Catalog: c, Model: tc.model, Official: tc.link, Policy: chargedPolicy(9_000, rate, tc.currency)})
+		if tc.from == "" {
+			if got.Source != SourceUnknown || got.InputMicrodollarsPer1M != nil {
+				t.Errorf("%s: %+v", name, got)
+			}
+			continue
+		}
+		if got.Charged == nil || got.Charged.From != tc.from || got.Charged.Converted != tc.converted || got.Currency != tc.currency || *got.InputMicrodollarsPer1M != tc.input {
+			t.Errorf("%s: %+v, charged %+v", name, got, got.Charged)
+		}
+	}
+}
+
+// A model without an official price costs the same with the terms and without them.
+func TestAccountTermsLeaveAnUnmatchedModelAlone(t *testing.T) {
+	c := officialCatalog()
+	c.SetModels("reseller", priced("house-model", 5, 6), priced("vip/gpt-x", 7, 8))
+	for _, currency := range []string{"", "CNY"} {
+		for name, req := range map[string]Request{
+			"the provider's list": {Model: "listed-model", CatalogID: "reseller", Listed: listOf("listed-model", quote("CNY", 5_000_000, 6_000_000), time.Now())},
+			"the public catalog":  {Model: "house-model", CatalogID: "reseller"}, "another price of a reseller": {Model: "vip/gpt-x", CatalogID: "reseller"},
+			"another model": {Model: "ep-1", BaseModel: "house-model", CatalogID: "reseller"}, "no price": {Model: "nobody-knows", CatalogID: "reseller"},
+		} {
+			req.Catalog = c
+			req.Policy = AccountBillingPolicy{CostFactorBPS: new(int64(9_000)), PreferredCurrency: currency}
+			off := Resolve(req)
+			req.Policy.Official = &OfficialTerms{Currency: "CNY", RateMicros: 7_200_000}
+			if on := Resolve(req); !reflect.DeepEqual(on, off) || name != "no price" && on.Source != SourceRateCard {
+				t.Errorf("%s: with the terms %+v, without %+v", name, on, off)
+			}
 		}
 	}
 }

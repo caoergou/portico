@@ -98,10 +98,14 @@ func planRates(r Request) ResolvedRates {
 }
 
 // Match returns the official price of the model, or of the model whose price an
-// administrator accepted for it, when there is no doubt which entry is meant.
+// administrator accepted for it, when there is no doubt which entry is meant. It is
+// for an account that charges those.
 func (r Request) Match() *OfficialLink {
+	if r.Policy.Official == nil {
+		return nil
+	}
 	for _, name := range []string{r.Model, r.BaseModel} {
-		if p, ok := r.Catalog.OfficialMatch(name); ok {
+		if p, ok := r.Catalog.OfficialMatch(name, r.Policy.Official.Currency); ok {
 			return &OfficialLink{List: p.List.ID, Model: p.Model}
 		}
 	}
@@ -117,8 +121,10 @@ func (r Request) official() ResolvedRates {
 		card, _ = r.Catalog.LookupCard(r.Official.List, r.Official.Model)
 	}
 	rates := r.fromCard(card)
-	if r.Policy.Official != nil {
-		rates = quoteRates(card.Prices["USD"], card)
+	if terms := r.Policy.Official; terms != nil {
+		quote, converted := catalog.PublishedQuote(card, terms.Currency)
+		rates = quoteRates(quote, card)
+		rates.Charged = &OfficialCharge{OfficialTerms: *terms, From: quote.Currency, Converted: converted}
 	}
 	if rates.Source == SourceUnknown {
 		return rates
@@ -289,16 +295,19 @@ func fillCachePrices(listed *ResolvedRates, cat ResolvedRates) {
 // its source: records must name its list. An official price also gets the currency
 // of an account that charges those.
 func (r Request) adjust(rates ResolvedRates) ResolvedRates {
-	if r.Official != nil && r.Policy.Official != nil && rates.Source != SourceUnknown {
-		convert, ok := r.Policy.charge()
+	if rates.Source == SourceUnknown {
+		return ResolvedRates{Source: SourceUnknown}
+	}
+	if rates.Charged != nil {
+		convert, ok := r.Policy.charge(rates.Charged.From)
 		if !ok {
 			return ResolvedRates{Source: SourceUnknown}
 		}
-		rates.FactoredSource, rates.Currency, rates.Charged = rates.Source, r.Policy.Official.Currency, new(*r.Policy.Official)
+		rates.FactoredSource, rates.Currency = rates.Source, rates.Charged.Currency
 		return rates.mapped(convert, convert)
 	}
 	factor := r.Policy.EffectiveFactorBPS()
-	if factor == DefaultCostFactorBPS || rates.Source == SourceUnknown {
+	if factor == DefaultCostFactorBPS {
 		return rates
 	}
 	rates.FactoredSource = rates.Source

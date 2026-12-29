@@ -149,7 +149,7 @@ func (g *Gateway) observeChanges(c Connection, s *connectionSyncState, prev map[
 		}
 		currency := rates.Currency
 		if rates.Charged != nil {
-			currency = "USD" // the maker's price, before the terms of the account
+			currency = rates.Charged.From // the maker's price, before the terms of the account
 		}
 		card, _ := g.Catalog.LookupCard(list, model)
 		var price *catalog.CardCurrencyPrice

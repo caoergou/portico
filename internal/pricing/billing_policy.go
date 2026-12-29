@@ -42,13 +42,24 @@ type AccountBillingPolicy struct {
 	Official *OfficialTerms `json:"official_pricing,omitempty"`
 }
 
-// OfficialTerms says how an account charges the official price of a maker: the
-// price in USD, times the cost factor of the account, in Currency at a fixed
-// rate. The rate is the one of the contract. It is not the exchange rate that
-// spending limits use.
+// OfficialTerms says how an account charges the official price of a maker: times the
+// cost factor of the account, in Currency. A price that the maker publishes in
+// Currency needs no more. One in USD is converted at a fixed rate, the one of the
+// contract. It is not the exchange rate that spending limits use.
 type OfficialTerms struct {
 	Currency   string `json:"currency"`
 	RateMicros int64  `json:"rate_micros"` // units of Currency for one USD, times 1e6
+}
+
+// OfficialCharge says how an account came from the price of a maker to its own.
+type OfficialCharge struct {
+	OfficialTerms
+	// From is the currency of the maker's price. The rate counts only when it is
+	// not the one of the account.
+	From string `json:"from"`
+	// Converted marks a price in USD that the catalog worked out itself, because the
+	// maker publishes in another currency. It applies only after a decision.
+	Converted bool `json:"converted,omitempty"`
 }
 
 // MaxOfficialRateMicros is a million units of a currency for one USD.
@@ -60,18 +71,21 @@ func (t OfficialTerms) Valid() bool {
 		(t.Currency != "USD" || t.RateMicros == 1_000_000)
 }
 
-// charge converts a price in USD, rounded once. ok is false without a stated
-// multiplier or rate: neither is ever taken for 1 or for zero.
-func (p AccountBillingPolicy) charge() (convert func(*int64) *int64, ok bool) {
+// charge converts a maker's price in the currency from, rounded once. ok is false
+// without a stated multiplier or rate: neither is ever taken for 1 or for zero.
+func (p AccountBillingPolicy) charge(from string) (convert func(*int64) *int64, ok bool) {
 	if p.Official == nil || !p.Official.Valid() || p.CostFactorBPS == nil || *p.CostFactorBPS <= 0 || *p.CostFactorBPS > MaxCostFactorBPS {
 		return nil, false
 	}
-	num, den := *p.CostFactorBPS*p.Official.RateMicros, DefaultCostFactorBPS*1_000_000
-	return func(usd *int64) *int64 {
-		if usd == nil || *usd <= 0 {
-			return copyInt64Ptr(usd)
+	num, den := *p.CostFactorBPS, DefaultCostFactorBPS
+	if from != p.Official.Currency {
+		num, den = num*p.Official.RateMicros, den*1_000_000
+	}
+	return func(rate *int64) *int64 {
+		if rate == nil || *rate <= 0 {
+			return copyInt64Ptr(rate)
 		}
-		out := scaleMicros(usd, num, den)
+		out := scaleMicros(rate, num, den)
 		*out = max(*out, 1) // a price is not free because it is small
 		return out
 	}, true

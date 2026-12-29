@@ -183,8 +183,9 @@ type adminModelPrice struct {
 	BaseModel     string             `json:"base_model,omitempty"`
 	CostFactorBPS *int64             `json:"cost_factor_bps,omitempty"`
 	// OfficialPricing holds the terms of an account that charges official prices:
-	// the amounts are the maker's price in USD times the factor at this rate.
-	OfficialPricing *pricing.OfficialTerms `json:"official_pricing,omitempty"`
+	// the amounts are the maker's price in the currency from times the factor, at
+	// this rate when from is another currency.
+	OfficialPricing *pricing.OfficialCharge `json:"official_pricing,omitempty"`
 	offPeak         *catalog.OffPeakSchedule
 }
 

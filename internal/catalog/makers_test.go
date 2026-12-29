@@ -92,7 +92,7 @@ func TestOfficialMatchIsCertain(t *testing.T) {
 		"gpt-5.5:free": "", "gpt-5.5-high": "", "gpt-secret": "", "gpt-5.6": "", "house-model": "", "": "",
 	} {
 		got := ""
-		if p, ok := c.OfficialMatch(name); ok {
+		if p, ok := c.OfficialMatch(name, "USD"); ok {
 			got = p.List.ID + " " + p.Model
 		}
 		if got != want {
@@ -104,7 +104,7 @@ func TestOfficialMatchIsCertain(t *testing.T) {
 		"gpt-5.5-v2:0", "vip/gpt-5.5:12", "gpt-5.5:12", "vip/gpt-5.5", "Pro/openai/gpt-5.5", "router/openai/gpt-5.5", "anthropic/gpt-5.5",
 		"/gpt-5.5", "gpt_5.5", "[sale]gpt-5.5", "claude-sonnet-4-5-v1:0", "anthropic.claude-sonnet-4-5", "global.anthropic.claude-sonnet-4-5-v1:0", "zhipu/glm-4.6",
 	} {
-		if p, ok := c.OfficialMatch(name); ok {
+		if p, ok := c.OfficialMatch(name, "USD"); ok {
 			t.Errorf("%q: matched %s %s without a decision", name, p.List.ID, p.Model)
 		}
 		if len(c.OfficialPrices(name, "")) == 0 {
@@ -112,8 +112,43 @@ func TestOfficialMatchIsCertain(t *testing.T) {
 		}
 	}
 	c.SetModels("xai", priced("gpt-5.5", 1, 1))
-	if p, ok := c.OfficialMatch("gpt-5.5"); ok {
+	if p, ok := c.OfficialMatch("gpt-5.5", "USD"); ok {
 		t.Errorf("two makers: got %+v", p)
+	}
+}
+
+// An account starts from the price that the maker publishes in its currency, then from
+// the one in USD. An amount that the catalog converted is neither.
+func TestOfficialMatchTakesThePublishedCurrency(t *testing.T) {
+	in := func(currency string, m Model, flat bool) Model {
+		m.Prices = map[string]CardCurrencyPrice{currency: {Currency: currency, InputMicrosPer1M: new(int64(12_000_000)), OutputMicrosPer1M: new(int64(36_000_000)), Flat: flat}}
+		return m
+	}
+	c := makerCatalog()
+	c.SetModels("alibaba", priced("qwen4", 2, 6), priced("qwen4-flat", 2, 6))
+	c.SetModels("alibaba-cn", in("CNY", priced("qwen4", 1.7, 5), false), in("CNY", priced("qwen4-flat", 1.7, 5), true), in("CNY", priced("qwen4-home", 1.7, 5), false))
+	c.SetModels("volcengine", in("CNY", priced("doubao-9", 0.44, 2.2), false), priced("doubao-8", 0.44, 2.2))
+	c.SetModels("minimax", in("CNY", priced("minimax-9", 1, 2), false))
+	c.SetModels("minimax-cn", in("CNY", priced("minimax-9", 1, 2), false))
+	for _, tc := range []struct{ name, currency, want string }{
+		{"qwen4", "CNY", "alibaba-cn qwen4"}, {"qwen4", "USD", "alibaba qwen4"}, {"qwen4", "EUR", "alibaba qwen4"},
+		{"qwen4-flat", "CNY", "alibaba qwen4-flat"}, // the flat price is not the one of the peak hours
+		{"qwen4-home", "CNY", "alibaba-cn qwen4-home"}, {"qwen4-home", "USD", ""},
+		{"doubao-9", "CNY", "volcengine doubao-9"}, {"doubao-9", "USD", ""}, {"doubao-9", "EUR", ""},
+		{"doubao-8", "CNY", ""}, {"doubao-8", "USD", ""}, // only converted
+		{"gpt-5.5", "CNY", "openai gpt-5.5"},
+		{"minimax-9", "CNY", ""}, {"minimax-9", "USD", "minimax minimax-9"}, // two sites in one currency
+	} {
+		got := ""
+		if p, ok := c.OfficialMatch(tc.name, tc.currency); ok {
+			got = p.List.ID + " " + p.Model
+		}
+		if got != tc.want {
+			t.Errorf("%s in %s: got %q, want %q", tc.name, tc.currency, got, tc.want)
+		}
+		if tc.want == "" && len(c.OfficialPrices(tc.name, "")) == 0 {
+			t.Errorf("%s in %s: no offer", tc.name, tc.currency)
+		}
 	}
 }
 
