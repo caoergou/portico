@@ -87,7 +87,7 @@ export function SupplierSettings({ d, supplier, changes, close, refresh, toPrice
   const version = JSON.stringify(row.routes.map(r => [r.id, r.revision]).sort())
   const base = price?.source === "base_model" ? price.base_model : undefined
   const latest = {
-    version, account: status.connection_revision, currency: saved.currency, own: !!status.own_price, initial: current,
+    version, currency: saved.currency, own: !!status.own_price, initial: current,
     on: text(row.routes.map(r => r.enabled)),
     settings: text([base, status.own_price, saved, current, row.routes.map(r => ({ ...r, revision: 0, enabled: true }))]),
   }
@@ -96,31 +96,32 @@ export function SupplierSettings({ d, supplier, changes, close, refresh, toPrice
   const [conflict, setConflict] = React.useState(false)
   // What the page showed when an official price was chosen here: another revision can mean another amount.
   const [chosenAt, setChosenAt] = React.useState<{ version: string; account?: number }>()
-  const [chooseAgain, setChooseAgain] = React.useState(false)
+  // That choice is void. The one message about it comes before every other question of this form.
+  const [chooseAgain, setChooseAgain] = React.useState<PortalError>()
+  const [readAgain, setReadAgain] = React.useState(false)
+  const [draft, setDraft] = React.useState(initial)
+  const changed = (Object.keys(initial) as (keyof typeof initial)[]).some((k) => draft[k] !== initial[k])
   // A pause also makes a new version. When nothing else is new, there is nothing to compare.
   if (!conflict && baseline.version !== version && baseline.on !== latest.on && baseline.settings === latest.settings) setBaseline(latest)
-  // The settings of the account are not in this form, so they only matter to a save that was refused.
-  if (!conflict && baseline.version === version && baseline.account !== latest.account) setBaseline({ ...baseline, account: latest.account })
-  const stale = baseline.version !== version || baseline.account !== latest.account
+  // After that message the form starts from what is saved, unless there are other edits to compare.
+  if (readAgain && !conflict && !changed && (baseline.version !== version || baseline.settings !== latest.settings)) {
+    setBaseline(latest)
+    setDraft(current)
+  }
+  const stale = baseline.version !== version
   const held = useHeldDraft()
-  const lock = lockOf(!!held.error, stale, conflict)
+  const lock = chooseAgain ? "refused" : lockOf(!!held.error, stale, conflict)
   const blocked = !!lock
   const { form, message } = useLockFocus<HTMLFormElement>(lock)
-  const [draft, setDraft] = React.useState(initial)
-  if (!changes.busy && chosenAt && (chosenAt.version !== version || chosenAt.account !== latest.account)) {
-    setDraft({ ...draft, choice: initial.choice })
-    setChosenAt(undefined)
-    setChooseAgain(true)
-  }
-  const note = React.useRef<HTMLParagraphElement>(null)
-  // After the focus of the lock, which goes to a place from which the note can be out of view.
-  React.useEffect(() => {
-    const at = document.activeElement
-    if (chooseAgain && (!at?.isConnected || at === document.body || form.current?.contains(at))) note.current?.focus()
-  }, [chooseAgain, lock, form])
   const remove = status.own_price && !start ? "own" : base ? "base" : undefined
   // The prices to choose belong to the saved model.
   const other = !!start && draft.model.trim() !== initial.model
+  function voidChoice(error: PortalError) {
+    setDraft({ ...draft, choice: initial.choice })
+    setChosenAt(undefined)
+    setChooseAgain(error)
+  }
+  if (!other && !changes.busy && chosenAt && (chosenAt.version !== version || chosenAt.account !== status.connection_revision)) voidChoice(new PortalError(409, ""))
   const offers = other ? { ...status, official_price: undefined, official_offers: undefined } : status
   // "No price" stays chosen for another provider model, where the choice itself is not shown.
   const clearing = other && draft.choice === "none" && start !== "none"
@@ -142,7 +143,6 @@ export function SupplierSettings({ d, supplier, changes, close, refresh, toPrice
   const flight = React.useRef<AbortController | null>(null)
   React.useEffect(() => () => flight.current?.abort(), [])
   const switched = inputKinds.filter((k) => draft[k] !== initial[k])
-  const changed = (Object.keys(initial) as (keyof typeof initial)[]).some((k) => draft[k] !== initial[k])
   React.useEffect(() => {
     onDirtyChange?.(changed)
   }, [changed, onDirtyChange])
@@ -162,9 +162,8 @@ export function SupplierSettings({ d, supplier, changes, close, refresh, toPrice
     setOutcome(undefined)
     setError(undefined)
     setProblem(undefined)
-    if (!("choice" in next)) return
-    setChooseAgain(false)
-    setChosenAt(next.choice?.startsWith("list:") && next.choice !== initial.choice ? { version, account: latest.account } : undefined)
+    setReadAgain(false)
+    if ("choice" in next) setChosenAt(next.choice?.startsWith("list:") && next.choice !== initial.choice ? { version, account: status.connection_revision } : undefined)
   }
   function settings(): Settings | undefined {
     const out: Settings = {}
@@ -179,6 +178,17 @@ export function SupplierSettings({ d, supplier, changes, close, refresh, toPrice
     if (price.problem) return void setProblem(price.problem)
     return { ...out, ...price.settings }
   }
+  /** Whether an official price was refused because it may have another amount now. */
+  function refusedChoice(sent: Settings, e: unknown) {
+    if (!sent.official_price || !(e instanceof PortalError) || e.status !== 409) return false
+    voidChoice(e)
+    return true
+  }
+  function read() {
+    setChooseAgain(undefined)
+    setReadAgain(true)
+    refresh()
+  }
   async function test() {
     if (blocked || changes.busy) return
     const next = settings()
@@ -192,7 +202,7 @@ export function SupplierSettings({ d, supplier, changes, close, refresh, toPrice
       const result = await testSupplier(row, next, control.signal)
       if (!control.signal.aborted) setOutcome(result)
     } catch (e) {
-      if (control.signal.aborted) return
+      if (control.signal.aborted || refusedChoice(next, e)) return
       setError(e)
       if (e instanceof PortalError && e.status === 409) {
         setConflict(true)
@@ -210,13 +220,13 @@ export function SupplierSettings({ d, supplier, changes, close, refresh, toPrice
     if (!Object.keys(next).length) return close()
     changes.save(async () => {
       try {
-        await saveSupplier(row, next, chosenAt?.account)
+        await saveSupplier(row, next, status.connection_revision)
         close()
       } catch (e) {
-        if (e instanceof PortalError && e.status === 409) setConflict(true)
+        if (e instanceof PortalError && e.status === 409 && !next.official_price) setConflict(true)
         throw e
       }
-    })
+    }, { refused: (e) => refusedChoice(next, e) })
   }
   function keep() {
     const { draft: next, newCurrency } = carryDraft(draft, initial, current, { from: baseline.currency, to: saved.currency }, { before: baseline.own, now: !!status.own_price }, status)
@@ -228,14 +238,15 @@ export function SupplierSettings({ d, supplier, changes, close, refresh, toPrice
     setConflict(false)
     edit(next)
     setChosenAt(undefined)
-    setChooseAgain(chooseAgain)
   }
   const failed = outcome?.results.filter((r) => !r.ok) ?? []
   const slowest = Math.max(0, ...(outcome?.results.map((r) => r.elapsed_ms) ?? []))
   return (
     <form ref={form} tabIndex={-1} onSubmit={submit} data-supplier-settings="" className="mt-3 rounded-lg bg-muted p-4 outline-none">
-      {chooseAgain && <p ref={note} tabIndex={-1} role="status" data-choose-again="" className="mb-4 scroll-mt-60 text-sm text-warning outline-none md:scroll-mt-24">{t("models.officialChooseAgain")}</p>}
-      <DraftReview ref={message} lock={lock} held={held} refresh={refresh} keep={keep} discard={close}>
+      {chooseAgain && <div ref={message} tabIndex={-1} data-choose-again="" className="mb-4 scroll-mt-60 outline-none md:scroll-mt-24">
+        <PortalErrorView error={chooseAgain} message={t("models.officialChooseAgain")} retry={read} />
+      </div>}
+      <DraftReview ref={message} lock={chooseAgain ? undefined : lock} held={held} refresh={refresh} keep={keep} discard={close}>
         {row.routes.map(r => <p key={r.id}>{protocolName(d, r.protocol)} · {r.upstream_model} · {inputs(r)} · <SavedPrice price={d.route_stats[r.id]?.price ?? null} type={modelType(d, row.routes)} /></p>)}
         {!priced && <p className="text-warning">{t("models.readOnlyRate")}</p>}
       </DraftReview>

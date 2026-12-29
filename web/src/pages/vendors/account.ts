@@ -104,6 +104,8 @@ export function parseBillingPolicy(form: FormData, saved?: Account): Pick<Draft,
   const rawMode = String(form.get("billing_mode") ?? "").trim() || "paygo"
   if (rawMode !== "paygo" && rawMode !== "subscription_quota" && rawMode !== "free_pool") throw new Error()
   const rawFactor = String(form.get("cost_factor") ?? "").trim()
+  // Without the official prices an empty multiplier means 1. With them it has to be stated.
+  if (form.has("official_pricing") && !officialTerms(rawFactor, "USD", "")) throw new OfficialPricingError("officialMultiplierMissing")
   let bps: number | undefined
   if (rawFactor) {
     if (!/^\d+(?:\.\d{1,4})?$/.test(rawFactor)) throw new Error()
@@ -134,7 +136,7 @@ export function parseBillingPolicy(form: FormData, saved?: Account): Pick<Draft,
   }
   if (form.has("official_pricing")) {
     const terms = officialTerms(rawFactor, String(form.get("official_currency") ?? ""), String(form.get("official_rate") ?? ""))
-    if (!terms) throw new OfficialPricingError()
+    if (!terms) throw new OfficialPricingError("invalidOfficialPricing")
     Object.assign(out, terms)
   } else if (saved?.official_pricing && form.has("official_pricing_shown")) {
     out.official_pricing = null
@@ -142,7 +144,13 @@ export function parseBillingPolicy(form: FormData, saved?: Account): Pick<Draft,
   return out
 }
 
-export class OfficialPricingError extends Error {}
+export class OfficialPricingError extends Error {
+  readonly key: "officialMultiplierMissing" | "invalidOfficialPricing"
+  constructor(key: OfficialPricingError["key"]) {
+    super(key)
+    this.key = key
+  }
+}
 
 export function catalogRate(model: Model): Rate {
   const source = model.catalog_rate_card

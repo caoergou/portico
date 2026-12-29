@@ -654,13 +654,27 @@ test('an account charges official prices only after the effect on each model was
     await new Promise(done => setTimeout(done, 350))
     await settle()
     await submit()
-    assert.match(page.textContent, /Enter a multiplier above 0/)
+    assert.match(page.textContent, /Choose a currency, and enter a multiplier above 0/)
     assert.deepEqual([previews(), writes()], [[], []])
     await choose(page, 'Charged in', 'USD')
     assert.deepEqual([hints(), field('official_rate')], [[], undefined])
     await shown()
     assert.deepEqual(previews()[0].body.official_pricing, { currency: 'USD', rate_micros: 1000000 })
   })
+  for (const [on, inputs, want] of [[true, ['101', '0.12345', '0', ''], /Enter the multiplier: above 0 and up to 100, with at most 4 decimals\. Enter 1 for the full official price\./], [false, ['101'], /Enter a contract multiplier between 0 and 100 \(up to four decimal places\), or leave blank\./]])
+    for (const value of inputs) await t.test(`a multiplier of "${value}" with the switch ${on ? 'on' : 'off'}`, async t => {
+      const { page, field, submit, writes } = await open(t)
+      if (on) {
+        await field('official_pricing').click()
+        await choose(page, 'Charged in', 'USD')
+      }
+      await field('cost_factor').input(value)
+      await submit()
+      const said = page.all(n => n.getAttribute('role') === 'status').map(n => n.textContent).join()
+      assert.match(said, want)
+      if (on) assert.doesNotMatch(page.textContent, /leave blank/)
+      assert.deepEqual(writes(), [])
+    })
   await t.test('the effect of saved terms is shown, with the source and the currency of each price', async t => {
     const { page, field, submit, writes, previews, shown, preview } = await open(t, { ...account, cost_factor_bps: 10000, official_pricing: terms })
     assert.equal(field('cost_factor').value, '1')
@@ -833,9 +847,11 @@ test('an account charges official prices only after the effect on each model was
     const charged = { matched: price(19.44), listed: { currency: 'USD', source: 'catalog', input: 0.72, output: 1.44, cost_factor_bps: 9000 }, typed: { currency: 'CNY', source: 'rate_card', input: 2, output: 8 } }
     const open = async (t, saved, names = all, { answer = () => ({ ok: true }), refresh = () => {} } = {}) => {
       const calls = network(t, answer)
-      return { calls, page: await mount(t, AccountDetail, { account: { ...saved, deployments: routes(names) }, changed() {}, saved() {}, refresh,
+      const props = () => ({ account: { ...saved, deployments: routes(names) }, changed() {}, saved() {}, refresh,
         directory: { ...directory, channel_status: Object.fromEntries(names.map(n => [n, { state: 'ready' }])), route_stats: Object.fromEntries(names.map(n => [n, { price: charged[n] ?? null }])),
-          suppliers: names.map(n => ({ model: n, connection_id: 'lab', connection_revision: 12, upstream_model: n, status: 'untested', test_requests: 1, formats: [{ route_id: n, protocol: 'anthropic', enabled: true, status: 'untested' }], ...about[n] })) } }) }
+          suppliers: names.map(n => ({ model: n, connection_id: 'lab', connection_revision: 12, upstream_model: n, status: 'untested', test_requests: 1, formats: [{ route_id: n, protocol: 'anthropic', enabled: true, status: 'untested' }], ...about[n] })) } })
+      const page = await mount(t, AccountDetail, props())
+      return { calls, page, again: () => page.render(AccountDetail, props()) }
     }
     await t.test('at an account that charges official prices', async t => {
       const { page, calls } = await open(t, on)
@@ -865,7 +881,7 @@ test('an account charges official prices only after the effect on each model was
       assert.match(line('typed'), /Now: Input 2\.00 CNY.*Custom.*Once confirmed: Input 19\.44 CNY/)
       assert.deepEqual([line('matched'), line('house'), line('yuan')], [undefined, undefined, undefined])
       const replaces = name => panel.by('data-official-row', name).by('data-official-replaces', '')?.textContent
-      assert.deepEqual(['dated', 'listed', 'typed'].map(replaces), [undefined, undefined, 'Confirming replaces the price you set.'])
+      assert.deepEqual(['dated', 'listed', 'typed'].map(replaces), [undefined, undefined, 'If you tick and confirm this, the official price replaces the custom price of this model.'])
       // All of a maker at once leaves a typed price alone.
       await panel.by('data-official-list', 'openai').click()
       await panel.by('data-official-apply', '').click()
@@ -874,7 +890,7 @@ test('an account charges official prices only after the effect on each model was
     })
     await t.test('a change of the terms saves nothing and clears the ticks', async t => {
       let read = 0
-      const { page, calls } = await open(t, on, ['dated'], { answer: () => failure(409, 'terms-409'), refresh() { read++ } })
+      const { page, calls, again } = await open(t, on, ['dated'], { answer: () => failure(409, 'terms-409'), refresh() { read++ } })
       await page.by('data-official-open', '').click()
       const panel = page.by('data-official-prices', '')
       const ticked = () => panel.all(n => n.type === 'checkbox' && n.checked).length
@@ -888,6 +904,9 @@ test('an account charges official prices only after the effect on each model was
       assert.ok(document.activeElement === panel.by('role', 'alert'))
       await page.button('Try again').click()
       assert.equal(read, 1)
+      // Another account changed, so the same revisions are read again.
+      await again()
+      assert.deepEqual([ticked(), panel.by('role', 'alert')], [0, undefined])
     })
     for (const [name, saved] of [['with official prices', on], ['without them', account]]) await t.test('a tick holds only for the amounts that were on the page, at an account ' + name, async t => {
       const calls = network(t, () => ({ ok: true }))

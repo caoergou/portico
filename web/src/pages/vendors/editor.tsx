@@ -36,7 +36,7 @@ type FeedbackKey =
   | "resetOrigin" | "reject" | "pasted" | "invalid" | "imported" | "ambiguous"
   | "refreshKey" | "vertexOnly" | "replacement" | "selectAtLeastOne"
   | "invalidAddress" | "missingKey" | "invalidKey" | "invalidSlug" | "invalidRates"
-  | "invalidCostFactor" | "invalidOfficialPricing" | "officialWait" | "trimmedSuffix" | "priceCurrencyChanged"
+  | "invalidCostFactor" | OfficialPricingError["key"] | "officialWait" | "trimmedSuffix" | "priceCurrencyChanged"
 
 const validEntitlements = (e: Entitlements) => Array.isArray(e.groups) && Array.isArray(e.default_groups)
 
@@ -429,7 +429,7 @@ function Editor({ missing, fullPage, account: current, accounts, directory, grou
     try {
       policy = parseBillingPolicy(form, account)
     } catch (err) {
-      throw err instanceof OfficialPricingError ? new InvalidField("official", "invalidOfficialPricing") : new InvalidField("costFactor", "invalidCostFactor")
+      throw err instanceof OfficialPricingError ? new InvalidField("official", err.key) : new InvalidField("costFactor", "invalidCostFactor")
     }
     return {
       name: name.trim() || origin.hostname, provider: preset?.id || String(form.get("provider") || "").trim() || undefined, base_url: base,
