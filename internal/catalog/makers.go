@@ -171,13 +171,23 @@ func indexOfficial(entries []SearchEntry) map[string][]int {
 // among them. account is the list of the account that asks, if it has one: an
 // account at the maker itself already has the maker's price.
 func (c *Catalog) OfficialPrices(name, account string) []OfficialPrice {
+	return c.officialOffers(name, account, "USD", "CNY")
+}
+
+// OfficialPricesInAnyCurrency is OfficialPrices for an account that charges official
+// prices: its contract can be in a currency that no other account uses.
+func (c *Catalog) OfficialPricesInAnyCurrency(name, account string) []OfficialPrice {
+	return c.officialOffers(name, account)
+}
+
+func (c *Catalog) officialOffers(name, account string, currencies ...string) []OfficialPrice {
 	if c == nil {
 		return nil
 	}
 	key := officialKey(name)
-	out := c.officialPrices(key, false)
+	out := c.officialPrices(key, false, currencies...)
 	if undated, ok := UndatedModel(key); ok && len(out) == 0 {
-		out = c.officialPrices(undated, true)
+		out = c.officialPrices(undated, true, currencies...)
 	}
 	if len(out) > 0 && account != "" && c.PriceListFor(account, name).maker == out[0].List.maker {
 		return nil
@@ -253,14 +263,20 @@ func isMaker(s, name string) bool {
 	})
 }
 
-func (c *Catalog) officialPrices(key string, undated bool) (out []OfficialPrice) {
+// officialPrices returns the entries with a complete price in one of the currencies, or
+// in any currency when none is named.
+func (c *Catalog) officialPrices(key string, undated bool, currencies ...string) (out []OfficialPrice) {
 	c.mu.RLock()
 	index := c.index
 	c.mu.RUnlock()
 	for _, at := range index.official[key] {
 		e := index.entries[at]
 		card, ok := c.LookupCard(e.ProviderID, e.Model.ID)
-		if !ok || !slices.ContainsFunc(slices.Collect(maps.Values(card.Prices)), CardCurrencyPrice.Complete) {
+		among := currencies
+		if len(among) == 0 {
+			among = slices.Collect(maps.Keys(card.Prices))
+		}
+		if !ok || !slices.ContainsFunc(among, func(cur string) bool { return card.Prices[cur].Complete() }) {
 			continue
 		}
 		out = append(out, OfficialPrice{List: c.PriceListFor(e.ProviderID, e.Model.ID), Model: e.Model.ID, Undated: undated})

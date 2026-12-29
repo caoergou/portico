@@ -49,7 +49,11 @@ func (g *Gateway) officialOffers(ch Channel, catalogID string) (offers []officia
 	if ch.billingPolicy.Mode == pricing.BillingSubscriptionQuota || ch.billingPolicy.Mode == pricing.BillingFreePool {
 		return nil
 	}
-	for _, p := range g.Catalog.OfficialPrices(ch.effectiveCatalogModel(), catalogID) {
+	list := g.Catalog.OfficialPrices
+	if ch.billingPolicy.Official != nil {
+		list = g.Catalog.OfficialPricesInAnyCurrency
+	}
+	for _, p := range list(ch.effectiveCatalogModel(), catalogID) {
 		offer := g.officialPrice(ch, catalogID, pricing.OfficialLink{List: p.List.ID, Model: p.Model})
 		if offer == nil || offer.Price == nil {
 			continue
@@ -63,7 +67,7 @@ func (g *Gateway) officialOffers(ch Channel, catalogID string) (offers []officia
 // publishedIn names the currencies in which the maker of a model publishes a price.
 // It is for a route without an offer: then none of them is one that the account can use.
 func (g *Gateway) publishedIn(ch Channel, catalogID string) (currencies []string) {
-	for _, p := range g.Catalog.OfficialPrices(ch.effectiveCatalogModel(), catalogID) {
+	for _, p := range g.Catalog.OfficialPricesInAnyCurrency(ch.effectiveCatalogModel(), catalogID) {
 		card, _ := g.Catalog.LookupCard(p.List.ID, p.Model)
 		for currency, q := range card.Prices {
 			if q.Complete() && !q.Flat && !slices.Contains(currencies, currency) {

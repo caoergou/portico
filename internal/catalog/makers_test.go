@@ -157,8 +157,14 @@ func TestOfficialMatchTakesThePublishedCurrency(t *testing.T) {
 		if got != tc.want {
 			t.Errorf("%s in %s: got %q, want %q", tc.name, tc.currency, got, tc.want)
 		}
-		if tc.want == "" && len(c.OfficialPrices(tc.name, "")) == 0 {
+		if tc.want == "" && len(c.OfficialPricesInAnyCurrency(tc.name, "")) == 0 {
 			t.Errorf("%s in %s: no offer", tc.name, tc.currency)
+		}
+	}
+	// An account without the terms keeps the offers that it had before them.
+	for name, want := range map[string]int{"grok-9": 0, "doubao-9": 1, "gpt-5.5": 1} {
+		if got := c.OfficialPrices(name, ""); len(got) != want {
+			t.Errorf("%s: %d offers without the terms, want %d", name, len(got), want)
 		}
 	}
 }
