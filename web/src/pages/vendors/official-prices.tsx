@@ -12,6 +12,7 @@ import type { Price } from "../models/data"
 import { completePrice } from "../models/validation"
 import { chooseOfficialPrices, type OfficialPrice, type SupplierStatus } from "../models/suppliers"
 import { contractOf } from "./account"
+import { gap } from "./official-pricing"
 import { MAX_SELECTION, type Account, type Directory, type Route } from "./contract"
 
 type Row = { key: string; status: SupplierStatus; offers: OfficialPrice[]; routes: Route[] }
@@ -30,12 +31,12 @@ export function toConfirm(account: Account, directory: Directory): Row[] {
 
 /** What the model costs before an official price is confirmed. */
 function PriceNow({ row, directory }: { row: Row; directory: Directory }) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const prices = row.routes.map((r) => directory.route_stats?.[r.id]?.price as Price | null | undefined)
   const [price] = prices
   const differ = prices.some((p) => JSON.stringify(p ?? null) !== JSON.stringify(price ?? null))
   return <p data-official-now="" className="clear-left text-xs text-muted-foreground tabular-nums">
-    {differ ? t("models.pricesDiffer") : completePrice(price) ? <>{t("vendors.officialNow") + t("vendors.sentenceSeparator")}<AccountPrice price={price} contract /> · <PriceSource price={price} cache /></> : t("vendors.officialNowNone")}
+    {differ ? t("models.pricesDiffer") : completePrice(price) ? <>{t("vendors.officialNow") + gap(locale)}<AccountPrice price={price} contract /> · <PriceSource price={price} cache /></> : t("vendors.officialNowNone")}
   </p>
 }
 
@@ -131,7 +132,7 @@ export function OfficialPrices({ account, directory, disabled, done }: { account
                       onChange={(e) => tick([row], o.list.id, e.target.checked)} />
                     <span className="min-w-0 tabular-nums">
                       <span className="block">{o.price?.official_pricing ? <PriceSource price={o.price} cache /> : listPrice(t, locale, o.list)}</span>
-                      <span className="block text-muted-foreground">{contract && t("vendors.officialAfter") + t("vendors.sentenceSeparator")}<AccountPrice price={o.price} type={directory.model_summaries?.[row.status.model]?.model_type} />{o.price && !o.price.official_pricing && cacheText(t, o.price) && " · " + cacheText(t, o.price)}</span>
+                      <span className="block text-muted-foreground">{contract && t("vendors.officialAfter") + gap(locale)}<AccountPrice price={o.price} type={directory.model_summaries?.[row.status.model]?.model_type} />{o.price && !o.price.official_pricing && cacheText(t, o.price) && " · " + cacheText(t, o.price)}</span>
                       {o.undated && <span className="block text-muted-foreground">{t("models.officialUndated", o.model)}</span>}
                       {o.peak_only && <span data-official-peak="" className="block text-muted-foreground">{t("models.officialPeakOnly")}</span>}
                     </span>

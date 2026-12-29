@@ -11,7 +11,7 @@ import { groupLabel } from "../overview/overview-data"
 import { formatCostFactorInput, knownCredential, officialTerms, rateFields, rateInDisplay, sanitizePastedBaseURL } from "./account"
 import { IconPicker, Mark } from "./artwork"
 import type { Account, BillingMode, Directory, Entitlements, Preset } from "./contract"
-import { Missing, OfficialPricingFields } from "./official-pricing"
+import { gap, Missing, OfficialPricingFields } from "./official-pricing"
 import { localizeRegionLabel, matchesProviderQuery, presetDisplayName, regionDisplayName } from "./mainstream"
 
 const field = "block min-w-0 space-y-1"
@@ -153,7 +153,7 @@ export function BaseAddress({ base, address, invalid, onTrimmedSuffix }: Pick<Op
 }
 
 export function AccountOptions(props: OptionsProps) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const {
     directory, preset, entitlements, account, groupNames, base, proxy, protocol, name, env,
     groups: controlledGroups, onGroupsChange,
@@ -271,7 +271,7 @@ export function AccountOptions(props: OptionsProps) {
         official={official} setOfficial={setOfficial} askedPrices={askedPrices}
       />
       {official ? <p data-default-rates-off="" className="border-t pt-3 text-xs text-muted-foreground">
-        {t("vendors.officialNoDefault")}{account?.rate_card && t("vendors.sentenceSeparator") + t("vendors.officialKeepsDefault")}
+        {t("vendors.officialNoDefault")}{account?.rate_card && gap(locale) + t("vendors.officialKeepsDefault")}
       </p> : <DefaultRateFields account={account} invalid={invalidField === "rates"} clearInvalid={clearInvalidField} />}
       <input type="hidden" name="icon" value={icon} />
       <IconPicker presets={directory.presets} provider={preset?.id} icon={icon} choose={setIcon} busy={props.setUploading} />
