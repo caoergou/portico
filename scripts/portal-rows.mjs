@@ -59,7 +59,7 @@ export async function checkRows(page, origin) {
   const link = i => row(i) + "?.querySelector('a[data-model]')"
   const list = "document.querySelector('[data-testid=models-page]')"
   const search = "document.querySelector('main input[type=search]')"
-  const group = list + ".querySelectorAll('[role=combobox]')[1]"
+  const group = list + ".querySelector('[data-filter=group]')"
   const selected = "Sample/A+B #65"
   const path = "/models/" + encodeURIComponent(selected)
   await page.resize(1360)
@@ -71,12 +71,32 @@ export async function checkRows(page, origin) {
     await run(search + ".focus()")
     await page.send("Input.insertText", { text: "Sample" })
     await until(row(51))
-    await run(group + ".focus()")
-    await key("ArrowDown", 40)
-    await until("document.activeElement?.getAttribute('role') === 'option'")
-    await key("End", 35)
-    await until("document.activeElement?.textContent === 'Reviewers'")
-    await key("Enter", 13)
+    const trigger = width === 375 ? list + ".querySelector('[data-filter-sheet]')" : group
+    await run(trigger + ".focus()")
+    await until("document.activeElement === " + trigger)
+    await key(" ", 32)
+    if (width === 375) {
+      const select = "document.querySelector('[role=dialog] select[data-filter-input=group]')"
+      await until(select)
+      await run(select + ".focus()")
+      await key("End", 35)
+      await until(select + "?.selectedOptions[0]?.textContent === 'Reviewers'")
+      await run("document.querySelector('[data-filter-show]').focus()")
+      await key(" ", 32)
+      await until("!document.querySelector('[role=dialog]')")
+    } else {
+      // The short list keeps focus and names the highlighted option.
+      await until("document.activeElement?.getAttribute('role') === 'listbox'")
+      const active = "document.getElementById(document.activeElement.getAttribute('aria-activedescendant'))"
+      const first = await run(active + ".id")
+      await key("ArrowDown", 40)
+      await until(active + "?.id && " + active + ".id !== " + JSON.stringify(first))
+      await key("End", 35)
+      await until(active + "?.textContent === 'Reviewers'")
+      await key("Enter", 13)
+    }
+    await until(group + "?.dataset.value === 'Reviewers'")
+    await until("document.activeElement === " + trigger)
     await until(row(52))
     await run("document.querySelector('main nav button:last-child').click()")
     await until(row(65))
@@ -101,15 +121,24 @@ export async function checkRows(page, origin) {
       await until("location.pathname === " + JSON.stringify(path) + " && document.querySelector('[data-testid=model-detail-page]')")
       assert.equal(await run(list + ".scrollTop"), 0)
       if (action === "row") {
+        // A pending read can leave a taller page even after the activity report arrives.
+        await until("document.querySelector('[data-model-activity] [data-state=empty]')")
+        await until("!" + list + ".querySelector('[data-state=loading]')")
         await run(list + ".scrollTop = 120")
         // Let fonts and the detail layout settle before comparing positions.
         await run("document.fonts.ready.then(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))")
         const reading = await run(list + ".scrollTop")
         if (width === 375) assert(reading > 0)
-        await run("history.replaceState(history.state, '', location.pathname + '?period=7d')")
-        await run("dispatchEvent(new PopStateEvent('popstate'))")
-        await delay(100)
-        assert.equal(await run(list + ".scrollTop"), reading)
+        // Seven days is the default. Exercise a change and the return to it.
+        for (const period of ["30d", "7d"]) {
+          await run("history.replaceState(history.state, '', location.pathname + '?period=" + period + "')")
+          await run("dispatchEvent(new PopStateEvent('popstate'))")
+          await until("document.querySelector('[data-model-activity] [data-filter=range]')?.dataset.value === '" + period + "'")
+          await until("document.querySelector('[data-model-activity] [data-state=empty]')")
+          await until("!" + list + ".querySelector('[data-state=loading]')")
+          await delay(100)
+          assert.equal(await run(list + ".scrollTop"), reading)
+        }
       }
       // A failed refresh on the detail page leaves no directory to restore on Back.
       if (action === "retry") {
@@ -124,7 +153,8 @@ export async function checkRows(page, origin) {
       }
       await until(link(65))
       assert.equal(await run(search + ".value"), "Sample")
-      assert.equal(await run(group + ".textContent"), "Reviewers")
+      assert.equal(await run(group + ".dataset.value"), "Reviewers")
+      assert.equal(await run(group + ".lastElementChild.textContent"), "Reviewers")
       assert.equal(await run("document.querySelector('[data-model-row]').dataset.modelRow"), "Sample/A+B #53")
       assert.equal(await run(list + ".scrollTop"), top)
       assert.equal(await run("document.activeElement === " + link(65)), true)
