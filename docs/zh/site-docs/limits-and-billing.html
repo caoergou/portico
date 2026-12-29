@@ -224,7 +224,7 @@
 <p>模型页显示价格来源。预留、账单和导出采用下列第一个同时有输入价和输出价的来源。</p>
 <ol>
 <li><strong>自定义</strong>　按填写的价格计算。点 <strong>移除自定义价格</strong>，核对之后的价格或缺价影响，再保存。</li>
-<li><strong>官方价</strong>　管理员为模型选定的厂商报价，随公共目录更新。供应商设为<a href="connect-provider.html#从已有配置接入">按厂商官方价收费</a>时，匹配的模型都使用官方价。</li>
+<li><strong>官方价</strong>　可以为单个模型选用厂商报价，也可以在供应商账号上启用<a href="connect-provider.html#从已有配置接入">按厂商官方价收费</a>，让名称能唯一对上的模型自动计价。单独选定的报价优先。两种方式都随公共目录更新。</li>
 <li><strong>供应商报价</strong>　读取 OpenRouter 的模型列表并标注日期。其他供应商的列表缺少文档明确的含币种报价。</li>
 <li><strong>公共目录</strong>　随版本更新。<strong>系统设置</strong> → <strong>模型目录</strong> 可查自动更新状态。设置 <code>PORTICO_CATALOG_URL=https://models.dev/api.json</code> 可每 6 小时更新。目录无法表达的分时价等沿用内置数据和日期。零价须有明确免费声明。</li>
 <li><strong>按其他模型计价</strong>　如 <code>model-max-0902</code> 参考 <code>model-max</code>。先核实价格、来源和日期，点 <strong>使用此价格</strong> 才生效。</li>
@@ -239,17 +239,17 @@
 <p>在供应商页或模型页打开价格，按转售商实际采用的厂商和站点选择。中国站和国际站可能不同。收费有差异时用 <strong>自定义价格</strong> 或 <strong>合同折扣系数</strong>。</p>
 <ul>
 <li>批量操作用供应商页的 <strong>为未计价的模型选用官方价</strong>。手动逐个或按厂商勾选。有模型被别人改过时全部取消保存，保留勾选。</li>
-<li>官方价只用高峰价。供应商未说明最大输入或输出长度时，沿用所选条目的长度，供估算未指定最大输出或含视频的请求。</li>
+<li>官方价始终按高峰价计费。供应商未说明最大输入或输出长度时，沿用所选条目的长度，供估算未指定最大输出或含视频的请求。</li>
 <li>厂商不明时手填价格。所选条目从目录消失后，模型变为未计价，需重新选择。</li>
 </ul>
-<p><code>google/gemini-2.5-pro</code> 这样的名称不会自动选价。旧版本按名称取得的价格会保留，见<a href="upgrade-and-backup.html#带前缀的模型名的价格">升级说明</a>。</p>
+<p>供应商启用<a href="connect-provider.html#从已有配置接入">按厂商官方价收费</a>后，<code>google/gemini-2.5-pro</code> 这样的名称会自动使用 <code>gemini-2.5-pro</code> 的官方价，因为 Google 就是它的厂商。其他供应商仅凭这样的前缀不会选定报价。旧版本按名称取得的价格会保留，见<a href="upgrade-and-backup.html#带前缀的模型名的价格">升级说明</a>。</p>
 </details>
 <details>
 <summary>
 <h3 id="分时段的价格">分时段的价格</h3>
 </summary>
 <p>DeepSeek 和阿里云百炼的部分 DeepSeek 模型低谷半价。高峰为周一至周五北京时间 09:00–12:00、14:00–18:00（UTC 01:00–04:00、06:00–10:00）。中国法定节假日全天低谷。</p>
-<p>网关按高峰价预留，按响应<strong>结束</strong>时间结算。阿里云有此说明，DeepSeek 未指明计价时点。自定义价格和为转售商选择的官方价不分时段。</p>
+<p>网关按高峰价预留，按响应<strong>结束</strong>时间结算。阿里云有此说明，DeepSeek 未指明计价时点。自定义价格和转售商的官方价不分时段。</p>
 </details>
 <details>
 <summary>

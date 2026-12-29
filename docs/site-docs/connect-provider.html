@@ -155,12 +155,40 @@ on its own. Installing a reader never opens model access or signs anyone in.</p>
 </tr>
 </tbody>
 </table>
-<p><strong>A reseller that charges official prices.</strong> Some resellers charge the maker's official price in USD times one fixed rate, in their own currency. After adding the provider, open <strong>Edit provider → More settings → Billing policy</strong> and turn on <strong>Charges the makers' official prices</strong>. Enter the multiplier, the currency and the rate of your contract. For a quotation of 7.2 CNY per official dollar, enter <code>1</code>, <code>CNY</code> and <code>7.2</code>.</p>
-<p>Before you save, the form lists the price of every model in the contract currency. Compare a few with the quotation. Long-context prices, cache prices and off-peak hours follow the public catalog, and later changes of a maker apply to later requests. A price that you set for a model stays. Models without a certain match stay without a price:</p>
+<p><strong>A reseller that charges official prices.</strong> Some resellers charge the maker's official price times one fixed multiplier. After adding the provider, open <strong>Edit provider → More settings → Billing policy</strong> and turn on <strong>Charges the makers' official prices</strong>. Enter the multiplier, the currency that the provider charges, and how much of it your contract counts for 1 USD. For a quotation of 7.2 CNY per official dollar, enter <code>1</code>, <code>CNY</code> and <code>7.2</code>.</p>
+<p>Portico then works out the price of each model from the public catalog:</p>
+<table>
+<thead>
+<tr>
+<th>The maker publishes</th>
+<th>Price at a multiplier of 0.9, charged in CNY at 7.2</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A price in the currency you chose, such as 12 CNY</td>
+<td>12 × 0.9 = 10.8 CNY. The rate of the contract plays no part</td>
+</tr>
+<tr>
+<td>Only a price in USD, such as 5 USD</td>
+<td>5 × 0.9 × 7.2 = 32.4 CNY</td>
+</tr>
+<tr>
+<td>Neither of the two</td>
+<td>No price of its own. The preview offers a candidate when the catalog has a converted amount</td>
+</tr>
+</tbody>
+</table>
+<p>An official price is always the peak price. Long-context and cache prices are worked out in the same way. Later changes of a maker apply to later requests.</p>
+<p><strong>Which names match.</strong> The name must be the maker's own. Only letter case, a dot written as a dash, and the name of the maker in front, as in <code>openai/gpt-5.5</code>, may differ. Any other prefix, a region, or a version at the end can mean another price, so such a model is listed for you to confirm.</p>
+<p>Before you save, the form lists the price of every model with its currency and its source. Check them against the quotation line by line: a reseller may charge the converted USD price of a model where Portico finds a price in CNY, or the other way round. For the models without an official price:</p>
 <ul>
-<li>For a dated name such as <code>model-max-1017</code>, select <strong>Choose official prices for models without a price</strong> on the provider's page and confirm the model.</li>
-<li>For a name that no maker uses, set a price for the model.</li>
+<li>A price that you set for a model stays. If you chose an official price for a model earlier, it is now worked out with the multiplier, the currency and the rate of the provider.</li>
+<li>Without a match, the price from the provider or the public catalog stays, times the multiplier and in its own currency. It can be another currency than the one of your contract.</li>
+<li>To confirm a candidate, such as <code>deepseek-v4-pro</code> for <code>deepseek-v4-pro-0813</code>, save, then select <strong>Choose official prices for models without a price</strong> on the provider's page.</li>
+<li>For a model without a price and without a candidate, save, then select <strong>Set price</strong> in its row on the provider's page.</li>
 </ul>
+<p>The default prices of a provider and its official prices exclude each other. The form hides the default prices, and saving removes them.</p>
 <p>Set an exchange rate for the currency in <strong>Settings</strong>. Without one, members whose limit is in another currency cannot use these prices.</p>
 <p><strong>Off-peak rates</strong> apply automatically to pay-as-you-go catalog prices. A custom price overrides both the schedule and the contract multiplier.</p>
 <p>If you maintain a catalog, check the provider, region and <a href="https://github.com/caoergou/portico/blob/main/internal/catalog/enrichment_test.go">catalog example</a> for your Portico version. For a model with a single <code>off_peak</code> window, 09:00–11:00 in Beijing is 01:00–03:00 UTC. Count minutes from midnight UTC. Set <code>start_minute_utc</code> to <code>60</code> (inclusive) and <code>end_minute_utc</code> to <code>180</code> (exclusive). For half-price input and output, set both <code>input_bps</code> and <code>output_bps</code> to <code>5000</code>. If your version lists <code>peak</code> windows instead, those mark full-price hours.</p>
