@@ -1,0 +1,42 @@
+name: catalog-sync
+# Compares the bundled models.dev snapshot with models.dev once a week. When the
+# data differs, one branch gets the new snapshot and one issue says what changed.
+# A maintainer opens the pull request: the settings of this repository do not let
+# a workflow open one, and its gate would wait for an approval of the runs anyway
+# (https://docs.github.com/en/actions/concepts/security/github_token). While a
+# pull request from the branch is open, the branch stays as it is: a push would
+# replace reviewed commits and a maintainer's fixes.
+#
+# The rules are in scripts/catalog_sync.sh and scripts/catalog_snapshot_diff.py,
+# with their tests in the catalog package.
+on:
+  schedule:
+    - cron: "0 1 * * 2" # Tuesday, 01:00 UTC
+  workflow_dispatch:
+
+permissions: {}
+
+# Two runs would write the same branch and issue. The second one waits.
+concurrency:
+  group: catalog-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.repository == 'caoergou/portico'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write # the branch
+      issues: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - name: Build the snapshot and compare it with main
+        run: bash scripts/catalog_sync.sh build "$RUNNER_TEMP/catalog"
+      - name: Update the branch and the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/catalog_sync.sh publish "$RUNNER_TEMP/catalog"
