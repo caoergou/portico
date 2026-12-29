@@ -2,7 +2,8 @@ name: portico-selfhost
 
 services:
   portico:
-    image: ${PORTICO_IMAGE:-ghcr.io/caoergou/portico:v0.1.0}
+    image: ${PORTICO_IMAGE:-portico}
+    pull_policy: never
     ports:
       - "127.0.0.1:${PORTICO_PORT:-8080}:8080"
     environment:

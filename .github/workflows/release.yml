@@ -210,8 +210,10 @@ jobs:
           dist_dir="$RUNNER_TEMP/dist"
           mkdir -p "$RUNNER_TEMP/selfhost" "$dist_dir"
           cp deploy/selfhost/README.md deploy/selfhost/compose.extensions.yaml "$RUNNER_TEMP/selfhost/"
-          sed -E 's|^(    image: \$\{PORTICO_IMAGE:-)[^}]+(\})$|\1'"$DIGEST_REF"'\2|' deploy/selfhost/compose.yaml > "$RUNNER_TEMP/selfhost/compose.yaml"
+          # Only the source checkout requires a locally built image.
+          sed -E -e '/^    pull_policy: never$/d' -e 's|^(    image: \$\{PORTICO_IMAGE:-)[^}]+(\})$|\1'"$DIGEST_REF"'\2|' deploy/selfhost/compose.yaml > "$RUNNER_TEMP/selfhost/compose.yaml"
           test "$(grep -Fxc "    image: \${PORTICO_IMAGE:-$DIGEST_REF}" "$RUNNER_TEMP/selfhost/compose.yaml")" -eq 1
+          test "$(docker compose --env-file /dev/null -f "$RUNNER_TEMP/selfhost/compose.yaml" config --format json | jq -r '.services.portico | select((.pull_policy // "missing") == "missing") | .image')" = "$DIGEST_REF"
           sed "s|^# PORTICO_IMAGE=.*|# PORTICO_IMAGE=$DIGEST_REF|" deploy/selfhost/.env.example > "$RUNNER_TEMP/selfhost/.env.example"
           cp "$RUNNER_TEMP/selfhost/compose.yaml" "$dist_dir/compose.yaml"
           tar -czf "$dist_dir/portico-selfhost.tar.gz" -C "$RUNNER_TEMP/selfhost" .

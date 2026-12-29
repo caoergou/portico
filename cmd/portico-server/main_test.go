@@ -42,7 +42,9 @@ func TestSetupComposeZeroEnv(t *testing.T) {
 	}
 	var doc struct {
 		Services map[string]struct {
-			ReadOnly    bool `yaml:"read_only"`
+			Image       string
+			PullPolicy  string `yaml:"pull_policy"`
+			ReadOnly    bool   `yaml:"read_only"`
 			Environment map[string]string
 			Volumes     []string
 		}
@@ -52,6 +54,11 @@ func TestSetupComposeZeroEnv(t *testing.T) {
 		t.Fatal(err)
 	}
 	service := doc.Services["portico"]
+	// The source install builds "portico" locally. In particular a fresh
+	// checkout must never pull an image by an unreleased version tag.
+	if service.Image != "${PORTICO_IMAGE:-portico}" || service.PullPolicy != "never" {
+		t.Fatalf("source Compose must use the local build without pulling, got image %q, pull_policy %q", service.Image, service.PullPolicy)
+	}
 	if !service.ReadOnly || service.Environment["PORTICO_KEYS_DIR"] != "/keys" {
 		t.Fatal("Compose must use a read-only root and /keys")
 	}
