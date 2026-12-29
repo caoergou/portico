@@ -34,9 +34,9 @@ describe("setup context helpers", () => {
     expect(setupClientFromLastClient("curl")).toBeUndefined()
     expect(setupClientFromLastClient(undefined)).toBeUndefined()
 
-    expect(keyHandoffToolsPath()).toBe("/connect/tools?path=manual&handoff=copied")
-    expect(keyHandoffToolsPath("claude-code")).toBe("/connect/tools?path=manual&handoff=copied&client=claude")
-    expect(keyHandoffToolsPath("curl")).toBe("/connect/tools?path=manual&handoff=copied")
+    expect(keyHandoffToolsPath()).toBe("/connect/tools?path=manual")
+    expect(keyHandoffToolsPath("claude-code")).toBe("/connect/tools?path=manual&client=claude")
+    expect(keyHandoffToolsPath("curl")).toBe("/connect/tools?path=manual")
   })
 
   it("validates client, model, os, and Claude tiers", () => {
@@ -57,14 +57,14 @@ describe("setup context helpers", () => {
       user: "alice",
       params: "client=codex&model=gpt-5&os=windows",
     })
-    expect(cliLoginSetupPath("alice")).toBe("/connect/tools?client=codex&model=gpt-5&os=windows")
+    expect(cliLoginSetupPath("alice")).toBe("/connect/tools?client=codex&model=gpt-5&os=windows&check=1")
 
     // mergeSetupOS keeps client and model intact.
     mergeSetupOS("linux", "alice")
-    expect(cliLoginSetupPath("alice")).toBe("/connect/tools?client=codex&model=gpt-5&os=linux")
+    expect(cliLoginSetupPath("alice")).toBe("/connect/tools?client=codex&model=gpt-5&os=linux&check=1")
 
-    // Mismatched user clears saved context and returns bare /connect/tools.
-    expect(cliLoginSetupPath("bob")).toBe("/connect/tools")
+    // Mismatched user clears saved context and returns no choices.
+    expect(cliLoginSetupPath("bob")).toBe("/connect/tools?check=1")
     expect(store.has(SETUP_CONTEXT_KEY)).toBe(false)
 
     // Corrupt JSON clears storage and falls back.
@@ -74,7 +74,7 @@ describe("setup context helpers", () => {
 
     // Missing user never returns saved data.
     saveSetupContext(new URLSearchParams("client=claude&os=macos"), "alice")
-    expect(cliLoginSetupPath()).toBe("/connect/tools")
+    expect(cliLoginSetupPath()).toBe("/connect/tools?check=1")
 
     clearSetupContext()
     expect(store.has(SETUP_CONTEXT_KEY)).toBe(false)
@@ -86,6 +86,6 @@ describe("setup context helpers", () => {
       removeItem: () => { throw new Error("blocked") },
     })
     expect(() => saveSetupContext(new URLSearchParams("client=claude&os=linux"), "alice")).not.toThrow()
-    expect(cliLoginSetupPath("alice")).toBe("/connect/tools")
+    expect(cliLoginSetupPath("alice")).toBe("/connect/tools?check=1")
   })
 })

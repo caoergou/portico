@@ -10,6 +10,7 @@ import { useI18n } from "@/i18n"
 import { cliAvailable, useCliManifest, type ManifestQuery } from "@/lib/cli-manifest"
 import { portalJSON } from "@/lib/portal"
 import type { KeyOptionItem } from "../usage/data"
+import { installCommand } from "../cli/commands"
 import { CommandLine } from "../reference/blocks"
 import { names, type SetupClient } from "../reference/clients"
 import type { Model } from "../reference/examples"
@@ -28,21 +29,38 @@ import {
   type Usage,
 } from "./presets"
 
-export function SetupTool({ config, os, prefs, watch, onCopyContext, manifest: sharedManifest }: {
-  config: Config; os: OS; prefs: Preferences; watch: () => void; onCopyContext?: () => void; manifest?: ManifestQuery
+/** On how many computers the member is signed in. Without an answer nothing is claimed. */
+export type Computers = { count?: number; loading: boolean }
+
+export function SetupTool({ config, os, prefs, watch, onCopyContext, manifest: sharedManifest, computers }: {
+  config: Config; os: OS; prefs: Preferences; watch: () => void; onCopyContext?: () => void; manifest?: ManifestQuery; computers?: Computers
 }) {
   const { t } = useI18n()
   const fallbackManifest = useCliManifest(!sharedManifest)
   const manifest = sharedManifest ?? fallbackManifest
   if (!toolClients.includes(config.client)) return <p className="text-muted-foreground">{t("tools.toolUnsupported", names[config.client])}</p>
   if (manifest.error) return <PortalErrorView error={manifest.error} retry={manifest.reload} />
-  if (manifest.loading) return <PortalLoading />
+  if (manifest.loading || computers?.loading) return <PortalLoading />
   const command = setupCommand(config)
   if (!command || !cliAvailable(manifest.data) || !buildsFor(manifest.data?.targets ?? [], os).length) return <p className="rounded-lg rounded-ss-none border border-input p-3 text-muted-foreground">{t("tools.toolMissing")}</p>
+  const copied = () => { onCopyContext?.(); watch() }
+  const install = computers?.count === 0 && installCommand(config.base, os)
+  if (install) return (
+    <div className="space-y-4">
+      <div className="space-y-2">
+        <CommandLine primary key={install} label={t("cli.installLabel")} value={install} onCopy={copied} />
+        <p className="text-muted-foreground">{t("cli.installHint")}</p>
+      </div>
+      <div className="space-y-2">
+        <p>{t("tools.afterInstall", names[config.client])}</p>
+        <CommandLine key={command} label={t("tools.runLabel")} value={command} onCopy={copied} />
+      </div>
+    </div>
+  )
   const choices = setupQuery(config.client, { model: config.model, os, claudeTiers: prefs.claudeTiers })
   return (
     <div className="space-y-2">
-      <CommandLine primary key={command} label={t("tools.runLabel")} value={command} onCopy={() => { onCopyContext?.(); watch() }} />
+      <CommandLine primary key={command} label={t("tools.runLabel")} value={command} onCopy={copied} />
       <p>
         <span className="text-muted-foreground">{t("tools.notInstalled")}</span>{" "}
         {/* Keep the choices in this entry too, so the browser's Back button restores them. */}
@@ -55,7 +73,11 @@ export function SetupTool({ config, os, prefs, watch, onCopyContext, manifest: s
 
 type Result = { match?: { time: string; request_id: string }; recent?: boolean; timeout?: boolean; error?: unknown }
 
-type VerificationProps = { client: SetupClient; model: string; models: Model[]; keyId?: string; observeOnly?: boolean; onSuccess: () => void }
+type VerificationProps = {
+  /** Without a client, the first request with the key called `keyName` ends the check. */
+  client?: SetupClient; model?: string; keyName?: string
+  models: Model[]; keyId?: string; observeOnly?: boolean; onSuccess?: () => void
+}
 
 function usageQuery(keyId?: string, filters?: Record<string, string>) {
   const params = new URLSearchParams(filters)
@@ -63,7 +85,7 @@ function usageQuery(keyId?: string, filters?: Record<string, string>) {
   return params.size ? "?" + params : ""
 }
 
-function Watch({ client, model, models, keyId, observeOnly, onSuccess, stop, retry, freshOnly, ignoredRef }: VerificationProps & {
+function Watch({ client, model = "", keyName, models, keyId, observeOnly, onSuccess, stop, retry, freshOnly, ignoredRef }: VerificationProps & {
   stop: () => void; retry: () => void; freshOnly: boolean; ignoredRef: RefObject<Set<string>>
 }) {
   const { t } = useI18n()
@@ -71,8 +93,9 @@ function Watch({ client, model, models, keyId, observeOnly, onSuccess, stop, ret
   const [activity, setActivity] = useState<Usage>()
   const [startedChecking, setStartedChecking] = useState(false)
   const [earlier, setEarlier] = useState<Result["match"]>()
-  const evidence = useEffectEvent((recent: Usage[], now: number) => verificationEvidence(recent, client, model, models, ignoredRef.current, now, keyId))
-  const verified = useEffectEvent(onSuccess)
+  const evidence = useEffectEvent((recent: Usage[], now: number) => verificationEvidence(recent, client, model, models, ignoredRef.current, now, keyId, keyName))
+  const verified = useEffectEvent(() => onSuccess?.())
+  const name = client ? names[client] : ""
   useEffect(() => {
     // The first read is the boundary, not the clipboard event. Show
     // earlier activity separately, and invite a new call only once ready.
@@ -146,17 +169,17 @@ function Watch({ client, model, models, keyId, observeOnly, onSuccess, stop, ret
   }, [freshOnly, ignoredRef, keyId, observeOnly])
   const source = activity?.client && !unknownClient(activity.client) && clientName(activity.client, t)
   const received = activity && verifiedModel(activity, models)
-  const buttonLabel = result
-    ? (result.recent ? "tools.watchNew" : "shell.retry")
-    : "tools.stop"
+  const buttonLabel = !result ? "tools.stop"
+    : result.timeout ? "tools.watchOn"
+      : result.recent ? "tools.watchNew" : "shell.retry"
   return (
     <div className="space-y-2" role="status">
       {result?.error ? <PortalErrorView error={result.error} retry={retry} /> : <>
         {result?.match ? <>
-          {observeOnly
-            ? <p>{t("tools.observed", names[client], model)}</p>
-            : result.recent ? <p>{t("tools.previous", names[client], model)}</p>
-              : <p className="text-success">{t("tools.verified", names[client], model)}</p>}
+          {!client ? <p className="text-success">{t("tools.computerSeen")}</p>
+            : observeOnly ? <p>{t("tools.observed", name, model)}</p>
+              : result.recent ? <p>{t("tools.previous", name, model)}</p>
+                : <p className="text-success">{t("tools.verified", name, model)}</p>}
           <div className="flex flex-wrap items-center gap-x-3">
             <Time value={result.match.time} />
             <a className="text-primary hover:underline" href={"/usage" + usageQuery(keyId, { record: result.match.request_id })}>
@@ -174,15 +197,15 @@ function Watch({ client, model, models, keyId, observeOnly, onSuccess, stop, ret
               {t("usage.detail", earlier.request_id)}
             </a>
           </p>}
-          <p>{!startedChecking ? t("tools.starting") : t("tools.waiting", names[client], model)}</p>
+          <p>{!startedChecking ? t("tools.starting") : client ? t("tools.waiting", name, model) : t("tools.waitingComputer")}</p>
         </>}
-        <Button variant="outline" onClick={result ? retry : stop}>{t(buttonLabel)}</Button>
+        {(client || !result?.match) && <Button variant="outline" onClick={result ? retry : stop}>{t(buttonLabel)}</Button>}
       </>}
     </div>
   )
 }
 
-export function Verification({ client, model, models, keyId: issuedId, choices, observeOnly, active, setActive, onSuccess }: VerificationProps & {
+export function Verification({ client, model = "", keyName, models, keyId: issuedId, choices, observeOnly, active, setActive, onSuccess }: VerificationProps & {
   choices?: KeyOptionItem[]
   active: boolean; setActive: (active: boolean) => void
 }) {
@@ -194,15 +217,16 @@ export function Verification({ client, model, models, keyId: issuedId, choices, 
   // If the chosen key expires, wait for a new choice. Never transfer its check.
   const chooseKey = choices && choices.length > 0 && (choices.length > 1 || !!picked)
   const keyId = issuedId ?? (chooseKey ? choices.find((k) => k.id === picked)?.id : choices?.[0]?.id)
-  const automatic = !demoVersion && canVerifyClient(client)
+  const automatic = !demoVersion && (!client || canVerifyClient(client))
+  const name = client ? names[client] : ""
   const usage = "/usage" + usageQuery(keyId, automatic ? undefined : { model })
   return (
     <section className="space-y-2 border-t pt-4">
       <div className="flex flex-wrap items-center justify-between gap-x-3">
-        <Heading level={2}>3. {t("tools.verify")}</Heading>
-        {(!choices || keyId) && <Button variant="link" className="px-0" asChild><a href={usage}>{t("nav.usage")}</a></Button>}
+        <Heading level={2}>{client ? "3. " + t("tools.verify") : t("tools.firstRequest")}</Heading>
+        {client && (!choices || keyId) && <Button variant="link" className="px-0" asChild><a href={usage}>{t("nav.usage")}</a></Button>}
       </div>
-      {chooseKey && !keyId && automatic && <p>{t("tools.chooseToCheck", names[client], model)}</p>}
+      {chooseKey && !keyId && automatic && <p>{t("tools.chooseToCheck", name, model)}</p>}
       {chooseKey && (
         <Select value={keyId ?? ""} onValueChange={(id) => {
           pick(id)
@@ -216,14 +240,15 @@ export function Verification({ client, model, models, keyId: issuedId, choices, 
         </Select>
       )}
       {choices && !choices.length ? (
-        <p>{t("tools.afterCreate", names[client])}</p>
+        <p>{t("tools.afterCreate", name)}</p>
       ) : choices && !keyId ? null : !automatic ? (
-        <p>{t("tools.manualCheck", names[client], model)}</p>
+        <p>{t("tools.manualCheck", name, model)}</p>
       ) : active ? (
         <Watch
           key={JSON.stringify([client, model, keyId, attempt])}
           keyId={keyId}
           model={model}
+          keyName={keyName}
           models={models}
           freshOnly={freshOnly}
           observeOnly={observeOnly}
@@ -238,7 +263,7 @@ export function Verification({ client, model, models, keyId: issuedId, choices, 
         />
       ) : (
         <>
-          <p>{t("tools.beforeCheck", names[client], model)}</p>
+          {client && <p>{t("tools.beforeCheck", name, model)}</p>}
           <Button variant="outline" onClick={() => {
             setFreshOnly(false)
             setAttempt((n) => n + 1)

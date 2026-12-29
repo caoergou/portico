@@ -25,7 +25,7 @@ export function ServiceKeyCopyButton({ value, copiedAt, secret, onResult }: {
   </Button>
 }
 
-export function ServiceKeyResult({ name, value, hidden, copiedAt, failed, onCopied, close, confirming, cancel, discard, testId, closeId }: {
+export function ServiceKeyResult({ name, value, hidden, copiedAt, failed, onCopied, close, confirming, cancel, discard, testId, closeId, closeLabel }: {
   name: string
   value: string
   hidden?: boolean
@@ -38,6 +38,7 @@ export function ServiceKeyResult({ name, value, hidden, copiedAt, failed, onCopi
   discard?: () => void
   testId: string
   closeId?: string
+  closeLabel?: string
 }) {
   const { t } = useI18n()
   const secret = useRef<HTMLElement>(null)
@@ -59,7 +60,7 @@ export function ServiceKeyResult({ name, value, hidden, copiedAt, failed, onCopi
           setError(!ok)
           if (ok) onCopied()
         }} />
-        <Button type="button" variant="outline" data-testid={closeId} onClick={close}>{t("keys.close")}</Button>
+        <Button type="button" variant="outline" data-testid={closeId} onClick={close}>{closeLabel ?? t("keys.close")}</Button>
       </>}
     </DialogFooter>
   </div>

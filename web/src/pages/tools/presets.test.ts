@@ -16,14 +16,14 @@ import type { IssuedKeys } from "./issued-keys"
 import { Verification } from "./installer"
 import { Setup } from "./manual"
 import {
-  buildsFor, chooseClient, configPath, defaultSetupPath, manual, verificationEvidence,
+  buildsFor, chooseClient, computerKeyName, configPath, defaultSetupPath, manual, verificationEvidence,
   preferencesFrom, resolveClaudeTiers, settings, setupCommand, setupQuery, success, validBuilds, validUsage, verifiedModel, type Build,
 } from "./presets"
 
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks() })
 
 const base = "https://fixture.test"
-const issued: IssuedKeys = { keys: {}, pending: false, error: undefined, asked: undefined, issue: () => {}, forget: () => {} }
+const issued: IssuedKeys = { keyFor: () => undefined, unsaved: false, pending: false, error: undefined, asked: undefined, issue: () => {}, markUsed: () => {}, forget: () => {} }
 const models: Model[] = [
   { id: "messages", protocols: ["anthropic"], claude: false },
   { id: "team/native", protocols: ["anthropic", "gemini"], claude: true },
@@ -39,6 +39,18 @@ const config = (c: SetupClient) => settings(c, models, {}, "unix", base)!.config
 const usage = { capability: "model:team/native", status: "ok", client: "claude-code" }
 
 describe("client presets", () => {
+  it("recognizes the key of a computer by the name that the gateway gives it", () => {
+    const source = readFileSync(join(__dirname, "../../../../internal/access/cli_logins.go"), "utf8")
+    expect(computerKeyName("laptop")).toBe("laptop" + source.match(/const cliKeySuffix = "([^"]+)"/)![1])
+    const now = Date.parse("2026-12-18T09:00:00Z")
+    const row = { time: "2026-12-18T08:59:50Z", request_id: "a", status: "ok", capability: "model:any", client: "opencode", key: "laptop-portico" }
+    const seen = (change: object) => verificationEvidence([{ ...row, ...change }], undefined, "", [], new Set(), now, undefined, computerKeyName("laptop")).match
+    expect(seen({})?.request_id).toBe("a")
+    for (const change of [{ key: "desktop-portico" }, { key: undefined }, { status: "error" }, { capability: "search:web" }]) expect(seen(change)).toBeUndefined()
+    // Without a client and without a name nothing is confirmed.
+    expect(verificationEvidence([row], undefined, "", [], new Set(), now).match).toBeUndefined()
+  })
+
   it("accepts any Anthropic Messages model for Claude Code while preferring native models first", () => {
     expect(compatible("claude", models[0])).toBe(true)
     expect(compatible("claude", { ...models[3], claude: true })).toBe(false)

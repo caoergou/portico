@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import { ChevronRight } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
@@ -14,7 +14,7 @@ import { names } from "../reference/clients"
 import type { Model } from "../reference/examples"
 import type { KeyOptionItem } from "../usage/data"
 import type { IssuedKeys } from "./issued-keys"
-import { SetupTool, Verification } from "./installer"
+import { SetupTool, Verification, type Computers } from "./installer"
 import { OsToggle } from "./os-toggle"
 import { configPath, defaultSetupPath, keyCommand, keyPath, manual, setupOptions, toolClients, type Config, type Path, type Preferences } from "./presets"
 import { useWrite } from "./use-write"
@@ -35,8 +35,8 @@ function Agent({ config, watch, onCopyContext }: { config: Config; watch: () => 
   </div>
 }
 
-function Manual({ config, watch, stop, onCopyContext, onKeyCreated, hasExistingKey, keyUnknown, handoffCopied, issued }: {
-  config: Config; watch: () => void; stop: () => void; onCopyContext?: () => void; onKeyCreated?: () => void; hasExistingKey: boolean; keyUnknown?: boolean; handoffCopied: boolean; issued: IssuedKeys
+function Manual({ config, watch, stop, onCopyContext, onKeyCreated, hasExistingKey, keyUnknown, issued }: {
+  config: Config; watch: () => void; stop: () => void; onCopyContext?: () => void; onKeyCreated?: () => void; hasExistingKey: boolean; keyUnknown?: boolean; issued: IssuedKeys
 }) {
   const { t } = useI18n()
   const time = useTime()
@@ -45,18 +45,18 @@ function Manual({ config, watch, stop, onCopyContext, onKeyCreated, hasExistingK
   const asked = issued.asked === client
   const creating = asked && issued.pending
   const error = asked && issued.error
-  const key = issued.keys[client]?.text
+  const key = issued.keyFor(client)?.text
   const clipboard = useWrite<boolean>()
-  // Another system, model or way unmounts this part. Only a key that was copied may go with it.
+  // Another system, model or way unmounts this part. The key stays, also a copied one: the
+  // template without it would take its place on the clipboard.
   const mounted = useRef(false)
-  const leave = useEffectEvent(() => { if (clipboard.value) issued.forget(client) })
   useEffect(() => {
     mounted.current = true
-    return () => { mounted.current = false; leave() }
+    return () => { mounted.current = false }
   }, [])
   const blockLabel = configPath(config) || names[client]
   const separate = !!keyPath(config)
-  const ready = portalHasKey || hasExistingKey || handoffCopied || !!key
+  const ready = portalHasKey || hasExistingKey || !!key
 
   // Key creation succeeds independently of the clipboard. Only copy a single
   // destination, even on retry; the config file must never contain a command.
@@ -103,23 +103,15 @@ function Manual({ config, watch, stop, onCopyContext, onKeyCreated, hasExistingK
   const nextIsConfig = !separate || commandCopied
   return (
     <div className="space-y-3">
-      {handoffCopied && !key && (
-        <p role="status" data-testid="tools-key-handoff-notice" className="text-sm text-success">
-          {t(separate ? "tools.keyHandoffCommandHint" : "tools.keyHandoffHint")}{" "}
-          <a href="/keys" className="font-medium text-primary underline-offset-4 hover:underline">
-            {t("tools.keyHandoffKeysLink")}
-          </a>
-        </p>
-      )}
-      {!key && !handoffCopied && ready && <p className="text-muted-foreground">
+      {!key && ready && <p className="text-muted-foreground">
         {t("tools.replaceKey", names[client])}
       </p>}
-      {!portalHasKey && !(handoffCopied && !key) && <div className="space-y-1.5">
+      {(!portalHasKey || key) && <div className="space-y-1.5">
         {key ? <>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p role="status" className="text-sm">{clipboard.value
               ? t(separate ? "tools.commandCopied" : "tools.oneClickCopied")
-              : t("tools.keyCreated")}</p>
+              : t("tools.keyCreated")} {t("tools.keyOnce")}</p>
             <Button type="button" variant="outline" onClick={() => { clipboard.clear(); setCommandCopied(false); stop(); issued.forget(client) }}>
               {t("tools.hideKey")}
             </Button>
@@ -146,7 +138,7 @@ function Manual({ config, watch, stop, onCopyContext, onKeyCreated, hasExistingK
   )
 }
 
-export function Setup({ config, models, prefs, update, seen, onCopyContext, manifest, keyChoices, onKeyCreated, hasExistingKey = false, keyUnknown, handoffCopied = false, issued, options }: {
+export function Setup({ config, models, prefs, update, seen, onCopyContext, manifest, computers, keyChoices, onKeyCreated, hasExistingKey = false, keyUnknown, autoCheck = false, issued, options }: {
   config: Config
   models: Model[]
   prefs: Preferences
@@ -154,12 +146,14 @@ export function Setup({ config, models, prefs, update, seen, onCopyContext, mani
   seen: (path: Path) => void
   onCopyContext?: () => void
   manifest?: ManifestQuery
+  computers?: Computers
   keyChoices?: KeyOptionItem[]
   onKeyCreated?: () => void
   hasExistingKey?: boolean
   keyUnknown?: boolean
   options?: ReactNode
-  handoffCopied?: boolean
+  /** Start the check for the first request without a click. */
+  autoCheck?: boolean
   issued: IssuedKeys
 }) {
   const { t } = useI18n()
@@ -168,17 +162,23 @@ export function Setup({ config, models, prefs, update, seen, onCopyContext, mani
   const supported = defaultSetupPath(config.client, os, targets) === "tool"
   const paths: Path[] = supported ? ["tool", "agent", "manual"] : ["manual"]
   const path = prefs.path && paths.includes(prefs.path) ? prefs.path : paths[0]
-  const issuedKey = path === "manual" ? issued.keys[config.client] : undefined
+  const held = issued.keyFor(config.client)
+  const issuedKey = path === "manual" ? held : undefined
   const choices = path === "manual" && !issuedKey ? keyChoices : undefined
   const context = JSON.stringify([config, path])
   const [checking, setChecking] = useState<string>()
   if (checking && checking !== context) setChecking(undefined)
   const watch = () => setChecking(context)
+  const waiting = (manifest?.loading || manifest?.refreshing) && prefs.path !== "manual" && toolClients.includes(config.client)
+  // The way is known only after the download list, and the check belongs to one way.
+  const [auto, setAuto] = useState(autoCheck)
+  if (auto && !waiting) {
+    setAuto(false)
+    setChecking(context)
+  }
   const hasSystems = path !== "agent" && toolClients.includes(config.client)
   // Do not offer to issue a key and then switch to the installer mid-copy.
-  if ((manifest?.loading || manifest?.refreshing) && prefs.path !== "manual" && toolClients.includes(config.client)) {
-    return <PortalLoading />
-  }
+  if (waiting) return <PortalLoading />
   return (
     <>
       <details className="group/setup">
@@ -212,10 +212,11 @@ export function Setup({ config, models, prefs, update, seen, onCopyContext, mani
           </ToggleGroup>}
         </div>
       </details>
-      {path === "tool" && <SetupTool config={config} os={os} prefs={prefs} watch={watch} onCopyContext={onCopyContext} manifest={manifest} />}
+      {path !== "manual" && held && <p role="status" className="text-sm">{t("tools.keyWaiting")} {t("tools.keyOnce")}</p>}
+      {path === "tool" && <SetupTool config={config} os={os} prefs={prefs} watch={watch} onCopyContext={onCopyContext} manifest={manifest} computers={computers} />}
       {path === "agent" && <Agent config={config} watch={watch} onCopyContext={onCopyContext} />}
       {path === "manual" && <Manual key={context} config={config} watch={watch} stop={() => setChecking(undefined)} onCopyContext={onCopyContext}
-        onKeyCreated={onKeyCreated} hasExistingKey={hasExistingKey} keyUnknown={keyUnknown} handoffCopied={handoffCopied} issued={issued} />}
+        onKeyCreated={onKeyCreated} hasExistingKey={hasExistingKey} keyUnknown={keyUnknown} issued={issued} />}
       {!(path === "manual" && keyUnknown && !issuedKey) && <Verification key={JSON.stringify([context, issuedKey?.id])} keyId={issuedKey?.id} choices={choices}
         observeOnly={path !== "manual" || (!!issuedKey && !issuedKey.id)} client={config.client} model={config.model} models={models}
         active={checking === context} setActive={(active) => setChecking(active ? context : undefined)} onSuccess={() => seen(path)} />}

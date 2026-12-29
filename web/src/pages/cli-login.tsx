@@ -9,9 +9,11 @@ import { cliCodePattern, CLI_LOGIN_PATH } from "@/lib/routes"
 import { signInURL, signOut, type Me } from "@/lib/session"
 import { cliLoginSetupPath } from "@/lib/setup-context"
 import { AccountError, AccountPage, Field, useAccountAction } from "./signin/account"
+import { Verification } from "./tools/installer"
+import { computerKeyName } from "./tools/presets"
 
 const closed = ["approved", "denied", "used", "expired", "cancelled"] as const
-type Closed = { status: "approved" | "denied" | "unknown"; requestId?: string }
+type Closed = { status: "approved" | "denied" | "unknown"; requestId?: string; computer?: string }
 type Waiting = { status: "pending"; name: string; system: string; started_at: string; expires_at: string; expires_in: number
   address?: string; address_same?: boolean; address_location?: Place }
 type Login = Waiting | { status: (typeof closed)[number] }
@@ -66,17 +68,29 @@ function CodeEntry({ submit }: { submit: (code: string) => void }) {
   )
 }
 
-function Outcome({ status, requestId, setupHref }: Closed & { setupHref: string }) {
+function Allowed({ computer, setupHref }: { computer: string; setupHref: string }) {
   const { t } = useI18n()
+  const [checking, setChecking] = useState(true)
   return <>
-    <p role="status">{t(status === "approved" ? "cli.login.approvedNext" : status === "denied" ? "cli.login.deniedNext" : "cli.login.again")}</p>
+    <ol className="list-decimal space-y-1 ps-5">
+      <li>{t("cli.login.stepTerminal")}</li>
+      <li>{t("cli.login.stepMessage")}</li>
+    </ol>
+    <Verification observeOnly keyName={computerKeyName(computer)} models={[]} active={checking} setActive={setChecking} />
+    <p><a className={link} href={setupHref}>{t("cli.login.setup")}</a></p>
+  </>
+}
+
+function Outcome({ status, requestId, computer, setupHref }: Closed & { setupHref: string }) {
+  const { t } = useI18n()
+  if (status === "approved") return <Allowed computer={computer ?? ""} setupHref={setupHref} />
+  return <>
+    <p role="status">{t(status === "denied" ? "cli.login.deniedNext" : "cli.login.again")}</p>
     {requestId && <p className="font-mono text-xs text-muted-foreground">{t("shell.request_id", requestId)}</p>}
-    {status === "approved"
-      ? <a className={link} href={setupHref}>{t("cli.login.setup")}</a>
-      : <div className="flex flex-wrap items-center gap-x-5">
-        <a className={link} href={CLI_LOGIN_PATH}>{t("cli.login.another")}</a>
-        <a className={link} href="/connect">{t("cli.login.console")}</a>
-      </div>}
+    <div className="flex flex-wrap items-center gap-x-5">
+      <a className={link} href={CLI_LOGIN_PATH}>{t("cli.login.another")}</a>
+      <a className={link} href="/connect">{t("cli.login.console")}</a>
+    </div>
   </>
 }
 
@@ -90,7 +104,7 @@ function Confirm({ me, code, login, close }: {
   const decide = (allow: boolean) => run(async (signal) => {
     try {
       await send(allow ? "allow" : "deny", code, signal)
-      close({ status: allow ? "approved" : "denied" })
+      close({ status: allow ? "approved" : "denied", computer: login.name })
     } catch (error) {
       // Older gateways reported a closed sign-in as 409.
       if (!(error instanceof PortalError) || (error.status !== 409 && error.status !== 404)) throw error

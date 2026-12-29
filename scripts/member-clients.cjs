@@ -61,7 +61,7 @@ test('assistant prompts use only the guide and client while manual setup follows
   const { Setup } = await load('pages/tools/manual.tsx');
   const { setPortalKey } = await load('lib/portal.ts');
   const render = (client, protocol, locale, platform = 'unix', path = 'agent') => markup(Setup, {
-    config: { ...config, client, protocol, model: 'team/model', platform, os: platform === 'windows' ? 'windows' : 'linux' }, prefs: { path }, issued: { keys: {}, ids: {} }, manifest: { data: manifest },
+    config: { ...config, client, protocol, model: 'team/model', platform, os: platform === 'windows' ? 'windows' : 'linux' }, prefs: { path }, issued: { keyFor: () => undefined }, manifest: { data: manifest },
   }, locale);
   const en = render('codex', 'openai-responses', 'en', 'unix', 'manual');
   for (const part of ['https://gateway.test/v1', 'model = &quot;team/model&quot;', 'save these settings as a new file',
@@ -170,7 +170,7 @@ test('manual Codex setup keeps the same key through a failed copy, and copies TO
         assert.doesNotMatch(ui.copies[1], /manual-marker|export |\$env:/);
         assert.equal(checking(), true);
         assert.ok(!JSON.stringify([ui.writes, ui.calls, ui.win.location.href, ui.el.all(() => true).map(n => [...n.attrs])]).includes(marker));
-        if (clipboard === 'granted') await ui.click('Clear shown key');
+        if (clipboard === 'granted') await ui.click('I saved it, hide the key');
         if (clipboard === 'denied') await ui.click('Ask an assistant');
         if (clipboard === 'unavailable') await act(async () => ui.win.dispatchEvent(new Event('pagehide')));
         assert.ok(!ui.el.textContent.includes(marker));
@@ -196,7 +196,7 @@ test('manual setup ignores late issuance and can clear the reveal while the clip
   navigator.clipboard.writeText = () => pending.promise;
   await create().click();
   assert.ok(ui.el.textContent.includes('late-marker'));
-  await ui.click('Clear shown key');
+  await ui.click('I saved it, hide the key');
   await act(async () => pending.resolve());
   assert.ok(!ui.el.textContent.includes('late-marker'));
   assert.doesNotMatch(ui.el.textContent, /copied/i);
@@ -215,11 +215,13 @@ test('manual setup retries inline credentials without replacing the key or verif
   assert.equal(JSON.parse(ui.copies[0]).env.ANTHROPIC_AUTH_TOKEN, 'manual-marker');
   assert.equal(ui.calls.filter(c => c.method === 'POST').length, 1);
   assert.ok(ui.calls.some(c => c.url.endsWith('/usage?n=20')));
+  // Another system keeps the key, so the next copy has it as well.
   await ui.click('Windows');
-  assert.ok(!ui.el.textContent.includes('manual-marker'));
+  await ui.click('Copy %USERPROFILE%\\.claude\\settings.json');
+  assert.equal(JSON.parse(ui.copies.at(-1)).env.ANTHROPIC_AUTH_TOKEN, 'manual-marker');
 });
 
-test('a key that was not copied survives another system, model, way and client', async t => {
+test('a new key, copied or not, survives another system, model, way and client', async t => {
   const ui = await manualSetup(t, { client: 'claude', ids: ['one', 'two'] });
   const granted = navigator.clipboard;
   delete navigator.clipboard;
@@ -247,9 +249,9 @@ test('a key that was not copied survives another system, model, way and client',
   const { env } = JSON.parse(ui.copies[0]);
   assert.deepEqual([env.ANTHROPIC_AUTH_TOKEN, env.ANTHROPIC_MODEL], ['manual-marker', 'two']);
   assert.equal(ui.calls.filter(c => c.method === 'POST').length, 1);
-  // Once it is copied, a change hides it as before.
+  // A copied key stays too: the template without it would replace it on the clipboard.
   await ui.click('Linux');
-  assert.ok(!ui.el.textContent.includes('manual-marker'));
+  kept('system after the copy');
 });
 
 test('a key that could not be created is reported for the client that asked', async t => {
@@ -784,7 +786,7 @@ test('manual setup waits for the right saved key and forgets a cleared credentia
   assert.doesNotMatch(ui.el.textContent, /Verified Claude Code/);
   await ui.el.by('data-testid', 'tools-one-click-setup').click();
   assert.deepEqual(checks(), ['n=20&key=a', 'n=20&key=c']);
-  await ui.click('Clear shown key');
+  await ui.click('I saved it, hide the key');
   assert.doesNotMatch(ui.el.textContent, /synthetic-value|Verified Claude Code/);
   await choose(ui, 'Which key did you use?', 'b');
   assert.deepEqual(checks(), ['n=20&key=a', 'n=20&key=c', 'n=20&key=b']);
