@@ -18,30 +18,6 @@ func integrationTokenFrom(ctx context.Context) *access.IntegrationToken {
 	return tok
 }
 
-type mgmtV1Route struct {
-	Method string
-	Path   string
-}
-
-// mgmtV1Routes lists every registered /api/v1/ route. Contract tests verify
-// each entry appears in the merged OpenAPI 3.1 document.
-var mgmtV1Routes = []mgmtV1Route{
-	{Method: http.MethodGet, Path: "/api/v1/openapi.json"},
-	{Method: http.MethodGet, Path: "/api/v1/integration-tokens"},
-	{Method: http.MethodPost, Path: "/api/v1/integration-tokens"},
-	{Method: http.MethodGet, Path: "/api/v1/integration-tokens/{id}"},
-	{Method: http.MethodPost, Path: "/api/v1/integration-tokens/{id}/rotate"},
-	{Method: http.MethodDelete, Path: "/api/v1/integration-tokens/{id}"},
-	{Method: http.MethodGet, Path: "/api/v1/service-principals"},
-	{Method: http.MethodPost, Path: "/api/v1/service-principals"},
-	{Method: http.MethodGet, Path: "/api/v1/service-principals/{id}"},
-	{Method: http.MethodPut, Path: "/api/v1/service-principals/{id}"},
-	{Method: http.MethodPost, Path: "/api/v1/service-principals/{id}/disable"},
-	{Method: http.MethodPost, Path: "/api/v1/service-principals/{id}/enable"},
-	{Method: http.MethodGet, Path: "/api/v1/requests"},
-	{Method: http.MethodGet, Path: "/api/v1/usage"},
-}
-
 func (g *Gateway) registerMgmtV1Routes(mux gatewayMux) {
 	mux.HandleFunc("GET /api/v1/openapi.json", g.handleMgmtV1OpenAPI)
 
