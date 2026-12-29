@@ -370,6 +370,36 @@ func (e priceEnv) choose(account uint64, refs []map[string]any, want int) {
 	e.put("/admin/api/suppliers/official-prices", account, map[string]any{"models": []any{map[string]any{"routes": refs, "official_price": map[string]string{"list": "openai", "model": "gpt-x"}}}}, want)
 }
 
+// One API format of a model has the official price and the other has none. Saving the
+// model with the same choice gives it to both.
+func TestTheSameOfficialPriceReachesTheOtherFormat(t *testing.T) {
+	onEachStore(t, func(t *testing.T, dsn string) {
+		e := official(t, dsn, upgradeCatalog())
+		conn := Connection{ID: "two", Name: "Two", BaseURL: "https://two.example.test/v1", Proxy: "direct", Deployments: []Deployment{
+			{ID: "x-chat", Name: "gpt-x", Protocol: string(chatAPI), PublicModel: "x", UpstreamModel: "gpt-x"},
+			{ID: "x-messages", Name: "gpt-x", Protocol: string(messagesAPI), PublicModel: "x", UpstreamModel: "gpt-x", BasePath: "/anthropic"},
+		}}
+		if code, _, raw := e.do("POST", "/admin/api/connections", "ka", conn); code != http.StatusCreated {
+			t.Fatalf("create: %d %s", code, raw)
+		}
+		if _, err := e.g.Access.SQLiteStore().DB().Exec(`UPDATE deployment_official_prices SET list = 'openai', model = 'gpt-x' WHERE deployment_id = 'x-chat'`); err != nil {
+			t.Fatal(err)
+		}
+		if err := e.g.LoadChannels(); err != nil {
+			t.Fatal(err)
+		}
+		if a, b := e.billed("x-chat"), e.billed("x-messages"); a == "none" || b != "none" {
+			t.Fatalf("the test needs one format without a price: %s, %s", a, b)
+		}
+		const same = `{"official_price":{"list":"openai","model":"gpt-x"}}`
+		refs, _ := json.Marshal(routeRefs(t, e.env, "two", "x"))
+		limitsRequest(t, e.env, "PUT", "/admin/api/suppliers", "alice", "", fmt.Sprintf(`{%s"routes":%s,"settings":%s}`, offerRevision(t, e.env, "two", same), refs, same), 200)
+		if a, b := e.billed("x-chat"), e.billed("x-messages"); a != b || a == "none" {
+			t.Fatalf("after the save: %s, %s", a, b)
+		}
+	})
+}
+
 func (e priceEnv) put(path string, account uint64, body map[string]any, want int) {
 	e.t.Helper()
 	if account != 0 {

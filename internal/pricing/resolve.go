@@ -122,9 +122,9 @@ func (r Request) official() ResolvedRates {
 
 // fromCard returns the price of a catalog entry in the currency of the account.
 func (r Request) fromCard(card catalog.ModelInfoCard) ResolvedRates {
-	rates := quoteRates(card.Prices[strings.ToUpper(strings.TrimSpace(r.Policy.PreferredCurrency))], card)
+	rates := r.quote(card.Prices[strings.ToUpper(strings.TrimSpace(r.Policy.PreferredCurrency))], card)
 	if rates.Source == SourceUnknown {
-		rates = quoteRates(card.Prices["USD"], card)
+		rates = r.quote(card.Prices["USD"], card)
 	}
 	return rates
 }
@@ -178,11 +178,11 @@ func (r Request) reference(model string) ResolvedRates {
 	if listed == nil || preferred != "" && preferred != listed.Currency && preferred == fromCatalog.Currency {
 		return fromCatalog
 	}
-	rates := quoteRates(listed.CardCurrencyPrice, catalog.ModelInfoCard{})
+	rates := r.quote(listed.CardCurrencyPrice, catalog.ModelInfoCard{})
 	if rates.Source == SourceUnknown {
 		return fromCatalog
 	}
-	fillCachePrices(&rates, quoteRates(card.Prices[listed.Currency], card))
+	fillCachePrices(&rates, r.quote(card.Prices[listed.Currency], card))
 	rates.Source, rates.ReadAt = SourceProvider, nil
 	if !listed.ReadAt.IsZero() {
 		at := listed.ReadAt
@@ -278,7 +278,7 @@ func fillCachePrices(listed *ResolvedRates, cat ResolvedRates) {
 // rules of its own in front.
 func (r Request) adjust(rates ResolvedRates) ResolvedRates {
 	if r.Policy.Official != nil {
-		if rates.negative() {
+		if in := rates.InputMicrodollarsPer1M; in != nil && *in < 0 { // see quote
 			return ResolvedRates{Source: SourceUnknown}
 		}
 		if rates.Charged != nil {

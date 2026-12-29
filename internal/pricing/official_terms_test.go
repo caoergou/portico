@@ -437,11 +437,89 @@ func TestANegativePriceStaysUnknown(t *testing.T) {
 			}
 		}
 	}
-	// A model without an official price takes the list of the account, also with the terms.
-	req := Request{Catalog: entry(func(q *catalog.CardCurrencyPrice) { minus(&q.ExplicitCacheReadMicrosPer1M) }), Model: "vip/gpt-odd", BaseModel: "", CatalogID: "openai", Policy: chargedPolicy(9_000, 1_000_000, "USD")}
-	req.Listed = listOf("vip/gpt-odd", catalog.CardCurrencyPrice{Currency: "USD", InputMicrosPer1M: new(int64(1)), OutputMicrosPer1M: new(int64(1)), ExplicitCacheReadMicrosPer1M: new(int64(-1))}, time.Now())
-	if got := Resolve(req); got.Source != SourceUnknown {
-		t.Errorf("a list of the account with a negative amount: %+v", got)
+}
+
+// With the terms an amount below zero is judged before anything of its quote is left out,
+// so neither another currency nor another source takes the place of the quote. Without
+// them the resolution is that of the releases before the terms.
+func TestANegativeQuoteIsNotReplaced(t *testing.T) {
+	n := func(v int64) *int64 { return &v }
+	quote := func(currency string, change func(*catalog.CardCurrencyPrice)) catalog.CardCurrencyPrice {
+		q := catalog.CardCurrencyPrice{Currency: currency, InputMicrosPer1M: n(4_000_000), OutputMicrosPer1M: n(8_000_000), CacheReadMicrosPer1M: n(400_000), CacheWriteMicrosPer1M: n(5_000_000),
+			Tiers: []catalog.CardPriceTier{{AboveTokens: 100_000, InputMicrodollarsPer1M: n(6_000_000), OutputMicrodollarsPer1M: n(12_000_000), CacheReadMicrodollarsPer1M: n(600_000), CacheWriteMicrodollarsPer1M: n(7_000_000)}}}
+		if change != nil {
+			change(&q)
+		}
+		return q
+	}
+	faults := map[string]func(*catalog.CardCurrencyPrice){
+		"input": func(q *catalog.CardCurrencyPrice) { q.InputMicrosPer1M = n(-1) }, "output": func(q *catalog.CardCurrencyPrice) { q.OutputMicrosPer1M = n(-1) },
+		"cache read": func(q *catalog.CardCurrencyPrice) { q.CacheReadMicrosPer1M = n(-1) }, "cache write": func(q *catalog.CardCurrencyPrice) { q.CacheWriteMicrosPer1M = n(-1) },
+		"explicit cache read": func(q *catalog.CardCurrencyPrice) { q.ExplicitCacheReadMicrosPer1M = n(-1) }, "one-hour write": func(q *catalog.CardCurrencyPrice) { q.CacheWrite1hMicrosPer1M = n(-1) },
+		"long input": func(q *catalog.CardCurrencyPrice) { q.Tiers[0].InputMicrodollarsPer1M = n(-1) }, "long output": func(q *catalog.CardCurrencyPrice) { q.Tiers[0].OutputMicrodollarsPer1M = n(-1) },
+		"long cache read":          func(q *catalog.CardCurrencyPrice) { q.Tiers[0].CacheReadMicrodollarsPer1M = n(-1) },
+		"output, without an input": func(q *catalog.CardCurrencyPrice) { q.InputMicrosPer1M, q.OutputMicrosPer1M = nil, n(-1) },
+	}
+	model := func(id string, quotes ...catalog.CardCurrencyPrice) catalog.Model {
+		m := catalog.Model{ID: id, Prices: map[string]catalog.CardCurrencyPrice{}}
+		for _, q := range quotes {
+			m.Prices[q.Currency] = q
+		}
+		return m
+	}
+	usage := Usage{"input_tokens": 1_000, "output_tokens": 0}
+	for path, build := range map[string]func(bad catalog.CardCurrencyPrice) (Request, *catalog.Catalog){
+		"the catalog in another currency": func(bad catalog.CardCurrencyPrice) (Request, *catalog.Catalog) {
+			c := officialCatalog()
+			c.SetModels("reseller", model("house-model", bad, quote("USD", nil)))
+			return Request{Model: "house-model", CatalogID: "reseller"}, c
+		},
+		"the catalog after the provider's list": func(bad catalog.CardCurrencyPrice) (Request, *catalog.Catalog) {
+			c := officialCatalog()
+			c.SetModels("reseller", model("house-model", quote("USD", nil)))
+			return Request{Model: "house-model", CatalogID: "reseller", Listed: listOf("house-model", bad, time.Now())}, c
+		},
+		"the accepted other model": func(bad catalog.CardCurrencyPrice) (Request, *catalog.Catalog) {
+			c := officialCatalog()
+			c.SetModels("reseller", model("house-model", bad), model("other-model", quote("USD", nil)))
+			return Request{Model: "house-model", BaseModel: "other-model", CatalogID: "reseller"}, c
+		},
+		"the USD price of the maker": func(bad catalog.CardCurrencyPrice) (Request, *catalog.Catalog) {
+			c := officialCatalog()
+			c.SetModels("openai", model("gpt-odd", bad, quote("USD", nil)))
+			return Request{Model: "gpt-odd"}, c
+		},
+		"the list of the account after the maker": func(bad catalog.CardCurrencyPrice) (Request, *catalog.Catalog) {
+			c := officialCatalog()
+			c.SetModels("openai", model("gpt-odd", bad))
+			return Request{Model: "gpt-odd", Listed: listOf("gpt-odd", quote("USD", nil), time.Now())}, c
+		},
+	} {
+		settle := func(change func(*catalog.CardCurrencyPrice), terms bool) (ResolvedRates, *int64, bool) {
+			req, c := build(quote("CNY", change))
+			req.Catalog, req.Policy = c, AccountBillingPolicy{PreferredCurrency: "CNY", CostFactorBPS: n(10_000)}
+			if terms {
+				req.Policy.Official = &OfficialTerms{Currency: "CNY", RateMicros: 7_200_000}
+			}
+			rates := Resolve(req)
+			cost, _, pending := ComputeMicrodollars(rates, usage)
+			return rates, cost, pending
+		}
+		if rates, _, pending := settle(nil, true); pending || rates.Currency != "CNY" {
+			t.Fatalf("%s: the quote without a fault does not apply: %+v", path, rates)
+		}
+		for fault, change := range faults {
+			if rates, cost, pending := settle(change, true); rates.Source != SourceUnknown || !pending || cost != nil {
+				t.Errorf("%s takes the place of a quote with a negative %s: %s %s, cost %v", path, fault, rates.Source, rates.Currency, show(cost))
+			}
+		}
+	}
+	// Without the terms the USD price applies here, as it always did.
+	c := officialCatalog()
+	c.SetModels("reseller", model("house-model", quote("CNY", faults["long input"]), quote("USD", nil)))
+	got := Resolve(Request{Catalog: c, Model: "house-model", CatalogID: "reseller", Policy: AccountBillingPolicy{PreferredCurrency: "CNY"}})
+	if cost, _, _ := ComputeMicrodollars(got, usage); got.Currency != "USD" || cost == nil || *cost != 4_000 {
+		t.Errorf("without the terms: %+v", got)
 	}
 }
 

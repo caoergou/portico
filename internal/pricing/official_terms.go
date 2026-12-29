@@ -68,21 +68,21 @@ func (r Request) Match() *OfficialLink {
 // published returns the maker's price from which the terms of the account start.
 func (r Request) published(card catalog.ModelInfoCard) ResolvedRates {
 	quote, converted := catalog.PublishedQuote(card, r.Policy.Official.Currency)
-	rates := quoteRates(quote, card)
+	rates := r.quote(quote, card)
 	rates.Charged = &OfficialCharge{OfficialTerms: *r.Policy.Official, From: quote.Currency, Converted: converted}
 	return rates
 }
 
-// negative reports whether the price has an amount below zero. Nobody knows such an
-// amount, and the terms must not turn it into zero, so the whole price is unknown, as
-// it is for a price that an administrator enters (INV-03).
-func (r ResolvedRates) negative() bool {
-	all := []*int64{r.InputMicrodollarsPer1M, r.OutputMicrodollarsPer1M, r.CacheReadMicrodollarsPer1M, r.CacheWriteMicrodollarsPer1M,
-		r.ExplicitCacheReadMicrodollarsPer1M, r.CacheWrite1hMicrodollarsPer1M}
-	for _, t := range r.Tiers {
-		all = append(all, t.InputMicrodollarsPer1M, t.OutputMicrodollarsPer1M, t.CacheReadMicrodollarsPer1M, t.CacheWriteMicrodollarsPer1M)
+// quote is quoteRates for the account of the request. At one that charges official prices
+// an amount below zero makes the whole price unknown (INV-03), as it is for a price that
+// an administrator enters. The quote is judged as it was published: its price stays the
+// one that counts, with a negative input, so no other currency or source takes its place,
+// and adjust then makes it unknown.
+func (r Request) quote(q catalog.CardCurrencyPrice, card catalog.ModelInfoCard) ResolvedRates {
+	if r.Policy.Official != nil && q.Negative() {
+		return ResolvedRates{Source: SourceCatalog, Currency: q.Currency, InputMicrodollarsPer1M: new(int64(-1)), OutputMicrodollarsPer1M: new(int64(-1))}
 	}
-	return slices.ContainsFunc(all, func(p *int64) bool { return p != nil && *p < 0 })
+	return quoteRates(q, card)
 }
 
 // charge applies the terms to a maker's price. Without a stated multiplier or rate the
