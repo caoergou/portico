@@ -42,9 +42,10 @@ func ClassifyTrafficClass(p *access.Principal, h http.Header) TrafficClass {
 // Providers may report only one quota on a reply. Keep each header family
 // separate: a token count is not evidence about the remaining requests.
 type UpstreamHeadroomSnapshot struct {
-	revision   uint64
-	runtimeTag string
-	buckets    quotaBuckets
+	rateLimitOrder uint64
+	revision       uint64
+	runtimeTag     string
+	buckets        quotaBuckets
 }
 
 type quotaBuckets [6]bucketObservation
@@ -57,7 +58,7 @@ type UpstreamRateLimitParsed struct {
 }
 
 type bucketObservation struct {
-	observedAt       time.Time
+	order            uint64
 	limit, remaining int64
 	hasRem           bool
 	resetAt          time.Time
@@ -154,7 +155,7 @@ func parseBucket(hdr http.Header, limitKey, remKey, resetKey string, now time.Ti
 
 // Record at header arrival. A slow body must not extend a relative reset
 // or overwrite a newer response from the same deployment when it finishes.
-func (g *Gateway) observeHeadroom(c candidate, hdr http.Header, receivedAt time.Time) {
+func (g *Gateway) observeHeadroom(c candidate, hdr http.Header, arrival replyArrival) {
 	rs := g.router()
 	id, tag := c.deploymentID, g.candidateRuntimeTag(c)
 	// Hold the channel read lock through publication, in channel → router
@@ -167,7 +168,7 @@ func (g *Gateway) observeHeadroom(c candidate, hdr http.Header, receivedAt time.
 		return
 	}
 	prev := rs.activeHeadroomLocked(id, c.revision, tag)
-	if snap := mergeHeadroomObservations(parseQuotaBuckets(hdr, receivedAt), prev, receivedAt); snap != nil {
+	if snap := mergeHeadroomObservations(parseQuotaBuckets(hdr, arrival.at), prev, arrival); snap != nil {
 		if rs.headroom == nil {
 			rs.headroom = make(map[string]*UpstreamHeadroomSnapshot)
 		}
@@ -176,7 +177,8 @@ func (g *Gateway) observeHeadroom(c candidate, hdr http.Header, receivedAt time.
 	}
 }
 
-func mergeHeadroomObservations(updates quotaBuckets, prev *UpstreamHeadroomSnapshot, now time.Time) *UpstreamHeadroomSnapshot {
+func mergeHeadroomObservations(updates quotaBuckets, prev *UpstreamHeadroomSnapshot, arrival replyArrival) *UpstreamHeadroomSnapshot {
+	now := arrival.at
 	var snap *UpstreamHeadroomSnapshot
 	for i, b := range updates {
 		if (!b.hasRem && b.limit == 0) || (!b.resetAt.IsZero() && !b.resetAt.After(now)) {
@@ -185,22 +187,22 @@ func mergeHeadroomObservations(updates quotaBuckets, prev *UpstreamHeadroomSnaps
 		if snap == nil {
 			snap = &UpstreamHeadroomSnapshot{}
 			if prev != nil {
-				snap.buckets = prev.buckets
+				*snap = *prev
 			}
 		}
 		old := snap.buckets[i]
 		// Publication can be reordered while a channel update is in flight.
-		if old.observedAt.After(now) {
+		if old.order > arrival.order {
 			continue
 		}
-		b.observedAt = now
+		b.order = arrival.order
 		if now.Before(old.resetAt) {
 			// A later limit can complete a remaining count. It cannot
 			// release a known low quota or extend its original window.
 			if !b.hasRem && old.hasRem {
 				if old.limit == 0 {
 					snap.buckets[i].limit = b.limit
-					snap.buckets[i].observedAt = now
+					snap.buckets[i].order = arrival.order
 				}
 				continue
 			}
@@ -318,6 +320,27 @@ func (g *Gateway) isDeploymentInShortCooldown(deploymentID string) bool {
 		}
 	}
 	return false
+}
+
+// A successful recovery probe removes the health entry. Keep the order
+// with the quota windows so an older error body cannot undo recovery.
+func (rs *routerState) acceptRateLimitLocked(id string, rev uint64, tag string, order uint64) bool {
+	if order == 0 {
+		return true // health probes without a provider exchange
+	}
+	snap := rs.activeHeadroomLocked(id, rev, tag)
+	if snap == nil {
+		snap = &UpstreamHeadroomSnapshot{revision: rev, runtimeTag: tag}
+		if rs.headroom == nil {
+			rs.headroom = make(map[string]*UpstreamHeadroomSnapshot)
+		}
+		rs.headroom[id] = snap
+	}
+	if order < snap.rateLimitOrder {
+		return false
+	}
+	snap.rateLimitOrder = order
+	return true
 }
 
 func (rs *routerState) activeHeadroomLocked(id string, rev uint64, tag string) *UpstreamHeadroomSnapshot {

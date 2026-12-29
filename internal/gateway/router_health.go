@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/caoergou/portico/internal/manifest"
@@ -58,7 +59,6 @@ type DeploymentHealth struct {
 }
 
 type healthEntry struct {
-	rateLimitedAt    time.Time // order rate-limit replies by their headers, not their bodies
 	revision         uint64
 	runtimeTag       string
 	state            HealthState
@@ -102,6 +102,7 @@ type accountPauseEntry struct {
 }
 
 type routerState struct {
+	replyOrder       atomic.Uint64
 	history          healthQueue
 	mu               sync.Mutex
 	now              func() time.Time
@@ -391,16 +392,23 @@ func (g *Gateway) currentHealthChannel(rows []Channel, id string, rev uint64, ta
 	return nil
 }
 
+// Order is independent of time: two responses can arrive in the same
+// clock tick, and concurrent replies can finish reading in either order.
+type replyArrival struct {
+	at    time.Time
+	order uint64
+}
+
 type attemptHeaders struct {
 	http.Header
-	receivedAt time.Time
+	arrival replyArrival
 }
 
 type healthTrigger struct {
-	receivedAt time.Time
-	probe      *healthEntry
-	acctProbe  *accountPauseEntry
-	requestID  string
+	arrival   replyArrival
+	probe     *healthEntry
+	acctProbe *accountPauseEntry
+	requestID string
 }
 
 func (rs *routerState) acquireAttempt(g *Gateway, c candidate) (func(int, error, string, bool), *attemptSkip) {
@@ -546,7 +554,7 @@ func (rs *routerState) acquireRequestAttemptWithHeaders(g *Gateway, c candidate,
 	finish := func(status int, err error, respHeaders attemptHeaders, clientCanceled bool) {
 		once.Do(func() {
 			retryAfter := respHeaders.Get("Retry-After")
-			rs.finishAttemptWithHeaders(g, c.connectionID, c.deploymentID, c.revision, tag, probe != nil, status, err, retryAfter, respHeaders.Header, clientCanceled, healthTrigger{probe: probe, acctProbe: acctProbe, requestID: requestID, receivedAt: respHeaders.receivedAt})
+			rs.finishAttemptWithHeaders(g, c.connectionID, c.deploymentID, c.revision, tag, probe != nil, status, err, retryAfter, respHeaders.Header, clientCanceled, healthTrigger{probe: probe, acctProbe: acctProbe, requestID: requestID, arrival: respHeaders.arrival})
 		})
 	}
 	return finish, nil
@@ -569,9 +577,12 @@ func (rs *routerState) finishAttemptWithHeaders(g *Gateway, connID, id string, r
 	acctOwner := source.acctProbe
 	var cooldownLevel, cooldownReason string
 
-	// Take the channel snapshot before rs.mu, as RouterHealth does.
-	rows := g.channels.snapshot()
+	// Acquire in channel → router order, preserving publication order
+	// even if a replacement is approved while we wait for the router.
+	g.channels.mu.RLock()
+	rows := g.channels.rows
 	rs.mu.Lock()
+	g.channels.mu.RUnlock()
 	ch := g.currentHealthChannel(rows, id, rev, tag)
 	if ch == nil {
 		// If the original configuration returns, its completed probe must not
@@ -623,7 +634,7 @@ func (rs *routerState) finishAttemptWithHeaders(g *Gateway, connID, id string, r
 	}
 	// Provider deadlines start when headers arrive. Time spent reading
 	// a slow error body must not restart a relative retry window.
-	receivedAt := source.receivedAt
+	receivedAt := source.arrival.at
 	if receivedAt.IsZero() || receivedAt.After(now) {
 		receivedAt = now
 	}
@@ -727,12 +738,10 @@ func (rs *routerState) finishAttemptWithHeaders(g *Gateway, connID, id string, r
 		cooldownLevel, cooldownReason = "deployment", e.reason
 	case class == provider.FailureOverloaded && status < 500,
 		class == provider.FailureRateLimited || status == http.StatusTooManyRequests:
-		e := ensureEntry()
-		if !wasHalfOpen && e.rateLimitedAt.After(receivedAt) {
-			// The newer response owns both the deadline and its short flag.
+		if !rs.acceptRateLimitLocked(id, rev, tag, source.arrival.order) {
 			break
 		}
-		e.rateLimitedAt = receivedAt
+		e := ensureEntry()
 		e.consecutiveFails++
 		e.state = HealthCooldown
 		e.lastHTTPStatus = status
