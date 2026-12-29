@@ -1563,30 +1563,19 @@ func (g *Gateway) saveConnection(input Connection, create bool) (Connection, err
 	return g.saveConnectionWithSecretAndAudit(input, create, secretUpdate{}, g.defaultAuditActor())
 }
 
-func (g *Gateway) saveConnectionWithSecretAndAudit(input Connection, create bool, upd secretUpdate, actor auditActorContext) (Connection, error) {
-	g.channels.mu.Lock()
-	defer g.channels.mu.Unlock()
-	conns := slices.Clone(g.channels.connections)
-	index := connectionIndex(conns, input.ID)
-	switch {
-	case create && (index >= 0 || input.Revision != 0):
-		return input, fmt.Errorf("%w: duplicate connection or revision supplied on creation", channelConflict)
-	case !create && index < 0:
-		return input, channelNotFound
-	case !create && conns[index].Revision != input.Revision:
-		return input, fmt.Errorf("%w: connection revision changed, reload before saving", channelConflict)
-	}
+// draftConnection returns the account that a write would store, before its secret and
+// its routes: the settings are checked, and what the write left out stays as it was.
+// A preview of its prices uses it too, so that both see the same account.
+func draftConnection(input, previous Connection, exists bool) (Connection, error) {
 	c := input.clone()
 	c.BaseURL = provider.SanitizeEndpointBaseURL(c.BaseURL)
 	if _, err := connectionFields(c.ID, c.Name, c.BaseURL, c.CredentialEnv, c.Proxy); err != nil {
-		return input, badRequestCause("Check the connection ID, name, endpoint, and proxy settings.", err)
+		return Connection{}, badRequestCause("Check the connection ID, name, endpoint, and proxy settings.", err)
 	}
 	if err := provider.CheckCredentialOrigin(c.CredentialEnv, c.BaseURL); err != nil {
-		return input, badRequestCause("Use an endpoint that matches the configured credential.", err)
+		return Connection{}, badRequestCause("Use an endpoint that matches the configured credential.", err)
 	}
-	var previous Connection
-	if index >= 0 {
-		previous = conns[index]
+	if exists {
 		c.createdAt = previous.createdAt
 		c.rateCardID = cloneStrPtr(previous.rateCardID)
 		c.weight = previous.weight
@@ -1611,40 +1600,66 @@ func (g *Gateway) saveConnectionWithSecretAndAudit(input Connection, create bool
 	if c.ProviderID != nil {
 		configured = *c.ProviderID
 		if !connectionProviderPattern.MatchString(configured) {
-			return input, badRequestHint("Use 2 to 32 lowercase letters, digits, or hyphens for the provider ID.")
+			return Connection{}, badRequestHint("Use 2 to 32 lowercase letters, digits, or hyphens for the provider ID.")
 		}
 	}
 	id := resolveConnectionProvider(c.BaseURL, configured, c.Name, c.ID)
 	if c.ProviderID != nil && configured != id {
 		if _, registered := provider.Lookup(id); registered {
-			return input, badRequestHint("Set provider to the registered ID for this endpoint.")
+			return Connection{}, badRequestHint("Set provider to the registered ID for this endpoint.")
 		}
-		return input, badRequestHint("Set provider to a custom ID that does not match a registered provider.")
+		return Connection{}, badRequestHint("Set provider to a custom ID that does not match a registered provider.")
 	}
 	c.ProviderID = &id
 	c.BillingMode = strings.TrimSpace(c.BillingMode)
 	if !pricing.ValidBillingMode(c.BillingMode) {
-		return input, badRequestHint("Set billing_mode to paygo, subscription_quota, or free_pool.")
+		return Connection{}, badRequestHint("Set billing_mode to paygo, subscription_quota, or free_pool.")
 	}
 	if c.CostFactorBPS != nil && (*c.CostFactorBPS < 0 || *c.CostFactorBPS > pricing.MaxCostFactorBPS) {
-		return input, badRequestHint("Set cost_factor_bps between 0 and 1000000 (10000 = 1.00x).")
+		return Connection{}, badRequestHint("Set cost_factor_bps between 0 and 1000000 (10000 = 1.00x).")
 	}
 	c.PreferredCurrency = strings.ToUpper(strings.TrimSpace(c.PreferredCurrency))
 	if c.PreferredCurrency != "" && !pricing.ValidCurrency(c.PreferredCurrency) {
-		return input, badRequestHint("Set preferred_currency to a three-letter code such as USD or CNY.")
+		return Connection{}, badRequestHint("Set preferred_currency to a three-letter code such as USD or CNY.")
 	}
 	if c.Weight < 0 {
-		return input, badRequestHint("Weight must be positive.")
+		return Connection{}, badRequestHint("Weight must be positive.")
 	}
 	if c.Weight > 0 {
 		c.weight = c.Weight
 	}
 	if rateCardID, err := applyRateCard(c.rateCardID, c.RateCard, c.ClearRateCard); err != nil {
-		return input, err
+		return Connection{}, err
 	} else {
 		c.rateCardID, c.ClearRateCard = rateCardID, false
 	}
 	if err := c.checkOfficialPricing(omitted, c.RateCard != nil); err != nil {
+		return Connection{}, err
+	}
+	c.SyncState = previous.SyncState.clone()
+	c.notePlan()
+	return c, nil
+}
+
+func (g *Gateway) saveConnectionWithSecretAndAudit(input Connection, create bool, upd secretUpdate, actor auditActorContext) (Connection, error) {
+	g.channels.mu.Lock()
+	defer g.channels.mu.Unlock()
+	conns := slices.Clone(g.channels.connections)
+	index := connectionIndex(conns, input.ID)
+	switch {
+	case create && (index >= 0 || input.Revision != 0):
+		return input, fmt.Errorf("%w: duplicate connection or revision supplied on creation", channelConflict)
+	case !create && index < 0:
+		return input, channelNotFound
+	case !create && conns[index].Revision != input.Revision:
+		return input, fmt.Errorf("%w: connection revision changed, reload before saving", channelConflict)
+	}
+	var previous Connection
+	if index >= 0 {
+		previous = conns[index]
+	}
+	c, err := draftConnection(input, previous, index >= 0)
+	if err != nil {
 		return input, err
 	}
 	if c.Proxy != previous.Proxy && model.IsManagedProxy(c.Proxy) && g.channels.proxies[c.Proxy].Revision == 0 {
@@ -1663,8 +1678,6 @@ func (g *Gateway) saveConnectionWithSecretAndAudit(input Connection, create bool
 	if err := g.validateConnectionGroups(c.DefaultGroups); err != nil {
 		return input, err
 	}
-	c.SyncState = previous.SyncState.clone()
-	c.notePlan()
 	secAction, err := g.applyConnectionSecret(&c, previous, upd, create)
 	if err != nil {
 		return input, err

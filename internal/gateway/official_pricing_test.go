@@ -14,6 +14,7 @@ import (
 	"github.com/caoergou/portico/internal/catalog"
 	"github.com/caoergou/portico/internal/meter"
 	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/portico/internal/provider"
 )
 
 const (
@@ -141,6 +142,92 @@ func TestOfficialPricingIgnoresTheHours(t *testing.T) {
 	}
 }
 
+// The preview and the save build the account in one place. Whatever the draft changes,
+// the prices shown are the prices saved.
+func TestOfficialPricingPreviewIsWhatIsSaved(t *testing.T) {
+	e := newTermsEnv(t)
+	shown := func(body string) (string, officialPricingModel) {
+		t.Helper()
+		m := e.preview(body, 200).Models[0]
+		raw, _ := json.Marshal(m.Price)
+		return string(raw), m
+	}
+	for _, tc := range []struct{ saved, draft, result string }{
+		{`{"billing_mode":"free_pool"}`, `{"billing_mode":"paygo","cost_factor_bps":9000,"official_pricing":{"currency":"CNY","rate_micros":7200000}}`, pricingOfficial},
+		{`{"billing_mode":"paygo"}`, `{"billing_mode":"free_pool","cost_factor_bps":9000,"official_pricing":{"currency":"CNY","rate_micros":7200000}}`, pricingOther},
+		{`{"billing_mode":"paygo","official_pricing":null,"rate_card":{"currency":"USD","input_microdollars_per_1m":1000000,"output_microdollars_per_1m":1000000}}`,
+			`{"cost_factor_bps":8000,"official_pricing":{"currency":"CNY","rate_micros":7000000},"rate_card":null,"clear_rate_card":true}`, pricingOfficial},
+		{`{}`, `{"cost_factor_bps":7000}`, pricingOfficial}, // the saved terms stay
+	} {
+		e.billing(tc.saved)
+		price, m := shown(tc.draft)
+		if m.Result != tc.result {
+			t.Errorf("%s: %+v", tc.draft, m)
+		}
+		if tc.result == pricingOther && (m.Price.Source != "plan" || *m.Price.Input != 0) {
+			t.Errorf("a plan: %+v", m.Price)
+		}
+		e.billing(tc.draft)
+		if saved, _ := json.Marshal(e.adminPrice()); string(saved) != price {
+			t.Errorf("%s: showed %s, saved %s", tc.draft, price, saved)
+		}
+	}
+	// A provider that is left out follows the address, as in a save.
+	e.preview(`{"base_url":"https://api.openai.com/v1",`+yuanTerms[1:], 200)
+	// What a save refuses, the preview refuses.
+	e.billing(`{"official_pricing":null,"rate_card":{"currency":"USD","input_microdollars_per_1m":1,"output_microdollars_per_1m":1}}`)
+	e.preview(yuanTerms, 400)
+	e.preview(`{"billing_mode":"other",`+yuanTerms[1:], 400)
+	e.preview(`{"base_url":"nonsense",`+yuanTerms[1:], 400)
+}
+
+// A model that is not saved yet has the price that it gets once it is added.
+func TestOfficialPricingPreviewOfAModelToAdd(t *testing.T) {
+	e := newTermsEnv(t)
+	e.billing(yuanTerms)
+	p := e.preview(`{"models":["gpt-x-1017","gpt-y",{"upstream_model":"ep-1","base_model":"openai/gpt-x"},"house-model"]}`, 200)
+	var got []string
+	for _, m := range p.Models {
+		row := m.Model + " " + m.Result
+		if m.Price != nil {
+			row += fmt.Sprint(" ", *m.Price.Input, " ", m.Price.Currency, " from ", m.Price.OfficialPricing.From)
+		}
+		got = append(got, row)
+	}
+	if want := []string{"gpt-x-1017 confirm", "gpt-y official 6.3 CNY from CNY", "ep-1 official 19.44 CNY from USD", "house-model unmatched"}; !slices.Equal(got, want) {
+		t.Fatalf("got %q", got)
+	}
+	if n := len(e.conn().Deployments); n != 1 {
+		t.Fatalf("a preview added models: %d", n)
+	}
+	e.preview(`{"models":["a b"]}`, 400)
+	e.save(`{"upstream_model":"gpt-y"}`, 200)
+	if price := e.adminPrice(); *price.Input != 6.3 || price.OfficialPricing.From != "CNY" {
+		t.Fatalf("saved: %+v", price)
+	}
+	// 1,000 input, 4,000 cached and 100 output tokens at 7, 1 and 14 CNY, times 0.9
+	e.native(e.call(), "official:openai", 6_300+3_600+1_260)
+}
+
+// Without a match an account has the price that it had, and the preview says whose.
+func TestOfficialPricingShowsOtherSources(t *testing.T) {
+	e := newTermsEnv(t)
+	e.save(`{"upstream_model":"house-model"}`, 200)
+	e.billing(`{"cost_factor_bps":9000}`)
+	quote := quoteUSD(2_000_000, 10_000_000, 500_000)
+	e.readList(map[string]provider.ModelCard{"house-model": {Price: quote, PriceStated: true}})
+	before, off := e.call(), e.adminPrice()
+	m := e.preview(yuanTerms, 200).Models[0]
+	if m.Result != pricingOther || m.Price.Source != "provider" || m.Price.Currency != "USD" || *m.Price.Input != 1.8 || *m.Price.CostFactorBPS != 9000 || m.Price.OfficialPricing != nil || *m.Before.Input != 1.8 {
+		t.Fatalf("preview: %+v %+v", m, m.Price)
+	}
+	e.billing(yuanTerms)
+	after, on := e.call(), e.adminPrice()
+	if after.PriceSource != before.PriceSource || after.NativeCurrency != before.NativeCurrency || after.NativeCostMicros != before.NativeCostMicros || *after.Microdollars != *before.Microdollars || *on.Input != *off.Input {
+		t.Fatalf("with the setting %+v, without %+v", after, before)
+	}
+}
+
 func TestOfficialPricingLeavesAnUncertainModelUnpriced(t *testing.T) {
 	e := newTermsEnv(t)
 	e.billing(yuanTerms)
@@ -167,6 +254,12 @@ func TestOfficialPricingLeavesAnUncertainModelUnpriced(t *testing.T) {
 			t.Errorf("%s: %+v", upstream, s)
 		}
 		e.refused()
+	}
+	// A maker without a price in USD has no offer for an account in USD.
+	e.g.Catalog.SetModels("volcengine", catalog.Model{ID: "doubao-9", Prices: map[string]catalog.CardCurrencyPrice{"CNY": {Currency: "CNY", InputMicrosPer1M: new(int64(1)), OutputMicrosPer1M: new(int64(1))}}})
+	e.save(`{"upstream_model":"doubao-9"}`, 200)
+	if m := e.preview(`{"cost_factor_bps":9000,"official_pricing":{"currency":"USD","rate_micros":1000000}}`, 200).Models[0]; m.Result != pricingUnmatched || m.Offers != nil {
+		t.Errorf("a price in CNY only: %+v", m)
 	}
 	// The administrator confirms the match. The price has the terms of the account.
 	e.save(`{"upstream_model":"gpt-x-1017"}`, 200)
