@@ -3,6 +3,8 @@ import { period, queryModelFilter, validFunding, type DefaultBounds, type Fundin
 
 export const BILLING_PAGE_SIZE = 100
 export const DEFAULT_BILLING_RANGE = "month" as const
+export const BILLING_STATES = ["settled", "zero", "not_billed", "unpriced", "unpriced_search_fee", "pending", "running"] as const
+export type BillingState = (typeof BILLING_STATES)[number]
 
 export type BillingTotals = {
   settled_micros: Record<string, number>
@@ -143,7 +145,7 @@ export function billingQueryPath(
   } else if (q.get("team_id")) {
     params.set("team_id", q.get("team_id")!)
   }
-  for (const key of ["user", "funding", "subscription", "model"]) {
+  for (const key of ["user", "funding", "subscription", "model", "billing_state"]) {
     const value = key === "model" ? queryModelFilter(q) : q.get(key)
     if (value) params.set(key, value)
   }

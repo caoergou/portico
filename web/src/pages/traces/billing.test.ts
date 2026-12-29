@@ -186,8 +186,10 @@ describe("billing reconciliation view", () => {
       expect(html).not.toContain("已拦截")
       expect(html).not.toContain("cost unknown")
       expect(html).not.toContain("费用未知")
-      expect(html).toMatch(new RegExp(`<p class="[^"]*text-muted-foreground[^"]*" data-testid="billing-no-charge">${want.noCharge}</p>`))
-      expect(html).toMatch(new RegExp(`<p class="[^"]*text-warning[^"]*" data-testid="billing-not-in-total">${want.notInTotal}</p>`))
+      expect(html).toMatch(new RegExp(`<p class="[^"]*text-muted-foreground[^"]*" data-testid="billing-no-charge">.*data-billing-state="not_billed" aria-pressed="false".*data-billing-state="zero" aria-pressed="false".*</p>`))
+      expect(html.replace(/<[^>]+>/g, "")).toContain(want.noCharge)
+      expect(html).toMatch(new RegExp(`<p class="[^"]*text-warning[^"]*" data-testid="billing-not-in-total">.*data-billing-state="unpriced" aria-pressed="false".*data-billing-state="pending" aria-pressed="false".*data-billing-state="running" aria-pressed="false".*</p>`))
+      expect(html.replace(/<[^>]+>/g, "")).toContain(want.notInTotal)
       expect(html).toContain("673.600000 CNY")
       expect(html).toContain("0.1250")
       expect(html).toContain(want.test)
@@ -242,7 +244,8 @@ describe("billing reconciliation view", () => {
     } as const
     for (const locale of ["en", "zh-CN"] as const) {
       const html = renderBilling(locale)
-      expect(html).toMatch(new RegExp(`<p class="[^"]*text-muted-foreground[^"]*" data-testid="billing-no-charge">${copy[locale]}</p>`))
+      expect(html).toMatch(new RegExp(`<p class="[^"]*text-muted-foreground[^"]*" data-testid="billing-no-charge">.*data-billing-state="not_billed" aria-pressed="false".*data-billing-state="zero" aria-pressed="false".*</p>`))
+      expect(html.replace(/<[^>]+>/g, "")).toContain(copy[locale])
       expect(html).not.toContain('data-testid="billing-not-in-total"')
       expect(html).not.toContain("text-warning")
     }
@@ -302,7 +305,7 @@ describe("billing reconciliation view", () => {
       expect(requestRow).toContain("0.000101 USD")
       expect(html).not.toContain(want.unknown)
       // The token amount is in the total, so the request is not among those that the total leaves out.
-      expect(html).toMatch(new RegExp(`<p class="[^"]*text-warning[^"]*" data-testid="billing-search-fee">${want.two}</p>`))
+      expect(html).toMatch(new RegExp(`<p class="[^"]*text-warning[^"]*" data-testid="billing-search-fee"><button[^>]*data-billing-state="unpriced_search_fee" aria-pressed="false"[^>]*>${want.two}</button></p>`))
       expect(html).not.toContain('data-testid="billing-not-in-total"')
       const groupRow = html.slice(html.indexOf('data-billing-group="eng"'), html.indexOf('data-testid="billing-requests-section"'))
       expect(groupRow).toContain(`>${want.group}</span>`)
@@ -311,7 +314,7 @@ describe("billing reconciliation view", () => {
         "/admin/api/usage/billing": { data: report(1) },
         "/admin/api/entitlements": { data: sampleEntitlements },
       })
-      expect(renderBilling(locale)).toContain(`>${want.one}</p>`)
+      expect(renderBilling(locale)).toContain(`>${want.one}</button></p>`)
 
       mockPortal({
         "/admin/api/usage/billing": { data: sampleReport },
@@ -532,5 +535,38 @@ it("keeps the mobile Chinese breakdown label and each count phrase unsplit (#789
   expect(groupRow).toContain('shrink-0 text-muted-foreground @4xl:hidden">无费用或未完整结算</span>')
   for (const phrase of ["2 笔未计费", "1 笔未计价", "1 笔待确认"]) {
     expect(groupRow).toContain(`<span class="whitespace-nowrap">${phrase}</span>`)
+  }
+})
+
+it("forwards billing_state identically to report and CSV and marks active summary toggle buttons with aria-pressed and aria-label", () => {
+  const query = new URLSearchParams({
+    view: "billing",
+    from: "2026-12-01T00:00:00Z",
+    to: "2027-01-01T00:00:00Z",
+    billing_state: "unpriced",
+  })
+  const jsonURL = billingQueryPath(query, { defaultBounds })
+  const csvURL = billingQueryPath(query, { defaultBounds, csv: true })
+  expect(jsonURL).toBe("/admin/api/usage/billing?from=2026-12-01T00%3A00%3A00Z&to=2027-01-01T00%3A00%3A00Z&billing_state=unpriced")
+  expect(csvURL).toBe("/admin/api/usage/export.csv?from=2026-12-01T00%3A00%3A00Z&to=2027-01-01T00%3A00%3A00Z&billing_state=unpriced")
+
+  mockPortal({
+    "/admin/api/usage/billing": { data: sampleReport },
+    "/admin/api/entitlements": { data: sampleEntitlements },
+  })
+  const copy = {
+    en: {
+      unpriced: "Filter requests by billing state: Unpriced",
+      notBilled: "Filter requests by billing state: Not billed",
+    },
+    "zh-CN": {
+      unpriced: "按计费状态筛选请求：未计价",
+      notBilled: "按计费状态筛选请求：未计费",
+    },
+  } as const
+  for (const locale of ["en", "zh-CN"] as const) {
+    const html = renderBilling(locale, query)
+    expect(html).toContain(`data-billing-state="unpriced" aria-pressed="true" aria-label="${copy[locale].unpriced}"`)
+    expect(html).toContain(`data-billing-state="not_billed" aria-pressed="false" aria-label="${copy[locale].notBilled}"`)
   }
 })

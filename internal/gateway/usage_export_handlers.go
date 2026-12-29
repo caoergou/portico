@@ -63,6 +63,7 @@ type focusQuery struct {
 	user                         string
 	capability                   string
 	status                       string
+	billingState                 string
 	requestID                    string
 	teamID                       string
 	runID                        string
@@ -77,12 +78,18 @@ func parseFOCUSQuery(r *http.Request) (focusQuery, error) {
 	q := r.URL.Query()
 	out := focusQuery{
 		funding: q.Get("funding"), subscription: q.Get("subscription"), model: q.Get("model"),
-		user:       q.Get("user"),
-		capability: q.Get("capability"),
-		status:     q.Get("status"),
-		requestID:  q.Get("request_id"),
-		teamID:     q.Get("team_id"),
-		runID:      q.Get("run_id"),
+		user:         q.Get("user"),
+		capability:   q.Get("capability"),
+		status:       q.Get("status"),
+		billingState: q.Get("billing_state"),
+		requestID:    q.Get("request_id"),
+		teamID:       q.Get("team_id"),
+		runID:        q.Get("run_id"),
+	}
+	switch out.billingState {
+	case "", "settled", "zero", "not_billed", "unpriced", "unpriced_search_fee", "pending", "running":
+	default:
+		return focusQuery{}, badRequestHint("Choose a valid billing_state.")
 	}
 	switch q.Get("unallocated") {
 	case "", "false":
@@ -362,17 +369,7 @@ func (g *Gateway) handleBillingReconciliation(w http.ResponseWriter, r *http.Req
 	entries, count := []entry{}, 0
 	err = g.visitUsageEventsForExport(r, filter, func(ev meter.LedgerEvent) error {
 		team, run := derefString(ev.TeamID), derefString(ev.RunID)
-		amount, currency, known, charge := billingExportAmount(ev)
-		state := charge
-		switch {
-		case ev.Status == "pending":
-			state = "running"
-		case charge != "":
-		case amount == 0:
-			state = "zero"
-		default:
-			state = "settled"
-		}
+		amount, currency, known, charge, state := billingRowState(ev)
 		groupTotals := byGroup[team]
 		if groupTotals == nil {
 			groupTotals = newTotals()
@@ -481,6 +478,11 @@ func (g *Gateway) visitUsageEventsForExport(r *http.Request, f focusQuery, visit
 			return nil
 		}
 		if projected, ok := f.selectedEvent(ev); ok {
+			if f.billingState != "" {
+				if _, _, _, _, state := billingRowState(projected); state != f.billingState {
+					return nil
+				}
+			}
 			return visit(projected)
 		}
 		return nil
@@ -618,6 +620,23 @@ func formatFOCUSSelection(ev meter.LedgerEvent, subscription string) []string {
 		strconv.FormatBool(meter.IsProbe(ev.Capability)),
 		strconv.FormatBool(ev.QuotaExempt),
 	}
+}
+
+// billingRowState derives the billing reconciliation state alongside the
+// exported amount, currency, known flag, and charge reason.
+func billingRowState(ev meter.LedgerEvent) (amount int64, currency string, known bool, charge, state string) {
+	amount, currency, known, charge = billingExportAmount(ev)
+	state = charge
+	switch {
+	case ev.Status == "pending":
+		state = "running"
+	case charge != "":
+	case amount == 0:
+		state = "zero"
+	default:
+		state = "settled"
+	}
+	return amount, currency, known, charge, state
 }
 
 // billingExportAmount is the known cost of a request, or the reason why it has
