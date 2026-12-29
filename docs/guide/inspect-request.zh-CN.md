@@ -66,7 +66,7 @@
 | 401 `unauthenticated` | 核对密钥是否有效、账号是否停用。 |
 | 403 `not_entitled` | 同事可在 **模型与额度** 申请权限。Agent 请管理员核对分组并[开放模型](member-setup.zh-CN.md#grant-model)。 |
 | 429 `quota_exhausted` | 等每日用量上限重置。 |
-| 429 `session_paused` | 在 **任务会话** 点 **恢复请求**。管理员暂停的请管理员恢复，也可等暂停到期。 |
+| 429 `session_paused` | 在 **任务会话** 点 **恢复**。管理员暂停的请管理员恢复，也可等暂停到期。 |
 | 502 `upstream_outcome_unknown` | 供应商可能已执行并计费，先查记录，避免重复执行。 |
 | 503 `unpriced_model` | 管理员在 **模型** → **未计价** 核实并补上价格。 |
 

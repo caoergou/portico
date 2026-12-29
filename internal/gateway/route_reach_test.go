@@ -3,6 +3,7 @@ package gateway
 import (
 	"encoding/json"
 	"net/http"
+	"slices"
 	"testing"
 	"time"
 
@@ -50,6 +51,18 @@ func TestRouteReachNamesWhichRequestsFail(t *testing.T) {
 	reach = newRouteReach(routes, map[string]DeploymentHealth{"beta-1": cool}, slots)
 	if a = alertFor(buildFlowAlerts(reach, nil, now, nil), "beta"); !a.DirectFails || len(a.FixedNames) != 0 {
 		t.Fatalf("a cooling backup only stops direct calls: %+v", a)
+	}
+
+	// Dispatch does not pass over a model without a route once an earlier one only rests.
+	chain := []modelSlot{{Name: "portico/coding", PrimaryModel: "alpha", FallbackModels: []string{"beta", "gamma"}}}
+	off := slices.Clone(routes)
+	off[1].Enabled = false
+	if by := newRouteReach(off, map[string]DeploymentHealth{"alpha-1": cool}, chain).servedBy(chain[0]); by != "" {
+		t.Fatalf("a disabled backup after a cooling primary ends the request, got %q", by)
+	}
+	off[0].Enabled = false
+	if by := newRouteReach(off, nil, chain).servedBy(chain[0]); by != "gamma" {
+		t.Fatalf("the first model with a route starts the request, got %q", by)
 	}
 
 	// Another account serving the model: nobody is affected, and the route state agrees.
@@ -126,6 +139,21 @@ func TestFixedNameServedByBackupWhilePrimaryCools(t *testing.T) {
 	limitsJSON(t, e, "/admin/api/channels", &routes)
 	if routes.ChannelStatus["alpha"].State != "cooldown" || routes.ChannelStatus["beta"].State != "ready" {
 		t.Fatalf("route state must agree with the alert: %+v", routes.ChannelStatus)
+	}
+
+	// With the first backup off, dispatch does not pass over it to the healthy third model.
+	i := slices.IndexFunc(e.g.channels.snapshot(), func(c Channel) bool { return c.ID == "beta" })
+	off := e.g.channels.snapshot()[i]
+	off.Enabled = false
+	if _, err := e.g.saveChannel(off, false); err != nil {
+		t.Fatal(err)
+	}
+	limitsRequest(t, e, "POST", "/v1/chat/completions", "", "kb", slotChat, 503)
+	var after requestEvents // an absent served_by would keep the value of an earlier answer
+	getStats(t, e, "events", "alice", "", 200, &after)
+	i = slices.IndexFunc(after.Alerts, func(a requestAlert) bool { return a.Model == "alpha" })
+	if i < 0 || !slices.Equal(after.Alerts[i].FixedNames, []fixedNameReach{{"portico/coding", ""}}) {
+		t.Fatalf("the fixed name fails: %+v", after.Alerts)
 	}
 }
 

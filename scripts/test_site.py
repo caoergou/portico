@@ -106,6 +106,11 @@ class PublishedDocs(unittest.TestCase):
                     if slug == "member-setup":
                         self.assertIn('href="#cursor"', article)
                         self.assertIn("cursor", page.ids)
+                        if language == "zh/":
+                            self.assertIn('href="#让同事和-agent-共用组额度"', article)
+                            self.assertNotIn('href="#让同事和-agent-共用部门预算"', article)
+                            self.assertIn("让同事和-agent-共用组额度", page.ids)
+                            self.assertIn("让同事和-agent-共用部门预算", page.ids)
                     if slug == "limits-and-billing":
                         self.assertIn('href="#verify-in-console"', article)
                         self.assertIn("verify-in-console", page.ids)

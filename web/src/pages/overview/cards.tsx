@@ -13,9 +13,9 @@ import { providerSummary } from "@/lib/pending"
 import { cn } from "@/lib/utils"
 import type { MemberLimit } from "../people/data"
 import { limitVerdict, periodNow } from "../people/meter"
-import { alertGroups, impactText, type AlertItem } from "../status/data"
+import { alertGroups, alertProvider, type Alert } from "../status/data"
 import { PausedAccount } from "../status/paused-account"
-import { HealthLine } from "../status/verdict"
+import { AlertText, HealthLine } from "../status/verdict"
 import {
   confirmedInCurrency,
   confirmedUSD,
@@ -28,6 +28,7 @@ import {
   memberMonthlyLimits,
   recordsPath,
   spanDays,
+  STATUS_LINE,
   type Account,
   type FlowStats,
   type Group,
@@ -40,53 +41,40 @@ import {
 
 const TOP_MEMBERS_SHOWN = 5
 
-function OverviewAlert({ alert, more }: { alert: AlertItem; more: number }) {
-  const { t, locale } = useI18n()
-  const stateKey =
-    alert.state === "cooldown"
-      ? "overview.status.cooldown"
-      : alert.state === "credential_paused"
-        ? "overview.status.paused"
-        : alert.state === "disabled"
-          ? "overview.status.provider_paused"
-          : "overview.status.attention"
-  return (
-    <>
-      <StatusDot tone={alert.members_affected ? "danger" : "warn"}
-        label={<b className="font-semibold">{alert.name} · {alert.model}</b>} />
-      <span className="text-muted-foreground">
-        {t("overview.status.state", t(stateKey), impactText(alert, t).join(" · "))}
-      </span>
-      {more > 0 && <span className="text-muted-foreground">{t("overview.status.more", formatCount(more, locale))}</span>}
-      <a href={`/vendors?connection=${encodeURIComponent(alert.connection)}`} className={LINK}>{t("overview.status.view_account")}</a>
-    </>
-  )
-}
-
-function OverviewAlerts({ alerts }: { alerts: AlertItem[] }) {
+// How the providers are, and below it what waits in the inbox: two facts, each with its own link.
+// Every alert comes from the gateway with its impact; the page decides none.
+function OverviewAlerts({ alerts }: { alerts: Alert[] }) {
   const { t, locale } = useI18n()
   const [expanded, setExpanded] = React.useState(false)
   const groups = alertGroups(alerts)
   if (!groups.some(([a]) => a.state === "credential_paused")) {
-    return <OverviewAlert alert={alerts[0]} more={alerts.length - 1} />
+    const alert = alerts[0]
+    return (
+      <>
+        <AlertText alert={alert} />
+        <span className="flex flex-wrap items-center gap-x-4">
+          {alerts.length > 1 && <a href="/status" className={`${LINK} text-xs`}>{t("overview.status.more", formatCount(alerts.length - 1, locale))}</a>}
+          <a href={alertProvider(alert)} className={`${LINK} text-xs`}>{t("status.troubleshoot")}</a>
+        </span>
+      </>
+    )
   }
   return (
-    <>
+    <div className="min-w-0 flex-1 space-y-2">
       {(expanded ? groups : groups.slice(0, 1)).map((group, i) => group.length > 1
         ? <PausedAccount key={`paused:${group[0].connection}`} alerts={group} />
-        : <div key={i} className="flex flex-wrap items-center gap-x-2 gap-y-1 wrap-anywhere">
-          <OverviewAlert alert={group[0]} more={0} />
+        : <div key={i} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 wrap-anywhere">
+          <AlertText alert={group[0]} />
+          <a href={alertProvider(group[0])} className={`${LINK} text-xs`}>{t("status.troubleshoot")}</a>
         </div>)}
       {groups.length > 1 && <Button type="button" data-testid="more-overview-alerts" variant="link" size="sm"
         aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
         {expanded ? t("status.fewer_alerts") : t("status.all_alerts", formatCount(groups.length, locale))}
       </Button>}
-    </>
+    </div>
   )
 }
 
-// One compact line replaces stacked banners: route health alongside actionable inbox shortcut.
-// Every alert comes from the gateway with its impact; the page decides none.
 export function StatusLine({
   overview,
   flows,
@@ -104,15 +92,16 @@ export function StatusLine({
   inboxUnknown?: boolean
 }) {
   const { t, locale } = useI18n()
+  const alert = flows.alerts[0]
   const { noProviders, noRoutes, untested } = providerSummary(flows.health_verdict, accounts, routes)
   const noneTested = untested && flows.health_verdict?.state === "insufficient_samples" &&
     flows.health_verdict.providers.every(p => p.state === "untested")
   // The verdict is about now. A period with many failures gets no green line either.
   const failed = overview?.failure_level === "degraded" || overview?.failure_level === "warning"
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3.5 py-2 text-sm">
-      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-        {flows.alerts.length > 0 ? (
+    <div id={STATUS_LINE} tabIndex={-1} className="divide-y rounded-lg border px-3.5 text-sm">
+      <div className={cn("flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 py-2", alert && "justify-between gap-x-4")}>
+        {alert ? (
           <OverviewAlerts alerts={flows.alerts} />
         ) : noProviders ? (
           <>
@@ -134,12 +123,12 @@ export function StatusLine({
         )}
         {untested && <a href="/status" className={LINK}>{t(noneTested ? "setup.noneTested" : "setup.someUntested")}</a>}
       </div>
-      {inboxCount > 0 && (
-        <a href="/inbox" className={`${LINK} shrink-0 text-xs`}>
+      {inboxCount > 0 && <div className="py-2">
+        <a href="/inbox" className={`${LINK} text-xs`}>
           {inboxCount === 1 ? t("inbox.banner_one") : t("inbox.banner", formatCount(inboxCount, locale))}
         </a>
-      )}
-      {inboxUnknown && <a href="/inbox" className={`${LINK} shrink-0 text-xs`}>{t("inbox.banner_unknown")}</a>}
+      </div>}
+      {inboxUnknown && <div className="py-2"><a href="/inbox" className={`${LINK} text-xs`}>{t("inbox.banner_unknown")}</a></div>}
     </div>
   )
 }

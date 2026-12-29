@@ -1,7 +1,9 @@
 import { StatusDot, type StatusTone } from "@/components/status-dot"
 import { useI18n } from "@/i18n"
 import { useTime } from "@/lib/time-zone"
-import { causeKey, formatCount, formatPercent, LINK } from "../overview/overview-data"
+import { cn } from "@/lib/utils"
+import { causeKey, formatCount, formatPercent, isCredentialErrorState, LINK } from "../overview/overview-data"
+import { impactText, type Alert } from "./data"
 import { failuresPath, type CallFigures, type HealthVerdict, type Period, type ProviderHealth, type ProviderState } from "./health"
 
 const tones: Record<ProviderState, StatusTone> = {
@@ -15,6 +17,29 @@ export const stateText = (t: ReturnType<typeof useI18n>["t"], state: ProviderSta
 export function StateDot({ state, children }: { state: ProviderState; children?: React.ReactNode }) {
   const { t } = useI18n()
   return <StatusDot tone={tones[state]} hollow={state === "disabled"} className={colors[tones[state]]} label={children ?? stateText(t, state)} />
+}
+
+/** The state of one route in the words of a provider, by the rule of the gateway (accountState in health_verdict.go).
+ * Only a route that no request reaches is asked for, so a state that this version does not know is no good news. */
+export const routeState = (state?: string): ProviderState =>
+  state === "cooldown" || state === "disabled" ? state : state === "failed" || isCredentialErrorState(state) ? "credential_error" : "failing"
+
+const shownReasons = ["balance_exhausted", "key_invalid", "model_not_found", "region_refused", "overloaded", "rate_limited"]
+
+/** What an alert means: which provider is in which state, then who answers in its place or what fails. */
+export function AlertText({ alert, left }: { alert: Alert; /** The rest of a cooldown. */ left?: React.ReactNode }) {
+  const { t, locale } = useI18n()
+  return <div className="min-w-0 space-y-0.5">
+    <p className="flex flex-wrap items-center gap-x-2">
+      <b className="font-semibold">{alert.name || t("status.account")}</b>
+      <StateDot state={routeState(alert.state)}>
+        {stateText(t, routeState(alert.state))}
+        {alert.reason && shownReasons.includes(alert.reason) && ` · ${t(causeKey(alert.reason, true))}`}
+        {left}
+      </StateDot>
+    </p>
+    <p className={cn(alert.members_affected && "font-semibold text-destructive")}>{impactText(alert, t, locale).join(" · ")}</p>
+  </div>
 }
 
 /** The state of a provider. Without a verdict it is unknown, never working. */

@@ -85,7 +85,7 @@
 <li><strong>模拟供应商：</strong> 本地 <code>httptest.Server</code> 模拟 OpenAI Chat Completions（token 计数测试同时模拟 Anthropic Messages 与 Google Gemini 计数接口），统计供应商收到的请求次数，并返回固定用量、模拟的 <code>cached_tokens</code> 或半截 SSE 流。测试不调用真实供应商，也不使用 API 密钥。</li>
 </ul>
 <h3 id="运行验收">运行验收</h3>
-<p>宿主机需要安装 Docker 和 Go：</p>
+<p>CI 会在 <code>.github/workflows/ci.yml</code>（<code>multi-replica</code> 任务）中自动运行此脚本。在本地运行时，宿主机需要安装 Docker 和 Go：</p>
 <pre><code class="language-sh">bash scripts/multi-replica-acceptance.sh
 </code></pre>
 <p>脚本会在 <code>127.0.0.1</code> 的随机端口启动一个一次性 <code>postgres:16-alpine</code> 容器，然后执行：</p>
@@ -162,7 +162,7 @@ helm upgrade --install portico deploy/helm/portico \
 <li><code>extraEnv.PORTICO_OPERATOR_SOCKET: /keys/operator.sock</code>，供 <code>portico-server keys</code> 与 <code>portico-server requests</code> 使用</li>
 <li><code>templates/deployment.yaml</code> 内置就绪探针 <code>GET /readyz</code>（每 5 秒）与存活探针 <code>GET /healthz</code>（每 15 秒）</li>
 </ul>
-<p>在 Kubernetes 1.30+ 上，<code>values-postgres-replicas.yaml</code> 也保留了注释掉的 <code>lifecycle.preStop.sleep.seconds: 10</code> 可选项，用于在停机前让负载均衡停止发送新请求。之后默认 <code>all</code> 角色下的网关最多等待 15 秒让在途请求结束，并取消其余请求。</p>
+<p>在 Kubernetes 1.30+ 上，<code>values-postgres-replicas.yaml</code> 也保留了注释掉的 <code>lifecycle.preStop.sleep.seconds: 10</code> 可选项，用于在停机前让负载均衡停止发送新请求。之后默认 <code>all</code> 角色下的网关最多等待 <code>drainTimeoutSeconds</code>（默认 15 秒）让在途请求结束，并取消其余请求。</p>
 <p>不要把这份配置文件与 <code>database.type=sqlite</code> 或单写者数据卷混用：SQLite 最多支持 1 个网关副本，Chart 在 SQLite 模式下会拒绝 <code>replicaCount &gt; 1</code> 和 <code>autoscaling.enabled=true</code>。详见 <a href="https://github.com/caoergou/portico/blob/main/deploy/helm/portico/README.md">Helm Chart 说明</a>。</p>
 <hr />
 <p><a href="upgrade-and-backup.html">← 升级与备份</a> · <a href="../../site-docs/multi-replica.html">English</a></p>

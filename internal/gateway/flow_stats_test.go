@@ -85,6 +85,12 @@ func TestFlowStatsTraceRequesterModelAndAccount(t *testing.T) {
 		len(a.Backups) != 1 || a.Backups[0].Connection != names["provider-b"] || a.RemainingSeconds <= 0 {
 		t.Fatalf("alert: %+v", a)
 	}
+	// System health names the backup too.
+	var events requestEvents
+	getStats(t, e, "events", "alice", "", 200, &events)
+	if len(events.Alerts) != 1 || !slices.Equal(events.Alerts[0].Backups, a.Backups) || a.Backups[0].Name != "provider-b" {
+		t.Fatalf("backups on System health: %+v, want %+v", events.Alerts, a.Backups)
+	}
 
 	// Only the account that answered counts; the refusal reached no provider.
 	if len(got.ServedBy) != 1 || got.ServedBy[0].Calls != 1 || got.ServedBy[0].Name == "" {

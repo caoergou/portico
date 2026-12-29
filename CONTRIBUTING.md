@@ -50,7 +50,7 @@ You need the Go version and toolchain declared in [go.mod](go.mod) and Node.js 2
 
 For documentation, check both languages, links, examples and `git diff --check`. If the published site changes, install Python Markdown, run `make site` and include the regenerated pages. Check the narrow and wide layouts. See [visual evidence](.agents/rules/frontend.md) for the PR comparison. A maintainer can help publish screenshots if you work from a fork.
 
-For application or tooling changes, follow [the verification rules](AGENTS.md#the-gate). Report the baseline, results and skipped coverage. Keep failures reproducible. A maintainer handles the full merge check.
+For application or tooling changes, follow [the verification rules](AGENTS.md#the-gate). Report the baseline, results and skipped coverage. Keep failures reproducible. The CI run of your pull request is the full merge check.
 
 See the [repository map](AGENTS.md#map) for package responsibilities and [How to add a language](docs/adding-a-language.md) for localization.
 

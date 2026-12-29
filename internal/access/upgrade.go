@@ -206,10 +206,7 @@ func prepareSQLiteUpgrade(dataDir, dbPath string, o UpgradeOptions) (sqliteUpgra
 	maxVersion := sqliteSchemaVersion + len(o.migrations)
 	if version > maxVersion {
 		minimum, _ := readUpgradeMetadata(db, fmt.Sprintf("minimum_program_%d", version))
-		if programVersionPattern.MatchString(minimum) {
-			return sqliteUpgrade{}, fmt.Errorf("SQLite data version %d is newer than supported version %d; requires Portico %s or a release that supports data version %d", version, maxVersion, minimum, version)
-		}
-		return sqliteUpgrade{}, fmt.Errorf("SQLite data version %d is newer than supported version %d; use a Portico release that supports data version %d or restore a compatible backup", version, maxVersion, version)
+		return sqliteUpgrade{}, unsupportedSchemaVersionError("SQLite", int64(version), int64(maxVersion), minimum, o.ProgramVersion)
 	}
 	previous, err := readUpgradeMetadata(db, "last_program")
 	if err != nil {
@@ -529,4 +526,11 @@ func upgradeError(operation string, err error) error {
 	default:
 		return fmt.Errorf("%s: filesystem operation failed", operation)
 	}
+}
+
+func unsupportedSchemaVersionError(engine string, ver, maxVersion int64, minimum, programVersion string) error {
+	if programVersionPattern.MatchString(minimum) && minimum != programVersion {
+		return fmt.Errorf("%s data version %d is newer than supported version %d; requires Portico %s or a release that supports data version %d", engine, ver, maxVersion, minimum, ver)
+	}
+	return fmt.Errorf("%s data version %d is newer than supported version %d; use a Portico release that supports data version %d or restore a compatible backup", engine, ver, maxVersion, ver)
 }

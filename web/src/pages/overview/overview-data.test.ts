@@ -5,7 +5,6 @@ import { addDays, addMonths, calendarDate, calendarDay, dayFromDate, isDay, star
 import {
   buildSankey,
   capabilityLabel,
-  classicRoutes,
   confirmedUSD,
   endOfMonth,
   failingRoutes,
@@ -26,8 +25,6 @@ import {
   spanDays,
   validOverviewStatus,
   validSpendDays,
-  type Account,
-  type ClassicRouteLabels,
   type FlowRow,
   type FlowStats,
   type LiveStats,
@@ -339,49 +336,6 @@ describe("what still waits for the administrator", () => {
     for (const bad of [null, {}, { ...none, unknown: undefined }, { ...none, watch: undefined }, { ...none, actionable: [{}] }]) {
       expect(validPending(bad as never), JSON.stringify(bad)).toBe(false)
     }
-  })
-})
-
-describe("the classic route map", () => {
-  const labels: ClassicRouteLabels = {
-    adminGroup: "Admins",
-    noGroup: "No group",
-    people: "Members",
-    otherAccounts: (count) => `and ${count} more`,
-    calls: (count) => `${count} calls`,
-  }
-  const overview = {
-    by_capability: [
-      { capability: "model:managed/gpt-4o", calls: 10, cost: { USD: 5 }, pending_cost_rows: 0 },
-      { capability: "model:claude", calls: 3, cost: { USD: 9 }, pending_cost_rows: 0 },
-      { capability: "tool:web-search", calls: 4, cost: { USD: 1 }, pending_cost_rows: 0 },
-    ],
-    by_group: [
-      { group: "eng", people: 2, calls: 9, cost: { USD: 1 }, pending_cost_rows: 0 },
-      { group: "portico-local-admin", people: 1, calls: 4, cost: { USD: 1 }, pending_cost_rows: 0 },
-    ],
-  }
-  const accounts: Account[] = [
-    { id: "a1", name: "Alpha", deployments: [{ id: "d1", public_model: "claude", enabled: true }] },
-    { id: "a2", name: "Beta", deployments: [{ id: "d2", public_model: "claude", enabled: true }, { id: "d3", public_model: "gpt-4o", enabled: false }] },
-  ]
-
-  it("puts the models that spent most on the right and names who serves them", () => {
-    const map = classicRoutes(overview as never, accounts, labels)
-    expect(map.stations).toEqual([
-      { id: "claude", label: "claude", sub: "Alpha · and 1 more", weight: 9 },
-      { id: "gpt-4o", label: "gpt-4o", sub: "", weight: 5 },
-    ])
-    expect(map.origins).toEqual([
-      { label: "Eng", sub: "9 calls" },
-      { label: "Admins", sub: "4 calls" },
-    ])
-  })
-
-  it("falls back to the members when no group called", () => {
-    const map = classicRoutes({ by_capability: [], by_group: [] } as never, [], labels)
-    expect(map.stations).toEqual([])
-    expect(map.origins).toEqual([{ label: "Members", sub: "" }])
   })
 })
 

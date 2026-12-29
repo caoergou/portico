@@ -77,17 +77,25 @@ function PlanEstimate({ totals }: { totals: BillingTotals }) {
   </div>
 }
 
-/** The requests without a settled charge, in words, one part for each state that has any. */
-function withoutCharge({ requests, subscription_zero_requests = 0 }: BillingTotals, t: ReturnType<typeof useI18n>["t"], locale: string): string[] {
-  const { not_billed = 0, zero = 0, unpriced = 0, pending = 0, running = 0 } = requests
-  const parts = [["billing.notBilled", not_billed], ["billing.zero", zero - subscription_zero_requests], ["billing.unknown", unpriced + pending], ["billing.running", running]] as const
+/** The requests without a charge, in words: not billed and known zero outside subscription coverage. */
+function noChargeParts({ requests, subscription_zero_requests = 0 }: BillingTotals, t: ReturnType<typeof useI18n>["t"], locale: string): string[] {
+  const { not_billed = 0, zero = 0 } = requests
+  const parts = [["billing.notBilled", not_billed], ["billing.zero", zero - subscription_zero_requests]] as const
+  return parts.filter(([, n]) => n > 0).map(([key, n]) => t(key, n.toLocaleString(locale)))
+}
+
+/** The requests left out of the settled total, in words, one part for each state that has any. */
+function outsideTotalParts({ requests }: BillingTotals, t: ReturnType<typeof useI18n>["t"], locale: string): string[] {
+  const { unpriced = 0, pending = 0, running = 0 } = requests
+  const parts = [["billing.unpriced", unpriced], ["billing.pending", pending], ["billing.running", running]] as const
   return parts.filter(([, n]) => n > 0).map(([key, n]) => t(key, n.toLocaleString(locale)))
 }
 
 export function BillingSummary({ data }: { data: BillingReport }) {
   const { t, locale } = useI18n()
-  const { unpriced = 0, pending = 0, running = 0, unpriced_search_fee: searchFee = 0 } = data.totals.requests
-  const outside = withoutCharge(data.totals, t, locale)
+  const { unpriced_search_fee: searchFee = 0 } = data.totals.requests
+  const noCharge = noChargeParts(data.totals, t, locale)
+  const outside = outsideTotalParts(data.totals, t, locale)
   return (
     <section className="rounded-lg border bg-card px-4 py-3.5 tabular-nums" data-testid="billing-summary">
       <p className="text-xs text-muted-foreground">{t("billing.settledTitle")}</p>
@@ -98,6 +106,11 @@ export function BillingSummary({ data }: { data: BillingReport }) {
       <p className="mt-0.5 text-xs text-muted-foreground">
         {data.count === 1 ? t("billing.requestsOne") : t("billing.requestsTotal", data.count.toLocaleString(locale))}
       </p>
+      {noCharge.length > 0 && (
+        <p className="mt-1.5 text-xs text-muted-foreground" data-testid="billing-no-charge">
+          {t("billing.noCharge", noCharge.join(" · "))}
+        </p>
+      )}
       {/* Their token amount is settled and in the total. Only the fee is missing. */}
       {searchFee > 0 && (
         <p className="mt-1.5 text-xs text-warning" data-testid="billing-search-fee">
@@ -105,7 +118,7 @@ export function BillingSummary({ data }: { data: BillingReport }) {
         </p>
       )}
       {outside.length > 0 && (
-        <p className={cn("mt-1.5 text-xs", unpriced + pending + running > 0 ? "text-warning" : "text-muted-foreground")} data-testid="billing-not-in-total">
+        <p className="mt-1.5 text-xs text-warning" data-testid="billing-not-in-total">
           {t("billing.notInTotal", outside.join(" · "))}
         </p>
       )}
@@ -152,7 +165,7 @@ export function BillingGroupsTable({
               const label = displayGroup(groupId)
               const isSelected = groupId === "" ? teamValue === UNALLOCATED_VALUE : teamValue === groupId
               const reqCount = totalRequests(totalsRow)
-              const breakdown = withoutCharge(totalsRow, t, locale)
+              const breakdown = [...noChargeParts(totalsRow, t, locale), ...outsideTotalParts(totalsRow, t, locale)]
               const searchFee = totalsRow.requests.unpriced_search_fee ?? 0
               if (searchFee > 0) breakdown.push(t("billing.searchFee", searchFee.toLocaleString(locale)))
               const toggle = () => onSelectGroup(isSelected ? "" : (groupId || UNALLOCATED_VALUE))
@@ -182,20 +195,27 @@ export function BillingGroupsTable({
                     </Button>
                   </TableCell>
                   <TableCell className="text-right font-semibold @max-4xl:flex @max-4xl:w-full @max-4xl:items-baseline @max-4xl:justify-between @max-4xl:gap-4 @max-4xl:p-0">
-                    <span className="text-xs font-normal text-muted-foreground @4xl:hidden">{t("billing.colSettled")}</span>
+                    <span className="shrink-0 text-xs font-normal text-muted-foreground @4xl:hidden">{t("billing.colSettled")}</span>
                     <div className="min-w-0">
                       <CurrencyLines settled={totalsRow.settled_micros} empty="—" />
                       <PlanEstimate totals={totalsRow} />
                     </div>
                   </TableCell>
                   <TableCell className="text-right @max-4xl:flex @max-4xl:w-full @max-4xl:items-baseline @max-4xl:justify-between @max-4xl:gap-4 @max-4xl:p-0 @max-4xl:text-xs">
-                    <span className="text-muted-foreground @4xl:hidden">{t("billing.colRequests")}</span>
+                    <span className="shrink-0 text-muted-foreground @4xl:hidden">{t("billing.colRequests")}</span>
                     <span>{reqCount.toLocaleString(locale)}</span>
                   </TableCell>
                   <TableCell className={cn("@max-4xl:flex @max-4xl:w-full @max-4xl:items-baseline @max-4xl:justify-between @max-4xl:gap-4 @max-4xl:p-0 @max-4xl:text-xs", !breakdown.length && "@max-4xl:hidden")}>
-                    <span className="text-muted-foreground @4xl:hidden">{t("billing.colBreakdown")}</span>
+                    <span className="shrink-0 text-muted-foreground @4xl:hidden">{t("billing.colBreakdown")}</span>
                     {breakdown.length > 0 ? (
-                      <span className="text-xs text-muted-foreground @max-4xl:text-right">{breakdown.join(" · ")}</span>
+                      <span className="text-xs text-muted-foreground @max-4xl:text-right">
+                        {breakdown.map((part, idx) => (
+                          <React.Fragment key={part}>
+                            {idx > 0 && " · "}
+                            <span className="whitespace-nowrap">{part}</span>
+                          </React.Fragment>
+                        ))}
+                      </span>
                     ) : (
                       <span className="text-muted-foreground">—</span>
                     )}

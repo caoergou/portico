@@ -36,11 +36,20 @@ export function PauseDeadline({ row, scope = "admin" }: { row: Summary; scope?: 
   )
 }
 
+/** Who works in a session: for an administrator the person and the client, for a member, who is all of them, the client. */
+export const sessionTitle = (row: Summary, scope: Scope, names: ReadonlyMap<string, string> | undefined, t: ReturnType<typeof useI18n>["t"]) =>
+  [scope === "admin" && callerText(row, names, t), clientPart(row.client, t)].filter(Boolean).join(" · ")
+
+/** A member cannot lift a pause that a rule of the organization set, and reads no words of the administrator. */
+const policyLocked = (row: Summary, scope: Scope) => scope === "portal" && !!row.pause?.paused_until && !!row.pause.admin_paused
+
 type Props = {
+  /** The row of a list says itself until when the session is paused. */
+  inList?: boolean
   row: Summary; scope: Scope; names?: Map<string, string>; save: (id: string, pause: Pause) => void; reload: () => void; checkExpiry?: boolean; focusOnRefresh: () => void
 }
 
-export function PauseControl({ row, scope, names, save, reload, checkExpiry, focusOnRefresh }: Props) {
+export function PauseControl({ row, scope, names, save, reload, checkExpiry, focusOnRefresh, inList }: Props) {
   const { t } = useI18n()
   const time = useTime()
   const [target, setTarget] = React.useState<Summary>()
@@ -57,10 +66,9 @@ export function PauseControl({ row, scope, names, save, reload, checkExpiry, foc
     return () => window.clearTimeout(timer)
   }, [checkExpiry, deadline, reload, target])
   if (!writable(row)) return null
-  // 受组织策略暂停的会话不允许成员在门户自行恢复，且不对成员暴露管理员内部术语。
-  if (scope === "portal" && row.pause.paused_until && row.pause.admin_paused) {
+  if (policyLocked(row, scope)) {
     return (
-      <div className="flex flex-col items-end gap-1 text-right">
+      <div className="flex flex-col items-start gap-1">
         <PauseDeadline row={row} scope={scope} />
         <span className="text-xs text-muted-foreground">{t("sessions.policy_locked")}</span>
       </div>
@@ -99,11 +107,14 @@ export function PauseControl({ row, scope, names, save, reload, checkExpiry, foc
   }
   const resume = !!target?.pause?.paused_until
   const owner = scope === "admin" && target && callerText(target, names, t)
-  return <div className="flex flex-wrap items-center justify-between gap-2">
-    <PauseDeadline row={row} scope={scope} />
+  const paused = !!row.pause.paused_until
+  return <div className="flex flex-wrap items-center gap-2">
+    {!inList && <PauseDeadline row={row} scope={scope} />}
     <Dialog open={!!target} onOpenChange={toggle}>
-      <DialogTrigger asChild><Button variant="outline" data-pause-id={row.id} className="border-muted-foreground dark:border-muted-foreground">
-        {row.pause.paused_until ? <><Play />{t("sessions.resume")}</> : <><PauseIcon />{t("sessions.pause")}</>}
+      {/* The short word is on the button, and what stops is in its name and in the question. */}
+      <DialogTrigger asChild><Button variant="outline" size="sm" data-pause-id={row.id} title={t(paused ? "sessions.resume" : "sessions.pause")}
+        aria-label={[t(paused ? "sessions.resume" : "sessions.pause"), sessionTitle(row, scope, names, t) || cleanSessionModel(row.model), shortSessionId(row.id)].filter(Boolean).join(" · ")}>
+        {paused ? <><Play />{t("sessions.resume_short")}</> : <><PauseIcon />{t("sessions.pause_short")}</>}
       </Button></DialogTrigger>
       {target && <DialogContent data-testid="session-confirm" showCloseButton={false}
         onCloseAutoFocus={event => {
@@ -181,7 +192,7 @@ function useLive(scope: Scope, refresh: number) {
   return { ...(result?.key === key ? result : {}), page, move, reload }
 }
 
-type LiveProps = { scope: Scope; refresh: number; onTotal?: (total: number | null) => void; onPauseChange?: () => void; compact?: boolean }
+type LiveProps = { scope: Scope; refresh: number; names?: Map<string, string>; onTotal?: (total: number | null) => void; onPauseChange?: () => void; compact?: boolean }
 export function LiveSessions(props: LiveProps) {
   const portalKey = hasPortalKey()
   const { onTotal } = props
@@ -191,7 +202,7 @@ export function LiveSessions(props: LiveProps) {
   return portalKey ? null : <Observed {...props} />
 }
 
-function Observed({ scope, refresh, onTotal, onPauseChange, compact = false }: LiveProps) {
+function Observed({ scope, refresh, names, onTotal, onPauseChange, compact = false }: LiveProps) {
   const { t, locale } = useI18n()
   const { data, error, page, move, reload } = useLive(scope, refresh)
   const { latest, save } = usePauseChanges()
@@ -218,32 +229,29 @@ function Observed({ scope, refresh, onTotal, onPauseChange, compact = false }: L
         <p className="mt-1 text-xs text-muted-foreground">{t(demoVersion ? "sessions.observed_once" : "sessions.observed")} <ZoneNote at={data.sessions.map(r => r.last_at)} /></p>
         <ul className="mt-2 divide-y">
           {data.sessions.map(latest).map(row => {
-            const owner = scope === "admin" && callerText(row, undefined, t)
-            const modelLabel = cleanSessionModel(row.model)
-            return <li key={row.id} data-live-id={row.id}
-              className="grid grid-cols-1 items-center gap-3 py-3 md:grid-cols-3">
-              <div className="min-w-0 space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <code className="font-mono font-semibold">{modelLabel || "—"}</code>
-                  <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-muted-foreground">{shortSessionId(row.id)}</code>
+            const model = cleanSessionModel(row.model) || "—"
+            const title = sessionTitle(row, scope, names, t)
+            const locked = policyLocked(row, scope)
+            const control = row.pause && <PauseControl scope={scope} names={names} row={row} inList reload={reload} focusOnRefresh={() => root.current?.focus()}
+              save={(id, pause) => { save(id, pause); onPauseChange?.() }} />
+            return <li key={row.id} data-live-id={row.id} className="space-y-3 py-3">
+              <div className="flex items-start justify-between gap-x-4">
+                <div className="min-w-0 space-y-0.5 text-xs text-muted-foreground">
+                  <p data-row-title="" className="text-sm font-semibold text-foreground">{title || <code className="font-mono">{model}</code>}</p>
+                  <p>
+                    {title && <><code className="font-mono">{model}</code> · </>}
+                    {row.key_name && `${row.key_name} · `}<code className="font-mono">{shortSessionId(row.id)}</code>
+                  </p>
+                  <p>
+                    <Time form="list" value={row.last_at} /> · {t("usage.calls")} {row.requests}
+                    {row.in_flight > 0 && ` · ${t("sessions.inflight", row.in_flight)}`}
+                  </p>
+                  {!compact && <div className="flex items-baseline gap-2">{t("sessions.known")}
+                    <div className="text-foreground"><Amount values={row.cost_microdollars} pending={row.pending_cost_rows} /></div></div>}
+                  {locked ? control : <PauseDeadline row={row} scope={scope} />}
                 </div>
-                <p className="text-xs text-muted-foreground">{[owner, clientPart(row.client, t), row.key_name, t(`sessions.${row.source}`)].filter(Boolean).join(" · ")}</p>
-                <Time form="list" value={row.last_at} className="text-xs text-muted-foreground" />
+                {!locked && <div className="shrink-0">{control}</div>}
               </div>
-              {!compact ? (
-                <div className="space-y-1 text-right">
-                  <span className="text-xs text-muted-foreground">{t("sessions.known")}</span>
-                  <Amount values={row.cost_microdollars} pending={row.pending_cost_rows} />
-                  <p className="text-xs">{t("usage.calls")} {row.requests} · {t("sessions.inflight", row.in_flight)}</p>
-                </div>
-              ) : (
-                <div className="text-xs text-muted-foreground md:text-right">
-                  {t("usage.calls")} {row.requests} · {t("sessions.inflight", row.in_flight)}
-                </div>
-              )}
-              {row.pause && <div className="md:justify-self-end">
-                <PauseControl scope={scope} row={row} save={(id, pause) => { save(id, pause); onPauseChange?.() }} reload={reload} focusOnRefresh={() => root.current?.focus()} />
-              </div>}
               {!compact && <Diagnostics row={row} />}
             </li>
           })}

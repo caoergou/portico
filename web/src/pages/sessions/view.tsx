@@ -43,6 +43,10 @@ export function backFromList(state: { sessionList?: boolean; sessionView?: { sel
   return !!state?.sessionList && !state.sessionView?.selection
 }
 
+export function backFromBilling(state: { billingFromRequests?: string } | null, targetHref: string) {
+  return typeof state?.billingFromRequests === "string" && state.billingFromRequests === targetHref
+}
+
 export function SessionSwitch({ active, billing = false, showBilling = false, scopedPeriod }: {
   active: boolean; billing?: boolean; showBilling?: boolean; scopedPeriod?: DefaultBounds & { range: string }
 }) {
@@ -76,9 +80,21 @@ export function SessionSwitch({ active, billing = false, showBilling = false, sc
     if (billing || value === "billing") {
       for (const key of ["team_id", "unallocated", "run_id", "tests", "page", "id", "since", "until"]) url.searchParams.delete(key)
     }
-    if (value === "requests") url.searchParams.delete("view")
-    else url.searchParams.set("view", value === "tasks" ? "sessions" : "billing")
-    history[value === "requests" ? "replaceState" : "pushState"](value === "tasks" && selected === "requests" ? { sessionList: true } : null, "", url)
+    if (value === "requests") {
+      url.searchParams.delete("view")
+      if (billing && backFromBilling(history.state, url.href)) return history.back()
+    } else {
+      url.searchParams.set("view", value === "tasks" ? "sessions" : "billing")
+    }
+    let nextState: Record<string, unknown> | null = null
+    if (selected === "requests" && value === "tasks") {
+      nextState = { sessionList: true }
+    } else if (selected === "requests" && value === "billing") {
+      const returnUrl = new URL(url)
+      returnUrl.searchParams.delete("view")
+      nextState = { billingFromRequests: returnUrl.href }
+    }
+    history[value === "requests" ? "replaceState" : "pushState"](nextState, "", url)
     window.dispatchEvent(new PopStateEvent("popstate"))
   }
   return (

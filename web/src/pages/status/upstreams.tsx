@@ -15,10 +15,10 @@ function navigate(path: string) {
   window.dispatchEvent(new PopStateEvent("popstate"))
 }
 
-/** The providers that are on, as the gateway judges and orders them. */
+/** Every provider, also one that is turned off, as the gateway judges and orders them. */
 export function ProviderHealth({ verdict }: { verdict?: HealthVerdict }) {
   const { t, locale } = useI18n()
-  const rows = verdict?.providers.filter((p) => p.state !== "disabled")
+  const rows = verdict?.providers
   if (!verdict || !rows?.length) return null
   const { from, to } = verdict
   return (
@@ -49,6 +49,13 @@ export function ProviderHealth({ verdict }: { verdict?: HealthVerdict }) {
             const recordsHref = "/traces?" + new URLSearchParams({ type: "model", account: p.connection, from, to })
             const requests = formatCount(p.requests, locale)
             const records = t("status.providers.open_traces", p.name)
+            const latency = p.p50_latency_ms !== null && p.p95_latency_ms !== null && [p.p50_latency_ms, p.p95_latency_ms].map((ms) => formatDuration(ms, locale, t))
+            const openRecords = (e: React.MouseEvent) => {
+              e.stopPropagation()
+              if (!plainClick(e)) return
+              e.preventDefault()
+              navigate(recordsHref)
+            }
             return (
               <TableRow key={p.connection} data-testid="status-upstream-row" data-state={p.state}
                 className="tabular-nums" onClick={page ? (e) => { if (!plainClick(e) || !opensRow(e)) return; navigate(page) } : undefined}>
@@ -62,6 +69,12 @@ export function ProviderHealth({ verdict }: { verdict?: HealthVerdict }) {
                     }}>{p.name}</a>
                     : <span className="block font-semibold">{p.name}</span>}
                   {!p.from_config && <span className="mt-0.5 block text-xs text-muted-foreground">{t("status.providers.models", formatCount(p.models, locale))}</span>}
+                  {/* What has no column of its own at this width. */}
+                  <a href={recordsHref} className={`${LINK} mt-0.5 flex w-fit text-xs sm:hidden`} onClick={openRecords}>{t("status.providers.requests_short", requests)}</a>
+                  {p.requests > 0 && <span className="mt-0.5 flex flex-wrap gap-x-2 text-xs text-muted-foreground lg:hidden">
+                    {t("status.providers.latency")}
+                    {latency ? latency.map((ms, i) => <span key={i} className="whitespace-nowrap">{i ? "P95" : "P50"} {ms}</span>) : <span>{t("vendors.fewSamples")}</span>}
+                  </span>}
                 </TableCell>
                 <TableCell className="py-2.5 text-xs whitespace-normal wrap-anywhere">
                   <div className="flex flex-col items-start gap-0.5">
@@ -75,21 +88,14 @@ export function ProviderHealth({ verdict }: { verdict?: HealthVerdict }) {
                   {p.failures ? <a href={failuresPath(verdict, { account: p.connection })} className={LINK} onClick={(e) => e.stopPropagation()}>
                     {t("status.providers.failed_rate", formatCount(p.failures, locale), formatPercent(p.failure_rate, locale))}
                   </a> : p.requests ? "0" : "—"}
-                  <span className="block text-xs text-muted-foreground sm:hidden">{t("status.providers.requests_short", requests)}</span>
                 </TableCell>
                 <TableCell className="hidden py-2.5 text-end text-xs text-muted-foreground lg:table-cell">
-                  {p.p50_latency_ms !== null && p.p95_latency_ms !== null ? `${formatDuration(p.p50_latency_ms, locale, t)} / ${formatDuration(p.p95_latency_ms, locale, t)}`
-                    : p.requests ? t("vendors.fewSamples") : "—"}
+                  {latency ? latency.join(" / ") : (p.requests ? t("vendors.fewSamples") : "—")}
                 </TableCell>
                 <TableCell className="hidden py-2.5 text-end sm:table-cell">
                   <a href={recordsHref} aria-label={records} title={records}
                     className="inline-flex size-6 items-center justify-center rounded-sm text-muted-foreground hover:text-foreground"
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      if (!plainClick(e)) return
-                      e.preventDefault()
-                      navigate(recordsHref)
-                    }}>
+                    onClick={openRecords}>
                     <ScrollText aria-hidden className="size-4" />
                   </a>
                 </TableCell>

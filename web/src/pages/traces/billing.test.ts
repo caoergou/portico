@@ -75,7 +75,10 @@ const sampleReport: BillingReport = {
       started_at: "2026-12-10T10:07:00Z", quota_exempt: true,
       cost_micros: 0, currency: "USD", native_cost_micros: 0, native_currency: "USD", fx_rate_bps: 10000,
     }),
-    row("req-not-billed", "", "not_billed", { started_at: "2026-12-10T10:08:00Z" }),
+    row("req-not-billed", "", "not_billed", {
+      started_at: "2026-12-10T10:08:00Z",
+      cost_micros: 0, currency: "USD", native_cost_micros: 0, native_currency: "USD", fx_rate_bps: 10000,
+    }),
     row("req-unpriced", "", "unpriced", { user_id: "alice", started_at: "2026-12-10T10:09:00Z", admin_test: true }),
     row("req-pending", "", "pending", { started_at: "2026-12-10T10:10:00Z" }),
     row("req-running", "", "running", { started_at: "2026-12-10T10:11:00Z" }),
@@ -142,7 +145,7 @@ const renderBilling = (
   )
 
 describe("billing reconciliation view", () => {
-  it("renders totals per group alphabetically with Unallocated last, one-line Not in this total, and single-mention states", () => {
+  it("renders totals per group alphabetically with Unallocated last, neutral No charge and amber Not in this total with row state words", () => {
     mockPortal({
       "/admin/api/usage/billing": { data: sampleReport },
       "/admin/api/entitlements": { data: sampleEntitlements },
@@ -150,7 +153,9 @@ describe("billing reconciliation view", () => {
     const copy = {
       en: {
         unallocated: "Unallocated",
-        notInTotal: "Not in this total: 1 not billed · 2 known zero · 2 cost unknown · 1 in progress",
+        noCharge: "No charge: 1 not billed · 2 known zero",
+        notInTotal: "Not in this total: 1 unpriced · 1 not settled yet · 1 in progress",
+        unallocBreakdown: "1 not billed · 1 known zero · 1 unpriced · 1 not settled yet · 1 in progress",
         test: "Administrator test",
         exempt: "Quota exempt",
         notBilled: "Not billed",
@@ -160,7 +165,9 @@ describe("billing reconciliation view", () => {
       },
       "zh-CN": {
         unallocated: "未分配",
-        notInTotal: "未计入合计：1 笔未计费 · 2 笔已知零费用 · 2 笔费用未知 · 1 笔进行中",
+        noCharge: "无费用：1 笔未计费 · 2 笔已知零费用",
+        notInTotal: "未计入合计：1 笔未计价 · 1 笔待确认 · 1 笔进行中",
+        unallocBreakdown: "1 笔未计费 · 1 笔已知零费用 · 1 笔未计价 · 1 笔待确认 · 1 笔进行中",
         test: "管理员测试",
         exempt: "豁免额度",
         notBilled: "未计费",
@@ -177,7 +184,10 @@ describe("billing reconciliation view", () => {
       expect(html).not.toContain("93.25")
       expect(html).not.toContain("Refused")
       expect(html).not.toContain("已拦截")
-      expect(html).toContain(want.notInTotal)
+      expect(html).not.toContain("cost unknown")
+      expect(html).not.toContain("费用未知")
+      expect(html).toMatch(new RegExp(`<p class="[^"]*text-muted-foreground[^"]*" data-testid="billing-no-charge">${want.noCharge}</p>`))
+      expect(html).toMatch(new RegExp(`<p class="[^"]*text-warning[^"]*" data-testid="billing-not-in-total">${want.notInTotal}</p>`))
       expect(html).toContain("673.600000 CNY")
       expect(html).toContain("0.1250")
       expect(html).toContain(want.test)
@@ -187,6 +197,7 @@ describe("billing reconciliation view", () => {
       const groupTable = html.slice(html.indexOf('data-testid="billing-groups-table"'), html.indexOf('data-testid="billing-requests-section"'))
       expect(groupTable.indexOf('data-billing-group="design"')).toBeLessThan(groupTable.indexOf('data-billing-group="eng"'))
       expect(groupTable.indexOf('data-billing-group="eng"')).toBeLessThan(groupTable.indexOf('data-billing-group="__unallocated__"'))
+      expect(groupTable).toContain(want.unallocBreakdown.split(" · ").map((p) => `<span class="whitespace-nowrap">${p}</span>`).join(" · "))
       // The container of a table scrolls sideways and cuts what is outside, such as a focus ring at the edge.
       expect(html.split('class="@container *:overflow-visible"><div data-slot="table-container"').length - 1).toBe(2)
       // Group filter rows do not use data-row-main; request rows do.
@@ -203,14 +214,41 @@ describe("billing reconciliation view", () => {
       expect(unpricedRow.split(want.unpriced).length - 1).toBe(1)
       expect(unpricedRow).toContain("—")
 
-      expect(part('data-billing-request="req-not-billed"', 'data-billing-request="req-unpriced"').split(want.notBilled).length - 1).toBe(1)
+      const notBilledRow = part('data-billing-request="req-not-billed"', 'data-billing-request="req-unpriced"')
+      expect(notBilledRow.split(want.notBilled).length - 1).toBe(1)
+      expect(notBilledRow).toContain("0.000000 USD")
 
       // Without a chosen task there is no control for one.
       expect(html).not.toContain('data-filter="run_id"')
     }
   })
 
-  it("omits the Not in this total line when all requests are settled, and renders a removable task chip with full hash in title", () => {
+  it("shows only the neutral No charge line and no amber line when a period has only refusals and known zeros", () => {
+    const refusalsOnly: BillingReport = {
+      totals: { settled_micros: {}, requests: { not_billed: 5, zero: 1 } },
+      by_group: { "": { settled_micros: {}, requests: { not_billed: 5, zero: 1 } } },
+      requests: [
+        row("req-refused-1", "", "not_billed", { cost_micros: 0, currency: "USD", native_cost_micros: 0, native_currency: "USD", fx_rate_bps: 10000 }),
+      ],
+      count: 6,
+    }
+    mockPortal({
+      "/admin/api/usage/billing": { data: refusalsOnly },
+      "/admin/api/entitlements": { data: sampleEntitlements },
+    })
+    const copy = {
+      en: "No charge: 5 not billed · 1 known zero",
+      "zh-CN": "无费用：5 笔未计费 · 1 笔已知零费用",
+    } as const
+    for (const locale of ["en", "zh-CN"] as const) {
+      const html = renderBilling(locale)
+      expect(html).toMatch(new RegExp(`<p class="[^"]*text-muted-foreground[^"]*" data-testid="billing-no-charge">${copy[locale]}</p>`))
+      expect(html).not.toContain('data-testid="billing-not-in-total"')
+      expect(html).not.toContain("text-warning")
+    }
+  })
+
+  it("omits both No charge and Not in this total lines when all requests are settled, and renders a removable task chip with full hash in title", () => {
     const settledOnly: BillingReport = {
       totals: { settled_micros: { USD: 5_000_000 }, requests: { settled: 1 } },
       by_group: { eng: { settled_micros: { USD: 5_000_000 }, requests: { settled: 1 } } },
@@ -222,6 +260,7 @@ describe("billing reconciliation view", () => {
       "/admin/api/entitlements": { data: sampleEntitlements },
     })
     const html = renderBilling("en", new URLSearchParams({ view: "billing", run_id: FULL_RUN_HASH }))
+    expect(html).not.toContain('data-testid="billing-no-charge"')
     expect(html).not.toContain('data-testid="billing-not-in-total"')
     expect(html).toContain(`data-filter="run_id"`)
     expect(html).toMatch(new RegExp(`data-filter="run_id"[^>]* title="${FULL_RUN_HASH}"`))
@@ -443,4 +482,55 @@ it("keeps subscription estimates beside the billed amount on the summary, group 
     expect(html).not.toContain("0.000682")
   }
   expect(validBillingReport({ ...report, totals: { ...totals, subscription_estimate_micros: { USD: -7 } } })).toBe(false)
+})
+
+it("subtracts subscription zero requests from known zero while keeping non-subscription zeros and refusals on No charge", () => {
+  const totals = {
+    settled_micros: { USD: 398 },
+    requests: { settled: 1, zero: 2, not_billed: 1, pending: 1 },
+    subscription_zero_requests: 1,
+    subscription_estimate_micros: { USD: 284 },
+  }
+  const report = {
+    count: 5,
+    totals,
+    by_group: { eng: totals },
+    requests: [
+      { ...row("plan", "eng", "zero", { cost_micros: 0, currency: "USD" }),
+        funding: { mode: "subscription_quota", label: "Studio 17", subscription_id: "sub_12345678" },
+        subscription_estimate_micros: { USD: 284 } },
+      row("free-tier", "eng", "zero", { cost_micros: 0, currency: "USD" }),
+      { ...row("sub-429", "eng", "not_billed", { cost_micros: 0, currency: "USD" }),
+        funding: { mode: "subscription_quota", label: "Studio 17", subscription_id: "sub_12345678" } },
+      row("api", "eng", "settled", { cost_micros: 398, currency: "USD" }),
+      row("cut-stream", "eng", "pending"),
+    ],
+  }
+  mockPortal({ "/admin/api/usage/billing": { data: report }, "/admin/api/entitlements": { data: sampleEntitlements } })
+  const enHtml = renderBilling("en")
+  expect(enHtml).toContain("No charge: 1 not billed · 1 known zero")
+  expect(enHtml).toContain("Not in this total: 1 not settled yet")
+  const zhHtml = renderBilling("zh-CN")
+  expect(zhHtml).toContain("无费用：1 笔未计费 · 1 笔已知零费用")
+  expect(zhHtml).toContain("未计入合计：1 笔待确认")
+})
+
+it("keeps the mobile Chinese breakdown label and each count phrase unsplit (#789)", () => {
+  const totals = {
+    settled_micros: { CNY: 1_200_000 },
+    requests: { settled: 1, not_billed: 2, unpriced: 1, pending: 1 },
+  }
+  const report = {
+    count: 5,
+    totals,
+    by_group: { eng: totals },
+    requests: [row("r1", "eng", "settled", { cost_micros: 1_200_000, currency: "CNY" })],
+  }
+  mockPortal({ "/admin/api/usage/billing": { data: report }, "/admin/api/entitlements": { data: sampleEntitlements } })
+  const zhHtml = renderBilling("zh-CN")
+  const groupRow = zhHtml.slice(zhHtml.indexOf('data-billing-group="eng"'), zhHtml.indexOf('data-testid="billing-requests-section"'))
+  expect(groupRow).toContain('shrink-0 text-muted-foreground @4xl:hidden">无费用或未完整结算</span>')
+  for (const phrase of ["2 笔未计费", "1 笔未计价", "1 笔待确认"]) {
+    expect(groupRow).toContain(`<span class="whitespace-nowrap">${phrase}</span>`)
+  }
 })

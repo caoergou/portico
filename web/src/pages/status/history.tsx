@@ -11,7 +11,7 @@ import { LINK } from "../overview/overview-data"
 import { tracePath } from "./data"
 
 const color = { cooldown: "bg-warning", credential_paused: "bg-destructive", healthy: "bg-success" }
-const pageSize = 50
+const pageSize = 10
 
 type Change = {
   id: number
@@ -73,13 +73,14 @@ export function useHealthHistory(refresh: number) {
 
 function Changes({ history, accountNames }: { history: History; accountNames?: Map<string, string> }) {
   const { t } = useI18n()
-  const [start, setStart] = React.useState(0)
+  const [offset, setStart] = React.useState(0)
   const list = React.useRef<HTMLOListElement>(null)
   const total = history.events.length
+  // A refresh can leave fewer pages than the one that was open.
+  const start = Math.min(offset, Math.max(0, Math.ceil(total / pageSize) - 1) * pageSize)
   const end = Math.min(start + pageSize, total)
   function showPage(offset: number) {
     setStart(offset)
-    list.current?.scrollTo(0, 0)
     list.current?.focus()
   }
   return (
@@ -96,8 +97,8 @@ function Changes({ history, accountNames }: { history: History; accountNames?: M
           </div>
         )}
       </div>
-      <ol ref={list} start={start + 1} tabIndex={0} aria-label={t("history.title")}
-        className="max-h-64 divide-y overflow-y-auto px-1 focus-visible:outline-2 focus-visible:outline-ring md:max-h-60 lg:max-h-80">
+      <ol ref={list} start={start + 1} tabIndex={-1} aria-label={t("history.title")}
+        className="divide-y focus-visible:outline-2 focus-visible:outline-ring">
         {history.events.slice(start, end).map((row) => (
           <li key={row.id} data-health-state={row.state} className="grid grid-cols-2 items-center gap-x-3 gap-y-1 py-2 wrap-anywhere lg:grid-cols-4">
             <span className="flex items-center gap-1.5">

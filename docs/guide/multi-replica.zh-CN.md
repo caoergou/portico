@@ -21,7 +21,7 @@ Portico 默认在 SQLite 上运行单个副本。需要运行多个网关副本�
 
 ### 运行验收
 
-宿主机需要安装 Docker 和 Go：
+CI 会在 `.github/workflows/ci.yml`（`multi-replica` 任务）中自动运行此脚本。在本地运行时，宿主机需要安装 Docker 和 Go：
 
 ```sh
 bash scripts/multi-replica-acceptance.sh
@@ -119,7 +119,7 @@ helm upgrade --install portico deploy/helm/portico \
 - `extraEnv.PORTICO_OPERATOR_SOCKET: /keys/operator.sock`，供 `portico-server keys` 与 `portico-server requests` 使用
 - `templates/deployment.yaml` 内置就绪探针 `GET /readyz`（每 5 秒）与存活探针 `GET /healthz`（每 15 秒）
 
-在 Kubernetes 1.30+ 上，`values-postgres-replicas.yaml` 也保留了注释掉的 `lifecycle.preStop.sleep.seconds: 10` 可选项，用于在停机前让负载均衡停止发送新请求。之后默认 `all` 角色下的网关最多等待 15 秒让在途请求结束，并取消其余请求。
+在 Kubernetes 1.30+ 上，`values-postgres-replicas.yaml` 也保留了注释掉的 `lifecycle.preStop.sleep.seconds: 10` 可选项，用于在停机前让负载均衡停止发送新请求。之后默认 `all` 角色下的网关最多等待 `drainTimeoutSeconds`（默认 15 秒）让在途请求结束，并取消其余请求。
 
 不要把这份配置文件与 `database.type=sqlite` 或单写者数据卷混用：SQLite 最多支持 1 个网关副本，Chart 在 SQLite 模式下会拒绝 `replicaCount > 1` 和 `autoscaling.enabled=true`。详见 [Helm Chart 说明](https://github.com/caoergou/portico/blob/main/deploy/helm/portico/README.md)。
 

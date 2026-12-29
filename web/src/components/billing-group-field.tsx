@@ -45,6 +45,7 @@ export function BillingGroupField({ callerId, groups, groupName, accountRevision
   const [done, setDone] = React.useState(false)
   // Every later read and every saved write takes the next number. A read with an older one is ignored.
   const latest = React.useRef(0)
+  const savingPut = React.useRef<AbortController>(undefined)
   const rereading = React.useRef<AbortController>(undefined)
   // A save was refused, and no read since then has said what is saved.
   const refused = React.useRef(false)
@@ -82,48 +83,61 @@ export function BillingGroupField({ callerId, groups, groupName, accountRevision
     const turn = ++latest.current
     const controller = new AbortController()
     rereading.current = controller
-    refused.current = true
     setReading(true)
     try {
       const next = await portalJSON<BillingGroupState>(path, { signal: controller.signal, validate: validBillingGroup })
-      if (turn === latest.current) accept(next, choice)
+      if (!controller.signal.aborted && turn === latest.current) accept(next, choice)
     } catch {
-      if (turn === latest.current) setConflict("unread")
+      if (!controller.signal.aborted && turn === latest.current) setConflict("unread")
     } finally {
       // Also when a newer read has cancelled this one. The read of the account does not set it.
       setReading(false)
     }
   }
 
-  React.useEffect(() => () => rereading.current?.abort(), [])
+  React.useEffect(() => () => {
+    savingPut.current?.abort()
+    rereading.current?.abort()
+  }, [])
 
-  // Another action on the account moved its revision, so a save with the old one would be refused.
-  const [followed, setFollowed] = React.useState(accountRevision)
-  const behind = followed !== accountRevision
-  const follow = React.useEffectEvent((turn: number, next?: BillingGroupState) => {
+  // Count every account revision transition so an A -> B -> A bounce while a
+  // read is in flight still completes a fresh read for the latest state.
+  const [seenRevision, setSeenRevision] = React.useState(accountRevision)
+  const [revisionTurn, setRevisionTurn] = React.useState(0)
+  if (seenRevision !== accountRevision) {
+    setSeenRevision(accountRevision)
+    setRevisionTurn((n) => n + 1)
+  }
+  const [followedTurn, setFollowedTurn] = React.useState(0)
+  const behind = followedTurn !== revisionTurn
+  const follow = React.useEffectEvent((turn: number, targetTurn: number, next?: BillingGroupState) => {
     if (turn === latest.current) {
       if (next) accept(next, draft)
       // Without an answer the old value stays. A save with it is refused and reads again.
       else if (refused.current) setConflict("unread")
     }
-    setFollowed(accountRevision)
+    setFollowedTurn(targetTurn)
   })
   React.useEffect(() => {
     if (!behind) return
+    const targetTurn = revisionTurn
     const controller = new AbortController()
     const { signal } = controller
     // A read that was sent during a save can answer after it, with the value from before.
     const turn = ++latest.current
     rereading.current?.abort()
     portalJSON<BillingGroupState>(path, { signal, validate: validBillingGroup }).then(
-      (next) => { if (!signal.aborted) follow(turn, next) },
-      () => { if (!signal.aborted) follow(turn) },
+      (next) => { if (!signal.aborted) follow(turn, targetTurn, next) },
+      () => { if (!signal.aborted) follow(turn, targetTurn) },
     )
     return () => controller.abort()
-  }, [behind, accountRevision, path])
+  }, [behind, revisionTurn, path])
 
   async function save() {
     if (!saved || saving || reading || behind || disabled || !dirty || conflict === "unread") return
+    const controller = new AbortController()
+    savingPut.current = controller
+    const { signal } = controller
     returnFocus.current = true
     setSaving(true)
     setDone(false)
@@ -132,26 +146,36 @@ export function BillingGroupField({ callerId, groups, groupName, accountRevision
       const next = await portalJSON<BillingGroupState>(path, {
         method: "PUT",
         body: { primary_billing_group_id: selected, revision: saved.revision },
+        signal,
         validate: validBillingGroup,
       })
+      if (signal.aborted) return
       latest.current++
+      refused.current = false
       setNewer(next)
       setDraft(undefined)
       setConflict(undefined)
       setDone(true)
       onSaved?.()
     } catch (reason) {
-      if (reason instanceof PortalError && reason.status === 409) await readAgain(draft)
-      else setError(reason)
+      if (signal.aborted) return
+      if (reason instanceof PortalError && reason.status === 409) {
+        refused.current = true
+        await readAgain(draft)
+      } else {
+        setError(reason)
+      }
     } finally {
-      setSaving(false)
+      if (!signal.aborted) setSaving(false)
     }
   }
 
   function reset() {
+    const unknown = conflict === "unread" || refused.current
+    refused.current = false
     setDraft(undefined)
     setError(undefined)
-    if (conflict !== "unread") {
+    if (!unknown) {
       setConflict(undefined)
       select.current?.focus()
       return
