@@ -23,11 +23,15 @@
 
   document.addEventListener('DOMContentLoaded', () => {
     const link = document.querySelector('a.lang-pill');
-    link.addEventListener('click', () => {
-      try {
-        localStorage.setItem(key, link.getAttribute('hreflang'));
-      } catch { /* The explicit link still works. */ }
-    });
+    // Guides can link to their translation in the article as well as the header.
+    for (const anchor of document.links) {
+      if (anchor.href !== link.href) continue;
+      anchor.addEventListener('click', () => {
+        try {
+          localStorage.setItem(key, link.getAttribute('hreflang'));
+        } catch { /* The explicit link still works. */ }
+      });
+    }
     // Homepage sections share IDs across languages. Guide headings can differ.
     if (directory || location.pathname.endsWith('/index.html')) {
       const target = new URL(link.href);

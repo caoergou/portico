@@ -111,9 +111,11 @@ function visit(path, languages, {language = languages?.[0], saved, blocked, redi
     location.replace = target => redirects.push(new URL(target, location).href);
     const listen = (event, fn) => { events[event] = fn; };
     const link = {href: new URL(attrs.href, location).href, getAttribute: k => attrs[k], addEventListener: listen};
+    // Some guides link to their translation in both the header and the article.
+    const article = {href: link.href, addEventListener: (_, f) => { events.article = f; }};
     const browser = {
         URL, location, navigator: {languages, language}, addEventListener: listen,
-        document: {documentElement: {lang}, addEventListener: listen,
+        document: {documentElement: {lang}, addEventListener: listen, links: [link, article],
                    querySelector: s => s === 'a.lang-pill' ? link : null},
         get localStorage() {
             if (blocked) throw Error('storage disabled');
@@ -135,6 +137,11 @@ function visit(path, languages, {language = languages?.[0], saved, blocked, redi
         assert.equal(new URL(link.href, location).href, target + location.search + '#docs', context);
     } else {
         assert.equal(new URL(link.href, location).pathname, new URL(target).pathname, context);
+    }
+    if (!file.endsWith('index.html')) {
+        events.article();
+        assert.equal(storage.get(key), zh ? 'en' : 'zh-CN', context);
+        storage.delete(key);
     }
     events.click?.();
     if (!blocked) assert.equal(storage.get(key), zh ? 'en' : 'zh-CN', context);
