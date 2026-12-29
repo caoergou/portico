@@ -478,6 +478,30 @@ func TestAccountTermsKeepAnUnknownAmountUnknown(t *testing.T) {
 	}
 }
 
+// An account without the terms runs the arithmetic of the releases before them. There a
+// price with an amount below zero has no cost, for the official price of a route too.
+func TestANegativeAmountHasNoCostWithoutTheTerms(t *testing.T) {
+	n := func(v int64) *int64 { return &v }
+	type quote = catalog.CardCurrencyPrice
+	for name, change := range map[string]func(*quote){
+		"nothing": func(*quote) {}, "input": func(q *quote) { q.InputMicrosPer1M = n(-1) }, "output": func(q *quote) { q.OutputMicrosPer1M = n(-1) },
+		"cache read": func(q *quote) { q.CacheReadMicrosPer1M = n(-1) }, "cache write": func(q *quote) { q.CacheWriteMicrosPer1M = n(-1) },
+		"explicit cache read": func(q *quote) { q.ExplicitCacheReadMicrosPer1M = n(-1) }, "one-hour write": func(q *quote) { q.CacheWrite1hMicrosPer1M = n(-1) },
+	} {
+		q := quote{Currency: "USD", InputMicrosPer1M: n(3_000_000), OutputMicrosPer1M: n(4_000_000), CacheReadMicrosPer1M: n(300_000), CacheWriteMicrosPer1M: n(3_750_000)}
+		change(&q)
+		c := officialCatalog()
+		c.SetModels("openai", catalog.Model{ID: "gpt-odd", Prices: map[string]quote{"USD": q}})
+		for _, link := range []*OfficialLink{nil, {List: "openai", Model: "gpt-odd"}} {
+			rates := Resolve(Request{Catalog: c, CatalogID: "openai", Model: "gpt-odd", Official: link}).WithExplicitCache(true, true)
+			cost, _, pending := ComputeMicrodollars(rates, Usage{"input_tokens": 0, "output_tokens": 0, "cache_read_tokens": 1_000_000, "cache_write_tokens": 1_000_000})
+			if known := name == "nothing"; pending == known || (cost != nil) != known {
+				t.Errorf("a negative %s, chosen %v: pending %v, cost %s", name, link != nil, pending, show(cost))
+			}
+		}
+	}
+}
+
 // Terms that a store holds incomplete give no price: not 1, not zero, not USD.
 func TestIncompleteAccountTermsGiveNoPrice(t *testing.T) {
 	missing := chargedPolicy(10_000, 7_000_000, "CNY")
