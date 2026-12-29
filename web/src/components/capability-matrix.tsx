@@ -17,15 +17,14 @@ export type CapabilityMatrixProps = {
   values: Partial<Record<CapabilityKey, boolean | null | undefined>>
   labels: Record<CapabilityKey, string>
   unknownLabel: string
-  compact?: boolean
   className?: string
-}
+} & ({ compact: true; noneLabel: string } | { compact?: false; noneLabel?: never })
 
 /**
  * 固定 6 列等宽能力矩阵：支持显示实体图标、不支持留空、未知显示虚线框。
  * 传入 compact 时折叠已知不支持（false）的空白列，同时保留已支持图标与未知虚线框。
  */
-export function CapabilityMatrix({ values, labels, unknownLabel, compact = false, className }: CapabilityMatrixProps) {
+export function CapabilityMatrix({ values, labels, unknownLabel, noneLabel, compact, className }: CapabilityMatrixProps) {
   const anyKnown = CAPABILITY_COLUMNS.some(([id]) => {
     return values[id] != null
   })
@@ -41,7 +40,7 @@ export function CapabilityMatrix({ values, labels, unknownLabel, compact = false
     if (!visible.length) {
       return (
         <span className={cn("inline-flex items-center text-xs text-muted-foreground", className)}>
-          <span role="img" aria-label={unknownLabel}>—</span>
+          <span role="img" aria-label={noneLabel}>—</span>
         </span>
       )
     }

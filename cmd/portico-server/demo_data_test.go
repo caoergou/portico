@@ -536,7 +536,7 @@ func TestDemoWaitsForTask(t *testing.T) {
 			<-ctx.Done()
 			<-release
 			return nil
-		})
+		}, context.WithTimeout)
 	}()
 	if _, err := reader.Read(make([]byte, 4096)); err != nil {
 		close(release)

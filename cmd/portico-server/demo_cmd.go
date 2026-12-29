@@ -54,12 +54,16 @@ func hasDemoFlag(args []string) bool {
 }
 
 func runDemoWithContext(ctx context.Context, args []string, stdout io.Writer) error {
-	return runDemoWithTask(ctx, args, stdout, (*demoHistory).keepRunning)
+	return runDemoWithTask(ctx, args, stdout, (*demoHistory).keepRunning, context.WithTimeout)
 }
 
 type demoWorker func(*demoHistory, context.Context, *meter.Ledger, *access.SQLiteStore) error
 
-func runDemoWithTask(ctx context.Context, args []string, stdout io.Writer, work demoWorker) error {
+// Only the two shutdown stages use this clock. The public demo lifetime,
+// connection drain and request deadlines have separate timers.
+type demoShutdownTimeout func(context.Context, time.Duration) (context.Context, context.CancelFunc)
+
+func runDemoWithTask(ctx context.Context, args []string, stdout io.Writer, work demoWorker, timeout demoShutdownTimeout) error {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -94,7 +98,7 @@ func runDemoWithTask(ctx context.Context, args []string, stdout io.Writer, work 
 		}
 	}
 	if *origin == "" && os.Getenv("PORTICO_DEMO_PUBLIC_URL") == "" {
-		return runDemoOnce(ctx, listen, "", nil, stdout, work, fixed)
+		return runDemoOnce(ctx, listen, "", nil, stdout, work, fixed, timeout)
 	}
 	if name := realGateway(*configFile); name != "" {
 		return fmt.Errorf("remove PORTICO_DEMO_PUBLIC_URL for a real gateway or remove %s for the public demo", name)
@@ -109,7 +113,7 @@ func runDemoWithTask(ctx context.Context, args []string, stdout io.Writer, work 
 		if life == 7 {
 			return errors.New("public demo completed seven 24-hour runs; restart the process to reclaim memory")
 		}
-		err := runDemoOnce(ctx, listen, base, public, stdout, work, time.Time{})
+		err := runDemoOnce(ctx, listen, base, public, stdout, work, time.Time{}, timeout)
 		if err != nil {
 			return err
 		}
@@ -155,7 +159,7 @@ func publicDemoURL(raw string) (string, error) {
 	return raw, nil
 }
 
-func runDemoOnce(ctx context.Context, listen, base string, public *gateway.PublicDemo, stdout io.Writer, work demoWorker, fixed time.Time) error {
+func runDemoOnce(ctx context.Context, listen, base string, public *gateway.PublicDemo, stdout io.Writer, work demoWorker, fixed time.Time, timeout demoShutdownTimeout) error {
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
 	tempDir, err := os.MkdirTemp("", "portico-demo-*")
@@ -373,13 +377,13 @@ func runDemoOnce(ctx context.Context, listen, base string, public *gateway.Publi
 	drained := make(chan error, 1)
 	go func() {
 		<-ctx.Done()
-		sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		sctx, cancel := timeout(context.Background(), 5*time.Second)
 		defer cancel()
 		shutErr := srv.Shutdown(sctx)
 		if errors.Is(shutErr, context.DeadlineExceeded) {
 			cancelRequests(gateway.ErrServerStopping)
 			// Canceling the request context cannot unblock a stalled body read.
-			grace, stop := context.WithTimeout(context.Background(), 2*time.Second)
+			grace, stop := timeout(context.Background(), 2*time.Second)
 			defer stop()
 			shutErr = srv.Shutdown(grace)
 			if errors.Is(shutErr, context.DeadlineExceeded) {

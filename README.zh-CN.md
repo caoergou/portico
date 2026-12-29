@@ -68,7 +68,7 @@ docker build -t portico https://github.com/caoergou/portico.git && docker run --
    docker run -d --name portico -p 127.0.0.1:8080:8080 -v portico-data:/var/lib/portico -v portico-keys:/keys portico
    ```
 
-2. 运行 `docker logs portico`，直到出现 `portico listening`。再运行 `docker exec portico portico-server setup-token` 读取初始化口令。打开[初始化页面](http://localhost:8080/setup)，创建管理员账号并下载凭证封存密钥。请将密钥保存在这台主机之外。
+2. 运行 `docker exec portico portico-server setup-token` 读取初始化口令。该命令最多等 10 秒，让服务器写入口令。打开[初始化页面](http://localhost:8080/setup)，创建管理员账号并下载凭证封存密钥。请将密钥保存在这台主机之外。
 3. [接入供应商](docs/guide/connect-provider.zh-CN.md)，核对模型价格。测试和调用都可能收费。
 4. 在「客户端接入」里选用 Claude Code、Codex CLI 等客户端。配好后发一条短消息，到「我的用量」核对请求和费用。
 

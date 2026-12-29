@@ -4,16 +4,20 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	_ "embed"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -159,6 +163,21 @@ func TestSearchCatalog(t *testing.T) {
 	}
 }
 
+// Small synthetic snapshot for card, lineage and sync behavior. The two
+// zero digests are placeholders. The shipping snapshot is checked separately.
+//
+//go:embed testdata/model_cards.json
+var modelCardsFixture []byte
+
+func modelCardsCatalog(t *testing.T) *Catalog {
+	t.Helper()
+	c := New()
+	if err := c.loadSnapshotBytes(modelCardsFixture); err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
 func TestEmbeddedModelsDevSnapshotOffline(t *testing.T) {
 	if empty := New(); empty.Search("", "").Available {
 		t.Fatal("New() must start empty before explicit LoadEmbedded or StartSync")
@@ -174,14 +193,77 @@ func TestEmbeddedModelsDevSnapshotOffline(t *testing.T) {
 	if currentSHA := fmt.Sprintf("%x", sha256.Sum256(generator)); snapshot.GeneratorSHA256 != currentSHA {
 		t.Fatalf("embedded snapshot generator_sha256 mismatch: got %q", snapshot.GeneratorSHA256)
 	}
+	for name, hash := range map[string]string{"input": snapshot.InputSHA256, "prices": snapshot.PricesSHA256} {
+		if digest, err := hex.DecodeString(hash); err != nil || len(digest) != sha256.Size || hash == strings.Repeat("0", 64) {
+			t.Fatalf("invalid %s digest: %q", name, hash)
+		}
+	}
+	if snapshot.SourceURL != EmbeddedSnapshotSourceURL || snapshot.PricesURL == "" {
+		t.Fatalf("missing catalog sources: %q, %q", snapshot.SourceURL, snapshot.PricesURL)
+	}
 	expectedModels := 0
-	for _, provider := range snapshot.Providers {
+	for id, provider := range snapshot.Providers {
 		expectedModels += len(provider.Models)
+		for model, m := range provider.Models {
+			checkSnapshotPrice(t, id, model, m.Cost)
+			for _, later := range m.LaterPrices {
+				checkSnapshotPrice(t, id, model, later.Cost)
+			}
+		}
 	}
 	c := NewEmbedded()
 	if st := c.Status(); st["source"] != "embedded:models.dev" || st["providers"] != len(snapshot.Providers) || st["models"] != expectedModels || st["embedded"] != true || st["snapshot_captured_at"] == "" || st["stale"] != false {
 		t.Fatalf("unexpected embedded catalog status: %+v", st)
 	}
+	airgapped := New()
+	airgapped.StartSync(context.Background(), "off", 0)
+	for id, provider := range snapshot.Providers {
+		want := slices.Sorted(maps.Keys(provider.Models))
+		cards := c.ListCards(id)
+		if len(cards) != len(want) {
+			t.Fatalf("%s: listed %d models, want %d", id, len(cards), len(want))
+		}
+		for i, card := range cards {
+			if card.ProviderID != id || card.ID != want[i] {
+				t.Fatalf("card %d: got %s/%s, want %s/%s", i, card.ProviderID, card.ID, id, want[i])
+			}
+			if _, ok := airgapped.LookupCard(id, card.ID); !ok {
+				t.Fatalf("StartSync with sync off did not seed %s/%s", id, card.ID)
+			}
+			if card.PriceSource == PriceSourceCatalog && (card.Currency != "USD" || !card.Prices["USD"].Complete()) {
+				t.Fatalf("%s/%s: missing USD price per million tokens", id, card.ID)
+			}
+			for currency, price := range card.Prices {
+				if currency == "" || price.Currency != currency || !price.Complete() || *price.InputMicrosPer1M < 0 || *price.OutputMicrosPer1M < 0 {
+					t.Fatalf("%s/%s: invalid %q price per million tokens: %+v", id, card.ID, currency, price)
+				}
+			}
+		}
+	}
+	if err := airgapped.Refresh(context.Background()); err == nil {
+		t.Fatal("Refresh should fail when live sync is off")
+	}
+}
+
+// Check the raw costs too. A negative rate can disappear in conversion.
+func checkSnapshotPrice(t *testing.T, provider, model string, price snapshotCost) {
+	t.Helper()
+	check := func(rates ...*float64) {
+		t.Helper()
+		for _, rate := range rates {
+			if rate != nil && *rate < 0 {
+				t.Fatalf("%s/%s: negative USD price per million tokens: %v", provider, model, *rate)
+			}
+		}
+	}
+	check(price.Input, price.Output, price.CacheRead, price.CacheWrite, price.ExplicitCacheRead)
+	for _, tier := range price.Tiers {
+		check(tier.Input, tier.Output, tier.CacheRead, tier.CacheWrite)
+	}
+}
+
+func TestSnapshotModelCards(t *testing.T) {
+	c := modelCardsCatalog(t)
 	tiny := 1e-7
 	if got := USDToMicrodollars(&tiny); got == nil || *got != 1 {
 		t.Fatalf("positive sub-microdollar rate must clamp to 1 instead of 0: %v", got)
@@ -237,23 +319,6 @@ func TestEmbeddedModelsDevSnapshotOffline(t *testing.T) {
 	if miss, ok := c.LookupCard("openai", "missing-model"); ok || miss.PriceSource != PriceSourceUnknown ||
 		miss.InputMicrodollarsPer1M != nil || miss.OutputMicrodollarsPer1M != nil {
 		t.Fatalf("unknown model must stay unknown with nil rates: %+v (ok=%v)", miss, ok)
-	}
-	firstAnthropic := ""
-	for id := range snapshot.Providers["anthropic"].Models {
-		if firstAnthropic == "" || id < firstAnthropic {
-			firstAnthropic = id
-		}
-	}
-	if cards := c.ListCards("anthropic"); len(cards) != len(snapshot.Providers["anthropic"].Models) || cards[0].ID != firstAnthropic {
-		t.Fatalf("unexpected anthropic ListCards: %+v", cards)
-	}
-	airgapped := New()
-	airgapped.StartSync(context.Background(), "off", 0)
-	if _, ok := airgapped.LookupCard("deepseek", "deepseek-v4-pro"); !ok {
-		t.Fatal("StartSync(..., \"off\", 0) should seed embedded snapshot")
-	}
-	if err := airgapped.Refresh(context.Background()); err == nil {
-		t.Fatal("Refresh should fail when live sync is off")
 	}
 }
 

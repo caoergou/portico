@@ -151,9 +151,10 @@ func bochaPayload(status int, raw []byte) (json.RawMessage, error) {
 		return nil, model.ErrAcceptanceUnknown
 	}
 	switch {
-	case status == http.StatusTooManyRequests && message == "You have reached the request limit":
+	case status == http.StatusUnauthorized,
+		status == http.StatusTooManyRequests && message == "You have reached the request limit":
 		return nil, ErrSearchRefused
-	case status >= 400 && status <= 403:
+	case status == http.StatusBadRequest, status == http.StatusPaymentRequired, status == http.StatusForbidden:
 		return nil, errors.New("search request rejected")
 	default:
 		return nil, model.ErrAcceptanceUnknown

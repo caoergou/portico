@@ -20,7 +20,7 @@ import { withInboxReturn } from "@/lib/inbox-return"
 import { memberPath } from "@/lib/routes"
 import { signInURL } from "@/lib/session"
 import { cn } from "@/lib/utils"
-import { PENDING_URL, pendingCount, ratelessModels, unknownWatchKinds, unpricedModels, validPending, type Pending } from "@/lib/pending"
+import { PENDING_URL, missingRateCodes, pendingCount, ratelessModels, unknownWatchKinds, unpricedModels, validPending, type Pending } from "@/lib/pending"
 import { AccessRequests, DecidedRequests, DeclineDialog } from "./inbox/approvals"
 import { MissingRate, unpricedEffect } from "./models/facts"
 import { ApiError, postJSON } from "./overview/api"
@@ -183,7 +183,6 @@ export default function InboxPage() {
 
   const unpriced = React.useMemo(() => unpricedModels(routes.data), [routes.data])
   const rateless = React.useMemo(() => ratelessModels(routes.data), [routes.data])
-  const ratelessByName = React.useMemo(() => new Map(rateless.map((m) => [m.public_model, m])), [rateless])
   const unpricedNames = React.useMemo(() => new Set(unpriced.map((m) => m.public_model)), [unpriced])
   // A model that is both unpriced and missing a rate is one actionable item in GET /admin/api/pending.
   const ratelessOnly = React.useMemo(() => rateless.filter((m) => !unpricedNames.has(m.public_model)), [rateless, unpricedNames])
@@ -537,13 +536,12 @@ export default function InboxPage() {
                 </div>
                 <ul className="divide-y border-y">
                   {unpriced.map((model) => {
-                    const missingRate = ratelessByName.get(model.public_model)?.missing_rate
                     return (
                       <li key={model.public_model} data-unpriced-model={model.public_model} className="flex flex-wrap items-center justify-between gap-3 py-3">
                         <div className="min-w-0 flex-1 basis-60 space-y-1">
                           <code className="font-mono text-sm font-semibold wrap-anywhere text-foreground">{model.public_model}</code>
                           <p className="text-xs text-warning">{unpricedEffect(t, model.unpriced_effect) || t("models.unpriced")}</p>
-                          {missingRate && <MissingRate currency={missingRate} link={withInboxReturn("/settings")} />}
+                          <MissingRate currency={missingRateCodes(model)} link={withInboxReturn("/settings")} />
                         </div>
                         <Button asChild variant="link" className="px-0"><a href={withInboxReturn("/models/" + encodeURIComponent(model.public_model))}>{t("models.setPrice")}</a></Button>
                       </li>
@@ -567,7 +565,7 @@ export default function InboxPage() {
                     <li key={model.public_model} data-rateless-model={model.public_model} className="flex flex-wrap items-center justify-between gap-3 py-3">
                       <div className="min-w-0 flex-1 basis-60 space-y-1">
                         <code className="font-mono text-sm font-semibold wrap-anywhere text-foreground">{model.public_model}</code>
-                        <MissingRate currency={model.missing_rate} />
+                        <MissingRate currency={missingRateCodes(model)} />
                       </div>
                       <Button asChild variant="link" className="px-0"><a href={withInboxReturn("/models/" + encodeURIComponent(model.public_model))}>{t("inbox.open_model")}</a></Button>
                     </li>

@@ -3,7 +3,9 @@ package catalog
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -52,6 +54,8 @@ func checkPeakHours(t *testing.T, id string, s *OffPeakSchedule) {
 }
 
 // https://api-docs.deepseek.com/quick_start/pricing (read 2026-12-24)
+// This checks the shipping catalog. Update the expected prices and hours
+// only when the provider changes its published terms.
 func TestDeepSeekHasThePublishedPeakPriceAndHours(t *testing.T) {
 	c := NewEmbedded()
 	for id, want := range map[string][3]int64{
@@ -211,6 +215,8 @@ func TestScheduleWithoutHoursOrDiscountNeverApplies(t *testing.T) {
 }
 
 // https://help.aliyun.com/zh/model-studio/qwen3-8-max
+// Keep these numbers tied to the published price. Recheck them against
+// the source when the provider or the catalog's USD conversion changes.
 func TestBundledDatedModelHasThePublishedPrice(t *testing.T) {
 	c := NewEmbedded()
 	for provider, want := range map[string][5]int64{
@@ -266,7 +272,7 @@ func TestQwenMaxHasThePublishedPriceInCNY(t *testing.T) {
 
 // An announced price applies from its date on, in every view of the catalog.
 func TestAnnouncedPriceAppliesFromItsDate(t *testing.T) {
-	c := NewEmbedded()
+	c := modelCardsCatalog(t)
 	for day, want := range map[string]float64{"2026-12-31 23:59": 0.75, "2027-01-01 00:00": 1.5} {
 		c.clock = func() time.Time { return utc(day) }
 		model, _ := c.Lookup("google", "gemini-3.8-flash")
@@ -283,6 +289,20 @@ func TestAnnouncedPriceAppliesFromItsDate(t *testing.T) {
 // The catalog that an instance reads by itself has one price per context size:
 // the lower one for DeepSeek, and none for some models.
 func TestSyncKeepsPricesTheSyncedCatalogCannotState(t *testing.T) {
+	// Sync always reads the process-wide, once-loaded embedded template.
+	// Isolate this fixture so no other test or background sync can observe it.
+	if os.Getenv("PORTICO_TEST_CATALOG_FIXTURE") != "1" {
+		cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^"+t.Name()+"$")
+		cmd.Env = append(os.Environ(), "PORTICO_TEST_CATALOG_FIXTURE=1")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("sync with fixture: %v\n%s", err, out)
+		}
+		return
+	}
+	embeddedSnapshotJSON = modelCardsFixture
+	if template := loadEmbeddedTemplate(); template.err != nil || template.sourceURL != "https://catalog.example.test/fixture" {
+		t.Fatalf("expected the fixture as the embedded catalog, got %q (%v)", template.sourceURL, template.err)
+	}
 	c := New()
 	synced := `{
 		"deepseek":{"models":{"deepseek-v4-pro":{"name":"New name","cost":{"input":0.66,"output":1.98,"cache_read":0.022},"limit":{"context":7}}}},
@@ -305,6 +325,10 @@ func TestSyncKeepsPricesTheSyncedCatalogCannotState(t *testing.T) {
 	checkPeakHours(t, "deepseek-v4-pro after a sync", pro.OffPeak)
 	if flash, _ := c.LookupCard("google", "gemini-3.8-flash"); *flash.InputMicrodollarsPer1M != 750_000 {
 		t.Errorf("price before the announced date: %d", *flash.InputMicrodollarsPer1M)
+	}
+	c.clock = func() time.Time { return utc("2027-01-01 00:00") }
+	if flash, _ := c.LookupCard("google", "gemini-3.8-flash"); *flash.InputMicrodollarsPer1M != 1_500_000 {
+		t.Errorf("price on the announced date: %d", *flash.InputMicrodollarsPer1M)
 	}
 	for _, id := range []string{"qwen3.8-max-0902", "qwen3.8-max-2026-09-02"} {
 		if card, ok := c.LookupCard("alibaba-cn", id); !ok || *card.InputMicrodollarsPer1M != 1_650_000 {
@@ -373,7 +397,11 @@ func generate(t *testing.T, provider string, costs map[string]string) (map[strin
 	if err := json.Unmarshal(raw, &snapshot); err != nil {
 		t.Fatal(err)
 	}
-	if snapshot.PricesURL == "" || len(snapshot.PricesSHA256) != 64 {
+	pricesInput, err := os.ReadFile(filepath.Join(dir, "second.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if snapshot.PricesURL == "" || snapshot.PricesSHA256 != fmt.Sprintf("%x", sha256.Sum256(pricesInput)) {
 		t.Fatalf("source of the prices: %+v", snapshot.PricesURL)
 	}
 	return snapshot.Providers[provider].Models, string(log)

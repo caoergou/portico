@@ -1,10 +1,13 @@
 package quota
 
 import (
+	"database/sql"
 	"fmt"
 	"math"
 	"math/rand/v2"
 	"reflect"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -33,12 +36,6 @@ func TestMembersSpendMatchesEachMember(t *testing.T) {
 
 func compareMembersSpend(t *testing.T, st *access.SQLiteStore) {
 	r := rand.New(rand.NewPCG(681, 1))
-	insert := func(query string, args ...any) {
-		t.Helper()
-		if _, err := st.DB().Exec(db.Rebind(st.Dialect(), query), args...); err != nil {
-			t.Fatal(err)
-		}
-	}
 	shanghai, err := time.LoadLocation("Asia/Shanghai")
 	if err != nil {
 		t.Fatal(err)
@@ -61,6 +58,7 @@ func compareMembersSpend(t *testing.T, st *access.SQLiteStore) {
 	}
 	// The amounts of the last three are too large or below zero, in one currency.
 	users := []string{"ann", "bob", "cid", "dee", "eve", "no-requests", "no-limits", "stranger", "too-large", "too-much-held", "negative"}
+	var holds, events []any
 	for i := range 3000 {
 		user, id := pick(r, users...), fmt.Sprintf("r%04d", i)
 		at, amount, currency := moment(), int64(r.IntN(4)*r.IntN(5000)), pick(r, currencies...)
@@ -75,8 +73,7 @@ func compareMembersSpend(t *testing.T, st *access.SQLiteStore) {
 		}
 		if user == "too-much-held" || r.IntN(8) == 0 {
 			if user != "too-large" && user != "negative" {
-				insert(`INSERT INTO quota_reservations (request_id, user_id, currency, amount, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)`,
-					id, user, currency, amount, timestamp(at), timestamp(now.Add(time.Duration(r.IntN(5)-1)*time.Hour)))
+				holds = append(holds, id, user, currency, amount, timestamp(at), timestamp(now.Add(time.Duration(r.IntN(5)-1)*time.Hour)))
 			}
 			continue
 		}
@@ -84,10 +81,32 @@ func compareMembersSpend(t *testing.T, st *access.SQLiteStore) {
 		if r.IntN(15) == 0 {
 			cost = nil
 		}
-		insert(`INSERT INTO ledger_events (id, request_id, user_id, capability, status, microdollars, currency, native_currency, native_cost_micros, price_source, cost_pending, quota_exempt, created_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, id, user,
+		events = append(events, id, id, user,
 			pick(r, "model:a", "model:a", "model:a", "tool:b", "channel:probe/x"), pick(r, "ok", "ok", "ok", "ok", "succeeded", "error", "denied", "unknown", "pending"), cost, currency, native, nativeAmount,
 			pick(r, "rate_card", "rate_card", "rate_card", "catalog", "unknown"), pick(r, 0, 0, 0, 0, 0, 1), pick(r, 0, 0, 0, 0, 0, 1), timestamp(at))
+	}
+
+	// Keep the seeded draws in their original order and write both tables
+	// in one transaction. Bound each statement by rows so it fits either store.
+	if err := st.WithTx(t.Context(), func(tx *sql.Tx) error {
+		insert := func(query, row string, args []any) error {
+			width := strings.Count(row, "?")
+			for batch := range slices.Chunk(args, 256*width) {
+				stmt := query + row + strings.Repeat(","+row, len(batch)/width-1)
+				if _, err := tx.ExecContext(t.Context(), db.Rebind(st.Dialect(), stmt), batch...); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+		if err := insert(`INSERT INTO quota_reservations (request_id, user_id, currency, amount, created_at, expires_at) VALUES `,
+			`(?, ?, ?, ?, ?, ?)`, holds); err != nil {
+			return err
+		}
+		return insert(`INSERT INTO ledger_events (id, request_id, user_id, capability, status, microdollars, currency, native_currency, native_cost_micros, price_source, cost_pending, quota_exempt, created_at) VALUES `,
+			`(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, events)
+	}); err != nil {
+		t.Fatal(err)
 	}
 
 	known, missing, refused, holding := 0, 0, 0, 0

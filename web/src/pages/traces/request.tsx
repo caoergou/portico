@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button"
 import { useI18n } from "@/i18n"
 import { en } from "@/i18n/en"
 import { clientName } from "@/lib/client-name"
-import { formatMoney, inDisplay } from "@/lib/currency"
+import { currencyCode, formatMoney, inDisplay, toDisplay } from "@/lib/currency"
 import { keepInboxReturn } from "@/lib/inbox-return"
 import { INLINE_LINK } from "@/lib/inline-link"
 import { ruleName } from "@/lib/guardrail-rules"
@@ -21,10 +21,11 @@ import { useTime } from "@/lib/time-zone"
 import { Time } from "@/components/time"
 import { CostTable, dimName } from "../usage/cost-table"
 import { Adjustments } from "./adjustments"
-import { isTest, itemized, model, recordsAttempts, redacted, requestName, type Attempt, type Trace, type WireText } from "./data"
+import { exactBill, isTest, itemized, model, recordsAttempts, redacted, requestName, type Attempt, type Trace, type WireText } from "./data"
 import { fromConsole, OriginLine, TestNote } from "./origin"
 import { fileSize, readableJSON } from "./format"
-import { Cause, costText, planSettlement, formatEgress, formatProtocol, formatServiceTier, pendingReason } from "./detail"
+import { formatExactMicros, formatFxRate } from "./billing-data"
+import { Cause, costKnown, costText, planSettlement, formatEgress, formatProtocol, formatServiceTier, pendingReason } from "./detail"
 
 type Key = keyof typeof en
 type T = ReturnType<typeof useI18n>["t"]
@@ -198,11 +199,36 @@ function Wire({ title, text }: { title: string; text: WireText }) {
   </Section>
 }
 
-function usageFacts(row: Trace, a: Attempt | undefined, t: T, locale: string, several: boolean, costAction?: React.ReactNode): Fact[] {
+// The ledger keeps the supplier total and an approximate rate. Today's
+// display settings apply only to the breakdown, never to the settlement.
+function recordedCharge(row: Trace, t: T): { facts: Fact[]; hasOriginal?: boolean } {
+  const { native_currency: source, native_cost_micros: original, currency, microdollars: settled, fx_rate_bps: rate } = row
+  const partial = row.charge === "unpriced_search_fee"
+  if ((!costKnown(row) && !partial) || planSettlement(row)) return { facts: [] }
+  const facts: Fact[] = []
+  for (const code of Object.keys(exactBill(row).cost)) {
+    const [target, value] = toDisplay(1, code)
+    if (code !== target && Number.isFinite(value) && value > 0) {
+      facts.push({ label: t("request.display_rate"), value: `1 ${code} ≈ ${Number(value.toPrecision(8))} ${target}` })
+    }
+  }
+  if (!currencyCode(source) || original == null || !Number.isSafeInteger(original) || original < 0 ||
+    (source === "USD" && !facts.length)) return { facts }
+  const charge = { label: t(partial ? "request.priced_part" : "request.original_charge"), value: formatExactMicros(original, source) }
+  if (source === currency) return { hasOriginal: true, facts: [charge, ...facts] }
+  if (currency !== "USD" || settled == null || !Number.isSafeInteger(settled) || settled < 0) return { facts }
+  return { hasOriginal: true, facts: [charge,
+    { label: t("request.usd_charge"), value: formatExactMicros(settled, currency) },
+    { label: t("request.recorded_rate"), value: rate != null && Number.isSafeInteger(rate) && rate > 0
+      ? `1 ${source} ≈ ${formatFxRate(rate)} USD` : t("request.rate_missing") },
+    ...facts] }
+}
+
+function usageFacts(row: Trace, a: Attempt | undefined, t: T, locale: string, several: boolean, charges: Fact[], costAction?: React.ReactNode): Fact[] {
   const labels = new Map<string, Key>([["input_tokens", "traces.input"], ["output_tokens", "traces.output"],
     ["cache_read_tokens", "traces.read"], ["cache_write_tokens", "traces.write"]])
   const tokens = row.dims?.filter((d) => labels.has(d.dim)).map((d) => `${t(labels.get(d.dim)!)} ${d.quantity.toLocaleString(locale)}`)
-  const facts: Fact[] = []
+  const facts = [...charges]
   if (!itemized(row)) {
     if (tokens?.length) facts.push({ label: t("request.tokens"), value: tokens.join(" · ") })
     // The cost says that a search fee is missing. Nobody counted the searches.
@@ -343,11 +369,13 @@ export function RequestView({ row, names }: { row: Trace; names: Map<string, str
 
   const replies = attempts.filter((a) => a.status !== "ok" && a.http_status && !a.ended_by)
   const sent = last?.attempt_id ? row.exchanges?.[last.attempt_id]?.request : undefined
-  const usage = row.dims?.length || kind === "ok" ? usageFacts(row, last, t, locale, several, costSetPrice) : []
+  const charge = recordedCharge(row, t)
+  const usage = row.dims?.length || kind === "ok" ? usageFacts(row, last, t, locale, several, charge.facts, costSetPrice) : []
   const usageSection = <>
     <Facts testId="request-usage" title={t("request.usage")} facts={usage} />
     {itemized(row) && <>
-      <CostTable dims={row.dims!} cost={costText(row, t)} saved={row.cache_saved} />
+      <CostTable dims={row.dims!} cost={costText(row, t)} saved={row.cache_saved}
+        totalLabel={charge.hasOriginal ? t("request.before_rounding") : undefined} />
       {costSetPrice && <p className="mt-1">{costSetPrice}</p>}
     </>}
   </>
@@ -371,7 +399,7 @@ export function RequestView({ row, names }: { row: Trace; names: Map<string, str
     if (last.not_switched && stayed in en) other.push({ label: t("request.stayed"), value: t(stayed as Key) })
   }
   if (!usage.length && !itemized(row) && kind !== "running") {
-    other.push({ label: t("request.cost"), value: costSetPrice ? <>{costText(row, t)} {costSetPrice}</> : costText(row, t) }, ...reasonFact(row, t))
+    other.push(...charge.facts, { label: t("request.cost"), value: costSetPrice ? <>{costText(row, t)} {costSetPrice}</> : costText(row, t) }, ...reasonFact(row, t))
   }
   if (unrecorded.length) other.push({ label: t("request.unrecorded"), value: unrecorded.join(t("cause.join")) })
   if (row.hold) other.push({

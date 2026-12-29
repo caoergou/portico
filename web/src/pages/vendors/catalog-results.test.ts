@@ -34,6 +34,18 @@ it("shows the model limits and distinguishes supported, absent and unknown input
   expect(unknown).not.toContain("Reasoning")
 })
 
+it("distinguishes a compact model with no listed abilities from missing data for screen readers", () => {
+  const facts = (model: Partial<Model>, locale = "en") => render(h(ModelFacts, { model: { id: "test", ...model } }), locale)
+  const none = { modalities: { input: ["text"] }, tool_call: false, reasoning: false, structured_output: false }
+  expect(facts(none)).toContain('aria-label="None of the listed capabilities are supported"')
+  expect(facts(none)).not.toContain("Unknown")
+  expect(facts(none, "zh-CN")).toContain('aria-label="不支持所列的任何能力"')
+  expect(facts({})).toContain('aria-label="Unknown"')
+  expect(facts({}, "zh-CN")).toContain('aria-label="未知"')
+  expect(facts({ ...none, reasoning: undefined })).toContain('aria-label="Reasoning · Unknown"')
+  expect(facts({ ...none, tool_call: true })).toContain('aria-label="Tool use"')
+})
+
 it("names abilities in words, and calls none of them unknown only when that is so", () => {
   const facts = (model: Partial<Model>) => render(h(ModelFacts, { words: true, model: { id: "test", ...model } }))
   const none = { modalities: { input: ["text"] }, tool_call: false, reasoning: false, structured_output: false }
