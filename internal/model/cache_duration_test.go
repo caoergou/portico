@@ -2,7 +2,10 @@ package model
 
 import (
 	"encoding/json"
+	"io"
 	"maps"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -74,11 +77,65 @@ func TestMessagesCacheReadStream(t *testing.T) {
 
 func TestMessagesInvalidCacheReadStaysOffWire(t *testing.T) {
 	u := pricing.Usage{"input_tokens": 8, "output_tokens": 100, "cache_read_tokens": 2, pricing.InvalidCacheRead: 1}
+	if _, sent := messageUsage(u)["cache_read_input_tokens"]; sent {
+		t.Error("a lower bound is not a confirmed cache read")
+	}
 	for _, protocol := range []Protocol{ProtocolMessages, ProtocolChat, ProtocolResponses, ProtocolGemini} {
 		codec, _ := LookupProtocolCodec(protocol)
 		raw, err := codec.EncodeResponse(&CanonicalResponse{Usage: u, StopReason: StopEndTurn}, &IRCodecState{OriginProtocol: protocol})
 		if err != nil || strings.Contains(string(raw), pricing.InvalidCacheRead) {
 			t.Errorf("%s: invalid cache read marker in client response or encoding failed: %v", protocol, err)
+		}
+	}
+	if u["cache_read_tokens"] != 2 || u[pricing.InvalidCacheRead] != 1 {
+		t.Error("client encoding changed the receipt")
+	}
+}
+
+func TestMessagesCacheReadClientStream(t *testing.T) {
+	const end = `data: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"cache_read_input_tokens":-1}}` + "\n\n" +
+		`data: {"type":"message_stop"}` + "\n\n"
+	for _, tc := range []struct {
+		name, initial string
+		metered       pricing.Usage
+	}{
+		{"damaged", `"input_tokens":8,"output_tokens":100,"cache_read_input_tokens":2`,
+			pricing.Usage{"input_tokens": 8, "output_tokens": 100, "cache_read_tokens": 2, pricing.InvalidCacheRead: 1}},
+		{"marker alone", "", pricing.Usage{pricing.InvalidCacheRead: 1}},
+		{"only a lower bound", `"cache_read_input_tokens":2`, pricing.Usage{"cache_read_tokens": 2, pricing.InvalidCacheRead: 1}},
+	} {
+		wire := `data: {"type":"message_start","message":{"id":"msg_mock","usage":{` + tc.initial + `}}}` + "\n\n" + end
+		for _, client := range []Protocol{ProtocolMessages, ProtocolChat, ProtocolResponses, ProtocolGemini} {
+			t.Run(tc.name+"/"+string(client), func(t *testing.T) {
+				state := &IRCodecState{OriginProtocol: client, TargetProtocol: ProtocolMessages, Stream: true, IncludeUsage: true}
+				resp := &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(wire))}
+				w := httptest.NewRecorder()
+				codec, _ := LookupProtocolCodec(client)
+				u, status, err := executeCanonicalStream(t.Context(), nil, ProtocolMessages, client, "", messagesProtocolCodec{}, codec, state, resp, false, w)
+				if err != nil || status != http.StatusOK || !maps.Equal(u, tc.metered) {
+					t.Fatalf("status=%d err=%v metered=%v, want %v", status, err, u, tc.metered)
+				}
+				got := w.Body.String()
+				if client == ProtocolMessages {
+					if got != wire {
+						t.Error("native Messages stream changed")
+					}
+					return
+				}
+				if got == "" || strings.Contains(got, pricing.InvalidCacheRead) || strings.Contains(got, `"cached_tokens":2`) || strings.Contains(got, `"cachedContentTokenCount"`) {
+					t.Errorf("unexpected client stream: %s", got)
+				}
+				if _, known := u["input_tokens"]; !known {
+					if strings.Contains(got, `"usage"`) || strings.Contains(got, `"usageMetadata"`) || strings.Contains(got, `"choices":[]`) {
+						t.Errorf("extra usage in stream: %s", got)
+					}
+					return
+				}
+				prompt := map[Protocol]string{ProtocolChat: `"prompt_tokens":8`, ProtocolResponses: `"input_tokens":8`, ProtocolGemini: `"promptTokenCount":8`}
+				if !strings.Contains(got, prompt[client]) || !(strings.Contains(got, `"total_tokens":108`) || strings.Contains(got, `"totalTokenCount":108`)) {
+					t.Errorf("expected only confirmed counts: %s", got)
+				}
+			})
 		}
 	}
 }

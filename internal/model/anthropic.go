@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"strings"
 
@@ -342,11 +343,27 @@ func clearRepairedCacheCounts(previous, snapshot pricing.Usage) {
 	repaired("cache_write_tokens", pricing.InvalidCacheWrite)
 }
 
+// A damaged Messages read count is a lower bound for accounting. Clients
+// must not include it in their prompt totals or see the validation marker.
+func clientUsage(u pricing.Usage) pricing.Usage {
+	if _, invalid := u[pricing.InvalidCacheRead]; !invalid {
+		return u
+	}
+	visible := maps.Clone(u)
+	delete(visible, "cache_read_tokens")
+	delete(visible, pricing.InvalidCacheRead)
+	if len(visible) == 0 {
+		return nil
+	}
+	return visible
+}
+
 func messageUsage(u pricing.Usage) map[string]float64 {
+	u = clientUsage(u)
 	usage := make(map[string]float64, len(u))
 	for k, v := range u {
 		switch k {
-		case pricing.Write5m, pricing.Write1h, pricing.InvalidCacheWrite, pricing.InvalidCacheRead:
+		case pricing.Write5m, pricing.Write1h, pricing.InvalidCacheWrite:
 			continue // billing metadata, never top-level Messages fields
 		case "cache_read_tokens":
 			k = "cache_read_input_tokens"
