@@ -1,9 +1,7 @@
 package gateway
 
 import (
-	"net/http"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/caoergou/portico/internal/affinity"
@@ -136,87 +134,4 @@ func (g *Gateway) recordSessionAffinityEvent(ev SessionAffinityEvent) {
 		return
 	}
 	g.affinity.traceEvents = append(g.affinity.traceEvents, ev)
-}
-
-// extractSessionAffinityKey derives the session key in the strict AFF1 (#43)
-// priority order and mixes it with the caller's stable key ID into an
-// irreversible fingerprint:
-//  1. explicit session ID header/field (session_id / x-session-id)
-//  2. prompt_cache_key field/header
-//  3. client's own session field (Anthropic/OpenAI/Claude Code/Codex metadata)
-//  4. SHA-256 hash of first system message + first user message
-func extractSessionAffinityKey(keyID string, r *http.Request, body map[string]any) (string, affinity.SessionSource, bool) {
-	if strings.TrimSpace(keyID) == "" {
-		return "", affinity.SourceNone, false
-	}
-	hdrMap := map[string]string{}
-	if r != nil {
-		for k, vals := range r.Header {
-			if len(vals) == 0 {
-				continue
-			}
-			lk := strings.ToLower(strings.TrimSpace(k))
-			switch lk {
-			case "authorization", "x-api-key", "x-goog-api-key", "cookie":
-				continue
-			}
-			if v := strings.TrimSpace(vals[0]); v != "" {
-				hdrMap[lk] = v
-			}
-		}
-		if hdrMap["x-session-id"] == "" {
-			if v := firstNonEmptyStr(hdrMap["x-portico-session-id"], hdrMap["x-portico-run-id"]); v != "" {
-				hdrMap["x-session-id"] = v
-			}
-		}
-	}
-
-	var sessionID, promptCacheKey, clientSess, claudeSess, codexSess string
-	if body != nil {
-		sessionID, _ = body["session_id"].(string)
-		promptCacheKey, _ = body["prompt_cache_key"].(string)
-		if meta, ok := body["metadata"].(map[string]any); ok {
-			if uid, _ := meta["user_id"].(string); strings.Contains(uid, "_session_") {
-				clientSess = strings.TrimSpace(uid)
-			}
-			if clientSess == "" {
-				if sid, _ := meta["session_id"].(string); strings.TrimSpace(sid) != "" {
-					clientSess = strings.TrimSpace(sid)
-				}
-			}
-		}
-		if clientSess == "" {
-			switch conv := body["conversation"].(type) {
-			case string:
-				clientSess = strings.TrimSpace(conv)
-			case map[string]any:
-				if id, _ := conv["id"].(string); strings.TrimSpace(id) != "" {
-					clientSess = strings.TrimSpace(id)
-				}
-			}
-		}
-	}
-	if claudeSess = hdrMap["x-claude-code-session-id"]; claudeSess == "" {
-		claudeSess = hdrMap["x-opencode-session"]
-	}
-	if codexSess = hdrMap["x-codex-session-id"]; codexSess == "" {
-		codexSess = firstNonEmptyStr(hdrMap["session-id"], hdrMap["thread-id"])
-	}
-
-	_, sysPrompt, firstUser := extractCanonicalPrefixParts(body)
-	subID := firstNonEmptyStr(hdrMap["x-subagent-id"], hdrMap["x-claude-code-subagent-id"])
-	isSub := strings.EqualFold(hdrMap["x-claude-subagent"], "true") || hdrMap["x-claude-subagent"] == "1"
-
-	return affinity.ExtractFingerprint(keyID, affinity.SessionInput{
-		SessionID:           sessionID,
-		Headers:             hdrMap,
-		PromptCacheKey:      promptCacheKey,
-		ClientSessionID:     clientSess,
-		ClaudeCodeSessionID: claudeSess,
-		CodexSessionID:      codexSess,
-		IsSubagent:          isSub,
-		SubagentID:          subID,
-		FirstSystemMessage:  sysPrompt,
-		FirstUserMessage:    firstUser,
-	})
 }
