@@ -120,22 +120,31 @@ func NegotiateOutbound(body map[string]any, spec NegotiationSpec) (warnings []st
 	return warnings
 }
 
-// ExtractCompatWarnings parses deduplicated X-Portico-Compat-Warnings tokens from hdr.
-func ExtractCompatWarnings(hdr http.Header) []string {
-	if hdr == nil {
-		return nil
-	}
-	raw := strings.TrimSpace(hdr.Get("X-Portico-Compat-Warnings"))
-	if raw == "" {
-		return nil
-	}
-	var out []string
-	for _, tok := range strings.Split(raw, ",") {
-		if t := strings.TrimSpace(tok); t != "" && !slices.Contains(out, t) {
-			out = append(out, t)
+const CompatWarningsHeader = "X-Portico-Compat-Warnings"
+
+func appendCompatWarnings(tokens, lines []string) []string {
+	for _, line := range lines {
+		for token := range strings.SplitSeq(line, ",") {
+			tokens = appendUniqueWarning(tokens, strings.TrimSpace(token))
 		}
 	}
-	return out
+	return tokens
+}
+
+// ExtractCompatWarnings reads unique tokens in first-seen order across all header lines.
+func ExtractCompatWarnings(hdr http.Header) []string {
+	return appendCompatWarnings(nil, hdr.Values(CompatWarningsHeader))
+}
+
+// AddCompatWarnings merges existing and new tokens into one response header.
+func AddCompatWarnings(hdr http.Header, warnings ...string) {
+	if hdr == nil || len(warnings) == 0 {
+		return
+	}
+	merged := appendCompatWarnings(ExtractCompatWarnings(hdr), warnings)
+	if len(merged) > 0 {
+		hdr.Set(CompatWarningsHeader, strings.Join(merged, ","))
+	}
 }
 
 func stripSamplingFields(body map[string]any) bool {

@@ -90,7 +90,7 @@ func TestClassifyAdjustment(t *testing.T) {
 		if strings.Contains(text, " ") {
 			model.AddSupplierWarnings(hdr, text)
 		} else {
-			mergeCompatWarnings(hdr, text)
+			model.AddCompatWarnings(hdr, text)
 		}
 		if got := slices.Concat(model.ExtractSupplierWarnings(hdr), model.ExtractCompatWarnings(hdr)); !slices.Equal(got, []string{text}) {
 			t.Errorf("%q changed on the way through the headers: %q", text, got)
@@ -194,5 +194,26 @@ func TestRequestRecordCarriesAdjustmentsAndSaving(t *testing.T) {
 	_ = json.Compact(&compact, w.Body.Bytes())
 	if body := compact.String(); !strings.Contains(body, `"adjustments":[{"account":"East","items":[{"kind":"cache_markers","effect":"cost","codes":["stripped_unsupported_cache_control"]}]}]`) || !strings.Contains(body, `"cache_saved":{"USD":0.00027}`) {
 		t.Fatalf("request record: %d %s", w.Code, body)
+	}
+}
+
+func TestAttemptCompatWarningsAllLines(t *testing.T) {
+	const key = "X-Portico-Compat-Warnings"
+	src := http.Header{key: {" third, first ", "Fourth, fourth,,third"}}
+	dst := http.Header{key: {" first, ", "second, first"}}
+	model.AddSupplierWarnings(src, "enabled reasoning_split=true, other changes")
+	src.Set("X-Portico-Provider", "private")
+	src.Set("X-Portico-Request-Id", "request")
+	before := src.Clone()
+	copyAttemptResponseHeaders(nil, src, false)
+	copyAttemptResponseHeaders(dst, src, false)
+	if got := dst.Values(key); !slices.Equal(got, []string{"first,second,third,Fourth,fourth"}) {
+		t.Errorf("compat warnings = %q", got)
+	}
+	if got := model.ExtractSupplierWarnings(dst); !slices.Equal(got, []string{"enabled separated reasoning output, other changes"}) {
+		t.Errorf("supplier warnings = %q", got)
+	}
+	if dst.Get("X-Portico-Provider") != "" || dst.Get("X-Portico-Request-Id") != "request" || !reflect.DeepEqual(src, before) {
+		t.Error("copy changed the source, exposed the provider or lost the request ID")
 	}
 }
