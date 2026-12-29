@@ -135,6 +135,7 @@ func TestOfficialMatchTakesThePublishedCurrency(t *testing.T) {
 	c.SetModels("alibaba", priced("qwen4", 2, 6), priced("qwen4-flat", 2, 6))
 	c.SetModels("alibaba-cn", in("CNY", priced("qwen4", 1.7, 5), false), in("CNY", priced("qwen4-flat", 1.7, 5), true), in("CNY", priced("qwen4-home", 1.7, 5), false))
 	c.SetModels("volcengine", in("CNY", priced("doubao-9", 0.44, 2.2), false), priced("doubao-8", 0.44, 2.2))
+	c.SetModels("xai", in("EUR", Model{ID: "grok-9"}, false), in("EUR", Model{ID: "grok-8"}, true))
 	c.SetModels("minimax", in("CNY", priced("minimax-9", 1, 2), false))
 	c.SetModels("minimax-cn", in("CNY", priced("minimax-9", 1, 2), false))
 	for _, tc := range []struct{ name, currency, want string }{
@@ -146,6 +147,7 @@ func TestOfficialMatchTakesThePublishedCurrency(t *testing.T) {
 		{"doubao-9", "CNY", "volcengine doubao-9"}, {"doubao-9", "USD", ""}, {"doubao-9", "EUR", ""},
 		{"doubao-8", "CNY", ""}, {"doubao-8", "USD", ""}, // only converted
 		{"gpt-5.5", "CNY", "openai gpt-5.5"},
+		{"grok-9", "EUR", "xai grok-9"}, {"grok-9", "USD", ""}, {"grok-9", "CNY", ""}, {"grok-8", "EUR", ""}, // in EUR only
 		{"minimax-9", "CNY", ""}, {"minimax-9", "USD", "minimax minimax-9"}, // two sites in one currency
 	} {
 		got := ""

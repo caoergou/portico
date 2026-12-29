@@ -49,6 +49,14 @@ func TestAccountChargesTheOfficialPrice(t *testing.T) {
 		32_400_000, 145_800_000, 3_240_000, 40_500_000)
 }
 
+// The catalog keeps six decimals, and the terms start from what it keeps.
+func TestAccountTermsStartFromTheSavedPrice(t *testing.T) {
+	c := officialCatalog()
+	c.SetModels("openai", priced("fine", 0.1234567, 1))
+	got := Resolve(Request{Catalog: c, Model: "fine", Policy: chargedPolicy(10_000, 10_000_000, "CNY")})
+	amounts(t, []*int64{got.Charged.Stated().InputMicrodollarsPer1M, got.InputMicrodollarsPer1M}, 123_457, 1_234_570)
+}
+
 func TestAccountTermsRoundOnceAndNeverToFree(t *testing.T) {
 	c := officialCatalog()
 	c.SetModels("openai", priced("odd", 0.000005, 0.000001), priced("huge", 9_000_000, 9_000_000))
@@ -228,7 +236,8 @@ func yuanCatalog() *catalog.Catalog {
 	}
 	c := officialCatalog()
 	c.SetModels("volcengine", in("doubao-9", 0.28, 2_000_000), priced("doubao-8", 0.28, 1.1))
-	c.SetModels("openai", in("gpt-both", 1, 9_000_000), priced("gpt-x", 3, 4))
+	euro := catalog.Model{ID: "gpt-eu", Prices: map[string]catalog.CardCurrencyPrice{"EUR": {Currency: "EUR", InputMicrosPer1M: new(int64(12_000_000)), OutputMicrosPer1M: new(int64(20_000_000))}}}
+	c.SetModels("openai", in("gpt-both", 1, 9_000_000), priced("gpt-x", 3, 4), euro)
 	return c
 }
 
@@ -261,6 +270,8 @@ func TestAccountChargesThePublishedPriceInItsCurrency(t *testing.T) {
 		"converted, and nobody chose": {"doubao-8", "CNY", nil, "", 0, false},
 		"in CNY only, charged in USD": {"doubao-9", "USD", nil, "", 0, false},
 		"in CNY only, charged in EUR": {"doubao-9", "EUR", nil, "", 0, false},
+		"in EUR only, charged in EUR": {"gpt-eu", "EUR", nil, "EUR", 10_800_000, false},
+		"in EUR only, charged in USD": {"gpt-eu", "USD", nil, "", 0, false},
 	} {
 		rate := int64(7_200_000)
 		if tc.currency == "USD" {

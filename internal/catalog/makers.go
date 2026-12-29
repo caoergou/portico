@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -259,7 +260,7 @@ func (c *Catalog) officialPrices(key string, undated bool) (out []OfficialPrice)
 	for _, at := range index.official[key] {
 		e := index.entries[at]
 		card, ok := c.LookupCard(e.ProviderID, e.Model.ID)
-		if !ok || !slices.ContainsFunc([]string{"USD", "CNY"}, func(cur string) bool { return card.Prices[cur].Complete() }) {
+		if !ok || !slices.ContainsFunc(slices.Collect(maps.Values(card.Prices)), CardCurrencyPrice.Complete) {
 			continue
 		}
 		out = append(out, OfficialPrice{List: c.PriceListFor(e.ProviderID, e.Model.ID), Model: e.Model.ID, Undated: undated})
