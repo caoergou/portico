@@ -62,18 +62,19 @@ func scaleMicroRateBPS(rate *int64, bps int64) *int64 {
 	if rate == nil {
 		return nil
 	}
-	if bps == DefaultCostFactorBPS {
-		return copyInt64Ptr(rate)
+	if bps <= 0 {
+		return new(int64)
 	}
-	if bps <= 0 || *rate <= 0 {
-		zero := int64(0)
-		return &zero
-	}
-	return scaleMicros(rate, bps, 10_000)
+	return scaleMicros(rate, bps, DefaultCostFactorBPS)
 }
 
 // scaleMicros returns rate*num/den, rounded half up and saturating.
 func scaleMicros(rate *int64, num, den int64) *int64 {
+	// A negative price means unknown. Neither a discount nor a context tier
+	// may round it into a free rate.
+	if *rate <= 0 || num == den {
+		return copyInt64Ptr(rate)
+	}
 	prod := new(big.Int).Mul(big.NewInt(*rate), big.NewInt(num))
 	prod.Add(prod, big.NewInt(den/2))
 	prod.Quo(prod, big.NewInt(den))
