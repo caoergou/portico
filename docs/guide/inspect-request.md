@@ -57,6 +57,33 @@ Members can check their balance and reset time in **Models & limits**. A **Share
 <details markdown="1">
 <summary markdown="block">
 
+### 408 · Did the upload finish?
+
+</summary>
+
+**Portico’s `upload_incomplete` means this attempt never reached a provider.** Check your connection and the client’s timeout before retrying. A proxy can also return a timeout. If you only saw a disconnect or a proxy error, check the request record before sending the same work again.
+
+**Administrator** · If the request appears in **Request records**, open it and check **Upload from client**. This shows the bytes Portico read and how long that took. If a proxy collected the body first, the client may have waited much longer.
+
+**No record?** Token counts, for example, can return this error without a request record. Look for `body_bytes` and `upload_ms` in the gateway log by request ID or by time and path. If there is a proxy, check its status and timing too.
+
+#### Clients in another region
+
+At 20 KiB/s, uploading 2 MiB takes about 102 seconds. Portico’s default HTTP/1.1 server allows 10 seconds for headers and 60 seconds for headers and body together. A long conversation may cross that limit on every turn.
+
+For a team far from the gateway, a trusted HTTPS reverse proxy near the team can **buffer the request** before forwarding it over a faster link. This can prevent the timeout. The client still has to upload the whole request.
+
+- Forward the model paths your clients use under `/v1/` and `/v1beta/` (Gemini). For monitoring, use `GET /healthz` for liveness and `GET /readyz` for readiness. Keep sign-in, setup codes and the console on the main address.
+- Use HTTPS from the client to the proxy and from the proxy to the gateway’s HTTPS endpoint. Preserve the method, path, query, credentials and [gateway’s `Host` header](install.md#public-url-https-reverse-proxy-and-trusted-proxies). Keep credentials and request content out of logs. Restrict access to temporary files if the proxy buffers to disk.
+- Check the client and proxy timeouts and body size limits. Disable automatic retries of model calls. Turn **response buffering off** so streamed tokens arrive as they are generated.
+
+Use a simulated provider to compare a small request with a larger one on the same route. Compare the time the client waited with the upload time Portico recorded.
+
+</details>
+
+<details markdown="1">
+<summary markdown="block">
+
 ### Other errors · 401, 403, 429, 502, 503
 
 </summary>
