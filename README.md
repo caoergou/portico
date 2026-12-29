@@ -62,7 +62,7 @@ Keep the demo on localhost and use only sample data. Stopping the container clea
 
 ## Deploy with AI
 
-Copy this prompt into a coding assistant with terminal access on your computer. It starts a persistent instance with local accounts. For company sign-in (OIDC) or a shared server, [choose your setup before starting](docs/guide/install.md#start-a-new-instance).
+Copy this prompt into a coding assistant with terminal access on your computer. It starts a persistent instance with local accounts. If you already built the demo image, need company sign-in (OIDC) or plan to share the server, [use the installation guide](docs/guide/install.md#start-a-new-instance).
 
 ```text
 Deploy a new Portico instance on this computer with local accounts.
@@ -70,9 +70,9 @@ Use a local Docker engine. Stop if Docker is unavailable or remote,
 port 8080 is busy, or the image tag, container or either volume exists.
 Do not change existing resources, open public ports or create tunnels.
 
-Build portico:local from https://github.com/caoergou/portico.git.
-Start it detached as portico, without --demo. Publish only
-127.0.0.1:8080:8080 and use new named volumes for both mounts.
+Build portico:latest from https://github.com/caoergou/portico.git
+Run it detached as portico with --pull=never and without --demo.
+Publish only 127.0.0.1:8080:8080 and use two new named volumes.
 Mount portico-data:/var/lib/portico and portico-keys:/keys.
 
 Wait up to 90 seconds for http://localhost:8080/readyz to return

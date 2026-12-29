@@ -116,7 +116,9 @@ class PublishedDocs(unittest.TestCase):
                 title = '用 AI 部署' if lang else 'Deploy with AI'
                 block = readme.split(f'## {title}\n', 1)[1].split('\n## ', 1)[0]
                 self.assertIn(f'```text\n{prompt}\n```', block)
-                for part in ('https://github.com/caoergou/portico.git', '127.0.0.1:8080:8080',
+                # The install guide uses bare "portico" when recreating the container.
+                for part in ('https://github.com/caoergou/portico.git', 'portico:latest', '--pull=never',
+                             '127.0.0.1:8080:8080',
                              'portico-data:/var/lib/portico', 'portico-keys:/keys',
                              'http://localhost:8080/readyz', 'http://localhost:8080/setup',
                              'docker exec portico portico-server setup-token'):

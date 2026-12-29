@@ -62,7 +62,7 @@ docker build -t portico https://github.com/caoergou/portico.git && docker run --
 
 ## 用 AI 部署
 
-复制下面的提示词，交给能在这台电脑上执行终端命令的 AI 编程助手。它会启动一个使用本地账号、保留数据的实例。如需公司单点登录（OIDC）或多人共用服务器，请先[选择安装方式](docs/guide/install.zh-CN.md#新建实例)。
+复制下面的提示词，交给能在这台电脑上执行终端命令的 AI 编程助手。它会启动一个使用本地账号、保留数据的实例。如果已构建过演示镜像、需要公司单点登录（OIDC）或准备让多人共用服务器，请按[安装指南](docs/guide/install.zh-CN.md#新建实例)操作。
 
 ```text
 请在这台电脑上新部署一个使用本地账号的 Portico 实例。
@@ -70,8 +70,9 @@ docker build -t portico https://github.com/caoergou/portico.git && docker run --
 8080 端口被占用，或下列镜像标签、容器名、任一卷名已存在，就停下说明原因。
 不要改动已有资源、对外开放端口或配置隧道。
 
-从 https://github.com/caoergou/portico.git 构建镜像 portico:local。
-用这个镜像后台启动名为 portico 的容器，不加 --demo。只映射 127.0.0.1:8080:8080，
+从 https://github.com/caoergou/portico.git 构建镜像 portico:latest。
+用这个镜像后台启动名为 portico 的容器，加 --pull=never，不加 --demo。
+只映射 127.0.0.1:8080:8080，
 挂载两个新卷 portico-data:/var/lib/portico 和 portico-keys:/keys。
 
 最多等 90 秒，确认 http://localhost:8080/readyz 返回 200 和 ready，

@@ -159,15 +159,15 @@ claude -p "Hello"</code></pre>
   <section class="section-block" id="ai-deploy">
     <div class="section-head"><h2>Deploy with AI</h2>
     <p>Copy this prompt into a coding assistant with terminal access on this computer. It starts a persistent instance with local accounts.</p></div>
-    <p class="note">Need company sign-in (OIDC) or a shared server? <a href="site-docs/install.html">Choose your setup before starting</a></p>
+    <p class="note">Already built the demo image, need company sign-in (OIDC) or sharing a server? <a href="site-docs/install.html">Use the installation guide</a></p>
     <pre><code>Deploy a new Portico instance on this computer with local accounts.
 Use a local Docker engine. Stop if Docker is unavailable or remote,
 port 8080 is busy, or the image tag, container or either volume exists.
 Do not change existing resources, open public ports or create tunnels.
 
-Build portico:local from https://github.com/caoergou/portico.git.
-Start it detached as portico, without --demo. Publish only
-127.0.0.1:8080:8080 and use new named volumes for both mounts.
+Build portico:latest from https://github.com/caoergou/portico.git
+Run it detached as portico with --pull=never and without --demo.
+Publish only 127.0.0.1:8080:8080 and use two new named volumes.
 Mount portico-data:/var/lib/portico and portico-keys:/keys.
 
 Wait up to 90 seconds for http://localhost:8080/readyz to return

@@ -159,14 +159,15 @@ claude -p "Hello"</code></pre>
   <section class="section-block" id="ai-deploy">
     <div class="section-head"><h2>用 AI 部署</h2>
     <p>把这段提示词复制给能在本机执行终端命令的 AI 编程助手。它会启动一个使用本地账号、保留数据的实例。</p></div>
-    <p class="note">需要公司单点登录（OIDC）或多人共用服务器？ <a href="site-docs/install.html">请先选择安装方式</a></p>
+    <p class="note">已有演示镜像、需要公司单点登录（OIDC）或多人共用服务器？ <a href="site-docs/install.html">请按安装指南操作</a></p>
     <pre><code>请在这台电脑上新部署一个使用本地账号的 Portico 实例。
 先确认 Docker 引擎在本机运行。若不可用、连接的是远程引擎、
 8080 端口被占用，或下列镜像标签、容器名、任一卷名已存在，就停下说明原因。
 不要改动已有资源、对外开放端口或配置隧道。
 
-从 https://github.com/caoergou/portico.git 构建镜像 portico:local。
-用这个镜像后台启动名为 portico 的容器，不加 --demo。只映射 127.0.0.1:8080:8080，
+从 https://github.com/caoergou/portico.git 构建镜像 portico:latest。
+用这个镜像后台启动名为 portico 的容器，加 --pull=never，不加 --demo。
+只映射 127.0.0.1:8080:8080，
 挂载两个新卷 portico-data:/var/lib/portico 和 portico-keys:/keys。
 
 最多等 90 秒，确认 http://localhost:8080/readyz 返回 200 和 ready，

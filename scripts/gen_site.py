@@ -38,9 +38,9 @@ Use a local Docker engine. Stop if Docker is unavailable or remote,
 port 8080 is busy, or the image tag, container or either volume exists.
 Do not change existing resources, open public ports or create tunnels.
 
-Build portico:local from https://github.com/caoergou/portico.git.
-Start it detached as portico, without --demo. Publish only
-127.0.0.1:8080:8080 and use new named volumes for both mounts.
+Build portico:latest from https://github.com/caoergou/portico.git
+Run it detached as portico with --pull=never and without --demo.
+Publish only 127.0.0.1:8080:8080 and use two new named volumes.
 Mount portico-data:/var/lib/portico and portico-keys:/keys.
 
 Wait up to 90 seconds for http://localhost:8080/readyz to return
@@ -55,8 +55,9 @@ restart the container while keeping both volumes.""",
 8080 端口被占用，或下列镜像标签、容器名、任一卷名已存在，就停下说明原因。
 不要改动已有资源、对外开放端口或配置隧道。
 
-从 https://github.com/caoergou/portico.git 构建镜像 portico:local。
-用这个镜像后台启动名为 portico 的容器，不加 --demo。只映射 127.0.0.1:8080:8080，
+从 https://github.com/caoergou/portico.git 构建镜像 portico:latest。
+用这个镜像后台启动名为 portico 的容器，加 --pull=never，不加 --demo。
+只映射 127.0.0.1:8080:8080，
 挂载两个新卷 portico-data:/var/lib/portico 和 portico-keys:/keys。
 
 最多等 90 秒，确认 http://localhost:8080/readyz 返回 200 和 ready，
@@ -721,7 +722,7 @@ claude -p "Hello"</code></pre>
   <section class="section-block" id="ai-deploy">
     <div class="section-head"><h2>{tr('用 AI 部署', 'Deploy with AI')}</h2>
     <p>{tr('把这段提示词复制给能在本机执行终端命令的 AI 编程助手。它会启动一个使用本地账号、保留数据的实例。', 'Copy this prompt into a coding assistant with terminal access on this computer. It starts a persistent instance with local accounts.')}</p></div>
-    <p class="note">{tr('需要公司单点登录（OIDC）或多人共用服务器？', 'Need company sign-in (OIDC) or a shared server?')} <a href="site-docs/install.html">{tr('请先选择安装方式', 'Choose your setup before starting')}</a></p>
+    <p class="note">{tr('已有演示镜像、需要公司单点登录（OIDC）或多人共用服务器？', 'Already built the demo image, need company sign-in (OIDC) or sharing a server?')} <a href="site-docs/install.html">{tr('请按安装指南操作', 'Use the installation guide')}</a></p>
     <pre><code>{esc(AI_DEPLOY[lang])}</code></pre>
     <p>{tr('请在自己的终端里获取初始化口令，别把口令发到对话里。创建管理员并备份凭证封存密钥后，就可以', 'Run the setup command yourself in a private terminal. Keep the code out of chat. After creating the administrator and backing up the sealing key, ')}<a href="site-docs/connect-provider.html">{tr('接入供应商', 'connect a provider')}</a>{tr('。', '.')}</p>
   </section>
