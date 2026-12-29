@@ -3,6 +3,7 @@ package gateway
 import (
 	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -195,7 +196,10 @@ func (in reportLinkChange) apply(s *extensionSettings, c extension.Catalog, path
 		}
 		var sample subscription.Samples
 		if _, err := sample.Read(path, in.Source, in.Plugin, "", time.Now().UTC()); err != nil {
-			return errBadRequest
+			if errors.Is(err, subscription.ErrReportUnreadable) {
+				return hintReportUnreadable
+			}
+			return hintReportInvalid
 		}
 		link := reportLink{ID: newID(), Allowance: sample.Current.Allowance, Source: in.Source, Plugin: in.Plugin, Resource: sample.Current.Resource, Members: map[string]string{}}
 		for _, ref := range in.Accounts {
@@ -310,7 +314,20 @@ func (g *Gateway) handleSubscriptionProviders(w http.ResponseWriter, r *http.Req
 				choices = append(choices, choice{offer.ID, offer.Name, offer.Vendor, offer.Product, eligible})
 			}
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"revision": rev, "providers": choices, "reports": g.reportViews(r.Context(), settings, accounts, path, c, false)})
+		out := map[string]any{"revision": rev, "providers": choices, "reports": g.reportViews(r.Context(), settings, accounts, path, c, false)}
+		if c.LoadError != "" {
+			out["catalog_error"] = c.LoadError
+		}
+		if c.Unreadable > 0 {
+			out["catalog_unreadable"] = c.Unreadable
+		}
+		if c.BadSignature > 0 {
+			out["catalog_bad_signature"] = c.BadSignature
+		}
+		if c.Rejected > 0 {
+			out["catalog_rejected"] = c.Rejected
+		}
+		writeJSON(w, http.StatusOK, out)
 		return
 	}
 	var in reportLinkChange

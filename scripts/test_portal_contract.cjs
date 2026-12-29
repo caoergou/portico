@@ -1260,3 +1260,34 @@ test('System health puts the alert first, titles a session by its person, and on
   assert.equal(row().by('data-row-title', '').textContent, 'Sam Lee · Claude Code')
   assert.equal(row().by('data-pause-id', session.id).getAttribute('aria-label'), 'Pause new requests · Sam Lee · Claude Code · #task-1')
 })
+
+test('plugins page and report connection name each package and report load failure cause (#48)', async t => {
+  let held = {
+    revision: 0, unavailable: true, installed: {}, bindings: {}, managed: [],
+    catalog: { configured: true, load_error: 'invalid_public_key', unreadable: 0, bad_signature: 0, rejected: 0, offers: [] },
+  }
+  const { page } = await open(t, '/plugins', {
+    prefs: new Map([['portico-lang', 'en']]),
+    answers: { ...answers, '/admin/api/extensions': () => held },
+  })
+  await later()
+  assert.match(page.by('data-testid', 'plugins-page').textContent, /PORTICO_EXTENSION_PUBLIC_KEY/)
+
+  held = { ...held, catalog: { ...held.catalog, load_error: 'directory_unreadable' } }
+  await button(page, 'data-refresh').click()
+  await later()
+  assert.match(page.by('data-testid', 'plugins-page').textContent, /PORTICO_EXTENSION_DIR/)
+
+  held = { ...held, unavailable: false, catalog: { configured: true, unreadable: 0, bad_signature: 0, rejected: 0, offers: [] } }
+  await button(page, 'data-refresh').click()
+  await later()
+  assert.match(page.by('data-testid', 'plugins-page').textContent, /No signed packages were found/)
+
+  held = { ...held, catalog: { configured: true, unreadable: 2, bad_signature: 3, rejected: 1, offers: [] } }
+  await button(page, 'data-refresh').click()
+  await later()
+  const mixedText = page.by('data-testid', 'plugins-page').textContent
+  assert.match(mixedText, /Packages that could not be read · 2/)
+  assert.match(mixedText, /signature did not match · 3/)
+  assert.match(mixedText, /package manifest is invalid · 1/)
+})

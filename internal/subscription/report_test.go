@@ -2,6 +2,7 @@ package subscription
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -73,6 +74,12 @@ func TestSourceScope(t *testing.T) {
 		if _, err := samples.Read(dir, pair[0], pair[1], pair[2], now); err == nil {
 			t.Fatalf("wrong source accepted %v", pair)
 		}
+	}
+	if _, err := samples.Read(dir, "missing", "example.usage", "team", now); !errors.Is(err, ErrReportUnreadable) {
+		t.Fatalf("missing report err = %v, want ErrReportUnreadable", err)
+	}
+	if _, err := samples.Read(dir, "../team", "example.usage", "team", now); errors.Is(err, ErrReportUnreadable) || err == nil {
+		t.Fatalf("invalid source err = %v, want invalid (not ErrReportUnreadable)", err)
 	}
 }
 

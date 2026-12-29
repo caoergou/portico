@@ -11,7 +11,10 @@ import (
 	"github.com/caoergou/portico/internal/extension"
 )
 
-var invalid = errors.New("invalid subscription report")
+var (
+	invalid             = errors.New("invalid subscription report")
+	ErrReportUnreadable = errors.New("subscription report could not be read")
+)
 
 type Report struct {
 	Withdrawn   bool      `json:"withdrawn,omitempty"`
@@ -68,12 +71,15 @@ func readReport(path, source string, now time.Time) (Report, error) {
 	}
 	root, err := os.OpenRoot(path)
 	if err != nil {
-		return Report{}, invalid
+		return Report{}, ErrReportUnreadable
 	}
 	defer root.Close()
 	data, err := extension.Read(root, "reports/"+source+".usage.json")
+	if err != nil {
+		return Report{}, ErrReportUnreadable
+	}
 	var r Report
-	if err != nil || extension.Decode(data, &r) != nil || !r.valid(now) {
+	if extension.Decode(data, &r) != nil || !r.valid(now) {
 		return Report{}, invalid
 	}
 	return r, nil
@@ -278,6 +284,9 @@ func (s *Samples) ReadChecked(path, source, id, resource string, now time.Time, 
 		s.Current.Observed.After(r.Observed) {
 		s.gap = true
 		s.Previous = Report{}
+		if err != nil {
+			return Snapshot{State: "unavailable"}, err
+		}
 		return Snapshot{State: "unavailable"}, invalid
 	}
 	if accept != nil && !accept(r) {

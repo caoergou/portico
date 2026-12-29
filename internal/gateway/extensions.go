@@ -3,10 +3,12 @@ package gateway
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"os"
 	"slices"
 	"strconv"
+	"sync"
 
 	"github.com/caoergou/portico/internal/access"
 	"github.com/caoergou/portico/internal/extension"
@@ -35,9 +37,67 @@ type extensionSettings struct {
 	Links     []reportLink            `json:"links"`
 }
 
+type extensionLoadState struct {
+	mu           sync.Mutex
+	loadError    string
+	unreadable   int
+	badSignature int
+	rejected     int
+	emptyWarned  bool
+}
+
+var extLoadLog extensionLoadState
+
+func resetExtensionLoadLog() {
+	extLoadLog.mu.Lock()
+	extLoadLog.loadError = ""
+	extLoadLog.unreadable = 0
+	extLoadLog.badSignature = 0
+	extLoadLog.rejected = 0
+	extLoadLog.emptyWarned = false
+	extLoadLog.mu.Unlock()
+}
+
+func logExtensionCatalog(c extension.Catalog) {
+	if !c.Configured {
+		resetExtensionLoadLog()
+		return
+	}
+	empty := c.LoadError == "" && len(c.Offers) == 0 && c.Unreadable == 0 && c.BadSignature == 0 && c.Rejected == 0
+	extLoadLog.mu.Lock()
+	warnLoad := c.LoadError != "" && c.LoadError != extLoadLog.loadError
+	warnUnreadable := c.Unreadable > 0 && c.Unreadable != extLoadLog.unreadable
+	warnBadSig := c.BadSignature > 0 && c.BadSignature != extLoadLog.badSignature
+	warnRejected := c.Rejected > 0 && c.Rejected != extLoadLog.rejected
+	warnEmpty := empty && !extLoadLog.emptyWarned
+	extLoadLog.loadError = c.LoadError
+	extLoadLog.unreadable = c.Unreadable
+	extLoadLog.badSignature = c.BadSignature
+	extLoadLog.rejected = c.Rejected
+	extLoadLog.emptyWarned = empty
+	extLoadLog.mu.Unlock()
+
+	if warnLoad {
+		slog.Warn("extension catalog could not be loaded", "reason", c.LoadError)
+	}
+	if warnUnreadable {
+		slog.Warn("extension package files could not be read", "reason", "package_unreadable", "count", c.Unreadable)
+	}
+	if warnBadSig {
+		slog.Warn("extension packages failed signature verification", "reason", "signature_mismatch", "count", c.BadSignature)
+	}
+	if warnRejected {
+		slog.Warn("extension packages failed manifest validation", "reason", "manifest_invalid", "count", c.Rejected)
+	}
+	if warnEmpty {
+		slog.Warn("extension directory contains no signed packages", "reason", "no_packages_found")
+	}
+}
+
 func extensionDirectory() (string, extension.Catalog, error) {
 	path := os.Getenv("PORTICO_EXTENSION_DIR")
 	c, err := extension.Load(path, os.Getenv("PORTICO_EXTENSION_PUBLIC_KEY"))
+	logExtensionCatalog(c)
 	return path, c, err
 }
 
