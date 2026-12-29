@@ -101,10 +101,11 @@
 <p>The demo simulates providers. No money changes hands. These figures come from a local run with the demo clock set to 15 December 2026 at 10:00 UTC. The billing report and CSV matched on all nine request IDs. Amounts can vary with the demo date.</p>
 <h2 id="check-the-nine-requests-yourself">Check the nine requests yourself</h2>
 <ol>
-<li><a href="https://eric.run.place/portico/#demo">Open the demo</a> or <a href="https://eric.run.place/portico/#quickstart">run it locally</a>. Sign in as <strong>Alice</strong>, the administrator.</li>
+<li>On the <a href="https://eric.run.place/portico/#demo">demo page</a>, select <strong>Open the hosted demo</strong>, or <a href="https://eric.run.place/portico/#quickstart">run it locally</a>. For this example, sign in as <strong>Alice</strong>, the administrator.</li>
 <li>Under <strong>Members</strong> → <strong>Service accounts</strong>, find <strong>Weekly report</strong>. Alice owns it. In <strong>Groups &amp; limits</strong>, open <strong>Data</strong> to see the shared monthly limit.</li>
-<li>In <strong>Request records</strong>, search for <code>Weekly report</code>. Open the refused request and check the limit, spending and holds at the time.</li>
-<li>Close the details and select <strong>Task sessions</strong> → <strong>Last 7 days</strong>. Open the <strong>Weekly report</strong> run with nine requests. Eight settled. The last one is marked <code>not_billed</code> in the billing export.</li>
+<li>In <strong>Request records</strong>, search for <code>Weekly report</code>. Open the refused request, copy its request ID and check the limit, spending and holds at the time.</li>
+<li>Close the details and select <strong>Task sessions</strong> → <strong>Last 7 days</strong>. Open the <strong>Weekly report</strong> run with nine requests. Eight settled. Note the run date.</li>
+<li>To check the CSV locally, open <strong>Request records</strong> → <strong>Billing</strong> and choose a period that includes that run. Early in the month, it can fall in the previous month. Select <strong>Export CSV</strong> and find the copied ID in <code>x_portico_request_id</code>. That row has <code>not_billed</code> in <code>x_portico_charge</code>. Filter by its <code>x_portico_run_id</code> to see all nine rows.</li>
 </ol>
 <p>A request that fails <strong>after</strong> reaching a provider can still cost money. If the provider has yet to report usage, leave that cost pending until you can confirm it.</p>
 <p><a href="limits-and-billing.html">Set a shared group limit</a> · <a href="inspect-request.html">Look up a request ID</a> · <a href="https://github.com/caoergou/portico/blob/main/docs/demo.md">Take the full demo tour</a></p>

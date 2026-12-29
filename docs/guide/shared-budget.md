@@ -17,10 +17,11 @@ The demo simulates providers. No money changes hands. These figures come from a 
 
 ## Check the nine requests yourself
 
-1. [Open the demo](https://eric.run.place/portico/#demo) or [run it locally](https://eric.run.place/portico/#quickstart). Sign in as **Alice**, the administrator.
+1. On the [demo page](https://eric.run.place/portico/#demo), select **Open the hosted demo**, or [run it locally](https://eric.run.place/portico/#quickstart). For this example, sign in as **Alice**, the administrator.
 2. Under **Members** → **Service accounts**, find **Weekly report**. Alice owns it. In **Groups & limits**, open **Data** to see the shared monthly limit.
-3. In **Request records**, search for `Weekly report`. Open the refused request and check the limit, spending and holds at the time.
-4. Close the details and select **Task sessions** → **Last 7 days**. Open the **Weekly report** run with nine requests. Eight settled. The last one is marked `not_billed` in the billing export.
+3. In **Request records**, search for `Weekly report`. Open the refused request, copy its request ID and check the limit, spending and holds at the time.
+4. Close the details and select **Task sessions** → **Last 7 days**. Open the **Weekly report** run with nine requests. Eight settled. Note the run date.
+5. To check the CSV locally, open **Request records** → **Billing** and choose a period that includes that run. Early in the month, it can fall in the previous month. Select **Export CSV** and find the copied ID in `x_portico_request_id`. That row has `not_billed` in `x_portico_charge`. Filter by its `x_portico_run_id` to see all nine rows.
 
 A request that fails **after** reaching a provider can still cost money. If the provider has yet to report usage, leave that cost pending until you can confirm it.
 

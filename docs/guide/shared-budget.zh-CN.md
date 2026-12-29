@@ -17,10 +17,11 @@
 
 ## 自己核对这九次请求
 
-1. [打开在线演示](https://eric.run.place/portico/zh/#demo)或[在本机运行](https://eric.run.place/portico/zh/#quickstart)，选择管理员 **Alice** 登录。
+1. 在[演示页面](https://eric.run.place/portico/zh/#demo)点「打开在线演示」，也可以[在本机运行](https://eric.run.place/portico/zh/#quickstart)。查看周报时，选择管理员 **Alice** 登录。
 2. 在「成员与预算」→「服务账号」中找到 **Weekly report**，负责人是 Alice。再到「分组与上限」打开 **Data**，查看共用的月度上限。
-3. 在「请求记录」中搜索 `Weekly report`，点开被拒绝的请求，核对当时的上限、已用金额和预留金额。
-4. 关掉详情，切到「任务会话」，时间范围选「近 7 天」。打开有 9 次请求的 **Weekly report**。前 8 次已结算，最后一次在账单导出中标为 `not_billed`。
+3. 在「请求记录」中搜索 `Weekly report`，点开被拒绝的请求，复制请求 ID，核对当时的上限、已用金额和预留金额。
+4. 关掉详情，切到「任务会话」，时间范围选「近 7 天」。打开有 9 次请求的 **Weekly report**。前 8 次已结算。记下这次周报的日期。
+5. 如需在本机核对 CSV，打开「请求记录」→「计费」，选择覆盖这次周报的时间范围。月初查看时，任务可能发生在上个月。点「导出 CSV」，在 `x_portico_request_id` 列找到刚才复制的请求 ID。这一行的 `x_portico_charge` 为 `not_billed`。按同一行的 `x_portico_run_id` 筛选，即可看到全部 9 笔记录。
 
 请求如果在**发给供应商之后**才失败，仍可能产生费用。供应商尚未报告用量时，费用应保留为待确认，不能按零元算。
 

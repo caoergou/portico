@@ -101,10 +101,11 @@
 <p>演示使用模拟供应商，不会实际扣款。上表来自一次本地演示，模拟时钟设为 2026 年 12 月 15 日 10:00 UTC。按请求 ID 逐笔核对，账单和导出的 CSV 中 9 笔记录一致。演示日期不同，金额可能会变化。</p>
 <h2 id="自己核对这九次请求">自己核对这九次请求</h2>
 <ol>
-<li><a href="https://eric.run.place/portico/zh/#demo">打开在线演示</a>或<a href="https://eric.run.place/portico/zh/#quickstart">在本机运行</a>，选择管理员 <strong>Alice</strong> 登录。</li>
+<li>在<a href="https://eric.run.place/portico/zh/#demo">演示页面</a>点「打开在线演示」，也可以<a href="https://eric.run.place/portico/zh/#quickstart">在本机运行</a>。查看周报时，选择管理员 <strong>Alice</strong> 登录。</li>
 <li>在「成员与预算」→「服务账号」中找到 <strong>Weekly report</strong>，负责人是 Alice。再到「分组与上限」打开 <strong>Data</strong>，查看共用的月度上限。</li>
-<li>在「请求记录」中搜索 <code>Weekly report</code>，点开被拒绝的请求，核对当时的上限、已用金额和预留金额。</li>
-<li>关掉详情，切到「任务会话」，时间范围选「近 7 天」。打开有 9 次请求的 <strong>Weekly report</strong>。前 8 次已结算，最后一次在账单导出中标为 <code>not_billed</code>。</li>
+<li>在「请求记录」中搜索 <code>Weekly report</code>，点开被拒绝的请求，复制请求 ID，核对当时的上限、已用金额和预留金额。</li>
+<li>关掉详情，切到「任务会话」，时间范围选「近 7 天」。打开有 9 次请求的 <strong>Weekly report</strong>。前 8 次已结算。记下这次周报的日期。</li>
+<li>如需在本机核对 CSV，打开「请求记录」→「计费」，选择覆盖这次周报的时间范围。月初查看时，任务可能发生在上个月。点「导出 CSV」，在 <code>x_portico_request_id</code> 列找到刚才复制的请求 ID。这一行的 <code>x_portico_charge</code> 为 <code>not_billed</code>。按同一行的 <code>x_portico_run_id</code> 筛选，即可看到全部 9 笔记录。</li>
 </ol>
 <p>请求如果在<strong>发给供应商之后</strong>才失败，仍可能产生费用。供应商尚未报告用量时，费用应保留为待确认，不能按零元算。</p>
 <p><a href="limits-and-billing.html">设置组共用额度</a> · <a href="inspect-request.html">按请求 ID 排查</a> · <a href="https://github.com/caoergou/portico/blob/main/docs/demo.zh-CN.md">体验完整演示</a></p>
