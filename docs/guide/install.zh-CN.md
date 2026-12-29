@@ -75,7 +75,7 @@
 - 配置可信反向代理的 IP 或 CIDR（在 `portico.yaml` 中设置 `trusted_proxies`，或在 `.env` 中以逗号分隔设置 `PORTICO_TRUSTED_PROXIES`，例如 `127.0.0.1/32,10.0.0.0/8`），并让反向代理转发 `X-Forwarded-For` 或 `X-Real-IP`。这样登录、首次设置与接入码的速率限制会按各真实客户端分别计数，避免全部流量共享反向代理地址；密钥的 IP 白名单与最近使用 IP 也会指向真实客户端，不配置时两者看到的都是反向代理。请求记录里的来源地址遵循同一规则。来自未列入列表对端的转发头会被直接忽略。
 - 如需经由反向代理或从非回环地址抓取 `/metrics`，请在 `.env` 中设置 `PORTICO_METRICS_TOKEN`，并在请求时携带 `Authorization: Bearer <token>`。
 
-修改 `.env` 后执行 `docker compose up -d` 使其生效。其他可选设置（如默认值为 `8080` 的 `PORTICO_PORT`、用于放行私网供应商的 `PORTICO_EGRESS_ALLOW_CIDRS`）详见[自托管指南](https://github.com/caoergou/portico/blob/main/deploy/selfhost/README.zh-CN.md)。
+修改 `.env` 后执行 `docker compose up -d` 使其生效。其他可选设置（如默认值为 `8080` 的 `PORTICO_PORT`、用于放行私网供应商的 `PORTICO_EGRESS_ALLOW_CIDRS`）详见[自托管指南](https://github.com/caoergou/portico/blob/main/deploy/selfhost/README.zh-CN.md)。加载签名插件包需要另一个 Compose 文件和一个 Portico 能读取的目录，见[加载签名插件包](https://github.com/caoergou/portico/blob/main/deploy/selfhost/README.zh-CN.md#加载签名插件包)。
 
 **“当前地址与 Portico 的对外地址不一致。”** 登录前或保存更改被拒绝时（[`403 origin_mismatch`](../api.md#portal-sign-in-methods)），你可能会看到这条提示。请核对浏览器地址和提示地址的协议、主机名和端口。确认是团队使用的地址后再打开。不确定时，先联系管理员核实。
 
