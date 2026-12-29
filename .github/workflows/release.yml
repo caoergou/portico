@@ -310,5 +310,5 @@ jobs:
               "$dist_dir/portico_${TAG}_windows_amd64.zip" \
               "$dist_dir/portico_${TAG}_windows_arm64.zip" \
               "$dist_dir/SHA256SUMS.txt" \
-              --verify-tag --title "Portico $TAG" --notes-file "$RUNNER_TEMP/notes.md"
+              --verify-tag --title "Portico $TAG" --notes-file "$RUNNER_TEMP/notes.md" --generate-notes
           fi
