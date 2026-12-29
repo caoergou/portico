@@ -142,6 +142,17 @@ func (v *StreamTerminalVerifier) mergeUsage(next pricing.Usage) {
 			v.usage[dim] = val
 		}
 	}
+	// The Messages adapter reports cumulative snapshots. InvalidCacheWrite
+	// is a status, not a counter. A reconciled snapshot may repair it.
+	if _, invalid := v.usage[pricing.InvalidCacheWrite]; invalid {
+		_, stillInvalid := next[pricing.InvalidCacheWrite]
+		total, reported := next["cache_write_tokens"]
+		if !stillInvalid && reported && total == v.usage["cache_write_tokens"] &&
+			total == next[pricing.Write5m]+next[pricing.Write1h] &&
+			next[pricing.Write5m] == v.usage[pricing.Write5m] && next[pricing.Write1h] == v.usage[pricing.Write1h] {
+			delete(v.usage, pricing.InvalidCacheWrite)
+		}
+	}
 	if len(v.usage) == 0 {
 		v.usage = nil
 	}

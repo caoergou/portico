@@ -2,8 +2,10 @@ package model
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
+	"github.com/caoergou/portico/internal/catalog"
 	"github.com/caoergou/portico/internal/pricing"
 )
 
@@ -144,5 +146,43 @@ func TestMessagesCacheWriteRecovery(t *testing.T) {
 	u := a.toUsage()
 	if u["cache_write_tokens"] != 1200 || u["output_tokens"] != 10 || u[pricing.Write1h] != 300 || u[pricing.InvalidCacheWrite] != 0 {
 		t.Errorf("a valid later frame must recover the affected counters: %v", u)
+	}
+}
+
+func TestMessagesCacheWriteStreamRecovery(t *testing.T) {
+	for _, tc := range []struct {
+		name, first, last string
+		pending           bool
+	}{
+		{"corrected", `"ephemeral_5m_input_tokens":900,"ephemeral_1h_input_tokens":"bad"`, `"ephemeral_5m_input_tokens":900,"ephemeral_1h_input_tokens":100`, false},
+		{"shrinking component", `"ephemeral_5m_input_tokens":900,"ephemeral_1h_input_tokens":100`, `"ephemeral_5m_input_tokens":950,"ephemeral_1h_input_tokens":50`, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			wire := `data: {"type":"message_start","message":{"id":"msg_mock","role":"assistant","type":"message","content":[],"usage":{"input_tokens":8,"output_tokens":1,"cache_creation_input_tokens":1000,"cache_creation":{` + tc.first + `}}}}
+
+data: {"type":"message_delta","delta":{},"usage":{"cache_creation":{"ephemeral_1h_input_tokens":-1}}}
+
+data: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":10,"cache_creation_input_tokens":1000,"cache_creation":{` + tc.last + `}}}
+
+data: {"type":"message_stop"}
+
+`
+			direct, err := readMessagesStream(strings.NewReader(wire), func(messageEvent, []byte) error { return nil })
+			if err != nil {
+				t.Fatal(err)
+			}
+			state := &IRCodecState{OriginProtocol: ProtocolResponses, TargetProtocol: ProtocolMessages}
+			converted, err := (messagesProtocolCodec{}).DecodeStream(t.Context(), strings.NewReader(wire), state, func(CanonicalStreamEvent) error { return nil })
+			if err != nil {
+				t.Fatal(err)
+			}
+			rates := pricing.CatalogReferenceRates(catalog.NewEmbedded(), "anthropic", "claude-sonnet-4-6")
+			for name, u := range map[string]pricing.Usage{"direct": direct, "converted": converted} {
+				cost, _, pending := pricing.ComputeMicrodollars(rates, u)
+				if pending != tc.pending || u["cache_write_tokens"] != 1000 || u[pricing.Write1h] != 100 || !pending && (cost == nil || *cost != 4149) {
+					t.Errorf("%s: unexpected usage or settlement: %v pending=%v", name, u, pending)
+				}
+			}
+		})
 	}
 }
