@@ -391,6 +391,38 @@ func TestOfficialPricingFollowsTheCatalog(t *testing.T) {
 	}
 }
 
+// An entry that leaves the catalog takes its price along. A model that matched it goes on
+// with the next source, and one for which somebody chose the entry has no price.
+func TestOfficialPricingWhenTheEntryLeavesTheCatalog(t *testing.T) {
+	e := newTermsEnv(t)
+	e.readList(map[string]provider.ModelCard{"gpt-x": {Price: quoteUSD(2_000_000, 10_000_000, 500_000), PriceStated: true}})
+	e.billing(yuanTerms)
+	c := e.conn()
+	c.AutoSync, c.autoSyncSet = true, true
+	if _, err := e.g.saveConnection(c, false); err != nil {
+		t.Fatal(err)
+	}
+	list := quoteUSD(2_000_000, 10_000_000, 500_000)
+	refresh := func() { e.readList(map[string]provider.ModelCard{"gpt-x": {Price: list, PriceStated: true}}) }
+	refresh()
+	if p := e.adminPrice(); p.Source != "official" || *p.Input != 19.44 {
+		t.Fatalf("before: %+v", p)
+	}
+	e.g.Catalog = catalog.New()
+	if p := e.adminPrice(); p == nil || p.Source != "provider" || p.Currency != "USD" || *p.Input != 1.8 {
+		t.Fatalf("matched: %+v", p)
+	}
+	refresh()
+
+	e.g.Catalog = upgradeCatalog()
+	e.save(`{"official_price":{"list":"openai","model":"gpt-x"}}`, 200)
+	e.g.Catalog = catalog.New()
+	if p, s := e.adminPrice(), e.supplier(); p != nil || !s.Unpriced || s.OfficialPrice == nil || s.OfficialPrice.Price != nil {
+		t.Fatalf("chosen: %+v %+v", p, s)
+	}
+	e.refused()
+}
+
 // Nothing that the terms leave out is guessed.
 func TestOfficialPricingRefusesIncompleteTerms(t *testing.T) {
 	e := newTermsEnv(t)
@@ -444,7 +476,8 @@ func TestOfficialPricingRefusesIncompleteTerms(t *testing.T) {
 	if terms := e.conn().OfficialPricing; terms == nil || *terms != (pricing.OfficialTerms{Currency: "CNY", RateMicros: 7_200_000}) {
 		t.Fatalf("terms: %+v", terms)
 	}
-	write(`"cost_factor_bps":null`, 400) // it would become 1 without a word
+	write(`"cost_factor_bps":null`, 400)  // it would become 1 without a word
+	write(`"official_pricing":null`, 200) // turning it off takes no number
 }
 
 const defaultPrice = `"rate_card":{"currency":"USD","input_microdollars_per_1m":33000000,"output_microdollars_per_1m":44000000}`

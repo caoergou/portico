@@ -238,9 +238,9 @@
 </summary>
 <p>Open the price on the provider or model page. Match the maker and site your reseller uses. Prices in China and elsewhere can differ. Use <strong>Custom price</strong> or <strong>Contract multiplier</strong> if the reseller charges a different amount.</p>
 <ul>
-<li>For several models, select <strong>Choose official prices for models without a price</strong> on the provider page. Select models individually or by maker. If any changed in the meantime, nothing is saved and your selections remain.</li>
+<li>For several models, select <strong>Choose official prices for models without a price</strong> on the provider page. Select models individually or by maker. If any changed in the meantime, nothing is saved and your selections remain. At a provider that charges official prices, the button is <strong>Confirm official prices</strong>. Its list also has the models with a candidate that another price applies to now.</li>
 <li>An official price uses peak rates. When the provider omits maximum input or output lengths, Portico uses the same catalog entry to estimate requests with video or no stated output limit.</li>
-<li>Enter rates manually if the maker is unknown. If the selected entry leaves the catalog, the model becomes unpriced until you choose again.</li>
+<li>Enter rates manually if the maker is unknown. If the selected entry leaves the catalog, the model becomes unpriced until you choose again. A model that got its official price without a choice goes on with the next source above, which can have another amount and currency. Portico sends no notice of that change. The model’s row on the provider page and each request record name the source, so check them after a catalog update.</li>
 </ul>
 <p>At a provider that <a href="connect-provider.html#import-an-existing-configuration">charges official prices</a>, a name like <code>google/gemini-2.5-pro</code> gets the official price of <code>gemini-2.5-pro</code> without a choice, because Google is its maker. At every other provider, such a name does not select a price. Older prices derived from names are preserved. See <a href="upgrade-and-backup.html#prices-of-model-names-with-a-prefix">upgrade notes</a>.</p>
 </details>

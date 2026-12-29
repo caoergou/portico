@@ -238,9 +238,9 @@ Catalog prices default to USD. Alibaba Cloud in Beijing also has CNY prices for 
 
 Open the price on the provider or model page. Match the maker and site your reseller uses. Prices in China and elsewhere can differ. Use **Custom price** or **Contract multiplier** if the reseller charges a different amount.
 
-- For several models, select **Choose official prices for models without a price** on the provider page. Select models individually or by maker. If any changed in the meantime, nothing is saved and your selections remain.
+- For several models, select **Choose official prices for models without a price** on the provider page. Select models individually or by maker. If any changed in the meantime, nothing is saved and your selections remain. At a provider that charges official prices, the button is **Confirm official prices**. Its list also has the models with a candidate that another price applies to now.
 - An official price uses peak rates. When the provider omits maximum input or output lengths, Portico uses the same catalog entry to estimate requests with video or no stated output limit.
-- Enter rates manually if the maker is unknown. If the selected entry leaves the catalog, the model becomes unpriced until you choose again.
+- Enter rates manually if the maker is unknown. If the selected entry leaves the catalog, the model becomes unpriced until you choose again. A model that got its official price without a choice goes on with the next source above, which can have another amount and currency. Portico sends no notice of that change. The model’s row on the provider page and each request record name the source, so check them after a catalog update.
 
 At a provider that [charges official prices](connect-provider.md#import-an-existing-configuration), a name like `google/gemini-2.5-pro` gets the official price of `gemini-2.5-pro` without a choice, because Google is its maker. At every other provider, such a name does not select a price. Older prices derived from names are preserved. See [upgrade notes](upgrade-and-backup.md#prices-of-model-names-with-a-prefix).
 

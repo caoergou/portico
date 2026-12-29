@@ -83,7 +83,7 @@ func TestOfficialMatchIsCertain(t *testing.T) {
 	c := makerCatalog()
 	c.SetModels("volcengine", priced("doubao-9", 0.44, 2.2))
 	for name, want := range map[string]string{
-		"gpt-5.5": "openai gpt-5.5", "openai/GPT-5-5": "openai gpt-5.5", "claude-sonnet-4.5": "anthropic claude-sonnet-4-5",
+		"gpt-5.5": "openai gpt-5.5", "openai/GPT-5-5": "openai gpt-5.5", "gpt.5.5": "openai gpt-5.5", "claude-sonnet-4.5": "anthropic claude-sonnet-4-5",
 		"gpt-4o-2024-08-06": "openai gpt-4o-2024-08-06", // the date has an entry
 		"z-ai/glm-4.6":      "zai glm-4.6",              // the site that states USD
 		"zhipuai/GLM-4-6":   "zai glm-4.6", "Anthropic/claude-sonnet-4.5": "anthropic claude-sonnet-4-5",
@@ -110,6 +110,12 @@ func TestOfficialMatchIsCertain(t *testing.T) {
 		}
 		if len(c.OfficialPrices(name, "")) == 0 {
 			t.Errorf("%q: no offer", name)
+		}
+	}
+	// An addition that can mean another price is not even an offer.
+	for _, name := range []string{"vip/gpt-5.5-high", "vip/gpt-5.5:free", "gpt-5.5-high", "gpt-5.5:thinking"} {
+		if _, ok := c.OfficialMatch(name, "USD"); ok || len(c.OfficialPrices(name, "")) > 0 {
+			t.Errorf("%q: offered", name)
 		}
 	}
 	c.SetModels("xai", priced("gpt-5.5", 1, 1))
@@ -151,6 +157,18 @@ func TestOfficialMatchTakesThePublishedCurrency(t *testing.T) {
 		}
 		if tc.want == "" && len(c.OfficialPrices(tc.name, "")) == 0 {
 			t.Errorf("%s in %s: no offer", tc.name, tc.currency)
+		}
+	}
+}
+
+// The example of the guide: a contract in HKD starts from the USD price of the global site.
+func TestOfficialMatchOnTheBundledCatalog(t *testing.T) {
+	c := NewEmbedded()
+	for currency, want := range map[string]string{"CNY": "alibaba-cn CNY", "USD": "alibaba USD", "HKD": "alibaba USD"} {
+		p, ok := c.OfficialMatch("qwen3.8-max", currency)
+		card, _ := c.LookupCard(p.List.ID, p.Model)
+		if q, converted := PublishedQuote(card, currency); !ok || converted || p.List.ID+" "+q.Currency != want {
+			t.Errorf("in %s: %v %s %s", currency, ok, p.List.ID, q.Currency)
 		}
 	}
 }
