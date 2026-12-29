@@ -69,25 +69,6 @@ func TestNamespaceTools_FlattenRestoreAnd8MiBCap(t *testing.T) {
 		},
 	}
 
-	flat, nsCodec, err := FlattenResponsesNamespaceTools(rawTools)
-	if err != nil {
-		t.Fatalf("FlattenResponsesNamespaceTools failed: %v", err)
-	}
-	if len(flat) != 3 {
-		t.Fatalf("expected 3 flattened tools, got %d: %#v", len(flat), flat)
-	}
-	if flat[0]["name"] != "github__create_issue" || flat[1]["name"] != "github__merge_pr" || flat[2]["name"] != "ping" {
-		t.Fatalf("unexpected flattened tool names: %#v", flat)
-	}
-	if !strings.Contains(flat[0]["description"].(string), "GitHub repository management tools.") {
-		t.Fatalf("expected namespace description propagated, got %q", flat[0]["description"])
-	}
-
-	ns, fn, ok := nsCodec.Restore("github__create_issue")
-	if !ok || ns != "github" || fn != "create_issue" {
-		t.Fatalf("Restore failed: ok=%v ns=%q fn=%q", ok, ns, fn)
-	}
-
 	// Verify Responses -> Messages request flattening + non-streaming & streaming restoration.
 	reqBody := map[string]any{
 		"model":             "claude-sonnet-4-5",
@@ -99,20 +80,33 @@ func TestNamespaceTools_FlattenRestoreAnd8MiBCap(t *testing.T) {
 			map[string]any{"type": "function_call_output", "call_id": "c1", "output": "ok"},
 		},
 	}
-	msgReq, _, err := TranslateResponsesToMessagesRequest(reqBody, "claude-sonnet-4-5", ResponsesToMessagesOptions{})
+	var nsCodec *NamespaceToolCodec
+	msgReq, _, err := TranslateResponsesToMessagesRequest(reqBody, "claude-sonnet-4-5", ResponsesToMessagesOptions{NamespaceCodec: &nsCodec})
 	if err != nil {
 		t.Fatalf("TranslateResponsesToMessagesRequest with namespace tools failed: %v", err)
 	}
 	msgTools := msgReq["tools"].([]map[string]any)
-	if msgTools[0]["name"] != "github__create_issue" {
-		t.Fatalf("expected github__create_issue in translated Messages tools, got %#v", msgTools[0])
+	if len(msgTools) != 3 {
+		t.Fatalf("expected 3 flattened tools, got %d: %#v", len(msgTools), msgTools)
 	}
+	if msgTools[0]["name"] != "github__create_issue" || msgTools[1]["name"] != "github__merge_pr" || msgTools[2]["name"] != "ping" {
+		t.Fatalf("unexpected flattened tool names: %#v", msgTools)
+	}
+	if desc, _ := msgTools[0]["description"].(string); desc != "GitHub repository management tools.\nOpen an issue." {
+		t.Fatalf("expected namespace description propagated, got %q", desc)
+	}
+
+	ns, fn, ok := nsCodec.Restore("github__create_issue")
+	if !ok || ns != "github" || fn != "create_issue" {
+		t.Fatalf("Restore failed: ok=%v ns=%q fn=%q", ok, ns, fn)
+	}
+
 	assistantTurn := msgReq["messages"].([]map[string]any)[1]["content"].([]map[string]any)[0]
 	if assistantTurn["name"] != "github__create_issue" {
 		t.Fatalf("expected historical function_call flattened to github__create_issue, got %#v", assistantTurn)
 	}
 
-	// Non-streaming restoration via TranslateMessagesToResponsesResponseWithTools.
+	// Non-streaming restoration with the request encoder's namespace mapping.
 	anthReply := []byte(`{"id":"msg_ns1","type":"message","role":"assistant","model":"claude-sonnet-4-5","content":[{"type":"tool_use","id":"c2","name":"github__merge_pr","input":{"pr":7}}],"stop_reason":"tool_use","usage":{"input_tokens":10,"output_tokens":5}}`)
 	respBytes, _, err := TranslateMessagesToResponsesResponseWithCodec(anthReply, "claude-sonnet-4-5", nil, nsCodec, nil)
 	if err != nil {
@@ -173,25 +167,44 @@ func TestNamespaceTools_FlattenRestoreAnd8MiBCap(t *testing.T) {
 		t.Fatalf("expected namespace restored in both added and done SSE events: added=%v done=%v\n%s", sawAddedNS, sawDoneNS, rec.Body.String())
 	}
 
-	// 8 MiB copied-description cap amplification bomb -> typed ErrNamespaceToolsTooLarge (413).
+	// The encoder accepts exactly 8 MiB of copied descriptions and rejects the ninth copy.
 	hugeDesc := strings.Repeat("D", 1<<20) // 1 MiB namespace description
 	var subTools []any
-	for i := range 9 { // 9 * 1 MiB = 9 MiB > 8 MiB cap!
+	for i := range 9 {
 		subTools = append(subTools, map[string]any{
 			"type":       "function",
 			"name":       "fn_" + string(rune('a'+i)),
 			"parameters": map[string]any{"type": "object"},
 		})
 	}
-	bombTools := []any{
-		map[string]any{
-			"type":        "namespace",
-			"name":        "bomb",
-			"description": hugeDesc,
-			"tools":       subTools,
-		},
+	namespace := map[string]any{
+		"type":        "namespace",
+		"name":        "large",
+		"description": hugeDesc,
+		"tools":       subTools[:8],
 	}
-	_, _, err = FlattenResponsesNamespaceTools(bombTools)
+	limitRequest := map[string]any{
+		"model":             "claude-sonnet-4-5",
+		"max_output_tokens": float64(1024),
+		"input":             "test",
+		"tools":             []any{namespace},
+	}
+	opts := IREncodeOptions{UpstreamModel: "claude-sonnet-4-5"}
+	plan, err := translateRequestViaIR(ProtocolResponses, ProtocolMessages, limitRequest, nil, opts)
+	if err != nil {
+		t.Fatalf("expected exactly 8 MiB to be accepted: %v", err)
+	}
+	atLimit := plan.Body["tools"].([]map[string]any)
+	if len(atLimit) != 8 {
+		t.Fatalf("expected all 8 tools at the limit, got %d", len(atLimit))
+	}
+	for i, tool := range atLimit {
+		if tool["description"] != hugeDesc {
+			t.Fatalf("missing description on tool %d at the limit", i)
+		}
+	}
+	namespace["tools"] = subTools
+	_, err = translateRequestViaIR(ProtocolResponses, ProtocolMessages, limitRequest, nil, opts)
 	if !errors.Is(err, ErrNamespaceToolsTooLarge) {
 		t.Fatalf("expected errors.Is(err, ErrNamespaceToolsTooLarge), got %T: %v", err, err)
 	}
