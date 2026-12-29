@@ -66,27 +66,42 @@ See the [repository map](AGENTS.md#map) for package responsibilities and [How to
 
 ### Updating the bundled model catalog
 
-The server binary carries a snapshot of [models.dev](https://models.dev), `internal/catalog/models_dev_snapshot.json`. The [`catalog-sync`](.github/workflows/catalog-sync.yml) workflow compares it with models.dev every Tuesday. When the data differs, the workflow pushes the new snapshot to the branch `bot/catalog-snapshot` and describes the changes in the issue "Update the bundled models.dev snapshot". The rest is up to a maintainer:
+The server binary carries a snapshot of [models.dev](https://models.dev), `internal/catalog/models_dev_snapshot.json`. Every Tuesday the [`catalog-sync`](.github/workflows/catalog-sync.yml) workflow compares it with models.dev. When they differ, the workflow puts the new snapshot on the branch `bot/catalog-snapshot` and describes the changes in the issue "Update the bundled models.dev snapshot". You take over from there:
 
-1. **Read the changed prices in the issue.** Portico charges with these prices, and anybody can propose a change to models.dev. Compare a surprising price with the provider's own page.
-2. **Open a pull request** with the link in the issue, and write `Closes #` with the number of the issue in it. The gate and the review rounds apply as for any pull request.
-3. **Correct the tests that the new data contradicts.** Some tests in `internal/catalog` and `internal/gateway` state prices, dates and models of the snapshot. Check the new value at its source, then push the correction to the same branch.
+1. **Check the prices in the issue.** Portico charges with them, and anybody can propose a change to models.dev. Compare a surprising price with the provider's own page. The issue lists the changed prices that fit and says how many it leaves out. To print every change, run this in a clone of this repository:
 
-- **To start a run by hand**, run `gh workflow run catalog-sync.yml`, or use **Actions** → **catalog-sync** → **Run workflow**. A run without a change says so and closes the issue.
-- **Without an open pull request, each run replaces the branch** with `main` and one commit. Open the pull request before you add a commit, or the next run removes it.
-- **With an open pull request, no run touches the branch.** A push would replace commits that were reviewed and corrections that you added. The run leaves a comment in the issue. After the merge, the next run proposes what is left.
-- **The workflow opens no pull request itself.** The settings of this repository do not let it, and the gate of such a pull request would wait until somebody with write access [approves its runs](https://docs.github.com/en/actions/concepts/security/github_token).
-- **A failed run changes nothing** when models.dev does not answer or the generator refuses its data. When GitHub fails between the branch and the issue, the next run repairs the issue.
-- **GitHub turns off the schedule** after 60 days without activity in the repository. [Enable the workflow again](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows#enabling-a-workflow) under **Actions**.
+   ```bash
+   bash scripts/catalog_sync.sh report
+   ```
 
-An announced price that reaches its date is not a change: the snapshot has it with its date, and the server applies it on that day. For the summary without a size limit, run this in a checkout:
+2. **If models.dev has a wrong price, do not merge.** [Report it to models.dev](https://github.com/anomalyco/models.dev/issues) and wait. Do not edit the snapshot by hand. The next run proposes the data of its day, so check that price again.
+3. **Open the pull request** with the link in the issue. Two rounds of review apply, as for any pull request. Fill in the template like this:
+   - Title: `chore(catalog): update the models.dev snapshot to <date>`. First line: `Closes #` with the number of the issue.
+   - What changed for the user: the date of the new snapshot, and how many prices, models and providers changed. The issue has the numbers.
+   - Invariants touched: `none`, only data changes. Card type: behavior.
+   - Verification: the CI run, and how you checked the prices.
+   - Counter-examples: one row for each test that you corrected, or `N/A` when there is none.
+   - Visual Evidence and Design check: `N/A — no frontend or site visual changes`. Docs synced: not needed, only data changes.
+4. **When the gate fails, correct the test.** Some tests in `internal/catalog` and `internal/gateway` state prices, dates and models of the snapshot. Check the new value at its source first. These commands get the branch and send your correction. The second one also replaces an old local branch of the same name:
 
-```bash
-git fetch origin main bot/catalog-snapshot
-git show origin/main:internal/catalog/models_dev_snapshot.json > /tmp/old.json
-git show origin/bot/catalog-snapshot:internal/catalog/models_dev_snapshot.json > /tmp/new.json
-python3 scripts/catalog_snapshot_diff.py /tmp/old.json /tmp/new.json --full /tmp/changes.md
-```
+   ```bash
+   git fetch origin +refs/heads/bot/catalog-snapshot:refs/remotes/origin/bot/catalog-snapshot
+   git switch --no-track -C bot/catalog-snapshot refs/remotes/origin/bot/catalog-snapshot
+   # correct the test and commit it, then:
+   git push origin HEAD:refs/heads/bot/catalog-snapshot
+   ```
+
+   You can push without a risk: no run replaces a branch that ends with somebody else's commit.
+5. **Squash and merge.** `Closes #` closes the issue. This repository is set to delete the branch after a merge, so there is nothing to clean up. If you pushed to the branch and then close the pull request without a merge, delete the branch yourself. Otherwise the next runs leave it alone and propose nothing new.
+
+What a run does:
+
+- **It replaces the branch** only when the branch ends with the workflow's own commit and no pull request from it is open. Otherwise it leaves the branch and writes in the issue why, and what to do. When there is no open issue, it opens one for that; name it after `Closes #` as well.
+- **It closes the issue** when the snapshot on `main` already has the current data.
+- **It fails and changes nothing** when models.dev does not answer or the generator refuses its data. When it fails after the push, the branch is new and the issue is not; start another run.
+- **It opens no pull request.** The settings of this repository do not let it, and the gate of such a pull request would wait until somebody with write access [approves its runs](https://docs.github.com/en/actions/concepts/security/github_token).
+
+To start a run by hand, use `gh workflow run catalog-sync.yml`, or **Actions** → **catalog-sync** → **Run workflow**. GitHub turns the schedule off after 60 days without activity in the repository. [Enable the workflow again](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows#enabling-a-workflow) under **Actions**.
 
 ### What every change must respect
 

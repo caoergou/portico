@@ -1,11 +1,13 @@
 name: catalog-sync
-# Compares the bundled models.dev snapshot with models.dev once a week. When the
-# data differs, one branch gets the new snapshot and one issue says what changed.
-# A maintainer opens the pull request: the settings of this repository do not let
-# a workflow open one, and its gate would wait for an approval of the runs anyway
-# (https://docs.github.com/en/actions/concepts/security/github_token). While a
-# pull request from the branch is open, the branch stays as it is: a push would
-# replace reviewed commits and a maintainer's fixes.
+# Compares the bundled models.dev snapshot with models.dev once a week. When they
+# differ, one branch gets the new snapshot and one issue says what changed. A
+# maintainer opens the pull request: the settings of this repository do not let a
+# workflow open one, and its gate would wait for an approval of the runs anyway
+# (https://docs.github.com/en/actions/concepts/security/github_token).
+#
+# A run replaces the branch only when it ends with the workflow's own commit and
+# no pull request from it is open. The push names the commit that was checked, so
+# GitHub refuses it when somebody pushed in between.
 #
 # The rules are in scripts/catalog_sync.sh and scripts/catalog_snapshot_diff.py,
 # with their tests in the catalog package.
@@ -34,6 +36,8 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: main
+          # The next step reads models.dev, so no token stays in the checkout.
+          persist-credentials: false
       - name: Build the snapshot and compare it with main
         run: bash scripts/catalog_sync.sh build "$RUNNER_TEMP/catalog"
       - name: Update the branch and the issue

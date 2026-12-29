@@ -14,7 +14,7 @@ import (
 func writeSnapshot(t *testing.T, day, providers string) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "snapshot.json")
-	raw := fmt.Sprintf(`{"schema_version":1,"captured_at":%q,"input_sha256":"of %s","prices_sha256":"of %s","providers":%s}`, day, day, day, providers)
+	raw := fmt.Sprintf(`{"schema_version":1,"captured_at":%q,"input_sha256":"of %s","prices_sha256":"of %s","generator_sha256":"of %s","providers":%s}`, day, day, day, day, providers)
 	if err := os.WriteFile(path, []byte(raw), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -30,7 +30,7 @@ func diffSnapshots(t *testing.T, before, after string) (changed bool, summary, f
 	t.Helper()
 	dir := t.TempDir()
 	short, long := filepath.Join(dir, "short.md"), filepath.Join(dir, "long.md")
-	out, err := exec.Command("python3", "../../scripts/catalog_snapshot_diff.py", before, after, "--summary", short, "--full", long, "--full-at", "SEE THE RUN").CombinedOutput()
+	out, err := exec.Command("python3", "../../scripts/catalog_snapshot_diff.py", before, after, "--summary", short, "--full", long).CombinedOutput()
 	if err != nil {
 		t.Fatalf("catalog_snapshot_diff.py: %v\n%s", err, out)
 	}
@@ -51,25 +51,27 @@ func diffSnapshots(t *testing.T, before, after string) (changed bool, summary, f
 	return changed, read(short), read(long)
 }
 
-// outsideCode returns the lines that GitHub reads as Markdown, and fails when a
-// code block stays open.
+// outsideCode returns the lines that GitHub reads as Markdown. It fails when there
+// is more than one code block, or when the block stays open.
 func outsideCode(t *testing.T, markdown string) string {
 	t.Helper()
-	fence, out := "", []string{}
+	fence, blocks, out := "", 0, []string{}
 	for _, line := range strings.Split(markdown, "\n") {
-		ticks := line[:len(line)-len(strings.TrimLeft(line, "`"))]
+		text := strings.TrimLeft(line, " ")
+		ticks := text[:len(text)-len(strings.TrimLeft(text, "`"))]
+		indented := len(line)-len(text) > 3 // no fence in Markdown
 		switch {
-		case fence == "" && len(ticks) >= 3:
+		case fence == "" && len(ticks) >= 3 && !indented:
 			fence = ticks
+			blocks++
 		case fence == "":
 			out = append(out, line)
-		// Up to three spaces may stand before the fence that closes a block.
-		case len(line)-len(strings.TrimLeft(line, " ")) <= 3 && strings.HasPrefix(strings.TrimLeft(line, " "), fence) && strings.Trim(line, "` ") == "":
+		case len(ticks) >= len(fence) && !indented && strings.Trim(text, "` ") == "":
 			fence = ""
 		}
 	}
-	if fence != "" {
-		t.Fatal("a code block stays open")
+	if fence != "" || blocks > 1 {
+		t.Errorf("%d code blocks, the last one open: %t", blocks, fence != "")
 	}
 	return strings.Join(out, "\n")
 }
@@ -81,12 +83,46 @@ func TestSnapshotDiffIgnoresTheDateAndTheDigests(t *testing.T) {
 	}
 }
 
-// The generator writes other data once an announced date has passed, with the
-// same models.dev. A running server applied that price on its date already.
-func TestSnapshotDiffIgnoresAnAnnouncedPriceOnItsDate(t *testing.T) {
+// Any other difference is a change, in every place of a snapshot, and the full
+// report shows its two values.
+func TestSnapshotDiffTakesAnyOtherDifference(t *testing.T) {
+	const base = `{"schema_version":1,"source_url":"https://one.example","captured_at":"2026-12-22","providers":{"lab":{"n":"Lab","a":"https://api.example","m":{"model-1":{` +
+		`"n":"One","l":{"c":1000},"st":"beta","k":true,"op":{"input_bps":5000,"output_bps":5000,"label":"x","label_zh":"y","peak":[]}}}}}}`
+	for old, tc := range map[string]struct{ new, want string }{
+		"https://one.example": {"https://two.example", `source_url: "https://one.example" → "https://two.example"`},
+		"https://api.example": {"https://api2.example", `address: "https://api.example" → "https://api2.example"`},
+		`"n":"Lab"`:           {`"n":"Labs"`, `name: "Lab" → "Labs"`},
+		`"n":"One"`:           {`"n":"Two"`, `name: "One" → "Two"`},
+		`"c":1000`:            {`"c":2000`, `context and output limit: {"c": 1000} → {"c": 2000}`},
+		`"st":"beta"`:         {`"st":"deprecated"`, `status: "beta" → "deprecated"`},
+		`"st":"beta",`:        {``, `status: "beta" → none`},
+		`"k":true`:            {`"later":null,"k":true`, `later: none → null`},
+		`"label":"x"`:         {`"label":"z"`, `off-peak label: "x" → "z"`},
+		`"label_zh":"y"`:      {`"label_zh":"z"`, `off-peak label_zh: "y" → "z"`},
+		`,"k":true`:           {``, `bundled price stays after a sync: yes → none`},
+		`"peak":[]`:           {`"peak":[],"t":[]`, `off-peak t: none → []`},
+	} {
+		if strings.Count(base, old) != 1 {
+			t.Fatalf("%q must be in the base once", old)
+		}
+		dir := t.TempDir()
+		before, after := filepath.Join(dir, "before.json"), filepath.Join(dir, "after.json")
+		for path, raw := range map[string]string{before: base, after: strings.Replace(base, old, tc.new, 1)} {
+			if err := os.WriteFile(path, []byte(raw), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if changed, _, full := diffSnapshots(t, before, after); !changed || !strings.Contains(full, "    "+tc.want+"\n") {
+			t.Errorf("%s: changed %t, want %q in:\n%s", old, changed, tc.want, full)
+		}
+	}
+}
+
+// Once an announced date has passed, the generator writes other data from the
+// same models.dev. That is a change, under a heading of its own.
+func TestSnapshotDiffShowsAnAnnouncedPriceOnItsDate(t *testing.T) {
 	dir := t.TempDir()
 	first, second := filepath.Join(dir, "first.json"), filepath.Join(dir, "second.json")
-	// Until the date the price differs from the first output, so the model has the mark "k" only then.
 	cost := priceJSON("2", "4", `{"when":{"date":{"lt":"2027-01-01"}},"factor":0.5}`)
 	for path, raw := range map[string]string{
 		first:  `{"lab":{"models":{"model-1":{"name":"One","cost":{"input":2,"output":4}}}}}`,
@@ -103,20 +139,58 @@ func TestSnapshotDiffIgnoresAnAnnouncedPriceOnItsDate(t *testing.T) {
 		}
 		return path
 	}
-	before, after := at("2026-12-29"), at("2027-01-05")
-	changed, summary, _ := diffSnapshots(t, before, after)
-	if changed || strings.Contains(summary, "### Changed prices") {
-		t.Errorf("the date of an announced price is a change:\n%s", summary)
+	if changed, _, full := diffSnapshots(t, at("2026-12-29"), at("2026-12-31")); changed {
+		t.Errorf("no date has passed:\n%s", full)
 	}
-	if !strings.Contains(summary, "### Announced prices that are now in effect: 1 model\n") || !strings.Contains(summary, "input: 1 → 2 (+100.0%)") {
-		t.Errorf("the summary does not name the price that is in effect:\n%s", summary)
-	}
-
-	// Another price than the announced one is a change, from the price in use.
-	other := writeSnapshot(t, "2027-01-05", oneModel(`"n":"One","p":{"i":3,"o":4}`))
-	announced := writeSnapshot(t, "2026-12-29", oneModel(`"n":"One","p":{"i":1,"o":2},"k":true,"nx":[{"d":"2027-01-01","p":{"i":2,"o":4}}]`))
-	if changed, summary, _ := diffSnapshots(t, announced, other); !changed || !strings.Contains(summary, "input: 2 → 3 (+50.0%)") {
+	changed, summary, _ := diffSnapshots(t, at("2026-12-29"), at("2027-01-05"))
+	if !changed || strings.Contains(summary, "== Changed prices") ||
+		!strings.Contains(summary, "== Announced prices that are now in effect: 1 model\nlab\n  model-1\n    input: 1 → 2 (+100.0%)\n    output: 2 → 4 (+100.0%)\n") {
 		t.Errorf("changed %t:\n%s", changed, summary)
+	}
+	// Another price than the announced one is an ordinary change.
+	announced := writeSnapshot(t, "2026-12-29", oneModel(`"p":{"i":1,"o":2},"nx":[{"d":"2027-01-01","p":{"i":2,"o":4}}]`))
+	if changed, summary, _ := diffSnapshots(t, announced, writeSnapshot(t, "2027-01-05", oneModel(`"p":{"i":3,"o":4}`))); !changed || !strings.Contains(summary, "== Changed prices: 1 model\nlab\n  model-1\n    input: 1 → 3 (+200.0%)") {
+		t.Errorf("changed %t:\n%s", changed, summary)
+	}
+}
+
+// The mark "k" decides whether a running server keeps the bundled price. It can
+// change on the day of an announced price, and on its own.
+func TestSnapshotDiffShowsTheMarkForASyncBesideAnAnnouncedPrice(t *testing.T) {
+	before := writeSnapshot(t, "2026-12-29", oneModel(`"p":{"i":1,"o":2},"k":true,"nx":[{"d":"2027-01-01","p":{"i":2,"o":4}}]`))
+	const line = "bundled price stays after a sync: yes → none"
+	for after, marked := range map[string]bool{`"p":{"i":2,"o":4},"k":true`: false, `"p":{"i":2,"o":4}`: true} {
+		changed, summary, full := diffSnapshots(t, before, writeSnapshot(t, "2027-01-05", oneModel(after)))
+		if !changed || strings.Contains(summary, line) != marked || strings.Contains(full, line) != marked {
+			t.Errorf("%s: changed %t, the mark is in the report: %t\n%s", after, changed, !marked, full)
+		}
+	}
+}
+
+// Eleven spans of peak hours are longer than any cut, and differ only at the end.
+func TestSnapshotDiffComparesHoursBeforeItCutsThem(t *testing.T) {
+	hours := func(spans, last int) string {
+		var all []string
+		for i := range spans {
+			start := 30 + i*2
+			if i == spans-1 {
+				start = last
+			}
+			all = append(all, fmt.Sprintf(`{"days":["mon","tue","wed","thu","fri"],"start_minute_utc":%d,"end_minute_utc":%d}`, start, start+1))
+		}
+		return oneModel(`"p":{"i":1,"o":2},"op":{"input_bps":5000,"output_bps":5000,"peak":[` + strings.Join(all, ",") + `]}`)
+	}
+	for _, spans := range []int{11, 100} {
+		changed, summary, full := diffSnapshots(t, writeSnapshot(t, "2026-12-22", hours(spans, 19*60+30)), writeSnapshot(t, "2026-12-29", hours(spans, 19*60+31)))
+		if !changed || !strings.Contains(summary, "== Changed prices: 1 model\n") {
+			t.Errorf("%d spans: changed %t:\n%s", spans, changed, summary)
+		}
+		if strings.Count(full, "19:30-19:31") != 1 || strings.Count(full, "19:31-19:32") != 1 || strings.Contains(full, "cut here") {
+			t.Errorf("%d spans: the full report does not show both hours:\n%s", spans, full)
+		}
+		if spans == 100 && !strings.Contains(summary, " [cut here: ") {
+			t.Errorf("the summary cuts without a mark:\n%s", summary)
+		}
 	}
 }
 
@@ -146,7 +220,7 @@ func TestSnapshotDiffListsEveryPartOfAPrice(t *testing.T) {
 			t.Fatalf("%s: %q must be in the base once", name, tc.old)
 		}
 		changed, summary, _ := diffSnapshots(t, writeSnapshot(t, "2026-12-22", oneModel(base)), writeSnapshot(t, "2026-12-29", oneModel(strings.Replace(base, tc.old, tc.new, 1))))
-		if !changed || !strings.Contains(summary, "### Changed prices: 1 model\n") || !strings.Contains(summary, "\n    "+tc.want) {
+		if !changed || !strings.Contains(summary, "== Changed prices: 1 model\n") || !strings.Contains(summary, "\n    "+tc.want) {
 			t.Errorf("%s: changed %t, want %q in:\n%s", name, changed, tc.want, summary)
 		}
 	}
@@ -160,11 +234,11 @@ func TestSnapshotDiffNamesProvidersAndModels(t *testing.T) {
 		t.Error("not a change")
 	}
 	for _, want := range []string{
-		"### New providers: 1 provider\n\n```text\nhere\n  2 models\n```",
-		"### Removed providers: 1 provider\n\n```text\ngone\n  1 model\n```",
-		"### New models: 4 models\n\n```text\nhere\n  y: no price\n  z: no price\nlab\n  comes: input 1, output 2\n  comes too: no price\n```",
-		"### Removed models: 2 models\n\n```text\ngone\n  x\nlab\n  goes\n```",
-		"lab\n  https://old.example/v1 → https://new.example/v1\n",
+		"== New providers: 1 provider\nhere\n  models: 2\n",
+		"== Removed providers: 1 provider\ngone\n  models: 1\n",
+		"== New models: 4 models\nhere\n  y: no price\n  z: no price\nlab\n  comes: input 1, output 2\n  comes too: no price\n",
+		"== Removed models: 2 models\ngone\n  x\nlab\n  goes\n",
+		"== Changed facts of providers: 1 provider\nlab\n    address: \"https://old.example/v1\" → \"https://new.example/v1\"\n",
 	} {
 		if !strings.Contains(summary, want) {
 			t.Errorf("no %q in:\n%s", want, summary)
@@ -172,37 +246,20 @@ func TestSnapshotDiffNamesProvidersAndModels(t *testing.T) {
 	}
 }
 
-// A field that the summary does not show is still a change, and is counted.
-func TestSnapshotDiffCountsWhatItDoesNotShow(t *testing.T) {
-	const base = `"n":"One","l":{"c":1000},"st":"beta","op":{"input_bps":5000,"output_bps":5000,"label":"x","peak":[]}`
-	for old, tc := range map[string]struct{ new, want string }{
-		`"c":1000`:    {`"c":2000`, "context or output limit 1"},
-		`"st":"beta"`: {`"st":"deprecated"`, "status 1"},
-		`"n":"One"`:   {`"n":"Two"`, "name 1"},
-		`"label":"x"`: {`"label":"y"`, "wording of the peak hours 1"},
-		`"st"`:        {`"later":1,"st"`, "another field 1"},
-	} {
-		changed, summary, _ := diffSnapshots(t, writeSnapshot(t, "2026-12-22", oneModel(base)), writeSnapshot(t, "2026-12-29", oneModel(strings.Replace(base, old, tc.new, 1))))
-		if !changed || !strings.Contains(summary, "it only counts the models that changed: "+tc.want+".") {
-			t.Errorf("%s: changed %t, want %q in:\n%s", old, changed, tc.want, summary)
-		}
-	}
-	changed, summary, _ := diffSnapshots(t, writeSnapshot(t, "2026-12-22", `{"lab":{"n":"Lab","m":{"x":{}}}}`), writeSnapshot(t, "2026-12-29", `{"lab":{"n":"Labs","m":{"x":{}}}}`))
-	if !changed || !strings.Contains(summary, "name or package of a provider 1") {
-		t.Errorf("name of a provider: changed %t in:\n%s", changed, summary)
-	}
-}
-
-// Anybody can propose a name to models.dev. None of them may be read as Markdown.
+// Anybody can propose a name to models.dev. None of them may be read as Markdown,
+// in whatever field it stands.
 func TestSnapshotDiffKeepsNamesInsideCode(t *testing.T) {
+	long := "EVIL " + strings.Repeat("long", 20_000)
 	hostile := []string{
 		"EVIL @someone", "EVIL ```", "EVIL\n```\n@someone", "EVIL\r\n~~~\r\n# x", "EVIL `````` x", "EVIL <img src=x>", "EVIL | a | b |",
-		"EVIL [x](https://evil.example)", "EVIL\u2028```\u2028x", "EVIL\u202egnp", "EVIL\x1b[31m", "EVIL\n::error::x", "```", "EVIL " + strings.Repeat("long", 20_000),
+		"EVIL [x](https://evil.example)", "EVIL\u2028```\u2028x", "EVIL\u202egnp", "EVIL\x1b[31m", "EVIL\n::error::x", "```", "`````````", long,
 	}
 	providers := func(price int) string {
 		all := map[string]any{}
 		for i, name := range hostile {
-			models := map[string]any{name: map[string]any{"p": map[string]any{"i": price, "o": 1, name: price}, "nx": []any{map[string]any{"d": "9 " + name, "p": map[string]any{"i": price}}}}}
+			hours := map[string]any{"peak": []any{map[string]any{"days": []string{name}, "start_minute_utc": price, "end_minute_utc": 9}}, "label": fmt.Sprint(name, price)}
+			models := map[string]any{name: map[string]any{"n": fmt.Sprint(name, price), "p": map[string]any{"i": price, "o": 1, name: price}, "op": hours,
+				"nx": []any{map[string]any{"d": "9 " + name, "p": map[string]any{"i": price}}}, name: price}}
 			models[fmt.Sprint(name, price)] = map[string]any{}
 			all[name] = map[string]any{"a": fmt.Sprint(name, price), "m": models}
 			all[fmt.Sprint(name, i, price)] = map[string]any{"m": models}
@@ -215,17 +272,17 @@ func TestSnapshotDiffKeepsNamesInsideCode(t *testing.T) {
 	}
 	_, summary, full := diffSnapshots(t, writeSnapshot(t, "2026-12-22", providers(1)), writeSnapshot(t, "2026-12-29", providers(2)))
 	for name, text := range map[string]string{"summary": summary, "full": full} {
-		for _, title := range []string{"Changed prices", "Changed provider addresses", "New providers", "Removed providers", "New models", "Removed models"} {
-			if !strings.Contains(text, "### "+title) {
+		for _, title := range []string{"Changed prices", "Changed facts of providers", "New providers", "Removed providers", "New models", "Removed models", "Other changed fields"} {
+			if !strings.Contains(text, "== "+title) {
 				t.Fatalf("%s: the test has nothing under %q", name, title)
 			}
 		}
-		if out := outsideCode(t, text); strings.Contains(out, "EVIL") || strings.ContainsAny(out, "@<|~[") || strings.Contains(out, "```") {
-			t.Errorf("%s: a name is outside the code blocks:\n%s", name, out)
+		if out := outsideCode(t, text); strings.Contains(out, "EVIL") || strings.ContainsAny(out, "@<|~[`") {
+			t.Errorf("%s: a name is outside the code block:\n%s", name, out)
 		}
 		for _, line := range strings.Split(text, "\n") {
-			if strings.HasPrefix(strings.TrimSpace(line), "::") || len(line) > 2_000 {
-				t.Errorf("%s: a name made its own line or an endless one: %.80q", name, line)
+			if strings.HasPrefix(strings.TrimSpace(line), "::") {
+				t.Errorf("%s: a name made its own line: %.80q", name, line)
 			}
 		}
 		if strings.ContainsAny(text, "\r\x1b\u2028\u202e") {
@@ -234,6 +291,24 @@ func TestSnapshotDiffKeepsNamesInsideCode(t *testing.T) {
 	}
 	if !strings.Contains(full, `EVIL\u000a`+"```"+`\u000a@someone`) {
 		t.Error("a name with a line break is not recognizable")
+	}
+	if strings.Contains(summary, long) || !strings.Contains(summary, " more characters]") || !strings.Contains(full, long) || strings.Contains(full, "cut here") {
+		t.Error("a long name must be cut in the summary, with a mark, and whole in the full report")
+	}
+}
+
+// The ID of a provider stands on a line of its own, like the end of a code block.
+func TestSnapshotDiffKeepsAProviderNamedLikeAFence(t *testing.T) {
+	for ticks := 3; ticks <= 12; ticks++ {
+		providers := func(price int) string {
+			return fmt.Sprintf(`{%q:{"m":{"**bold**":{"p":{"i":%d,"o":1}}}}}`, strings.Repeat("`", ticks), price)
+		}
+		_, summary, full := diffSnapshots(t, writeSnapshot(t, "2026-12-22", providers(1)), writeSnapshot(t, "2026-12-29", providers(2)))
+		for _, text := range []string{summary, full} {
+			if out := outsideCode(t, text); strings.Contains(out, "**bold**") || !strings.Contains(out, "provider's own price page") {
+				t.Errorf("%d backticks:\n%s", ticks, text)
+			}
+		}
 	}
 }
 
@@ -256,10 +331,10 @@ func TestSnapshotDiffFoldsModelsAndNotPrices(t *testing.T) {
 			t.Fatalf("the summary leaves out the price of model %d", i)
 		}
 	}
-	if !strings.Contains(summary, "### New models: 300 models\n") || !strings.Contains(summary, "**Not shown here: 150 of 300 models.** SEE THE RUN") {
+	if !strings.Contains(outsideCode(t, summary), "- New models: 300 models, **150 not shown here**\n") || !strings.Contains(summary, "[not shown here: 150 of 300]") {
 		t.Errorf("the summary does not say how many new models it leaves out:\n%s", outsideCode(t, summary))
 	}
-	if got := strings.Count(full, "\n  new-"); got != 300 || strings.Contains(full, "Not shown here") {
+	if got := strings.Count(full, "\n  new-"); got != 300 || strings.Contains(full, "not shown here") {
 		t.Errorf("the full summary has %d of 300 new models", got)
 	}
 }
@@ -270,7 +345,7 @@ func TestSnapshotDiffSaysWhatDoesNotFit(t *testing.T) {
 		t.Errorf("the summary has %d bytes", len(summary))
 	}
 	shown := strings.Count(summary, "input: 1 → 2")
-	if want := fmt.Sprintf("**Not shown here: %d of 5000 models.** SEE THE RUN", 5_000-shown); !strings.Contains(outsideCode(t, summary), want) {
+	if want := fmt.Sprintf("- Changed prices: 5000 models, **%d not shown here**\n", 5_000-shown); !strings.Contains(outsideCode(t, summary), want) {
 		t.Errorf("no %q", want)
 	}
 	if got := strings.Count(full, "input: 1 → 2"); got != 5_000 {
