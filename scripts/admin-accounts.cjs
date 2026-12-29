@@ -596,6 +596,74 @@ test('the price form of the provider page takes empty fields as an answer, as th
   })
 })
 
+test('an account charges official prices only after the effect on each model was shown', async t => {
+  const { AccountEditor } = await load('pages/vendors/editor.tsx')
+  const price = (input, extra) => ({ currency: 'CNY', source: 'official', list: { id: 'openai', name: 'OpenAI', official: true }, base_model: 'gpt', input, output: input * 4, ...extra })
+  const effect = { missing_rate: 'CNY', models: [
+    { model: 'gpt', upstream_model: 'gpt', enabled: true, result: 'official', price: price(19.44, { cache_read: 1.944 }), before: null },
+    { model: 'mine', upstream_model: 'mine', enabled: true, result: 'own', price: price(3, { source: 'rate_card', list: undefined }), before: null },
+    { model: 'dated', upstream_model: 'gpt-1017', enabled: true, result: 'confirm', price: null, before: null, offers: [{ model: 'gpt', list: { id: 'openai', name: 'OpenAI' }, price: price(19.44) }] },
+    { model: 'house', upstream_model: 'house', enabled: true, result: 'unmatched', price: null, before: null },
+  ] }
+  const open = async (t, saved = account, answer = () => effect) => {
+    const calls = network(t, r => r.method === 'GET' ? { groups: [], default_groups: [] } : r.path.endsWith('/official-pricing/preview') ? answer(r)
+      : { ...saved, revision: saved.revision + 1 })
+    const page = await mount(t, AccountEditor, { accounts: [saved], account: saved, directory, groupNames: new Map(), completed() {} })
+    const field = name => page.tags('input').find(i => i.name === name)
+    const shown = async () => { await new Promise(done => setTimeout(done, 350)); await settle() }
+    return { page, field, shown, submit: () => page.tags('form')[0].emit('submit'),
+      previews: () => calls.filter(c => c.path.endsWith('/preview')), writes: () => calls.filter(c => c.method === 'PUT') }
+  }
+  await t.test('off, a save says nothing about it', async t => {
+    const { page, field, submit, writes } = await open(t)
+    assert.equal(field('official_pricing').checked, false)
+    assert.equal(page.by('data-official-pricing', ''), undefined)
+    await submit()
+    assert.equal('official_pricing' in writes()[0].body, false)
+  })
+  await t.test('a missing number is never filled in', async t => {
+    const { page, field, submit, writes, previews, shown } = await open(t)
+    await field('official_pricing').click()
+    await field('cost_factor').input('0.9')
+    await shown()
+    await submit()
+    assert.match(page.textContent, /Enter a multiplier above 0/)
+    assert.deepEqual([previews(), writes()], [[], []])
+  })
+  const terms = { currency: 'CNY', rate_micros: 7200000 }
+  await t.test('the saved terms show their effect, as the gateway worked it out', async t => {
+    const { page, field, submit, writes, previews, shown } = await open(t, { ...account, cost_factor_bps: 10000, official_pricing: terms })
+    assert.equal(field('cost_factor').value, '1')
+    assert.equal(field('official_rate').value, '7.2')
+    await submit()
+    assert.match(page.textContent, /Check the price of each model first/)
+    assert.deepEqual(writes(), [])
+    await shown()
+    assert.deepEqual(previews()[0].body, { revision: account.revision, cost_factor_bps: 10000, official_pricing: terms, clear_rate_card: true })
+    const preview = page.by('data-official-preview', '')
+    assert.match(preview.textContent, /After saving: 2 models with a price, 2 without.*no exchange rate for CNY.*dated.*It may be gpt\..*house.*no maker publishes.*gpt.*19\.44 \/ 77\.76 CNY · Cache hit 1\.94 CNY.*Official price of OpenAI · gpt.*mine.*The price you set stays/)
+    await field('official_rate').input('7.1')
+    assert.equal(page.by('data-official-preview', ''), undefined)
+    await shown()
+    await submit()
+    assert.deepEqual([writes()[0].body.cost_factor_bps, writes()[0].body.official_pricing], [10000, { currency: 'CNY', rate_micros: 7100000 }])
+  })
+  const on = { ...account, cost_factor_bps: 9000, official_pricing: terms }
+  await t.test('nothing is saved when the effect could not be read', async t => {
+    const { page, submit, writes, shown } = await open(t, on, () => failure(500, 'server_error'))
+    await shown()
+    await submit()
+    assert.deepEqual(writes(), [])
+    assert.ok(page.by('data-state', 'error'))
+  })
+  await t.test('turning it off is said', async t => {
+    const { field, submit, writes } = await open(t, on)
+    await field('official_pricing').click()
+    await submit()
+    assert.equal(writes()[0].body.official_pricing, null)
+  })
+})
+
 test('several models without a price get the official one, each ticked by the administrator', async t => {
   const { AccountDetail } = await load('pages/vendors/detail.tsx')
   const row = (id, model, revision) => ({ ...route, id, revision, name: model, public_model: model, upstream_model: model })
