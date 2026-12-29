@@ -664,6 +664,17 @@ func TestCatalogSyncStepsOfTheGuide(t *testing.T) {
 		if out, err := s.command(clone, "bash", "-c", blocks[0]); err == nil || !strings.Contains(out, "already exists") || s.run(clone, "git", "status", "--porcelain") != "" {
 			t.Errorf("%s: a second try gives %v\n%s", depth, err, out)
 		}
+		// Under another name, without a difference: the commands to stop delete that branch and not the first.
+		s.upstream("1")
+		s.run(clone, "bash", "-c", strings.Replace(blocks[0], `+%F)"`, `+%F)-2"`, 1))
+		if got := s.run(clone, "git", "branch", "--show-current"); got != branch+"-2" {
+			t.Errorf("%s: the second try is on %q", depth, got)
+		}
+		s.run(clone, "bash", "-c", blocks[1])
+		if got := s.run(clone, "git", "for-each-ref", "--format=%(refname:short)", "refs/heads"); got != branch+"\nmain" {
+			t.Errorf("%s: after the commands to stop, the branches are %q", depth, got)
+		}
+		s.upstream("3")
 		s.run(s.remote, "git", "branch", "-q", "-D", branch)
 	}
 }

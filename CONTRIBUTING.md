@@ -88,9 +88,10 @@ You need write access, a clone of this repository without uncommitted changes, P
    **If the last line is `changed=false`, stop here.** The list then says `No differences.`: only the day and the digests are new. Do not commit them. These commands go back to `main` and delete the new branch:
 
    ```bash
+   new=$(git branch --show-current) &&
    git restore internal/catalog/models_dev_snapshot.json &&
    git switch main &&
-   git branch -D "catalog-snapshot-$(date -u +%F)"
+   git branch -D "$new"
    ```
 
 3. **Commit the snapshot and open the pull request:**
