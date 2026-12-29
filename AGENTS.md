@@ -44,7 +44,7 @@ Issues, branches, pull requests and review records live in this repository, and 
 
 ## The gate
 
-- **Documentation only.** Check examples against the current commands, links and anchors in both languages, then run `git diff --check`. For pages served from `docs/`, run `make site` with Python Markdown installed, include generated output and confirm a second build is clean. Inspect desktop and mobile renders. Apply F13 for site visuals; a change of guide text and the pages generated from it needs `N/A` and a reason instead of screenshots. CI runs the full gate for it as for any pull request; you need not run it yourself.
+- **Documentation only.** Check examples against the current commands, links and anchors in both languages, then run `git diff --check`. For pages served from `docs/`, run `make site` with Python Markdown installed, include generated output and confirm a second build is clean. Inspect desktop and mobile renders. Apply F13 for site visuals; new wording in a guide needs `N/A` and a reason instead of screenshots. CI runs the full gate for it as for any pull request; you need not run it yourself.
 - **Application or tooling changes.** Run the whole `make check-fast` target before and after changes. Run the full `make check` with the race detector for money, access, credentials, outbound calls, storage or concurrency on a suitable dedicated machine. PostgreSQL tests require `PORTICO_TEST_POSTGRES_URL`. Preserve every guard. Report any failure or skipped coverage.
 - **Shared machines.** Follow [the scheduling rules](#several-agents-on-one-machine). The CI run of the pull request is the full merge gate for code changes.
 

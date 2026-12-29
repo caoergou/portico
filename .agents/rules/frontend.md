@@ -55,17 +55,25 @@ Design check (F14, first half) → designer runs `shape` and fixes the plan → 
 
 ## What counts as a site visual
 
-F13 applies to what draws a page. The text of a guide is reviewed as text.
+The guide pages are generated from Markdown, and new wording is reviewed as text. Screenshots are for everything else.
 
-| Change | Before & After screenshots |
+| Your pull request changes | Before & After screenshots |
 | --- | --- |
-| `scripts/gen_site.py`, `docs/index.html`, `docs/zh/index.html` or `docs/assets/**`, also when only words in them change | Required |
-| Generated guide pages (`docs/site-docs/**`, `docs/zh/site-docs/**`) that changed only because their own Markdown source did | Not required. Write `N/A` and the reason under `## Visual Evidence (Before & After)` |
-| A generated guide page whose own Markdown source did not change | Required |
-| Generated guide pages together with a file in `docs/media/**`, or whose diff adds, changes or removes a picture, an inline style or the page layout (the first or last folded `<details>` step) | Required |
-| Markdown without generated pages, such as a README | Not required |
+| `scripts/gen_site.py`, `docs/index.html`, `docs/zh/index.html` or anything in `docs/assets/`, even if only words in it | Required |
+| Any file in `docs/media/`, also on its own | Required |
+| A generated guide page (`docs/site-docs/`, `docs/zh/site-docs/`) in more than its prose, or a page that is new, renamed or deleted | Required |
+| Generated guide pages in their prose only, in one language or both | Not required. Write `N/A` and the reason |
+| Markdown without a generated page, such as a README | Not required |
 
-One required row makes the screenshots required for the whole pull request. The check compares pictures, styles and layout only when it can read the commits, as it does in CI. With a list of file names it judges the names and says so.
+One required row makes screenshots required for the whole pull request.
+
+**Prose** is what plain Markdown makes inside the article, in folded steps and in the outline: paragraphs, line breaks, rules, bold and emphasis, links and empty link targets, inline code and code blocks, lists, headings down to `####`, quotes, and tables without column alignment. Adding, rewording, moving and removing these is a change of wording.
+
+**Everything else is visual**: a picture, a folded step that is new, removed or opened, raw HTML with another tag or with a `class` or `style`, an HTML comment, the overview boxes at the top of a guide, the navigation, the script and the head of the page. A page that cannot be parsed counts as visual too.
+
+`scripts/compare_guide_pages.py` compares the two versions of each page, from where the branch left `main`. It needs both commits, as in CI (`BASE_SHA` and `HEAD_SHA`). With file names alone every guide page counts as visual.
+
+**How to write `N/A`**: under `## Visual Evidence (Before & After)`, on a line of its own, with a reason: `N/A — typo fix in the installation guide`. It does not count in an HTML comment or in a table, or without a reason. A reviewer judges whether the reason is good.
 
 ## Screenshot matrix & Before/After PR visual evidence
 
@@ -80,4 +88,4 @@ One required row makes the screenshots required for the whole pull request. The 
 - That is 8 shots per state per changed page for the full matrix, plus matching **Before** and **After** comparison frames for every visually changed view. At 375 the page does not scroll sideways. The browser console shows no error.
 - New foreground and background pairs meet contrast 4.5 for text and 3 for large text and control borders, in both themes.
 - Screenshots are evidence for one commit. Retake **After** screenshots after any later UI commit.
-- **Storage & PR embedding**: Commit PNG screenshots to the dedicated `assets/ux-pr-screenshots` branch under `pr-<number-or-slug>/before-<view>.png` and `pr-<number-or-slug>/after-<view>.png` (never commit binary screenshot blobs onto `main`), and embed both images in the PR body under `## Visual Evidence (Before & After)` using `?raw=true` URLs (or permanent GitHub attachment URLs). PRs without a visual change (backend-only, test-only, or guide text with the pages generated from it) must explicitly state `N/A — <reason>` in that section, for example `N/A — no frontend or site visual changes`.
+- **Storage & PR embedding**: Commit PNG screenshots to the dedicated `assets/ux-pr-screenshots` branch under `pr-<number-or-slug>/before-<view>.png` and `pr-<number-or-slug>/after-<view>.png` (never commit binary screenshot blobs onto `main`), and embed both images in the PR body under `## Visual Evidence (Before & After)` using `?raw=true` URLs (or permanent GitHub attachment URLs). PRs without a visual change (backend-only, test-only, or new wording in guides) must explicitly state `N/A — <reason>` in that section, on a line of its own, for example `N/A — no frontend or site visual changes`.

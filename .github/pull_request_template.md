@@ -23,10 +23,11 @@
 ## Visual Evidence (Before & After)
 <!-- Run OUT=shots BASE=origin/main PAGES=people,traces node scripts/console-shots.mjs with the affected routes, or omit PAGES for all. See docs/demo.md. -->
 <!-- Mandatory whenever `web/` (excluding test-only files), `internal/gateway/portal.go`, or site visuals change
-     (`scripts/gen_site.py`, `docs/index.html`, `docs/zh/index.html`, `docs/assets/**`; the full list is in .agents/rules/frontend.md).
+     (`scripts/gen_site.py`, `docs/index.html`, `docs/zh/index.html`, `docs/assets/`, `docs/media/`, and guide pages in more than their
+     prose; see "What counts as a site visual" in .agents/rules/frontend.md).
      Push PNGs to `assets/ux-pr-screenshots` under `pr-<number-or-slug>/` (never onto `main`) and embed matching Before & After views below.
-     For backend-only, test-only or strictly move-only PRs, and for guide text with the pages generated from it, write: `N/A — <reason>`,
-     for example `N/A — no frontend or site visual changes`. -->
+     For backend-only, test-only or strictly move-only PRs, and for new wording in guides, write `N/A — <reason>` on a line of its own
+     below this comment, not in the table: for example `N/A — no frontend or site visual changes`. -->
 | View / Viewport / Theme / Locale | Before (`main`) | After (this PR) |
 | --- | --- | --- |
 | | | |
