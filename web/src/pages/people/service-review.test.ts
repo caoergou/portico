@@ -76,11 +76,11 @@ it("says in the row which limit is close, what a limit refused, and that an acco
   }
   const html = row({}, [shared], { last_refusal: { request_id: "r1", cause: "limit" } })
   expect(html).toMatch(/<a class="[^"]*z-10[^"]*" href="\/people\?groups&amp;budget=[^"]+&amp;mode=pool">Shared limit of Operations<\/a> · 99% Near limit/)
-  expect(html).toMatch(/href="\/traces\?id=r1"[^>]*>Refused: over the limit</)
+  expect(html).toMatch(/href="\/traces\?id=r1"[^>]*>Limit blocked last request</)
   expect(html).not.toContain("In no group")
   expect(row({}, [{ ...perMember, state: "reached", used_percent: 100 }])).toMatch(/> ?100% Limit reached/)
   const plain = row({}, [perMember])
-  expect(plain).not.toMatch(/Near limit|Limit reached|Refused/)
+  expect(plain).not.toMatch(/Near limit|Limit reached|Refused|Limit blocked last request|Last request refused/)
   expect(plain).toContain("Billing group: Finance · It only says where the cost is reported.")
   expect(row({ groups: [] }, [])).toContain("In no group, so no models")
   expect(row({ groups: [], disabled: true }, [])).not.toContain("In no group, so no models")

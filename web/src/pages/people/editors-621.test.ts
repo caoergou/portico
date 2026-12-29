@@ -442,18 +442,34 @@ describe("Members blocked view and Everyone default summary (#621)", () => {
         limit_state: "unknown",
         limits: [],
       }
-      const html = renderToStaticMarkup(React.createElement(I18nProvider, null, React.createElement(Members, {
-        people: [unknownPerson],
+      const blocked = (people: Person[]) => renderToStaticMarkup(React.createElement(I18nProvider, null, React.createElement(Members, {
+        people,
         groups: [testGroup],
         everyoneLimitSet: undefined,
         groupName: (id: string) => id,
         page: { current: null },
         openGroups: vi.fn(),
       })))
-      expect(html).toContain("Blocked")
+      const html = blocked([unknownPerson])
+      expect(html).toContain("Paused or at limit")
       expect(html).toContain("people-blocked-unknown")
-      expect(html).not.toContain("No blocked members.")
+      expect(html).not.toContain("No active members are paused or at their limit.")
       expect(html).toContain("Default for everyone: could not be read")
+
+      const refused: Person = {
+        ...unknownPerson, user: "recent", limit_state: "near", last_refusal: { request_id: "too-large", cause: "limit" },
+      }
+      expect(blocked([refused])).toContain("No active members are paused or at their limit.")
+      const rows = blocked([
+        refused,
+        { ...unknownPerson, user: "stopped", limit_state: "paused" },
+        { ...unknownPerson, user: "exhausted", limit_state: "reached" },
+        { ...unknownPerson, user: "inactive", limit_state: "paused", disabled: "2026-10-01T00:00:00Z" },
+      ])
+      expect(rows).toContain('data-member="stopped"')
+      expect(rows).toContain('data-member="exhausted"')
+      expect(rows).not.toContain('data-member="recent"')
+      expect(rows).not.toContain('data-member="inactive"')
     } finally {
       vi.stubGlobal("window", prevWindow)
     }
