@@ -27,7 +27,6 @@
 - [HTTP 接口参考（英文）](https://caoergou.github.io/portico/api.md) — 查看模型调用、管理接口与故障诊断方法。
 - [系统架构（英文）](https://caoergou.github.io/portico/architecture.md) — 了解请求处理、进程职责和存储方式。
 - [工程约束（英文）](https://caoergou.github.io/portico/invariants.md) — 了解安全与费用计算的测试约束。
-- [更新记录（英文） · HTML](https://caoergou.github.io/portico/zh/site-docs/changelog.html) — 了解已发布版本与开发分支的变化。
 
 ## 其他语言
 

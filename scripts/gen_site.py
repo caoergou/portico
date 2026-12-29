@@ -198,17 +198,6 @@ DOCS_CATALOG: Final[tuple[DocEntry, ...]] = (
         src_en="docs/invariants.md",
         src_zh="docs/invariants.md",
     ),
-    DocEntry(
-        slug="changelog",
-        section_en="Reference",
-        section_zh="技术参考",
-        title_en="Changelog",
-        title_zh="更新记录（英文）",
-        desc_en="Release notes and changes on the development branch.",
-        desc_zh="了解已发布版本与开发分支的变化。",
-        src_en="CHANGELOG.md",
-        src_zh="CHANGELOG.md",
-    ),
 )
 
 # Resolve links against the source file, including language switches and repository files.
@@ -224,9 +213,9 @@ def doc_groups(lang: Lang) -> dict[str, list[DocEntry]]:
     return groups
 
 
-def published_markdown(src: str) -> str | None:
-    # Only docs/ is published. The repository's CHANGELOG.md is outside that tree.
-    return src.removeprefix("docs/") if src.startswith("docs/") else None
+def published_markdown(src: str) -> str:
+    # Only docs/ is published, so every source has to be in that tree.
+    return src.removeprefix("docs/")
 
 
 def render_llms_txt(lang: Lang) -> str:
@@ -240,9 +229,6 @@ def render_llms_txt(lang: Lang) -> str:
             title = entry.title_zh if zh else entry.title_en
             desc = entry.desc_zh if zh else entry.desc_en
             path = published_markdown(entry.src_zh if zh else entry.src_en)
-            if path is None:
-                path = f"{'zh/' if zh else ''}site-docs/{entry.slug}.html"
-                title += " · HTML"
             lines.append(f"- [{title}]({SITE}{path}) — {desc}")
     lines.extend(["", "## 其他语言" if zh else "## Other languages", "",
                   f"- [English]({SITE}llms.txt)" if zh else f"- [简体中文]({SITE}zh/llms.txt)"])
@@ -339,7 +325,6 @@ def header_html(lang: Lang, *, root_prefix: str, alt_href: str, is_landing: bool
     zh = lang == "zh-CN"
     docs_href = "#docs" if is_landing else f"{root_prefix}{'zh/' if zh else ''}index.html#docs"
     home_href = f"{root_prefix}{'zh/' if zh else ''}index.html"
-    changelog_href = f"{root_prefix}{'zh/' if zh else ''}site-docs/changelog.html"
     alt_label = "English" if zh else "中文"
     alt_lang = "en" if zh else "zh-CN"
     bar_cls = "bar bar-landing" if is_landing else "bar"
@@ -350,7 +335,6 @@ def header_html(lang: Lang, *, root_prefix: str, alt_href: str, is_landing: bool
         <a class="wide-nav" href="{home_href}#quickstart">{'开始使用' if zh else 'Quick Start'}</a>
         <a class="wide-nav" href="{home_href}#why-portico">{'使用场景' if zh else 'Why Portico'}</a>
         <a href="{docs_href}"{' class="active"' if active_docs else ''}>{'文档' if zh else 'Docs'}</a>
-        <a class="wide-nav" href="{changelog_href}">{'更新记录' if zh else 'Changelog'}</a>
         <a href="{GITHUB}">GitHub</a>
         <a class="lang-pill" href="{alt_href}" hreflang="{alt_lang}" lang="{alt_lang}">{alt_label}</a>
       </nav>
@@ -551,7 +535,7 @@ def render_doc_page(lang: Lang, idx: int) -> str:
     alt_href = f"../../site-docs/{entry.slug}.html" if zh else f"../zh/site-docs/{entry.slug}.html"
     canonical = f"{SITE}{'zh/' if zh else ''}site-docs/{entry.slug}.html"
     source = published_markdown(src_rel)
-    alternate = f'\n  <link rel="alternate" type="text/markdown" href="{root_prefix}{source}">' if source else ""
+    alternate = f'\n  <link rel="alternate" type="text/markdown" href="{root_prefix}{source}">'
 
     # Build grouped left sidebar
     sidebar_parts = []
