@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"slices"
 	"sort"
 	"strings"
@@ -296,6 +297,17 @@ func mcpToolError(ctx context.Context, err error, show bool, id string) mcp.Resu
 	return withMCPRequestID(memberToolError(err, show, requestLocale(ctx)), id)
 }
 
+var mcpAccountInstructions = map[string]string{
+	"en":    "Open %s and add your %s personal access token, then try again.",
+	"zh-CN": "请打开 %s 添加你的 %s 个人访问令牌，然后重试。",
+}
+
+func (pr mcpProvider) accountInstructions(ctx context.Context, m *manifest.Manifest) string {
+	// The keys page selects a resource by its capability ID.
+	link := strings.TrimRight(pr.g.Cfg.PublicURL, "/") + "/keys?open=" + url.QueryEscape("mcp:"+m.ID)
+	return fmt.Sprintf(localized(mcpAccountInstructions, requestLocale(ctx)), link, firstNonEmptyStr(m.Name, m.ID))
+}
+
 func (pr mcpProvider) CallTool(ctx context.Context, name string, args map[string]any) (mcp.Result, error) {
 	g, p := pr.g, principalFrom(ctx)
 	switch name {
@@ -343,7 +355,7 @@ func (pr mcpProvider) CallTool(ctx context.Context, name string, args map[string
 		return mcp.TextResult("unknown tool "+name, true), nil
 	}
 	if tool == "connect" {
-		return mcp.TextResult(fmt.Sprintf("Open %s/#connect-%s and connect your %s account, then try again.", g.Cfg.PublicURL, m.ID, m.Name), false), nil
+		return mcp.TextResult(pr.accountInstructions(ctx, m), false), nil
 	}
 	ctx, err := withMCPBillingGroup(ctx)
 	if err != nil {
@@ -374,7 +386,7 @@ func (pr mcpProvider) CallTool(ctx context.Context, name string, args map[string
 	headers, credKey, err := g.upstreamHeaders(p, m, allowed)
 	if err != nil {
 		g.finish(ctx, call, m, "", nil, err)
-		return withMCPRequestID(mcp.TextResult(fmt.Sprintf("Connect your %s account at %s/#connect-%s", m.Name, g.Cfg.PublicURL, m.ID), true), call.RequestID), nil
+		return withMCPRequestID(mcp.TextResult(pr.accountInstructions(ctx, m), true), call.RequestID), nil
 	}
 	g.mu.RLock()
 	up := g.upstreams[m.ID]
