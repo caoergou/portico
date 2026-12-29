@@ -45,3 +45,19 @@ func TestRequestsCommand(t *testing.T) {
 		t.Fatal("a stray argument was accepted")
 	}
 }
+
+func TestRequestsRejectsBlankFilters(t *testing.T) {
+	path := fakeOperatorSocket(t, func(w http.ResponseWriter, r *http.Request) {
+		t.Error("blank filter reached the operator")
+		w.Write([]byte(`{"requests":[]}`))
+	})
+	for _, name := range []string{"user", "id", "key", "session", "status", "since", "until", "limit"} {
+		for _, blank := range []string{"", " \t\n", "\u00a0", "\u3000"} {
+			var stdout, stderr bytes.Buffer
+			err := runRequests([]string{"-socket", path, "-" + name + "=" + blank, "-json"}, &stdout, &stderr)
+			if err == nil || !strings.Contains(err.Error(), "-"+name) || stdout.Len() != 0 {
+				t.Errorf("-%s=%q: got error %v and output %q", name, blank, err, stdout.String())
+			}
+		}
+	}
+}

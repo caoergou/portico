@@ -34,10 +34,17 @@ func runRequests(args []string, stdout, stderr io.Writer) error {
 	fs.Usage = func() { fmt.Fprintln(stderr, requestsUsage) }
 	socket := fs.String("socket", "", "operator socket path (default from PORTICO_OPERATOR_SOCKET or the database)")
 	asJSON := fs.Bool("json", false, "print every field as JSON")
-	values := map[string]*string{}
+	query := url.Values{}
 	for name, param := range map[string]string{"user": "user", "key": "key", "session": "session", "status": "status",
 		"since": "since", "until": "until", "limit": "limit", "id": "request_id"} {
-		values[param] = fs.String(name, "", "")
+		fs.Func(name, "filter value", func(value string) error {
+			// The operator trims filters. A blank ID would widen the search to everyone.
+			if strings.TrimSpace(value) == "" {
+				return errors.New("filter must not be blank")
+			}
+			query.Set(param, value)
+			return nil
+		})
 	}
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -51,12 +58,6 @@ func runRequests(args []string, stdout, stderr io.Writer) error {
 	path, err := operatorSocket(*socket)
 	if err != nil {
 		return err
-	}
-	query := url.Values{}
-	for param, v := range values {
-		if *v != "" {
-			query.Set(param, *v)
-		}
 	}
 	var out struct {
 		Requests []gateway.OperatorRequest `json:"requests"`
