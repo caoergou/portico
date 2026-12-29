@@ -156,3 +156,44 @@ func TestRetrievalFallbackRequiresANewHold(t *testing.T) {
 		})
 	}
 }
+
+func TestRetrievalPartialReceiptsKeepTheHold(t *testing.T) {
+	const rerank = `{"model":"pool","query":"hello","documents":["a"]}`
+	const embed = `{"model":"pool","input":"hello"}`
+	for _, tc := range []struct {
+		name, path, body, receipt string
+		status                    int
+	}{
+		{"fractional", "/v1/rerank", rerank, `{"meta":{"tokens":{"input_tokens":4},"billed_units":{"search_units":1.5}}}`, 200},
+		{"fractional refusal", "/v1/rerank", rerank, `{"meta":{"tokens":{"input_tokens":4},"billed_units":{"search_units":1.5}}}`, 429},
+		{"nested", "/v1/embeddings", embed, `{"error":{"response":{"usage":{"prompt_tokens":4}}}}`, 429},
+		{"nested rerank", "/v1/rerank", rerank, `{"error":{"response":{"meta":{"tokens":{"input_tokens":4}}}}}`, 429},
+		{"duplicate", "/v1/embeddings", embed, `{"usage":{"prompt_tokens":4},"usage":{}}`, 429},
+		{"malformed", "/v1/rerank", rerank, `{"meta":{"tokens":{"input_tokens":4},"billed_units":{"search_units":"?"}}}`, 429},
+		{"unpriced", "/v1/rerank", rerank, `{"usage":{"input_tokens":4},"meta":{"billed_units":{"search_units":1}}}`, 200},
+		{"unknown", "/v1/rerank", rerank, `{"usage":{"input_tokens":4},"meta":{"billed_units":{"credits":2}}}`, 429},
+		{"extra usage", "/v1/embeddings", embed, `{"usage":{"prompt_tokens":4,"credits":2}}`, 200},
+		{"extra billed units", "/v1/embeddings", embed, `{"usage":{"prompt_tokens":4},"meta":{"billed_units":{"credits":2}}}`, 429},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := limitsFixture(t)
+			setDailyLimit(t, e, 0, 10000)
+			primary := pricedPoolDeployment(t, e, "a", 20, func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(tc.status)
+				fmt.Fprint(w, tc.receipt)
+			})
+			backup := pricedPoolDeployment(t, e, "b", 10, poolReply(chatAPI))
+			w := limitsRequest(t, e, "POST", tc.path, "", "kb", tc.body, tc.status)
+			row := limitsLedgerEvent(t, e, w)
+			if primary.Load() != 1 || backup.Load() != 0 || row.InputTokens == nil || *row.InputTokens != 4 || !row.CostPending || row.Microdollars != nil {
+				t.Errorf("partial receipt lost usage or settled: %s, pending=%v", row.AttemptsJSON, row.CostPending)
+			}
+			if held := readLimitsMember(t, e, "kb", "").Limits[0].Held; held == nil || *held <= 0 {
+				t.Error("partial receipt released the hold")
+			}
+			if tc.status == 429 && (row.Status != "unknown" || w.Header().Get("X-Should-Retry") != "false") {
+				t.Errorf("uncertain refusal: status %q, retry %q", row.Status, w.Header().Get("X-Should-Retry"))
+			}
+		})
+	}
+}

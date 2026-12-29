@@ -84,7 +84,7 @@ func (g *Gateway) handleEmbeddings(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	g.dispatchRetrievalRequest(w, r, asked, cands, pp, show, outbound, "/embeddings", parseEmbeddingsUsage, nil)
+	g.dispatchRetrievalRequest(w, r, asked, cands, pp, show, outbound, "/embeddings", nil)
 }
 
 // handleRerank implements POST /v1/rerank (Cohere / Jina wire shape).
@@ -166,7 +166,7 @@ func (g *Gateway) handleRerank(w http.ResponseWriter, r *http.Request) {
 	if stripDocuments {
 		postProcess = stripRerankDocuments
 	}
-	g.dispatchRetrievalRequest(w, r, asked, cands, pp, show, outbound, "/rerank", parseRerankUsage, postProcess)
+	g.dispatchRetrievalRequest(w, r, asked, cands, pp, show, outbound, "/rerank", postProcess)
 }
 
 func (g *Gateway) dispatchRetrievalRequest(
@@ -178,7 +178,6 @@ func (g *Gateway) dispatchRetrievalRequest(
 	showProviders bool,
 	outbound map[string]any,
 	endpointPath string,
-	extractUsage func([]byte) pricing.Usage,
 	postProcess func([]byte) ([]byte, error),
 ) {
 	ctx := r.Context()
@@ -401,8 +400,11 @@ func (g *Gateway) dispatchRetrievalRequest(
 			return
 		}
 
-		usage := extractUsage(respBytes)
+		usage, incomplete := readRetrievalReceipt(respBytes)
 		dims, microPtr, cur, priceSource, costPending := priceRetrievalAttempt(c, rates.at(g.router().nowTime()), usage)
+		if incomplete {
+			microPtr, cur, priceSource, costPending = nil, "", string(pricing.SourceUnknown), true
+		}
 		dims, microPtr, cur = g.settleCurrency(ctx, call, dims, microPtr, cur)
 		attempt.Dims = dims
 		call.Capability = "model:" + strings.TrimPrefix(c.id, "model:")
@@ -414,7 +416,7 @@ func (g *Gateway) dispatchRetrievalRequest(
 			lastStatus = resp.StatusCode
 			lastErr = fmt.Errorf("upstream status %d", resp.StatusCode)
 			attempt.Status = "error"
-			if len(usage) == 0 && uncertainRetrievalUsage(respBytes) {
+			if incomplete {
 				lastErr = model.ErrAcceptanceUnknown
 				attempt.Status = "unknown"
 			}
@@ -524,22 +526,6 @@ func retrievalAttemptBound(body map[string]any, c candidate, rates attemptRates)
 		input += int64(len(docs)-1) * int64(len(query))
 	}
 	return rates.bound(c, input, 0, 1)
-}
-
-// An error with a malformed receipt or unfamiliar units is not proof that
-// nothing was billed. Do not replay it or free the outstanding hold.
-func uncertainRetrievalUsage(raw []byte) bool {
-	if len(bytes.TrimSpace(raw)) == 0 {
-		return false
-	}
-	var reply struct {
-		Usage json.RawMessage `json:"usage"`
-		Meta  struct {
-			Tokens json.RawMessage `json:"tokens"`
-			Billed json.RawMessage `json:"billed_units"`
-		} `json:"meta"`
-	}
-	return json.Unmarshal(raw, &reply) != nil || reply.Usage != nil || reply.Meta.Tokens != nil || reply.Meta.Billed != nil
 }
 
 func hasVersionedAPISuffix(base string) bool {
@@ -677,74 +663,13 @@ func parsePositiveJSONInt(v any) (int, bool) {
 	}
 }
 
-func validRetrievalCount(n *float64) bool {
-	return n != nil && *n >= 0 && *n <= 1<<53-1 && math.Trunc(*n) == *n
-}
-
 func parseEmbeddingsUsage(raw []byte) pricing.Usage {
-	var resp struct {
-		Usage *struct {
-			PromptTokens *float64 `json:"prompt_tokens"`
-			TotalTokens  *float64 `json:"total_tokens"`
-		} `json:"usage"`
-	}
-	if err := json.Unmarshal(raw, &resp); err != nil || resp.Usage == nil {
-		return nil
-	}
-	if validRetrievalCount(resp.Usage.PromptTokens) {
-		return pricing.Usage{"input_tokens": *resp.Usage.PromptTokens}
-	}
-	if validRetrievalCount(resp.Usage.TotalTokens) {
-		return pricing.Usage{"input_tokens": *resp.Usage.TotalTokens}
-	}
-	return nil
+	u, _ := readRetrievalReceipt(raw)
+	return u
 }
 
 func parseRerankUsage(raw []byte) pricing.Usage {
-	var resp struct {
-		Usage *struct {
-			InputTokens  *float64 `json:"input_tokens"`
-			PromptTokens *float64 `json:"prompt_tokens"`
-			TotalTokens  *float64 `json:"total_tokens"`
-		} `json:"usage"`
-		Meta *struct {
-			Tokens *struct {
-				InputTokens *float64 `json:"input_tokens"`
-			} `json:"tokens"`
-			BilledUnits *struct {
-				SearchUnits *float64 `json:"search_units"`
-			} `json:"billed_units"`
-		} `json:"meta"`
-	}
-	if err := json.Unmarshal(raw, &resp); err != nil {
-		return nil
-	}
-	u := pricing.Usage{}
-	hasInput := false
-	if resp.Usage != nil {
-		switch {
-		case validRetrievalCount(resp.Usage.InputTokens):
-			u["input_tokens"] = *resp.Usage.InputTokens
-			hasInput = true
-		case validRetrievalCount(resp.Usage.PromptTokens):
-			u["input_tokens"] = *resp.Usage.PromptTokens
-			hasInput = true
-		case validRetrievalCount(resp.Usage.TotalTokens):
-			u["input_tokens"] = *resp.Usage.TotalTokens
-			hasInput = true
-		}
-	}
-	if resp.Meta != nil {
-		if !hasInput && resp.Meta.Tokens != nil && validRetrievalCount(resp.Meta.Tokens.InputTokens) {
-			u["input_tokens"] = *resp.Meta.Tokens.InputTokens
-		}
-		if resp.Meta.BilledUnits != nil && validRetrievalCount(resp.Meta.BilledUnits.SearchUnits) {
-			u["search_units"] = *resp.Meta.BilledUnits.SearchUnits
-		}
-	}
-	if len(u) == 0 {
-		return nil
-	}
+	u, _ := readRetrievalReceipt(raw)
 	return u
 }
 

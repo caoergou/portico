@@ -87,7 +87,7 @@ func (g *Gateway) handleDecisions(w http.ResponseWriter, r *http.Request) {
 		if len(spec.Rubric) > 0 {
 			outbound["rubric"] = spec.Rubric
 		}
-		g.dispatchRetrievalRequest(w, r, asked, nativeCands, pp, show, outbound, "/decisions", parseEmbeddingsUsage, nil)
+		g.dispatchRetrievalRequest(w, r, asked, nativeCands, pp, show, outbound, "/decisions", nil)
 		return
 	}
 
