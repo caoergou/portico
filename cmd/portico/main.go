@@ -152,11 +152,6 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 		return err
 	}
 	if len(args) == 0 {
-		// Preserve 0-arg legacy behavior only when PORTICO_BASE_URL or PORTICO_CONNECT_CODE is set;
-		// otherwise print subcommand usage help.
-		if strings.TrimSpace(os.Getenv("PORTICO_BASE_URL")) != "" || strings.TrimSpace(os.Getenv("PORTICO_CONNECT_CODE")) != "" {
-			return runLegacyFlags(args, stdin, stdout, stderr)
-		}
 		printUsage(stdout)
 		return nil
 	}
@@ -169,9 +164,6 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	if first == "version" || first == "--version" || first == "-version" {
 		fmt.Fprintln(stdout, Version)
 		return nil
-	}
-	if strings.HasPrefix(first, "-") {
-		return runLegacyFlags(args, stdin, stdout, stderr)
 	}
 
 	homeDir, err := os.UserHomeDir()
@@ -196,7 +188,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	case "update":
 		return runUpdateCommand(rest, homeDir, stdout)
 	default:
-		return setupError{msg: fmt.Sprintf("Unknown command %q. Run 'portico help' for usage.", sub)}
+		return setupError{msg: "Unknown command. Run 'portico help' for usage."}
 	}
 }
 
@@ -454,100 +446,6 @@ func settingsError(err error) error {
 		return setupError{msg: "No setting was changed, because " + err.Error() + ". Repair this backup or move its folder away, then run the command again."}
 	}
 	return setupError{msg: err.Error()}
-}
-
-// runLegacyFlags preserves compatibility for one release when portico is invoked
-// without a subcommand using the historical portico-connect flags.
-func runLegacyFlags(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
-	fs := flag.NewFlagSet("portico", flag.ContinueOnError)
-	var flagBuf bytes.Buffer
-	fs.SetOutput(&flagBuf)
-
-	baseFlag := fs.String("base", "", "Portico gateway base URL")
-	clientFlag := fs.String("client", "", "target client (claude|codex|opencode|pi|gemini-cli|dsh|all)")
-	modelFlag := fs.String("model", "", "default model ID")
-	dryRun := fs.Bool("dry-run", false, "preview changes without writing files")
-	restore := fs.Bool("restore", false, "restore configuration files from the original Portico backup")
-	force := fs.Bool("force", false, "overwrite manual changes to managed fields or force restore")
-	allowHTTP := fs.Bool("allow-http", false, "allow plain HTTP gateway connections on trusted networks")
-	showVer := fs.Bool("version", false, "print client version")
-
-	if err := fs.Parse(normalizeFlags(args)); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			printUsage(stdout)
-			return nil
-		}
-		return setupError{msg: strings.TrimSpace(flagBuf.String())}
-	}
-	if *showVer {
-		fmt.Fprintln(stdout, Version)
-		return nil
-	}
-	if fs.NArg() > 0 {
-		return setupError{msg: "Pass 'portico setup <client>' or '--client claude|codex|opencode|pi|gemini-cli|dsh|all'. Do not pass a connect code as an argument."}
-	}
-	if *dryRun && *restore {
-		return setupError{msg: "Choose either --dry-run or --restore."}
-	}
-
-	homeDir, err := os.UserHomeDir()
-	if err != nil || strings.TrimSpace(homeDir) == "" {
-		return setupError{msg: "Could not resolve home directory."}
-	}
-
-	if *restore {
-		resetArgs := []string{}
-		if *clientFlag != "" {
-			resetArgs = append(resetArgs, "--client", *clientFlag)
-		}
-		if *force {
-			resetArgs = append(resetArgs, "--force")
-		}
-		return runResetCommand(resetArgs, homeDir, stdout, stderr)
-	}
-
-	cred, err := loadCredentials(homeDir)
-	if err != nil && !*dryRun {
-		return err
-	}
-	base := strings.TrimRight(strings.TrimSpace(*baseFlag), "/")
-	explicitBase := base != ""
-	if base == "" && cred != nil {
-		base = cred.GatewayURL
-	}
-	if base == "" {
-		base = strings.TrimRight(strings.TrimSpace(os.Getenv("PORTICO_BASE_URL")), "/")
-	}
-	mode := "apply"
-	if *dryRun {
-		mode = "preview"
-	}
-	if base == "" {
-		return setupError{msg: "Specify --base https://your-gateway or set PORTICO_BASE_URL."}
-	}
-	trustedHTTP := *allowHTTP || (!explicitBase && cred != nil && cred.AllowHTTP && cred.GatewayURL == base)
-	if mode == "apply" && strings.HasPrefix(strings.ToLower(base), "http://") && !trustedHTTP {
-		return setupError{msg: "Use an HTTPS gateway, or rerun with --allow-http on a trusted network."}
-	}
-
-	client := canonicalClientName(*clientFlag)
-	if client == "" {
-		detected, dErr := detectInstalledClient()
-		if dErr != nil {
-			return dErr
-		}
-		client = detected
-	}
-
-	envCode := popEnv("PORTICO_CONNECT_CODE")
-	preferredModel := firstNonEmpty(strings.TrimSpace(*modelFlag), popEnv("PORTICO_CONNECT_MODEL"))
-	customSlots := map[string]string{
-		"opus_model":     popEnv("PORTICO_CONNECT_OPUS_MODEL"),
-		"sonnet_model":   popEnv("PORTICO_CONNECT_SONNET_MODEL"),
-		"haiku_model":    popEnv("PORTICO_CONNECT_HAIKU_MODEL"),
-		"subagent_model": popEnv("PORTICO_CONNECT_SUBAGENT_MODEL"),
-	}
-	return executeSetupOrRestore(base, client, mode, *force, trustedHTTP, homeDir, cred, envCode, preferredModel, customSlots, stdin, stdout, stderr)
 }
 
 func executeSetupOrRestore(
