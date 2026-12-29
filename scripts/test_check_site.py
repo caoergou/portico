@@ -1,11 +1,15 @@
 """Tests of scripts/check_site.py, each on a copy of the sources and of the scripts in a temporary directory."""
 import hashlib
+import json
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
+from html.parser import HTMLParser
 from pathlib import Path
+from urllib.parse import urlsplit
 
 REPO = Path(__file__).resolve().parents[1]
 
@@ -16,16 +20,30 @@ def run(script, repo):
     return subprocess.run(command, capture_output=True, text=True)
 
 
-def first_guide():
-    """The address and the English source of the first guide, as the generator lists them."""
-    code = "import gen_site; e = gen_site.DOCS_CATALOG[0]; print(e.slug); print(e.src_en)"
+def catalog():
+    """Read the build inputs without loading gen_site with the test runner's arguments."""
+    code = """import gen_site, json
+print(json.dumps([gen_site.SITE, [(e.slug, e.src_en, e.src_zh) for e in gen_site.DOCS_CATALOG]]))"""
     command = [sys.executable, "-B", "-c", code]
     out = subprocess.run(command, cwd=REPO / "scripts", capture_output=True, text=True, check=True)
-    slug, source = out.stdout.split()
-    return f"docs/site-docs/{slug}.html", f"docs/zh/site-docs/{slug}.html", source
+    return json.loads(out.stdout)
 
 
-PAGE, PAGE_ZH, SOURCE = first_guide()
+SITE, GUIDES = catalog()
+SLUG, SOURCE, _ = GUIDES[0]
+PAGE = f"docs/site-docs/{SLUG}.html"
+PAGE_ZH = f"docs/zh/site-docs/{SLUG}.html"
+
+
+class HeadLinks(HTMLParser):
+    def __init__(self, file):
+        super().__init__()
+        self.links = []
+        self.feed(file.read_text(encoding="utf-8").split("</head>")[0])
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "link":
+            self.links.append(dict(attrs))
 
 
 def snapshot(repo):
@@ -44,6 +62,7 @@ class CheckSite(unittest.TestCase):
         # The scripts are in it, so that a file written beside them shows in the snapshot.
         cls.base = Path(tempfile.mkdtemp())
         shutil.copytree(REPO / "docs", cls.base / "docs")
+        (cls.base / "docs/sitemap.xml").unlink(missing_ok=True)
         (cls.base / "scripts").mkdir()
         for script in ("gen_site.py", "check_site.py"):
             shutil.copy(REPO / "scripts" / script, cls.base / "scripts" / script)
@@ -79,6 +98,46 @@ class CheckSite(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("check-site: OK.", result.stdout)
         self.assertEqual(snapshot(self.repo), before)
+
+    def test_canonicals_and_reciprocal_language_links(self):
+        pages = [("", True)] + [(f"site-docs/{slug}.html", en != zh) for slug, en, zh in GUIDES]
+        for path, translated in pages:
+            en_url, zh_url = SITE + path, SITE + "zh/" + path
+            expected = [("en", en_url), ("zh-CN", zh_url)] if translated else []
+            for folder, canonical in [("", en_url), ("zh/", zh_url if translated else en_url)]:
+                file = self.repo / "docs" / folder / (path or "index.html")
+                with self.subTest(page=file.relative_to(self.repo)):
+                    links = HeadLinks(file).links
+                    self.assertEqual([a["href"] for a in links if a.get("rel") == "canonical"], [canonical])
+                    self.assertCountEqual([(a["hreflang"], a["href"]) for a in links
+                                           if a.get("rel") == "alternate" and "hreflang" in a], expected)
+                    self.assertEqual([a["href"] for a in links if a.get("rel") == "sitemap"], [SITE + "sitemap.xml"])
+
+    def test_sitemap_lists_every_canonical_once(self):
+        expected = set()
+        for page in (self.repo / "docs").rglob("*.html"):
+            canonical, = [a["href"] for a in HeadLinks(page).links if a.get("rel") == "canonical"]
+            expected.add(canonical)
+        ns = "{http://www.sitemaps.org/schemas/sitemap/0.9}"
+        root = ET.parse(self.repo / "docs/sitemap.xml").getroot()
+        self.assertEqual(root.tag, ns + "urlset")
+        urls = []
+        for item in root:
+            self.assertEqual(item.tag, ns + "url")
+            loc, = item.findall(ns + "loc")
+            url = urlsplit(loc.text)
+            self.assertEqual(url.scheme, "https")
+            self.assertTrue(url.hostname)
+            self.assertFalse(url.query or url.fragment)
+            urls.append(loc.text)
+        self.assertCountEqual(urls, expected)
+
+    def test_sitemap_is_checked_for_drift(self):
+        sitemap = self.repo / "docs/sitemap.xml"
+        sitemap.write_text("<urlset/>", encoding="utf-8")
+        self.assert_fails_with("  differs   docs/sitemap.xml")
+        sitemap.unlink()
+        self.assert_fails_with("  missing   docs/sitemap.xml")
 
     def test_page_edited_by_hand(self):
         page = self.repo / PAGE

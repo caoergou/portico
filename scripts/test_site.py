@@ -57,7 +57,10 @@ class PublishedDocs(unittest.TestCase):
                 targets = [urljoin(site, other)]
                 for file in (directory / "site-docs").glob("*.html"):
                     page = Page(file)
-                    url, = page.urls("canonical")
+                    # Relative links resolve against the served page, even on
+                    # a Chinese navigation page with an English canonical.
+                    url = urljoin(site, file.relative_to(DOCS).as_posix())
+                    self.assertEqual(len(page.urls("canonical")), 1, file)
                     described, = page.urls("describedby")
                     self.assertEqual(urljoin(url, described), index_url, file)
                     sources = [a["href"] for a in page.links
