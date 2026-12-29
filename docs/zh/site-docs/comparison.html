@@ -70,21 +70,22 @@
       <div class="docs-breadcrumb">选型与版本 · <a href="https://github.com/caoergou/portico/blob/main/docs/comparison.zh-CN.md">docs/comparison.zh-CN.md</a></div>
       <h1 id="怎样为团队选择-ai-网关">怎样为团队选择 AI 网关</h1>
 <p><a href="../../site-docs/comparison.html">English</a></p>
-<p>先选一件你每周都要处理的事。几款网关都能接入多个模型、管理密钥和查看用量，差别往往要到给同事开通权限或排查费用时才看得出来。</p>
+<p>先选一件你每周都要处理的事。给同事开通权限或排查一笔费用时，往往最容易看出不同网关的操作差异。</p>
 <h2 id="按任务选择试用对象">按任务选择试用对象</h2>
+<p>我们于 <strong>2026 年 12 月 29 日</strong> 核对了下方链接中的项目资料。表中列出建议试用的场景。我们还没有在相同条件下逐一实测这些网关。</p>
 <table>
 <thead>
 <tr>
 <th>主要需求</th>
-<th>可以先看</th>
+<th>先看哪些资料</th>
 <th>建议验证</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td>同事和定时任务各用各的工具，共用一项组额度，由一位管理员统一管权限</td>
-<td><a href="member-setup.html">Portico 成员指南</a>、<a href="https://www.newapi.ai/zh/ai-gateway">New API</a>、<a href="https://www.litellm.ai/">LiteLLM</a></td>
-<td>成员能否独立接入？需要把什么凭据发给他们？</td>
+<td>同事和定时任务各用自己的密钥，共用一项支出上限</td>
+<td><a href="limits-and-billing.html">Portico 组共用额度</a>、<a href="https://docs.litellm.ai/docs/proxy/team_budgets">LiteLLM 团队预算</a></td>
+<td>哪些请求会计入额度？网关何时会拦下下一次请求？</td>
 </tr>
 <tr>
 <td>在自己的应用里调用多家模型</td>
@@ -92,9 +93,9 @@
 <td>当前 SDK 要改哪些调用？流式输出、工具和历史消息是否兼容？</td>
 </tr>
 <tr>
-<td>管理渠道、令牌、分组和额度分发</td>
-<td><a href="https://github.com/QuantumNous/new-api/blob/main/README.zh_CN.md">New API</a>、<a href="https://github.com/songquanpeng/one-api">One API</a></td>
-<td>计价方式和分组是否匹配？需要充值或兑换码吗？</td>
+<td>管理供应商渠道，分发带额度的令牌</td>
+<td><a href="https://www.newapi.ai/zh/ai-gateway">New API</a>、<a href="https://github.com/songquanpeng/one-api">One API</a></td>
+<td>额度按令牌、账号还是分组计算？需要充值或兑换码吗？</td>
 </tr>
 <tr>
 <td>同时管理模型和 MCP 服务</td>
@@ -104,14 +105,15 @@
 </tbody>
 </table>
 <h2 id="用同一个场景试一遍">用同一个场景试一遍</h2>
+<p>在 <a href="shared-budget.html">Portico 的周报案例</a>中，任务在第九步被拦下，前八次请求仍计入共用额度。试用其他网关时，也可以用这个场景核对费用。</p>
 <ol>
-<li>给同事和一个定时任务分别开通同一模型。记录配置时间、必选项和需要协助的步骤。</li>
+<li>为同事和定时任务<a href="member-setup.html">分别开通同一模型</a>。记录配置时间、必选项和需要协助的步骤。</li>
 <li>设置一项组共用额度。核对谁能查看余额、预留如何影响可用额度，再导出账单，凭请求 ID 核对一笔支出。</li>
 <li>找一笔失败的调用。请同事只发请求 ID，检查管理员能否区分网关拒绝和供应商失败，费用未知时又如何显示。</li>
 <li>在试点组替换模型，记录需要重新配置的客户端数量。先验证一次工具调用，再决定是否扩大范围。</li>
 </ol>
+<p>每次试用都要记录具体版本、部署方式和许可范围，标出未能验证的步骤。例如，计划接入单点登录时，可以先查阅 <a href="https://docs.litellm.ai/docs/proxy/admin_ui_sso">LiteLLM 管理界面的 OIDC 说明</a>，核对用户人数和版本对应的许可条件。</p>
 <p>Portico 适合想自己部署网关、由一位管理员统一开通模型访问并保管供应商凭据的组织，一个人自己用也可以。单机可以用 SQLite，你自己负责 HTTPS、备份和升级。聊天界面和收款需另行选择服务，Agent 的运行和调度也不在 Portico 里。</p>
-<p>以上链接介绍各项目的用途。评估时请记录具体版本、部署方式和许可范围。例如 <a href="https://docs.litellm.ai/docs/proxy/admin_ui_sso">LiteLLM 的 OIDC 说明</a>按用户数区分许可。请以实际部署版本为准。</p>
       <nav class="docs-pager" aria-label="文章导航">
       <a class="pager-link" href="providers-and-clients.html"><small>上一篇</small><strong>← 供应商与客户端</strong></a>
       <a class="pager-link pager-next" href="roadmap.html"><small>下一篇</small><strong>路线图 →</strong></a>
