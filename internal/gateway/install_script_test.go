@@ -300,6 +300,22 @@ func TestInstallLineEndsWithANextStep(t *testing.T) {
 	})
 }
 
+// Serve the correct hashes under retired names. Neither installer should
+// request a binary without a checksum for its current name.
+func (e *installEnv) retiredChecksums(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path != "/connect/bin/SHA256SUMS" {
+		e.t.Errorf("unexpected download with only retired checksums: %s", r.URL.Path)
+		http.NotFound(w, r)
+		return
+	}
+	sums := httptest.NewRecorder()
+	e.handler.ServeHTTP(sums, r)
+	if sums.Code != http.StatusOK || !strings.Contains(sums.Body.String(), "  portico-") {
+		e.t.Errorf("missing checksums: %d %s", sums.Code, sums.Body)
+	}
+	_, _ = io.WriteString(w, strings.ReplaceAll(sums.Body.String(), "  portico-", "  portico-connect-"))
+}
+
 func TestInstallLineRefusals(t *testing.T) {
 	e := newInstallEnv(t)
 	for name, tc := range map[string]struct {
@@ -307,8 +323,9 @@ func TestInstallLineRefusals(t *testing.T) {
 		broken http.HandlerFunc
 		want   string
 	}{
-		"plain HTTP":     {"curl -fsS " + e.base + "/install.sh | sh", nil, "--allow-http"},
-		"unknown option": {e.line("--client claude"), nil, "Use --allow-http, --no-login or --no-modify-path."},
+		"plain HTTP":       {"curl -fsS " + e.base + "/install.sh | sh", nil, "--allow-http"},
+		"unknown option":   {e.line("--client claude"), nil, "Use --allow-http, --no-login or --no-modify-path."},
+		"retired checksum": {e.line(""), e.retiredChecksums, "Native portico binary is unavailable"},
 		"wrong checksum": {e.line(""), func(w http.ResponseWriter, r *http.Request) {
 			if strings.HasSuffix(r.URL.Path, "SHA256SUMS") {
 				e.handler.ServeHTTP(w, r)
@@ -419,6 +436,9 @@ func TestInstallScriptIsTheConnectScript(t *testing.T) {
 	}
 	for path, entry := range map[string]string{"sh": "entry='%s'", "ps1": "$entry = '%s'"} {
 		install, connect := get("/install."+path), get("/connect."+path)
+		if strings.Contains(install, "portico-connect-") || strings.Contains(connect, "portico-connect-") {
+			t.Errorf("the %s scripts still name retired binaries", path)
+		}
 		as := func(name string) string { return strings.Replace(entry, "%s", name, 1) }
 		if !strings.Contains(install, as("install")) || !strings.HasPrefix(connect, strings.Replace(install, as("install"), as("connect"), 1)) {
 			t.Fatalf("/install.%s and /connect.%s are not one script", path, path)
@@ -516,6 +536,10 @@ func TestInstallPowerShell(t *testing.T) {
 	}))
 	if out, err := run(t.TempDir(), create); err == nil || !strings.Contains(out, "SHA-256 checksum verification failed") {
 		t.Fatalf("wrong checksum: %v\n%s", err, out)
+	}
+	e.broken.Store(http.HandlerFunc(e.retiredChecksums))
+	if out, err := run(t.TempDir(), create); err == nil || !strings.Contains(out, "Native portico binary is unavailable") {
+		t.Fatalf("retired checksum: %v\n%s", err, out)
 	}
 }
 

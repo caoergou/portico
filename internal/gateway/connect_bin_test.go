@@ -12,6 +12,32 @@ import (
 	"testing"
 )
 
+func TestConnectBinaryIgnoresRetiredNames(t *testing.T) {
+	g, h, _, _ := newSelfhostSecurityEnv(t, connectTestURL)
+	t.Cleanup(func() { _ = g.Access.Close() })
+	g.ConnectBinDir = t.TempDir()
+	for _, name := range []string{"portico-connect-linux-amd64", "portico-connect-windows-arm64.exe"} {
+		if err := os.WriteFile(filepath.Join(g.ConnectBinDir, name), []byte("retired binary"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	get := func(path string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/connect/bin/"+path, nil))
+		return w
+	}
+	w := get("manifest.json")
+	var man connectBinManifest
+	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &man) != nil || man.Available || len(man.Targets) != 0 {
+		t.Errorf("expected an empty manifest, got %d %s", w.Code, w.Body)
+	}
+	for _, path := range []string{"SHA256SUMS", "linux/amd64", "windows/arm64"} {
+		if got := get(path).Code; got != http.StatusNotFound {
+			t.Errorf("GET /connect/bin/%s returned %d, want 404", path, got)
+		}
+	}
+}
+
 func TestConnectBinaryDistributionEndpoints(t *testing.T) {
 	// 1. 缺失目录应安全降级为 available=false / SHA256SUMS 404，绝不报错。
 	g, h, _, _ := newSelfhostSecurityEnv(t, connectTestURL)
