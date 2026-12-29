@@ -159,11 +159,24 @@ func TestOffPeakDiscountAppliesOnce(t *testing.T) {
 	if got := own.At(off); *got.InputMicrodollarsPer1M != 7 || *got.OutputMicrodollarsPer1M != 8 {
 		t.Errorf("an own price has no discount: %+v", got)
 	}
-	for id, want := range map[string]int64{"deepseek-v4-1-flash-261214": 1_000_000, "deepseek-v4-1-flash-261017": 1_000_000} {
+	// https://docs.volcengine.com/docs/ark/model-pricing?lang=zh (read 2026-12-29)
+	for _, id := range []string{"deepseek-v4-1-flash-261214", "deepseek-v4-1-flash-261017"} {
 		cny := Resolve(Request{Catalog: cat, CatalogID: "volcengine", Model: id, Policy: AccountBillingPolicy{PreferredCurrency: "CNY"}})
-		if got := cny.At(off); got.Currency != "CNY" || *got.InputMicrodollarsPer1M != want {
-			t.Errorf("%s: a CNY price that already is the lower one: %+v", id, got)
+		if got := cost(cny.At(peak)); cny.Currency != "CNY" || got != 2_000_000+40_000+8_000_000 {
+			t.Errorf("%s: peak price in CNY: %d %+v", id, got, cny)
 		}
+		if got := cost(cny.At(off)); got != 1_000_000+20_000+4_000_000 {
+			t.Errorf("%s: off-peak price in CNY: %d", id, got)
+		}
+	}
+	lower, flat := priced("m", 1, 2), quote("CNY", 7_000_000, 14_000_000)
+	lower.OffPeak, flat.Flat = direct.OffPeak, true
+	lower.Prices = map[string]catalog.CardCurrencyPrice{"CNY": flat}
+	custom := catalog.New()
+	custom.SetModels("p", lower)
+	kept := Resolve(Request{Catalog: custom, CatalogID: "p", Model: "m", Policy: AccountBillingPolicy{PreferredCurrency: "CNY"}})
+	if got := kept.At(off); got.Currency != "CNY" || *got.InputMicrodollarsPer1M != 7_000_000 {
+		t.Errorf("a CNY price that already is the lower one: %+v", got)
 	}
 	beijing := Resolve(Request{Catalog: cat, CatalogID: "alibaba-cn", Model: "deepseek-v4.1-flash", Policy: AccountBillingPolicy{PreferredCurrency: "CNY"}})
 	if *beijing.At(peak).InputMicrodollarsPer1M != 2_000_000 || *beijing.At(off).InputMicrodollarsPer1M != 1_000_000 || *beijing.At(off).OutputMicrodollarsPer1M != 4_000_000 {

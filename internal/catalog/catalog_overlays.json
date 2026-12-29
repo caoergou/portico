@@ -257,18 +257,20 @@
       "explicit_cache_read_microdollars_per_1m": 1000000
     },
     "volcengine/deepseek-v4-1-flash-261017": {
+      "source_url": "https://docs.volcengine.com/docs/ark/model-pricing?lang=zh",
+      "read_on": "2026-12-29",
       "currency": "CNY",
-      "flat": true,
-      "input_microdollars_per_1m": 1000000,
-      "output_microdollars_per_1m": 4000000,
-      "cache_read_microdollars_per_1m": 20000
+      "input_microdollars_per_1m": 2000000,
+      "output_microdollars_per_1m": 8000000,
+      "cache_read_microdollars_per_1m": 40000
     },
     "volcengine/deepseek-v4-1-flash-261214": {
+      "source_url": "https://docs.volcengine.com/docs/ark/model-pricing?lang=zh",
+      "read_on": "2026-12-29",
       "currency": "CNY",
-      "flat": true,
-      "input_microdollars_per_1m": 1000000,
-      "output_microdollars_per_1m": 4000000,
-      "cache_read_microdollars_per_1m": 20000
+      "input_microdollars_per_1m": 2000000,
+      "output_microdollars_per_1m": 8000000,
+      "cache_read_microdollars_per_1m": 40000
     }
   }
 }
