@@ -91,6 +91,90 @@ func TestAccountTermsIgnoreTheHour(t *testing.T) {
 	}
 }
 
+// A cache price that is a share of the input price is rounded once as well, from the
+// price of the maker, and it is not free because it is small.
+func TestAccountTermsRoundTheExplicitCachePriceOnce(t *testing.T) {
+	c := officialCatalog()
+	small := priced("small", 0.0001, 0.0001) // 100 millionths
+	small.ExplicitCacheReadBps, small.CacheWrite1hBps = 1_000, 2_000
+	share := priced("share", 0.000003, 0.000003)
+	share.ExplicitCacheReadBps, share.CacheWrite1hBps = 5_000, 20_000
+	share.Tiers = []catalog.CostTier{{AboveTokens: 100, Input: new(0.000005), Output: new(0.000005)}}
+	exact := priced("exact", 0.000002, 0.000002)
+	exact.ExplicitCacheRead = new(0.000003)
+	exact.Tiers = []catalog.CostTier{{AboveTokens: 100, Input: new(0.000003), Output: new(0.000003)}}
+	c.SetModels("openai", small, share, exact)
+	for _, tc := range []struct {
+		model        string
+		factor, rate int64
+		want         []int64 // read and one-hour write, then the same of the long context
+	}{
+		{"small", 100, 1_000_000, []int64{1, 1}},             // 0.1 and 0.2
+		{"share", 5_000, 7_000_000, []int64{5, 21, 9, 35}},   // 5.25 and 21, 8.75 and 35; after a first rounding 6 and 22
+		{"exact", 5_000, 7_000_000, []int64{11, -1, 16, -1}}, // 10.5, and 15.75 in the same ratio as the input
+		{"share", 10_000, 1_000_000, []int64{2, 6, 3, 10}},   // 1.5 and 2.5
+	} {
+		currency := "CNY"
+		if tc.rate == 1_000_000 {
+			currency = "USD"
+		}
+		got := Resolve(Request{Catalog: c, Model: tc.model, Policy: chargedPolicy(tc.factor, tc.rate, currency)}).WithExplicitCache(true, true)
+		all := []*int64{got.CacheReadMicrodollarsPer1M, got.CacheWriteMicrodollarsPer1M}
+		for _, tier := range got.Tiers {
+			all = append(all, tier.CacheReadMicrodollarsPer1M, tier.CacheWriteMicrodollarsPer1M)
+		}
+		for i, p := range all {
+			if p == nil && tc.want[i] != -1 || p != nil && *p != tc.want[i] {
+				t.Errorf("%s times %d at %d: amount %d is %v, want %d", tc.model, tc.factor, tc.rate, i, show(p), tc.want[i])
+			}
+		}
+	}
+	// The same holds for the factor of an account without the terms.
+	plain := Resolve(Request{Catalog: c, CatalogID: "openai", Model: "small", Policy: AccountBillingPolicy{CostFactorBPS: new(int64(100))}}).WithExplicitCache(true, false)
+	amounts(t, []*int64{plain.CacheReadMicrodollarsPer1M}, 1)
+}
+
+func show(p *int64) any {
+	if p == nil {
+		return "unknown"
+	}
+	return *p
+}
+
+// A price marked flat is the one outside peak hours. No contract currency takes it.
+func TestAccountTermsNeverTakeAFlatPrice(t *testing.T) {
+	c := officialCatalog()
+	flat := func(id string, currencies ...string) catalog.Model {
+		m := catalog.Model{ID: id, Prices: map[string]catalog.CardCurrencyPrice{}}
+		for _, cur := range currencies {
+			m.Prices[cur] = catalog.CardCurrencyPrice{Currency: cur, InputMicrosPer1M: new(int64(1_000_000)), OutputMicrosPer1M: new(int64(2_000_000)), Flat: true}
+		}
+		return m
+	}
+	both := priced("flat-cny", 3, 4)
+	both.Prices = flat("", "CNY").Prices
+	c.SetModels("openai", flat("flat-usd", "USD"), flat("flat-all", "USD", "CNY", "EUR"), both)
+	if card, _ := c.LookupCard("openai", "flat-usd"); !card.Prices["USD"].Flat || !card.Prices["USD"].Complete() {
+		t.Fatalf("the test needs a flat price: %+v", card.Prices)
+	}
+	for _, tc := range []struct {
+		currency string
+		rate     int64
+	}{{"USD", 1_000_000}, {"CNY", 7_200_000}, {"EUR", 900_000}} {
+		for _, model := range []string{"flat-usd", "flat-all"} {
+			for _, link := range []*OfficialLink{nil, {List: "openai", Model: model}} {
+				if got := Resolve(Request{Catalog: c, Model: model, Official: link, Policy: chargedPolicy(9_000, tc.rate, tc.currency)}); got.Source != SourceUnknown || got.InputMicrodollarsPer1M != nil {
+					t.Errorf("%s in %s, chosen %v: %+v", model, tc.currency, link != nil, got)
+				}
+			}
+		}
+	}
+	// The price in USD of the peak hours still counts.
+	if got := Resolve(Request{Catalog: c, Model: "flat-cny", Policy: chargedPolicy(10_000, 7_000_000, "CNY")}); got.InputMicrodollarsPer1M == nil || *got.InputMicrodollarsPer1M != 21_000_000 {
+		t.Errorf("beside a flat price: %+v", got)
+	}
+}
+
 func yuanCatalog() *catalog.Catalog {
 	in := func(id string, usd float64, cny int64) catalog.Model {
 		m := priced(id, usd, usd)

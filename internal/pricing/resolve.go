@@ -299,12 +299,15 @@ func (r Request) adjust(rates ResolvedRates) ResolvedRates {
 		return ResolvedRates{Source: SourceUnknown}
 	}
 	if rates.Charged != nil {
-		convert, ok := r.Policy.charge(rates.Charged.From)
+		by, ok := r.Policy.charge(rates.Charged.From)
 		if !ok {
 			return ResolvedRates{Source: SourceUnknown}
 		}
+		stated := rates
+		stated.Charged = nil
+		rates.Charged.stated, rates.Charged.by = &stated, by
 		rates.FactoredSource, rates.Currency = rates.Source, rates.Charged.Currency
-		return rates.mapped(convert, convert)
+		return rates.scaled(by, by)
 	}
 	factor := r.Policy.EffectiveFactorBPS()
 	if factor == DefaultCostFactorBPS {
@@ -314,7 +317,7 @@ func (r Request) adjust(rates ResolvedRates) ResolvedRates {
 	if _, linked := rates.Source.List(); !linked {
 		rates.Source = SourceRateCard
 	}
-	return rates.scaled(factor, factor)
+	return rates.scaled(bps(factor), bps(factor))
 }
 
 // At returns the rates of one moment, with the off-peak discount when it applies.
@@ -325,20 +328,15 @@ func (r ResolvedRates) At(t time.Time) ResolvedRates {
 	if r.OffPeak.ActiveAt(t) {
 		discount := r.OffPeak
 		r.OffPeak = nil // applied
-		return r.scaled(discount.InputBps, discount.OutputBps)
+		return r.scaled(bps(discount.InputBps), bps(discount.OutputBps))
 	}
 	return r
 }
 
 // scaled multiplies the input prices, the cache included, and the output prices.
-func (r ResolvedRates) scaled(in, out int64) ResolvedRates {
-	by := func(bps int64) func(*int64) *int64 {
-		return func(rate *int64) *int64 { return scaleMicroRateBPS(rate, bps) }
-	}
-	return r.mapped(by(in), by(out))
-}
-
-func (r ResolvedRates) mapped(in, out func(*int64) *int64) ResolvedRates {
+func (r ResolvedRates) scaled(input, output ratio) ResolvedRates {
+	in := func(rate *int64) *int64 { return scaleMicros(rate, input) }
+	out := func(rate *int64) *int64 { return scaleMicros(rate, output) }
 	r.InputMicrodollarsPer1M = in(r.InputMicrodollarsPer1M)
 	r.OutputMicrodollarsPer1M = out(r.OutputMicrodollarsPer1M)
 	for _, p := range []**int64{&r.CacheReadMicrodollarsPer1M, &r.CacheWriteMicrodollarsPer1M,

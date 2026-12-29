@@ -60,6 +60,9 @@ type OfficialCharge struct {
 	// Converted marks a price in USD that the catalog worked out itself, because the
 	// maker publishes in another currency. It applies only after a decision.
 	Converted bool `json:"converted,omitempty"`
+
+	stated *ResolvedRates // the maker's price
+	by     ratio          // what it is multiplied by
 }
 
 // MaxOfficialRateMicros is a million units of a currency for one USD.
@@ -71,24 +74,17 @@ func (t OfficialTerms) Valid() bool {
 		(t.Currency != "USD" || t.RateMicros == 1_000_000)
 }
 
-// charge converts a maker's price in the currency from, rounded once. ok is false
-// without a stated multiplier or rate: neither is ever taken for 1 or for zero.
-func (p AccountBillingPolicy) charge(from string) (convert func(*int64) *int64, ok bool) {
+// charge returns what a maker's price in the currency from is multiplied by. ok is
+// false without a stated multiplier or rate: neither is ever taken for 1 or for zero.
+func (p AccountBillingPolicy) charge(from string) (by ratio, ok bool) {
 	if p.Official == nil || !p.Official.Valid() || p.CostFactorBPS == nil || *p.CostFactorBPS <= 0 || *p.CostFactorBPS > MaxCostFactorBPS {
-		return nil, false
+		return ratio{}, false
 	}
-	num, den := *p.CostFactorBPS, DefaultCostFactorBPS
+	by = bps(*p.CostFactorBPS)
 	if from != p.Official.Currency {
-		num, den = num*p.Official.RateMicros, den*1_000_000
+		by = ratio{by.num * p.Official.RateMicros, by.den * 1_000_000}
 	}
-	return func(rate *int64) *int64 {
-		if rate == nil || *rate <= 0 {
-			return copyInt64Ptr(rate)
-		}
-		out := scaleMicros(rate, num, den)
-		*out = max(*out, 1) // a price is not free because it is small
-		return out
-	}, true
+	return by, true
 }
 
 // EffectiveFactorBPS returns the active basis-point multiplier (10000 = 1.00x).
@@ -109,28 +105,32 @@ func (p AccountBillingPolicy) EffectiveFactorBPS() int64 {
 	return *p.CostFactorBPS
 }
 
-func scaleMicroRateBPS(rate *int64, bps int64) *int64 {
+// ratio is a factor of a price. den is positive.
+type ratio struct{ num, den int64 }
+
+func bps(n int64) ratio { return ratio{max(n, 0), 10_000} }
+
+// scaleMicros returns the rate times all factors. It is the only place that rounds a
+// unit price: once, half up and saturating. A price is not free because it is small,
+// so only a rate or a factor of zero gives zero.
+func scaleMicros(rate *int64, by ...ratio) *int64 {
 	if rate == nil {
 		return nil
 	}
-	if bps == DefaultCostFactorBPS {
-		return copyInt64Ptr(rate)
+	num, den := big.NewInt(max(*rate, 0)), big.NewInt(1)
+	for _, f := range by {
+		num.Mul(num, big.NewInt(f.num))
+		den.Mul(den, big.NewInt(f.den))
 	}
-	if bps <= 0 || *rate <= 0 {
-		zero := int64(0)
-		return &zero
-	}
-	return scaleMicros(rate, bps, 10_000)
-}
-
-// scaleMicros returns rate*num/den, rounded half up and saturating.
-func scaleMicros(rate *int64, num, den int64) *int64 {
-	prod := new(big.Int).Mul(big.NewInt(*rate), big.NewInt(num))
-	prod.Add(prod, big.NewInt(den/2))
-	prod.Quo(prod, big.NewInt(den))
+	free := num.Sign() == 0
+	num.Add(num, new(big.Int).Rsh(den, 1))
+	num.Quo(num, den)
 	out := int64(math.MaxInt64)
-	if prod.IsInt64() {
-		out = prod.Int64()
+	if num.IsInt64() {
+		out = num.Int64()
+	}
+	if out == 0 && !free {
+		out = 1
 	}
 	return &out
 }

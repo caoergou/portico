@@ -220,14 +220,17 @@ func (c *Catalog) OfficialMatch(name, currency string) (match OfficialPrice, ok 
 // currency starts: the one that the maker publishes in that currency, or else the one
 // in USD. The catalog has a price in another currency only when somebody published it,
 // and never works one out. A list in USD can hold converted amounts, and converted
-// says so. A flat price is the one outside peak hours, so it is not taken.
+// says so. A flat price is the one outside peak hours. It is taken in no currency, so
+// an entry with nothing else has no price here.
 func PublishedQuote(card ModelInfoCard, currency string) (q CardCurrencyPrice, converted bool) {
-	if own := card.Prices[currency]; currency != "USD" && own.Complete() && !own.Flat {
-		return own, false
+	for _, cur := range []string{currency, "USD"} {
+		if q := card.Prices[cur]; q.Complete() && !q.Flat {
+			return q, cur == "USD" && slices.ContainsFunc(makers, func(m maker) bool {
+				return slices.ContainsFunc(m.lists, func(l makerList) bool { return l.id == card.ProviderID && !l.inUSD() })
+			})
+		}
 	}
-	return card.Prices["USD"], slices.ContainsFunc(makers, func(m maker) bool {
-		return slices.ContainsFunc(m.lists, func(l makerList) bool { return l.id == card.ProviderID && !l.inUSD() })
-	})
+	return CardCurrencyPrice{}, false
 }
 
 // sameOfficialName reports whether name is that of the entry, alone or after its maker.
