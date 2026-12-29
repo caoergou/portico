@@ -320,6 +320,54 @@ def render_llms_txt(lang: Lang) -> str:
     return "\n".join(lines) + "\n"
 
 
+# Select a translation only at the project root. Explicit index.html links
+# keep the language switch usable even if the browser blocks storage.
+LANGUAGE_SCRIPT: Final[str] = """<script id="site-language">
+(() => {
+  const key = 'portico.site.language';
+  const directory = location.pathname.endsWith('/');
+  if (directory && document.documentElement.lang === 'en') {
+    let choice;
+    try {
+      choice = localStorage.getItem(key);
+    } catch { /* Storage is optional. */ }
+    const languages = navigator.languages?.length ? navigator.languages : [navigator.language];
+    if (choice !== 'en' && choice !== 'zh-CN') {
+      choice = languages.find(tag => /^(en|zh)(-|$)/i.test(tag));
+    }
+    if (/^zh(-|$)/i.test(choice)) {
+      location.replace('zh/' + location.search + location.hash);
+      return;
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    const link = document.querySelector('a.lang-pill');
+    // Guides can link to their translation in the article as well as the header.
+    for (const anchor of document.links) {
+      if (anchor.href !== link.href) continue;
+      anchor.addEventListener('click', () => {
+        try {
+          localStorage.setItem(key, link.getAttribute('hreflang'));
+        } catch { /* The explicit link still works. */ }
+      });
+    }
+    // Homepage sections share IDs across languages. Guide headings can differ.
+    if (directory || location.pathname.endsWith('/index.html')) {
+      const target = new URL(link.href);
+      const sync = () => {
+        target.search = location.search;
+        target.hash = location.hash;
+        link.href = target.href;
+      };
+      sync();
+      window.addEventListener('hashchange', sync);
+    }
+  });
+})();
+</script>"""
+
+
 INTERACTIVE_SCRIPT: Final[str] = """<script>
 document.querySelectorAll('pre > code').forEach(code => {
   const btn = document.createElement('button');
@@ -600,6 +648,7 @@ X-Portico-Request-Id: e1fb0408995714ab"""
 <html lang="{lang}">
 <head>
   <meta charset="utf-8">
+  {LANGUAGE_SCRIPT}
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{esc(title)}</title>
   <meta name="description" content="{esc(intro)}">
@@ -814,6 +863,7 @@ def render_doc_page(lang: Lang, idx: int) -> str:
 <html lang="{lang}">
 <head>
   <meta charset="utf-8">
+  {LANGUAGE_SCRIPT}
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="{esc(entry.desc_zh if zh else entry.desc_en)}">
   <title>{esc(page_title)} — Portico {'文档' if zh else 'Docs'}</title>
