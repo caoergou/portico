@@ -803,7 +803,11 @@ def render_doc_page(lang: Lang, idx: int) -> str:
         toc_depth = "2-2"
     md = markdown.Markdown(
         extensions=extensions,
-        extension_configs={"toc": {"permalink": False, "toc_depth": toc_depth, "slugify": slugify_unicode}},
+        extension_configs={
+            "toc": {"permalink": False, "toc_depth": toc_depth, "slugify": slugify_unicode},
+            # Keep column alignment in the markup without adding inline styles.
+            "tables": {"use_align_attribute": True},
+        },
     )
     body_html = rewrite_md_links(md.convert(preprocess_list_fences(md_text)), src_rel, lang)
     toc_html = getattr(md, "toc", "")
