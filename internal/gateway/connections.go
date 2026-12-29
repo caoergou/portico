@@ -1077,7 +1077,6 @@ func (g *Gateway) requiresPersistentDatabase() bool {
 }
 
 func (g *Gateway) LoadChannels() error {
-	g.startConnectionSyncLoop()
 	repo := g.configRepo()
 	if repo == nil {
 		if g.requiresPersistentDatabase() {
@@ -1679,9 +1678,17 @@ func (g *Gateway) saveConnectionWithSecretAndAudit(input Connection, create bool
 		return input, err
 	}
 	if create && c.presetReceipt != nil {
-		return conns[len(conns)-1].clone(), nil
+		saved := conns[len(conns)-1].clone()
+		if canAutoSync(saved) {
+			g.queueConnectionSync(saved.ID)
+		}
+		return saved, nil
 	}
-	return c.clone(), nil
+	saved := c.clone()
+	if canAutoSync(saved) {
+		g.queueConnectionSync(saved.ID)
+	}
+	return saved, nil
 }
 
 func (g *Gateway) rotateOrResealConnection(id string, revision uint64, upd secretUpdate, actor auditActorContext) (Connection, error) {
@@ -1712,7 +1719,11 @@ func (g *Gateway) rotateOrResealConnection(id string, revision uint64, upd secre
 	if err := g.commitRoutingWithAudit(conns, g.channels.proxies, &ev); err != nil {
 		return Connection{}, err
 	}
-	return c.clone(), nil
+	saved := c.clone()
+	if upd.rotateKey && canAutoSync(saved) {
+		g.queueConnectionSync(saved.ID)
+	}
+	return saved, nil
 }
 
 func deploymentsEqual(a, b Deployment) bool {
@@ -2119,6 +2130,9 @@ func (g *Gateway) saveChannelWithSecretAndAudit(c Channel, create bool, upd secr
 	if err := g.commitRoutingWithAudit(conns, g.channels.proxies, &ev); err != nil {
 		return c, err
 	}
+	if canAutoSync(auditTarget) {
+		g.queueConnectionSync(auditTarget.ID)
+	}
 	return c, nil
 }
 
@@ -2166,6 +2180,9 @@ func (g *Gateway) rotateOrResealChannel(id string, revision uint64, upd secretUp
 	ev := buildChannelAuditEvent(actor, updated, conn, prevConn, false, secAction)
 	if err := g.commitRoutingWithAudit(conns, g.channels.proxies, &ev); err != nil {
 		return Channel{}, err
+	}
+	if upd.rotateKey && canAutoSync(conn) {
+		g.queueConnectionSync(conn.ID)
 	}
 	return updated, nil
 }

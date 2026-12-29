@@ -90,7 +90,7 @@ type Gateway struct {
 	clientSearch     clientSearch
 	legacySearch     legacySearch
 	pinNow           func() time.Time // tests only; nil means time.Now
-	syncOnce         sync.Once
+	syncLoop         connectionSyncScheduler
 	reviewUsage      atomic.Pointer[reviewUsageCache]
 
 	mu        sync.RWMutex
