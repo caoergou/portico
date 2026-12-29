@@ -305,7 +305,7 @@ const visualChanges = {
     ["link without an attribute", withProse("<p><a>Text</a></p>"), /new: '<a>'/],
     ["link without an address", withProse("<p><a href>Text</a></p>"), /new: '<a href>'/],
     ["link in single quotes", withProse("<p><a href='x'>Text</a></p>"), /new: "<a href='x'>"/],
-    ["link with a reference in its address", withProse('<p><a href="x?a=1&amp;b=2">Text</a></p>'), /new: '<a href="x\?a=1&amp;b=2">'/],
+    ["link with an empty address", withProse('<p><a href="">Text</a></p>'), /new: '<a href="">'/],
     ["paragraph with a space", withProse("<p >Text</p>"), /new: '<p >'/],
     ["capitals", withProse("<P>Text</p>"), /new: '<P>'/],
     ["line break without a slash", withProse("<p>One<br>two</p>"), /new: '<br>'/],
@@ -436,6 +436,9 @@ test("asks for no screenshots: everything that plain Markdown makes", () => with
     "code block": '<pre><code class="language-sh">echo &quot;$HOME&quot;\n</code></pre>\n<pre><code>plain\n</code></pre>',
     link: '<p><a href="../index.html">Home</a> <a id="target"></a></p>',
     "link with a space in its address": '<p><a href="../notes/Release notes.html#First run">Read the notes</a></p>',
+    "link with a line break in its address": '<p><a href="../notes/docs/\nrelease-notes#Release-\nnotes">Read the notes</a></p>',
+    "link with a reference in its address": '<p><a href="x?a=1&amp;b=2">Text</a></p>',
+    "link target with a dot in its name": '<p><a id="step.one"></a></p>',
     quote: "<blockquote>\n<p>Note</p>\n</blockquote>\n<hr />",
   })) needsNothing(name, { files: withProse(prose) });
   needsNothing("heading and its entry in the outline", { files: { [EN]: page(`${PROSE}\n<h2 id="next">Next</h2>\n<h3 id="a">A</h3>\n<h4 id="b">B</h4>`, { toc: '\n<li><a href="#next">Next</a><ul>\n<li><a href="#a">A</a></li>\n</ul></li>' }) } });

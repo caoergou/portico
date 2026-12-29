@@ -19,15 +19,16 @@ from html.parser import HTMLParser
 from typing import Final
 
 # The source that scripts/gen_site.py writes for plain Markdown: text and
-# references, end tags, and each start tag in its one form.
+# references, end tags, and each start tag in its one form. An address or a
+# name may hold anything that does not end it: neither is compared.
 PROSE: Final = re.compile(r"""
     [^<]+
   | </?(?:p|strong|em|blockquote|pre|code|ul|ol|li|table|thead|tbody|tr|th|td)>
   | </(?:a|h[1-4])>
   | <[bh]r[ ]/>
-  | <h[1-4][ ]id="[\w-]+">
-  | <a[ ]href="[^"&<>\t\n\r\f\v]+">
-  | <a[ ]id="[\w-]+">(?=</a>)
+  | <h[1-4][ ]id="[^"<>]+">
+  | <a[ ]href="[^"<>]+">
+  | <a[ ]id="[^"<>]+">(?=</a>)
   | <code[ ]class="language-[\w+-]+">
   | <ol[ ]start="[0-9]+">
 """, re.X)
