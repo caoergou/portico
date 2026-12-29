@@ -304,7 +304,7 @@ func TestAccountTermsWithTheCatalogOfTheBuild(t *testing.T) {
 		if !cny.Complete() || cny.Flat {
 			if got := Resolve(Request{Catalog: c, Model: card.ID, Policy: chargedPolicy(9_000, 7_200_000, "CNY")}); got.Charged != nil && got.Charged.From == "USD" {
 				converted++
-				if want := *scaleMicros(got.Charged.Stated().InputMicrodollarsPer1M, bps(9_000), ratio{num: 7_200_000, den: 1_000_000}); got.Currency != "CNY" || max(want, min(1, *got.Charged.Stated().InputMicrodollarsPer1M)) != *got.InputMicrodollarsPer1M {
+				if want := (*got.Charged.Stated().InputMicrodollarsPer1M*648 + 50) / 100; got.Currency != "CNY" || max(want, min(1, *got.Charged.Stated().InputMicrodollarsPer1M)) != *got.InputMicrodollarsPer1M {
 					t.Errorf("%s/%s from USD: %d, want %d", card.ProviderID, card.ID, *got.InputMicrodollarsPer1M, want)
 				}
 			}
@@ -320,7 +320,7 @@ func TestAccountTermsWithTheCatalogOfTheBuild(t *testing.T) {
 			for _, rate := range []int64{7_200_000, 1} {
 				got := Resolve(Request{Catalog: c, Model: card.ID, Official: link, Policy: chargedPolicy(9_000, rate, "CNY")})
 				if got.Charged == nil || got.Charged.From != "CNY" || got.Charged.Converted || got.Currency != "CNY" ||
-					*got.InputMicrodollarsPer1M != *scaleMicros(cny.InputMicrosPer1M, bps(9_000)) || *got.OutputMicrodollarsPer1M != *scaleMicros(cny.OutputMicrosPer1M, bps(9_000)) {
+					*got.InputMicrodollarsPer1M != (*cny.InputMicrosPer1M*9+5)/10 || *got.OutputMicrodollarsPer1M != (*cny.OutputMicrosPer1M*9+5)/10 {
 					t.Errorf("%s/%s at %d, chosen %v: %+v", card.ProviderID, card.ID, rate, link != nil, got)
 				}
 			}
@@ -398,6 +398,50 @@ func TestAccountTermsOrder(t *testing.T) {
 	}
 	if got := Resolve(Request{Model: "gpt-x", Policy: policy}); got.Source != SourceUnknown {
 		t.Errorf("priced without a catalog: %+v", got)
+	}
+}
+
+// Nobody knows a negative amount. An account without the terms runs the arithmetic of
+// the releases before them, and with the terms the amount becomes neither zero nor the
+// smallest price. The entry has no other fault, so its first request is priced.
+func TestANegativePriceStaysUnknown(t *testing.T) {
+	entry := func(change func(*catalog.CardCurrencyPrice)) *catalog.Catalog {
+		n := func(v int64) *int64 { return &v }
+		q := catalog.CardCurrencyPrice{Currency: "USD", InputMicrosPer1M: n(3_000_000), OutputMicrosPer1M: n(4_000_000), CacheReadMicrosPer1M: n(300_000), CacheWriteMicrosPer1M: n(3_750_000)}
+		change(&q)
+		c := officialCatalog()
+		c.SetModels("openai", catalog.Model{ID: "gpt-odd", Prices: map[string]catalog.CardCurrencyPrice{"USD": q}})
+		return c
+	}
+	cached := Usage{"input_tokens": 0, "output_tokens": 0, "cache_read_tokens": 1_000_000, "cache_write_tokens": 1_000_000}
+	link := &OfficialLink{List: "openai", Model: "gpt-odd"}
+	minus := func(p **int64) { *p = new(int64(-1)) }
+	accounts := map[string]AccountBillingPolicy{"without the terms": {}, "with the terms": chargedPolicy(10_000, 1_000_000, "USD"), "with the terms in CNY": chargedPolicy(9_000, 7_200_000, "CNY"), "with a tiny factor": chargedPolicy(1, 1_000_000, "USD")}
+	for account, policy := range accounts {
+		req := Request{Catalog: entry(func(*catalog.CardCurrencyPrice) {}), Model: "gpt-odd", Official: link, Policy: policy}
+		if cost, _, pending := ComputeMicrodollars(Resolve(req).WithExplicitCache(true, true), cached); pending || cost == nil || *cost == 0 {
+			t.Errorf("%s: the entry without a fault has no price", account)
+		}
+		for name, change := range map[string]func(*catalog.CardCurrencyPrice){
+			"input": func(q *catalog.CardCurrencyPrice) { minus(&q.InputMicrosPer1M) }, "output": func(q *catalog.CardCurrencyPrice) { minus(&q.OutputMicrosPer1M) },
+			"cache read": func(q *catalog.CardCurrencyPrice) { minus(&q.CacheReadMicrosPer1M) }, "cache write": func(q *catalog.CardCurrencyPrice) { minus(&q.CacheWriteMicrosPer1M) },
+			"explicit cache read": func(q *catalog.CardCurrencyPrice) { minus(&q.ExplicitCacheReadMicrosPer1M) }, "one-hour write": func(q *catalog.CardCurrencyPrice) { minus(&q.CacheWrite1hMicrosPer1M) },
+			"long context": func(q *catalog.CardCurrencyPrice) {
+				q.Tiers = []catalog.CardPriceTier{{AboveTokens: 1, InputMicrodollarsPer1M: new(int64(-1)), OutputMicrodollarsPer1M: new(int64(1))}}
+			},
+		} {
+			req.Catalog = entry(change)
+			rates := Resolve(req).WithExplicitCache(true, true)
+			if cost, _, pending := ComputeMicrodollars(rates, cached); !pending || cost != nil {
+				t.Errorf("%s, a negative %s: pending %v, cost %v, cache read %v, cache write %v", account, name, pending, show(cost), show(rates.CacheReadMicrodollarsPer1M), show(rates.CacheWriteMicrodollarsPer1M))
+			}
+		}
+	}
+	// A model without an official price takes the list of the account, also with the terms.
+	req := Request{Catalog: entry(func(q *catalog.CardCurrencyPrice) { minus(&q.ExplicitCacheReadMicrosPer1M) }), Model: "vip/gpt-odd", BaseModel: "", CatalogID: "openai", Policy: chargedPolicy(9_000, 1_000_000, "USD")}
+	req.Listed = listOf("vip/gpt-odd", catalog.CardCurrencyPrice{Currency: "USD", InputMicrosPer1M: new(int64(1)), OutputMicrosPer1M: new(int64(1)), ExplicitCacheReadMicrosPer1M: new(int64(-1))}, time.Now())
+	if got := Resolve(req); got.Source != SourceUnknown {
+		t.Errorf("a list of the account with a negative amount: %+v", got)
 	}
 }
 

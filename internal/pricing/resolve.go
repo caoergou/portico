@@ -97,21 +97,6 @@ func planRates(r Request) ResolvedRates {
 	}
 }
 
-// Match returns the official price of the model, or of the model whose price an
-// administrator accepted for it, when there is no doubt which entry is meant. It is
-// for an account that charges those.
-func (r Request) Match() *OfficialLink {
-	if r.Policy.Official == nil {
-		return nil
-	}
-	for _, name := range []string{r.Model, r.BaseModel} {
-		if p, ok := r.Catalog.OfficialMatch(name, r.Policy.Official.Currency); ok {
-			return &OfficialLink{List: p.List.ID, Model: p.Model}
-		}
-	}
-	return nil
-}
-
 // official returns the price of the linked entry. A discount outside peak hours
 // is left out, also for an account that charges the official prices: a reseller
 // need not pass it on, and the cost must not be too low.
@@ -121,16 +106,13 @@ func (r Request) official() ResolvedRates {
 		card, _ = r.Catalog.LookupCard(r.Official.List, r.Official.Model)
 	}
 	rates := r.fromCard(card)
-	if terms := r.Policy.Official; terms != nil {
-		quote, converted := catalog.PublishedQuote(card, terms.Currency)
-		rates = quoteRates(quote, card)
-		rates.Charged = &OfficialCharge{OfficialTerms: *terms, From: quote.Currency, Converted: converted}
+	if r.Policy.Official != nil {
+		rates = r.published(card)
 	}
 	if rates.Source == SourceUnknown {
 		return rates
 	}
-	rates.OffPeak = nil
-	rates.Source, rates.BaseModel = SourceOfficial, r.Official.Model
+	rates.Source, rates.BaseModel, rates.OffPeak = SourceOfficial, r.Official.Model, nil
 	if !r.Catalog.PriceListFor(r.Official.List, r.Official.Model).Official {
 		rates.Source = SourceCatalog // kept from an earlier version, see PrefixLink
 	}
@@ -292,19 +274,16 @@ func fillCachePrices(listed *ResolvedRates, cat ResolvedRates) {
 
 // adjust applies the account's factor. With a factor the price is one an
 // administrator set; FactoredSource keeps where it came from. A linked price keeps
-// its source: records must name its list. An official price also gets the currency
-// of an account that charges those.
+// its source: records must name its list. An account that charges official prices has
+// rules of its own in front.
 func (r Request) adjust(rates ResolvedRates) ResolvedRates {
-	if rates.Charged != nil {
-		by, ok := r.Policy.charge(rates.Charged.From)
-		if !ok || rates.Source == SourceUnknown {
+	if r.Policy.Official != nil {
+		if rates.negative() {
 			return ResolvedRates{Source: SourceUnknown}
 		}
-		stated := rates
-		stated.Charged = nil
-		rates.Charged.stated, rates.Charged.by = &stated, by
-		rates.FactoredSource, rates.Currency = rates.Source, rates.Charged.Currency
-		return rates.scaled(by, by)
+		if rates.Charged != nil {
+			return r.Policy.charge(rates)
+		}
 	}
 	factor := r.Policy.EffectiveFactorBPS()
 	if factor == DefaultCostFactorBPS || rates.Source == SourceUnknown {
@@ -314,7 +293,7 @@ func (r Request) adjust(rates ResolvedRates) ResolvedRates {
 	if _, linked := rates.Source.List(); !linked {
 		rates.Source = SourceRateCard
 	}
-	return rates.scaled(bps(factor), bps(factor))
+	return rates.scaled(factor, factor)
 }
 
 // At returns the rates of one moment, with the off-peak discount when it applies.
@@ -325,29 +304,27 @@ func (r ResolvedRates) At(t time.Time) ResolvedRates {
 	if r.OffPeak.ActiveAt(t) {
 		discount := r.OffPeak
 		r.OffPeak = nil // applied
-		return r.scaled(bps(discount.InputBps), bps(discount.OutputBps))
+		return r.scaled(discount.InputBps, discount.OutputBps)
 	}
 	return r
 }
 
 // scaled multiplies the input prices, the cache included, and the output prices.
-func (r ResolvedRates) scaled(input, output ratio) ResolvedRates {
-	in := func(rate *int64) *int64 { return scaleMicros(rate, input) }
-	out := func(rate *int64) *int64 { return scaleMicros(rate, output) }
-	r.InputMicrodollarsPer1M = in(r.InputMicrodollarsPer1M)
-	r.OutputMicrodollarsPer1M = out(r.OutputMicrodollarsPer1M)
+func (r ResolvedRates) scaled(in, out int64) ResolvedRates {
+	r.InputMicrodollarsPer1M = scaleMicroRateBPS(r.InputMicrodollarsPer1M, in)
+	r.OutputMicrodollarsPer1M = scaleMicroRateBPS(r.OutputMicrodollarsPer1M, out)
 	for _, p := range []**int64{&r.CacheReadMicrodollarsPer1M, &r.CacheWriteMicrodollarsPer1M,
 		&r.ExplicitCacheReadMicrodollarsPer1M, &r.CacheWrite1hMicrodollarsPer1M} {
-		*p = in(*p)
+		*p = scaleMicroRateBPS(*p, in)
 	}
 	r.Tiers = slices.Clone(r.Tiers)
 	for i, t := range r.Tiers {
 		r.Tiers[i] = PriceTier{
 			AboveTokens:                 t.AboveTokens,
-			InputMicrodollarsPer1M:      in(t.InputMicrodollarsPer1M),
-			OutputMicrodollarsPer1M:     out(t.OutputMicrodollarsPer1M),
-			CacheReadMicrodollarsPer1M:  in(t.CacheReadMicrodollarsPer1M),
-			CacheWriteMicrodollarsPer1M: in(t.CacheWriteMicrodollarsPer1M),
+			InputMicrodollarsPer1M:      scaleMicroRateBPS(t.InputMicrodollarsPer1M, in),
+			OutputMicrodollarsPer1M:     scaleMicroRateBPS(t.OutputMicrodollarsPer1M, out),
+			CacheReadMicrodollarsPer1M:  scaleMicroRateBPS(t.CacheReadMicrodollarsPer1M, in),
+			CacheWriteMicrodollarsPer1M: scaleMicroRateBPS(t.CacheWriteMicrodollarsPer1M, in),
 		}
 	}
 	return r

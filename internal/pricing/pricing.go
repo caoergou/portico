@@ -368,38 +368,36 @@ type ResolvedRates struct {
 // cache_control breakpoints (marked). Some providers read such a cache at another price than one they
 // matched on their own, and never mix the two in one request. oneHour is true
 // when a breakpoint asks for a one-hour lifetime; every write then has that
-// price, since usage does not tell the lifetimes apart. A price that an account
-// converts is worked out from the one of the maker, so that it is rounded once.
+// price, since usage does not tell the lifetimes apart.
 func (r ResolvedRates) WithExplicitCache(marked, oneHour bool) ResolvedRates {
-	from, by := r, ratio{num: 1, den: 1}
-	if c := r.Charged; c != nil && c.stated != nil {
-		from, by = *c.stated, c.by
+	if r.Charged != nil {
+		return r.chargedExplicitCache(marked, oneHour)
 	}
-	base := from.InputMicrodollarsPer1M
-	special := func(input, exact *int64, share int64) *int64 {
+	base := r.InputMicrodollarsPer1M
+	special := func(input, exact *int64, bps int64) *int64 {
 		switch {
 		case exact != nil && base != nil && input != nil && *base > 0 && *input != *base:
-			return scaleMicros(exact, ratio{num: *input, den: *base}, by)
+			return scaleMicros(exact, *input, *base)
 		case exact != nil:
-			return scaleMicros(exact, by)
-		case share > 0:
-			return scaleMicros(input, bps(share), by)
+			return copyInt64Ptr(exact)
+		case bps > 0:
+			return scaleMicroRateBPS(input, bps)
 		}
 		return nil
 	}
 	reprice := func(input *int64, read, write **int64) {
-		if p := special(input, from.ExplicitCacheReadMicrodollarsPer1M, from.ExplicitCacheReadBps); marked && p != nil {
+		if p := special(input, r.ExplicitCacheReadMicrodollarsPer1M, r.ExplicitCacheReadBps); marked && p != nil {
 			*read = p
 		}
-		if p := special(input, from.CacheWrite1hMicrodollarsPer1M, from.CacheWrite1hBps); oneHour && p != nil {
+		if p := special(input, r.CacheWrite1hMicrodollarsPer1M, r.CacheWrite1hBps); oneHour && p != nil {
 			*write = p
 		}
 	}
-	reprice(from.InputMicrodollarsPer1M, &r.CacheReadMicrodollarsPer1M, &r.CacheWriteMicrodollarsPer1M)
+	reprice(r.InputMicrodollarsPer1M, &r.CacheReadMicrodollarsPer1M, &r.CacheWriteMicrodollarsPer1M)
 	r.Tiers = slices.Clone(r.Tiers)
 	for i := range r.Tiers {
 		t := &r.Tiers[i]
-		reprice(from.Tiers[i].InputMicrodollarsPer1M, &t.CacheReadMicrodollarsPer1M, &t.CacheWriteMicrodollarsPer1M)
+		reprice(t.InputMicrodollarsPer1M, &t.CacheReadMicrodollarsPer1M, &t.CacheWriteMicrodollarsPer1M)
 	}
 	return r
 }
