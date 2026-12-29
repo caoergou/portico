@@ -1074,7 +1074,7 @@ test('#795 an account with a backup for its only model keeps its impact line out
     '/admin/api/stats/events': { ...answers['/admin/api/stats/events'], alerts: [pausedModels.at(-1)] } } })
   await settle()
   const row = page.by('data-testid', 'status-alerts').tags('li')[0]
-  assert.match(row.textContent, /beta \/ 2 goes to Peer instead, members are not affected/)
+  assert.match(row.textContent, /Member requests for beta \/ 2 can go to Peer\. Service accounts need approval to use subscriptions\./)
   assert.equal(dangerMarks(row.tags('p')[1]).length, 0)
 })
 
@@ -1244,7 +1244,7 @@ test('System health puts the alert first, titles a session by its person, and on
     '/admin/api/sessions/live': { sessions: [{ ...session, user: 'sam', client: 'claude-code', state: 'passive_observed', in_flight: 0, cost_pending: false, pause: { revision: 1 } }], total: 1 } } })
   await settle()
   const text = page.by('id', 'main').textContent
-  assert.match(text, /Lab.*Disabled.*m goes to Peer instead, members are not affected.*Last 60 minutes/)
+  assert.match(text, /Lab.*Disabled.*Member requests for m can go to Peer\. Service accounts need approval to use subscriptions\..*Last 60 minutes/)
   assert.equal(page.by('data-testid', 'status-health-overview'), undefined)
   const row = () => page.by('data-testid', 'live-sessions').tags('li')[0]
   const pause = row().by('data-pause-id', session.id)
