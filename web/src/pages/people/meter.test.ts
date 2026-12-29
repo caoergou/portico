@@ -136,9 +136,11 @@ describe("member usage", () => {
   it("names a last request that a limit refused and leads to its record", () => {
     const Refused = ({ person }: { person: Person }) => h(LastRefusal, { refusal: person.last_refusal })
     const refused = render(Refused, { ...person, last_refusal: { request_id: "a/1", cause: "limit" } }, "en")
-    expect(refused.text).toBe("|Refused: over the limit|")
+    expect(refused.text).toBe("|Limit blocked last request|")
     expect(refused.html).toContain('href="/traces?id=a%2F1"')
-    expect(render(Refused, { ...person, last_refusal: { request_id: "a", cause: "spending_paused" } }).text).toBe("|被拒：消费已暂停|")
+    expect(render(Refused, { ...person, last_refusal: { request_id: "a", cause: "spending_paused" } }).text).toBe("|上次请求被拒 · 消费已暂停|")
+    expect(render(Refused, { ...person, last_refusal: { request_id: "a", cause: "limit" } }).text).toBe("|上次请求因超额被拒|")
+    expect(render(Refused, { ...person, last_refusal: { request_id: "a", cause: "key_limit" } }, "en").text).toBe("|Last request refused · Personal key limit|")
     expect(render(Refused, person).text).toBe("")
     expect(validPeople({ people: [{ ...person, last_refusal: { request_id: "a", cause: "other" as "limit" } }] })).toBe(false)
   })
