@@ -603,7 +603,7 @@ export function AccountDetail({ edited, fullPage, back, refreshAction, stats, ac
             </Button>
           </div>
           <p className="text-xs text-muted-foreground">
-            {t(account.deployments.length ? "vendors.routeHint" : "vendors.noSavedRoutes")}
+            {t(!account.deployments.length ? "vendors.noSavedRoutes" : account.official_pricing && (account.billing_mode || "paygo") === "paygo" ? "vendors.officialSavedHint" : "vendors.routeHint")}
           </p>
           {!(activeRow && rows.indexOf(activeRow) >= page * PAGE_SIZE && rows.indexOf(activeRow) < (page + 1) * PAGE_SIZE) && changes.feedback}
           <OfficialPrices account={account} directory={directory} disabled={blocked || confirm} done={applied => { if (applied) savedRoutes(); refresh() }} />

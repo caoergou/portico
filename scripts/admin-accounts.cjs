@@ -733,6 +733,7 @@ test('an account charges official prices only after the effect on each model was
     network(t, () => ({}))
     const page = await mount(t, AccountDetail, { account: { ...on, deployments: [{ ...route, public_model: 'gpt', upstream_model: 'gpt' }] }, changed() {}, saved() {}, refresh() {},
       directory: { ...directory, channel_status: { saved: { state: 'ready' } }, route_stats: { saved: { price: effect.models[0].price } } } })
+    assert.match(page.textContent, /This provider charges official prices\./)
     assert.match(page.by('data-testid', 'vendor-price').textContent, /^Input 19\.44 CNY · Output 77\.76 CNY · per million tokens· Official price of OpenAI \(USD\) × 0\.9 × 7\.2/)
   })
   await t.test('before a model is added, only the gateway states its price', async t => {
