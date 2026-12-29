@@ -393,10 +393,6 @@ def price_with_hours(cost, day, sizes, found):
     peak = prices[-1]
     out = {"p": dict(peak[0])}
     if peak[1]:
-        # An unknown condition can leave just this model unpriced. Only
-        # thresholds that actually reach the compact snapshot must fit int64.
-        if any(not valid_int(size) for size, _ in peak[1]):
-            raise ValueError("invalid context threshold")
         # The explicit cache read follows the input price of a tier.
         out["p"]["t"] = [{"a": size, **{name: rate for name, rate in rates.items() if name != "e"}} for size, rates in peak[1]]
     if len(prices) == 1:
@@ -456,6 +452,11 @@ def standard_price(provider_id, model_id, model, captured_at):
         elif price != current:
             out.setdefault("nx", []).append({"d": day, **price})
             current = price
+    # A later condition can discard the entire schedule. Check only
+    # thresholds that survive into a current or future snapshot price.
+    for entry in (out, *out.get("nx", [])):
+        if any(not valid_int(tier["a"]) for tier in entry["p"].get("t", [])):
+            raise ValueError("invalid context threshold")
     return out
 
 
