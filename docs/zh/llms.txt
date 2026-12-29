@@ -7,6 +7,7 @@
 - [安装与登录](https://eric.run.place/portico/guide/install.zh-CN.md) — 在单机上安装，配置登录方式与 HTTPS。
 - [接入供应商](https://eric.run.place/portico/guide/connect-provider.zh-CN.md) — 导入已有配置，核对套餐与价格，按组开放模型。
 - [接入同事和服务账号](https://eric.run.place/portico/guide/member-setup.zh-CN.md) — 配置 Cursor 或命令行工具，申请服务账号，核对用量。
+- [核对共用额度下的周报费用](https://eric.run.place/portico/guide/shared-budget.zh-CN.md) — 同事和周报任务共用月度额度。核对八笔费用，看看第九次请求为什么被拦下。
 
 ## 日常管理
 

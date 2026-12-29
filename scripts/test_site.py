@@ -81,6 +81,26 @@ class PublishedDocs(unittest.TestCase):
                         self.assertTrue(local.is_relative_to(DOCS) and local.is_file(), (file, link))
                 self.assertCountEqual(targets, links)
 
+    def test_shared_budget_walkthrough(self):
+        for language, suffix in (("", ""), ("zh/", ".zh-CN")):
+            with self.subTest(language=language):
+                base = DOCS / language
+                home = (base / "index.html").read_text(encoding="utf-8")
+                demo = home.split('id="demo"', 1)[1].split("</section>", 1)[0]
+                target = "site-docs/shared-budget.html"
+                self.assertIn(f'href="{target}"', demo)
+                path = base / target
+                page = Page(path)
+                self.assertTrue(page.source_link and page.source_link.endswith(f"/guide/shared-budget{suffix}.md"))
+                article = path.read_text(encoding="utf-8").split("<article", 1)[1].split("</article>", 1)[0]
+                self.assertIn("Weekly report", article)
+                self.assertIn("not_billed", article)
+                self.assertIn('href="limits-and-billing.html"', article)
+                self.assertIn('href="inspect-request.html"', article)
+                root, = Page(base / "index.html").urls("canonical")
+                for section in ("demo", "quickstart"):
+                    self.assertIn(f'href="{root}#{section}"', article)
+
     def test_landing_pictures_and_demo_warning(self):
         for language, suffix in (("", "en"), ("zh/", "zh")):
             with self.subTest(language=language):
