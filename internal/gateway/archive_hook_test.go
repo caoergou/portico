@@ -45,7 +45,7 @@ func TestGatewayOptInArchiveDisabledByDefaultAndIsolatedWhenEnabled(t *testing.T
 		t.Fatal("expected Archive plugin to be wired when Archive.Enabled is true")
 	}
 	alice := &access.Principal{User: "alice", Groups: []string{"eng"}, KeyID: "key-alice"}
-	call, err := gw.beginCall(context.Background(), alice, "tool:mock", "mock", "cli", 0)
+	call, err := gw.beginCall(context.Background(), alice, "tool:mock", "mock", "cli", 0, false)
 	if err != nil {
 		t.Fatalf("beginCall: %v", err)
 	}

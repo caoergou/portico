@@ -480,31 +480,24 @@ func bindRecordedRequestID(ctx context.Context, id string) {
 }
 
 func (g *Gateway) begin(ctx context.Context, p *access.Principal, capability string) (*Call, error) {
-	return g.beginCall(ctx, p, capability, "", recordedClient(ctx), 0)
+	return g.beginCall(ctx, p, capability, "", recordedClient(ctx), 0, false)
 }
 
 func (g *Gateway) beginModel(w http.ResponseWriter, r *http.Request, id, asked string, slotRevision int64, managed bool) (*Call, error) {
 	ctx := r.Context()
-	c, err := g.admitCall(ctx, &Call{
-		Principal: principalFrom(ctx), Client: recordedClient(ctx), Capability: "model:" + id, RequestedModel: asked, slotRevision: slotRevision,
-		managedRoute: managed && g.MeterOut != nil,
-	})
+	c, err := g.beginCall(ctx, principalFrom(ctx), "model:"+id, asked, recordedClient(ctx), slotRevision, managed)
 	if c != nil {
 		w.Header().Set("X-Portico-Request-Id", c.RequestID)
 	}
 	return c, err
 }
 
-func (g *Gateway) beginCall(ctx context.Context, p *access.Principal, capability, requestedModel, client string, slotRevision int64) (*Call, error) {
-	return g.admitCall(ctx, &Call{Principal: p, Client: client, Capability: capability, RequestedModel: requestedModel, slotRevision: slotRevision})
-}
-
-// admitCall starts c and applies the policies of its caller. It records a refusal.
-func (g *Gateway) admitCall(ctx context.Context, c *Call) (*Call, error) {
+// managed is kept only for a meter sink, which names a managed model without its prefix.
+func (g *Gateway) beginCall(ctx context.Context, p *access.Principal, capability, requestedModel, client string, slotRevision int64, managed bool) (*Call, error) {
 	if g.Cfg.Profile == "selfhost" && g.Ledger.WriteError() != nil {
 		return nil, errLedgerUnavailable
 	}
-	c.RequestID, c.Started = newID(), time.Now()
+	c := &Call{RequestID: newID(), Principal: p, Client: client, Capability: capability, RequestedModel: requestedModel, slotRevision: slotRevision, Started: time.Now(), managedRoute: managed && g.MeterOut != nil}
 	bindRecordedRequestID(ctx, c.RequestID)
 	if err := g.checkCallPolicy(ctx, c); err != nil {
 		c.deny(err)
