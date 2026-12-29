@@ -54,7 +54,7 @@ import {
   type PageDef,
 } from "@/lib/routes"
 import { PERSONAL_NAV_KEY, readPref, writePref } from "@/lib/prefs"
-import { canAdminister, consumeSignInReturn, loadSession, safeReturn, SessionError, signInURL, signOut, type Me } from "@/lib/session"
+import { canAdminister, consumeSignInReturn, landing, loadSession, safeReturn, SessionError, signInURL, signOut, type Me } from "@/lib/session"
 import { useTheme } from "@/lib/theme"
 import { UTC } from "@/lib/time"
 import { useTime } from "@/lib/time-zone"
@@ -175,9 +175,11 @@ export function App() {
   if (state.kind === "signin") {
     return (
       <React.Suspense fallback={<Skeleton className="m-6 h-8 w-48" />}>
-        <SignIn next={state.next} onSignedIn={me => {
+        <SignIn next={state.next} onSignedIn={async (me, signal) => {
+          const start = await landing(me, state.next, signal)
+          if (signal.aborted) return
           consumeSignInReturn()
-          navigate(state.next, true)
+          navigate(start, true)
           setState({ kind: "ready", me })
         }} />
       </React.Suspense>

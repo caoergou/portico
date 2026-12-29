@@ -17,8 +17,8 @@ async function open(t, url, { signedIn = true, canAdminister = true, embedded = 
   const { TimeZoneProvider } = await load('lib/time-zone.tsx')
   const Shell = () => h(ThemeProvider, null, h(TimeZoneProvider, { local }, h(TooltipProvider, null, h(App))))
   // Resolve the dynamic imports before mounting so act can settle without a timer.
-  const own = answers ? [new URL(url, 'https://portal.invalid').pathname.slice(1)] : []
-  for (const name of ['vendors', 'plugins', 'changes', 'settings', 'inbox', 'signin', 'connect', ...own]) await load('pages/' + name + '.tsx')
+  const own = answers ? [new URL(url, 'https://portal.invalid').pathname.slice(1)].filter(Boolean) : []
+  for (const name of ['vendors', 'plugins', 'changes', 'settings', 'inbox', 'signin', 'connect', 'tools', 'overview', ...own]) await load('pages/' + name + '.tsx')
   const page = await mount(t, () => null)
   const calls = network(t, request => {
     const { path } = request
@@ -300,6 +300,47 @@ for (const { next, ok } of [...returns, { next: null, ok: false }]) {
     assert.deepEqual(redirects, ['/auth/login'])
   })
 }
+
+const starts = (keys, recent) => ({
+  '/portal/api/keys': { keys }, '/portal/api/usage': { recent }, '/portal/api/models': { models: [] },
+})
+
+test('a member without a key and a request starts on Client setup, also after the invitation', async t => {
+  // An accepted invitation and a sign-in at an identity provider both lead to "/".
+  const { page } = await open(t, '/', { canAdminister: false, prefs: english(), answers: starts([], []) })
+  assert.equal(window.location.pathname, '/connect/tools')
+  assert.ok(page.by('data-testid', 'tools-page'))
+  assert.ok(page.by('id', 'main').tags('a').some(a => a.textContent === 'See models and limits' && a.getAttribute('href') === '/connect'))
+})
+
+for (const [who, options, path] of [
+  ['a member with a key', { canAdminister: false, answers: starts([{ id: 'one' }], []) }, '/connect'],
+  ['a member with a request', { canAdminister: false, answers: starts([], [{ status: 'ok', capability: 'model:a' }]) }, '/connect'],
+  ['a member whose keys cannot be read', { canAdminister: false }, '/connect'],
+  ['an administrator', { answers: starts([], []) }, '/overview'],
+]) test(who + ' starts as before', async t => {
+  await open(t, '/', options)
+  assert.equal(window.location.pathname, path)
+})
+
+test('the sign-in form leads a new member to Client setup', async t => {
+  globalThis.HTMLInputElement = class {} // the form clears its password field
+  t.after(() => { delete globalThis.HTMLInputElement })
+  let signedIn = false
+  const { page, calls } = await open(t, '/signin', { prefs: english(), answers: {
+    ...starts([], []),
+    '/auth/info': { methods: ['password'] },
+    '/auth/password/login': () => { signedIn = true; return new Response(null, { status: 204 }) },
+    '/portal/api/me': () => signedIn ? { principal: { user: 'fixture' }, can_administer: false, public_url: 'https://portal.invalid', capabilities: [] } : failure(401, 'expired'),
+  } })
+  const form = page.tags('form')[0]
+  form.elements = { namedItem: () => null } // the fixture has no list of fields
+  await form.emit('submit')
+  await act(async () => {})
+  assert.ok(calls.some(c => c.path === '/auth/password/login'))
+  assert.equal(window.location.pathname, '/connect/tools')
+  assert.ok(page.by('data-testid', 'tools-page'))
+})
 
 test('an active session resumes on direct sign-in instead of stacking a second identity', async t => {
   const { page, calls } = await open(t, '/signin?next=/vendors')
