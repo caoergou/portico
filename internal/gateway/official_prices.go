@@ -101,7 +101,7 @@ func (c *Connection) checkOfferRevision(revision uint64) error {
 	case revision == 0 && c.OfficialPricing != nil:
 		return badRequestHint("Send connection_revision from the list of suppliers that has the offers.")
 	case revision != 0 && revision != c.Revision:
-		return fmt.Errorf("%w: the provider changed, reload before saving", channelConflict)
+		return fmt.Errorf("%w: connection revision changed, reload before saving", channelConflict)
 	}
 	return nil
 }

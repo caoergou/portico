@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="为同事和 Agent 设置组共用额度，核对账单。">
   <title>花费上限与费用 — Portico 文档</title>
-  <link rel="canonical" href="https://caoergou.github.io/portico/zh/site-docs/limits-and-billing.html">
+  <link rel="canonical" href="https://eric.run.place/portico/zh/site-docs/limits-and-billing.html">
   <link rel="describedby" href="../llms.txt">
   <link rel="alternate" type="text/markdown" href="../../guide/limits-and-billing.zh-CN.md">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%7Bfill%3A%2326262b%3Bstroke%3A%2374747d%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%23111113%22%2F%3E%3Cpath%20d%3D%22M8%2019v-6a5%205%200%200%201%2010%200v6m-5%200v-5%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
@@ -183,7 +183,7 @@
 <ul>
 <li>网关共用一个 IANA 时区，默认 <code>UTC</code>。日、周、月上限分别在当地每天、周一、每月 1 日零点重置。</li>
 <li><strong>系统设置</strong>（<code>/settings</code>）→ <strong>实例与认证</strong> → <strong>币种与汇率</strong>。控制台填 <strong>1 USD 合多少 CNY</strong>，配置文件和 API 填反向汇率。<strong>显示币种</strong> 只改变显示。上限可用 USD 或已设置汇率的币种。</li>
-<li>价格按录入币种保存。每笔费用按结算时汇率折成 USD，账本保留原币、原金额和汇率。改汇率不重算旧账。缺汇率的币种单列。</li>
+<li>价格按录入币种保存。每次尝试按预留费用时的汇率折成 USD 结算。即使供应商回复前汇率有变，本次结算仍用原汇率，下次预留才用新汇率。没有预留时按结算时的汇率折算。账本保留原币、原金额和汇率。改汇率不重算旧账。缺汇率的币种单列。</li>
 <li>缺少换算所需的汇率时，网关会跳过这条线路。若没有其他可用供应商，受限调用方看不到该模型，调用返回 <code>503 missing_exchange_rate</code>。在 <strong>待办</strong> 或模型页查看缺少的汇率。币种相同或费用为零时无需换算。</li>
 </ul>
 </details>

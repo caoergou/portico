@@ -4,30 +4,30 @@
 
 ## 快速上手
 
-- [安装与登录](https://caoergou.github.io/portico/guide/install.zh-CN.md) — 在单机上安装，配置登录方式与 HTTPS。
-- [接入供应商](https://caoergou.github.io/portico/guide/connect-provider.zh-CN.md) — 导入已有配置，核对套餐与价格，按组开放模型。
-- [接入同事和服务账号](https://caoergou.github.io/portico/guide/member-setup.zh-CN.md) — 配置 Cursor 或命令行工具，申请服务账号，核对用量。
+- [安装与登录](https://eric.run.place/portico/guide/install.zh-CN.md) — 在单机上安装，配置登录方式与 HTTPS。
+- [接入供应商](https://eric.run.place/portico/guide/connect-provider.zh-CN.md) — 导入已有配置，核对套餐与价格，按组开放模型。
+- [接入同事和服务账号](https://eric.run.place/portico/guide/member-setup.zh-CN.md) — 配置 Cursor 或命令行工具，申请服务账号，核对用量。
 
 ## 日常管理
 
-- [花费上限与费用](https://caoergou.github.io/portico/guide/limits-and-billing.zh-CN.md) — 为同事和 Agent 设置组共用额度，核对账单。
-- [排查请求](https://caoergou.github.io/portico/guide/inspect-request.zh-CN.md) — 遇到 402 能重试吗？按请求 ID 查原因和费用。
-- [升级与备份](https://caoergou.github.io/portico/guide/upgrade-and-backup.zh-CN.md) — 升级前备份数据库和凭证封存密钥，了解如何恢复。
-- [PostgreSQL 多副本部署](https://caoergou.github.io/portico/guide/multi-replica.zh-CN.md) — 查看三副本验收边界、限制与 Helm 部署配置。
+- [花费上限与费用](https://eric.run.place/portico/guide/limits-and-billing.zh-CN.md) — 为同事和 Agent 设置组共用额度，核对账单。
+- [排查请求](https://eric.run.place/portico/guide/inspect-request.zh-CN.md) — 遇到 402 能重试吗？按请求 ID 查原因和费用。
+- [升级与备份](https://eric.run.place/portico/guide/upgrade-and-backup.zh-CN.md) — 升级前备份数据库和凭证封存密钥，了解如何恢复。
+- [PostgreSQL 多副本部署](https://eric.run.place/portico/guide/multi-replica.zh-CN.md) — 查看三副本验收边界、限制与 Helm 部署配置。
 
 ## 选型与版本
 
-- [供应商与客户端](https://caoergou.github.io/portico/providers-and-clients.zh-CN.md) — 查看供应商预设、客户端配置方式和接口兼容性。
-- [网关选型](https://caoergou.github.io/portico/comparison.zh-CN.md) — 用同一组接入和费用问题评估不同网关。
-- [路线图](https://caoergou.github.io/portico/roadmap.zh-CN.md) — 区分当前源码、首发验收和后续计划。
-- [已知限制](https://caoergou.github.io/portico/known-limitations.zh-CN.md) — 部署前核对多副本、费用计算与隐私限制。
+- [供应商与客户端](https://eric.run.place/portico/providers-and-clients.zh-CN.md) — 查看供应商预设、客户端配置方式和接口兼容性。
+- [网关选型](https://eric.run.place/portico/comparison.zh-CN.md) — 用同一组接入和费用问题评估不同网关。
+- [路线图](https://eric.run.place/portico/roadmap.zh-CN.md) — 区分当前源码、首发验收和后续计划。
+- [已知限制](https://eric.run.place/portico/known-limitations.zh-CN.md) — 部署前核对多副本、费用计算与隐私限制。
 
 ## 技术参考
 
-- [HTTP 接口参考（英文）](https://caoergou.github.io/portico/api.md) — 查看模型调用、管理接口与故障诊断方法。
-- [系统架构（英文）](https://caoergou.github.io/portico/architecture.md) — 了解请求处理、进程职责和存储方式。
-- [工程约束（英文）](https://caoergou.github.io/portico/invariants.md) — 了解安全与费用计算的测试约束。
+- [HTTP 接口参考（英文）](https://eric.run.place/portico/api.md) — 查看模型调用、管理接口与故障诊断方法。
+- [系统架构（英文）](https://eric.run.place/portico/architecture.md) — 了解请求处理、进程职责和存储方式。
+- [工程约束（英文）](https://eric.run.place/portico/invariants.md) — 了解安全与费用计算的测试约束。
 
 ## 其他语言
 
-- [English](https://caoergou.github.io/portico/llms.txt)
+- [English](https://eric.run.place/portico/llms.txt)

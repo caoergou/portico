@@ -163,7 +163,7 @@ Disabled accounts’ spend for the period still counts. If Portico cannot establ
 
 - The gateway uses one IANA time zone, `UTC` by default. Daily, weekly and monthly limits reset at midnight each day, on Monday or on the first of the month respectively.
 - **Settings** (`/settings`) → **Instance & sign-in** → **Currency and exchange rates**. The console takes **1 USD in CNY**. The API and configuration file take the reciprocal rate. **Display currency** changes the display only. Use USD or a currency with a rate for limits.
-- Prices keep their original currency. Each charge settles in USD at the rate in effect then. The ledger retains the original amount, currency and rate. Later changes leave settled charges intact. Currencies without a rate stay separate.
+- Prices keep their original currency. When Portico sets money aside for an attempt, it uses the exchange rate from that reservation to settle the charge in USD, even if the rate changes before the provider replies. A new reservation uses the new rate. Without a reservation, the rate at settlement applies. The ledger retains the original amount, currency and rate. Later changes leave settled charges intact. Currencies without a rate stay separate.
 - When a limit needs a missing exchange rate and no other provider has a usable price, the model is hidden and calls return `503 missing_exchange_rate`. Look in **Inbox** or on the model page for the missing rate. Same-currency checks and zero costs require no conversion.
 
 </details>

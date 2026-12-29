@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Set a shared group limit for a teammate and an agent. Check the bill.">
   <title>Spending limits and costs — Portico Docs</title>
-  <link rel="canonical" href="https://caoergou.github.io/portico/site-docs/limits-and-billing.html">
+  <link rel="canonical" href="https://eric.run.place/portico/site-docs/limits-and-billing.html">
   <link rel="describedby" href="../llms.txt">
   <link rel="alternate" type="text/markdown" href="../guide/limits-and-billing.md">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%7Bfill%3A%2326262b%3Bstroke%3A%2374747d%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%23111113%22%2F%3E%3Cpath%20d%3D%22M8%2019v-6a5%205%200%200%201%2010%200v6m-5%200v-5%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
@@ -183,7 +183,7 @@
 <ul>
 <li>The gateway uses one IANA time zone, <code>UTC</code> by default. Daily, weekly and monthly limits reset at midnight each day, on Monday or on the first of the month respectively.</li>
 <li><strong>Settings</strong> (<code>/settings</code>) → <strong>Instance &amp; sign-in</strong> → <strong>Currency and exchange rates</strong>. The console takes <strong>1 USD in CNY</strong>. The API and configuration file take the reciprocal rate. <strong>Display currency</strong> changes the display only. Use USD or a currency with a rate for limits.</li>
-<li>Prices keep their original currency. Each charge settles in USD at the rate in effect then. The ledger retains the original amount, currency and rate. Later changes leave settled charges intact. Currencies without a rate stay separate.</li>
+<li>Prices keep their original currency. When Portico sets money aside for an attempt, it uses the exchange rate from that reservation to settle the charge in USD, even if the rate changes before the provider replies. A new reservation uses the new rate. Without a reservation, the rate at settlement applies. The ledger retains the original amount, currency and rate. Later changes leave settled charges intact. Currencies without a rate stay separate.</li>
 <li>When a limit needs a missing exchange rate and no other provider has a usable price, the model is hidden and calls return <code>503 missing_exchange_rate</code>. Look in <strong>Inbox</strong> or on the model page for the missing rate. Same-currency checks and zero costs require no conversion.</li>
 </ul>
 </details>

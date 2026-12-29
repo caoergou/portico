@@ -121,8 +121,9 @@ type Call struct {
 	sessionPaused      bool
 	guardBlocked       bool
 	quotaHeld          bool
-	ledgerAck          chan<- error // optional receipt for operations that publish a reference to this call
-	ledgerIntentID     string       // 有意图的调用只更新原行
+	holdRates          map[string]float64 // nil only when this attempt placed no hold
+	ledgerAck          chan<- error       // optional receipt for operations that publish a reference to this call
+	ledgerIntentID     string             // 有意图的调用只更新原行
 	quotaExempt        bool
 	otelSupplierID     *string // Endpoint vendor for GenAI metrics, including an explicit unknown.
 	RequestID          string
