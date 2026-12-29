@@ -9,15 +9,29 @@ import type { Otherwise } from "../models/price-form"
 import type { OfficialPrice } from "../models/suppliers"
 import { officialTerms } from "./account"
 import { directoryPost } from "./actions"
-import type { Account } from "./contract"
+import type { Account, Directory } from "./contract"
 import { Choice } from "./options"
 
 const results = ["confirm", "unmatched", "official", "own", "other"] as const
+/** One route of the account. */
 type PreviewModel = {
-  model: string; upstream_model: string; enabled: boolean; result: typeof results[number]
+  route_id?: string; protocol: string; model: string; upstream_model: string; enabled: boolean; result: typeof results[number]
   price: Price | null; before: Price | null; offers?: OfficialPrice[]
 }
 type Preview = { models: PreviewModel[]; missing_rate?: string }
+
+/** Routes of a model with the same price from the same source are one line. Otherwise
+ * each line names its formats. */
+function linesOf(models: PreviewModel[]) {
+  const name = (m: PreviewModel) => m.model + "\n" + m.upstream_model
+  const lines = new Map<string, PreviewModel & { protocols: string[]; alone: boolean }>()
+  for (const m of models) {
+    const key = JSON.stringify([name(m), m.result, m.price, m.offers])
+    lines.set(key, { ...m, protocols: [...lines.get(key)?.protocols ?? [], m.protocol], alone: true })
+  }
+  const all = [...lines.values()]
+  return all.map(line => ({ ...line, alone: all.filter(other => name(other) === name(line)).length === 1 }))
+}
 
 const field = "block min-w-0 space-y-1"
 const currencies = ["CNY", "USD", "EUR", "GBP", "HKD", "JPY", "SGD"]
@@ -49,8 +63,8 @@ const offered = (t: ReturnType<typeof useI18n>["t"], m: PreviewModel) =>
 
 /** The currency and the rate of an account that charges official prices, and what
  * they do to each of its models. The gateway works out every price. */
-export function OfficialPricingFields({ account, askedPrices, factor, invalid, clearInvalid }: {
-  account: Account; askedPrices?: () => string; factor: string; invalid: boolean; clearInvalid?: () => void
+export function OfficialPricingFields({ account, protocols, askedPrices, factor, invalid, clearInvalid }: {
+  account: Account; protocols: Directory["protocols"]; askedPrices?: () => string; factor: string; invalid: boolean; clearInvalid?: () => void
 }) {
   const { t } = useI18n()
   const saved = account.official_pricing
@@ -85,26 +99,28 @@ export function OfficialPricingFields({ account, askedPrices, factor, invalid, c
           : <span id={hint + "-rate"} className="block text-xs text-muted-foreground">{t("vendors.officialRateHint", currency)}</span>}
       </label>}
     </div>
-    {body ? <PricePreview key={body} account={account} body={body} />
+    {body ? <PricePreview key={body} account={account} protocols={protocols} body={body} />
       : <p className="text-xs text-muted-foreground">{t(complete ? "vendors.invalidAddress" : "vendors.officialNoPreview")}</p>}
   </div>
 }
 
-function PricePreview({ account, body }: { account: Account; body: string }) {
+function PricePreview({ account, protocols, body }: { account: Account; protocols: Directory["protocols"]; body: string }) {
   const { t } = useI18n()
   const { preview, error, retry } = usePreview(account, body, 300) // typing a number changes the body with every key
   if (error) return <PortalErrorView error={error} retry={retry} />
   if (!preview) return <PortalLoading />
-  const count = (...of: PreviewModel["result"][]) => preview.models.filter(m => of.includes(m.result)).length
+  const lines = linesOf(preview.models)
+  const count = (...of: PreviewModel["result"][]) => lines.filter(m => of.includes(m.result)).length
   return <section data-official-preview="" className="space-y-2">
     <input type="hidden" name="official_previewed" value={body} />
     <p className="font-medium" role="status">{preview.models.length
       ? t("vendors.officialPreview", count("official"), count("own", "other"), count("confirm"), count("unmatched")) : t("vendors.officialPreviewEmpty")}</p>
     <MissingRate currency={preview.missing_rate} link />
     <ul className="divide-y border-y text-xs sm:max-h-110 sm:overflow-y-auto">
-      {results.flatMap(result => preview.models.filter(m => m.result === result)).map(m => (
-        <li key={m.model + "\n" + m.upstream_model} data-official-result={m.result} className="space-y-1 py-2">
+      {results.flatMap(result => lines.filter(m => m.result === result)).map(m => (
+        <li key={[m.model, m.upstream_model, ...m.protocols].join("\n")} data-official-result={m.result} className="space-y-1 py-2">
           <p className="font-mono text-sm wrap-anywhere">{m.model}{m.upstream_model !== m.model && <span className="block text-xs text-muted-foreground">{m.upstream_model}</span>}</p>
+          {!m.alone && <p data-official-formats="">{m.protocols.map(id => protocols.find(p => p.id === id)?.name ?? id).join(t("models.formatSeparator"))}</p>}
           {m.price ? <>
             <p><ContractPrice price={m.price} cache /></p>
             <p className="text-muted-foreground">{m.result === "official" ? <><PriceSource price={m.price} /> · {m.price.base_model}</>
@@ -126,6 +142,6 @@ export function PriceWhenAdded({ account, model, baseModel, children }: {
     models: [baseModel ? { upstream_model: model, base_model: baseModel } : model] }), 0)
   if (error) return <><PortalErrorView error={error} retry={retry} />{children()}</>
   if (!preview) return <PortalLoading />
-  const m = preview.models[0]
+  const m = preview.models.find(m => !m.price) ?? preview.models[0] // a format without a price needs one
   return children(m && { price: m.price, effect: "skipped", note: m.result === "confirm" ? offered(t, m) : undefined })
 }

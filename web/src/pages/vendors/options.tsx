@@ -263,7 +263,7 @@ export function AccountOptions(props: OptionsProps) {
         </div>
       </fieldset>
       <BillingPolicyFields
-        account={account}
+        account={account} protocols={directory.protocols}
         mode={billingMode}
         invalidFactor={invalidField === "costFactor"}
         invalidOfficial={invalidField === "official"}
@@ -289,8 +289,9 @@ export function SettlementField({ mode, change, editing }: { mode: BillingMode; 
   </div>
 }
 
-function BillingPolicyFields({ account, mode = account?.billing_mode, invalidFactor, invalidOfficial, clearInvalid, official, setOfficial, askedPrices }: {
+function BillingPolicyFields({ account, protocols, mode = account?.billing_mode, invalidFactor, invalidOfficial, clearInvalid, official, setOfficial, askedPrices }: {
   account?: Account
+  protocols: Directory["protocols"]
   official: boolean
   setOfficial: (on: boolean) => void
   askedPrices?: () => string
@@ -335,7 +336,7 @@ function BillingPolicyFields({ account, mode = account?.billing_mode, invalidFac
         {!official && <Choice label={t("vendors.preferredCurrency")} value={preferredCurrency || "auto"} change={value => setPreferredCurrency(value === "auto" ? "" : value)}
           options={[{ value: "auto", label: t("vendors.preferredCurrencyAuto") }, { value: "CNY", label: "CNY" }, { value: "USD", label: "USD" }]} />}
       </div>
-      {official && account && <OfficialPricingFields account={account} askedPrices={askedPrices} factor={factor} invalid={invalidOfficial} clearInvalid={clearInvalid} />}
+      {official && account && <OfficialPricingFields account={account} protocols={protocols} askedPrices={askedPrices} factor={factor} invalid={invalidOfficial} clearInvalid={clearInvalid} />}
     </div>
   )
 }

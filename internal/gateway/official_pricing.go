@@ -46,7 +46,11 @@ const (
 	pricingUnmatched = "unmatched" // no price, and no maker publishes one
 )
 
+// officialPricingModel is one route of the account. The formats of a model can have
+// prices of their own, so none speaks for another.
 type officialPricingModel struct {
+	RouteID       string           `json:"route_id,omitempty"` // empty for a model to add
+	Protocol      string           `json:"protocol"`
 	Model         string           `json:"model"`
 	UpstreamModel string           `json:"upstream_model"`
 	Enabled       bool             `json:"enabled"`
@@ -127,7 +131,6 @@ func (g *Gateway) previewOfficialPricing(ctx context.Context, id string, draft p
 	}
 	out := &officialPricingPreview{Models: []officialPricingModel{}}
 	needsRate := g.needsRate(ctx)
-	at := map[[2]string]int{}
 	for i, d := range next.Deployments {
 		if d.archivedAt != nil {
 			continue
@@ -153,7 +156,7 @@ func (g *Gateway) previewOfficialPricing(ctx context.Context, id string, draft p
 		if d.Enabled || adding {
 			out.MissingRate = cmp.Or(out.MissingRate, currency)
 		}
-		m := officialPricingModel{Model: d.PublicModel, UpstreamModel: d.UpstreamModel, Enabled: d.Enabled,
+		m := officialPricingModel{RouteID: d.ID, Protocol: d.Protocol, Model: d.PublicModel, UpstreamModel: d.UpstreamModel, Enabled: d.Enabled,
 			Price: adminPrice(g.Catalog, rates, row.billingPolicy), Before: before}
 		switch {
 		case m.Price == nil:
@@ -168,19 +171,10 @@ func (g *Gateway) previewOfficialPricing(ctx context.Context, id string, draft p
 		default:
 			m.Result = pricingOther
 		}
-		// The formats of a model share a row. One without a price speaks for all.
-		key := [2]string{m.Model, m.UpstreamModel}
-		j, known := at[key]
-		if !known {
-			at[key] = len(out.Models)
-			out.Models = append(out.Models, m)
-			continue
+		if adding {
+			m.RouteID = "" // it has none yet
 		}
-		enabled := out.Models[j].Enabled || m.Enabled
-		if m.Price == nil && out.Models[j].Price != nil {
-			out.Models[j] = m
-		}
-		out.Models[j].Enabled = enabled
+		out.Models = append(out.Models, m)
 	}
 	return out, nil
 }

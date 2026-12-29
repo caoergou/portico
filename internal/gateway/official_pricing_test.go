@@ -207,6 +207,44 @@ func TestOfficialPricingPreviewOfAModelToAdd(t *testing.T) {
 	e.native(e.call(), "official:openai", 6_300+3_600+1_260)
 }
 
+// Two formats of one model can have two prices. The preview has a line for each route
+// that a save writes, with the price that this route then has.
+func TestOfficialPricingPreviewHasALineForEachRoute(t *testing.T) {
+	e := newTermsEnv(t)
+	c := e.conn()
+	c.Deployments = append(c.Deployments, Deployment{ID: "a-messages", Name: "a", Protocol: string(messagesAPI), PublicModel: "pool", UpstreamModel: "gpt-x", BasePath: "/anthropic"})
+	c, err := e.g.saveConnection(c, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Deployments[0].RateCard = &pricing.RateCard{Currency: "USD", InputMicrodollarsPer1M: new(int64(33_000_000)), OutputMicrodollarsPer1M: new(int64(44_000_000))}
+	if _, err := e.g.saveConnection(c, false); err != nil {
+		t.Fatal(err)
+	}
+	line := func(protocol, result string, p *adminModelPrice) string {
+		return fmt.Sprint(protocol, " ", result, " ", *p.Input, " ", p.Currency)
+	}
+	var shown, saved []string
+	for _, m := range e.preview(yuanTerms, 200).Models {
+		shown = append(shown, m.RouteID+" "+line(m.Protocol, m.Result, m.Price))
+	}
+	if want := []string{"a openai-chat own 33 USD", "a-messages anthropic official 19.44 CNY"}; !slices.Equal(shown, want) {
+		t.Fatalf("preview %q, want %q", shown, want)
+	}
+	e.billing(yuanTerms)
+	for _, id := range []string{"a", "a-messages"} {
+		ch, _ := e.g.findChannel(id)
+		p, result := e.g.resolveAdminModelPrice(ch, ""), pricingOfficial
+		if p.Source == "rate_card" {
+			result = pricingOwn
+		}
+		saved = append(saved, id+" "+line(ch.Protocol, result, p))
+	}
+	if !slices.Equal(shown, saved) {
+		t.Fatalf("saved %q, shown %q", saved, shown)
+	}
+}
+
 // Without a match an account has the price that it had, and the preview says whose.
 func TestOfficialPricingShowsOtherSources(t *testing.T) {
 	e := newTermsEnv(t)

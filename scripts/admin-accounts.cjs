@@ -602,7 +602,8 @@ test('an account charges official prices only after the effect on each model was
   const price = (input, extra) => ({ currency: 'CNY', source: 'official', list: { id: 'openai', name: 'OpenAI', official: true }, base_model: 'gpt', input, output: input * 4,
     cost_factor_bps: 9000, official_pricing: { ...terms, from: 'USD' }, ...extra })
   const effect = { missing_rate: 'CNY', models: [
-    { model: 'gpt', upstream_model: 'gpt', enabled: true, result: 'official', price: price(19.44, { cache_read: 1.944 }), before: null },
+    { route_id: 'g1', protocol: 'openai-chat', model: 'gpt', upstream_model: 'gpt', enabled: true, result: 'official', price: price(19.44, { cache_read: 1.944 }), before: null },
+    { route_id: 'g2', protocol: 'anthropic', model: 'gpt', upstream_model: 'gpt', enabled: true, result: 'official', price: price(19.44, { cache_read: 1.944 }), before: null },
     { model: 'qwen', upstream_model: 'qwen', enabled: true, result: 'official', before: null,
       price: price(10.8, { base_model: 'qwen', list: { id: 'alibaba-cn', name: 'Alibaba', site: 'china', official: true }, official_pricing: { ...terms, from: 'CNY' } }) },
     { model: 'mine', upstream_model: 'mine', enabled: true, result: 'own', price: price(3, { source: 'rate_card', list: undefined, cost_factor_bps: undefined, official_pricing: undefined }), before: null },
@@ -680,6 +681,19 @@ test('an account charges official prices only after the effect on each model was
     await submit()
     assert.deepEqual([writes()[0].body.cost_factor_bps, writes()[0].body.official_pricing], [10000, { currency: 'CNY', rate_micros: 7100000 }])
     same(previews().at(-1).body, writes()[0].body)
+  })
+  await t.test('the formats of a model share a line only with the same price from the same source', async t => {
+    const [chat, messages] = effect.models
+    const { page, shown, preview } = await open(t, { ...account, cost_factor_bps: 9000, official_pricing: terms }, () => ({ models: [chat, messages,
+      { ...chat, route_id: 't1', model: 'two', result: 'own', price: price(33, { currency: 'USD', source: 'rate_card', list: undefined, cost_factor_bps: undefined, official_pricing: undefined }) },
+      { ...messages, route_id: 't2', model: 'two' }] }))
+    await shown()
+    const lines = page.all(n => n.attrs?.has('data-official-result')).map(n => n.textContent)
+    assert.equal(lines.length, 3)
+    assert.match(lines[0], /^gptInput 19\.44 CNY/)
+    assert.match(lines[1], /^twogptMessagesInput 19\.44 CNY/)
+    assert.match(lines[2], /^twogptChatInput 33\.00 USD/)
+    assert.ok(preview())
   })
   await t.test('the whole draft is previewed, and any field that changes a price asks again', async t => {
     const { page, field, submit, writes, previews, shown, preview } = await open(t, { ...account, provider: 'own-lab', base_url: 'https://own.invalid/v1', billing_mode: 'free_pool', rate_card: { currency: 'USD', input_microdollars_per_1m: 1000000, output_microdollars_per_1m: 1000000 } })

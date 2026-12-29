@@ -137,7 +137,7 @@ The first three kinds have an entry in `official_offers` when the catalog has an
 
 `POST /admin/api/connections/{id}/official-pricing/preview` shows the effect and saves nothing. Send the `revision` of the account and the settings that decide a price, as in the write: `provider`, `base_url`, `credential_env`, `billing_mode`, `cost_factor_bps`, `preferred_currency` and `official_pricing`. One that is left out keeps its saved value, and what the write would refuse is refused. The console saves the setting only after it showed this preview; the API does not require one.
 
-`models` has one entry for each model with its `price`, the price `before`, and a `result`. For names that the account does not have yet, send `models` as in the publish endpoint. The answer is then about them. `price.official_pricing.from` is the currency that the maker publishes, and `converted` marks an amount that the catalog converted.
+`models` has one entry for each route of the account, `route_id`, with its `protocol`, its `price`, the price `before`, and a `result`. Two routes of one model can have different prices. For names that the account does not have yet, send `models` as in the publish endpoint. The answer is then about the routes that they would get, without a `route_id`. `price.official_pricing.from` is the currency that the maker publishes, and `converted` marks an amount that the catalog converted.
 
 | `result` | Meaning |
 |---|---|
