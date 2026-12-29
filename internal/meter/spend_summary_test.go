@@ -194,6 +194,8 @@ func TestSoftBudgetSumsInTheDatabase(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	var rows []string
+	var args []any
 	n := 0
 	for _, status := range []string{"ok", "error", "denied", "unknown", "pending"} {
 		for _, source := range []string{"rate_card", "dims", "unknown"} {
@@ -201,13 +203,15 @@ func TestSoftBudgetSumsInTheDatabase(t *testing.T) {
 				for _, micros := range []any{nil, -5, 0, 7, int64(5<<32 + 9)} {
 					for _, pending := range []int{0, 1} {
 						n++
-						exec(`INSERT INTO ledger_events (id, request_id, user_id, capability, deployment_id, status, microdollars, currency, price_source, cost_pending, created_at)
-							VALUES (?, ?, 'bob', ?, ?, ?, ?, ?, ?, ?, '2026-12-05T00:00:00.000000000Z')`, n, n, []string{"model:m", "model:m", ProbeCapability + "d"}[n%3], fmt.Sprint("d", n%2), status, micros, currency, source, pending)
+						rows = append(rows, `(?, ?, 'bob', ?, ?, ?, ?, ?, ?, ?, '2026-12-05T00:00:00.000000000Z')`)
+						args = append(args, n, n, []string{"model:m", "model:m", ProbeCapability + "d"}[n%3], fmt.Sprint("d", n%2), status, micros, currency, source, pending)
 					}
 				}
 			}
 		}
 	}
+	exec(`INSERT INTO ledger_events (id, request_id, user_id, capability, deployment_id, status, microdollars, currency, price_source, cost_pending, created_at)
+		VALUES `+strings.Join(rows, ","), args...)
 	for _, scope := range []SpendScope{{Month: "2026-12"}, {Month: "2026-12", UserID: "bob"}, {Month: "2026-12", DeploymentID: "d1"}, {Month: "2026-12", UserID: "nobody"}} {
 		want := MicrodollarSpend{Month: "2026-12", Currency: "USD"}
 		events, err := l.QueryHistory(t.Context(), UsageFilter{UserID: scope.UserID, DeploymentID: scope.DeploymentID})
