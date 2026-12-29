@@ -69,6 +69,16 @@ jobs:
       - uses: azure/setup-helm@v5
         with:
           version: v3.17.2
+      # docs/ in the commit is what `make site` writes: no page edited by hand,
+      # no source changed without the build, no page that the build no longer
+      # writes. The Python and Python-Markdown versions are the ones the pages
+      # were built with. scripts/test_check_site.py tests the check itself.
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.10"
+      - run: python3 -m pip install -r scripts/requirements-site.txt
+      - run: python3 scripts/test_check_site.py
+      - run: make check-site
       - run: make web
       - run: make check-go
       - run: make vulncheck
