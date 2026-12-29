@@ -1439,22 +1439,12 @@ func (chatProtocolCodec) NewStreamEncoder(w http.ResponseWriter, state *IRCodecS
 	}
 }
 
-func (e *chatIRStreamEncoder) modelName() string {
-	if e.state != nil && e.state.PublicModel != "" {
-		return e.state.PublicModel
-	}
-	if e.state != nil {
-		return e.state.UpstreamModel
-	}
-	return ""
-}
-
 func (e *chatIRStreamEncoder) writeChunk(choices []any, usage map[string]any) error {
 	chunk := map[string]any{
 		"id":      e.id,
 		"object":  "chat.completion.chunk",
 		"created": e.created,
-		"model":   e.modelName(),
+		"model":   e.state.modelName(),
 		"choices": choices,
 	}
 	if usage != nil {
@@ -1491,7 +1481,7 @@ func (e *chatIRStreamEncoder) WriteEvent(ev CanonicalStreamEvent) error {
 			e.sentDone = true
 		}
 		outFrame := ev.RawFrame
-		if pub := e.modelName(); pub != "" && (e.state == nil || pub != e.state.UpstreamModel) {
+		if pub := e.state.modelName(); pub != "" && (e.state == nil || pub != e.state.UpstreamModel) {
 			if projected := ProjectSSEFrame(outFrame, "openai-chat", pub); len(projected) > 0 {
 				outFrame = projected
 			}

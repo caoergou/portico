@@ -1444,16 +1444,6 @@ func (responsesProtocolCodec) NewStreamEncoder(w http.ResponseWriter, state *IRC
 	}
 }
 
-func (e *responsesIRStreamEncoder) modelName() string {
-	if e.state != nil && e.state.PublicModel != "" {
-		return e.state.PublicModel
-	}
-	if e.state != nil {
-		return e.state.UpstreamModel
-	}
-	return ""
-}
-
 func (e *responsesIRStreamEncoder) isCustomTool(name string) bool {
 	return e.state != nil && e.state.CustomTools != nil && e.state.CustomTools[name]
 }
@@ -1511,7 +1501,7 @@ func (e *responsesIRStreamEncoder) baseResponseMap(status string, output []any) 
 		"object":             "response",
 		"created_at":         e.createdAt,
 		"status":             status,
-		"model":              e.modelName(),
+		"model":              e.state.modelName(),
 		"output":             output,
 		"incomplete_details": nil,
 		"error":              nil,
