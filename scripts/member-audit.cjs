@@ -1010,7 +1010,7 @@ test('current alerts name the provider, then who is affected, count a cooldown d
     await ui.render(h(Alerts, { alerts }));
     const [cooling, off] = ui.el.tags('li');
     assert.match(cooling.textContent, lang === 'en' ? /^Research account.*Cooldown.*0:42 left.*Requests to m fail/ : /^Research account.*冷却中.*剩余 0:42.*调用 m 会失败/);
-    assert.match(off.textContent, lang === 'en' ? /^Backup account.*Disabled.*m goes to Peer instead, members are not affected/ : /^Backup account.*已停用.*m 由 Peer 接替，成员不受影响/);
+    assert.match(off.textContent, lang === 'en' ? /^Backup account.*Disabled.*Member requests for m can go to Peer\. Service accounts need approval to use subscriptions\./ : /^Backup account.*已停用.*m 的成员请求可由 Peer 接替。服务账号使用订阅需获批准。/);
     assert.equal(off.by('data-remaining', '0'), undefined);
     // One main action each: the provider, by its ID or else by its name.
     assert.deepEqual([cooling, off].map(row => row.tags('a').at(-1).getAttribute('href')), ['/vendors?connection=research', '/vendors?q=Backup+account']);

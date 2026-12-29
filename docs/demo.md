@@ -12,7 +12,7 @@ In **Request records**, search for `Weekly report`. Open the refused request. Th
 
 ## 2. Find out who noticed a provider problem
 
-In **Inbox**, select **Inspect provider** beside **Demo Reserve**. Alice paused that route after the provider rejected its key. **System health** starts with the answer: `demo-qwen4-max` goes to Demo OpenAI instead, members are not affected. In **Request records**, search for `Alex Rivera` and select **Several attempts**. On a phone, open **Filters**, set **Several attempts** to **Two or more** and show the results. Open the `demo-qwen4-max` row. The first attempt returned 401 and the second succeeded. Alex got an answer.
+In **Inbox**, select **Inspect provider** beside **Demo Reserve**. Alice paused that route after the provider rejected its key. **System health** shows that member requests for `demo-qwen4-max` can go to Demo OpenAI. In **Request records**, search for `Alex Rivera` and select **Several attempts**. On a phone, open **Filters**, set **Several attempts** to **Two or more** and show the results. Open the `demo-qwen4-max` row. The first attempt returned 401 and the second succeeded. Alex got an answer.
 
 ## 3. Compare Bob's view
 
