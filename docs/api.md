@@ -114,25 +114,36 @@ Some resellers charge the official price of the maker times one fixed multiplier
 {"cost_factor_bps": 9000, "official_pricing": {"currency": "CNY", "rate_micros": 7200000}}
 ```
 
-`rate_micros` is what the contract charges for one USD, in millionths of `currency`; for `USD` it is `1000000`. It is not the exchange rate of the spending limits. Every amount of the maker's entry becomes `official price in USD × cost_factor_bps / 10000 × rate_micros / 1000000`, rounded once to a millionth. This includes context tiers and cache prices, and off-peak hours apply.
+`rate_micros` is what the contract charges for one USD, in millionths of `currency`; for `USD` it is `1000000`. It is not the exchange rate of the spending limits. The price starts from what the maker publishes:
 
-A write that sends `official_pricing` must send `cost_factor_bps` too. A missing, zero, malformed or out-of-range multiplier, currency or rate returns `400`, and so does the setting together with a `rate_card` of the account. A write that omits `official_pricing` keeps it.
+| The maker's entry has | Price |
+|---|---|
+| A price published in `currency` | that price `× cost_factor_bps / 10000` |
+| Otherwise, a price published in USD | that price `× cost_factor_bps / 10000 × rate_micros / 1000000` |
+| Neither | None, until an administrator chooses the entry |
 
-A model gets the price when its name leads to exactly one entry that its maker publishes in USD. Letter case, dots or dashes, a prefix such as `vendor/` or `vip/`, a region and a Bedrock version do not matter. When the model itself has no such entry, its accepted `base_model` is tried. These names get no price on their own:
+Each amount is rounded once to a millionth, and a positive one never to zero. This includes context tiers and cache prices. It is always the peak price. The public catalog states a price in another currency only where the maker publishes it. Its USD amounts for sites in China, Volcengine and Tencent are converted from CNY, so they do not count as published.
 
-- a dated version, such as `model-max-1017`, that only `model-max` has a price for;
-- a model whose maker states its price in CNY only;
+A write that sends `official_pricing` must send `cost_factor_bps` too. A missing, zero, malformed or out-of-range multiplier, currency or rate returns `400`, and so does the setting together with a `rate_card` of the account. A write that omits `official_pricing` keeps it. A write of any account returns `409` when another replica changed an account with `official_pricing` in the meantime; read again and repeat it.
+
+A model gets the price when its name is the one of exactly one entry of its maker. Only letter case, a dot written as a dash, and the name of that maker in front, as in `openai/gpt-5.5`, may differ. When the model itself has no such entry, its accepted `base_model` is tried. These names get no price on their own:
+
+- a name with another prefix, a region or a version, such as `vip/gpt-5.5`, `gpt-5.5-v2:0` or `global.anthropic.claude-sonnet-4-6-v1:0`;
+- a dated version, such as `deepseek-v4-pro-0813`, that only `deepseek-v4-pro` has a price for;
+- a model whose maker publishes neither in `currency` nor in USD;
 - a name with an addition such as `-high`, `:free` or `:thinking`, and a name that two makers or two entries share.
 
-To confirm or correct a match, choose an entry of `official_offers` with `PUT /admin/api/suppliers/official-prices`, or `official_price` with `PUT /admin/api/suppliers`. The chosen entry is charged at the same terms.
+The first three kinds have an entry in `official_offers` when the catalog has an amount for it. To confirm entries for several models without a price, send them to `PUT /admin/api/suppliers/official-prices`; a model that has a price by then returns `409`. To choose or correct the entry of one model, with or without a price, send `official_price` to `PUT /admin/api/suppliers`. The chosen entry is charged at the same terms, and an amount converted by the catalog is then charged as one in USD.
 
-`POST /admin/api/connections/{id}/official-pricing/preview` shows the effect and saves nothing. Send the `revision` of the account, `cost_factor_bps`, `official_pricing`, and `"clear_rate_card": true` when the same write will remove the price of the account. `models` has one entry for each model with its `price`, the price `before`, and a `result`:
+`POST /admin/api/connections/{id}/official-pricing/preview` shows the effect and saves nothing. Send the `revision` of the account and the settings that decide a price, as in the write: `provider`, `base_url`, `credential_env`, `billing_mode`, `cost_factor_bps`, `preferred_currency`, `official_pricing`, `rate_card` and `clear_rate_card`. One that is left out keeps its saved value, and what the write would refuse is refused. The console saves the setting only after it showed this preview; the API does not require one.
+
+`models` has one entry for each model with its `price`, the price `before`, and a `result`. For names that the account does not have yet, send `models` as in the publish endpoint. The answer is then about them. `price.official_pricing.from` is the currency that the maker publishes, and `converted` marks an amount that the catalog converted.
 
 | `result` | Meaning |
 |---|---|
 | `official` | The official price applies |
 | `own` | The price set for the model stays |
-| `other` | No official price matches, so the price of the provider's list or of the catalog stays |
+| `other` | No official price applies, so the price stays the one without the setting: `source` is `provider`, `catalog` or `base_model`, with the multiplier and in its own currency. With `billing_mode` `free_pool` or `subscription_quota` it is `plan`, and every amount is zero |
 | `confirm` | No price. `offers` lists the entries to choose from |
 | `unmatched` | No price, and nothing to choose from |
 
@@ -913,9 +924,9 @@ One rule decides the token price of a managed model for holds, settlement, the c
 | 5 | `base_model` | The price of another model of the same provider, after an administrator accepted it. `base_model` names it |
 | 6 | `unknown` | None of them. The cost stays unknown |
 
-An official price is a link to an entry of the catalog, not a copy: a change of the catalog changes the price of later requests. It never applies without a choice, because a reseller can charge another amount. It is always the peak price, except on an account that charges official prices, contains the cost factor of the account and keeps its name when it does. When the entry leaves the catalog, the price is unknown, and no other source takes its place. `catalog:<list>` stands for a link to a list that is not the maker's; only the upgrade from a version without official prices creates one. The part of a model name before `/`, as in `google/gemini-2.5-pro`, does not choose a list.
+An official price is a link to an entry of the catalog, not a copy: a change of the catalog changes the price of later requests. It never applies without a choice, because a reseller can charge another amount. It is always the peak price, contains the cost factor of the account and keeps its name when it does. When the entry leaves the catalog, the price is unknown, and no other source takes its place. `catalog:<list>` stands for a link to a list that is not the maker's; only the upgrade from a version without official prices creates one. The part of a model name before `/`, as in `google/gemini-2.5-pro`, does not choose a list, except on an [account that charges official prices](#an-account-that-charges-official-prices) when it is the maker of the model.
 
-A provider's list is used only where the provider documents its prices with their currency: OpenRouter. A price with an unknown unit, billing item or condition, such as an hour of the day, is unknown as a whole, and the catalog's price applies. Reading the list again changes the price of later requests only; a failed read, or a list that no longer states a price, keeps the last one. A changed price is written to the change history as `list_price` and `list_cache_price`. For an account that charges official prices, a daily refresh of its model list also writes the makers' changes, as `official_list_price` and `official_list_cache_price` in USD. Cache prices that the list leaves out come from the catalog only when both state the same input and output prices. A price is in USD unless the account asks for another currency that the catalog has.
+A provider's list is used only where the provider documents its prices with their currency: OpenRouter. A price with an unknown unit, billing item or condition, such as an hour of the day, is unknown as a whole, and the catalog's price applies. Reading the list again changes the price of later requests only; a failed read, or a list that no longer states a price, keeps the last one. A changed price is written to the change history as `list_price` and `list_cache_price`. For an account that charges official prices, a daily refresh of its model list also writes the makers' changes, as `official_list_price` and `official_list_cache_price`, in the currency that the maker publishes. Cache prices that the list leaves out come from the catalog only when both state the same input and output prices. A price is in USD unless the account asks for another currency that the catalog has.
 
 Some catalog prices depend on the hour, for example those of DeepSeek. The price is then the peak price, and `off_peak` in `model_summaries` holds the `peak` hours in UTC, the calendar of public `holidays` that count as off-peak, the factors in basis points and a `label` in English and Chinese. A request is settled by the time its response ended, and its hold uses the peak price. A settled request keeps its cost.
 

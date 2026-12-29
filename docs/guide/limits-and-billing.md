@@ -218,7 +218,7 @@ A dash (—) is an unknown rate. Only an explicit zero is free. Add a missing pr
 The model page names the source. Holds, bills and exports use the first source below with both input and output prices.
 
 1. **Custom** uses the admin’s rates. Select **Remove custom price** to see the next price or the effect of leaving the model unpriced before saving.
-2. **Official price** follows the maker’s public catalog entry once selected for a model, or for every matching model of a provider that [charges official prices](connect-provider.md#import-an-existing-configuration).
+2. **Official price** follows the maker’s public catalog entry once selected for a model, or for every model with a certain match at a provider that [charges official prices](connect-provider.md#import-an-existing-configuration). A choice for the model comes first.
 3. **From the provider** uses OpenRouter’s model list and shows when Portico read it. Other providers’ lists lack documented prices with currencies.
 4. **Public catalog** ships with each release. Check automatic updates in **Settings** → **Model catalog**. Set `PORTICO_CATALOG_URL=https://models.dev/api.json` for updates every 6 hours. Rates the feed cannot express, such as hourly pricing, keep the bundled values and dates. A zero rate requires an explicit free offer.
 5. **Priced as** another model can match `model-max-0902` with `model-max`. Check the price, source and date before selecting **Use this price**.
@@ -242,7 +242,7 @@ Open the price on the provider or model page. Match the maker and site your rese
 - An official price uses peak rates. When the provider omits maximum input or output lengths, Portico uses the same catalog entry to estimate requests with video or no stated output limit.
 - Enter rates manually if the maker is unknown. If the selected entry leaves the catalog, the model becomes unpriced until you choose again.
 
-A name like `google/gemini-2.5-pro` does not select a price. Older prices derived from names are preserved. See [upgrade notes](upgrade-and-backup.md#prices-of-model-names-with-a-prefix).
+At a provider that [charges official prices](connect-provider.md#import-an-existing-configuration), a name like `google/gemini-2.5-pro` gets the official price of `gemini-2.5-pro` without a choice, because Google is its maker. At every other provider, such a name does not select a price. Older prices derived from names are preserved. See [upgrade notes](upgrade-and-backup.md#prices-of-model-names-with-a-prefix).
 
 </details>
 
@@ -255,7 +255,7 @@ A name like `google/gemini-2.5-pro` does not select a price. Older prices derive
 
 DeepSeek and some DeepSeek models on Alibaba Cloud Model Studio cost half as much off-peak. Peak hours are 01:00–04:00 and 06:00–10:00 UTC (09:00–12:00 and 14:00–18:00 in Beijing), Monday to Friday. Public holidays in China count as off-peak.
 
-Portico reserves at peak rates and settles when the response **ends**. Alibaba Cloud documents this timing. DeepSeek does not specify the cutoff. Custom prices and official prices selected for resellers stay the same throughout the day.
+Portico reserves at peak rates and settles when the response **ends**. Alibaba Cloud documents this timing. DeepSeek does not specify the cutoff. Custom prices and official prices for resellers stay the same throughout the day.
 
 </details>
 

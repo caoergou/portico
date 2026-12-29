@@ -100,12 +100,28 @@ For a daily export, leave accounts blank. Check the report date and usage. A dai
 | Fixed-fee plan permitting API forwarding for your organization | Subscription / Coding Plan (`subscription_quota`) | Actual usage and an estimated settlement at the metered rates recorded for the call. The fixed fee is separate |
 | Dedicated free allowance | Free / trial quota (`free_pool`) | Token usage at zero cost. A missing price alone does not qualify a model for this mode |
 
-**A reseller that charges official prices.** Some resellers charge the maker's official price in USD times one fixed rate, in their own currency. After adding the provider, open **Edit provider → More settings → Billing policy** and turn on **Charges the makers' official prices**. Enter the multiplier, the currency and the rate of your contract. For a quotation of 7.2 CNY per official dollar, enter `1`, `CNY` and `7.2`.
+**A reseller that charges official prices.** Some resellers charge the maker's official price times one fixed multiplier. After adding the provider, open **Edit provider → More settings → Billing policy** and turn on **Charges the makers' official prices**. Enter the multiplier, the currency that the provider charges, and how much of it your contract counts for 1 USD. For a quotation of 7.2 CNY per official dollar, enter `1`, `CNY` and `7.2`.
 
-Before you save, the form lists the price of every model in the contract currency. Compare a few with the quotation. Long-context prices, cache prices and off-peak hours follow the public catalog, and later changes of a maker apply to later requests. A price that you set for a model stays. Models without a certain match stay without a price:
+Portico then works out the price of each model from the public catalog:
 
-- For a dated name such as `model-max-1017`, select **Choose official prices for models without a price** on the provider's page and confirm the model.
-- For a name that no maker uses, set a price for the model.
+| The maker publishes | Price at a multiplier of 0.9, charged in CNY at 7.2 |
+| --- | --- |
+| A price in the currency you chose, such as 12 CNY | 12 × 0.9 = 10.8 CNY. The rate of the contract plays no part |
+| Only a price in USD, such as 5 USD | 5 × 0.9 × 7.2 = 32.4 CNY |
+| Neither of the two | No price of its own. The preview offers a candidate when the catalog has a converted amount |
+
+An official price is always the peak price. Long-context and cache prices are worked out in the same way. Later changes of a maker apply to later requests.
+
+**Which names match.** The name must be the maker's own. Only letter case, a dot written as a dash, and the name of the maker in front, as in `openai/gpt-5.5`, may differ. Any other prefix, a region, or a version at the end can mean another price, so such a model is listed for you to confirm.
+
+Before you save, the form lists the price of every model with its currency and its source. Check them against the quotation line by line: a reseller may charge the converted USD price of a model where Portico finds a price in CNY, or the other way round. For the models without an official price:
+
+- A price that you set for a model stays. If you chose an official price for a model earlier, it is now worked out with the multiplier, the currency and the rate of the provider.
+- Without a match, the price from the provider or the public catalog stays, times the multiplier and in its own currency. It can be another currency than the one of your contract.
+- To confirm a candidate, such as `deepseek-v4-pro` for `deepseek-v4-pro-0813`, save, then select **Choose official prices for models without a price** on the provider's page.
+- For a model without a price and without a candidate, save, then select **Set price** in its row on the provider's page.
+
+The default prices of a provider and its official prices exclude each other. The form hides the default prices, and saving removes them.
 
 Set an exchange rate for the currency in **Settings**. Without one, members whose limit is in another currency cannot use these prices.
 
