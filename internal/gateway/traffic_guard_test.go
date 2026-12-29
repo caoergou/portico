@@ -251,3 +251,43 @@ func TestBatchHeadroomDoesNotFollowAReplacement(t *testing.T) {
 		}
 	}
 }
+
+func TestBatchHeadroomKeepsEachProviderWindow(t *testing.T) {
+	e := setup(t)
+	clock := newHealthClock(e)
+	var calls atomic.Int32
+	_, hits := addPoolDeployment(t, e, "a", chatAPI, 10, func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		switch calls.Add(1) {
+		case 1:
+			h.Set("X-RateLimit-Limit-Requests", "100")
+			h.Set("X-RateLimit-Remaining-Requests", "1")
+			h.Set("X-RateLimit-Reset-Requests", "25s")
+		case 2:
+			h.Set("X-RateLimit-Limit-Tokens", "500")
+		case 3:
+			h.Set("X-RateLimit-Remaining-Tokens", "100") // Exactly 20% is still usable.
+			h.Set("X-RateLimit-Reset-Tokens", "90s")
+		}
+		poolReply(chatAPI)(w, r)
+	})
+	batch := map[string]string{TrafficClassHeader: "batch"}
+	for i := range 3 {
+		if w := pinCall(e, "kb", "/v1/chat/completions", pinChat, nil); w.Code != http.StatusOK {
+			t.Fatalf("interactive call %d: HTTP %d", i+1, w.Code)
+		}
+		if i > 0 {
+			w := pinCall(e, "kb", "/v1/chat/completions", pinChat, batch)
+			readActionable(t, w, http.StatusTooManyRequests, "batch_throttled")
+			if w.Header().Get("Retry-After") != "20" || hits.Load() != int32(i+1) {
+				t.Fatalf("unrelated token update changed request quota: retry %q hits %d", w.Header().Get("Retry-After"), hits.Load())
+			}
+		} else {
+			clock.advance(5 * time.Second)
+		}
+	}
+	clock.advance(20 * time.Second)
+	if w := pinCall(e, "kb", "/v1/chat/completions", pinChat, batch); w.Code != http.StatusOK || hits.Load() != 4 {
+		t.Fatalf("expired request quota kept batch out: HTTP %d hits %d", w.Code, hits.Load())
+	}
+}

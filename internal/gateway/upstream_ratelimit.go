@@ -39,21 +39,15 @@ func ClassifyTrafficClass(p *access.Principal, h http.Header) TrafficClass {
 	return TrafficClassInteractive
 }
 
+// Providers may report only one quota on a reply. Keep each header family
+// separate: a token count is not evidence about the remaining requests.
 type UpstreamHeadroomSnapshot struct {
-	revision          uint64
-	runtimeTag        string
-	DeploymentID      string    `json:"deployment_id"`
-	RequestsLimit     int64     `json:"requests_limit,omitempty"`
-	RequestsRemaining *int64    `json:"requests_remaining,omitempty"`
-	RequestsResetAt   time.Time `json:"requests_reset_at,omitempty"`
-	TokensLimit       int64     `json:"tokens_limit,omitempty"`
-	TokensRemaining   *int64    `json:"tokens_remaining,omitempty"`
-	TokensResetAt     time.Time `json:"tokens_reset_at,omitempty"`
-	MinHeadroomRatio  float64   `json:"min_headroom_ratio"`
-	HasRatio          bool      `json:"has_ratio"`
-	ExpiresAt         time.Time `json:"expires_at"`
-	UpdatedAt         time.Time `json:"updated_at"`
+	revision   uint64
+	runtimeTag string
+	buckets    quotaBuckets
 }
+
+type quotaBuckets [6]bucketObservation
 
 type UpstreamRateLimitParsed struct {
 	Cooldown      time.Duration
@@ -64,9 +58,9 @@ type UpstreamRateLimitParsed struct {
 }
 
 type bucketObservation struct {
-	limit, remaining           int64
-	hasLimit, hasRem, hasReset bool
-	resetAt                    time.Time
+	limit, remaining int64
+	hasRem           bool
+	resetAt          time.Time
 }
 
 func ParseUpstreamRateLimitHeaders(deploymentID string, hdr http.Header, status int, now time.Time, prev *UpstreamHeadroomSnapshot) UpstreamRateLimitParsed {
@@ -81,22 +75,16 @@ func ParseUpstreamRateLimitHeaders(deploymentID string, hdr http.Header, status 
 		return out
 	}
 
-	reqBuckets := []bucketObservation{
+	buckets := quotaBuckets{
 		parseBucket(hdr, "anthropic-ratelimit-requests-limit", "anthropic-ratelimit-requests-remaining", "anthropic-ratelimit-requests-reset", now),
 		parseBucket(hdr, "x-ratelimit-limit-requests", "x-ratelimit-remaining-requests", "x-ratelimit-reset-requests", now),
-	}
-	tokBuckets := []bucketObservation{
 		parseBucket(hdr, "anthropic-ratelimit-input-tokens-limit", "anthropic-ratelimit-input-tokens-remaining", "anthropic-ratelimit-input-tokens-reset", now),
 		parseBucket(hdr, "anthropic-ratelimit-tokens-limit", "anthropic-ratelimit-tokens-remaining", "anthropic-ratelimit-tokens-reset", now),
 		parseBucket(hdr, "anthropic-ratelimit-output-tokens-limit", "anthropic-ratelimit-output-tokens-remaining", "anthropic-ratelimit-output-tokens-reset", now),
 		parseBucket(hdr, "x-ratelimit-limit-tokens", "x-ratelimit-remaining-tokens", "x-ratelimit-reset-tokens", now),
 	}
 
-	var prevActive *UpstreamHeadroomSnapshot
-	if prev != nil && now.Before(prev.ExpiresAt) {
-		prevActive = prev
-	}
-	out.Headroom = mergeHeadroomObservations(deploymentID, reqBuckets, tokBuckets, prevActive, now)
+	out.Headroom = mergeHeadroomObservations(buckets, prev, now)
 
 	isRateLimitStatus := status == http.StatusTooManyRequests || status == 529
 	var explicitDur time.Duration
@@ -122,14 +110,11 @@ func ParseUpstreamRateLimitHeaders(deploymentID string, hdr http.Header, status 
 		out.CooldownUntil = now.Add(explicitDur)
 		out.ShortCooldown = explicitDur <= ShortCooldownThreshold
 		out.HasCooldown = true
-		if out.Headroom != nil && out.CooldownUntil.After(out.Headroom.ExpiresAt) {
-			out.Headroom.ExpiresAt = out.CooldownUntil
-		}
 		return out
 	}
 
 	if isRateLimitStatus {
-		if resetDur, ok := selectResetCooldown(reqBuckets, tokBuckets, now); ok {
+		if resetDur, ok := selectResetCooldown(buckets, now); ok {
 			resetDur = min(resetDur, MaxCooldownDuration)
 			if resetDur > ShortCooldownThreshold {
 				resetDur = addBoundedResetJitter(deploymentID, now, resetDur)
@@ -151,7 +136,7 @@ func parseBucket(hdr http.Header, limitKey, remKey, resetKey string, now time.Ti
 	var b bucketObservation
 	if v := strings.TrimSpace(hdr.Get(limitKey)); v != "" {
 		if n, err := strconv.ParseInt(v, 10, 64); err == nil && n > 0 {
-			b.limit, b.hasLimit = n, true
+			b.limit = n
 		}
 	}
 	if v := strings.TrimSpace(hdr.Get(remKey)); v != "" {
@@ -161,95 +146,43 @@ func parseBucket(hdr http.Header, limitKey, remKey, resetKey string, now time.Ti
 	}
 	if v := strings.TrimSpace(hdr.Get(resetKey)); v != "" {
 		if t, ok := parseResetTimestampOrDuration(v, now); ok {
-			b.resetAt, b.hasReset = t, true
+			b.resetAt = t
 		}
 	}
 	return b
 }
 
-func mergeHeadroomObservations(deploymentID string, reqBuckets, tokBuckets []bucketObservation, prev *UpstreamHeadroomSnapshot, now time.Time) *UpstreamHeadroomSnapshot {
-	anyHeader := false
-	for _, list := range [][]bucketObservation{reqBuckets, tokBuckets} {
-		for _, b := range list {
-			if b.hasLimit || b.hasRem || b.hasReset {
-				anyHeader = true
-				break
+func mergeHeadroomObservations(updates quotaBuckets, prev *UpstreamHeadroomSnapshot, now time.Time) *UpstreamHeadroomSnapshot {
+	var snap *UpstreamHeadroomSnapshot
+	for i, b := range updates {
+		if !b.hasRem && b.limit == 0 {
+			continue
+		}
+		if snap == nil {
+			snap = &UpstreamHeadroomSnapshot{}
+			if prev != nil {
+				snap.buckets = prev.buckets
 			}
 		}
-	}
-	if !anyHeader {
-		return nil
-	}
-
-	snap := &UpstreamHeadroomSnapshot{DeploymentID: deploymentID, MinHeadroomRatio: 1.0, UpdatedAt: now}
-	if prev != nil {
-		snap.RequestsLimit, snap.TokensLimit = prev.RequestsLimit, prev.TokensLimit
-	}
-	var latestReset time.Time
-	minRatio, hasRatio := 1.0, false
-
-	for _, b := range reqBuckets {
-		lim := snap.RequestsLimit
-		if b.hasLimit {
-			lim = b.limit
-			snap.RequestsLimit = lim
-		}
-		if b.hasReset {
-			snap.RequestsResetAt = b.resetAt
-			if latestReset.IsZero() || b.resetAt.After(latestReset) {
-				latestReset = b.resetAt
+		old := snap.buckets[i]
+		if now.Before(old.resetAt) {
+			// A limit alone cannot release or extend an existing reservation.
+			if !b.hasRem && old.hasRem {
+				continue
+			}
+			if b.limit == 0 {
+				b.limit = old.limit
+			}
+			if b.resetAt.IsZero() {
+				b.resetAt = old.resetAt
 			}
 		}
-		if b.hasRem {
-			rem := b.remaining
-			snap.RequestsRemaining = &rem
-			if r, ok := bucketRatio(rem, lim); ok {
-				hasRatio = true
-				minRatio = min(minRatio, r)
-			}
+		if b.resetAt.IsZero() {
+			b.resetAt = now.Add(DefaultHeadroomWindow)
+		} else if b.resetAt.Sub(now) > MaxCooldownDuration {
+			b.resetAt = now.Add(MaxCooldownDuration)
 		}
-	}
-	for _, b := range tokBuckets {
-		lim := snap.TokensLimit
-		if b.hasLimit {
-			lim = b.limit
-			if snap.TokensLimit == 0 || lim < snap.TokensLimit {
-				snap.TokensLimit = lim
-			}
-		}
-		if b.hasReset {
-			if snap.TokensResetAt.IsZero() || b.resetAt.Before(snap.TokensResetAt) {
-				snap.TokensResetAt = b.resetAt
-			}
-			if latestReset.IsZero() || b.resetAt.After(latestReset) {
-				latestReset = b.resetAt
-			}
-		}
-		if b.hasRem {
-			rem := b.remaining
-			if snap.TokensRemaining == nil || rem < *snap.TokensRemaining {
-				remCopy := rem
-				snap.TokensRemaining = &remCopy
-			}
-			effLim := lim
-			if b.hasLimit {
-				effLim = b.limit
-			}
-			if r, ok := bucketRatio(rem, effLim); ok {
-				hasRatio = true
-				minRatio = min(minRatio, r)
-			}
-		}
-	}
-
-	snap.HasRatio = hasRatio
-	if hasRatio {
-		snap.MinHeadroomRatio = minRatio
-	}
-	if !latestReset.IsZero() && latestReset.After(now) {
-		snap.ExpiresAt = now.Add(min(latestReset.Sub(now), MaxCooldownDuration))
-	} else {
-		snap.ExpiresAt = now.Add(DefaultHeadroomWindow)
+		snap.buckets[i] = b
 	}
 	return snap
 }
@@ -264,20 +197,18 @@ func bucketRatio(remaining, limit int64) (float64, bool) {
 	return min(1.0, float64(remaining)/float64(limit)), true
 }
 
-func selectResetCooldown(reqBuckets, tokBuckets []bucketObservation, now time.Time) (time.Duration, bool) {
+func selectResetCooldown(buckets quotaBuckets, now time.Time) (time.Duration, bool) {
 	var exhaustedDur, anyDur time.Duration
-	for _, list := range [][]bucketObservation{reqBuckets, tokBuckets} {
-		for _, b := range list {
-			if !b.hasReset || !b.resetAt.After(now) {
-				continue
-			}
-			d := b.resetAt.Sub(now)
-			if b.hasRem && b.remaining == 0 && (exhaustedDur == 0 || d > exhaustedDur) {
-				exhaustedDur = d
-			}
-			if anyDur == 0 || d < anyDur {
-				anyDur = d
-			}
+	for _, b := range buckets {
+		if !b.resetAt.After(now) {
+			continue
+		}
+		d := b.resetAt.Sub(now)
+		if b.hasRem && b.remaining == 0 {
+			exhaustedDur = max(exhaustedDur, d)
+		}
+		if anyDur == 0 || d < anyDur {
+			anyDur = d
 		}
 	}
 	if exhaustedDur > 0 {
@@ -295,7 +226,7 @@ func parseExactRetryAfter(raw string, now time.Time) (time.Duration, bool) {
 		if sec <= 0 {
 			return 0, false
 		}
-		return min(MaxCooldownDuration, time.Duration(sec*float64(time.Second))), true
+		return time.Duration(math.Ceil(min(sec, MaxCooldownDuration.Seconds()) * float64(time.Second))), true
 	}
 	if t, err := http.ParseTime(trimmed); err == nil {
 		if d := t.Sub(now); d > 0 {
@@ -373,9 +304,21 @@ func (g *Gateway) shouldThrottleBatchCandidate(c candidate) (bool, int) {
 	defer rs.mu.Unlock()
 	now := rs.nowTime()
 	snap := rs.activeHeadroomLocked(c.deploymentID, c.revision, tag)
-	if snap == nil || !snap.HasRatio || !now.Before(snap.ExpiresAt) || snap.MinHeadroomRatio >= BatchHeadroomReserveRatio {
+	if snap == nil {
 		return false, 0
 	}
-	retrySec := max(1, min(int(MaxCooldownDuration/time.Second), int((snap.ExpiresAt.Sub(now)+time.Second-1)/time.Second)))
+	var wait time.Duration
+	for _, b := range snap.buckets {
+		if !b.hasRem || !now.Before(b.resetAt) {
+			continue
+		}
+		if ratio, ok := bucketRatio(b.remaining, b.limit); ok && ratio < BatchHeadroomReserveRatio {
+			wait = max(wait, b.resetAt.Sub(now))
+		}
+	}
+	if wait == 0 {
+		return false, 0
+	}
+	retrySec := int((wait + time.Second - 1) / time.Second)
 	return true, retrySec
 }
