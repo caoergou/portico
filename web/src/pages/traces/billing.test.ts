@@ -511,11 +511,16 @@ it("subtracts subscription zero requests from known zero while keeping non-subsc
   }
   mockPortal({ "/admin/api/usage/billing": { data: report }, "/admin/api/entitlements": { data: sampleEntitlements } })
   const enHtml = renderBilling("en")
-  expect(enHtml).toContain("No charge: 1 not billed · 1 known zero")
-  expect(enHtml).toContain("Not in this total: 1 not settled yet")
+  const enText = enHtml.replace(/<[^>]+>/g, "")
+  expect(enText).toContain("No charge: 1 not billed · 1 known zero")
+  expect(enText).toContain("Not in this total: 1 not settled yet")
+  expect(enHtml).toContain('data-billing-state="not_billed" aria-pressed="false"')
+  expect(enHtml).toContain('data-billing-state="zero" aria-pressed="false"')
+  expect(enHtml).toContain('data-billing-state="pending" aria-pressed="false"')
   const zhHtml = renderBilling("zh-CN")
-  expect(zhHtml).toContain("无费用：1 笔未计费 · 1 笔已知零费用")
-  expect(zhHtml).toContain("未计入合计：1 笔待确认")
+  const zhText = zhHtml.replace(/<[^>]+>/g, "")
+  expect(zhText).toContain("无费用：1 笔未计费 · 1 笔已知零费用")
+  expect(zhText).toContain("未计入合计：1 笔待确认")
 })
 
 it("keeps the mobile Chinese breakdown label and each count phrase unsplit (#789)", () => {
