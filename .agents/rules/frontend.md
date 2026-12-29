@@ -71,16 +71,18 @@ One required row makes screenshots required for the whole pull request.
 
 - paragraphs, line breaks, rules, bold, emphasis and quotes;
 - headings from `#` to `####`;
-- links with an address and nothing else, and empty link targets (`<a id="…"></a>`);
+- links with an address and nothing else (no `&` in the address), and empty link targets (`<a id="…"></a>`);
 - inline code, and code blocks with no language or a language name of letters, digits, `_`, `+` and `-`;
 - lists, and tables without column alignment.
 
-**Everything else is visual**: a picture, a link with a title, a code block with another language name (one with a dot, for example), a folded step that is new, removed or opened, raw HTML with another tag or attribute, an HTML comment, the overview boxes at the top of a guide, the navigation, the script and the head of the page. Text outside the prose is compared character by character, spaces included. A page that cannot be parsed counts as visual too.
+**Everything else is visual**: a picture, a link with a title or with `&` in its address, a code block with another language name (one with a dot, for example), a folded step that is new, removed or opened, raw HTML with another tag or attribute or in another notation than the generator writes (`<br>` instead of `<br />`), an HTML comment, the overview boxes at the top of a guide, the navigation, the script and the head of the page. Outside the prose the source of the page is compared character by character. A page that cannot be parsed counts as visual too.
 
 Two changes are not found, so the reviewer looks for them in the diff of the Markdown:
 
 - An element that stays the same and only moves within the prose, such as a picture that now stands after another paragraph.
 - Where a link leads. The address of a link in the prose is not compared.
+
+This check is a reminder, like the rest of F13, which counts the links to pictures and does not look at the pictures. It is there to find what changes in a page outside its prose after somebody edits the Markdown, the generator, a style or a media file. It is not a defense against a generated page that somebody edited by hand to pass it. A page that differs from the output of `make site` is for the reviewer to find: run `make site` in a clean checkout, and `git status` must show no change.
 
 `scripts/compare_guide_pages.py` compares the two versions of each page, from where the branch left `main`. It needs both commits, as in CI (`BASE_SHA` and `HEAD_SHA`). With file names alone every guide page counts as visual.
 
