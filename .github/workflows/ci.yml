@@ -69,6 +69,14 @@ jobs:
       - uses: azure/setup-helm@v5
         with:
           version: v3.17.2
+      # The committed pages in docs/ are what the generator builds: no page
+      # edited by hand, no source changed without `make site`. The Python and
+      # Python-Markdown versions are the ones the pages were built with.
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.10"
+      - run: python3 -m pip install -r scripts/requirements-site.txt
+      - run: make check-site
       - run: make web
       - run: make check-go
       - run: make vulncheck
