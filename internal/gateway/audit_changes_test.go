@@ -259,8 +259,20 @@ func TestEveryAuditNameHasALabel(t *testing.T) {
 	names := map[string]bool{"action.account.invite.issue": true, "action.account.invite.redeem": true, "action.account.reset.issue": true, "action.account.reset.redeem": true,
 		"field.grants": true, "field.pending_requests": true,
 		"field.limit_daily": true, "field.limit_weekly": true, "field.limit_monthly": true}
-	collect := func(group, pattern string) {
-		found := regexp.MustCompile(pattern).FindAllStringSubmatch(source.String(), -1)
+	// For patterns without a literal prefix, keep only lines containing a
+	// literal required by every alternative. None can match a newline.
+	collect := func(group, pattern string, required ...string) {
+		text := source.String()
+		for _, literal := range required {
+			var lines strings.Builder
+			for line := range strings.Lines(text) {
+				if strings.Contains(line, literal) {
+					lines.WriteString(line)
+				}
+			}
+			text = lines.String()
+		}
+		found := regexp.MustCompile(pattern).FindAllStringSubmatch(text, -1)
 		if len(found) == 0 {
 			t.Fatalf("no %s names found; update the pattern %s", group, pattern)
 		}
@@ -268,15 +280,15 @@ func TestEveryAuditNameHasALabel(t *testing.T) {
 			names[group+"."+m[1]] = true
 		}
 	}
-	collect("action", `(?:Action: *|ev\.Action(?:, [a-zA-Z.]+)* = )"([a-z_]+(?:\.[a-z_]+)+)"`)
+	collect("action", `(?:Action: *|ev\.Action(?:, [a-zA-Z.]+)* = )"([a-z_]+(?:\.[a-z_]+)+)"`, "Action")
 	collect("action", `"((?:access_request|channel|connection|model|model_slot|person|proxy|service_account|session|settings|vault)\.(?:[a-z_]+\.)*[a-z_]+)"`)
 	collect("field", `\.Add\((?:subject|""), "([a-z_]*[a-z])"`)
 	collect("field", `\.Replace\("([a-z_]+)"\)`)
 	collect("field", `AuditChange\{\{Field: "([a-z_]*[a-z])"`)
 	collect("kind", `TargetKind: *"([a-z_]+)"`)
 	collect("kind", `ev\.TargetKind(?:, [a-zA-Z.]+)* = "([a-z_]+)"`)
-	collect("kind", `(?:SettingKind|VisibilityKind|quota(?:Gateway|Group|Member|Model)) += "([a-z_]+)"`)
-	collect("method", `(?:AuthMethod: *|operatorAuthMethod += )"([a-z_]+)"`)
+	collect("kind", `(?:SettingKind|VisibilityKind|quota(?:Gateway|Group|Member|Model)) += "([a-z_]+)"`, ` = "`)
+	collect("method", `(?:AuthMethod: *|operatorAuthMethod += )"([a-z_]+)"`, "AuthMethod")
 	collect("failure", `return "(provider_rate_limited|egress_address_blocked|timed_out|not_supported|provider_error)"`)
 	// A record without a changed field still says what happened.
 	for _, name := range slices.Collect(maps.Keys(names)) {
