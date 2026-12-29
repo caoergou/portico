@@ -7,14 +7,14 @@
   <meta name="description" content="每家供应商只需接入一次，密钥保存在网关里。同事和定时任务各用自己的 Portico 密钥。你可以按组开放模型，设置花费上限。遇到问题，用请求 ID 查记录。">
   <meta property="og:title" content="Portico｜管理团队模型权限的开源自托管 AI 网关">
   <meta property="og:description" content="每家供应商只需接入一次，密钥保存在网关里。同事和定时任务各用自己的 Portico 密钥。你可以按组开放模型，设置花费上限。遇到问题，用请求 ID 查记录。">
-  <meta property="og:url" content="https://caoergou.github.io/portico/zh/">
-  <meta property="og:image" content="https://caoergou.github.io/portico/media/og-card-zh.png">
+  <meta property="og:url" content="https://eric.run.place/portico/zh/">
+  <meta property="og:image" content="https://eric.run.place/portico/media/og-card-zh.png">
   <meta property="og:image:alt" content="Portico｜管理团队模型权限的开源自托管 AI 网关">
   <meta name="twitter:card" content="summary_large_image">
-  <link rel="canonical" href="https://caoergou.github.io/portico/zh/">
+  <link rel="canonical" href="https://eric.run.place/portico/zh/">
   <link rel="describedby" href="llms.txt">
-  <link rel="alternate" hreflang="en" href="https://caoergou.github.io/portico/">
-  <link rel="alternate" hreflang="zh-CN" href="https://caoergou.github.io/portico/zh/">
+  <link rel="alternate" hreflang="en" href="https://eric.run.place/portico/">
+  <link rel="alternate" hreflang="zh-CN" href="https://eric.run.place/portico/zh/">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%7Bfill%3A%2326262b%3Bstroke%3A%2374747d%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%23111113%22%2F%3E%3Cpath%20d%3D%22M8%2019v-6a5%205%200%200%201%2010%200v6m-5%200v-5%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
   <link rel="stylesheet" href="../assets/landing.css">
 </head>
@@ -116,9 +116,9 @@ claude -p "Hello"</code></pre>
     <table class="trade-offs">
       <thead><tr><th scope="col">做法</th><th scope="col">好处</th><th scope="col">代价</th></tr></thead>
       <tbody>
-<tr><th scope="row">发送前检查额度</th><td data-label="好处">剩余额度不足时，请求就停在网关。Carol 的这次请求没有产生费用。</td><td data-label="代价">预留金额可能是实际费用的好几倍。即使还有额度，请求也可能被拒绝。限制回答长度可减少预留。</td></tr>
+<tr><th scope="row">发送前检查额度</th><td data-label="好处">额度不足时，Portico 会在发送前拦下本次尝试。这次尝试不收费，先前的尝试仍可能产生费用。</td><td data-label="代价">预留金额可能是实际费用的好几倍。即使还有额度，请求也可能被拒绝。限制回答长度可减少预留。</td></tr>
 <tr><th scope="row">费用未知时单独标注</th><td data-label="好处">无法确认的费用标为「未知」，不会显示为免费。</td><td data-label="代价">汇总金额可能不完整，请核对供应商账单。费用未知时，预留金额会暂时占用额度。成员页列出了每笔预留的释放时间。</td></tr>
-<tr><th scope="row">不保存对话内容</th><td data-label="好处">请求和回复不写入磁盘或日志。供应商的报错回复是例外：脱敏后保留，仅管理员可查看。</td><td data-label="代价">排查时无法回看对话。报错回复的脱敏可能有遗漏，范围见排查指南的「隐私边界」。</td></tr>
+<tr><th scope="row">不保存成员的对话</th><td data-label="好处">Portico 不保存成员的对话历史，日志里也不记录对话内容。管理员可查看自己的测试请求，以及脱敏后最多 64 KiB 的供应商报错回复。若无法与请求原文比对，Portico 就不保存报错正文。</td><td data-label="代价">排查时无法回看对话。报错回复的脱敏可能有遗漏，范围见排查指南的「隐私边界」。</td></tr>
 <tr><th scope="row">只有一个版本</th><td data-label="好处">登录、审计和花费上限功能都按 Apache-2.0 开源。</td><td data-label="代价">网关由你维护。你需要配置 HTTPS，负责备份和升级。</td></tr>
 <tr><th scope="row">支持单机运行</th><td data-label="好处">只需一个程序和一个 SQLite 文件，无需另装数据库。</td><td data-label="代价">运行多个副本需要 PostgreSQL。</td></tr>
       </tbody>
