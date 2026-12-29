@@ -8,14 +8,28 @@ import unittest
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
+
+
 def run(script, repo):
     command = [sys.executable, str(REPO / "scripts" / script), str(repo)]
     return subprocess.run(command, capture_output=True, text=True)
 
 
+def first_guide():
+    """The address and the English source of the first guide, as the generator lists them."""
+    code = "import gen_site; e = gen_site.DOCS_CATALOG[0]; print(e.slug); print(e.src_en)"
+    out = subprocess.run([sys.executable, "-c", code], cwd=REPO / "scripts", capture_output=True, text=True, check=True)
+    slug, source = out.stdout.split()
+    return f"docs/site-docs/{slug}.html", f"docs/zh/site-docs/{slug}.html", source
+
+
+PAGE, PAGE_ZH, SOURCE = first_guide()
+
+
 def snapshot(repo):
+    """Content and time of the last change of every file."""
     return {
-        path.relative_to(repo).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+        path.relative_to(repo).as_posix(): (hashlib.sha256(path.read_bytes()).hexdigest(), path.stat().st_mtime_ns)
         for path in sorted(repo.rglob("*"))
         if path.is_file()
     }
@@ -61,38 +75,53 @@ class CheckSite(unittest.TestCase):
         self.assertEqual(snapshot(self.repo), before)
 
     def test_page_edited_by_hand(self):
-        page = self.repo / "docs/site-docs/install.html"
+        page = self.repo / PAGE
         page.write_text(page.read_text(encoding="utf-8") + "<p>By hand.</p>\n", encoding="utf-8")
-        out = self.assert_fails_with("  differs   docs/site-docs/install.html")
+        out = self.assert_fails_with(f"  differs   {PAGE}")
         self.assertIn("move the edit to its source first", out)
         self.assertIn("python3 -m pip install -r scripts/requirements-site.txt", out)
-        self.assertNotIn("not built:", out)
+        self.assertNotIn("extra:", out)
+        self.assertNotIn("missing:", out)
         self.assertEqual(self.check().stdout, out, "a second run printed something else")
 
     def test_source_changed_without_the_build(self):
-        with (self.repo / "docs/guide/install.md").open("a", encoding="utf-8") as source:
+        with (self.repo / SOURCE).open("a", encoding="utf-8") as source:
             source.write("\nA new sentence.\n")
-        self.assert_fails_with("  differs   docs/site-docs/install.html")
+        self.assert_fails_with(f"  differs   {PAGE}")
 
     def test_build_after_a_source_change_passes(self):
-        with (self.repo / "docs/guide/install.md").open("a", encoding="utf-8") as source:
+        with (self.repo / SOURCE).open("a", encoding="utf-8") as source:
             source.write("\nA new sentence.\n")
         self.assertEqual(run("gen_site.py", self.repo).returncode, 0)
         self.assertEqual(self.check().returncode, 0)
 
     def test_page_missing(self):
-        (self.repo / "docs/zh/site-docs/install.html").unlink()
-        self.assert_fails_with("  missing   docs/zh/site-docs/install.html")
+        (self.repo / PAGE_ZH).unlink()
+        out = self.assert_fails_with(f"  missing   {PAGE_ZH}")
+        self.assertIn("missing: the build writes this file, and it is not here.", out)
+        self.assertIn("make site", out)
+        self.assertNotIn("differs:", out)
 
     def test_page_the_build_does_not_write(self):
         (self.repo / "docs/site-docs/old-name.html").write_text("<p>old</p>\n", encoding="utf-8")
         (self.repo / "docs/zh/extra.html").write_text("<p>extra</p>\n", encoding="utf-8")
+        (self.repo / "docs/site-docs/CAPITALS.HTML").write_text("<p>capitals</p>\n", encoding="utf-8")
+        (self.repo / "docs/short.htm").write_text("<p>short</p>\n", encoding="utf-8")
         out = self.assert_fails_with(
-            "  not built docs/site-docs/old-name.html",
-            "  not built docs/zh/extra.html",
+            "  extra     docs/site-docs/old-name.html",
+            "  extra     docs/zh/extra.html",
+            "  extra     docs/site-docs/CAPITALS.HTML",
+            "  extra     docs/short.htm",
         )
         self.assertIn("Delete the page, or add it to scripts/gen_site.py.", out)
-        self.assertNotIn("differs, missing:", out)
+        self.assertNotIn("differs:", out)
+        self.assertNotIn("make site", out)
+
+    def test_directory_with_the_name_of_a_page_is_no_page(self):
+        directory = self.repo / "docs/examples.html"
+        directory.mkdir()
+        (directory / "sample.txt").write_text("text\n", encoding="utf-8")
+        self.assertEqual(self.check().returncode, 0)
 
     def test_line_endings_count(self):
         page = self.repo / "docs/llms.txt"
