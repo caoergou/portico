@@ -122,9 +122,9 @@ func (r Request) official() ResolvedRates {
 
 // fromCard returns the price of a catalog entry in the currency of the account.
 func (r Request) fromCard(card catalog.ModelInfoCard) ResolvedRates {
-	rates := r.quote(card.Prices[strings.ToUpper(strings.TrimSpace(r.Policy.PreferredCurrency))], card)
+	rates := quoteRates(card.Prices[strings.ToUpper(strings.TrimSpace(r.Policy.PreferredCurrency))], card)
 	if rates.Source == SourceUnknown {
-		rates = r.quote(card.Prices["USD"], card)
+		rates = quoteRates(card.Prices["USD"], card)
 	}
 	return rates
 }
@@ -153,7 +153,7 @@ func PrefixLink(r Request) *OfficialLink {
 // sameRates compares the amounts of two prices, not where they come from.
 func sameRates(a, b ResolvedRates) bool {
 	for _, r := range []*ResolvedRates{&a, &b} {
-		r.Source, r.FactoredSource, r.BaseModel, r.ReadAt, r.OffPeak, r.Charged = "", "", "", nil, nil, nil
+		r.Source, r.FactoredSource, r.BaseModel, r.ReadAt, r.OffPeak, r.Charged, r.stated, r.by = "", "", "", nil, nil, nil, nil, share{}
 	}
 	return reflect.DeepEqual(a, b)
 }
@@ -178,11 +178,11 @@ func (r Request) reference(model string) ResolvedRates {
 	if listed == nil || preferred != "" && preferred != listed.Currency && preferred == fromCatalog.Currency {
 		return fromCatalog
 	}
-	rates := r.quote(listed.CardCurrencyPrice, catalog.ModelInfoCard{})
+	rates := quoteRates(listed.CardCurrencyPrice, catalog.ModelInfoCard{})
 	if rates.Source == SourceUnknown {
 		return fromCatalog
 	}
-	fillCachePrices(&rates, r.quote(card.Prices[listed.Currency], card))
+	fillCachePrices(&rates, quoteRates(card.Prices[listed.Currency], card))
 	rates.Source, rates.ReadAt = SourceProvider, nil
 	if !listed.ReadAt.IsZero() {
 		at := listed.ReadAt
@@ -275,15 +275,10 @@ func fillCachePrices(listed *ResolvedRates, cat ResolvedRates) {
 // adjust applies the account's factor. With a factor the price is one an
 // administrator set; FactoredSource keeps where it came from. A linked price keeps
 // its source: records must name its list. An account that charges official prices has
-// rules of its own in front.
+// arithmetic of its own.
 func (r Request) adjust(rates ResolvedRates) ResolvedRates {
 	if r.Policy.Official != nil {
-		if in := rates.InputMicrodollarsPer1M; in != nil && *in < 0 { // see quote
-			return ResolvedRates{Source: SourceUnknown}
-		}
-		if rates.Charged != nil {
-			return r.Policy.charge(rates)
-		}
+		return r.Policy.charge(rates)
 	}
 	factor := r.Policy.EffectiveFactorBPS()
 	if factor == DefaultCostFactorBPS || rates.Source == SourceUnknown {

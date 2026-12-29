@@ -360,6 +360,10 @@ type ResolvedRates struct {
 	// Charged is set when the amounts are an official price at the terms of the
 	// account.
 	Charged *OfficialCharge `json:"-"`
+	// stated is the price before the terms of an account that charges official prices,
+	// and by is what it was multiplied by. Every price of such an account has them.
+	stated *ResolvedRates
+	by     share
 	// OffPeak is the discount outside peak hours that the rates do not contain yet; see At.
 	OffPeak *catalog.OffPeakSchedule `json:"-"`
 }
@@ -370,7 +374,7 @@ type ResolvedRates struct {
 // when a breakpoint asks for a one-hour lifetime; every write then has that
 // price, since usage does not tell the lifetimes apart.
 func (r ResolvedRates) WithExplicitCache(marked, oneHour bool) ResolvedRates {
-	if r.Charged != nil {
+	if r.stated != nil {
 		return r.chargedExplicitCache(marked, oneHour)
 	}
 	base := r.InputMicrodollarsPer1M

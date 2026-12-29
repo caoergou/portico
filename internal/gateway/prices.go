@@ -102,7 +102,7 @@ func adminPrice(cat *catalog.Catalog, rates pricing.ResolvedRates, policy pricin
 		ReadAt: rates.ReadAt, BaseModel: rates.BaseModel, offPeak: rates.OffPeak,
 	}
 	if rates.Charged != nil {
-		list := rates.Charged.Stated()
+		list := rates.Stated()
 		p.OfficialPricing = &officialCharge{*rates.Charged, listAmounts{Input: perMillion(list.InputMicrodollarsPer1M), Output: perMillion(list.OutputMicrodollarsPer1M),
 			CacheRead: perMillion(list.CacheReadMicrodollarsPer1M), CacheWrite: perMillion(list.CacheWriteMicrodollarsPer1M)}}
 	}

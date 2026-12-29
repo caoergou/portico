@@ -210,7 +210,7 @@ func (c *Catalog) OfficialMatch(name, currency string) (match OfficialPrice, ok 
 	for _, p := range c.officialPrices(officialKey(name), false) {
 		card, _ := c.LookupCard(p.List.ID, p.Model)
 		q, converted := PublishedQuote(card, currency)
-		if !sameOfficialName(name, p) || converted || !q.Complete() && !q.Negative() {
+		if !sameOfficialName(name, p) || converted || !q.Complete() {
 			continue
 		}
 		// The site that publishes in the currency of the account is before the other one.
@@ -235,24 +235,13 @@ func (c *Catalog) OfficialMatch(name, currency string) (match OfficialPrice, ok 
 // an entry with nothing else has no price here.
 func PublishedQuote(card ModelInfoCard, currency string) (q CardCurrencyPrice, converted bool) {
 	for _, cur := range []string{currency, "USD"} {
-		if q := card.Prices[cur]; q.Negative() || q.Complete() && !q.Flat {
+		if q := card.Prices[cur]; q.Complete() && !q.Flat {
 			return q, cur == "USD" && slices.ContainsFunc(makers, func(m maker) bool {
 				return slices.ContainsFunc(m.lists, func(l makerList) bool { return l.id == card.ProviderID && !l.inUSD() })
 			})
 		}
 	}
 	return CardCurrencyPrice{}, false
-}
-
-// Negative reports whether an amount of the quote is below zero. Nobody knows such an
-// amount, so an account that charges official prices takes nothing from this quote and
-// nothing in its place.
-func (p CardCurrencyPrice) Negative() bool {
-	all := []*int64{p.InputMicrosPer1M, p.OutputMicrosPer1M, p.CacheReadMicrosPer1M, p.CacheWriteMicrosPer1M, p.CacheWrite5mMicrosPer1M, p.CacheWrite1hMicrosPer1M, p.ExplicitCacheReadMicrosPer1M}
-	for _, t := range p.Tiers {
-		all = append(all, t.InputMicrodollarsPer1M, t.OutputMicrodollarsPer1M, t.CacheReadMicrodollarsPer1M, t.CacheWriteMicrodollarsPer1M)
-	}
-	return slices.ContainsFunc(all, func(n *int64) bool { return n != nil && *n < 0 })
 }
 
 // sameOfficialName reports whether name is that of the entry, alone or after its maker.
@@ -274,8 +263,8 @@ func isMaker(s, name string) bool {
 	})
 }
 
-// officialPrices returns the entries with a complete price in one of the currencies. When
-// none is named, any will do, and so does a negative one: see Negative.
+// officialPrices returns the entries with a complete price in one of the currencies, or
+// in any currency when none is named.
 func (c *Catalog) officialPrices(key string, undated bool, currencies ...string) (out []OfficialPrice) {
 	c.mu.RLock()
 	index := c.index
@@ -283,11 +272,11 @@ func (c *Catalog) officialPrices(key string, undated bool, currencies ...string)
 	for _, at := range index.official[key] {
 		e := index.entries[at]
 		card, ok := c.LookupCard(e.ProviderID, e.Model.ID)
-		usable := slices.ContainsFunc(currencies, func(cur string) bool { return card.Prices[cur].Complete() })
-		if len(currencies) == 0 {
-			usable = slices.ContainsFunc(slices.Collect(maps.Values(card.Prices)), func(q CardCurrencyPrice) bool { return q.Complete() || q.Negative() })
+		among := currencies
+		if len(among) == 0 {
+			among = slices.Collect(maps.Keys(card.Prices))
 		}
-		if !ok || !usable {
+		if !ok || !slices.ContainsFunc(among, func(cur string) bool { return card.Prices[cur].Complete() }) {
 			continue
 		}
 		out = append(out, OfficialPrice{List: c.PriceListFor(e.ProviderID, e.Model.ID), Model: e.Model.ID, Undated: undated})

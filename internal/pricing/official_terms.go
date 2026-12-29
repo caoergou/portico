@@ -29,17 +29,14 @@ type OfficialCharge struct {
 	// Converted marks a price in USD that the catalog worked out itself, because the
 	// maker publishes in another currency. It applies only after a decision.
 	Converted bool `json:"converted,omitempty"`
-
-	stated *ResolvedRates // the maker's price
-	by     share          // what it is multiplied by
 }
 
-// Stated is the price of the maker, before the terms of the account.
-func (c OfficialCharge) Stated() ResolvedRates {
-	if c.stated == nil {
+// Stated is the price before the terms of the account, for example that of the maker.
+func (r ResolvedRates) Stated() ResolvedRates {
+	if r.stated == nil {
 		return ResolvedRates{Source: SourceUnknown}
 	}
-	return *c.stated
+	return *r.stated
 }
 
 // MaxOfficialRateMicros is a million units of a currency for one USD.
@@ -68,40 +65,36 @@ func (r Request) Match() *OfficialLink {
 // published returns the maker's price from which the terms of the account start.
 func (r Request) published(card catalog.ModelInfoCard) ResolvedRates {
 	quote, converted := catalog.PublishedQuote(card, r.Policy.Official.Currency)
-	rates := r.quote(quote, card)
+	rates := quoteRates(quote, card)
 	rates.Charged = &OfficialCharge{OfficialTerms: *r.Policy.Official, From: quote.Currency, Converted: converted}
 	return rates
 }
 
-// quote is quoteRates for the account of the request. At one that charges official prices
-// an amount below zero makes the whole price unknown (INV-03), as it is for a price that
-// an administrator enters. The quote is judged as it was published: its price stays the
-// one that counts, with a negative input, so no other currency or source takes its place,
-// and adjust then makes it unknown.
-func (r Request) quote(q catalog.CardCurrencyPrice, card catalog.ModelInfoCard) ResolvedRates {
-	if r.Policy.Official != nil && q.Negative() {
-		return ResolvedRates{Source: SourceCatalog, Currency: q.Currency, InputMicrodollarsPer1M: new(int64(-1)), OutputMicrodollarsPer1M: new(int64(-1))}
-	}
-	return quoteRates(q, card)
-}
-
-// charge applies the terms to a maker's price. Without a stated multiplier or rate the
-// price is unknown: neither is ever taken for 1 or for zero.
+// charge applies the terms to a price: the multiplier, and to a maker's price in another
+// currency the rate as well. Without a stated multiplier or rate the price is unknown:
+// neither is ever taken for 1 or for zero.
 func (p AccountBillingPolicy) charge(rates ResolvedRates) ResolvedRates {
 	if rates.Source == SourceUnknown || !p.Official.Valid() || p.CostFactorBPS == nil || *p.CostFactorBPS <= 0 || *p.CostFactorBPS > MaxCostFactorBPS {
 		return ResolvedRates{Source: SourceUnknown}
 	}
 	by := share{*p.CostFactorBPS, 10_000}
-	if rates.Charged.From != p.Official.Currency {
-		by.num, by.den = by.num*p.Official.RateMicros, by.den*1_000_000
-	}
-	stated, charged := rates, *rates.Charged
+	stated := rates
 	stated.Charged = nil
-	charged.stated, charged.by = &stated, by
-	rates.Charged, rates.FactoredSource, rates.Currency = &charged, rates.Source, charged.Currency
+	if rates.Charged != nil {
+		if rates.Charged.From != p.Official.Currency {
+			by.num, by.den = by.num*p.Official.RateMicros, by.den*1_000_000
+		}
+		rates.FactoredSource, rates.Currency = rates.Source, p.Official.Currency
+	} else if *p.CostFactorBPS != DefaultCostFactorBPS {
+		rates.FactoredSource, rates.Source = rates.Source, SourceRateCard // see adjust
+	}
+	rates.stated, rates.by = &stated, by
 	for _, amount := range []**int64{&rates.InputMicrodollarsPer1M, &rates.OutputMicrodollarsPer1M, &rates.CacheReadMicrodollarsPer1M,
 		&rates.CacheWriteMicrodollarsPer1M, &rates.ExplicitCacheReadMicrodollarsPer1M, &rates.CacheWrite1hMicrodollarsPer1M} {
 		*amount = chargedAmount(*amount, by)
+	}
+	if rates.InputMicrodollarsPer1M == nil || rates.OutputMicrodollarsPer1M == nil {
+		return ResolvedRates{Source: SourceUnknown}
 	}
 	rates.Tiers = slices.Clone(rates.Tiers)
 	for i := range rates.Tiers {
@@ -114,9 +107,9 @@ func (p AccountBillingPolicy) charge(rates ResolvedRates) ResolvedRates {
 }
 
 // chargedExplicitCache is WithExplicitCache for a price at the terms of the account. It
-// starts from the maker's price, so that each amount is rounded once.
+// starts from the stated price, so that each amount is rounded once.
 func (r ResolvedRates) chargedExplicitCache(marked, oneHour bool) ResolvedRates {
-	from, by := r.Charged.Stated(), r.Charged.by
+	from, by := r.Stated(), r.by
 	base := from.InputMicrodollarsPer1M
 	special := func(input, exact *int64, bps int64) *int64 {
 		switch {
@@ -124,17 +117,16 @@ func (r ResolvedRates) chargedExplicitCache(marked, oneHour bool) ResolvedRates 
 			return chargedAmount(exact, share{*input, *base}, by)
 		case exact != nil:
 			return chargedAmount(exact, by)
-		case bps > 0:
-			return chargedAmount(input, share{bps, 10_000}, by)
 		}
-		return nil
+		return chargedAmount(input, share{bps, 10_000}, by)
 	}
+	// A stated price that is unknown stays unknown: the ordinary cache price is another one.
 	reprice := func(input *int64, read, write **int64) {
-		if p := special(input, from.ExplicitCacheReadMicrodollarsPer1M, from.ExplicitCacheReadBps); marked && p != nil {
-			*read = p
+		if exact := from.ExplicitCacheReadMicrodollarsPer1M; marked && (exact != nil || from.ExplicitCacheReadBps > 0) {
+			*read = special(input, exact, from.ExplicitCacheReadBps)
 		}
-		if p := special(input, from.CacheWrite1hMicrodollarsPer1M, from.CacheWrite1hBps); oneHour && p != nil {
-			*write = p
+		if exact := from.CacheWrite1hMicrodollarsPer1M; oneHour && (exact != nil || from.CacheWrite1hBps > 0) {
+			*write = special(input, exact, from.CacheWrite1hBps)
 		}
 	}
 	reprice(base, &r.CacheReadMicrodollarsPer1M, &r.CacheWriteMicrodollarsPer1M)
@@ -149,9 +141,10 @@ func (r ResolvedRates) chargedExplicitCache(marked, oneHour bool) ResolvedRates 
 type share struct{ num, den int64 }
 
 // chargedAmount returns the maker's amount times all factors, rounded once, half up and
-// saturating. A positive one never becomes zero because it is small.
+// saturating. A positive one never becomes zero because it is small. One that nobody
+// knows, missing or below zero, stays unknown (INV-03).
 func chargedAmount(stated *int64, by ...share) *int64 {
-	if stated == nil {
+	if stated == nil || *stated < 0 {
 		return nil
 	}
 	num, den := big.NewInt(*stated), big.NewInt(1)

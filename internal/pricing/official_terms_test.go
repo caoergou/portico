@@ -54,7 +54,7 @@ func TestAccountTermsStartFromTheSavedPrice(t *testing.T) {
 	c := officialCatalog()
 	c.SetModels("openai", priced("fine", 0.1234567, 1))
 	got := Resolve(Request{Catalog: c, Model: "fine", Policy: chargedPolicy(10_000, 10_000_000, "CNY")})
-	amounts(t, []*int64{got.Charged.Stated().InputMicrodollarsPer1M, got.InputMicrodollarsPer1M}, 123_457, 1_234_570)
+	amounts(t, []*int64{got.Stated().InputMicrodollarsPer1M, got.InputMicrodollarsPer1M}, 123_457, 1_234_570)
 }
 
 func TestAccountTermsRoundOnceAndNeverToFree(t *testing.T) {
@@ -304,7 +304,7 @@ func TestAccountTermsWithTheCatalogOfTheBuild(t *testing.T) {
 		if !cny.Complete() || cny.Flat {
 			if got := Resolve(Request{Catalog: c, Model: card.ID, Policy: chargedPolicy(9_000, 7_200_000, "CNY")}); got.Charged != nil && got.Charged.From == "USD" {
 				converted++
-				if want := (*got.Charged.Stated().InputMicrodollarsPer1M*648 + 50) / 100; got.Currency != "CNY" || max(want, min(1, *got.Charged.Stated().InputMicrodollarsPer1M)) != *got.InputMicrodollarsPer1M {
+				if want := (*got.Stated().InputMicrodollarsPer1M*648 + 50) / 100; got.Currency != "CNY" || max(want, min(1, *got.Stated().InputMicrodollarsPer1M)) != *got.InputMicrodollarsPer1M {
 					t.Errorf("%s/%s from USD: %d, want %d", card.ProviderID, card.ID, *got.InputMicrodollarsPer1M, want)
 				}
 			}
@@ -344,12 +344,16 @@ func TestAccountTermsLeaveAnUnmatchedModelAlone(t *testing.T) {
 			"the public catalog":  {Model: "house-model", CatalogID: "reseller"}, "another price of a reseller": {Model: "vip/gpt-x", CatalogID: "reseller"},
 			"another model": {Model: "ep-1", BaseModel: "house-model", CatalogID: "reseller"}, "no price": {Model: "nobody-knows", CatalogID: "reseller"},
 		} {
-			req.Catalog = c
-			req.Policy = AccountBillingPolicy{CostFactorBPS: new(int64(9_000)), PreferredCurrency: currency}
-			off := Resolve(req)
-			req.Policy.Official = &OfficialTerms{Currency: "CNY", RateMicros: 7_200_000}
-			if on := Resolve(req); !reflect.DeepEqual(on, off) || name != "no price" && on.Source != SourceRateCard {
-				t.Errorf("%s: with the terms %+v, without %+v", name, on, off)
+			for _, factor := range []int64{9_000, 10_000} {
+				req.Catalog = c
+				req.Policy = AccountBillingPolicy{CostFactorBPS: &factor, PreferredCurrency: currency}
+				off := Resolve(req)
+				req.Policy.Official = &OfficialTerms{Currency: "CNY", RateMicros: 7_200_000}
+				on := Resolve(req)
+				on.stated, on.by = nil, share{} // where the amounts come from, not what they are
+				if !reflect.DeepEqual(on, off) || name != "no price" && (on.Source == SourceUnknown || factor != 10_000 && on.Source != SourceRateCard) {
+					t.Errorf("%s at %d: with the terms %+v, without %+v", name, factor, on, off)
+				}
 			}
 		}
 	}
@@ -401,125 +405,76 @@ func TestAccountTermsOrder(t *testing.T) {
 	}
 }
 
-// Nobody knows a negative amount. An account without the terms runs the arithmetic of
-// the releases before them, and with the terms the amount becomes neither zero nor the
-// smallest price. The entry has no other fault, so its first request is priced.
-func TestANegativePriceStaysUnknown(t *testing.T) {
-	entry := func(change func(*catalog.CardCurrencyPrice)) *catalog.Catalog {
-		n := func(v int64) *int64 { return &v }
-		q := catalog.CardCurrencyPrice{Currency: "USD", InputMicrosPer1M: n(3_000_000), OutputMicrosPer1M: n(4_000_000), CacheReadMicrosPer1M: n(300_000), CacheWriteMicrosPer1M: n(3_750_000)}
+// With the terms, an amount that nobody knows stays unknown after the multiplier, the
+// rate and the floor: neither zero nor a positive one, and no other price takes its place.
+// A request that needs it has no known cost, and any other request is charged as before.
+func TestAccountTermsKeepAnUnknownAmountUnknown(t *testing.T) {
+	n := func(v int64) *int64 { return &v }
+	type quote = catalog.CardCurrencyPrice
+	price := func(change func(*quote), policy AccountBillingPolicy, marked bool) (official, other ResolvedRates) {
+		q := quote{Currency: "USD", InputMicrosPer1M: n(3_000_000), OutputMicrosPer1M: n(4_000_000), CacheReadMicrosPer1M: n(300_000), CacheWriteMicrosPer1M: n(3_750_000),
+			ExplicitCacheReadMicrosPer1M: n(150_000), CacheWrite1hMicrosPer1M: n(6_000_000)}
 		change(&q)
 		c := officialCatalog()
-		c.SetModels("openai", catalog.Model{ID: "gpt-odd", Prices: map[string]catalog.CardCurrencyPrice{"USD": q}})
-		return c
-	}
-	cached := Usage{"input_tokens": 0, "output_tokens": 0, "cache_read_tokens": 1_000_000, "cache_write_tokens": 1_000_000}
-	link := &OfficialLink{List: "openai", Model: "gpt-odd"}
-	minus := func(p **int64) { *p = new(int64(-1)) }
-	accounts := map[string]AccountBillingPolicy{"without the terms": {}, "with the terms": chargedPolicy(10_000, 1_000_000, "USD"), "with the terms in CNY": chargedPolicy(9_000, 7_200_000, "CNY"), "with a tiny factor": chargedPolicy(1, 1_000_000, "USD")}
-	for account, policy := range accounts {
-		req := Request{Catalog: entry(func(*catalog.CardCurrencyPrice) {}), Model: "gpt-odd", Official: link, Policy: policy}
-		if cost, _, pending := ComputeMicrodollars(Resolve(req).WithExplicitCache(true, true), cached); pending || cost == nil || *cost == 0 {
-			t.Errorf("%s: the entry without a fault has no price", account)
+		c.SetModels("openai", catalog.Model{ID: "gpt-odd", Prices: map[string]quote{"USD": q}})
+		c.SetModels("reseller", catalog.Model{ID: "house-odd", Prices: map[string]quote{"USD": q}})
+		official = Resolve(Request{Catalog: c, Model: "gpt-odd", Policy: policy})
+		other = Resolve(Request{Catalog: c, CatalogID: "reseller", Model: "house-odd", Policy: policy})
+		if _, _, pending := ComputeMicrodollars(official, Usage{"input_tokens": 1, "output_tokens": 1}); !pending && (official.Charged == nil || other.Charged != nil) {
+			t.Fatalf("the first is an official price and the second is not: %+v, %+v", official, other)
 		}
-		for name, change := range map[string]func(*catalog.CardCurrencyPrice){
-			"input": func(q *catalog.CardCurrencyPrice) { minus(&q.InputMicrosPer1M) }, "output": func(q *catalog.CardCurrencyPrice) { minus(&q.OutputMicrosPer1M) },
-			"cache read": func(q *catalog.CardCurrencyPrice) { minus(&q.CacheReadMicrosPer1M) }, "cache write": func(q *catalog.CardCurrencyPrice) { minus(&q.CacheWriteMicrosPer1M) },
-			"explicit cache read": func(q *catalog.CardCurrencyPrice) { minus(&q.ExplicitCacheReadMicrosPer1M) }, "one-hour write": func(q *catalog.CardCurrencyPrice) { minus(&q.CacheWrite1hMicrosPer1M) },
-			"long context": func(q *catalog.CardCurrencyPrice) {
-				q.Tiers = []catalog.CardPriceTier{{AboveTokens: 1, InputMicrodollarsPer1M: new(int64(-1)), OutputMicrodollarsPer1M: new(int64(1))}}
-			},
-		} {
-			req.Catalog = entry(change)
-			rates := Resolve(req).WithExplicitCache(true, true)
-			if cost, _, pending := ComputeMicrodollars(rates, cached); !pending || cost != nil {
-				t.Errorf("%s, a negative %s: pending %v, cost %v, cache read %v, cache write %v", account, name, pending, show(cost), show(rates.CacheReadMicrodollarsPer1M), show(rates.CacheWriteMicrodollarsPer1M))
-			}
-		}
+		return official.WithExplicitCache(marked, marked), other.WithExplicitCache(marked, marked)
 	}
-}
-
-// With the terms an amount below zero is judged before anything of its quote is left out,
-// so neither another currency nor another source takes the place of the quote. Without
-// them the resolution is that of the releases before the terms.
-func TestANegativeQuoteIsNotReplaced(t *testing.T) {
-	n := func(v int64) *int64 { return &v }
-	quote := func(currency string, change func(*catalog.CardCurrencyPrice)) catalog.CardCurrencyPrice {
-		q := catalog.CardCurrencyPrice{Currency: currency, InputMicrosPer1M: n(4_000_000), OutputMicrosPer1M: n(8_000_000), CacheReadMicrosPer1M: n(400_000), CacheWriteMicrosPer1M: n(5_000_000),
-			Tiers: []catalog.CardPriceTier{{AboveTokens: 100_000, InputMicrodollarsPer1M: n(6_000_000), OutputMicrodollarsPer1M: n(12_000_000), CacheReadMicrodollarsPer1M: n(600_000), CacheWriteMicrodollarsPer1M: n(7_000_000)}}}
-		if change != nil {
-			change(&q)
-		}
-		return q
-	}
-	faults := map[string]func(*catalog.CardCurrencyPrice){
-		"input": func(q *catalog.CardCurrencyPrice) { q.InputMicrosPer1M = n(-1) }, "output": func(q *catalog.CardCurrencyPrice) { q.OutputMicrosPer1M = n(-1) },
-		"cache read": func(q *catalog.CardCurrencyPrice) { q.CacheReadMicrosPer1M = n(-1) }, "cache write": func(q *catalog.CardCurrencyPrice) { q.CacheWriteMicrosPer1M = n(-1) },
-		"explicit cache read": func(q *catalog.CardCurrencyPrice) { q.ExplicitCacheReadMicrosPer1M = n(-1) }, "one-hour write": func(q *catalog.CardCurrencyPrice) { q.CacheWrite1hMicrosPer1M = n(-1) },
-		"long input": func(q *catalog.CardCurrencyPrice) { q.Tiers[0].InputMicrodollarsPer1M = n(-1) }, "long output": func(q *catalog.CardCurrencyPrice) { q.Tiers[0].OutputMicrodollarsPer1M = n(-1) },
-		"long cache read":          func(q *catalog.CardCurrencyPrice) { q.Tiers[0].CacheReadMicrodollarsPer1M = n(-1) },
-		"output, without an input": func(q *catalog.CardCurrencyPrice) { q.InputMicrosPer1M, q.OutputMicrosPer1M = nil, n(-1) },
-	}
-	model := func(id string, quotes ...catalog.CardCurrencyPrice) catalog.Model {
-		m := catalog.Model{ID: id, Prices: map[string]catalog.CardCurrencyPrice{}}
-		for _, q := range quotes {
-			m.Prices[q.Currency] = q
-		}
-		return m
-	}
-	usage := Usage{"input_tokens": 1_000, "output_tokens": 0}
-	for path, build := range map[string]func(bad catalog.CardCurrencyPrice) (Request, *catalog.Catalog){
-		"the catalog in another currency": func(bad catalog.CardCurrencyPrice) (Request, *catalog.Catalog) {
-			c := officialCatalog()
-			c.SetModels("reseller", model("house-model", bad, quote("USD", nil)))
-			return Request{Model: "house-model", CatalogID: "reseller"}, c
-		},
-		"the catalog after the provider's list": func(bad catalog.CardCurrencyPrice) (Request, *catalog.Catalog) {
-			c := officialCatalog()
-			c.SetModels("reseller", model("house-model", quote("USD", nil)))
-			return Request{Model: "house-model", CatalogID: "reseller", Listed: listOf("house-model", bad, time.Now())}, c
-		},
-		"the accepted other model": func(bad catalog.CardCurrencyPrice) (Request, *catalog.Catalog) {
-			c := officialCatalog()
-			c.SetModels("reseller", model("house-model", bad), model("other-model", quote("USD", nil)))
-			return Request{Model: "house-model", BaseModel: "other-model", CatalogID: "reseller"}, c
-		},
-		"the USD price of the maker": func(bad catalog.CardCurrencyPrice) (Request, *catalog.Catalog) {
-			c := officialCatalog()
-			c.SetModels("openai", model("gpt-odd", bad, quote("USD", nil)))
-			return Request{Model: "gpt-odd"}, c
-		},
-		"the list of the account after the maker": func(bad catalog.CardCurrencyPrice) (Request, *catalog.Catalog) {
-			c := officialCatalog()
-			c.SetModels("openai", model("gpt-odd", bad))
-			return Request{Model: "gpt-odd", Listed: listOf("gpt-odd", quote("USD", nil), time.Now())}, c
-		},
+	plain := Usage{"input_tokens": 1_000_000, "output_tokens": 1_000_000}
+	reads, writes := Usage{"input_tokens": 0, "output_tokens": 0, "cache_read_tokens": 1_000_000}, Usage{"input_tokens": 0, "output_tokens": 0, "cache_write_tokens": 1_000_000}
+	for name, tc := range map[string]struct {
+		set    func(*quote, *int64)
+		marked bool
+		needs  Usage
+		others map[bool][]Usage // by whether the request asks for an explicit cache
+	}{
+		"cache read":          {func(q *quote, v *int64) { q.CacheReadMicrosPer1M = v }, false, reads, map[bool][]Usage{false: {plain, writes}, true: {plain, reads, writes}}},
+		"cache write":         {func(q *quote, v *int64) { q.CacheWriteMicrosPer1M = v }, false, writes, map[bool][]Usage{false: {plain, reads}, true: {plain, reads, writes}}},
+		"explicit cache read": {func(q *quote, v *int64) { q.ExplicitCacheReadMicrosPer1M = v }, true, reads, map[bool][]Usage{false: {plain, reads, writes}, true: {plain, writes}}},
+		"one-hour write":      {func(q *quote, v *int64) { q.CacheWrite1hMicrosPer1M = v }, true, writes, map[bool][]Usage{false: {plain, reads, writes}, true: {plain, reads}}},
 	} {
-		settle := func(change func(*catalog.CardCurrencyPrice), terms bool) (ResolvedRates, *int64, bool) {
-			req, c := build(quote("CNY", change))
-			req.Catalog, req.Policy = c, AccountBillingPolicy{PreferredCurrency: "CNY", CostFactorBPS: n(10_000)}
-			if terms {
-				req.Policy.Official = &OfficialTerms{Currency: "CNY", RateMicros: 7_200_000}
+		for account, policy := range map[string]AccountBillingPolicy{"in USD": chargedPolicy(10_000, 1_000_000, "USD"), "in CNY": chargedPolicy(9_000, 7_200_000, "CNY"), "with a tiny factor": chargedPolicy(1, 1_000_000, "USD")} {
+			for state, amount := range map[string]*int64{"negative": n(-1), "missing": nil} {
+				if amount == nil && tc.marked {
+					continue // without a price of its own, the ordinary one applies to it
+				}
+				change := func(q *quote) { tc.set(q, amount) }
+				check := func(kind string, needs ResolvedRates, others map[bool][2]ResolvedRates) {
+					if cost, _, pending := ComputeMicrodollars(needs, tc.needs); !pending || cost != nil {
+						t.Errorf("%s, %s, a %s %s: charged %v", kind, account, state, name, show(cost))
+					}
+					for marked, usages := range tc.others {
+						for _, u := range usages {
+							want, _, _ := ComputeMicrodollars(others[marked][1], u)
+							if cost, _, pending := ComputeMicrodollars(others[marked][0], u); pending || cost == nil || want == nil || *cost != *want || *cost == 0 {
+								t.Errorf("%s, %s, a %s %s, not needed by %v (explicit %v): %v, want %v", kind, account, state, name, u, marked, show(cost), show(want))
+							}
+						}
+					}
+				}
+				official, other := map[bool][2]ResolvedRates{}, map[bool][2]ResolvedRates{}
+				for _, marked := range []bool{false, true} {
+					a, b := price(change, policy, marked)
+					fullA, fullB := price(func(*quote) {}, policy, marked)
+					official[marked], other[marked] = [2]ResolvedRates{a, fullA}, [2]ResolvedRates{b, fullB}
+				}
+				check("an official price", official[tc.marked][0], official)
+				check("another price", other[tc.marked][0], other)
 			}
-			rates := Resolve(req)
-			cost, _, pending := ComputeMicrodollars(rates, usage)
-			return rates, cost, pending
-		}
-		if rates, _, pending := settle(nil, true); pending || rates.Currency != "CNY" {
-			t.Fatalf("%s: the quote without a fault does not apply: %+v", path, rates)
-		}
-		for fault, change := range faults {
-			if rates, cost, pending := settle(change, true); rates.Source != SourceUnknown || !pending || cost != nil {
-				t.Errorf("%s takes the place of a quote with a negative %s: %s %s, cost %v", path, fault, rates.Source, rates.Currency, show(cost))
+			for base, change := range map[string]func(*quote){"input": func(q *quote) { q.InputMicrosPer1M = n(-1) }, "output": func(q *quote) { q.OutputMicrosPer1M = n(-1) }} {
+				official, other := price(change, policy, false)
+				for _, got := range []ResolvedRates{official, other} {
+					if got.Source != SourceUnknown || got.InputMicrodollarsPer1M != nil {
+						t.Errorf("%s, a negative %s: %+v", account, base, got)
+					}
+				}
 			}
 		}
-	}
-	// Without the terms the USD price applies here, as it always did.
-	c := officialCatalog()
-	c.SetModels("reseller", model("house-model", quote("CNY", faults["long input"]), quote("USD", nil)))
-	got := Resolve(Request{Catalog: c, Model: "house-model", CatalogID: "reseller", Policy: AccountBillingPolicy{PreferredCurrency: "CNY"}})
-	if cost, _, _ := ComputeMicrodollars(got, usage); got.Currency != "USD" || cost == nil || *cost != 4_000 {
-		t.Errorf("without the terms: %+v", got)
 	}
 }
 
