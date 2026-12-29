@@ -5,12 +5,12 @@
 #   scripts/catalog_sync.sh build <folder>   compare main with models.dev, write the text
 #   scripts/catalog_sync.sh issue <folder>   put the text into the issue
 #
-# What a run does follows from main, models.dev and the open issue alone, and it is at
-# most one write, the last thing in the run. CONTRIBUTING.md, "Updating the bundled
-# model catalog", has the table and the part of the maintainer.
+# "build" makes a new snapshot from models.dev and compares it with the one on main.
+# "issue" sends at most one write to GitHub, as its last command. CONTRIBUTING.md,
+# "Updating the bundled model catalog", has the table and the part of the maintainer.
 #
-# "build" reads data from models.dev and has no token. "issue" has the token and only
-# hands the files of "build" to gh. Neither changes the repository.
+# "build" reads data from models.dev and gets no token. "issue" gets the token and
+# hands the text of "build" to gh. Neither of them commits or sends anything to a branch.
 set -euo pipefail
 
 snapshot=internal/catalog/models_dev_snapshot.json
@@ -32,8 +32,8 @@ no_commands_in_the_log() {
 
 day() { python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["captured_at"])' "$1"; }
 
-# The commands for the maintainer are in CONTRIBUTING.md and only there. This prints
-# one block of that section, by its number.
+# The issue has the commands of CONTRIBUTING.md. This prints one block of that section,
+# by its number.
 commands() {
   awk -v wanted="$1" '
     /^### / { here = ($0 == "### Updating the bundled model catalog") }
@@ -59,8 +59,9 @@ build() {
   case $(cat "$work/result.new") in
     changed=true)
       make_snapshot=$(commands 1)
-      open_pull_request=$(commands 2)
-      correct_a_test=$(commands 3)
+      stop=$(commands 2)
+      open_pull_request=$(commands 3)
+      correct_a_test=$(commands 4)
       differs >"$work/text.md"
       cat "$work/summary.md" >>"$work/text.md"
       ;;
@@ -74,18 +75,23 @@ build() {
 
 differs() {
   cat <<END
-**The bundled prices and models are out of date: models.dev has other data now.** The server binary carries a snapshot of [models.dev](https://models.dev), and Portico charges with the prices in it. They stay as they are until a maintainer updates the snapshot.
+**The bundled models.dev snapshot needs an update: a new one has other data.** The server binary carries a snapshot of [models.dev](https://models.dev). It is one of [the sources of the prices]($site/blob/main/docs/guide/limits-and-billing.md#where-a-price-comes-from) that Portico charges with. The one on \`main\` has the data of the day it was made, $ours. What models.dev changed or announced later is not in it. A price that it already has for a later date takes effect on that date without an update.
 
-The workflow \`catalog-sync\` wrote this issue. It runs every Tuesday. It does not open a pull request itself, because the settings of this repository do not let a workflow do that.
+The workflow \`catalog-sync\` wrote this issue. It is scheduled for every Tuesday. It does not open a pull request, because its token may only read the code and write issues.
 
-**How to update.** You need write access, a clone of this repository without uncommitted changes, Python 3 and the [GitHub CLI](https://cli.github.com).
+**How to update.** You need write access, a clone of this repository without uncommitted changes, Python 3 and the [GitHub CLI](https://cli.github.com). Step 4 also needs \`jq\` and the Go version under [Build and run]($site/blob/main/CONTRIBUTING.md#build-and-run).
 
-1. **Check the changed prices in the list at the end.** Anybody can propose a change to models.dev. Compare a surprising price with the price page of the provider. If models.dev is wrong, stop here: [report it there](https://github.com/anomalyco/models.dev/issues) and leave this issue open. Go on when the wrong price is no longer in the list.
+1. **Check the changed prices in the list at the end.** models.dev takes proposals from the public. Compare a surprising price with the price page of the provider. If models.dev is wrong, stop here: [report it there](https://github.com/anomalyco/models.dev/issues) and leave this issue open. Start again when models.dev has the right price.
 2. **Make the new snapshot.** In the clone, run:
 
 $make_snapshot
 
-   This reads models.dev again, so your snapshot can be newer than the list in this issue. The last command prints the list for your snapshot. That one counts, because it is what your pull request changes. Check the prices that are new in it.
+   This reads models.dev again, so your list can differ from the one in this issue. Go by your list: it compares your snapshot with the \`main\` that your branch starts from. Check the prices in it that are not in this issue.
+
+   **If the last line is \`changed=false\`, stop here.** The list then says \`No differences.\`: only the day and the digests are new. Do not commit them. These commands go back to \`main\` and delete the new branch:
+
+$stop
+
 3. **Commit the snapshot and open the pull request:**
 
 $open_pull_request
@@ -95,20 +101,20 @@ $open_pull_request
 
 $correct_a_test
 
-5. **Squash and merge** after [two rounds of review]($site/blob/main/AGENTS.md#commits-and-pull-requests). The merge closes this issue.
+5. **Squash and merge** after [two rounds of review]($site/blob/main/AGENTS.md#commits-and-pull-requests). \`Closes #\` tells GitHub to close this issue with the merge.
 
-Until then, each run replaces this text with the current list. A run closes the issue when models.dev and \`main\` have the same data. To start a run now, open [**Actions** → **catalog-sync**]($site/actions/workflows/catalog-sync.yml) and press **Run workflow**.
+A later run that finds a difference replaces this text with its own list. One that finds none closes this issue. To start a run now, open [**Actions** → **catalog-sync**]($site/actions/workflows/catalog-sync.yml) and press **Run workflow**.
 
-**What differs.** This compares the snapshot on \`main\` at commit [\`$commit\`]($site/commit/$commit), made on $ours, with models.dev on $theirs. The list is cut to the size of an issue and says how much it leaves out. [The log of the run]($run) has every change.
+**What differs.** This compares the snapshot on \`main\` at commit [\`$commit\`]($site/commit/$commit), made on $ours, with a new one made from models.dev on $theirs. The list is cut to fit into an issue and says how much it leaves out. The run printed the complete list into [its log]($run).
 
 END
 }
 
 up_to_date() {
   cat <<END
-**There is nothing to update.** The snapshot on \`main\` at commit [\`$commit\`]($site/commit/$commit), made on $ours, has the same data as models.dev on $theirs.
+**There is nothing to update.** The snapshot on \`main\` at commit [\`$commit\`]($site/commit/$commit), made on $ours, has the same data as a new one made from models.dev on $theirs.
 
-The workflow \`catalog-sync\` wrote this and closed the issue. It compares the two every Tuesday, and opens a new issue when they differ. [How this works]($guide) · [The log of the run]($run)
+The workflow \`catalog-sync\` wrote this text and closed the issue with it. It is scheduled for every Tuesday. A run that finds a difference opens a new issue. [How this works]($guide) · [The log of the run]($run)
 END
 }
 
@@ -118,24 +124,29 @@ find_issue() {
     --jq ".[] | select(.title == \"$title\" and .user.login == \"$bot\" and .pull_request == null) | .number" | sort -n | sed -n 1p
 }
 
+# A line for the log, before the write. A log that cannot be written stops nothing.
+say() { echo "$*" || true; }
+
+# The write is the last command: nothing after it can fail the run. When it gets an
+# error or no answer, the run fails, but GitHub may have taken it. The next run starts anew.
 write_issue() {
   local result issue text=$work/text.md
   result=$(cat "$work/result")
   issue=$(find_issue)
   case $result/${issue:-none} in
     changed=true/none)
+      say "The new snapshot differs from the one on main. Opening an issue."
       gh api "repos/$repo/issues" -f title="$title" -F body=@"$text" --silent
-      echo "models.dev differs from main. Opened an issue."
       ;;
     changed=true/*)
+      say "The new snapshot differs from the one on main. Writing the list into issue #$issue."
       gh api -X PATCH "repos/$repo/issues/$issue" -F body=@"$text" --silent
-      echo "models.dev differs from main. Wrote the list into issue #$issue."
       ;;
-    changed=false/none) echo "main has the data of models.dev, and no issue is open. Nothing to write." ;;
+    changed=false/none) say "The new snapshot has the data of the one on main, and no issue is open. Nothing to write." ;;
     changed=false/*)
-      # One request, so that the issue never says one thing and is in the other state.
+      say "The new snapshot has the data of the one on main. Closing issue #$issue."
+      # The text and the state in one request.
       gh api -X PATCH "repos/$repo/issues/$issue" -F body=@"$text" -f state=closed -f state_reason=completed --silent
-      echo "main has the data of models.dev. Closed issue #$issue."
       ;;
     *) echo "unexpected result of the comparison" >&2; return 1 ;;
   esac

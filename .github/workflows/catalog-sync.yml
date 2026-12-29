@@ -1,8 +1,8 @@
 name: catalog-sync
-# Compares the bundled models.dev snapshot with models.dev once a week and says in one
-# issue what differs and how to update. A run writes to that issue at most once and
-# changes nothing in the repository. It opens no pull request: the settings of this
-# repository do not let a workflow open one.
+# Scheduled once a week: makes a new snapshot from models.dev, compares it with the
+# bundled one and says in one issue what differs and how to update. A run sends at most
+# one write to GitHub, as the last command of its last step. Its token may only read the
+# code and write issues, so the pull request is left to a maintainer.
 #
 # The rules are in scripts/catalog_sync.sh and scripts/catalog_snapshot_diff.py.
 # Their tests are in the catalog package and run the steps below as they are.
@@ -13,7 +13,7 @@ on:
 
 permissions: {}
 
-# Two runs at the same time could each open an issue. The second one waits.
+# Two runs at the same time could each open an issue, so all runs are in one group.
 concurrency:
   group: catalog-sync
   cancel-in-progress: false
@@ -32,7 +32,7 @@ jobs:
           ref: main
           # "build" reads data from models.dev and gets no token, so none stays here.
           persist-credentials: false
-      - name: Compare main with models.dev and write the text
+      - name: Make a new snapshot, compare it with main and write the text
         run: bash scripts/catalog_sync.sh build "$RUNNER_TEMP/catalog"
       - name: Put the text into the issue
         env:

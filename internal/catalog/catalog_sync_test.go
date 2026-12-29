@@ -25,6 +25,7 @@ call=$(printf '[%s]' "${@//$work/WORK}")
 refuse() { echo "gh, $1: $call" >>"$FAKE/refused"; exit 1; }
 [ "${GH_TOKEN:-}" = secret ] || refuse "no token"
 fails() { if [ -e "$FAKE/$1-fails" ]; then echo "HTTP 502" >&2; exit 1; fi; }
+answer() { if [ -e "$FAKE/answer-lost" ]; then echo "connection reset" >&2; exit 28; fi; exit 0; }
 change() { jq -c --rawfile body "$work/text.md" "$1" "$FAKE/issues" >"$FAKE/issues.new" && mv "$FAKE/issues.new" "$FAKE/issues"; }
 if [ $# = 5 ] && [[ $call == '[api][--paginate][repos/owner/repo/issues?state=open&per_page=100][--jq]['* ]]; then
   fails read
@@ -35,7 +36,7 @@ if [ "$call" = '[api][repos/owner/repo/issues][-f][title=Update the bundled mode
   echo open >>"$FAKE/writes"
   fails write
   change '. + [{number: 12, state: "open", title: "Update the bundled models.dev snapshot", $body, user: {login: "github-actions[bot]"}}]'
-  exit
+  answer
 fi
 for n in 7 12; do
   case $call in
@@ -46,7 +47,7 @@ for n in 7 12; do
   echo "$what $n" >>"$FAKE/writes"
   fails write
   change "map(if .number == $n then .body = \$body | .state = \"$state\" else . end)"
-  exit
+  answer
 done
 refuse "not a call of the script"
 `
@@ -59,11 +60,12 @@ exit 1
 	// The generator reads a recorded answer in place of models.dev.
 	fakePython = `#!/usr/bin/env bash
 case $1 in
-  *gen_catalog_snapshot.py) exec "$PYTHON" "$@" --input "$FAKE/api.json" --prices-input "$FAKE/prices.json" --captured-at 2026-12-29 ;;
+  *gen_catalog_snapshot.py) exec "$PYTHON" "$@" --input "$FAKE/api.json" --prices-input "$FAKE/prices.json" --captured-at "$(cat "$FAKE/day")" ;;
 esac
 exec "$PYTHON" "$@"
 `
-	snapshotFile = "internal/catalog/models_dev_snapshot.json"
+	snapshotFile  = "internal/catalog/models_dev_snapshot.json"
+	stopCondition = "**If the last line is `changed=false`, stop here.** The list then says `No differences.`: only the day and the digests are new. Do not commit them."
 )
 
 type syncStep struct {
@@ -122,6 +124,7 @@ func newCatalogSync(t *testing.T, issues ...string) *catalogSync {
 	s.write("run/gh", fakeGH)
 	s.write("run/git", fakeGit)
 	s.write("temp/x", "")
+	s.write("day", "2026-12-24")
 	s.write("issues", "["+strings.Join(issues, ",")+"]")
 	s.write("api.json", `{"lab":{"name":"Lab","models":{"model-1":{"name":"One"}}}}`)
 	s.upstream("1")
@@ -139,6 +142,7 @@ func newCatalogSync(t *testing.T, issues ...string) *catalogSync {
 	s.run(here, "cp", "../../CONTRIBUTING.md", s.remote)
 	s.run(here, "cp", "free_models.json", s.remote+"/internal/catalog")
 	s.run(s.remote, "python3", "scripts/gen_catalog_snapshot.py")
+	s.write("day", "2026-12-29")
 	s.run(s.remote, "git", "init", "-q", "-b", "main")
 	s.run(s.remote, "git", "config", "user.name", "y")
 	s.run(s.remote, "git", "config", "user.email", "y@example.com")
@@ -284,7 +288,7 @@ func guideCommands(t *testing.T) []string {
 	for _, block := range regexp.MustCompile("(?s) *```bash\n(.*?) *```").FindAllStringSubmatch(section, -1) {
 		blocks = append(blocks, block[1])
 	}
-	if len(blocks) != 3 {
+	if len(blocks) != 4 {
 		t.Fatalf("%d blocks of commands", len(blocks))
 	}
 	return blocks
@@ -326,9 +330,10 @@ func TestCatalogSyncOpensAnIssue(t *testing.T) {
 	if state != "open" {
 		t.Errorf("issue %s", state)
 	}
-	contains(t, body, "input: 1 → 3 (+200.0%)", "It runs every Tuesday", "It does not open a pull request itself, because ",
-		"at commit [`"+s.run(s.remote, "git", "rev-parse", "HEAD")[:7], "made on 2026-12-29, with models.dev on 2026-12-29",
-		"This reads models.dev again, so your snapshot can be newer than the list in this issue", "That one counts", "Write `Closes #` with the number of this issue",
+	contains(t, body, "input: 1 → 3 (+200.0%)", "It is scheduled for every Tuesday", "It does not open a pull request, because its token may only read the code and write issues",
+		"at commit [`"+s.run(s.remote, "git", "rev-parse", "HEAD")[:7], "made on 2026-12-24, with a new one made from models.dev on 2026-12-29",
+		"This reads models.dev again, so your list can differ from the one in this issue. Go by your list", stopCondition, "Step 4 also needs `jq` and the Go version",
+		"A price that it already has for a later date takes effect on that date without an update", "Write `Closes #` with the number of this issue",
 		"(https://github.example/owner/repo/actions/workflows/catalog-sync.yml) and press **Run workflow**", "https://github.example/owner/repo/actions/runs/5")
 	for _, block := range guideCommands(t) {
 		contains(t, body, "```bash\n"+block+"   ```\n")
@@ -348,7 +353,7 @@ func TestCatalogSyncClosesTheIssue(t *testing.T) {
 	if writes != "close 7\n" || state != "closed" {
 		t.Errorf("writes %q, issue %s", writes, state)
 	}
-	contains(t, body, "There is nothing to update", "at commit [`"+s.run(s.remote, "git", "rev-parse", "HEAD")[:7], "made on 2026-12-29, has the same data as models.dev on 2026-12-29")
+	contains(t, body, "There is nothing to update", "at commit [`"+s.run(s.remote, "git", "rev-parse", "HEAD")[:7], "made on 2026-12-24, has the same data as a new one made from models.dev on 2026-12-29")
 	if writes, _ := s.sync(); writes != "" {
 		t.Errorf("no issue is open: writes %q", writes)
 	}
@@ -383,6 +388,67 @@ func TestCatalogSyncRepeatsAWriteThatFailed(t *testing.T) {
 		if writes, _ := s.sync(); writes != tc.writes {
 			t.Errorf("%s, second run: writes %q", name, writes)
 		}
+	}
+}
+
+// GitHub takes the write, and its answer is lost. The run cannot know that, so it
+// fails. The next one compares again and has at most one write to make.
+func TestCatalogSyncStartsAnewAfterALostAnswer(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		price, issues, writes string
+		number                int
+		then, want, state     string
+	}{
+		"close": {"1", syncIssue, "close 7\n", 7, "", "There is nothing to update", "closed"},
+		"edit":  {"3", syncIssue, "edit 7\n", 7, "edit 7\n", "input: 1 → 4 (+300.0%)", "open"},
+		"open":  {"3", "", "open\n", 12, "edit 12\n", "input: 1 → 4 (+300.0%)", "open"},
+	} {
+		s := newCatalogSync(t)
+		s.write("issues", "["+tc.issues+"]")
+		s.upstream(tc.price)
+		s.write("answer-lost", "")
+		logs, err := s.try()
+		if body, _ := s.issue(tc.number); err == nil || s.read("writes") != tc.writes || body == "old" || body == "" {
+			t.Errorf("%s: error %v, writes %q, text %q\n%s", name, err, s.read("writes"), body, logs)
+		}
+		s.run(s.fake, "rm", "answer-lost")
+		if tc.price != "1" {
+			s.upstream("4")
+		}
+		writes, _ := s.sync()
+		body, state := s.issue(tc.number)
+		if writes != tc.then || state != tc.state || strings.Count(s.read("issues"), `"number"`) != 1 {
+			t.Errorf("%s, second run: writes %q, issue %s, all issues %s", name, writes, state, s.read("issues"))
+		}
+		contains(t, body, tc.want)
+	}
+}
+
+// The write is the last command, and the log cannot stop it or fail the run.
+func TestCatalogSyncDoesNotFailForItsLog(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct{ price, issues, writes string }{
+		"close":   {"1", syncIssue, "close 7\n"},
+		"edit":    {"3", syncIssue, "edit 7\n"},
+		"open":    {"3", "", "open\n"},
+		"nothing": {"1", "", ""},
+	} {
+		s := newCatalogSync(t)
+		s.write("issues", "["+tc.issues+"]")
+		s.upstream(tc.price)
+		s.steps = append([]syncStep{}, s.steps...)
+		s.steps[1].Run += " >/dev/full"
+		if logs, err := s.try(); err != nil || s.read("writes") != tc.writes {
+			t.Errorf("%s: error %v, writes %q\n%s", name, err, s.read("writes"), logs)
+		}
+	}
+	script, err := os.ReadFile("../../scripts/catalog_sync.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := len(regexp.MustCompile(`(?m)^      gh api .* --silent\n      ;;$`).FindAllString(string(script), -1)); got != 3 {
+		t.Errorf("%d of 3 writes are the last command of their case", got)
 	}
 }
 
@@ -546,6 +612,12 @@ func TestCatalogSyncLogGivesNoCommands(t *testing.T) {
 func TestCatalogSyncStepsOfTheGuide(t *testing.T) {
 	t.Parallel()
 	blocks := guideCommands(t)
+	guide, err := os.ReadFile("../../CONTRIBUTING.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	contains(t, string(guide), stopCondition, "Step 4 also needs `jq` and the Go version under [Build and run](#build-and-run)",
+		"A price that the snapshot already has for a later date takes effect on that date without an update")
 	s := newCatalogSync(t)
 	s.write("bin/gh", "#!/bin/sh\necho \"gh $*\" >>\"$FAKE/called\"\n")
 	s.write("bin/make", "#!/bin/sh\necho \"make $*\" >>\"$FAKE/called\"\n")
@@ -558,13 +630,30 @@ func TestCatalogSyncStepsOfTheGuide(t *testing.T) {
 		s.run(s.fake, "git", "clone", "-q", depth, "file://"+s.remote, clone)
 		s.run(clone, "git", "config", "user.name", "y")
 		s.run(clone, "git", "config", "user.email", "y@example.com")
-		contains(t, s.run(clone, "bash", "-c", blocks[0]), "input: 1 → 3 (+200.0%)", "changed=true")
+
+		// Only the day is new: the text says to stop, and its commands leave nothing behind.
+		s.upstream("1")
+		if out := s.run(clone, "bash", "-c", blocks[0]); !strings.Contains(out, "\nNo differences.\n") || !strings.HasSuffix(out, "\nchanged=false") {
+			t.Errorf("%s: no difference gives:\n%s", depth, out)
+		}
+		if got := s.run(clone, "git", "status", "--porcelain"); got != "M "+snapshotFile {
+			t.Errorf("%s: the new snapshot changes %q", depth, got)
+		}
 		s.run(clone, "bash", "-c", blocks[1])
+		if got := s.run(clone, "git", "status", "--porcelain") + s.run(clone, "git", "for-each-ref", "--format=%(refname:short)", "refs/heads"); got != "main" || s.run(clone, "git", "branch", "--show-current") != "main" {
+			t.Errorf("%s: after the commands to stop: %q", depth, got)
+		}
+
+		s.upstream("3")
+		if out := s.run(clone, "bash", "-c", blocks[0]); !strings.Contains(out, "input: 1 → 3 (+200.0%)") || !strings.HasSuffix(out, "\nchanged=true") {
+			t.Errorf("%s: a difference gives:\n%s", depth, out)
+		}
+		s.run(clone, "bash", "-c", blocks[2])
 		if got := s.run(s.remote, "git", "diff", "--name-only", "main..."+branch); got != snapshotFile {
 			t.Errorf("%s: the branch changes %q", depth, got)
 		}
 		s.run(clone, "bash", "-c", "echo corrected >>CONTRIBUTING.md")
-		s.run(clone, "bash", "-c", blocks[2])
+		s.run(clone, "bash", "-c", blocks[3])
 		if got := s.run(s.remote, "git", "log", "--format=%s", "main.."+branch); got != "test(catalog): follow the new published prices\nchore(catalog): update the models.dev snapshot to 2026-12-29" {
 			t.Errorf("%s: commits %q", depth, got)
 		}
