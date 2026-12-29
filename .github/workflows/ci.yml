@@ -72,7 +72,7 @@ jobs:
       # docs/ in the commit is what `make site` writes: no page edited by hand,
       # no source changed without the build, no page that the build no longer
       # writes. The Python and Python-Markdown versions are the ones the pages
-      # were built with. The first command tests the check itself.
+      # were built with. scripts/test_check_site.py tests the check itself.
       - uses: actions/setup-python@v7
         with:
           python-version: "3.10"

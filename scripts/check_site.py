@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
-"""Compare docs/ with what `make site` writes. It changes no file in the repository."""
+"""Compare docs/ with what `make site` writes. It changes nothing in the repository."""
 
 from __future__ import annotations
 
 import sys
 import tempfile
 from pathlib import Path
+
+# Python would write a cache of gen_site beside the scripts.
+sys.dont_write_bytecode = True
 
 # gen_site reads the repository from the same first argument.
 import gen_site
@@ -76,7 +79,7 @@ def main(repo: Path = gen_site.REPO) -> int:
         print(HOW_TO_BUILD + "\n")
     if "extra" in found:
         print(MEANING["extra"] + "\n")
-    print("This check changed no file.")
+    print("This check changed nothing in the repository.")
     return 1
 
 

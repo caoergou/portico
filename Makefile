@@ -119,7 +119,7 @@ site:
 # Fails when docs/ is not what `make site` writes from the sources: a page
 # edited by hand, a source changed without the build, a page that the build no
 # longer writes. It is there to catch an oversight, not a page hidden on
-# purpose. It reads the working directory and writes no file. CI runs it
+# purpose. It reads the working directory and changes nothing in it. CI runs it
 # with the Python-Markdown version in scripts/requirements-site.txt. It is not a
 # part of `make check`, which needs no Python-Markdown.
 check-site:

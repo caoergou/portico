@@ -1,4 +1,4 @@
-"""Tests of scripts/check_site.py, each on a copy of the sources in a temporary directory."""
+"""Tests of scripts/check_site.py, each on a copy of the sources and of the scripts in a temporary directory."""
 import hashlib
 import shutil
 import subprocess
@@ -11,14 +11,16 @@ REPO = Path(__file__).resolve().parents[1]
 
 
 def run(script, repo):
-    command = [sys.executable, str(REPO / "scripts" / script), str(repo)]
+    """Run the copy of a script that is in the copy of the repository."""
+    command = [sys.executable, str(repo / "scripts" / script), str(repo)]
     return subprocess.run(command, capture_output=True, text=True)
 
 
 def first_guide():
     """The address and the English source of the first guide, as the generator lists them."""
     code = "import gen_site; e = gen_site.DOCS_CATALOG[0]; print(e.slug); print(e.src_en)"
-    out = subprocess.run([sys.executable, "-c", code], cwd=REPO / "scripts", capture_output=True, text=True, check=True)
+    command = [sys.executable, "-B", "-c", code]
+    out = subprocess.run(command, cwd=REPO / "scripts", capture_output=True, text=True, check=True)
     slug, source = out.stdout.split()
     return f"docs/site-docs/{slug}.html", f"docs/zh/site-docs/{slug}.html", source
 
@@ -39,8 +41,12 @@ class CheckSite(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         # A built copy: the tests do not depend on the state of the working directory.
+        # The scripts are in it, so that a file written beside them shows in the snapshot.
         cls.base = Path(tempfile.mkdtemp())
         shutil.copytree(REPO / "docs", cls.base / "docs")
+        (cls.base / "scripts").mkdir()
+        for script in ("gen_site.py", "check_site.py"):
+            shutil.copy(REPO / "scripts" / script, cls.base / "scripts" / script)
         (cls.base / "web/public").mkdir(parents=True)
         shutil.copy(REPO / "web/public/portico.svg", cls.base / "web/public/portico.svg")
         built = run("gen_site.py", cls.base)
@@ -101,6 +107,11 @@ class CheckSite(unittest.TestCase):
         self.assertIn("missing: the build writes this file, and it is not here.", out)
         self.assertIn("make site", out)
         self.assertNotIn("differs:", out)
+
+    def test_directory_in_the_place_of_a_page(self):
+        (self.repo / PAGE_ZH).unlink()
+        (self.repo / PAGE_ZH).mkdir()
+        self.assert_fails_with(f"  missing   {PAGE_ZH}")
 
     def test_page_the_build_does_not_write(self):
         (self.repo / "docs/site-docs/old-name.html").write_text("<p>old</p>\n", encoding="utf-8")
