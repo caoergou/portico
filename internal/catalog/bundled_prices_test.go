@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -155,34 +156,45 @@ func TestCurrencyPricesAreCompleteAndNameTheirSource(t *testing.T) {
 		if got := card.Prices[p.Currency]; p.Currency != "CNY" || !reflect.DeepEqual(got, p.CardCurrencyPrice) {
 			t.Errorf("%s: the catalog has %+v, want %+v", key, got, p.CardCurrencyPrice)
 		}
-		if _, err := time.Parse(time.DateOnly, p.ReadOn); (err != nil || !strings.HasPrefix(p.SourceURL, "https://")) && !slices.Contains(unsourced, key) {
+		source, err := url.Parse(p.SourceURL)
+		named := err == nil && source.Scheme == "https" && source.Hostname() != ""
+		if _, err := time.Parse(time.DateOnly, p.ReadOn); (err != nil || !named) && !slices.Contains(unsourced, key) {
 			t.Errorf("%s: source %q, read on %q", key, p.SourceURL, p.ReadOn)
 		}
-		positive := func(name string, amount *int64, required bool) {
-			if amount == nil && required || amount != nil && *amount <= 0 {
-				t.Errorf("%s: %s is not a positive amount", key, name)
+		// An amount is zero only where the one in USD is zero too. A zero
+		// elsewhere is a price that was not read.
+		usd := card.Prices["USD"]
+		check := func(name string, amount, inUSD *int64, required bool) {
+			switch {
+			case amount == nil:
+				if required {
+					t.Errorf("%s: %s is missing", key, name)
+				}
+			case *amount < 0, *amount == 0 && (inUSD == nil || *inUSD != 0):
+				t.Errorf("%s: %s is %d, and the price in USD is not zero", key, name, *amount)
 			}
 		}
-		positive("input", p.InputMicrosPer1M, true)
-		// A vendor of embeddings charges for the input only.
-		if out := p.OutputMicrosPer1M; card.ModelType != ModelTypeEmbedding || out == nil || *out != 0 {
-			positive("output", out, true)
-		}
-		positive("cache read", p.CacheReadMicrosPer1M, false)
-		positive("cache write", p.CacheWriteMicrosPer1M, false)
-		positive("cache write 5m", p.CacheWrite5mMicrosPer1M, false)
-		positive("cache write 1h", p.CacheWrite1hMicrosPer1M, false)
-		positive("explicit cache read", p.ExplicitCacheReadMicrosPer1M, false)
+		check("input", p.InputMicrosPer1M, usd.InputMicrosPer1M, true)
+		check("output", p.OutputMicrosPer1M, usd.OutputMicrosPer1M, true)
+		check("cache read", p.CacheReadMicrosPer1M, usd.CacheReadMicrosPer1M, false)
+		check("cache write", p.CacheWriteMicrosPer1M, usd.CacheWriteMicrosPer1M, false)
+		check("cache write 5m", p.CacheWrite5mMicrosPer1M, usd.CacheWrite5mMicrosPer1M, false)
+		check("cache write 1h", p.CacheWrite1hMicrosPer1M, usd.CacheWrite1hMicrosPer1M, false)
+		check("explicit cache read", p.ExplicitCacheReadMicrosPer1M, usd.ExplicitCacheReadMicrosPer1M, false)
 		above := int64(0)
 		for _, tier := range p.Tiers {
 			if tier.AboveTokens <= above {
 				t.Errorf("%s: the tier above %d does not follow %d", key, tier.AboveTokens, above)
 			}
 			above = tier.AboveTokens
-			positive("input of a tier", tier.InputMicrodollarsPer1M, true)
-			positive("output of a tier", tier.OutputMicrodollarsPer1M, true)
-			positive("cache read of a tier", tier.CacheReadMicrodollarsPer1M, p.CacheReadMicrosPer1M != nil)
-			positive("cache write of a tier", tier.CacheWriteMicrodollarsPer1M, p.CacheWriteMicrosPer1M != nil)
+			var same CardPriceTier
+			if i := slices.IndexFunc(usd.Tiers, func(u CardPriceTier) bool { return u.AboveTokens == above }); i >= 0 {
+				same = usd.Tiers[i]
+			}
+			check("input of a tier", tier.InputMicrodollarsPer1M, same.InputMicrodollarsPer1M, true)
+			check("output of a tier", tier.OutputMicrodollarsPer1M, same.OutputMicrodollarsPer1M, true)
+			check("cache read of a tier", tier.CacheReadMicrodollarsPer1M, same.CacheReadMicrodollarsPer1M, p.CacheReadMicrosPer1M != nil)
+			check("cache write of a tier", tier.CacheWriteMicrodollarsPer1M, same.CacheWriteMicrodollarsPer1M, p.CacheWriteMicrosPer1M != nil)
 		}
 	}
 }

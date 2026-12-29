@@ -463,6 +463,7 @@
       "currency": "CNY",
       "input_microdollars_per_1m": 1200000,
       "output_microdollars_per_1m": 7200000,
+      "cache_read_microdollars_per_1m": 120000,
       "cache_write_microdollars_per_1m": 1500000,
       "explicit_cache_read_microdollars_per_1m": 120000,
       "tiers": [
@@ -470,6 +471,7 @@
           "above_tokens": 256000,
           "input_microdollars_per_1m": 4800000,
           "output_microdollars_per_1m": 28800000,
+          "cache_read_microdollars_per_1m": 480000,
           "cache_write_microdollars_per_1m": 6000000
         }
       ]
@@ -480,6 +482,7 @@
       "currency": "CNY",
       "input_microdollars_per_1m": 2000000,
       "output_microdollars_per_1m": 12000000,
+      "cache_read_microdollars_per_1m": 200000,
       "cache_write_microdollars_per_1m": 2500000,
       "explicit_cache_read_microdollars_per_1m": 200000,
       "tiers": [
@@ -487,6 +490,7 @@
           "above_tokens": 256000,
           "input_microdollars_per_1m": 8000000,
           "output_microdollars_per_1m": 48000000,
+          "cache_read_microdollars_per_1m": 800000,
           "cache_write_microdollars_per_1m": 10000000
         }
       ]
@@ -982,12 +986,14 @@
       "input_microdollars_per_1m": 2000000,
       "output_microdollars_per_1m": 6000000,
       "cache_read_microdollars_per_1m": 400000,
+      "cache_write_microdollars_per_1m": 0,
       "tiers": [
         {
           "above_tokens": 32000,
           "input_microdollars_per_1m": 4000000,
           "output_microdollars_per_1m": 12000000,
-          "cache_read_microdollars_per_1m": 800000
+          "cache_read_microdollars_per_1m": 800000,
+          "cache_write_microdollars_per_1m": 0
         }
       ]
     },
@@ -998,12 +1004,14 @@
       "input_microdollars_per_1m": 1000000,
       "output_microdollars_per_1m": 3000000,
       "cache_read_microdollars_per_1m": 200000,
+      "cache_write_microdollars_per_1m": 0,
       "tiers": [
         {
           "above_tokens": 32000,
           "input_microdollars_per_1m": 2000000,
           "output_microdollars_per_1m": 6000000,
-          "cache_read_microdollars_per_1m": 400000
+          "cache_read_microdollars_per_1m": 400000,
+          "cache_write_microdollars_per_1m": 0
         }
       ]
     },
@@ -1014,12 +1022,14 @@
       "input_microdollars_per_1m": 150000,
       "output_microdollars_per_1m": 1500000,
       "cache_read_microdollars_per_1m": 30000,
+      "cache_write_microdollars_per_1m": 0,
       "tiers": [
         {
           "above_tokens": 32000,
           "input_microdollars_per_1m": 300000,
           "output_microdollars_per_1m": 3000000,
-          "cache_read_microdollars_per_1m": 30000
+          "cache_read_microdollars_per_1m": 30000,
+          "cache_write_microdollars_per_1m": 0
         }
       ]
     },
@@ -1029,7 +1039,8 @@
       "currency": "CNY",
       "input_microdollars_per_1m": 500000,
       "output_microdollars_per_1m": 3000000,
-      "cache_read_microdollars_per_1m": 100000
+      "cache_read_microdollars_per_1m": 100000,
+      "cache_write_microdollars_per_1m": 0
     },
     "zhipuai/glm-5": {
       "source_url": "https://docs.bigmodel.cn/cn/guide/start/pricing",
@@ -1038,12 +1049,14 @@
       "input_microdollars_per_1m": 4000000,
       "output_microdollars_per_1m": 18000000,
       "cache_read_microdollars_per_1m": 1000000,
+      "cache_write_microdollars_per_1m": 0,
       "tiers": [
         {
           "above_tokens": 32000,
           "input_microdollars_per_1m": 6000000,
           "output_microdollars_per_1m": 22000000,
-          "cache_read_microdollars_per_1m": 1500000
+          "cache_read_microdollars_per_1m": 1500000,
+          "cache_write_microdollars_per_1m": 0
         }
       ]
     },
@@ -1054,12 +1067,14 @@
       "input_microdollars_per_1m": 5000000,
       "output_microdollars_per_1m": 22000000,
       "cache_read_microdollars_per_1m": 1200000,
+      "cache_write_microdollars_per_1m": 0,
       "tiers": [
         {
           "above_tokens": 32000,
           "input_microdollars_per_1m": 7000000,
           "output_microdollars_per_1m": 26000000,
-          "cache_read_microdollars_per_1m": 1800000
+          "cache_read_microdollars_per_1m": 1800000,
+          "cache_write_microdollars_per_1m": 0
         }
       ]
     },
@@ -1070,12 +1085,14 @@
       "input_microdollars_per_1m": 6000000,
       "output_microdollars_per_1m": 24000000,
       "cache_read_microdollars_per_1m": 1300000,
+      "cache_write_microdollars_per_1m": 0,
       "tiers": [
         {
           "above_tokens": 32000,
           "input_microdollars_per_1m": 8000000,
           "output_microdollars_per_1m": 28000000,
-          "cache_read_microdollars_per_1m": 2000000
+          "cache_read_microdollars_per_1m": 2000000,
+          "cache_write_microdollars_per_1m": 0
         }
       ]
     },
@@ -1085,7 +1102,8 @@
       "currency": "CNY",
       "input_microdollars_per_1m": 8000000,
       "output_microdollars_per_1m": 28000000,
-      "cache_read_microdollars_per_1m": 2000000
+      "cache_read_microdollars_per_1m": 2000000,
+      "cache_write_microdollars_per_1m": 0
     },
     "zhipuai/glm-5.3": {
       "source_url": "https://docs.bigmodel.cn/cn/guide/start/pricing",
@@ -1093,7 +1111,8 @@
       "currency": "CNY",
       "input_microdollars_per_1m": 8000000,
       "output_microdollars_per_1m": 28000000,
-      "cache_read_microdollars_per_1m": 2000000
+      "cache_read_microdollars_per_1m": 2000000,
+      "cache_write_microdollars_per_1m": 0
     },
     "zhipuai/glm-5.3-flash": {
       "source_url": "https://docs.bigmodel.cn/cn/guide/start/pricing",
@@ -1101,7 +1120,8 @@
       "currency": "CNY",
       "input_microdollars_per_1m": 800000,
       "output_microdollars_per_1m": 2800000,
-      "cache_read_microdollars_per_1m": 230000
+      "cache_read_microdollars_per_1m": 230000,
+      "cache_write_microdollars_per_1m": 0
     },
     "zhipuai/glm-5.3-flashx": {
       "source_url": "https://docs.bigmodel.cn/cn/guide/start/pricing",
@@ -1109,7 +1129,8 @@
       "currency": "CNY",
       "input_microdollars_per_1m": 2000000,
       "output_microdollars_per_1m": 7000000,
-      "cache_read_microdollars_per_1m": 570000
+      "cache_read_microdollars_per_1m": 570000,
+      "cache_write_microdollars_per_1m": 0
     },
     "zhipuai/glm-5.3-flashx-legal": {
       "source_url": "https://docs.bigmodel.cn/cn/guide/start/pricing",
@@ -1117,7 +1138,8 @@
       "currency": "CNY",
       "input_microdollars_per_1m": 2000000,
       "output_microdollars_per_1m": 7000000,
-      "cache_read_microdollars_per_1m": 570000
+      "cache_read_microdollars_per_1m": 570000,
+      "cache_write_microdollars_per_1m": 0
     },
     "zhipuai/glm-5.4": {
       "source_url": "https://docs.bigmodel.cn/cn/guide/start/pricing",
@@ -1125,7 +1147,8 @@
       "currency": "CNY",
       "input_microdollars_per_1m": 8000000,
       "output_microdollars_per_1m": 28000000,
-      "cache_read_microdollars_per_1m": 2000000
+      "cache_read_microdollars_per_1m": 2000000,
+      "cache_write_microdollars_per_1m": 0
     },
     "zhipuai/glm-5v-turbo": {
       "source_url": "https://docs.bigmodel.cn/cn/guide/start/pricing",
@@ -1134,12 +1157,14 @@
       "input_microdollars_per_1m": 5000000,
       "output_microdollars_per_1m": 22000000,
       "cache_read_microdollars_per_1m": 1200000,
+      "cache_write_microdollars_per_1m": 0,
       "tiers": [
         {
           "above_tokens": 32000,
           "input_microdollars_per_1m": 7000000,
           "output_microdollars_per_1m": 26000000,
-          "cache_read_microdollars_per_1m": 1800000
+          "cache_read_microdollars_per_1m": 1800000,
+          "cache_write_microdollars_per_1m": 0
         }
       ]
     },
