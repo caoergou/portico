@@ -195,6 +195,34 @@ func (ex *Exchange) reply(resp *http.Response) {
 	}
 }
 
+// IsPrivateRateLimitHeader identifies provider quota signals used by the
+// router. Retry-After has separate rules for forwarding to callers.
+func IsPrivateRateLimitHeader(name string) bool {
+	name = strings.ToLower(name)
+	return name == "retry-after-ms" || strings.HasPrefix(name, "anthropic-ratelimit-") ||
+		strings.HasPrefix(name, "x-ratelimit-")
+}
+
+// RateLimitHeaders gives routing the quota signals of this attempt only.
+// Keep the protocol handler's Retry-After decision and leave its response alone.
+func (ex *Exchange) RateLimitHeaders(retryAfter string) http.Header {
+	h := make(http.Header)
+	if retryAfter != "" {
+		h.Set("Retry-After", retryAfter)
+	}
+	ex.mu.Lock()
+	defer ex.mu.Unlock()
+	if ex.outbound.signIn || ex.status >= 300 && ex.status < 400 {
+		return h
+	}
+	for name := range ex.header {
+		if IsPrivateRateLimitHeader(name) {
+			h.Set(name, ex.header.Get(name))
+		}
+	}
+	return h
+}
+
 type exchangeBody struct {
 	io.ReadCloser
 	ex *Exchange

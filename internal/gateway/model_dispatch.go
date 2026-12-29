@@ -1702,7 +1702,7 @@ func (g *Gateway) dispatchModel(w http.ResponseWriter, r *http.Request, q *model
 				break
 			}
 			if trafficClass == TrafficClassBatch && c.deploymentID != "" {
-				if throttled, retrySec := g.shouldThrottleBatchCandidate(c.deploymentID); throttled {
+				if throttled, retrySec := g.shouldThrottleBatchCandidate(c); throttled {
 					ClearRestoreMap(&restoreMap)
 					if batchThrottleRetrySec == 0 || retrySec < batchThrottleRetrySec {
 						batchThrottleRetrySec = retrySec
@@ -1899,7 +1899,7 @@ func (g *Gateway) dispatchModel(w http.ResponseWriter, r *http.Request, q *model
 				err = withFailureClass(err, failureClass)
 			}
 			clientCanceled := ctx.Err() != nil && !errors.Is(err, model.ErrStreamIdleTimeout)
-			finishAttempt(status, err, a.Header(), clientCanceled)
+			finishAttempt(status, err, exchange.RateLimitHeaders(a.Header().Get("Retry-After")), clientCanceled)
 			result, sendErr := "ok", err
 			if err != nil {
 				result = "error"

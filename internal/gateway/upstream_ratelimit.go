@@ -40,6 +40,8 @@ func ClassifyTrafficClass(p *access.Principal, h http.Header) TrafficClass {
 }
 
 type UpstreamHeadroomSnapshot struct {
+	revision          uint64
+	runtimeTag        string
 	DeploymentID      string    `json:"deployment_id"`
 	RequestsLimit     int64     `json:"requests_limit,omitempty"`
 	RequestsRemaining *int64    `json:"requests_remaining,omitempty"`
@@ -102,10 +104,8 @@ func ParseUpstreamRateLimitHeaders(deploymentID string, hdr http.Header, status 
 
 	if msRaw := strings.TrimSpace(hdr.Get("retry-after-ms")); msRaw != "" {
 		if ms, err := strconv.ParseFloat(msRaw, 64); err == nil && !math.IsNaN(ms) && !math.IsInf(ms, 0) && ms > 0 {
+			ms = min(ms, float64(MaxCooldownDuration/time.Millisecond))
 			d := time.Duration(math.Ceil(ms)) * time.Millisecond
-			if d > MaxCooldownDuration {
-				d = MaxCooldownDuration
-			}
 			explicitDur, hasExplicit = d, true
 		}
 	}
@@ -130,11 +130,9 @@ func ParseUpstreamRateLimitHeaders(deploymentID string, hdr http.Header, status 
 
 	if isRateLimitStatus {
 		if resetDur, ok := selectResetCooldown(reqBuckets, tokBuckets, now); ok {
+			resetDur = min(resetDur, MaxCooldownDuration)
 			if resetDur > ShortCooldownThreshold {
 				resetDur = addBoundedResetJitter(deploymentID, now, resetDur)
-			}
-			if resetDur > MaxCooldownDuration {
-				resetDur = MaxCooldownDuration
 			}
 			out.Cooldown = resetDur
 			out.CooldownUntil = now.Add(resetDur)
@@ -249,7 +247,7 @@ func mergeHeadroomObservations(deploymentID string, reqBuckets, tokBuckets []buc
 		snap.MinHeadroomRatio = minRatio
 	}
 	if !latestReset.IsZero() && latestReset.After(now) {
-		snap.ExpiresAt = latestReset
+		snap.ExpiresAt = now.Add(min(latestReset.Sub(now), MaxCooldownDuration))
 	} else {
 		snap.ExpiresAt = now.Add(DefaultHeadroomWindow)
 	}
@@ -339,44 +337,6 @@ func addBoundedResetJitter(deploymentID string, now time.Time, base time.Duratio
 	return min(MaxCooldownDuration, base+jitter)
 }
 
-func (g *Gateway) ObserveUpstreamRateLimit(deploymentID string, status int, hdr http.Header) UpstreamRateLimitParsed {
-	if g == nil || strings.TrimSpace(deploymentID) == "" {
-		return UpstreamRateLimitParsed{}
-	}
-	rows := g.channels.snapshot()
-	rs := g.router()
-	rs.mu.Lock()
-	defer rs.mu.Unlock()
-	now := rs.nowTime()
-	parsed := ParseUpstreamRateLimitHeaders(deploymentID, hdr, status, now, rs.headroom[deploymentID])
-	if parsed.Headroom != nil {
-		if rs.headroom == nil {
-			rs.headroom = make(map[string]*UpstreamHeadroomSnapshot)
-		}
-		rs.headroom[deploymentID] = parsed.Headroom
-	}
-	if parsed.HasCooldown && status == http.StatusTooManyRequests {
-		for _, ch := range rows {
-			if ch.ID == deploymentID {
-				tag := g.channelRuntimeTag(ch)
-				entry := rs.activeEntryLocked(ch.ID, ch.Revision, tag)
-				if entry == nil {
-					entry = &healthEntry{revision: ch.Revision, runtimeTag: tag}
-					rs.health[ch.ID] = entry
-				}
-				entry.consecutiveFails++
-				entry.state = HealthCooldown
-				entry.lastHTTPStatus = status
-				entry.cooldownUntil = parsed.CooldownUntil
-				entry.shortCooldown = parsed.ShortCooldown
-				entry.reason = "rate_limited"
-				break
-			}
-		}
-	}
-	return parsed
-}
-
 func (g *Gateway) isDeploymentInShortCooldown(deploymentID string) bool {
 	if g == nil || deploymentID == "" {
 		return false
@@ -395,15 +355,24 @@ func (g *Gateway) isDeploymentInShortCooldown(deploymentID string) bool {
 	return false
 }
 
-func (g *Gateway) shouldThrottleBatchCandidate(deploymentID string) (bool, int) {
-	if g == nil || deploymentID == "" {
+func (rs *routerState) activeHeadroomLocked(id string, rev uint64, tag string) *UpstreamHeadroomSnapshot {
+	snap := rs.headroom[id]
+	if snap == nil || snap.revision != rev || snap.runtimeTag != tag {
+		return nil
+	}
+	return snap
+}
+
+func (g *Gateway) shouldThrottleBatchCandidate(c candidate) (bool, int) {
+	if g == nil || c.deploymentID == "" {
 		return false, 0
 	}
+	tag := g.candidateRuntimeTag(c)
 	rs := g.router()
 	rs.mu.Lock()
 	defer rs.mu.Unlock()
 	now := rs.nowTime()
-	snap := rs.headroom[deploymentID]
+	snap := rs.activeHeadroomLocked(c.deploymentID, c.revision, tag)
 	if snap == nil || !snap.HasRatio || !now.Before(snap.ExpiresAt) || snap.MinHeadroomRatio >= BatchHeadroomReserveRatio {
 		return false, 0
 	}

@@ -609,8 +609,9 @@ func (rs *routerState) finishAttemptWithHeaders(g *Gateway, connID, id string, r
 	if rs.headroom == nil {
 		rs.headroom = make(map[string]*UpstreamHeadroomSnapshot)
 	}
-	parsedRL := ParseUpstreamRateLimitHeaders(id, respHeaders, status, now, rs.headroom[id])
+	parsedRL := ParseUpstreamRateLimitHeaders(id, respHeaders, status, now, rs.activeHeadroomLocked(id, rev, tag))
 	if parsedRL.Headroom != nil {
+		parsedRL.Headroom.revision, parsedRL.Headroom.runtimeTag = rev, tag
 		rs.headroom[id] = parsedRL.Headroom
 	}
 
