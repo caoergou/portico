@@ -26,8 +26,9 @@
      (`scripts/gen_site.py`, `docs/index.html`, `docs/zh/index.html`, `docs/assets/`, `docs/media/`, and guide pages in more than their
      prose; see "What counts as a site visual" in .agents/rules/frontend.md).
      Push PNGs to `assets/ux-pr-screenshots` under `pr-<number-or-slug>/` (never onto `main`) and embed matching Before & After views below.
-     For backend-only, test-only or strictly move-only PRs, and for new wording in guides, write `N/A — <reason>` on a line of its own
-     below this comment, not in the table: for example `N/A — no frontend or site visual changes`. -->
+     For backend-only, test-only or strictly move-only PRs, and for new wording in guides, no screenshots are needed. Tell the reader why,
+     for example `N/A — no frontend or site visual changes`. The check does not read that line; for a move-only PR it needs
+     this heading and the checked box above. -->
 | View / Viewport / Theme / Locale | Before (`main`) | After (this PR) |
 | --- | --- | --- |
 | | | |
