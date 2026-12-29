@@ -1,34 +1,23 @@
 #!/usr/bin/env bash
-# Propose an update of the bundled models.dev snapshot. These are the steps of
-# .github/workflows/catalog-sync.yml, in a checkout of main with its history:
+# Say in one issue whether the bundled models.dev snapshot needs an update. These are
+# the two steps of .github/workflows/catalog-sync.yml, in a checkout of main:
 #
-#   scripts/catalog_sync.sh build <folder>     make the new snapshot, compare it with main
-#   scripts/catalog_sync.sh branch <folder>    make the branch, when there is none
-#   scripts/catalog_sync.sh describe <folder>  compare the branch with main, write the text
-#   scripts/catalog_sync.sh issue <folder>     put the text into the issue
+#   scripts/catalog_sync.sh build <folder>   compare main with models.dev, write the text
+#   scripts/catalog_sync.sh issue <folder>   put the text into the issue
 #
-# Two rules keep a run simple. A branch that exists is never changed, whoever made
-# it. And the text of the issue follows from the branch, main and models.dev, so
-# each run writes it again and repairs what an earlier run left half done.
-# CONTRIBUTING.md, "Updating the bundled model catalog", has the table of all cases
-# and the maintainer's side.
+# What a run does follows from main, models.dev and the open issue alone, and it is at
+# most one write, the last thing in the run. CONTRIBUTING.md, "Updating the bundled
+# model catalog", has the table and the part of the maintainer.
 #
-# "build" and "describe" read data from models.dev and have no token. "branch" and
-# "issue" have the token. They only hand the files of the other two to git and gh.
-#
-# No step opens a pull request. The settings of the repository do not let a
-# workflow open one, and the gate of such a pull request would wait until somebody
-# with write access approves its runs:
-# https://docs.github.com/en/actions/concepts/security/github_token
+# "build" reads data from models.dev and has no token. "issue" has the token and only
+# hands the files of "build" to gh. Neither changes the repository.
 set -euo pipefail
 
 snapshot=internal/catalog/models_dev_snapshot.json
-branch=bot/catalog-snapshot
 title="Update the bundled models.dev snapshot"
 bot="github-actions[bot]"
 repo=${GITHUB_REPOSITORY:?}
 site=${GITHUB_SERVER_URL:?}/$repo
-export GIT_TERMINAL_PROMPT=0
 
 # The log shows names from models.dev, and the runner obeys a line that starts
 # with "::". One stream, so that nothing comes before the line that stops this.
@@ -41,190 +30,86 @@ no_commands_in_the_log() {
   trap "echo '::$token::'" EXIT
 }
 
-# Prints changed=true or changed=false. $1 and $2 are snapshots, the rest are options.
-compare() { python3 scripts/catalog_snapshot_diff.py "$@"; }
+day() { python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["captured_at"])' "$1"; }
+
+# The commands for the maintainer are in CONTRIBUTING.md and only there. This prints
+# one block of that section, by its number.
+commands() {
+  awk -v wanted="$1" '
+    /^### / { here = ($0 == "### Updating the bundled model catalog") }
+    here && /^ *```bash$/ { block++ }
+    here && block == wanted { print }
+    here && block == wanted && /^ *```$/ { found = 1; exit }
+    END { exit !found }' CONTRIBUTING.md
+}
 
 build() {
   no_commands_in_the_log
   mkdir -p "$work"
-  rm -f -- "${work:?}/upstream" "${work:?}/action"
+  rm -f -- "${work:?}/result"
   python3 scripts/gen_catalog_snapshot.py --output "$work/snapshot.json"
-  python3 -c 'import json, sys; print("chore(catalog): update the models.dev snapshot to", json.load(open(sys.argv[1]))["captured_at"])' "$work/snapshot.json" >"$work/message"
-  compare "$snapshot" "$work/snapshot.json" >"$work/upstream.new"
-  mv "$work/upstream.new" "$work/upstream"
-  echo "models.dev compared with main: $(cat "$work/upstream")"
-}
+  python3 scripts/catalog_snapshot_diff.py "$snapshot" "$work/snapshot.json" --summary "$work/summary.md" --full "$work/full.md" >"$work/result.new"
+  cat "$work/full.md" "$work/result.new"
 
-# git without any credential. The repository is public.
-git_without_token() { git -c credential.helper= "$@"; }
-
-# git with the token of the job, for this one server and not in the arguments.
-git_with_token() {
-  # shellcheck disable=SC2016
-  git -c credential.helper= \
-    -c "credential.$GITHUB_SERVER_URL.helper="'!f() { if [ "$1" = get ]; then echo username=x-access-token; echo "password=$GH_TOKEN"; fi; }; f' "$@"
-}
-
-# The commit at the end of the branch on GitHub, or nothing.
-remote_tip() { git_without_token ls-remote "$site" "refs/heads/$branch" | awk -v ref="refs/heads/$branch" '$2 == ref { print $1 }'; }
-
-make_branch() {
-  local upstream tip
-  upstream=$(cat "$work/upstream")
-  tip=$(remote_tip)
-  if [ -n "$tip" ]; then
-    echo "The branch $branch exists, so it stays as it is."
-    return
-  fi
-  case $upstream in
-    changed=false) echo "main has the data of models.dev, so there is nothing to propose."; return ;;
-    changed=true) ;;
-    *) echo "unexpected result of the comparison" >&2; return 1 ;;
-  esac
-  cp -- "$work/snapshot.json" "$snapshot"
-  git -c user.name="$bot" -c user.email="41898282+$bot@users.noreply.github.com" commit -q -F "$work/message" -- "$snapshot"
-  # The empty lease: the push passes only when the branch still does not exist.
-  if ! git_with_token push -q --force-with-lease="refs/heads/$branch:" "$site" "HEAD:refs/heads/$branch"; then
-    tip=$(remote_tip)
-    if [ -z "$tip" ]; then
-      echo "GitHub refused the push, and there is no branch $branch." >&2
-      return 1
-    fi
-    echo "Somebody made the branch $branch during this run, so it stays as it is."
-    return
-  fi
-  echo "Made the branch $branch."
-}
-
-# What cannot be computed is neither "the same" nor "different": the job fails.
-cannot() {
-  echo "Cannot describe the branch $branch: $1. No issue was changed. Look at the branch, correct it or delete it, then start another run."
-  exit 1
-}
-
-read_snapshot() { git show "$1:$snapshot" >"$2" || cannot "there is no snapshot in commit $1"; }
-
-describe() {
-  no_commands_in_the_log
-  local tip base upstream commits commit result same= text=$work/text.md
+  commit=$(git rev-parse --short HEAD)
+  ours=$(day "$snapshot")
+  theirs=$(day "$work/snapshot.json")
   run=$site/actions/runs/${GITHUB_RUN_ID:?}
   guide=$site/blob/main/CONTRIBUTING.md#updating-the-bundled-model-catalog
-  rm -f -- "${work:?}/action"
-  if [ "$(git rev-parse --is-shallow-repository)" != false ]; then cannot "this checkout does not have the whole history of main"; fi
-  git_without_token fetch -q "$site" "+refs/heads/main:refs/catalog-sync/main" || cannot "main could not be fetched"
-  read_snapshot refs/catalog-sync/main "$work/main.json"
-  upstream=$(compare "$work/main.json" "$work/snapshot.json") || cannot "the snapshot on main cannot be compared with models.dev"
-  tip=$(remote_tip) || cannot "the branches could not be read"
-
-  if [ -z "$tip" ]; then
-    if [ "$upstream" != changed=false ]; then cannot "models.dev differs from main, and the branch is not there"; fi
-    echo "There is no branch $branch, and main has the data of models.dev."
-    up_to_date >"$text"
-    echo close >"$work/action"
-    return
-  fi
-
-  git_without_token fetch -q "$site" "+refs/heads/$branch:refs/catalog-sync/branch" || cannot "it could not be fetched"
-  tip=$(git rev-parse refs/catalog-sync/branch)
-  base=$(git merge-base refs/catalog-sync/main "$tip") || cannot "it has no commit in common with main"
-  read_snapshot "$tip" "$work/branch.json"
-  read_snapshot "$base" "$work/base.json"
-  # What the pull request shows: from the commit where the branch left main.
-  result=$(compare "$work/base.json" "$work/branch.json" --summary "$work/summary.md" --full "$work/full.md") ||
-    cannot "its snapshot in commit $tip cannot be compared with the one in commit $base"
-  if [ "$result" = changed=false ]; then same=$base; fi
-  # A squash does not move that commit. So look for the data of the branch in every
-  # snapshot that main has had since then.
-  commits=$(git log --reverse --format=%H "$base..refs/catalog-sync/main" -- "$snapshot") || cannot "the history of main could not be read"
-  for commit in $commits; do
-    read_snapshot "$commit" "$work/version.json"
-    result=$(compare "$work/version.json" "$work/branch.json") || cannot "its snapshot in commit $tip cannot be compared with the one in commit $commit"
-    if [ "$result" = changed=false ]; then same=$commit; fi
-  done
-
-  tip=$(git rev-parse --short "$tip")
-  if [ -z "$same" ]; then
-    printf 'A merge of the branch %s at commit %s changes this:\n\n' "$branch" "$tip"
-    cat "$work/full.md"
-    base=$(git rev-parse --short "$base")
-    proposal >"$text"
-    echo write >"$work/action"
-    return
-  fi
-  same=$(git rev-parse --short "$same")
-  echo "The snapshot at the end of the branch $branch, commit $tip, has the same data as the one in commit $same of main."
-  if [ "$upstream" = changed=false ]; then
-    echo "main has the data of models.dev."
-    up_to_date >"$text"
-    echo close >"$work/action"
-  else
-    echo "models.dev differs from main. There is no new proposal while the branch exists."
-    please_delete >"$text"
-    echo write >"$work/action"
-  fi
+  case $(cat "$work/result.new") in
+    changed=true)
+      make_snapshot=$(commands 1)
+      open_pull_request=$(commands 2)
+      correct_a_test=$(commands 3)
+      differs >"$work/text.md"
+      cat "$work/summary.md" >>"$work/text.md"
+      ;;
+    changed=false) up_to_date >"$work/text.md" ;;
+    *) echo "unexpected result of the comparison"; return 1 ;;
+  esac
+  mv "$work/result.new" "$work/result"
 }
 
-# The texts of the issue. "describe" sets their variables.
+# The two texts of the issue. "build" sets their variables.
 
-how_to_delete() {
+differs() {
   cat <<END
-Delete the branch with this command in a clone, or with the trash icon in [the list of branches]($site/branches/all?query=$branch):
+**The bundled prices and models are out of date: models.dev has other data now.** The server binary carries a snapshot of [models.dev](https://models.dev), and Portico charges with the prices in it. They stay as they are until a maintainer updates the snapshot.
 
-\`\`\`bash
-git push origin --delete $branch
-\`\`\`
-END
-}
+The workflow \`catalog-sync\` wrote this issue. It runs every Tuesday. It does not open a pull request itself, because the settings of this repository do not let a workflow do that.
 
-proposal() {
-  cat <<END
-The server binary carries a snapshot of [models.dev](https://models.dev). Without an update, its prices and models stay those of an earlier day. The branch [\`$branch\`]($site/tree/$branch) has another snapshot. This issue says what a merge of it changes: it compares the end of the branch, commit \`$tip\`, with commit [\`$base\`]($site/commit/$base) of \`main\`, where the branch started.
+**How to update.** You need write access, a clone of this repository without uncommitted changes, Python 3 and the [GitHub CLI](https://cli.github.com).
 
-1. **Check the prices below.** Portico charges with them, and anybody can propose a change to models.dev. Compare a surprising price with the price page of the provider. If models.dev is wrong, do not merge: [report it there](https://github.com/anomalyco/models.dev/issues), and leave this issue open. When models.dev is right again, get newer data as described below.
-2. **[Open the pull request]($site/compare/main...$branch?expand=1).** Write \`Closes #\` with the number of this issue in the description, so that the merge closes this issue. [What to write in the template]($guide). [Two rounds of review]($site/blob/main/AGENTS.md#commits-and-pull-requests) apply.
-3. **When the gate fails,** a test holds a published price on purpose. Check the new value on the price page of the provider first. Then get the branch, correct the test and push:
+1. **Check the changed prices in the list at the end.** Anybody can propose a change to models.dev. Compare a surprising price with the price page of the provider. If models.dev is wrong, stop here: [report it there](https://github.com/anomalyco/models.dev/issues) and leave this issue open. Go on when the wrong price is no longer in the list.
+2. **Make the new snapshot.** In the clone, run:
 
-   \`\`\`bash
-   git fetch origin +refs/heads/$branch:refs/remotes/origin/$branch
-   git switch --no-track -C $branch refs/remotes/origin/$branch
-   # correct the test and commit it, then:
-   git push origin HEAD:refs/heads/$branch
-   \`\`\`
-4. **Squash and merge.** This repository is set to delete the branch after a merge.
+$make_snapshot
 
-**To get newer data, delete the branch.** No run changes a branch that exists, so neither the branch nor the list below follows models.dev. The next run makes a new branch and writes this issue again: on Tuesday, or when you [start it by hand]($site/actions/workflows/catalog-sync.yml). GitHub closes an open pull request when its branch is deleted.
+   This reads models.dev again, so your snapshot can be newer than the list in this issue. The last command prints the list for your snapshot. That one counts, because it is what your pull request changes. Check the prices that are new in it.
+3. **Commit the snapshot and open the pull request:**
 
-$(how_to_delete)
+$open_pull_request
 
-The list has the changed prices that fit and says how many it leaves out. [The log of the run]($run) has every change.
+   The last command opens a form in the browser. Write \`Closes #\` with the number of this issue into the description. [How to fill in the rest]($guide).
+4. **If the gate fails in a test that states a price,** check the new price on the price page of the provider, and correct the test. Then run the tests of the gate on your machine, commit and send the correction:
 
-END
-  cat "$work/summary.md"
-}
+$correct_a_test
 
-please_delete() {
-  cat <<END
-**Please delete the branch [\`$branch\`]($site/tree/$branch).** The workflow makes no new proposal while it exists.
+5. **Squash and merge** after [two rounds of review]($site/blob/main/AGENTS.md#commits-and-pull-requests). The merge closes this issue.
 
-- The branch ends with commit \`$tip\`. The snapshot there has the same data as the one in commit [\`$same\`]($site/commit/$same) of \`main\`, so \`main\` has already had it.
-- models.dev differs from the snapshot on \`main\` now. No run changes or deletes a branch that exists, so that difference is not proposed.
+Until then, each run replaces this text with the current list. A run closes the issue when models.dev and \`main\` have the same data. To start a run now, open [**Actions** → **catalog-sync**]($site/actions/workflows/catalog-sync.yml) and press **Run workflow**.
 
-$(how_to_delete)
+**What differs.** This compares the snapshot on \`main\` at commit [\`$commit\`]($site/commit/$commit), made on $ours, with models.dev on $theirs. The list is cut to the size of an issue and says how much it leaves out. [The log of the run]($run) has every change.
 
-After that, the next run makes a new branch and writes the new proposal into this issue. It comes on Tuesday, or when you [start it by hand]($site/actions/workflows/catalog-sync.yml).
-
-[How this works]($guide) · [The log of this run]($run)
 END
 }
 
 up_to_date() {
-  echo "The snapshot on \`main\` has the current data of models.dev, so there is nothing to update. [The log of this run]($run)"
-  if [ -n "$same" ]; then
-    cat <<END
+  cat <<END
+**There is nothing to update.** The snapshot on \`main\` at commit [\`$commit\`]($site/commit/$commit), made on $ours, has the same data as models.dev on $theirs.
 
-The branch [\`$branch\`]($site/tree/$branch) still exists. Its snapshot, in commit \`$tip\`, has the same data as the one in commit [\`$same\`]($site/commit/$same) of \`main\`. $(how_to_delete)
+The workflow \`catalog-sync\` wrote this and closed the issue. It compares the two every Tuesday, and opens a new issue when they differ. [How this works]($guide) · [The log of the run]($run)
 END
-  fi
 }
 
 # The issue of earlier runs. Anybody can open one with the same title, so the author decides.
@@ -234,36 +119,31 @@ find_issue() {
 }
 
 write_issue() {
-  local text=$work/text.md action issue
-  action=$(cat "$work/action")
+  local result issue text=$work/text.md
+  result=$(cat "$work/result")
   issue=$(find_issue)
-  case $action in
-    write)
-      if [ -n "$issue" ]; then
-        gh api -X PATCH "repos/$repo/issues/$issue" -F body=@"$text" --silent
-      else
-        issue=$(gh api "repos/$repo/issues" -f title="$title" -F body=@"$text" --jq .number)
-      fi
-      echo "Wrote issue #$issue."
+  case $result/${issue:-none} in
+    changed=true/none)
+      gh api "repos/$repo/issues" -f title="$title" -F body=@"$text" --silent
+      echo "models.dev differs from main. Opened an issue."
       ;;
-    close)
-      if [ -z "$issue" ]; then
-        echo "No issue is open, so there is nothing to write."
-        return
-      fi
-      gh api "repos/$repo/issues/$issue/comments" -F body=@"$text" --silent
-      gh api -X PATCH "repos/$repo/issues/$issue" -f state=closed -f state_reason=completed --silent
-      echo "Closed issue #$issue."
+    changed=true/*)
+      gh api -X PATCH "repos/$repo/issues/$issue" -F body=@"$text" --silent
+      echo "models.dev differs from main. Wrote the list into issue #$issue."
       ;;
-    *) echo "unexpected action" >&2; return 1 ;;
+    changed=false/none) echo "main has the data of models.dev, and no issue is open. Nothing to write." ;;
+    changed=false/*)
+      # One request, so that the issue never says one thing and is in the other state.
+      gh api -X PATCH "repos/$repo/issues/$issue" -F body=@"$text" -f state=closed -f state_reason=completed --silent
+      echo "main has the data of models.dev. Closed issue #$issue."
+      ;;
+    *) echo "unexpected result of the comparison" >&2; return 1 ;;
   esac
 }
 
 work=${2-}
 case ${1-}${work:+ in a folder} in
   "build in a folder") build ;;
-  "branch in a folder") make_branch ;;
-  "describe in a folder") describe ;;
   "issue in a folder") write_issue ;;
-  *) sed -n '2,8s/^# \{0,1\}//p' "$0" >&2; exit 64 ;;
+  *) sed -n '2,6s/^# \{0,1\}//p' "$0" >&2; exit 64 ;;
 esac
