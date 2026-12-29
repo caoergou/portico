@@ -13,10 +13,11 @@ import { cn } from "@/lib/utils"
 import { FamilySection, ModelRow, PriceHead, priceText, PriceText, toggled } from "../models/model-list"
 import { editableRate } from "../models/validation"
 import { BaseModel } from "./base-model"
+import { ContractPrice } from "../models/facts"
 import type { Otherwise } from "../models/price-form"
 import { PriceWhenAdded } from "./official-pricing"
 import { PriceEditor } from "./price"
-import { canPick, catalogQuery, catalogRate, formatRatePair, normalizeModel, priceBeforeSaving, suggested, suggestedRate, validModel, type Billing } from "./account"
+import { canPick, catalogQuery, catalogRate, contractOf, formatRatePair, normalizeModel, priceBeforeSaving, suggested, suggestedRate, validModel, type Billing } from "./account"
 import { validCard } from "./actions"
 import { SORTS, modelFamilies, partitionCatalog, releaseDate, shownPrice, sortModels, type Sort } from "./catalog-list"
 import { MAX_SELECTION, type Account, type Catalog, type Model, type Preset, type Rate } from "./contract"
@@ -117,11 +118,12 @@ const CatalogRow = React.memo(function CatalogRow({ model: m, checked, full, rol
   const [editing, setEditing] = React.useState(false)
   const pickable = canPick(m)
   const added = m.status === "configured"
-  const official = charging ? { currency: "USD" } : catalogRate(m)
+  const contract = contractOf(charging)
+  const official = contract ? { currency: contract.currency } : catalogRate(m)
   const detected = charging ? undefined : suggestedRate(m)
   const rate = override ?? official
   const type = m.model_type // the saved row has no other source
-  const shown = shownPrice(rate)
+  const shown = shownPrice(rate, !!contract)
   const price = priceText(shown, type)
   const date = releaseDate(m)
   const successor = m.retired ? m.successor_model : undefined
@@ -134,8 +136,8 @@ const CatalogRow = React.memo(function CatalogRow({ model: m, checked, full, rol
   const preferred = billing?.preferred_currency
   const otherwise = unknown ? undefined : { price: priceBeforeSaving(m, billing), effect: "skipped",
     note: draft ? t("vendors.beforeBilling") : preferred && preferred !== rate.currency ? t("vendors.preferredFirst", preferred) : undefined }
-  const amount = charging && !price ? <span className="text-xs whitespace-normal">{unpriced}</span> : unknown && !price ? <Unread label={t("vendors.price")} /> : <span className="whitespace-nowrap"><PriceText price={shown} type={type} /></span>
-  const editor = (otherwise?: Otherwise) => <PriceEditor close={() => setEditing(false)} rate={rate} type={type} otherwise={otherwise}
+  const amount = contract && override ? <ContractPrice price={{ source: "rate_card", currency: shown.currency, input: shown.input ?? null, output: shown.output ?? null }} type={type} /> : charging && !price ? <span className="text-xs whitespace-normal">{unpriced}</span> : unknown && !price ? <Unread label={t("vendors.price")} /> : <span className="whitespace-nowrap"><PriceText price={shown} type={type} /></span>
+  const editor = (otherwise?: Otherwise) => <PriceEditor close={() => setEditing(false)} rate={rate} contract={contract} type={type} otherwise={otherwise}
     save={value => actions.setPrice(m.id, value)} remove={override ? () => actions.setPrice(m.id) : undefined} />
   return <ModelRow id={m.id} name={m.name} title={localizedCopy(locale, m.description, m.description_zh) || undefined} muted={!pickable && !checked}
     pick={{ checked: checked || added, tickable: pickable, highlight: checked, disabled: !checked && (!pickable || full), toggle: () => actions.toggle(m.id) }}
@@ -257,7 +259,7 @@ export function CatalogPicker({
   function renderRow(m: CatalogModel) {
     return <CatalogRow key={m.id} model={m} checked={marked.has(m.id)} full={full}
       role={recommended.get(m.id)} override={prices.get(m.id)} baseModel={baseModels?.get(m.id)} actions={actions} unread={unread && !known.has(m.id)} billing={billing} draft={draft}
-      charging={account?.official_pricing && (account.billing_mode || "paygo") === "paygo" ? account : undefined} />
+      charging={contractOf(account) && account} />
   }
 
   // Rows get one stable object, so ticking a model redraws that row only.

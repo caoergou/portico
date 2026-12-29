@@ -81,13 +81,12 @@ export function EffectivePriceTrace({ price, status, pricesDiffer = false, facto
       </span>
       {showSourceDetail && (
         <span className="wrap-anywhere">
-          <PriceSource price={{ ...price, cost_factor_bps: undefined }} unknown={t("models.unknown")} />
+          <PriceSource price={price.official_pricing ? price : { ...price, cost_factor_bps: undefined }} unknown={t("models.unknown")} />
         </span>
       )}
       {activeFactor != null && (
         <span data-price-factor={String(activeFactor)} className="tabular-nums">
-          {"· "}
-          {t("models.accountFactor", (activeFactor / 10000).toFixed(activeFactor % 100 ? 4 : 2))}
+          {!price?.official_pricing && <>{"· "}{t("models.accountFactor", (activeFactor / 10000).toFixed(activeFactor % 100 ? 4 : 2))}</>}
           {factorPath && (
             <>
               {" "}

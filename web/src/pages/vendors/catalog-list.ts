@@ -13,9 +13,9 @@ export function releaseDate(m: CatalogModel): string {
 }
 
 /** A price in the display currency, or in its own currency when there is no rate. */
-export function shownPrice(rate: Rate): { currency: string; input?: number; output?: number } {
+export function shownPrice(rate: Rate, asCharged = false): { currency: string; input?: number; output?: number } {
   const own = rate.currency?.trim().toUpperCase() || "USD"
-  const [[currency, per]] = Object.entries(inCurrency({ [own]: 1 }, displayCurrency()))
+  const [[currency, per]] = Object.entries(inCurrency({ [own]: 1 }, asCharged ? own : displayCurrency()))
   const amount = (micros?: number) => micros == null ? undefined : (micros / 1e6) * per
   return { currency, input: amount(rate.input_microdollars_per_1m), output: amount(rate.output_microdollars_per_1m) }
 }

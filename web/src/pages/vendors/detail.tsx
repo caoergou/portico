@@ -29,10 +29,11 @@ import { useChanges, type Changes } from "../models/changes"
 import { SupplierSettings } from "../models/supplier-settings"
 import { type Supplier, type SupplierState, type SupplierStatus } from "../models/suppliers"
 import { editableRate } from "../models/validation"
-import { OfficialPrices } from "./official-prices"
+import { OfficialPrices, toConfirm } from "./official-prices"
+import { candidates, whyUnpriced } from "./official-pricing"
 import type { Account as ModelAccount, Directory as ModelsDirectory, Price, Route as ModelRoute } from "../models/data"
 import { pricePair } from "@/lib/model-price"
-import { catalogRate, defaultRate, formatRatePair, modelRef, resolvedRate } from "./account"
+import { catalogRate, contractOf, defaultRate, formatRatePair, modelRef, resolvedRate } from "./account"
 import { AlreadyAdded, AccountSaveError, BlockedAddress, RateLimited, publish, retryRoute, setPaused, sync } from "./actions"
 import { CatalogPicker, ModelFacts } from "./catalog"
 import { PAGE_SIZE, type Account, type Directory, type Model, type Outcome, type Rate, type Route } from "./contract"
@@ -70,6 +71,10 @@ function toModelsDirectory(directory: Directory): ModelsDirectory {
     stats_30d: { available: false, requests: null, success_rate: null, failovers: null, cost: {}, pending_cost_rows: null },
   }
 }
+
+/** Whether the gateway has no price for a format of the model. Without an answer nothing is known. */
+const lacksPrice = (routes: Route[], directory: Directory) =>
+  routes.some(r => directory.route_stats?.[r.id] && !directory.route_stats[r.id].price)
 
 // One row is one provider model on this account. Its API formats share one
 // state, price and place in the provider order, and change together.
@@ -167,6 +172,12 @@ function SavedRoute({
      r.rate_card.output_microdollars_per_1m !== officialRate.output_microdollars_per_1m),
   ))
   const isUnpriced = priceText === "—"
+  // At an account that charges official prices, the row says why one does not apply.
+  const contract = contractOf(account)
+  const confirms = !!contract && toConfirm(account, directory).some(row => row.routes.some(r => r.id === route.id))
+  const missing = lacksPrice(routes, directory)
+  const why = !contract || !stat ? "" : missing ? whyUnpriced(t, { offers: supplier?.official_offers, published_in: supplier?.published_in }) + " " + t(confirms ? "vendors.officialConfirmHere" : "vendors.officialSetHere")
+    : confirms && !supplier?.own_price ? t("vendors.officialInstead", candidates(t, supplier?.official_offers)) + " " + t("vendors.officialConfirmHere") : ""
   const fallbackStatus: SupplierStatus = {
     model: route.public_model,
     connection_id: account.id,
@@ -255,7 +266,7 @@ function SavedRoute({
             )}
           >
             {hasCustomRate && <span className="rounded bg-muted px-1 text-foreground">{t("vendors.customPriceTag")}</span>}
-            {samePrice && !own && price?.official_pricing
+            {samePrice && !own && price && (price.official_pricing || contract)
               // One text, which wraps as a whole on a phone.
               ? <span data-price-source={price.source} className="min-w-0 text-start"><ContractPrice price={price as Price} type={type} /> · <PriceSource price={price as Price} /></span>
               : <>
@@ -263,7 +274,7 @@ function SavedRoute({
                 {samePrice && price?.source && <span data-price-source={price.source}>· <PriceSource price={price as Price} /></span>}
               </>}
             {isUnpriced ? (
-              <span className="underline decoration-dashed underline-offset-4">{t("vendors.setPriceShort")}</span>
+              <span className="underline decoration-dashed underline-offset-4">{t(confirms ? "vendors.officialConfirmShort" : "vendors.setPriceShort")}</span>
             ) : (
               <PencilIcon aria-hidden className="size-3 shrink-0 opacity-60 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" />
             )}
@@ -273,6 +284,7 @@ function SavedRoute({
         )}
       </span>
     </div>
+    {why && <p data-official-why={confirms ? "confirm" : "set"} className={cn("text-xs", missing ? "text-warning" : "text-muted-foreground")}>{why}</p>}
     {pendingSwitchFrom && onConfirmSwitch && onCancelSwitch && (
       <Confirm
         label={t(pendingAction === "close" ? "models.discardAndClose" : "models.discardAndSwitch")}
@@ -442,6 +454,7 @@ export function AccountDetail({ edited, fullPage, back, refreshAction, stats, ac
   // The gateway saves the routes of one public model at a time, so each public model has its own row.
   const rows = providerRows(account.deployments, d => d.public_model)
     .sort((a, b) => a.routes[0].public_model.localeCompare(b.routes[0].public_model) || a.upstream.localeCompare(b.upstream))
+  const unpricedRows = rows.filter(row => lacksPrice(row.routes, directory)).length
   const activeRow = bindingEditor.active ? rows.find(r => rowEditorKey(r) === bindingEditor.active!.key) : undefined
   const labelOf = ({ public_model, upstream_model }: Route) => public_model === upstream_model ? public_model : `${public_model} (${upstream_model})`
   const unsaved = [
@@ -608,7 +621,8 @@ export function AccountDetail({ edited, fullPage, back, refreshAction, stats, ac
             </Button>
           </div>
           <p className="text-xs text-muted-foreground">
-            {t(!account.deployments.length ? "vendors.noSavedRoutes" : account.official_pricing && (account.billing_mode || "paygo") === "paygo" ? "vendors.officialSavedHint" : "vendors.routeHint")}
+            {!account.deployments.length ? t("vendors.noSavedRoutes") : !contractOf(account) ? t("vendors.routeHint")
+              : [t("vendors.officialSavedHint"), unpricedRows > 0 && t("vendors.officialSavedUnpriced", unpricedRows), t("vendors.officialSavedLink")].filter(Boolean).join(" ")}
           </p>
           {!(activeRow && rows.indexOf(activeRow) >= page * PAGE_SIZE && rows.indexOf(activeRow) < (page + 1) * PAGE_SIZE) && changes.feedback}
           <OfficialPrices account={account} directory={directory} disabled={blocked || confirm} done={applied => { if (applied) savedRoutes(); refresh() }} />

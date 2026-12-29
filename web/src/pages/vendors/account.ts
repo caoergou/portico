@@ -184,6 +184,18 @@ export function resolvedRate(price: ResolvedPrice | null | undefined): Rate {
   })
 }
 
+/** The terms of an account that charges official prices now. A plan has no price per request. */
+export const contractOf = (account?: { billing_mode?: string; official_pricing?: OfficialTerms }) =>
+  (account?.billing_mode || "paygo") === "paygo" ? account?.official_pricing : undefined
+
+/** A price as a form shows it, in the currency in which the typed amounts are saved and
+ * charged. That is the one of the contract, or of a price that a person typed before.
+ * At other accounts it is the display currency. */
+export function rateToEdit(rate: Rate, own: boolean, contract?: OfficialTerms): Rate {
+  if (!contract) return rateInDisplay(rate)
+  return own || rate.currency === contract.currency ? rate : { currency: contract.currency }
+}
+
 /** The default prices in use. Official prices replace them, as in the gateway. */
 export const defaultRate = (account: Pick<Account, "rate_card" | "official_pricing">) => account.official_pricing ? undefined : account.rate_card
 

@@ -20,7 +20,9 @@ export type Price = {
   cost_factor_bps?: number
   // the terms of an account that charges official prices; the amounts contain them
   // from is the currency of the maker's price; the rate counts only when it is another one
-  official_pricing?: { currency: string; rate_micros: number; from: string; converted?: boolean }
+  official_pricing?: { currency: string; rate_micros: number; from: string; converted?: boolean
+    // the maker's price itself, in the currency from
+    list_price?: { input: number | null; output: number | null; cache_read?: number | null; cache_write?: number | null } }
   input: number | null
   output: number | null
   cache_read?: number | null
@@ -121,6 +123,8 @@ export type Account = Transport & {
   default_groups: string[] | null
   deployments: Deployment[]
   rate_card?: SavedRate
+  billing_mode?: string
+  official_pricing?: { currency: string; rate_micros: number }
   sync_state?: { upstream?: { id: string; status: string }[] }
 }
 export type Accounts = { connections: Account[] }

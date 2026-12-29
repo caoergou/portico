@@ -68,9 +68,10 @@ export function ContractPrice({ price: p, type, cache }: { price: Price; type?: 
     <React.Fragment key={i}>{i > 0 && " · "}<span className="whitespace-nowrap">{part}</span></React.Fragment>)}</span>
 }
 
-/** The price of a model at one provider. At one that charges official prices it is in the contract's currency. */
-export const AccountPrice = ({ price, type }: { price: Price | null; type?: string }) =>
-  price?.official_pricing ? <ContractPrice price={price} type={type} cache /> : <Rates price={price} type={type} />
+/** The price of a model at one provider. At one that charges official prices it is in the
+ * currency that is charged; contract says so for a price from another source. */
+export const AccountPrice = ({ price, type, contract }: { price: Price | null; type?: string; contract?: boolean }) =>
+  completePrice(price) && (contract || price.official_pricing) ? <ContractPrice price={price} type={type} cache /> : <Rates price={price} type={type} />
 
 /** A saved price on one line: the amounts, the source and the cache prices. */
 export function SavedPrice({ price, type }: { price: Price | null; type?: string }) {
@@ -88,7 +89,11 @@ export function PriceSource({ price, unknown }: { price: PricedFrom; unknown?: s
   const source = useSource(price) || unknown || ""
   const terms = price.official_pricing
   if (terms) {
-    const from = terms.converted ? t("models.officialConverted", terms.from) : terms.from
+    const { input, output, cache_read, cache_write } = terms.list_price ?? {}
+    // The price of the maker itself, so that the amounts can be checked.
+    const list = [[input, output].filter(v => v != null).map(v => unitAmount(v!)).join(" / "),
+      cache_read != null && t("models.cacheHit", unitAmount(cache_read)), cache_write != null && t("models.cacheCreation", unitAmount(cache_write))].filter(Boolean).join(" · ")
+    const from = [list, terms.converted ? t("models.officialConverted", terms.from) : terms.from].filter(Boolean).join(" ")
     const factor = (price.cost_factor_bps ?? 0) / 10000
     return terms.from === terms.currency ? t("models.officialTermsOwn", source, from, factor) : t("models.officialTerms", source, from, factor, terms.rate_micros / 1e6)
   }

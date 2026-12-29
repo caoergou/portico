@@ -207,7 +207,7 @@ export const en = {
   "models.markNoRate": "No exchange rate for {0}",
   "models.cacheHitPrice": "Cache hit (optional)",
   "models.cacheCreationPrice": "Cache creation (optional)",
-  "models.cacheHint": "Without the cache prices, the cost of requests with cached tokens stays unknown.",
+  "models.cacheHint": "For a custom price: without its cache prices, the cost of requests with cached tokens stays unknown.",
   "models.removeOwnPrice": "Remove custom price",
   "models.removeOnSave": "Save to remove this price.",
   "models.undoRemoval": "Undo removal",
