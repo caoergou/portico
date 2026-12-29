@@ -20,7 +20,7 @@ Read before changing `web/`, portal delivery or any text a user sees. The file m
 | F10 | **One main task per page**, one accent button. Secondary actions go in a menu. | One accent button in the screenshot |
 | F11 | **No internal concept on screen** (INV-19): no revision number, deployment ID, channel type number or multiplier. The request record shows the technical facts of a call (status, protocols, address, model ID, request IDs) open, never folded, and never an internal ID as a name; so does a failed provider test (HTTP status, API format, duration). | Search new strings in both dictionaries |
 | F12 | **Keyboard and motion.** Focus is visible, Escape closes an overlay and returns focus, controls have accessible names, touch targets are at least 44px below 640px. Motion lasts at most 200ms and marks a state change. | Walk the main path with the keyboard only |
-| F13 | **Before & After screenshots in every UI or site PR.** Any behavior/visual change touching `web/` (excluding test-only `*.test.ts*`), `internal/gateway/portal.go`, or `docs/` site visuals (`scripts/gen_site.py`, `docs/*.html`, `docs/zh/*.html`, `docs/assets/**`, `docs/site-docs/**`) must capture matching **Before** (`origin/main` baseline) and **After** (PR `HEAD`) screenshots at identical viewports, themes, locales and fixture states, archive them on `assets/ux-pr-screenshots`, and embed both in the PR's `## Visual Evidence (Before & After)` section. | `sh scripts/check_pr_visual_evidence.sh` passes and a reviewer can compare Before vs. After directly in the PR |
+| F13 | **Before & After screenshots in every UI or site PR.** Any behavior/visual change touching `web/` (excluding test-only `*.test.ts*`), `internal/gateway/portal.go`, or the [site visuals](#what-counts-as-a-site-visual) must capture matching **Before** (`origin/main` baseline) and **After** (PR `HEAD`) screenshots at identical viewports, themes, locales and fixture states, archive them on `assets/ux-pr-screenshots`, and embed both in the PR's `## Visual Evidence (Before & After)` section. | `sh scripts/check_pr_visual_evidence.sh` passes and a reviewer can compare Before vs. After directly in the PR |
 | F14 | **Every control earns its place on the whole page.** Follow the [console design check](../skills/console-design/SKILL.md) before and after the change: which decision it serves, whether its siblings are missing, what a phone shows, and a cold read by somebody who has seen only the pictures. | `## Design check` in the pull request names the controls and the reader; `scripts/check_pr_visual_evidence.sh` refuses a change of pages or components without it |
 
 ## Three layers and the configuration budget
@@ -53,6 +53,20 @@ Design check (F14, first half) → designer runs `shape` and fixes the plan → 
 - Act on findings inside your card. List the others in your report.
 - Use the local fixture gateway and a test account. Never drive a browser that is signed in to real accounts.
 
+## What counts as a site visual
+
+F13 applies to what draws a page. The text of a guide is reviewed as text.
+
+| Change | Before & After screenshots |
+| --- | --- |
+| `scripts/gen_site.py`, `docs/index.html`, `docs/zh/index.html` or `docs/assets/**`, also when only words in them change | Required |
+| Generated guide pages (`docs/site-docs/**`, `docs/zh/site-docs/**`) that changed only because their own Markdown source did | Not required. Write `N/A` and the reason under `## Visual Evidence (Before & After)` |
+| A generated guide page whose own Markdown source did not change | Required |
+| Generated guide pages together with a file in `docs/media/**`, or whose diff adds, changes or removes a picture, an inline style or the page layout (the first or last folded `<details>` step) | Required |
+| Markdown without generated pages, such as a README | Not required |
+
+One required row makes the screenshots required for the whole pull request. The check compares pictures, styles and layout only when it can read the commits, as it does in CI. With a list of file names it judges the names and says so.
+
 ## Screenshot matrix & Before/After PR visual evidence
 
 | Axis | Values |
@@ -66,4 +80,4 @@ Design check (F14, first half) → designer runs `shape` and fixes the plan → 
 - That is 8 shots per state per changed page for the full matrix, plus matching **Before** and **After** comparison frames for every visually changed view. At 375 the page does not scroll sideways. The browser console shows no error.
 - New foreground and background pairs meet contrast 4.5 for text and 3 for large text and control borders, in both themes.
 - Screenshots are evidence for one commit. Retake **After** screenshots after any later UI commit.
-- **Storage & PR embedding**: Commit PNG screenshots to the dedicated `assets/ux-pr-screenshots` branch under `pr-<number-or-slug>/before-<view>.png` and `pr-<number-or-slug>/after-<view>.png` (never commit binary screenshot blobs onto `main`), and embed both images in the PR body under `## Visual Evidence (Before & After)` using `?raw=true` URLs (or permanent GitHub attachment URLs). Non-UI PRs (backend-only, docs-only Markdown, or test-only changes) must explicitly state `N/A — no frontend or site visual changes` in that section.
+- **Storage & PR embedding**: Commit PNG screenshots to the dedicated `assets/ux-pr-screenshots` branch under `pr-<number-or-slug>/before-<view>.png` and `pr-<number-or-slug>/after-<view>.png` (never commit binary screenshot blobs onto `main`), and embed both images in the PR body under `## Visual Evidence (Before & After)` using `?raw=true` URLs (or permanent GitHub attachment URLs). PRs without a visual change (backend-only, test-only, or guide text with the pages generated from it) must explicitly state `N/A — <reason>` in that section, for example `N/A — no frontend or site visual changes`.
