@@ -68,9 +68,15 @@ function PluginInventory({ search }: { search: string }) {
             else setOnly(!!value)
           }} clear={() => { setFilter(pluginFilter("")); setOnly(false) }}
         />
-        {data.demo ? <p className="text-muted-foreground">{t("plugins.sampleScope")}</p> : data.unavailable ? <p role="alert" className="text-warning">{t("vendors.plugFailed")}</p> :
-          !matches.length && !data.catalog.configured && !query && !only && <p className="text-muted-foreground">{t("vendors.plugSetup")}</p>}
-        {!!data.catalog.rejected && <p role="alert" className="text-warning">{t("vendors.plugRejected", data.catalog.rejected)}</p>}
+        {data.demo ? <p className="text-muted-foreground">{t("plugins.sampleScope")}</p> : data.unavailable ? <p role="alert" className="text-warning">{t(
+          data.catalog.load_error === "invalid_public_key" ? "plugins.badKey" :
+          data.catalog.load_error === "directory_unreadable" ? "plugins.dirUnreadable" : "vendors.plugFailed"
+        )}</p> :
+          !data.catalog.configured ? (!matches.length && !query && !only && <p className="text-muted-foreground">{t("vendors.plugSetup")}</p>) :
+          !data.catalog.offers.length && !data.catalog.unreadable && !data.catalog.bad_signature && !data.catalog.rejected && <p className="text-muted-foreground">{t("plugins.dirEmpty")}</p>}
+        {!!data.catalog.unreadable && <p role="alert" className="text-warning">{t("plugins.unreadable", data.catalog.unreadable)}</p>}
+        {!!data.catalog.bad_signature && <p role="alert" className="text-warning">{t("plugins.badSig", data.catalog.bad_signature)}</p>}
+        {!!data.catalog.rejected && <p role="alert" className="text-warning">{t("plugins.invalidManifest", data.catalog.rejected)}</p>}
         {failure && <PortalErrorView error={failure} retry={refresh} />}
         {!matches.length && !showPreview ? <PortalEmpty title={t("plugins.empty")}>
           <Button variant="outline" onClick={() => { setOnly(false); setQuery(""); setFilter(pluginFilter("")) }}>{t("plugins.clear")}</Button>

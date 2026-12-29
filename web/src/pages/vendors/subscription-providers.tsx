@@ -20,6 +20,7 @@ type Report = {
 }
 type Store = {
   demo?: boolean; sample?: Usage
+  catalog_error?: string; catalog_unreadable?: number; catalog_bad_signature?: number; catalog_rejected?: number
   revision: number; providers: Offer[]; reports: Report[]
 }
 type Props = { accounts: Account[]; ids?: string[]; focusAccount?: string; /** Counts the clicks on the refresh button of the page. */ turn?: number }
@@ -142,7 +143,17 @@ function Providers({ accounts, ids, focusAccount, turn }: Props) {
   return <fieldset className="min-w-0 space-y-3 pb-2 text-sm wrap-anywhere" disabled={busy || refreshing}
     onKeyDown={event => { if (event.key === "Enter" && event.target instanceof HTMLInputElement) event.preventDefault() }}>
     {!ids && showSearch && <SearchBox fill label={t("vendors.plugFind")} value={q} onChange={setQuery} />}
-    {failure && <PortalErrorView error={failure} retry={() => { setFailure(undefined); reload() }} />}
+    {failure && <PortalErrorView error={failure} message={failure instanceof PortalError ? (
+      failure.param === "report_unreadable" ? t("plugins.reportUnreadable") :
+      failure.param === "report_invalid" ? t("plugins.reportInvalid") : undefined
+    ) : undefined} retry={() => { setFailure(undefined); reload() }} />}
+    {data.catalog_error && <p role="alert" className="text-warning">{t(
+      data.catalog_error === "invalid_public_key" ? "plugins.badKey" :
+      data.catalog_error === "directory_unreadable" ? "plugins.dirUnreadable" : "vendors.plugFailed"
+    )}</p>}
+    {!!data.catalog_unreadable && <p role="alert" className="text-warning">{t("plugins.unreadable", data.catalog_unreadable)}</p>}
+    {!!data.catalog_bad_signature && <p role="alert" className="text-warning">{t("plugins.badSig", data.catalog_bad_signature)}</p>}
+    {!!data.catalog_rejected && <p role="alert" className="text-warning">{t("plugins.invalidManifest", data.catalog_rejected)}</p>}
     {!ids && !names.length && <p className="text-muted-foreground">
       {t("plugins.emptyProviders")} <a className="text-primary underline" href="/plugins?kind=provider&subtype=subscription">{t("plugins.browse")}</a>
     </p>}
