@@ -35,7 +35,7 @@ function PriceNow({ row, directory }: { row: Row; directory: Directory }) {
   const [price] = prices
   const differ = prices.some((p) => JSON.stringify(p ?? null) !== JSON.stringify(price ?? null))
   return <p data-official-now="" className="clear-left text-xs text-muted-foreground tabular-nums">
-    {differ ? t("models.pricesDiffer") : completePrice(price) ? <>{t("vendors.officialNow")} <AccountPrice price={price} contract /> · <PriceSource price={price} /></> : t("vendors.officialNowNone")}
+    {differ ? t("models.pricesDiffer") : completePrice(price) ? <>{t("vendors.officialNow") + t("vendors.sentenceSeparator")}<AccountPrice price={price} contract /> · <PriceSource price={price} cache /></> : t("vendors.officialNowNone")}
   </p>
 }
 
@@ -130,8 +130,8 @@ export function OfficialPrices({ account, directory, disabled, done }: { account
                     <input type="checkbox" value={o.list.id} checked={picks.get(row.key) === o.list.id} className="mt-0.5 size-4 shrink-0 accent-primary"
                       onChange={(e) => tick([row], o.list.id, e.target.checked)} />
                     <span className="min-w-0 tabular-nums">
-                      <span className="block">{o.price?.official_pricing ? <PriceSource price={o.price} /> : listPrice(t, locale, o.list)}</span>
-                      <span className="block text-muted-foreground">{contract && t("vendors.officialAfter") + " "}<AccountPrice price={o.price} type={directory.model_summaries?.[row.status.model]?.model_type} />{o.price && !o.price.official_pricing && cacheText(t, o.price) && " · " + cacheText(t, o.price)}</span>
+                      <span className="block">{o.price?.official_pricing ? <PriceSource price={o.price} cache /> : listPrice(t, locale, o.list)}</span>
+                      <span className="block text-muted-foreground">{contract && t("vendors.officialAfter") + t("vendors.sentenceSeparator")}<AccountPrice price={o.price} type={directory.model_summaries?.[row.status.model]?.model_type} />{o.price && !o.price.official_pricing && cacheText(t, o.price) && " · " + cacheText(t, o.price)}</span>
                       {o.undated && <span className="block text-muted-foreground">{t("models.officialUndated", o.model)}</span>}
                       {o.peak_only && <span data-official-peak="" className="block text-muted-foreground">{t("models.officialPeakOnly")}</span>}
                     </span>

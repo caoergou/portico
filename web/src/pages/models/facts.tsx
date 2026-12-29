@@ -83,8 +83,8 @@ export function SavedPrice({ price, type }: { price: Price | null; type?: string
 const sources = { rate_card: "models.source_rate_card", plan: "models.source_plan" } as const
 type PricedFrom = Pick<Price, "read_at" | "base_model" | "cost_factor_bps" | "list" | "official_pricing"> & { source?: string }
 
-/** Where a price comes from, and the factor of the account that it contains. */
-export function PriceSource({ price, unknown }: { price: PricedFrom; unknown?: string }) {
+/** Where a price comes from, and the factor of the account that it contains. cache names the cache prices of the maker as well. */
+export function PriceSource({ price, unknown, cache }: { price: PricedFrom; unknown?: string; cache?: boolean }) {
   const { t } = useI18n()
   const source = useSource(price) || unknown || ""
   const terms = price.official_pricing
@@ -92,7 +92,7 @@ export function PriceSource({ price, unknown }: { price: PricedFrom; unknown?: s
     const { input, output, cache_read, cache_write } = terms.list_price ?? {}
     // The price of the maker itself, so that the amounts can be checked.
     const list = [[input, output].filter(v => v != null).map(v => unitAmount(v!)).join(" / "),
-      cache_read != null && t("models.cacheHit", unitAmount(cache_read)), cache_write != null && t("models.cacheCreation", unitAmount(cache_write))].filter(Boolean).join(" · ")
+      cache && cache_read != null && t("models.cacheHit", unitAmount(cache_read)), cache && cache_write != null && t("models.cacheCreation", unitAmount(cache_write))].filter(Boolean).join(" · ")
     const from = [list, terms.converted ? t("models.officialConverted", terms.from) : terms.from].filter(Boolean).join(" ")
     const factor = (price.cost_factor_bps ?? 0) / 10000
     return terms.from === terms.currency ? t("models.officialTermsOwn", source, from, factor) : t("models.officialTerms", source, from, factor, terms.rate_micros / 1e6)

@@ -670,7 +670,7 @@ test('an account charges official prices only after the effect on each model was
     assert.deepEqual(writes(), [])
     await shown()
     const text = preview().textContent
-    assert.match(text, /After saving: 2 at the official price, 2 at another price\. 3 still have no price: 1 to confirm, 2 without a candidate\./)
+    assert.match(text, /After saving: 2 at the official price, 2 at another price\. Without a price: 3 \(1 to confirm, 2 without a candidate\)\./)
     assert.match(text, /no exchange rate for CNY.*dated.*It may be gpt\. After saving, check it on the provider page with “Confirm official prices”.*yuan.*publishes a price in CNY only.*house.*no official price that fits this name\. After saving, select “Set price” in the row of this model on the provider page/)
     assert.match(text, /gptInput 19\.44 CNY · Output 77\.76 CNY · Cache hit 1\.94 CNY · per million tokensOfficial price of OpenAI \(3\.00 \/ 12\.00 · Cache hit 0\.30 USD\) × 0\.9 × 7\.2 · gpt/)
     assert.match(text, /qwenInput 10\.80 CNY.*Official price of Alibaba \(China\) \(12\.00 \/ 48\.00 CNY\) × 0\.9 · qwen/)
@@ -750,7 +750,7 @@ test('an account charges official prices only after the effect on each model was
     const page = await mount(t, AccountDetail, { account: { ...on, deployments: [{ ...route, public_model: 'gpt', upstream_model: 'gpt' }] }, changed() {}, saved() {}, refresh() {},
       directory: { ...directory, channel_status: { saved: { state: 'ready' } }, route_stats: { saved: { price: effect.models[0].price } } } })
     assert.match(page.textContent, /This provider charges official prices\./)
-    assert.match(page.by('data-testid', 'vendor-price').textContent, /^Input 19\.44 CNY · Output 77\.76 CNY · per million tokens · Official price of OpenAI \(3\.00 \/ 12\.00 · Cache hit 0\.30 USD\) × 0\.9 × 7\.2/)
+    assert.match(page.by('data-testid', 'vendor-price').textContent, /^Input 19\.44 CNY · Output 77\.76 CNY · per million tokens · Official price of OpenAI \(3\.00 \/ 12\.00 USD\) × 0\.9 × 7\.2/)
   })
   await t.test('before a model is added, only the gateway states its price', async t => {
     const { CatalogPicker } = await load('pages/vendors/catalog.tsx')
@@ -834,6 +834,8 @@ test('an account charges official prices only after the effect on each model was
       assert.equal(why('house'), 'No price yet. The public catalog has no official price that fits this name. Select “Set price”.')
       assert.equal(why('yuan'), 'No price yet. The maker publishes a price in CNY only, which this contract cannot use. Select “Set price”.')
       assert.equal(why('listed'), 'The official price of gpt may apply instead. Check it with “Confirm official prices”.')
+      assert.equal(why('typed'), 'Your own price applies. You can use the official price of gpt instead. Check it with “Confirm official prices”.')
+      assert.equal(page.all(n => n.attrs?.has('data-official-why') && n.textContent.includes('Confirm official prices')).length, 3)
       assert.deepEqual(['dated', 'house'].map(n => row(n).by('data-testid', 'vendor-price').textContent), ['—Confirm official price', '—Set price'])
       assert.match(row('typed').by('data-testid', 'vendor-price').textContent, /Input 2\.00 CNY · Output 8\.00 CNY/)
       assert.match(page.textContent, /Models without a price: 3\. Their rows say why/)

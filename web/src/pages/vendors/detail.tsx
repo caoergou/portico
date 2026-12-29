@@ -176,8 +176,8 @@ function SavedRoute({
   const contract = contractOf(account)
   const confirms = !!contract && toConfirm(account, directory).some(row => row.routes.some(r => r.id === route.id))
   const missing = lacksPrice(routes, directory)
-  const why = !contract || !stat ? "" : missing ? whyUnpriced(t, { offers: supplier?.official_offers, published_in: supplier?.published_in }) + " " + t(confirms ? "vendors.officialConfirmHere" : "vendors.officialSetHere")
-    : confirms && !supplier?.own_price ? t("vendors.officialInstead", candidates(t, supplier?.official_offers)) + " " + t("vendors.officialConfirmHere") : ""
+  const why = !contract || !stat ? "" : missing ? whyUnpriced(t, { offers: supplier?.official_offers, published_in: supplier?.published_in }) + t("vendors.sentenceSeparator") + t(confirms ? "vendors.officialConfirmHere" : "vendors.officialSetHere")
+    : confirms ? t(supplier?.own_price ? "vendors.officialInsteadOwn" : "vendors.officialInstead", candidates(t, supplier?.official_offers)) + t("vendors.sentenceSeparator") + t("vendors.officialConfirmHere") : ""
   const fallbackStatus: SupplierStatus = {
     model: route.public_model,
     connection_id: account.id,
@@ -622,7 +622,7 @@ export function AccountDetail({ edited, fullPage, back, refreshAction, stats, ac
           </div>
           <p className="text-xs text-muted-foreground">
             {!account.deployments.length ? t("vendors.noSavedRoutes") : !contractOf(account) ? t("vendors.routeHint")
-              : [t("vendors.officialSavedHint"), unpricedRows > 0 && t("vendors.officialSavedUnpriced", unpricedRows), t("vendors.officialSavedLink")].filter(Boolean).join(" ")}
+              : [t("vendors.officialSavedHint"), unpricedRows > 0 && t("vendors.officialSavedUnpriced", unpricedRows), t("vendors.officialSavedLink")].filter(Boolean).join(t("vendors.sentenceSeparator"))}
           </p>
           {!(activeRow && rows.indexOf(activeRow) >= page * PAGE_SIZE && rows.indexOf(activeRow) < (page + 1) * PAGE_SIZE) && changes.feedback}
           <OfficialPrices account={account} directory={directory} disabled={blocked || confirm} done={applied => { if (applied) savedRoutes(); refresh() }} />

@@ -114,7 +114,7 @@ function EmptyMeans({ price, effect, note, type }: Otherwise & { type?: string }
   return (
     <p data-price-empty="" className="text-xs text-muted-foreground tabular-nums">
       {completePrice(price)
-        ? <>{t("models.emptyUses")}<AccountPrice price={price} type={type} /> · {price.source === "rate_card" ? t("vendors.bindingAccountPrice") : <PriceSource price={price} />}</>
+        ? <>{t("models.emptyUses")}<AccountPrice price={price} type={type} /> · {price.source === "rate_card" ? t("vendors.bindingAccountPrice") : <PriceSource price={price} cache />}</>
         : t("models.emptyUnpriced", unpricedEffect(t, effect)).trim()}
       {note && <span data-price-note="" className="block">{note}</span>}
     </p>
@@ -162,7 +162,7 @@ export function PriceChoice({ status, choice, choose, otherwise, factorPath, typ
       <legend className="mb-1 text-xs text-muted-foreground">{t("models.priceChoice")}</legend>
       {prices.map((o) => (
         <RadioOption key={keyOf(o)} {...of} value={keyOf(o)} title={listPrice(t, locale, o.list)} note={o.price ? <>
-          <span data-official={o.list.id} className="block text-foreground tabular-nums">{o.price.official_pricing ? <><AccountPrice price={o.price} type={type} /> · <PriceSource price={o.price} /></> : [<Rates key="r" price={o.price} type={type} />, cacheText(t, o.price)].map((x, i) => x && <React.Fragment key={i}>{i > 0 && " · "}{x}</React.Fragment>)}</span>
+          <span data-official={o.list.id} className="block text-foreground tabular-nums">{o.price.official_pricing ? <><AccountPrice price={o.price} type={type} /> · <PriceSource price={o.price} cache /></> : [<Rates key="r" price={o.price} type={type} />, cacheText(t, o.price)].map((x, i) => x && <React.Fragment key={i}>{i > 0 && " · "}{x}</React.Fragment>)}</span>
           {o.undated && <span className="block">{t("models.officialUndated", o.model)}</span>}
           {o.peak_only && <span data-official-peak="" className="block">{t("models.officialPeakOnly")}</span>}
           {!offered(status, o) && <span className="block">{t("models.officialKept")}</span>}
@@ -182,7 +182,7 @@ export function PriceChoice({ status, choice, choose, otherwise, factorPath, typ
         {choice === "own" && <div className="px-3 pb-3">{children}</div>}
       </RadioOption>
       <RadioOption {...of} value="none" title={t(completePrice(otherwise.price) ? "models.choiceAuto" : "models.choiceNone")} note={completePrice(otherwise.price)
-        ? <span className="tabular-nums"><AccountPrice price={otherwise.price} type={type} /> · {otherwise.price.source === "rate_card" ? t("vendors.bindingAccountPrice") : <PriceSource price={otherwise.price} />}</span>
+        ? <span className="tabular-nums"><AccountPrice price={otherwise.price} type={type} /> · {otherwise.price.source === "rate_card" ? t("vendors.bindingAccountPrice") : <PriceSource price={otherwise.price} cache />}</span>
         : unpricedEffect(t, otherwise.effect)} />
     </fieldset>
   )

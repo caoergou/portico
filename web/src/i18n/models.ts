@@ -676,7 +676,7 @@ export const zhCN: Record<keyof typeof en, string> = {
   "models.factorApplied": "已按合同折扣系数 {0} 计算",
   "models.officialTerms": "{0}（{1}）× {2} × {3}",
   "models.officialTermsOwn": "{0}（{1}）× {2}",
-  "models.officialConverted": "由公共目录折算为 {0}",
+  "models.officialConverted": "{0}，由公共目录折算",
   "models.perMillionTokens": "每百万 Token",
   "models.cacheHit": "缓存命中 {0}",
   "models.cacheCreation": "缓存创建 {0}",

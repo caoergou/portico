@@ -119,10 +119,11 @@ function PricePreview({ account, protocols, body }: { account: Account; protocol
   const lines = linesOf(preview.models)
   const count = (...of: PreviewModel["result"][]) => lines.filter(m => of.includes(m.result)).length
   const unpriced = count("confirm", "unmatched")
+  const sep = t("vendors.sentenceSeparator")
   return <section data-official-preview="" className="space-y-2">
     <input type="hidden" name="official_previewed" value={body} />
     <p className="font-medium" role="status">{preview.models.length
-      ? [t("vendors.officialPreview", count("official"), count("own", "other")), unpriced > 0 && t("vendors.officialPreviewUnpriced", unpriced, count("confirm"), count("unmatched"))].filter(Boolean).join(" ")
+      ? [t("vendors.officialPreview", count("official"), count("own", "other")), unpriced > 0 && t("vendors.officialPreviewUnpriced", unpriced, count("confirm"), count("unmatched"))].filter(Boolean).join(sep)
       : t("vendors.officialPreviewEmpty")}</p>
     <MissingRate currency={preview.missing_rate} link />
     <ul className="divide-y border-y text-xs">
@@ -132,10 +133,10 @@ function PricePreview({ account, protocols, body }: { account: Account; protocol
           {!m.alone && <p data-official-formats="">{m.protocols.map(id => protocols.find(p => p.id === id)?.name ?? id).join(t("models.formatSeparator"))}</p>}
           {m.price ? <>
             <p><ContractPrice price={m.price} cache /></p>
-            <p className="text-muted-foreground">{m.result === "official" ? <><PriceSource price={m.price} /> · {m.price.base_model}</>
-              : m.result === "own" ? t("vendors.officialKeepsOwn") : <>{t("vendors.officialKeepsOther")} <PriceSource price={m.price} /></>}</p>
-            {m.result === "other" && !!m.offers?.length && <p>{t("vendors.officialInstead", candidates(t, m.offers))} {t("vendors.officialConfirmLater")}</p>}
-          </> : <p className="text-warning">{whyUnpriced(t, m)} {t(m.result === "confirm" ? "vendors.officialConfirmLater" : "vendors.officialSetLater")}</p>}
+            <p className="text-muted-foreground">{m.result === "official" ? <><PriceSource price={m.price} cache /> · {m.price.base_model}</>
+              : m.result === "own" ? t("vendors.officialKeepsOwn") : <>{t("vendors.officialKeepsOther") + sep}<PriceSource price={m.price} /></>}</p>
+            {m.result === "other" && !!m.offers?.length && <p>{t("vendors.officialInstead", candidates(t, m.offers)) + sep + t("vendors.officialConfirmLater")}</p>}
+          </> : <p className="text-warning">{whyUnpriced(t, m) + sep + t(m.result === "confirm" ? "vendors.officialConfirmLater" : "vendors.officialSetLater")}</p>}
         </li>
       ))}
     </ul>
@@ -153,5 +154,5 @@ export function PriceWhenAdded({ account, model, baseModel, children }: {
   if (error) return <><PortalErrorView error={error} retry={retry} />{children()}</>
   if (!preview) return <PortalLoading />
   const m = preview.models.find(m => !m.price) ?? preview.models[0] // a format without a price needs one
-  return children(m && { price: m.price, effect: "skipped", note: m.result === "confirm" ? whyUnpriced(t, m) + " " + t("vendors.officialConfirmLater") : m.published_in?.length ? whyUnpriced(t, m) : undefined })
+  return children(m && { price: m.price, effect: "skipped", note: m.result === "confirm" ? whyUnpriced(t, m) + t("vendors.sentenceSeparator") + t("vendors.officialConfirmLater") : m.published_in?.length ? whyUnpriced(t, m) : undefined })
 }
