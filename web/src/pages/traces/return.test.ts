@@ -13,10 +13,17 @@ function mount() {
     await act(async () => root.unmount())
     vi.unstubAllGlobals()
   })
-  const first = { dataset: { requestId: "req-75" }, focus: vi.fn() }
-  const last = { dataset: { requestId: "req+76/1" }, focus: vi.fn() }
+  const row = (requestId: string) => ({
+    dataset: { requestId }, focus: vi.fn(), scrollIntoView: vi.fn(),
+    getBoundingClientRect: () => ({ top: 250, bottom: 270 }),
+  })
+  const first = row("req-75"), last = row("req+76/1")
   const scrollTo = vi.fn()
-  const scroller = { current: { scrollTo, querySelectorAll: () => [first, last] } as unknown as HTMLDivElement }
+  const scroller = { current: {
+    scrollTo, querySelectorAll: () => [first, last],
+    getBoundingClientRect: () => ({ top: 0, bottom: 700 }),
+    querySelector: () => ({ getBoundingClientRect: () => ({ bottom: 80 }) }),
+  } as unknown as HTMLDivElement }
   let actions: ReturnType<typeof useTraceReturn>
   function Probe({ id, listed, ready }: { id: string; listed: string; ready: boolean }) {
     const result = useTraceReturn(id, listed, ready, scroller)
@@ -40,6 +47,7 @@ it("keeps the detail entry's offset when the list resolves during Back", async (
   await render("", true)
   expect(scrollTo).toHaveBeenCalledWith({ top: 1399 })
   expect(first.focus).toHaveBeenCalledWith({ preventScroll: true })
+  expect(first.scrollIntoView).not.toHaveBeenCalled()
 })
 
 it("waits for rows after reload and returns once to the last request viewed", async () => {
@@ -97,5 +105,30 @@ it("returns to the last request even when a refresh kept the original opener mou
   restore()
   expect(first.focus).toHaveBeenCalledOnce()
   await render("", true)
+  expect(last.focus).toHaveBeenCalledWith({ preventScroll: true })
+})
+
+it("returns to the live search field when Enter opened an exact request ID", async () => {
+  const { render, history, first, remember, restore } = mount()
+  const search = { isConnected: true, matches: () => true, focus: vi.fn() }
+  await render("", true)
+  Object.assign(document, { activeElement: search })
+  remember()
+  await render("req-75", true)
+  history.state = null
+  await render("", true)
+  restore()
+  expect(search.focus).toHaveBeenCalledOnce()
+  expect(first.focus).not.toHaveBeenCalled()
+})
+
+it.each([20, 710])("reveals the last request when its link at %i is outside the visible list", async top => {
+  const { render, history, last } = mount()
+  last.getBoundingClientRect = () => ({ top, bottom: top + 20 })
+  await render("req-75", true)
+  await render("req+76/1", true)
+  history.state = null
+  await render("", true)
+  expect(last.scrollIntoView).toHaveBeenCalledOnce()
   expect(last.focus).toHaveBeenCalledWith({ preventScroll: true })
 })

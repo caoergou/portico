@@ -245,13 +245,21 @@ export function useTraceReturn(id: string, listed: string, ready: boolean,
     if (entry.waiting && active && active !== document.body && active !== opener.current &&
         !active.closest('[data-slot="sheet-content"][data-state="closed"]')) return
     const page = scroller.current
-    page?.scrollTo?.({ top: entry.top })
+    if (!page) return
+    page.scrollTo?.({ top: entry.top })
+    // An exact ID submitted from the search box is a keyboard shortcut.
+    // Leave focus there for the next lookup if the input is still mounted.
+    if (opener.current?.isConnected && opener.current.matches('input[type="search"]')) return
     // After reload the original opener is gone. Arrow keys can also have
     // moved to another record since the panel opened.
-    const row = Array.from(page?.querySelectorAll<HTMLElement>("[data-request-id]") ?? [])
+    const row = Array.from(page.querySelectorAll<HTMLElement>("[data-request-id]"))
       .find(el => el.dataset.requestId === entry.id)
     if (row) {
       opener.current = row
+      const bounds = page.getBoundingClientRect()
+      const top = page.querySelector("header")?.getBoundingClientRect().bottom ?? bounds.top
+      const link = row.getBoundingClientRect()
+      if (link.top < top || link.bottom > bounds.bottom) row.scrollIntoView({ block: "center", inline: "nearest" })
       row.focus({ preventScroll: true })
     }
   }, [id, listed, ready, scroller])
