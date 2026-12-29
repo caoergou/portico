@@ -1,16 +1,14 @@
 name: catalog-sync
 # Compares the bundled models.dev snapshot with models.dev once a week. When they
-# differ, one branch gets the new snapshot and one issue says what changed. A
-# maintainer opens the pull request: the settings of this repository do not let a
-# workflow open one, and its gate would wait for an approval of the runs anyway
+# differ and there is no branch bot/catalog-snapshot, the run makes it with the new
+# snapshot. A branch that exists is never changed. One issue says what a merge of
+# the branch changes, or asks for its deletion. A maintainer opens the pull
+# request: the settings of this repository do not let a workflow open one, and its
+# gate would wait for an approval of the runs anyway
 # (https://docs.github.com/en/actions/concepts/security/github_token).
 #
-# A run replaces the branch only when it ends with the workflow's own commit and
-# the run finds no open pull request from it. The push names the commit that was checked, so
-# GitHub refuses it when somebody pushed in between.
-#
-# The rules are in scripts/catalog_sync.sh and scripts/catalog_snapshot_diff.py,
-# with their tests in the catalog package.
+# The rules are in scripts/catalog_sync.sh and scripts/catalog_snapshot_diff.py.
+# Their tests are in the catalog package and run the steps below as they are.
 on:
   schedule:
     - cron: "0 1 * * 2" # Tuesday, 01:00 UTC
@@ -31,16 +29,24 @@ jobs:
     permissions:
       contents: write # the branch
       issues: write
-      pull-requests: read
     steps:
       - uses: actions/checkout@v7
         with:
           ref: main
-          # The next step reads models.dev, so no token stays in the checkout.
+          # All commits: the report starts where the branch left main.
+          fetch-depth: 0
+          # "build" and "describe" read data from models.dev and get no token, so none
+          # stays here. Only "branch" and "issue" have it.
           persist-credentials: false
       - name: Build the snapshot and compare it with main
         run: bash scripts/catalog_sync.sh build "$RUNNER_TEMP/catalog"
-      - name: Update the branch and the issue
+      - name: Make the branch when there is none
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash scripts/catalog_sync.sh publish "$RUNNER_TEMP/catalog"
+        run: bash scripts/catalog_sync.sh branch "$RUNNER_TEMP/catalog"
+      - name: Compare the branch with main and write the text
+        run: bash scripts/catalog_sync.sh describe "$RUNNER_TEMP/catalog"
+      - name: Put the text into the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/catalog_sync.sh issue "$RUNNER_TEMP/catalog"
