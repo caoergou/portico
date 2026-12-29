@@ -1,8 +1,6 @@
 package gateway
 
 import (
-	"net/http"
-	"slices"
 	"strings"
 
 	"github.com/caoergou/portico/internal/access"
@@ -237,29 +235,4 @@ func negotiateOutboundBodyForGateway(g *Gateway, outboundBody map[string]any, c 
 		return nil
 	}
 	return model.NegotiateOutbound(outboundBody, *spec)
-}
-
-// mergeCompatWarnings appends unique warning tokens into X-Portico-Compat-Warnings.
-func mergeCompatWarnings(hdr http.Header, warnings ...string) {
-	if hdr == nil || len(warnings) == 0 {
-		return
-	}
-	var merged []string
-	if existing := strings.TrimSpace(hdr.Get("X-Portico-Compat-Warnings")); existing != "" {
-		for _, tok := range strings.Split(existing, ",") {
-			if t := strings.TrimSpace(tok); t != "" && !slices.Contains(merged, t) {
-				merged = append(merged, t)
-			}
-		}
-	}
-	for _, w := range warnings {
-		for _, tok := range strings.Split(w, ",") {
-			if t := strings.TrimSpace(tok); t != "" && !slices.Contains(merged, t) {
-				merged = append(merged, t)
-			}
-		}
-	}
-	if len(merged) > 0 {
-		hdr.Set("X-Portico-Compat-Warnings", strings.Join(merged, ","))
-	}
 }

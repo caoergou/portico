@@ -436,7 +436,7 @@ func (q *modelRequest) send(r *http.Request, c candidate, w http.ResponseWriter,
 			}
 		}
 		paramWarns := negotiateOutboundBodyForGateway(q.g, translated, c)
-		mergeCompatWarnings(w.Header(), paramWarns...)
+		model.AddCompatWarnings(w.Header(), paramWarns...)
 		canonResp, usage, st, execErr := model.ExecuteDecisionCanonical(ctx, c.m, c.upstream, translated, w.Header())
 		if execErr != nil {
 			return usage, st, execErr
@@ -460,7 +460,7 @@ func (q *modelRequest) send(r *http.Request, c candidate, w http.ResponseWriter,
 		if !q.translates(protocol) && !errors.Is(decErr, errChannelInput) {
 			inBody, envWarns := prepareInboundEnvelopeForCandidate(copyBody(q.body), q.api, c)
 			paramWarns := negotiateOutboundBodyForGateway(q.g, inBody, c)
-			mergeCompatWarnings(w.Header(), append(envWarns, paramWarns...)...)
+			model.AddCompatWarnings(w.Header(), append(envWarns, paramWarns...)...)
 			switch q.api {
 			case geminiAPI:
 				raw, mErr := model.CanonicalMarshal(inBody)
@@ -2282,12 +2282,13 @@ func setSupplierResponseHeaders(hdr http.Header, showProviders bool, providerID 
 
 // copyAttemptResponseHeaders 将尝试层诊断头复制到最终响应，隐藏模式下显式删除供应商头。
 func copyAttemptResponseHeaders(dst, src http.Header, showProviders bool) {
+	if dst == nil {
+		return
+	}
 	if v := src.Get("X-Portico-Request-Id"); v != "" {
 		dst.Set("X-Portico-Request-Id", v)
 	}
-	if v := src.Get("X-Portico-Compat-Warnings"); v != "" {
-		mergeCompatWarnings(dst, v)
-	}
+	model.AddCompatWarnings(dst, src.Values(model.CompatWarningsHeader)...)
 	supWarns := model.ExtractSupplierWarnings(src)
 	if !showProviders && len(supWarns) > 0 {
 		supWarns = neutralizeHiddenSupplierWarnings(supWarns)

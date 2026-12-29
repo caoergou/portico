@@ -225,7 +225,7 @@ func ExecuteCanonical(ctx context.Context, m *manifest.Manifest, ir *CanonicalRe
 	}
 
 	if len(plan.Warnings) > 0 {
-		mergeHeaderWarningTokens(w.Header(), plan.Warnings...)
+		AddCompatWarnings(w.Header(), plan.Warnings...)
 	}
 	if len(supplierWarns) > 0 {
 		AddSupplierWarnings(w.Header(), supplierWarns...)
@@ -583,30 +583,6 @@ func extractFallbackUsageOnDecodeError(upProto Protocol, raw []byte) pricing.Usa
 	return nil
 }
 
-func mergeHeaderWarningTokens(hdr http.Header, warnings ...string) {
-	if hdr == nil || len(warnings) == 0 {
-		return
-	}
-	var merged []string
-	if existing := strings.TrimSpace(hdr.Get("X-Portico-Compat-Warnings")); existing != "" {
-		for _, tok := range strings.Split(existing, ",") {
-			if t := strings.TrimSpace(tok); t != "" && !slices.Contains(merged, t) {
-				merged = append(merged, t)
-			}
-		}
-	}
-	for _, w := range warnings {
-		for _, tok := range strings.Split(w, ",") {
-			if t := strings.TrimSpace(tok); t != "" && !slices.Contains(merged, t) {
-				merged = append(merged, t)
-			}
-		}
-	}
-	if len(merged) > 0 {
-		hdr.Set("X-Portico-Compat-Warnings", strings.Join(merged, ","))
-	}
-}
-
 func executeCanonicalMock(
 	ctx context.Context,
 	m *manifest.Manifest,
@@ -638,7 +614,7 @@ func executeCanonicalMock(
 		return nil, http.StatusBadRequest, err
 	}
 	if len(plan.Warnings) > 0 {
-		mergeHeaderWarningTokens(w.Header(), plan.Warnings...)
+		AddCompatWarnings(w.Header(), plan.Warnings...)
 	}
 
 	if clientProto == ProtocolChat {
