@@ -21,7 +21,19 @@ import (
 
 func TestConnectionAccountBillingPolicyPersistsAndScalesRates(t *testing.T) {
 	g := connectionTestGateway(t)
-	g.Catalog = catalog.NewEmbedded()
+	// A known output increase makes the summary independent of whether the
+	// current public catalog distinguishes these versions. Both currencies
+	// are present so that ignoring the account's preference fails the test.
+	g.Catalog = catalog.New()
+	g.Catalog.SetModels("alibaba-cn",
+		catalog.Model{ID: "deepseek-v4.1-flash", MaxOutput: 65_536},
+		catalog.Model{
+			ID: "deepseek-v4.1-flash-1214", MaxOutput: 131_072,
+			ModelPrice: catalog.ModelPrice{Input: new(0.3), Output: new(1.2)},
+			Prices: map[string]catalog.CardCurrencyPrice{
+				"CNY": {Currency: "CNY", InputMicrosPer1M: new(int64(2_000_000)), OutputMicrosPer1M: new(int64(8_000_000))},
+			},
+		})
 	t.Setenv("PORTICO_CHANNEL_KEY_ALIBABA_CN", "sk-bailian-test")
 
 	body := `{
@@ -84,7 +96,7 @@ func TestConnectionAccountBillingPolicyPersistsAndScalesRates(t *testing.T) {
 	if m.Price == nil || m.Price.Currency != "CNY" || m.Price.Input == nil || *m.Price.Input != 1.6 || m.Price.Output == nil || *m.Price.Output != 6.4 {
 		t.Fatalf("expected discounted CNY 1.6/6.4 price on ds-flash-latest, got %+v", m.Price)
 	}
-	if m.DescriptionZH == "" || !m.IsLatestSnapshot || len(m.WhatsNewZH) == 0 {
+	if m.DescriptionZH == "" || !m.IsLatestSnapshot || !slices.Equal(m.WhatsNewZH, []string{"最大输出 64K → 128K"}) {
 		t.Fatalf("expected rich model intelligence on /admin/api/channels summary, got %+v", m)
 	}
 }

@@ -22,7 +22,7 @@ export function dimName(dim: string, cached: boolean, t: T) {
 const isCache = (d: Dimension) => d.dim === "cache_read_tokens" || isCacheWrite(d.dim)
 
 // How the cost of one request adds up. A cache that was not used has no row.
-export function CostTable({ dims: all, cost, saved: savings }: { dims: Dimension[]; cost: React.ReactNode; saved?: Amounts }) {
+export function CostTable({ dims: all, cost, saved: savings, totalLabel }: { dims: Dimension[]; cost: React.ReactNode; saved?: Amounts; totalLabel?: string }) {
   const { t, locale } = useI18n()
   const dims = all.filter(d => d.quantity > 0 || !isCache(d))
   const cached = dims.some(isCache)
@@ -52,7 +52,7 @@ export function CostTable({ dims: all, cost, saved: savings }: { dims: Dimension
         <TableCell className={`pe-0 ${number}`}>{priced(d) ? unitPrice(d.cost, d.currency) : d.price_status === "unknown" ? t("usage.unpriced") : "—"}</TableCell>
       </TableRow>)}</TableBody>
       <TableFooter className="bg-transparent"><TableRow>
-        <TableCell colSpan={2} className="ps-0">{t("usage.total")}</TableCell>
+        <TableCell colSpan={2} className="ps-0">{totalLabel ?? t("usage.total")}</TableCell>
         <TableCell colSpan={2} className={`pe-0 ${number} whitespace-normal`}>{cost}</TableCell>
       </TableRow></TableFooter>
     </Table>

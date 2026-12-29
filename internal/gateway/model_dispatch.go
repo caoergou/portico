@@ -58,6 +58,7 @@ type modelRequest struct {
 	generate               bool
 	stream                 bool
 	bodyOnly               bool // a native probe has no generation envelope
+	retrieval              bool // embeddings and rerank have input only
 	countTokens            bool // native counting also scans for secrets before route exemptions
 	body                   map[string]any
 	ir                     *model.CanonicalRequest
@@ -1317,7 +1318,7 @@ func (g *Gateway) tryModelReservation(ctx context.Context, q *modelRequest, c ca
 	hasClip := false
 	if g.quotaRepo() != nil && g.Ledger.HasStore() {
 		boundVal, boundErr = modelAttemptBound(q, c, rates, destination)
-		hasClip = model.HasClip(q.body)
+		hasClip = !q.retrieval && model.HasClip(q.body)
 	}
 	bound := func() (int64, error) { return boundVal, boundErr }
 	err := g.withReservationPolicy(ctx, call.Principal, func(ctx context.Context, tx access.QuotaTx, policy quotaPolicy) error {
@@ -1400,6 +1401,9 @@ func (g *Gateway) reserveSpend(ctx context.Context, tx access.QuotaTx, call *Cal
 }
 
 func modelAttemptBound(q *modelRequest, c candidate, rates attemptRates, destination channelDestination) (int64, error) {
+	if q.retrieval {
+		return retrievalAttemptBound(q.body, c, rates)
+	}
 	// A provider may bill the search results on multiple turns. Neither
 	// the context window nor max_uses bounds cumulative input.
 	if kind := q.searchKind(); kind == automaticSearchKind {

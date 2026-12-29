@@ -1,6 +1,7 @@
 package provider
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -49,13 +50,24 @@ func TestCatalogIDsPutTheEntryForTheAddressFirst(t *testing.T) {
 // are left out: code may branch on a format.
 func TestOtherPackagesDoNotBranchOnASupplier(t *testing.T) {
 	var ids []string
+	var quotedIDs [][]byte
 	for _, d := range definitions {
 		if !slices.Contains([]string{"anthropic", "gemini", "openai"}, d.ID) {
 			ids = append(ids, regexp.QuoteMeta(d.ID))
+			quotedIDs = append(quotedIDs, []byte(`"`+d.ID+`"`))
 		}
 	}
 	branch := regexp.MustCompile(`(?:[!=]=\s*|case [^:\n]*)"(?:` + strings.Join(ids, "|") + `)"`)
-	if !branch.MatchString(`if pid == "qwen" {`) || !branch.MatchString(`case "gemini", "qwen":`) {
+	findBranch := func(source []byte) []byte {
+		for _, id := range quotedIDs {
+			if bytes.Contains(source, id) {
+				// Search the whole file: the comparison may span lines.
+				return branch.Find(source)
+			}
+		}
+		return nil
+	}
+	if findBranch([]byte(`if pid == "qwen" {`)) == nil || findBranch([]byte(`case "gemini", "qwen":`)) == nil {
 		t.Fatal("the pattern does not find a supplier branch")
 	}
 	for _, dir := range []string{"access", "gateway", "meter", "model", "pricing", "quota"} {
@@ -68,7 +80,10 @@ func TestOtherPackagesDoNotBranchOnASupplier(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if found := branch.Find(source); found != nil && !strings.HasSuffix(file, "_test.go") {
+			if strings.HasSuffix(file, "_test.go") {
+				continue
+			}
+			if found := findBranch(source); found != nil {
 				t.Errorf("%s branches on a supplier (%s); declare the rule in the supplier's file", file, found)
 			}
 		}
