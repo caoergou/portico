@@ -46,7 +46,7 @@ func PriceWithTier(m *manifest.Manifest, cat *catalog.Catalog, model string, u U
 			}
 			rates := CatalogReferenceRates(cat, providerID, modelID)
 			tokenUsage := Usage{}
-			for _, tk := range []string{"input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens"} {
+			for _, tk := range []string{"input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens", Write5m, Write1h, InvalidCacheWrite} {
 				if v, ok := u[tk]; ok {
 					tokenUsage[tk] = v
 					used[tk] = true
@@ -201,8 +201,22 @@ func ModelBoundRates(m *manifest.Manifest, cat *catalog.Catalog, model string, i
 		return rates
 	}
 	cm, ok := cat.Lookup(m.Provider(), model)
-	if !ok || len(cm.Tiers) == 0 {
+	if !ok {
 		return rates
+	}
+	if cm.CacheWrite1hBps > 0 {
+		long := CatalogReferenceRates(cat, m.Provider(), model).WithExplicitCache(false, true)
+		include := func(p *int64) {
+			if p != nil {
+				rates["cache_write_tokens"] = max(rates["cache_write_tokens"], float64(*p)/1e6)
+			}
+		}
+		include(long.CacheWriteMicrodollarsPer1M)
+		for _, t := range long.Tiers {
+			if input > t.AboveTokens {
+				include(t.CacheWriteMicrodollarsPer1M)
+			}
+		}
 	}
 	for _, tier := range cm.Tiers {
 		if tier.AboveTokens > 0 && input > tier.AboveTokens {
@@ -225,6 +239,10 @@ func ModelBoundRates(m *manifest.Manifest, cat *catalog.Catalog, model string, i
 }
 
 func priceModelWithTier(m *manifest.Manifest, cat *catalog.Catalog, model string, u Usage) ([]meter.Dim, int) {
+	if u.hasWriteDetails() {
+		_, dims, _, tier := ComputeMicrodollarsWithTier(ResolveManifestModelRates(m, cat, model), u)
+		return dims, tier
+	}
 	rates, currency, _ := ModelRates(m, cat, model)
 	appliedTier := 0
 	if manifestUsesCatalog(m) && cat != nil {
@@ -333,6 +351,13 @@ type RateCard struct {
 // ResolvedRates holds integer rates per 1M tokens, in millionths of Currency,
 // along with explicit provenance.
 type ResolvedRates struct {
+	// Preserve the default write prices when the request selects one hour
+	// for the hold. A Messages receipt can report both lifetimes.
+	defaultWrites *ResolvedRates
+	// Direct Anthropic can report mixed durations even when the request
+	// marker used to price the hold was outside messages (e.g. a tool).
+	splitWrites bool
+
 	ContextThresholdTokens      int64       `json:"context_threshold_tokens,omitempty"`
 	Source                      PriceSource `json:"source"`
 	Currency                    string      `json:"currency,omitempty"`
@@ -364,8 +389,8 @@ type ResolvedRates struct {
 // WithExplicitCache returns the rates of a request whose prompt carries
 // cache_control breakpoints (marked). Some providers read such a cache at another price than one they
 // matched on their own, and never mix the two in one request. oneHour is true
-// when a breakpoint asks for a one-hour lifetime; every write then has that
-// price, since usage does not tell the lifetimes apart.
+// when a breakpoint asks for a one-hour lifetime. Reported durations take
+// precedence. Direct Anthropic also reserves enough for tool breakpoints.
 func (r ResolvedRates) WithExplicitCache(marked, oneHour bool) ResolvedRates {
 	base := r.InputMicrodollarsPer1M
 	special := func(input, exact *int64, bps int64) *int64 {
@@ -386,6 +411,10 @@ func (r ResolvedRates) WithExplicitCache(marked, oneHour bool) ResolvedRates {
 		if p := special(input, r.CacheWrite1hMicrodollarsPer1M, r.CacheWrite1hBps); oneHour && p != nil {
 			*write = p
 		}
+	}
+	if oneHour && r.defaultWrites == nil && (r.CacheWrite1hBps > 0 || r.CacheWrite1hMicrodollarsPer1M != nil) {
+		baseRates := r
+		r.defaultWrites = &baseRates
 	}
 	reprice(r.InputMicrodollarsPer1M, &r.CacheReadMicrodollarsPer1M, &r.CacheWriteMicrodollarsPer1M)
 	r.Tiers = slices.Clone(r.Tiers)
@@ -503,6 +532,7 @@ func ComputeMicrodollarsWithTier(rates ResolvedRates, u Usage) (microdollars *in
 	outRate := rates.OutputMicrodollarsPer1M
 	crRate := rates.CacheReadMicrodollarsPer1M
 	cwRate := rates.CacheWriteMicrodollarsPer1M
+	var writeTier int64
 
 	if ratesKnown && len(sortedTiers) > 0 {
 		if totalCtx, ok := totalPromptContextTokens(u); ok {
@@ -517,6 +547,7 @@ func ComputeMicrodollarsWithTier(rates ResolvedRates, u Usage) (microdollars *in
 				outRate = matched.OutputMicrodollarsPer1M
 				crRate = matched.CacheReadMicrodollarsPer1M
 				cwRate = matched.CacheWriteMicrodollarsPer1M
+				writeTier = matched.AboveTokens
 				if matched.AboveTokens <= int64(math.MaxInt) {
 					contextTierApplied = int(matched.AboveTokens)
 				}
@@ -533,7 +564,7 @@ func ComputeMicrodollarsWithTier(rates ResolvedRates, u Usage) (microdollars *in
 		{name: "input_tokens", required: true, ratePtr: inRate},
 		{name: "output_tokens", required: true, ratePtr: outRate},
 		{name: "cache_read_tokens", required: false, ratePtr: crRate},
-		{name: "cache_write_tokens", required: false, ratePtr: cwRate},
+		{name: "cache_write_tokens", required: u.hasWriteDetails(), ratePtr: cwRate},
 	}
 
 	totalPicodollars := new(big.Int)
@@ -552,6 +583,21 @@ func ComputeMicrodollarsWithTier(rates ResolvedRates, u Usage) (microdollars *in
 		tok, ok := validTokenQuantity(rawQ)
 		if !ok {
 			incomplete = true
+			continue
+		}
+		if spec.name == "cache_write_tokens" && tok > 0 && rates.splitWrites && rates.defaultWrites != nil && !u.hasWriteDetails() {
+			// A one-hour marker can coexist with five-minute writes. A total
+			// alone does not say which writes actually occurred.
+			spec.ratePtr = nil
+		}
+		if spec.name == "cache_write_tokens" && u.hasWriteDetails() {
+			d := priceCacheWrites(rates, u, tok, writeTier, ratesKnown, totalPicodollars)
+			if d.PriceStatus == "known" {
+				d.Currency = currency
+			} else {
+				incomplete = true
+			}
+			dims = append(dims, d)
 			continue
 		}
 		if !ratesKnown {
@@ -592,7 +638,7 @@ func ComputeMicrodollarsWithTier(rates ResolvedRates, u Usage) (microdollars *in
 	var extraKeys []string
 	for k := range u {
 		switch k {
-		case "input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens", "pixels":
+		case "input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens", "pixels", Write5m, Write1h, InvalidCacheWrite:
 			continue
 		default:
 			extraKeys = append(extraKeys, k)

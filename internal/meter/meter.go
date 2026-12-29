@@ -25,14 +25,25 @@ func (r Row) HasUnpricedSearch() bool {
 	return slices.ContainsFunc(r.Dims, func(d Dim) bool { return d.Dim == UnpricedSearchFee && d.PriceStatus == "unknown" })
 }
 
+// CacheWriteBreakdown records the quantities and the two selected rates
+// behind a single cache_write_tokens dimension. Rates are in millionths
+// of the dimension's currency per million tokens.
+type CacheWriteBreakdown struct {
+	FiveMinuteTokens int64  `json:"five_minute_tokens"`
+	OneHourTokens    int64  `json:"one_hour_tokens"`
+	FiveMinuteRate   *int64 `json:"five_minute_rate,omitempty"`
+	OneHourRate      *int64 `json:"one_hour_rate,omitempty"`
+}
+
 // Dim is one metered quantity in a row.
 type Dim struct {
-	Dim         string  `json:"dim"`
-	Quantity    float64 `json:"quantity"`
-	UnitPrice   float64 `json:"unit_price"`
-	Currency    string  `json:"currency,omitempty"`
-	Cost        float64 `json:"cost"`
-	PriceStatus string  `json:"price_status,omitempty"`
+	CacheWrite  *CacheWriteBreakdown `json:"cache_write,omitempty"`
+	Dim         string               `json:"dim"`
+	Quantity    float64              `json:"quantity"`
+	UnitPrice   float64              `json:"unit_price"`
+	Currency    string               `json:"currency,omitempty"`
+	Cost        float64              `json:"cost"`
+	PriceStatus string               `json:"price_status,omitempty"`
 }
 
 // Quantity-only dimensions have no price to add. A recorded price needs a
@@ -55,10 +66,11 @@ func (d Dim) costCurrency() string {
 func (d Dim) MarshalJSON() ([]byte, error) {
 	if d.PriceStatus == "unknown" {
 		return json.Marshal(struct {
-			Dim         string  `json:"dim"`
-			Quantity    float64 `json:"quantity"`
-			PriceStatus string  `json:"price_status"`
-		}{d.Dim, d.Quantity, d.PriceStatus})
+			Dim         string               `json:"dim"`
+			Quantity    float64              `json:"quantity"`
+			PriceStatus string               `json:"price_status"`
+			CacheWrite  *CacheWriteBreakdown `json:"cache_write,omitempty"`
+		}{d.Dim, d.Quantity, d.PriceStatus, d.CacheWrite})
 	}
 	type plain Dim
 	return json.Marshal(plain(d))

@@ -1,0 +1,53 @@
+package model
+
+import (
+	"encoding/json"
+
+	"testing"
+
+	"github.com/caoergou/portico/internal/pricing"
+)
+
+func TestMessagesCacheWriteReceipt(t *testing.T) {
+	var a anthropicUsage
+	for _, wire := range []string{
+		`{"input_tokens":10,"cache_creation_input_tokens":9,"cache_creation":{"ephemeral_1h_input_tokens":4}}`,
+		`{"cache_creation":{"ephemeral_5m_input_tokens":5},"output_tokens":2}`,
+		`{"cache_creation_input_tokens":6,"cache_creation":{"ephemeral_1h_input_tokens":1},"output_tokens":1}`,
+	} {
+		var delta anthropicUsage
+		if err := json.Unmarshal([]byte(wire), &delta); err != nil {
+			t.Fatal(err)
+		}
+		a.update(&delta)
+	}
+	u := a.toUsage()
+	if u[pricing.Write5m] != 5 || u[pricing.Write1h] != 4 || u["cache_write_tokens"] != 9 || u["output_tokens"] != 2 {
+		t.Fatal(u)
+	}
+	if wire := messageUsage(u); len(wire) != 3 || wire["cache_creation_input_tokens"] != 9 {
+		t.Fatal(wire)
+	}
+	a.CacheCreationTokens = nil
+	if got := a.toUsage()["cache_write_tokens"]; got != 9 {
+		t.Fatal("missing computed total", got)
+	}
+}
+
+func TestMessagesCacheWriteInvalidSplit(t *testing.T) {
+	for _, s := range []string{
+		`"cache_creation_input_tokens":8,"cache_creation":{"ephemeral_5m_input_tokens":3,"ephemeral_1h_input_tokens":4}`,
+		`"cache_creation_input_tokens":7,"cache_creation":{"ephemeral_5m_input_tokens":7,"ephemeral_1h_input_tokens":-1}`,
+		`"cache_creation":{"ephemeral_1h_input_tokens":5}`,
+	} {
+		var a anthropicUsage
+		if err := json.Unmarshal([]byte(`{"input_tokens":5,"output_tokens":2,`+s+`}`), &a); err != nil {
+			t.Fatal(err)
+		}
+		zero := new(int64)
+		r := pricing.ResolvedRates{Source: pricing.SourceCatalog, InputMicrodollarsPer1M: zero, OutputMicrodollarsPer1M: zero, CacheWriteMicrodollarsPer1M: zero}
+		if c, _, pending := pricing.ComputeMicrodollars(r, a.toUsage()); !pending || c != nil {
+			t.Fatalf("accepted %s", s)
+		}
+	}
+}

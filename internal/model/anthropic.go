@@ -155,6 +155,10 @@ type anthropicUsage struct {
 	OutputTokens        *float64 `json:"output_tokens"`
 	CacheReadTokens     *float64 `json:"cache_read_input_tokens"`
 	CacheCreationTokens *float64 `json:"cache_creation_input_tokens"`
+	CacheCreation       struct {
+		FiveMinutes *float64 `json:"ephemeral_5m_input_tokens"`
+		OneHour     *float64 `json:"ephemeral_1h_input_tokens"`
+	} `json:"cache_creation"`
 }
 
 // Stream usage events contain cumulative counts and can omit unchanged fields.
@@ -162,18 +166,12 @@ func (a *anthropicUsage) update(v *anthropicUsage) {
 	if v == nil {
 		return
 	}
-	if v.InputTokens != nil {
-		a.InputTokens = v.InputTokens
-	}
-	if v.OutputTokens != nil {
-		a.OutputTokens = v.OutputTokens
-	}
-	if v.CacheReadTokens != nil {
-		a.CacheReadTokens = v.CacheReadTokens
-	}
-	if v.CacheCreationTokens != nil {
-		a.CacheCreationTokens = v.CacheCreationTokens
-	}
+	mergeUsageField(&a.InputTokens, v.InputTokens)
+	mergeUsageField(&a.OutputTokens, v.OutputTokens)
+	mergeUsageField(&a.CacheReadTokens, v.CacheReadTokens)
+	mergeUsageField(&a.CacheCreationTokens, v.CacheCreationTokens)
+	mergeUsageField(&a.CacheCreation.FiveMinutes, v.CacheCreation.FiveMinutes)
+	mergeUsageField(&a.CacheCreation.OneHour, v.CacheCreation.OneHour)
 }
 
 func (a *anthropicUsage) toUsage() pricing.Usage {
@@ -185,8 +183,22 @@ func (a *anthropicUsage) toUsage() pricing.Usage {
 	if validCount(a.InputTokens) {
 		u["input_tokens"] = *a.InputTokens
 	}
+	// The aggregate counts once towards context and quotas. The breakdown
+	// selects the two write prices, independently of the requested lifetime.
+	five, hour := a.CacheCreation.FiveMinutes, a.CacheCreation.OneHour
 	if validCount(a.CacheCreationTokens) {
 		u["cache_write_tokens"] = *a.CacheCreationTokens
+	} else if a.CacheCreationTokens != nil && (five != nil || hour != nil) {
+		u[pricing.InvalidCacheWrite] = 1
+	} else if validCount(five) && validCount(hour) && *five+*hour <= maxExactTokens {
+		u["cache_write_tokens"] = *five + *hour
+	}
+	for key, n := range map[string]*float64{pricing.Write5m: five, pricing.Write1h: hour} {
+		if validCount(n) {
+			u[key] = *n
+		} else if n != nil {
+			u[pricing.InvalidCacheWrite] = 1
+		}
 	}
 	if validCount(a.CacheReadTokens) {
 		u["cache_read_tokens"] = *a.CacheReadTokens
@@ -204,6 +216,8 @@ func messageUsage(u pricing.Usage) map[string]float64 {
 	usage := make(map[string]float64, len(u))
 	for k, v := range u {
 		switch k {
+		case pricing.Write5m, pricing.Write1h, pricing.InvalidCacheWrite:
+			continue // billing metadata, never top-level Messages fields
 		case "cache_read_tokens":
 			k = "cache_read_input_tokens"
 		case "cache_write_tokens":
