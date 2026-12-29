@@ -409,3 +409,85 @@ func TestMembersCountUnknownCostsLikeTheOverview(t *testing.T) {
 		}
 	}
 }
+
+// The overview should still point at the same member request after an
+// administrator tests ten unpriced routes, even when both use the same model.
+func TestUnpricedProbesStayOutOfMemberCostCount(t *testing.T) {
+	eachLedger(t, func(t *testing.T, e *env) {
+		at := time.Now().UTC().Add(-time.Hour).Truncate(time.Hour)
+		day := "from=" + at.Format(time.DateOnly) + "&to=" + at.Format(time.DateOnly)
+		overview := func(wantTests float64) {
+			t.Helper()
+			var got struct {
+				Unknown int                `json:"pending_cost_rows"`
+				Tests   map[string]float64 `json:"test_cost"`
+			}
+			code, _, raw := e.do("GET", "/admin/api/overview?"+day, "ka", nil)
+			if err := json.Unmarshal([]byte(raw), &got); err != nil || code != http.StatusOK {
+				t.Fatalf("overview: HTTP %d, %v", code, err)
+			}
+			if got.Unknown != 1 || got.Tests["USD"] != wantTests {
+				t.Errorf("overview: %d unknown and %v test cost, want 1 unknown and USD %v", got.Unknown, got.Tests, wantTests)
+			}
+		}
+		rows := costRows(at)
+		priced, member := rows[0], rows[1]
+		member.Origin = meter.OriginClient
+		member.Attempts[0].DeploymentID = "east-0"
+		recordRequests(t, e, member)
+		overview(0)
+
+		var probes []string
+		for i := range 10 {
+			probe := member
+			probe.Time = at.Add(time.Duration(i+2) * time.Second)
+			probe.RequestID, probe.User = fmt.Sprint("probe-", i), "alice"
+			probe.Origin, probe.Tested = meter.OriginTest, "route"
+			deployment := fmt.Sprint("east-", i)
+			probe.Capability = meter.ProbeCapability + deployment
+			probe.Attempts = slices.Clone(member.Attempts)
+			probe.Attempts[0].DeploymentID, probe.Attempts[0].Test = deployment, true
+			recordRequests(t, e, probe)
+			probes = append(probes, probe.RequestID)
+		}
+		slices.Reverse(probes)
+		overview(0)
+		priced.Capability, priced.Origin, priced.User = meter.ProbeCapability+"paid", meter.OriginTest, "alice"
+		priced.Attempts[0].Test = true
+		recordRequests(t, e, priced)
+		overview(0.02)
+
+		for filter, want := range map[string][]string{
+			"cost=unknown":             {member.RequestID},
+			"cost=unknown&origin=all":  append(slices.Clone(probes), member.RequestID),
+			"cost=unknown&origin=test": probes,
+			"cost=known&origin=test":   {priced.RequestID},
+		} {
+			query := day + "&" + filter
+			page := listRequests(t, e, query)
+			bars := 0
+			for _, b := range page.Summary.Buckets {
+				bars += b.Calls
+			}
+			if ids := requestIDs(page.Rows); !slices.Equal(ids, want) || page.Matched != len(want) || page.Summary.Calls != len(want) || bars != len(want) {
+				t.Errorf("%s lists %v, matched %d, summary %d, chart %d, want %v", filter, ids, page.Matched, page.Summary.Calls, bars, want)
+			}
+			code, _, raw := e.do("GET", "/admin/api/audit.csv?"+query, "ka", nil)
+			lines, err := csv.NewReader(strings.NewReader(raw)).ReadAll()
+			if err != nil || code != http.StatusOK || len(lines) == 0 {
+				t.Fatalf("%s CSV: HTTP %d, %v", filter, code, err)
+			}
+			id := slices.Index(lines[0], "request_id")
+			if id < 0 {
+				t.Fatal("missing request_id column")
+			}
+			var exported []string
+			for _, line := range lines[1:] {
+				exported = append(exported, line[id])
+			}
+			if !slices.Equal(exported, want) {
+				t.Errorf("%s exports %v, want %v", filter, exported, want)
+			}
+		}
+	})
+}
