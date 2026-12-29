@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/caoergou/portico/internal/catalog"
@@ -320,4 +321,72 @@ func TestProviderUsageAndCacheSettlement(t *testing.T) {
 			t.Fatalf("unquoted cache_write_tokens must stay cost_pending: micro=%v pending=%d cw=%v", micro, pending, cwTok)
 		}
 	})
+}
+
+func TestMessagesInvalidFinalSettlement(t *testing.T) {
+	const stream = `event: message_start
+data: {"type":"message_start","message":{"id":"msg_mock","type":"message","role":"assistant","model":"claude-sonnet-4-6","content":[],"usage":{"input_tokens":8,"output_tokens":100}}}
+
+event: content_block_start
+data: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"ok"}}
+
+event: content_block_stop
+data: {"type":"content_block_stop","index":0}
+
+event: message_delta
+data: {"type":"message_delta","delta":{"stop_reason":"end_turn","stop_sequence":null},"usage":{"output_tokens":-1}}
+
+event: message_stop
+data: {"type":"message_stop"}
+
+`
+	const chat = `{"model":"pool","max_tokens":200,"stream":true,"messages":[{"role":"user","content":"hello"}]}`
+	for _, tc := range []struct{ path, body string }{
+		{"/v1/messages", chat},
+		{"/v1/chat/completions", chat},
+		{"/v1/responses", `{"model":"pool","max_output_tokens":200,"stream":true,"input":"hello"}`},
+	} {
+		t.Run(strings.TrimPrefix(tc.path, "/v1/"), func(t *testing.T) {
+			e := limitsFixture(t)
+			var hits atomic.Int64
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				hits.Add(1)
+				if r.Method != "POST" || r.URL.Path != "/v1/messages" {
+					t.Error("unexpected endpoint")
+				}
+				w.Header().Set("Content-Type", "text/event-stream")
+				_, _ = w.Write([]byte(stream))
+			}))
+			t.Cleanup(server.Close)
+			input, output := int64(1_000_000), int64(2_000_000)
+			ch := Channel{
+				ID: "local-usage", Name: "local-usage", Protocol: string(messagesAPI),
+				BaseURL: server.URL, PublicModel: "pool", UpstreamModel: "claude-sonnet-4-6", Priority: 10, Enabled: true,
+				RateCard: &pricing.RateCard{Currency: "USD", InputMicrodollarsPer1M: &input, OutputMicrodollarsPer1M: &output},
+			}
+			if code, _, raw := e.do("POST", "/admin/api/channels", "ka", ch); code != http.StatusCreated {
+				t.Fatalf("add channel: %d %s", code, raw)
+			}
+			w := limitsRequest(t, e, "POST", tc.path, "", "kb", tc.body, 200)
+			if hits.Load() != 1 || !strings.Contains(w.Body.String(), `"ok"`) {
+				t.Fatalf("hits=%d, stream=%s", hits.Load(), w.Body)
+			}
+			id := w.Header().Get("X-Portico-Request-Id")
+			first := waitForAuditRow(t, e, id)
+			rows, err := e.g.Ledger.QueryHistory(t.Context(), meter.UsageFilter{RequestID: id})
+			if err != nil || len(rows) != 1 {
+				t.Fatalf("ledger rows=%d err=%v", len(rows), err)
+			}
+			row := rows[0]
+			if row.Microdollars != nil {
+				t.Errorf("settled %d microdollars despite invalid final output", *row.Microdollars)
+			}
+			if !row.CostPending || !first.CostPending || first.Microdollars != nil || row.InputTokens == nil || *row.InputTokens != 8 || row.OutputTokens != nil {
+				t.Error("want known input only and a pending cost in both ledger and audit")
+			}
+		})
+	}
 }

@@ -2488,7 +2488,6 @@ func (messagesProtocolCodec) DecodeStream(ctx context.Context, r io.Reader, stat
 			if !sameDialect && !started {
 				return false, errors.New("missing message_start")
 			}
-			totalUsage.update(e.Usage)
 			if e.Delta.StopReason != "" {
 				hasStopReason = true
 				switch e.Delta.StopReason {
@@ -2511,6 +2510,7 @@ func (messagesProtocolCodec) DecodeStream(ctx context.Context, r io.Reader, stat
 					}
 				}
 			}
+			totalUsage.update(e.Usage)
 			ev := CanonicalStreamEvent{
 				Kind:           StreamEventUsage,
 				Usage:          totalUsage.toUsage(),
@@ -2551,7 +2551,19 @@ func (messagesProtocolCodec) DecodeStream(ctx context.Context, r io.Reader, stat
 			return false, emit(ev)
 		}
 	})
-	return verifier.Finish(err)
+	usage, err := verifier.Finish(err)
+	// The verifier keeps earlier counts when a snapshot omits them. Messages
+	// also omits damaged counts until the provider corrects them.
+	if totalUsage.badInput {
+		delete(usage, "input_tokens")
+	}
+	if totalUsage.badOutput {
+		delete(usage, "output_tokens")
+	}
+	if len(usage) == 0 {
+		return nil, err
+	}
+	return usage, err
 }
 
 func patchAnthropicRedactedStartFrame(frame, data []byte, sealed string) []byte {
