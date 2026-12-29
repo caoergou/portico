@@ -1,12 +1,14 @@
 # Portico
 
-**A self-hosted AI gateway for your organization. Decide who can use which models, cap what they spend and look up what a request did.**
+**A self-hosted AI gateway for teams. Give people and scheduled jobs separate keys, share a spending limit and trace costs by request ID.**
 
 > **Early and moving fast.** There is no packaged release yet, so you build from source, and behavior can change between commits. The first release, v0.1.0, will cover models and web search.
 
-[简体中文](README.zh-CN.md) · [Open the demo](https://portico-demo-1jbz.onrender.com) · [Try it locally](#try-portico) · [Documentation](#documentation)
+[简体中文](README.zh-CN.md) · [Website](https://eric.run.place/portico/) · [Open the demo](https://portico-demo-1jbz.onrender.com) · [Try it locally](#try-portico) · [Documentation](#documentation)
 
-If you are the person colleagues ask for API keys, connect each provider once and keep its key on the gateway. Everyone gets a Portico key of their own and keeps using the tools they already have.
+Connect each provider once and keep its key on the gateway. Teammates use their own Portico keys in tools like Claude Code and Codex CLI. A scheduled job uses a service account with an owner.
+
+**What if a job hits its budget on step nine?** [Follow the Weekly report example](docs/demo.md) while the demo wakes up. The first eight requests count against the shared limit. Portico refuses the ninth before sending it, so that request costs nothing. The demo uses simulated providers.
 
 ## What it does
 
