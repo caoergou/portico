@@ -4,6 +4,8 @@
 
 > This file ships alone in the release bundle, so its links point to the repository. Before the first public release (v0.1.0) there is no bundle. Use **Install from source** below. [Installation and sign-in](https://github.com/caoergou/portico/blob/main/docs/guide/install.md) has the full steps. Decide between local accounts and OIDC before the first start.
 
+This is the Compose setup, for a host that runs Portico for other people. For a first instance of your own, [one `docker run`](https://github.com/caoergou/portico/blob/main/docs/guide/install.md#start-a-new-instance) is enough, and you can move its volumes to Compose later.
+
 ## Start Portico
 
 ### Install from the release bundle
