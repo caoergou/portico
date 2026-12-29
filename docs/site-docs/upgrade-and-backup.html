@@ -73,7 +73,7 @@
 <h2 id="what-to-back-up">What to back up</h2>
 <p>Keep off-host backups of two separate things:</p>
 <ol>
-<li><strong>SQLite data volume</strong> (<code>portico-data</code>, mounted at <code>/var/lib/portico</code> in Compose and in the <code>docker run</code> command of the <a href="install.html">installation guide</a>, or at <code>/data</code> by default): stores <code>portico.db</code>, including members, key metadata, sealed provider accounts, spend limits, holds, audit records, and the usage ledger.</li>
+<li><strong>SQLite data volume</strong> (<code>portico-data</code>, mounted at <code>/var/lib/portico</code> for the Docker image in both <a href="install.html">installation methods</a>, with <code>/data</code> as the standalone binary’s default directory): stores <code>portico.db</code>, including members, key metadata, sealed provider accounts, spend limits, holds, audit records, and the usage ledger.</li>
 <li><strong>Credential sealing key</strong>:
    - If you used first-run <code>/setup</code>, keep both the <code>portico-keys</code> volume (<code>/keys</code>) and the one-time key backup you downloaded after setup.
    - If you supply the sealing key through the environment, back up <code>PORTICO_CREDENTIAL_SEAL_KEY</code> (and <code>PORTICO_PREVIOUS_CREDENTIAL_SEAL_KEY</code> when rotating). The default <code>compose.yaml</code> forwards those two variables; if you use <code>PORTICO_CREDENTIAL_SEAL_KEYS</code> for multi-key keyring rotation, add <code>PORTICO_CREDENTIAL_SEAL_KEYS</code> explicitly under <code>services.portico.environment</code> in <code>compose.yaml</code> and back up its value as well.

@@ -73,7 +73,7 @@
 <h2 id="需要备份的内容">需要备份的内容</h2>
 <p>请将以下两项内容分别保存在宿主机之外：</p>
 <ol>
-<li><strong>SQLite 数据卷</strong>（<code>portico-data</code>，在 Compose 和<a href="install.html">安装指南</a>的 <code>docker run</code> 命令中挂载于 <code>/var/lib/portico</code>，默认目录为 <code>/data</code>）：存放 <code>portico.db</code>，包含成员、密钥元数据、已封存的供应商账号、花费上限、实时预留、审计记录与用量账本。</li>
+<li><strong>SQLite 数据卷</strong>（<code>portico-data</code>，<a href="install.html">安装指南</a>中的两种方式都将它挂载到 Docker 镜像的 <code>/var/lib/portico</code>，直接运行二进制文件时默认使用 <code>/data</code>）：存放 <code>portico.db</code>，包含成员、密钥元数据、已封存的供应商账号、花费上限、实时预留、审计记录与用量账本。</li>
 <li><strong>凭证封存密钥</strong>：
    - 若通过首次 <code>/setup</code> 完成初始化，请同时保留 <code>portico-keys</code> 数据卷（<code>/keys</code>）以及初始化完成时下载的一次性密钥备份。
    - 若通过环境变量提供封存密钥，请备份 <code>PORTICO_CREDENTIAL_SEAL_KEY</code>（轮转期间同步备份 <code>PORTICO_PREVIOUS_CREDENTIAL_SEAL_KEY</code>）。默认 <code>compose.yaml</code> 已透传这两个变量；如使用 <code>PORTICO_CREDENTIAL_SEAL_KEYS</code> 进行多密钥环轮转，请在 <code>compose.yaml</code> 的 <code>services.portico.environment</code> 下显式补充映射 <code>PORTICO_CREDENTIAL_SEAL_KEYS</code>，并同步备份其值。

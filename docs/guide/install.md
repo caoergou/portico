@@ -93,7 +93,7 @@ To upgrade or roll back, follow [Upgrade a single container](upgrade-and-backup.
 
 ### Use Compose when the host runs for other people
 
-**Already running Portico with `docker run`? Stop here.** The steps below create a second, empty instance. They do not move the data of the one you run, and they need the port that it holds.
+**Already running Portico with `docker run`?** [Move the existing instance to Compose](#move-an-existing-instance-to-compose). The steps below create a separate, empty instance.
 
 Compose v2 runs the same image with a read-only root file system, no Linux capabilities, automatic restarts and regular updates of the model catalog and its prices.
 
@@ -116,6 +116,89 @@ Compose v2 runs the same image with a read-only root file system, no Linux capab
    ```sh
    docker compose exec portico portico-server setup-token
    ```
+
+### Move an existing instance to Compose
+
+Use these steps for the `portico` container from this guide with two named volumes and a loopback port. Keep the original start command and settings. Stop here if the container uses `--rm`, custom networking or a different command. Plan downtime and keep traffic off the instance until you have checked it.
+
+**Prepare a new directory.** Copy [compose.yaml](https://github.com/caoergou/portico/blob/main/deploy/selfhost/compose.yaml) into it. Use a fresh Bash session there. Check that the project name `portico-move` and local image tag `portico:move` are unused. Shell variables override `.env`, so clear them first. List the mounts, variable names and port, then tag the exact image in use, even after a rollback to `portico:previous`.
+
+```sh
+unset "${!PORTICO_@}" "${!COMPOSE_@}" DATABASE_URL
+docker inspect --format '{{range .Mounts}}{{println .Type .Name .Destination}}{{end}}' portico
+docker inspect --format '{{range .Config.Env}}{{println (index (split . "=") 0)}}{{end}}' portico
+docker port portico
+docker tag "$(docker inspect --format '{{.Image}}' portico)" portico:move
+```
+
+**Create a private `.env`** (mode `600`). Start with these values for the original quick start. Keep the old catalog setting if you changed it. Set `PORTICO_PORT` to the old host port if it differs from 8080.
+
+```env
+COMPOSE_PROJECT_NAME=portico-move
+PORTICO_IMAGE=portico:move
+PORTICO_CATALOG_URL=off
+```
+
+Copy every setting from the original `portico.env` and every `-e` option, including the public URL and any keys. Keep the effective value once per variable. Single-quote secrets in `.env`. Compare the names with the list above. If you cannot recover a value, stop. Raw `docker inspect` and `docker compose config` output can contain secrets.
+
+**Save `compose.override.yaml`** beside `compose.yaml`. Match the names printed for `/var/lib/portico` and `/keys`. Change **only the two values after `name:`**. The service refers to the keys above them. Renaming a key can give you an empty volume.
+
+```yaml
+volumes:
+  portico-data:
+    name: portico-data
+    external: true
+  portico-keys:
+    name: portico-keys
+    external: true
+```
+
+Compose passes only listed variables. For each extra one, add a line under `services.portico.environment` in the override, for example `PORTICO_OPERATOR_SOCKET: ${PORTICO_OPERATOR_SOCKET:?required}`. Do the same for `PORTICO_DATABASE_URL` or `PORTICO_CREDENTIAL_SEAL_KEYS` if used. Repeat every file mount under `services.portico.volumes`, with the original absolute host path, destination and access mode. See the [configuration file example](#use-a-configuration-file-for-oidc).
+
+**Check before switching.** Create the replacement without starting it. This Python 3 check compares the image, mounts, ports and all original environment values without displaying them. If either command fails or you do not see `OK`, leave the original running, correct the files and repeat this check.
+
+```sh
+docker compose create --pull never &&
+python3 - <<'PY'
+import json, subprocess
+
+def docker(*args):
+    return subprocess.check_output(["docker", *args]).decode().strip()
+
+def mounts(c):
+    return {m["Destination"]: (m["Type"], m.get("Name"), m["Source"], m["RW"])
+            for m in c["Mounts"]}
+
+def env(c):
+    return dict(v.split("=", 1) for v in c["Config"]["Env"])
+
+new_id = docker("compose", "ps", "--all", "-q", "portico")
+old, new = json.loads(docker("inspect", "portico", new_id))
+if old["Image"] != new["Image"] or mounts(old) != mounts(new):
+    raise SystemExit("Check image and mounts")
+if old["HostConfig"]["PortBindings"] != new["HostConfig"]["PortBindings"]:
+    raise SystemExit("Check ports")
+before, after = env(old), env(new)
+for key, value in before.items():
+    if after.get(key) != value:
+        raise SystemExit("Check " + key)
+defaults = {"PORTICO_CATALOG_URL": "off", "PORTICO_ALLOW_LOOPBACK_EGRESS": "0",
+            "PORTICO_DATA_DIR": "/var/lib/portico", "PORTICO_KEYS_DIR": "/keys"}
+for key in after.keys() - before.keys():
+    if after[key] and after[key] != defaults.get(key):
+        raise SystemExit("Unexpected " + key)
+print("OK")
+PY
+```
+
+**Switch once.** Run `docker stop -t 30 portico` to release the port. While stopped, [back up the database and keys](upgrade-and-backup.md#what-to-back-up) off the host. Keep the old container stopped. Start only the container you checked.
+
+```sh
+docker compose start portico
+docker compose ps --all
+```
+
+Wait for `healthy`, sign in with the existing administrator account and check the members and settings. If setup appears, **do not complete it**. To go back, run `docker compose down && docker start portico`. Once satisfied, remove the stopped original with `docker rm portico`. Keep both volumes and the override file.
 
 ## Use Portico on your own
 
