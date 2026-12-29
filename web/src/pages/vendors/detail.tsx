@@ -93,7 +93,7 @@ function SavedRoute({
   /** What is not saved yet. The results of a test replace the page and its drafts. */
   unsaved?: string
 }) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const [removing, setRemoving] = React.useState(false)
   const [asking, setAsking] = React.useState(false)
   if (asking && (!unsaved || hasPendingSwitch || removing)) setAsking(false)
@@ -377,7 +377,7 @@ function TestedModels({ tested, names, directory, saved, done }: {
 const NO_NAMES: ReadonlyMap<string, string> = new Map()
 
 export function AccountDetail({ edited, fullPage, back, refreshAction, stats, account: original, directory, groupNames, edit, complete, changed, refresh, saved }: Props) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const time = useTime()
   const begin = useVendorWrite("/admin/api/connections")
   const [paused, setPause] = React.useState<{ updated: Account; prior: string[] }>()
