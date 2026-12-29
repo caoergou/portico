@@ -127,7 +127,7 @@
 <p>Compose v2 runs the same image with a read-only root file system, no Linux capabilities, automatic restarts and regular updates of the model catalog and its prices.</p>
 <ol>
 <li>Build the image as in step 1 of <a href="#start-a-new-instance">Start a new instance</a>. Copy <a href="https://github.com/caoergou/portico/blob/main/deploy/selfhost/compose.yaml">compose.yaml</a> into a new, empty directory.</li>
-<li>In that directory create a new <code>.env</code> with these settings. Choose a project name unused on this host to isolate the volumes. If the shell already sets either variable, unset it or use the intended value. For OIDC, add the settings from <a href="#optional-oidc-sign-in">Optional OIDC sign-in</a> now. The Compose file names the future release by default, so the image setting is required until then.</li>
+<li>In that directory create a new <code>.env</code> with these settings. Choose a project name unused on this host to isolate the volumes. If the shell already sets either variable, unset it or use the intended value. For OIDC, add the settings from <a href="#optional-oidc-sign-in">Optional OIDC sign-in</a> now. The source Compose file defaults to the local <code>portico</code> image and disables automatic pulls. The explicit image setting below matches this build.</li>
 </ol>
 <pre><code class="language-env">COMPOSE_PROJECT_NAME=portico-pilot&#10;PORTICO_IMAGE=portico</code></pre>
 

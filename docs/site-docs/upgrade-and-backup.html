@@ -140,10 +140,10 @@ portico-server migrate-to-postgres --sqlite-path /var/lib/portico/portico.db --p
 <p>Use these registry steps only for a verified release and a supported source database. For a local build, test with a copy first, keep the local image override and skip the registry pull.</p>
 <ol>
 <li>Read the <a href="#steps-for-each-release">steps for each release</a> after yours. Record the current <code>PORTICO_IMAGE</code> tag before making changes, and confirm you have an off-host copy of the credential sealing key and a recent database backup.</li>
-<li>Update <code>PORTICO_IMAGE</code> in <code>.env</code> (or replace <code>compose.yaml</code> from the new release).</li>
-<li>Pull and recreate the container:</li>
+<li>Set <code>PORTICO_IMAGE</code> in <code>.env</code> to the verified release image. Alternatively, use the new release’s <code>compose.yaml</code> and remove any image override. Run <code>docker compose config --images</code>. Stop if the image differs from the verified reference.</li>
+<li>Pull the verified image and recreate the container. The source Compose file disables automatic pulls, so override the pull policy for this command only.</li>
 </ol>
-<pre><code class="language-sh">docker compose pull portico&#10;docker compose up -d portico</code></pre>
+<pre><code class="language-sh">docker compose pull --policy always portico&#10;docker compose up -d portico</code></pre>
 
 <ol start="4">
 <li>Confirm Portico is healthy and check that the pre-upgrade snapshot was written:</li>

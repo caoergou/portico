@@ -127,7 +127,7 @@
 <p>Compose v2 使用同一个镜像。它会将容器的根文件系统设为只读，移除全部 Linux capability，并启用自动重启。模型目录和价格会定期更新。</p>
 <ol>
 <li>按<a href="#新建实例">新建实例</a>的第 1 步构建镜像，把 <a href="https://github.com/caoergou/portico/blob/main/deploy/selfhost/compose.yaml">compose.yaml</a> 复制到新的空目录。</li>
-<li>在新目录创建 <code>.env</code>，写入以下两行。选择本机未使用的项目名来隔离数据卷。若终端已设置同名环境变量，先清除或确认值一致。需要 OIDC 时，现在就把<a href="#可选-oidc-登录">可选 OIDC 登录</a>一节的配置一并写入。发布前必须指定镜像，因为 Compose 文件默认指定的版本尚未发布。</li>
+<li>在新目录创建 <code>.env</code>，写入以下两行。选择本机未使用的项目名来隔离数据卷。若终端已设置同名环境变量，先清除或确认值一致。需要 OIDC 时，现在就把<a href="#可选-oidc-登录">可选 OIDC 登录</a>一节的配置一并写入。源码仓库的 Compose 文件默认使用本地的 <code>portico</code> 镜像，并关闭自动拉取。下面明确写出这次构建的镜像名。</li>
 </ol>
 <pre><code class="language-env">COMPOSE_PROJECT_NAME=portico-pilot&#10;PORTICO_IMAGE=portico</code></pre>
 

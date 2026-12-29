@@ -87,11 +87,11 @@ portico-server migrate-to-postgres --sqlite-path /var/lib/portico/portico.db --p
 以下拉取镜像的步骤仅适用于已核实的发布版本及受支持的数据库。使用本地构建时，先用副本验证，保留本地镜像设置，跳过远程拉取。
 
 1. 先读[各版本的升级步骤](#各版本的升级步骤)中当前版本之后的部分。修改配置前记下当前的 `PORTICO_IMAGE` 镜像标签，并确认已在宿主机之外保存了凭证封存密钥副本与近期数据库备份。
-2. 更新 `.env` 中的 `PORTICO_IMAGE`（或使用新版本发布的 `compose.yaml` 替换原文件）。
-3. 拉取新镜像并重建容器：
+2. 将 `.env` 中的 `PORTICO_IMAGE` 设为已核实的发布镜像。也可以换用新版本发布的 `compose.yaml`，并移除已有的镜像覆盖设置。运行 `docker compose config --images`，如果输出的镜像与核实过的不符，请先停止操作。
+3. 拉取已核实的镜像并重建容器。源码仓库的 Compose 配置关闭了自动拉取，因此仅为这次拉取指定策略。
 
    ```sh
-   docker compose pull portico
+   docker compose pull --policy always portico
    docker compose up -d portico
    ```
 
