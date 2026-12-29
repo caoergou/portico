@@ -25,7 +25,12 @@ const millionTokens = `{"choices":[{"message":{"role":"assistant","content":"ok"
 
 func currencyRoute(t *testing.T, e *env, name, currency string) *atomic.Int32 {
 	t.Helper()
-	hits := slotRoute(t, e, name, 1, func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, millionTokens) })
+	return currencyRouteWithReply(t, e, name, currency, func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, millionTokens) })
+}
+
+func currencyRouteWithReply(t *testing.T, e *env, name, currency string, reply http.HandlerFunc) *atomic.Int32 {
+	t.Helper()
+	hits := slotRoute(t, e, name, 1, reply)
 	for _, ch := range e.g.channels.snapshot() {
 		if ch.ID == name {
 			ch.RateCard = &pricing.RateCard{Currency: currency, InputMicrodollarsPer1M: new(int64(2_000_000)), OutputMicrodollarsPer1M: new(int64(8_000_000))}
@@ -508,4 +513,44 @@ func TestFullPortalCNYDisplayCurrencyAcceptance(t *testing.T) {
 	if len(ov.Cost) != 1 || math.Abs(ov.Cost["USD"]-1.12) > 1e-9 {
 		t.Fatalf("overview cost = %+v, want {USD: 1.12} (including settled CNY tool call)", ov.Cost)
 	}
+}
+
+func TestHeldAttemptKeepsExchangeRate(t *testing.T) {
+	e := limitsFixture(t)
+	started, release := make(chan struct{}, 1), make(chan struct{})
+	currencyRouteWithReply(t, e, "alpha", "CNY", func(w http.ResponseWriter, r *http.Request) {
+		started <- struct{}{}
+		select {
+		case <-release:
+			fmt.Fprint(w, millionTokens)
+		case <-r.Context().Done():
+		}
+	})
+	setRates(t, e, 0, `{"CNY":0.14}`, "USD")
+	limitsRequest(t, e, "PUT", limitsMember+"bob", "alice", "", `{"revision":0,"limits":[{"period":"daily","currency":"USD","amount":100000000}]}`, 200)
+	result := make(chan *httptest.ResponseRecorder, 1)
+	go func() {
+		result <- limitsResponse(e, "POST", "/v1/chat/completions", "", "kb", currencyChat("alpha"))
+	}()
+	func() {
+		defer close(release)
+		select {
+		case <-started:
+		case w := <-result:
+			t.Fatalf("no provider call: status %d", w.Code)
+		case <-time.After(10 * time.Second):
+			t.Fatal("provider was not reached")
+		}
+		if l := readLimitsMember(t, e, "kb", "").Limits[0]; l.Held == nil || *l.Held <= 0 {
+			t.Fatal("expected a live USD hold")
+		}
+		setRates(t, e, 1, `{"CNY":0.28}`, "USD")
+	}()
+	w := <-result
+	checkSettled(t, limitsLedgerEvent(t, e, w), "USD", 840_000, "CNY", 6_000_000, 1400)
+	if l := readLimitsMember(t, e, "kb", "").Limits[0]; l.Spent == nil || *l.Spent != 840_000 || l.Held == nil || *l.Held != 0 {
+		t.Fatalf("unexpected USD limit after settlement: %+v", l)
+	}
+	next := limitsRequest(t, e, "POST", "/v1/chat/completions", "", "kb", currencyChat("alpha"), 200)
+	checkSettled(t, limitsLedgerEvent(t, e, next), "USD", 1_680_000, "CNY", 6_000_000, 2800)
 }
