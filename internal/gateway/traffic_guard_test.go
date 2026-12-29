@@ -336,6 +336,8 @@ func TestBatchHeadroomUsesHeaderArrival(t *testing.T) {
 	}{
 		{"absolute reset during response", "1", "", "5s", false, http.StatusOK},
 		{"429 expires during response", "0", "", "relative", true, http.StatusOK},
+		{"older 429 cannot shorten a newer cooldown", "0", "30", "relative", true, http.StatusServiceUnavailable},
+		{"older 429 cannot extend a newer cooldown", "0", "2", "30s", true, http.StatusServiceUnavailable},
 		{"relative reset during response", "1", "", "relative", false, http.StatusOK},
 		{"late high does not release newer reserve", "90", "1", "30s", false, http.StatusTooManyRequests},
 		{"late low does not hide recovered quota", "1", "90", "30s", false, http.StatusOK},
@@ -360,6 +362,12 @@ func TestBatchHeadroomUsesHeaderArrival(t *testing.T) {
 				left := tc.second
 				if n == 1 {
 					left = tc.first
+				}
+				if n == 2 && tc.slowError && tc.second != "" {
+					w.Header().Set("Retry-After", tc.second)
+					w.WriteHeader(http.StatusTooManyRequests)
+					_, _ = w.Write([]byte(`{"error":{"message":"rate limited"}}`))
+					return
 				}
 				if left != "" {
 					w.Header().Set("X-RateLimit-Limit-Requests", "100")
@@ -406,16 +414,27 @@ func TestBatchHeadroomUsesHeaderArrival(t *testing.T) {
 				time.Sleep(time.Millisecond)
 			}
 			clock.advance(8 * time.Second)
-			if tc.second != "" && call(nil) != http.StatusOK {
-				t.Fatal("newer interactive request failed")
-			}
-			unblock()
 			firstStatus := http.StatusOK
 			if tc.slowError {
 				firstStatus = http.StatusTooManyRequests
 			}
+			if tc.second != "" && call(nil) != firstStatus {
+				t.Fatal("unexpected status from newer interactive request")
+			}
+			unblock()
 			if status := <-done; status != firstStatus {
 				t.Fatalf("slow response: HTTP %d", status)
+			}
+			if tc.slowError && tc.second != "" {
+				wait, err := time.ParseDuration(tc.second + "s")
+				if err != nil {
+					t.Fatal(err)
+				}
+				want := clock.at().Add(wait)
+				if h := e.g.RouterHealth()["a"]; !h.CooldownUntil.Equal(want) || call(nil) != tc.want || hits.Load() != 2 {
+					t.Fatalf("late 429 left cooldown %v, want %v and two provider calls, got %d", h.CooldownUntil, want, hits.Load())
+				}
+				return
 			}
 			status := call(map[string]string{TrafficClassHeader: "batch"})
 			if status != tc.want {

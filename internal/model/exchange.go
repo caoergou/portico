@@ -200,9 +200,9 @@ func (ex *Exchange) reply(resp *http.Response) {
 		signals = ex.rateLimitHeadersLocked("")
 	}
 	ex.mu.Unlock()
-	// The protocol decides whether to forward Retry-After. Notify the
-	// router about its arrival without exposing the field to the listener.
-	if observe != nil && (len(signals) != 0 || resp.Header.Get("Retry-After") != "") {
+	// Timestamp even a bare error. The protocol still decides whether to
+	// forward Retry-After, which is never passed to the listener.
+	if observe != nil && (len(signals) != 0 || resp.StatusCode >= 400) {
 		observe(signals)
 	}
 	if resp.Body != nil {

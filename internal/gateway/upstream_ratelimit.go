@@ -57,6 +57,7 @@ type UpstreamRateLimitParsed struct {
 }
 
 type bucketObservation struct {
+	observedAt       time.Time
 	limit, remaining int64
 	hasRem           bool
 	resetAt          time.Time
@@ -153,11 +154,8 @@ func parseBucket(hdr http.Header, limitKey, remKey, resetKey string, now time.Ti
 
 // Record at header arrival. A slow body must not extend a relative reset
 // or overwrite a newer response from the same deployment when it finishes.
-func (g *Gateway) observeHeadroom(c candidate, hdr http.Header) time.Time {
+func (g *Gateway) observeHeadroom(c candidate, hdr http.Header, receivedAt time.Time) {
 	rs := g.router()
-	if len(hdr) == 0 {
-		return rs.nowTime()
-	}
 	id, tag := c.deploymentID, g.candidateRuntimeTag(c)
 	// Hold the channel read lock through publication, in channel → router
 	// order. An old snapshot must never displace a replacement's quota.
@@ -165,19 +163,17 @@ func (g *Gateway) observeHeadroom(c candidate, hdr http.Header) time.Time {
 	defer g.channels.mu.RUnlock()
 	rs.mu.Lock()
 	defer rs.mu.Unlock()
-	now := rs.nowTime()
 	if g.currentHealthChannel(g.channels.rows, id, c.revision, tag) == nil {
-		return now
+		return
 	}
 	prev := rs.activeHeadroomLocked(id, c.revision, tag)
-	if snap := mergeHeadroomObservations(parseQuotaBuckets(hdr, now), prev, now); snap != nil {
+	if snap := mergeHeadroomObservations(parseQuotaBuckets(hdr, receivedAt), prev, receivedAt); snap != nil {
 		if rs.headroom == nil {
 			rs.headroom = make(map[string]*UpstreamHeadroomSnapshot)
 		}
 		snap.revision, snap.runtimeTag = c.revision, tag
 		rs.headroom[id] = snap
 	}
-	return now
 }
 
 func mergeHeadroomObservations(updates quotaBuckets, prev *UpstreamHeadroomSnapshot, now time.Time) *UpstreamHeadroomSnapshot {
@@ -193,12 +189,18 @@ func mergeHeadroomObservations(updates quotaBuckets, prev *UpstreamHeadroomSnaps
 			}
 		}
 		old := snap.buckets[i]
+		// Publication can be reordered while a channel update is in flight.
+		if old.observedAt.After(now) {
+			continue
+		}
+		b.observedAt = now
 		if now.Before(old.resetAt) {
 			// A later limit can complete a remaining count. It cannot
 			// release a known low quota or extend its original window.
 			if !b.hasRem && old.hasRem {
 				if old.limit == 0 {
 					snap.buckets[i].limit = b.limit
+					snap.buckets[i].observedAt = now
 				}
 				continue
 			}

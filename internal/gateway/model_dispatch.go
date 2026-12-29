@@ -1868,8 +1868,12 @@ func (g *Gateway) dispatchModel(w http.ResponseWriter, r *http.Request, q *model
 			attemptCtx, exchange := model.ObserveExchange(r.Context(), false)
 			var headers attemptHeaders
 			if c.revision != 0 && c.deploymentID != "" {
+				clock := g.router().attemptClock()
 				exchange.OnRateLimits(func(h http.Header) {
-					headers.receivedAt = g.observeHeadroom(c, h)
+					headers.receivedAt = clock()
+					if len(h) > 0 {
+						g.observeHeadroom(c, h, headers.receivedAt)
+					}
 				})
 			}
 			exchange.CompareWith(q.body, c.upstream, asked, c.effectiveModel())

@@ -58,6 +58,7 @@ type DeploymentHealth struct {
 }
 
 type healthEntry struct {
+	rateLimitedAt    time.Time // order rate-limit replies by their headers, not their bodies
 	revision         uint64
 	runtimeTag       string
 	state            HealthState
@@ -185,6 +186,17 @@ func (rs *routerState) deploymentWeightLocked(id string) int {
 		return w
 	}
 	return DefaultDeploymentWeight
+}
+
+// Keep one clock for the attempt. Reading it at header arrival must not
+// wait for a channel writer or for quota publication under rs.mu.
+func (rs *routerState) attemptClock() func() time.Time {
+	rs.mu.Lock()
+	defer rs.mu.Unlock()
+	if rs.now != nil {
+		return rs.now
+	}
+	return time.Now
 }
 
 func (rs *routerState) nowTime() time.Time {
@@ -713,23 +725,14 @@ func (rs *routerState) finishAttemptWithHeaders(g *Gateway, connID, id string, r
 		e.cooldownUntil = now.Add(MaxCooldownDuration)
 		e.reason = string(class)
 		cooldownLevel, cooldownReason = "deployment", e.reason
-	case class == provider.FailureOverloaded && status < 500:
+	case class == provider.FailureOverloaded && status < 500,
+		class == provider.FailureRateLimited || status == http.StatusTooManyRequests:
 		e := ensureEntry()
-		e.consecutiveFails++
-		e.state = HealthCooldown
-		e.lastHTTPStatus = status
-		if parsedRL.HasCooldown {
-			e.cooldownUntil = parsedRL.CooldownUntil
-			e.shortCooldown = parsedRL.ShortCooldown
-		} else {
-			dur := parseRetryAfterCooldown(retryAfter, now)
-			e.cooldownUntil = now.Add(dur)
-			e.shortCooldown = dur <= ShortCooldownThreshold
+		if !wasHalfOpen && e.rateLimitedAt.After(receivedAt) {
+			// The newer response owns both the deadline and its short flag.
+			break
 		}
-		e.reason = string(class)
-		cooldownLevel, cooldownReason = "deployment", e.reason
-	case class == provider.FailureRateLimited || status == http.StatusTooManyRequests:
-		e := ensureEntry()
+		e.rateLimitedAt = receivedAt
 		e.consecutiveFails++
 		e.state = HealthCooldown
 		e.lastHTTPStatus = status
@@ -737,11 +740,14 @@ func (rs *routerState) finishAttemptWithHeaders(g *Gateway, connID, id string, r
 			e.cooldownUntil = parsedRL.CooldownUntil
 			e.shortCooldown = parsedRL.ShortCooldown
 		} else {
-			dur := parseRetryAfterCooldown(retryAfter, now)
-			e.cooldownUntil = now.Add(dur)
+			dur := parseRetryAfterCooldown(retryAfter, receivedAt)
+			e.cooldownUntil = receivedAt.Add(dur)
 			e.shortCooldown = dur <= ShortCooldownThreshold
 		}
 		e.reason = "rate_limited"
+		if class == provider.FailureOverloaded && status < 500 {
+			e.reason = string(class)
+		}
 		cooldownLevel, cooldownReason = "deployment", e.reason
 	case status == http.StatusNotFound:
 		e := ensureEntry()
