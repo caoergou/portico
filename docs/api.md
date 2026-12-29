@@ -1573,7 +1573,12 @@ It saves everything or nothing, in one transaction with one `group.models.update
 - **`400`** — Check for missing sign-in members, empty IDs, leading or trailing spaces, or service account IDs. The whole update is rejected.
 - **`200`** — Portico matches IDs exactly and creates a person for each new ID. It returns `{"group_id": "<group>", "members": [...]}` and records one `group.members.update` audit event.
 
-`DELETE /admin/api/grants/{user}/{permission}` removes a permission of one person. With `?request=<id>` it removes only the one that the approval of that access request made, and answers `404` when there is none, for example because the person had it before.
+`DELETE /admin/api/grants/{user}/{permission}` removes one person's individual grant. Supply exactly one of these query parameters.
+
+- `?revision=<revision>` uses the grant's `revision` from `GET /admin/api/entitlements`. If another grant replaced it, Portico returns `409` and leaves the new grant in place. Reload and review it before trying again.
+- `?request=<id>` undoes only the grant made by that access request's approval. It leaves a pre-existing or later grant in place.
+
+An empty, missing or repeated selector, or sending both, returns `400`. If no matching grant exists, the response is `404`.
 
 `GET /admin/api/people/{user}/models` says which models a member can use now and what gives them, decided by the checks that a request goes through:
 

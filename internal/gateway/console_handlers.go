@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"slices"
 	"sort"
 	"strconv"
@@ -120,8 +121,14 @@ func (g *Gateway) handleDecideRequest(w http.ResponseWriter, r *http.Request) {
 func (g *Gateway) handleRevokeGrant(w http.ResponseWriter, r *http.Request) {
 	user, capName := r.PathValue("user"), r.PathValue("cap")
 	actor := g.auditActor(w, r)
-	// The inbox takes back its own approval and names it, so that access from elsewhere stays.
-	revoked, err := g.Access.RevokeGrantWithAudit(r.Context(), user, capName, r.URL.Query().Get("request"), func(personName string) access.AuditEvent {
+	// The inbox names one approval. People sends the revision it displayed.
+	query, err := url.ParseQuery(r.URL.RawQuery)
+	request, revision := query.Get("request"), query.Get("revision")
+	if err != nil || len(query["request"])+len(query["revision"]) != 1 || strings.TrimSpace(request+revision) == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": map[string]string{"type": "invalid_request_error", "message": "Specify the grant revision or the request ID to undo."}})
+		return
+	}
+	revoked, err := g.Access.RevokeGrantWithAudit(r.Context(), user, capName, request, revision, func(personName string) access.AuditEvent {
 		capLabel := access.CleanCapabilityLabel(capName)
 		return access.AuditEvent{
 			RequestID:     actor.requestID,
@@ -136,6 +143,10 @@ func (g *Gateway) handleRevokeGrant(w http.ResponseWriter, r *http.Request) {
 			Summary:       fmt.Sprintf("revoked grant %s for %s", capName, user),
 		}
 	})
+	if errors.Is(err, access.ErrGrantConflict) {
+		writeJSON(w, http.StatusConflict, map[string]any{"error": map[string]string{"type": "access_changed", "message": "This permission changed. Reload and review it before removing access."}})
+		return
+	}
 	if err != nil {
 		writeAccessStoreError(w, err)
 		return

@@ -669,10 +669,11 @@ describe("issue #635 Fix 4: non-destructive confirmation button and explicit des
     })
 
     const grantTree = runWithFiber(createFiber(), () =>
-      GrantRow({ grant: { user: "alice@acme.dev", capability: "model:gpt-4", by: "eric@acme.dev", at: "2026-12-20T00:00:00Z" }, name: "Alice Chen", reload: vi.fn() }),
+      GrantRow({ grant: { user: "alice@acme.dev", capability: "model:gpt-4", revision: "seen", by: "eric@acme.dev", at: "2026-12-20T00:00:00Z" }, name: "Alice Chen", reload: vi.fn() }),
     )
     const grantAction = findElement(grantTree, (el) => el.type === Action)!
     expect(grantAction.props.destructive).toBe(true)
+    expect(grantAction.props.path).toContain("?revision=seen")
 
     const holdsTree = runWithFiber(createFiber(), () => Holds({ path: "/admin/api/people/alice/limits/holds" }))
     const holdAction = findElement(holdsTree, (el) => el.type === Action)!
@@ -761,7 +762,7 @@ describe("issue #635 Fix 5: disclose owned active service accounts in Offboard d
     expect(loadingHtml).toContain("Checking owned service accounts…")
   })
 
-  it("filters /admin/api/service-accounts in MemberPage to active accounts owned by the displayed member", () => {
+  it("limits owned accounts to active ones and binds member grant confirmations to the reviewed revision", () => {
     mockEnglishI18n()
     const allServices: Service[] = [
       { id: "sa-owned-active", name: "keep-me", owner: "dana@acme.dev", disabled: false, revision: 1, groups: [], keys: [] },
@@ -771,7 +772,7 @@ describe("issue #635 Fix 5: disclose owned active service accounts in Offboard d
     vi.spyOn(portal, "usePortal").mockImplementation((path) => {
       if (path === "/admin/api/people") return { data: { people }, loading: false, refreshing: false, error: null, reload: vi.fn() }
       if (path === "/admin/api/service-accounts") return { data: { service_accounts: allServices }, loading: false, refreshing: false, error: null, reload: vi.fn() }
-      if (path === "/admin/api/entitlements") return { data: { groups, grants: [] }, loading: false, refreshing: false, error: null, reload: vi.fn() }
+      if (path === "/admin/api/entitlements") return { data: { groups, grants: [{ user: "dana@acme.dev", capability: "tool:web-search", by: "admin", at: "2026-12-20T00:00:00Z", revision: "reviewed" }] }, loading: false, refreshing: false, error: null, reload: vi.fn() }
       if (path === "/admin/api/budget-pools") return { data: { pools: [] }, loading: false, refreshing: false, error: null, reload: vi.fn() }
       if (path === "/portal/api/me") return { data: { principal: { user: "eric@acme.dev" } }, loading: false, refreshing: false, error: null, reload: vi.fn() }
       if (path === "/auth/info") return { data: { password: false }, loading: false, refreshing: false, error: null, reload: vi.fn() }
@@ -783,6 +784,7 @@ describe("issue #635 Fix 5: disclose owned active service accounts in Offboard d
     const outer = runWithFiber(createFiber(), () => MemberPage({ user: "dana@acme.dev" }))
     const inner = findElement(outer, (el) => typeof el.type === "function" && el.type.name === "Page")!
     const pageTree = runWithFiber(createFiber(), () => (inner.type as (p: Record<string, unknown>) => React.ReactNode)(inner.props))
+    expect(findElement(pageTree, (el) => el.type === GrantRow)?.key).toBe("reviewed")
     const menu = findElement(pageTree, (el) => el.type === MemberMenu)!
     const owned = menu.props.ownedServices as Service[]
     expect(owned.map((s) => s.id)).toEqual(["sa-owned-active"])

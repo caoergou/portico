@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
 	"errors"
@@ -36,9 +37,11 @@ type Grant struct {
 	By         string    `json:"by"`
 	At         time.Time `json:"at"`
 	Request    string    `json:"request,omitempty"`
+	Revision   string    `json:"revision"`
 }
 
 var (
+	ErrGrantConflict  = errors.New("grant changed")
 	ErrNoStore        = errors.New("this needs a state file")
 	ErrNotFound       = errors.New("not found")
 	ErrAlreadyDecided = errors.New("request already decided")
@@ -252,6 +255,13 @@ func markGrantChangeTx(ctx context.Context, tx *sql.Tx, result sql.Result) (bool
 	return true, bumpConfigWatermarkTx(ctx, tx)
 }
 
+// A grant can be replaced under the same user and capability. Include the
+// issuing request and the original timestamp, even for grants predating IDs.
+func grantRevision(user, capability, by, at, request string) string {
+	sum := sha256.Sum256([]byte(fmt.Sprintf("%q", []string{user, capability, by, at, request})))
+	return hex.EncodeToString(sum[:16])
+}
+
 // Grants returns every person's individual grants.
 func (s *Service) Grants() map[string][]Grant {
 	out := map[string][]Grant{}
@@ -271,16 +281,17 @@ func (s *Service) Grants() map[string][]Grant {
 			return out
 		}
 		g.At, _ = parseTimeFlexible(atRaw)
+		g.Revision = grantRevision(user, g.Capability, g.By, atRaw, g.Request)
 		out[user] = append(out[user], g)
 	}
 	return out
 }
 
 // RevokeGrantWithAudit removes one individual grant and commits that and its audit
-// event together. With request it removes only the grant that the approval of that
-// request made, never one from before or after it. The event builder runs inside the
+// event together. Supply the revision from Grants or the ID of the specific
+// approval to undo. The event builder runs inside the
 // transaction and must not call back into the store.
-func (s *Service) RevokeGrantWithAudit(ctx context.Context, user, capability, request string, event func(string) AuditEvent) (bool, error) {
+func (s *Service) RevokeGrantWithAudit(ctx context.Context, user, capability, request, revision string, event func(string) AuditEvent) (bool, error) {
 	if event == nil {
 		return false, errNoAuditEvent
 	}
@@ -290,15 +301,44 @@ func (s *Service) RevokeGrantWithAudit(ctx context.Context, user, capability, re
 	}
 	st.mu.Lock()
 	defer st.mu.Unlock()
+	if (request == "") == (revision == "") {
+		return false, ErrGrantConflict
+	}
 	revoked := false
 	err := st.sql.WithTx(ctx, func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx, st.sql.rebind(`DELETE FROM capability_grants WHERE user_id = ? AND capability = ? AND (? = '' OR request_id = ?)`), user, capability, request, request)
+		var by, at, issued string
+		err := tx.QueryRowContext(ctx, st.sql.rebind(`
+			SELECT granted_by, granted_at, request_id FROM capability_grants
+			WHERE user_id = ? AND capability = ?`), user, capability).Scan(&by, &at, &issued)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if request != "" && request != issued {
+			return nil
+		}
+		if revision != "" && revision != grantRevision(user, capability, by, at, issued) {
+			return ErrGrantConflict
+		}
+		// Another replica may replace the row after the read. Compare again
+		// in the DELETE so only the checked grant can be removed.
+		res, err := tx.ExecContext(ctx, st.sql.rebind(`
+			DELETE FROM capability_grants WHERE user_id = ? AND capability = ?
+			AND granted_by = ? AND granted_at = ? AND request_id = ?`), user, capability, by, at, issued)
 		if err != nil {
 			return err
 		}
 		revoked, err = markGrantChangeTx(ctx, tx, res)
-		if err != nil || !revoked {
+		if err != nil {
 			return err
+		}
+		if !revoked {
+			if revision != "" {
+				return ErrGrantConflict
+			}
+			return nil
 		}
 		name, err := s.principalNameTx(ctx, tx, st.sql.rebind, user)
 		if err != nil {
@@ -655,6 +695,7 @@ func (s *Service) People() []Person {
 					}
 					if p := byUser[user]; p != nil {
 						g.At, _ = parseTimeFlexible(atRaw)
+						g.Revision = grantRevision(user, g.Capability, g.By, atRaw, g.Request)
 						p.Grants = append(p.Grants, g)
 					}
 				}
