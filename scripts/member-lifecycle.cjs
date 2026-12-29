@@ -25,8 +25,6 @@ function keySheetHost(t, { doc, win, el }, targets = false) {
   class SheetHost extends Host {
     get childNodes() { return this.children; }
     get offsetParent() { return { then() {} }; } // its place on the screen, which never comes here
-    get parentElement() { return this.parentNode; }
-    get firstElementChild() { return this.firstChild; }
     get lastElementChild() { return this.lastChild; }
     remove() { this.parentNode?.removeChild(this); }
     insertAdjacentElement(position, child) {
@@ -38,11 +36,15 @@ function keySheetHost(t, { doc, win, el }, targets = false) {
       return false;
     }
     hasAttribute(name) { return this.attrs.has(name); }
-    getRootNode() { return doc; }
     dispatchEvent(event) {
+      Object.defineProperty(event, 'currentTarget', { value: this, configurable: true });
       if (targets && !event.target) Object.defineProperty(event, 'target', { value: this, configurable: true });
-      for (const capture of [true, false]) {
-        for (const listener of this.listeners.get(event.type + capture) ?? []) listener.call(this, event);
+      try {
+        for (const capture of [true, false]) {
+          for (const listener of this.listeners.get(event.type + capture) ?? []) listener.call(this, event);
+        }
+      } finally {
+        delete event.currentTarget;
       }
       return !event.defaultPrevented;
     }
@@ -58,8 +60,7 @@ function keySheetHost(t, { doc, win, el }, targets = false) {
   }
   for (const node of [doc, doc.documentElement, doc.body, el]) Object.setPrototypeOf(node, SheetHost.prototype);
   const globals = {
-    Node: Host, NodeFilter: { SHOW_ELEMENT: 1, FILTER_ACCEPT: 1, FILTER_SKIP: 3 },
-    MutationObserver: class { observe() {} disconnect() {} },
+    NodeFilter: { SHOW_ELEMENT: 1, FILTER_ACCEPT: 1, FILTER_SKIP: 3 },
     getComputedStyle: () => ({ animationName: 'none', display: 'block', visibility: 'visible', getPropertyValue: () => '' }),
     cancelAnimationFrame: clearImmediate, HTMLInputElement: class {},
   };
@@ -71,7 +72,7 @@ function keySheetHost(t, { doc, win, el }, targets = false) {
       else delete globalThis[name];
     }
   });
-  Object.assign(win, { Node: Host, HTMLElement: Host, getComputedStyle, innerWidth: 1000, requestAnimationFrame, cancelAnimationFrame });
+  Object.assign(win, { HTMLElement: Host, getComputedStyle, innerWidth: 1000, requestAnimationFrame, cancelAnimationFrame });
   Object.assign(doc, {
     createElement: tag => new SheetHost(tag), createElementNS: (_, tag) => new SheetHost(tag),
     activeElement: doc.body, head: new SheetHost('head'),
