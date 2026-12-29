@@ -220,10 +220,13 @@ which names every changed setting with its earlier and its new value.</p>
 <code>revision</code> from <code>GET /admin/api/connections</code> in the JSON body, even when
 staging models with <code>"probe": false</code>. For example, if the account is at
 revision 3, send <code>{"models":["model-a"],"revision":3,"probe":false}</code> to
-stage a new model. A missing or <code>null</code> revision returns <code>400</code>. A stale
-revision returns <code>409</code>. In either case Portico makes no provider call and
-writes nothing. On <code>409</code>, reload the account and review the changes before
-publishing again.</p>
+stage a new model. A missing or <code>null</code> revision returns <code>400</code>. If the
+revision is already stale when Portico checks the account, it returns
+<code>409</code>. Both checks run before any write or provider call.</p>
+<p>A concurrent change during a probe can also cause a <code>409</code> when Portico
+tries to enable the model. In that case the probe has run and the new
+deployment may already be saved as disabled. On <code>409</code>, reload the account
+and check its deployments before publishing again.</p>
 <p>A PUT needs <code>id</code>, <code>revision</code>, <code>name</code> and <code>base_url</code>; without <code>name</code> or
 <code>base_url</code> it returns <code>400</code>. <code>credential_env</code>, <code>proxy</code> and <code>default_groups</code>
 become empty when it leaves them out. <code>deployments</code> has to name every route of the
