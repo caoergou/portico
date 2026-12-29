@@ -297,9 +297,23 @@ export function PortalEmpty({
   )
 }
 
+/** An empty list's reset button disappears. Keep keyboard users at the filters
+ * without opening the on-screen keyboard after a tap. */
+export function useSearchReset(reset: () => void) {
+  const searchRef = React.useRef<HTMLInputElement>(null)
+  function clear(event: React.MouseEvent<HTMLButtonElement>) {
+    if (event.detail === 0) searchRef.current?.focus()
+    reset()
+  }
+  return { searchRef, clear }
+}
+
 /** `fill` lets the box take the width that its row or grid column leaves. */
-export function SearchBox({ value, onChange, label, fill = false }: { value: string; onChange: (value: string) => void; label: string; fill?: boolean }) {
-  const ref = React.useRef<HTMLInputElement>(null)
+export function SearchBox({ value, onChange, label, fill = false, inputRef }: {
+  value: string; onChange: (value: string) => void; label: string; fill?: boolean; inputRef?: React.RefObject<HTMLInputElement | null>
+}) {
+  const local = React.useRef<HTMLInputElement>(null)
+  const ref = inputRef ?? local
   React.useEffect(() => {
     function focus(e: KeyboardEvent) {
       if (e.key !== "/" || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return
@@ -314,7 +328,7 @@ export function SearchBox({ value, onChange, label, fill = false }: { value: str
     }
     document.addEventListener("keydown", focus)
     return () => document.removeEventListener("keydown", focus)
-  }, [])
+  }, [ref])
   return (
     <label className={cn("relative block min-w-0 grow", !fill && "md:max-w-sm")}>
       <SearchIcon className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
