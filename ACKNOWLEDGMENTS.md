@@ -8,6 +8,10 @@ The portal bundles vendor, model family and client marks from [Lobe Icons](https
 
 Additional supplier marks come from [models.dev’s provider catalog at the bundled revision](https://github.com/anomalyco/models.dev/tree/ab07b625f13090b0f9c77d846d073b86796082d9/providers). The [generator](scripts/generate_catalog_marks.py) rebuilds local SVG sprites from supported vector shapes. The [upstream MIT license](web/public/provider-icons/catalog/LICENSE.txt) accompanies the assets. Brand names and trademarks belong to their respective owners.
 
+## Model catalog
+
+The bundled catalog of providers, models and list prices is a trimmed copy of the data of [models.dev](https://github.com/anomalyco/models.dev), under the [MIT license](internal/catalog/LICENSE-models.dev.txt). [The snapshot](internal/catalog/models_dev_snapshot.json) names the date and the digest of its source, and `scripts/gen_catalog_snapshot.py` rebuilds it.
+
 ## IP locations
 
 The approximate location of a command-line sign-in comes from the IPv4 data of [ip2region](https://github.com/lionsoul2014/ip2region) by Lion and contributors, bundled under the [Apache License 2.0 or MIT License](internal/iplocation/LICENSE-ip2region.txt). [`SOURCE`](internal/iplocation/SOURCE) names the revision, and `scripts/update_ip_locations.sh` replaces it.
