@@ -1,4 +1,4 @@
-"""Tests of `gen_site.py <repo> --check`, each on a copy of the sources in a temporary directory."""
+"""Tests of scripts/check_site.py, each on a copy of the sources in a temporary directory."""
 import hashlib
 import shutil
 import subprocess
@@ -8,11 +8,9 @@ import unittest
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
-GEN = REPO / "scripts/gen_site.py"
-
-
-def gen(repo, *args):
-    return subprocess.run([sys.executable, str(GEN), str(repo), *args], capture_output=True, text=True)
+def run(script, repo):
+    command = [sys.executable, str(REPO / "scripts" / script), str(repo)]
+    return subprocess.run(command, capture_output=True, text=True)
 
 
 def snapshot(repo):
@@ -31,7 +29,7 @@ class CheckSite(unittest.TestCase):
         shutil.copytree(REPO / "docs", cls.base / "docs")
         (cls.base / "web/public").mkdir(parents=True)
         shutil.copy(REPO / "web/public/portico.svg", cls.base / "web/public/portico.svg")
-        built = gen(cls.base)
+        built = run("gen_site.py", cls.base)
         assert built.returncode == 0, built.stderr
 
     @classmethod
@@ -44,7 +42,7 @@ class CheckSite(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.repo.parent)
 
     def check(self):
-        return gen(self.repo, "--check")
+        return run("check_site.py", self.repo)
 
     def assert_fails_with(self, *lines):
         before = snapshot(self.repo)
@@ -79,7 +77,7 @@ class CheckSite(unittest.TestCase):
     def test_build_after_a_source_change_passes(self):
         with (self.repo / "docs/guide/install.md").open("a", encoding="utf-8") as source:
             source.write("\nA new sentence.\n")
-        self.assertEqual(gen(self.repo).returncode, 0)
+        self.assertEqual(run("gen_site.py", self.repo).returncode, 0)
         self.assertEqual(self.check().returncode, 0)
 
     def test_page_missing(self):

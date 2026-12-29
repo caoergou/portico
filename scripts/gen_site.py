@@ -762,62 +762,22 @@ def render_doc_page(lang: Lang, idx: int) -> str:
 """
 
 
-def outputs(repo: Path = REPO) -> dict[Path, str]:
-    """Every file the build writes, with its text."""
-    files = {
-        repo / "docs/index.html": render_landing("en"),
-        repo / "docs/zh/index.html": render_landing("zh-CN"),
-        repo / "docs/llms.txt": render_llms_txt("en"),
-        repo / "docs/zh/llms.txt": render_llms_txt("zh-CN"),
-    }
-    for idx, entry in enumerate(DOCS_CATALOG):
-        files[repo / "docs/site-docs" / f"{entry.slug}.html"] = render_doc_page("en", idx)
-        files[repo / "docs/zh/site-docs" / f"{entry.slug}.html"] = render_doc_page("zh-CN", idx)
-    return files
-
-
 def main(repo: Path = REPO) -> None:
-    for path, text in outputs(repo).items():
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text, encoding="utf-8")
+    (repo / "docs/index.html").write_text(render_landing("en"), encoding="utf-8")
+    (repo / "docs/zh").mkdir(parents=True, exist_ok=True)
+    (repo / "docs/zh/index.html").write_text(render_landing("zh-CN"), encoding="utf-8")
+    (repo / "docs/llms.txt").write_text(render_llms_txt("en"), encoding="utf-8")
+    (repo / "docs/zh/llms.txt").write_text(render_llms_txt("zh-CN"), encoding="utf-8")
 
+    en_docs_dir = repo / "docs/site-docs"
+    zh_docs_dir = repo / "docs/zh/site-docs"
+    en_docs_dir.mkdir(parents=True, exist_ok=True)
+    zh_docs_dir.mkdir(parents=True, exist_ok=True)
 
-CHECK_HELP_SOURCE: Final[str] = """\
-differs, missing: the file and its source do not agree.
-  If you edited the file itself, move the edit to its source first: the
-  Markdown file in docs/, or scripts/gen_site.py. The build overwrites the file.
-  Then build and commit the result:
-      python3 -m pip install -r scripts/requirements-site.txt
-      make site"""
-CHECK_HELP_EXTRA: Final[str] = """\
-not built: the build does not write this page, and the site publishes every
-  file in docs/. Delete the page, or add it to scripts/gen_site.py."""
-
-
-def check(repo: Path = REPO) -> int:
-    """Compare docs/ with what the build writes. It writes no file."""
-    built = outputs(repo)
-    found: list[tuple[str, Path]] = []
-    for path, text in built.items():
-        if not path.is_file():
-            found.append(("missing", path))
-        elif path.read_bytes() != text.encode("utf-8"):
-            found.append(("differs", path))
-    found += [("not built", page) for page in sorted((repo / "docs").rglob("*.html")) if page not in built]
-    if not found:
-        print(f"check-site: OK. docs/ has the {len(built)} files that the build writes and no other HTML page.")
-        return 0
-    print("check-site: FAIL. docs/ is not what the build writes:")
-    for reason, path in found:
-        print(f"  {reason:<10}{path.relative_to(repo).as_posix()}")
-    reasons = {reason for reason, _ in found}
-    if reasons & {"differs", "missing"}:
-        print(CHECK_HELP_SOURCE)
-    if "not built" in reasons:
-        print(CHECK_HELP_EXTRA)
-    print("This check changed no file.")
-    return 1
+    for idx, entry in enumerate(DOCS_CATALOG):
+        (en_docs_dir / f"{entry.slug}.html").write_text(render_doc_page("en", idx), encoding="utf-8")
+        (zh_docs_dir / f"{entry.slug}.html").write_text(render_doc_page("zh-CN", idx), encoding="utf-8")
 
 
 if __name__ == "__main__":
-    sys.exit(check() if "--check" in sys.argv[2:] else main())
+    main()

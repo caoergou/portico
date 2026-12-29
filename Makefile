@@ -122,4 +122,4 @@ site:
 # with the Python-Markdown version in scripts/requirements-site.txt. It is not a
 # part of `make check`, which needs no Python-Markdown.
 check-site:
-	@python3 scripts/gen_site.py . --check
+	@python3 scripts/check_site.py .
