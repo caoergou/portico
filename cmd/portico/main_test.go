@@ -3,15 +3,111 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/caoergou/portico/internal/clientcfg"
 )
+
+func TestBarePorticoShowsHelpWithoutSetup(t *testing.T) {
+	// A signed-in member has one detectable client, so setup would write files.
+	programs := t.TempDir()
+	t.Setenv("PATH", programs)
+	client := "claude"
+	if runtime.GOOS == "windows" {
+		client += ".exe"
+	}
+	if err := os.WriteFile(filepath.Join(programs, client), nil, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	const code = "abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG"
+	for _, tc := range []struct {
+		name string
+		base bool
+		code string
+	}{
+		{"no hints", false, ""},
+		{"gateway", true, ""},
+		{"code", false, code},
+		{"gateway and code", true, code},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home, base, command := setupHome(t, recordedSettings(t))
+			if tc.base {
+				t.Setenv("PORTICO_BASE_URL", base)
+			}
+			t.Setenv("PORTICO_CONNECT_CODE", tc.code)
+			before := homeFiles(t, home)
+			out, err := command()
+			if err != nil || !strings.HasPrefix(out, "Usage: portico <command>") || strings.Contains(out, code) {
+				t.Error("a bare invocation should only show help")
+			}
+			if !maps.Equal(before, homeFiles(t, home)) {
+				t.Error("a bare invocation changed files")
+			}
+			if os.Getenv("PORTICO_CONNECT_CODE") != tc.code {
+				t.Error("a bare invocation consumed the connect code")
+			}
+		})
+	}
+}
+
+func TestPorticoRejectsOptionsWithoutACommand(t *testing.T) {
+	const marker = "ptc_test_argument"
+	for _, tc := range []struct {
+		name string
+		args []string
+	}{
+		{"setup", []string{"--client", "claude"}},
+		{"preview", []string{"--dry-run", "--client", "claude"}},
+		{"restore", []string{"--restore", "--client", "claude", "--force"}},
+		{"flag value", []string{"--force=" + marker}},
+		{"stray argument", []string{"token=" + marker}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home, _, command := setupHome(t, recordedSettings(t))
+			t.Setenv("PORTICO_CONNECT_CODE", "")
+			if tc.name == "restore" {
+				if _, err := command("setup", "claude"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			before := homeFiles(t, home)
+			out, err := command(tc.args...)
+			if err == nil {
+				t.Error("accepted an invocation without a command")
+			} else if strings.Contains(out+err.Error(), marker) {
+				t.Error("the error repeated a private argument")
+			}
+			if !maps.Equal(before, homeFiles(t, home)) {
+				t.Error("changed files without an explicit command")
+			}
+		})
+	}
+}
+
+func TestPorticoHelpAndVersionAliases(t *testing.T) {
+	t.Setenv("HOME", "")
+	t.Setenv("USERPROFILE", "")
+	var usage bytes.Buffer
+	printUsage(&usage)
+	for _, cmd := range []string{"help", "-h", "-help", "--help", "version", "-version", "--version"} {
+		want := usage.String()
+		if strings.HasSuffix(cmd, "version") {
+			want = Version + "\n"
+		}
+		var out bytes.Buffer
+		if err := run([]string{cmd}, strings.NewReader(""), &out, &out); err != nil || out.String() != want {
+			t.Errorf("portico %s: %v, got %q", cmd, err, out.String())
+		}
+	}
+}
 
 func TestNativeClaudeCodexMergeDriftAndRestore(t *testing.T) {
 	const code = "abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG"
