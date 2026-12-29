@@ -27,8 +27,9 @@ func (r Row) HasUnpricedSearch() bool {
 
 // CacheWriteBreakdown records the quantities and the two selected rates
 // behind a single cache_write_tokens dimension. Rates are in millionths
-// of the dimension's currency per million tokens.
+// of RateCurrency per million tokens, before any settlement conversion.
 type CacheWriteBreakdown struct {
+	RateCurrency     string `json:"rate_currency,omitempty"`
 	FiveMinuteTokens int64  `json:"five_minute_tokens"`
 	OneHourTokens    int64  `json:"one_hour_tokens"`
 	FiveMinuteRate   *int64 `json:"five_minute_rate,omitempty"`

@@ -2,6 +2,7 @@ package pricing
 
 import (
 	"math/big"
+	"slices"
 
 	"github.com/caoergou/portico/internal/meter"
 )
@@ -34,35 +35,50 @@ func (r ResolvedRates) writeAt(above int64) *int64 {
 	return nil
 }
 
+// writePrices gives the same two choices to settlement and reservation.
+// A route with only an explicit one-hour price and no standard write
+// quote still needs the request marker to opt in to that special price.
+func (r ResolvedRates) writePrices() (standard, hour ResolvedRates) {
+	if r.defaultWrites != nil {
+		return *r.defaultWrites, r
+	}
+	if (r.CacheWrite1hBps > 0 || r.CacheWrite1hMicrodollarsPer1M != nil) && (r.splitWrites || r.CacheWriteMicrodollarsPer1M != nil) {
+		return r, r.WithExplicitCache(false, true)
+	}
+	return r, r
+}
+
 // priceCacheWrites returns one dimension so that the same total is used in
 // the ledger, limits, exports and client statistics. A missing or conflicting
 // breakdown cannot turn into a single, arbitrarily chosen price.
-func priceCacheWrites(r ResolvedRates, u Usage, total, above int64, known bool, sum *big.Int) meter.Dim {
+func priceCacheWrites(r ResolvedRates, u Usage, total, above int64, currency string, known bool, sum *big.Int) meter.Dim {
 	d := meter.Dim{Dim: "cache_write_tokens", Quantity: float64(total), PriceStatus: "unknown"}
 	short, hasShort := u[Write5m]
 	long, hasLong := u[Write1h]
 	five, ok5 := validTokenQuantity(short)
 	hour, ok1 := validTokenQuantity(long)
-	if _, bad := u[InvalidCacheWrite]; bad || !ok5 || !ok1 || five+hour != total || (!hasShort && !hasLong) {
+	if _, bad := u[InvalidCacheWrite]; bad || !ok5 || !ok1 || five+hour > total || (hasShort && hasLong && five+hour != total) {
 		return d
 	}
-	// A lone component is sufficient only if it accounts for the full total.
-	detail := &meter.CacheWriteBreakdown{FiveMinuteTokens: five, OneHourTokens: hour}
-	d.CacheWrite = detail
-	if !known {
+	base, projected := r.writePrices()
+	standardRate, hourRate := base.writeAt(above), projected.writeAt(above)
+	if five+hour == total {
+		d.CacheWrite = &meter.CacheWriteBreakdown{FiveMinuteTokens: five, OneHourTokens: hour}
+	}
+	if !known || !validMicrodollarPtr(standardRate) || !validMicrodollarPtr(hourRate) {
 		return d
 	}
-	base, projected := r, r
-	if r.defaultWrites != nil {
-		base = *r.defaultWrites
+	if d.CacheWrite != nil {
+		d.CacheWrite.RateCurrency = currency
+		d.CacheWrite.FiveMinuteRate = copyInt64Ptr(standardRate)
+		d.CacheWrite.OneHourRate = copyInt64Ptr(hourRate)
 	} else {
-		projected = r.WithExplicitCache(false, true)
-	}
-	detail.FiveMinuteRate = copyInt64Ptr(base.writeAt(above))
-	detail.OneHourRate = copyInt64Ptr(projected.writeAt(above))
-	if !validMicrodollarPtr(detail.FiveMinuteRate) || !validMicrodollarPtr(detail.OneHourRate) {
-		d.CacheWrite = nil
-		return d
+		// An incomplete receipt still suffices at a single price. Never
+		// invent quantities for the missing part of the audit record.
+		if standardRate == nil || hourRate == nil || *standardRate != *hourRate {
+			return d
+		}
+		five, hour = total, 0
 	}
 	amount := new(big.Int)
 	add := func(count int64, rate *int64) bool {
@@ -75,7 +91,7 @@ func priceCacheWrites(r ResolvedRates, u Usage, total, above int64, known bool, 
 		amount.Add(amount, new(big.Int).Mul(big.NewInt(count), big.NewInt(*rate)))
 		return true
 	}
-	if !add(five, detail.FiveMinuteRate) || !add(hour, detail.OneHourRate) {
+	if !add(five, standardRate) || !add(hour, hourRate) {
 		return d
 	}
 	sum.Add(sum, amount)
@@ -89,11 +105,23 @@ func priceCacheWrites(r ResolvedRates, u Usage, total, above int64, known bool, 
 	return d
 }
 
-// ForWriteHold reserves direct Anthropic writes at the higher one-hour
-// rate. The exact split is available only after the provider replies.
+// ForWriteHold reserves the higher write rate at every reachable tier.
+// The exact split is available only after the provider replies.
 func (r ResolvedRates) ForWriteHold() ResolvedRates {
-	if r.splitWrites && r.defaultWrites == nil {
-		return r.WithExplicitCache(false, true)
+	base, hour := r.writePrices()
+	if hour.defaultWrites == nil {
+		return r
+	}
+	higher := func(a, b *int64) *int64 {
+		if b == nil || a != nil && *a > *b {
+			return a
+		}
+		return b
+	}
+	r.CacheWriteMicrodollarsPer1M = higher(base.writeAt(0), hour.writeAt(0))
+	r.Tiers = slices.Clone(r.Tiers)
+	for i, t := range r.Tiers {
+		r.Tiers[i].CacheWriteMicrodollarsPer1M = higher(base.writeAt(t.AboveTokens), hour.writeAt(t.AboveTokens))
 	}
 	return r
 }

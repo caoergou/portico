@@ -23,6 +23,9 @@ func TestAnthropicCacheWriteRates(t *testing.T) {
 	if c, _, pending := ComputeMicrodollars(base.WithExplicitCache(true, true), totalOnly); c != nil || !pending {
 		t.Fatal("a request marker cannot replace the missing receipt split")
 	}
+	if c, _, pending := ComputeMicrodollars(base, totalOnly); c != nil || !pending {
+		t.Error("a tool breakpoint can select either duration even without a detected marker")
+	}
 	half := int64(5000)
 	deal := Resolve(Request{Catalog: cat, CatalogID: "anthropic", Model: id, Policy: AccountBillingPolicy{CostFactorBPS: &half}})
 	off := base
@@ -48,6 +51,9 @@ func TestAnthropicCacheWriteRates(t *testing.T) {
 	m := &manifest.Manifest{Kind: manifest.KindModel, Catalog: &manifest.Catalog{Provider: "anthropic"}, Meter: []manifest.MeterDim{{Dim: "tokens", Price: manifest.Price{From: "catalog"}}}}
 	if got := ModelBoundRates(m, cat, id, 100900)["cache_write_tokens"]; got < 6 {
 		t.Fatalf("hold per million %v", got)
+	}
+	if ds := Price(m, cat, id, totalOnly); len(ds) != 3 || ds[2].PriceStatus != "unknown" {
+		t.Fatalf("manifest mistook a total for a duration: %+v", ds)
 	}
 	if ds := Price(m, cat, id, u); len(ds) != 4 || ds[3].CacheWrite == nil || ds[3].CacheWrite.OneHourTokens != 25000 {
 		t.Fatalf("manifest lost breakdown: %+v", ds)
@@ -88,6 +94,14 @@ func TestCacheWriteBreakdownBoundaries(t *testing.T) {
 	single.CacheWriteMicrodollarsPer1M = p(4_000_000)
 	if c, _, pending := ComputeMicrodollars(single, known); pending || c == nil || *c != 8 {
 		t.Fatal("a single custom rate applies to the full quantity")
+	}
+	single.Currency = "CNY"
+	if _, ds, pending := ComputeMicrodollars(single, known); pending || ds[2].CacheWrite.RateCurrency != "CNY" {
+		t.Error("the original write prices need their own currency")
+	}
+	partial := Usage{"input_tokens": 0, "output_tokens": 0, "cache_write_tokens": 2, Write1h: 1}
+	if c, dims, pending := ComputeMicrodollars(single, partial); pending || c == nil || *c != 8 || dims[2].CacheWrite != nil {
+		t.Error("a partial breakdown cannot invalidate a single rate or imply an unreported duration")
 	}
 	base.Tiers = []PriceTier{{AboveTokens: 2, InputMicrodollarsPer1M: p(4_000_000), OutputMicrodollarsPer1M: p(1), CacheWriteMicrodollarsPer1M: p(2_000_000)}}
 	hour := base.WithExplicitCache(true, true)

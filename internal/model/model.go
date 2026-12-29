@@ -283,6 +283,9 @@ func (r *failureReceipt[T]) counts(raw json.RawMessage, frame, total reflect.Val
 			}
 			field := frame.Field(i)
 			if field.Kind() == reflect.Struct {
+				if _, split := field.Interface().(cacheCreationUsage); split && bytes.Equal(value, []byte("null")) {
+					return // optional Messages write breakdown
+				}
 				if !bytes.HasPrefix(value, []byte("{")) {
 					r.unknown, badDetails = true, true
 					return

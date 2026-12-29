@@ -151,14 +151,39 @@ func postMessages(ctx context.Context, m *manifest.Manifest, body map[string]any
 const anthropicStreamError = "event: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"api_error\",\"message\":\"The model provider could not complete the request.\"}}\n\n"
 
 type anthropicUsage struct {
-	InputTokens         *float64 `json:"input_tokens"`
-	OutputTokens        *float64 `json:"output_tokens"`
-	CacheReadTokens     *float64 `json:"cache_read_input_tokens"`
-	CacheCreationTokens *float64 `json:"cache_creation_input_tokens"`
-	CacheCreation       struct {
-		FiveMinutes *float64 `json:"ephemeral_5m_input_tokens"`
-		OneHour     *float64 `json:"ephemeral_1h_input_tokens"`
-	} `json:"cache_creation"`
+	InputTokens         *float64           `json:"input_tokens"`
+	OutputTokens        *float64           `json:"output_tokens"`
+	CacheReadTokens     *float64           `json:"cache_read_input_tokens"`
+	CacheCreationTokens *float64           `json:"cache_creation_input_tokens"`
+	CacheCreation       cacheCreationUsage `json:"cache_creation"`
+}
+
+type cacheCreationUsage struct {
+	FiveMinutes *float64 `json:"ephemeral_5m_input_tokens"`
+	OneHour     *float64 `json:"ephemeral_1h_input_tokens"`
+}
+
+// A malformed optional breakdown must not invalidate the answer, its
+// stream or any independent count. Keep the invalid mark across frames.
+func (c *cacheCreationUsage) UnmarshalJSON(data []byte) error {
+	var raw struct {
+		Five json.RawMessage `json:"ephemeral_5m_input_tokens"`
+		Hour json.RawMessage `json:"ephemeral_1h_input_tokens"`
+	}
+	invalid := -1.0
+	if err := json.Unmarshal(data, &raw); err != nil {
+		c.FiveMinutes, c.OneHour = &invalid, &invalid
+		return nil
+	}
+	count := func(b json.RawMessage) *float64 {
+		var n *float64
+		if b != nil && json.Unmarshal(b, &n) != nil {
+			return &invalid
+		}
+		return n
+	}
+	c.FiveMinutes, c.OneHour = count(raw.Five), count(raw.Hour)
+	return nil
 }
 
 // Stream usage events contain cumulative counts and can omit unchanged fields.

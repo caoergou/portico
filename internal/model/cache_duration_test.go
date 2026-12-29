@@ -2,7 +2,6 @@ package model
 
 import (
 	"encoding/json"
-
 	"testing"
 
 	"github.com/caoergou/portico/internal/pricing"
@@ -39,15 +38,33 @@ func TestMessagesCacheWriteInvalidSplit(t *testing.T) {
 		`"cache_creation_input_tokens":8,"cache_creation":{"ephemeral_5m_input_tokens":3,"ephemeral_1h_input_tokens":4}`,
 		`"cache_creation_input_tokens":7,"cache_creation":{"ephemeral_5m_input_tokens":7,"ephemeral_1h_input_tokens":-1}`,
 		`"cache_creation":{"ephemeral_1h_input_tokens":5}`,
+		`"cache_creation_input_tokens":7,"cache_creation":{"ephemeral_1h_input_tokens":"bad"}`,
+		`"cache_creation_input_tokens":7,"cache_creation":[]`,
 	} {
 		var a anthropicUsage
 		if err := json.Unmarshal([]byte(`{"input_tokens":5,"output_tokens":2,`+s+`}`), &a); err != nil {
 			t.Fatal(err)
 		}
+		if u := a.toUsage(); u["input_tokens"] != 5 || u["output_tokens"] != 2 {
+			t.Fatalf("lost unaffected counts %v", u)
+		}
 		zero := new(int64)
 		r := pricing.ResolvedRates{Source: pricing.SourceCatalog, InputMicrodollarsPer1M: zero, OutputMicrodollarsPer1M: zero, CacheWriteMicrodollarsPer1M: zero}
 		if c, _, pending := pricing.ComputeMicrodollars(r, a.toUsage()); !pending || c != nil {
 			t.Fatalf("accepted %s", s)
+		}
+	}
+}
+
+func TestMessagesCacheWritesOnError(t *testing.T) {
+	for _, split := range []string{"null", `{"ephemeral_5m_input_tokens":3,"ephemeral_1h_input_tokens":4}`} {
+		r := failureReceipt[anthropicUsage]{field: "usage", quantities: (*anthropicUsage).toUsage}
+		r.envelope([]byte(`{"error":{"type":"overloaded_error"},"usage":{"input_tokens":5,"output_tokens":2,"cache_creation_input_tokens":7,"cache_creation":`+split+`}}`), 0)
+		if r.unknown || r.usage["cache_write_tokens"] != 7 || r.usage["input_tokens"] != 5 || r.usage["output_tokens"] != 2 {
+			t.Fatalf("lost usage on error: %v, unknown %v", r.usage, r.unknown)
+		}
+		if split != "null" && (r.usage[pricing.Write5m] != 3 || r.usage[pricing.Write1h] != 4) {
+			t.Fatalf("lost breakdown on error: %v", r.usage)
 		}
 	}
 }

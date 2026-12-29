@@ -13,6 +13,8 @@ import (
 
 	"github.com/caoergou/portico/internal/catalog"
 	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/portico/internal/quota"
 )
 
 // Standard Messages prices from https://platform.claude.com/docs/en/about-claude/pricing
@@ -28,7 +30,8 @@ func TestAnthropicCacheWriteSettlement(t *testing.T) {
 		hour   int64
 		stream bool
 		want   int64
-	}{{"5m", 0, false, 378660}, {"1h", 100000, false, 603660}, {"mixed", 25000, false, 434910}, {"mixed-stream", 25000, true, 434910}} {
+	}{{"5m", 0, false, 378660}, {"1h", 100000, false, 603660}, {"mixed", 25000, false, 434910}, {"mixed-stream", 25000, true, 434910},
+		{"bad-receipt", 25000, false, -1}, {"bad-stream", 25000, true, -1}} {
 		t.Run(tc.name, func(t *testing.T) {
 			e := limitsFixture(t)
 			var hits atomic.Int64
@@ -45,6 +48,9 @@ func TestAnthropicCacheWriteSettlement(t *testing.T) {
 					t.Error("wrong request")
 				}
 				usage := fmt.Sprintf(`{"input_tokens":700,"output_tokens":100,"cache_read_input_tokens":200,"cache_creation_input_tokens":100000,"cache_creation":{"ephemeral_5m_input_tokens":%d,"ephemeral_1h_input_tokens":%d}}`, 100000-tc.hour, tc.hour)
+				if tc.want < 0 {
+					usage = strings.Replace(usage, `"ephemeral_1h_input_tokens":25000`, `"ephemeral_1h_input_tokens":"bad"`, 1)
+				}
 				if !tc.stream {
 					w.Header().Set("Content-Type", "application/json")
 					fmt.Fprintf(w, `{"id":"msg_mock","type":"message","role":"assistant","model":%q,"content":[{"type":"text","text":"ok"}],"stop_reason":"end_turn","usage":%s}`, name, usage)
@@ -92,6 +98,12 @@ func TestAnthropicCacheWriteSettlement(t *testing.T) {
 				t.Fatalf("ledger rows=%d err=%v", len(rows), err)
 			}
 			row := rows[0]
+			if tc.want < 0 {
+				if row.RequestID != id || !row.CostPending || row.Microdollars != nil || row.CacheWriteTokens == nil || *row.CacheWriteTokens != 100000 || row.InputTokens == nil || *row.InputTokens != 700 || row.OutputTokens == nil || *row.OutputTokens != 100 {
+					t.Fatal("malformed split must preserve the answer and known usage without inventing a cost")
+				}
+				return
+			}
 			if row.RequestID != id || row.CostPending || row.Microdollars == nil || row.PriceSource != "catalog" || row.Currency != "USD" || first.Microdollars == nil || *first.Microdollars != *row.Microdollars || row.UpstreamModel != name {
 				t.Fatalf("ledger pending=%v price=%s currency=%s upstream=%s", row.CostPending, row.PriceSource, row.Currency, row.UpstreamModel)
 			}
@@ -118,10 +130,30 @@ func TestAnthropicCacheWriteSettlement(t *testing.T) {
 			if split.FiveMinuteTokens != 100000-tc.hour || split.OneHourTokens != tc.hour || split.FiveMinuteRate == nil || *split.FiveMinuteRate != 3750000 || split.OneHourRate == nil || *split.OneHourRate != 6000000 {
 				t.Fatalf("wrong breakdown: %+v", split)
 			}
+			member := limitsRequest(t, e, "GET", "/portal/api/usage?request_id="+id, "bob", "", "", 200)
+			body := member.Body.String()
+			if !strings.Contains(body, id) || !strings.Contains(body, `"cache_write_tokens"`) || strings.Contains(body, `"cache_write":`) {
+				t.Error("member usage must show aggregate writes without the internal breakdown")
+			}
 			total := row.CacheWriteTokens
 			if total == nil || *total != 100000 {
 				t.Errorf("wrong cache writes: %+v", first.Dims)
 			}
 		})
+	}
+}
+
+func TestCacheWriteHoldAndSettlementCurrency(t *testing.T) {
+	r := pricing.Resolve(pricing.Request{Catalog: catalog.NewEmbedded(), CatalogID: "moonshotai-cn", Model: "kimi-k3.1-pro", Policy: pricing.AccountBillingPolicy{PreferredCurrency: "CNY"}})
+	hold, err := quota.ManagedAmount(r, 100000, 0, 1)
+	micros, dims, pending := pricing.ComputeMicrodollars(r, pricing.Usage{"input_tokens": 0, "output_tokens": 0, "cache_write_tokens": 100000, pricing.Write1h: 100000})
+	if err != nil || pending || micros == nil || *micros != 2600000 || hold < *micros {
+		t.Fatalf("one-hour CNY price must fit the hold: hold=%d, pending=%v, err=%v", hold, pending, err)
+	}
+	g := &Gateway{}
+	call := &Call{holdRates: map[string]float64{"CNY": 0.2}}
+	ds, usd, currency := g.settleCurrency(t.Context(), call, dims, micros, r.Currency)
+	if usd == nil || *usd != 520000 || currency != "USD" || ds[2].Currency != "USD" || ds[2].CacheWrite == nil || ds[2].CacheWrite.RateCurrency != "CNY" || *ds[2].CacheWrite.OneHourRate != 26000000 {
+		t.Errorf("converted charge must preserve original tariff: %+v", ds)
 	}
 }

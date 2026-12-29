@@ -204,8 +204,7 @@ func ModelBoundRates(m *manifest.Manifest, cat *catalog.Catalog, model string, i
 	if !ok {
 		return rates
 	}
-	if cm.CacheWrite1hBps > 0 {
-		long := CatalogReferenceRates(cat, m.Provider(), model).WithExplicitCache(false, true)
+	if long := CatalogReferenceRates(cat, m.Provider(), model).ForWriteHold(); long.CacheWrite1hBps > 0 || long.CacheWrite1hMicrodollarsPer1M != nil {
 		include := func(p *int64) {
 			if p != nil {
 				rates["cache_write_tokens"] = max(rates["cache_write_tokens"], float64(*p)/1e6)
@@ -239,7 +238,7 @@ func ModelBoundRates(m *manifest.Manifest, cat *catalog.Catalog, model string, i
 }
 
 func priceModelWithTier(m *manifest.Manifest, cat *catalog.Catalog, model string, u Usage) ([]meter.Dim, int) {
-	if u.hasWriteDetails() {
+	if u.hasWriteDetails() || u["cache_write_tokens"] > 0 && manifestUsesCatalog(m) && m.Provider() == "anthropic" {
 		_, dims, _, tier := ComputeMicrodollarsWithTier(ResolveManifestModelRates(m, cat, model), u)
 		return dims, tier
 	}
@@ -585,13 +584,8 @@ func ComputeMicrodollarsWithTier(rates ResolvedRates, u Usage) (microdollars *in
 			incomplete = true
 			continue
 		}
-		if spec.name == "cache_write_tokens" && tok > 0 && rates.splitWrites && rates.defaultWrites != nil && !u.hasWriteDetails() {
-			// A one-hour marker can coexist with five-minute writes. A total
-			// alone does not say which writes actually occurred.
-			spec.ratePtr = nil
-		}
-		if spec.name == "cache_write_tokens" && u.hasWriteDetails() {
-			d := priceCacheWrites(rates, u, tok, writeTier, ratesKnown, totalPicodollars)
+		if spec.name == "cache_write_tokens" && (u.hasWriteDetails() || tok > 0 && rates.splitWrites) {
+			d := priceCacheWrites(rates, u, tok, writeTier, currency, ratesKnown, totalPicodollars)
 			if d.PriceStatus == "known" {
 				d.Currency = currency
 			} else {
