@@ -671,7 +671,7 @@ export const zhCN: Record<keyof typeof en, string> = {
   "models.accountFactor": "这个供应商的合同折扣系数：{0}",
   "models.changeFactor": "修改",
   "models.factorApplied": "已按合同折扣系数 {0} 计算",
-  "models.officialTerms": "× {0}，1 美元 = {1} {2}",
+  "models.officialTerms": "合同系数 {0}，合同汇率 1 美元兑 {1} {2}",
   "models.cacheHit": "缓存命中 {0}",
   "models.cacheCreation": "缓存创建 {0}",
   "models.unpricedLine": "未计价。{0}",
