@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net"
 	"regexp"
+	"slices"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -37,10 +38,17 @@ func TestDemoShutdownWithUnfinishedBody(t *testing.T) {
 	defer cancel()
 	reader, writer := io.Pipe()
 	defer reader.Close()
+	// Both uploads are still blocked when shutdown starts. Expire only
+	// the two grace periods, keeping the real sockets and handler drain.
+	var waits []time.Duration
+	expire := func(parent context.Context, d time.Duration) (context.Context, context.CancelFunc) {
+		waits = append(waits, d)
+		return context.WithTimeout(parent, 0)
+	}
 	done := make(chan error, 1)
 	go func() {
 		defer writer.Close()
-		done <- runDemoWithContext(ctx, []string{"-listen", "127.0.0.1:0"}, writer)
+		done <- runDemoWithTask(ctx, []string{"-listen", "127.0.0.1:0"}, writer, (*demoHistory).keepRunning, expire)
 	}()
 	scanner := bufio.NewScanner(reader)
 	var addr string
@@ -75,11 +83,14 @@ func TestDemoShutdownWithUnfinishedBody(t *testing.T) {
 	cancel()
 	select {
 	case err := <-done:
-		if !log.finished.Load() || log.failed.Load() {
-			t.Errorf("handler finished: %t, settlement failed: %t", log.finished.Load(), log.failed.Load())
-		}
 		if err != nil {
 			t.Fatal(err)
+		}
+		if !slices.Equal(waits, []time.Duration{5 * time.Second, 2 * time.Second}) {
+			t.Errorf("shutdown timeouts = %v, want 5s then 2s", waits)
+		}
+		if !log.finished.Load() || log.failed.Load() {
+			t.Errorf("handler finished: %t, settlement failed: %t", log.finished.Load(), log.failed.Load())
 		}
 	case <-time.After(10 * time.Second):
 		conn.Close()
