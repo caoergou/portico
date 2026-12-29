@@ -159,7 +159,7 @@ portico-server migrate-to-postgres --sqlite-path /var/lib/portico/portico.db --p
 <p><strong>升级之前：</strong></p>
 <ul>
 <li><strong>组共用额度。</strong> 现在会计入组内的服务账号，包括已停用的，因此有的组升级后可能立刻达到上限。打开 <strong>成员与预算</strong> → <strong>分组与上限</strong>，把每个组的 <strong>组共用额度</strong> 与成员和服务账号的合计花费对比。不够时调高额度，或把服务账号移到单独的组。</li>
-<li><strong>属于多个组的成员。</strong> 成员同时属于未暂停的组时，已暂停的组不再让他暂停；要无论如何停下某个人，请暂停这个成员。其余的组在同一周期用多种币种设限、并且配置了汇率时，Portico 会换算后比较，这个周期只按其中一个组的上限计算。没有汇率时，仍和以前一样按这些组里每种币种的最高金额计算。请在这些成员的页面核对上限。</li>
+<li><strong>属于多个组的成员。</strong> 某个周期如果成员的另一个组也设了上限，已暂停的组就不再让他在这个周期暂停，按未暂停的组的上限计算。某个周期只有已暂停的组设了上限时，成员仍然暂停。要停下某个人，请暂停这个成员。未暂停的组在同一周期用多种币种设限、并且配置了汇率时，Portico 会换算后比较，这个周期只按其中一个组的上限计算。没有汇率时，按这些组里每种币种的最高金额计算。请在这些成员的页面核对上限。</li>
 <li><strong>搜索。</strong> 装有搜索插件时，凡是有 <code>tool:web-search</code> 或 <code>*</code> 权限的人，升级后就能搜索。请先核对这些授权。</li>
 <li><strong>反向代理。</strong> 请设置 <a href="install.html"><code>trusted_proxies</code></a>，否则请求记录和登录记录里没有调用方的真实地址。设置后，IP 白名单只写了代理地址的密钥会拒绝经过代理的调用方，请改填调用方的地址。</li>
 <li><strong>保存的地址。</strong> Portico 会把每笔请求的来源 IP 保存 90 天。需要其他期限时，设置 <code>ip_retention_days</code>（Compose 里是 <code>PORTICO_IP_RETENTION_DAYS</code>）。</li>
