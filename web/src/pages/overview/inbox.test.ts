@@ -7,6 +7,8 @@ import * as portal from "@/lib/portal"
 import { usePageLeave } from "@/lib/use-page-leave"
 import { TimeZoneProvider } from "@/lib/time-zone"
 import InboxPage from "../inbox"
+import PluginsPage from "../plugins"
+import UsagePage from "../usage"
 import { AddRoute } from "../models/add"
 import type { Changes } from "../models/changes"
 import type { Account, Directory } from "../models/data"
@@ -247,8 +249,8 @@ class HostNode {
     const key = type + !!capture
     this.listeners.set(key, (this.listeners.get(key) ?? []).filter((f) => f !== fn))
   }
-  async emit(type: string) {
-    const ev = { type, target: this, currentTarget: this, preventDefault() {} }
+  async emit(type: string, detail?: number) {
+    const ev = { type, detail, target: this, currentTarget: this, preventDefault() {} }
     const chain: HostNode[] = [this]
     for (let n: HostNode | null = this.parentNode; n; n = n.parentNode) chain.push(n)
     await act(async () => {
@@ -361,6 +363,72 @@ async function mountHost(element: ReactElement, locale = "en", initialUrl = "htt
   }
 }
 
+describe("empty queues and lists", () => {
+  function emptyLists() {
+    const reads: Record<string, unknown> = {
+      "/admin/api/extensions": { revision: 1, installed: {}, bindings: {}, managed: [], catalog: { configured: true, offers: [] } },
+      "/portal/api/models": { models: [] },
+      "/portal/api/keys": { keys: [] },
+      "/portal/api/me/limits": { limits: [] },
+    }
+    vi.spyOn(portal, "usePortal").mockImplementation(path => ({
+      data: path ? reads[path] : undefined, error: null, loading: false, refreshing: false, reload: vi.fn(),
+    }))
+    vi.spyOn(portal, "portalJSON").mockResolvedValue({ recent: [], matched: 0, summary: { calls: 0, cost: {} } })
+  }
+
+  it("only offers to clear a plugin search when one is active", () => {
+    emptyLists()
+    const show = (hash: string) => renderToStaticMarkup(createElement(I18nProvider, null, createElement(PluginsPage, { hash, title: "Plugins" })))
+    const empty = show("#plugins")
+    expect(empty).toContain("No signed packages")
+    expect(empty).not.toContain("No matching plugins")
+    expect(empty).not.toContain("Clear filters")
+    for (const params of ["plugin=removed", "kind=provider", "kind=provider&subtype=subscription"]) {
+      const filtered = show("#plugins?" + params)
+      expect(filtered).toContain("No matching plugins")
+      expect(filtered).toContain("Clear filters")
+    }
+  })
+
+  it.each(["plugins", "usage"])("returns keyboard focus after clearing an empty %s search", async page => {
+    emptyLists()
+    const target = page === "plugins" ? "plugins?plugin=missing" : "usage?range=month"
+    const element = page === "plugins"
+      ? createElement(PluginsPage, { hash: "#" + target, title: "Plugins" })
+      : createElement(UsagePage, { hash: "#" + target })
+    const { container, unmount } = await mountHost(element, "en", "https://portal.invalid/" + target)
+    try {
+      const reset = container.buttonsByText("Clear filters")[0]
+      reset.focus()
+      await reset.emit("click", 0)
+      expect(document.activeElement?.getAttribute("type")).toBe("search")
+      expect(container.buttonsByText("Clear filters")).toHaveLength(0)
+    } finally {
+      await unmount()
+    }
+  })
+
+  it("distinguishes ordering an empty usage list from narrowing the period or the requests", async () => {
+    emptyLists()
+    for (const params of ["", "sort=duration", "q=++", "range=month", "failed=1", "q=missing", "client=pi", "key=lost", "model=x", "cost=uncounted&from=2026-01-01&to=2026-01-02"]) {
+      const { container, unmount } = await mountHost(createElement(UsagePage, { hash: "#usage?" + params }), "en", "https://portal.invalid/usage?" + params)
+      try {
+        expect(container.textContent).toContain("No requests in this view")
+        const empty = container.all().find(n => n.tagName === "DIV" && n.getAttribute("data-state") === "empty")
+        const showReset = !["", "sort=duration", "q=++"].includes(params) && !params.startsWith("cost=")
+        expect(empty?.buttonsByText("Clear filters"), params).toHaveLength(showReset ? 1 : 0)
+        if (params.startsWith("cost=")) {
+          expect(container.byTestId("usage-uncounted")?.buttonsByText("Clear filters")).toHaveLength(1)
+          expect(empty?.textContent).toContain("Try another date range or clear your filters.")
+        }
+      } finally {
+        await unmount()
+      }
+    }
+  })
+})
+
 describe("inbox workbench", () => {
   it("renders count-free idle history label, decisions in words with explicit personal scope, searchable owner picker, and deep-linked budget member URL", () => {
     vi.spyOn(portal, "usePortal").mockImplementation((path) => ({
@@ -433,6 +501,7 @@ describe("inbox workbench", () => {
     expect(html).toContain('data-testid="inbox-zero"')
     expect(html).toContain('data-state="empty"')
     expect(html).toContain("All clear")
+    expect(html).toContain("No access requests, tool changes or provider checks need your attention.")
     expect(html).toContain("flex-col items-center")
     expect(html).not.toMatch(/data-testid="inbox-zero"[^>]*border-y/)
   })

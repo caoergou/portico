@@ -4,7 +4,7 @@ import { ListFilters, type FilterField } from "@/components/filters"
 import { PeriodMenu, type PeriodId } from "@/components/period-menu"
 import { usePanelAddress } from "@/components/side-panel"
 import { Heading } from "@/components/heading"
-import { Pager, PortalEmpty, PortalErrorView, PortalLoading, PortalPage, PortalTabs, SearchBox, StatStrip, type StatStripItem } from "@/components/portal"
+import { Pager, PortalEmpty, PortalErrorView, PortalLoading, PortalPage, PortalTabs, SearchBox, StatStrip, useSearchReset, type StatStripItem } from "@/components/portal"
 import { Button } from "@/components/ui/button"
 import { ZoneNote } from "@/components/time"
 import { useI18n } from "@/i18n"
@@ -238,6 +238,7 @@ function History({ hash, rawSearch, admin }: { hash: string; rawSearch: string; 
     // The shell holds the address too. Without this a record would open over an older list.
     window.dispatchEvent(new Event("popstate"))
   }
+  const { searchRef, clear } = useSearchReset(() => change(initial))
   const choose = (range: Range) => change({ range, uncounted: undefined })
   const toggleSort = (field: SortBy) => {
     const currentSort = filter.sort ?? "time"
@@ -245,6 +246,7 @@ function History({ hash, rawSearch, admin }: { hash: string; rawSearch: string; 
     const nextDir: SortDir = currentSort === field ? (currentDir === "desc" ? "asc" : "desc") : "desc"
     change({ sort: field, dir: nextDir })
   }
+  const filtered = filter.range !== initial.range || !!(filter.model || filter.client || filter.key || filter.failed || query || filter.uncounted)
   const totalCalls = summary?.calls ?? matched
   const totalFailed = summary?.unsuccessful ?? 0
   const state = error ? "error" : !current ? "loading" : totalCalls ? "ready" : "empty"
@@ -363,13 +365,13 @@ function History({ hash, rawSearch, admin }: { hash: string; rawSearch: string; 
       ) : (
         <section className="space-y-5 wrap-anywhere max-md:space-y-3" aria-busy={loading || state === "loading"} data-state={state}>
           <ListFilters period={periodControl} fields={fields}
-            search={<SearchBox fill label={t("usage.search")} value={filter.query} onChange={query => change({ query })} />}
+            search={<SearchBox fill inputRef={searchRef} label={t("usage.search")} value={filter.query} onChange={query => change({ query })} />}
             change={(id, value) => change(id === "failed" ? { failed: value === "1" } : { [id]: value })}
             clear={() => change({ model: "", client: "", key: "", failed: false })}
             plain={t("traces.showAny")} action={!listed ? t("traces.showAny") : matched === 1 ? t("traces.showOne") : t("traces.show", matched.toLocaleString("en-US"))} />
           {filter.uncounted && <p className="flex flex-wrap items-center gap-x-3 text-muted-foreground" data-testid="usage-uncounted">
             {t("usage.uncounted", time.minute(filter.uncounted.from), time.minute(filter.uncounted.to))}
-            <Button variant="link" className="px-0" onClick={() => change(initial)}>{t("usage.clear")}</Button>
+            <Button variant="link" className="px-0" onClick={clear}>{t("usage.clear")}</Button>
           </p>}
           {listed && !!error && <p className="text-warning">{t("usage.stale")}</p>}
           {!!error && (listed || !current) && <PortalErrorView error={error} retry={refresh} />}
@@ -391,8 +393,8 @@ function History({ hash, rawSearch, admin }: { hash: string; rawSearch: string; 
             {statItems.length > 0 && <StatStrip aboveList items={statItems} />}
             {buckets.length > 0 && <Trend buckets={buckets} zone={zoneNames((current.buckets ?? []).flatMap(b => b.time ?? []), clock)} />}
           </> : <PortalEmpty title={t("usage.empty")}>
-            <p>{t("usage.empty_hint")}</p>
-            <Button variant="outline" onClick={() => change(initial)}>{t("usage.clear")}</Button>
+            <p>{t(filtered ? "usage.empty_hint" : "usage.empty_period")}</p>
+            {filtered && !filter.uncounted && <Button variant="outline" onClick={clear}>{t("usage.clear")}</Button>}
             <Button asChild><a href="/connect">{t("nav.connect")}</a></Button>
           </PortalEmpty>)}
           <div>
