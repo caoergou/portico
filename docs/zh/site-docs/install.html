@@ -369,16 +369,27 @@ admin_groups: [platform_admin]
 <p>参考：<a href="https://github.com/caoergou/portico/blob/main/deploy/selfhost/README.zh-CN.md">自托管指南</a> · <a href="api.html">接口参考</a></p>
 <h2 id="用命令行管理密钥">用命令行管理密钥</h2>
 <p>打不开网页控制台时，能进入容器的运维人员可以给成员创建、列出和吊销个人密钥。命令通过一个只有服务进程用户能打开的 Unix socket 调用正在运行的服务（默认是 SQLite 数据库旁边的 <code>operator.sock</code>；用 <code>PORTICO_OPERATOR_SOCKET</code> 改路径，设为 <code>off</code> 关闭）。</p>
-<pre><code class="language-sh">kubectl -n portico exec deploy/portico -- portico-server keys create -user alice@example.com -expires 2h -models deepseek-v4.1-flash -budget 1
-kubectl -n portico exec deploy/portico -- portico-server keys list -user alice@example.com
-kubectl -n portico exec deploy/portico -- portico-server keys revoke -user alice@example.com -id &lt;密钥 ID&gt;
+<p>在本机的 POSIX shell 中，把 <code>member_id</code> 设为目标成员的 Portico 用户 ID，例如 <code>member_id='alice@example.com'</code>。核对成员后，只复制需要的操作。</p>
+<p><strong>列出该成员的密钥</strong></p>
+<pre><code class="language-sh">kubectl -n portico exec deploy/portico -- portico-server keys list -user &quot;${member_id:?}&quot;
+</code></pre>
+<p><strong>创建一把两小时后过期的密钥</strong>　命令会显示密钥明文，请在只有你能看到的终端运行。</p>
+<pre><code class="language-sh">kubectl -n portico exec deploy/portico -- portico-server keys create -user &quot;${member_id:?}&quot; -expires 2h -models deepseek-v4.1-flash -budget 1
 </code></pre>
 <p><code>create</code> 只把密钥打印到标准输出，详情打印到标准错误。不带 <code>-expires</code> 时 24 小时后过期，最长 720h。每次创建和吊销都写入审计日志，操作人记为 <code>operator-cli</code>。</p>
+<p><strong>吊销一把密钥</strong>　先核对上面 <code>keys list</code> 返回的密钥 ID，在同一个 shell 中将 <code>key_id</code> 设为该 ID。不要填入密钥明文。</p>
+<pre><code class="language-sh">kubectl -n portico exec deploy/portico -- portico-server keys revoke -user &quot;${member_id:?}&quot; -id &quot;${key_id:?}&quot;
+</code></pre>
 <h2 id="用命令行查请求记录">用命令行查请求记录</h2>
 <p><code>portico-server requests</code> 通过同一个 socket 列出请求记录，用来查请求为什么慢、为什么失败。</p>
-<pre><code class="language-sh">kubectl -n portico exec deploy/portico -- portico-server requests -user alice@example.com -since 2h
-kubectl -n portico exec deploy/portico -- portico-server requests -key laptop -status error -limit 200
-kubectl -n portico exec deploy/portico -- portico-server requests -id &lt;请求 ID&gt; -json
+<p><strong>成员最近两小时的请求</strong>　在本机的 POSIX shell 中把 <code>member_id</code> 设为该成员的 Portico 用户 ID。</p>
+<pre><code class="language-sh">kubectl -n portico exec deploy/portico -- portico-server requests -user &quot;${member_id:?}&quot; -since 2h
+</code></pre>
+<p><strong>查询密钥 <code>laptop</code> 的失败请求，最多 200 条</strong></p>
+<pre><code class="language-sh">kubectl -n portico exec deploy/portico -- portico-server requests -key laptop -status error -limit 200
+</code></pre>
+<p><strong>用 JSON 查看一条请求</strong>　把 <code>request_id</code> 设为响应头 <code>X-Portico-Request-Id</code> 的完整值。</p>
+<pre><code class="language-sh">kubectl -n portico exec deploy/portico -- portico-server requests -id &quot;${request_id:?}&quot; -json
 </code></pre>
 <ul>
 <li>默认显示最近 24 小时的 50 条，可以用 <code>-since</code>、<code>-until</code>、<code>-limit</code>（最多 500）调整。</li>

@@ -353,22 +353,48 @@ admin_groups: [platform_admin]
 
 打不开网页控制台时，能进入容器的运维人员可以给成员创建、列出和吊销个人密钥。命令通过一个只有服务进程用户能打开的 Unix socket 调用正在运行的服务（默认是 SQLite 数据库旁边的 `operator.sock`；用 `PORTICO_OPERATOR_SOCKET` 改路径，设为 `off` 关闭）。
 
+在本机的 POSIX shell 中，把 `member_id` 设为目标成员的 Portico 用户 ID，例如 `member_id='alice@example.com'`。核对成员后，只复制需要的操作。
+
+**列出该成员的密钥**
+
 ```sh
-kubectl -n portico exec deploy/portico -- portico-server keys create -user alice@example.com -expires 2h -models deepseek-v4.1-flash -budget 1
-kubectl -n portico exec deploy/portico -- portico-server keys list -user alice@example.com
-kubectl -n portico exec deploy/portico -- portico-server keys revoke -user alice@example.com -id <密钥 ID>
+kubectl -n portico exec deploy/portico -- portico-server keys list -user "${member_id:?}"
+```
+
+**创建一把两小时后过期的密钥**　命令会显示密钥明文，请在只有你能看到的终端运行。
+
+```sh
+kubectl -n portico exec deploy/portico -- portico-server keys create -user "${member_id:?}" -expires 2h -models deepseek-v4.1-flash -budget 1
 ```
 
 `create` 只把密钥打印到标准输出，详情打印到标准错误。不带 `-expires` 时 24 小时后过期，最长 720h。每次创建和吊销都写入审计日志，操作人记为 `operator-cli`。
+
+**吊销一把密钥**　先核对上面 `keys list` 返回的密钥 ID，在同一个 shell 中将 `key_id` 设为该 ID。不要填入密钥明文。
+
+```sh
+kubectl -n portico exec deploy/portico -- portico-server keys revoke -user "${member_id:?}" -id "${key_id:?}"
+```
 
 ## 用命令行查请求记录
 
 `portico-server requests` 通过同一个 socket 列出请求记录，用来查请求为什么慢、为什么失败。
 
+**成员最近两小时的请求**　在本机的 POSIX shell 中把 `member_id` 设为该成员的 Portico 用户 ID。
+
 ```sh
-kubectl -n portico exec deploy/portico -- portico-server requests -user alice@example.com -since 2h
+kubectl -n portico exec deploy/portico -- portico-server requests -user "${member_id:?}" -since 2h
+```
+
+**查询密钥 `laptop` 的失败请求，最多 200 条**
+
+```sh
 kubectl -n portico exec deploy/portico -- portico-server requests -key laptop -status error -limit 200
-kubectl -n portico exec deploy/portico -- portico-server requests -id <请求 ID> -json
+```
+
+**用 JSON 查看一条请求**　把 `request_id` 设为响应头 `X-Portico-Request-Id` 的完整值。
+
+```sh
+kubectl -n portico exec deploy/portico -- portico-server requests -id "${request_id:?}" -json
 ```
 
 - 默认显示最近 24 小时的 50 条，可以用 `-since`、`-until`、`-limit`（最多 500）调整。
