@@ -286,60 +286,76 @@ const withScript = (code) => ({ [EN]: page(PROSE).replace("<script>\n", () => `<
 // Each case: what changed, the files (or the files before and after), and the first difference that the message names.
 const visualChanges = {
   "a script or space between words outside the prose": [
-    ["line break in the script", { from: withScript('// comment\ndocument.getElementById("sample").textContent="Updated";'), files: withScript('// comment document.getElementById("sample").textContent="Updated";') }, /install\.html \(was text .*is now text /],
-    ["spaces in the header", { from: inHeader("<pre>one  two</pre>"), files: inHeader("<pre>one two</pre>") }, /was text 'one  two', is now text 'one two'/],
-    ["space between two tags", { from: inHeader("<b>one</b> <b>two</b>"), files: inHeader("<b>one</b><b>two</b>") }, /removed: text ' '/],
-    ["reference that loses its semicolon", { from: inHeader("a&notit;b"), files: inHeader("a&notit b") }, /&notit/],
+    ["line break in the script", { from: withScript('// comment\ndocument.getElementById("sample").textContent="Updated";'), files: withScript('// comment document.getElementById("sample").textContent="Updated";') }, /install\.html \(was '.*comment\\ndocument.*is now '.*comment document/],
+    ["spaces in the header", { from: inHeader("<pre>one  two</pre>"), files: inHeader("<pre>one two</pre>") }, /was 'one  two', is now 'one two'/],
+    ["space between two tags", { from: inHeader("<b>one</b> <b>two</b>"), files: inHeader("<b>one</b><b>two</b>") }, /removed: ' '/],
+    ["reference that loses its semicolon", { from: inHeader("a&notit;b"), files: inHeader("a&notit b") }, /was '&notit;', is now '&notit'\)/],
   ],
   "a value that contains the text of an attribute": [
-    ["hidden", { from: withProse("<div title='note&quot; hidden=&quot;hidden'>Visible sample.</div>"), files: withProse('<div title="note" hidden="hidden">Visible sample.</div>') }, /was <div title=.*is now <div title="note" hidden="hidden">/],
+    ["hidden", { from: withProse("<div title='note&quot; hidden=&quot;hidden'>Visible sample.</div>"), files: withProse('<div title="note" hidden="hidden">Visible sample.</div>') }, /was "<div title=.*is now '<div title="note" hidden="hidden">'/],
+  ],
+  "another way to write a tag outside the prose": [
+    ["control character in the address of the stylesheet", { [EN]: page(PROSE).replace("landing.css", "land&#11;ing.css") }, /is now '<link rel="stylesheet" href="\.\.\/assets\/land&#11;ing\.css">'/],
+    ["reference without a semicolon", { from: inHeader('<img src="x?a&copy=1">'), files: inHeader('<img src="x?a©=1">') }, /was '<img src="x\?a&copy=1">', is now '<img src="x\?a©=1">'/],
+    ["single quotes", { [EN]: page(PROSE).replace('<header class="site-header">', "<header class='site-header'>") }, /is now "<header class='site-header'>"/],
+    ["one more space", { [EN]: page(PROSE).replace("<header class", "<header  class") }, /is now '<header {2}class="site-header">'/],
+    ["end tag", { [EN]: page(PROSE).replace("</header>", "</header >") }, /was '<\/header>', is now '<\/header >'/],
+  ],
+  "another way to write a tag of plain Markdown": [
+    ["link in single quotes", withProse("<p><a href='x'>Text</a></p>"), /new: "<a href='x'>"/],
+    ["link with a reference in its address", withProse('<p><a href="x?a=1&amp;b=2">Text</a></p>'), /new: '<a href="x\?a=1&amp;b=2">'/],
+    ["paragraph with a space", withProse("<p >Text</p>"), /new: '<p >'/],
+    ["capitals", withProse("<P>Text</p>"), /new: '<P>'/],
+    ["line break without a slash", withProse("<p>One<br>two</p>"), /new: '<br>'/],
+    ["end tag with a space", withProse("<p>Text</p >"), /'<\/p >' in the prose/],
+    ["end tag without a name", withProse("<p>Text</p></>"), /cannot be read as a guide page/],
   ],
   "words in an article, an outline or a step that is not the one of the guide": [
-    ["article in the overview", { from: withProse('<div class="setup-flow"><article class="docs-article"><p>Old overview</p></article></div>'), files: withProse('<div class="setup-flow"><article class="docs-article"><p>New overview</p></article></div>') }, /was text 'Old overview', is now text 'New overview'/],
-    ["outline in the header", { from: inHeader('<div class="toc"><p>Old words</p></div>'), files: inHeader('<div class="toc"><p>New words</p></div>') }, /was text 'Old words', is now text 'New words'/],
-    ["folded step in the overview", { from: withProse('<div class="setup-flow"><details><summary>Old step</summary></details></div>'), files: withProse('<div class="setup-flow"><details><summary>New step</summary></details></div>') }, /was text 'Old step', is now text 'New step'/],
-    ["article in the article", { from: withProse('<article class="docs-article"><p>Old words</p></article>'), files: withProse('<article class="docs-article"><p>New words</p></article>') }, /was text 'Old words'/],
+    ["article in the overview", { from: withProse('<div class="setup-flow"><article class="docs-article"><p>Old overview</p></article></div>'), files: withProse('<div class="setup-flow"><article class="docs-article"><p>New overview</p></article></div>') }, /was 'Old overview', is now 'New overview'/],
+    ["outline in the header", { from: inHeader('<div class="toc"><p>Old words</p></div>'), files: inHeader('<div class="toc"><p>New words</p></div>') }, /was 'Old words', is now 'New words'/],
+    ["folded step in the overview", { from: withProse('<div class="setup-flow"><details><summary>Old step</summary></details></div>'), files: withProse('<div class="setup-flow"><details><summary>New step</summary></details></div>') }, /was 'Old step', is now 'New step'/],
+    ["article in the article", { from: withProse('<article class="docs-article"><p>Old words</p></article>'), files: withProse('<article class="docs-article"><p>New words</p></article>') }, /was 'Old words'/],
   ],
   "a style attribute, also with spaces or a line break": [
-    ["spaces around the equals sign", withProse('<p style = "font-size:80px">Big</p>'), /new: <p style="font-size:80px">/],
-    ["on the next line", withProse('<p\n  style="font-size:80px">Big</p>'), /new: <p style=/],
-    ["on an existing paragraph", swapped("<p>Old", '<p style="color:red">Old'), /new: <p style="color:red">/],
+    ["spaces around the equals sign", withProse('<p style = "font-size:80px">Big</p>'), /new: '<p style = "font-size:80px">'/],
+    ["on the next line", withProse('<p\n  style="font-size:80px">Big</p>'), /new: '<p\\n {2}style=/],
+    ["on an existing paragraph", swapped("<p>Old", '<p style="color:red">Old'), /new: '<p style="color:red">'/],
   ],
   "a tag that is spread over several lines": [
-    ["new picture", withProse('<p><img\n alt="New"\n src="../media/console.png"\n></p>'), /new: <img alt="New"/],
-    ["new style element", withProse("<style\n>p { color: red }</style>"), /new: <style>/],
-    ["wider picture", swapped('width="160"', 'width="640"'), /was <img alt="Wide" width="160".*is now <img alt="Wide" width="640"/],
+    ["new picture", withProse('<p><img\n alt="New"\n src="../media/console.png"\n></p>'), /new: '<img\\n alt="New"/],
+    ["new style element", withProse("<style\n>p { color: red }</style>"), /new: '<style\\n>'/],
+    ["wider picture", swapped('width="160"', 'width="640"'), /was '<img alt="Wide"\\n {2}width="160".*is now '<img alt="Wide"\\n {2}width="640"/],
   ],
-  "a folded step that opens": [["details open", swapped("<details>", '<details open="open">'), /was <details>, is now <details open="open">/]],
+  "a folded step that opens": [["details open", swapped("<details>", '<details open="open">'), /was '<details>', is now '<details open="open">'/]],
   "an element or attribute that plain Markdown does not make": [
-    ["object", withProse('<object data="x.svg"></object>'), /new: <object/],
-    ["embed", withProse('<embed src="x.svg">'), /new: <embed/],
-    ["canvas", withProse("<canvas></canvas>"), /new: <canvas>/],
-    ["class", withProse('<p class="hero">Text</p>'), /new: <p class="hero">/],
-    ["class on code", withProse('<pre><code class="btn">x</code></pre>'), /new: <code class="btn">/],
-    ["link with a title", withProse('<p><a href="x.html" title="More">Text</a></p>'), /new: <a href="x\.html" title="More">/],
-    ["code language with a dot", withProse('<pre><code class="language-a.b">x</code></pre>'), /new: <code class="language-a\.b">/],
-    ["table with column alignment", withProse('<table><thead><tr><th align="left">A</th></tr></thead></table>'), /new: <th align="left">/],
-    ["stylesheet in single quotes", withProse("<link rel='stylesheet' href='x.css'>"), /new: <link rel="stylesheet" href="x.css">/],
-    ["script", withProse("<script>document.body.hidden = true</script>"), /new: <script>/],
-    ["comment", withProse("<!-- note -->"), /new: <!-- note -->/],
-    ["picture removed", swapped('<img alt="Console" src="../media/console.png">', "the console"), /removed: <img alt="Console"/],
-    ["picture moved into a heading", swapped('<p>Look: <img alt="Console" src="../media/console.png"> then continue.</p>', '<h2 id="x"><img alt="Console" src="../media/console.png"></h2>'), /moved: <img alt="Console"/],
-    ["link target with content", withProse('<p><a id="x">Text</a></p>'), /new: text 'Text'/],
-    ["link target that is a link", withProse('<p><a id="x" href="y">Text</a></p>'), /new: <a id="x" href="y">/],
+    ["object", withProse('<object data="x.svg"></object>'), /new: '<object/],
+    ["embed", withProse('<embed src="x.svg">'), /new: '<embed/],
+    ["canvas", withProse("<canvas></canvas>"), /new: '<canvas>'/],
+    ["class", withProse('<p class="hero">Text</p>'), /new: '<p class="hero">'/],
+    ["class on code", withProse('<pre><code class="btn">x</code></pre>'), /new: '<code class="btn">'/],
+    ["link with a title", withProse('<p><a href="x.html" title="More">Text</a></p>'), /new: '<a href="x\.html" title="More">'/],
+    ["code language with a dot", withProse('<pre><code class="language-a.b">x</code></pre>'), /new: '<code class="language-a\.b">'/],
+    ["table with column alignment", withProse('<table><thead><tr><th align="left">A</th></tr></thead></table>'), /new: '<th align="left">'/],
+    ["stylesheet in single quotes", withProse("<link rel='stylesheet' href='x.css'>"), /new: "<link rel='stylesheet' href='x\.css'>"/],
+    ["script", withProse("<script>document.body.hidden = true</script>"), /new: '<script>'/],
+    ["comment", withProse("<!-- note -->"), /new: '<!-- note -->'/],
+    ["picture removed", swapped('<img alt="Console" src="../media/console.png">', "the console"), /removed: '<img alt="Console"/],
+    ["picture moved into a heading", swapped('<p>Look: <img alt="Console" src="../media/console.png"> then continue.</p>', '<h2 id="x"><img alt="Console" src="../media/console.png"></h2>'), /moved: '<img alt="Console"/],
+    ["link target with content", withProse('<p><a id="x">Text</a></p>'), /new: '<a id="x">'/],
+    ["link target that is a link", withProse('<p><a id="x" href="y">Text</a></p>'), /new: '<a id="x" href="y">'/],
   ],
   "a page with <body hidden>, whatever Markdown changed with it": [
-    ["Markdown of the same name elsewhere", { "docs/install.md": "new\n", [EN]: page(PROSE, { body: "<body hidden>" }) }, /install\.html \(was <body>, is now <body hidden>\)/],
-    ["English Markdown, Chinese page", { "docs/guide/install.md": "new\n", [ZH]: page(PROSE, { body: "<body hidden>" }) }, /zh\/site-docs\/install\.html \(was <body>/],
-    ["Chinese Markdown without a page of its own", { "docs/api.zh-CN.md": "new\n", "docs/zh/site-docs/api.html": page(PROSE, { body: "<body hidden>" }) }, /zh\/site-docs\/api\.html \(was <body>/],
+    ["Markdown of the same name elsewhere", { "docs/install.md": "new\n", [EN]: page(PROSE, { body: "<body hidden>" }) }, /install\.html \(was '<body>', is now '<body hidden>'\)/],
+    ["English Markdown, Chinese page", { "docs/guide/install.md": "new\n", [ZH]: page(PROSE, { body: "<body hidden>" }) }, /zh\/site-docs\/install\.html \(was '<body>'/],
+    ["Chinese Markdown without a page of its own", { "docs/api.zh-CN.md": "new\n", "docs/zh/site-docs/api.html": page(PROSE, { body: "<body hidden>" }) }, /zh\/site-docs\/api\.html \(was '<body>'/],
   ],
   "a Chinese page that changes with the English Markdown only": [
-    ["new picture", { "docs/guide/install.md": "new\n", [EN]: page(reworded), [ZH]: page(`${PROSE}\n<p><img src="x.png"></p>`) }, /^ {2}- docs\/zh\/site-docs\/install\.html \(new: <img src="x\.png">\)$/m],
+    ["new picture", { "docs/guide/install.md": "new\n", [EN]: page(reworded), [ZH]: page(`${PROSE}\n<p><img src="x.png"></p>`) }, /^ {2}- docs\/zh\/site-docs\/install\.html \(new: '<img src="x\.png">'\)$/m],
   ],
   "words outside the prose": [
-    ["navigation", { [EN]: page(PROSE, { nav: "Guides" }) }, /was text 'Docs', is now text 'Guides'/],
-    ["link in the navigation", { [EN]: page(PROSE, { nav: 'Docs</a><a href="x.html">More' }) }, /new: <a href="x\.html">/],
-    ["overview at the top of a guide", swapped("</strong> key", "</strong> A much longer label"), /is now text ' A much longer label'/],
+    ["navigation", { [EN]: page(PROSE, { nav: "Guides" }) }, /was 'Docs', is now 'Guides'/],
+    ["link in the navigation", { [EN]: page(PROSE, { nav: 'Docs</a><a href="x.html">More' }) }, /new: '<a href="x\.html">'/],
+    ["overview at the top of a guide", swapped("</strong> key", "</strong> A much longer label"), /is now ' A much longer label'/],
     ["code of the script", { [EN]: page(PROSE).replace("a < b", "b < a") }, /b < a/],
   ],
   "a page that cannot be parsed": [
@@ -348,7 +364,7 @@ const visualChanges = {
     ["article closed early", withProse("</article>\n<p>Outside</p>"), /closes nothing/],
     ["comment left open", withProse("<p>Text <!-- hidden from here on</p>"), /cannot be read/],
     ["comment left open before balanced tags", withProse("<p>Text <!-- hidden > from here on</p>"), /cannot be read/],
-    ["angle bracket that is not escaped", withProse("<p>a < b</p>"), /a tag that cannot be parsed/],
+    ["angle bracket that is not escaped", withProse("<p>a < b</p>"), /cannot be read as a guide page: '.*<.*' in the prose/],
     ["no article", { [EN]: "<p>Text</p>" }, /no guide article/],
     ["not UTF-8", { [EN]: Buffer.from([0x3c, 0x70, 0x3e, 0xff]) }, /cannot be read/],
   ],
@@ -432,6 +448,10 @@ test("asks for no screenshots: English and Chinese pages with new wording", () =
 
 test("asks for no screenshots: no site file changed", () => withRepo(({ needsNothing }) => {
   needsNothing("README and guide Markdown", { files: { "README.md": "new\n", "docs/guide/install.md": "new\n" } });
+}));
+
+test("takes a name with a line break for one file", () => withRepo(({ base, commit, needsNothing }) => {
+  needsNothing("note", { head: commit({ "notes/entry\nscripts/gen_site.py\nonly-notes.md": "new\n" }, base) });
 }));
 
 test("does not count what main changed after the branch left it", () => withRepo(({ base, commit, needsNothing, refuses }) => {

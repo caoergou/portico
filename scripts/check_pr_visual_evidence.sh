@@ -45,7 +45,8 @@ dependabot\[bot\] | app/dependabot)
 	;;
 esac
 
-# --no-renames lists the old name of a moved file too. -z keeps git from quoting names.
+# --no-renames lists the old name of a moved file too. Without quotePath, git
+# quotes only names with control characters or quotes, each on one line.
 BASE=""
 HEAD=""
 if [ -n "$FILES_PATH" ]; then
@@ -68,8 +69,7 @@ else
 	done
 	# From where the branch left main, so that later changes of main do not count.
 	BASE="$(git merge-base "$BASE" "$HEAD" || printf "%s" "$BASE")"
-	git diff --name-only --no-renames "$BASE" "$HEAD" >/dev/null # A failure stops here, not in the pipe.
-	CHANGED="$(git diff --name-only --no-renames -z "$BASE" "$HEAD" | tr '\0' '\n')"
+	CHANGED="$(git -c core.quotePath=false diff --name-only --no-renames "$BASE" "$HEAD")"
 fi
 
 VISUAL_TOUCHED=""
