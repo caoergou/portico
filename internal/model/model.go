@@ -275,7 +275,7 @@ func (r *failureReceipt[T]) counts(raw json.RawMessage, frame, total reflect.Val
 		nonempty = true
 		for i := 0; i < frame.NumField(); i++ {
 			key := frame.Type().Field(i).Tag.Get("json")
-			if !strings.EqualFold(name, key) {
+			if key == "" || !strings.EqualFold(name, key) {
 				continue
 			}
 			if key != name {
@@ -352,6 +352,9 @@ func (r *failureReceipt[T]) add(raw json.RawMessage) {
 		return
 	}
 	before := r.total
+	if a, ok := any(&r.total).(*anthropicUsage); ok {
+		mergeUsageField(&a.priorWrites, a.writeTotal())
+	}
 	var frame T
 	found, nonempty, badDetails := r.counts(raw, reflect.ValueOf(&frame).Elem(), reflect.ValueOf(&r.total).Elem())
 	if !found {

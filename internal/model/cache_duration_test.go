@@ -68,3 +68,31 @@ func TestMessagesCacheWritesOnError(t *testing.T) {
 		}
 	}
 }
+
+func TestMessagesCacheWriteDerivedTotalNeverShrinks(t *testing.T) {
+	const first = `{"input_tokens":8,"cache_creation":{"ephemeral_5m_input_tokens":900,"ephemeral_1h_input_tokens":100}}`
+	for _, later := range []string{
+		`{"output_tokens":10,"cache_creation":[]}`,
+		`{"output_tokens":10,"cache_creation_input_tokens":995}`,
+		`{"output_tokens":10,"cache_creation":{"ephemeral_1h_input_tokens":-1}}`,
+	} {
+		var total anthropicUsage
+		for _, raw := range []string{first, later} {
+			var frame anthropicUsage
+			if err := json.Unmarshal([]byte(raw), &frame); err != nil {
+				t.Fatal(err)
+			}
+			total.update(&frame)
+		}
+		u := total.toUsage()
+		if u["cache_write_tokens"] != 1000 || u["output_tokens"] != 10 || u[pricing.InvalidCacheWrite] != 1 {
+			t.Errorf("lost known writes or accepted a damaged receipt: %v", u)
+		}
+	}
+	r := failureReceipt[anthropicUsage]{field: "usage", quantities: (*anthropicUsage).toUsage}
+	r.add([]byte(first))
+	r.add([]byte(`{"output_tokens":10,"cache_creation_input_tokens":995}`))
+	if r.usage["cache_write_tokens"] != 1000 || r.usage[pricing.InvalidCacheWrite] != 1 {
+		t.Errorf("lost known writes on an error stream: %v", r.usage)
+	}
+}

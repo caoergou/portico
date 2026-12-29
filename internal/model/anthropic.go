@@ -151,6 +151,7 @@ func postMessages(ctx context.Context, m *manifest.Manifest, body map[string]any
 const anthropicStreamError = "event: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"api_error\",\"message\":\"The model provider could not complete the request.\"}}\n\n"
 
 type anthropicUsage struct {
+	priorWrites         *float64           // includes totals inferred from earlier frames
 	InputTokens         *float64           `json:"input_tokens"`
 	OutputTokens        *float64           `json:"output_tokens"`
 	CacheReadTokens     *float64           `json:"cache_read_input_tokens"`
@@ -186,11 +187,26 @@ func (c *cacheCreationUsage) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+// A total can be reported directly or derived from both durations. Once
+// known it must survive a malformed or smaller total in a later frame.
+func (a *anthropicUsage) writeTotal() *float64 {
+	if validCount(a.CacheCreationTokens) {
+		return a.CacheCreationTokens
+	}
+	five, hour := a.CacheCreation.FiveMinutes, a.CacheCreation.OneHour
+	if a.CacheCreationTokens == nil && validCount(five) && validCount(hour) && *five+*hour <= maxExactTokens {
+		sum := *five + *hour
+		return &sum
+	}
+	return nil
+}
+
 // Stream usage events contain cumulative counts and can omit unchanged fields.
 func (a *anthropicUsage) update(v *anthropicUsage) {
 	if v == nil {
 		return
 	}
+	mergeUsageField(&a.priorWrites, a.writeTotal())
 	mergeUsageField(&a.InputTokens, v.InputTokens)
 	mergeUsageField(&a.OutputTokens, v.OutputTokens)
 	mergeUsageField(&a.CacheReadTokens, v.CacheReadTokens)
@@ -211,12 +227,15 @@ func (a *anthropicUsage) toUsage() pricing.Usage {
 	// The aggregate counts once towards context and quotas. The breakdown
 	// selects the two write prices, independently of the requested lifetime.
 	five, hour := a.CacheCreation.FiveMinutes, a.CacheCreation.OneHour
-	if validCount(a.CacheCreationTokens) {
-		u["cache_write_tokens"] = *a.CacheCreationTokens
+	total := a.writeTotal()
+	if a.priorWrites != nil && (total == nil || *total < *a.priorWrites) {
+		total = a.priorWrites
+		u[pricing.InvalidCacheWrite] = 1
+	}
+	if total != nil {
+		u["cache_write_tokens"] = *total
 	} else if a.CacheCreationTokens != nil && (five != nil || hour != nil) {
 		u[pricing.InvalidCacheWrite] = 1
-	} else if validCount(five) && validCount(hour) && *five+*hour <= maxExactTokens {
-		u["cache_write_tokens"] = *five + *hour
 	}
 	for key, n := range map[string]*float64{pricing.Write5m: five, pricing.Write1h: hour} {
 		if validCount(n) {
