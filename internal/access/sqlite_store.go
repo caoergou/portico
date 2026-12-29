@@ -251,6 +251,9 @@ type ChannelRecord struct {
 	BillingMode            string
 	CostFactorBPS          *int64
 	PreferredCurrency      string
+	// The account charges the makers' official prices when OfficialCurrency is set.
+	OfficialCurrency   string
+	OfficialRateMicros int64
 }
 
 // DeploymentRecord models a deployment bound to a channel.
@@ -1493,6 +1496,16 @@ func upsertChannelDialectTx(ctx context.Context, dialect db.Dialect, tx *sql.Tx,
 			return err
 		}
 	}
+	if ch.OfficialCurrency != "" {
+		if _, err := tx.ExecContext(ctx, db.Rebind(dialect, `
+			INSERT INTO channel_official_pricing (channel_id, currency, rate_micros) VALUES (?, ?, ?)
+			ON CONFLICT(channel_id) DO UPDATE SET currency = excluded.currency, rate_micros = excluded.rate_micros
+		`), ch.ID, ch.OfficialCurrency, ch.OfficialRateMicros); err != nil {
+			return err
+		}
+	} else if _, err := tx.ExecContext(ctx, db.Rebind(dialect, `DELETE FROM channel_official_pricing WHERE channel_id = ?`), ch.ID); err != nil {
+		return err
+	}
 	for _, d := range ch.Deployments {
 		if d.ChannelID == "" {
 			d.ChannelID = ch.ID
@@ -1635,10 +1648,12 @@ func (s *SQLiteStore) ListChannels(ctx context.Context) ([]ChannelRecord, error)
 		       proxy, rate_card_id, weight, soft_budget_microdollars,
 		       revision, archived_at, created_at, updated_at,
 		       default_groups_json, auto_sync, sync_state_json,
-		       COALESCE(bp.billing_mode, ''), bp.cost_factor_bps, COALESCE(bp.preferred_currency, '')
+		       COALESCE(bp.billing_mode, ''), bp.cost_factor_bps, COALESCE(bp.preferred_currency, ''),
+		       COALESCE(op.currency, ''), COALESCE(op.rate_micros, 0)
 		FROM channels c
 		LEFT JOIN channel_providers p ON p.channel_id = c.id
 		LEFT JOIN channel_billing_policies bp ON bp.channel_id = c.id
+		LEFT JOIN channel_official_pricing op ON op.channel_id = c.id
 		ORDER BY c.id ASC
 	`)
 	if err != nil {
@@ -1662,7 +1677,7 @@ func (s *SQLiteStore) ListChannels(ctx context.Context) ([]ChannelRecord, error)
 			&c.Proxy, &rateID, &c.Weight, &softBudget,
 			&rev, &archived, &created, &updated,
 			&groupsRaw, &autoSync, &syncState,
-			&c.BillingMode, &costFactor, &c.PreferredCurrency,
+			&c.BillingMode, &costFactor, &c.PreferredCurrency, &c.OfficialCurrency, &c.OfficialRateMicros,
 		); err != nil {
 			cRows.Close()
 			return nil, err

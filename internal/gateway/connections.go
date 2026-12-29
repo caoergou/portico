@@ -68,11 +68,14 @@ type Connection struct {
 	BillingMode            string               `json:"billing_mode,omitempty"`
 	CostFactorBPS          *int64               `json:"cost_factor_bps,omitempty"`
 	PreferredCurrency      string               `json:"preferred_currency,omitempty"`
+	// OfficialPricing is set when the account charges the makers' official
+	// prices times CostFactorBPS.
+	OfficialPricing *pricing.OfficialTerms `json:"official_pricing,omitempty"`
 }
 
 // omittedBilling names the billing settings that an account write left out. The
 // write keeps the saved ones; the values of the Connection apply otherwise.
-type omittedBilling struct{ mode, factor, currency bool }
+type omittedBilling struct{ mode, factor, currency, official bool }
 
 // continueAs takes over the settings of the shared account that its only route
 // has left. Both call the same address, so the agreement with the provider, the
@@ -80,6 +83,7 @@ type omittedBilling struct{ mode, factor, currency bool }
 func (c *Connection) continueAs(shared Connection) {
 	c.BaseURL = shared.BaseURL
 	c.BillingMode, c.CostFactorBPS, c.PreferredCurrency = shared.BillingMode, cloneInt64Ptr(shared.CostFactorBPS), shared.PreferredCurrency
+	c.OfficialPricing = cloneTerms(shared.OfficialPricing)
 	c.softBudgetMicrodollars = cloneInt64Ptr(shared.softBudgetMicrodollars)
 	c.AutoSync, c.DefaultGroups, c.SyncState = shared.AutoSync, slices.Clone(shared.DefaultGroups), shared.SyncState.clone()
 	c.releaseUnrouted()
@@ -105,7 +109,15 @@ func (c Connection) billingPolicy() pricing.AccountBillingPolicy {
 		Mode:              pricing.BillingMode(strings.TrimSpace(c.BillingMode)),
 		CostFactorBPS:     cloneInt64Ptr(c.CostFactorBPS),
 		PreferredCurrency: strings.ToUpper(strings.TrimSpace(c.PreferredCurrency)),
+		Official:          cloneTerms(c.OfficialPricing),
 	}
+}
+
+func cloneTerms(t *pricing.OfficialTerms) *pricing.OfficialTerms {
+	if t == nil {
+		return nil
+	}
+	return new(*t)
 }
 
 // connectionSyncState is the persisted upstream directory snapshot of one
@@ -397,6 +409,7 @@ func (c Connection) clone() Connection {
 	c.rateCardID = cloneStrPtr(c.rateCardID)
 	c.softBudgetMicrodollars = cloneInt64Ptr(c.softBudgetMicrodollars)
 	c.CostFactorBPS = cloneInt64Ptr(c.CostFactorBPS)
+	c.OfficialPricing = cloneTerms(c.OfficialPricing)
 	c.archivedAt = cloneTimePtr(c.archivedAt)
 	c.DefaultGroups = slices.Clone(c.DefaultGroups)
 	c.SyncState = c.SyncState.clone()
@@ -705,6 +718,9 @@ func persistedConnection(rec access.ChannelRecord, later laterValues) Connection
 		BillingMode:            rec.BillingMode,
 		CostFactorBPS:          cloneInt64Ptr(rec.CostFactorBPS),
 		PreferredCurrency:      rec.PreferredCurrency,
+	}
+	if rec.OfficialCurrency != "" {
+		c.OfficialPricing = &pricing.OfficialTerms{Currency: rec.OfficialCurrency, RateMicros: rec.OfficialRateMicros}
 	}
 	c.notePlan()
 	return c
@@ -1339,6 +1355,9 @@ func commitRenameRepo(ctx context.Context, repo access.ConfigRepository, expecte
 			CostFactorBPS:          cloneInt64Ptr(c.CostFactorBPS),
 			PreferredCurrency:      c.PreferredCurrency,
 		}
+		if terms := c.OfficialPricing; terms != nil {
+			rec.OfficialCurrency, rec.OfficialRateMicros = terms.Currency, terms.RateMicros
+		}
 		if c.SyncState != nil {
 			snapshot := *c.SyncState
 			snapshot.raw = rec.SyncStateJSON
@@ -1582,7 +1601,11 @@ func (g *Gateway) saveConnectionWithSecretAndAudit(input Connection, create bool
 		if c.omitted.currency {
 			c.PreferredCurrency = previous.PreferredCurrency
 		}
+		if c.omitted.official {
+			c.OfficialPricing = cloneTerms(previous.OfficialPricing)
+		}
 	}
+	omitted := c.omitted
 	c.omitted = omittedBilling{} // it describes this write, not the account
 	configured := derefStr(previous.ProviderID)
 	if c.ProviderID != nil {
@@ -1620,6 +1643,9 @@ func (g *Gateway) saveConnectionWithSecretAndAudit(input Connection, create bool
 		return input, err
 	} else {
 		c.rateCardID, c.ClearRateCard = rateCardID, false
+	}
+	if err := c.checkOfficialPricing(omitted, c.RateCard != nil); err != nil {
+		return input, err
 	}
 	if c.Proxy != previous.Proxy && model.IsManagedProxy(c.Proxy) && g.channels.proxies[c.Proxy].Revision == 0 {
 		return input, badRequestHint("Select a saved proxy.")
@@ -2015,7 +2041,7 @@ func (g *Gateway) saveChannelWithSecretAndAudit(c Channel, create bool, upd secr
 				conn.BaseURL, d.BasePath = c.BaseURL, ""
 				// Another address starts as pay-as-you-go, as for a route split off:
 				// a plan that does not cover it would count its costs as zero.
-				conn.BillingMode, conn.CostFactorBPS, conn.PreferredCurrency = "", nil, ""
+				conn.BillingMode, conn.CostFactorBPS, conn.PreferredCurrency, conn.OfficialPricing = "", nil, "", nil
 			}
 			id := resolveConnectionProvider(conn.BaseURL, previousProvider, conn.Name, conn.ID)
 			conn.ProviderID = &id

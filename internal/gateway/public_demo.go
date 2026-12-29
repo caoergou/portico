@@ -140,6 +140,7 @@ var demoWrites = map[string]bool{
 	"POST /admin/api/channels/{id}/feature-probes":              true,
 	"POST /admin/api/channels/{id}/probe":                       true,
 	"POST /admin/api/connections":                               true,
+	"POST /admin/api/connections/{id}/official-pricing/preview": true,
 	"POST /admin/api/connections/{id}/publish":                  true,
 	"POST /admin/api/connections/{id}/sync":                     true,
 	"POST /admin/api/drift/{plugin}/{tool}":                     true,

@@ -25,7 +25,7 @@ func (g *Gateway) officialPrice(ch Channel, catalogID string, link pricing.Offic
 	ch.RateCard, ch.OfficialPrice = nil, &link
 	price := g.resolveAdminModelPrice(ch, catalogID)
 	peakOnly := false
-	if price != nil && g.Catalog != nil && link.List != "" {
+	if price != nil && price.OfficialPricing == nil && g.Catalog != nil && link.List != "" {
 		if card, ok := g.Catalog.LookupCard(link.List, link.Model); ok && card.OffPeak != nil && !card.Prices[price.Currency].Flat {
 			peakOnly = true
 		}

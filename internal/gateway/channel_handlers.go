@@ -15,6 +15,7 @@ import (
 	"github.com/caoergou/portico/internal/access"
 	"github.com/caoergou/portico/internal/catalog"
 	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/portico/internal/pricing"
 	"github.com/caoergou/portico/internal/provider"
 	"github.com/caoergou/portico/internal/seal"
 )
@@ -181,7 +182,10 @@ type adminModelPrice struct {
 	ReadAt        *time.Time         `json:"read_at,omitempty"`
 	BaseModel     string             `json:"base_model,omitempty"`
 	CostFactorBPS *int64             `json:"cost_factor_bps,omitempty"`
-	offPeak       *catalog.OffPeakSchedule
+	// OfficialPricing holds the terms of an account that charges official prices:
+	// the amounts are the maker's price in USD times the factor at this rate.
+	OfficialPricing *pricing.OfficialTerms `json:"official_pricing,omitempty"`
+	offPeak         *catalog.OffPeakSchedule
 }
 
 // adminRouteStats 为单条路由近 30 日请求、速度与解析后价格摘要。
@@ -945,6 +949,8 @@ func (g *Gateway) handleSaveConnection(w http.ResponseWriter, r *http.Request) {
 		CostFactorBPS     sent[*int64] `json:"cost_factor_bps"`
 		PreferredCurrency sent[string] `json:"preferred_currency"`
 
+		OfficialPricing sent[*pricing.OfficialTerms] `json:"official_pricing"`
+
 		SubscriptionPreset  *presetSelection `json:"subscription_preset"`
 		PrepareSubscription bool             `json:"prepare_subscription"`
 		Subscription        json.RawMessage  `json:"subscription"` // read only, ignored
@@ -959,7 +965,8 @@ func (g *Gateway) handleSaveConnection(w http.ResponseWriter, r *http.Request) {
 	}
 	connection := body.Connection
 	connection.BillingMode, connection.CostFactorBPS, connection.PreferredCurrency = body.BillingMode.value, body.CostFactorBPS.value, body.PreferredCurrency.value
-	connection.omitted = omittedBilling{mode: !body.BillingMode.present, factor: !body.CostFactorBPS.present, currency: !body.PreferredCurrency.present}
+	connection.OfficialPricing = body.OfficialPricing.value
+	connection.omitted = omittedBilling{mode: !body.BillingMode.present, factor: !body.CostFactorBPS.present, currency: !body.PreferredCurrency.present, official: !body.OfficialPricing.present}
 	if body.AutoSync != nil {
 		connection.AutoSync = *body.AutoSync
 		connection.autoSyncSet = true
@@ -993,7 +1000,7 @@ func (g *Gateway) handleSaveConnection(w http.ResponseWriter, r *http.Request) {
 
 	if body.SubscriptionConsent != nil {
 		if body.SubscriptionConsent.RequiredRevision == nil || create || connection.ID != pathID || connection.Name != "" || connection.BaseURL != "" || len(connection.Deployments) > 0 || body.APIKey != nil || body.BillingMode.present ||
-			body.RotateKey || body.Reseal || body.AutoSync != nil || body.Icon != nil || body.CostFactorBPS.present || body.PreferredCurrency.present ||
+			body.RotateKey || body.Reseal || body.AutoSync != nil || body.Icon != nil || body.CostFactorBPS.present || body.PreferredCurrency.present || body.OfficialPricing.present ||
 			connection.ProviderID != nil || connection.CredentialEnv != "" || connection.Proxy != "" || connection.DefaultGroups != nil || body.Subscription != nil {
 			writeErr(w, badRequestHint("Send subscription_consent alone, with the connection id and revision, to PUT /admin/api/connections/{id}."))
 			return

@@ -63,7 +63,7 @@ func Resolve(r Request) ResolvedRates {
 		return r.adjust(r.official())
 	}
 	if r.Policy.Official != nil {
-		if r.Official = r.match(); r.Official != nil {
+		if r.Official = r.Match(); r.Official != nil {
 			return r.adjust(r.official())
 		}
 	}
@@ -97,9 +97,9 @@ func planRates(r Request) ResolvedRates {
 	}
 }
 
-// match returns the official price of the model, or of the model whose price an
+// Match returns the official price of the model, or of the model whose price an
 // administrator accepted for it, when there is no doubt which entry is meant.
-func (r Request) match() *OfficialLink {
+func (r Request) Match() *OfficialLink {
 	for _, name := range []string{r.Model, r.BaseModel} {
 		if p, ok := r.Catalog.OfficialMatch(name); ok {
 			return &OfficialLink{List: p.List.ID, Model: p.Model}

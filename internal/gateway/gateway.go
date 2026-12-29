@@ -1290,6 +1290,7 @@ func (g *Gateway) routes(mux gatewayMux) http.Handler {
 	mux.HandleFunc("PUT /admin/api/connections/{id}", g.channelAdmin(g.handleSaveConnection))
 	mux.HandleFunc("GET /admin/api/connections/{id}/subscription-operations/{operation}", g.channelAdmin(g.handleSubscriptionOperation))
 	mux.HandleFunc("POST /admin/api/connections/{id}/subscription-preview", g.memberKeysAdmin(g.handleSubscriptionPreview))
+	mux.HandleFunc("POST /admin/api/connections/{id}/official-pricing/preview", g.channelAdmin(g.handlePreviewOfficialPricing))
 	mux.HandleFunc("POST /admin/api/connections/{id}/sync", g.channelAdmin(g.handleConnectionSync))
 	mux.HandleFunc("POST /admin/api/connections/{id}/publish", g.channelAdmin(g.handleConnectionPublish))
 	mux.HandleFunc("POST /admin/api/channels", g.channelAdmin(g.handleSaveChannel))

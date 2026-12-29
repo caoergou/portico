@@ -119,6 +119,13 @@ func schemaDomainDDL(d db.Dialect) []string {
 			cost_factor_bps BIGINT NOT NULL DEFAULT 10000,
 			preferred_currency TEXT NOT NULL DEFAULT ''
 		)`,
+		// A row says that an account charges the official prices of the makers, in
+		// currency at rate_micros for one USD, times cost_factor_bps above.
+		`CREATE TABLE IF NOT EXISTS channel_official_pricing (
+			channel_id TEXT PRIMARY KEY REFERENCES channels(id) ON DELETE CASCADE,
+			currency TEXT NOT NULL,
+			rate_micros BIGINT NOT NULL
+		)`,
 		`CREATE TABLE IF NOT EXISTS deployments (
 			id TEXT PRIMARY KEY NOT NULL,
 			channel_id TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE,

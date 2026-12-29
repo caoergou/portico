@@ -3,6 +3,7 @@ package gateway
 import (
 	"cmp"
 	"context"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -98,7 +99,7 @@ func adminPrice(cat *catalog.Catalog, rates pricing.ResolvedRates, policy pricin
 	p := &adminModelPrice{
 		Currency: rates.Currency, Input: perMillion(rates.InputMicrodollarsPer1M), Output: perMillion(rates.OutputMicrodollarsPer1M),
 		CacheRead: perMillion(rates.CacheReadMicrodollarsPer1M), CacheWrite: perMillion(rates.CacheWriteMicrodollarsPer1M),
-		ReadAt: rates.ReadAt, BaseModel: rates.BaseModel, offPeak: rates.OffPeak,
+		ReadAt: rates.ReadAt, BaseModel: rates.BaseModel, offPeak: rates.OffPeak, OfficialPricing: rates.Charged,
 	}
 	source := cmp.Or(rates.FactoredSource, rates.Source)
 	p.Source = string(source)
@@ -377,6 +378,22 @@ func auditListPrices(out *access.AuditChanges, conn Connection, next *connection
 		out.Add(entry.ID, "list_price", oldRates, newRates)
 		out.Add(entry.ID, "list_cache_price", oldCache, newCache)
 	}
+	if conn.OfficialPricing == nil || conn.SyncState == nil {
+		return
+	}
+	// The account charges these prices without a choice for each model, so the
+	// history also names what the makers changed.
+	for _, id := range slices.Sorted(maps.Keys(next.Official)) {
+		model, source, _ := strings.Cut(id, "\x00")
+		old, known := conn.SyncState.Official[id]
+		if !known || source == "catalog" {
+			continue
+		}
+		oldRates, oldCache := auditListPrice(old)
+		newRates, newCache := auditListPrice(next.Official[id])
+		out.Add(model, "official_list_price", oldRates, newRates)
+		out.Add(model, "official_list_cache_price", oldCache, newCache)
+	}
 }
 
 // routeMaxOutput is the longest answer the gateway knows for a route, or zero. A
@@ -417,7 +434,11 @@ func (g *Gateway) priceModelLimit(c candidate, catalogID string, of func(catalog
 	if n := listed(c.listed[c.upstream]); n > 0 || g == nil || g.Catalog == nil {
 		return n
 	}
-	if link := c.officialPrice; link != nil {
+	link := c.officialPrice
+	if link == nil && c.billingPolicy.Official != nil {
+		link = g.priceRequest(c.priceQuery(catalogID)).Match()
+	}
+	if link != nil {
 		if m, ok := g.Catalog.Lookup(link.List, link.Model); ok && of(m) > 0 {
 			return of(m)
 		}
