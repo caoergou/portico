@@ -182,7 +182,7 @@ it("offers the full record to administrators only", () => {
   expect(details({})).toContain("Ask an administrator")
 })
 
-it("gives a time its date where no day stands above it, and shows on a phone what the order is by", () => {
+it("keeps dates and shows duration beside narrow results in every sort order", () => {
   const list = (sort: "time" | "cost" | "duration", ...more: Partial<Recent>[]) => renderToStaticMarkup(createElement(I18nProvider, {
     children: createElement(Requests, { rows: [...more, {}].map((o) => record({ ...raw, ...o }, publicNames())), sort, onSort: () => {} }),
   }))
@@ -196,15 +196,17 @@ it("gives a time its date where no day stands above it, and shows on a phone wha
   for (const sort of ["cost", "duration"] as const) expect(list(sort)).toMatch(/class="truncate @max-4xl:hidden">· Codex · laptop</)
   for (const sort of ["cost", "duration"] as const) expect(list(sort)).toMatch(/@4xl:hidden">Codex · laptop</)
   // The duration stands beside the result, where its column is hidden.
-  const beside = (html: string) => html.match(/<span class="flex max-w-full flex-wrap gap-x-2 text-xs [lm][gd]:hidden">(.*?)<\/td>/)?.[1].replace(/<[^>]*>/g, " ").trim().split(/\s{2,}/)
-  expect(beside(list("duration"))).toEqual(["Succeeded", "2.4 s"])
+  const beside = (html: string) => html.match(/<span class="flex max-w-full flex-wrap gap-x-2 text-xs lg:hidden">(.*?)<\/td>/)?.[1].replace(/<[^>]*>/g, " ").trim().split(/\s{2,}/)
+  for (const sort of ["time", "cost", "duration"] as const) {
+    expect(beside(list(sort))).toEqual(["Succeeded", "2.4 s"])
+    expect(beside(list(sort, { request_id: "zero", latency_ms: 0 }))).toEqual(["Succeeded", "0 ms"])
+  }
   // A short one keeps its own unit beside one that took minutes.
   const mixed = list("duration", { request_id: "short", latency_ms: 349, first_token_ms: 4 }, { request_id: "long", latency_ms: 61_000 })
   expect(beside(mixed)).toEqual(["Succeeded", "349 ms"])
   expect(mixed).toContain("First token 4 ms<")
   expect(mixed).toContain("1 min 1 s")
   expect(mixed).not.toMatch(/\b0 min|\b0\.0 s/)
-  expect(beside(list("cost"))).toEqual(["Succeeded"])
   expect(list("time")).toMatch(/class="truncate">· Codex · laptop</)
   expect(list("time")).not.toContain("4xl:hidden")
 })
