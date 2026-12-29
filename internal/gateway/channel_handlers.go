@@ -185,8 +185,21 @@ type adminModelPrice struct {
 	// OfficialPricing holds the terms of an account that charges official prices:
 	// the amounts are the maker's price in the currency from times the factor, at
 	// this rate when from is another currency.
-	OfficialPricing *pricing.OfficialCharge `json:"official_pricing,omitempty"`
+	OfficialPricing *officialCharge `json:"official_pricing,omitempty"`
 	offPeak         *catalog.OffPeakSchedule
+}
+
+// officialCharge adds the maker's price itself, so that a person can check the amounts.
+type officialCharge struct {
+	pricing.OfficialCharge
+	ListPrice listAmounts `json:"list_price"`
+}
+
+type listAmounts struct {
+	Input      *float64 `json:"input"`
+	Output     *float64 `json:"output"`
+	CacheRead  *float64 `json:"cache_read"`
+	CacheWrite *float64 `json:"cache_write"`
 }
 
 // adminRouteStats 为单条路由近 30 日请求、速度与解析后价格摘要。

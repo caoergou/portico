@@ -3,6 +3,7 @@ package gateway
 import (
 	"fmt"
 	"net/http"
+	"slices"
 
 	"github.com/caoergou/portico/internal/catalog"
 	"github.com/caoergou/portico/internal/pricing"
@@ -59,6 +60,21 @@ func (g *Gateway) officialOffers(ch Channel, catalogID string) (offers []officia
 	return offers
 }
 
+// publishedIn names the currencies in which the maker of a model publishes a price.
+// It is for a route without an offer: then none of them is one that the account can use.
+func (g *Gateway) publishedIn(ch Channel, catalogID string) (currencies []string) {
+	for _, p := range g.Catalog.OfficialPrices(ch.effectiveCatalogModel(), catalogID) {
+		card, _ := g.Catalog.LookupCard(p.List.ID, p.Model)
+		for currency, q := range card.Prices {
+			if q.Complete() && !q.Flat && !slices.Contains(currencies, currency) {
+				currencies = append(currencies, currency)
+			}
+		}
+	}
+	slices.Sort(currencies)
+	return currencies
+}
+
 // checkOfficialPrice refuses a link to anything but an offer. The amounts come
 // from the catalog, never from the request.
 func (g *Gateway) checkOfficialPrice(c Connection, d Deployment, s supplierSettings) error {
@@ -85,7 +101,9 @@ type officialChoice struct {
 
 // chooseOfficialPrices prices several models of one account in one write, or none
 // of them. It is for models without a price: one that got a price since the page
-// was read is a conflict, because nobody chose to replace that price.
+// was read is a conflict, because nobody chose to replace that price. An account that
+// charges official prices replaces any other price this way. The page names the one
+// that applies now, and the revision of the route covers a price typed meanwhile.
 func (g *Gateway) chooseOfficialPrices(models []officialChoice, actor auditActorContext) error {
 	if len(models) == 0 || len(models) > maxOfficialChoices {
 		return badRequestHint("Choose the price of 1 to 200 models.")
@@ -102,7 +120,7 @@ func (g *Gateway) chooseOfficialPrices(models []officialChoice, actor auditActor
 				if err != nil {
 					return err
 				}
-				if g.resolveAdminModelPrice(row, g.describeDestination(row.BaseURL, d.UpstreamModel).CatalogID) != nil {
+				if c.OfficialPricing == nil && g.resolveAdminModelPrice(row, g.describeDestination(row.BaseURL, d.UpstreamModel).CatalogID) != nil {
 					return fmt.Errorf("%w: %s has a price now", channelConflict, first.PublicModel)
 				}
 				todo = append(todo, d)

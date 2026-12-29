@@ -78,6 +78,9 @@ type supplierView struct {
 	// chose it. OfficialOffers are those that can be chosen.
 	OfficialPrice  *officialPrice  `json:"official_price,omitempty"`
 	OfficialOffers []officialPrice `json:"official_offers,omitempty"`
+	// PublishedIn explains a missing price at an account that charges official
+	// prices: the maker publishes in these currencies only, and the account cannot use them.
+	PublishedIn []string `json:"published_in,omitempty"`
 	// UnpricedEffect is what follows for requests while the provider has no
 	// price, or would have none without its own; see adminModelSummary.
 	UnpricedEffect string `json:"unpriced_effect,omitempty"`

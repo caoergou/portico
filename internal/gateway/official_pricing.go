@@ -43,7 +43,7 @@ const (
 	pricingOwn       = "own"       // a price typed for the model stays
 	pricingOther     = "other"     // another source has the price: the provider's list or the catalog
 	pricingConfirm   = "confirm"   // no price until an administrator chooses one of the offers
-	pricingUnmatched = "unmatched" // no price, and no maker publishes one
+	pricingUnmatched = "unmatched" // no price, and none of a maker that the account can use
 )
 
 // officialPricingModel is one route of the account. The formats of a model can have
@@ -57,7 +57,11 @@ type officialPricingModel struct {
 	Result        string           `json:"result"`
 	Price         *adminModelPrice `json:"price"`  // with the terms
 	Before        *adminModelPrice `json:"before"` // as saved
-	Offers        []officialPrice  `json:"offers,omitempty"`
+	// Offers are the official prices that an administrator can choose instead. Without
+	// any, PublishedIn names the currencies that the maker publishes and the account
+	// cannot use.
+	Offers      []officialPrice `json:"offers,omitempty"`
+	PublishedIn []string        `json:"published_in,omitempty"`
 }
 
 type officialPricingPreview struct {
@@ -163,6 +167,8 @@ func (g *Gateway) previewOfficialPricing(ctx context.Context, id string, draft p
 			m.Result = pricingUnmatched
 			if m.Offers = g.officialOffers(row, catalogID); len(m.Offers) > 0 {
 				m.Result = pricingConfirm
+			} else {
+				m.PublishedIn = g.publishedIn(row, catalogID)
 			}
 		case row.ownPrice:
 			m.Result = pricingOwn
@@ -170,6 +176,7 @@ func (g *Gateway) previewOfficialPricing(ctx context.Context, id string, draft p
 			m.Result = pricingOfficial
 		default:
 			m.Result = pricingOther
+			m.Offers = g.officialOffers(row, catalogID)
 		}
 		if adding {
 			m.RouteID = "" // it has none yet

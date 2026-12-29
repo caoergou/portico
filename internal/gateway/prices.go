@@ -99,7 +99,12 @@ func adminPrice(cat *catalog.Catalog, rates pricing.ResolvedRates, policy pricin
 	p := &adminModelPrice{
 		Currency: rates.Currency, Input: perMillion(rates.InputMicrodollarsPer1M), Output: perMillion(rates.OutputMicrodollarsPer1M),
 		CacheRead: perMillion(rates.CacheReadMicrodollarsPer1M), CacheWrite: perMillion(rates.CacheWriteMicrodollarsPer1M),
-		ReadAt: rates.ReadAt, BaseModel: rates.BaseModel, offPeak: rates.OffPeak, OfficialPricing: rates.Charged,
+		ReadAt: rates.ReadAt, BaseModel: rates.BaseModel, offPeak: rates.OffPeak,
+	}
+	if rates.Charged != nil {
+		list := rates.Charged.Stated()
+		p.OfficialPricing = &officialCharge{*rates.Charged, listAmounts{Input: perMillion(list.InputMicrodollarsPer1M), Output: perMillion(list.OutputMicrodollarsPer1M),
+			CacheRead: perMillion(list.CacheReadMicrodollarsPer1M), CacheWrite: perMillion(list.CacheWriteMicrodollarsPer1M)}}
 	}
 	source := cmp.Or(rates.FactoredSource, rates.Source)
 	p.Source = string(source)
@@ -216,6 +221,9 @@ func (g *Gateway) addPrices(ctx context.Context, views []supplierView, rows []Ch
 			v.Unpriced = true
 			if v.PriceOffer == nil {
 				v.PriceOffer = g.offerPrice(c, catalogID)
+			}
+			if c.billingPolicy.Official != nil && v.OfficialOffers == nil && v.PublishedIn == nil {
+				v.PublishedIn = g.publishedIn(c, catalogID)
 			}
 		}
 	}

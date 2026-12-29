@@ -65,6 +65,14 @@ type OfficialCharge struct {
 	by     ratio          // what it is multiplied by
 }
 
+// Stated is the price of the maker, before the terms of the account.
+func (c OfficialCharge) Stated() ResolvedRates {
+	if c.stated == nil {
+		return ResolvedRates{Source: SourceUnknown}
+	}
+	return *c.stated
+}
+
 // MaxOfficialRateMicros is a million units of a currency for one USD.
 const MaxOfficialRateMicros int64 = 1_000_000_000_000
 
