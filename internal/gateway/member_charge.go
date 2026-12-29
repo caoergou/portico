@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"context"
+	"net/http"
 	"slices"
 	"strings"
 
@@ -87,10 +88,24 @@ var unsentCauses = map[string]bool{
 // on, and inside a 200, only an answer that the provider documents counts, which
 // has a class. It proves nothing about what ran before it when content had
 // arrived or the client broke off.
+func attemptMayHaveSearched(a meter.Attempt) bool {
+	return searchModel(a.UpstreamModel) || (a.SlotNeeds != nil && a.SlotNeeds.Hosted)
+}
+
 func attemptUnbilled(a meter.Attempt) bool {
-	return a.Status == "error" && len(a.Dims) == 0 &&
-		(model.UnbilledRejection(a.HTTPStatus) || causeForFailureClass(a.FailureClass) != "" && a.FirstByteMS == nil && a.EndedBy != meter.EndedByClient ||
-			a.HTTPStatus == 0 && (a.FailureStage == model.StageNotSent || stageCause(a) == causeUnreachable))
+	if a.Status != "error" || len(a.Dims) != 0 {
+		return false
+	}
+	if a.HTTPStatus == 0 {
+		return a.FailureStage == model.StageNotSent || stageCause(a) == causeUnreachable
+	}
+	// A searching model or hosted-tool attempt that fails with 429 may already
+	// have executed a billable web search before hitting the rate limit (INV-03).
+	if a.HTTPStatus == http.StatusTooManyRequests && attemptMayHaveSearched(a) {
+		return false
+	}
+	return model.UnbilledRejection(a.HTTPStatus) ||
+		causeForFailureClass(a.FailureClass) != "" && a.FirstByteMS == nil && a.EndedBy != meter.EndedByClient
 }
 
 // attemptCost uses the same evidence of a refusal as zeroUsageRejected.
@@ -134,7 +149,13 @@ func zeroUsageRejected(row meter.Row) bool {
 			return false
 		}
 	}
-	return !slices.ContainsFunc(row.Attempts, func(a meter.Attempt) bool { return !attemptUnbilled(a) })
+	rowSearches := searchModel(row.RequestedModel) || searchModel(row.UpstreamModel)
+	return !slices.ContainsFunc(row.Attempts, func(a meter.Attempt) bool {
+		if rowSearches && a.HTTPStatus == http.StatusTooManyRequests {
+			return true
+		}
+		return !attemptUnbilled(a)
+	})
 }
 
 // neverSent reports a request that ended before any provider was called, so

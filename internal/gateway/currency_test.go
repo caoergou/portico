@@ -509,3 +509,80 @@ func TestFullPortalCNYDisplayCurrencyAcceptance(t *testing.T) {
 		t.Fatalf("overview cost = %+v, want {USD: 1.12} (including settled CNY tool call)", ov.Cost)
 	}
 }
+
+func TestHeldAttemptKeepsExchangeRate(t *testing.T) {
+	for _, tc := range []struct {
+		name, before, after string
+		first, next         int64
+	}{
+		{"rise", "0.14", "0.28", 840_000, 1_680_000},
+		{"fall", "0.28", "0.14", 1_680_000, 840_000},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := limitsFixture(t)
+			started, release := make(chan struct{}), make(chan struct{})
+			var calls atomic.Int32
+			slotRoute(t, e, "alpha", 1, func(w http.ResponseWriter, r *http.Request) {
+				if calls.Add(1) == 1 {
+					close(started)
+					select {
+					case <-release:
+					case <-r.Context().Done():
+						return
+					}
+				}
+				fmt.Fprint(w, `{"choices":[{"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],"usage":{"prompt_tokens":1,"completion_tokens":10}}`)
+			})
+			// Ten output tokens at the requested cap cost exactly six CNY.
+			var ch Channel
+			for _, c := range e.g.channels.snapshot() {
+				if c.ID == "alpha" {
+					ch = c
+				}
+			}
+			ch.RateCard = &pricing.RateCard{Currency: "CNY", InputMicrodollarsPer1M: new(int64), OutputMicrodollarsPer1M: new(int64(600_000_000_000))}
+			if _, err := e.g.saveChannel(ch, false); err != nil {
+				t.Fatal(err)
+			}
+			setRates(t, e, 0, `{"CNY":`+tc.before+`}`, "USD")
+			limitsRequest(t, e, "PUT", limitsMember+"bob", "alice", "", `{"revision":0,"limits":[{"period":"daily","currency":"USD","amount":2000000}]}`, 200)
+			result := make(chan *httptest.ResponseRecorder, 1)
+			send := func() *httptest.ResponseRecorder {
+				return limitsResponse(e, "POST", "/v1/chat/completions", "", "kb", currencyChat("alpha"))
+			}
+			go func() { result <- send() }()
+			func() {
+				defer close(release)
+				select {
+				case <-started:
+				case w := <-result:
+					t.Fatalf("no provider call: status %d", w.Code)
+				case <-time.After(10 * time.Second):
+					t.Fatal("provider was not reached")
+				}
+				checkHold := func() {
+					t.Helper()
+					if l := readLimitsMember(t, e, "kb", "").Limits[0]; l.Held == nil || *l.Held != tc.first {
+						if l.Held == nil {
+							t.Fatal("missing held amount")
+						}
+						t.Fatalf("want %d USD micros held, got %d", tc.first, *l.Held)
+					}
+				}
+				checkHold()
+				setRates(t, e, 1, `{"CNY":`+tc.after+`}`, "USD")
+				checkHold()
+				if w := send(); w.Code != 402 || calls.Load() != 1 {
+					t.Fatalf("overlapping call: status %d, calls %d", w.Code, calls.Load())
+				}
+			}()
+			w := <-result
+			checkSettled(t, limitsLedgerEvent(t, e, w), "USD", tc.first, "CNY", 6_000_000, tc.first/600)
+			if l := readLimitsMember(t, e, "kb", "").Limits[0]; l.Spent == nil || *l.Spent != tc.first || l.Held == nil || *l.Held != 0 {
+				t.Fatalf("unexpected USD limit after settlement: %+v", l)
+			}
+			limitsRequest(t, e, "PUT", limitsMember+"bob", "alice", "", `{"revision":1,"limits":[{"period":"daily","currency":"USD","amount":3000000}]}`, 200)
+			checkSettled(t, limitsLedgerEvent(t, e, send()), "USD", tc.next, "CNY", 6_000_000, tc.next/600)
+		})
+	}
+}

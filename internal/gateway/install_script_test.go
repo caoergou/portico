@@ -439,10 +439,24 @@ func TestInstallScriptIsTheConnectScript(t *testing.T) {
 
 // PowerShell runs on Linux too. A Linux build stands in for the Windows one, so
 // this covers the script, not Windows itself.
-func TestInstallPowerShell(t *testing.T) {
+func usablePowerShell(t *testing.T) (string, bool) {
+	t.Helper()
 	program, err := exec.LookPath("pwsh")
 	if err != nil {
 		t.Log("pwsh is not installed")
+		return "", false
+	}
+	probe := exec.Command(program, "-NoProfile", "-NonInteractive", "-Command", "$PSVersionTable.PSVersion.Major")
+	if out, err := probe.CombinedOutput(); err != nil {
+		t.Skipf("pwsh is installed (%s) but cannot start in this environment: %v (%s)", program, err, strings.TrimSpace(string(out)))
+		return "", false
+	}
+	return program, true
+}
+
+func TestInstallPowerShell(t *testing.T) {
+	program, ok := usablePowerShell(t)
+	if !ok {
 		return
 	}
 	e := newInstallEnv(t)
@@ -502,5 +516,27 @@ func TestInstallPowerShell(t *testing.T) {
 	}))
 	if out, err := run(t.TempDir(), create); err == nil || !strings.Contains(out, "SHA-256 checksum verification failed") {
 		t.Fatalf("wrong checksum: %v\n%s", err, out)
+	}
+}
+
+func TestInstallPowerShellSkipsWhenPwshCannotStart(t *testing.T) {
+	binDir := t.TempDir()
+	fakePwsh := filepath.Join(binDir, "pwsh")
+	if err := os.WriteFile(fakePwsh, []byte("#!/bin/sh\necho 'snap-confine has elevated permissions and is not confined but should be' >&2\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	skipped := false
+	t.Run("probe", func(t *testing.T) {
+		defer func() {
+			if t.Skipped() {
+				skipped = true
+			}
+		}()
+		usablePowerShell(t)
+		t.Fatal("expected broken pwsh startup to skip")
+	})
+	if !skipped {
+		t.Fatal("broken pwsh did not skip cleanly")
 	}
 }

@@ -136,7 +136,7 @@ func TestBochaFallbackNeedsConfirmedRefusal(t *testing.T) {
 		status int
 		body   string
 	}{
-		{"limited", 429, limited + "}"}, {"truncated", 429, limited}, {"duplicate", 429, limited + `,"code":"429"}`},
+		{"limited", 429, limited + "}"}, {"unauthorized", 401, `{"code":"401","message":"Invalid API key","log_id":"abc"}`}, {"truncated", 429, limited}, {"duplicate", 429, limited + `,"code":"429"}`},
 		{"wrong message", 429, `{"code":"429","message":"fixture-marker","log_id":"abc"}`},
 		{"ambiguous", 200, `{"code":500,"code":200,"data":{"webPages":{"value":[]}}}`},
 		{"usage", 429, limited + `,"usage":{}}`}, {"cost", 429, limited + `,"cost":0}`}, {"provider", 502, "fixture-marker"},
@@ -152,7 +152,7 @@ func TestBochaFallbackNeedsConfirmedRefusal(t *testing.T) {
 				fmt.Fprint(w, tc.body)
 			})
 			reply, at, err := NewRouter().Search(t.Context(), []*manifest.Manifest{m, searchVendor("backup", 100)}, SearchRequest{Query: "q"})
-			if tc.name == "limited" {
+			if tc.name == "limited" || tc.name == "unauthorized" {
 				checkVendor(t, "backup", reply.Vendor, at, err)
 			} else if !errors.Is(err, model.ErrAcceptanceUnknown) || at.Plugin != m || len(at.Usage) > 0 || strings.Contains(err.Error(), "fixture-marker") {
 				t.Errorf("unexpected attempt %+v, error %v", at, err)

@@ -193,3 +193,43 @@ func TestForeignCurrencyModelChecksUSDLimit(t *testing.T) {
 		})
 	}
 }
+
+func TestLiveHoldKeepsItsUSDValueWhenRateFalls(t *testing.T) {
+	st := storeFor(t)
+	at := time.Now()
+	limits := []quota.Limit{{Layer: "person", Currency: "USD", Period: quota.Monthly, Amount: 1_000_000}}
+	reserve := func(id, currency string, amount int64, rate float64) error {
+		return quota.Reserve(ctx, st, id, "alice", currency, amount, at, time.UTC, limits, map[string]float64{"CNY": rate})
+	}
+	if err := reserve("a", "CNY", 6_000_000, 0.14); err != nil {
+		t.Fatal(err)
+	}
+	// A is still at the provider and can settle at 840,000. Revaluing it
+	// at the lower rate would let B spend money that A was promised.
+	if err := reserve("b", "USD", 500_000, 0.07); !errors.Is(err, access.ErrBudget) {
+		t.Fatalf("second request at lower rate: got %v, want budget refusal", err)
+	}
+	if err := reserve("b", "USD", 160_000, 0.28); err != nil {
+		t.Fatalf("the remaining 160,000 should still fit: %v", err)
+	}
+}
+
+func TestLiveHoldRoundsOnceForThirdCurrency(t *testing.T) {
+	st := storeFor(t)
+	at := time.Now()
+	limits := []quota.Limit{{Layer: "person", Currency: "INR", Period: quota.Monthly, Amount: 160}}
+	reserve := func(id, currency string, amount int64, rate float64) error {
+		return quota.Reserve(ctx, st, id, "alice", currency, amount, at, time.UTC, limits, map[string]float64{"CNY": rate, "INR": 0.01})
+	}
+	// 10 × 0.14 ÷ 0.01 = 140. Rounding the intermediate USD amount
+	// up to 2 would make the hold 200 and refuse the remaining 20.
+	if err := reserve("a", "CNY", 10, 0.14); err != nil {
+		t.Fatal(err)
+	}
+	if err := reserve("b", "INR", 21, 0.07); !errors.Is(err, access.ErrBudget) {
+		t.Fatalf("expected a budget refusal, got %v", err)
+	}
+	if err := reserve("b", "INR", 20, 0.14); err != nil {
+		t.Fatalf("the remaining 20 should fit: %v", err)
+	}
+}

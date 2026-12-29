@@ -29,18 +29,21 @@ func (g *Gateway) reserveSearch(ctx context.Context, c *Call, m *manifest.Manife
 		return amount, nil
 	}
 	var held bool
+	var exchangeRates map[string]float64
 	err := g.withReservationPolicy(ctx, c.Principal, func(ctx context.Context, tx access.QuotaTx, policy quotaPolicy) error {
 		if err := quota.CheckPaused(policy.limits); err != nil {
 			return err
 		}
 		var err error
 		held, err = g.reserveSpend(ctx, tx, c, currency, bound, policy)
+		exchangeRates = holdRates(held, policy.rates)
 		return err
 	})
 	if err != nil {
 		return err
 	}
 	c.quotaHeld = c.quotaHeld || held
+	c.holdRates = exchangeRates
 	if g.Ledger.HasStore() && c.ledgerIntentID == "" {
 		p, task := c.Principal, taskFromContext(ctx)
 		c.ledgerIntentID, err = g.Ledger.BeginAttempt(ctx, meter.AttemptIntent{
