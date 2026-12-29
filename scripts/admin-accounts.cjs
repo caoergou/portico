@@ -1,5 +1,8 @@
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const nodePath = require('node:path')
+const sealEnvKey = fs.readFileSync(nodePath.join(__dirname, '..', 'internal', 'seal', 'seal.go'), 'utf8').match(/\bEnvSealKey\s*=\s*"(PORTICO_[A-Z0-9_]+)"/)[1]
 const { h, load, mount, network, markup, failure, settle, act, plainPages } = require('./portal-react.cjs')
 plainPages.sheet = new RegExp(plainPages.sheet.source + '|pages/vendors\\.tsx$')
 
@@ -1498,7 +1501,8 @@ test('upfront encryption warning, keyless custom endpoint onboarding, and field-
     if (path.endsWith('/sync')) return { sync_state: { upstream: [] }, diff: { truncated: false } }
   })
   assert.ok(page.by('data-testid', 'vendor-encryption-warning'))
-  assert.match(page.by('data-testid', 'vendor-encryption-warning').textContent, /PORTICO_SEAL_KEY/)
+  assert.ok(page.by('data-testid', 'vendor-encryption-warning').textContent.includes(sealEnvKey), `expected ${sealEnvKey} in warning`)
+  assert.doesNotMatch(page.by('data-testid', 'vendor-encryption-warning').textContent, /\bPORTICO_SEAL_KEY\b/)
   // Preset without key reports specific missing-key message instead of 5-field guess list
   await pick(page)
   await submit()

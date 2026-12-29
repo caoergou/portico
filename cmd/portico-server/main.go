@@ -297,6 +297,8 @@ func serve(args []string) error {
 		}
 		g.StartIPRetention(ctx)
 		g.StartSubscriptionReports(ctx)
+		stopSync := g.StartConnectionSync(ctx)
+		defer stopSync()
 	}
 	if path := gateway.OperatorSocketPath(cfg); path != "" && serverRole != gateway.RoleProxy {
 		stopOperator, err := g.StartOperatorSocket(path)

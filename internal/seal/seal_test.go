@@ -4,6 +4,11 @@ import (
 	"bytes"
 	"encoding/base64"
 	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -173,5 +178,56 @@ func TestParseKeyringValidationAndMaskSecret(t *testing.T) {
 	}
 	if got := MaskSecret("ptc_test_secret_marker_999"); got != "ptc_***_999" {
 		t.Fatalf("unexpected mask hint %q", got)
+	}
+}
+
+func TestConsoleSealKeyMessagesMatchEnvSealKey(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "i18n", "vendors.ts"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	entryRe := regexp.MustCompile(`"(vendors\.encryption(?:Banner)?)":\s*"([^"]+)"`)
+	envRe := regexp.MustCompile(`\bPORTICO_[A-Z0-9_]+\b`)
+	matches := entryRe.FindAllStringSubmatch(string(raw), -1)
+	counts := map[string]int{}
+	for _, m := range matches {
+		key, msg := m[1], m[2]
+		counts[key]++
+		envs := envRe.FindAllString(msg, -1)
+		if !slices.Equal(envs, []string{EnvSealKey}) {
+			t.Errorf("%s names %v, want [%s]: %q", key, envs, EnvSealKey, msg)
+		}
+	}
+	for _, key := range []string{"vendors.encryption", "vendors.encryptionBanner"} {
+		if counts[key] != 2 {
+			t.Errorf("expected 2 locale entries for %s, got %d", key, counts[key])
+		}
+	}
+	for _, root := range []string{
+		filepath.Join("..", "..", "web", "src", "i18n"),
+		filepath.Join("..", "..", "docs"),
+	} {
+		err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if d.IsDir() && (d.Name() == "site-docs") {
+				return filepath.SkipDir
+			}
+			if d.IsDir() {
+				return nil
+			}
+			b, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			if strings.Contains(string(b), "PORTICO_SEAL_KEY") {
+				t.Errorf("%s still references PORTICO_SEAL_KEY instead of %s", path, EnvSealKey)
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
 	}
 }

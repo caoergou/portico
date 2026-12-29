@@ -5,12 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math/rand/v2"
 	"mime"
 	"net/http"
 	"os"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/caoergou/portico/internal/access"
@@ -411,38 +413,263 @@ func writeSyncError(w http.ResponseWriter, status int, kind, message string) {
 	writeJSON(w, status, map[string]any{"error": map[string]string{"type": kind, "message": message}})
 }
 
+const connectionSyncStartupJitter = 30 * time.Second
+
+type connectionSyncScheduler struct {
+	mu            sync.Mutex
+	queue         chan string
+	interval      time.Duration
+	startupJitter time.Duration
+	jitter        func(max time.Duration) time.Duration
+}
+
+func canAutoSync(conn Connection) bool {
+	return conn.AutoSync && (conn.sealedSecret != "" || conn.CredentialEnv != "") && conn.archivedAt == nil && !conn.prepareSubscription
+}
+
+func (g *Gateway) syncInterval() time.Duration {
+	if g.syncLoop.interval > 0 {
+		return g.syncLoop.interval
+	}
+	return connectionSyncInterval
+}
+
+func (g *Gateway) startupJitterMax(interval time.Duration) time.Duration {
+	maxJitter := connectionSyncStartupJitter
+	if g.syncLoop.startupJitter > 0 {
+		maxJitter = g.syncLoop.startupJitter
+	}
+	if capJitter := interval / 3; capJitter > 0 && maxJitter > capJitter {
+		maxJitter = capJitter
+	}
+	return maxJitter
+}
+
+func (g *Gateway) drawSyncJitter(maxJitter time.Duration) time.Duration {
+	if maxJitter <= 0 {
+		return 0
+	}
+	if g.syncLoop.jitter != nil {
+		return g.syncLoop.jitter(maxJitter)
+	}
+	floor := maxJitter / 6
+	spread := maxJitter - floor
+	if spread <= 0 {
+		return maxJitter
+	}
+	return floor + rand.N(spread)
+}
+
+func (g *Gateway) queueConnectionSync(id string) {
+	if id == "" || g.PublicDemo != nil || g.demoSimulator || g.role == RoleProxy {
+		return
+	}
+	g.syncLoop.mu.Lock()
+	q := g.syncLoop.queue
+	g.syncLoop.mu.Unlock()
+	if q == nil {
+		return
+	}
+	select {
+	case q <- id:
+	default:
+	}
+}
+
+func (g *Gateway) syncAccountOnce(ctx context.Context, conn Connection) {
+	actor := g.defaultAuditActor()
+	_, _, err := g.syncConnection(ctx, conn, actor)
+	if errors.Is(err, channelConflict) && ctx.Err() == nil {
+		if latest, ok := g.findConnection(conn.ID); ok && canAutoSync(latest) && latest.Revision != conn.Revision {
+			_, _, err = g.syncConnection(ctx, latest, actor)
+		}
+	}
+	if err != nil && ctx.Err() == nil {
+		slog.Warn("daily connection sync failed", "connection_id", conn.ID, "err", syncErrorMessage(err))
+	}
+}
+
 // runAutoSync refreshes every account that opted into automatic directory
 // sync and holds a credential. It is free (no inference probes); failures
 // keep the previous snapshot and only record the error.
 func (g *Gateway) runAutoSync(ctx context.Context) {
 	for _, conn := range g.listConnections() {
-		if !conn.AutoSync || (conn.sealedSecret == "" && conn.CredentialEnv == "") {
+		if !canAutoSync(conn) {
 			continue
 		}
 		if ctx.Err() != nil {
 			return
 		}
-		actor := g.defaultAuditActor()
-		if _, _, err := g.syncConnection(ctx, conn, actor); err != nil {
-			slog.Warn("daily connection sync failed", "connection_id", conn.ID, "err", syncErrorMessage(err))
+		g.syncAccountOnce(ctx, conn)
+	}
+}
+
+// StartConnectionSync runs background directory refreshes: saved accounts sync
+// right away, accounts older than the interval catch up soon after startup
+// with jitter, and accounts synced more recently wait only the remaining time.
+func (g *Gateway) StartConnectionSync(ctx context.Context) func() {
+	if g.PublicDemo != nil || g.demoSimulator || g.role == RoleProxy {
+		return func() {}
+	}
+	g.syncLoop.mu.Lock()
+	if g.syncLoop.queue != nil {
+		g.syncLoop.mu.Unlock()
+		return func() {}
+	}
+	loopCtx, cancel := context.WithCancel(ctx)
+	queue := make(chan string, 64)
+	done := make(chan struct{})
+	g.syncLoop.queue = queue
+	g.syncLoop.mu.Unlock()
+
+	go func() {
+		defer close(done)
+		defer func() {
+			g.syncLoop.mu.Lock()
+			if g.syncLoop.queue == queue {
+				g.syncLoop.queue = nil
+			}
+			g.syncLoop.mu.Unlock()
+		}()
+		g.runConnectionSyncLoop(loopCtx, queue)
+	}()
+
+	var stopOnce sync.Once
+	return func() {
+		stopOnce.Do(func() {
+			g.syncLoop.mu.Lock()
+			if g.syncLoop.queue == queue {
+				g.syncLoop.queue = nil
+			}
+			g.syncLoop.mu.Unlock()
+			cancel()
+			<-done
+		})
+	}
+}
+
+func lastSyncAttempt(conn Connection, attempted map[string]time.Time) (time.Time, bool) {
+	var best time.Time
+	var ok bool
+	if conn.SyncState != nil && conn.SyncState.LastSyncedAt != nil {
+		best, ok = *conn.SyncState.LastSyncedAt, true
+	}
+	if at, seen := attempted[conn.ID]; seen && (!ok || at.After(best)) {
+		best, ok = at, true
+	}
+	return best, ok
+}
+
+func (g *Gateway) nextAutoSyncDelay(now time.Time, interval time.Duration, attempted map[string]time.Time) (time.Duration, bool) {
+	var minDue time.Duration
+	var hasTarget bool
+	for _, conn := range g.listConnections() {
+		if !canAutoSync(conn) {
+			continue
+		}
+		var due time.Duration
+		if last, ok := lastSyncAttempt(conn, attempted); ok {
+			if elapsed := now.Sub(last); elapsed < interval {
+				due = interval - elapsed
+			}
+		}
+		if !hasTarget || due < minDue {
+			minDue = due
+			hasTarget = true
+		}
+	}
+	if !hasTarget {
+		return 0, false
+	}
+	return minDue + g.drawSyncJitter(g.startupJitterMax(interval)), true
+}
+
+func (g *Gateway) runDueAutoSyncs(ctx context.Context, interval time.Duration, attempted map[string]time.Time) {
+	if access.SharedByReplicas(g.configRepo()) {
+		_ = g.LoadChannels()
+	}
+	now := time.Now().UTC()
+	for _, conn := range g.listConnections() {
+		if !canAutoSync(conn) {
+			continue
+		}
+		if last, ok := lastSyncAttempt(conn, attempted); ok && now.Sub(last) < interval {
+			continue
+		}
+		if ctx.Err() != nil {
+			return
+		}
+		attempted[conn.ID] = time.Now().UTC()
+		runCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+		g.syncAccountOnce(runCtx, conn)
+		cancel()
+		now = time.Now().UTC()
+	}
+}
+
+func (g *Gateway) runSavedSyncBatch(ctx context.Context, firstID string, queue <-chan string, attempted map[string]time.Time) {
+	ids := []string{firstID}
+	for {
+		select {
+		case next := <-queue:
+			if !slices.Contains(ids, next) {
+				ids = append(ids, next)
+			}
+		default:
+			for _, id := range ids {
+				if ctx.Err() != nil {
+					return
+				}
+				delete(attempted, id)
+				conn, ok := g.findConnection(id)
+				if !ok || !canAutoSync(conn) {
+					continue
+				}
+				attempted[id] = time.Now().UTC()
+				runCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+				g.syncAccountOnce(runCtx, conn)
+				cancel()
+			}
+			return
 		}
 	}
 }
 
-func (g *Gateway) startConnectionSyncLoop() {
-	// The loop never ends, so it would keep every gateway of a demo that starts
-	// again in the same process. The simulated provider has no model list anyway.
-	if g.PublicDemo != nil {
-		return
+func (g *Gateway) runConnectionSyncLoop(ctx context.Context, queue <-chan string) {
+	interval := g.syncInterval()
+	attempted := make(map[string]time.Time)
+	var timer *time.Timer
+	stopTimer := func() {
+		if timer == nil {
+			return
+		}
+		if !timer.Stop() {
+			select {
+			case <-timer.C:
+			default:
+			}
+		}
 	}
-	g.syncOnce.Do(func() { g.scheduleNextConnectionSync() })
-}
+	defer stopTimer()
 
-func (g *Gateway) scheduleNextConnectionSync() {
-	time.AfterFunc(connectionSyncInterval, func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
-		defer cancel()
-		g.runAutoSync(ctx)
-		g.scheduleNextConnectionSync()
-	})
+	for {
+		stopTimer()
+		var timerCh <-chan time.Time
+		if delay, ok := g.nextAutoSyncDelay(time.Now().UTC(), interval, attempted); ok {
+			if timer == nil {
+				timer = time.NewTimer(delay)
+			} else {
+				timer.Reset(delay)
+			}
+			timerCh = timer.C
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case id := <-queue:
+			g.runSavedSyncBatch(ctx, id, queue, attempted)
+		case <-timerCh:
+			g.runDueAutoSyncs(ctx, interval, attempted)
+		}
+	}
 }

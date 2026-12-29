@@ -6,7 +6,9 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -274,5 +276,174 @@ func TestConnectionSyncAdminSurface(t *testing.T) {
 	}
 	if code, _, raw := e.doAdminCookie(http.MethodPost, path, admin, map[string]any{}); code != http.StatusOK {
 		t.Fatalf("admin sync: %d %s", code, raw)
+	}
+}
+
+func waitForSyncHits(t *testing.T, hits *atomic.Int32, want int32, timeout time.Duration) {
+	t.Helper()
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		if hits.Load() >= want {
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatalf("timed out waiting for sync hits >= %d (got %d)", want, hits.Load())
+}
+
+func TestAccountSyncRunsRightAfterSave(t *testing.T) {
+	catalogTestSealKey(t)
+	e, admin, _ := newVaultTestEnv(t, t.TempDir(), true)
+	stop := e.g.StartConnectionSync(t.Context())
+	t.Cleanup(stop)
+
+	models := []string{"model-initial"}
+	var mu sync.Mutex
+	srv, hits := syncTestUpstream(t, func() []string {
+		mu.Lock()
+		defer mu.Unlock()
+		return slices.Clone(models)
+	}, func() int { return http.StatusOK })
+
+	// Opted-out and credentialless saves must not trigger background sync.
+	createSyncTestConnection(t, e, admin, "save-off", srv.URL+"/v1", "test-off-key-01", false, nil)
+	createSyncTestConnection(t, e, admin, "save-nokey", srv.URL+"/v1", "", nil, nil)
+	time.Sleep(40 * time.Millisecond)
+	if hits.Load() != 0 {
+		t.Fatalf("opt-out or keyless save must not sync: hits=%d", hits.Load())
+	}
+
+	// Saving an opted-in credentialed account syncs once right away.
+	createSyncTestConnection(t, e, admin, "save-on", srv.URL+"/v1", "test-on-key-01", nil, nil)
+	waitForSyncHits(t, hits, 1, 2*time.Second)
+
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		conn, ok := e.g.findConnection("save-on")
+		if ok && conn.SyncState != nil && conn.SyncState.LastSyncedAt != nil && len(conn.SyncState.Upstream) == 1 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("saved account did not persist initial sync snapshot: %+v", conn.SyncState)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+
+	// Updating the saved account syncs once right after the update as well.
+	mu.Lock()
+	models = []string{"model-initial", "model-after-edit"}
+	mu.Unlock()
+	conn, _ := e.g.findConnection("save-on")
+	code, _, raw := e.doAdminCookie(http.MethodPut, "/admin/api/connections/save-on", admin, map[string]any{
+		"id": "save-on", "name": "Sync save-on edited", "base_url": srv.URL + "/v1",
+		"provider": "custom-relay", "proxy": "direct", "revision": conn.Revision, "deployments": []any{},
+	})
+	if code != http.StatusOK {
+		t.Fatalf("update save-on: %d %s", code, raw)
+	}
+	waitForSyncHits(t, hits, 2, 2*time.Second)
+	for {
+		conn, _ = e.g.findConnection("save-on")
+		if conn.SyncState != nil && len(conn.SyncState.Upstream) == 2 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("updated account did not refresh snapshot: %+v", conn.SyncState)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+func TestAccountSyncStartupOverdueJitterAndRestartBeforeIntervalEnds(t *testing.T) {
+	catalogTestSealKey(t)
+
+	// 1. Overdue account at startup syncs soon with positive jitter (and distinct jitter draws across replicas).
+	draws := make([]time.Duration, 0, 16)
+	var probe Gateway
+	for range 16 {
+		d := probe.drawSyncJitter(30 * time.Second)
+		if d <= 0 || d >= 30*time.Second {
+			t.Fatalf("startup jitter %v out of (0, 30s) bounds", d)
+		}
+		draws = append(draws, d)
+	}
+	distinct := false
+	for _, d := range draws[1:] {
+		if d != draws[0] {
+			distinct = true
+			break
+		}
+	}
+	if !distinct {
+		t.Fatalf("expected randomized jitter across replicas, got identical draws: %v", draws)
+	}
+
+	dir := t.TempDir()
+	srv, hits := syncTestUpstream(t, func() []string { return []string{"model-a"} }, func() int { return http.StatusOK })
+
+	// Seed an account whose last sync is older than the interval, then start sync and verify it catches up soon.
+	e1, admin1, _ := newVaultTestEnv(t, dir, true)
+	createSyncTestConnection(t, e1, admin1, "overdue-acct", srv.URL+"/v1", "test-overdue-key-01", nil, nil)
+	conn1, _ := e1.g.findConnection("overdue-acct")
+	staleAt := time.Now().UTC().Add(-2 * time.Hour)
+	staleState := &connectionSyncState{LastSyncedAt: &staleAt, Upstream: []upstreamModelEntry{}}
+	staleEv := access.AuditEvent{Actor: "system", AuthMethod: "internal", Action: "connection.sync", TargetKind: "connection", TargetID: "overdue-acct", CreatedAt: staleAt}
+	if err := e1.g.persistSyncState(t.Context(), "overdue-acct", conn1.Revision, staleState, staleEv); err != nil {
+		t.Fatal(err)
+	}
+
+	const testInterval = 360 * time.Millisecond
+	e1.g.syncLoop.interval = testInterval
+	e1.g.syncLoop.startupJitter = 40 * time.Millisecond
+	stop1 := e1.g.StartConnectionSync(t.Context())
+
+	// Overdue account catches up within startupJitter (well before testInterval).
+	waitForSyncHits(t, hits, 1, 200*time.Millisecond)
+	deadline := time.Now().Add(time.Second)
+	var firstSynced time.Time
+	for {
+		c, _ := e1.g.findConnection("overdue-acct")
+		if c.SyncState != nil && c.SyncState.LastSyncedAt != nil && c.SyncState.LastSyncedAt.After(staleAt) {
+			firstSynced = *c.SyncState.LastSyncedAt
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("overdue account did not persist fresh LastSyncedAt on startup")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+
+	// 2. Wait part of the interval (150ms < 360ms), then restart the gateway BEFORE the interval ends!
+	time.Sleep(150 * time.Millisecond)
+	stop1()
+	e1.srv.Close()
+	_ = e1.g.Access.Close()
+	if got := hits.Load(); got != 1 {
+		t.Fatalf("expected exactly 1 sync before restart, got %d", got)
+	}
+
+	e2, _, _ := newVaultTestEnv(t, dir, true)
+	e2.g.syncLoop.interval = testInterval
+	e2.g.syncLoop.startupJitter = 30 * time.Millisecond
+	restartAt := time.Now()
+	stop2 := e2.g.StartConnectionSync(t.Context())
+	t.Cleanup(stop2)
+
+	// Even if the second instance also only stays up for < testInterval,
+	// it must sync when firstSynced + testInterval elapses (~210ms + jitter after restart)!
+	waitForSyncHits(t, hits, 2, 330*time.Millisecond)
+	if elapsed := time.Since(restartAt); elapsed >= testInterval {
+		t.Fatalf("restarted gateway waited a full interval (%v >= %v) instead of resuming remaining schedule", elapsed, testInterval)
+	}
+	deadline2 := time.Now().Add(time.Second)
+	for {
+		c, _ := e2.g.findConnection("overdue-acct")
+		if c.SyncState != nil && c.SyncState.LastSyncedAt != nil && c.SyncState.LastSyncedAt.After(firstSynced) {
+			break
+		}
+		if time.Now().After(deadline2) {
+			t.Fatal("restarted gateway did not advance LastSyncedAt")
+		}
+		time.Sleep(5 * time.Millisecond)
 	}
 }
