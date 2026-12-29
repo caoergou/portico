@@ -82,7 +82,7 @@ Two changes are not found, so the reviewer looks for them in the diff of the Mar
 - An element that stays the same and only moves within the prose, such as a picture that now stands after another paragraph.
 - Where a link leads. The address of a link in the prose is not compared.
 
-This check is a reminder, like the rest of F13, which counts the links to pictures and does not look at the pictures. It is there to find what changes in a page outside its prose after somebody edits the Markdown, the generator, a style or a media file. It is not a defense against a generated page that somebody edited by hand to pass it. A page that differs from the output of `make site` is for the reviewer to find: run `make site` in a clean checkout, and `git status` must show no change.
+This check is a reminder, like the rest of F13, which counts the links to pictures and does not look at the pictures. It is there to find what changes in a page outside its prose after somebody edits the Markdown, the generator, a style or a media file. It is not a defense against a generated page that somebody edited by hand to pass it. A page that differs from the output of `make site` fails `make check-site`, which builds the site and compares it with `docs/`. The reviewer reads the result of the `make check-site` step in the `static` job for the head of the pull request. If the step has neither passed nor failed, the reviewer runs `make check-site` in a clean checkout.
 
 `scripts/compare_guide_pages.py` compares the two versions of each page, from where the branch left `main`. It needs both commits, as in CI (`BASE_SHA` and `HEAD_SHA`). With file names alone every guide page counts as visual.
 
