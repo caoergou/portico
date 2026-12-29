@@ -24,13 +24,21 @@ for count in "$shards" "$jobs"; do
     0*|*[!0-9]*|'') echo "SHARDS and SHARD_JOBS must be positive integers" >&2; exit 2 ;;
   esac
 done
-batches=${SHARD_ONLY:-$(awk -v n="$shards" 'BEGIN { for (i = 0; i < n; i++) print i }')}
-for i in $batches; do
-  case "$i" in
-    *[!0-9]*|'') echo "SHARD_ONLY must list batch numbers" >&2; exit 2 ;;
-  esac
-  [ "$i" -lt "$shards" ] || { echo "SHARD_ONLY names batch $i of $shards" >&2; exit 2; }
-done
+batches=$(awk -v n="$shards" 'BEGIN { for (i = 0; i < n; i++) print i }')
+if [ -n "${SHARD_ONLY+set}" ]; then
+  batches=$SHARD_ONLY
+  [ -n "$(echo $batches)" ] || { echo "SHARD_ONLY names no batch" >&2; exit 2; }
+  seen=" "
+  for i in $batches; do
+    case "$i" in
+      0|[1-9]|[1-9][0-9]|[1-9][0-9][0-9]) ;;
+      *) echo "SHARD_ONLY must list batch numbers without leading zeros: $i" >&2; exit 2 ;;
+    esac
+    [ "$i" -lt "$shards" ] || { echo "SHARD_ONLY names batch $i of $shards" >&2; exit 2; }
+    case "$seen" in *" $i "*) echo "SHARD_ONLY names batch $i twice" >&2; exit 2 ;; esac
+    seen="$seen$i "
+  done
+fi
 pkg=internal/gateway
 out=$PWD/bin/test-go # each run overwrites the files of the run before it
 mkdir -p "$out"
