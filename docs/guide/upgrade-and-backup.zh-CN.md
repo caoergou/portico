@@ -153,6 +153,7 @@ portico-server migrate-to-postgres --sqlite-path /var/lib/portico/portico.db --p
 - **发送视频的客户端。** 有些带视频的请求现在会在发往供应商之前被拒绝：上传到供应商的文件 ID、私有网络里的地址或带用户名的地址、不是 base64 或解码后超过 8 MiB 的内联数据，以及 Chat Completions 里放在 system 或 assistant 消息中的视频。请把这些客户端改成在 user 消息里使用公开的网页链接或内联 base64 数据。
 - **视频。** 成员会发送视频时，把 Helm Chart 的 `resources.limits.memory` 设为 `1Gi`。见[视频需要的内存](https://github.com/caoergou/portico/blob/main/deploy/selfhost/README.zh-CN.md#视频需要的内存)和[确定不再回退之前](#确定不再回退之前)。
 - **账本较大的 PostgreSQL。** 请选空闲时段升级。首次启动会创建索引，期间模型请求要等待，旧副本上的请求也一样。记录达到数百万条时可能需要几分钟。
+- **优先使用 CNY 的账号。** 阿里云（北京）、DeepSeek、MiniMax、月之暗面、阶跃星辰、腾讯、火山引擎和智谱有更多模型带上了 CNY 价格。**优先目录币种** 为 CNY 的账号会改用这个价格，不再用 USD 价格。请先在 **系统设置** 里填好 CNY 汇率，否则上限用其他币种的成员无法调用这些模型。
 - **自建目录**（`PORTICO_CATALOG_URL`）。`off_peak` 改用新格式，写明高峰时段 `peak`。条目要替换内置价格时，请加上 `prices` 或 `off_peak`。
 
 **滚动升级期间**，请尽快依次替换所有副本。等最后一个副本升级完，再暂停任务会话或接受有变化的 MCP 工具。升级前打开的 **待办** 页面要重新加载后再接受工具。另请留意[安全护栏](#安全护栏的个人信息格式)和[官方价](#带前缀的模型名的价格)的说明。

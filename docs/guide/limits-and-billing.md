@@ -225,7 +225,7 @@ The model page names the source. Holds, bills and exports use the first source b
 
 Sources 2 through 5 include the provider account’s contract multiplier. The page shows the adjusted price. For missing rates, check **Inbox** or **Models** → **Unpriced**. When entering prices, include cache hit and cache creation rates so requests with cached tokens have a known cost.
 
-Catalog prices default to USD. Alibaba Cloud in Beijing also has CNY prices for `qwen3.8-max` and some DeepSeek models, as does Volcengine for two DeepSeek models. Set the exchange rate first, then edit the provider account’s **More settings** → **Preferred catalog currency**. Models without a CNY price stay in USD.
+Catalog prices default to USD. For many models the catalog also has the CNY price that the maker publishes on its own platform in China: Alibaba Cloud (Beijing), DeepSeek, MiniMax, Moonshot AI, StepFun, Tencent, Volcengine and Zhipu AI. Some DeepSeek models at Alibaba Cloud and Volcengine have one too. Temporary discounts are not included. Set the exchange rate first, then edit the provider account’s **More settings** → **Preferred catalog currency**. Models without a CNY price stay in USD, such as those with a separate price for audio input.
 
 </details>
 
