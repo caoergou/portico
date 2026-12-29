@@ -17,7 +17,7 @@
       <a class="mark" href="../index.html"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%7Bfill%3A%2326262b%3Bstroke%3A%2374747d%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%23111113%22%2F%3E%3Cpath%20d%3D%22M8%2019v-6a5%205%200%200%201%2010%200v6m-5%200v-5%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E" alt="">Portico</a>
       <nav>
         <a class="wide-nav" href="../index.html#quickstart">Quick Start</a>
-        <a class="wide-nav" href="../index.html#why-portico">Why Portico</a>
+        <a class="wide-nav" href="../index.html#why-portico">What it does</a>
         <a href="../index.html#docs" class="active">Docs</a>
         <a href="https://github.com/caoergou/portico">GitHub</a>
         <a class="lang-pill" href="../zh/site-docs/api.html" hreflang="zh-CN" lang="zh-CN">中文</a>
@@ -2784,13 +2784,6 @@ document.querySelectorAll('pre > code').forEach(code => {
   });
   code.parentElement.appendChild(btn);
 });
-const views = document.querySelectorAll('.switcher button');
-views.forEach(button => button.addEventListener('click', () => {
-  views.forEach(view => {
-    view.setAttribute('aria-pressed', String(view === button));
-    document.getElementById(view.getAttribute('aria-controls')).hidden = view !== button;
-  });
-}));
 </script>
 </body>
 </html>
