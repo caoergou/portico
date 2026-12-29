@@ -37,9 +37,9 @@ The screenshots show the demo with invented people and simulated providers.
 
 - **Small to run.** One program and one SQLite file on a single host. PostgreSQL and Helm are there when you need several replicas.
 - **Few settings.** One provider, one person and no platform team are enough to start. Routing, proxies and retries stay optional.
-- **Refuse before sending.** Portico checks the limit and reserves the cost before a request leaves, so a refused request costs nothing.
+- **Refuse before sending.** When the limit blocks an attempt before Portico sends it, that attempt costs nothing. Earlier attempts may still cost money.
 - **Unknown is not zero.** A cost that cannot be confirmed is shown as unknown, never as free.
-- **Your content stays yours.** Requests and replies are not written to disk or to logs. One exception: a provider's error reply is kept for administrators after your own text is removed from it.
+- **Your content stays yours.** Portico neither archives member conversations nor logs their content. Administrators can review their own test requests and up to 64 KiB of a provider's error reply after redaction. If Portico cannot check the reply against the request, it discards the reply body. Redaction can miss text embedded in an error.
 - **One edition.** Sign-in, audit and limits are all in the same [Apache-2.0](LICENSE) source.
 
 ## Try Portico

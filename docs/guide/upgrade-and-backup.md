@@ -10,7 +10,7 @@ On SQLite, Portico stores its state in a single SQLite database and seals provid
 
 Keep off-host backups of two separate things:
 
-1. **SQLite data volume** (`portico-data`, mounted at `/var/lib/portico` in Compose and in the `docker run` command of the [installation guide](install.md), or at `/data` by default): stores `portico.db`, including members, key metadata, sealed provider accounts, spend limits, holds, audit records, and the usage ledger.
+1. **SQLite data volume** (`portico-data`, mounted at `/var/lib/portico` for the Docker image in both [installation methods](install.md), with `/data` as the standalone binary’s default directory): stores `portico.db`, including members, key metadata, sealed provider accounts, spend limits, holds, audit records, and the usage ledger.
 2. **Credential sealing key**:
    - If you used first-run `/setup`, keep both the `portico-keys` volume (`/keys`) and the one-time key backup you downloaded after setup.
    - If you supply the sealing key through the environment, back up `PORTICO_CREDENTIAL_SEAL_KEY` (and `PORTICO_PREVIOUS_CREDENTIAL_SEAL_KEY` when rotating). The default `compose.yaml` forwards those two variables; if you use `PORTICO_CREDENTIAL_SEAL_KEYS` for multi-key keyring rotation, add `PORTICO_CREDENTIAL_SEAL_KEYS` explicitly under `services.portico.environment` in `compose.yaml` and back up its value as well.

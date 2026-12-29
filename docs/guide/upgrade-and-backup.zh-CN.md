@@ -10,7 +10,7 @@
 
 请将以下两项内容分别保存在宿主机之外：
 
-1. **SQLite 数据卷**（`portico-data`，在 Compose 和[安装指南](install.zh-CN.md)的 `docker run` 命令中挂载于 `/var/lib/portico`，默认目录为 `/data`）：存放 `portico.db`，包含成员、密钥元数据、已封存的供应商账号、花费上限、实时预留、审计记录与用量账本。
+1. **SQLite 数据卷**（`portico-data`，[安装指南](install.zh-CN.md)中的两种方式都将它挂载到 Docker 镜像的 `/var/lib/portico`，直接运行二进制文件时默认使用 `/data`）：存放 `portico.db`，包含成员、密钥元数据、已封存的供应商账号、花费上限、实时预留、审计记录与用量账本。
 2. **凭证封存密钥**：
    - 若通过首次 `/setup` 完成初始化，请同时保留 `portico-keys` 数据卷（`/keys`）以及初始化完成时下载的一次性密钥备份。
    - 若通过环境变量提供封存密钥，请备份 `PORTICO_CREDENTIAL_SEAL_KEY`（轮转期间同步备份 `PORTICO_PREVIOUS_CREDENTIAL_SEAL_KEY`）。默认 `compose.yaml` 已透传这两个变量；如使用 `PORTICO_CREDENTIAL_SEAL_KEYS` 进行多密钥环轮转，请在 `compose.yaml` 的 `services.portico.environment` 下显式补充映射 `PORTICO_CREDENTIAL_SEAL_KEYS`，并同步备份其值。
