@@ -150,8 +150,7 @@ class TestNode {
   }
 }
 
-it("supports desktop keyboard stepping, edge-aware callout, focus ring, and band selection", async () => {
-  mobileView = false
+function chartHost(initialWidth = 800) {
   const body = new TestNode("body")
   const doc = Object.assign(new EventTarget(), {
     body,
@@ -168,12 +167,47 @@ it("supports desktop keyboard stepping, edge-aware callout, focus ring, and band
   vi.stubGlobal("document", doc)
   vi.stubGlobal("window", Object.assign(new EventTarget(), { document: doc, HTMLIFrameElement: class {}, setTimeout, clearTimeout }))
   vi.stubGlobal("localStorage", { getItem: () => "en" })
+  let target: TestNode | undefined
+  let notify: (entries: { contentRect: { width: number } }[]) => void
   vi.stubGlobal("ResizeObserver", class {
-    observe(node: TestNode) { node.clientWidth = 800 }
-    disconnect() {}
+    constructor(callback: typeof notify) { notify = callback }
+    observe(node: TestNode) {
+      target = node
+      node.clientWidth = initialWidth
+    }
+    disconnect() { target = undefined }
   })
-
   const root = createRoot(host as unknown as HTMLElement)
+  function resize(width: number) {
+    if (target?.isConnected) notify([{ contentRect: { width } }])
+  }
+  return { body, host, root, resize }
+}
+
+it.each(["phone", "narrow container", "empty range"])("draws the route map at its measured width after the %s view", async (start) => {
+  mobileView = start === "phone"
+  const empty = start === "empty range"
+  const { host, root, resize } = chartHost(empty ? 800 : 375)
+  const render = (data: typeof model) => root.render(h(I18nProvider, null, h(FlowSankey, { model: data, measure: "calls", outside: 0 })))
+  const widths = () => host.findAll((n) => n.tagName === "SVG").map((n) => n.getAttribute("width"))
+  try {
+    await act(async () => render(empty ? { ...model, nodes: [], links: [], rows: [], served: 0 } : model))
+    expect(widths()).toEqual([])
+    expect(host.textContent).toContain(empty ? "Nothing to show for this range" : sender)
+    await act(async () => {
+      mobileView = false
+      if (!empty) resize(945.75)
+      render(model)
+    })
+    expect(widths()).toEqual([empty ? "800" : "945"])
+  } finally {
+    await act(async () => root.unmount())
+  }
+})
+
+it("supports desktop keyboard stepping, edge-aware callout, focus ring, and band selection", async () => {
+  mobileView = false
+  const { body, host, root } = chartHost()
   try {
     await act(async () => {
       root.render(h(I18nProvider, null, h(FlowSankey, { model, measure: "calls", outside: 0 })))

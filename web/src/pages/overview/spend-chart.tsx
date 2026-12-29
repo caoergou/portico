@@ -7,6 +7,7 @@ import { calloutAlignClass, useChartInteraction } from "@/lib/chart-interaction"
 import { dayText } from "@/lib/time"
 import { inDisplay } from "@/lib/currency"
 import { confirmedUSD, formatCount, formatUSD, isModel, modelName, validSpendDays, type DailyBucket } from "./overview-data"
+import { useWidth } from "./use-width"
 
 const HEIGHT = 176
 const PAD = { top: 10, right: 8, bottom: 24, left: 56 }
@@ -63,20 +64,6 @@ function seriesOf(days: DailyBucket[], otherLabel: string): Series[] {
   rest += ranked.slice(TOP_MODELS).reduce((sum, [, usd]) => sum + usd, 0)
   if (rest > 0) series.push({ key: "", label: otherLabel, color: OTHER_COLOR, dot: OTHER_DOT, other: true })
   return series
-}
-
-function useWidth() {
-  const ref = React.useRef<HTMLDivElement>(null)
-  const [width, setWidth] = React.useState(0)
-  React.useEffect(() => {
-    const el = ref.current
-    if (!el) return
-    const observer = new ResizeObserver(([entry]) => setWidth(Math.floor(entry.contentRect.width)))
-    observer.observe(el)
-    setWidth(Math.floor(el.clientWidth))
-    return () => observer.disconnect()
-  }, [])
-  return [ref, width] as const
 }
 
 type SpendChartProps = { days: DailyBucket[]; bucket: "day" | "week" }
