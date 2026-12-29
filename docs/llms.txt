@@ -4,7 +4,7 @@
 
 ## Get started
 
-- [Install Portico](https://caoergou.github.io/portico/guide/install.md) — Choose a release or source build, configure sign-in, and set up HTTPS.
+- [Install Portico](https://caoergou.github.io/portico/guide/install.md) — Install on one host, configure sign-in, and set up HTTPS.
 - [Connect a provider](https://caoergou.github.io/portico/guide/connect-provider.md) — Import a configuration, check subscription pricing, and grant model access.
 - [Connect people and service accounts](https://caoergou.github.io/portico/guide/member-setup.md) — Set up Cursor or a CLI, request a service account and check usage.
 

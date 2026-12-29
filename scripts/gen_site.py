@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import posixpath
 import re
+import struct
 import sys
 from dataclasses import dataclass
 from html import escape as esc
@@ -23,6 +24,11 @@ SITE: Final[str] = "https://caoergou.github.io/portico/"
 DEMO: Final[str] = "https://portico-demo-1jbz.onrender.com"
 SOURCE: Final[str] = f"{GITHUB}/blob/main"
 RELEASE_TARGET: Final[str] = "v0.1.0"
+# The same command as in README.md. The landing page takes it from here only.
+RUN_DEMO: Final[str] = (
+    "docker build -t portico https://github.com/caoergou/portico.git"
+    " && docker run --rm -p 127.0.0.1:8080:8080 portico --demo"
+)
 
 BRAND_SVG: Final[str] = "data:image/svg+xml," + quote(
     (REPO / "web/public/portico.svg").read_text(encoding="utf-8").strip(),
@@ -50,8 +56,8 @@ DOCS_CATALOG: Final[tuple[DocEntry, ...]] = (
         section_zh="快速上手",
         title_en="Install Portico",
         title_zh="安装与登录",
-        desc_en="Choose a release or source build, configure sign-in, and set up HTTPS.",
-        desc_zh="选择安装版本，配置登录方式与 HTTPS。",
+        desc_en="Install on one host, configure sign-in, and set up HTTPS.",
+        desc_zh="在单机上安装，配置登录方式与 HTTPS。",
         src_en="docs/guide/install.md",
         src_zh="docs/guide/install.zh-CN.md",
     ),
@@ -254,13 +260,6 @@ document.querySelectorAll('pre > code').forEach(code => {
   });
   code.parentElement.appendChild(btn);
 });
-const views = document.querySelectorAll('.switcher button');
-views.forEach(button => button.addEventListener('click', () => {
-  views.forEach(view => {
-    view.setAttribute('aria-pressed', String(view === button));
-    document.getElementById(view.getAttribute('aria-controls')).hidden = view !== button;
-  });
-}));
 </script>"""
 
 
@@ -332,8 +331,8 @@ def header_html(lang: Lang, *, root_prefix: str, alt_href: str, is_landing: bool
     <div class="{bar_cls}">
       <a class="mark" href="{home_href}"><img src="{BRAND_SVG}" alt="">Portico</a>
       <nav>
-        <a class="wide-nav" href="{home_href}#quickstart">{'开始使用' if zh else 'Quick Start'}</a>
-        <a class="wide-nav" href="{home_href}#why-portico">{'使用场景' if zh else 'Why Portico'}</a>
+        <a class="wide-nav" href="{home_href}#quickstart">{'快速开始' if zh else 'Quick Start'}</a>
+        <a class="wide-nav" href="{home_href}#why-portico">{'主要功能' if zh else 'What it does'}</a>
         <a href="{docs_href}"{' class="active"' if active_docs else ''}>{'文档' if zh else 'Docs'}</a>
         <a href="{GITHUB}">GitHub</a>
         <a class="lang-pill" href="{alt_href}" hreflang="{alt_lang}" lang="{alt_lang}">{alt_label}</a>
@@ -349,16 +348,23 @@ def footer_html(lang: Lang, *, root_prefix: str, is_landing: bool) -> str:
     lim_href = f"{root_prefix}{'zh/' if zh else ''}site-docs/known-limitations.html"
     cls = "site-footer site-footer-landing" if is_landing else "site-footer"
     return f"""  <footer class="{cls}">
-    <div>Portico · {'组织自托管的 AI 网关' if zh else 'A self-hosted AI gateway for your organization'}</div>
+    <div>Portico · {'团队共用的自托管 AI 网关' if zh else 'A self-hosted AI gateway for your organization'}</div>
     <div class="footer-links">
       <a href="{docs_href}">{'文档' if zh else 'Docs'}</a>
-      <a href="{inv_href}">{'不变量' if zh else 'Invariants'}</a>
+      <a href="{inv_href}">{'工程约束' if zh else 'Invariants'}</a>
       <a href="{lim_href}">{'已知限制' if zh else 'Known Limitations'}</a>
-      <a href="{GITHUB}/releases">Releases</a>
-      <a href="{SOURCE}/SECURITY.md">Security</a>
+      <a href="{GITHUB}/releases">{'发布记录' if zh else 'Releases'}</a>
+      <a href="{SOURCE}/SECURITY.md">{'安全政策' if zh else 'Security'}</a>
       <a href="{SOURCE}/LICENSE">Apache-2.0</a>
     </div>
   </footer>"""
+
+
+def png_size(name: str) -> tuple[int, int]:
+    """Width and height in CSS pixels. The pictures are taken at twice that size."""
+    with (REPO / "docs/media" / name).open("rb") as file:
+        width, height = struct.unpack(">II", file.read(24)[16:])
+    return width // 2, height // 2
 
 
 def render_landing(lang: Lang) -> str:
@@ -370,38 +376,136 @@ def render_landing(lang: Lang) -> str:
     def tr(cn: str, en: str) -> str:
         return cn if zh else en
 
-    title = tr("Portico｜开源自托管 AI 网关，按组织管理模型访问",
+    def picture(name: str, text: str, caption: str, *, phone: str = "", lazy: bool = True) -> str:
+        """A console screenshot in the language of the page. `phone` replaces it on a narrow screen."""
+        suffix = tr("zh", "en")
+        file = f"{name}-{suffix}.png"
+        width, height = png_size(file)
+        source = ""
+        if phone:
+            small = f"{phone}-{suffix}.png"
+            small_width, small_height = png_size(small)
+            source = (f'<source media="(max-width: 760px)" srcset="{root}media/{small}" '
+                      f'width="{small_width}" height="{small_height}">')
+        loading = ' loading="lazy"' if lazy else ""
+        return (f'<figure class="shot"><picture>{source}<img src="{root}media/{file}" width="{width}" height="{height}"'
+                f'{loading} alt="{esc(text)}"></picture><figcaption>{esc(caption)}</figcaption></figure>')
+
+    title = tr("Portico｜管理团队模型权限的开源自托管 AI 网关",
                "Portico · Open-source, self-hosted AI gateway for organization-wide model access")
-    intro = tr("供应商密钥留在网关。同事用个人密钥，定时任务用有负责人的服务账号。请求出站前先过花费上限，出了问题凭请求 ID 一起排查。",
-               "Keep provider keys on your gateway. People use personal keys and unattended jobs use owned service accounts. Spending limits apply before a request leaves, and a request ID lets both sides investigate the same call.")
+    intro = tr("每家供应商只需接入一次，密钥保存在网关里。同事和定时任务各用自己的 Portico 密钥。你可以按组开放模型，设置花费上限。遇到问题，用请求 ID 查记录。",
+               "Connect each model provider once and keep its key on your gateway. People and scheduled jobs get Portico keys of their own. You decide which models they can use and how much they can spend, and look up a request by its ID when something goes wrong.")
     run_anchor = tr("追踪一次任务运行", "trace-one-run-of-a-job")
-    scenarios = [
-        (tr("怎么接入新同事或 Agent？", "How do I onboard a teammate or agent?"),
-         tr("邀请同事用个人密钥接入。定时任务或 Agent 用服务账号，管理员审批后由负责人签发密钥。",
-            "Invite a teammate to use a personal key. For an agent, an admin approves the service account and its owner issues the key."),
-         "member-setup.html", tr("邀请同事或申请服务账号", "Invite a teammate or request an account")),
-        (tr("怎样让同事和 Agent 共用预算？", "How can a teammate and an agent share a budget?"),
-         tr("把同事和服务账号加入同一组。每月共用 100 元，已花 90 元，在途预留 8 元，还能用 2 元。",
-            "Put both accounts in one group. With a $100 monthly limit, $90 spent and $8 reserved, they have $2 left."),
-         "limits-and-billing.html", tr("设置组共用额度", "Set a shared group limit")),
-        (tr("哪次调用最贵？", "Which call cost the most?"),
-         tr("客户端给同一次运行的每笔请求带上相同的任务 ID。按任务查看调用明细，找出花费最高的一步。",
-            "A client can send the same run ID with every request in a job. Open the run to see which step cost the most."),
-         f"inspect-request.html#{run_anchor}", tr("查看任务 ID 和费用对比", "See run IDs and compare costs")),
+
+    refusal = """HTTP/1.1 402 Payment Required
+X-Portico-Request-Id: a92519093524120d
+
+{"error": {
+  "code": "budget_exhausted",
+  "limit_source": "person.day",
+  "resets_at": "2026-12-30T00:00:00Z",
+  "request_id": "a92519093524120d", …}}"""
+    refusal_note = tr("Carol 收到的错误响应（节选）", "What Carol's client receives, shortened")
+    features = [
+        (tr("每家供应商只需接入一次", "Connect each provider once"),
+         [tr("粘贴 API 密钥，选择向哪些分组开放模型，再运行测试。供应商密钥留在网关里，无需分发。",
+             "Paste the key, choose the groups that may use it and run the test. The provider key stays on the gateway, so you stop handing it out."),
+          tr("OpenAI、Anthropic、Gemini、DeepSeek、阿里云百炼和火山方舟等都有预设。你也可以接入自己的 OpenAI 兼容接口。",
+             "OpenAI, Anthropic, Gemini, DeepSeek, Bedrock, Azure and others have presets. Your own endpoint works too if it speaks the OpenAI API."),
+          tr("同一个模型可以再配一家备用供应商。下例中，首选供应商返回 429，Portico 切换到了备用供应商。",
+             "You can give a model a backup at another provider. In the example below, the first provider answers 429 and Portico tries the backup.")],
+         "providers-and-clients.html", tr("支持的供应商", "Supported providers"),
+         picture("landing-provider", tr("添加供应商时可填写 API 密钥，选择向哪些分组开放模型", "Add provider: pick the provider, paste the API key, choose the groups it is open to"),
+                 tr("「添加供应商」表单", "The form that adds a provider"))),
+        (tr("按分组开放模型", "Decide who can use which models"),
+         [tr("同事用个人密钥。定时任务或 Agent 用服务账号，每个账号都要指定负责人。撤销一把密钥不影响其他人。",
+             "Open models to a group. Each person has a personal key. A scheduled job or an agent uses a service account with a named owner. You can turn off one key without touching anyone else's."),
+          tr("截图里，Data 组有三位同事和一个写周报的服务账号。全组每月共用 $7.00，本月已用 98%。",
+             "In the picture, the group Data has three colleagues and a service account that writes a weekly report. The four share $7.00 a month and have used 98% of it.")],
+         "member-setup.html", tr("为同事和服务账号授权", "Connect people and service accounts"),
+         picture("landing-groups", tr("两个分组的可用模型和花费上限。Data 组的共用额度即将用完", "Two groups with their models and spending limits. Data is close to its shared limit"),
+                 tr("各组的可用模型和花费上限。「GPT 2」表示可用两个 GPT 模型。", 'Groups with their models and limits. "GPT 2" means two GPT models.'))),
+        (tr("发送请求前先检查额度", "Stop a request that would go over the limit"),
+         [tr("可以给个人设花费上限，也可以让全组共用额度。Portico 先估算费用并预留额度。剩余额度不够预留时，网关会拦下请求。",
+             "Set a limit for a person, or one limit that a whole group shares. Before sending a request, Portico sets aside its estimated cost. If the rest of the limit cannot cover it, the request stops at the gateway."),
+          tr("Carol 每天的上限是 $5.00，当天已花 $4.56。她没限制回答长度，按最大输出长度需预留 $1.28。这条请求未发给供应商，没有产生费用。",
+             "In the picture, Carol has spent $4.56 of a $5.00 daily limit and this request sets no maximum answer length, so Portico would set aside $1.28. No provider received it and it cost nothing.")],
+         "limits-and-billing.html", tr("设置花费上限", "Set spending limits"),
+         picture("landing-refused", tr("Carol 当天的上限为 5 美元，已花 4.56 美元。本次需预留 1.28 美元，请求未发给供应商", "A request that was not sent to a provider: limit $5.00, spent $4.56, this request needed $1.28"),
+                 tr("管理员看到的请求记录", "The refusal as the administrator sees it"))),
+        (tr("用请求 ID 查拒绝原因", "Find one request by its ID"),
+         [tr("这次请求被拒绝后，Carol 的客户端收到了错误码、上限重置时间和请求 ID。她只需把 ID 发给管理员，无需转发对话或密钥。",
+             "When Carol's request above was refused, her client received an error code, the time her limit resets and a request ID. Sending that ID to the administrator is enough. There is no need to forward the conversation or a key."),
+          tr("管理员在「请求记录」里搜索这个 ID，就能查到发送人、密钥名称和客户端。记录还列出当时的上限、已花金额和本次需预留的金额。",
+             "The administrator searches for it in Request records and opens a record like the one pictured above: who sent the request, with which key and client, the limit at the time, the amount spent and the amount this request needed.")],
+         "inspect-request.html", tr("排查一条请求", "Investigate a request"),
+         f'<figure class="shot-code"><pre><samp>{esc(refusal)}</samp></pre>'
+         f"<figcaption>{esc(refusal_note)}</figcaption></figure>"),
     ]
-    steps = "\n".join(
-        f'<section class="use-case"><span class="step">0{i}</span><h3>{esc(question)}</h3>'
-        f'<p>{esc(answer)}</p><a href="site-docs/{target}">{esc(label)}</a></section>'
-        for i, (question, answer, target, label) in enumerate(scenarios, 1)
+    feature_rows = "\n".join(
+        f'<section class="feature"><div><h3>{esc(name)}</h3>'
+        + "".join(f"<p>{esc(text)}</p>" for text in texts)
+        + f'<a href="site-docs/{target}">{esc(label)}</a></div>{media}</section>'
+        for name, texts, target, label, media in features
     )
+    search = """curl https://ai.example.com/v1/search \\
+  -H "Authorization: Bearer $PORTICO_API_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{"query": "sqlite wal mode"}'"""
+    call = """curl -i http://localhost:8080/v1/chat/completions \\
+  -H "Authorization: Bearer $PORTICO_API_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{"model": "portico/coding",
+       "messages": [{"role": "user",
+                     "content": "Hello [TRIGGER_429]"}]}'"""
+    answer = """HTTP/1.1 200 OK
+X-Portico-Request-Id: e1fb0408995714ab"""
+    trade_offs = [
+        (tr("发送前检查额度", "Refuse before sending"),
+         tr("剩余额度不足时，请求就停在网关。Carol 的这次请求没有产生费用。",
+            "When the limit cannot cover a request, it stops at the gateway and is not sent to a provider. Carol's request cost nothing."),
+         tr("预留金额可能是实际费用的好几倍。即使还有额度，请求也可能被拒绝。限制回答长度可减少预留。",
+            "The amount set aside is a high estimate and can be many times the real cost, so a request can be refused with money left. Limiting the answer length lowers it.")),
+        (tr("费用未知时单独标注", "Unknown is not zero"),
+         tr("无法确认的费用标为「未知」，不会显示为免费。", "A cost that cannot be confirmed is shown as unknown, never as free."),
+         tr("汇总金额可能不完整，请核对供应商账单。费用未知时，预留金额会暂时占用额度。成员页列出了每笔预留的释放时间。",
+            "Some totals are incomplete, so check the provider's invoice. A request with an unknown cost also holds part of the limit for a while. The member's page shows when each hold is released.")),
+        (tr("不保存对话内容", "Requests and replies are not stored"),
+         tr("请求和回复不写入磁盘或日志。供应商的报错回复是例外：脱敏后保留，仅管理员可查看。",
+            "They are not written to disk or to logs. A provider's error reply is the exception: it is kept after redaction, for administrators only."),
+         tr("排查时无法回看对话。报错回复的脱敏可能有遗漏，范围见排查指南的「隐私边界」。",
+            "You cannot read a conversation back to see what was asked or answered. Redaction of an error reply can miss text: see \"Privacy boundary\" in the guide to investigating a request.")),
+        (tr("只有一个版本", "One edition"),
+         tr("登录、审计和花费上限功能都按 Apache-2.0 开源。", "Sign-in, audit and limits are all in the same Apache-2.0 source."),
+         tr("网关由你维护。你需要配置 HTTPS，负责备份和升级。", "You run it yourself. HTTPS, backups and upgrades are your job.")),
+        (tr("支持单机运行", "Small to run"),
+         tr("只需一个程序和一个 SQLite 文件，无需另装数据库。", "One program and one SQLite file on a single host."),
+         tr("运行多个副本需要 PostgreSQL。", "Several replicas need PostgreSQL.")),
+    ]
+    trade_off_rows = "\n".join(
+        f'<tr><th scope="row">{esc(choice)}</th><td data-label="{tr("好处", "What you get")}">{esc(gain)}</td>'
+        f'<td data-label="{tr("代价", "What it costs you")}">{esc(price)}</td></tr>'
+        for choice, gain, price in trade_offs
+    )
+    left_out = [
+        (tr("不运行 Agent", "It does not run agents"),
+         tr("Portico 只管理经过网关的调用，不调度或监控 Agent。它无法判断任务是否成功，也无法终止任务进程。",
+            "Portico manages the calls that pass through it. It does not run, schedule or monitor agents. It cannot tell whether a job succeeded or stop its process.")),
+        (tr("没有聊天界面", "It has no chat interface"),
+         tr("成员继续使用自己的客户端。", "People keep the client they already use.")),
+        (tr("不卖额度", "It does not sell credits"),
+         tr("不支持充值、预付额度或兑换码，也不处理收款。", "No top-ups, prepaid credits, redemption codes or payment processing.")),
+    ]
+    left_out_items = "\n".join(f"<section><h3>{esc(name)}</h3><p>{esc(text)}</p></section>" for name, text in left_out)
+
     featured = ("inspect-request", "limits-and-billing", "member-setup", "install", "connect-provider")
     by_slug = {d.slug: d for d in DOCS_CATALOG}
     tasks = [
         (f"{d.slug}.html", tr(d.title_zh, d.title_en), tr(d.desc_zh, d.desc_en))
         for d in (by_slug[slug] for slug in featured)
     ]
-    tasks.insert(3, (f"inspect-request.html#{run_anchor}", tr("任务 ID 和费用对比", "Run IDs and costs"),
-                     tr("给同一次任务的请求加标记，对比两次运行的费用。",
+    tasks.insert(3, (f"inspect-request.html#{run_anchor}", tr("按任务 ID 对比费用", "Run IDs and costs"),
+                     tr("给同一次运行的请求加上同一个任务 ID，再对比两次运行的费用。",
                         "Tag every request in a job and compare two runs.")))
     cards = "\n".join(
         f'<a class="doc-link-card" href="site-docs/{target}">'
@@ -436,67 +540,104 @@ def render_landing(lang: Lang) -> str:
 {header_html(lang, root_prefix=root, alt_href=alt, is_landing=True)}
 <main class="landing-main">
   <section class="hero">
-    <div class="pitch">
-      <div class="eyebrow">{tr('开源自托管 AI 网关 · Apache 2.0', 'Open-source · Self-hosted · Apache 2.0')}</div>
-      <h1>{tr('模型接一次', 'Connect models once')}<br><span>{tr('同事和 Agent 都能用', 'for teammates and agents.')}</span></h1>
-      <p>{esc(intro)}</p>
-      <div class="actions">
-        <a class="btn btn-primary" href="#quickstart">{tr('本地体验', 'Try locally')}</a>
-        <a class="btn btn-secondary" href="site-docs/member-setup.html#{tr('在门户中操作', 'in-the-portal')}">{tr('收到邀请？查看接入步骤', 'Invited? See setup steps')}</a>
-      </div>
-      <p class="release-note"><a href="{DEMO}">{tr('打开演示', 'Open the demo')}</a> · {tr('免注册。唤醒约 1 分钟，超时请刷新。', 'Sample data. No sign-up. Allow a minute to wake up. Reload on timeout.')} <a href="site-docs/inspect-request.html">{tr('请求失败？查错误码', 'Request failed? Check the error')}</a></p>
+    <h1>{tr('团队共用的自托管 AI&nbsp;网关', 'A self-hosted AI gateway for your organization')}</h1>
+    <p>{esc(intro)}</p>
+    <div class="actions">
+      <a class="btn btn-primary" href="#quickstart">{tr('在本机运行演示', 'Run the demo locally')}</a>
+      <a class="btn btn-secondary" href="#demo">{tr('体验在线演示', 'Try it online')}</a>
     </div>
-    <div class="example">
-      <div class="switcher">
-        <button type="button" aria-pressed="true" aria-controls="member">{tr('成员视角', 'Member view')}</button>
-        <button type="button" aria-pressed="false" aria-controls="admin">{tr('管理员视角', 'Admin view')}</button>
-        <span>{tr('示例数据', 'Example data')}</span>
-      </div>
-      <div class="trace">
-        <div class="trace-head"><strong>{tr('代码评审', 'Code review')}</strong><code>portico/coding</code></div>
-        <div class="request-id">14:32:08 · req_demo_cancel</div>
-        <section id="member">
-          <h2>{tr('我取消了请求，还会扣费吗？', 'I canceled the request. Will I be charged?')}</h2>
-          <dl>
-            <div><dt>{tr('请求状态', 'Status')}</dt><dd>{tr('客户端已取消', 'Canceled by client')}</dd></div>
-            <div><dt>{tr('本次费用', 'Cost')}</dt><dd class="pending">{tr('待确认', 'Pending')}</dd></div>
-          </dl>
-          <p>{tr('把请求 ID 发给管理员就能一起排查，无需转发对话或密钥。', 'Share the request ID with an admin to investigate together. Keep conversations and keys private.')}</p>
-        </section>
-        <section id="admin" hidden>
-          <h2>{tr('取消前，请求已经发出', 'The gateway sent the request')}</h2>
-          <dl>
-            <div><dt>{tr('首选线路', 'Primary route')}</dt><dd>429 · {tr('限流，未受理', 'Rate limited')}</dd></div>
-            <div><dt>{tr('备用线路', 'Backup route')}</dt><dd class="pending">{tr('已发出，未返回用量', 'Sent, no usage reported')}</dd></div>
-          </dl>
-          <p>{tr('供应商尚未报告用量，费用无法确认。即使预留额度已释放，也要核对供应商账单。', 'The provider did not report usage. Check its invoice for a charge even if the reservation has expired.')}</p>
-        </section>
-      </div>
-    </div>
+    <p class="note">{tr('按 Apache-2.0 开源。目前是早期版本，还没有安装包，需要从源码构建。', 'Open source, Apache-2.0. Early version: there is no packaged release yet, so you build it from source.')} <a href="site-docs/member-setup.html#{tr('在门户中操作', 'in-the-portal')}">{tr('收到同事邀请？查看接入步骤', 'Invited by a colleague? See the setup steps')}</a></p>
+    {picture("console-overview", tr("管理员概览：本月已确认花费、请求数、失败数、活跃成员数和各模型每日花费", "Administrator overview: confirmed spend this month, requests, failures, active members and daily spend by model"),
+             tr("管理员的「概览」页。本页截图均来自演示环境，成员是虚构的，供应商由程序模拟。", "The administrator's overview. All pictures on this page show the demo, with invented people and simulated providers."),
+             phone="landing-overview-phone", lazy=False)}
   </section>
   <section class="section-block" id="why-portico">
-    <div class="section-head"><h2>{tr('管理员常用操作', 'Common admin tasks')}</h2></div>
-    <div class="cases">{steps}</div>
-  </section>
-  <section class="section-block" id="quickstart">
-    <div class="section-head"><h2>{tr('开始使用 Portico', 'Get started with Portico')}</h2>
-    <p>{tr('下面两种方式都使用本机 8080 端口，任选一种即可。', 'Choose one option. Both use port 8080 on your machine.')}</p></div>
-    <div class="installs">
+    <div class="section-head"><h2>{tr('主要功能', 'What it does')}</h2></div>
+{feature_rows}
+    <div class="pair">
       <section>
-        <h3>{tr('从源码运行演示', 'Run the demo from source')}</h3>
-        <p>{tr('在仓库根目录构建镜像。首次构建需联网，演示使用模拟供应商，无需真实密钥。', 'Build at the repository root. The build downloads dependencies. The demo uses simulated providers and needs no API key.')}</p>
-        <pre><code>docker build -t portico .
-docker run --rm -p 127.0.0.1:8080:8080 portico --demo</code></pre>
-        <p>{tr('打开', 'Open')} <a href="http://localhost:8080/auth/login">{tr('演示登录页', 'the demo sign-in page')}</a>{tr('，用成员 Bob 和管理员 Alice 分别查看同一请求。本地演示可写，请勿暴露到公网。', ' and compare the same request as Bob and Alice. Keep this writable sandbox on loopback.')}</p>
-        <div><a href="{DEMO}">{tr('打开在线演示', 'Open the hosted demo')}</a> · {tr('唤醒约需 1 分钟，超时后请刷新。', 'Allow a minute to wake up. Reload on timeout.')}</div>
+        <h3>{tr('继续用现有客户端', 'Keep the tools people already use')}</h3>
+        <p>{tr('网关提供下载时，可从「命令行工具」安装 <code>portico</code> 并登录。一条命令可配置 Claude Code、Codex CLI、OpenCode、Pi、Gemini CLI 或 DeepSeek Harness。Cursor、Cherry Studio 和 SDK 都有配置示例可复制。', 'Members install <code>portico</code> from the <strong>Command line</strong> page of your gateway and sign in. Then one command sets up Claude Code, Codex CLI, OpenCode, Pi, Gemini CLI or DeepSeek Harness. Cursor, Cherry Studio and the SDKs get a configuration to copy.')}</p>
+        <pre><code>portico setup codex</code></pre>
+        <a href="site-docs/providers-and-clients.html">{tr('支持的客户端', 'Supported clients')}</a>
       </section>
       <section>
-        <h3>{tr('新建自己的实例', 'Start your own instance')}</h3>
-        <p>{tr('首次公开版目标为', 'First public release target is')} {RELEASE_TARGET}{tr('，发布前请按源码指南构建本地镜像。一个人可以先自己用起来，以后再邀请同事。', '. Until then, build a local image with the source guide. One person can start alone and invite colleagues later.')}</p>
-        <p>{tr('使用 Compose v2，先选择本地账号或 OIDC，再启动。备份凭证封存密钥，邀请远程成员前配置 HTTPS。', 'Use Compose v2. Choose local accounts or OIDC before first boot, back up the sealing key and configure HTTPS before inviting remote users.')}</p>
-        <a href="site-docs/install.html">{tr('查看单机部署步骤', 'Follow the single-host guide')}</a>
+        <h3>{tr('用同一把密钥联网搜索', 'Search the web with the same key')}</h3>
+        <p>{tr('管理员先配置搜索供应商，再给分组授权。搜索也受花费上限约束。远程 MCP 服务器仍处于实验阶段，默认关闭。', 'An administrator connects a search provider and grants search to a group. Spending limits apply here too. Remote MCP servers are experimental and off by default.')}</p>
+        <pre><code>{esc(search)}</code></pre>
       </section>
     </div>
+  </section>
+  <section class="section-block" id="one-call">
+    <div class="section-head"><h2>{tr('Bob 和管理员各能看到什么？', 'One call, seen from both sides')}</h2>
+    <p>{tr('Bob 用 curl 发了一条消息。首选供应商返回 429 后，Portico 切换到了备用供应商。Bob 正常收到了回答。', 'Bob sends a message with curl. The first provider answers 429, Portico tries the backup and Bob gets an answer.')}</p></div>
+    <div class="pair">
+      <section>
+        <pre><code>{esc(call)}</code></pre>
+      </section>
+      <section>
+        <pre><samp>{esc(answer)}</samp></pre>
+        <p>{tr('<code>$PORTICO_API_KEY</code> 代表 Bob 的密钥。复制本地演示启动时打印的 curl 命令，其中已包含密钥。在消息 <code>Hello</code> 后加上 <code>[TRIGGER_429]</code>，让模拟的首选供应商返回 429。在 curl 后加 <code>-i</code> 再运行，就能看到响应头。', "<code>$PORTICO_API_KEY</code> stands for Bob's key. To repeat this in the local demo, take the curl command that the demo prints when it starts: it carries that key. Add <code>[TRIGGER_429]</code> to its message and run it with <code>-i</code> to see the headers. <code>[TRIGGER_429]</code> makes the simulated first provider answer 429.")}</p>
+      </section>
+    </div>
+    <div class="pair views">
+      <section>
+        <h3>{tr('Bob 看到的结果', 'What Bob sees')}</h3>
+        {picture("landing-member", tr("Bob 的请求成功，费用为 0.000398 美元。网关共调用供应商 2 次，底部显示请求 ID", "Member view: succeeded, cost $0.000398, the gateway called a provider 2 times, request ID at the bottom"),
+                 tr("Bob 能看到请求结果、费用和供应商调用次数。他可以把请求 ID 发给管理员。", "The result, the cost, how many times a provider was called, and the ID to send to an administrator."))}
+      </section>
+      <section>
+        <h3>{tr('管理员查到的详情', 'What the administrator sees for the same ID')}</h3>
+        {picture("landing-admin", tr("Demo Anthropic 返回 429，Demo OpenAI 返回 200。记录中还有报错原文和费用明细", "Administrator view: Demo Anthropic answered 429, Demo OpenAI answered 200, with the provider's error reply and the cost breakdown"),
+                 tr("用同一个请求 ID，管理员能查到两家供应商的名称、响应状态和报错原文。完整记录里还有发送人、密钥名称和客户端。", "Both providers, what each one answered and the error reply. The full record also names the sender, the name of the key and the client."))}
+      </section>
+    </div>
+    <div class="pair">
+      <section>
+        <h3>{tr('用 Claude Code 发请求', 'The same from Claude Code')}</h3>
+        <p>{tr('第一条命令先备份 Claude Code 的设置，再写入网关地址和密钥。之后照常使用。每次调用都经过网关，有独立的请求 ID。', 'The first command backs up the settings of Claude Code, then writes the gateway address and key. People work as before. Each call takes the same path and has its own request ID.')}</p>
+      </section>
+      <section>
+        <pre><code>portico setup claude
+claude -p "Hello"</code></pre>
+      </section>
+    </div>
+  </section>
+  <section class="section-block" id="trade-offs">
+    <div class="section-head"><h2>{tr('设计取舍', 'Design trade-offs')}</h2></div>
+    <table class="trade-offs">
+      <thead><tr><th scope="col">{tr('做法', 'The choice')}</th><th scope="col">{tr('好处', 'What you get')}</th><th scope="col">{tr('代价', 'What it costs you')}</th></tr></thead>
+      <tbody>
+{trade_off_rows}
+      </tbody>
+    </table>
+    <h2 class="sub-head">{tr('Portico 不做什么', 'What Portico does not do')}</h2>
+    <div class="left-out">{left_out_items}</div>
+    <p class="note">{tr('还在比较几款网关？', 'Still comparing gateways?')} <a href="site-docs/comparison.html">{tr('怎么选网关', 'How to choose a gateway')}</a></p>
+  </section>
+  <section class="section-block" id="demo">
+    <div class="section-head"><h2>{tr('在线演示', 'The hosted demo')}</h2>
+    <p>{tr('演示使用示例数据，团队成员是虚构的，供应商由程序模拟。无需注册或提供 API 密钥，也不收费。', 'An invented team with sample data and simulated providers. No sign-up, no API key, nothing to pay.')}</p></div>
+    <div class="demo">
+      <ol>
+        <li>{tr('在登录页选择成员 <strong>Bob</strong>，无需密码。打开「我的用量」，点开一条请求，复制请求 ID。', 'On the sign-in page choose <strong>Bob</strong>, a member. There is no password. In <strong>My usage</strong>, open a request and copy its ID.')}</li>
+        <li>{tr('用隐私窗口打开演示，选择管理员 <strong>Alice</strong>。在「请求记录」里搜索刚才的 ID，对比两人看到的内容。', 'Open the demo again in a private window and choose <strong>Alice</strong>, the administrator. Search for the ID in <strong>Request records</strong> and compare the two views.')}</li>
+        <li>{tr('打开「成员与预算」→「分组与上限」，查看各组可用的模型和共用额度。', 'Open <strong>Members</strong> → <strong>Groups &amp; limits</strong> to see which models a group can use and how much its members can spend together.')}</li>
+      </ol>
+      <div class="demo-start">
+        <p><strong>{tr('首次打开可能报错。', 'The first visit may show an error.')}</strong> {tr('演示闲置后会休眠，唤醒可能需要一分钟。如果看到 502，请稍后刷新。仍无法打开时，可<a href="#quickstart">在本机运行演示</a>。', 'The demo sleeps when nobody uses it and may take a minute to wake. Until then you may see a 502 page. Wait a moment, then reload. If it stays down, <a href="#quickstart">run it locally</a>.')}</p>
+        <a class="btn btn-primary" href="{DEMO}">{tr('打开在线演示', 'Open the hosted demo')}</a>
+        <p class="note">{tr('所有访客共用演示数据。每次唤醒后，数据都会重置。请勿输入真实密钥。', 'All visitors share the same data. It starts fresh each time the demo wakes. Never enter a real key.')}</p>
+      </div>
+    </div>
+  </section>
+  <section class="section-block" id="quickstart">
+    <div class="section-head"><h2>{tr('在本机运行演示', 'Run the demo on your computer')}</h2>
+    <p>{tr('只需 Docker，无需 API 密钥。以下命令从源码构建并启动同一个演示。首次构建需要几分钟。', 'You need Docker. This command builds the same demo from source and starts it. The first build takes a few minutes. No API key needed.')}</p></div>
+    <pre><code>{esc(RUN_DEMO)}</code></pre>
+    <p>{tr('启动后打开', 'Then open')} <a href="http://localhost:8080/auth/login">localhost:8080</a>{tr('，按在线演示的步骤操作。请只允许本机访问。停止容器后，演示数据会清空。', ' and follow the steps above. Do not expose the demo to a network. Stopping the container clears its data.')}</p>
+    <h3>{tr('准备接入真实供应商？', 'Ready to connect a real provider?')}</h3>
+    <p>{tr('可以先自己用，再邀请同事。', 'You can start alone and invite colleagues later.')} <a href="site-docs/install.html">{tr('按单机安装指南部署', 'Follow the single-host installation guide')}</a>{tr(f'。首个公开版本暂定为 {RELEASE_TARGET}。目前尚未发布，需从源码构建。', f'. The first public release target is {RELEASE_TARGET}. Nothing is released yet, so you build from source.')}</p>
   </section>
   <section id="docs" class="section-block">
     <div class="section-head"><h2>{tr('你要做什么？', 'What do you need to do?')}</h2></div>
