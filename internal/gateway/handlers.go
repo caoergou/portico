@@ -763,7 +763,7 @@ func memberReasonForRow(row meter.Row) string {
 	// The provider answered that the request itself is not acceptable, so
 	// sending it again unchanged does not help.
 	if n := len(row.Attempts); reason == "provider_failed" && rowCause(row) == causeProvider && n > 0 {
-		if code := row.Attempts[n-1].HTTPStatus; code == http.StatusBadRequest || code == http.StatusUnprocessableEntity {
+		if providerRefusedRequest(row.Attempts[n-1].HTTPStatus) {
 			return "request_refused"
 		}
 	}
