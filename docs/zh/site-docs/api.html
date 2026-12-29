@@ -892,7 +892,8 @@ The two supplier response headers now return supplier IDs.</p>
 </tbody>
 </table>
 <p><code>401</code> means that the store was read and does not accept the caller. While the store cannot be read, every key gets <code>503 ledger_unavailable</code>, keys of the configuration file too, and nothing is sent to a provider. The same goes for the console: a session stays valid and works again afterwards, unless its owner signs out, and <code>POST /auth/password/login</code> does not count the attempt as wrong. Requests to <code>/api/v1/*</code> with a token or key get <code>503 store_unavailable</code>. The log of the gateway has the reason.</p>
-<p>Before a model request goes on to another provider, the key or the console session is checked again. Requests that generate text also use the limits that apply at that moment; embeddings, rerank and audio requests check the limits once, at the start. After the key or session has ended, nothing more is sent.</p>
+<p>Before sending a model request to another provider, Portico checks the key or console session again. An expired key or session stops the request. For text generation, embeddings and reranking, Portico also checks the current spending limits before each attempt. Audio requests check those limits once, at the start.</p>
+<p>For embeddings and reranking, Portico uses the price it read before sending the request to calculate both the hold and the final charge. Under a spending limit it reserves enough for the full input. Reranking counts the query once per document, even if you ask for only the top result. If Portico cannot bound the cost, it refuses the request before sending it. If the provider reports additional units with no known price, the cost stays pending.</p>
 <h4 id="depends-on-what-happened">Depends on what happened</h4>
 <table>
 <thead>
