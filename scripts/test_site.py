@@ -82,6 +82,26 @@ class PublishedDocs(unittest.TestCase):
                         self.assertTrue(local.is_relative_to(DOCS) and local.is_file(), (file, link))
                 self.assertCountEqual(targets, links)
 
+    def test_landing_pictures_and_demo_warning(self):
+        for language, suffix in (("", "en"), ("zh/", "zh")):
+            with self.subTest(language=language):
+                home = DOCS / language / "index.html"
+                landing = home.read_text(encoding="utf-8")
+                pictures = re.findall(r'(?:<img src|srcset)="([^"]*media/[^"]+)"', landing)
+                self.assertGreaterEqual(len(pictures), 5)
+                for picture in pictures:
+                    file = (home.parent / picture).resolve()
+                    self.assertTrue(file.is_file(), picture)
+                    self.assertTrue(file.stem.endswith("-" + suffix), picture)
+                    self.assertLess(file.stat().st_size, 300_000, picture)
+                for tag in re.findall(r"<img src=\"[^\"]*media/[^>]+>", landing):
+                    self.assertRegex(tag, r' width="\d+" height="\d+".* alt="[^"]+"')
+                # A sleeping demo can answer 502, so its only link stands beside the warning.
+                demo = landing.split('<div class="demo-start">')[1].split("</section>")[0]
+                self.assertEqual(landing.count("onrender.com"), 1)
+                self.assertIn("onrender.com", demo)
+                self.assertIn("502", demo)
+
     def test_task_entry_points(self):
         for language in ("", "zh/"):
             with self.subTest(language=language):

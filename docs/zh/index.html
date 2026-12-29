@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Portico｜开源自托管 AI 网关，按组织管理模型访问</title>
-  <meta name="description" content="供应商密钥留在网关。同事用个人密钥，定时任务用有负责人的服务账号。请求出站前先过花费上限，出了问题凭请求 ID 一起排查。">
+  <meta name="description" content="每家模型供应商只接一次，密钥留在你的网关上。同事和定时任务各用各的 Portico 密钥。谁能用哪些模型、最多花多少钱由你决定，出了问题按请求 ID 就能查到经过。">
   <meta property="og:title" content="Portico｜开源自托管 AI 网关，按组织管理模型访问">
-  <meta property="og:description" content="供应商密钥留在网关。同事用个人密钥，定时任务用有负责人的服务账号。请求出站前先过花费上限，出了问题凭请求 ID 一起排查。">
+  <meta property="og:description" content="每家模型供应商只接一次，密钥留在你的网关上。同事和定时任务各用各的 Portico 密钥。谁能用哪些模型、最多花多少钱由你决定，出了问题按请求 ID 就能查到经过。">
   <meta property="og:url" content="https://caoergou.github.io/portico/zh/">
   <meta property="og:image" content="https://caoergou.github.io/portico/media/og-card-zh.png">
   <meta property="og:image:alt" content="Portico｜开源自托管 AI 网关，按组织管理模型访问">
@@ -24,7 +24,7 @@
       <a class="mark" href="../zh/index.html"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%7Bfill%3A%2326262b%3Bstroke%3A%2374747d%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%23111113%22%2F%3E%3Cpath%20d%3D%22M8%2019v-6a5%205%200%200%201%2010%200v6m-5%200v-5%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E" alt="">Portico</a>
       <nav>
         <a class="wide-nav" href="../zh/index.html#quickstart">开始使用</a>
-        <a class="wide-nav" href="../zh/index.html#why-portico">使用场景</a>
+        <a class="wide-nav" href="../zh/index.html#why-portico">能做什么</a>
         <a href="#docs">文档</a>
         <a class="wide-nav" href="../zh/site-docs/changelog.html">更新记录</a>
         <a href="https://github.com/caoergou/portico">GitHub</a>
@@ -34,69 +34,125 @@
   </header>
 <main class="landing-main">
   <section class="hero">
-    <div class="pitch">
-      <div class="eyebrow">开源自托管 AI 网关 · Apache 2.0</div>
-      <h1>模型接一次<br><span>同事和 Agent 都能用</span></h1>
-      <p>供应商密钥留在网关。同事用个人密钥，定时任务用有负责人的服务账号。请求出站前先过花费上限，出了问题凭请求 ID 一起排查。</p>
-      <div class="actions">
-        <a class="btn btn-primary" href="#quickstart">本地体验</a>
-        <a class="btn btn-secondary" href="site-docs/member-setup.html#在门户中操作">收到邀请？查看接入步骤</a>
-      </div>
-      <p class="release-note"><a href="https://portico-demo-1jbz.onrender.com">打开演示</a> · 免注册。唤醒约 1 分钟，超时请刷新。 <a href="site-docs/inspect-request.html">请求失败？查错误码</a></p>
+    <h1>自托管的 AI&nbsp;网关，给整个组织用</h1>
+    <p>每家模型供应商只接一次，密钥留在你的网关上。同事和定时任务各用各的 Portico 密钥。谁能用哪些模型、最多花多少钱由你决定，出了问题按请求 ID 就能查到经过。</p>
+    <div class="actions">
+      <a class="btn btn-primary" href="#quickstart">在本机跑演示</a>
+      <a class="btn btn-secondary" href="#demo">先看在线演示</a>
     </div>
-    <div class="example">
-      <div class="switcher">
-        <button type="button" aria-pressed="true" aria-controls="member">成员视角</button>
-        <button type="button" aria-pressed="false" aria-controls="admin">管理员视角</button>
-        <span>示例数据</span>
-      </div>
-      <div class="trace">
-        <div class="trace-head"><strong>代码评审</strong><code>portico/coding</code></div>
-        <div class="request-id">14:32:08 · req_demo_cancel</div>
-        <section id="member">
-          <h2>我取消了请求，还会扣费吗？</h2>
-          <dl>
-            <div><dt>请求状态</dt><dd>客户端已取消</dd></div>
-            <div><dt>本次费用</dt><dd class="pending">待确认</dd></div>
-          </dl>
-          <p>把请求 ID 发给管理员就能一起排查，无需转发对话或密钥。</p>
-        </section>
-        <section id="admin" hidden>
-          <h2>取消前，请求已经发出</h2>
-          <dl>
-            <div><dt>首选线路</dt><dd>429 · 限流，未受理</dd></div>
-            <div><dt>备用线路</dt><dd class="pending">已发出，未返回用量</dd></div>
-          </dl>
-          <p>供应商尚未报告用量，费用无法确认。即使预留额度已释放，也要核对供应商账单。</p>
-        </section>
-      </div>
-    </div>
+    <p class="note">开源，Apache-2.0。早期版本，还没有安装包，从源码构建。 <a href="site-docs/member-setup.html#在门户中操作">同事邀请了你？看接入步骤</a></p>
+    <figure class="shot"><picture><source media="(max-width: 760px)" srcset="../media/landing-overview-phone-zh.png" width="390" height="640"><img src="../media/console-overview-zh.png" width="1280" height="498" alt="管理员概览：本月已确认花费、请求数、失败数、按模型的每日花费和成员花费"></picture><figcaption>管理员的概览页。本页截图都来自演示环境，人员是虚构的，供应商是模拟的。</figcaption></figure>
   </section>
   <section class="section-block" id="why-portico">
-    <div class="section-head"><h2>管理员常用操作</h2></div>
-    <div class="cases"><section class="use-case"><span class="step">01</span><h3>怎么接入新同事或 Agent？</h3><p>邀请同事用个人密钥接入。定时任务或 Agent 用服务账号，管理员审批后由负责人签发密钥。</p><a href="site-docs/member-setup.html">邀请同事或申请服务账号</a></section>
-<section class="use-case"><span class="step">02</span><h3>怎样让同事和 Agent 共用预算？</h3><p>把同事和服务账号加入同一组。每月共用 100 元，已花 90 元，在途预留 8 元，还能用 2 元。</p><a href="site-docs/limits-and-billing.html">设置组共用额度</a></section>
-<section class="use-case"><span class="step">03</span><h3>哪次调用最贵？</h3><p>客户端给同一次运行的每笔请求带上相同的任务 ID。按任务查看调用明细，找出花费最高的一步。</p><a href="site-docs/inspect-request.html#追踪一次任务运行">查看任务 ID 和费用对比</a></section></div>
-  </section>
-  <section class="section-block" id="quickstart">
-    <div class="section-head"><h2>开始使用 Portico</h2>
-    <p>下面两种方式都使用本机 8080 端口，任选一种即可。</p></div>
-    <div class="installs">
+    <div class="section-head"><h2>能做什么</h2></div>
+<section class="feature"><div><h3>每家供应商只接一次</h3><p>粘贴密钥，选好对哪些分组开放，测试通过就能用。供应商密钥留在网关上，不用再发给任何人。</p><p>OpenAI、Anthropic、Gemini、DeepSeek、阿里云百炼、火山方舟等都有预设，也能接你自己的 OpenAI 兼容接口。</p><p>还可以给一个模型指定另一家供应商作备用。第一家限流或不接受请求时，Portico 会换到备用的那家。第一家可能已经受理的请求，不会再发一次。</p><a href="site-docs/providers-and-clients.html">支持的供应商</a></div><figure class="shot"><picture><img src="../media/landing-provider-zh.png" width="440" height="606" loading="lazy" alt="添加供应商：选择供应商、填写 API 密钥、选择对哪些分组开放"></picture><figcaption>添加供应商的表单</figcaption></figure></section>
+<section class="feature"><div><h3>决定谁能用哪些模型</h3><p>按分组开放模型。每位同事用自己的密钥。定时任务或 Agent 用服务账号，并指定一位负责人。停掉一把密钥，不影响其他人。</p><p>图中 Data 组有两位同事和一个写周报的任务，三者这个月共用 $7.00，已经用掉 98%。</p><a href="site-docs/member-setup.html">接入同事和服务账号</a></div><figure class="shot"><picture><img src="../media/landing-groups-zh.png" width="440" height="420" loading="lazy" alt="两个分组，各自能用的模型和花费上限，其中 Data 组已接近共用上限"></picture><figcaption>分组、模型和上限。「GPT 2」指两个 GPT 模型。</figcaption></figure></section>
+<section class="feature"><div><h3>超出上限的请求，发出前就拦下</h3><p>可以给个人设上限，也可以让一个分组共用一份额度。请求发出前，Portico 先估算费用并预留。上限里剩下的钱不够预留，请求就停在网关。</p><p>图中 Carol 当天上限 $5.00，已花 $4.56，这次没有限定回答长度，要按最长回答预留 $1.28。请求没有发给任何供应商，也不计费。</p><a href="site-docs/limits-and-billing.html">设置花费上限</a></div><figure class="shot"><picture><img src="../media/landing-refused-zh.png" width="438" height="464" loading="lazy" alt="一条没有发给供应商的请求：当时上限 5 美元，已花 4.56 美元，本次需预留 1.28 美元"></picture><figcaption>管理员看到的拒绝记录</figcaption></figure></section>
+<section class="feature"><div><h3>凭请求 ID 查清一次调用</h3><p>请求被拒绝时，客户端会收到错误码、重置时间和请求 ID。把 ID 发给管理员就够了，不用转发对话或密钥。</p><p>管理员在「请求记录」里搜这个 ID，就能看到谁发的、试过哪家供应商、为什么失败、花了多少钱。</p><a href="site-docs/inspect-request.html">排查一条请求</a></div><figure class="shot-code"><pre><samp>HTTP/1.1 402 Payment Required
+X-Portico-Request-Id: a92519093524120d
+
+{&quot;error&quot;: {
+  &quot;code&quot;: &quot;budget_exhausted&quot;,
+  &quot;limit_source&quot;: &quot;person.day&quot;,
+  &quot;resets_at&quot;: &quot;2026-12-30T00:00:00Z&quot;,
+  &quot;request_id&quot;: &quot;a92519093524120d&quot;, …}}</samp></pre><figcaption>Carol 的客户端收到的回复（节选）</figcaption></figure></section>
+    <div class="pair">
       <section>
-        <h3>从源码运行演示</h3>
-        <p>在仓库根目录构建镜像。首次构建需联网，演示使用模拟供应商，无需真实密钥。</p>
-        <pre><code>docker build -t portico:local .
-docker run --rm -p 127.0.0.1:8080:8080 portico:local --demo</code></pre>
-        <p>打开 <a href="http://localhost:8080/auth/login">演示登录页</a>，用成员 Bob 和管理员 Alice 分别查看同一请求。本地演示可写，请勿暴露到公网。</p>
-        <div><a href="https://portico-demo-1jbz.onrender.com">打开在线演示</a> · 唤醒约需 1 分钟，超时后请刷新。</div>
+        <h3>原来用什么工具，现在还用什么</h3>
+        <p>成员从网关的「命令行」页面安装 <code>portico</code> 并登录，之后一条命令就能配好 Claude Code、Codex CLI、OpenCode、Pi、Gemini CLI 和 DeepSeek Harness。Cursor、Cherry Studio 和各家 SDK 有现成配置可以复制。</p>
+        <pre><code>portico setup codex</code></pre>
+        <a href="site-docs/providers-and-clients.html">支持的客户端</a>
       </section>
       <section>
-        <h3>新建自己的实例</h3>
-        <p>首次公开版目标为 v0.1.0，发布前请按源码指南构建本地镜像。一个人可以先自己用起来，以后再邀请同事。</p>
-        <p>使用 Compose v2，先选择本地账号或 OIDC，再启动。备份凭证封存密钥，邀请远程成员前配置 HTTPS。</p>
-        <a href="site-docs/install.html">查看单机部署步骤</a>
+        <h3>联网搜索用同一把密钥</h3>
+        <p>管理员配置搜索供应商并授权给分组后就能用，花费上限同样生效。远程 MCP 服务器还在实验阶段，默认关闭。</p>
+        <pre><code>curl https://ai.example.com/v1/search \
+  -H &quot;Authorization: Bearer $PORTICO_API_KEY&quot; \
+  -H &quot;Content-Type: application/json&quot; \
+  -d &#x27;{&quot;query&quot;: &quot;sqlite wal mode&quot;}&#x27;</code></pre>
       </section>
     </div>
+  </section>
+  <section class="section-block" id="one-call">
+    <div class="section-head"><h2>一次调用，两边各看到什么</h2>
+    <p>Bob 用 curl 发出一条消息，第一家供应商返回 429，Portico 换到备用的那家，Bob 照常收到回答。</p></div>
+    <div class="pair">
+      <section>
+        <pre><code>curl -i http://localhost:8080/v1/chat/completions \
+  -H &quot;Authorization: Bearer $PORTICO_API_KEY&quot; \
+  -H &quot;Content-Type: application/json&quot; \
+  -d &#x27;{&quot;model&quot;: &quot;portico/coding&quot;,
+       &quot;messages&quot;: [{&quot;role&quot;: &quot;user&quot;,
+                     &quot;content&quot;: &quot;Hello [TRIGGER_429]&quot;}]}&#x27;</code></pre>
+      </section>
+      <section>
+        <pre><samp>HTTP/1.1 200 OK
+X-Portico-Request-Id: e1fb0408995714ab</samp></pre>
+        <p>在本地演示里可以照着做。[TRIGGER_429] 让模拟的第一家供应商返回 429。演示启动时会打印一条带 Bob 密钥的命令。</p>
+      </section>
+    </div>
+    <div class="pair views">
+      <section>
+        <h3>Bob 看到的</h3>
+        <figure class="shot"><picture><img src="../media/landing-member-zh.png" width="438" height="890" loading="lazy" alt="成员视角：请求成功，费用 0.000398 美元，网关共调用供应商 2 次，底部是请求 ID"></picture><figcaption>结果、费用、调用了几次供应商，以及可以发给管理员的请求 ID。</figcaption></figure>
+      </section>
+      <section>
+        <h3>管理员看到的，同一个请求 ID</h3>
+        <figure class="shot"><picture><img src="../media/landing-admin-zh.png" width="438" height="860" loading="lazy" alt="管理员视角：Demo Anthropic 返回 429，Demo OpenAI 返回 200，附供应商报错原文和费用构成"></picture><figcaption>两家供应商的名字、各自的返回结果和报错内容。完整记录里还有发送人、密钥和客户端。</figcaption></figure>
+      </section>
+    </div>
+    <div class="pair">
+      <section>
+        <h3>换成 Claude Code 也一样</h3>
+        <p>第一条命令备份 Claude Code 的设置，再写入网关地址和密钥。之后照常使用，每次调用都走同一条路，也有自己的请求 ID。</p>
+      </section>
+      <section>
+        <pre><code>portico setup claude
+claude -p "Hello"</code></pre>
+      </section>
+    </div>
+  </section>
+  <section class="section-block" id="trade-offs">
+    <div class="section-head"><h2>设计取舍</h2></div>
+    <table class="trade-offs">
+      <thead><tr><th scope="col">我们的选择</th><th scope="col">好处</th><th scope="col">代价</th></tr></thead>
+      <tbody>
+<tr><th scope="row">超限的请求不发出去</th><td data-label="好处">被拒绝的请求不花钱。</td><td data-label="代价">预留金额是偏高的估算，可能是实际费用的很多倍，所以钱没花完也可能被拒绝。限定回答长度可以降低预留。</td></tr>
+<tr><th scope="row">查不清的费用标为未知</th><td data-label="好处">确认不了的费用显示为「未知」，不显示成免费。</td><td data-label="代价">有些合计不完整，要对照供应商账单补齐。费用未知的请求最多占用上限一天，之后不再计入。</td></tr>
+<tr><th scope="row">不留对话内容</th><td data-label="好处">请求和回复不落盘，也不进日志。唯一的例外是供应商的报错回复：去掉其中你的原文后，留给管理员排查。</td><td data-label="代价">排查时看不到当时问了什么、答了什么。</td></tr>
+<tr><th scope="row">只有一个版本</th><td data-label="好处">登录、审计和上限都在同一份 Apache-2.0 源码里。</td><td data-label="代价">由你自己运行，HTTPS、备份和升级也归你管。</td></tr>
+<tr><th scope="row">单机就能跑</th><td data-label="好处">一个程序加一个 SQLite 文件，不用另装数据库。</td><td data-label="代价">要跑多个副本，得换成 PostgreSQL。</td></tr>
+      </tbody>
+    </table>
+    <h2 class="sub-head">Portico 不做什么</h2>
+    <div class="left-out"><section><h3>不运行 Agent</h3><p>Portico 只管经过网关的调用，不运行、不调度、也不监控 Agent。它不知道任务有没有做成，也停不掉任务进程。</p></section>
+<section><h3>没有聊天界面</h3><p>大家继续用自己的客户端。</p></section>
+<section><h3>不卖额度</h3><p>没有充值、预付额度和兑换码，也不处理收款。</p></section></div>
+    <p class="note">还在比较几款网关？ <a href="site-docs/comparison.html">怎么选网关</a></p>
+  </section>
+  <section class="section-block" id="demo">
+    <div class="section-head"><h2>在线演示</h2>
+    <p>一个虚构的团队，示例数据，模拟的供应商。免注册，不需要 API 密钥，也不花钱。</p></div>
+    <div class="demo">
+      <ol>
+        <li>登录页上选成员 <strong>Bob</strong>，不用密码。在「我的用量」里点开一条请求，复制请求 ID。</li>
+        <li>用隐私窗口再打开一次，选管理员 <strong>Alice</strong>。在「请求记录」里搜索这个 ID，看看管理员能多查到什么。</li>
+        <li>打开「成员与预算」→「分组与上限」，看一个分组能用哪些模型、全组共用多少额度。</li>
+      </ol>
+      <div class="demo-start">
+        <p><strong>第一次打开可能报错。</strong> 演示闲置时会休眠，唤醒最多要一分钟，这期间可能显示 502。等一会儿再刷新。一直不行，就<a href="#quickstart">在本机跑</a>。</p>
+        <a class="btn btn-primary" href="https://portico-demo-1jbz.onrender.com">打开在线演示</a>
+        <p class="note">所有访客共用这份数据，每次唤醒后重新开始。请不要填写真实密钥。</p>
+      </div>
+    </div>
+  </section>
+  <section class="section-block" id="quickstart">
+    <div class="section-head"><h2>在自己电脑上跑演示</h2>
+    <p>只需要 Docker。这条命令从源码构建同一个演示并启动，首次构建要几分钟，不需要 API 密钥。</p></div>
+    <pre><code>docker build -t portico https://github.com/caoergou/portico.git &amp;&amp; docker run --rm -p 127.0.0.1:8080:8080 portico --demo</code></pre>
+    <p>然后打开 <a href="http://localhost:8080/auth/login">localhost:8080</a>，照上面的步骤走一遍。不要把演示暴露到网络上。停止容器后数据会清空。</p>
+    <h3>准备接入真实供应商？</h3>
+    <p>可以先自己一个人用，以后再邀请同事。 <a href="site-docs/install.html">按单机安装指南部署</a>。首个正式版本将是 v0.1.0，在那之前从源码构建。</p>
   </section>
   <section id="docs" class="section-block">
     <div class="section-head"><h2>你要做什么？</h2></div>
@@ -104,7 +160,7 @@ docker run --rm -p 127.0.0.1:8080:8080 portico:local --demo</code></pre>
 <a class="doc-link-card" href="site-docs/limits-and-billing.html"><strong>花费上限与费用</strong><span>为同事和 Agent 设置组共用额度，核对账单。</span></a>
 <a class="doc-link-card" href="site-docs/member-setup.html"><strong>接入同事和服务账号</strong><span>配置 Cursor 或命令行工具，申请服务账号，核对用量。</span></a>
 <a class="doc-link-card" href="site-docs/inspect-request.html#追踪一次任务运行"><strong>任务 ID 和费用对比</strong><span>给同一次任务的请求加标记，对比两次运行的费用。</span></a>
-<a class="doc-link-card" href="site-docs/install.html"><strong>安装与登录</strong><span>选择安装版本，配置登录方式与 HTTPS。</span></a>
+<a class="doc-link-card" href="site-docs/install.html"><strong>安装与登录</strong><span>在单机上安装，配置登录方式与 HTTPS。</span></a>
 <a class="doc-link-card" href="site-docs/connect-provider.html"><strong>接入供应商</strong><span>导入已有配置，核对套餐与价格，按组开放模型。</span></a></div>
     <nav class="more-docs" aria-label="更多文档"><a href="site-docs/upgrade-and-backup.html">升级与备份</a>
 <a href="site-docs/multi-replica.html">PostgreSQL 多副本部署</a>
@@ -148,13 +204,6 @@ document.querySelectorAll('pre > code').forEach(code => {
   });
   code.parentElement.appendChild(btn);
 });
-const views = document.querySelectorAll('.switcher button');
-views.forEach(button => button.addEventListener('click', () => {
-  views.forEach(view => {
-    view.setAttribute('aria-pressed', String(view === button));
-    document.getElementById(view.getAttribute('aria-controls')).hidden = view !== button;
-  });
-}));
 </script>
 </body>
 </html>

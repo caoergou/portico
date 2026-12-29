@@ -4,7 +4,7 @@
 
 ## 快速上手
 
-- [安装与登录](https://caoergou.github.io/portico/guide/install.zh-CN.md) — 选择安装版本，配置登录方式与 HTTPS。
+- [安装与登录](https://caoergou.github.io/portico/guide/install.zh-CN.md) — 在单机上安装，配置登录方式与 HTTPS。
 - [接入供应商](https://caoergou.github.io/portico/guide/connect-provider.zh-CN.md) — 导入已有配置，核对套餐与价格，按组开放模型。
 - [接入同事和服务账号](https://caoergou.github.io/portico/guide/member-setup.zh-CN.md) — 配置 Cursor 或命令行工具，申请服务账号，核对用量。
 
