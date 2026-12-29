@@ -151,13 +151,15 @@ func postMessages(ctx context.Context, m *manifest.Manifest, body map[string]any
 const anthropicStreamError = "event: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"api_error\",\"message\":\"The model provider could not complete the request.\"}}\n\n"
 
 type anthropicUsage struct {
-	badTotal, badFive, badHour bool               // a correction must cover the damaged field
-	priorWrites                *float64           // includes totals inferred from earlier frames
-	InputTokens                *float64           `json:"input_tokens"`
-	OutputTokens               *float64           `json:"output_tokens"`
-	CacheReadTokens            *float64           `json:"cache_read_input_tokens"`
-	CacheCreationTokens        *float64           `json:"cache_creation_input_tokens"`
-	CacheCreation              cacheCreationUsage `json:"cache_creation"`
+	badInput, badOutput, badRead bool
+	conflictingWrites            bool
+	badTotal, badFive, badHour   bool               // a correction must cover the damaged field
+	priorWrites                  *float64           // includes totals inferred from earlier frames
+	InputTokens                  *float64           `json:"input_tokens"`
+	OutputTokens                 *float64           `json:"output_tokens"`
+	CacheReadTokens              *float64           `json:"cache_read_input_tokens"`
+	CacheCreationTokens          *float64           `json:"cache_creation_input_tokens"`
+	CacheCreation                cacheCreationUsage `json:"cache_creation"`
 }
 
 type cacheCreationUsage struct {
@@ -214,10 +216,19 @@ func (c cacheCreationUsage) total() *float64 {
 func (a *anthropicUsage) mergeWriteTotal(before, frame *anthropicUsage) {
 	previous := before.writeTotal()
 	mergeUsageField(&a.priorWrites, previous)
+	next := frame.CacheCreation.total()
+	// Component maxima from different frames can accidentally add up to
+	// the reported total. Check the provider's own numbers first.
+	if frame.conflicts() {
+		a.conflictingWrites = true
+	} else if next != nil && *frame.CacheCreation.FiveMinutes == *a.CacheCreation.FiveMinutes &&
+		*frame.CacheCreation.OneHour == *a.CacheCreation.OneHour &&
+		(!validCount(a.CacheCreationTokens) || *next >= *a.CacheCreationTokens) {
+		a.conflictingWrites = false
+	}
 	if frame.CacheCreationTokens != nil || a.CacheCreationTokens == nil {
 		return
 	}
-	next := frame.CacheCreation.total()
 	if next == nil && (frame.CacheCreation.FiveMinutes != nil || frame.CacheCreation.OneHour != nil) {
 		if prior := before.CacheCreation.total(); prior != nil && previous != nil && *prior == *previous {
 			next = a.CacheCreation.total()
@@ -231,32 +242,39 @@ func (a *anthropicUsage) mergeWriteTotal(before, frame *anthropicUsage) {
 	}
 }
 
+func (a *anthropicUsage) conflicts() bool {
+	if !validCount(a.CacheCreationTokens) {
+		return false
+	}
+	total := *a.CacheCreationTokens
+	five, hour := a.CacheCreation.FiveMinutes, a.CacheCreation.OneHour
+	if validCount(five) && validCount(hour) {
+		return *five+*hour != total
+	}
+	return validCount(five) && *five > total || validCount(hour) && *hour > total
+}
+
 // Stream usage events contain cumulative counts and can omit unchanged fields.
 func (a *anthropicUsage) update(v *anthropicUsage) {
 	if v == nil {
 		return
 	}
 	before := *a
-	merge := func(dst **float64, n *float64) {
-		if n != nil {
-			mergeReceiptCount(dst, n)
-		}
-	}
-	merge(&a.InputTokens, v.InputTokens)
-	merge(&a.OutputTokens, v.OutputTokens)
-	merge(&a.CacheReadTokens, v.CacheReadTokens)
-	// Keep the maximum for each duration even through damaged frames.
-	// Only a valid observation at least as large repairs that counter.
-	write := func(dst **float64, n *float64, bad *bool) {
+	// Keep each maximum even through damaged frames. Only an observation
+	// at least as large repairs that counter.
+	merge := func(dst **float64, n *float64, bad *bool) {
 		if n == nil {
 			return
 		}
 		mergeReceiptCount(dst, n)
 		*bad = !validCount(n) || *bad && *n < **dst
 	}
-	write(&a.CacheCreationTokens, v.CacheCreationTokens, &a.badTotal)
-	write(&a.CacheCreation.FiveMinutes, v.CacheCreation.FiveMinutes, &a.badFive)
-	write(&a.CacheCreation.OneHour, v.CacheCreation.OneHour, &a.badHour)
+	merge(&a.InputTokens, v.InputTokens, &a.badInput)
+	merge(&a.OutputTokens, v.OutputTokens, &a.badOutput)
+	merge(&a.CacheReadTokens, v.CacheReadTokens, &a.badRead)
+	merge(&a.CacheCreationTokens, v.CacheCreationTokens, &a.badTotal)
+	merge(&a.CacheCreation.FiveMinutes, v.CacheCreation.FiveMinutes, &a.badFive)
+	merge(&a.CacheCreation.OneHour, v.CacheCreation.OneHour, &a.badHour)
 	a.mergeWriteTotal(&before, v)
 }
 
@@ -266,14 +284,14 @@ func (a *anthropicUsage) toUsage() pricing.Usage {
 	}
 	u := pricing.Usage{}
 	// input_tokens excludes cache reads and writes; each has its own price.
-	if validCount(a.InputTokens) {
+	if !a.badInput && validCount(a.InputTokens) {
 		u["input_tokens"] = *a.InputTokens
 	}
 	// The aggregate counts once towards context and quotas. The breakdown
 	// selects the two write prices, independently of the requested lifetime.
 	five, hour := a.CacheCreation.FiveMinutes, a.CacheCreation.OneHour
 	total := a.writeTotal()
-	if a.badTotal || a.badFive || a.badHour {
+	if a.badTotal || a.badFive || a.badHour || a.conflictingWrites {
 		u[pricing.InvalidCacheWrite] = 1
 	}
 	if a.priorWrites != nil && (total == nil || *total < *a.priorWrites) {
@@ -292,16 +310,27 @@ func (a *anthropicUsage) toUsage() pricing.Usage {
 			u[pricing.InvalidCacheWrite] = 1
 		}
 	}
-	if validCount(a.CacheReadTokens) {
+	if !a.badRead && validCount(a.CacheReadTokens) {
 		u["cache_read_tokens"] = *a.CacheReadTokens
 	}
-	if validCount(a.OutputTokens) {
+	if !a.badOutput && validCount(a.OutputTokens) {
 		u["output_tokens"] = *a.OutputTokens
 	}
 	if len(u) == 0 {
 		return nil
 	}
 	return u
+}
+
+// A cumulative Messages snapshot owns its validation status. A correction
+// can clear the marker, even if the price still needs another duration.
+// Pricing decides whether the reported quantities suffice for this route.
+func clearRepairedWrite(previous, snapshot pricing.Usage) {
+	_, total := snapshot["cache_write_tokens"]
+	_, invalid := snapshot[pricing.InvalidCacheWrite]
+	if total && !invalid {
+		delete(previous, pricing.InvalidCacheWrite)
+	}
 }
 
 func messageUsage(u pricing.Usage) map[string]float64 {

@@ -374,6 +374,7 @@ func (r *failureReceipt[T]) add(raw json.RawMessage) {
 		}
 	}
 	known := r.quantities(&r.total)
+	clearRepairedWrite(r.usage, known)
 	for k := range r.usage {
 		if _, ok := known[k]; !ok {
 			// A contradictory later split cannot erase a previous receipt.

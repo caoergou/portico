@@ -186,3 +186,61 @@ data: {"type":"message_stop"}
 		})
 	}
 }
+
+func TestMessagesCacheWriteConflictingFrame(t *testing.T) {
+	var total anthropicUsage
+	r := failureReceipt[anthropicUsage]{field: "usage", quantities: (*anthropicUsage).toUsage}
+	for _, wire := range []string{
+		`{"input_tokens":8,"cache_creation_input_tokens":1000,"cache_creation":{"ephemeral_5m_input_tokens":900,"ephemeral_1h_input_tokens":100}}`,
+		`{"output_tokens":10,"cache_creation_input_tokens":1050,"cache_creation":{"ephemeral_5m_input_tokens":950,"ephemeral_1h_input_tokens":50}}`,
+	} {
+		var frame anthropicUsage
+		if err := json.Unmarshal([]byte(wire), &frame); err != nil {
+			t.Fatal(err)
+		}
+		total.update(&frame)
+		r.add([]byte(wire))
+	}
+	for _, u := range []pricing.Usage{total.toUsage(), r.usage} {
+		if u[pricing.InvalidCacheWrite] != 1 || u["cache_write_tokens"] != 1050 {
+			t.Errorf("maxima hid a conflicting raw split: %v", u)
+		}
+	}
+}
+
+func TestMessagesCacheWriteCorrectedPartial(t *testing.T) {
+	wire := `data: {"type":"message_start","message":{"id":"msg_mock","role":"assistant","type":"message","content":[],"usage":{"input_tokens":8,"cache_creation_input_tokens":100,"cache_creation":{"ephemeral_1h_input_tokens":"bad"}}}}
+
+data: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":10,"cache_creation":{"ephemeral_1h_input_tokens":25}}}
+
+data: {"type":"message_stop"}
+
+`
+	state := &IRCodecState{OriginProtocol: ProtocolResponses, TargetProtocol: ProtocolMessages}
+	u, err := (messagesProtocolCodec{}).DecodeStream(t.Context(), strings.NewReader(wire), state, func(CanonicalStreamEvent) error { return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	zero := new(int64)
+	rates := pricing.ResolvedRates{Source: pricing.SourceRateCard, InputMicrodollarsPer1M: zero, OutputMicrodollarsPer1M: zero, CacheWriteMicrodollarsPer1M: new(int64(4000000))}
+	if c, _, pending := pricing.ComputeMicrodollars(rates, u); pending || c == nil || *c != 400 {
+		t.Errorf("single rate must accept corrected partial receipt: %v", u)
+	}
+}
+
+func TestMessagesCacheWriteMalformedFinalOutput(t *testing.T) {
+	wire := `data: {"type":"message_start","message":{"usage":{"input_tokens":8,"output_tokens":100}}}
+
+data: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":-1}}
+
+data: {"type":"message_stop"}
+
+`
+	u, err := readMessagesStream(strings.NewReader(wire), func(messageEvent, []byte) error { return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, present := u["output_tokens"]; present || u["input_tokens"] != 8 {
+		t.Errorf("malformed final output was treated as known: %v", u)
+	}
+}
