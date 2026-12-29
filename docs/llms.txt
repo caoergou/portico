@@ -27,7 +27,6 @@
 - [HTTP API reference](https://caoergou.github.io/portico/api.md) — Model requests, management APIs, and diagnostics.
 - [Architecture](https://caoergou.github.io/portico/architecture.md) — Request handling, process roles, and storage.
 - [Engineering invariants](https://caoergou.github.io/portico/invariants.md) — Safety and accounting rules tested in the codebase.
-- [Changelog · HTML](https://caoergou.github.io/portico/site-docs/changelog.html) — Release notes and changes on the development branch.
 
 ## Other languages
 
