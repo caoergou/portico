@@ -9,7 +9,8 @@ import (
 	"github.com/caoergou/portico/internal/db"
 )
 
-// RoutingRevisions identifies subscriptions in the last full routing snapshot.
+// RoutingRevisions identifies the subscriptions and the accounts that charge
+// official prices in the last full routing snapshot.
 // A save can replace or remove rows, including rows the user did not edit.
 type RoutingRevisions map[string]uint64
 

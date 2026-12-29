@@ -329,6 +329,60 @@ func TestOfficialPricingWriteAndSecondReplica(t *testing.T) {
 	})
 }
 
+// A replica that has not read the newest settings writes its whole snapshot. It must
+// not take the terms of another account with it, nor bring back what was cleared.
+func TestSavingAnotherAccountKeepsOfficialPricing(t *testing.T) {
+	replicaStores(t, func(t *testing.T, admin, replica *env) {
+		a, b := priceEnv{admin}, priceEnv{replica}
+		a.g.Catalog, b.g.Catalog = upgradeCatalog(), upgradeCatalog()
+		addPoolDeployment(t, admin, "a", chatAPI, 20, cachedReply)
+		addPoolDeployment(t, admin, "other", chatAPI, 10, cachedReply)
+		a.save(`{"upstream_model":"gpt-x"}`, 200)
+		mark, _, err := b.g.RefreshIfChanged(t.Context(), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		stored := func() (out access.ChannelRecord) {
+			t.Helper()
+			list, err := a.g.Access.SQLiteStore().ListChannels(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, c := range list {
+				if c.ID == "a" {
+					out = c
+				}
+			}
+			return out
+		}
+		for _, body := range []string{yuanTerms, `{"cost_factor_bps":8000,"official_pricing":{"currency":"EUR","rate_micros":900000}}`, `{"official_pricing":null}`} {
+			a.billing(body)
+			want := stored()
+			other, _ := b.g.findConnection("other")
+			other.Weight = 3
+			if code, _, raw := b.do("PUT", "/admin/api/connections/other", "ka", other); code != http.StatusConflict {
+				t.Errorf("%s: a stale replica saved: %d %s", body, code, raw)
+			}
+			if got := stored(); got.Revision != want.Revision || got.OfficialCurrency != want.OfficialCurrency || got.OfficialRateMicros != want.OfficialRateMicros || *got.CostFactorBPS != *want.CostFactorBPS {
+				t.Fatalf("%s: revision %d %q %d became %d %q %d", body, want.Revision, want.OfficialCurrency, want.OfficialRateMicros, got.Revision, got.OfficialCurrency, got.OfficialRateMicros)
+			}
+			var changed bool
+			if mark, changed, err = b.g.RefreshIfChanged(t.Context(), &mark); err != nil || !changed {
+				t.Fatalf("poll: %v %v", changed, err)
+			}
+			if code, _, raw := b.do("PUT", "/admin/api/connections/other", "ka", other); code != 200 {
+				t.Fatalf("%s: after a refresh: %d %s", body, code, raw)
+			}
+			if got := stored(); got.Revision != want.Revision || got.OfficialCurrency != want.OfficialCurrency {
+				t.Fatalf("%s: a save of the other account changed this one: %+v", body, got)
+			}
+			if err := a.g.LoadChannels(); err != nil {
+				t.Fatal(err)
+			}
+		}
+	})
+}
+
 func TestOfficialPricingPreviewIsForAdministrators(t *testing.T) {
 	e := newTermsEnv(t)
 	body := fmt.Sprintf(`{"revision":%d,%s`, e.conn().Revision, yuanTerms[1:])

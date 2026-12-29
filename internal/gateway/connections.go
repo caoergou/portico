@@ -1254,7 +1254,7 @@ func (g *Gateway) commitRoutingRename(conns []Connection, proxies map[string]sav
 		expected := make(access.RoutingRevisions)
 		preparing := slices.ContainsFunc(conns, func(c Connection) bool { return c.prepareSubscription })
 		for _, c := range g.channels.connections {
-			if preparing || c.onSubscription() {
+			if preparing || c.onSubscription() || c.OfficialPricing != nil {
 				expected[c.ID] = c.Revision
 			}
 		}

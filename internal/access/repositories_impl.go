@@ -577,8 +577,9 @@ func (s *SQLiteStore) commitRoutingTx(ctx context.Context, tx *sql.Tx, expected 
 		}
 	}
 
-	cRows, err := tx.QueryContext(ctx, `SELECT c.id, c.revision, COALESCE(b.billing_mode, '') FROM channels c
-		LEFT JOIN channel_billing_policies b ON b.channel_id=c.id`)
+	cRows, err := tx.QueryContext(ctx, `SELECT c.id, c.revision, COALESCE(b.billing_mode, ''), op.channel_id IS NOT NULL FROM channels c
+		LEFT JOIN channel_billing_policies b ON b.channel_id=c.id
+		LEFT JOIN channel_official_pricing op ON op.channel_id=c.id`)
 	if err != nil {
 		return err
 	}
@@ -588,13 +589,15 @@ func (s *SQLiteStore) commitRoutingTx(ctx context.Context, tx *sql.Tx, expected 
 		var id string
 		var revision uint64
 		var mode string
-		if err := cRows.Scan(&id, &revision, &mode); err != nil {
+		var official bool
+		if err := cRows.Scan(&id, &revision, &mode, &official); err != nil {
 			cRows.Close()
 			return err
 		}
-		// Check both sides of a subscription transition. A plain metered
-		// bootstrap can still reconcile a database before its first load.
-		if want, ok := expected[id]; expected != nil && (preparing || ok || mode == billingSubscription) {
+		// Check both sides of a transition of a subscription or of official
+		// pricing: this write replaces those settings of every account. A plain
+		// metered bootstrap can still reconcile a database before its first load.
+		if want, ok := expected[id]; expected != nil && (preparing || ok || mode == billingSubscription || official) {
 			if !ok || want != revision {
 				cRows.Close()
 				return ErrRoutingChanged
