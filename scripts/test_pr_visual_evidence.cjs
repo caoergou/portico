@@ -160,6 +160,8 @@ test("rejects stray binary screenshot files committed directly onto main tree", 
 const section = (...lines) => ["## What changed for the user", "Reworded a step.", "", "## Visual Evidence (Before & After)", ...lines, "", "## Docs synced"].join("\n");
 const picture = (name) => `![${name}](https://github.com/caoergou/portico/blob/assets/ux-pr-screenshots/pr-500/${name}.png?raw=true)`;
 const notNeeded = section("N/A — only the wording of the guide changed");
+// A change that needs no screenshots passes with any description.
+const anyDescription = ["", "## Docs synced\n", notNeeded];
 const pictures = section(picture("Before"), picture("After"));
 
 // The shape of a page from scripts/gen_site.py, written by hand.
@@ -200,6 +202,10 @@ const PROSE = `<p>Old step.</p>
 <summary><h3 id="agent">Agent</h3></summary>
 <p><a id="old-agent"></a></p>
 <p>Ask for a key.</p>
+<details>
+<summary><h4 id="lost-key">Lost key</h4></summary>
+<p>Ask again.</p>
+</details>
 </details>`;
 const EN = "docs/site-docs/install.html";
 const ZH = "docs/zh/site-docs/install.html";
@@ -256,6 +262,11 @@ function withRepo(run) {
     const passes = (name, input) => {
       const res = check(input);
       assert.equal(res.status, 0, `${name}\n${res.stdout}${res.stderr}`);
+      return res.stdout;
+    };
+    const needsNothing = (name, input) => {
+      const head = input.head ?? commit(input.files, input.from ?? base);
+      for (const body of anyDescription) assert.match(passes(name, { ...input, head, body }), /OK — no frontend or site visual files changed/, name);
     };
     const refuses = (name, input, error) => {
       const res = check(input);
@@ -263,14 +274,32 @@ function withRepo(run) {
       assert.match(res.stderr, error, name);
       return res.stderr;
     };
-    run({ base, commit, git, passes, refuses, root });
+    run({ base, commit, git, needsNothing, passes, refuses, root });
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
 }
 
-// Each case: what changed, the files, and the first difference that the message names.
+const inHeader = (html) => ({ [EN]: page(PROSE).replace("</header>", () => `${html}</header>`) });
+const withScript = (code) => ({ [EN]: page(PROSE).replace("<script>\n", () => `<script>\n${code}\n`) });
+
+// Each case: what changed, the files (or the files before and after), and the first difference that the message names.
 const visualChanges = {
+  "a script or space between words outside the prose": [
+    ["line break in the script", { from: withScript('// comment\ndocument.getElementById("sample").textContent="Updated";'), files: withScript('// comment document.getElementById("sample").textContent="Updated";') }, /install\.html \(was text .*is now text /],
+    ["spaces in the header", { from: inHeader("<pre>one  two</pre>"), files: inHeader("<pre>one two</pre>") }, /was text 'one  two', is now text 'one two'/],
+    ["space between two tags", { from: inHeader("<b>one</b> <b>two</b>"), files: inHeader("<b>one</b><b>two</b>") }, /removed: text ' '/],
+    ["reference that loses its semicolon", { from: inHeader("a&notit;b"), files: inHeader("a&notit b") }, /&notit/],
+  ],
+  "a value that contains the text of an attribute": [
+    ["hidden", { from: withProse("<div title='note&quot; hidden=&quot;hidden'>Visible sample.</div>"), files: withProse('<div title="note" hidden="hidden">Visible sample.</div>') }, /was <div title=.*is now <div title="note" hidden="hidden">/],
+  ],
+  "words in an article, an outline or a step that is not the one of the guide": [
+    ["article in the overview", { from: withProse('<div class="setup-flow"><article class="docs-article"><p>Old overview</p></article></div>'), files: withProse('<div class="setup-flow"><article class="docs-article"><p>New overview</p></article></div>') }, /was text 'Old overview', is now text 'New overview'/],
+    ["outline in the header", { from: inHeader('<div class="toc"><p>Old words</p></div>'), files: inHeader('<div class="toc"><p>New words</p></div>') }, /was text 'Old words', is now text 'New words'/],
+    ["folded step in the overview", { from: withProse('<div class="setup-flow"><details><summary>Old step</summary></details></div>'), files: withProse('<div class="setup-flow"><details><summary>New step</summary></details></div>') }, /was text 'Old step', is now text 'New step'/],
+    ["article in the article", { from: withProse('<article class="docs-article"><p>Old words</p></article>'), files: withProse('<article class="docs-article"><p>New words</p></article>') }, /was text 'Old words'/],
+  ],
   "a style attribute, also with spaces or a line break": [
     ["spaces around the equals sign", withProse('<p style = "font-size:80px">Big</p>'), /new: <p style="font-size:80px">/],
     ["on the next line", withProse('<p\n  style="font-size:80px">Big</p>'), /new: <p style=/],
@@ -288,12 +317,15 @@ const visualChanges = {
     ["canvas", withProse("<canvas></canvas>"), /new: <canvas>/],
     ["class", withProse('<p class="hero">Text</p>'), /new: <p class="hero">/],
     ["class on code", withProse('<pre><code class="btn">x</code></pre>'), /new: <code class="btn">/],
+    ["link with a title", withProse('<p><a href="x.html" title="More">Text</a></p>'), /new: <a href="x\.html" title="More">/],
+    ["code language with a dot", withProse('<pre><code class="language-a.b">x</code></pre>'), /new: <code class="language-a\.b">/],
+    ["table with column alignment", withProse('<table><thead><tr><th align="left">A</th></tr></thead></table>'), /new: <th align="left">/],
     ["stylesheet in single quotes", withProse("<link rel='stylesheet' href='x.css'>"), /new: <link rel="stylesheet" href="x.css">/],
     ["script", withProse("<script>document.body.hidden = true</script>"), /new: <script>/],
     ["comment", withProse("<!-- note -->"), /new: <!-- note -->/],
     ["picture removed", swapped('<img alt="Console" src="../media/console.png">', "the console"), /removed: <img alt="Console"/],
     ["picture moved into a heading", swapped('<p>Look: <img alt="Console" src="../media/console.png"> then continue.</p>', '<h2 id="x"><img alt="Console" src="../media/console.png"></h2>'), /moved: <img alt="Console"/],
-    ["link target with content", withProse('<p><a id="x">Text</a></p>'), /new: text: Text/],
+    ["link target with content", withProse('<p><a id="x">Text</a></p>'), /new: text 'Text'/],
     ["link target that is a link", withProse('<p><a id="x" href="y">Text</a></p>'), /new: <a id="x" href="y">/],
   ],
   "a page with <body hidden>, whatever Markdown changed with it": [
@@ -305,9 +337,9 @@ const visualChanges = {
     ["new picture", { "docs/guide/install.md": "new\n", [EN]: page(reworded), [ZH]: page(`${PROSE}\n<p><img src="x.png"></p>`) }, /^ {2}- docs\/zh\/site-docs\/install\.html \(new: <img src="x\.png">\)$/m],
   ],
   "words outside the prose": [
-    ["navigation", { [EN]: page(PROSE, { nav: "Guides" }) }, /was text: Docs, is now text: Guides/],
+    ["navigation", { [EN]: page(PROSE, { nav: "Guides" }) }, /was text 'Docs', is now text 'Guides'/],
     ["link in the navigation", { [EN]: page(PROSE, { nav: 'Docs</a><a href="x.html">More' }) }, /new: <a href="x\.html">/],
-    ["overview at the top of a guide", swapped("</strong> key", "</strong> A much longer label"), /is now text: A much longer label/],
+    ["overview at the top of a guide", swapped("</strong> key", "</strong> A much longer label"), /is now text ' A much longer label'/],
     ["code of the script", { [EN]: page(PROSE).replace("a < b", "b < a") }, /b < a/],
   ],
   "a page that cannot be parsed": [
@@ -329,10 +361,11 @@ const visualChanges = {
     ["wildcard that matches another page", { "docs/site-docs/instal[l].html": page(PROSE) }, /instal\[l\]\.html \(new page\)/],
     ["space", { "docs/site-docs/in stall.html": page(PROSE) }, /docs\/site-docs\/in stall\.html \(new page\)/],
   ],
-  "any file in docs/media, also without a guide page": [
+  "any file in docs/media or docs/assets, also without a guide page": [
     ["picture replaced", { "docs/media/console.png": "new" }, /docs\/media\/console\.png/],
     ["name that git quotes", { "docs/media/图.png": "new" }, /docs\/media\/图\.png/],
     ["text file", { "docs/media/notes.md": "new" }, /docs\/media\/notes\.md/],
+    ["text file beside the stylesheet", { "docs/assets/README.md": "new" }, /docs\/assets\/README\.md/],
   ],
   "what draws the site, also beside new wording in a guide": [
     ["generator", { [EN]: page(reworded), "scripts/gen_site.py": "new\n" }, /scripts\/gen_site\.py/],
@@ -346,11 +379,13 @@ const visualChanges = {
 };
 
 for (const [name, cases] of Object.entries(visualChanges)) {
-  test(`asks for screenshots: ${name}`, () => withRepo(({ passes, refuses }) => {
-    for (const [what, files, error] of cases) {
-      const message = refuses(what, { files }, error);
-      assert.match(message, /'N\/A' does not apply here\. These changes need Before & After screenshots:/, what);
-      passes(what, { files, body: pictures });
+  test(`asks for screenshots: ${name}`, () => withRepo(({ base, commit, passes, refuses }) => {
+    for (const [what, change, error] of cases) {
+      const from = change.from ? commit(change.from, base) : base;
+      const head = commit(change.from ? change.files : change, from);
+      const message = refuses(what, { from, head }, error);
+      assert.match(message, /must explicitly label both Before and After views\.\nChanged visual files:\n {2}- /, what);
+      passes(what, { from, head, body: pictures });
     }
   }));
 }
@@ -366,15 +401,15 @@ test("asks for screenshots: every tag that is not prose, without any attribute",
   const pages = (prose) => Object.fromEntries(tags.map((tag) => [name(tag), page(prose(tag))]));
   const from = commit(pages(() => PROSE), base);
   const closed = pages((tag) => `${PROSE}\n<${tag}>${empty.has(tag) ? "" : `</${tag}>`}`);
-  const message = refuses("tags", { from, head: commit(closed, from) }, /does not apply here/);
+  const message = refuses("tags", { from, head: commit(closed, from) }, /Changed visual files:/);
   for (const tag of tags) assert.ok(message.includes(`${name(tag)} (`), `<${tag}> passed as prose`);
 }));
 
-test("asks for no screenshots: words change beside an unchanged picture", () => withRepo(({ passes }) => {
-  passes("same line", { files: swapped("Look: <img", "See here: <img") });
+test("asks for no screenshots: words change beside an unchanged picture", () => withRepo(({ needsNothing }) => {
+  needsNothing("same line", { files: swapped("Look: <img", "See here: <img") });
 }));
 
-test("asks for no screenshots: everything that plain Markdown makes", () => withRepo(({ passes }) => {
+test("asks for no screenshots: everything that plain Markdown makes", () => withRepo(({ needsNothing }) => {
   for (const [name, prose] of Object.entries({
     paragraph: "<p>A <strong>new</strong> <em>paragraph</em> with a < in <code>&lt;img src=x&gt;</code>,<br />\n&amp; a second line.</p>".replace("a < in", "a &lt; in"),
     "list item": '<ul>\n<li>One</li>\n</ul>\n<ol start="3">\n<li>Three</li>\n</ol>',
@@ -382,31 +417,33 @@ test("asks for no screenshots: everything that plain Markdown makes", () => with
     "code block": '<pre><code class="language-sh">echo &quot;$HOME&quot;\n</code></pre>\n<pre><code>plain\n</code></pre>',
     link: '<p><a href="../index.html">Home</a> <a id="target"></a></p>',
     quote: "<blockquote>\n<p>Note</p>\n</blockquote>\n<hr />",
-  })) passes(name, { files: withProse(prose) });
-  passes("heading and its entry in the outline", { files: { [EN]: page(`${PROSE}\n<h2 id="next">Next</h2>\n<h3 id="a">A</h3>\n<h4 id="b">B</h4>`, { toc: '\n<li><a href="#next">Next</a><ul>\n<li><a href="#a">A</a></li>\n</ul></li>' }) } });
-  passes("text in a folded step", { files: swapped("Ask for a key.", "Ask the owner for a key.") });
+  })) needsNothing(name, { files: withProse(prose) });
+  needsNothing("heading and its entry in the outline", { files: { [EN]: page(`${PROSE}\n<h2 id="next">Next</h2>\n<h3 id="a">A</h3>\n<h4 id="b">B</h4>`, { toc: '\n<li><a href="#next">Next</a><ul>\n<li><a href="#a">A</a></li>\n</ul></li>' }) } });
+  needsNothing("text in a folded step", { files: swapped("Ask for a key.", "Ask the owner for a key.") });
+  needsNothing("name of a folded step", { files: swapped("Lost key", "Lost or stolen key") });
+  needsNothing("address of a link", { files: swapped('<p>Old step.</p>', '<p><a href="https://example.com/">Old step.</a></p>') });
 }));
 
-test("asks for no screenshots: English and Chinese pages with new wording", () => withRepo(({ passes }) => {
+test("asks for no screenshots: English and Chinese pages with new wording", () => withRepo(({ needsNothing, passes }) => {
   const files = { "docs/guide/install.md": "new\n", "docs/guide/install.zh-CN.md": "new\n", "README.md": "new\n", [EN]: page(reworded), [ZH]: page(PROSE.replace("Old step.", "新的步骤。")) };
-  passes("N/A", { files });
+  needsNothing("both pages", { files });
   passes("screenshots all the same", { files, body: pictures });
 }));
 
-test("asks for no screenshots: no site file changed", () => withRepo(({ passes }) => {
-  for (const body of [notNeeded, section("N/A"), ""]) passes("README and guide Markdown", { files: { "README.md": "new\n", "docs/guide/install.md": "new\n" }, body });
+test("asks for no screenshots: no site file changed", () => withRepo(({ needsNothing }) => {
+  needsNothing("README and guide Markdown", { files: { "README.md": "new\n", "docs/guide/install.md": "new\n" } });
 }));
 
-test("does not count what main changed after the branch left it", () => withRepo(({ base, commit, passes, refuses }) => {
+test("does not count what main changed after the branch left it", () => withRepo(({ base, commit, needsNothing, refuses }) => {
   const main = commit({ "docs/index.html": "new\n" }, base);
   const head = commit({ [EN]: page(reworded) }, base);
-  passes("main moved on", { from: main, head });
+  needsNothing("main moved on", { from: main, head });
   refuses("the branch itself changed the landing page", { from: head, head: main }, /docs\/index\.html/);
 }));
 
-test("compares with the given base when the commits share no history", () => withRepo(({ git, passes, refuses }) => {
+test("compares with the given base when the commits share no history", () => withRepo(({ git, needsNothing, refuses }) => {
   const from = git("commit-tree", "HEAD^{tree}", "-m", "unrelated");
-  passes("new wording", { from, files: { [EN]: page(reworded) } });
+  needsNothing("new wording", { from, files: { [EN]: page(reworded) } });
   refuses("landing page", { from, files: { "docs/index.html": "new\n" } }, /docs\/index\.html/);
 }));
 
@@ -418,51 +455,15 @@ test("refuses to judge when a commit is missing or the pages cannot be compared"
   fs.mkdirSync(bin);
   const fake = `#!/bin/sh\ncase "$*" in *compare_guide_pages*) exit 1 ;; esac\nPATH='${process.env.PATH}' exec python3 "$@"\n`;
   fs.writeFileSync(path.join(bin, "python3"), fake, { mode: 0o755 });
-  refuses("the comparison does not run", { files: { [EN]: page(reworded) }, path: `${bin}:${process.env.PATH}` }, /could not be compared[\s\S]*does not apply here[\s\S]*docs\/site-docs\/install\.html/);
+  refuses("the comparison does not run", { files: { [EN]: page(reworded) }, path: `${bin}:${process.env.PATH}` }, /could not be compared[\s\S]*Changed visual files:[\s\S]*docs\/site-docs\/install\.html/);
 }));
 
-test("gives no exemption to guide pages when it has only file names", () => {
+test("counts every guide page as visual when it has only file names", () => {
   const files = ["docs/guide/install.md", EN];
-  for (const body of [notNeeded, "", "## Docs synced\n"]) {
+  for (const body of anyDescription) {
     const res = runCheck({ files, body });
     assert.equal(res.status, 1, res.stdout);
-    assert.match(res.stderr, /set BASE_SHA and HEAD_SHA to the two commits[\s\S]*docs\/site-docs\/install\.html/);
+    assert.match(res.stderr, /cannot be compared without two commits.*Set BASE_SHA and HEAD_SHA[\s\S]*Changed visual files:\n {2}- docs\/site-docs\/install\.html/);
   }
   assert.equal(runCheck({ files, body: pictures }).status, 0);
-  const other = runCheck({ files: [...files, "scripts/gen_site.py"], body: notNeeded });
-  assert.match(other.stderr, /does not apply here[\s\S]*scripts\/gen_site\.py/);
 });
-
-// Descriptions of a pull request in which only the wording of a guide changed.
-const descriptions = {
-  "accepts a short reason on a line of its own": { passes: [
-    section("N/A — typo fix"), section("`N/A` — typo fix"), section("**N/A**: 改了错别字"), section("N/A：改了错别字"), section("- N/A - typo fix"), section("N/A", "", "Typo fix."),
-    section("| View | Before | After |", "| --- | --- | --- |", "", "N/A — typo fix"), notNeeded.replaceAll("\n", "\r\n"),
-  ] },
-  "refuses N/A in an HTML comment": { refuses: [
-    section("<!-- N/A — typo fix -->"), section("<!--", "N/A — typo fix", "-->"),
-    "<!--\n## Visual Evidence (Before & After)\nN/A — typo fix\n-->\n## Docs synced", "<!-- ## Visual Evidence\nN/A — typo fix",
-    "<!-- one --> <!--\n## Visual Evidence (Before & After)\nN/A — typo fix\n-->",
-  ] },
-  "refuses N/A without a visible reason": { refuses: [
-    section("N/A"), section("N/A —"), section("N/A — ..."), section("N/A：。"), section("N/A — &nbsp; <br>"), section("N/A —", "[//]: # (typo fix)"),
-    section("N/A —", "### Notes"), section("N/A —", "| View | Before |"), section("N/A — <!-- typo fix -->"),
-  ] },
-  "refuses N/A that is part of another word, line or table": { refuses: [
-    section("N/Axaaaa typo fix"), section("Screenshots are N/A — typo fix"), section("| N/A — typo fix | | |"), section("| View | Before | After |", "| --- | --- | --- |", "| install | N/A — typo fix | |"),
-  ] },
-  "refuses a description without the section or the answer": { refuses: [
-    "", "## Docs synced\n", section(), section(picture("After")), "N/A — typo fix", "## Docs synced\nN/A — typo fix\n", "## Visual Evidence\n## Docs synced\nN/A — typo fix",
-  ] },
-};
-
-for (const [name, { passes: good = [], refuses: bad = [] }] of Object.entries(descriptions)) {
-  test(name, () => withRepo(({ base, commit, passes, refuses }) => {
-    const head = commit({ [EN]: page(reworded) }, base);
-    for (const body of good) passes(body, { head, body });
-    for (const body of bad) {
-      const message = refuses(body, { head, body }, /Add the heading '## Visual Evidence \(Before & After\)' and below it, on a line of its own and not in a table or a comment:\nN\/A — <reason>/);
-      assert.doesNotMatch(message, /Changed visual files|does not apply/);
-    }
-  }));
-}

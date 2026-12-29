@@ -6,7 +6,7 @@
 # screenshots in its PR description, and must not commit ad-hoc PR screenshot
 # binaries onto `main`.
 # A generated guide page (`docs/site-docs/**`, `docs/zh/site-docs/**`) in which
-# only the prose changed needs `N/A` and a reason instead of screenshots.
+# only the prose changed needs no screenshots.
 # scripts/compare_guide_pages.py decides that from the two versions of the page.
 # Rule F14: a change of pages or components also names its controls and a cold
 # read under `## Design check`.
@@ -104,7 +104,7 @@ for path in $CHANGED; do
 		GUIDE_TOUCHED="${GUIDE_TOUCHED}${path}
 "
 		;;
-	docs/media/*)
+	docs/assets/* | docs/media/*)
 		VISUAL_TOUCHED="${VISUAL_TOUCHED}  - ${path}
 "
 		;;
@@ -112,8 +112,7 @@ for path in $CHANGED; do
 		continue
 		;;
 	web/index.html | web/public/* | web/src/* | internal/gateway/portal.go | \
-		scripts/gen_site.py | docs/index.html | docs/zh/index.html | \
-		docs/assets/*)
+		scripts/gen_site.py | docs/index.html | docs/zh/index.html)
 		VISUAL_TOUCHED="${VISUAL_TOUCHED}  - ${path}
 "
 		;;
@@ -132,28 +131,22 @@ if [ -n "$STRAY_IMAGES" ]; then
 	exit 1
 fi
 
-TEXT_ONLY=""
-NOT_COMPARED=""
 if [ -n "$GUIDE_TOUCHED" ]; then
 	GUIDE_LIST="$(printf "%s" "$GUIDE_TOUCHED" | sed 's/^/  - /')
 "
 	if [ -z "$HEAD" ]; then
-		[ -n "$VISUAL_TOUCHED" ] || NOT_COMPARED=1
+		echo "visual-evidence: guide pages cannot be compared without two commits, so they all count as changed. Set BASE_SHA and HEAD_SHA, and give no list of files." >&2
 		VISUAL_TOUCHED="${VISUAL_TOUCHED}${GUIDE_LIST}"
 	elif DIFFERENT="$(printf "%s" "$GUIDE_TOUCHED" | python3 -I "$(dirname "$0")/compare_guide_pages.py" "$BASE" "$HEAD")"; then
-		if [ -n "$DIFFERENT" ]; then
-			VISUAL_TOUCHED="${VISUAL_TOUCHED}$(printf "%s\n" "$DIFFERENT" | sed 's/^/  - /')
+		[ -z "$DIFFERENT" ] || VISUAL_TOUCHED="${VISUAL_TOUCHED}$(printf "%s\n" "$DIFFERENT" | sed 's/^/  - /')
 "
-		elif [ -z "$VISUAL_TOUCHED" ]; then
-			TEXT_ONLY=1
-		fi
 	else
-		echo "visual-evidence: the guide pages could not be compared, so they count as changed visuals." >&2
+		echo "visual-evidence: the guide pages could not be compared, so they all count as changed." >&2
 		VISUAL_TOUCHED="${VISUAL_TOUCHED}${GUIDE_LIST}"
 	fi
 fi
 
-if [ -z "$VISUAL_TOUCHED" ] && [ -z "$TEXT_ONLY" ]; then
+if [ -z "$VISUAL_TOUCHED" ]; then
 	echo "visual-evidence: OK — no frontend or site visual files changed."
 	exit 0
 fi
@@ -164,102 +157,40 @@ else
 	BODY="${PR_BODY:-}"
 fi
 
-# Comments go first, so that neither the text of the template nor a heading or an
-# answer in a comment counts.
-BODY="$(printf "%s\n" "$BODY" | awk '
-	{ s = s $0 "\n" }
-	END {
-		while ((a = index(s, "<!--")) > 0) {
-			rest = substr(s, a + 4); b = index(rest, "-->")
-			s = substr(s, 1, a - 1) (b ? substr(rest, b + 3) : "")
-		}
-		printf "%s", s
-	}
-')"
-
-# The text of one ## section, up to the next one.
-section() {
-	printf "%s\n" "$BODY" | awk -v title="$1" '
-		in_sec && /^##[[:space:]]+/ { exit }
-		in_sec { print; next }
-		/^##[[:space:]]+/ {
-			line = tolower($0); sub(/^##[[:space:]]+/, "", line)
-			in_sec = index(line, title) == 1
-		}
-	'
-}
-SECTION="$(section "visual evidence")"
-
-# `N/A` on a line of its own, and the reason up to the next heading or table row.
-NOT_APPLICABLE="$(printf "%s\n" "$SECTION" | awk '
-	{ line = $0; gsub(/[`*_]/, "", line); sub(/^[[:space:]]*([->][[:space:]]+)*/, "", line) }
-	on && line ~ /^(#+([[:space:]]|$)|\|)/ { exit }
-	on { print line; next }
-	tolower(line) ~ /^n\/a([[:space:]:-]|—|–|：|$)/ { on = 1; print "N/A"; print substr(line, 4) }
-')"
-
-MD_IMGS="$(printf "%s\n" "$SECTION" | grep -Eo '!\[[^]]*\]\(https?://[^)[:space:]]+\)' | wc -l | tr -d ' ')"
-HTML_IMGS="$(printf "%s\n" "$SECTION" | grep -Eoi '<img[^>]+src=["'\'']https?://[^"'\''[:space:]>]+' | wc -l | tr -d ' ')"
-TOTAL_IMGS=$((MD_IMGS + HTML_IMGS))
-
-# Strictly move-only PRs (pure file/code motion with zero UI difference) may pass when explicitly checked.
-HAS_SECTION=""
-if printf "%s\n" "$BODY" | grep -Eqi '^##[[:space:]]+Visual Evidence'; then HAS_SECTION=1; fi
-if [ -n "$HAS_SECTION" ] && printf "%s\n" "$BODY" | grep -Eq '^[[:space:]]*-[[:space:]]*\[[xX]\][[:space:]]*move-only\b'; then
-	echo "visual-evidence: OK — move-only card explicitly declared with Visual Evidence section."
-	exit 0
-fi
-
-if [ -n "$TEXT_ONLY" ]; then
-	# A reason has a letter of any script that a reader can see.
-	if [ -n "$NOT_APPLICABLE" ] && printf "%s\n" "$NOT_APPLICABLE" | python3 -I -c '
-import re, sys
-reason = sys.stdin.buffer.read().decode("utf-8", "replace").split("\n", 1)[1]
-sys.exit(not any(c.isalpha() for c in re.sub(r"(?m)<[^>]*>|&#?\w+;|^\s*\[[^\]]*\]:.*$", "", reason)))'; then
-		echo "visual-evidence: OK — only the wording of guide pages changed, no screenshots needed."
-		exit 0
-	fi
-	# Screenshots are welcome all the same.
-	if [ "$TOTAL_IMGS" -lt 2 ] || ! printf "%s\n" "$SECTION" | grep -qi "before" || ! printf "%s\n" "$SECTION" | grep -qi "after"; then
-		{
-			echo "visual-evidence: FAIL — the description does not say why there are no screenshots."
-			echo "Only the wording of guide pages changed, so none are needed. Add the heading '## Visual Evidence (Before & After)' and below it, on a line of its own and not in a table or a comment:"
-			echo "N/A — <reason>"
-			printf "Guide pages with new wording:\n%s" "$GUIDE_LIST"
-		} >&2
-		exit 1
-	fi
-fi
-
-if [ -n "$NOT_COMPARED" ] && [ "$TOTAL_IMGS" -lt 2 ]; then
-	echo "visual-evidence: FAIL — file names alone do not show whether only the wording of these guide pages changed. Run the check without a list of files, and set BASE_SHA and HEAD_SHA to the two commits." >&2
-	printf "Guide pages not compared:\n%s" "$GUIDE_LIST" >&2
-	exit 1
-fi
-
 if [ -z "$BODY" ]; then
 	echo "visual-evidence: FAIL — frontend/site visual files changed, but PR description is empty." >&2
 	printf "Changed visual files:\n%s" "$VISUAL_TOUCHED" >&2
 	exit 1
 fi
 
-if [ -z "$HAS_SECTION" ]; then
+if ! printf "%s\n" "$BODY" | grep -qi "##[[:space:]]*Visual Evidence"; then
 	echo "visual-evidence: FAIL — PR description is missing the '## Visual Evidence (Before & After)' section required by .agents/rules/frontend.md (F13)." >&2
 	printf "Changed visual files:\n%s" "$VISUAL_TOUCHED" >&2
 	exit 1
 fi
 
-if [ -n "$NOT_APPLICABLE" ] && [ "$TOTAL_IMGS" -lt 2 ]; then
-	echo "visual-evidence: FAIL — 'N/A' does not apply here. These changes need Before & After screenshots:" >&2
-	printf "%s" "$VISUAL_TOUCHED" >&2
-	exit 1
+# Strictly move-only PRs (pure file/code motion with zero UI difference) may pass when explicitly checked.
+if printf "%s\n" "$BODY" | grep -Eq '^[[:space:]]*-[[:space:]]*\[[xX]\][[:space:]]*move-only\b'; then
+	echo "visual-evidence: OK — move-only card explicitly declared with Visual Evidence section."
+	exit 0
 fi
+
+# Extract only the Visual Evidence section (up to the next ## heading) and strip HTML comments.
+SECTION="$(printf "%s\n" "$BODY" | awk '
+	tolower($0) ~ /^##[[:space:]]+visual evidence/ { in_sec=1; next }
+	in_sec && /^##[[:space:]]+/ { exit }
+	in_sec { print }
+' | perl -0777 -pe 's/<!--.*?-->//gs' 2>/dev/null || printf "%s\n" "$BODY")"
 
 if ! printf "%s\n" "$SECTION" | grep -qi "before" || ! printf "%s\n" "$SECTION" | grep -qi "after"; then
 	echo "visual-evidence: FAIL — '## Visual Evidence (Before & After)' must explicitly label both Before and After views." >&2
 	printf "Changed visual files:\n%s" "$VISUAL_TOUCHED" >&2
 	exit 1
 fi
+
+MD_IMGS="$(printf "%s\n" "$SECTION" | grep -Eo '!\[[^]]*\]\(https?://[^)[:space:]]+\)' | wc -l | tr -d ' ')"
+HTML_IMGS="$(printf "%s\n" "$SECTION" | grep -Eoi '<img[^>]+src=["'\'']https?://[^"'\''[:space:]>]+' | wc -l | tr -d ' ')"
+TOTAL_IMGS=$((MD_IMGS + HTML_IMGS))
 
 if [ "$TOTAL_IMGS" -lt 2 ]; then
 	echo "visual-evidence: FAIL — frontend/site visual changes require at least 2 embedded screenshot URLs (Before & After), found ${TOTAL_IMGS}." >&2
@@ -269,7 +200,22 @@ if [ "$TOTAL_IMGS" -lt 2 ]; then
 fi
 
 if [ -n "$PAGES_TOUCHED" ]; then
-	CHECK="$(section "design check")"
+	# Comments go first, so that neither the text of the template nor a heading in
+	# a comment counts.
+	CHECK="$(printf "%s\n" "$BODY" | awk '
+		{ s = s $0 "\n" }
+		END {
+			while ((a = index(s, "<!--")) > 0) {
+				rest = substr(s, a + 4); b = index(rest, "-->")
+				s = substr(s, 1, a - 1) (b ? substr(rest, b + 3) : "")
+			}
+			printf "%s", s
+		}
+	' | awk '
+		tolower($0) ~ /^##[[:space:]]+design check/ { in_sec=1; next }
+		in_sec && /^##[[:space:]]+/ { exit }
+		in_sec { print }
+	')"
 	# One answer goes on until the next one starts, also over several lines.
 	answer() {
 		printf "%s\n" "$CHECK" | awk -v key="$1" '

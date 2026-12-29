@@ -32,52 +32,57 @@ PROSE: Final[dict[str, tuple[str, str]]] = {
 }
 VOID: Final = frozenset("area base br col embed hr img input link meta source track wbr".split())
 
+# The parents of the two places that hold prose, each with its class.
+SHELL: Final = (("html", ""), ("body", ""), ("div", "docs-shell"))
+ARTICLES: Final = ((*SHELL, ("article", "docs-article")), (*SHELL, ("article", "docs-article task-guide")))
+OUTLINE: Final = (*SHELL, ("aside", "docs-toc"), ("div", "toc"))
+
 Attrs = list[tuple[str, "str | None"]]
-Item = tuple[str, str]  # Where it is, what it is
+Item = tuple[tuple[str, ...], tuple]  # The open tags around it; its kind and content
 
 
 class Unreadable(Exception):
     pass
 
 
-def holds_prose(tag: str, attrs: Attrs) -> bool:
-    """Whether the words directly inside this element are the text of the guide."""
-    classes = (dict(attrs).get("class") or "").split()
-    return (tag in ("details", "summary") or (tag == "article" and "docs-article" in classes)
-            or (tag == "div" and classes == ["toc"]))
-
-
 class Skeleton(HTMLParser):
-    """Everything in a page except its prose, in order."""
+    """Everything in a page except its prose, in order and as the parser gives it."""
 
     def __init__(self, html: str) -> None:
         super().__init__(convert_charrefs=False)
         self.items: list[Item] = []
-        self.open: list[tuple[str, bool]] = [("", False)]  # Tag, and whether prose may stand in it
+        self.path: list[tuple[str, str]] = []  # The open elements, each with its class
+        self.prose = [False]  # For the page and each open element: whether prose may stand in it
         self.has_article = False
+        self.lines = html.split("\n")
         self.feed(html)
         self.close()
-        if len(self.open) > 1:
-            raise Unreadable(f"<{self.open[-1][0]}> is not closed")
+        if self.path:
+            raise Unreadable(f"<{self.path[-1][0]}> is not closed")
         if not self.has_article:
             raise Unreadable("no guide article")
 
-    def add(self, what: str) -> None:
-        self.items.append((">".join(tag for tag, _ in self.open[1:]), what))
+    def add(self, *what: object) -> None:
+        self.items.append((tuple(tag for tag, _ in self.path), what))
 
     def handle_starttag(self, tag: str, attrs: Attrs) -> None:
-        in_prose = self.open[-1][1]
         name, values = PROSE.get(tag, PLAIN)
         plain = not attrs or (len(attrs) == 1 and attrs[0][0] == name
                               and re.fullmatch(values, attrs[0][1] or "", re.S) is not None)
         # An empty <a id> is a link target. The stylesheet folds one that has content.
         target = tag == "a" and [key for key, _ in attrs] == ["id"]
-        prose = in_prose and tag in PROSE and (plain or target)
+        prose = self.prose[-1] and tag in PROSE and (plain or target)
         if not prose:
-            self.add("<" + " ".join([tag, *(key if value is None else f'{key}="{value}"' for key, value in attrs)]) + ">")
-        self.has_article |= tag == "article" and holds_prose(tag, attrs)
-        if tag not in VOID:
-            self.open.append((tag, (prose and not target) or holds_prose(tag, attrs)))
+            self.add("tag", tag, tuple(attrs))
+        if tag in VOID:
+            return
+        parent = self.path[-1][0] if self.path else ""
+        self.path.append((tag, next((value or "" for key, value in attrs if key == "class"), "")))
+        article = tuple(self.path) in ARTICLES
+        self.has_article |= article
+        # Folded steps stand in the article or in another folded step.
+        step = self.prose[-1] and (tag, parent) in (("details", "article"), ("details", "details"), ("summary", "details"))
+        self.prose.append((prose and not target) or article or step or tuple(self.path) == OUTLINE)
 
     def handle_startendtag(self, tag: str, attrs: Attrs) -> None:
         # A browser ignores the slash, so <strong/> stays open.
@@ -86,34 +91,37 @@ class Skeleton(HTMLParser):
         self.handle_starttag(tag, attrs)
 
     def handle_endtag(self, tag: str) -> None:
-        if len(self.open) == 1 or self.open[-1][0] != tag:
+        if not self.path or self.path[-1][0] != tag:
             raise Unreadable(f"</{tag}> closes nothing")
-        self.open.pop()
+        self.path.pop()
+        self.prose.pop()
 
     def handle_data(self, data: str) -> None:
-        if not self.open[-1][1]:
-            if data.strip():
-                self.add("text: " + " ".join(data.split()))
+        if not self.prose[-1]:
+            self.add("text", data)
         elif "<" in data:
             raise Unreadable("a tag that cannot be parsed")
 
     def handle_entityref(self, name: str) -> None:
-        self.handle_data(f"&{name};")
+        # The parser does not say whether the semicolon is there, and it matters: &notit; or &notit
+        line, column = self.getpos()
+        closed = self.lines[line - 1].startswith(f"&{name};", column)
+        self.handle_data(f"&{name};" if closed else f"&{name}")
 
     def handle_charref(self, name: str) -> None:
-        self.handle_data(f"&#{name};")
+        self.handle_entityref("#" + name)
 
     def handle_comment(self, data: str) -> None:
-        self.add(f"<!--{data}-->")
+        self.add("markup", f"<!--{data}-->")
 
     def handle_decl(self, decl: str) -> None:
-        self.add(f"<!{decl}>")
+        self.add("markup", f"<!{decl}>")
 
     def handle_pi(self, data: str) -> None:
-        self.add(f"<?{data}>")
+        self.add("markup", f"<?{data}>")
 
     def unknown_decl(self, data: str) -> None:
-        self.add(f"<![{data}]>")
+        self.add("markup", f"<![{data}]>")
 
 
 def skeleton(html: bytes) -> list[Item]:
@@ -123,23 +131,37 @@ def skeleton(html: bytes) -> list[Item]:
         raise Unreadable(f"cannot be read as a guide page: {err}") from err
 
 
-def short(text: str) -> str:
-    text = " ".join(text.split())
+def show(what: tuple, skip: int = 0) -> str:
+    """For the message only. Nothing is compared in this form."""
+    if what[0] == "tag":
+        text = " ".join(["<" + what[1], *(key if value is None else f'{key}="{value}"' for key, value in what[2])]) + ">"
+        text = " ".join(text.split())
+    else:
+        text = what[1] if what[0] == "markup" else f"text {what[1][skip:]!r}"
+        text = text.replace("\n", " ")
     return text if len(text) <= 120 else text[:117] + "..."
+
+
+def pick(items: list[Item]) -> tuple:
+    """The item that tells a reader most: not the white space between two tags."""
+    return next((what for _, what in items if what[0] != "text" or what[1].strip()), items[0][1])
 
 
 def first_difference(base: list[Item], head: list[Item]) -> str:
     if base == head:
         return ""
-    for kind, b, _, h, _ in SequenceMatcher(None, base, head, autojunk=False).get_opcodes():
+    for kind, b, b_end, h, h_end in SequenceMatcher(None, base, head, autojunk=False).get_opcodes():
         if kind == "insert":
-            return f"new: {short(head[h][1])}"
+            return f"new: {show(pick(head[h:h_end]))}"
         if kind == "delete":
-            return f"removed: {short(base[b][1])}"
-        if kind == "replace" and base[b][1] == head[h][1]:
-            return f"moved: {short(head[h][1])}"
+            return f"removed: {show(pick(base[b:b_end]))}"
         if kind == "replace":
-            return f"was {short(base[b][1])}, is now {short(head[h][1])}"
+            old, new = pick(base[b:b_end]), pick(head[h:h_end])
+            if old == new:
+                return f"moved: {show(new)}"
+            # Long texts are shown from shortly before the place where they differ.
+            skip = max(0, len(os.path.commonprefix([old[1], new[1]])) - 20) if old[0] == new[0] == "text" else 0
+            return f"was {show(old, skip)}, is now {show(new, skip)}"
     raise AssertionError("different lists without a difference")
 
 
