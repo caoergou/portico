@@ -1,7 +1,7 @@
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 IMAGE   ?= ghcr.io/caoergou/portico:dev
 
-.PHONY: build connect-bin test check check-fast check-web check-go check-tests fmt-check vulncheck run validate docker up down helm-lint helm-test site web web-check
+.PHONY: build connect-bin test check check-fast check-web check-go check-tests fmt-check vulncheck run validate docker up down helm-lint helm-test site check-site web web-check
 
 build:
 	go build -ldflags "-X github.com/caoergou/portico/internal/gateway.Version=$(VERSION)" -o bin/portico-server ./cmd/portico-server
@@ -115,3 +115,12 @@ helm-test:
 
 site:
 	python3 scripts/gen_site.py .
+
+# Fails when docs/ is not what `make site` writes from the sources: a page
+# edited by hand, a source changed without the build, a page that the build no
+# longer writes. It is there to catch an oversight, not a page hidden on
+# purpose. It reads the working directory and changes nothing in it. CI runs it
+# with the Python-Markdown version in scripts/requirements-site.txt. It is not a
+# part of `make check`, which needs no Python-Markdown.
+check-site:
+	@python3 scripts/check_site.py .

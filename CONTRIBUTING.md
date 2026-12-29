@@ -48,7 +48,7 @@ You need the Go version and toolchain declared in [go.mod](go.mod) and Node.js 2
 
 ### The gate
 
-For documentation, check both languages, links, examples and `git diff --check`. If the published site changes, install Python Markdown, run `make site` and include the regenerated pages. Check the narrow and wide layouts. See [visual evidence](.agents/rules/frontend.md) for the PR comparison. A maintainer can help publish screenshots if you work from a fork.
+For documentation, check both languages, links, examples and `git diff --check`. If the published site changes, run `python3 -m pip install -r scripts/requirements-site.txt` and `make site`, and include the regenerated pages. `make check-site` tells you whether the pages match their sources, and CI runs it. Check the narrow and wide layouts. See [visual evidence](.agents/rules/frontend.md) for the PR comparison. A maintainer can help publish screenshots if you work from a fork.
 
 For application or tooling changes, follow [the verification rules](AGENTS.md#the-gate). Report the baseline, results and skipped coverage. Keep failures reproducible. The CI run of your pull request is the full merge check.
 
