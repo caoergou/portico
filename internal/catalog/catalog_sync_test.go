@@ -57,10 +57,13 @@ if [ "$*" = "rev-parse --short HEAD" ]; then exec "$GIT" "$@"; fi
 echo "git, not a call of the script: $*" >>"$FAKE/refused"
 exit 1
 `
-	// The generator reads a recorded answer in place of models.dev.
+	// The generator reads a recorded answer in place of models.dev. When there is a
+	// file "generated", that is the new snapshot, and the generator does not run.
 	fakePython = `#!/usr/bin/env bash
 case $1 in
-  *gen_catalog_snapshot.py) exec "$PYTHON" "$@" --input "$FAKE/api.json" --prices-input "$FAKE/prices.json" --captured-at "$(cat "$FAKE/day")" ;;
+  *gen_catalog_snapshot.py)
+    if [ -e "$FAKE/generated" ]; then exec cp "$FAKE/generated" "$3"; fi
+    exec "$PYTHON" "$@" --input "$FAKE/api.json" --prices-input "$FAKE/prices.json" --captured-at "$(cat "$FAKE/day")" ;;
 esac
 exec "$PYTHON" "$@"
 `
@@ -471,25 +474,35 @@ func TestCatalogSyncFailsWithoutAnEffect(t *testing.T) {
 		}
 	}
 	for name, tc := range map[string]struct {
-		steps   int // that run
+		steps   int    // that run
+		says    string // in the log, so that it is known what refused
 		breakIt func(*catalogSync)
 	}{
-		"no models.dev":             {1, func(s *catalogSync) { s.run(s.fake, "rm", "prices.json") }},
-		"refused input":             {1, func(s *catalogSync) { s.write("api.json", "{}") }},
-		"a price beyond a float":    {1, func(s *catalogSync) { s.upstream("1e999") }},
-		"no JSON on main":           {1, bundled("echo x >" + snapshotFile)},
-		"another schema on main":    {1, bundled("sed -i.old 's/\"schema_version\":1/\"schema_version\":2/' " + snapshotFile)},
-		"no commands in the guide":  {1, bundled("echo x >CONTRIBUTING.md")},
-		"the issues cannot be read": {2, func(s *catalogSync) { s.write("read-fails", "") }},
-		"no result":                 {2, func(s *catalogSync) { s.edit(0, `rm "$RUNNER_TEMP/catalog/result"`) }},
-		"an unknown result":         {2, func(s *catalogSync) { s.edit(0, `echo x >"$RUNNER_TEMP/catalog/result"`) }},
+		"no models.dev": {1, "gen_catalog_snapshot.py", func(s *catalogSync) { s.run(s.fake, "rm", "prices.json") }},
+		"refused input": {1, "gen_catalog_snapshot.py", func(s *catalogSync) { s.write("api.json", "{}") }},
+		"a field of another type": {1, "model lab/model-1 has invalid tool_call", func(s *catalogSync) {
+			s.write("api.json", `{"lab":{"name":"Lab","models":{"model-1":{"name":"One","tool_call":1}}}}`)
+		}},
+		"no number in the new snapshot": {1, "Infinity is no number in JSON", func(s *catalogSync) {
+			raw, err := os.ReadFile(s.remote + "/" + snapshotFile)
+			if err != nil || strings.Count(string(raw), `"i":1,`) != 1 {
+				t.Fatalf("%v, snapshot:\n%s", err, raw)
+			}
+			s.write("generated", strings.Replace(string(raw), `"i":1,`, `"i":Infinity,`, 1))
+		}},
+		"no JSON on main":           {1, "catalog_snapshot_diff.py: ", bundled("echo x >" + snapshotFile)},
+		"another schema on main":    {1, "catalog_snapshot_diff.py: ", bundled("sed -i.old 's/\"schema_version\":1/\"schema_version\":2/' " + snapshotFile)},
+		"no commands in the guide":  {1, "changed=true", bundled("echo x >CONTRIBUTING.md")},
+		"the issues cannot be read": {2, "HTTP 502", func(s *catalogSync) { s.write("read-fails", "") }},
+		"no result":                 {2, "result", func(s *catalogSync) { s.edit(0, `rm "$RUNNER_TEMP/catalog/result"`) }},
+		"an unknown result":         {2, "unexpected result of the comparison", func(s *catalogSync) { s.edit(0, `echo x >"$RUNNER_TEMP/catalog/result"`) }},
 	} {
 		for _, issues := range []string{"[]", "[" + syncIssue + "]"} {
 			s := newCatalogSync(t)
 			s.write("issues", issues)
 			s.upstream("3")
 			tc.breakIt(s)
-			if logs, err := s.try(); err == nil || len(logs) != tc.steps || s.read("writes") != "" || s.read("issues") != issues {
+			if logs, err := s.try(); err == nil || len(logs) != tc.steps || !strings.Contains(logs[len(logs)-1], tc.says) || s.read("writes") != "" || s.read("issues") != issues {
 				t.Errorf("%s: error %v after %d steps, writes %q\n%s", name, err, len(logs), s.read("writes"), logs)
 			}
 		}
