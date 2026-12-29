@@ -452,21 +452,26 @@ func TestSecondDecisionDoesNotReplaceTheFirst(t *testing.T) {
 
 func TestModelFailureKeepsItsEnvelope(t *testing.T) {
 	for _, anthropic := range []bool{false, true} {
-		w := httptest.NewRecorder()
-		w.Header().Set("X-Portico-Request-Id", "req")
-		writeOutcomeUnknown(w, 200, anthropic)
-		var v struct {
-			Type      string
-			RequestID string `json:"request_id"`
-			Error     struct {
-				Type, Code, Message string
-				RequestID           string `json:"request_id"`
+		for _, lang := range []string{"en", "zh-CN"} {
+			rec := httptest.NewRecorder()
+			rec.Header().Set("X-Portico-Request-Id", "req")
+			w := &statusWriter{ResponseWriter: rec, errorLang: lang, modelAPI: true}
+			writeOutcomeUnknown(w, 200, anthropic)
+			var v struct {
+				Type      string
+				RequestID string `json:"request_id"`
+				Error     struct {
+					Type, Code, Message string
+					RequestID           string `json:"request_id"`
+					NextStep            string `json:"next_step"`
+				}
 			}
+			if json.Unmarshal(rec.Body.Bytes(), &v) != nil || rec.Code != 502 || v.Error.Code != "upstream_outcome_unknown" ||
+				(v.Type == "error") != anthropic || (v.Error.Type == "api_error") != anthropic || v.Error.Message == "" ||
+				v.Error.RequestID != "req" || v.RequestID != "req" || v.Error.NextStep != outcomeUnknownNextSteps[lang] {
+				t.Fatalf("lang=%s anthropic=%v: %d %s", lang, anthropic, rec.Code, rec.Body)
+			}
+			checkRetryHeaders(t, rec, "false", "")
 		}
-		if json.Unmarshal(w.Body.Bytes(), &v) != nil || w.Code != 502 || v.Error.Code != "upstream_outcome_unknown" ||
-			(v.Type == "error") != anthropic || (v.Error.Type == "api_error") != anthropic || v.Error.Message == "" || v.Error.RequestID != "req" || v.RequestID != "req" {
-			t.Fatalf("%d %s", w.Code, w.Body)
-		}
-		checkRetryHeaders(t, w, "false", "")
 	}
 }
