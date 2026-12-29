@@ -70,7 +70,7 @@ func TestResolveOrder(t *testing.T) {
 // USD is the currency unless the account asks for another one that has a price.
 func TestResolveCurrency(t *testing.T) {
 	cat := catalog.NewEmbedded()
-	const beijing, both, usdOnly = "alibaba-cn", "deepseek-v4.1-flash", "qwen3.7-max"
+	const beijing, both, usdOnly = "alibaba-cn", "deepseek-v4.1-flash", "glm-5.2"
 	listed := listOf(both, quote("USD", 5_000_000, 6_000_000), time.Now())
 	cny := AccountBillingPolicy{PreferredCurrency: "CNY"}
 	for name, tc := range map[string]struct {
@@ -81,7 +81,7 @@ func TestResolveCurrency(t *testing.T) {
 	}{
 		"USD without a choice":                 {Request{Model: both}, SourceCatalog, "USD", 297_540},
 		"the account's currency":               {Request{Model: both, Policy: cny}, SourceCatalog, "CNY", 2_000_000},
-		"USD when the choice has no price":     {Request{Model: usdOnly, Policy: cny}, SourceCatalog, "USD", 1_650_000},
+		"USD when the choice has no price":     {Request{Model: usdOnly, Policy: cny}, SourceCatalog, "USD", 1_100_000},
 		"provider list":                        {Request{Model: both, Listed: listed}, SourceProvider, "USD", 5_000_000},
 		"provider list in a currency not used": {Request{Model: both, Listed: listed, Policy: cny}, SourceCatalog, "CNY", 2_000_000},
 	} {

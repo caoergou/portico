@@ -676,7 +676,7 @@ func TestAccountGetsThePriceInTheCurrencyItAsksFor(t *testing.T) {
 		conn.Deployments = append(conn.Deployments, Deployment{ID: strings.ReplaceAll(id, ".", "-"), Name: id, Protocol: "openai-chat", PublicModel: id, UpstreamModel: id})
 	}
 	// Without a price in CNY the one in USD applies.
-	conn.Deployments = append(conn.Deployments, Deployment{ID: "other", Name: "Other", Protocol: "openai-chat", PublicModel: "other", UpstreamModel: "qwen3.7-max"})
+	conn.Deployments = append(conn.Deployments, Deployment{ID: "other", Name: "Other", Protocol: "openai-chat", PublicModel: "other", UpstreamModel: "glm-5.2"})
 	if code, _, raw := e.do("POST", "/admin/api/connections", "ka", conn); code != http.StatusCreated {
 		t.Fatalf("create: %d %s", code, raw)
 	}

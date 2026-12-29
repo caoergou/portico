@@ -226,6 +226,370 @@
       "output_microdollars_per_1m": 24000000,
       "cache_read_microdollars_per_1m": 1000000
     },
+    "alibaba-cn/qwen-deep-research": {
+      "source_url": "https://help.aliyun.com/zh/model-studio/model-pricing",
+      "read_on": "2026-12-29",
+      "currency": "CNY",
+      "input_microdollars_per_1m": 54000000,
+      "output_microdollars_per_1m": 163000000
+    },
+    "alibaba-cn/qwen-doc-turbo": {
+      "source_url": "https://help.aliyun.com/zh/model-studio/qwen-doc-turbo",
+      "read_on": "2026-12-29",
+      "currency": "CNY",
+      "input_microdollars_per_1m": 600000,
+      "output_microdollars_per_1m": 1000000,
+      "cache_read_microdollars_per_1m": 120000,
+      "cache_write_microdollars_per_1m": 750000,
+      "explicit_cache_read_microdollars_per_1m": 60000
+    },
+    "alibaba-cn/qwen-flash": {
+      "source_url": "https://help.aliyun.com/zh/model-studio/qwen-flash",
+      "read_on": "2026-12-29",
+      "currency": "CNY",
+      "input_microdollars_per_1m": 150000,
+      "output_microdollars_per_1m": 1500000,
+      "cache_read_microdollars_per_1m": 30000,
+      "cache_write_microdollars_per_1m": 188000,
+      "explicit_cache_read_microdollars_per_1m": 15000,
+      "tiers": [
+        {
+          "above_tokens": 128000,
+          "input_microdollars_per_1m": 600000,
+          "output_microdollars_per_1m": 6000000,
+          "cache_read_microdollars_per_1m": 120000,
+          "cache_write_microdollars_per_1m": 750000
+        },
+        {
+          "above_tokens": 256000,
+          "input_microdollars_per_1m": 1200000,
+          "output_microdollars_per_1m": 12000000,
+          "cache_read_microdollars_per_1m": 240000,
+          "cache_write_microdollars_per_1m": 1500000
+        }
+      ]
+    },
+    "alibaba-cn/qwen-long": {
+      "source_url": "https://help.aliyun.com/zh/model-studio/qwen-long",
+      "read_on": "2026-12-29",
+      "currency": "CNY",
+      "input_microdollars_per_1m": 500000,
+      "output_microdollars_per_1m": 2000000
+    },
+    "alibaba-cn/qwen-max": {
+      "source_url": "https://help.aliyun.com/zh/model-studio/qwen-max",
+      "read_on": "2026-12-29",
+      "currency": "CNY",
+      "input_microdollars_per_1m": 2400000,
+      "output_microdollars_per_1m": 9600000,
+      "cache_read_microdollars_per_1m": 480000
+    },
+    "alibaba-cn/qwen-mt-plus": {
+      "source_url": "https://help.aliyun.com/zh/model-studio/qwen-mt-plus",
+      "read_on": "2026-12-29",
+      "currency": "CNY",
+      "input_microdollars_per_1m": 1800000,
+      "output_microdollars_per_1m": 5400000
+    },
+    "alibaba-cn/qwen-plus-character": {
+      "source_url": "https://help.aliyun.com/zh/model-studio/qwen-plus-character",
+      "read_on": "2026-12-29",
+      "currency": "CNY",
+      "input_microdollars_per_1m": 800000,
+      "output_microdollars_per_1m": 2000000,
+      "cache_read_microdollars_per_1m": 160000,
+      "cache_write_microdollars_per_1m": 1000000,
+      "explicit_cache_read_microdollars_per_1m": 80000
+    },
+    "alibaba-cn/qwen-vl-ocr": {
+      "source_url": "https://help.aliyun.com/zh/model-studio/model-pricing",
+      "read_on": "2026-12-29",
+      "currency": "CNY",
+      "input_microdollars_per_1m": 300000,
+      "output_microdollars_per_1m": 500000
+    },
+    "alibaba-cn/qwen3-coder-flash": {
+      "source_url": "https://help.aliyun.com/zh/model-studio/qwen3-coder-flash",
+      "read_on": "2026-12-29",
+      "currency": "CNY",
+      "input_microdollars_per_1m": 1000000,
+      "output_microdollars_per_1m": 4000000,
+      "cache_read_microdollars_per_1m": 200000,
+      "cache_write_microdollars_per_1m": 1250000,
+      "explicit_cache_read_microdollars_per_1m": 100000,
+      "tiers": [
+        {
+          "above_tokens": 32000,
+          "input_microdollars_per_1m": 1500000,
+          "output_microdollars_per_1m": 6000000,
+          "cache_read_microdollars_per_1m": 300000,
+          "cache_write_microdollars_per_1m": 1875000
+        },
+        {
+          "above_tokens": 128000,
+          "input_microdollars_per_1m": 2500000,
+          "output_microdollars_per_1m": 10000000,
+          "cache_read_microdollars_per_1m": 500000,
+          "cache_write_microdollars_per_1m": 3125000
+        },
+        {
+          "above_tokens": 256000,
+          "input_microdollars_per_1m": 5000000,
+          "output_microdollars_per_1m": 25000000,
+          "cache_read_microdollars_per_1m": 1000000,
+          "cache_write_microdollars_per_1m": 6250000
+        }
+      ]
+    },
+    "alibaba-cn/qwen3.5-122b-a10b": {
+      "source_url": "https://help.aliyun.com/zh/model-studio/qwen3-5-122b-a10b",
+      "read_on": "2026-12-29",
+      "currency": "CNY",
+      "input_microdollars_per_1m": 800000,
+      "output_microdollars_per_1m": 6400000,
+      "tiers": [
+        {
+          "above_tokens": 128000,
+          "input_microdollars_per_1m": 2000000,
+          "output_microdollars_per_1m": 16000000
+        }
+      ]
+    },
+    "alibaba-cn/qwen3.5-27b": {
+      "source_url": "https://help.aliyun.com/zh/model-studio/qwen3-5-27b",
+      "read_on": "2026-12-29",
+      "currency": "CNY",
+      "input_microdollars_per_1m": 600000,
+      "output_microdollars_per_1m": 4800000,
+      "tiers": [
+        {
+          "above_tokens": 128000,
+          "input_microdollars_per_1m": 1800000,
+          "output_microdollars_per_1m": 14400000
+        }
+      ]
+    },
+    "alibaba-cn/qwen3.5-35b-a3b": {
+      "source_url": "https://help.aliyun.com/zh/model-studio/qwen3-5-35b-a3b",
+      "read_on": "2026-12-29",
+      "currency": "CNY",
+      "input_microdollars_per_1m": 400000,
+      "output_microdollars_per_1m": 3200000,
+      "tiers": [
+        {
+          "above_tokens": 128000,
+          "input_microdollars_per_1m": 1600000,
+          "output_microdollars_per_1m": 12800000
+        }
+      ]
+    },
+    "alibaba-cn/qwen3.5-397b-a17b": {
+      "source_url": "https://help.aliyun.com/zh/model-studio/qwen3-5-397b-a17b",
+      "read_on": "2026-12-29",
+      "currency": "CNY",
+      "input_microdollars_per_1m": 1200000,
+      "output_microdollars_per_1m": 7200000,
+      "tiers": [
+        {
+          "above_tokens": 128000,
+          "input_microdollars_per_1m": 3000000,
+          "output_microdollars_per_1m": 18000000
+        }
+      ]
+    },
+    "alibaba-cn/qwen3.5-flash": {
+      "source_url": "https://help.aliyun.com/zh/model-studio/qwen3-5-flash",
+      "read_on": "2026-12-29",
+      "currency": "CNY",
+      "input_microdollars_per_1m": 200000,
+      "output_microdollars_per_1m": 2000000,
+      "cache_write_microdollars_per_1m": 250000,
+      "explicit_cache_read_microdollars_per_1m": 20000,
+      "tiers": [
+        {
+          "above_tokens": 128000,
+          "input_microdollars_per_1m": 800000,
+          "output_microdollars_per_1m": 8000000,
+          "cache_write_microdollars_per_1m": 1000000
+        },
+        {
+          "above_tokens": 256000,
+          "input_microdollars_per_1m": 1200000,
+          "output_microdollars_per_1m": 12000000,
+          "cache_write_microdollars_per_1m": 1500000
+        }
+      ]
+    },
+    "alibaba-cn/qwen3.5-plus": {
+      "source_url": "https://help.aliyun.com/zh/model-studio/qwen3-5-plus",
+      "read_on": "2026-12-29",
+      "currency": "CNY",
+      "input_microdollars_per_1m": 800000,
+      "output_microdollars_per_1m": 4800000,
+      "cache_write_microdollars_per_1m": 1000000,
+      "explicit_cache_read_microdollars_per_1m": 80000,
+      "tiers": [
+        {
+          "above_tokens": 128000,
+          "input_microdollars_per_1m": 2000000,
+          "output_microdollars_per_1m": 12000000,
+          "cache_write_microdollars_per_1m": 2500000
+        },
+        {
+          "above_tokens": 256000,
+          "input_microdollars_per_1m": 4000000,
+          "output_microdollars_per_1m": 24000000,
+          "cache_write_microdollars_per_1m": 5000000
+        }
+      ]
+    },
+    "alibaba-cn/qwen3.6-27b": {
+      "source_url": "https://help.aliyun.com/zh/model-studio/qwen3-6-27b",
+      "read_on": "2026-12-29",
+      "currency": "CNY",
+      "input_microdollars_per_1m": 3000000,
+      "output_microdollars_per_1m": 18000000
+    },
+    "alibaba-cn/qwen3.6-35b-a3b": {
+      "source_url": "https://help.aliyun.com/zh/model-studio/qwen3-6-35b-a3b",
+      "read_on": "2026-12-29",
+      "currency": "CNY",
+      "input_microdollars_per_1m": 1800000,
+      "output_microdollars_per_1m": 10800000
+    },
+    "alibaba-cn/qwen3.6-flash": {
+      "source_url": "https://help.aliyun.com/zh/model-studio/qwen3-6-flash",
+      "read_on": "2026-12-29",
+      "currency": "CNY",
+      "input_microdollars_per_1m": 1200000,
+      "output_microdollars_per_1m": 7200000,
+      "cache_write_microdollars_per_1m": 1500000,
+      "explicit_cache_read_microdollars_per_1m": 120000,
+      "tiers": [
+        {
+          "above_tokens": 256000,
+          "input_microdollars_per_1m": 4800000,
+          "output_microdollars_per_1m": 28800000,
+          "cache_write_microdollars_per_1m": 6000000
+        }
+      ]
+    },
+    "alibaba-cn/qwen3.6-plus": {
+      "source_url": "https://help.aliyun.com/zh/model-studio/qwen3-6-plus",
+      "read_on": "2026-12-29",
+      "currency": "CNY",
+      "input_microdollars_per_1m": 2000000,
+      "output_microdollars_per_1m": 12000000,
+      "cache_write_microdollars_per_1m": 2500000,
+      "explicit_cache_read_microdollars_per_1m": 200000,
+      "tiers": [
+        {
+          "above_tokens": 256000,
+          "input_microdollars_per_1m": 8000000,
+          "output_microdollars_per_1m": 48000000,
+          "cache_write_microdollars_per_1m": 10000000
+        }
+      ]
+    },
+    "alibaba-cn/qwen3.7-flash": {
+      "source_url": "https://help.aliyun.com/zh/model-studio/qwen3-7-flash",
+      "read_on": "2026-12-29",
+      "currency": "CNY",
+      "input_microdollars_per_1m": 200000,
+      "output_microdollars_per_1m": 800000,
+      "cache_read_microdollars_per_1m": 40000,
+      "cache_write_microdollars_per_1m": 250000,
+      "explicit_cache_read_microdollars_per_1m": 20000,
+      "tiers": [
+        {
+          "above_tokens": 32000,
+          "input_microdollars_per_1m": 600000,
+          "output_microdollars_per_1m": 2400000,
+          "cache_read_microdollars_per_1m": 120000,
+          "cache_write_microdollars_per_1m": 750000
+        },
+        {
+          "above_tokens": 256000,
+          "input_microdollars_per_1m": 1200000,
+          "output_microdollars_per_1m": 4800000,
+          "cache_read_microdollars_per_1m": 240000,
+          "cache_write_microdollars_per_1m": 1500000
+        }
+      ]
+    },
+    "alibaba-cn/qwen3.7-max": {
+      "source_url": "https://help.aliyun.com/zh/model-studio/qwen3-7-max",
+      "read_on": "2026-12-29",
+      "currency": "CNY",
+      "input_microdollars_per_1m": 12000000,
+      "output_microdollars_per_1m": 36000000,
+      "cache_read_microdollars_per_1m": 2400000,
+      "cache_write_microdollars_per_1m": 15000000,
+      "explicit_cache_read_microdollars_per_1m": 1200000
+    },
+    "alibaba-cn/qwen3.7-plus": {
+      "source_url": "https://help.aliyun.com/zh/model-studio/qwen3-7-plus",
+      "read_on": "2026-12-29",
+      "currency": "CNY",
+      "input_microdollars_per_1m": 2000000,
+      "output_microdollars_per_1m": 8000000,
+      "cache_read_microdollars_per_1m": 400000,
+      "cache_write_microdollars_per_1m": 2500000,
+      "explicit_cache_read_microdollars_per_1m": 200000,
+      "tiers": [
+        {
+          "above_tokens": 256000,
+          "input_microdollars_per_1m": 6000000,
+          "output_microdollars_per_1m": 24000000,
+          "cache_read_microdollars_per_1m": 1200000,
+          "cache_write_microdollars_per_1m": 7500000
+        }
+      ]
+    },
+    "alibaba-cn/qwen3.7-text-embedding": {
+      "source_url": "https://help.aliyun.com/zh/model-studio/qwen3-7-text-embedding",
+      "read_on": "2026-12-29",
+      "currency": "CNY",
+      "input_microdollars_per_1m": 500000,
+      "output_microdollars_per_1m": 0
+    },
+    "alibaba-cn/qwen3.7-text-embedding-flash": {
+      "source_url": "https://help.aliyun.com/zh/model-studio/qwen3-7-text-embedding-flash",
+      "read_on": "2026-12-29",
+      "currency": "CNY",
+      "input_microdollars_per_1m": 125000,
+      "output_microdollars_per_1m": 0
+    },
+    "alibaba-cn/qwen3.8-2.4t-a95b": {
+      "source_url": "https://help.aliyun.com/zh/model-studio/qwen3-8-2-4t-a95b",
+      "read_on": "2026-12-29",
+      "currency": "CNY",
+      "input_microdollars_per_1m": 12000000,
+      "output_microdollars_per_1m": 36000000,
+      "cache_read_microdollars_per_1m": 1500000,
+      "cache_write_microdollars_per_1m": 15000000,
+      "explicit_cache_read_microdollars_per_1m": 1000000
+    },
+    "alibaba-cn/qwen3.8-27b": {
+      "source_url": "https://help.aliyun.com/zh/model-studio/qwen3-8-27b",
+      "read_on": "2026-12-29",
+      "currency": "CNY",
+      "input_microdollars_per_1m": 3000000,
+      "output_microdollars_per_1m": 12000000,
+      "cache_read_microdollars_per_1m": 600000,
+      "cache_write_microdollars_per_1m": 3750000,
+      "explicit_cache_read_microdollars_per_1m": 300000
+    },
+    "alibaba-cn/qwen3.8-flash": {
+      "source_url": "https://help.aliyun.com/zh/model-studio/qwen3-8-flash",
+      "read_on": "2026-12-29",
+      "currency": "CNY",
+      "input_microdollars_per_1m": 800000,
+      "output_microdollars_per_1m": 2700000,
+      "cache_read_microdollars_per_1m": 100000,
+      "cache_write_microdollars_per_1m": 1250000,
+      "explicit_cache_read_microdollars_per_1m": 100000
+    },
     "alibaba-cn/qwen3.8-max": {
       "source_url": "https://help.aliyun.com/zh/model-studio/qwen3-8-max",
       "read_on": "2026-12-24",
@@ -255,6 +619,25 @@
       "cache_read_microdollars_per_1m": 1500000,
       "cache_write_microdollars_per_1m": 15000000,
       "explicit_cache_read_microdollars_per_1m": 1000000
+    },
+    "alibaba-cn/qwen3.8-omni-flash": {
+      "source_url": "https://help.aliyun.com/zh/model-studio/model-pricing",
+      "read_on": "2026-12-29",
+      "currency": "CNY",
+      "input_microdollars_per_1m": 800000,
+      "output_microdollars_per_1m": 2700000,
+      "cache_read_microdollars_per_1m": 100000
+    },
+    "alibaba-cn/qwen4-35b-a3b": {
+      "source_url": "https://help.aliyun.com/zh/model-studio/qwen4-35b-a3b",
+      "read_on": "2026-12-29",
+      "currency": "CNY",
+      "input_microdollars_per_1m": 400000,
+      "output_microdollars_per_1m": 2400000,
+      "cache_read_microdollars_per_1m": 20000,
+      "cache_write_microdollars_per_1m": 500000,
+      "cache_write_1h_microdollars_per_1m": 800000,
+      "explicit_cache_read_microdollars_per_1m": 20000
     },
     "deepseek/deepseek-flash": {
       "source_url": "https://api-docs.deepseek.com/zh-cn/quick_start/pricing/",
