@@ -363,6 +363,11 @@ func (r *failureReceipt[T]) add(raw json.RawMessage) {
 	}
 	if a, ok := any(&r.total).(*anthropicUsage); ok {
 		a.mergeWriteTotal(any(&before).(*anthropicUsage), any(&frame).(*anthropicUsage))
+		// Error receipts use the same sentinel for malformed numbers, null
+		// and wrong types. Those already make the receipt unknown.
+		if !validCount(a.CacheReadTokens) {
+			a.CacheReadTokens = nil
+		}
 	}
 	if badDetails || r.invalidSplit(&frame) || r.invalidSplit(&r.total) {
 		// Roll back only the invalid input split. Output in the same
@@ -374,7 +379,7 @@ func (r *failureReceipt[T]) add(raw json.RawMessage) {
 		}
 	}
 	known := r.quantities(&r.total)
-	clearRepairedWrite(r.usage, known)
+	clearRepairedCacheCounts(r.usage, known)
 	for k := range r.usage {
 		if _, ok := known[k]; !ok {
 			// A contradictory later split cannot erase a previous receipt.

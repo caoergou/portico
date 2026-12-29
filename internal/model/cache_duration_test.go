@@ -2,12 +2,103 @@ package model
 
 import (
 	"encoding/json"
+	"maps"
 	"strings"
 	"testing"
 
 	"github.com/caoergou/portico/internal/catalog"
 	"github.com/caoergou/portico/internal/pricing"
 )
+
+func TestMessagesCacheReadReceipt(t *testing.T) {
+	for _, tc := range []struct {
+		field string
+		want  pricing.Usage
+	}{
+		{"", pricing.Usage{}},
+		{`,"cache_read_input_tokens":null`, pricing.Usage{}},
+		{`,"cache_read_input_tokens":0`, pricing.Usage{"cache_read_tokens": 0}},
+		{`,"cache_read_input_tokens":-1`, pricing.Usage{pricing.InvalidCacheRead: 1}},
+		{`,"cache_read_input_tokens":0.5`, pricing.Usage{pricing.InvalidCacheRead: 1}},
+		{`,"cache_read_input_tokens":9007199254740992`, pricing.Usage{pricing.InvalidCacheRead: 1}},
+	} {
+		raw := `{"type":"message","role":"assistant","content":[],"usage":{"input_tokens":8,"output_tokens":100` + tc.field + `}}`
+		resp, err := (messagesProtocolCodec{}).DecodeResponse(t.Context(), []byte(raw), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tc.want["input_tokens"], tc.want["output_tokens"] = 8, 100
+		if !maps.Equal(resp.Usage, tc.want) {
+			t.Errorf("%s: got %v, want %v", tc.field, resp.Usage, tc.want)
+		}
+	}
+}
+
+func TestMessagesCacheReadStream(t *testing.T) {
+	const start = `data: {"type":"message_start","message":{"id":"msg_mock","usage":{"input_tokens":8,"output_tokens":100,"cache_creation_input_tokens":3,"cache_read_input_tokens":`
+	const damaged = `data: {"type":"message_delta","delta":{},"usage":{"cache_read_input_tokens":-1}}` + "\n\n"
+	const both = `data: {"type":"message_delta","delta":{},"usage":{"cache_read_input_tokens":-1,"cache_creation_input_tokens":-1}}` + "\n\n"
+	for _, tc := range []struct {
+		name, first, middle, last, invalid string
+		wantRead                           float64
+	}{
+		{"omitted", "2", "", "", "", 2},
+		{"smaller", "2", "", `"cache_read_input_tokens":1`, "", 2},
+		{"invalid final", "2", "", `"cache_read_input_tokens":-1`, pricing.InvalidCacheRead, 2},
+		{"still missing", "2", damaged, "", pricing.InvalidCacheRead, 2},
+		{"insufficient correction", "2", damaged, `"cache_read_input_tokens":1`, pricing.InvalidCacheRead, 2},
+		{"corrected to zero", "-1", "", `"cache_read_input_tokens":0`, "", 0},
+		{"corrected", "2", damaged, `"cache_read_input_tokens":4`, "", 4},
+		{"only read repaired", "2", both, `"cache_read_input_tokens":2`, pricing.InvalidCacheWrite, 2},
+		{"only write repaired", "2", both, `"cache_creation_input_tokens":3`, pricing.InvalidCacheRead, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			wire := start + tc.first + "}}}\n\n" + tc.middle + `data: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{` + tc.last + `}}` + "\n\n" +
+				`data: {"type":"message_stop"}` + "\n\n"
+			want := pricing.Usage{"input_tokens": 8, "output_tokens": 100, "cache_read_tokens": tc.wantRead, "cache_write_tokens": 3}
+			if tc.invalid != "" {
+				want[tc.invalid] = 1
+			}
+			direct, err := readMessagesStream(strings.NewReader(wire), func(messageEvent, []byte) error { return nil })
+			if err != nil || !maps.Equal(direct, want) {
+				t.Errorf("direct: got %v, err %v, want %v", direct, err, want)
+			}
+			state := &IRCodecState{OriginProtocol: ProtocolResponses, TargetProtocol: ProtocolMessages}
+			converted, err := (messagesProtocolCodec{}).DecodeStream(t.Context(), strings.NewReader(wire), state, func(CanonicalStreamEvent) error { return nil })
+			if err != nil || !maps.Equal(converted, want) {
+				t.Errorf("converted: got %v, err %v, want %v", converted, err, want)
+			}
+		})
+	}
+}
+
+func TestMessagesInvalidCacheReadStaysOffWire(t *testing.T) {
+	u := pricing.Usage{"input_tokens": 8, "output_tokens": 100, "cache_read_tokens": 2, pricing.InvalidCacheRead: 1}
+	for _, protocol := range []Protocol{ProtocolMessages, ProtocolChat, ProtocolResponses, ProtocolGemini} {
+		codec, _ := LookupProtocolCodec(protocol)
+		raw, err := codec.EncodeResponse(&CanonicalResponse{Usage: u, StopReason: StopEndTurn}, &IRCodecState{OriginProtocol: protocol})
+		if err != nil || strings.Contains(string(raw), pricing.InvalidCacheRead) {
+			t.Errorf("%s: invalid cache read marker in client response or encoding failed: %v", protocol, err)
+		}
+	}
+}
+
+func TestMessagesInvalidCacheReadOnFailure(t *testing.T) {
+	for _, count := range []string{"null", `"bad"`, "-1"} {
+		for _, partial := range []bool{false, true} {
+			r := failureReceipt[anthropicUsage]{field: "usage", quantities: (*anthropicUsage).toUsage}
+			var want pricing.Usage
+			if partial {
+				r.add([]byte(`{"output_tokens":100}`))
+				want = pricing.Usage{"output_tokens": 100}
+			}
+			r.add([]byte(`{"cache_read_input_tokens":` + count + `}`))
+			if !r.unknown || !maps.Equal(r.usage, want) || (r.usage == nil) != (want == nil) {
+				t.Errorf("error receipt %s: got %v, unknown=%v, want %v and unknown", count, r.usage, r.unknown, want)
+			}
+		}
+	}
+}
 
 func TestMessagesCacheWriteReceipt(t *testing.T) {
 	var a anthropicUsage

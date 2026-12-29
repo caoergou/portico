@@ -310,8 +310,14 @@ func (a *anthropicUsage) toUsage() pricing.Usage {
 			u[pricing.InvalidCacheWrite] = 1
 		}
 	}
-	if !a.badRead && validCount(a.CacheReadTokens) {
+	// Keep the last known count as a lower bound, but do not settle a
+	// damaged receipt as if the optional cache read had been omitted.
+	validRead := validCount(a.CacheReadTokens)
+	if validRead {
 		u["cache_read_tokens"] = *a.CacheReadTokens
+	}
+	if a.badRead || a.CacheReadTokens != nil && !validRead {
+		u[pricing.InvalidCacheRead] = 1
 	}
 	if !a.badOutput && validCount(a.OutputTokens) {
 		u["output_tokens"] = *a.OutputTokens
@@ -322,22 +328,25 @@ func (a *anthropicUsage) toUsage() pricing.Usage {
 	return u
 }
 
-// A cumulative Messages snapshot owns its validation status. A correction
-// can clear the marker, even if the price still needs another duration.
+// A cumulative Messages snapshot can repair reads and writes independently.
 // Pricing decides whether the reported quantities suffice for this route.
-func clearRepairedWrite(previous, snapshot pricing.Usage) {
-	_, total := snapshot["cache_write_tokens"]
-	_, invalid := snapshot[pricing.InvalidCacheWrite]
-	if total && !invalid {
-		delete(previous, pricing.InvalidCacheWrite)
+func clearRepairedCacheCounts(previous, snapshot pricing.Usage) {
+	repaired := func(count, marker string) {
+		_, reported := snapshot[count]
+		_, invalid := snapshot[marker]
+		if reported && !invalid {
+			delete(previous, marker)
+		}
 	}
+	repaired("cache_read_tokens", pricing.InvalidCacheRead)
+	repaired("cache_write_tokens", pricing.InvalidCacheWrite)
 }
 
 func messageUsage(u pricing.Usage) map[string]float64 {
 	usage := make(map[string]float64, len(u))
 	for k, v := range u {
 		switch k {
-		case pricing.Write5m, pricing.Write1h, pricing.InvalidCacheWrite:
+		case pricing.Write5m, pricing.Write1h, pricing.InvalidCacheWrite, pricing.InvalidCacheRead:
 			continue // billing metadata, never top-level Messages fields
 		case "cache_read_tokens":
 			k = "cache_read_input_tokens"
