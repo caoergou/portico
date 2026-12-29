@@ -19,6 +19,7 @@ import (
 	"github.com/caoergou/portico/internal/model"
 	"github.com/caoergou/portico/internal/pricing"
 	"github.com/caoergou/portico/internal/provider"
+	"github.com/caoergou/portico/internal/quota"
 )
 
 const (
@@ -181,7 +182,6 @@ func (g *Gateway) dispatchRetrievalRequest(
 	postProcess func([]byte) ([]byte, error),
 ) {
 	ctx := r.Context()
-	p := principalFrom(ctx)
 	selfhost := g.Cfg.Profile == "selfhost"
 
 	firstID := strings.TrimPrefix(cands[0].id, "model:")
@@ -194,13 +194,6 @@ func (g *Gateway) dispatchRetrievalRequest(
 		call.Plugin = cands[0].m.ID
 	}
 	call.UpstreamModel = cands[0].upstream
-	if bErr := g.checkBudget(ctx, p); bErr != nil {
-		call.deny(bErr)
-		g.recordDenial(ctx, call)
-		writeErr(w, bErr)
-		return
-	}
-
 	allowFallback := pp.FallbacksAllowed()
 	if !allowFallback && len(cands) > 1 {
 		cands = cands[:1]
@@ -210,12 +203,84 @@ func (g *Gateway) dispatchRetrievalRequest(
 	var lastStatus int
 	var lastErr error
 	var advice attemptRetry
+	var keepingHold bool
+	deny := func(err error) {
+		call.deny(err)
+		call.accessDenied = errors.Is(err, access.ErrNotEntitled)
+		if call.ledgerIntentID != "" && len(call.Attempts) == 0 {
+			call.microdollars, call.priceSource = new(int64), priceNoEgress
+		}
+		g.settleCallAttempt(ctx, call.Principal, call, lastStatus, nil, "", string(pricing.SourceUnknown), true, ctx.Err() != nil, err)
+		g.releaseModelReservation(ctx, call)
+		g.recordDenial(ctx, call)
+		advice.refused(w.Header(), err)
+		writeErr(w, err)
+	}
 
 	for i, c := range cands {
 		if c.m == nil || strings.TrimSpace(c.m.Upstream.URL) == "" {
 			call.Skipped = append(call.Skipped, g.skippedChannelFor(c, "missing upstream url"))
 			lastErr = category.ErrNoVendor
 			continue
+		}
+
+		payload := make(map[string]any, len(outbound)+1)
+		for k, v := range outbound {
+			payload[k] = v
+		}
+		payload["model"] = c.upstream
+		reqBytes, err := json.Marshal(payload)
+		if err != nil {
+			call.Status = "error"
+			call.Err = err.Error()
+			g.settleCallAttempt(ctx, call.Principal, call, 0, nil, "", string(pricing.SourceUnknown), true, false, err)
+			g.Bus.Emit(ctx, hooks.MeterRecord, call)
+			writeErr(w, badRequestHint("Could not encode upstream request."))
+			return
+		}
+
+		targetURL := retrievalUpstreamURL(c.m.Upstream.URL, endpointPath)
+		outReq, err := http.NewRequestWithContext(ctx, http.MethodPost, targetURL, bytes.NewReader(reqBytes))
+		if err != nil {
+			call.Skipped = append(call.Skipped, g.skippedChannelFor(c, err.Error()))
+			lastErr = err
+			continue
+		}
+		outReq.Header.Set("Content-Type", "application/json")
+		outReq.Header.Set("Accept", "application/json")
+		outReq.ContentLength = int64(len(reqBytes))
+		if key := c.m.Secret("api_key"); key != "" {
+			provider.SetAPIKey(outReq, key)
+		}
+
+		// Each fallback can have a different price, account or limit. Resolve
+		// the price once and keep its snapshot through settlement.
+		p, err := g.modelPrincipal(r, c.id, asked)
+		if err != nil {
+			deny(err)
+			return
+		}
+		call.Principal = p
+		destination := g.describeDestination(c.m.Upstream.URL, c.upstream)
+		rates := g.resolveAttemptRates(c, destination.CatalogID)
+		q := &modelRequest{body: payload, retrieval: true}
+		err = g.reserveModelAttempt(ctx, q, c, call, rates, destination, noChargeAttempt(lastStatus, lastErr))
+		if err != nil {
+			if errors.Is(err, errMixedModelExemption) {
+				call.Skipped = append(call.Skipped, g.skippedChannelFor(c, err.Error()))
+				continue
+			}
+			if i+1 < len(cands) && (errors.Is(err, quota.ErrUnpriced) || errors.Is(err, quota.ErrMissingExchangeRate)) {
+				call.Skipped = append(call.Skipped, g.skippedChannelFor(c, err.Error()))
+				lastErr = err
+				continue
+			}
+			deny(err)
+			return
+		}
+		if call.quotaHeld && !keepingHold {
+			keepingHold = true
+			defer g.keepQuotaHold(call.RequestID, defaultHoldRenewal)()
 		}
 
 		// Begin durable ledger intent once on the first eligible candidate.
@@ -241,14 +306,11 @@ func (g *Gateway) dispatchRetrievalRequest(
 				QuotaExempt:    call.quotaExempt,
 				CreatedAt:      call.Started,
 			})
-			if intentErr != nil && (selfhost || call.slotRevision != 0) {
+			if intentErr != nil && (selfhost || call.quotaHeld || call.quotaExempt || call.slotRevision != 0) {
 				if g.rejectSlotConflict(ctx, call, intentErr, w, writeErr) {
 					return
 				}
-				call.Status = "denied"
-				call.Err = errLedgerUnavailable.Error()
-				g.Bus.Emit(ctx, hooks.MeterRecord, call)
-				writeErr(w, errLedgerUnavailable)
+				deny(errLedgerUnavailable)
 				return
 			}
 			if intentErr == nil {
@@ -256,46 +318,11 @@ func (g *Gateway) dispatchRetrievalRequest(
 			}
 		}
 
-		payload := make(map[string]any, len(outbound)+1)
-		for k, v := range outbound {
-			payload[k] = v
-		}
-		payload["model"] = c.upstream
-		reqBytes, err := json.Marshal(payload)
-		if err != nil {
-			call.Status = "error"
-			call.Err = err.Error()
-			g.settleCallAttempt(ctx, p, call, 0, nil, "", string(pricing.SourceUnknown), true, false, err)
-			g.Bus.Emit(ctx, hooks.MeterRecord, call)
-			writeErr(w, badRequestHint("Could not encode upstream request."))
-			return
-		}
-
-		targetURL := retrievalUpstreamURL(c.m.Upstream.URL, endpointPath)
-		outReq, err := http.NewRequestWithContext(ctx, http.MethodPost, targetURL, bytes.NewReader(reqBytes))
-		if err != nil {
-			call.Skipped = append(call.Skipped, g.skippedChannelFor(c, err.Error()))
-			lastErr = err
-			continue
-		}
-		outReq.Header.Set("Content-Type", "application/json")
-		outReq.Header.Set("Accept", "application/json")
-		outReq.ContentLength = int64(len(reqBytes))
-		if key := c.m.Secret("api_key"); key != "" {
-			provider.SetAPIKey(outReq, key)
-		}
-
 		// Intent creation and request encoding may wait. Revalidate at dispatch.
 		if err := g.checkDeployment(r, &c, asked); err != nil {
 			call.Skipped = append(call.Skipped, g.skippedChannelFor(c, err.Error()))
 			if accessLost(err) {
-				call.accessDenied = errors.Is(err, access.ErrNotEntitled)
-				call.Status = "denied"
-				call.Err = err.Error()
-				g.settleCallAttempt(ctx, p, call, lastStatus, nil, "", string(pricing.SourceUnknown), true, ctx.Err() != nil, err)
-				g.Bus.Emit(ctx, hooks.MeterRecord, call)
-				advice.refused(w.Header(), err)
-				writeErr(w, err)
+				deny(err)
 				return
 			}
 			lastErr = err
@@ -335,7 +362,7 @@ func (g *Gateway) dispatchRetrievalRequest(
 				call.UpstreamModel = c.upstream
 				call.Status = "unknown"
 				call.Err = doErr.Error()
-				g.settleCallAttempt(ctx, p, call, 0, nil, "", string(pricing.SourceUnknown), true, ctx.Err() != nil, model.ErrAcceptanceUnknown)
+				g.settleCallAttempt(ctx, call.Principal, call, 0, nil, "", string(pricing.SourceUnknown), true, ctx.Err() != nil, model.ErrAcceptanceUnknown)
 				g.Bus.Emit(ctx, hooks.MeterRecord, call)
 				advice.write(w.Header())
 				writeActionableError(w, http.StatusBadGateway, "upstream_error", "upstream_error", false, nil)
@@ -366,7 +393,7 @@ func (g *Gateway) dispatchRetrievalRequest(
 				readErr = errors.New("upstream response exceeded size limit")
 			}
 			call.Err = readErr.Error()
-			g.settleCallAttempt(ctx, p, call, resp.StatusCode, nil, "", string(pricing.SourceUnknown), true, ctx.Err() != nil, model.ErrAcceptanceUnknown)
+			g.settleCallAttempt(ctx, call.Principal, call, resp.StatusCode, nil, "", string(pricing.SourceUnknown), true, ctx.Err() != nil, model.ErrAcceptanceUnknown)
 			g.Bus.Emit(ctx, hooks.MeterRecord, call)
 			advice.consider(adviseAfterAttempt(computes, resp.StatusCode, readErr, nil), "")
 			advice.write(w.Header())
@@ -374,21 +401,35 @@ func (g *Gateway) dispatchRetrievalRequest(
 			return
 		}
 
+		usage := extractUsage(respBytes)
+		dims, microPtr, cur, priceSource, costPending := priceRetrievalAttempt(c, rates.at(g.router().nowTime()), usage)
+		dims, microPtr, cur = g.settleCurrency(ctx, call, dims, microPtr, cur)
+		attempt.Dims = dims
+		call.Capability = "model:" + strings.TrimPrefix(c.id, "model:")
+		call.Plugin, call.UpstreamModel = c.m.ID, c.upstream
+		call.Dims, call.microdollars, call.currency = dims, microPtr, cur
+		call.priceSource, call.costPending = priceSource, costPending
+
 		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-			attempt.Status = "error"
-			g.addAttempt(call, attempt, exchange, nil, ctx.Err() != nil)
 			lastStatus = resp.StatusCode
 			lastErr = fmt.Errorf("upstream status %d", resp.StatusCode)
-			advice.consider(adviseAfterAttempt(computes, resp.StatusCode, lastErr, nil), refusedRetryAfter(resp))
-			if i+1 < len(cands) && c.maySwitchAccount() && mayFailoverAttempt(allowFallback, c.revision != 0, false, false, false, nil, resp.StatusCode, lastErr, ctx.Err()) {
+			attempt.Status = "error"
+			if len(usage) == 0 && uncertainRetrievalUsage(respBytes) {
+				lastErr = model.ErrAcceptanceUnknown
+				attempt.Status = "unknown"
+			}
+			g.addAttempt(call, attempt, exchange, nil, ctx.Err() != nil)
+			advice.consider(adviseAfterAttempt(computes, resp.StatusCode, lastErr, usage), refusedRetryAfter(resp))
+			// A hold only covers one attempt. Do not replace it after a
+			// server error that leaves this attempt's charge uncertain.
+			if i+1 < len(cands) && c.maySwitchAccount() && mayFailoverAttempt(allowFallback, c.revision != 0 || call.quotaHeld, false, false, false, usage, resp.StatusCode, lastErr, ctx.Err()) {
 				continue
 			}
-			call.Capability = "model:" + strings.TrimPrefix(c.id, "model:")
-			call.Plugin = c.m.ID
-			call.UpstreamModel = c.upstream
-			call.Status = "error"
-			call.Err = lastErr.Error()
-			g.settleCallAttempt(ctx, p, call, lastStatus, nil, "", string(pricing.SourceUnknown), true, ctx.Err() != nil, lastErr)
+			call.Status, call.Err = attempt.Status, lastErr.Error()
+			g.settleCallAttempt(ctx, call.Principal, call, lastStatus, microPtr, cur, priceSource, costPending, ctx.Err() != nil, lastErr)
+			if len(usage) == 0 && noChargeAttempt(lastStatus, lastErr) {
+				g.releaseModelReservation(ctx, call)
+			}
 			g.Bus.Emit(ctx, hooks.MeterRecord, call)
 			advice.write(w.Header())
 			if !writeMappedUpstreamError(w, lastStatus, call.RequestID, false) {
@@ -401,11 +442,6 @@ func (g *Gateway) dispatchRetrievalRequest(
 			return
 		}
 
-		usage := extractUsage(respBytes)
-		rates := g.resolveAttemptRates(c, g.describeDestination(c.m.Upstream.URL, c.upstream).CatalogID)
-		dims, microPtr, cur, priceSource, costPending := priceRetrievalAttempt(c, rates.at(g.router().nowTime()), usage)
-		dims, microPtr, cur = g.settleCurrency(ctx, call, dims, microPtr, cur)
-
 		outBytes := respBytes
 		if postProcess != nil {
 			processed, procErr := postProcess(respBytes)
@@ -417,7 +453,7 @@ func (g *Gateway) dispatchRetrievalRequest(
 				call.UpstreamModel = c.upstream
 				call.Status = "error"
 				call.Err = procErr.Error()
-				g.settleCallAttempt(ctx, p, call, http.StatusBadGateway, nil, "", string(pricing.SourceUnknown), true, false, procErr)
+				g.settleCallAttempt(ctx, call.Principal, call, http.StatusBadGateway, microPtr, cur, priceSource, costPending, false, procErr)
 				g.Bus.Emit(ctx, hooks.MeterRecord, call)
 				setRetryAdvice(w.Header(), adviseAfterAttempt(computes, resp.StatusCode, procErr, nil))
 				writeActionableError(w, http.StatusBadGateway, "upstream_error", "upstream_error", false, nil)
@@ -431,19 +467,10 @@ func (g *Gateway) dispatchRetrievalRequest(
 		}
 
 		attempt.Status = "ok"
-		attempt.Dims = dims
 		g.addAttempt(call, attempt, exchange, nil, ctx.Err() != nil)
-		call.Capability = "model:" + strings.TrimPrefix(c.id, "model:")
-		call.Plugin = c.m.ID
-		call.UpstreamModel = c.upstream
-		call.Dims = dims
-		call.microdollars = microPtr
-		call.currency = cur
-		call.priceSource = priceSource
-		call.costPending = costPending
 		call.Status = "ok"
 
-		g.settleCallAttempt(ctx, p, call, resp.StatusCode, microPtr, cur, priceSource, costPending, false, nil)
+		g.settleCallAttempt(ctx, call.Principal, call, resp.StatusCode, microPtr, cur, priceSource, costPending, false, nil)
 		g.Bus.Emit(ctx, hooks.MeterRecord, call)
 
 		setSupplierResponseHeaders(w.Header(), showProviders, providerID, tried)
@@ -464,13 +491,55 @@ func (g *Gateway) dispatchRetrievalRequest(
 		call.Status = "unknown"
 	}
 	call.Err = lastErr.Error()
-	g.settleCallAttempt(ctx, p, call, lastStatus, nil, "", string(pricing.SourceUnknown), true, clientCanceled, lastErr)
+	if len(call.Attempts) == 0 {
+		call.microdollars, call.priceSource = new(int64), priceNoEgress
+	}
+	if len(call.Attempts) == 0 || noChargeAttempt(lastStatus, lastErr) {
+		g.releaseModelReservation(ctx, call)
+	}
+	g.settleCallAttempt(ctx, call.Principal, call, lastStatus, nil, "", string(pricing.SourceUnknown), true, clientCanceled, lastErr)
 	g.Bus.Emit(ctx, hooks.MeterRecord, call)
 	advice.write(w.Header())
 	if lastStatus > 0 && writeMappedUpstreamError(w, lastStatus, call.RequestID, false) {
 		return
 	}
 	writeActionableError(w, http.StatusBadGateway, "upstream_error", "upstream_error", false, nil)
+}
+
+// Embeddings and rerank have no generated output. Count the encoded input
+// just as for chat. A reranker may pair the query with every document, even
+// when the caller only wants the top result.
+func retrievalAttemptBound(body map[string]any, c candidate, rates attemptRates) (int64, error) {
+	input, err := quota.Input(body)
+	if err != nil {
+		return 0, err
+	}
+	if docs, ok := body["documents"].([]any); ok {
+		query, ok := body["query"].(string)
+		if !ok || len(docs) == 0 {
+			return 0, quota.ErrNoBound
+		}
+		// Both the body and the batch have hard limits at admission. Count
+		// the extra copies arithmetically rather than expanding the request.
+		input += int64(len(docs)-1) * int64(len(query))
+	}
+	return rates.bound(c, input, 0, 1)
+}
+
+// An error with a malformed receipt or unfamiliar units is not proof that
+// nothing was billed. Do not replay it or free the outstanding hold.
+func uncertainRetrievalUsage(raw []byte) bool {
+	if len(bytes.TrimSpace(raw)) == 0 {
+		return false
+	}
+	var reply struct {
+		Usage json.RawMessage `json:"usage"`
+		Meta  struct {
+			Tokens json.RawMessage `json:"tokens"`
+			Billed json.RawMessage `json:"billed_units"`
+		} `json:"meta"`
+	}
+	return json.Unmarshal(raw, &reply) != nil || reply.Usage != nil || reply.Meta.Tokens != nil || reply.Meta.Billed != nil
 }
 
 func hasVersionedAPISuffix(base string) bool {
@@ -608,6 +677,10 @@ func parsePositiveJSONInt(v any) (int, bool) {
 	}
 }
 
+func validRetrievalCount(n *float64) bool {
+	return n != nil && *n >= 0 && *n <= 1<<53-1 && math.Trunc(*n) == *n
+}
+
 func parseEmbeddingsUsage(raw []byte) pricing.Usage {
 	var resp struct {
 		Usage *struct {
@@ -618,10 +691,10 @@ func parseEmbeddingsUsage(raw []byte) pricing.Usage {
 	if err := json.Unmarshal(raw, &resp); err != nil || resp.Usage == nil {
 		return nil
 	}
-	if resp.Usage.PromptTokens != nil && *resp.Usage.PromptTokens >= 0 {
+	if validRetrievalCount(resp.Usage.PromptTokens) {
 		return pricing.Usage{"input_tokens": *resp.Usage.PromptTokens}
 	}
-	if resp.Usage.TotalTokens != nil && *resp.Usage.TotalTokens >= 0 {
+	if validRetrievalCount(resp.Usage.TotalTokens) {
 		return pricing.Usage{"input_tokens": *resp.Usage.TotalTokens}
 	}
 	return nil
@@ -650,22 +723,22 @@ func parseRerankUsage(raw []byte) pricing.Usage {
 	hasInput := false
 	if resp.Usage != nil {
 		switch {
-		case resp.Usage.InputTokens != nil && *resp.Usage.InputTokens >= 0:
+		case validRetrievalCount(resp.Usage.InputTokens):
 			u["input_tokens"] = *resp.Usage.InputTokens
 			hasInput = true
-		case resp.Usage.PromptTokens != nil && *resp.Usage.PromptTokens >= 0:
+		case validRetrievalCount(resp.Usage.PromptTokens):
 			u["input_tokens"] = *resp.Usage.PromptTokens
 			hasInput = true
-		case resp.Usage.TotalTokens != nil && *resp.Usage.TotalTokens >= 0:
+		case validRetrievalCount(resp.Usage.TotalTokens):
 			u["input_tokens"] = *resp.Usage.TotalTokens
 			hasInput = true
 		}
 	}
 	if resp.Meta != nil {
-		if !hasInput && resp.Meta.Tokens != nil && resp.Meta.Tokens.InputTokens != nil && *resp.Meta.Tokens.InputTokens >= 0 {
+		if !hasInput && resp.Meta.Tokens != nil && validRetrievalCount(resp.Meta.Tokens.InputTokens) {
 			u["input_tokens"] = *resp.Meta.Tokens.InputTokens
 		}
-		if resp.Meta.BilledUnits != nil && resp.Meta.BilledUnits.SearchUnits != nil && *resp.Meta.BilledUnits.SearchUnits >= 0 {
+		if resp.Meta.BilledUnits != nil && validRetrievalCount(resp.Meta.BilledUnits.SearchUnits) {
 			u["search_units"] = *resp.Meta.BilledUnits.SearchUnits
 		}
 	}
