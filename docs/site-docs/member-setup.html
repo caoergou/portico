@@ -127,10 +127,10 @@
 <p><a id="teammate-client-setup-pick-a-client-copy"></a></p>
 <p><a id="in-the-portal"></a></p>
 <p>Open the invitation. If prompted, enter a password → <strong>Set password &amp; enter</strong>. For single sign-on, choose <strong>Continue with your organization</strong>.</p>
-<p>Open <strong>Client setup</strong> and choose your client. In step 2, select <strong>Change</strong> to adjust the model, system or setup method.</p>
+<p>The first time, you start on <strong>Client setup</strong>. Choose your client. In step 2, select <strong>Change</strong> to adjust the model, system or setup method.</p>
 <ul>
 <li><strong>Cursor</strong> → <a href="#cursor">Set up Cursor manually</a>. You need public HTTPS and three values for Cursor.</li>
-<li><strong>Command line</strong> (if available) → check your system → <strong>Copy</strong> → run in a terminal. New to the CLI? Choose <strong>Install it first</strong>. If prompted, verify the device and code → <strong>Allow</strong>.</li>
+<li><strong>Command line</strong> (if available) → check your system → <strong>Copy</strong> → run in a terminal. The first time, this is the install command. When the browser opens, verify the device and code → <strong>Allow</strong> → follow the steps on that page.</li>
 <li><strong>SDK or curl</strong> → <a href="#sdk-key">Create a personal key</a>.</li>
 </ul>
 <p><strong>Requests may cost money.</strong> Send a short message with the selected model. In <strong>My usage</strong>, look for <strong>Succeeded</strong> at that time.</p>
@@ -276,7 +276,7 @@
 <h4 id="command-line-install-and-sign-in">Command line · Install and sign in</h4>
 </summary>
 <p><a id="command-line"></a></p>
-<p>Under <strong>Command line</strong>, select <strong>Install it first</strong> → <strong>Copy</strong> on <code>/cli</code>. If there’s no download for your system, <a href="#manual-setup">use manual setup</a>.</p>
+<p>In <strong>Client setup</strong>, step 2 starts with the install command while no computer is signed in: select <strong>Copy</strong>. For another computer, select <strong>Install it first</strong> → <strong>Copy</strong> on <code>/cli</code>. If there’s no download for your system, <a href="#manual-setup">use manual setup</a>.</p>
 <p>Replace <code>https://ai.example.com</code> with your gateway URL.</p>
 <p><strong>macOS / Linux</strong></p>
 <pre><code class="language-sh">curl -fsS https://ai.example.com/install.sh | sh
@@ -287,7 +287,8 @@
 <ol>
 <li>Open the one-time link from the terminal within 10 minutes. Over SSH, open it on another computer.</li>
 <li>Check the computer and code. Select <strong>Allow</strong> only for a sign-in you started. If unsure, select <strong>Deny</strong>.</li>
-<li>Type <code>y</code> for each client to configure or select <strong>Back to Client setup</strong> to keep your choices.</li>
+<li>Return to the terminal and type <code>y</code> for each client to configure. If it does not ask, run the command it prints last.</li>
+<li>Open that client and send a message. <strong>This may cost money.</strong> The browser page confirms the first request from this computer. For other settings, select <strong>Choose another client or model</strong>.</li>
 </ol>
 <ul>
 <li>Your key stays private in your user configuration directory. The terminal never prints it.</li>
@@ -313,7 +314,8 @@
 </summary>
 <p><a id="manual-setup"></a></p>
 <p>Choose your client in <strong>Client setup</strong>. If needed, select <strong>Change</strong> → <strong>Manual setup</strong>.</p>
-<p><strong>Saved key</strong> → Replace <code>YOUR_PORTICO_API_KEY</code> on the client computer.</p>
+<p><strong>New key from Personal keys</strong> → <strong>Copy and set up a client</strong> opens <strong>Client setup</strong> with the key already in the settings.</p>
+<p><strong>Key you saved earlier</strong> → Replace <code>YOUR_PORTICO_API_KEY</code> on the client computer.</p>
 <table>
 <thead>
 <tr>
@@ -338,7 +340,7 @@
 <ul>
 <li><strong>Command</strong> → Run it in your terminal, then save the settings in the file shown.</li>
 <li><strong>Config</strong> → Paste it in the client.</li>
-<li><strong>The full key appears once.</strong> If copying fails, select <strong>Retry copy</strong> or save the text by hand before hiding it or leaving.</li>
+<li><strong>The full key appears once.</strong> It stays while you change the client, model or system, and is gone when you leave or reload the page. If copying fails, select <strong>Retry copy</strong> or save the text by hand before hiding it or leaving.</li>
 </ul>
 <p><strong>Personal keys</strong> (<code>/keys</code>) → <strong>Create key</strong> suggests this computer’s name. Optionally set expiry, models, spending limit (display currency) or source addresses.</p>
 <p>Check last use (time, client, address), monthly requests, spend and limits. Select a key name for its requests in <strong>My usage</strong>.</p>
@@ -350,7 +352,7 @@
 </summary>
 <p><a id="check-the-setup"></a></p>
 <ul>
-<li><strong>Claude Code, Codex and Cursor</strong> support automatic checks. Select <strong>Start checking</strong> if needed, keep the page visible and send a message within 10 minutes.</li>
+<li><strong>Claude Code, Codex and Cursor</strong> support automatic checks. Select <strong>Start checking</strong> if needed, keep the page visible and send a message within 10 minutes. After that, select <strong>Keep checking</strong> to go on.</li>
 <li>With <strong>Command line</strong> or <strong>Ask an assistant</strong>, open the new request to check which key the client used.</li>
 <li>In <strong>Manual setup</strong>, test with the key you just created. Select your key under <strong>Verify setup</strong>. If you see a previous success, select <strong>Check a new request</strong>.</li>
 <li>In <strong>My usage</strong>, match the time, client and model. Look for the original fixed model name even if a backup answered. <strong>Used before</strong> marks a past success.</li>
