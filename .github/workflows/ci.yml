@@ -10,3 +10,223 @@ on:
 # A new push replaces the run before it.
 concurrency:
   group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  visual-evidence:
+    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Verify Before & After screenshots for UI/site changes
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: sh scripts/check_pr_visual_evidence.sh
+
+  # The parts of "make check", each on its own machine. "check" below is the
+  # one result that says whether all of them passed.
+  web:
+    if: github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: make check-web
+
+  static:
+    if: github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: azure/setup-helm@v5
+        with:
+          version: v3.17.2
+      - run: make web
+      - run: make check-go
+      - run: make vulncheck
+
+  test-packages:
+    if: github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Start a throwaway PostgreSQL for the tests
+        run: |
+          pw=$(openssl rand -hex 16)
+          echo "::add-mask::$pw"
+          docker run -d --name gate-postgres -e POSTGRES_PASSWORD="$pw" -p 127.0.0.1:5432:5432 postgres:18-alpine -c max_connections=500
+          timeout 60 sh -c 'until docker exec gate-postgres pg_isready -h 127.0.0.1 -U postgres; do sleep 1; done'
+          echo "PORTICO_TEST_POSTGRES_URL=postgres://postgres:$pw@127.0.0.1:5432/postgres?sslmode=disable" >> "$GITHUB_ENV"
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: make web
+      - run: PART=others make check-tests
+
+  # 16 batches of the gateway tests, four on each of four machines. Four jobs
+  # and not a matrix: a matrix has one result for all of its machines, and it
+  # can read success when one of them was cancelled.
+  test-gateway-1:
+    if: github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Start a throwaway PostgreSQL for the tests
+        run: |
+          pw=$(openssl rand -hex 16)
+          echo "::add-mask::$pw"
+          docker run -d --name gate-postgres -e POSTGRES_PASSWORD="$pw" -p 127.0.0.1:5432:5432 postgres:18-alpine -c max_connections=500
+          timeout 60 sh -c 'until docker exec gate-postgres pg_isready -h 127.0.0.1 -U postgres; do sleep 1; done'
+          echo "PORTICO_TEST_POSTGRES_URL=postgres://postgres:$pw@127.0.0.1:5432/postgres?sslmode=disable" >> "$GITHUB_ENV"
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: make web
+      - run: PART=gateway SHARDS=16 SHARD_ONLY="0 1 2 3" make check-tests
+
+  test-gateway-2:
+    if: github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Start a throwaway PostgreSQL for the tests
+        run: |
+          pw=$(openssl rand -hex 16)
+          echo "::add-mask::$pw"
+          docker run -d --name gate-postgres -e POSTGRES_PASSWORD="$pw" -p 127.0.0.1:5432:5432 postgres:18-alpine -c max_connections=500
+          timeout 60 sh -c 'until docker exec gate-postgres pg_isready -h 127.0.0.1 -U postgres; do sleep 1; done'
+          echo "PORTICO_TEST_POSTGRES_URL=postgres://postgres:$pw@127.0.0.1:5432/postgres?sslmode=disable" >> "$GITHUB_ENV"
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: make web
+      - run: PART=gateway SHARDS=16 SHARD_ONLY="4 5 6 7" make check-tests
+
+  test-gateway-3:
+    if: github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Start a throwaway PostgreSQL for the tests
+        run: |
+          pw=$(openssl rand -hex 16)
+          echo "::add-mask::$pw"
+          docker run -d --name gate-postgres -e POSTGRES_PASSWORD="$pw" -p 127.0.0.1:5432:5432 postgres:18-alpine -c max_connections=500
+          timeout 60 sh -c 'until docker exec gate-postgres pg_isready -h 127.0.0.1 -U postgres; do sleep 1; done'
+          echo "PORTICO_TEST_POSTGRES_URL=postgres://postgres:$pw@127.0.0.1:5432/postgres?sslmode=disable" >> "$GITHUB_ENV"
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: make web
+      - run: PART=gateway SHARDS=16 SHARD_ONLY="8 9 10 11" make check-tests
+
+  test-gateway-4:
+    if: github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Start a throwaway PostgreSQL for the tests
+        run: |
+          pw=$(openssl rand -hex 16)
+          echo "::add-mask::$pw"
+          docker run -d --name gate-postgres -e POSTGRES_PASSWORD="$pw" -p 127.0.0.1:5432:5432 postgres:18-alpine -c max_connections=500
+          timeout 60 sh -c 'until docker exec gate-postgres pg_isready -h 127.0.0.1 -U postgres; do sleep 1; done'
+          echo "PORTICO_TEST_POSTGRES_URL=postgres://postgres:$pw@127.0.0.1:5432/postgres?sslmode=disable" >> "$GITHUB_ENV"
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: make web
+      - run: PART=gateway SHARDS=16 SHARD_ONLY="12 13 14 15" make check-tests
+
+  # Runs whenever the parts were due, also after a failure or a cancellation,
+  # and is skipped only together with them.
+  check:
+    if: always() && (github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft)
+    needs: [web, static, test-packages, test-gateway-1, test-gateway-2, test-gateway-3, test-gateway-4, multi-replica, image]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every part of the gate passed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key) \(.value.result)"'
+          echo "$NEEDS" | jq -e 'length == 9 and all(.[]; .result == "success")' >/dev/null
+
+  multi-replica:
+    if: github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: make web
+      - run: bash scripts/multi-replica-acceptance.sh
+
+  image:
+    if: github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: sh scripts/check_image.sh
