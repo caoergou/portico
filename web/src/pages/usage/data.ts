@@ -7,7 +7,7 @@ import { displayCurrency, formatMoney, inDisplay, toDisplay, unitMoney } from "@
 import type { Limit } from "../connect/data"
 
 export type Amounts = Record<string, number>
-// unpriced_rows: requests whose model has no price. pending_cost_rows: requests
+// unpriced_rows: requests missing at least one price. pending_cost_rows: requests
 // still running or whose usage is not known yet. Neither is ever counted as zero.
 type Charge = { unknown_search_fees?: number; cost: Amounts; pending_cost_rows: number; unpriced_rows?: number }
 export type Bill = Charge & { calls: number }
