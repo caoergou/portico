@@ -348,7 +348,7 @@ def footer_html(lang: Lang, *, root_prefix: str, is_landing: bool) -> str:
     lim_href = f"{root_prefix}{'zh/' if zh else ''}site-docs/known-limitations.html"
     cls = "site-footer site-footer-landing" if is_landing else "site-footer"
     return f"""  <footer class="{cls}">
-    <div>Portico · {'给组织自己部署的 AI 网关' if zh else 'A self-hosted AI gateway for your organization'}</div>
+    <div>Portico · {'团队共用的自托管 AI 网关' if zh else 'A self-hosted AI gateway for your organization'}</div>
     <div class="footer-links">
       <a href="{docs_href}">{'文档' if zh else 'Docs'}</a>
       <a href="{inv_href}">{'工程约束' if zh else 'Invariants'}</a>
@@ -391,7 +391,7 @@ def render_landing(lang: Lang) -> str:
         return (f'<figure class="shot"><picture>{source}<img src="{root}media/{file}" width="{width}" height="{height}"'
                 f'{loading} alt="{esc(text)}"></picture><figcaption>{esc(caption)}</figcaption></figure>')
 
-    title = tr("Portico｜给组织自己部署的开源 AI 网关",
+    title = tr("Portico｜管理团队模型权限的开源自托管 AI 网关",
                "Portico · Open-source, self-hosted AI gateway for organization-wide model access")
     intro = tr("每家供应商只需接入一次，密钥保存在网关里。同事和定时任务各用自己的 Portico 密钥。你可以按组开放模型，设置花费上限。遇到问题，用请求 ID 查记录。",
                "Connect each model provider once and keep its key on your gateway. People and scheduled jobs get Portico keys of their own. You decide which models they can use and how much they can spend, and look up a request by its ID when something goes wrong.")
@@ -540,7 +540,7 @@ X-Portico-Request-Id: e1fb0408995714ab"""
 {header_html(lang, root_prefix=root, alt_href=alt, is_landing=True)}
 <main class="landing-main">
   <section class="hero">
-    <h1>{tr('给组织自己部署的 AI&nbsp;网关', 'A self-hosted AI gateway for your organization')}</h1>
+    <h1>{tr('团队共用的自托管 AI&nbsp;网关', 'A self-hosted AI gateway for your organization')}</h1>
     <p>{esc(intro)}</p>
     <div class="actions">
       <a class="btn btn-primary" href="#quickstart">{tr('在本机运行演示', 'Run the demo locally')}</a>
