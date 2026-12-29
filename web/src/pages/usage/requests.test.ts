@@ -4,7 +4,7 @@ import { expect, it } from "vitest"
 import { I18nProvider, translate } from "@/i18n"
 import { setDisplayCurrency } from "@/lib/currency"
 import { setPortalKey } from "@/lib/portal"
-import { publicNames, record, requestCost, type Recent } from "./data"
+import { incompleteCosts, knownTotal, publicNames, record, requestCost, sumBills, type Recent } from "./data"
 import { Details, Requests } from "./requests"
 
 it("shows the gateway's charge verdict and escaped model names", () => {
@@ -36,6 +36,35 @@ const details = (row: Partial<Recent>, admin = false) => {
   return renderToStaticMarkup(createElement(I18nProvider, { children: createElement(Details, { row: entry, cost: requestCost(entry, key => translate("en", key)), admin, embedded: true }) }))
 }
 const cells = (html: string) => [...html.matchAll(/<td[^>]*>(.*?)<\/td>/g)].map(([, text]) => text)
+
+it("counts the known cost when only the cache read lacks a price", () => {
+  const row = { ...raw, charge: "unpriced" as const, cost_pending: true, dims: [
+    { dim: "input_tokens", quantity: 100000, currency: "USD", unit_price: 0.000001, cost: 0.1 },
+    { dim: "cache_read_tokens", quantity: 1000, price_status: "unknown" },
+    { dim: "output_tokens", quantity: 4000, currency: "USD", unit_price: 0.00001, cost: 0.04 },
+  ] }
+  const html = details(row)
+  expect(cells(html)).toEqual(["Input (not cached)", "100,000", "$1.00", "$0.10",
+    "Cache read", "1,000", "—", "Unpriced", "Output", "4,000", "$10.00", "$0.04", "Total", "$0.14 + Unpriced"])
+  expect(html).toContain("The total includes only known costs.")
+  const summary = sumBills([record(row, publicNames())])
+  expect(knownTotal(summary)).toBe("$0.14")
+  expect(incompleteCosts(summary, (k, ...args) => translate("en", k, ...args), "en")).toBe("1 with unpriced usage")
+  expect(incompleteCosts(summary, (k, ...args) => translate("zh-CN", k, ...args), "zh-CN")).toBe("1 笔未完全计价")
+  expect(translate("zh-CN", "usage.charge_unpriced")).toContain("合计只包含已计价的部分")
+})
+
+it("does not infer why usage could not be priced or who needs to fix it", () => {
+  const damaged = { charge: "unpriced" as const, cost_pending: true,
+    dims: [{ dim: "input_tokens", quantity: 8, price_status: "unknown" }, { dim: "output_tokens", quantity: 100, price_status: "unknown" }] }
+  const note = translate("en", "usage.charge_unpriced")
+  expect(note).toContain("Some usage could not be priced.")
+  expect(note).not.toMatch(/price is missing|model has no price|ask an administrator/i)
+  for (const admin of [false, true]) {
+    expect(details(damaged, admin)).toContain(note)
+  }
+  expect(translate("zh-CN", "usage.charge_unpriced")).not.toMatch(/缺少|没有价格|管理员/)
+})
 
 it("says once that a search fee is missing", () => {
   const html = details({ charge: "unpriced_search_fee", cost: { USD: 0.14 } })
