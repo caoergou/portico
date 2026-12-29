@@ -288,6 +288,60 @@
       "output_microdollars_per_1m": 27000000,
       "cache_read_microdollars_per_1m": 300000
     },
+    "moonshotai-cn/kimi-k2.6": {
+      "source_url": "https://platform.kimi.com/docs/pricing/chat",
+      "read_on": "2026-12-29",
+      "currency": "CNY",
+      "input_microdollars_per_1m": 6500000,
+      "output_microdollars_per_1m": 27000000,
+      "cache_read_microdollars_per_1m": 1100000
+    },
+    "moonshotai-cn/kimi-k2.7-code": {
+      "source_url": "https://platform.kimi.com/docs/pricing/chat",
+      "read_on": "2026-12-29",
+      "currency": "CNY",
+      "input_microdollars_per_1m": 6500000,
+      "output_microdollars_per_1m": 27000000,
+      "cache_read_microdollars_per_1m": 1300000
+    },
+    "moonshotai-cn/kimi-k2.7-code-highspeed": {
+      "source_url": "https://platform.kimi.com/docs/pricing/chat",
+      "read_on": "2026-12-29",
+      "currency": "CNY",
+      "input_microdollars_per_1m": 13000000,
+      "output_microdollars_per_1m": 54000000,
+      "cache_read_microdollars_per_1m": 2600000
+    },
+    "moonshotai-cn/kimi-k3": {
+      "source_url": "https://platform.kimi.com/docs/pricing/chat",
+      "read_on": "2026-12-29",
+      "currency": "CNY",
+      "input_microdollars_per_1m": 20000000,
+      "output_microdollars_per_1m": 100000000,
+      "cache_read_microdollars_per_1m": 2000000,
+      "cache_write_microdollars_per_1m": 20000000,
+      "cache_write_1h_microdollars_per_1m": 40000000
+    },
+    "moonshotai-cn/kimi-k3.1-pro": {
+      "source_url": "https://platform.kimi.com/docs/pricing/chat",
+      "read_on": "2026-12-29",
+      "currency": "CNY",
+      "input_microdollars_per_1m": 13000000,
+      "output_microdollars_per_1m": 68000000,
+      "cache_read_microdollars_per_1m": 1300000,
+      "cache_write_microdollars_per_1m": 13000000,
+      "cache_write_1h_microdollars_per_1m": 26000000
+    },
+    "moonshotai-cn/kimi-k3.1-pro-highspeed": {
+      "source_url": "https://platform.kimi.com/docs/pricing/chat",
+      "read_on": "2026-12-29",
+      "currency": "CNY",
+      "input_microdollars_per_1m": 26000000,
+      "output_microdollars_per_1m": 136000000,
+      "cache_read_microdollars_per_1m": 1300000,
+      "cache_write_microdollars_per_1m": 26000000,
+      "cache_write_1h_microdollars_per_1m": 52000000
+    },
     "tencent-tokenhub/hy-mt3-lite": {
       "source_url": "https://cloud.tencent.com/document/product/1823/130055",
       "read_on": "2026-12-29",
