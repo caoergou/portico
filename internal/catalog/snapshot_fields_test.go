@@ -86,6 +86,10 @@ func TestSnapshotFieldsFinite(t *testing.T) {
 		cost := priceJSON("1"+strings.Repeat("0", 308), "2", `{"when":{"context":{"gt":2}},"factor":10}`)
 		runSnapshotFields(t, valid, `{"p":{"models":{"m":{"cost":`+cost+`}}}}`, "invalid price after multiplication")
 	})
+	t.Run("oversized context", func(t *testing.T) {
+		cost := priceJSON("1", "2", `{"when":{"context":{"gt":9223372036854775808}},"factor":2}`)
+		runSnapshotFields(t, valid, `{"p":{"models":{"m":{"cost":`+cost+`}}}}`, "invalid context threshold")
+	})
 	t.Run("boolean multiplier", func(t *testing.T) {
 		cost := priceJSON("1", "2", `{"when":{"context":{"gt":2}},"factor":true}`)
 		runSnapshotFields(t, valid, `{"p":{"models":{"m":{"cost":`+cost+`}}}}`, "invalid price multiplier")

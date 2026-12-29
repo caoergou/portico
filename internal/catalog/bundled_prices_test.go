@@ -418,6 +418,7 @@ func TestGeneratorEvaluatesConditionsForAStandardRequest(t *testing.T) {
 		cost    string
 		in, out float64
 	}{
+		"image threshold":   {priceJSON("1", "2", `{"when":{"context":{"gt":2.0}},"factor":{"image":2}}`), 1, 2},
 		"plain":             {priceJSON("1", "2", ""), 1, 2},
 		"service tier":      {priceJSON("1", "2", `{"when":{"service_tier":{"equals":"priority"}},"factor":2}`), 1, 2},
 		"batch":             {priceJSON("1", "2", `{"when":{"batch":{"equals":true}},"factor":0.5}`), 1, 2},
@@ -431,6 +432,7 @@ func TestGeneratorEvaluatesConditionsForAStandardRequest(t *testing.T) {
 		"embedding":         {priceJSON("1", "0", ""), 1, 0},
 	}
 	unknown := map[string]string{
+		"unrecognized context":  priceJSON("1", "2", `{"when":{"context":{"future_operator":"large"}},"factor":2}`),
 		"unknown condition":     priceJSON("1", "2", `{"when":{"moon":{"equals":"full"}},"factor":3}`),
 		"unknown operator":      priceJSON("1", "2", `{"when":{"region":{"near":"eu"}},"factor":3}`),
 		"unknown in override":   `{"text":{"input":{"price":1,"overrides":[{"when":{"moon":{"equals":"full"}},"price":9}]},"output":{"price":2}}}`,
