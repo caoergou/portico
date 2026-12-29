@@ -2,7 +2,8 @@
 """Say what changed between two snapshots of the models.dev catalog.
 
 Prints `changed=true` or `changed=false`. Two snapshots are the same only when they
-agree in everything but the day and the digests of the run that made them.
+agree in everything but the day and the digests of the run that made them. Values are
+compared as JSON: true and 1 differ, and so do 1 and 1.0, or null and a missing key.
 
 --full writes a report with every change, uncut. --summary writes the same report for
 the body of an issue: cut to a size, and it says where. Names and values come from a
@@ -28,6 +29,7 @@ LISTED_MODELS = 150
 
 OF_THE_RUN = ("captured_at", "input_sha256", "prices_sha256", "generator_sha256")
 RATES = {"i": "input", "o": "output", "r": "cache read", "w": "cache write", "e": "explicit cache read"}
+OFF_PEAK = {"input_bps": "input", "output_bps": "output", "label": "label", "label_zh": "label_zh"}
 PRICE_FIELDS = ("p", "op", "nx", "k")
 OTHER_FIELDS = {
     "n": "name", "c": "canonical ID", "f": "family", "d": "release date", "u": "date of the last update",
@@ -52,6 +54,11 @@ def load(path):
     return snapshot
 
 
+def raw(value):
+    """The JSON of a value. Python itself takes true, 1 and 1.0 for the same."""
+    return None if value is MISSING else json.dumps(value, sort_keys=True)
+
+
 def compact(value):
     return "none" if value is MISSING else clean(json.dumps(value, ensure_ascii=False, sort_keys=True))
 
@@ -61,35 +68,51 @@ def number(value):
 
 
 def price_facts(model, prefix=""):
-    """Everything in a model that decides its price, as {label: value}."""
+    """Everything in a model that decides its price, as {label: (text, value)}."""
     facts = {}
 
-    def add(label, value):
+    def add(label, text, value):
         while label in facts:
             label += " (again)"
-        facts[label] = value
+        facts[label] = text, value
 
-    cost = model.get("p", {})
+    def named(key, names):
+        return names.get(key) or f"field {compact(key)}"
+
+    cost = model.get("p") or {}
     for key in sorted(cost.keys() - {"t"}, key=lambda key: (list(RATES) + [key]).index(key)):
-        add(prefix + RATES.get(key, clean(key)), number(cost[key]))
-    for tier in cost.get("t", []):
+        add(prefix + named(key, RATES), number(cost[key]), cost[key])
+    if "t" in cost:
+        add(prefix + "price tiers above (tokens)", None, cost["t"] and [tier["a"] for tier in cost["t"]])
+    for tier in cost.get("t") or []:
         for key, value in tier.items():
             if key != "a":
-                add(f"{prefix}above {number(tier['a'])} tokens, {RATES.get(key, clean(key))}", number(value))
-    for key, value in model.get("op", {}).items():
-        if key in ("input_bps", "output_bps"):
-            add(f"{prefix}off-peak {key[:-4]}", f"{value / 100:g}% of the peak price")
+                add(f"{prefix}above {compact(tier['a'])} tokens, {named(key, RATES)}", number(value), value)
+    for key, value in (model.get("op") or {}).items():
+        text = number(value)
+        if key in ("input_bps", "output_bps") and type(value) in (int, float):
+            text = f"{value / 100:g}% of the peak price"
         elif key == "peak":
-            hours = [f"{' '.join(w['days'])} {clock(w['start_minute_utc'])}-{clock(w['end_minute_utc'])}" for w in value]
-            add(prefix + "peak hours (UTC)", clean(", ".join(hours)))
-        else:
-            add(f"{prefix}off-peak {clean(key)}", number(value))
-    for later in model.get("nx", []):
-        for label, value in price_facts({key: later[key] for key in ("p", "op") if key in later}).items():
-            add(f"{prefix}from {clean(later['d'])}, {label}", value)
+            text = hours(value)
+        add(f"{prefix}off-peak {named(key, OFF_PEAK)}" if key != "peak" else prefix + "peak hours (UTC)", text, value)
+    if "nx" in model:
+        add("dates of announced prices", None, model["nx"] and [{key: "stated" if value and key != "d" else value for key, value in later.items()} for later in model["nx"]])
+    for later in model.get("nx") or []:
+        start = f"{prefix}from {clean(later['d'])}, "
+        for label, (text, value) in price_facts({key: later[key] for key in ("p", "op") if key in later}).items():
+            add(start + label, text, value)
+        for key in later.keys() - {"d", "p", "op"}:
+            add(start + named(key, {}), compact(later[key]), later[key])
     if "k" in model:
-        add("bundled price stays after a sync", "yes" if model["k"] is True else compact(model["k"]))
+        add("bundled price stays after a sync", "yes" if model["k"] is True else compact(model["k"]), model["k"])
     return facts
+
+
+def hours(peak):
+    try:
+        return clean(", ".join(f"{' '.join(w['days'])} {clock(w['start_minute_utc'])}-{clock(w['end_minute_utc'])}" for w in peak))
+    except (KeyError, TypeError, ValueError):
+        return compact(peak)
 
 
 def clock(minutes):
@@ -97,22 +120,26 @@ def clock(minutes):
 
 
 def change(old, new):
-    text = f"{old or 'none'} → {new or 'none'}"
+    """Two (text, value) facts. The values themselves, where the texts do not show the difference."""
+    if old[0] == new[0]:
+        return f"{compact(old[1])} → {compact(new[1])}"
+    text = f"{old[0] or compact(old[1])} → {new[0] or compact(new[1])}"
     try:
-        return f"{text} ({(Decimal(new) / Decimal(old) - 1) * 100:+.1f}%)"
+        return f"{text} ({(Decimal(new[0]) / Decimal(old[0]) - 1) * 100:+.1f}%)"
     except (ArithmeticError, TypeError, ValueError):
         return text
 
 
 def price_changes(old, new):
-    before, after = price_facts(old), price_facts(new)
-    return [f"    {label}: {change(before.get(label), after.get(label))}" for label in {**before, **after} if before.get(label) != after.get(label)]
+    before, after, none = price_facts(old), price_facts(new), (None, MISSING)
+    pairs = {label: (before.get(label, none), after.get(label, none)) for label in {**before, **after}}
+    return [f"    {label}: {change(was, now)}" for label, (was, now) in pairs.items() if raw(was[1]) != raw(now[1])]
 
 
 def differences(old, new, skip=()):
     """The keys with another value, and both values."""
     pairs = {key: (old.get(key, MISSING), new.get(key, MISSING)) for key in sorted(old.keys() | new.keys()) if key not in skip}
-    return {key: pair for key, pair in pairs.items() if pair[0] is MISSING or pair[1] is MISSING or pair[0] != pair[1]}
+    return {key: pair for key, pair in pairs.items() if raw(pair[0]) != raw(pair[1])}
 
 
 def as_lines(changes, names):
@@ -121,8 +148,8 @@ def as_lines(changes, names):
 
 def announced(old, new, day):
     """Reports whether the new price is the one that the old snapshot announced for a date up to this day."""
-    later = [price for price in old.get("nx", []) if price["d"] <= day]
-    return bool(later) and all(later[-1].get(field) == new.get(field) for field in ("p", "op"))
+    later = [price for price in old.get("nx") or [] if price["d"] <= day]
+    return bool(later) and all(raw(later[-1].get(field, MISSING)) == raw(new.get(field, MISSING)) for field in ("p", "op"))
 
 
 def compare(old, new):
@@ -136,17 +163,17 @@ def compare(old, new):
         name, was, now = clean(provider), before.get(provider, {"m": {}}), after.get(provider, {"m": {}})
         about = {"n": "name", "a": "address", "p": "package"}
         if provider not in before:
-            providers.append((name, [f"    models: {len(now['m'])}", *as_lines(differences({}, now, "m"), about)]))
+            providers.append((name, [f"    models: {len(now['m'])}", *as_lines(differences({}, now, ("m",)), about)]))
         elif provider not in after:
             gone.append((name, [f"    models: {len(was['m'])}"]))
         else:
-            changes = differences(was, now, "m")
+            changes = differences(was, now, ("m",))
             if changes:
                 facts.append((name, as_lines(changes, about)))
         for model in sorted(was["m"].keys() | now["m"].keys()):
             entry = f"  {clean(model)}"
             if model not in was["m"]:
-                price = ", ".join(f"{label} {value}" for label, value in price_facts(now["m"][model]).items())
+                price = ", ".join(f"{label} {text}" for label, (text, _) in price_facts(now["m"][model]).items() if text is not None)
                 came.append((name, [f"{entry}: {price or 'no price'}"]))
                 rest = differences({}, now["m"][model], PRICE_FIELDS)
                 if rest:
@@ -245,6 +272,8 @@ def main():
         old, new = load(args.old), load(args.new)
         changed = bool(differences(old, new, OF_THE_RUN))
         sections = compare(old, new)
+        if changed != any(entries for *_, entries in sections):
+            raise ValueError("the report does not agree with the comparison")
         texts = {args.summary: render(old, new, sections, args.limit), args.full: render(old, new, sections)}
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
         sys.exit(f"catalog_snapshot_diff.py: {type(error).__name__}: {clean(error)}")
