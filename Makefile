@@ -116,23 +116,10 @@ helm-test:
 site:
 	python3 scripts/gen_site.py .
 
-# Builds the site again and fails when docs/ then differs from the commit: a
-# page edited by hand, or a source changed without `make site`. CI runs it with
-# the Python-Markdown version in scripts/requirements-site.txt. It is not a part
-# of `make check`, which needs no Python-Markdown.
+# Fails when docs/ is not what `make site` writes from the sources: a page
+# edited by hand, a source changed without the build, a page that the build no
+# longer writes. It reads the working directory and writes no file. CI runs it
+# with the Python-Markdown version in scripts/requirements-site.txt. It is not a
+# part of `make check`, which needs no Python-Markdown.
 check-site:
-	@if [ -n "$$(git status --porcelain -- docs)" ]; then \
-		echo "check-site: docs/ has changes that are not committed. Commit them first: the check compares the build with the commit."; \
-		git status --porcelain -- docs; \
-		exit 1; \
-	fi
-	@$(MAKE) --no-print-directory site
-	@changed="$$(git status --porcelain -- docs)"; \
-	if [ -n "$$changed" ]; then \
-		echo "check-site: FAIL. After the build, docs/ differs from the commit:"; \
-		echo "$$changed"; \
-		git --no-pager diff --stat -- docs; \
-		echo "A generated page was edited by hand, or a source changed without the build. Run 'make site' with the Python-Markdown version in scripts/requirements-site.txt and commit the result."; \
-		exit 1; \
-	fi
-	@echo "check-site: OK. The committed pages are what scripts/gen_site.py builds."
+	@python3 scripts/gen_site.py . --check

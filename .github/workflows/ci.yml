@@ -69,13 +69,15 @@ jobs:
       - uses: azure/setup-helm@v5
         with:
           version: v3.17.2
-      # The committed pages in docs/ are what the generator builds: no page
-      # edited by hand, no source changed without `make site`. The Python and
-      # Python-Markdown versions are the ones the pages were built with.
+      # docs/ in the commit is what `make site` writes: no page edited by hand,
+      # no source changed without the build, no page that the build no longer
+      # writes. The Python and Python-Markdown versions are the ones the pages
+      # were built with. The first command tests the check itself.
       - uses: actions/setup-python@v7
         with:
           python-version: "3.10"
       - run: python3 -m pip install -r scripts/requirements-site.txt
+      - run: python3 scripts/test_site_check.py
       - run: make check-site
       - run: make web
       - run: make check-go
