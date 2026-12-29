@@ -1,0 +1,344 @@
+package gateway
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/caoergou/portico/internal/access"
+	"github.com/caoergou/portico/internal/catalog"
+	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/portico/internal/pricing"
+)
+
+const (
+	yuanTerms   = `{"cost_factor_bps":9000,"official_pricing":{"currency":"CNY","rate_micros":7200000}}`
+	previewPage = "/admin/api/connections/a/official-pricing/preview"
+)
+
+// newTermsEnv has one account of a reseller that sells a model of a maker. A
+// limit and an exchange rate are in force.
+func newTermsEnv(t *testing.T) priceEnv {
+	t.Helper()
+	e := newOfficialEnv(t)
+	e.rates(0, `{"CNY":0.14}`)
+	e.save(`{"upstream_model":"gpt-x"}`, 200)
+	return e
+}
+
+func (e priceEnv) preview(body string, want int) officialPricingPreview {
+	e.t.Helper()
+	body = strings.Replace(body, "{", fmt.Sprintf(`{"revision":%d,`, e.conn().Revision), 1)
+	w := limitsRequest(e.t, e.env, "POST", previewPage, "alice", "", body, want)
+	var out officialPricingPreview
+	if want == 200 {
+		if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+			e.t.Fatal(err)
+		}
+	}
+	return out
+}
+
+func (e priceEnv) native(row meter.LedgerEvent, source string, micros int64) {
+	e.t.Helper()
+	if row.CostPending || row.PriceSource != source || row.NativeCurrency != "CNY" || row.NativeCostMicros != micros {
+		e.t.Fatalf("request: %+v", row)
+	}
+}
+
+// Off, an account has the prices, the sources and the refusals it always had.
+func TestOfficialPricingIsOffByDefault(t *testing.T) {
+	e := newTermsEnv(t)
+	e.billing(`{"cost_factor_bps":9000}`)
+	if s := e.supplier(); !s.Unpriced || s.UnpricedEffect != unpricedRefused || len(s.OfficialOffers) != 1 || e.adminPrice() != nil {
+		t.Fatalf("priced without the setting: %+v", s)
+	}
+	e.refused()
+	if body := e.get("/admin/api/connections", "alice", "").Body.String(); strings.Contains(body, "official_pricing") {
+		t.Fatalf("an account without the setting names it: %s", body)
+	}
+	e.save(`{"official_price":{"list":"openai","model":"gpt-x"}}`, 200)
+	if row := e.call(); row.PriceSource != "official:openai" || row.NativeCurrency == "CNY" || *row.Microdollars != 2_700+1_080+360 {
+		t.Fatalf("a chosen official price changed: %+v", row)
+	}
+}
+
+func TestOfficialPricingPricesAMatchedModel(t *testing.T) {
+	e := newTermsEnv(t)
+	p := e.preview(yuanTerms, 200)
+	if len(p.Models) != 1 || p.Models[0].Result != pricingOfficial || p.Models[0].Before != nil || *p.Models[0].Price.Input != 19.44 || p.MissingRate != "" {
+		t.Fatalf("preview: %+v", p)
+	}
+	e.refused() // a preview saves nothing
+
+	e.billing(yuanTerms)
+	price := e.adminPrice()
+	if price == nil || price.Source != "official" || price.List.ID != "openai" || price.BaseModel != "gpt-x" || price.Currency != "CNY" ||
+		*price.Input != 19.44 || *price.Output != 25.92 || *price.CacheRead != 1.944 || *price.CostFactorBPS != 9000 || price.OfficialPricing.RateMicros != 7_200_000 {
+		t.Fatalf("price: %+v", price)
+	}
+	if got, _ := json.Marshal(p.Models[0].Price); string(got) != func() string { b, _ := json.Marshal(price); return string(b) }() {
+		t.Fatalf("the preview showed %s", got)
+	}
+	// 1,000 input, 4,000 cached and 100 output tokens
+	row := e.call()
+	e.native(row, "official:openai", 19_440+7_776+2_592)
+	if *row.Microdollars != 4_173 {
+		t.Fatalf("in USD: %d", *row.Microdollars)
+	}
+	// A member sees the amounts of the account, not a claim that the maker publishes them.
+	if card := portalPriceTestCard(t, e.env, "ka", "pool")["price"].(map[string]any); card["currency"] != "CNY" || card["input"] != 19.44 || card["official"] != nil || card["list"] != nil {
+		t.Fatalf("member price: %+v", card)
+	}
+
+	// Off again, nothing of it stays.
+	e.billing(`{"official_pricing":null}`)
+	if e.adminPrice() != nil {
+		t.Fatal("the price outlived the setting")
+	}
+	e.refused()
+}
+
+func TestOfficialPricingUsesTheLongContextPrice(t *testing.T) {
+	e := newTermsEnv(t)
+	long := func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"choices":[{"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],"usage":{"prompt_tokens":240000,"completion_tokens":100}}`)
+	}
+	addPoolDeployment(t, e.env, "b", chatAPI, 90, long)
+	refs, _ := json.Marshal(routeRefs(t, e.env, "b", "pool"))
+	limitsRequest(t, e.env, "PUT", "/admin/api/suppliers", "alice", "", fmt.Sprintf(`{"routes":%s,"settings":{"upstream_model":"gpt-x"}}`, refs), 200)
+	c, _ := e.g.findConnection("b")
+	c.CostFactorBPS, c.OfficialPricing = new(int64(10_000)), &pricing.OfficialTerms{Currency: "CNY", RateMicros: 7_000_000}
+	if _, err := e.g.saveConnection(c, false); err != nil {
+		t.Fatal(err)
+	}
+	e.native(e.call(), "official:openai", 240_000*42+100*56)
+}
+
+func TestOfficialPricingFollowsTheHours(t *testing.T) {
+	e := newTermsEnv(t)
+	m := priced("deepseek-v9", 2, 4)
+	m.Cache = new(0.2)
+	now := time.Now().UTC()
+	// Peak hours are on another day, so every call of this test is off-peak.
+	m.OffPeak = &catalog.OffPeakSchedule{InputBps: 5_000, OutputBps: 2_500,
+		Peak: []catalog.PeakHours{{Days: []string{strings.ToLower(now.AddDate(0, 0, 3).Format("Mon"))}, StartMinuteUTC: 60, EndMinuteUTC: 120}}}
+	e.g.Catalog.SetModels("deepseek", m)
+	e.save(`{"upstream_model":"deepseek-v9"}`, 200)
+	e.billing(`{"cost_factor_bps":10000,"official_pricing":{"currency":"CNY","rate_micros":7000000}}`)
+	if p := e.adminPrice(); *p.Input != 14 || *p.Output != 28 {
+		t.Fatalf("the page shows the peak price: %+v", p)
+	}
+	e.native(e.call(), "official:deepseek", 1_000*7+4_000*7/10+100*7)
+	if s := e.supplier(); s.OfficialOffers[0].PeakOnly {
+		t.Fatal("an offer says that the hours do not count")
+	}
+}
+
+func TestOfficialPricingLeavesAnUncertainModelUnpriced(t *testing.T) {
+	e := newTermsEnv(t)
+	e.billing(yuanTerms)
+	for upstream, tc := range map[string]struct {
+		result string
+		offers []string
+	}{
+		"house-model": {pricingUnmatched, nil},
+		"gpt-x-high":  {pricingUnmatched, nil},
+		"gpt-x-1017":  {pricingConfirm, []string{"openai gpt-x 19.44"}},
+	} {
+		e.save(fmt.Sprintf(`{"upstream_model":%q}`, upstream), 200)
+		m := e.preview(yuanTerms, 200).Models[0]
+		var offers []string
+		for _, o := range m.Offers {
+			offers = append(offers, fmt.Sprint(o.List.ID, " ", o.Model, " ", *o.Price.Input))
+		}
+		if m.Result != tc.result || m.Price != nil || !slices.Equal(offers, tc.offers) {
+			t.Errorf("%s: %+v", upstream, m)
+		}
+		if s := e.supplier(); !s.Unpriced || s.UnpricedEffect != unpricedRefused {
+			t.Errorf("%s: %+v", upstream, s)
+		}
+		e.refused()
+	}
+	// The administrator confirms the match. The price has the terms of the account.
+	e.save(`{"upstream_model":"gpt-x-1017"}`, 200)
+	e.save(`{"official_price":{"list":"openai","model":"gpt-x"}}`, 200)
+	e.native(e.call(), "official:openai", 29_808)
+}
+
+func TestOwnPriceWinsOverOfficialPricing(t *testing.T) {
+	e := newTermsEnv(t)
+	e.save(`{"rate_card":{"currency":"USD","input_microdollars_per_1m":3000000,"output_microdollars_per_1m":10000000,"cache_read_microdollars_per_1m":100000}}`, 200)
+	e.billing(yuanTerms)
+	if m := e.preview(yuanTerms, 200).Models[0]; m.Result != pricingOwn || *m.Price.Input != 3 || m.Price.Currency != "USD" {
+		t.Fatalf("preview: %+v", m)
+	}
+	if row := e.call(); row.PriceSource != "rate_card" || row.NativeCurrency != "USD" || *row.Microdollars != 3_000+400+1_000 {
+		t.Fatalf("request: %+v", row)
+	}
+	if s := e.supplier(); s.PriceWithoutOwn == nil || s.PriceWithoutOwn.Currency != "CNY" {
+		t.Fatalf("without the own price: %+v", s.PriceWithoutOwn)
+	}
+	e.save(`{"clear_rate_card":true}`, 200)
+	e.native(e.call(), "official:openai", 29_808)
+}
+
+// A later catalog changes later requests only, and the history of the account and
+// the Inbox name what the maker changed.
+func TestOfficialPricingFollowsTheCatalog(t *testing.T) {
+	e := newTermsEnv(t)
+	e.billing(yuanTerms)
+	c := e.conn()
+	c.AutoSync, c.autoSyncSet = true, true
+	if _, err := e.g.saveConnection(c, false); err != nil {
+		t.Fatal(err)
+	}
+	e.listed(nil)
+	first := e.call()
+
+	raised := priced("gpt-x", 6, 8)
+	raised.Cache = new(0.6)
+	e.g.Catalog.SetModels("openai", raised)
+	e.native(e.call(), "official:openai", 2*29_808)
+	rows, err := e.g.Ledger.QueryHistory(context.Background(), meter.UsageFilter{RequestID: first.RequestID})
+	if err != nil || len(rows) != 1 || *rows[0].Microdollars != *first.Microdollars {
+		t.Fatalf("a settled request changed: %+v %v", rows, err)
+	}
+
+	e.listed(nil)
+	var got []access.AuditChange
+	for _, ev := range syncAuditEvents(t, e.env, "a") {
+		got = append(got, ev.Changes...)
+	}
+	want := []access.AuditChange{{Subject: "gpt-x", Field: "official_list_price", From: "USD 3 / 4, USD 6 / 8 (> 200000)", To: "USD 6 / 8"},
+		{Subject: "gpt-x", Field: "official_list_cache_price", From: "USD 0.3 / —", To: "USD 0.6 / —"}}
+	if !slices.Equal(got, want) {
+		t.Fatalf("history: %+v", got)
+	}
+	open := e.conn().SyncState.Changes
+	if len(open) != 1 || open[0].Kind != "price" || open[0].Source != "openai/gpt-x" || *open[0].After.InputMicrosPer1M != 6_000_000 {
+		t.Fatalf("Inbox: %+v", open)
+	}
+	if body := e.get("/admin/api/provider-changes", "alice", "").Body.String(); !strings.Contains(body, `"applies": true`) {
+		t.Fatalf("the Inbox does not say that the price applies: %s", body)
+	}
+}
+
+// Nothing that the terms leave out is guessed.
+func TestOfficialPricingRefusesIncompleteTerms(t *testing.T) {
+	e := newTermsEnv(t)
+	e.billing(`{"cost_factor_bps":9000}`)
+	before := e.conn().Revision
+	for name, body := range map[string]string{
+		"no multiplier":             `{"cost_factor_bps":null,"official_pricing":{"currency":"CNY","rate_micros":7200000}}`,
+		"a multiplier of zero":      `{"cost_factor_bps":0,"official_pricing":{"currency":"CNY","rate_micros":7200000}}`,
+		"a negative multiplier":     `{"cost_factor_bps":-1,"official_pricing":{"currency":"CNY","rate_micros":7200000}}`,
+		"a multiplier out of range": `{"cost_factor_bps":1000001,"official_pricing":{"currency":"CNY","rate_micros":7200000}}`,
+		"a fraction":                `{"cost_factor_bps":0.9,"official_pricing":{"currency":"CNY","rate_micros":7200000}}`,
+		"no currency":               `{"cost_factor_bps":9000,"official_pricing":{"rate_micros":7200000}}`,
+		"a malformed currency":      `{"cost_factor_bps":9000,"official_pricing":{"currency":"RMB¥","rate_micros":7200000}}`,
+		"no rate":                   `{"cost_factor_bps":9000,"official_pricing":{"currency":"CNY"}}`,
+		"a rate of zero":            `{"cost_factor_bps":9000,"official_pricing":{"currency":"CNY","rate_micros":0}}`,
+		"a negative rate":           `{"cost_factor_bps":9000,"official_pricing":{"currency":"CNY","rate_micros":-7}}`,
+		"a rate as a fraction":      `{"cost_factor_bps":9000,"official_pricing":{"currency":"CNY","rate_micros":7.2}}`,
+		"a rate out of range":       `{"cost_factor_bps":9000,"official_pricing":{"currency":"CNY","rate_micros":1000000000001}}`,
+		"no rate for USD":           `{"cost_factor_bps":9000,"official_pricing":{"currency":"USD"}}`,
+		"another rate for USD":      `{"cost_factor_bps":9000,"official_pricing":{"currency":"USD","rate_micros":7200000}}`,
+		"an empty setting":          `{"cost_factor_bps":9000,"official_pricing":{}}`,
+	} {
+		e.preview(body, 400)
+		var write map[string]any
+		raw, _ := json.Marshal(e.conn())
+		_ = json.Unmarshal(raw, &write)
+		if err := json.Unmarshal([]byte(body), &write); err != nil {
+			t.Fatal(err)
+		}
+		if code, _, raw := e.do("PUT", "/admin/api/connections/a", "ka", write); code != 400 {
+			t.Errorf("%s: saved: %d %s", name, code, raw)
+		}
+	}
+	write := func(body string, want int) {
+		t.Helper()
+		c := e.conn()
+		routes, _ := json.Marshal(c.Deployments)
+		full := fmt.Sprintf(`{"id":"a","revision":%d,"name":%q,"base_url":%q,"deployments":%s,%s}`, c.Revision, c.Name, c.BaseURL, routes, body)
+		if code, _, raw := e.do("PUT", "/admin/api/connections/a", "ka", json.RawMessage(full)); code != want {
+			t.Fatalf("%s: got %d, want %d: %s", body, code, want, raw)
+		}
+	}
+	// The saved multiplier was stated for something else.
+	write(`"official_pricing":{"currency":"CNY","rate_micros":7200000}`, 400)
+	write(`"cost_factor_bps":9000,"official_pricing":{"currency":"CNY","rate_micros":7200000},"rate_card":{"currency":"USD","input_microdollars_per_1m":1,"output_microdollars_per_1m":1}`, 400)
+	if now := e.conn(); now.Revision != before || now.OfficialPricing != nil {
+		t.Fatalf("a refused write changed the account: %+v", now)
+	}
+
+	write(`"cost_factor_bps":9000,"official_pricing":{"currency":"cny","rate_micros":7200000}`, 200)
+	write(`"weight":2`, 200) // a write that omits the terms keeps them
+	if terms := e.conn().OfficialPricing; terms == nil || *terms != (pricing.OfficialTerms{Currency: "CNY", RateMicros: 7_200_000}) {
+		t.Fatalf("terms: %+v", terms)
+	}
+	write(`"cost_factor_bps":null`, 400) // it would become 1 without a word
+	write(`"rate_card":{"currency":"USD","input_microdollars_per_1m":1,"output_microdollars_per_1m":1}`, 400)
+}
+
+// One revisioned write, one record, and the other replica prices the next request.
+func TestOfficialPricingWriteAndSecondReplica(t *testing.T) {
+	replicaStores(t, func(t *testing.T, admin, replica *env) {
+		a, b := priceEnv{admin}, priceEnv{replica}
+		a.g.Catalog, b.g.Catalog = upgradeCatalog(), upgradeCatalog()
+		addPoolDeployment(t, admin, "a", chatAPI, 20, cachedReply)
+		a.rates(0, `{"CNY":0.14}`)
+		a.save(`{"upstream_model":"gpt-x"}`, 200)
+		mark, _, err := b.g.RefreshIfChanged(t.Context(), nil)
+		if err != nil || b.adminPrice() != nil {
+			t.Fatalf("before: %v", err)
+		}
+		stale := a.conn()
+		a.billing(yuanTerms)
+		if a.conn().Revision != stale.Revision+1 {
+			t.Fatalf("revision %d after %d", a.conn().Revision, stale.Revision)
+		}
+		events := a.audits("connection.update")
+		if len(events) != 1 {
+			t.Fatalf("%d records for one write", len(events))
+		}
+		wantChanges(t, events[0], access.AuditChange{Field: "cost_factor_bps", From: "10000", To: "9000"}, access.AuditChange{Field: "official_pricing", To: "CNY 7.2"})
+
+		if _, changed, err := b.g.RefreshIfChanged(t.Context(), &mark); err != nil || !changed {
+			t.Fatalf("poll: %v %v", changed, err)
+		}
+		if p := b.adminPrice(); p == nil || *p.Input != 19.44 || p.Currency != "CNY" {
+			t.Fatalf("the other replica: %+v", p)
+		}
+		b.native(b.call(), "official:openai", 29_808)
+
+		stale.CostFactorBPS, stale.OfficialPricing = new(int64(5_000)), &pricing.OfficialTerms{Currency: "CNY", RateMicros: 1}
+		if code, _, raw := b.do("PUT", "/admin/api/connections/a", "ka", stale); code != http.StatusConflict {
+			t.Fatalf("a stale write: %d %s", code, raw)
+		}
+		if n := len(a.audits("connection.update")); n != 1 {
+			t.Fatalf("a refused write left a record: %d", n)
+		}
+	})
+}
+
+func TestOfficialPricingPreviewIsForAdministrators(t *testing.T) {
+	e := newTermsEnv(t)
+	body := fmt.Sprintf(`{"revision":%d,%s`, e.conn().Revision, yuanTerms[1:])
+	limitsRequest(t, e.env, "POST", previewPage, "", "", body, 401)
+	limitsRequest(t, e.env, "POST", previewPage, "bob", "", body, 403)
+	limitsRequest(t, e.env, "POST", previewPage, "alice", "", strings.Replace(body, ":", ":9", 1), 409)
+	limitsRequest(t, e.env, "POST", "/admin/api/connections/none/official-pricing/preview", "alice", "", body, 404)
+	// Without a rate for the currency, a limit in USD would refuse the model.
+	e.rates(1, "{}")
+	if p := e.preview(yuanTerms, 200); p.MissingRate != "CNY" {
+		t.Fatalf("missing rate: %+v", p)
+	}
+}
