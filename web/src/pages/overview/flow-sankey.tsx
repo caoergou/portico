@@ -221,7 +221,7 @@ export function FlowSankey({ model, measure, outside, tests, period }: { model: 
   // no priced row in it.
   if (model.links.length === 0) {
     return (
-      <div>
+      <div ref={ref}>
         <p className="text-muted-foreground py-12 text-center text-sm">{t("overview.flow.empty")}</p>
         {footer}
         {table}
@@ -231,7 +231,7 @@ export function FlowSankey({ model, measure, outside, tests, period }: { model: 
 
   if (mobile || (width > 0 && width < 760)) {
     return (
-      <div>
+      <div ref={ref}>
         <div className="flex flex-col divide-y">
           {/* One line per route, so the list follows the requester the way the map does. */}
           {model.rows.map((row) => (
@@ -251,8 +251,8 @@ export function FlowSankey({ model, measure, outside, tests, period }: { model: 
   }
 
   return (
-    <div>
-      <div ref={ref} className="w-full">
+    <div ref={ref}>
+      <div className="w-full">
         <div
           ref={plotRef}
           tabIndex={0}
