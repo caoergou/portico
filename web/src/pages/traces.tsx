@@ -239,10 +239,11 @@ export function useTraceReturn(id: string, listed: string, ready: boolean,
       return
     }
     pending.current = undefined
-    // The toolbar is usable while rows load. Never pull someone back from
-    // a control they have moved to since dismissing the panel.
+    // The panel may have returned focus to the opener while a refresh
+    // kept old rows mounted. Leave an operator who moved elsewhere alone.
     const active = document.activeElement
-    if (entry.waiting && active && active !== document.body && !active.closest('[role="dialog"]')) return
+    if (entry.waiting && active && active !== document.body && active !== opener.current &&
+        !active.closest('[role="dialog"]')) return
     const page = scroller.current
     page?.scrollTo?.({ top: entry.top })
     // After reload the original opener is gone. Arrow keys can also have

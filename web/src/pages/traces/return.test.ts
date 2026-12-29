@@ -17,14 +17,14 @@ function mount() {
   const last = { dataset: { requestId: "req+76/1" }, focus: vi.fn() }
   const scrollTo = vi.fn()
   const scroller = { current: { scrollTo, querySelectorAll: () => [first, last] } as unknown as HTMLDivElement }
-  let restore: () => void
+  let actions: ReturnType<typeof useTraceReturn>
   function Probe({ id, listed, ready }: { id: string; listed: string; ready: boolean }) {
-    const actions = useTraceReturn(id, listed, ready, scroller)
-    useEffect(() => { restore = actions.restore })
+    const result = useTraceReturn(id, listed, ready, scroller)
+    useEffect(() => { actions = result })
     return null
   }
   return {
-    scrollTo, first, last, history, restore: () => restore(),
+    scrollTo, first, last, history, remember: () => actions.remember(), restore: () => actions.restore(),
     render: (id: string, ready: boolean, listed = "page=2") => act(async () => {
       root.render(createElement(StrictMode, null, createElement(Probe, { id, listed, ready })))
     }),
@@ -80,4 +80,19 @@ it("leaves a new selection alone if the operator focused the search field while 
   await render("", true)
   expect(scrollTo).not.toHaveBeenCalled()
   expect(first.focus).not.toHaveBeenCalled()
+})
+
+it("returns to the last request even when a refresh kept the original opener mounted", async () => {
+  const { render, history, first, last, remember, restore } = mount()
+  await render("", false)
+  Object.assign(document, { activeElement: { ...first, closest: () => null } })
+  remember()
+  await render("req-75", false)
+  await render("req+76/1", false)
+  history.state = null
+  await render("", false)
+  restore()
+  expect(first.focus).toHaveBeenCalledOnce()
+  await render("", true)
+  expect(last.focus).toHaveBeenCalledWith({ preventScroll: true })
 })
