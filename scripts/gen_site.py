@@ -85,6 +85,17 @@ DOCS_CATALOG: Final[tuple[DocEntry, ...]] = (
         src_zh="docs/guide/member-setup.zh-CN.md",
     ),
     DocEntry(
+        slug="shared-budget",
+        section_en="Get started",
+        section_zh="快速上手",
+        title_en="Check a shared budget",
+        title_zh="核对共用额度下的周报费用",
+        desc_en="Follow a weekly report through eight charges and one refusal on a team budget.",
+        desc_zh="同事和周报任务共用月度额度。核对八笔费用，看看第九次请求为什么被拦下。",
+        src_en="docs/guide/shared-budget.md",
+        src_zh="docs/guide/shared-budget.zh-CN.md",
+    ),
+    DocEntry(
         slug="limits-and-billing",
         section_en="Operations",
         section_zh="日常管理",
@@ -648,6 +659,7 @@ claude -p "Hello"</code></pre>
   <section class="section-block" id="demo">
     <div class="section-head"><h2>{tr('在线演示', 'The hosted demo')}</h2>
     <p>{tr('演示使用示例数据，团队成员是虚构的，供应商由程序模拟。无需注册或提供 API 密钥，也不收费。', 'An invented team with sample data and simulated providers. No sign-up, no API key, nothing to pay.')}</p></div>
+    <p class="note"><a href="site-docs/shared-budget.html">{tr('周报在第九步被拦下，前八步还收费吗？', 'What does a job cost if step nine is refused?')}</a> {tr('不用登录也能核对这笔模拟账单。', 'Check the sample bill without signing in.')}</p>
     <div class="demo">
       <ol>
         <li>{tr('在登录页选择成员 <strong>Bob</strong>，无需密码。打开「我的用量」，点开一条请求，复制请求 ID。', 'On the sign-in page choose <strong>Bob</strong>, a member. There is no password. In <strong>My usage</strong>, open a request and copy its ID.')}</li>
