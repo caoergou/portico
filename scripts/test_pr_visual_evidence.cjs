@@ -302,6 +302,8 @@ const visualChanges = {
     ["end tag", { [EN]: page(PROSE).replace("</header>", "</header >") }, /was '<\/header>', is now '<\/header >'/],
   ],
   "another way to write a tag of plain Markdown": [
+    ["link without an attribute", withProse("<p><a>Text</a></p>"), /new: '<a>'/],
+    ["link without an address", withProse("<p><a href>Text</a></p>"), /new: '<a href>'/],
     ["link in single quotes", withProse("<p><a href='x'>Text</a></p>"), /new: "<a href='x'>"/],
     ["link with a reference in its address", withProse('<p><a href="x?a=1&amp;b=2">Text</a></p>'), /new: '<a href="x\?a=1&amp;b=2">'/],
     ["paragraph with a space", withProse("<p >Text</p>"), /new: '<p >'/],
@@ -314,6 +316,7 @@ const visualChanges = {
     ["article in the overview", { from: withProse('<div class="setup-flow"><article class="docs-article"><p>Old overview</p></article></div>'), files: withProse('<div class="setup-flow"><article class="docs-article"><p>New overview</p></article></div>') }, /was 'Old overview', is now 'New overview'/],
     ["outline in the header", { from: inHeader('<div class="toc"><p>Old words</p></div>'), files: inHeader('<div class="toc"><p>New words</p></div>') }, /was 'Old words', is now 'New words'/],
     ["folded step in the overview", { from: withProse('<div class="setup-flow"><details><summary>Old step</summary></details></div>'), files: withProse('<div class="setup-flow"><details><summary>New step</summary></details></div>') }, /was 'Old step', is now 'New step'/],
+    ["step that is open from the start", { from: withProse("<details open><summary>Old step</summary></details>"), files: withProse("<details open><summary>New step</summary></details>") }, /was 'Old step', is now 'New step'/],
     ["article in the article", { from: withProse('<article class="docs-article"><p>Old words</p></article>'), files: withProse('<article class="docs-article"><p>New words</p></article>') }, /was 'Old words'/],
   ],
   "a style attribute, also with spaces or a line break": [

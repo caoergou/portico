@@ -72,10 +72,10 @@ One required row makes screenshots required for the whole pull request.
 - paragraphs, line breaks, rules, bold, emphasis and quotes;
 - headings from `#` to `####`;
 - links with an address and nothing else (no `&` in the address), and empty link targets (`<a id="…"></a>`);
-- inline code, and code blocks with no language or a language name of letters, digits, `_`, `+` and `-`;
+- code, inline or in a block, without a class or with one language class (`language-` and a name of letters, digits, `_`, `+` and `-`);
 - lists, and tables without column alignment.
 
-**Everything else is visual**: a picture, a link with a title or with `&` in its address, a code block with another language name (one with a dot, for example), a folded step that is new, removed or opened, raw HTML with another tag or attribute or in another notation than the generator writes (`<br>` instead of `<br />`), an HTML comment, the overview boxes at the top of a guide, the navigation, the script and the head of the page. Outside the prose the source of the page is compared character by character. A page that cannot be parsed counts as visual too.
+**Everything else is visual**: a picture, a link with a title or with `&` in its address, code with another class or language name (one with a dot, for example), a folded step that is new, removed or opened, raw HTML with another tag or attribute or in another notation than the generator writes (`<br>` instead of `<br />`), an HTML comment, the overview boxes at the top of a guide, the navigation, the script and the head of the page. Outside the prose the source of the page is compared character by character. A page that cannot be parsed counts as visual too.
 
 Two changes are not found, so the reviewer looks for them in the diff of the Markdown:
 
