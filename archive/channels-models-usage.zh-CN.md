@@ -1,8 +1,8 @@
 # Portico 渠道、模型版本与用量账本设计
 
-> 本文保留早期设计背景。当前接入、计费和版本范围分别见[供应商指南](guide/connect-provider.zh-CN.md)、[上限与账单](guide/limits-and-billing.zh-CN.md)和[路线图](roadmap.zh-CN.md)。
+> 本文保留早期设计背景。当前接入、计费和版本范围分别见[供应商指南](../docs/guide/connect-provider.zh-CN.md)、[上限与账单](../docs/guide/limits-and-billing.zh-CN.md)和[路线图](../docs/roadmap.zh-CN.md)。
 
-**历史设计记录。** 面向管理团队 AI 能力的人。部署者用一个稳定的公开模型名供成员和 Agent 调用，后台可以平滑切换与冷却上游部署；当一次请求走过多个渠道，成员能查到自己的用量，管理员还能凭请求 ID 说明每次上游尝试的去向、结果和微美元成本。[自托管安装指南](../deploy/selfhost/README.md) · [中文安装指南](../deploy/selfhost/README.zh-CN.md) · [路线图](roadmap.zh-CN.md)
+**历史设计记录。** 面向管理团队 AI 能力的人。部署者用一个稳定的公开模型名供成员和 Agent 调用，后台可以平滑切换与冷却上游部署；当一次请求走过多个渠道，成员能查到自己的用量，管理员还能凭请求 ID 说明每次上游尝试的去向、结果和微美元成本。[自托管安装指南](../deploy/selfhost/README.md) · [中文安装指南](../deploy/selfhost/README.zh-CN.md) · [路线图](../docs/roadmap.zh-CN.md)
 
 当时的设计支持管理员在门户以**「三步零手写（供应商卡片 → Vault 录入/轮换 API Key → 勾选 `models.dev` 模型卡）」**管理共享连接、模型部署和费率卡（`RateCard`），也兼容环境变量引用。一个连接保存一套密封凭证（绑定目标 Origin）或环境变量名、基础地址和出口代理，可承载多个模型部署。一个对外模型名可绑定多条渠道，可用渠道结合两级健康冷却（`429 Retry-After`、5xx 指数退避、单飞半开探活、`401/403` 凭证暂停）与平滑加权轮询选路。编辑携带修订号（CAS），过期写入返回 HTTP 409。账本基于 SQLite WAL 执行出站前意图登记与完成后整数微美元结算，并支持 FinOps FOCUS v1.3 CSV 导出。操作步骤见[中文自托管指南](../deploy/selfhost/README.zh-CN.md)。
 
@@ -74,7 +74,7 @@
 ## 渠道怎样创建、维护和切换（多版本修订演进设计）
 
 > [!NOTE]
-> 以下「渠道草稿修订（`/{id}/revisions`）」与「独立逻辑模型版本映射（`/admin/api/model-routes/*`）」为远期多版本治理与硬配额预留（`v0.3+`）的架构设计稿；当前 `v0.2` 生产网关实际暴露的管理接口以 `/admin/api/connections`、`/admin/api/channels`、`/admin/api/model-access/{model}` 与 [开放接口速查 (`docs/api.md`)](api.md) 为准。
+> 以下「渠道草稿修订（`/{id}/revisions`）」与「独立逻辑模型版本映射（`/admin/api/model-routes/*`）」为远期多版本治理与硬配额预留（`v0.3+`）的架构设计稿；当前 `v0.2` 生产网关实际暴露的管理接口以 `/admin/api/connections`、`/admin/api/channels`、`/admin/api/model-access/{model}` 与 [开放接口速查 (`docs/api.md`)](../docs/api.md) 为准。
 
 一个渠道对应一个可独立启停、探测和对账的上游连接。同一供应商在不同区域的部署可以各建一个渠道。稳定的 `channel_id` 贯穿映射与账本。不可变的渠道修订保存协议适配器、上游地址、凭证引用及其版本。密钥由部署者的凭证服务解析，门户、历史修订和审计只展示引用。换凭证先试新修订，再激活，旧凭证撤销后禁止通过回滚恢复使用。
 
