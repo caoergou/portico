@@ -529,19 +529,12 @@ func (a *attemptWriter) WriteHeader(code int) {
 	}
 }
 
-func isInternalUpstreamRateHeader(k string) bool {
-	lk := strings.ToLower(k)
-	return lk == "x-request-id" || lk == "retry-after-ms" ||
-		strings.HasPrefix(lk, "anthropic-ratelimit-") ||
-		strings.HasPrefix(lk, "x-ratelimit-")
-}
-
 func (a *attemptWriter) commit() {
 	is2xx := a.status >= 200 && a.status < 300
 	willRestore := is2xx && len(a.restoreMap) > 0
 	for k, v := range a.hdr {
 		// 上游请求编号与内部速率头仅留在网关供健康/账本使用，不向成员响应透传（INV-11）。
-		if isInternalUpstreamRateHeader(k) {
+		if strings.EqualFold(k, "X-Request-Id") || model.IsPrivateRateLimitHeader(k) {
 			continue
 		}
 		if willRestore && strings.EqualFold(k, "Content-Length") {
