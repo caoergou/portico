@@ -193,11 +193,16 @@ func (ex *Exchange) reply(resp *http.Response) {
 	ex.mark(&ex.replied)
 	observe := ex.onRateLimits
 	var signals http.Header
+	if !ex.providerReplyLocked() {
+		observe = nil
+	}
 	if observe != nil {
 		signals = ex.rateLimitHeadersLocked("")
 	}
 	ex.mu.Unlock()
-	if len(signals) != 0 {
+	// The protocol decides whether to forward Retry-After. Notify the
+	// router about its arrival without exposing the field to the listener.
+	if observe != nil && (len(signals) != 0 || resp.Header.Get("Retry-After") != "") {
 		observe(signals)
 	}
 	if resp.Body != nil {
@@ -229,12 +234,16 @@ func (ex *Exchange) RateLimitHeaders(retryAfter string) http.Header {
 	return ex.rateLimitHeadersLocked(retryAfter)
 }
 
+func (ex *Exchange) providerReplyLocked() bool {
+	return !ex.outbound.signIn && (ex.status < 300 || ex.status >= 400)
+}
+
 func (ex *Exchange) rateLimitHeadersLocked(retryAfter string) http.Header {
 	var h http.Header
 	if retryAfter != "" {
 		h = http.Header{"Retry-After": {retryAfter}}
 	}
-	if ex.outbound.signIn || ex.status >= 300 && ex.status < 400 {
+	if !ex.providerReplyLocked() {
 		return h
 	}
 	for name := range ex.header {

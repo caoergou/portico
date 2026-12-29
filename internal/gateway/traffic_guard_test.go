@@ -331,12 +331,14 @@ func TestBatchHeadroomCompletesPartialQuotaBeforeReset(t *testing.T) {
 func TestBatchHeadroomUsesHeaderArrival(t *testing.T) {
 	for _, tc := range []struct {
 		name, first, second, reset string
+		slowError                  bool
 		want                       int
 	}{
-		{"absolute reset during response", "1", "", "5s", http.StatusOK},
-		{"relative reset during response", "1", "", "relative", http.StatusOK},
-		{"late high does not release newer reserve", "90", "1", "30s", http.StatusTooManyRequests},
-		{"late low does not hide recovered quota", "1", "90", "30s", http.StatusOK},
+		{"absolute reset during response", "1", "", "5s", false, http.StatusOK},
+		{"429 expires during response", "0", "", "relative", true, http.StatusOK},
+		{"relative reset during response", "1", "", "relative", false, http.StatusOK},
+		{"late high does not release newer reserve", "90", "1", "30s", false, http.StatusTooManyRequests},
+		{"late low does not hide recovered quota", "1", "90", "30s", false, http.StatusOK},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e := setup(t)
@@ -366,12 +368,19 @@ func TestBatchHeadroomUsesHeaderArrival(t *testing.T) {
 				}
 				if n == 1 {
 					w.Header().Set("Content-Type", "application/json")
+					if tc.slowError {
+						w.WriteHeader(http.StatusTooManyRequests)
+					}
 					w.(http.Flusher).Flush()
 					select {
 					case <-release:
 					case <-r.Context().Done():
 						return
 					}
+				}
+				if tc.slowError && n == 1 {
+					_, _ = w.Write([]byte(`{"error":{"message":"rate limited"}}`))
+					return
 				}
 				poolReply(chatAPI)(w, r)
 			})
@@ -401,7 +410,11 @@ func TestBatchHeadroomUsesHeaderArrival(t *testing.T) {
 				t.Fatal("newer interactive request failed")
 			}
 			unblock()
-			if status := <-done; status != http.StatusOK {
+			firstStatus := http.StatusOK
+			if tc.slowError {
+				firstStatus = http.StatusTooManyRequests
+			}
+			if status := <-done; status != firstStatus {
 				t.Fatalf("slow response: HTTP %d", status)
 			}
 			status := call(map[string]string{TrafficClassHeader: "batch"})

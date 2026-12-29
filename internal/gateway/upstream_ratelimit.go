@@ -153,16 +153,22 @@ func parseBucket(hdr http.Header, limitKey, remKey, resetKey string, now time.Ti
 
 // Record at header arrival. A slow body must not extend a relative reset
 // or overwrite a newer response from the same deployment when it finishes.
-func (g *Gateway) observeHeadroom(c candidate, hdr http.Header) {
-	id, tag := c.deploymentID, g.candidateRuntimeTag(c)
-	rows := g.channels.snapshot()
+func (g *Gateway) observeHeadroom(c candidate, hdr http.Header) time.Time {
 	rs := g.router()
+	if len(hdr) == 0 {
+		return rs.nowTime()
+	}
+	id, tag := c.deploymentID, g.candidateRuntimeTag(c)
+	// Hold the channel read lock through publication, in channel → router
+	// order. An old snapshot must never displace a replacement's quota.
+	g.channels.mu.RLock()
+	defer g.channels.mu.RUnlock()
 	rs.mu.Lock()
 	defer rs.mu.Unlock()
-	if g.currentHealthChannel(rows, id, c.revision, tag) == nil {
-		return
-	}
 	now := rs.nowTime()
+	if g.currentHealthChannel(g.channels.rows, id, c.revision, tag) == nil {
+		return now
+	}
 	prev := rs.activeHeadroomLocked(id, c.revision, tag)
 	if snap := mergeHeadroomObservations(parseQuotaBuckets(hdr, now), prev, now); snap != nil {
 		if rs.headroom == nil {
@@ -171,6 +177,7 @@ func (g *Gateway) observeHeadroom(c candidate, hdr http.Header) {
 		snap.revision, snap.runtimeTag = c.revision, tag
 		rs.headroom[id] = snap
 	}
+	return now
 }
 
 func mergeHeadroomObservations(updates quotaBuckets, prev *UpstreamHeadroomSnapshot, now time.Time) *UpstreamHeadroomSnapshot {

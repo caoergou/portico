@@ -1741,7 +1741,7 @@ func (g *Gateway) dispatchModel(w http.ResponseWriter, r *http.Request, q *model
 			if reserveErr != nil {
 				releaseBulkhead()
 				ClearRestoreMap(&restoreMap)
-				finishAttempt(0, nil, nil, true)
+				finishAttempt(0, nil, attemptHeaders{}, true)
 				if errors.Is(reserveErr, errMixedModelExemption) {
 					call.Skipped = append(call.Skipped, g.skippedChannelFor(c, reserveErr.Error()))
 					continue
@@ -1793,7 +1793,7 @@ func (g *Gateway) dispatchModel(w http.ResponseWriter, r *http.Request, q *model
 				if intentErr != nil && (selfhost || call.quotaExempt || call.quotaHeld || call.slotRevision != 0) {
 					releaseBulkhead()
 					ClearRestoreMap(&restoreMap)
-					finishAttempt(0, nil, nil, true)
+					finishAttempt(0, nil, attemptHeaders{}, true)
 					if g.rejectSlotConflict(ctx, call, intentErr, w, fail) {
 						return
 					}
@@ -1816,7 +1816,7 @@ func (g *Gateway) dispatchModel(w http.ResponseWriter, r *http.Request, q *model
 				releaseBulkhead()
 				ClearRestoreMap(&restoreMap)
 				g.releaseModelReservation(ctx, call)
-				finishAttempt(0, nil, nil, true)
+				finishAttempt(0, nil, attemptHeaders{}, true)
 				reservationErr, stop = ctx.Err(), true
 				break
 			}
@@ -1833,7 +1833,7 @@ func (g *Gateway) dispatchModel(w http.ResponseWriter, r *http.Request, q *model
 			if refused != nil {
 				releaseBulkhead()
 				ClearRestoreMap(&restoreMap)
-				finishAttempt(0, nil, nil, true)
+				finishAttempt(0, nil, attemptHeaders{}, true)
 				preflightErr = refused
 				call.Skipped = append(call.Skipped, g.skippedChannelFor(c, refused.Error()))
 				if !accessLost(refused) {
@@ -1866,8 +1866,11 @@ func (g *Gateway) dispatchModel(w http.ResponseWriter, r *http.Request, q *model
 			providerID := c.memberProviderID()
 			setSupplierResponseHeaders(a.Header(), showProviders, providerID, tried)
 			attemptCtx, exchange := model.ObserveExchange(r.Context(), false)
+			var headers attemptHeaders
 			if c.revision != 0 && c.deploymentID != "" {
-				exchange.OnRateLimits(func(h http.Header) { g.observeHeadroom(c, h) })
+				exchange.OnRateLimits(func(h http.Header) {
+					headers.receivedAt = g.observeHeadroom(c, h)
+				})
 			}
 			exchange.CompareWith(q.body, c.upstream, asked, c.effectiveModel())
 			var u pricing.Usage
@@ -1876,7 +1879,7 @@ func (g *Gateway) dispatchModel(w http.ResponseWriter, r *http.Request, q *model
 				defer func() {
 					_ = a.closeRestore()
 					if rec := recover(); rec != nil {
-						finishAttempt(http.StatusInternalServerError, model.ErrAcceptanceUnknown, a.Header(), false)
+						finishAttempt(http.StatusInternalServerError, model.ErrAcceptanceUnknown, attemptHeaders{Header: a.Header()}, false)
 						panic(rec)
 					}
 				}()
@@ -1902,9 +1905,9 @@ func (g *Gateway) dispatchModel(w http.ResponseWriter, r *http.Request, q *model
 				err = withFailureClass(err, failureClass)
 			}
 			clientCanceled := ctx.Err() != nil && !errors.Is(err, model.ErrStreamIdleTimeout)
-			headers := a.Header()
+			headers.Header = a.Header()
 			if status >= 400 {
-				headers = exchange.RateLimitHeaders(headers.Get("Retry-After"))
+				headers.Header = exchange.RateLimitHeaders(headers.Get("Retry-After"))
 			}
 			finishAttempt(status, err, headers, clientCanceled)
 			result, sendErr := "ok", err

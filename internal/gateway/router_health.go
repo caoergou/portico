@@ -379,10 +379,16 @@ func (g *Gateway) currentHealthChannel(rows []Channel, id string, rev uint64, ta
 	return nil
 }
 
+type attemptHeaders struct {
+	http.Header
+	receivedAt time.Time
+}
+
 type healthTrigger struct {
-	probe     *healthEntry
-	acctProbe *accountPauseEntry
-	requestID string
+	receivedAt time.Time
+	probe      *healthEntry
+	acctProbe  *accountPauseEntry
+	requestID  string
 }
 
 func (rs *routerState) acquireAttempt(g *Gateway, c candidate) (func(int, error, string, bool), *attemptSkip) {
@@ -399,7 +405,7 @@ func (rs *routerState) acquireRequestAttempt(g *Gateway, c candidate, requestID 
 		if retryAfter != "" {
 			hdr = http.Header{"Retry-After": []string{retryAfter}}
 		}
-		finish(status, err, hdr, clientCanceled)
+		finish(status, err, attemptHeaders{Header: hdr}, clientCanceled)
 	}, nil
 }
 
@@ -447,9 +453,9 @@ func (rs *routerState) checkSkip(g *Gateway, c candidate) *attemptSkip {
 	return nil
 }
 
-func (rs *routerState) acquireRequestAttemptWithHeaders(g *Gateway, c candidate, requestID string) (func(status int, err error, respHeaders http.Header, clientCanceled bool), *attemptSkip) {
+func (rs *routerState) acquireRequestAttemptWithHeaders(g *Gateway, c candidate, requestID string) (func(status int, err error, respHeaders attemptHeaders, clientCanceled bool), *attemptSkip) {
 	if c.revision == 0 || c.deploymentID == "" {
-		return func(int, error, http.Header, bool) {}, nil
+		return func(int, error, attemptHeaders, bool) {}, nil
 	}
 	tag := g.candidateRuntimeTag(c)
 	rows := g.channels.snapshot()
@@ -525,13 +531,10 @@ func (rs *routerState) acquireRequestAttemptWithHeaders(g *Gateway, c candidate,
 	}
 
 	var once sync.Once
-	finish := func(status int, err error, respHeaders http.Header, clientCanceled bool) {
+	finish := func(status int, err error, respHeaders attemptHeaders, clientCanceled bool) {
 		once.Do(func() {
-			var retryAfter string
-			if respHeaders != nil {
-				retryAfter = respHeaders.Get("Retry-After")
-			}
-			rs.finishAttemptWithHeaders(g, c.connectionID, c.deploymentID, c.revision, tag, probe != nil, status, err, retryAfter, respHeaders, clientCanceled, healthTrigger{probe, acctProbe, requestID})
+			retryAfter := respHeaders.Get("Retry-After")
+			rs.finishAttemptWithHeaders(g, c.connectionID, c.deploymentID, c.revision, tag, probe != nil, status, err, retryAfter, respHeaders.Header, clientCanceled, healthTrigger{probe: probe, acctProbe: acctProbe, requestID: requestID, receivedAt: respHeaders.receivedAt})
 		})
 	}
 	return finish, nil
@@ -606,7 +609,13 @@ func (rs *routerState) finishAttemptWithHeaders(g *Gateway, connID, id string, r
 	if respHeaders == nil && retryAfter != "" {
 		respHeaders = http.Header{"Retry-After": []string{retryAfter}}
 	}
-	parsedRL := ParseUpstreamRateLimitHeaders(id, respHeaders, status, now)
+	// Provider deadlines start when headers arrive. Time spent reading
+	// a slow error body must not restart a relative retry window.
+	receivedAt := source.receivedAt
+	if receivedAt.IsZero() || receivedAt.After(now) {
+		receivedAt = now
+	}
+	parsedRL := ParseUpstreamRateLimitHeaders(id, respHeaders, status, receivedAt)
 
 	before := entry.phase(now)
 	if err == nil && status >= 200 && status < 300 {
