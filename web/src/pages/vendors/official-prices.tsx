@@ -87,11 +87,16 @@ export function OfficialPrices({ account, directory, disabled, done }: { account
     setBusy(true)
     setError(undefined)
     try {
-      await chooseOfficialPrices(chosen.map(({ row, offer }) => ({ routes: row.routes, offer })))
+      await chooseOfficialPrices(chosen.map(({ row, offer }) => ({ routes: row.routes, offer })), chosen[0].row.status.connection_revision)
       close("status")
       setSaved(chosen.length)
       done(true)
-    } catch (e) { focus.current = "error"; setError(e) } finally { setBusy(false) }
+    } catch (e) {
+      // The amounts that were ticked are not the ones that would be charged now.
+      if (contract && e instanceof PortalError && e.status === 409) setPicks(new Map())
+      focus.current = "error"
+      setError(e)
+    } finally { setBusy(false) }
   }
 
   const factor = rows.flatMap((r) => r.offers).find((o) => o.price)?.price?.cost_factor_bps ?? 10000
@@ -153,7 +158,7 @@ export function OfficialPrices({ account, directory, disabled, done }: { account
         </div>
       </fieldset>
       {!!error && <PortalErrorView ref={target("error")} error={error} retry={() => { setError(undefined); done(false) }}
-        message={error instanceof PortalError && error.status === 409 ? t("vendors.officialConflict") : undefined} />}
+        message={error instanceof PortalError && error.status === 409 ? t(contract ? "vendors.officialTermsConflict" : "vendors.officialConflict") : undefined} />}
     </section>
   )
 }

@@ -94,9 +94,13 @@ export function SupplierSettings({ d, supplier, changes, close, refresh, toPrice
   const [baseline, setBaseline] = React.useState(latest)
   const { initial } = baseline
   const [conflict, setConflict] = React.useState(false)
+  // The revision of the account that a refused choice of an official price was made at.
+  const [refusedAt, setRefusedAt] = React.useState<number>()
+  const [chooseAgain, setChooseAgain] = React.useState(false)
   // A pause also makes a new version. When nothing else is new, there is nothing to compare.
   if (!conflict && baseline.version !== version && baseline.on !== latest.on && baseline.settings === latest.settings) setBaseline(latest)
-  const stale = baseline.version !== version
+  const newTerms = conflict && refusedAt !== undefined && refusedAt !== status.connection_revision
+  const stale = baseline.version !== version || newTerms
   const held = useHeldDraft()
   const lock = lockOf(!!held.error, stale, conflict)
   const blocked = !!lock
@@ -146,6 +150,7 @@ export function SupplierSettings({ d, supplier, changes, close, refresh, toPrice
     setOutcome(undefined)
     setError(undefined)
     setProblem(undefined)
+    setChooseAgain(false)
   }
   function settings(): Settings | undefined {
     const out: Settings = {}
@@ -191,10 +196,13 @@ export function SupplierSettings({ d, supplier, changes, close, refresh, toPrice
     if (!Object.keys(next).length) return close()
     changes.save(async () => {
       try {
-        await saveSupplier(row, next)
+        await saveSupplier(row, next, status.connection_revision)
         close()
       } catch (e) {
-        if (e instanceof PortalError && e.status === 409) setConflict(true)
+        if (e instanceof PortalError && e.status === 409) {
+          setConflict(true)
+          setRefusedAt(next.official_price && status.connection_revision)
+        }
         throw e
       }
     })
@@ -204,10 +212,14 @@ export function SupplierSettings({ d, supplier, changes, close, refresh, toPrice
     // The newer settings can have no price of that kind to remove, or one that this form cannot change.
     if (next.remove === "own" ? !status.own_price : !base) next.remove = undefined
     if (!priced) Object.assign(next, draftOf(saved), { choice: start })
+    // The amount that was chosen is not the one that would be charged now.
+    const again = newTerms && !!next.choice?.startsWith("list:") && next.choice !== start
+    if (again) next.choice = start
     setBaseline(latest)
     setNewCurrency(priced ? newCurrency : undefined)
     setConflict(false)
     edit(next)
+    setChooseAgain(again)
   }
   const failed = outcome?.results.filter((r) => !r.ok) ?? []
   const slowest = Math.max(0, ...(outcome?.results.map((r) => r.elapsed_ms) ?? []))
@@ -232,6 +244,7 @@ export function SupplierSettings({ d, supplier, changes, close, refresh, toPrice
               factorPath={factorPath}
             />
             <CurrencyChanged change={newCurrency} />
+            {chooseAgain && <p role="status" data-choose-again="" className="text-xs text-warning">{t("models.officialChooseAgain")}</p>}
             <PriceForm status={offers} choice={other ? undefined : draft.choice} choose={(choice) => edit({ choice })} factorPath={factorPath} showFactor={!factorApplies}
               draft={draft} change={(next) => { setNewCurrency(undefined); edit(next) }} currency={saved.currency} problem={problem === "badModel" ? undefined : problem}
               otherwise={withoutOwn(status, price)} type={modelType(d, row.routes)} autoFocus={toPrice} />

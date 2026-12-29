@@ -826,11 +826,11 @@ test('an account charges official prices only after the effect on each model was
     const about = { matched: { official_offers: offers }, dated: { unpriced: true, official_offers: offers }, house: { unpriced: true }, yuan: { unpriced: true, published_in: ['CNY'] },
       listed: { official_offers: offers }, typed: { own_price: true, official_offers: offers } }
     const charged = { matched: price(19.44), listed: { currency: 'USD', source: 'catalog', input: 0.72, output: 1.44, cost_factor_bps: 9000 }, typed: { currency: 'CNY', source: 'rate_card', input: 2, output: 8 } }
-    const open = async (t, saved, names = all) => {
-      const calls = network(t, () => ({ ok: true }))
-      return { calls, page: await mount(t, AccountDetail, { account: { ...saved, deployments: routes(names) }, changed() {}, saved() {}, refresh() {},
+    const open = async (t, saved, names = all, { answer = () => ({ ok: true }), refresh = () => {} } = {}) => {
+      const calls = network(t, answer)
+      return { calls, page: await mount(t, AccountDetail, { account: { ...saved, deployments: routes(names) }, changed() {}, saved() {}, refresh,
         directory: { ...directory, channel_status: Object.fromEntries(names.map(n => [n, { state: 'ready' }])), route_stats: Object.fromEntries(names.map(n => [n, { price: charged[n] ?? null }])),
-          suppliers: names.map(n => ({ model: n, connection_id: 'lab', upstream_model: n, status: 'untested', test_requests: 1, formats: [{ route_id: n, protocol: 'anthropic', enabled: true, status: 'untested' }], ...about[n] })) } }) }
+          suppliers: names.map(n => ({ model: n, connection_id: 'lab', connection_revision: 12, upstream_model: n, status: 'untested', test_requests: 1, formats: [{ route_id: n, protocol: 'anthropic', enabled: true, status: 'untested' }], ...about[n] })) } }) }
     }
     await t.test('at an account that charges official prices', async t => {
       const { page, calls } = await open(t, on)
@@ -863,6 +863,24 @@ test('an account charges official prices only after the effect on each model was
       await panel.by('data-official-list', 'openai').click()
       await panel.by('data-official-apply', '').click()
       assert.deepEqual(calls.at(-1).body.models.map(m => m.routes[0].id), ['dated', 'listed'])
+      assert.equal(calls.at(-1).body.connection_revision, 12)
+    })
+    await t.test('a change of the terms saves nothing and clears the ticks', async t => {
+      let read = 0
+      const { page, calls } = await open(t, on, ['dated'], { answer: () => failure(409, 'terms-409'), refresh() { read++ } })
+      await page.by('data-official-open', '').click()
+      const panel = page.by('data-official-prices', '')
+      const ticked = () => panel.all(n => n.type === 'checkbox' && n.checked).length
+      await panel.by('data-official-list', 'openai').click()
+      assert.equal(ticked(), 1)
+      await panel.by('data-official-apply', '').click()
+      assert.equal(calls.length, 1)
+      assert.equal(ticked(), 0)
+      assert.equal(panel.by('data-official-apply', '').disabled, true)
+      assert.match(panel.by('role', 'alert').textContent, /Nothing was saved, and nothing is ticked any more.*terms-409/)
+      assert.ok(document.activeElement === panel.by('role', 'alert'))
+      await page.button('Try again').click()
+      assert.equal(read, 1)
     })
     await t.test('without a missing price the button has no number, and the priced models can still be chosen', async t => {
       const { page } = await open(t, on, ['matched', 'listed', 'typed'])

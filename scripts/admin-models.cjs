@@ -1147,6 +1147,36 @@ test('an official price is chosen by an administrator, with the amounts of each 
     await form.emit('submit')
     assert.deepEqual(ui.requests[0]?.body, { routes: peerRef, settings: { official_price: { list: 'zhipuai', model: 'glm-9' } } })
   })
+  await t.test('an official price is saved at the terms that were read, and chosen again after they changed', async t => {
+    const at = (revision, input) => priceList(price, { own_price: true, connection_revision: revision, official_offers: [onList('zhipuai', 'china', input, 4.2)] })
+    const ui = await supplierList(t, () => failure(409, 'terms-409'), at(7, 1.2))
+    await ui.row(other.id).by('data-edit-supplier', '').click()
+    const form = ui.page.tags('form')[0]
+    const chosen = () => form.all(n => n.type === 'radio').find(n => n.checked).value
+    const pick = () => form.all(n => n.type === 'radio').find(n => n.value === 'list:zhipuai/glm-9').click()
+    await pick()
+    await form.emit('submit')
+    assert.deepEqual(ui.requests[0].body, { routes: peerRef, settings: { official_price: { list: 'zhipuai', model: 'glm-9' } }, connection_revision: 7 })
+    assert.match(ui.page.textContent, /terms-409/)
+    await form.emit('submit')
+    assert.equal(ui.requests.length, 1, 'the form is locked')
+    // Only the terms of the account are new: the routes have the revisions they had.
+    await ui.show(at(8, 2.4))
+    await form.by('data-keep-draft', '').click()
+    assert.equal(chosen(), 'own')
+    assert.match(form.by('data-choose-again', '').textContent, /can have another amount now\. Check the amounts and choose it again\./)
+    assert.match(form.textContent, /\$2\.40 \/ \$4\.20/)
+    await pick()
+    assert.equal(form.by('data-choose-again', ''), undefined)
+    await form.emit('submit')
+    assert.equal(ui.requests[1].body.connection_revision, 8)
+  })
+  await t.test('other settings are saved without the revision of the account', async t => {
+    const { form, requests } = await open(t, price, { own_price: true, connection_revision: 7 })
+    await form.all(n => n.name === 'image')[0].click()
+    await form.emit('submit')
+    assert.deepEqual(Object.keys(requests[0].body), ['routes', 'settings'])
+  })
   await t.test('the row says no longer in the catalog only when official_price.price is empty', async t => {
     const ui = await supplierList(t, () => ({ ok: true }), priceList(null, { unpriced: true, official_offers: [sites[1]], official_price: { ...sites[0], price: null } }, 'refused'))
     assert.match(ui.row(other.id).by('data-official-gone', '')?.textContent ?? '', /no longer in the public catalog/)
