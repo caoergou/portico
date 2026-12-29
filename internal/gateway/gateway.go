@@ -685,20 +685,32 @@ func (g *Gateway) requestBillingContext(r *http.Request, p *access.Principal) (c
 	if r.Method != http.MethodPost {
 		return ctx, nil
 	}
+	r = r.WithContext(ctx)
 	switch r.URL.Path {
 	case "/mcp":
-		ctx = g.withTask(r.WithContext(ctx), nil).Context()
-		// MCP also serves discovery and notifications. Resolve only when a
-		// tool reaches metering, and use the same result for the whole request.
-		return g.deferBillingGroup(ctx, p), nil
-	case "/v1/embeddings", "/v1/rerank", "/v1/audio/transcriptions", "/v1/audio/translations", "/v1/audio/speech":
-		ctx = g.withTask(r.WithContext(ctx), nil).Context()
-	case "/v1/chat/completions", "/v1/responses", "/v1/messages", "/v1/decisions",
+		// MCP also serves discovery and notifications. Snapshot header task
+		// attribution now and resolve the billing group only when a tool
+		// reaches metering.
+		return g.withHeaderAttribution(r, true)
+	case "/v1/embeddings", "/v1/rerank", "/v1/audio/transcriptions", "/v1/audio/translations", "/v1/audio/speech",
+		"/v1/chat/completions", "/v1/responses", "/v1/messages", "/v1/decisions",
 		"/portal/api/try", "/portal/api/try/chat/completions", "/portal/api/try/responses",
 		"/portal/api/try/messages", "/portal/api/try/decisions":
-		// The handlers resolve task headers together with body markers.
+		// Model handlers refine task attribution with body markers once decoded.
+		return g.withHeaderAttribution(r, false)
 	default:
 		return ctx, nil
+	}
+}
+
+// withHeaderAttribution snapshots the request's header task marker and either
+// resolves or defers the caller's primary billing group before any body is
+// read. Callers must already have stored the authenticated principal in r.Context().
+func (g *Gateway) withHeaderAttribution(r *http.Request, deferGroup bool) (context.Context, error) {
+	ctx := g.withTask(r, nil).Context()
+	p := principalFrom(ctx)
+	if deferGroup {
+		return g.deferBillingGroup(ctx, p), nil
 	}
 	return g.withBillingGroup(ctx, p)
 }

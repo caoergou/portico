@@ -282,7 +282,7 @@ func (g *Gateway) readGeminiBody(w http.ResponseWriter, r *http.Request, capabil
 }
 
 func (g *Gateway) handleGeminiGenerate(w http.ResponseWriter, r *http.Request, asked string, stream, show bool) {
-	ctx, err := g.withBillingGroup(r.Context(), principalFrom(r.Context()))
+	ctx, err := g.withHeaderAttribution(r, false)
 	if err != nil {
 		writeErr(w, err)
 		return

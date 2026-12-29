@@ -164,8 +164,7 @@ var errNoSkill = errors.New("no such skill")
 // that only recognize task markers from request headers.
 func (g *Gateway) withHeaderBilling(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		r = g.withTask(r, nil)
-		ctx, err := g.withBillingGroup(r.Context(), principalFrom(r.Context()))
+		ctx, err := g.withHeaderAttribution(r, false)
 		if err != nil {
 			writeErr(w, err)
 			return

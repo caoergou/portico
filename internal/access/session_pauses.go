@@ -82,6 +82,9 @@ const sessionCapabilitySQL = "(substr(capability,1,6)='model:' AND length(capabi
 
 // Every row must agree on the owner and source. Related tool and skill
 // records may accompany a pausable request, but cannot create one by themselves.
+// Failed model uploads record the bare capability "model:" before the model is
+// known; leave them out of the scope query so they neither block pausing or
+// resuming an existing task nor create a pausable scope on their own.
 func sessionPauseTarget(ctx context.Context, tx *sql.Tx, hash, member string) (SessionPause, error) {
 	p := SessionPause{Hash: hash, Reason: "manual"}
 	err := tx.QueryRowContext(ctx, `WITH records AS (
@@ -91,7 +94,7 @@ func sessionPauseTarget(ctx context.Context, tx *sql.Tx, hash, member string) (S
 			(substr(capability,1,5)='tool:' AND length(capability)>5 OR
 			 substr(capability,1,4)='mcp:' AND length(capability)>4 OR
 			 substr(capability,1,6)='skill:' AND length(capability)>6) AS related
-		FROM ledger_events WHERE session_key_hash=?
+		FROM ledger_events WHERE session_key_hash=? AND COALESCE(capability,'') <> 'model:'
 	), scopes AS (
 		SELECT DISTINCT user_id, kind, source, request_id <> '' AND (pausable OR related) AS valid
 		FROM records LIMIT 2

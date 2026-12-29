@@ -248,7 +248,8 @@ func (g *Gateway) savePause(ctx context.Context, st access.ConfigRepository, id,
 }
 
 func (g *Gateway) withTask(r *http.Request, body map[string]any) *http.Request {
-	if task := g.traceKey.requestTask(principalFrom(r.Context()), r.Header, body); task.source != "" {
+	task := g.traceKey.requestTask(principalFrom(r.Context()), r.Header, body)
+	if task.source != "" || taskFromContext(r.Context()).source != "" {
 		return r.WithContext(context.WithValue(r.Context(), taskContextKey{}, task))
 	}
 	return r
