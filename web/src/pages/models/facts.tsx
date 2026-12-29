@@ -63,12 +63,14 @@ export function SavedPrice({ price, type }: { price: Price | null; type?: string
 }
 
 const sources = { rate_card: "models.source_rate_card", plan: "models.source_plan" } as const
-type PricedFrom = Pick<Price, "read_at" | "base_model" | "cost_factor_bps" | "list"> & { source?: string }
+type PricedFrom = Pick<Price, "read_at" | "base_model" | "cost_factor_bps" | "list" | "official_pricing"> & { source?: string }
 
 /** Where a price comes from, and the factor of the account that it contains. */
 export function PriceSource({ price, unknown }: { price: PricedFrom; unknown?: string }) {
   const { t } = useI18n()
   const source = useSource(price) || unknown
+  const terms = price.official_pricing
+  if (terms) return [source, t("models.officialTerms", (price.cost_factor_bps ?? 0) / 10000, terms.rate_micros / 1e6, terms.currency)].join(" · ")
   return [source, price.cost_factor_bps != null && t("models.factorApplied", String(price.cost_factor_bps / 10000))].filter(Boolean).join(" · ")
 }
 

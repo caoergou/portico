@@ -18,6 +18,8 @@ export type Price = {
   base_model?: string
   // the account's factor that the amounts contain
   cost_factor_bps?: number
+  // the terms of an account that charges official prices; the amounts contain them
+  official_pricing?: { currency: string; rate_micros: number }
   input: number | null
   output: number | null
   cache_read?: number | null

@@ -76,10 +76,12 @@ export type Model = {
 
 export type Snapshot = { last_synced_at?: string; last_error?: string; upstream: Model[] }
 export type ResolvedPrice = {
-  source?: string; read_at?: string; base_model?: string; cost_factor_bps?: number; list?: PriceList
+  source?: string; read_at?: string; base_model?: string; cost_factor_bps?: number; list?: PriceList; official_pricing?: OfficialTerms
   currency: string; input: number | null; output: number | null
   cache_read?: number | null; cache_write?: number | null
 }
+/** The account charges official prices in this currency: rate_micros / 1e6 of it for one USD. */
+export type OfficialTerms = { currency: string; rate_micros: number }
 export type Rate = { currency: string } & Partial<Record<RateField, number>>
 export type RateField = "input_microdollars_per_1m" | "output_microdollars_per_1m" | "cache_read_microdollars_per_1m" | "cache_write_microdollars_per_1m"
 
@@ -120,6 +122,7 @@ export type Account = {
   billing_mode?: BillingMode
   cost_factor_bps?: number | null
   preferred_currency?: string
+  official_pricing?: OfficialTerms
   default_groups: string[] | null
   auto_sync: boolean
   sync_state?: Snapshot

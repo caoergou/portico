@@ -15,7 +15,7 @@ import { groupLabel, isCredentialErrorState } from "../overview/overview-data"
 import {
   addressConflict, credentialAllowed, defaultBillingModeForEndpoint, defaultPresetPattern, endpoint, expandEndpoint,
   iamAddress, knownCredential, matchingPreset, matchingPresetRegion, parseBillingPolicy, parsePaste, protocolAddress,
-  rateFields, rateInDisplay, rates, regionChoiceValue, serviceAccountAddress, shouldInterceptSmartPaste, validKey, type Draft,
+  rateFields, rateInDisplay, rates, regionChoiceValue, sameTerms, serviceAccountAddress, shouldInterceptSmartPaste, termsKey, validKey, OfficialPricingError, type Draft,
 } from "./account"
 import { AccountSaveError, BlockedAddress, RateLimited, directoryPost, publish, save, sync, testExplicit, validCard } from "./actions"
 import { CatalogPicker } from "./catalog"
@@ -36,7 +36,7 @@ type FeedbackKey =
   | "resetOrigin" | "reject" | "pasted" | "invalid" | "imported" | "ambiguous"
   | "refreshKey" | "vertexOnly" | "replacement" | "selectAtLeastOne"
   | "invalidAddress" | "missingKey" | "invalidKey" | "invalidSlug" | "invalidRates"
-  | "invalidCostFactor" | "trimmedSuffix" | "priceCurrencyChanged"
+  | "invalidCostFactor" | "invalidOfficialPricing" | "officialNeedsNoDefault" | "officialWait" | "trimmedSuffix" | "priceCurrencyChanged"
 
 const validEntitlements = (e: Entitlements) => Array.isArray(e.groups) && Array.isArray(e.default_groups)
 
@@ -470,10 +470,20 @@ function Editor({ missing, fullPage, account: current, accounts, directory, grou
     let policy
     try {
       policy = parseBillingPolicy(form, account)
-    } catch {
+    } catch (err) {
       setMoreOpen(true)
+      if (err instanceof OfficialPricingError) {
+        setInvalidField(err.key === "officialNeedsNoDefault" ? "rates" : "official")
+        setFeedback(err.key)
+        return
+      }
       setInvalidField("costFactor")
       setFeedback("invalidCostFactor")
+      return
+    }
+    if (policy.official_pricing && form.get("official_previewed") !== termsKey(policy)) {
+      setMoreOpen(true)
+      setFeedback("officialWait")
       return
     }
     const asks = {
@@ -600,6 +610,10 @@ function Editor({ missing, fullPage, account: current, accounts, directory, grou
     }
     if (refused.cost_factor_bps !== undefined && refused.cost_factor_bps !== account.cost_factor_bps) next.cost_factor_bps = refused.cost_factor_bps
     if (refused.preferred_currency !== undefined && refused.preferred_currency !== account.preferred_currency) next.preferred_currency = refused.preferred_currency
+    if (refused.official_pricing !== undefined && !sameTerms(refused.official_pricing, account.official_pricing)) {
+      next.official_pricing = refused.official_pricing ?? undefined
+      if (refused.cost_factor_bps !== undefined) next.cost_factor_bps = refused.cost_factor_bps // stated together
+    }
     if (name === account.name) setName(current.name)
     setRestoreDestination(!!(password.current?.value || reseal) &&
       (current.base_url !== account.base_url || current.proxy !== account.proxy || current.credential_env !== account.credential_env))

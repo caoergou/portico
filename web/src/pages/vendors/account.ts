@@ -28,7 +28,7 @@ export {
   type PasteResult,
 } from "./paste-parsers"
 import { endpoint, validModel, validKey, credentialAllowed, serviceAccountAddress, iamAddress } from "./paste-parsers"
-import { type Account, type BillingMode, type Directory, type Form, type Model, type Preset, type Rate, type ResolvedPrice, type Route } from "./contract"
+import { type Account, type BillingMode, type Directory, type Form, type Model, type OfficialTerms, type Preset, type Rate, type ResolvedPrice, type Route } from "./contract"
 
 export function suggested(preset?: Preset) {
   return [...new Set(preset?.deployments.map(item => item.model))].slice(0, 5)
@@ -80,11 +80,31 @@ export function formatCostFactorInput(bps?: number | null): string {
   return (bps / 10000).toFixed(4).replace(/\.?0+$/, "")
 }
 
-export function parseBillingPolicy(form: FormData, saved?: Account): {
-  billing_mode?: BillingMode
-  cost_factor_bps?: number
-  preferred_currency?: string
-} {
+/** A decimal as an integer of its last place, or undefined when it is not one. */
+function fixed(raw: string, places: number) {
+  const [, units, fraction = ""] = /^(\d+)(?:\.(\d+))?$/.exec(raw.trim()) ?? []
+  if (units === undefined || fraction.length > places) return
+  const value = Number(units + fraction.padEnd(places, "0"))
+  return Number.isSafeInteger(value) ? value : undefined
+}
+
+/** The terms of an account that charges official prices. Undefined while a number
+ * is missing or malformed: none of them has a default. */
+export function officialTerms(factor: string, currency: string, rate: string) {
+  const cost_factor_bps = fixed(factor, 4)
+  const rate_micros = currency === "USD" ? 1_000_000 : fixed(rate, 6)
+  if (!cost_factor_bps || cost_factor_bps > 1_000_000 || !/^[A-Z]{3}$/.test(currency) || !rate_micros || rate_micros > 1e12) return
+  return { cost_factor_bps, official_pricing: { currency, rate_micros } }
+}
+
+/** Names stated terms, so that a save can tell whether their effect was shown. */
+export const termsKey = (terms: { cost_factor_bps?: number; official_pricing?: OfficialTerms | null }) =>
+  [terms.cost_factor_bps, terms.official_pricing?.currency, terms.official_pricing?.rate_micros].join("/")
+
+export const sameTerms = (a?: OfficialTerms | null, b?: OfficialTerms | null) =>
+  a?.currency === b?.currency && a?.rate_micros === b?.rate_micros
+
+export function parseBillingPolicy(form: FormData, saved?: Account): Pick<Draft, "billing_mode" | "cost_factor_bps" | "preferred_currency" | "official_pricing"> {
   const rawMode = String(form.get("billing_mode") ?? "").trim() || "paygo"
   if (rawMode !== "paygo" && rawMode !== "subscription_quota" && rawMode !== "free_pool") throw new Error()
   const rawFactor = String(form.get("cost_factor") ?? "").trim()
@@ -99,7 +119,7 @@ export function parseBillingPolicy(form: FormData, saved?: Account): {
   const rawPref = String(form.get("preferred_currency") ?? "").trim().toUpperCase()
   if (rawPref && !/^[A-Z]{3}$/.test(rawPref)) throw new Error()
 
-  const out: { billing_mode?: BillingMode; cost_factor_bps?: number; preferred_currency?: string } = {}
+  const out: ReturnType<typeof parseBillingPolicy> = {}
   const priorMode = (saved?.billing_mode ?? "").trim()
   if (rawMode !== "paygo" || (priorMode && priorMode !== "paygo")) {
     out.billing_mode = rawMode
@@ -116,7 +136,20 @@ export function parseBillingPolicy(form: FormData, saved?: Account): {
   } else if (priorPref) {
     out.preferred_currency = ""
   }
+  if (form.has("official_pricing")) {
+    const terms = officialTerms(rawFactor, String(form.get("official_currency") ?? ""), String(form.get("official_rate") ?? ""))
+    if (!terms) throw new OfficialPricingError("invalidOfficialPricing")
+    if (rateFields.some(([key]) => String(form.get(key) ?? "").trim())) throw new OfficialPricingError("officialNeedsNoDefault")
+    Object.assign(out, terms)
+  } else if (saved?.official_pricing && form.has("official_pricing_shown")) {
+    out.official_pricing = null
+  }
   return out
+}
+
+export class OfficialPricingError extends Error {
+  readonly key: "invalidOfficialPricing" | "officialNeedsNoDefault"
+  constructor(key: OfficialPricingError["key"]) { super(key); this.key = key }
 }
 
 export function catalogRate(model: Model): Rate {
@@ -265,6 +298,7 @@ export type Draft = {
   name: string; base_url: string; provider?: string; credential_env: string; proxy: string
   default_groups: string[]; auto_sync: boolean; icon: string; weight: number; rate_card?: Rate
   billing_mode?: BillingMode; cost_factor_bps?: number; preferred_currency?: string
+  official_pricing?: OfficialTerms | null
 }
 
 // Construct the write shape explicitly. Echoing the whole view would resend
