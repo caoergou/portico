@@ -26,83 +26,74 @@ func makeCandidate(id string, priority, weight int, rev uint64) Candidate {
 	}
 }
 
+func testSessionSignal(principal, session string) SignalInput2026 {
+	return SignalInput2026{
+		PrincipalID: principal,
+		Headers:     map[string]string{"X-Session-Id": session},
+	}
+}
+
 func TestExtractSessionKeyPriority(t *testing.T) {
-	t.Run("explicit_session_id_wins_all", func(t *testing.T) {
-		k, src, ok := ExtractSessionKey(SessionInput{
-			SessionID:           "sess-explicit",
-			Headers:             map[string]string{"X-Session-Id": "sess-header"},
-			PromptCacheKey:      "cache-key",
-			ClaudeCodeSessionID: "cc-1",
-			FirstSystemMessage:  "sys",
-			FirstUserMessage:    "usr",
+	// Check the fingerprint as well as the source. Weaker signals must not
+	// split one session when a higher-priority field stays the same.
+	prefix := strings.Repeat("system ", 12)
+	for _, tc := range []struct {
+		name   string
+		header string
+		source SignalSource2026
+	}{
+		{"claude", "X-Claude-Code-Session-Id", SignalClaudeCodeHeader},
+		{"codex", "Session-Id", SignalCodexSessionHeader},
+		{"generic", "X-Session-ID", SignalAgentSessionHeader},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			in := SignalInput2026{
+				PrincipalID:           "member-1",
+				Headers:               map[string]string{tc.header: "session-1"},
+				PromptCacheKey:        "cache-1",
+				CanonicalSystemPrompt: prefix,
+			}
+			first, source, ok := ExtractSignalFingerprint2026(in)
+			if !ok || first == "" || source != tc.source {
+				t.Fatalf("expected %s, got %q", tc.source, source)
+			}
+			in.PromptCacheKey = "cache-2"
+			in.FirstUserMessage = "another prompt"
+			if next, _, _ := ExtractSignalFingerprint2026(in); next != first {
+				t.Fatal("weaker signals changed the session fingerprint")
+			}
+			in.Headers[tc.header] = "session-2"
+			if next, _, ok := ExtractSignalFingerprint2026(in); !ok || next == first {
+				t.Fatal("changing the session header did not change the fingerprint")
+			}
 		})
-		if !ok || src != SourceHeaderOrField || !strings.Contains(k, "sess-explicit") {
-			t.Fatalf("got (%q, %q, %v), want SourceHeaderOrField with sess-explicit", k, src, ok)
+	}
+
+	t.Run("cache_key_before_prefix", func(t *testing.T) {
+		in := SignalInput2026{PrincipalID: "member-1", PromptCacheKey: "pc-key-9", CanonicalSystemPrompt: prefix}
+		key, source, ok := ExtractSignal2026(in)
+		if !ok || source != SignalPromptCacheOrConv || !strings.Contains(key, "pc-key-9") {
+			t.Fatalf("expected prompt cache key, got source %q", source)
 		}
 	})
 
-	t.Run("header_x_session_id_case_insensitive", func(t *testing.T) {
-		k, src, ok := ExtractSessionKey(SessionInput{
-			Headers:        map[string]string{"X-Session-ID": "hdr-42"},
-			PromptCacheKey: "cache-key",
-		})
-		if !ok || src != SourceHeaderOrField || !strings.Contains(k, "hdr-42") {
-			t.Fatalf("got (%q, %q, %v), want SourceHeaderOrField with hdr-42", k, src, ok)
-		}
-	})
-
-	t.Run("prompt_cache_key_second", func(t *testing.T) {
-		k, src, ok := ExtractSessionKey(SessionInput{
-			PromptCacheKey:      "pc-key-9",
-			ClaudeCodeSessionID: "cc-9",
-			FirstUserMessage:    "hello",
-		})
-		if !ok || src != SourcePromptCacheKey || !strings.Contains(k, "pc-key-9") {
-			t.Fatalf("got (%q, %q, %v), want SourcePromptCacheKey", k, src, ok)
-		}
-	})
-
-	t.Run("client_session_third", func(t *testing.T) {
-		k1, src1, ok1 := ExtractSessionKey(SessionInput{
-			ClaudeCodeSessionID: "claude-sess-1",
-			FirstUserMessage:    "hello",
-		})
-		if !ok1 || src1 != SourceClientSession || !strings.Contains(k1, "claude-sess-1") {
-			t.Fatalf("got (%q, %q, %v), want SourceClientSession for Claude Code", k1, src1, ok1)
-		}
-		k2, src2, ok2 := ExtractSessionKey(SessionInput{
-			CodexSessionID:   "codex-sess-2",
-			FirstUserMessage: "hello",
-		})
-		if !ok2 || src2 != SourceClientSession || !strings.Contains(k2, "codex-sess-2") {
-			t.Fatalf("got (%q, %q, %v), want SourceClientSession for Codex", k2, src2, ok2)
-		}
-	})
-
-	t.Run("message_hash_fourth", func(t *testing.T) {
-		k1, src1, ok1 := ExtractSessionKey(SessionInput{
-			FirstSystemMessage: "You are a helpful assistant.",
-			FirstUserMessage:   "Explain Raft.",
-		})
-		k2, src2, ok2 := ExtractSessionKey(SessionInput{
-			FirstSystemMessage: "You are a helpful assistant.",
-			FirstUserMessage:   "Explain Raft.",
-		})
-		k3, _, _ := ExtractSessionKey(SessionInput{
-			FirstSystemMessage: "You are a helpful assistant.",
-			FirstUserMessage:   "Explain Paxos.",
-		})
-		if !ok1 || !ok2 || src1 != SourceMessageHash || src2 != SourceMessageHash {
-			t.Fatalf("expected SourceMessageHash, got (%v, %q)", ok1, src1)
+	t.Run("prefix_fallback", func(t *testing.T) {
+		in := SignalInput2026{PrincipalID: "member-1", CanonicalSystemPrompt: prefix, FirstUserMessage: "Explain Raft."}
+		k1, src1, ok1 := ExtractSignalFingerprint2026(in)
+		k2, src2, ok2 := ExtractSignalFingerprint2026(in)
+		in.FirstUserMessage = "Explain Paxos."
+		k3, src3, ok3 := ExtractSignalFingerprint2026(in)
+		if !ok1 || !ok2 || !ok3 || src1 != SignalFallbackPrefixHash || src2 != src1 || src3 != src1 {
+			t.Fatal("expected fallback fingerprints")
 		}
 		if k1 != k2 || k1 == k3 {
-			t.Fatalf("message hash determinism/uniqueness failed: k1=%q k2=%q k3=%q", k1, k2, k3)
+			t.Fatal("the same prefix must be stable and a different user message must change it")
 		}
 	})
 
 	t.Run("empty_returns_false", func(t *testing.T) {
-		if k, src, ok := ExtractSessionKey(SessionInput{}); ok || k != "" || src != SourceNone {
-			t.Fatalf("expected empty false, got (%q, %q, %v)", k, src, ok)
+		if key, src, ok := ExtractSignal2026(SignalInput2026{PrincipalID: "member-1"}); ok || key != "" || src != SignalNone {
+			t.Fatalf("expected no session signal, got source %q", src)
 		}
 	})
 }
@@ -110,7 +101,7 @@ func TestExtractSessionKeyPriority(t *testing.T) {
 // Check Key: same_session_same_deployment
 func TestSameSessionSameDeployment(t *testing.T) {
 	store := NewStore(Config{})
-	fp, _, ok := ExtractFingerprint("key-member-1", SessionInput{SessionID: "conv-100"})
+	fp, _, ok := ExtractSignalFingerprint2026(testSessionSignal("key-member-1", "conv-100"))
 	if !ok {
 		t.Fatal("expected fingerprint")
 	}
@@ -166,9 +157,7 @@ func TestNewSessionsFollowWeight(t *testing.T) {
 	counts := map[string]int{}
 	const totalSessions = 400
 	for i := 0; i < totalSessions; i++ {
-		fp, _, ok := ExtractFingerprint("key-member-1", SessionInput{
-			SessionID: fmt.Sprintf("new-session-%d", i),
-		})
+		fp, _, ok := ExtractSignalFingerprint2026(testSessionSignal("key-member-1", fmt.Sprintf("new-session-%d", i)))
 		if !ok {
 			t.Fatalf("session %d: expected fingerprint", i)
 		}
@@ -192,7 +181,7 @@ func TestNewSessionsFollowWeight(t *testing.T) {
 // Check Key: sticks_to_actual_answerer
 func TestSticksToActualAnswerer(t *testing.T) {
 	store := NewStore(Config{})
-	fp, _, _ := ExtractFingerprint("key-member-1", SessionInput{SessionID: "failover-sess"})
+	fp, _, _ := ExtractSignalFingerprint2026(testSessionSignal("key-member-1", "failover-sess"))
 	candidates := []Candidate{
 		makeCandidate("dep-primary", 10, 1, 1),
 		makeCandidate("dep-backup", 10, 1, 1),
@@ -225,7 +214,7 @@ func TestSticksToActualAnswerer(t *testing.T) {
 // Check Key: zero_usage_failure_not_recorded
 func TestZeroUsageFailureNotRecorded(t *testing.T) {
 	store := NewStore(Config{})
-	fp, _, _ := ExtractFingerprint("key-member-1", SessionInput{SessionID: "zero-usage-sess"})
+	fp, _, _ := ExtractSignalFingerprint2026(testSessionSignal("key-member-1", "zero-usage-sess"))
 	candidates := []Candidate{
 		makeCandidate("dep-a", 10, 1, 1),
 		makeCandidate("dep-b", 10, 1, 1),
@@ -278,7 +267,7 @@ func TestZeroUsageFailureNotRecorded(t *testing.T) {
 // Check Key: release_on_cooldown
 func TestReleaseOnCooldown(t *testing.T) {
 	store := NewStore(Config{})
-	fp, _, _ := ExtractFingerprint("key-member-1", SessionInput{SessionID: "cooldown-sess"})
+	fp, _, _ := ExtractSignalFingerprint2026(testSessionSignal("key-member-1", "cooldown-sess"))
 
 	store.Record(RecordOutcome{
 		Fingerprint:    fp,
@@ -311,7 +300,7 @@ func TestReleaseOnCooldown(t *testing.T) {
 func TestReleaseOnRevokeOrRevision(t *testing.T) {
 	t.Run("revoked_refuses_when_no_authorized_left", func(t *testing.T) {
 		store := NewStore(Config{})
-		fp, _, _ := ExtractFingerprint("key-member-1", SessionInput{SessionID: "revoke-sess"})
+		fp, _, _ := ExtractSignalFingerprint2026(testSessionSignal("key-member-1", "revoke-sess"))
 		store.Record(RecordOutcome{
 			Fingerprint:    fp,
 			PublicModel:    "gpt-5",
@@ -337,7 +326,7 @@ func TestReleaseOnRevokeOrRevision(t *testing.T) {
 
 	t.Run("revision_changed_releases_and_reselects", func(t *testing.T) {
 		store := NewStore(Config{})
-		fp, _, _ := ExtractFingerprint("key-member-1", SessionInput{SessionID: "rev-sess"})
+		fp, _, _ := ExtractSignalFingerprint2026(testSessionSignal("key-member-1", "rev-sess"))
 		store.Record(RecordOutcome{
 			Fingerprint:    fp,
 			PublicModel:    "gpt-5",
@@ -364,7 +353,7 @@ func TestReleaseOnRevokeOrRevision(t *testing.T) {
 
 	t.Run("disabled_releases", func(t *testing.T) {
 		store := NewStore(Config{})
-		fp, _, _ := ExtractFingerprint("key-member-1", SessionInput{SessionID: "disabled-sess"})
+		fp, _, _ := ExtractSignalFingerprint2026(testSessionSignal("key-member-1", "disabled-sess"))
 		store.Record(RecordOutcome{
 			Fingerprint:    fp,
 			PublicModel:    "gpt-5",
@@ -386,7 +375,7 @@ func TestReleaseOnRevokeOrRevision(t *testing.T) {
 	t.Run("ttl_expired_releases", func(t *testing.T) {
 		now, clock := newClock(time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC))
 		store := NewStore(Config{TTL: 30 * time.Minute, Now: clock})
-		fp, _, _ := ExtractFingerprint("key-member-1", SessionInput{SessionID: "ttl-sess"})
+		fp, _, _ := ExtractSignalFingerprint2026(testSessionSignal("key-member-1", "ttl-sess"))
 
 		store.Record(RecordOutcome{
 			Fingerprint:    fp,
@@ -410,7 +399,7 @@ func TestReleaseOnRevokeOrRevision(t *testing.T) {
 // Check Key: higher_priority_recovery
 func TestHigherPriorityRecovery(t *testing.T) {
 	store := NewStore(Config{})
-	fp, _, _ := ExtractFingerprint("key-member-1", SessionInput{SessionID: "prio-sess"})
+	fp, _, _ := ExtractSignalFingerprint2026(testSessionSignal("key-member-1", "prio-sess"))
 
 	// Round 1: high-priority tier is in cooldown, low-priority tier answers.
 	highDown := makeCandidate("dep-high", 100, 1, 1)
@@ -447,23 +436,18 @@ func TestHigherPriorityRecovery(t *testing.T) {
 func TestSubagentSeparate(t *testing.T) {
 	store := NewStore(Config{})
 
-	mainFP, _, okMain := ExtractFingerprint("key-member-1", SessionInput{
-		ClaudeCodeSessionID: "shared-client-session",
-	})
-	sub1FP, _, okSub1 := ExtractFingerprint("key-member-1", SessionInput{
-		ClaudeCodeSessionID: "shared-client-session",
-		IsSubagent:          true,
-		SubagentID:          "subagent-1",
-	})
-	sub2FP, _, okSub2 := ExtractFingerprint("key-member-1", SessionInput{
-		ClaudeCodeSessionID: "shared-client-session",
-		IsSubagent:          true,
-		SubagentID:          "subagent-2",
-	})
-	subAnonFP, _, okSubAnon := ExtractFingerprint("key-member-1", SessionInput{
-		ClaudeCodeSessionID: "shared-client-session",
-		IsSubagent:          true,
-	})
+	in := SignalInput2026{
+		PrincipalID: "key-member-1",
+		Headers:     map[string]string{"X-Claude-Code-Session-Id": "shared-client-session"},
+	}
+	mainFP, _, okMain := ExtractSignalFingerprint2026(in)
+	in.IsSubagent = true
+	in.SubagentID = "subagent-1"
+	sub1FP, _, okSub1 := ExtractSignalFingerprint2026(in)
+	in.SubagentID = "subagent-2"
+	sub2FP, _, okSub2 := ExtractSignalFingerprint2026(in)
+	in.SubagentID = ""
+	subAnonFP, _, okSubAnon := ExtractSignalFingerprint2026(in)
 	if !okMain || !okSub1 || !okSub2 || !okSubAnon {
 		t.Fatal("expected all fingerprints to succeed")
 	}
@@ -497,7 +481,7 @@ func TestSubagentSeparate(t *testing.T) {
 // Check Key: pin_and_filters_win
 func TestPinAndFiltersWin(t *testing.T) {
 	store := NewStore(Config{})
-	fp, _, _ := ExtractFingerprint("key-member-1", SessionInput{SessionID: "pin-sess"})
+	fp, _, _ := ExtractSignalFingerprint2026(testSessionSignal("key-member-1", "pin-sess"))
 	store.Record(RecordOutcome{
 		Fingerprint:    fp,
 		PublicModel:    "gpt-5",
@@ -570,16 +554,16 @@ func TestFingerprintOnly(t *testing.T) {
 		secretUserMsg   = "SECRET_USER_MSG_MARKER_6655"
 	)
 
-	inputs := []SessionInput{
-		{SessionID: secretSessionID},
-		{PromptCacheKey: secretCacheKey},
-		{FirstSystemMessage: secretSystemMsg, FirstUserMessage: secretUserMsg},
+	inputs := []SignalInput2026{
+		testSessionSignal(secretKeyID, secretSessionID),
+		{PrincipalID: secretKeyID, PromptCacheKey: secretCacheKey},
+		{PrincipalID: secretKeyID, CanonicalSystemPrompt: secretSystemMsg + " extra prefix text", FirstUserMessage: secretUserMsg},
 	}
 
 	candidates := []Candidate{makeCandidate("dep-a", 10, 1, 1)}
 	var dumped strings.Builder
 	for _, in := range inputs {
-		fp, _, ok := ExtractFingerprint(secretKeyID, in)
+		fp, _, ok := ExtractSignalFingerprint2026(in)
 		if !ok {
 			t.Fatalf("expected fingerprint for %+v", in)
 		}
@@ -627,8 +611,8 @@ func TestNoCrossMemberLeak(t *testing.T) {
 	store := NewStore(Config{})
 	const sharedSession = "same-session-id-across-members"
 
-	aliceFP, _, _ := ExtractFingerprint("key-alice", SessionInput{SessionID: sharedSession})
-	bobFP, _, _ := ExtractFingerprint("key-bob", SessionInput{SessionID: sharedSession})
+	aliceFP, _, _ := ExtractSignalFingerprint2026(testSessionSignal("key-alice", sharedSession))
+	bobFP, _, _ := ExtractSignalFingerprint2026(testSessionSignal("key-bob", sharedSession))
 	if aliceFP == bobFP {
 		t.Fatalf("different members must never produce the same fingerprint: %q", aliceFP)
 	}
@@ -669,7 +653,7 @@ func TestBoundedMemory(t *testing.T) {
 	// Insert first 50 entries: sess-0 .. sess-49.
 	fps := make([]string, 100)
 	for i := 0; i < 100; i++ {
-		fp, _, _ := ExtractFingerprint("key-1", SessionInput{SessionID: fmt.Sprintf("sess-%d", i)})
+		fp, _, _ := ExtractSignalFingerprint2026(testSessionSignal("key-1", fmt.Sprintf("sess-%d", i)))
 		fps[i] = fp
 	}
 	for i := 0; i < capacity; i++ {
@@ -719,7 +703,7 @@ func TestCacheReadObserved(t *testing.T) {
 	runSim := func(affinityEnabled bool) (cacheReadTokens, cacheWriteTokens int) {
 		store := NewStore(Config{})
 		store.SetModelEnabled("gpt-5", affinityEnabled)
-		fp, _, _ := ExtractFingerprint("key-1", SessionInput{SessionID: "long-coding-session"})
+		fp, _, _ := ExtractSignalFingerprint2026(testSessionSignal("key-1", "long-coding-session"))
 		candidates := []Candidate{
 			makeCandidate("dep-a", 10, 1, 1),
 			makeCandidate("dep-b", 10, 1, 1),
@@ -770,10 +754,9 @@ func TestConcurrentRace(t *testing.T) {
 			for i := 0; i < 200; i++ {
 				keyID := fmt.Sprintf("key-%d", worker%4)
 				sessID := fmt.Sprintf("sess-%d", (worker*17+i)%200)
-				fp, _, _ := ExtractFingerprint(keyID, SessionInput{
-					SessionID:  sessID,
-					IsSubagent: i%5 == 0,
-				})
+				in := testSessionSignal(keyID, sessID)
+				in.IsSubagent = i%5 == 0
+				fp, _, _ := ExtractSignalFingerprint2026(in)
 				res := store.Rank(candidates, RankOptions{
 					Fingerprint: fp,
 					PublicModel: "gpt-5",
@@ -829,15 +812,18 @@ func TestReviewFixes_ZeroUsageGuardAndSubagentFramingAndPinnedFilter(t *testing.
 	}
 
 	// 2. Subagent framing must not collide between anonymous subagent, SubagentID="true", or crafted SessionID.
-	fpAnon, _, ok := ExtractFingerprint("key-s", SessionInput{SessionID: "sess-1", IsSubagent: true})
+	in := testSessionSignal("key-s", "sess-1")
+	in.IsSubagent = true
+	fpAnon, _, ok := ExtractSignalFingerprint2026(in)
 	if !ok {
 		t.Fatalf("expected anonymous subagent fingerprint")
 	}
-	fpNamedTrue, _, ok := ExtractFingerprint("key-s", SessionInput{SessionID: "sess-1", IsSubagent: true, SubagentID: "true"})
+	in.SubagentID = "true"
+	fpNamedTrue, _, ok := ExtractSignalFingerprint2026(in)
 	if !ok {
 		t.Fatalf("expected named subagent fingerprint")
 	}
-	fpCrafted, _, ok := ExtractFingerprint("key-s", SessionInput{SessionID: "sess-1\x00subagent:true"})
+	fpCrafted, _, ok := ExtractSignalFingerprint2026(testSessionSignal("key-s", "sess-1\x00subagent:true"))
 	if !ok {
 		t.Fatalf("expected crafted session fingerprint")
 	}
