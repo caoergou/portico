@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button"
 import { useI18n } from "@/i18n"
 import { calloutAlignClass, useChartInteraction } from "@/lib/chart-interaction"
 import { dayText } from "@/lib/time"
-import { inDisplay } from "@/lib/currency"
+import { formatMoney, inDisplay } from "@/lib/currency"
 import { confirmedUSD, formatCount, formatUSD, isModel, modelName, validSpendDays, type DailyBucket } from "./overview-data"
 import { useWidth } from "./use-width"
 
@@ -26,14 +26,21 @@ function niceAxisMax(rawMax: number): number {
   return Number((step * exp).toPrecision(6))
 }
 
-function tickCurrency(value: number, axisMax: number): string {
-  // Ticks stay short to fit the axis; outside USD the total beside the chart names the currency.
-  const [[code, amount]] = Object.entries(inDisplay({ USD: value }))
-  if (code !== "USD") return amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-  if (axisMax >= 2 && Number.isInteger(value)) {
-    return "$" + value.toLocaleString("en-US")
+// Use the rounded display scale directly. Converting back and forth can put
+// a value on the wrong side of the smallest amount the axis can name.
+function axisTicks(max: number, code: string) {
+  const tick = (share: number) => {
+    const value = max * share
+    // The heading gives the currency. Keep the dollar sign on USD ticks.
+    const label = code === "USD" && max >= 2 && Number.isInteger(value)
+      ? "$" + value.toLocaleString("en-US")
+      : formatMoney(value, code).replace(` ${code}`, "")
+    return { share, label }
   }
-  return formatUSD(value)
+  const zero = tick(0)
+  if (!max) return [zero]
+  const middle = tick(0.5), top = tick(1)
+  return middle.label === zero.label || middle.label === top.label ? [zero, top] : [zero, middle, top]
 }
 
 type Series = { key: string; label: string; color: string; dot: string; other: boolean }
@@ -155,13 +162,13 @@ function SpendPlot({ days, bucket }: SpendChartProps) {
                 <line x1="0" y1="0" x2="0" y2="6" stroke="var(--muted-foreground)" strokeWidth="2" />
               </pattern>
             </defs>
-            {(max > 0 || empty) && [0, 0.5, 1].map((share) => {
+            {(max > 0 || empty) && axisTicks(dispMax, dispCode).map(({ share, label }) => {
               const value = max * share
               return (
                 <g key={share}>
                   <line x1={PAD.left} x2={width - PAD.right} y1={y(value)} y2={y(value)} className="stroke-border" strokeWidth={1} />
                   <text x={PAD.left - 8} y={y(value)} dy="0.32em" textAnchor="end" className="fill-muted-foreground text-xs tabular-nums">
-                    {tickCurrency(value, max)}
+                    {label}
                   </text>
                 </g>
               )
