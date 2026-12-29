@@ -174,6 +174,7 @@ class Host extends EventTarget {
     if (text !== '') this.appendChild(document.createTextNode(text))
   }
   get isConnected() { return this === document.body || !!this.parentNode?.isConnected }
+  get dataset() { return { requestId: this.attrs.get('data-request-id') } }
   get disabled() { return this.attrs.has('disabled') }
   get value() { return this._value ?? this.attrs.get('value') ?? '' }
   set value(text) { this._value = String(text) }
@@ -185,6 +186,7 @@ class Host extends EventTarget {
   contains(node) { return this.all(n => n === node).length > 0 }
   scrollTo({ top }) { this.scrollTop = top }
   scrollIntoView() {} // nothing is laid out here
+  getBoundingClientRect() { return { top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0, x: 0, y: 0 } }
   getClientRects() { return [] } // nothing is laid out here
   appendChild(node) { this.insertBefore(node, null) }
   insertBefore(node, next) {
@@ -234,6 +236,8 @@ class Host extends EventTarget {
     return this.emit('click')
   }
   querySelectorAll(selector) {
+    if (selector === '[data-request-id]') return this.all(n => n.attrs.has('data-request-id'))
+    if (selector === 'header') return this.tags('header')
     if (selector === '[aria-live], [data-radix-aria-hidden-exclude]') {
       return this.all(n => n.attrs.has('aria-live') || n.attrs.has('data-radix-aria-hidden-exclude'))
     }
