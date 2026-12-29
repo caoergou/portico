@@ -87,11 +87,11 @@ These steps are for Compose. For an instance that runs with `docker run`, use [U
 Use these registry steps only for a verified release and a supported source database. For a local build, test with a copy first, keep the local image override and skip the registry pull.
 
 1. Read the [steps for each release](#steps-for-each-release) after yours. Record the current `PORTICO_IMAGE` tag before making changes, and confirm you have an off-host copy of the credential sealing key and a recent database backup.
-2. Update `PORTICO_IMAGE` in `.env` (or replace `compose.yaml` from the new release).
-3. Pull and recreate the container:
+2. Set `PORTICO_IMAGE` in `.env` to the verified release image. Alternatively, use the new release’s `compose.yaml` and remove any image override. Run `docker compose config --images`. Stop if the image differs from the verified reference.
+3. Pull the verified image and recreate the container. The source Compose file disables automatic pulls, so override the pull policy for this command only.
 
    ```sh
-   docker compose pull portico
+   docker compose pull --policy always portico
    docker compose up -d portico
    ```
 
