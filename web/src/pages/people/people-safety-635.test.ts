@@ -2,6 +2,7 @@ import * as React from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
+import { CountFilter, ListFilters } from "@/components/filters"
 import * as i18n from "@/i18n"
 import { I18nProvider, translate } from "@/i18n"
 import { PortalError } from "@/lib/portal"
@@ -281,19 +282,68 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe("issue #635 Fix 1: personal limit save refreshes Members list and surfaces reload errors", () => {
-  function setupWindowEventTarget() {
-    const win = Object.assign(new EventTarget(), {
-      location: new URL("https://portal.invalid/people"),
-      history: { pushState: vi.fn(), replaceState: vi.fn() },
-      setTimeout,
-      clearTimeout,
-      scrollTo: vi.fn(),
-    })
-    vi.stubGlobal("window", win)
-    return win
+function setupWindowEventTarget(phone = false) {
+  const win = Object.assign(new EventTarget(), {
+    location: new URL("https://portal.invalid/people"),
+    history: { pushState: vi.fn(), replaceState: vi.fn() },
+    matchMedia: () => ({ matches: phone }),
+    setTimeout,
+    clearTimeout,
+    scrollTo: vi.fn(),
+  })
+  vi.stubGlobal("window", win)
+  return win
+}
+
+describe("Members filters", () => {
+  function filters(phone: boolean, search: string, rows = people) {
+    const win = setupWindowEventTarget(phone)
+    vi.stubGlobal("PopStateEvent", Event)
+    win.location.search = search
+    const members = createHarness(Members)
+    members.render({ people: rows, groups: [], groupName: (g) => g, page: { current: null }, openGroups: vi.fn() })
+    const bar = members.find((el) => el.type === ListFilters)!.props as React.ComponentProps<typeof ListFilters>
+    return { bar, replace: win.history.replaceState }
   }
 
+  const link = "?q=alice&group=engineering&show=near&page=3"
+
+  it("puts the counts and group together on a phone and keeps the search when clearing", () => {
+    const { bar, replace } = filters(true, link, [{ ...people[3], limit_state: "near" }, people[2]])
+    expect(bar.search).toMatchObject({ props: { label: "Find member" } })
+    expect(bar.lead).toBeFalsy()
+    const [status, group] = bar.fields
+    expect(group).toMatchObject({ id: "group", value: "engineering" })
+    expect(status).toMatchObject({ id: "show", value: "near", none: "All · 1", options: [
+      { value: "blocked", note: "0" }, { value: "near", note: "1" }, { value: "unlimited", note: "0" },
+      { value: "unused", note: "0" }, { value: "disabled", note: "0" },
+    ] })
+    bar.change("show", "")
+    expect(replace).toHaveBeenLastCalledWith(null, "", "/people?q=alice&group=engineering")
+    bar.change("group", "")
+    expect(replace).toHaveBeenLastCalledWith(null, "", "/people?q=alice&show=near")
+    bar.clear()
+    expect(replace).toHaveBeenLastCalledWith(null, "", "/people?q=alice")
+  })
+
+  it("offers status even without groups and treats an unknown status as All", () => {
+    const { bar, replace } = filters(true, "?show=old", [{ ...people[0], groups: [] }])
+    expect(bar.fields).toMatchObject([{ id: "show", value: "", none: "All · 1" }])
+    bar.change("show", "disabled")
+    expect(replace).toHaveBeenLastCalledWith(null, "", "/people?show=disabled")
+  })
+
+  it("keeps desktop counts separate and clears just the group", () => {
+    const { bar, replace } = filters(false, link)
+    expect(bar.search).toMatchObject({ props: { label: "Name, email or group" } })
+    expect(bar.lead).toMatchObject({ type: CountFilter, props: { value: "near" } })
+    expect(bar.fields).toMatchObject([{ id: "group", value: "engineering" }])
+    bar.clear()
+    expect(replace).toHaveBeenLastCalledWith(null, "", "/people?q=alice&show=near")
+  })
+})
+
+describe("issue #635 Fix 1: personal limit save refreshes Members list and surfaces reload errors", () => {
   function renderLimitForm(opts: { saved?: () => void; close?: () => void }) {
     mockEnglishI18n()
     vi.spyOn(portal, "usePortal").mockImplementation((path) => {
