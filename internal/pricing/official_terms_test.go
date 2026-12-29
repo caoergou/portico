@@ -25,8 +25,10 @@ func tieredCatalog() *catalog.Catalog {
 func amounts(t *testing.T, got []*int64, want ...int64) {
 	t.Helper()
 	for i, p := range got {
-		if p == nil || *p != want[i] {
-			t.Errorf("amount %d: got %v, want %d", i, p, want[i])
+		if p == nil {
+			t.Errorf("amount %d: unknown, want %d", i, want[i])
+		} else if *p != want[i] {
+			t.Errorf("amount %d: got %d, want %d", i, *p, want[i])
 		}
 	}
 }
