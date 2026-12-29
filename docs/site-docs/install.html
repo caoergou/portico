@@ -82,9 +82,9 @@
 </ol>
 <pre><code class="language-sh">docker volume ls -q --filter &#x27;name=^portico-(data|keys)$&#x27;</code></pre>
 
-<p>No output means that both are free. If a name appears, it belongs to an earlier installation. Then choose two other names, such as <code>portico2-data</code> and <code>portico2-keys</code>, and write them instead of <code>portico-data</code> and <code>portico-keys</code> in every command and file of this guide and the <a href="upgrade-and-backup.html">upgrade guide</a>.</p>
+<p>No output means that both are free. If a name appears, it belongs to an earlier installation. Stop here and read <a href="upgrade-and-backup.html">backup and compatibility</a> first: this guide is for a new instance.</p>
 <ol start="3">
-<li><strong>For OIDC, do not run this command.</strong> Continue with <a href="#optional-oidc-sign-in">Optional OIDC sign-in</a>, which has its own start command. For local accounts, stop the demo if it occupies port 8080, then start Portico.</li>
+<li>If the local demo is still running, stop it first: it occupies port 8080. <strong>For OIDC, do not run the command below.</strong> Continue with <a href="#optional-oidc-sign-in">Optional OIDC sign-in</a>, which has its own start command. For local accounts, start Portico.</li>
 </ol>
 <pre><code class="language-sh">docker run -d --name portico -p 127.0.0.1:8080:8080 -v portico-data:/var/lib/portico -v portico-keys:/keys portico</code></pre>
 
@@ -102,7 +102,7 @@
 
 <p>The code expires after one hour. To get a new one, run <code>docker restart portico</code>, wait until the log shows a second line with <code>portico listening</code>, and repeat this step.</p>
 <ol start="6">
-<li>Open <a href="http://localhost:8080/setup">http://localhost:8080/setup</a> on the host. Enter the setup code, confirm the public URL, and create the first administrator account with a password of at least 10 characters. Until this is done, every API answers <code>503 setup_required</code>.</li>
+<li>Open <a href="http://localhost:8080/setup">http://localhost:8080/setup</a> on the host. Enter the setup code, confirm the public URL, and create the first administrator account with a password of at least 10 characters. Until this is done, model calls such as <code>/v1/models</code> answer <code>503 setup_required</code>.</li>
 <li>On the completion screen, download the one-time backup of the credential sealing key and store it in a restricted secret store outside the host and data volume. Without it, saved provider keys and proxy credentials cannot be decrypted after a volume loss.</li>
 </ol>
 <h3 id="change-settings-later">Change settings later</h3>
@@ -114,7 +114,7 @@
 
 <p>This setting updates the model catalog and its prices regularly.</p>
 <ol start="2">
-<li>Next to it, save the complete command as <code>portico-run.sh</code>. If you started Portico with other volume names, another port or more options, write yours here.</li>
+<li>Next to it, save the complete command as <code>portico-run.sh</code>. If you started Portico with another port or more options, write yours here.</li>
 </ol>
 <pre><code class="language-sh">docker run -d --name portico \&#10;  --read-only --cap-drop ALL --security-opt no-new-privileges \&#10;  --restart unless-stopped --stop-timeout 20 \&#10;  --env-file portico.env \&#10;  -p 127.0.0.1:8080:8080 \&#10;  -v portico-data:/var/lib/portico -v portico-keys:/keys \&#10;  portico</code></pre>
 
@@ -125,12 +125,11 @@
 <pre><code class="language-sh">docker stop portico&#10;docker rm portico&#10;sh portico-run.sh</code></pre>
 
 <p>Then run <code>docker logs portico</code> until it shows <code>portico listening</code>. If Docker or the log reports an error, correct the file and repeat this step.</p>
-<p><strong>To change the port,</strong> change two things. In <code>portico-run.sh</code>, change the first <code>8080</code>. In <code>portico.env</code>, set the address that you open in the browser, for example <code>PORTICO_PUBLIC_URL=http://localhost:9090</code>. Portico saved the earlier address during setup. Without the new one, it refuses sign-in with <code>403 origin_mismatch</code>. Behind an HTTPS reverse proxy the public address stays the same: point the proxy at the new port instead.</p>
 <p><strong>The sections below are written for Compose.</strong> Where they say <code>.env</code>, use <code>portico.env</code>. Where they say <code>docker compose up -d</code>, repeat step 3. <code>PORTICO_PORT</code> works only in Compose.</p>
 <p>To upgrade or roll back, follow <a href="upgrade-and-backup.html#upgrade-a-single-container">Upgrade a single container</a>.</p>
 <h3 id="use-compose-when-the-host-runs-for-other-people">Use Compose when the host runs for other people</h3>
-<p><strong>Already running Portico with <code>docker run</code>? Skip these steps</strong> and go to <a href="#move-a-running-instance-to-compose">Move a running instance to Compose</a>. The steps here create a second, empty instance.</p>
-<p>Compose v2 runs the same image with a read-only root file system, no Linux capabilities, automatic restarts, regular updates of the model catalog and its prices, and all settings in one <code>.env</code> file.</p>
+<p><strong>Already running Portico with <code>docker run</code>?</strong> The steps here create a new, empty instance. They do not move the data of the one you run.</p>
+<p>Compose v2 runs the same image with a read-only root file system, no Linux capabilities, automatic restarts and regular updates of the model catalog and its prices.</p>
 <ol>
 <li>Build the image as in step 1 of <a href="#start-a-new-instance">Start a new instance</a>. Copy <a href="https://github.com/caoergou/portico/blob/main/deploy/selfhost/compose.yaml">compose.yaml</a> into a new, empty directory.</li>
 <li>In that directory create a new <code>.env</code> with these settings. Choose a project name unused on this host to isolate the volumes. If the shell already sets either variable, unset it or use the intended value. For OIDC, add the settings from <a href="#optional-oidc-sign-in">Optional OIDC sign-in</a> now. The Compose file names the future release by default, so the image setting is required until then.</li>
@@ -147,42 +146,6 @@
 </ol>
 <pre><code class="language-sh">docker compose exec portico portico-server setup-token</code></pre>
 
-<h3 id="move-a-running-instance-to-compose">Move a running instance to Compose</h3>
-<p>The instance keeps its data, keys and accounts. Do the steps in this order: Compose must know your volumes before its first start.</p>
-<ol>
-<li>Copy <a href="https://github.com/caoergou/portico/blob/main/deploy/selfhost/compose.yaml">compose.yaml</a> into a new, empty directory. This command shows the names of your two volumes:</li>
-</ol>
-<pre><code class="language-sh">docker inspect --format &#x27;{{range .Mounts}}{{println .Name .Destination}}{{end}}&#x27; portico</code></pre>
-
-<ol start="2">
-<li>Save this as <code>compose.override.yaml</code> next to <code>compose.yaml</code>. After each <code>name:</code>, write your volume: first the one at <code>/var/lib/portico</code>, then the one at <code>/keys</code>.</li>
-</ol>
-<pre><code class="language-yaml">volumes:&#10;  portico-data:&#10;    name: portico-data&#10;    external: true&#10;  portico-keys:&#10;    name: portico-keys&#10;    external: true</code></pre>
-
-<ol start="3">
-<li>Create <code>.env</code> in the same directory. Choose a project name unused on this host. If the first number in <code>-p</code> of your <code>docker run</code> command is not <code>8080</code>, add it as <code>PORTICO_PORT</code>.</li>
-</ol>
-<pre><code class="language-env">COMPOSE_PROJECT_NAME=portico&#10;PORTICO_IMAGE=portico</code></pre>
-
-<ol start="4">
-<li>If you have a <code>portico.env</code>, copy its lines into <code>.env</code>. Put secret values in single quotes, so that Compose takes them literally, and run <code>chmod 600 .env</code>. Then look for each name under <code>environment</code> in <code>compose.yaml</code>:</li>
-</ol>
-<ul>
-<li><strong>It is listed there:</strong> the copied line is enough.</li>
-<li><strong>It is not listed</strong>, such as <code>PORTICO_DATABASE_URL</code>, <code>PORTICO_CREDENTIAL_SEAL_KEYS</code> or <code>PORTICO_OPERATOR_SOCKET</code>: Compose does not pass it to Portico by itself. Also add a line for it to <code>compose.override.yaml</code>:</li>
-</ul>
-<pre><code class="language-yaml">services:&#10;  portico:&#10;    environment:&#10;      PORTICO_DATABASE_URL: ${PORTICO_DATABASE_URL}</code></pre>
-
-<p>If your command mounts a file such as <code>portico.yaml</code>, add that mount under <code>services.portico.volumes</code> in the same file.</p>
-<ol start="5">
-<li>Run <code>docker compose config --images</code> and check for <code>portico</code>. Then replace the container:</li>
-</ol>
-<pre><code class="language-sh">docker stop portico&#10;docker rm portico&#10;docker compose up -d --wait --pull never</code></pre>
-
-<p>Compose uses the two existing volumes and creates none. If it says that an external volume was not found, correct the name in <code>compose.override.yaml</code> and repeat the last command.</p>
-<ol start="6">
-<li>Open Portico at the same address as before and sign in as before, with your existing administrator. The instance is already set up, so there is no setup code and no setup page. Do not run <code>portico-run.sh</code> again: two containers must not use the same volumes.</li>
-</ol>
 <h2 id="use-portico-on-your-own">Use Portico on your own</h2>
 <p>Use the administrator account you just created. You can skip creating groups, service accounts, shared limits and OIDC. The tests and requests below may cost money.</p>
 <ol>
@@ -330,7 +293,6 @@ kubectl -n portico exec deploy/portico -- portico-server requests -id &lt;reques
 <li><a href="#start-a-new-instance">Start a new instance</a><ul>
 <li><a href="#change-settings-later">Change settings later</a></li>
 <li><a href="#use-compose-when-the-host-runs-for-other-people">Use Compose when the host runs for other people</a></li>
-<li><a href="#move-a-running-instance-to-compose">Move a running instance to Compose</a></li>
 </ul>
 </li>
 <li><a href="#use-portico-on-your-own">Use Portico on your own</a></li>

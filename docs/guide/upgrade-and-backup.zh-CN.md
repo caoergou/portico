@@ -106,25 +106,25 @@ portico-server migrate-to-postgres --sqlite-path /var/lib/portico/portico.db --p
 
 ### 升级单个容器
 
-以下步骤适用于用 `docker run` 运行的实例，会用到 `portico-run.sh` 和 `portico.env`。还没有这两个文件时，先做[以后修改设置](install.zh-CN.md#以后修改设置)的第 1、2 步。所有命令都在这两个文件所在的目录里运行。
+以下步骤适用于用 `docker run` 启动、数据保存在默认 SQLite 数据库里的实例。升级时需要 `portico-run.sh` 和 `portico.env`。还没有这两个文件时，先做[以后修改设置](install.zh-CN.md#以后修改设置)的第 1、2 步。所有命令都在这两个文件所在的目录里运行。
 
-1. 先做上面清单的第 1 步。然后给正在运行的镜像另起一个名字，再构建新镜像。这期间 Portico 继续运行。
+1. 先做上面清单的第 1 步。给当前容器使用的镜像再打一个标签，然后构建新镜像。这期间 Portico 继续运行。
 
    ```sh
    docker tag "$(docker inspect --format '{{.Image}}' portico)" portico:previous
    docker build -t portico https://github.com/caoergou/portico.git
    ```
 
-2. 停止 Portico，把数据目录从卷里复制出来。如果已有同名的旧副本，先把它移走。使用 PostgreSQL 时，还要用 `pg_dump` 备份，因为这份副本不含数据库。
+2. 停止 Portico，把数据目录从卷里复制出来。如果已有同名的旧副本，先把它移走。
 
    ```sh
    docker stop portico
    (umask 077; docker cp portico:/var/lib/portico - > portico-data-backup.tar)
    ```
 
-   把这个文件另存一份到宿主机之外。它不含封存密钥，封存密钥要单独保存。
+   把这个文件备份到宿主机之外。文件中不含封存密钥，请单独保存密钥。
 
-3. 确认 `portico-run.sh` 的最后一行是 `portico`，以前回滚过的也要确认。然后启动新镜像：
+3. 确认 `portico-run.sh` 的最后一行是 `portico`。即使之前回滚过，也要检查这一行。然后用新镜像启动容器。
 
    ```sh
    docker rm portico
@@ -273,10 +273,10 @@ portico-server migrate-to-postgres --sqlite-path /var/lib/portico/portico.db --p
    docker rm -v portico-restore
    ```
 
-   副本只到升级的那一刻。之后的请求、花费和修改只在旧卷里。
+   副本只包含截至升级时的数据。升级后的请求、花费和修改只保存在旧卷里。
 
 3. 在 `portico-run.sh` 里，把 `portico-data` 改成 `portico-data-restored`，再运行第 1 步的命令。
-4. 做上面的第 5 步。
+4. 执行上文「手动离线备份与安全回滚步骤」中的第 5 步。
 
 ---
 

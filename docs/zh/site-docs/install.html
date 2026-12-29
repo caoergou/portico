@@ -71,9 +71,9 @@
 </blockquote>
 <p>部署需要一台装有 Docker 的主机。一个人使用时步骤相同，你自己就是管理员。默认只允许从部署主机访问。<strong>首次启动前先选定登录方式。</strong> 默认使用本地账号。需要公司单点登录时，请在首次启动前配置 <a href="#可选-oidc-登录">OIDC</a>。用本地账号初始化后，无法原地切换到 OIDC。</p>
 <h2 id="新建实例">新建实例</h2>
-<p>首次公开发布目标是 <strong>v0.1.0</strong>，目前还没有发布，请不要从镜像仓库拉取。镜像发布之前，由第 1 步在本机构建。新实例要用全新的卷，已有的数据库和密钥卷请分开保留。若有旧数据，先阅读<a href="upgrade-and-backup.html">备份与兼容性说明</a>再操作。</p>
+<p>首个公开版本预计是 <strong>v0.1.0</strong>，目前尚未发布。请按第 1 步在本机构建镜像，暂时不要从镜像仓库拉取。新实例要用全新的卷。已有的数据库和密钥卷请另行保留。若有旧数据，先阅读<a href="upgrade-and-backup.html">备份与兼容性说明</a>再操作。</p>
 <ol>
-<li>构建镜像，首次构建要几分钟。运行本地演示时已经构建过 <code>portico</code> 的，跳过这一步。</li>
+<li>构建镜像。首次构建要几分钟。如果运行本地演示时已经构建过 <code>portico</code>，可以跳过这一步。</li>
 </ol>
 <pre><code class="language-sh">docker build -t portico https://github.com/caoergou/portico.git</code></pre>
 
@@ -82,14 +82,14 @@
 </ol>
 <pre><code class="language-sh">docker volume ls -q --filter &#x27;name=^portico-(data|keys)$&#x27;</code></pre>
 
-<p>没有输出，说明两个名字都可用。如果列出了某个名字，它属于以前的安装。这时另选两个名字，例如 <code>portico2-data</code> 和 <code>portico2-keys</code>，并在本文和<a href="upgrade-and-backup.html">升级指南</a>的每条命令、每个文件里，用它们代替 <code>portico-data</code> 和 <code>portico-keys</code>。</p>
+<p>没有输出，说明两个卷名都可用。如果有输出，说明以前安装时已用过列出的卷名。请先停在这里，阅读<a href="upgrade-and-backup.html">备份与兼容性说明</a>。本文只适用于新建实例。</p>
 <ol start="3">
-<li><strong>使用 OIDC 时，不要运行这条命令。</strong> 请转到<a href="#可选-oidc-登录">可选 OIDC 登录</a>，那里有单独的启动命令。使用本地账号时，演示若占用 8080 端口，先停止演示，再启动 Portico。</li>
+<li>如果本地演示还在运行，先停止演示，它占用 8080 端口。<strong>使用 OIDC 时，不要运行下面这条命令。</strong> 请改用<a href="#可选-oidc-登录">可选 OIDC 登录</a>一节的启动命令。使用本地账号时，运行下面的命令启动 Portico。</li>
 </ol>
 <pre><code class="language-sh">docker run -d --name portico -p 127.0.0.1:8080:8080 -v portico-data:/var/lib/portico -v portico-keys:/keys portico</code></pre>
 
 <p><code>portico-data</code> 存放数据库，<code>portico-keys</code> 存放自动生成的密钥。请保留这两个卷。不挂载卷时，删除容器会一并删掉数据。</p>
-<p>如果 Docker 提示端口已被占用（<code>port is already allocated</code>），运行 <code>docker rm portico</code>。然后把命令里的第一个 <code>8080</code> 换成别的数字，重新运行，第 6 步的地址也用这个数字。</p>
+<p>如果 Docker 提示端口已被占用（<code>port is already allocated</code>），运行 <code>docker rm portico</code>。把上面启动命令中的第一个 <code>8080</code> 换成其他端口号，再运行一次启动命令。第 6 步的地址也要改用这个端口号。</p>
 <ol start="4">
 <li>重复运行这条命令，直到日志出现 <code>portico listening</code>，一般只要几秒。如果容器停止了，日志最后一行会写明原因。</li>
 </ol>
@@ -100,40 +100,39 @@
 </ol>
 <pre><code class="language-sh">docker exec portico portico-server setup-token</code></pre>
 
-<p>初始化口令在一小时后过期。需要新口令时，运行 <code>docker restart portico</code>，等日志里出现第二行 <code>portico listening</code>，再重做这一步。</p>
+<p>初始化口令在一小时后过期。需要新口令时，运行 <code>docker restart portico</code>，等日志里第二次出现 <code>portico listening</code>，再重做这一步。</p>
 <ol start="6">
-<li>在宿主机上打开 <a href="http://localhost:8080/setup">http://localhost:8080/setup</a>。输入初始化口令、确认公开地址，并创建首位管理员账号（密码至少 10 个字符）。完成之前，所有 API 都返回 <code>503 setup_required</code>。</li>
-<li>在完成页面上，下载一次性的凭证封存密钥备份，并将其保存在宿主机与数据卷之外、受访问控制的密钥库中。缺少该密钥时，数据卷丢失后将无法解密已保存的供应商密钥与出站代理凭证。</li>
+<li>在宿主机上打开 <a href="http://localhost:8080/setup">http://localhost:8080/setup</a>。输入初始化口令、确认公开地址，并创建首位管理员账号（密码至少 10 个字符）。完成之前，<code>/v1/models</code> 这类模型接口返回 <code>503 setup_required</code>。</li>
+<li>在初始化完成页面下载凭证封存密钥的备份。备份只能下载一次。请将备份存入有访问控制的密钥库。密钥库必须位于宿主机和数据卷之外。如果数据卷丢失，又没有这把密钥，就无法解密已保存的供应商密钥和出站代理凭证。</li>
 </ol>
 <h3 id="以后修改设置">以后修改设置</h3>
-<p>修改设置时，要用原来的全部选项加上这次的改动，重新创建容器。数据保留在卷里。请把这些选项保存在两个文件里，避免遗漏。这样还会加上 Compose 具备的那些保护。</p>
+<p>修改设置后，需要重新创建容器。除了这次修改的选项，其他启动选项都要保持不变。数据保留在卷里。请把启动选项保存在下面两个文件里，避免遗漏。这样还会启用与 Compose 相同的保护措施。</p>
 <ol>
-<li>在一个单独的目录里，把设置存为 <code>portico.env</code>。用 OIDC 启动的实例已经有这个文件，把下面这行加进去即可。值<strong>不要加引号</strong>，否则 Docker 会把引号一起传给 Portico。文件里可能有密钥，请运行 <code>chmod 600 portico.env</code>。</li>
+<li>在一个单独的目录里，把设置存为 <code>portico.env</code>。如果启动时用了 OIDC，直接在已有文件中添加下面这行即可。<strong>不要给变量值加引号</strong>，否则 Docker 会把引号一起传给 Portico。文件里可能有密钥，请运行 <code>chmod 600 portico.env</code>。</li>
 </ol>
 <pre><code class="language-env">PORTICO_CATALOG_URL=https://models.dev/api.json</code></pre>
 
 <p>这项设置会定期更新模型目录和价格。</p>
 <ol start="2">
-<li>在同一目录里，把完整命令存为 <code>portico-run.sh</code>。如果启动 Portico 时用了别的卷名、别的端口或更多选项，这里要写你自己的。</li>
+<li>在同一目录里，把完整命令存为 <code>portico-run.sh</code>。如果启动 Portico 时用的端口与示例不同，请在命令中换成实际的端口。原来用过的额外选项也要保留。</li>
 </ol>
 <pre><code class="language-sh">docker run -d --name portico \&#10;  --read-only --cap-drop ALL --security-opt no-new-privileges \&#10;  --restart unless-stopped --stop-timeout 20 \&#10;  --env-file portico.env \&#10;  -p 127.0.0.1:8080:8080 \&#10;  -v portico-data:/var/lib/portico -v portico-keys:/keys \&#10;  portico</code></pre>
 
-<p>这样容器的根文件系统只读，没有任何 Linux capability，并会自动重启。</p>
+<p>这些选项会将容器的根文件系统设为只读，移除全部 Linux capability，并启用自动重启。</p>
 <ol start="3">
 <li>替换容器。以后每次改动这两个文件中的任何一个，都要重做这一步。</li>
 </ol>
 <pre><code class="language-sh">docker stop portico&#10;docker rm portico&#10;sh portico-run.sh</code></pre>
 
 <p>然后运行 <code>docker logs portico</code>，直到出现 <code>portico listening</code>。如果 Docker 或日志报错，改正文件后重做这一步。</p>
-<p><strong>修改端口</strong>要改两处。在 <code>portico-run.sh</code> 里修改第一个 <code>8080</code>。在 <code>portico.env</code> 里写上浏览器要打开的地址，例如 <code>PORTICO_PUBLIC_URL=http://localhost:9090</code>。Portico 在初始化时保存了原来的地址，不写新地址就会以 <code>403 origin_mismatch</code> 拒绝登录。前面有 HTTPS 反向代理时，公开地址不变，改为让代理指向新端口。</p>
-<p><strong>下文各节按 Compose 编写。</strong> 提到 <code>.env</code> 时，改用 <code>portico.env</code>。提到 <code>docker compose up -d</code> 时，重做第 3 步。<code>PORTICO_PORT</code> 只在 Compose 中有效。</p>
+<p><strong>下文各节以 Compose 为例。</strong> 提到 <code>.env</code> 时，改用 <code>portico.env</code>。提到 <code>docker compose up -d</code> 时，重做第 3 步。<code>PORTICO_PORT</code> 只在 Compose 中有效。</p>
 <p>升级或回滚请按<a href="upgrade-and-backup.html#升级单个容器">升级单个容器</a>操作。</p>
 <h3 id="给其他人使用的主机改用-compose">给其他人使用的主机改用 Compose</h3>
-<p><strong>已经在用 <code>docker run</code> 运行 Portico？请跳过这些步骤</strong>，直接看<a href="#把正在运行的实例换到-compose">把正在运行的实例换到 Compose</a>。这里的步骤会另外创建一个空实例。</p>
-<p>Compose v2 运行同一个镜像，另外启用只读根文件系统、去掉全部 Linux capability、自动重启、定期更新模型目录和价格，并把所有设置放在一个 <code>.env</code> 文件里。</p>
+<p><strong>已经在用 <code>docker run</code> 运行 Portico？</strong> 这里的步骤会另外创建一个空实例，不会搬走原实例的数据。</p>
+<p>Compose v2 使用同一个镜像。它会将容器的根文件系统设为只读，移除全部 Linux capability，并启用自动重启。模型目录和价格会定期更新。</p>
 <ol>
 <li>按<a href="#新建实例">新建实例</a>的第 1 步构建镜像，把 <a href="https://github.com/caoergou/portico/blob/main/deploy/selfhost/compose.yaml">compose.yaml</a> 复制到新的空目录。</li>
-<li>在新目录创建 <code>.env</code>，写入以下两行。选择本机未使用的项目名来隔离数据卷。若终端已设置同名环境变量，先清除或确认值一致。需要 OIDC 时，现在就把<a href="#可选-oidc-登录">可选 OIDC 登录</a>一节的配置一并写入。Compose 文件默认写的是将来的发布版本，所以发布之前必须指定镜像。</li>
+<li>在新目录创建 <code>.env</code>，写入以下两行。选择本机未使用的项目名来隔离数据卷。若终端已设置同名环境变量，先清除或确认值一致。需要 OIDC 时，现在就把<a href="#可选-oidc-登录">可选 OIDC 登录</a>一节的配置一并写入。发布前必须指定镜像，因为 Compose 文件默认指定的版本尚未发布。</li>
 </ol>
 <pre><code class="language-env">COMPOSE_PROJECT_NAME=portico-pilot&#10;PORTICO_IMAGE=portico</code></pre>
 
@@ -147,42 +146,6 @@
 </ol>
 <pre><code class="language-sh">docker compose exec portico portico-server setup-token</code></pre>
 
-<h3 id="把正在运行的实例换到-compose">把正在运行的实例换到 Compose</h3>
-<p>实例的数据、密钥和账号都会保留。请按顺序操作：Compose 首次启动之前，必须先知道你的卷。</p>
-<ol>
-<li>把 <a href="https://github.com/caoergou/portico/blob/main/deploy/selfhost/compose.yaml">compose.yaml</a> 复制到新的空目录。用这条命令查看你的两个卷名：</li>
-</ol>
-<pre><code class="language-sh">docker inspect --format &#x27;{{range .Mounts}}{{println .Name .Destination}}{{end}}&#x27; portico</code></pre>
-
-<ol start="2">
-<li>把以下内容存为 <code>compose.yaml</code> 旁边的 <code>compose.override.yaml</code>。在两个 <code>name:</code> 后面写你的卷名：先写挂载在 <code>/var/lib/portico</code> 的，再写挂载在 <code>/keys</code> 的。</li>
-</ol>
-<pre><code class="language-yaml">volumes:&#10;  portico-data:&#10;    name: portico-data&#10;    external: true&#10;  portico-keys:&#10;    name: portico-keys&#10;    external: true</code></pre>
-
-<ol start="3">
-<li>在同一目录创建 <code>.env</code>。选择本机未使用的项目名。如果你的 <code>docker run</code> 命令里 <code>-p</code> 的第一个数字不是 <code>8080</code>，用 <code>PORTICO_PORT</code> 把它写进来。</li>
-</ol>
-<pre><code class="language-env">COMPOSE_PROJECT_NAME=portico&#10;PORTICO_IMAGE=portico</code></pre>
-
-<ol start="4">
-<li>如果有 <code>portico.env</code>，把里面的各行复制到 <code>.env</code>。密钥类的值加上单引号，让 Compose 原样读取，并运行 <code>chmod 600 .env</code>。然后在 <code>compose.yaml</code> 的 <code>environment</code> 下逐个查找这些名字：</li>
-</ol>
-<ul>
-<li><strong>列在里面的：</strong> 复制过来就够了。</li>
-<li><strong>没有列出的</strong>，例如 <code>PORTICO_DATABASE_URL</code>、<code>PORTICO_CREDENTIAL_SEAL_KEYS</code> 或 <code>PORTICO_OPERATOR_SOCKET</code>：Compose 不会自动把它传给 Portico。还要在 <code>compose.override.yaml</code> 里为它加一行：</li>
-</ul>
-<pre><code class="language-yaml">services:&#10;  portico:&#10;    environment:&#10;      PORTICO_DATABASE_URL: ${PORTICO_DATABASE_URL}</code></pre>
-
-<p>如果你的命令挂载了 <code>portico.yaml</code> 这样的文件，在同一个文件的 <code>services.portico.volumes</code> 下加上这个挂载。</p>
-<ol start="5">
-<li>运行 <code>docker compose config --images</code>，确认输出为 <code>portico</code>，再替换容器：</li>
-</ol>
-<pre><code class="language-sh">docker stop portico&#10;docker rm portico&#10;docker compose up -d --wait --pull never</code></pre>
-
-<p>Compose 会使用这两个已有的卷，不会新建。如果提示找不到外部卷（<code>external volume … not found</code>），改正 <code>compose.override.yaml</code> 里的名字，再运行最后一条命令。</p>
-<ol start="6">
-<li>用原来的地址打开 Portico，像以前一样，用已有的管理员登录。实例已经初始化过，所以没有初始化口令，也没有初始化页面。不要再运行 <code>portico-run.sh</code>：两个容器不能使用同一组卷。</li>
-</ol>
 <h2 id="先自己用">先自己用</h2>
 <p>用刚创建的管理员账号即可。无需另建分组、服务账号，也不用设置共用额度或 OIDC。以下测试和调用都可能产生费用。</p>
 <ol>
@@ -224,11 +187,11 @@
 <blockquote>
 <p>请在完成首次 <code>/setup</code> <strong>之前</strong>选定 OIDC。已经使用本地账号完成初始化的实例无法原地切换为 OIDC。</p>
 </blockquote>
-<p>要通过组织的 OpenID Connect 身份提供商登录，请先做<a href="#新建实例">新建实例</a>的第 1、2 步。使用 Compose 时，先做<a href="#给其他人使用的主机改用-compose">改用 Compose</a> 的第 1、2 步。然后：</p>
+<p>要通过组织的 OpenID Connect 身份提供商登录，请先完成<a href="#新建实例">新建实例</a>的第 1、2 步。如果使用 Compose，请改为执行<a href="#给其他人使用的主机改用-compose">改用 Compose</a> 的第 1、2 步。然后按以下步骤配置 OIDC。</p>
 <ol>
 <li>在身份提供商处将 <code>&lt;public_url&gt;/auth/callback</code>（例如 <code>https://ai.example.com/auth/callback</code>）登记为回调地址（redirect URI）。</li>
 <li>生成会话密钥（至少 32 字节，例如 <code>openssl rand -hex 32</code>）与凭证封存密钥（例如 <code>openssl rand -base64 32</code>）。在首次启动前配置 OIDC 时，Portico 会跳过 <code>/setup</code>，且不会自动生成这两把密钥，因此必须显式提供。</li>
-<li>启动 Portico 前，把设置写进文件。使用 <code>docker run</code> 时，文件名为 <code>portico.env</code>，值<strong>不要加引号</strong>，否则 Docker 会把引号一起传给 Portico。使用 Compose 时，把它们加到 <code>.env</code>，密钥类的值加上单引号。文件里有密钥，请对它运行 <code>chmod 600</code>。</li>
+<li>启动 Portico 前，先把以下设置写入文件。使用 <code>docker run</code> 时，把设置写入 <code>portico.env</code>。<strong>不要给变量值加引号</strong>，否则 Docker 会把引号一起传给 Portico。使用 Compose 时，把设置写入 <code>.env</code>，用单引号括起密钥值。文件中含有密钥，请对该文件执行 <code>chmod 600</code>。</li>
 </ol>
 <pre><code class="language-env">PORTICO_PUBLIC_URL=https://ai.example.com&#10;PORTICO_OIDC_ISSUER=https://idp.example.com&#10;PORTICO_OIDC_CLIENT_ID=portico&#10;PORTICO_OIDC_CLIENT_SECRET=your-client-secret&#10;PORTICO_SESSION_SECRET=replace-with-at-least-32-random-bytes&#10;PORTICO_CREDENTIAL_SEAL_KEY=replace-with-32-byte-base64-key&#10;PORTICO_ADMIN_SUB=exact-admin-sub-claim</code></pre>
 
@@ -240,11 +203,11 @@
 <p>使用 Compose 时，改为运行 <code>docker compose up -d --wait --pull never</code>。</p>
 <ol start="5">
 <li>运行 <code>docker logs portico</code>（Compose 用 <code>docker compose logs portico</code>），直到出现 <code>portico listening</code>。日志里还必须有 <code>OIDC sign-in enabled</code>。如果出现的是 <code>setup required</code>，说明 Portico 没有读到这些设置。这时不要打开初始化页面。改正文件，运行 <code>docker rm -f portico</code>，再重做第 4 步。使用 Compose 时只需重做第 4 步。</li>
-<li>确认公开地址能访问到 Portico，因为身份提供商会把浏览器带回这个地址。远程地址需要先配好 <a href="#公开地址https-反向代理与可信代理">HTTPS 反向代理</a>。然后打开这个地址，通过身份提供商登录。这时没有初始化口令，也没有初始化页面。</li>
-<li>把 <code>PORTICO_CREDENTIAL_SEAL_KEY</code> 另存一份到宿主机与数据卷之外、受访问控制的密钥库中。缺少它时，将无法解密已保存的供应商密钥与出站代理凭证。</li>
+<li>确认能通过公开地址访问 Portico。登录时，身份提供商会将浏览器重定向到这个地址。远程地址需要先配好 <a href="#公开地址https-反向代理与可信代理">HTTPS 反向代理</a>。然后打开这个地址，通过身份提供商登录。这时没有初始化口令，也没有初始化页面。</li>
+<li>将 <code>PORTICO_CREDENTIAL_SEAL_KEY</code> 备份到有访问控制的密钥库。密钥库必须位于宿主机和数据卷之外。没有这把密钥，将无法解密已保存的供应商密钥与出站代理凭证。</li>
 </ol>
 <h4 id="用配置文件设置-oidc">用配置文件设置 OIDC</h4>
-<p>第 3 步的设置也可以改用 <code>portico.yaml</code>，例如需要分配组的时候：</p>
+<p>第 3 步也可以用 <code>portico.yaml</code> 配置 OIDC。下面以指定分组为例。</p>
 <pre><code class="language-yaml">profile: selfhost
 public_url: https://ai.example.com
 database: /var/lib/portico/portico.db
@@ -263,7 +226,7 @@ groups:
   members:
     allow: [&quot;model:*&quot;]
 </code></pre>
-<p>这时第 3 步的文件只写三个密钥，以及配置文件在容器里的路径：</p>
+<p>这时，第 3 步的环境变量文件只需写入三把密钥和配置文件在容器内的路径。</p>
 <pre><code class="language-env">PORTICO_CONFIG=/etc/portico/portico.yaml
 PORTICO_OIDC_CLIENT_SECRET=your-client-secret
 PORTICO_SESSION_SECRET=replace-with-at-least-32-random-bytes
@@ -272,7 +235,7 @@ PORTICO_CREDENTIAL_SEAL_KEY=replace-with-32-byte-base64-key
 <p>第 4 步还要挂载 <code>portico.yaml</code>。Portico 以用户 <code>65532</code> 运行，必须能读取这个文件。</p>
 <pre><code class="language-sh">docker run -d --name portico --env-file portico.env -v &quot;$PWD/portico.yaml:/etc/portico/portico.yaml:ro&quot; -p 127.0.0.1:8080:8080 -v portico-data:/var/lib/portico -v portico-keys:/keys portico
 </code></pre>
-<p>使用 Compose 时，在 <code>compose.yaml</code> 旁边的 <code>compose.override.yaml</code> 里加上这个挂载：</p>
+<p>使用 Compose 时，在 <code>compose.yaml</code> 所在目录的 <code>compose.override.yaml</code> 中添加这项挂载。</p>
 <pre><code class="language-yaml">services:
   portico:
     volumes:
@@ -330,7 +293,6 @@ kubectl -n portico exec deploy/portico -- portico-server requests -id &lt;请求
 <li><a href="#新建实例">新建实例</a><ul>
 <li><a href="#以后修改设置">以后修改设置</a></li>
 <li><a href="#给其他人使用的主机改用-compose">给其他人使用的主机改用 Compose</a></li>
-<li><a href="#把正在运行的实例换到-compose">把正在运行的实例换到 Compose</a></li>
 </ul>
 </li>
 <li><a href="#先自己用">先自己用</a></li>

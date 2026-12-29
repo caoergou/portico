@@ -106,7 +106,7 @@ Use these registry steps only for a verified release and a supported source data
 
 ### Upgrade a single container
 
-These steps are for an instance that runs with `docker run`. They use `portico-run.sh` and `portico.env`. If you do not have these files yet, do steps 1 and 2 of [Change settings later](install.md#change-settings-later) first. Run all commands in the directory of the two files.
+These steps are for an instance that runs with `docker run` and keeps its data in the default SQLite database. They use `portico-run.sh` and `portico.env`. If you do not have these files yet, do steps 1 and 2 of [Change settings later](install.md#change-settings-later) first. Run all commands in the directory of the two files.
 
 1. Do step 1 of the checklist above. Then give the image that you run now a second name, and build the new one. Portico keeps running meanwhile.
 
@@ -115,7 +115,7 @@ These steps are for an instance that runs with `docker run`. They use `portico-r
    docker build -t portico https://github.com/caoergou/portico.git
    ```
 
-2. Stop Portico and copy its data directory out of the volume. Move an earlier copy with this name away first. With PostgreSQL, also use `pg_dump`, because the database is not in this copy.
+2. Stop Portico and copy its data directory out of the volume. Move an earlier copy with this name away first.
 
    ```sh
    docker stop portico

@@ -154,14 +154,14 @@ portico-server migrate-to-postgres --sqlite-path /var/lib/portico/portico.db --p
 <li>Send one test request with an existing personal key and verify it appears under <strong>Request records</strong>.</li>
 </ol>
 <h3 id="upgrade-a-single-container">Upgrade a single container</h3>
-<p>These steps are for an instance that runs with <code>docker run</code>. They use <code>portico-run.sh</code> and <code>portico.env</code>. If you do not have these files yet, do steps 1 and 2 of <a href="install.html#change-settings-later">Change settings later</a> first. Run all commands in the directory of the two files.</p>
+<p>These steps are for an instance that runs with <code>docker run</code> and keeps its data in the default SQLite database. They use <code>portico-run.sh</code> and <code>portico.env</code>. If you do not have these files yet, do steps 1 and 2 of <a href="install.html#change-settings-later">Change settings later</a> first. Run all commands in the directory of the two files.</p>
 <ol>
 <li>Do step 1 of the checklist above. Then give the image that you run now a second name, and build the new one. Portico keeps running meanwhile.</li>
 </ol>
 <pre><code class="language-sh">docker tag &quot;$(docker inspect --format &#x27;{{.Image}}&#x27; portico)&quot; portico:previous&#10;docker build -t portico https://github.com/caoergou/portico.git</code></pre>
 
 <ol start="2">
-<li>Stop Portico and copy its data directory out of the volume. Move an earlier copy with this name away first. With PostgreSQL, also use <code>pg_dump</code>, because the database is not in this copy.</li>
+<li>Stop Portico and copy its data directory out of the volume. Move an earlier copy with this name away first.</li>
 </ol>
 <pre><code class="language-sh">docker stop portico&#10;(umask 077; docker cp portico:/var/lib/portico - &gt; portico-data-backup.tar)</code></pre>
 
