@@ -3,15 +3,111 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/caoergou/portico/internal/clientcfg"
 )
+
+func TestBarePorticoShowsHelpWithoutSetup(t *testing.T) {
+	// A signed-in member has one detectable client, so setup would write files.
+	programs := t.TempDir()
+	t.Setenv("PATH", programs)
+	client := "claude"
+	if runtime.GOOS == "windows" {
+		client += ".exe"
+	}
+	if err := os.WriteFile(filepath.Join(programs, client), nil, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	const code = "abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG"
+	for _, tc := range []struct {
+		name string
+		base bool
+		code string
+	}{
+		{"no hints", false, ""},
+		{"gateway", true, ""},
+		{"code", false, code},
+		{"gateway and code", true, code},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home, base, command := setupHome(t, recordedSettings(t))
+			if tc.base {
+				t.Setenv("PORTICO_BASE_URL", base)
+			}
+			t.Setenv("PORTICO_CONNECT_CODE", tc.code)
+			before := homeFiles(t, home)
+			out, err := command()
+			if err != nil || !strings.HasPrefix(out, "Usage: portico <command>") || strings.Contains(out, code) {
+				t.Error("a bare invocation should only show help")
+			}
+			if !maps.Equal(before, homeFiles(t, home)) {
+				t.Error("a bare invocation changed files")
+			}
+			if os.Getenv("PORTICO_CONNECT_CODE") != tc.code {
+				t.Error("a bare invocation consumed the connect code")
+			}
+		})
+	}
+}
+
+func TestPorticoRejectsOptionsWithoutACommand(t *testing.T) {
+	const marker = "ptc_test_argument"
+	for _, tc := range []struct {
+		name string
+		args []string
+	}{
+		{"setup", []string{"--client", "claude"}},
+		{"preview", []string{"--dry-run", "--client", "claude"}},
+		{"restore", []string{"--restore", "--client", "claude", "--force"}},
+		{"flag value", []string{"--force=" + marker}},
+		{"stray argument", []string{"token=" + marker}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home, _, command := setupHome(t, recordedSettings(t))
+			t.Setenv("PORTICO_CONNECT_CODE", "")
+			if tc.name == "restore" {
+				if _, err := command("setup", "claude"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			before := homeFiles(t, home)
+			out, err := command(tc.args...)
+			if err == nil {
+				t.Error("accepted an invocation without a command")
+			} else if strings.Contains(out+err.Error(), marker) {
+				t.Error("the error repeated a private argument")
+			}
+			if !maps.Equal(before, homeFiles(t, home)) {
+				t.Error("changed files without an explicit command")
+			}
+		})
+	}
+}
+
+func TestPorticoHelpAndVersionAliases(t *testing.T) {
+	t.Setenv("HOME", "")
+	t.Setenv("USERPROFILE", "")
+	var usage bytes.Buffer
+	printUsage(&usage)
+	for _, cmd := range []string{"help", "-h", "-help", "--help", "version", "-version", "--version"} {
+		want := usage.String()
+		if strings.HasSuffix(cmd, "version") {
+			want = Version + "\n"
+		}
+		var out bytes.Buffer
+		if err := run([]string{cmd}, strings.NewReader(""), &out, &out); err != nil || out.String() != want {
+			t.Errorf("portico %s: %v, got %q", cmd, err, out.String())
+		}
+	}
+}
 
 func TestNativeClaudeCodexMergeDriftAndRestore(t *testing.T) {
 	const code = "abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG"
@@ -69,7 +165,8 @@ func TestNativeClaudeCodexMergeDriftAndRestore(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			execRun := func(fromEnv bool, extraArgs ...string) (string, error) {
+			setup := []string{"setup", tc.client, "--base", srv.URL, "--allow-http"}
+			execRun := func(fromEnv bool, args ...string) (string, error) {
 				t.Helper()
 				var stdin bytes.Buffer
 				if fromEnv {
@@ -78,7 +175,6 @@ func TestNativeClaudeCodexMergeDriftAndRestore(t *testing.T) {
 					t.Setenv("PORTICO_CONNECT_CODE", "")
 					stdin.WriteString(code + "\n")
 				}
-				args := append([]string{"--base", srv.URL, "--allow-http", "--client", tc.client}, extraArgs...)
 				var out, errBuf bytes.Buffer
 				err := run(args, &stdin, &out, &errBuf)
 				combined := out.String() + errBuf.String()
@@ -89,7 +185,7 @@ func TestNativeClaudeCodexMergeDriftAndRestore(t *testing.T) {
 			}
 
 			// 1. 首次应用：应生成原文件备份并写入配置。
-			out, err := execRun(false)
+			out, err := execRun(false, setup...)
 			if err != nil {
 				t.Fatalf("first apply failed: %v\n%s", err, out)
 			}
@@ -106,7 +202,7 @@ func TestNativeClaudeCodexMergeDriftAndRestore(t *testing.T) {
 			}
 
 			// 2. 幂等重跑应保持内容一致。
-			if out2, err := execRun(true); err != nil {
+			if out2, err := execRun(true, setup...); err != nil {
 				t.Fatalf("second run failed: %v\n%s", err, out2)
 			}
 
@@ -115,15 +211,15 @@ func TestNativeClaudeCodexMergeDriftAndRestore(t *testing.T) {
 			if err := os.WriteFile(cfgPath, []byte(edited), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			if outDrift, err := execRun(true); err == nil || !strings.Contains(err.Error()+outDrift, "changed by hand") {
+			if outDrift, err := execRun(true, setup...); err == nil || !strings.Contains(err.Error()+outDrift, "changed by hand") {
 				t.Fatalf("expected manual drift refusal, got err=%v out=%s", err, outDrift)
 			}
 
-			// 4. --force 覆盖后，--restore --force 逐字节回滚原配置。
-			if outF, err := execRun(true, "--force"); err != nil {
+			// 4. setup --force 覆盖后，reset --force 逐字节回滚原配置。
+			if outF, err := execRun(true, append(setup, "--force")...); err != nil {
 				t.Fatalf("forced apply failed: %v\n%s", err, outF)
 			}
-			if outR, err := execRun(false, "--restore", "--force"); err != nil {
+			if outR, err := execRun(false, "reset", tc.client, "--force"); err != nil {
 				t.Fatalf("forced restore failed: %v\n%s", err, outR)
 			}
 			restored, err := os.ReadFile(cfgPath)
@@ -147,7 +243,7 @@ func TestNativeConnectSecurityGuardsAndDryRun(t *testing.T) {
 
 	// 1. 拒绝未加 --allow-http 的明文 HTTP。
 	var out, errBuf bytes.Buffer
-	err := run([]string{"--base", "http://local.example", "--client", "claude"}, strings.NewReader(""), &out, &errBuf)
+	err := run([]string{"setup", "--base", "http://local.example", "--client", "claude"}, strings.NewReader(""), &out, &errBuf)
 	if err == nil || !strings.Contains(err.Error(), "HTTPS") {
 		t.Fatalf("expected HTTP rejection, got %v", err)
 	}
@@ -160,7 +256,7 @@ func TestNativeConnectSecurityGuardsAndDryRun(t *testing.T) {
 	t.Setenv("PORTICO_CONNECT_SUBAGENT_MODEL", "demo-haiku-4-5")
 	out.Reset()
 	errBuf.Reset()
-	err = run([]string{"--base", "https://gateway.example", "--client", "claude", "--dry-run"}, strings.NewReader(""), &out, &errBuf)
+	err = run([]string{"setup", "--base", "https://gateway.example", "--client", "claude", "--dry-run"}, strings.NewReader(""), &out, &errBuf)
 	if err != nil || !strings.Contains(out.String(), "Preview only") {
 		t.Fatalf("dry-run failed: %v %s", err, out.String())
 	}
@@ -186,7 +282,7 @@ func TestNativeConnectSecurityGuardsAndDryRun(t *testing.T) {
 	t.Setenv("PORTICO_CONNECT_MODEL", "portico/coding")
 	out.Reset()
 	errBuf.Reset()
-	err = run([]string{"--base", "https://gateway.example", "--client", "codex", "--dry-run"}, strings.NewReader(""), &out, &errBuf)
+	err = run([]string{"setup", "--base", "https://gateway.example", "--client", "codex", "--dry-run"}, strings.NewReader(""), &out, &errBuf)
 	if err != nil || !strings.Contains(out.String(), `model = "portico/coding"`) {
 		t.Fatalf("codex --dry-run did not preview selected model: err=%v\n%s", err, out.String())
 	}
@@ -209,7 +305,7 @@ func TestNativeConnectSecurityGuardsAndDryRun(t *testing.T) {
 	t.Setenv("PORTICO_CONNECT_CODE", code)
 	out.Reset()
 	errBuf.Reset()
-	err = run([]string{"--base", srv.URL, "--allow-http", "--client", "claude"}, strings.NewReader(""), &out, &errBuf)
+	err = run([]string{"setup", "--base", srv.URL, "--allow-http", "--client", "claude"}, strings.NewReader(""), &out, &errBuf)
 	if err == nil || !strings.Contains(err.Error(), "unsafe client settings") {
 		t.Fatalf("expected unsafe snippet rejection, got %v", err)
 	}
@@ -253,7 +349,7 @@ func TestNativeConnectExtendedHarnessesOpenCodeAndPi(t *testing.T) {
 	t.Setenv("PORTICO_CONNECT_MODEL", "gpt-5-mini")
 
 	var out, errBuf bytes.Buffer
-	if err := run([]string{"--base", srv.URL, "--allow-http", "--client", "opencode"}, strings.NewReader(""), &out, &errBuf); err != nil {
+	if err := run([]string{"setup", "--base", srv.URL, "--allow-http", "--client", "opencode"}, strings.NewReader(""), &out, &errBuf); err != nil {
 		t.Fatalf("opencode sync failed: %v\n%s\n%s", err, out.String(), errBuf.String())
 	}
 	if strings.Contains(out.String()+errBuf.String(), key) {
@@ -268,7 +364,7 @@ func TestNativeConnectExtendedHarnessesOpenCodeAndPi(t *testing.T) {
 	// 验证支持恢复
 	out.Reset()
 	errBuf.Reset()
-	if err := run([]string{"--base", srv.URL, "--client", "opencode", "--restore"}, strings.NewReader(""), &out, &errBuf); err != nil {
+	if err := run([]string{"reset", "opencode"}, strings.NewReader(""), &out, &errBuf); err != nil {
 		t.Fatalf("opencode restore failed: %v\n%s", err, out.String())
 	}
 	if _, err := os.Stat(target); !os.IsNotExist(err) {
