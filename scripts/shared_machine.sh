@@ -4,7 +4,7 @@
 #
 #   scripts/shared_machine.sh run [-C <folder>] <command...>
 #       Wait for a turn, then run one heavy command: go build, vet or test, tsc,
-#       vitest, eslint, vite, make site.
+#       vitest, eslint, vite, make site, make check-site.
 #         RUN_MAX=600    seconds the command may take, counted from its start
 #         RUN_WAIT=1200  seconds to wait for the turn; exit 75: nothing ran
 #   scripts/shared_machine.sh deps
