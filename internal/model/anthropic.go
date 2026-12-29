@@ -254,27 +254,28 @@ func (a *anthropicUsage) conflicts() bool {
 	return validCount(five) && *five > total || validCount(hour) && *hour > total
 }
 
+// Keep each maximum even through damaged frames. Only an observation
+// at least as large repairs that counter.
+func mergeMessagesCount(dst **float64, n *float64, bad *bool) {
+	if n == nil {
+		return
+	}
+	mergeReceiptCount(dst, n)
+	*bad = !validCount(n) || *bad && *n < **dst
+}
+
 // Stream usage events contain cumulative counts and can omit unchanged fields.
 func (a *anthropicUsage) update(v *anthropicUsage) {
 	if v == nil {
 		return
 	}
 	before := *a
-	// Keep each maximum even through damaged frames. Only an observation
-	// at least as large repairs that counter.
-	merge := func(dst **float64, n *float64, bad *bool) {
-		if n == nil {
-			return
-		}
-		mergeReceiptCount(dst, n)
-		*bad = !validCount(n) || *bad && *n < **dst
-	}
-	merge(&a.InputTokens, v.InputTokens, &a.badInput)
-	merge(&a.OutputTokens, v.OutputTokens, &a.badOutput)
-	merge(&a.CacheReadTokens, v.CacheReadTokens, &a.badRead)
-	merge(&a.CacheCreationTokens, v.CacheCreationTokens, &a.badTotal)
-	merge(&a.CacheCreation.FiveMinutes, v.CacheCreation.FiveMinutes, &a.badFive)
-	merge(&a.CacheCreation.OneHour, v.CacheCreation.OneHour, &a.badHour)
+	mergeMessagesCount(&a.InputTokens, v.InputTokens, &a.badInput)
+	mergeMessagesCount(&a.OutputTokens, v.OutputTokens, &a.badOutput)
+	mergeMessagesCount(&a.CacheReadTokens, v.CacheReadTokens, &a.badRead)
+	mergeMessagesCount(&a.CacheCreationTokens, v.CacheCreationTokens, &a.badTotal)
+	mergeMessagesCount(&a.CacheCreation.FiveMinutes, v.CacheCreation.FiveMinutes, &a.badFive)
+	mergeMessagesCount(&a.CacheCreation.OneHour, v.CacheCreation.OneHour, &a.badHour)
 	a.mergeWriteTotal(&before, v)
 }
 

@@ -2,6 +2,7 @@ package model
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"maps"
 	"net/http"
@@ -163,12 +164,63 @@ func TestMessagesInvalidCacheReadOnFailure(t *testing.T) {
 			if partial {
 				r.add([]byte(`{"output_tokens":100}`))
 				want = pricing.Usage{"output_tokens": 100}
+				if count == "-1" {
+					want[pricing.InvalidCacheRead] = 1
+				}
 			}
 			r.add([]byte(`{"cache_read_input_tokens":` + count + `}`))
 			if !r.unknown || !maps.Equal(r.usage, want) || (r.usage == nil) != (want == nil) {
 				t.Errorf("error receipt %s: got %v, unknown=%v, want %v and unknown", count, r.usage, r.unknown, want)
 			}
 		}
+	}
+}
+
+func TestMessagesCacheReadErrorReceipt(t *testing.T) {
+	const base = `"input_tokens":8,"output_tokens":100`
+	const two = `"cache_read_input_tokens":2`
+	const bad = `"cache_read_input_tokens":-1`
+	frame := func(fields string) string { return `data: {"type":"error","usage":{` + fields + "}}\n\n" }
+	start := frame(base+","+two) + frame(bad)
+	rates := pricing.ResolvedRates{Source: pricing.SourceRateCard,
+		InputMicrodollarsPer1M: new(int64(1_000_000)), OutputMicrodollarsPer1M: new(int64(2_000_000)),
+		CacheReadMicrodollarsPer1M: new(int64(3_000_000)), CacheWriteMicrodollarsPer1M: new(int64(4_000_000))}
+	free := pricing.Resolve(pricing.Request{Policy: pricing.AccountBillingPolicy{Mode: pricing.BillingFreePool}})
+	for _, tc := range []struct {
+		name, wire string
+		want       pricing.Usage
+		micros     int64
+	}{
+		{"json", `{"error":{},"usage":{` + base + "," + bad + "}}", pricing.Usage{pricing.InvalidCacheRead: 1}, -1},
+		{"damage before usage", frame(bad) + frame(base), pricing.Usage{pricing.InvalidCacheRead: 1}, -1},
+		{"overflow", frame(base + `,"cache_read_input_tokens":1e309`), pricing.Usage{pricing.InvalidCacheRead: 1}, -1},
+		{"escaped duplicate", frame(base + "," + two + `,"cache_read_input_\u0074okens":0.5`), pricing.Usage{"cache_read_tokens": 2, pricing.InvalidCacheRead: 1}, -1},
+		{"prior maximum", start, pricing.Usage{"cache_read_tokens": 2, pricing.InvalidCacheRead: 1}, -1},
+		{"write and lower read", start + frame(`"cache_creation_input_tokens":3,"cache_read_input_tokens":1`),
+			pricing.Usage{"cache_read_tokens": 2, "cache_write_tokens": 3, pricing.InvalidCacheRead: 1}, -1},
+		{"equal repair", start + frame(two), pricing.Usage{"cache_read_tokens": 2}, 214},
+		{"larger repair", start + frame(`"cache_read_input_tokens":4`), pricing.Usage{"cache_read_tokens": 4}, 220},
+		{"zero repair", frame(base+","+bad) + frame(`"cache_read_input_tokens":0`), pricing.Usage{"cache_read_tokens": 0}, 208},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			resp := &http.Response{StatusCode: 429, Body: io.NopCloser(strings.NewReader(tc.wire))}
+			got, status, err := providerFailure(resp, httptest.NewRecorder(), true, (*anthropicUsage).toUsage)
+			tc.want["input_tokens"], tc.want["output_tokens"] = 8, 100
+			if status != 429 || !errors.Is(err, ErrAcceptanceUnknown) || !maps.Equal(got, tc.want) {
+				t.Errorf("status=%d err=%v usage=%v want=%v", status, err, got, tc.want)
+			}
+			cost, dims, pending := pricing.ComputeMicrodollars(rates, got)
+			if tc.micros < 0 {
+				if cost != nil || !pending {
+					t.Errorf("damaged receipt was priced: %v", dims)
+				}
+			} else if pending || cost == nil || *cost != tc.micros {
+				t.Errorf("repaired receipt: got %v, want %d microdollars", dims, tc.micros)
+			}
+			if cost, _, pending := pricing.ComputeMicrodollars(free, got); pending || cost == nil || *cost != 0 {
+				t.Error("free plan lost its known zero price")
+			}
+		})
 	}
 }
 
