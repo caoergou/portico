@@ -256,6 +256,38 @@
       "cache_write_microdollars_per_1m": 15000000,
       "explicit_cache_read_microdollars_per_1m": 1000000
     },
+    "deepseek/deepseek-flash": {
+      "source_url": "https://api-docs.deepseek.com/zh-cn/quick_start/pricing/",
+      "read_on": "2026-12-29",
+      "currency": "CNY",
+      "input_microdollars_per_1m": 2000000,
+      "output_microdollars_per_1m": 8000000,
+      "cache_read_microdollars_per_1m": 40000
+    },
+    "deepseek/deepseek-v4-flash": {
+      "source_url": "https://api-docs.deepseek.com/zh-cn/quick_start/pricing/",
+      "read_on": "2026-12-29",
+      "currency": "CNY",
+      "input_microdollars_per_1m": 2000000,
+      "output_microdollars_per_1m": 8000000,
+      "cache_read_microdollars_per_1m": 40000
+    },
+    "deepseek/deepseek-v4-flash-vision-exp": {
+      "source_url": "https://api-docs.deepseek.com/zh-cn/quick_start/pricing/",
+      "read_on": "2026-12-29",
+      "currency": "CNY",
+      "input_microdollars_per_1m": 2000000,
+      "output_microdollars_per_1m": 8000000,
+      "cache_read_microdollars_per_1m": 40000
+    },
+    "deepseek/deepseek-v4-pro": {
+      "source_url": "https://api-docs.deepseek.com/zh-cn/quick_start/pricing/",
+      "read_on": "2026-12-29",
+      "currency": "CNY",
+      "input_microdollars_per_1m": 9000000,
+      "output_microdollars_per_1m": 27000000,
+      "cache_read_microdollars_per_1m": 300000
+    },
     "tencent-tokenhub/hy-mt3-lite": {
       "source_url": "https://cloud.tencent.com/document/product/1823/130055",
       "read_on": "2026-12-29",
