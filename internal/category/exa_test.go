@@ -128,7 +128,7 @@ func TestExaRejectsInvalidInputBeforeEgress(t *testing.T) {
 }
 
 func TestExaConfirmedRefusalFallsBack(t *testing.T) {
-	for status, tag := range map[int]string{429: "RATE_LIMIT_EXCEEDED", 503: "SERVICE_OVERLOADED"} {
+	for status, tag := range map[int]string{401: "INVALID_API_KEY", 429: "RATE_LIMIT_EXCEEDED", 503: "SERVICE_OVERLOADED"} {
 		t.Run(tag, func(t *testing.T) {
 			var hits atomic.Int32
 			m := exaFixture(t, func(w http.ResponseWriter, r *http.Request) {

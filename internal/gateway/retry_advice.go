@@ -287,13 +287,28 @@ func allSkippedError(asked string, last *attemptSkip) error {
 
 // writeOutcomeUnknown answers a request that a provider may have accepted. It is
 // never sent again, neither by the gateway nor by a client that reads the header.
+var outcomeUnknownNextSteps = map[string]string{
+	"en":    "Check this request ID in Request records or with your administrator before sending the request again.",
+	"zh-CN": "请先在「请求记录」核对此请求 ID，或联系管理员确认结果，避免重复发送。",
+}
+
 func writeOutcomeUnknown(w http.ResponseWriter, status int, anthropic bool) {
 	if status < 400 {
 		status = http.StatusBadGateway
 	}
+	lang := serverFallbackLocale
+	if sw, ok := w.(*statusWriter); ok && sw.errorLang != "" {
+		lang = sw.errorLang
+	}
+	w.Header().Add("Vary", "Accept-Language")
 	w.Header().Del(retryHeader)
 	setRetryAdvice(w.Header(), modelErrorCodes["upstream_outcome_unknown"].retry)
-	detail := map[string]string{"type": "upstream_outcome_unknown", "code": "upstream_outcome_unknown", "message": model.ErrAcceptanceUnknown.Error()}
+	detail := map[string]string{
+		"type":      "upstream_outcome_unknown",
+		"code":      "upstream_outcome_unknown",
+		"message":   model.ErrAcceptanceUnknown.Error(),
+		"next_step": localized(outcomeUnknownNextSteps, lang),
+	}
 	response := map[string]any{"error": detail}
 	if id := w.Header().Get("X-Portico-Request-Id"); id != "" {
 		response["request_id"], detail["request_id"] = id, id
