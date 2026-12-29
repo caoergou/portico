@@ -179,6 +179,11 @@ func (g *Gateway) changeSuppliers(list []supplierChange, action string, actor au
 // saveSupplier changes the settings of one supplier. account is the revision of the
 // account that the page read; only the choice of an official price needs it.
 func (g *Gateway) saveSupplier(account uint64, refs []routeRef, s supplierSettings, actor auditActorContext) error {
+	if s.OfficialPrice != nil {
+		if err := requireOfferRevision(account); err != nil {
+			return err
+		}
+	}
 	return g.changeSuppliers([]supplierChange{{refs, func(c *Connection, first Deployment, routes []*Deployment) error {
 		if s.OfficialPrice != nil {
 			if err := c.checkOfferRevision(account); err != nil {

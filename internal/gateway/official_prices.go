@@ -97,14 +97,18 @@ func (g *Gateway) checkOfficialPrice(c Connection, d Deployment, s supplierSetti
 	return badRequestHint("The maker of this model has no such price. Reload to see the prices that you can choose.")
 }
 
-// checkOfferRevision refuses to choose an official price at other terms than the ones
-// at which it was shown. revision is that of the account when the offers were read. It
-// is zero when the caller did not send one, which only an account without the terms allows.
-func (c *Connection) checkOfferRevision(revision uint64) error {
-	switch {
-	case revision == 0 && c.OfficialPricing != nil:
+// An official price is chosen at the terms at which it was shown, so a write names the
+// revision that the account had when the offers were read. Every account needs it: one
+// without official pricing now can have had it then.
+func requireOfferRevision(revision uint64) error {
+	if revision == 0 {
 		return badRequestHint("Send connection_revision from the list of suppliers that has the offers.")
-	case revision != 0 && revision != c.Revision:
+	}
+	return nil
+}
+
+func (c *Connection) checkOfferRevision(revision uint64) error {
+	if revision != c.Revision {
 		return fmt.Errorf("%w: connection revision changed, reload before saving", channelConflict)
 	}
 	return nil
@@ -126,6 +130,9 @@ type officialChoice struct {
 func (g *Gateway) chooseOfficialPrices(account uint64, models []officialChoice, actor auditActorContext) error {
 	if len(models) == 0 || len(models) > maxOfficialChoices {
 		return badRequestHint("Choose the price of 1 to 200 models.")
+	}
+	if err := requireOfferRevision(account); err != nil {
+		return err
 	}
 	list := make([]supplierChange, len(models))
 	for i, m := range models {

@@ -407,6 +407,7 @@ func TestOfficialPricesAreConfirmedAtTheTermsThatWereRead(t *testing.T) {
 			// The revision of the route alone refuses it as well.
 			e.save(`{"rate_card":{"currency":"CNY","input_microdollars_per_1m":1,"output_microdollars_per_1m":1}}`, 200)
 			write(e, e.supplier().ConnectionRevision, old, 409)
+			write(e, 0, old, 400)
 			e.save(`{"clear_rate_card":true}`, 200)
 
 			// At the terms that were read, the price is the one that was shown.
@@ -415,15 +416,41 @@ func TestOfficialPricesAreConfirmedAtTheTermsThatWereRead(t *testing.T) {
 			e.billing(yuanTerms)
 			e.native(e.call(), "official:openai", 29_808)
 		})
-		// The multiplier decides the amounts at an account without the terms.
-		t.Run(name+" without the terms", func(t *testing.T) {
-			e := newTermsEnv(t)
-			e.save(`{"upstream_model":"gpt-x-1017"}`, 200)
-			read := e.supplier()
-			e.billing(`{"cost_factor_bps":5000}`)
-			write(e, read.ConnectionRevision, routeRefs(t, e.env, "a", "pool"), 409)
-			write(e, e.supplier().ConnectionRevision, routeRefs(t, e.env, "a", "pool"), 200)
-		})
+		// The settings of the account decide the amounts with the terms, without them, and
+		// when they begin or end. The routes keep their revisions in each case.
+		for change, tc := range map[string]struct {
+			before, after string
+			read, now     float64
+		}{
+			"the terms end":                  {yuanTerms, `{"official_pricing":null}`, 19.44, 2.7},
+			"the terms begin":                {`{"cost_factor_bps":9000}`, yuanTerms, 2.7, 19.44},
+			"a multiplier without the terms": {`{"cost_factor_bps":9000}`, `{"cost_factor_bps":5000}`, 2.7, 1.5},
+		} {
+			t.Run(name+", "+change, func(t *testing.T) {
+				e := newTermsEnv(t)
+				e.save(`{"upstream_model":"gpt-x-1017"}`, 200)
+				e.billing(tc.before)
+				read, routes := e.supplier(), routeRefs(t, e.env, "a", "pool")
+				if *read.OfficialOffers[0].Price.Input != tc.read {
+					t.Fatalf("read: %+v", read.OfficialOffers[0].Price)
+				}
+				e.billing(tc.after)
+				if !reflect.DeepEqual(routes, routeRefs(t, e.env, "a", "pool")) {
+					t.Fatal("the routes have new revisions too, so this shows nothing")
+				}
+				for revision, want := range map[uint64]int{read.ConnectionRevision: 409, 0: 400} {
+					write(e, revision, routes, want)
+					if now := e.supplier(); !now.Unpriced || now.OfficialPrice != nil || *now.OfficialOffers[0].Price.Input != tc.now {
+						t.Fatalf("after %d: %+v", want, now)
+					}
+					e.refused() // no request is charged as official:openai
+				}
+				write(e, e.supplier().ConnectionRevision, routes, 200)
+				if row := e.call(); row.PriceSource != "official:openai" {
+					t.Fatalf("chosen at the terms that apply: %+v", row)
+				}
+			})
+		}
 	}
 	// Other settings of a model do not depend on the terms.
 	e := newTermsEnv(t)

@@ -116,10 +116,24 @@ func (e priceEnv) adminPrice() *adminModelPrice {
 	return e.directory().Models["pool"].Price
 }
 
+// offerRevision is the revision of the account, as a request sends it that chooses an
+// official price. It is empty for other settings.
+func offerRevision(t *testing.T, e *env, account, settings string) string {
+	t.Helper()
+	conn, ok := e.g.findConnection(account)
+	if !ok {
+		t.Fatalf("account %s missing", account)
+	}
+	if !strings.Contains(settings, `"official_price"`) {
+		return ""
+	}
+	return fmt.Sprintf(`"connection_revision":%d,`, conn.Revision)
+}
+
 func (e priceEnv) save(settings string, want int) string {
 	e.t.Helper()
 	refs, _ := json.Marshal(routeRefs(e.t, e.env, "a", "pool"))
-	return limitsRequest(e.t, e.env, "PUT", "/admin/api/suppliers", "alice", "", fmt.Sprintf(`{"routes":%s,"settings":%s}`, refs, settings), want).Body.String()
+	return limitsRequest(e.t, e.env, "PUT", "/admin/api/suppliers", "alice", "", fmt.Sprintf(`{%s"routes":%s,"settings":%s}`, offerRevision(e.t, e.env, "a", settings), refs, settings), want).Body.String()
 }
 
 func (e priceEnv) call() meter.LedgerEvent {

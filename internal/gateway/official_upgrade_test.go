@@ -368,7 +368,7 @@ func TestWritesOfAnEarlierVersion(t *testing.T) {
 		for _, id := range ids {
 			e.addUpgradeRoutes([]upgradeRoute{{id: id, upstream: "gpt-x"}})
 			refs, _ := json.Marshal(routeRefs(t, e.env, id, "m-"+id))
-			limitsRequest(t, e.env, "PUT", "/admin/api/suppliers", "alice", "", fmt.Sprintf(`{"routes":%s,"settings":{"official_price":{"list":"openai","model":"gpt-x"}}}`, refs), 200)
+			limitsRequest(t, e.env, "PUT", "/admin/api/suppliers", "alice", "", fmt.Sprintf(`{%s"routes":%s,"settings":{"official_price":{"list":"openai","model":"gpt-x"}}}`, offerRevision(t, e.env, id, `"official_price"`), refs), 200)
 		}
 		db := e.g.Access.SQLiteStore().DB()
 		card := `{"currency":"USD","input_microdollars_per_1m":1000000,"output_microdollars_per_1m":2000000}`
