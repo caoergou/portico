@@ -76,7 +76,7 @@ for path in $CHANGED; do
 
 	# Classify whether this path alters user-visible frontend or site visuals.
 	case "$path" in
-	*.test.ts | *.test.tsx | *.spec.ts | *.spec.tsx | web/src/test/* | *.d.ts)
+	*.test.ts | *.test.tsx | *.spec.ts | *.spec.tsx | web/src/test/* | *.d.ts | *.md)
 		continue
 		;;
 	web/index.html | web/public/* | web/src/* | internal/gateway/portal.go | \

@@ -25,11 +25,12 @@ for count in "$shards" "$jobs"; do
   esac
 done
 batches=$(awk -v n="$shards" 'BEGIN { for (i = 0; i < n; i++) print i }')
+only=
 if [ -n "${SHARD_ONLY+set}" ]; then
-  batches=$SHARD_ONLY
-  [ -n "$(echo $batches)" ] || { echo "SHARD_ONLY names no batch" >&2; exit 2; }
+  only=1
+  set -f # the list is words, never file name patterns
   seen=" "
-  for i in $batches; do
+  for i in $SHARD_ONLY; do
     case "$i" in
       0|[1-9]|[1-9][0-9]|[1-9][0-9][0-9]) ;;
       *) echo "SHARD_ONLY must list batch numbers without leading zeros: $i" >&2; exit 2 ;;
@@ -38,6 +39,9 @@ if [ -n "${SHARD_ONLY+set}" ]; then
     case "$seen" in *" $i "*) echo "SHARD_ONLY names batch $i twice" >&2; exit 2 ;; esac
     seen="$seen$i "
   done
+  set +f
+  [ "$seen" != " " ] || { echo "SHARD_ONLY names no batch" >&2; exit 2; }
+  batches=$seen # checked: numbers below $shards, each once
 fi
 pkg=internal/gateway
 out=$PWD/bin/test-go # each run overwrites the files of the run before it
@@ -63,16 +67,18 @@ export out shards
 # xargs and not "&": a shell lets background processes ignore SIGINT, and some
 # tests press Ctrl-C. The flags are those that "go test" passes to a test binary.
 printf '%s\n' $batches | xargs -P "$jobs" -I '{}' sh -c '
-  awk -v n="$shards" -v i="$1" "NR % n == i" "$out/all" >"$out/names.$1"
   echo unfinished >"$out/status.$1"
+  awk -v n="$shards" -v i="$1" "NR % n == i" "$out/all" >"$out/names.$1" || exit 0
   status=0
   "$out/gateway.test" -test.paniconexit0 -test.timeout 30m -test.v \
     -test.run "^($(paste -s -d "|" "$out/names.$1"))\$" >"$out/out.$1" 2>&1 || status=$?
   echo "$status" >"$out/status.$1"' process '{}'
 
-failed=0 ran=0 skipped=0 want=0
+# Counted from the whole list and not from the name files, so that a batch
+# whose names were never written is missed.
+want=$(awk -v n="$shards" -v b=" $(echo $batches) " 'index(b, " " NR % n " ") { c++ } END { print c + 0 }' "$out/all")
+failed=0 ran=0 skipped=0
 for i in $batches; do
-  want=$((want + $(wc -l <"$out/names.$i")))
   n=$(grep -acE '^--- (PASS|FAIL|SKIP): ' "$out/out.$i" || true)
   ran=$((ran + n))
   # This worktree can contain output from a previous run with more batches.
@@ -96,7 +102,11 @@ if [ "$failed" = 0 ] && [ "$ran" -ne "$want" ]; then
   failed=1
 fi
 if [ "$failed" = 0 ]; then
-  echo "ok  	$pkg	$want tests in $(echo $batches | wc -w) of $shards batches, $skipped skipped"
+  if [ -n "$only" ]; then
+    echo "ok  	$pkg	$want tests in $(echo $batches | wc -w) of $shards batches, $skipped skipped"
+  else
+    echo "ok  	$pkg	$want tests in $shards processes, $skipped skipped"
+  fi
   [ -n "${PORTICO_TEST_POSTGRES_URL-}" ] || echo "PostgreSQL tests were skipped: PORTICO_TEST_POSTGRES_URL is not set"
 else
   echo "FAIL	$pkg"
