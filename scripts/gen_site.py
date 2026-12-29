@@ -384,6 +384,7 @@ def footer_html(lang: Lang, *, root_prefix: str, is_landing: bool) -> str:
       <a href="{docs_href}">{'文档' if zh else 'Docs'}</a>
       <a href="{inv_href}">{'工程约束' if zh else 'Invariants'}</a>
       <a href="{lim_href}">{'已知限制' if zh else 'Known Limitations'}</a>
+      <a href="{root_prefix}sitemap.xml">{'网站地图' if zh else 'Sitemap'}</a>
       <a href="{GITHUB}/releases">{'发布记录' if zh else 'Releases'}</a>
       <a href="{SOURCE}/SECURITY.md">{'安全政策' if zh else 'Security'}</a>
       <a href="{SOURCE}/LICENSE">Apache-2.0</a>

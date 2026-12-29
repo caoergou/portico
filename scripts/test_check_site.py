@@ -1,6 +1,7 @@
 """Tests of scripts/check_site.py, each on a copy of the sources and of the scripts in a temporary directory."""
 import hashlib
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -9,7 +10,7 @@ import unittest
 import xml.etree.ElementTree as ET
 from html.parser import HTMLParser
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import urljoin, urlsplit
 
 REPO = Path(__file__).resolve().parents[1]
 
@@ -112,6 +113,17 @@ class CheckSite(unittest.TestCase):
                     self.assertCountEqual([(a["hreflang"], a["href"]) for a in links
                                            if a.get("rel") == "alternate" and "hreflang" in a], expected)
                     self.assertEqual([a["href"] for a in links if a.get("rel") == "sitemap"], [SITE + "sitemap.xml"])
+
+    def test_sitemap_footer_links(self):
+        docs = self.repo / "docs"
+        for page in docs.rglob("*.html"):
+            with self.subTest(page=page.relative_to(docs)):
+                label = "网站地图" if (docs / "zh") in page.parents else "Sitemap"
+                footer = page.read_text(encoding="utf-8").partition("<footer")[2].partition("</footer>")[0]
+                links = re.findall(r'<a [^>]*href="([^"]+)"[^>]*>([^<]*)</a>', footer)
+                # Resolve from the local page to catch domain- and root-relative links.
+                self.assertEqual([urljoin(page.as_uri(), href) for href, text in links if text == label],
+                                 [(docs / "sitemap.xml").as_uri()])
 
     def test_sitemap_lists_every_canonical_once(self):
         expected = set()
