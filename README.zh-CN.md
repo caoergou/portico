@@ -62,9 +62,17 @@ docker build -t portico https://github.com/caoergou/portico.git && docker run --
 
 你可以先自己当管理员，跑通后再邀请同事。
 
-1. 停止演示，按[单机安装指南](docs/guide/install.zh-CN.md)用新数据卷部署。首次启动前选好本地账号或 OIDC 登录。记得备份凭证封存密钥。
-2. [接入供应商](docs/guide/connect-provider.zh-CN.md)，核对模型价格。测试和调用都可能收费。
-3. 在「客户端接入」里选用 Claude Code、Codex CLI 等客户端。配好后发一条短消息，到「我的用量」核对请求和费用。
+1. 停止演示，用同一个镜像启动自己的实例。没跑过演示的，先运行上面命令里的 `docker build` 部分。两个卷用来保存数据和密钥。
+
+   ```sh
+   docker run -d --name portico -p 127.0.0.1:8080:8080 -v portico-data:/var/lib/portico -v portico-keys:/keys portico
+   ```
+
+2. 运行 `docker exec portico portico-server setup-token` 读取初始化口令。打开[初始化页面](http://localhost:8080/setup)，创建管理员并下载凭证封存密钥，不要存放在这台主机上。
+3. [接入供应商](docs/guide/connect-provider.zh-CN.md)，核对模型价格。测试和调用都可能收费。
+4. 在「客户端接入」里选用 Claude Code、Codex CLI 等客户端。配好后发一条短消息，到「我的用量」核对请求和费用。
+
+需要 OIDC 登录时，首次启动前先看[安装指南](docs/guide/install.zh-CN.md)。给其他人使用的主机请用 [Compose](docs/guide/install.zh-CN.md#给其他人使用的主机改用-compose) 部署，它会启用只读根文件系统、去掉 Linux capability、自动重启，并把设置集中在一个文件里。
 
 邀请同事远程访问前，先配好 HTTPS。同事用个人密钥。定时任务或 Agent 用单独的[服务账号](docs/guide/member-setup.zh-CN.md)，并指定负责人。
 

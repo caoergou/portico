@@ -62,9 +62,17 @@ Keep the demo on localhost and use only sample data. Stopping the container clea
 
 You can be your own administrator and invite colleagues later.
 
-1. Stop the demo. Follow the [single-host installation guide](docs/guide/install.md) with fresh volumes. Choose local accounts or OIDC before first startup. Back up the credential sealing key.
-2. [Connect a provider](docs/guide/connect-provider.md) and check the model price. Tests and calls can cost money.
-3. In **Client setup**, choose a client such as Claude Code or Codex CLI. Follow the setup instructions and send a short message, then check **My usage** for the request and its cost.
+1. Stop the demo and start your own instance from the same image. If you skipped the demo, run the `docker build` part of the command above first. The two volumes keep your data and keys.
+
+   ```sh
+   docker run -d --name portico -p 127.0.0.1:8080:8080 -v portico-data:/var/lib/portico -v portico-keys:/keys portico
+   ```
+
+2. Run `docker exec portico portico-server setup-token` to read the setup code. Open the [setup page](http://localhost:8080/setup), create the administrator and download the credential sealing key. Store it away from this host.
+3. [Connect a provider](docs/guide/connect-provider.md) and check the model price. Tests and calls can cost money.
+4. In **Client setup**, choose a client such as Claude Code or Codex CLI. Follow the setup instructions and send a short message, then check **My usage** for the request and its cost.
+
+To sign in through OIDC, read the [installation guide](docs/guide/install.md) before the first start. On a host that runs for other people, use [Compose](docs/guide/install.md#use-compose-when-the-host-runs-for-other-people): it adds a read-only root file system, dropped capabilities, automatic restarts and one file for all settings.
 
 Before inviting remote users, set up HTTPS. People use personal keys. For a scheduled job or agent, [create a service account](docs/guide/member-setup.md) and assign an owner.
 
