@@ -142,6 +142,7 @@ func (v *StreamTerminalVerifier) mergeUsage(next pricing.Usage) {
 			v.usage[dim] = val
 		}
 	}
+	clearRepairedWrite(v.usage, next)
 	if len(v.usage) == 0 {
 		v.usage = nil
 	}

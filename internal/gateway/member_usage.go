@@ -259,9 +259,15 @@ func memberUsageRowFromMeter(row meter.Row) memberUsageRow {
 	if charge == chargeNotBilled {
 		rowCost, pending = nil, false
 	}
+	// Only the effective unit price belongs in member usage. Keep the
+	// supplier's rate breakdown on the administrator's receipt.
+	dims := slices.Clone(row.Dims)
+	for i, d := range dims {
+		dims[i] = meter.Dim{Dim: d.Dim, Quantity: d.Quantity, UnitPrice: d.UnitPrice, Currency: d.Currency, Cost: d.Cost, PriceStatus: d.PriceStatus}
+	}
 	return memberUsageRow{
 		Time: row.Time, RequestID: row.RequestID, User: row.User, Key: row.Key, KeyID: row.KeyID, Client: row.Client, Capability: row.MemberCapability(),
-		RequestedModel: row.RequestedModel, IsSlot: row.SlotRevision > 0, Status: row.Status, LatencyMS: row.LatencyMS, Dims: row.Dims, Cost: rowCost, CostPending: pending,
+		RequestedModel: row.RequestedModel, IsSlot: row.SlotRevision > 0, Status: row.Status, LatencyMS: row.LatencyMS, Dims: dims, Cost: rowCost, CostPending: pending,
 		Charge: charge,
 		Reason: memberReasonForRow(row), memberUsageFacts: usageFacts(row, charge),
 	}

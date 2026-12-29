@@ -503,3 +503,22 @@ func TestDemoCatalogExamples(t *testing.T) {
 		t.Errorf("Astra rates: %+v", rates)
 	}
 }
+
+func TestDemoCacheWriteDuration(t *testing.T) {
+	h := demoRows(t, demoStarts["working day"])
+	count := 0
+	for _, row := range h.rows {
+		for _, dim := range row.Dims {
+			if dim.Dim != "cache_write_tokens" || dim.Quantity <= 0 {
+				continue
+			}
+			count++
+			if row.Microdollars == nil || row.CostPending || dim.CacheWrite == nil || dim.CacheWrite.FiveMinuteTokens != int64(dim.Quantity) || dim.CacheWrite.OneHourTokens != 0 {
+				t.Fatal("the demo must explicitly report its five-minute writes")
+			}
+		}
+	}
+	if count == 0 {
+		t.Fatal("no synthetic cache writes exercised")
+	}
+}

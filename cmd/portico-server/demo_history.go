@@ -294,6 +294,10 @@ func (h *demoHistory) attempt(t *demoTask, m demoModel, took time.Duration) mete
 
 // answer settles the row with the usage that the provider of m reported.
 func (h *demoHistory) answer(t *demoTask, row *meter.Row, m demoModel, u pricing.Usage, took time.Duration) {
+	// The demo's synthetic prompts always use five-minute cache writes.
+	if writes, ok := u["cache_write_tokens"]; ok {
+		u[pricing.Write5m], u[pricing.Write1h] = writes, 0
+	}
 	a, rates := h.attempt(t, m, took), h.rates[m.deployment()]
 	micros, dims, pending, tier := pricing.ComputeMicrodollarsWithTier(rates, u)
 	row.ContextTierApplied = tier

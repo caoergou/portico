@@ -275,7 +275,7 @@ func (r *failureReceipt[T]) counts(raw json.RawMessage, frame, total reflect.Val
 		nonempty = true
 		for i := 0; i < frame.NumField(); i++ {
 			key := frame.Type().Field(i).Tag.Get("json")
-			if !strings.EqualFold(name, key) {
+			if key == "" || !strings.EqualFold(name, key) {
 				continue
 			}
 			if key != name {
@@ -283,6 +283,9 @@ func (r *failureReceipt[T]) counts(raw json.RawMessage, frame, total reflect.Val
 			}
 			field := frame.Field(i)
 			if field.Kind() == reflect.Struct {
+				if _, split := field.Interface().(cacheCreationUsage); split && bytes.Equal(value, []byte("null")) {
+					return // optional Messages write breakdown
+				}
 				if !bytes.HasPrefix(value, []byte("{")) {
 					r.unknown, badDetails = true, true
 					return
@@ -358,6 +361,9 @@ func (r *failureReceipt[T]) add(raw json.RawMessage) {
 		}
 		return
 	}
+	if a, ok := any(&r.total).(*anthropicUsage); ok {
+		a.mergeWriteTotal(any(&before).(*anthropicUsage), any(&frame).(*anthropicUsage))
+	}
 	if badDetails || r.invalidSplit(&frame) || r.invalidSplit(&r.total) {
 		// Roll back only the invalid input split. Output in the same
 		// receipt remains billable, and later frames can correct the split.
@@ -368,6 +374,7 @@ func (r *failureReceipt[T]) add(raw json.RawMessage) {
 		}
 	}
 	known := r.quantities(&r.total)
+	clearRepairedWrite(r.usage, known)
 	for k := range r.usage {
 		if _, ok := known[k]; !ok {
 			// A contradictory later split cannot erase a previous receipt.
