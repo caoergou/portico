@@ -69,7 +69,8 @@ func TestNativeClaudeCodexMergeDriftAndRestore(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			execRun := func(fromEnv bool, extraArgs ...string) (string, error) {
+			setup := []string{"setup", tc.client, "--base", srv.URL, "--allow-http"}
+			execRun := func(fromEnv bool, args ...string) (string, error) {
 				t.Helper()
 				var stdin bytes.Buffer
 				if fromEnv {
@@ -78,7 +79,6 @@ func TestNativeClaudeCodexMergeDriftAndRestore(t *testing.T) {
 					t.Setenv("PORTICO_CONNECT_CODE", "")
 					stdin.WriteString(code + "\n")
 				}
-				args := append([]string{"--base", srv.URL, "--allow-http", "--client", tc.client}, extraArgs...)
 				var out, errBuf bytes.Buffer
 				err := run(args, &stdin, &out, &errBuf)
 				combined := out.String() + errBuf.String()
@@ -89,7 +89,7 @@ func TestNativeClaudeCodexMergeDriftAndRestore(t *testing.T) {
 			}
 
 			// 1. 首次应用：应生成原文件备份并写入配置。
-			out, err := execRun(false)
+			out, err := execRun(false, setup...)
 			if err != nil {
 				t.Fatalf("first apply failed: %v\n%s", err, out)
 			}
@@ -106,7 +106,7 @@ func TestNativeClaudeCodexMergeDriftAndRestore(t *testing.T) {
 			}
 
 			// 2. 幂等重跑应保持内容一致。
-			if out2, err := execRun(true); err != nil {
+			if out2, err := execRun(true, setup...); err != nil {
 				t.Fatalf("second run failed: %v\n%s", err, out2)
 			}
 
@@ -115,15 +115,15 @@ func TestNativeClaudeCodexMergeDriftAndRestore(t *testing.T) {
 			if err := os.WriteFile(cfgPath, []byte(edited), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			if outDrift, err := execRun(true); err == nil || !strings.Contains(err.Error()+outDrift, "changed by hand") {
+			if outDrift, err := execRun(true, setup...); err == nil || !strings.Contains(err.Error()+outDrift, "changed by hand") {
 				t.Fatalf("expected manual drift refusal, got err=%v out=%s", err, outDrift)
 			}
 
-			// 4. --force 覆盖后，--restore --force 逐字节回滚原配置。
-			if outF, err := execRun(true, "--force"); err != nil {
+			// 4. setup --force 覆盖后，reset --force 逐字节回滚原配置。
+			if outF, err := execRun(true, append(setup, "--force")...); err != nil {
 				t.Fatalf("forced apply failed: %v\n%s", err, outF)
 			}
-			if outR, err := execRun(false, "--restore", "--force"); err != nil {
+			if outR, err := execRun(false, "reset", tc.client, "--force"); err != nil {
 				t.Fatalf("forced restore failed: %v\n%s", err, outR)
 			}
 			restored, err := os.ReadFile(cfgPath)
@@ -147,7 +147,7 @@ func TestNativeConnectSecurityGuardsAndDryRun(t *testing.T) {
 
 	// 1. 拒绝未加 --allow-http 的明文 HTTP。
 	var out, errBuf bytes.Buffer
-	err := run([]string{"--base", "http://local.example", "--client", "claude"}, strings.NewReader(""), &out, &errBuf)
+	err := run([]string{"setup", "--base", "http://local.example", "--client", "claude"}, strings.NewReader(""), &out, &errBuf)
 	if err == nil || !strings.Contains(err.Error(), "HTTPS") {
 		t.Fatalf("expected HTTP rejection, got %v", err)
 	}
@@ -160,7 +160,7 @@ func TestNativeConnectSecurityGuardsAndDryRun(t *testing.T) {
 	t.Setenv("PORTICO_CONNECT_SUBAGENT_MODEL", "demo-haiku-4-5")
 	out.Reset()
 	errBuf.Reset()
-	err = run([]string{"--base", "https://gateway.example", "--client", "claude", "--dry-run"}, strings.NewReader(""), &out, &errBuf)
+	err = run([]string{"setup", "--base", "https://gateway.example", "--client", "claude", "--dry-run"}, strings.NewReader(""), &out, &errBuf)
 	if err != nil || !strings.Contains(out.String(), "Preview only") {
 		t.Fatalf("dry-run failed: %v %s", err, out.String())
 	}
@@ -186,7 +186,7 @@ func TestNativeConnectSecurityGuardsAndDryRun(t *testing.T) {
 	t.Setenv("PORTICO_CONNECT_MODEL", "portico/coding")
 	out.Reset()
 	errBuf.Reset()
-	err = run([]string{"--base", "https://gateway.example", "--client", "codex", "--dry-run"}, strings.NewReader(""), &out, &errBuf)
+	err = run([]string{"setup", "--base", "https://gateway.example", "--client", "codex", "--dry-run"}, strings.NewReader(""), &out, &errBuf)
 	if err != nil || !strings.Contains(out.String(), `model = "portico/coding"`) {
 		t.Fatalf("codex --dry-run did not preview selected model: err=%v\n%s", err, out.String())
 	}
@@ -209,7 +209,7 @@ func TestNativeConnectSecurityGuardsAndDryRun(t *testing.T) {
 	t.Setenv("PORTICO_CONNECT_CODE", code)
 	out.Reset()
 	errBuf.Reset()
-	err = run([]string{"--base", srv.URL, "--allow-http", "--client", "claude"}, strings.NewReader(""), &out, &errBuf)
+	err = run([]string{"setup", "--base", srv.URL, "--allow-http", "--client", "claude"}, strings.NewReader(""), &out, &errBuf)
 	if err == nil || !strings.Contains(err.Error(), "unsafe client settings") {
 		t.Fatalf("expected unsafe snippet rejection, got %v", err)
 	}
@@ -253,7 +253,7 @@ func TestNativeConnectExtendedHarnessesOpenCodeAndPi(t *testing.T) {
 	t.Setenv("PORTICO_CONNECT_MODEL", "gpt-5-mini")
 
 	var out, errBuf bytes.Buffer
-	if err := run([]string{"--base", srv.URL, "--allow-http", "--client", "opencode"}, strings.NewReader(""), &out, &errBuf); err != nil {
+	if err := run([]string{"setup", "--base", srv.URL, "--allow-http", "--client", "opencode"}, strings.NewReader(""), &out, &errBuf); err != nil {
 		t.Fatalf("opencode sync failed: %v\n%s\n%s", err, out.String(), errBuf.String())
 	}
 	if strings.Contains(out.String()+errBuf.String(), key) {
@@ -268,7 +268,7 @@ func TestNativeConnectExtendedHarnessesOpenCodeAndPi(t *testing.T) {
 	// 验证支持恢复
 	out.Reset()
 	errBuf.Reset()
-	if err := run([]string{"--base", srv.URL, "--client", "opencode", "--restore"}, strings.NewReader(""), &out, &errBuf); err != nil {
+	if err := run([]string{"reset", "opencode"}, strings.NewReader(""), &out, &errBuf); err != nil {
 		t.Fatalf("opencode restore failed: %v\n%s", err, out.String())
 	}
 	if _, err := os.Stat(target); !os.IsNotExist(err) {
