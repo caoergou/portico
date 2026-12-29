@@ -59,9 +59,8 @@ build() {
   case $(cat "$work/result.new") in
     changed=true)
       make_snapshot=$(commands 1)
-      stop=$(commands 2)
-      open_pull_request=$(commands 3)
-      correct_a_test=$(commands 4)
+      open_pull_request=$(commands 2)
+      correct_a_test=$(commands 3)
       differs >"$work/text.md"
       cat "$work/summary.md" >>"$work/text.md"
       ;;
@@ -79,19 +78,18 @@ differs() {
 
 The workflow \`catalog-sync\` wrote this issue. It is scheduled for every Tuesday. It does not open a pull request, because its token may only read the code and write issues.
 
-**How to update.** You need write access, a clone of this repository without uncommitted changes, Python 3 and the [GitHub CLI](https://cli.github.com). Step 4 also needs \`jq\` and the Go version under [Build and run]($site/blob/main/CONTRIBUTING.md#build-and-run).
+**How to update.** You need write access, a clone of this repository without uncommitted changes, Python 3 and the [GitHub CLI](https://cli.github.com). Step 4 also needs \`make\`, \`jq\` and the Go version under [Build and run]($site/blob/main/CONTRIBUTING.md#build-and-run).
+
+Until step 3 sends your branch to GitHub, your changes are in your clone only. When a command of step 2 or 3 fails, find the cause and start again from step 2.
 
 1. **Check the changed prices in the list at the end.** models.dev takes proposals from the public. Compare a surprising price with the price page of the provider. If models.dev is wrong, stop here: [report it there](https://github.com/anomalyco/models.dev/issues) and leave this issue open. Start again when models.dev has the right price.
 2. **Make the new snapshot.** In the clone, run:
 
 $make_snapshot
 
-   This reads models.dev again, so your list can differ from the one in this issue. Go by your list: it compares your snapshot with the \`main\` that your branch starts from. Check the prices in it that are not in this issue.
+   This reads models.dev again, so your list can differ from the one in this issue. Go by your list: it compares your snapshot with the \`main\` that your branch starts from. Check the prices in it that are not in this issue. For a second try on the same day, give the branch another name: the commands stop when it is taken.
 
-   **If the last line is \`changed=false\`, stop here.** The list then says \`No differences.\`: only the day and the digests are new. Do not commit them. These commands go back to \`main\` and delete the new branch:
-
-$stop
-
+   **If the last line is \`changed=false\`, stop here.** The list then says \`No differences.\`: only the day and the digests are new. Do not commit them, and do not go on to step 3. Nothing has left your clone. What remains there is the new branch, without a new commit, and the changed snapshot file.
 3. **Commit the snapshot and open the pull request:**
 
 $open_pull_request
@@ -124,11 +122,12 @@ find_issue() {
     --jq ".[] | select(.title == \"$title\" and .user.login == \"$bot\" and .pull_request == null) | .number" | sort -n | sed -n 1p
 }
 
-# A line for the log, before the write. A log that cannot be written stops nothing.
+# A line for the log, before the write. None follows the write, so a log that fails
+# after it does not change the exit code.
 say() { echo "$*" || true; }
 
-# The write is the last command: nothing after it can fail the run. When it gets an
-# error or no answer, the run fails, but GitHub may have taken it. The next run starts anew.
+# The write is the last command. When it gets an error or no answer, the run fails, but
+# GitHub may have taken it. The next run compares again.
 write_issue() {
   local result issue text=$work/text.md
   result=$(cat "$work/result")

@@ -70,7 +70,9 @@ The server binary carries a snapshot of [models.dev](https://models.dev), `inter
 
 The workflow [`catalog-sync`](.github/workflows/catalog-sync.yml) is scheduled for every Tuesday. It makes a new snapshot from models.dev and compares it with the one on `main`. When they differ, the issue "Update the bundled models.dev snapshot" gets the list of changes and the steps below.
 
-You need write access, a clone of this repository without uncommitted changes, Python 3 and the [GitHub CLI](https://cli.github.com). Step 4 also needs `jq` and the Go version under [Build and run](#build-and-run).
+You need write access, a clone of this repository without uncommitted changes, Python 3 and the [GitHub CLI](https://cli.github.com). Step 4 also needs `make`, `jq` and the Go version under [Build and run](#build-and-run).
+
+Until step 3 sends your branch to GitHub, your changes are in your clone only. When a command of step 2 or 3 fails, find the cause and start again from step 2.
 
 1. **Check the changed prices in the issue.** models.dev takes proposals from the public. Compare a surprising price with the price page of the provider. If models.dev is wrong, stop here: [report it there](https://github.com/anomalyco/models.dev/issues), leave the issue open and do not edit the snapshot by hand. Start again when models.dev has the right price. The issue says how much its list leaves out. The run printed the complete list into its log, and the issue links to it. GitHub's default is to keep logs [for 90 days](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository#configuring-the-retention-period-for-github-actions-artifacts-and-logs-in-your-repository). When the log is gone, start another run.
 2. **Make the new snapshot.** In the clone, run:
@@ -85,14 +87,7 @@ You need write access, a clone of this repository without uncommitted changes, P
 
    This reads models.dev again, so your list can differ from the one in the issue. Go by your list: it compares your snapshot with the `main` that your branch starts from. Check the prices in it that are not in the issue. For a second try on the same day, give the branch another name: the commands stop when it is taken.
 
-   **If the last line is `changed=false`, stop here.** The list then says `No differences.`: only the day and the digests are new. Do not commit them. These commands go back to `main` and delete the new branch:
-
-   ```bash
-   new=$(git branch --show-current) &&
-   git restore internal/catalog/models_dev_snapshot.json &&
-   git switch main &&
-   git branch -D "$new"
-   ```
+   **If the last line is `changed=false`, stop here.** The list then says `No differences.`: only the day and the digests are new. Do not commit them, and do not go on to step 3. Nothing has left your clone. What remains there is the new branch, without a new commit, and the changed snapshot file.
 
 3. **Commit the snapshot and open the pull request:**
 

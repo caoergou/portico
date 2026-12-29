@@ -65,7 +65,9 @@ esac
 exec "$PYTHON" "$@"
 `
 	snapshotFile  = "internal/catalog/models_dev_snapshot.json"
-	stopCondition = "**If the last line is `changed=false`, stop here.** The list then says `No differences.`: only the day and the digests are new. Do not commit them."
+	stopCondition = "**If the last line is `changed=false`, stop here.** The list then says `No differences.`: only the day and the digests are new. Do not commit them, and do not go on to step 3. Nothing has left your clone. What remains there is the new branch, without a new commit, and the changed snapshot file."
+	onFailure     = "Until step 3 sends your branch to GitHub, your changes are in your clone only. When a command of step 2 or 3 fails, find the cause and start again from step 2."
+	secondTry     = "For a second try on the same day, give the branch another name: the commands stop when it is taken."
 )
 
 type syncStep struct {
@@ -275,8 +277,8 @@ func contains(t *testing.T, text string, wants ...string) {
 	}
 }
 
-// guideCommands returns the blocks of commands in CONTRIBUTING.md, as they stand there.
-func guideCommands(t *testing.T) []string {
+// guideSection returns the part of CONTRIBUTING.md about the snapshot, as it stands there.
+func guideSection(t *testing.T) string {
 	t.Helper()
 	guide, err := os.ReadFile("../../CONTRIBUTING.md")
 	if err != nil {
@@ -284,11 +286,17 @@ func guideCommands(t *testing.T) []string {
 	}
 	_, section, _ := strings.Cut(string(guide), "### Updating the bundled model catalog\n")
 	section, _, _ = strings.Cut(section, "\n### ")
+	return section
+}
+
+// guideCommands returns the blocks of commands in that part.
+func guideCommands(t *testing.T) []string {
+	t.Helper()
 	var blocks []string
-	for _, block := range regexp.MustCompile("(?s) *```bash\n(.*?) *```").FindAllStringSubmatch(section, -1) {
+	for _, block := range regexp.MustCompile("(?s) *```bash\n(.*?) *```").FindAllStringSubmatch(guideSection(t), -1) {
 		blocks = append(blocks, block[1])
 	}
-	if len(blocks) != 4 {
+	if len(blocks) != 3 {
 		t.Fatalf("%d blocks of commands", len(blocks))
 	}
 	return blocks
@@ -332,7 +340,7 @@ func TestCatalogSyncOpensAnIssue(t *testing.T) {
 	}
 	contains(t, body, "input: 1 → 3 (+200.0%)", "It is scheduled for every Tuesday", "It does not open a pull request, because its token may only read the code and write issues",
 		"at commit [`"+s.run(s.remote, "git", "rev-parse", "HEAD")[:7], "made on 2026-12-24, with a new one made from models.dev on 2026-12-29",
-		"This reads models.dev again, so your list can differ from the one in this issue. Go by your list", stopCondition, "Step 4 also needs `jq` and the Go version",
+		"This reads models.dev again, so your list can differ from the one in this issue. Go by your list", stopCondition, onFailure, secondTry, "Step 4 also needs `make`, `jq` and the Go version",
 		"A price that it already has for a later date takes effect on that date without an update", "Write `Closes #` with the number of this issue",
 		"(https://github.example/owner/repo/actions/workflows/catalog-sync.yml) and press **Run workflow**", "https://github.example/owner/repo/actions/runs/5")
 	for _, block := range guideCommands(t) {
@@ -468,6 +476,7 @@ func TestCatalogSyncFailsWithoutAnEffect(t *testing.T) {
 	}{
 		"no models.dev":             {1, func(s *catalogSync) { s.run(s.fake, "rm", "prices.json") }},
 		"refused input":             {1, func(s *catalogSync) { s.write("api.json", "{}") }},
+		"a price beyond a float":    {1, func(s *catalogSync) { s.upstream("1e999") }},
 		"no JSON on main":           {1, bundled("echo x >" + snapshotFile)},
 		"another schema on main":    {1, bundled("sed -i.old 's/\"schema_version\":1/\"schema_version\":2/' " + snapshotFile)},
 		"no commands in the guide":  {1, bundled("echo x >CONTRIBUTING.md")},
@@ -612,11 +621,7 @@ func TestCatalogSyncLogGivesNoCommands(t *testing.T) {
 func TestCatalogSyncStepsOfTheGuide(t *testing.T) {
 	t.Parallel()
 	blocks := guideCommands(t)
-	guide, err := os.ReadFile("../../CONTRIBUTING.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	contains(t, string(guide), stopCondition, "Step 4 also needs `jq` and the Go version under [Build and run](#build-and-run)",
+	contains(t, guideSection(t), stopCondition, onFailure, secondTry, "Step 4 also needs `make`, `jq` and the Go version under [Build and run](#build-and-run)",
 		"A price that the snapshot already has for a later date takes effect on that date without an update")
 	s := newCatalogSync(t)
 	s.write("bin/gh", "#!/bin/sh\necho \"gh $*\" >>\"$FAKE/called\"\n")
@@ -631,50 +636,71 @@ func TestCatalogSyncStepsOfTheGuide(t *testing.T) {
 		s.run(clone, "git", "config", "user.name", "y")
 		s.run(clone, "git", "config", "user.email", "y@example.com")
 
-		// Only the day is new: the text says to stop, and its commands leave nothing behind.
+		// Only the day is new, and the text says to stop. What it says about the clone is so.
+		refs := s.run(s.remote, "git", "for-each-ref")
 		s.upstream("1")
 		if out := s.run(clone, "bash", "-c", blocks[0]); !strings.Contains(out, "\nNo differences.\n") || !strings.HasSuffix(out, "\nchanged=false") {
 			t.Errorf("%s: no difference gives:\n%s", depth, out)
 		}
-		if got := s.run(clone, "git", "status", "--porcelain"); got != "M "+snapshotFile {
-			t.Errorf("%s: the new snapshot changes %q", depth, got)
+		state := func() string {
+			return s.run(clone, "git", "branch", "--show-current") + " " + s.run(clone, "git", "log", "-1", "--format=%s") + " " + s.run(clone, "git", "status", "--porcelain")
 		}
-		s.run(clone, "bash", "-c", blocks[1])
-		if got := s.run(clone, "git", "status", "--porcelain") + s.run(clone, "git", "for-each-ref", "--format=%(refname:short)", "refs/heads"); got != "main" || s.run(clone, "git", "branch", "--show-current") != "main" {
-			t.Errorf("%s: after the commands to stop: %q", depth, got)
+		stopped := branch + " second M " + snapshotFile
+		if got := state(); got != stopped || s.run(s.remote, "git", "for-each-ref") != refs {
+			t.Errorf("%s: after the stop the clone has %q, and the remote:\n%s", depth, got, s.run(s.remote, "git", "for-each-ref"))
 		}
 
+		// A second try on the same day stops at the name of the branch.
 		s.upstream("3")
-		if out := s.run(clone, "bash", "-c", blocks[0]); !strings.Contains(out, "input: 1 → 3 (+200.0%)") || !strings.HasSuffix(out, "\nchanged=true") {
+		if out, err := s.command(clone, "bash", "-c", blocks[0]); err == nil || !strings.Contains(out, "already exists") || state() != stopped {
+			t.Errorf("%s: a second try gives %v, %q\n%s", depth, err, state(), out)
+		}
+		// Under another name, models.dev does not answer. Then step 2 starts again.
+		named := func(suffix string) string { return strings.Replace(blocks[0], `+%F)"`, `+%F)`+suffix+`"`, 1) }
+		answer := s.read("prices.json")
+		s.run(s.fake, "rm", "prices.json")
+		if out, err := s.command(clone, "bash", "-c", named("-2")); err == nil || s.run(s.remote, "git", "for-each-ref") != refs {
+			t.Errorf("%s: without models.dev: %v\n%s", depth, err, out)
+		}
+		s.write("prices.json", answer)
+		if out := s.run(clone, "bash", "-c", named("-3")); !strings.Contains(out, "input: 1 → 3 (+200.0%)") || !strings.HasSuffix(out, "\nchanged=true") || s.run(s.remote, "git", "for-each-ref") != refs {
 			t.Errorf("%s: a difference gives:\n%s", depth, out)
 		}
-		s.run(clone, "bash", "-c", blocks[2])
-		if got := s.run(s.remote, "git", "diff", "--name-only", "main..."+branch); got != snapshotFile {
+		s.run(clone, "bash", "-c", blocks[1])
+		if got := s.run(s.remote, "git", "diff", "--name-only", "main..."+branch+"-3"); got != snapshotFile {
 			t.Errorf("%s: the branch changes %q", depth, got)
 		}
 		s.run(clone, "bash", "-c", "echo corrected >>CONTRIBUTING.md")
-		s.run(clone, "bash", "-c", blocks[3])
-		if got := s.run(s.remote, "git", "log", "--format=%s", "main.."+branch); got != "test(catalog): follow the new published prices\nchore(catalog): update the models.dev snapshot to 2026-12-29" {
+		s.run(clone, "bash", "-c", blocks[2])
+		if got := s.run(s.remote, "git", "log", "--format=%s", "main.."+branch+"-3"); got != "test(catalog): follow the new published prices\nchore(catalog): update the models.dev snapshot to 2026-12-29" {
 			t.Errorf("%s: commits %q", depth, got)
 		}
 		if got := s.read("called"); got != "gh pr create --web\nmake check-tests\n" {
 			t.Errorf("%s: called %q", depth, got)
 		}
-		// The branch is there: the commands stop before they change a file.
-		if out, err := s.command(clone, "bash", "-c", blocks[0]); err == nil || !strings.Contains(out, "already exists") || s.run(clone, "git", "status", "--porcelain") != "" {
-			t.Errorf("%s: a second try gives %v\n%s", depth, err, out)
+		s.run(s.remote, "git", "branch", "-q", "-D", branch+"-3")
+	}
+}
+
+// Commands that people copy must not throw anything away: they cannot know in which
+// branch or in which state of the clone somebody runs them.
+func TestCatalogSyncTextsDiscardNothing(t *testing.T) {
+	t.Parallel()
+	s := newCatalogSync(t)
+	s.upstream("3")
+	s.sync()
+	open, _ := s.issue(12)
+	s.upstream("1")
+	s.sync()
+	closed, state := s.issue(12)
+	if !strings.Contains(open, "How to update") || state != "closed" {
+		t.Fatalf("issue %s, first text:\n%s", state, open)
+	}
+	for name, text := range map[string]string{"the guide": guideSection(t), "the open issue": open, "the closed issue": closed} {
+		for _, command := range []string{"branch -D", "branch -d", "git restore", "git reset", "git clean", "checkout --", "--force", "--delete"} {
+			if strings.Contains(text, command) {
+				t.Errorf("%s has %q", name, command)
+			}
 		}
-		// Under another name, without a difference: the commands to stop delete that branch and not the first.
-		s.upstream("1")
-		s.run(clone, "bash", "-c", strings.Replace(blocks[0], `+%F)"`, `+%F)-2"`, 1))
-		if got := s.run(clone, "git", "branch", "--show-current"); got != branch+"-2" {
-			t.Errorf("%s: the second try is on %q", depth, got)
-		}
-		s.run(clone, "bash", "-c", blocks[1])
-		if got := s.run(clone, "git", "for-each-ref", "--format=%(refname:short)", "refs/heads"); got != branch+"\nmain" {
-			t.Errorf("%s: after the commands to stop, the branches are %q", depth, got)
-		}
-		s.upstream("3")
-		s.run(s.remote, "git", "branch", "-q", "-D", branch)
 	}
 }
