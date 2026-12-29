@@ -1121,8 +1121,8 @@ test('billing by group reconciles totals per currency, drills into a group, filt
   assert.equal(new URL(ui.win.location.href).searchParams.get('page'), null);
   assert.match(ui.el.by('data-testid', 'billing-stat-settled').textContent, /90\.000000 USD/);
   assert.equal(ui.el.by('data-testid', 'billing-summary').textContent,
-    'Settled total90.000000 USD6 requestsNot in this total: 1 not billed · 1 known zero · 1 cost unknown · 1 in progress', 'and nothing else');
-  assert.match(ui.el.by('data-testid', 'billing-not-in-total').textContent, /Not in this total: 1 not billed · 1 known zero · 1 cost unknown · 1 in progress$/);
+    'Settled total90.000000 USD6 requestsNo charge: 1 not billed · 1 known zeroNot in this total: 1 unpriced · 1 in progress', 'and nothing else');
+  assert.match(ui.el.by('data-testid', 'billing-not-in-total').textContent, /Not in this total: 1 unpriced · 1 in progress$/);
   assert.match(ui.el.by('data-testid', 'billing-groups-table').textContent, /Design.*4\.800000 USD.*Eng.*84\.200000 USD.*Unallocated.*1\.000000 USD/);
   assert.match(ui.el.by('data-testid', 'native-cost-req-1').textContent, /673\.600000 CNY · rate 0\.1250/);
 
