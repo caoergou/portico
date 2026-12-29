@@ -161,6 +161,13 @@ describe("member usage", () => {
     expect(render(Refused, { ...person, last_refusal: { request_id: "a", cause: "spending_paused" } }).text).toBe("|上次请求被拒 · 消费已暂停|")
     expect(render(Refused, { ...person, last_refusal: { request_id: "a", cause: "limit" } }).text).toBe("|上次请求因超额被拒|")
     expect(render(Refused, { ...person, last_refusal: { request_id: "a", cause: "key_limit" } }, "en").text).toBe("|Last request refused · Personal key limit|")
+    const uncertain = { ...person, last_refusal: { request_id: "a/1", cause: "unknown" as const } }
+    expect(validPeople({ people: [uncertain] })).toBe(true)
+    expect(render(Refused, uncertain, "en").text).toBe("|Last request · unclear if a limit blocked it|")
+    const unknown = render(Refused, uncertain)
+    expect(unknown.text).toBe("|无法确认上次请求是否因额度被拒|")
+    expect(unknown.html).toContain('href="/traces?id=a%2F1"')
+    expect(unknown.html).not.toContain("text-destructive")
     expect(render(Refused, person).text).toBe("")
     expect(validPeople({ people: [{ ...person, last_refusal: { request_id: "a", cause: "other" as "limit" } }] })).toBe(false)
   })

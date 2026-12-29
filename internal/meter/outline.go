@@ -93,7 +93,7 @@ func (l *Ledger) eachOutline(ctx context.Context, filter UsageFilter, model stri
 				if filter.CostPending {
 					r.Attempts = verdictAttempts(attempts)
 				} else if len(attempts) > 0 && string(attempts) != "[]" {
-					readList(attempts, &r.Attempts)
+					r.Attempts, r.AttemptsUnknown = readAttempts(attempts)
 				}
 				if len(dims) > 0 && string(dims) != "[]" {
 					_ = json.Unmarshal(dims, &r.Dims)

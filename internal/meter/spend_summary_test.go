@@ -265,8 +265,8 @@ func TestLastRequestsOfManyUsers(t *testing.T) {
 		record(l, "u1", "test", ProbeCapability+"d", at)
 		got, err := l.LastRequests(t.Context(), users)
 		want := map[string]LastRequest{
-			"u0":   {at, "new", "u0new", "denied", "quota exceeded", false},
-			"u500": {at, "new", "u500new", "denied", "quota exceeded", false},
+			"u0":   {Time: at, Client: "new", RequestID: "u0new", Status: "denied", Error: "quota exceeded"},
+			"u500": {Time: at, Client: "new", RequestID: "u500new", Status: "denied", Error: "quota exceeded"},
 		}
 		if err != nil || !reflect.DeepEqual(got, want) {
 			t.Errorf("%s: %+v, %v", name, got, err)
@@ -282,6 +282,30 @@ func TestLastRequestsOfManyUsers(t *testing.T) {
 	}
 	if got, err := stored.LastRequests(t.Context(), []string{"u2"}); err != nil || got["u2"].Client != "first" {
 		t.Errorf("two requests at one time: %+v, %v", got, err)
+	}
+}
+
+func TestLastRequestDistinguishesUnreadableAttempts(t *testing.T) {
+	l, st := openSpendLedger(t)
+	for _, user := range []string{"bad", "called", "empty"} {
+		if err := l.Record(Row{Time: time.Now().UTC(), User: user, RequestID: user, Capability: "model:m", Status: "error"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for user, raw := range map[string]string{"bad": `[{"status":"error"},false]`, "called": `[{"status":"error"}]`, "empty": " [ ] "} {
+		if _, err := st.DB().Exec("UPDATE ledger_events SET attempts_json=? WHERE user_id=?", raw, user); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := l.LastRequests(t.Context(), []string{"bad", "called", "empty"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, user := range []string{"bad", "called", "empty"} {
+		last := got[user]
+		if last.RequestID != user || last.AttemptsUnknown != (user == "bad") || last.Called != (user == "called") {
+			t.Errorf("%s: %+v", user, last)
+		}
 	}
 }
 

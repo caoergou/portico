@@ -72,7 +72,7 @@ type serviceAccountReview struct {
 	MonthStart    time.Time          `json:"month_start"`
 	MonthEnd      time.Time          `json:"month_end"`
 	LastRequestAt time.Time          `json:"last_request_at,omitzero"`
-	LastRefusal   *lastRefusal       `json:"last_refusal,omitempty"` // that request, when a limit refused it
+	LastRefusal   *lastRefusal       `json:"last_refusal,omitempty"` // for a known or unverifiable limit refusal
 	Calls         int                `json:"calls"`
 	Spent         map[string]float64 `json:"spent"`
 	UnknownCosts  int                `json:"unknown_costs"`

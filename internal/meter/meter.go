@@ -232,6 +232,8 @@ type Row struct {
 	Attempts       []Attempt        `json:"attempts,omitempty"`
 	Skipped        []SkippedChannel `json:"skipped_channels,omitempty"`
 
+	AttemptsUnknown bool `json:"-"` // unreadable evidence when loading a full row
+
 	PricingVersion     string `json:"pricing_version,omitempty"`
 	BilledServiceTier  string `json:"billed_service_tier,omitempty"`
 	ContextTierApplied int    `json:"context_tier_applied,omitempty"`

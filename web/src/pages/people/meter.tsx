@@ -110,12 +110,15 @@ function LimitMeter({ user, limit: l, large, groupName }: { user: string; limit:
   )
 }
 
-/** The last request, when a limit refused it, with its record. A request can be over a limit
- * that is not used up, so the words are not those of a limit that is reached. */
+/** The last request can be refused or unclear even when the limit is not used up. */
 export function LastRefusal({ refusal: r, className }: { refusal?: Refusal; className?: string }) {
   const { t } = useI18n()
-  return r ? <a className={cn("inline-flex items-center text-xs text-destructive underline-offset-4 hover:underline max-sm:min-h-11", className)}
-    href={tracePath(r.request_id)}>{r.cause === "limit" ? t("people.refusedLimit") : t("people.refused", t(`cause.short.${r.cause}`))}</a> : null
+  if (!r) return null
+  const label = r.cause === "unknown" ? t("people.refusalUnknown")
+    : r.cause === "limit" ? t("people.refusedLimit") : t("people.refused", t(`cause.short.${r.cause}`))
+  return <a className={cn("inline-flex items-center text-xs underline-offset-4 hover:underline max-sm:min-h-11",
+    r.cause === "unknown" ? "text-primary max-sm:max-w-40 max-sm:text-balance" : "text-destructive", className)}
+    href={tracePath(r.request_id)}>{label}</a>
 }
 
 /** What a member spent this month. */

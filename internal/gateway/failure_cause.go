@@ -65,14 +65,15 @@ func limitCause(cause string) bool {
 	return cause == causeLimit || cause == causeKeyLimit || cause == causeSpendingPaused
 }
 
-// lastRefusal is the last request of a caller when a spending limit refused it.
+// lastRefusal links to a last request refused by a limit or one whose refusal could not be verified.
 type lastRefusal struct {
 	RequestID string `json:"request_id"`
 	Cause     string `json:"cause"`
 }
 
 func refusedByLimit(last meter.LastRequest) *lastRefusal {
-	if cause := failureCause(last.Status, last.Error, last.Called || last.Status == "unknown"); limitCause(cause) {
+	cause := failureCauseWithEvidence(last.Status, last.Error, last.Called || last.Status == "unknown", last.AttemptsUnknown)
+	if limitCause(cause) || last.AttemptsUnknown && cause == causeUnknown {
 		return &lastRefusal{last.RequestID, cause}
 	}
 	return nil
@@ -178,8 +179,12 @@ var refusalWords = []struct{ word, cause string }{
 // whether any provider was called. It is empty for a request that succeeded or
 // is still running.
 func failureCause(status, recorded string, sent bool) string {
+	return failureCauseWithEvidence(status, recorded, sent, false)
+}
+
+func failureCauseWithEvidence(status, recorded string, sent, attemptsUnknown bool) string {
 	switch status {
-	case "ok", "pending", "succeeded":
+	case "ok", "pending", "succeeded", "success", "inflight":
 		return ""
 	}
 	text := strings.ToLower(strings.TrimSpace(recorded))
@@ -188,6 +193,16 @@ func failureCause(status, recorded string, sent bool) string {
 		if text == known || strings.HasPrefix(text, known+":") {
 			return f.cause
 		}
+	}
+	// A recorded error is authoritative. Without readable attempts,
+	// neither a provider call nor a local refusal can be inferred.
+	if attemptsUnknown {
+		// A client can leave after the provider replied. Settlement
+		// keeps the last upstream error even when it records the abort.
+		if status == "aborted" {
+			return causeCanceled
+		}
+		return causeUnknown
 	}
 	if sent {
 		if status == "unknown" {
@@ -266,7 +281,11 @@ func providerRefusedRequest(status int) bool {
 
 func rowCause(row meter.Row) string {
 	// A crash during a call leaves the status "unknown" without the call.
-	cause := failureCause(row.Status, row.Error, len(row.Attempts) != 0 || row.Status == "unknown" || untracedTest(row))
+	sent := len(row.Attempts) != 0 || row.Status == "unknown" || untracedTest(row)
+	cause := failureCauseWithEvidence(row.Status, row.Error, sent, row.AttemptsUnknown)
+	if row.AttemptsUnknown && cause == causeUnknown {
+		return cause
+	}
 	if cause == causeUncertain || cause == causeProvider {
 		if n := len(row.Attempts); row.Status == "aborted" || n > 0 && row.Attempts[n-1].EndedBy == meter.EndedByClient {
 			return causeCanceled

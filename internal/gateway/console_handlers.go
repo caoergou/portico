@@ -937,7 +937,7 @@ func (g *Gateway) handlePeople(w http.ResponseWriter, r *http.Request) {
 		MonthlyBudgetUnknown bool       `json:"monthly_budget_unknown,omitempty"`
 		LastSeen             *time.Time `json:"last_seen,omitempty"`
 		LastClient           string     `json:"last_client,omitempty"` // of the request at LastSeen
-		// LastRefusal is that request when a limit refused it.
+		// LastRefusal links that request for a known or unverifiable limit refusal.
 		LastRefusal     *lastRefusal `json:"last_refusal,omitempty"`
 		PendingCostRows int          `json:"pending_cost_rows"`
 		// Limits lists every limit that applies, the closest to being reached first.
