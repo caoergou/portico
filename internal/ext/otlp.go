@@ -82,19 +82,31 @@ func otlpInt(k string, v int64) otlpKeyValue {
 }
 
 // Emit sends one immutable, content-free MeterEvent using the OTLP/HTTP v1
-// Logs JSON wire format.
+// Logs JSON wire format. An unknown count or cost has no attribute.
 func (s *OTLPMeterSink) Emit(ctx context.Context, ev MeterEvent) error {
 	attrs := []otlpKeyValue{
 		otlpStr("portico.request_id", ev.RequestID),
 		otlpStr("portico.user_id", ev.UserID),
 		otlpStr("portico.capability", ev.Capability),
 		otlpStr("portico.status", ev.Status),
-		otlpInt("portico.input_tokens", ev.InputTokens),
-		otlpInt("portico.output_tokens", ev.OutputTokens),
-		otlpInt("portico.cache_read_tokens", ev.CacheRead),
-		otlpInt("portico.cache_write_tokens", ev.CacheWrite),
-		otlpInt("portico.cost_micros", ev.CostMicros),
 		otlpInt("portico.latency_ms", ev.LatencyMS),
+	}
+	for _, known := range []struct {
+		key   string
+		value *int64
+	}{
+		{"portico.input_tokens", ev.InputTokens},
+		{"portico.output_tokens", ev.OutputTokens},
+		{"portico.cache_read_tokens", ev.CacheRead},
+		{"portico.cache_write_tokens", ev.CacheWrite},
+		{"portico.cost_micros", ev.CostMicros},
+	} {
+		if known.value != nil {
+			attrs = append(attrs, otlpInt(known.key, *known.value))
+		}
+	}
+	if ev.CostIncomplete {
+		attrs = append(attrs, otlpStr("portico.cost_incomplete", "true"))
 	}
 	if ev.KeyID != "" {
 		attrs = append(attrs, otlpStr("portico.key_id", ev.KeyID))

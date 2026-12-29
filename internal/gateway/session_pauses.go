@@ -280,7 +280,8 @@ func (g *Gateway) rejectPausedSession(w http.ResponseWriter, r *http.Request, fi
 	// result and receipt, without disclosing the task's pause or deadline.
 	call := &Call{RequestID: newID(), Started: time.Now(), Principal: principal, Client: recordedClient(r.Context()),
 		Capability: "model:" + first.id, RequestedModel: asked, slotRevision: first.slotRevision,
-		Status: "denied", Err: pauseCode}
+		managedRoute: first.revision != 0 && g.MeterOut != nil,
+		Status:       "denied", Err: pauseCode}
 	// The authenticated owner can be revoked while the body is being read.
 	// In that case the receipt still belongs to the owner seen at ingress.
 	current, accessErr := g.currentModelPrincipal(r)

@@ -185,7 +185,7 @@ func (g *Gateway) dispatchRetrievalRequest(
 	selfhost := g.Cfg.Profile == "selfhost"
 
 	firstID := strings.TrimPrefix(cands[0].id, "model:")
-	call, err := g.beginModel(w, r, firstID, asked, cands[0].slotRevision)
+	call, err := g.beginModel(w, r, firstID, asked, cands[0].slotRevision, cands[0].revision != 0)
 	if err != nil {
 		writeErr(w, err)
 		return
@@ -221,7 +221,7 @@ func (g *Gateway) dispatchRetrievalRequest(
 		// Begin durable ledger intent once on the first eligible candidate.
 		if g.Ledger != nil && g.Ledger.HasStore() && call.ledgerIntentID == "" {
 			task := taskFromContext(ctx)
-			intentID, intentErr := g.Ledger.BeginAttempt(ctx, meter.AttemptIntent{
+			intentErr := g.beginIntent(ctx, call, meter.AttemptIntent{
 				SessionKeyHash: task.hash,
 				SessionSource:  task.source,
 				RequestID:      call.RequestID,
@@ -250,9 +250,6 @@ func (g *Gateway) dispatchRetrievalRequest(
 				g.Bus.Emit(ctx, hooks.MeterRecord, call)
 				writeErr(w, errLedgerUnavailable)
 				return
-			}
-			if intentErr == nil {
-				call.ledgerIntentID = intentID
 			}
 		}
 

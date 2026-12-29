@@ -350,6 +350,7 @@ func runDemoOnce(ctx context.Context, listen, base string, public *gateway.Publi
 		printDemoBanner(stdout, portalURL, "http://"+curlHost, demoKey)
 	}
 
+	beforeListen(g)
 	requests, cancelRequests := context.WithCancelCause(context.Background())
 	defer cancelRequests(nil)
 	srv := g.NewHTTPServer(actualAddr)
@@ -401,7 +402,7 @@ func runDemoOnce(ctx context.Context, listen, base string, public *gateway.Publi
 		return serveErr
 	}
 	err = <-drained
-	g.Bus.Wait()
+	g.FinishBackground()
 	return err
 }
 

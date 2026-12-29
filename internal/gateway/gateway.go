@@ -121,8 +121,11 @@ type Call struct {
 	sessionPaused      bool
 	guardBlocked       bool
 	quotaHeld          bool
-	ledgerAck          chan<- error // optional receipt for operations that publish a reference to this call
-	ledgerIntentID     string       // 有意图的调用只更新原行
+	ledgerAck          chan<- error         // optional receipt for operations that publish a reference to this call
+	ledgerIntentID     string               // 有意图的调用只更新原行
+	intent             *meter.AttemptIntent // as the ledger stored it; nil without an event sink
+	settled            *meter.LedgerEvent   // what the ledger made of it; nil without a sink or when this call did not settle it
+	managedRoute       bool                 // the capability is a managed deployment, not a static provider named "managed"; false without a sink
 	quotaExempt        bool
 	otelSupplierID     *string // Endpoint vendor for GenAI metrics, including an explicit unknown.
 	RequestID          string
@@ -339,11 +342,12 @@ func (g *Gateway) installBuiltins() {
 			defer g.slots.recorded(c)
 		}
 		var err error
+		var row meter.Row
 		if c.ledgerIntentID == "" {
 			task := taskFromContext(ctx)
 			source := meter.SourceFrom(ctx)
 			teamID, runID := meter.BillingAttribution(ctx, task.hash)
-			row := meter.Row{
+			row = meter.Row{
 				TeamID: teamID, RunID: runID,
 				Refusal:  c.refusal,
 				ClientIP: source.IP, ClientVersion: source.Version, Origin: source.Origin, Tested: c.tested,
@@ -384,6 +388,16 @@ func (g *Gateway) installBuiltins() {
 			g.Access.Consume(c.Principal, c.Capability, pricing.Quantities(c.Dims))
 		} else if c.quotaUse != nil {
 			g.Access.Consume(c.Principal, c.Capability, c.quotaUse)
+		}
+		// One event for each record whose write the ledger acknowledged. When a
+		// write ends in an error, the record can be stored all the same: the event
+		// is left out and logged, never guessed (docs/plugin-model.md).
+		// Here and not in a listener of its own: listeners run side by side, and
+		// an event must not come before its row.
+		if g.MeterOut != nil {
+			if ev, ok := g.callMeterEvent(ctx, c, row, err); ok {
+				g.emitMeterEvent(ev)
+			}
 		}
 		if c.ledgerAck != nil {
 			c.ledgerAck <- err
@@ -469,9 +483,12 @@ func (g *Gateway) begin(ctx context.Context, p *access.Principal, capability str
 	return g.beginCall(ctx, p, capability, "", recordedClient(ctx), 0)
 }
 
-func (g *Gateway) beginModel(w http.ResponseWriter, r *http.Request, id, asked string, slotRevision int64) (*Call, error) {
+func (g *Gateway) beginModel(w http.ResponseWriter, r *http.Request, id, asked string, slotRevision int64, managed bool) (*Call, error) {
 	ctx := r.Context()
-	c, err := g.beginCall(ctx, principalFrom(ctx), "model:"+id, asked, recordedClient(ctx), slotRevision)
+	c, err := g.admitCall(ctx, &Call{
+		Principal: principalFrom(ctx), Client: recordedClient(ctx), Capability: "model:" + id, RequestedModel: asked, slotRevision: slotRevision,
+		managedRoute: managed && g.MeterOut != nil,
+	})
 	if c != nil {
 		w.Header().Set("X-Portico-Request-Id", c.RequestID)
 	}
@@ -479,10 +496,15 @@ func (g *Gateway) beginModel(w http.ResponseWriter, r *http.Request, id, asked s
 }
 
 func (g *Gateway) beginCall(ctx context.Context, p *access.Principal, capability, requestedModel, client string, slotRevision int64) (*Call, error) {
+	return g.admitCall(ctx, &Call{Principal: p, Client: client, Capability: capability, RequestedModel: requestedModel, slotRevision: slotRevision})
+}
+
+// admitCall starts c and applies the policies of its caller. It records a refusal.
+func (g *Gateway) admitCall(ctx context.Context, c *Call) (*Call, error) {
 	if g.Cfg.Profile == "selfhost" && g.Ledger.WriteError() != nil {
 		return nil, errLedgerUnavailable
 	}
-	c := &Call{RequestID: newID(), Principal: p, Client: client, Capability: capability, RequestedModel: requestedModel, slotRevision: slotRevision, Started: time.Now()}
+	c.RequestID, c.Started = newID(), time.Now()
 	bindRecordedRequestID(ctx, c.RequestID)
 	if err := g.checkCallPolicy(ctx, c); err != nil {
 		c.deny(err)

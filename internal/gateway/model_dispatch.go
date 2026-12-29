@@ -974,7 +974,7 @@ func (g *Gateway) runModelRequest(w http.ResponseWriter, r *http.Request, q *mod
 	if compliancePolicyActive(compPol) {
 		zdrCands, zdrErr := g.filterCompliantCandidates(cands, compPol)
 		if zdrErr != nil || len(zdrCands) == 0 {
-			call, err := g.beginModel(w, r, first.id, asked, first.slotRevision)
+			call, err := g.beginModel(w, r, first.id, asked, first.slotRevision, first.revision != 0)
 			if err != nil {
 				fail(w, err)
 				return
@@ -1008,7 +1008,7 @@ func (g *Gateway) runModelRequest(w http.ResponseWriter, r *http.Request, q *mod
 		eligible = g.avoidToolBlindRoutes(q, eligible)
 	}
 	if len(eligible) == 0 {
-		call, err := g.beginModel(w, r, first.id, asked, first.slotRevision)
+		call, err := g.beginModel(w, r, first.id, asked, first.slotRevision, first.revision != 0)
 		if err != nil {
 			fail(w, err)
 			return
@@ -1539,7 +1539,7 @@ func (g *Gateway) dispatchModel(w http.ResponseWriter, r *http.Request, q *model
 	var tiers []managedTier
 	if oneCall {
 		id := cands[0].id
-		call, err = g.beginModel(w, r, id, asked, cands[0].slotRevision)
+		call, err = g.beginModel(w, r, id, asked, cands[0].slotRevision, managed)
 		if err != nil {
 			fail(w, err)
 			return
@@ -1660,7 +1660,7 @@ func (g *Gateway) dispatchModel(w http.ResponseWriter, r *http.Request, q *model
 				continue
 			}
 			if !oneCall {
-				call, err = g.beginModel(w, r, c.id, asked, c.slotRevision)
+				call, err = g.beginModel(w, r, c.id, asked, c.slotRevision, managed)
 				if err != nil {
 					refuse(err)
 					return
@@ -1763,8 +1763,7 @@ func (g *Gateway) dispatchModel(w http.ResponseWriter, r *http.Request, q *model
 				defer g.keepQuotaHold(call.RequestID, defaultHoldRenewal)()
 			}
 			if g.Ledger != nil && g.Ledger.HasStore() && call.ledgerIntentID == "" {
-				var intentErr error
-				call.ledgerIntentID, intentErr = g.Ledger.BeginAttempt(ctx, meter.AttemptIntent{
+				intentErr := g.beginIntent(ctx, call, meter.AttemptIntent{
 					SessionKeyHash: task.hash, SessionSource: task.source,
 					RequestID:      call.RequestID,
 					UserID:         p.User,
@@ -2464,6 +2463,10 @@ func (g *Gateway) settleCallAttempt(ctx context.Context, p *access.Principal, ca
 	if err != nil && !errors.Is(err, meter.ErrAttemptAlreadySettled) {
 		slog.Error("usage ledger settlement failed", "request_id", call.RequestID)
 		return
+	}
+	if call.intent != nil && err == nil { // only with a sink; &settlement would move it to the heap for every call (TestSettlementWithoutMeterSinkStaysOffTheHeap)
+		kept := meter.RecordedSettlement(*call.intent, settlement)
+		call.settled = &kept
 	}
 	if settleStatus == "ok" && p != nil && g.Access != nil {
 		if usdLim, ok := g.Access.Budgets(p)["USD"]; ok && usdLim >= 0 {

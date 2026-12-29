@@ -43,7 +43,7 @@ func (g *Gateway) reserveSearch(ctx context.Context, c *Call, m *manifest.Manife
 	c.quotaHeld = c.quotaHeld || held
 	if g.Ledger.HasStore() && c.ledgerIntentID == "" {
 		p, task := c.Principal, taskFromContext(ctx)
-		c.ledgerIntentID, err = g.Ledger.BeginAttempt(ctx, meter.AttemptIntent{
+		err = g.beginIntent(ctx, c, meter.AttemptIntent{
 			RequestID: c.RequestID, CreatedAt: c.Started, Capability: c.Capability, Plugin: m.ID, Client: c.Client,
 			UserID: p.User, PrincipalKind: p.LedgerKind(), KeyID: p.KeyID, KeyName: p.KeyName,
 			SessionKeyHash: task.hash, SessionSource: task.source,
