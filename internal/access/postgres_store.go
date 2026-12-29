@@ -604,9 +604,34 @@ func createDomainTables(ctx context.Context, d db.Dialect, exec db.TxExecer) err
 	return nil
 }
 
-// ApplyTargetSchema applies the complete Portico Schema v1 idempotently onto exec for dialect d.
+// ApplyTargetSchema prepares a new or supported target for migration.
 func ApplyTargetSchema(ctx context.Context, d db.Dialect, exec db.TxExecer) error {
-	return runSchema(ctx, d, exec, createTargetSchema)
+	return applyTargetSchemaForProgram(ctx, d, exec, "")
+}
+
+func applyTargetSchemaForProgram(ctx context.Context, d db.Dialect, exec db.TxExecer, programVersion string) error {
+	return runSchema(ctx, d, exec, func(ctx context.Context, d db.Dialect, exec db.TxExecer) error {
+		// Check under the same write lock and on the same connection as
+		// setup. Even CREATE IF NOT EXISTS can change a newer database.
+		q, ok := exec.(db.RowQuerier)
+		if !ok {
+			return errors.New("cannot read the target schema version")
+		}
+		query := "SELECT EXISTS (SELECT 1 FROM sqlite_schema WHERE name='schema_migrations' COLLATE NOCASE AND type <> 'trigger')"
+		if d == db.DialectPostgres {
+			query = "SELECT to_regclass('schema_migrations') IS NOT NULL"
+		}
+		var tracked bool
+		if err := q.QueryRowContext(ctx, query).Scan(&tracked); err != nil {
+			return fmt.Errorf("inspect %s schema_migrations: %w", d, err)
+		}
+		if tracked {
+			if err := verifyTargetSchemaVersionForProgram(ctx, d, q, programVersion); err != nil {
+				return err
+			}
+		}
+		return createTargetSchema(ctx, d, exec)
+	})
 }
 
 func createTargetSchema(ctx context.Context, d db.Dialect, exec db.TxExecer) error {
@@ -718,7 +743,7 @@ func openPostgresStore(ctx context.Context, dsn string, poolCfg db.PGPoolConfig,
 		return nil, errors.New("connect postgres database failed")
 	}
 	if err := db.WithMigrationLock(ctx, db.DialectPostgres, pool, func(mCtx context.Context) error {
-		if err := ApplyTargetSchema(mCtx, db.DialectPostgres, pool); err != nil {
+		if err := applyTargetSchemaForProgram(mCtx, db.DialectPostgres, pool, programVersion); err != nil {
 			return err
 		}
 		return verifyTargetSchemaVersionForProgram(mCtx, db.DialectPostgres, pool, programVersion)

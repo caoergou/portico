@@ -2,6 +2,7 @@ package access
 
 import (
 	"database/sql"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -116,4 +117,63 @@ func TestPostgresSchemaHoldsStoreLockUntilCommit(t *testing.T) {
 	canWrite(false)
 	mustUpgrade(t, tx.Commit())
 	canWrite(true)
+}
+
+// Even idempotent setup can recreate a table removed by a newer release.
+// Check the database after the refusal as well as the error it returned.
+func TestNewerTargetBeforeSetup(t *testing.T) {
+	for _, d := range []db.Dialect{db.DialectSQLite, db.DialectPostgres} {
+		t.Run(d.String(), func(t *testing.T) {
+			ctx := t.Context()
+			var pool *sql.DB
+			var dsn string
+			var err error
+			countTables := "SELECT count(*) FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%'"
+			if d == db.DialectPostgres {
+				dsn = postgresAccessTestDSN(t)
+				pool, err = db.OpenPostgresPool(dsn, db.PGPoolConfig{})
+				countTables = "SELECT count(*) FROM information_schema.tables WHERE table_schema=current_schema()"
+			} else {
+				pool, err = sql.Open("sqlite", ":memory:")
+			}
+			mustUpgrade(t, err)
+			pool.SetMaxOpenConns(1)
+			defer pool.Close()
+			newer := TargetSchemaVersion() + 1
+			for _, stmt := range []string{
+				"CREATE TABLE schema_migrations (id INTEGER PRIMARY KEY, version INTEGER NOT NULL)",
+				fmt.Sprintf("INSERT INTO schema_migrations VALUES (1, %d)", newer),
+				upgradeMetadataDDL,
+				fmt.Sprintf("INSERT INTO portico_upgrade_metadata VALUES ('minimum_program_%d','v0.2.0')", newer),
+			} {
+				_, err = pool.ExecContext(ctx, stmt)
+				mustUpgrade(t, err)
+			}
+			check := func(err error, minimum bool) {
+				t.Helper()
+				if err == nil || !strings.Contains(err.Error(), "newer than supported version") || strings.Contains(err.Error(), "requires Portico v0.2.0") != minimum {
+					t.Errorf("expected newer version refusal (include minimum %t), got %v", minimum, err)
+				}
+				var tables, rows int
+				mustUpgrade(t, pool.QueryRowContext(ctx, countTables).Scan(&tables))
+				mustUpgrade(t, pool.QueryRowContext(ctx, "SELECT count(*) FROM portico_upgrade_metadata").Scan(&rows))
+				version, err := db.MigrationVersion(ctx, pool)
+				mustUpgrade(t, err)
+				if tables != 2 || rows != 1 || version != int64(newer) {
+					t.Errorf("setup changed a newer database: tables %d, metadata rows %d, version %d", tables, rows, version)
+				}
+			}
+			// Direct application is the entry point for the migration tool.
+			check(ApplyTargetSchema(ctx, d, pool), true)
+			_, err = OpenSQLStoreWithDB(ctx, pool, d)
+			check(err, true)
+			if d == db.DialectPostgres {
+				store, err := openPostgresStore(ctx, dsn, db.PGPoolConfig{}, "v0.2.0")
+				if store != nil {
+					defer store.Close()
+				}
+				check(err, false)
+			}
+		})
+	}
 }
