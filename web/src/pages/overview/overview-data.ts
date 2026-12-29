@@ -135,6 +135,7 @@ export type Routes = {
     price?: { currency?: string; input?: number | null; output?: number | null } | null
     unpriced_effect?: string
     missing_rate?: string
+    missing_rates?: string[]
   }>
   guardrail_alert?: GuardrailAlertData
 }

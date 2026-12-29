@@ -552,7 +552,9 @@ func PostgresSchemaDDL() []string {
 	return append(out, postgresMigrationsDDL()...)
 }
 
-func applyDomainSchema(ctx context.Context, d db.Dialect, exec db.TxExecer) error {
+// A pool or a dedicated connection owns one transaction for the whole
+// batch. When the caller already supplies a transaction, it owns the commit.
+func runSchema(ctx context.Context, d db.Dialect, exec db.TxExecer, apply func(context.Context, db.Dialect, db.TxExecer) error) error {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -562,6 +564,44 @@ func applyDomainSchema(ctx context.Context, d db.Dialect, exec db.TxExecer) erro
 	if exec == nil {
 		return errors.New("nil target sql execer")
 	}
+	starter, ok := exec.(interface {
+		BeginTx(context.Context, *sql.TxOptions) (*sql.Tx, error)
+	})
+	var owned *sql.Tx
+	if ok {
+		var opts *sql.TxOptions
+		if d == db.DialectPostgres {
+			opts = &sql.TxOptions{Isolation: sql.LevelReadCommitted}
+		}
+		tx, err := starter.BeginTx(ctx, opts)
+		if err != nil {
+			return fmt.Errorf("begin schema transaction (%s): %w", d, err)
+		}
+		defer tx.Rollback()
+		exec, owned = tx, tx
+	}
+	// CREATE INDEX IF NOT EXISTS can lock even an existing table. Keep
+	// writers out before taking any table lock: a reservation can touch
+	// quota_released and quota_reservations in the opposite order.
+	if d == db.DialectPostgres {
+		if _, err := exec.ExecContext(ctx, "SELECT pg_advisory_xact_lock($1)", pgWriteLockKey); err != nil {
+			return fmt.Errorf("lock schema for writes: %w", err)
+		}
+	}
+	if err := apply(ctx, d, exec); err != nil || owned == nil {
+		return err
+	}
+	if err := owned.Commit(); err != nil {
+		return fmt.Errorf("commit schema transaction (%s): %w", d, err)
+	}
+	return nil
+}
+
+func applyDomainSchema(ctx context.Context, d db.Dialect, exec db.TxExecer) error {
+	return runSchema(ctx, d, exec, createDomainTables)
+}
+
+func createDomainTables(ctx context.Context, d db.Dialect, exec db.TxExecer) error {
 	for _, stmt := range schemaDomainDDL(d) {
 		sqlStmt := db.Rebind(d, stmt)
 		if _, err := exec.ExecContext(ctx, sqlStmt); err != nil {
@@ -573,15 +613,10 @@ func applyDomainSchema(ctx context.Context, d db.Dialect, exec db.TxExecer) erro
 
 // ApplyTargetSchema applies the complete Portico Schema v1 idempotently onto exec for dialect d.
 func ApplyTargetSchema(ctx context.Context, d db.Dialect, exec db.TxExecer) error {
-	if ctx == nil {
-		ctx = context.Background()
-	}
-	if err := d.Validate(); err != nil {
-		return err
-	}
-	if exec == nil {
-		return errors.New("nil target sql execer")
-	}
+	return runSchema(ctx, d, exec, createTargetSchema)
+}
+
+func createTargetSchema(ctx context.Context, d db.Dialect, exec db.TxExecer) error {
 	for _, stmt := range []string{
 		`CREATE TABLE IF NOT EXISTS schema_migrations (
 			id INTEGER PRIMARY KEY CHECK (id = 1),
@@ -593,7 +628,7 @@ func ApplyTargetSchema(ctx context.Context, d db.Dialect, exec db.TxExecer) erro
 			return fmt.Errorf("apply target schema (%s): %w", d, err)
 		}
 	}
-	if err := applyDomainSchema(ctx, d, exec); err != nil {
+	if err := createDomainTables(ctx, d, exec); err != nil {
 		return err
 	}
 	return applyTargetMigrations(ctx, d, exec)

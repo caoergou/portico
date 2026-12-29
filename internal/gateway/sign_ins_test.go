@@ -19,6 +19,7 @@ import (
 	"github.com/caoergou/portico/internal/access"
 	"github.com/caoergou/portico/internal/auth"
 	"github.com/caoergou/portico/internal/config"
+	"github.com/caoergou/portico/internal/meter"
 )
 
 const (
@@ -757,4 +758,30 @@ func TestSessionIDIsSigned(t *testing.T) {
 		browseOK(t, e, "GET", ownPage, &c, 401)
 	}
 	browseOK(t, e, "GET", ownPage, cookie, 200)
+}
+
+// Only the member's own calls belong beside their sign-ins. A service
+// account is a separate caller, and an administrator's provider test is a probe.
+func TestMemberLastPersonalRequest(t *testing.T) {
+	e := useSessions(t, limitsFixture(t))
+	admin := signInFrom(t, e, "alice", "10.0.0.2", chromeOnWindows)
+	at := time.Now().UTC().Truncate(time.Second).Add(-time.Hour)
+	for i, row := range []meter.Row{
+		{RequestID: "personal", User: "bob", Capability: "model:chat"},
+		{RequestID: "service", User: "svc:nightly", Capability: "model:chat"},
+		{RequestID: "probe", User: "bob", Capability: "channel:probe/east", Origin: meter.OriginTest},
+	} {
+		row.Time = at.Add(time.Duration(i) * time.Minute)
+		row.Status = "ok"
+		if err := e.g.Ledger.RecordDurable(row); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var got signInAnswer
+	if err := json.Unmarshal(browseOK(t, e, "GET", bobSignIns, admin, 200).Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.LastRequestAt == nil || !got.LastRequestAt.Equal(at) {
+		t.Fatalf("last personal request = %v, want %v", got.LastRequestAt, at)
+	}
 }

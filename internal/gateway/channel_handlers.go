@@ -262,7 +262,8 @@ type adminModelSummary struct {
 	// UnpricedEffect is set while the model is on and a provider that is on has
 	// no price: refused, skipped or unknown_cost.
 	UnpricedEffect     string             `json:"unpriced_effect,omitempty"`
-	MissingRate        string             `json:"missing_rate,omitempty"` // see supplierView; unset outside the limits
+	MissingRate        string             `json:"missing_rate,omitempty"`  // first in MissingRates, for older clients
+	MissingRates       []string           `json:"missing_rates,omitempty"` // distinct currencies in routing order
 	Groups             []string           `json:"groups"`
 	MemberGroups       []string           `json:"member_groups"`
 	InheritedGroups    []string           `json:"inherited_groups,omitempty"`

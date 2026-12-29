@@ -90,7 +90,7 @@ export function ModelFacts({ model, catalog, words, children }: { model: Model; 
     <span className="mt-1 flex flex-wrap items-center gap-3 text-xs tabular-nums text-muted-foreground">
       {words
         ? named && <span>{named}</span>
-        : <CapabilityMatrix values={values} labels={labels} unknownLabel={t("vendors.unknown")} compact />}
+        : <CapabilityMatrix values={values} labels={labels} unknownLabel={t("vendors.unknown")} noneLabel={t("vendors.noListedCapabilities")} compact />}
       <span>{t("vendors.context")} {limit("context")}</span>
       <span>{t("models.maxOutput")} {limit("max_output")}</span>
       {children}

@@ -4,7 +4,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"testing"
+
+	"github.com/caoergou/portico/internal/pricing"
 )
 
 // billing saves the billing settings of the account "a".
@@ -95,6 +98,60 @@ func TestAPriceWithoutARateIsAnnounced(t *testing.T) {
 	e.rates(0, `{"CNY":0.14}`)
 	expect("with a rate", "")
 	e.call()
+}
+
+func TestModelListsAllMissingRatesInRouteOrder(t *testing.T) {
+	e := priceEnv{limitsFixture(t)}
+	e.limitEng()
+	price := func(ch Channel, currency string) {
+		t.Helper()
+		ch.RateCard = &pricing.RateCard{Currency: currency, InputMicrodollarsPer1M: new(int64(1_000_000)), OutputMicrodollarsPer1M: new(int64(2_000_000))}
+		if _, err := e.g.saveChannel(ch, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Priority puts EUR first, regardless of the account names or creation order.
+	a, aCalls := addPoolDeployment(t, e.env, "a", chatAPI, 20, cachedReply)
+	b, bCalls := addPoolDeployment(t, e.env, "b", chatAPI, 30, cachedReply)
+	_, cCalls := addPoolDeployment(t, e.env, "c", chatAPI, 10, cachedReply)
+	price(a, "CNY")
+	price(b, "EUR")
+	limitsRequest(t, e.env, "POST", "/v1/chat/completions", "", "kb", priceChat, 503)
+	if aCalls.Load()+bCalls.Load()+cCalls.Load() != 0 {
+		t.Fatal("the refused request left the gateway")
+	}
+
+	check := func(want ...string) supplierDirectory {
+		t.Helper()
+		d := e.directory()
+		m := d.Models["pool"]
+		first := ""
+		if len(want) > 0 {
+			first = want[0]
+		}
+		if !slices.Equal(m.MissingRates, want) || m.MissingRate != first {
+			t.Errorf("model needs rates for %q, first %q, want %q, first %q", m.MissingRates, m.MissingRate, want, first)
+		}
+		if m.UnpricedEffect != unpricedSkipped {
+			t.Errorf("unpriced provider: got %q, want skipped", m.UnpricedEffect)
+		}
+		return d
+	}
+	d := check("EUR", "CNY")
+	for id, want := range map[string]string{"a": "CNY", "b": "EUR", "c": ""} {
+		if got := d.of(t, id, "pool").MissingRate; got != want {
+			t.Errorf("provider %s needs %q, want %q", id, got, want)
+		}
+	}
+	checkPending(t, e.env, "two missing rates and one unpriced route")
+
+	extra, _ := addPoolDeployment(t, e.env, "d", chatAPI, 5, cachedReply)
+	price(extra, "EUR")
+	check("EUR", "CNY")
+	e.rates(0, `{"EUR":1.1}`)
+	check("CNY")
+	e.rates(1, `{"EUR":1.1,"CNY":0.14}`)
+	check()
 }
 
 // A limit in the currency of the price needs no rate. The notice, the lists of
