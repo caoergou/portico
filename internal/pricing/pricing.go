@@ -497,6 +497,16 @@ func ComputeMicrodollars(rates ResolvedRates, u Usage) (microdollars *int64, dim
 	return microdollars, dims, costPending
 }
 
+// A subscription or free pool has an explicit zero price for every
+// dimension. An uncertain cache read cannot move it into a paid tier.
+func (r ResolvedRates) zeroMarginalRates() bool {
+	zero := func(p *int64) bool { return p != nil && *p == 0 }
+	return len(r.Tiers) == 0 && r.defaultWrites == nil &&
+		zero(r.InputMicrodollarsPer1M) && zero(r.OutputMicrodollarsPer1M) &&
+		zero(r.CacheReadMicrodollarsPer1M) && zero(r.CacheWriteMicrodollarsPer1M) &&
+		(r.CacheWrite1hMicrodollarsPer1M == nil || zero(r.CacheWrite1hMicrodollarsPer1M))
+}
+
 // ComputeMicrodollarsWithTier computes the exact cost of one model attempt from
 // resolved per-1M-token rates (selecting the highest matching context price tier
 // where total prompt context tokens strictly exceed AboveTokens) and returns the
@@ -524,7 +534,7 @@ func ComputeMicrodollarsWithTier(rates ResolvedRates, u Usage) (microdollars *in
 	// quantities (including any previous read maximum) for limits, but do
 	// not apply a tier or let a dimensions-only caller bill a partial sum.
 	_, invalidRead := u[InvalidCacheRead]
-	ratesKnown := !invalidRead && rates.Source.known() &&
+	ratesKnown := (!invalidRead || rates.zeroMarginalRates()) && rates.Source.known() &&
 		ValidCurrency(currency) &&
 		tiersValid &&
 		rates.InputMicrodollarsPer1M != nil && *rates.InputMicrodollarsPer1M >= 0 &&

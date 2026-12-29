@@ -157,3 +157,33 @@ func TestInvalidCacheReadKeepsAmountsPending(t *testing.T) {
 		t.Fatalf("model manifest priced a damaged receipt: %+v", ds)
 	}
 }
+
+func TestDamagedCacheReadOnZeroMarginalPlans(t *testing.T) {
+	for _, mode := range []BillingMode{BillingSubscriptionQuota, BillingFreePool} {
+		r := Resolve(Request{Policy: AccountBillingPolicy{Mode: mode, PreferredCurrency: "CNY"}})
+		for _, u := range []Usage{
+			{"input_tokens": 8, "output_tokens": 100, InvalidCacheRead: 1},
+			{"input_tokens": 8, "output_tokens": 100, "cache_read_tokens": 2, InvalidCacheRead: 1},
+		} {
+			cost, dims, pending := ComputeMicrodollars(r, u)
+			if pending || cost == nil || *cost != 0 || len(dims) != len(u)-1 || dims[0].Currency != "CNY" || dims[0].PriceStatus != "known" {
+				t.Errorf("%s: expected zero marginal cost with known quantities for %v, pending=%v", mode, u, pending)
+			}
+		}
+	}
+	zero, one := int64(0), int64(1_000_000)
+	r := ResolvedRates{Source: SourceRateCard, InputMicrodollarsPer1M: &zero, OutputMicrodollarsPer1M: &zero, CacheReadMicrodollarsPer1M: &zero, CacheWriteMicrodollarsPer1M: &zero}
+	u := Usage{"input_tokens": 8, "output_tokens": 100, InvalidCacheRead: 1}
+	if cost, _, pending := ComputeMicrodollars(r, u); pending || cost == nil || *cost != 0 {
+		t.Error("explicitly free tariff became unknown")
+	}
+	r.CacheReadMicrodollarsPer1M = nil
+	if cost, _, pending := ComputeMicrodollars(r, u); !pending || cost != nil {
+		t.Error("missing read price turned into free")
+	}
+	r.CacheReadMicrodollarsPer1M = &zero
+	r.Tiers = []PriceTier{{AboveTokens: 9, InputMicrodollarsPer1M: &one, OutputMicrodollarsPer1M: &one}}
+	if cost, _, pending := ComputeMicrodollars(r, u); !pending || cost != nil {
+		t.Error("unresolved tier turned into free")
+	}
+}
