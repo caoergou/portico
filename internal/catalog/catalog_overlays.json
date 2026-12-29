@@ -671,6 +671,46 @@
       "output_microdollars_per_1m": 27000000,
       "cache_read_microdollars_per_1m": 300000
     },
+    "minimax-cn/MiniMax-M3": {
+      "source_url": "https://platform.minimax.cn/docs/pricing/overview",
+      "read_on": "2026-12-29",
+      "currency": "CNY",
+      "input_microdollars_per_1m": 2100000,
+      "output_microdollars_per_1m": 8400000,
+      "cache_read_microdollars_per_1m": 420000,
+      "tiers": [
+        {
+          "above_tokens": 512000,
+          "input_microdollars_per_1m": 4200000,
+          "output_microdollars_per_1m": 16800000,
+          "cache_read_microdollars_per_1m": 840000
+        }
+      ]
+    },
+    "minimax-cn/MiniMax-M3.1-Flash": {
+      "source_url": "https://platform.minimax.cn/docs/pricing/overview",
+      "read_on": "2026-12-29",
+      "currency": "CNY",
+      "input_microdollars_per_1m": 1000000,
+      "output_microdollars_per_1m": 4000000,
+      "cache_read_microdollars_per_1m": 100000
+    },
+    "minimax-cn/MiniMax-M4": {
+      "source_url": "https://platform.minimax.cn/docs/pricing/overview",
+      "read_on": "2026-12-29",
+      "currency": "CNY",
+      "input_microdollars_per_1m": 5000000,
+      "output_microdollars_per_1m": 20000000,
+      "cache_read_microdollars_per_1m": 300000
+    },
+    "minimax-cn/MiniMax-M4-Highspeed": {
+      "source_url": "https://platform.minimax.cn/docs/pricing/overview",
+      "read_on": "2026-12-29",
+      "currency": "CNY",
+      "input_microdollars_per_1m": 10000000,
+      "output_microdollars_per_1m": 40000000,
+      "cache_read_microdollars_per_1m": 600000
+    },
     "moonshotai-cn/kimi-k2.6": {
       "source_url": "https://platform.kimi.com/docs/pricing/chat",
       "read_on": "2026-12-29",
