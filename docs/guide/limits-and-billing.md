@@ -238,7 +238,8 @@ Catalog prices default to USD. Alibaba Cloud in Beijing also has CNY prices for 
 
 Open the price on the provider or model page. Match the maker and site your reseller uses. Prices in China and elsewhere can differ. Use **Custom price** or **Contract multiplier** if the reseller charges a different amount.
 
-- For several models, select **Choose official prices for models without a price** on the provider page. Select models individually or by maker. If any changed in the meantime, nothing is saved and your selections remain. At a provider that charges official prices, the button is **Confirm official prices**. Its list also has the models with a candidate that another price applies to now.
+- For several models, select **Choose official prices for models without a price** on the provider page. Select models individually or by maker. At a provider that charges official prices, the button is **Confirm official prices**. Its list also has the models with a candidate that another price applies to now.
+- If the provider or a model changed after the page read the prices, nothing is saved, for one model or for several. At a provider that charges official prices, check the new amounts and select them again. At any other provider your selections remain.
 - An official price uses peak rates. When the provider omits maximum input or output lengths, Portico uses the same catalog entry to estimate requests with video or no stated output limit.
 - Enter rates manually if the maker is unknown. If the selected entry leaves the catalog, the model becomes unpriced until you choose again. A model that got its official price without a choice goes on with the next source above, which can have another amount and currency. Portico sends no notice of that change. The model’s row on the provider page and each request record name the source, so check them after a catalog update.
 

@@ -112,7 +112,7 @@ Portico then works out the price of each model from the public catalog:
 
 The currency of the contract decides which price list counts. `qwen3.8-max`, for example, has a CNY price on the Chinese site of its maker, and a contract in CNY uses it. A contract in HKD uses the USD price of the global site, times the rate.
 
-An official price is always the peak price. Long-context and cache prices are worked out in the same way. When the public catalog changes a price, the new one applies to later requests.
+An official price is always the peak price. Long-context and cache prices are worked out in the same way. The public catalog keeps each price with six decimals for a million tokens. The contract starts from that saved price, and the result is rounded once, after the multiplier and, for a price in USD, the rate. When the public catalog changes a price, the new one applies to later requests.
 
 **Which models get the price by themselves.** Portico looks for the model ID of the provider, then for the model whose price you accepted for it. Letter case does not count, and a dot and a dash are the same: `gpt.5.5` is `gpt-5.5`. The maker may stand in front, as in `openai/gpt-5.5`. It has to be the maker's ID in the catalog or one of the names `x-ai`, `z-ai`, `mistralai` and `tencent`. Exactly one entry has to fit.
 
