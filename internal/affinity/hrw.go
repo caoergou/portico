@@ -62,23 +62,7 @@ func HRWScore(routingKey, deploymentID string, weight int) float64 {
 // The input slice is never mutated.
 func RankHRW(candidates []Candidate, routingKey string) []Candidate {
 	tiers := groupEligibleByPriority(candidates)
-	total := 0
-	for _, t := range tiers {
-		total += len(t.candidates)
-	}
-	if total == 0 {
-		return nil
-	}
-
-	out := make([]Candidate, 0, total)
-	for _, t := range tiers {
-		if len(t.candidates) <= 1 || routingKey == "" {
-			out = append(out, t.candidates...)
-			continue
-		}
-		out = append(out, orderTierHRW(t.candidates, routingKey)...)
-	}
-	return out
+	return orderTiersHRW(tiers, routingKey)
 }
 
 // SelectHRW returns the highest-ranked eligible candidate using stateless
