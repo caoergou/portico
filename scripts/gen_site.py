@@ -7,6 +7,7 @@ import posixpath
 import re
 import struct
 import sys
+import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from html import escape as esc
 from pathlib import Path
@@ -219,6 +220,36 @@ def doc_groups(lang: Lang) -> dict[str, list[DocEntry]]:
     return groups
 
 
+def page_urls(entry: DocEntry | None = None) -> dict[Lang, str]:
+    """Canonical pages for a guide or the home page, one per source language."""
+    path = f"site-docs/{entry.slug}.html" if entry else ""
+    urls: dict[Lang, str] = {"en": SITE + path}
+    # The Chinese navigation also wraps some English-only reference pages.
+    if entry is None or entry.src_zh != entry.src_en:
+        urls["zh-CN"] = SITE + "zh/" + path
+    return urls
+
+
+def discovery_links(urls: dict[Lang, str], lang: Lang) -> str:
+    links = [
+        f'<link rel="canonical" href="{esc(urls.get(lang, urls["en"]))}">',
+        f'<link rel="sitemap" type="application/xml" href="{SITE}sitemap.xml">',
+    ]
+    if len(urls) > 1:
+        links.extend(f'<link rel="alternate" hreflang="{code}" href="{esc(url)}">'
+                     for code, url in urls.items())
+    return "\n  ".join(links)
+
+
+def render_sitemap() -> str:
+    root = ET.Element("urlset", xmlns="http://www.sitemaps.org/schemas/sitemap/0.9")
+    for entry in (None, *DOCS_CATALOG):
+        for url in page_urls(entry).values():
+            ET.SubElement(ET.SubElement(root, "url"), "loc").text = url
+    ET.indent(root)
+    return ET.tostring(root, encoding="unicode", xml_declaration=True) + "\n"
+
+
 def published_markdown(src: str) -> str:
     # Only docs/ is published, so every source has to be in that tree.
     return src.removeprefix("docs/")
@@ -353,6 +384,7 @@ def footer_html(lang: Lang, *, root_prefix: str, is_landing: bool) -> str:
       <a href="{docs_href}">{'文档' if zh else 'Docs'}</a>
       <a href="{inv_href}">{'工程约束' if zh else 'Invariants'}</a>
       <a href="{lim_href}">{'已知限制' if zh else 'Known Limitations'}</a>
+      <a href="{root_prefix}sitemap.xml">{'网站地图' if zh else 'Sitemap'}</a>
       <a href="{GITHUB}/releases">{'发布记录' if zh else 'Releases'}</a>
       <a href="{SOURCE}/SECURITY.md">{'安全政策' if zh else 'Security'}</a>
       <a href="{SOURCE}/LICENSE">Apache-2.0</a>
@@ -371,7 +403,7 @@ def render_landing(lang: Lang) -> str:
     zh = lang == "zh-CN"
     root = "../" if zh else ""
     alt = "../index.html" if zh else "zh/index.html"
-    canonical = f"{SITE}{'zh/' if zh else ''}"
+    urls = page_urls()
 
     def tr(cn: str, en: str) -> str:
         return cn if zh else en
@@ -525,14 +557,12 @@ X-Portico-Request-Id: e1fb0408995714ab"""
   <meta name="description" content="{esc(intro)}">
   <meta property="og:title" content="{esc(title)}">
   <meta property="og:description" content="{esc(intro)}">
-  <meta property="og:url" content="{canonical}">
+  <meta property="og:url" content="{urls[lang]}">
   <meta property="og:image" content="{SITE}media/og-card{tr('-zh', '')}.png">
   <meta property="og:image:alt" content="{esc(title)}">
   <meta name="twitter:card" content="summary_large_image">
-  <link rel="canonical" href="{canonical}">
+  {discovery_links(urls, lang)}
   <link rel="describedby" href="llms.txt">
-  <link rel="alternate" hreflang="en" href="{SITE}">
-  <link rel="alternate" hreflang="zh-CN" href="{SITE}zh/">
   <link rel="icon" type="image/svg+xml" href="{BRAND_SVG}">
   <link rel="stylesheet" href="{root}assets/landing.css">
 </head>
@@ -674,7 +704,6 @@ def render_doc_page(lang: Lang, idx: int) -> str:
 
     root_prefix = "../../" if zh else "../"
     alt_href = f"../../site-docs/{entry.slug}.html" if zh else f"../zh/site-docs/{entry.slug}.html"
-    canonical = f"{SITE}{'zh/' if zh else ''}site-docs/{entry.slug}.html"
     source = published_markdown(src_rel)
     alternate = f'\n  <link rel="alternate" type="text/markdown" href="{root_prefix}{source}">'
 
@@ -731,7 +760,7 @@ def render_doc_page(lang: Lang, idx: int) -> str:
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="{esc(entry.desc_zh if zh else entry.desc_en)}">
   <title>{esc(page_title)} — Portico {'文档' if zh else 'Docs'}</title>
-  <link rel="canonical" href="{canonical}">
+  {discovery_links(page_urls(entry), lang)}
   <link rel="describedby" href="../llms.txt">{alternate}
   <link rel="icon" type="image/svg+xml" href="{BRAND_SVG}">
   <link rel="stylesheet" href="{root_prefix}assets/landing.css">
@@ -768,6 +797,8 @@ def main(repo: Path = REPO) -> None:
     (repo / "docs/zh/index.html").write_text(render_landing("zh-CN"), encoding="utf-8")
     (repo / "docs/llms.txt").write_text(render_llms_txt("en"), encoding="utf-8")
     (repo / "docs/zh/llms.txt").write_text(render_llms_txt("zh-CN"), encoding="utf-8")
+
+    (repo / "docs/sitemap.xml").write_text(render_sitemap(), encoding="utf-8")
 
     en_docs_dir = repo / "docs/site-docs"
     zh_docs_dir = repo / "docs/zh/site-docs"
