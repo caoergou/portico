@@ -41,19 +41,35 @@ const (
 	callFailed
 )
 
-// resultOf reads one call. canceled says that the client ended the request
-// during this call.
+// resultOf reads one call. canceled means the client ended the request
+// and this was its last recorded call. The client can leave after a
+// rejection, before a backup goes out.
 func resultOf(a meter.Attempt, canceled bool) callResult {
 	switch {
 	case a.Status == "ok":
 		return callAnswered
-	case canceled, a.EndedBy == meter.EndedByClient, !providerSideFailure(a):
+	case a.EndedBy == meter.EndedByClient, !providerSideFailure(a):
 		return callSilent
+	case !canceled, a.EndedBy == meter.EndedByProvider, a.EndedBy == meter.EndedByGateway:
+		return callFailed
+	case stageCause(a) == causeUnreachable, a.TimedOut:
+		return callFailed
+	case a.FailureStage != "":
+		return callSilent
+	case a.HTTPStatus >= 400, a.FailureClass != "":
+		return callFailed
+	case a.RequestLine != "" && a.RepliedMS != nil && (a.Status == "error" || a.Stream != nil):
+		// Model handlers record the stream flag even on buffered calls.
+		// describeAttempt records an interruption before settlement, so
+		// a later cancellation cannot erase this failed exchange.
+		return callFailed
 	}
-	return callFailed
+	// An older record may only name the caller on the request. Timing
+	// alone shows that headers arrived, not how the reply ended.
+	return callSilent
 }
 
-// canceledRequest reports whether the client ended the request, and so its last call.
+// canceledRequest reports whether the client ended the request.
 func canceledRequest(status, recorded string, attempts []meter.Attempt) bool {
 	return rowCause(meter.Row{Status: status, Error: recorded, Attempts: attempts}) == causeCanceled
 }
