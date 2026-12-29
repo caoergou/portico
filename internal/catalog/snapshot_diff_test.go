@@ -103,7 +103,7 @@ func TestSnapshotDiffTakesAnyOtherDifference(t *testing.T) {
 		`"k":true`:            {`"later":null,"k":true`, `later: none → null`},
 		`"label":"x"`:         {`"label":"z"`, `off-peak label: "x" → "z"`},
 		`"label_zh":"y"`:      {`"label_zh":"z"`, `off-peak label_zh: "y" → "z"`},
-		`,"k":true`:           {``, `bundled price stays after a sync: yes → none`},
+		`,"k":true`:           {``, `bundled price stays after a sync: true → none`},
 		`"peak":[]`:           {`"peak":[],"t":[]`, `off-peak field "t": none → []`},
 	} {
 		if strings.Count(base, old) != 1 {
@@ -143,7 +143,7 @@ func TestSnapshotDiffTellsTypesApart(t *testing.T) {
 		"peak hours":               {`"end_minute_utc":240`, `"end_minute_utc":240.0`, `"end_minute_utc": 240.0`},
 		"hours and another field":  {`"end_minute_utc":240`, `"end_minute_utc":300,"zone":"CN"`, `"zone": "CN"`},
 		"announced price":          {`"i":5`, `"i":5.0`, "from 2027-06-01, input: 5 → 5.0"},
-		"mark for a sync":          {`"k":true`, `"k":1`, "bundled price stays after a sync: yes → 1"},
+		"mark for a sync":          {`"k":true`, `"k":1`, "bundled price stays after a sync: true → 1"},
 		"announced prices, a null": {`"nx":[{"d":"2027-06-01","p":{"i":5,"o":6}}]`, `"nx":null`, `→ null`},
 	} {
 		if strings.Count(base, tc.old) != 1 {
@@ -160,7 +160,7 @@ func TestSnapshotDiffTellsTypesApart(t *testing.T) {
 	}
 	// The key of a provider that is empty is a key, too.
 	before, after := writeSnapshot(t, "2026-12-22", `{"lab":{"":1,"m":{"x":{}}}}`), writeSnapshot(t, "2026-12-29", `{"lab":{"":1.0,"m":{"x":{}}}}`)
-	if changed, _, full := diffSnapshots(t, before, after); !changed || !strings.Contains(full, "    : 1 → 1.0\n") {
+	if changed, _, full := diffSnapshots(t, before, after); !changed || !strings.Contains(full, "    : 1 → 1.0 (+0.0%)\n") {
 		t.Errorf("changed %t:\n%s", changed, full)
 	}
 }
@@ -186,6 +186,106 @@ func TestSnapshotDiffComparesNumbersAsWritten(t *testing.T) {
 			}
 			if changed, _, full := diffSnapshots(t, snapshot("2026-12-22", old), snapshot("2026-12-29", old)); changed {
 				t.Errorf("%s is not the same as itself:\n%s", old, full)
+			}
+		}
+	}
+}
+
+// Any two of these are different, wherever they stand, and the line of the report
+// shows both as they are written.
+func TestSnapshotDiffShowsBothSidesOfEveryPair(t *testing.T) {
+	const missing = "none"
+	values := []string{"0", "-0", "0.0", "1", "1.0", "1e2", "100", "1.50", "1.5", "0.10000000000000000001", "0.10000000000000000002", "true", "null", missing, `""`, "[]"}
+	field := func(format, value string) string {
+		if value == missing {
+			return ""
+		}
+		return fmt.Sprintf(format, value)
+	}
+	// The hours are shown as one value, so there the whole of it must be in the line.
+	hours := func(value string) string {
+		return `[{"days": ["mon"], "end_minute_utc": 90` + field(`, "start_minute_utc": %s`, value) + `}]`
+	}
+	for label, place := range map[string]struct{ model, shown func(string) string }{
+		"input":            {func(v string) string { return `"p":{` + field(`"i":%s,`, v) + `"o":2}` }, func(v string) string { return v }},
+		"z":                {func(v string) string { return field(`"z":%s,`, v) + `"n":"One"` }, func(v string) string { return v }},
+		"peak hours (UTC)": {func(v string) string { return `"op":{"peak":` + hours(v) + `}` }, hours},
+	} {
+		for i, old := range values {
+			for _, now := range values[i+1:] {
+				t.Run(label+" "+old+" "+now, func(t *testing.T) {
+					t.Parallel()
+					changed, _, full := diffSnapshots(t, writeSnapshot(t, "2026-12-22", oneModel(place.model(old))), writeSnapshot(t, "2026-12-29", oneModel(place.model(now))))
+					_, line, _ := strings.Cut(full, "\n    "+label+": ")
+					line, _, _ = strings.Cut(line, "\n")
+					reading, written, both := strings.Cut(line, ", in JSON: ")
+					if !both {
+						reading, written = "", line
+					}
+					want := place.shown(old) + " → " + place.shown(now)
+					if rest, ok := strings.CutPrefix(written, want); !changed || !ok || rest != "" && !strings.HasPrefix(rest, " (") {
+						t.Errorf("changed %t, want %q in %q", changed, want, line)
+					}
+					if before, after, _ := strings.Cut(reading, " → "); both && before == after {
+						t.Errorf("both readings are the same: %q", line)
+					}
+				})
+			}
+		}
+	}
+}
+
+// A part of the hours changes in a way that a clock does not show.
+func TestSnapshotDiffHidesNoPartOfTheHours(t *testing.T) {
+	hours := func(start, end string) string {
+		return oneModel(`"op":{"peak":[{"days":["mon"],"start_minute_utc":` + start + `,"end_minute_utc":` + end + `}]}`)
+	}
+	_, _, full := diffSnapshots(t, writeSnapshot(t, "2026-12-22", hours("0", "60")), writeSnapshot(t, "2026-12-29", hours("-0", "61")))
+	if want := `peak hours (UTC): mon 00:00-01:00 → mon 00:00-01:01, in JSON: [{"days": ["mon"], "end_minute_utc": 60, "start_minute_utc": 0}] → [{"days": ["mon"], "end_minute_utc": 61, "start_minute_utc": -0}]` + "\n"; !strings.Contains(full, want) {
+		t.Errorf("no %q in:\n%s", want, full)
+	}
+}
+
+// U+E0001, and U+E000 with a 1 behind it: neither can be printed as it is.
+func TestSnapshotDiffWritesTwoCharactersApart(t *testing.T) {
+	_, _, full := diffSnapshots(t, writeSnapshot(t, "2026-12-22", oneModel(`"n":"\udb40\udc01"`)), writeSnapshot(t, "2026-12-29", oneModel(`"n":"\ue0001"`)))
+	if want := `name: "\udb40\udc01" → "\ue0001"`; !strings.Contains(full, want) {
+		t.Errorf("no %q in:\n%s", want, full)
+	}
+}
+
+// The percentage comes from the exact values and is rounded once, a half away from zero.
+func TestSnapshotDiffRoundsAPercentageOnce(t *testing.T) {
+	for _, tc := range []struct{ old, now, want string }{
+		{"1", "1.0005", " (+0.1%)"},
+		{"1", "1.000500000000000000000000000001", " (+0.1%)"},
+		{"1", "1.00049", " (+0.0%)"},
+		{"1", "1.000499999999999999999999999999", " (+0.0%)"},
+		{"1", "0.9995", " (-0.1%)"},
+		{"3", "1", " (-66.7%)"},
+		{"1e2", "150", " (+50.0%)"},
+		{"0", "1", ""},
+		{"0.0", "1", ""},
+		{"-0", "0", ""},
+		{"1", "1e999999999", ""},
+	} {
+		model := func(value string) string { return oneModel(`"p":{"i":` + value + `,"o":2}`) }
+		_, _, full := diffSnapshots(t, writeSnapshot(t, "2026-12-22", model(tc.old)), writeSnapshot(t, "2026-12-29", model(tc.now)))
+		if want := "    input: " + tc.old + " → " + tc.now + tc.want + "\n"; !strings.Contains(full, want) {
+			t.Errorf("no %q in:\n%s", want, full)
+		}
+	}
+}
+
+// Python reads and writes these three, and JSON does not have them.
+func TestSnapshotDiffRefusesNumbersThatJSONDoesNotHave(t *testing.T) {
+	good := writeSnapshot(t, "2026-12-22", oneModel(`"p":{"i":1,"o":2}`))
+	for _, value := range []string{"NaN", "Infinity", "-Infinity"} {
+		bad := writeSnapshot(t, "2026-12-29", oneModel(`"p":{"i":`+value+`,"o":2}`))
+		for name, files := range map[string][]string{"old": {bad, good}, "new": {good, bad}, "both": {bad, bad}} {
+			out, err := exec.Command("python3", "../../scripts/catalog_snapshot_diff.py", files[0], files[1]).CombinedOutput()
+			if err == nil || strings.Contains(string(out), "changed=") || !strings.Contains(string(out), bad+": "+value) {
+				t.Errorf("%s in %s: error %v, output %q", value, name, err, out)
 			}
 		}
 	}
@@ -253,7 +353,7 @@ func TestSnapshotDiffShowsAnAnnouncedPriceOnItsDate(t *testing.T) {
 // change on the day of an announced price, and on its own.
 func TestSnapshotDiffShowsTheMarkForASyncBesideAnAnnouncedPrice(t *testing.T) {
 	before := writeSnapshot(t, "2026-12-29", oneModel(`"p":{"i":1,"o":2},"k":true,"nx":[{"d":"2027-01-01","p":{"i":2,"o":4}}]`))
-	const line = "bundled price stays after a sync: yes → none"
+	const line = "bundled price stays after a sync: true → none"
 	for after, marked := range map[string]bool{`"p":{"i":2,"o":4},"k":true`: false, `"p":{"i":2,"o":4}`: true} {
 		changed, summary, full := diffSnapshots(t, before, writeSnapshot(t, "2027-01-05", oneModel(after)))
 		if !changed || strings.Contains(summary, line) != marked || strings.Contains(full, line) != marked {
@@ -303,12 +403,12 @@ func TestSnapshotDiffListsEveryPartOfAPrice(t *testing.T) {
 		"explicit cache read": {`"e":0.05`, `"e":0.06`, "explicit cache read: 0.05 → 0.06"},
 		"tier":                {`"i":2,"o":4`, `"i":2,"o":5`, "above 200000 tokens, output: 4 → 5"},
 		"start of a tier":     {`"a":200000`, `"a":128000`, "above 128000 tokens, input: none → 2"},
-		"discount":            {`"output_bps":5000`, `"output_bps":2500`, "off-peak output: 50% of the peak price → 25% of the peak price"},
+		"discount":            {`"output_bps":5000`, `"output_bps":2500`, "off-peak output: 50% of the peak price → 25% of the peak price, in JSON: 5000 → 2500 (-50.0%)"},
 		"hours":               {`"end_minute_utc":240`, `"end_minute_utc":300`, "peak hours (UTC): mon tue 01:00-04:00 → mon tue 01:00-05:00"},
 		"holidays":            {`"label":"x"`, `"label":"x","holidays":"CN"`, `off-peak field "holidays": none → "CN"`},
 		"announced price":     {`"i":3,"o":6`, `"i":3,"o":7`, "from 2027-06-01, output: 6 → 7"},
 		"announced date":      {`2027-06-01`, `2027-07-01`, "from 2027-07-01, input: none → 3"},
-		"after a sync":        {`"nx"`, `"k":true,"nx"`, "bundled price stays after a sync: none → yes"},
+		"after a sync":        {`"nx"`, `"k":true,"nx"`, "bundled price stays after a sync: none → true"},
 		"a field to come":     {`"e":0.05`, `"e":0.05,"z":7`, `field "z": none → 7`},
 	} {
 		if strings.Count(base, tc.old) != 1 {

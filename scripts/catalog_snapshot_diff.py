@@ -14,8 +14,9 @@ code block.
 
 import argparse
 import datetime
-from decimal import Decimal
+from fractions import Fraction
 import json
+import math
 from pathlib import Path
 import re
 import sys
@@ -54,11 +55,18 @@ def unique(pairs):
 
 def clean(text):
     """One printable line: no line break, control, invisible or direction character."""
-    return "".join(c if c.isprintable() else f"\\u{ord(c):04x}" for c in str(text))
+    return "".join(c if c.isprintable() else re.sub("(....)", r"\\u\1", c.encode("utf-16-be", "surrogatepass").hex()) for c in str(text))
+
+
+def refuse(name):
+    raise ValueError(f"{name} is no number in JSON")
 
 
 def load(path):
-    snapshot = json.loads(path.read_bytes(), parse_int=Number, parse_float=Number, object_pairs_hook=unique)
+    try:
+        snapshot = json.loads(path.read_bytes(), parse_int=Number, parse_float=Number, parse_constant=refuse, object_pairs_hook=unique)
+    except ValueError as error:
+        raise ValueError(f"{path}: {error}") from error
     if raw(snapshot["schema_version"]) != "1":
         raise ValueError(f"{path}: unknown schema_version")
     if not snapshot["providers"] or not all(isinstance(p["m"], dict) for p in snapshot["providers"].values()):
@@ -85,54 +93,53 @@ def compact(value):
 
 
 def price_facts(model, prefix=""):
-    """Everything in a model that decides its price, as {label: (text, value)}."""
+    """Everything in a model that decides its price, as {label: (reading, value)}. The reading is
+    a short text, None when there is none, and "" when only a change of the value is of interest."""
     facts = {}
 
-    def add(label, text, value):
+    def add(label, value, reading=None):
         while label in facts:
             label += " (again)"
-        facts[label] = text, value
+        facts[label] = reading, value
 
     def named(key, names):
         return names.get(key) or f"field {compact(key)}"
 
     cost = model.get("p") or {}
     for key in sorted(cost.keys() - {"t"}, key=lambda key: (list(RATES) + [key]).index(key)):
-        add(prefix + named(key, RATES), compact(cost[key]), cost[key])
+        add(prefix + named(key, RATES), cost[key])
     if "t" in cost:
-        add(prefix + "price tiers above (tokens)", None, cost["t"] and [tier["a"] for tier in cost["t"]])
+        add(prefix + "price tiers above (tokens)", cost["t"] and [tier["a"] for tier in cost["t"]], "")
     for tier in cost.get("t") or []:
         for key, value in tier.items():
             if key != "a":
-                add(f"{prefix}above {compact(tier['a'])} tokens, {named(key, RATES)}", compact(value), value)
+                add(f"{prefix}above {compact(tier['a'])} tokens, {named(key, RATES)}", value)
     for key, value in (model.get("op") or {}).items():
-        text = compact(value)
+        reading = None
         if key in ("input_bps", "output_bps") and type(value) is Number:
-            text = f"{float(value) / 100:g}% of the peak price"
+            reading = f"{float(value) / 100:g}% of the peak price"
         elif key == "peak":
-            text = hours(value)
-        add(f"{prefix}off-peak {named(key, OFF_PEAK)}" if key != "peak" else prefix + "peak hours (UTC)", text, value)
+            reading = hours(value)
+        add(f"{prefix}off-peak {named(key, OFF_PEAK)}" if key != "peak" else prefix + "peak hours (UTC)", value, reading)
     if "nx" in model:
-        add("dates of announced prices", None, model["nx"] and [{key: "stated" if value and key != "d" else value for key, value in later.items()} for later in model["nx"]])
+        add("dates of announced prices", model["nx"] and [{key: "stated" if value and key != "d" else value for key, value in later.items()} for later in model["nx"]], "")
     for later in model.get("nx") or []:
         start = f"{prefix}from {clean(later['d'])}, "
-        for label, (text, value) in price_facts({key: later[key] for key in ("p", "op") if key in later}).items():
-            add(start + label, text, value)
+        for label, (reading, value) in price_facts({key: later[key] for key in ("p", "op") if key in later}).items():
+            add(start + label, value, reading)
         for key in later.keys() - {"d", "p", "op"}:
-            add(start + named(key, {}), compact(later[key]), later[key])
+            add(start + named(key, {}), later[key])
     if "k" in model:
-        add("bundled price stays after a sync", "yes" if model["k"] is True else compact(model["k"]), model["k"])
+        add("bundled price stays after a sync", model["k"])
     return facts
 
 
 def hours(peak):
-    """The hours in short, or their JSON when there is anything else in them."""
+    """A short reading of the hours, or None when they have another form."""
     try:
-        if any(w.keys() != {"days", "start_minute_utc", "end_minute_utc"} for w in peak):
-            return compact(peak)
         return clean(", ".join(f"{' '.join(w['days'])} {clock(w['start_minute_utc'])}-{clock(w['end_minute_utc'])}" for w in peak))
-    except (AttributeError, TypeError, ValueError):
-        return compact(peak)
+    except (KeyError, TypeError, ValueError):
+        return None
 
 
 def clock(minutes):
@@ -140,19 +147,30 @@ def clock(minutes):
     return f"{minutes // 60:02d}:{minutes % 60:02d}"
 
 
+def percent(old, new):
+    """The change between two numbers, from the exact values of what is written. It is rounded
+    once, at the end, to one digit, and a half goes away from zero. There is none from zero."""
+    if not type(old) is type(new) is Number or any(len(n) > 300 or re.search(r"[eE][+-]?\d{4}", n) for n in (old, new)):
+        return ""  # no numbers, or too long to work out exactly
+    old, new = Fraction(old), Fraction(new)
+    if not old:
+        return ""
+    tenths = (new / old - 1) * 1000
+    rounded = math.floor(abs(tenths) + Fraction(1, 2))
+    return f" ({'-' if tenths < 0 else '+'}{rounded // 10}.{rounded % 10}%)"
+
+
 def change(old, new):
-    """Two (text, value) facts. The values themselves, where the texts do not show the difference."""
-    if old[0] == new[0]:
-        return f"{compact(old[1])} → {compact(new[1])}"
-    text = f"{old[0] or compact(old[1])} → {new[0] or compact(new[1])}"
-    try:
-        return f"{text} ({(Decimal(new[0]) / Decimal(old[0]) - 1) * 100:+.1f}%)"
-    except (ArithmeticError, TypeError, ValueError):
-        return text
+    """The one place that writes "old → new", from two (reading, value) facts. Both values are
+    there as JSON, whole, so no difference between them is hidden. Readings only come before that."""
+    text = f"{compact(old[1])} → {compact(new[1])}{percent(old[1], new[1])}"
+    if old[0] and new[0] and old[0] != new[0]:
+        return f"{old[0]} → {new[0]}, in JSON: {text}"
+    return text
 
 
 def price_changes(old, new):
-    before, after, none = price_facts(old), price_facts(new), (None, MISSING)
+    before, after, none = price_facts(old), price_facts(new), ("none", MISSING)
     pairs = {label: (before.get(label, none), after.get(label, none)) for label in {**before, **after}}
     return [f"    {label}: {change(was, now)}" for label, (was, now) in pairs.items() if raw(was[1]) != raw(now[1])]
 
@@ -164,7 +182,7 @@ def differences(old, new, skip=()):
 
 
 def as_lines(changes, names):
-    return [f"    {names.get(key, clean(key))}: {compact(old)} → {compact(new)}" for key, (old, new) in changes.items()]
+    return [f"    {names.get(key, clean(key))}: {change((None, old), (None, new))}" for key, (old, new) in changes.items()]
 
 
 def announced(old, new, day):
@@ -194,7 +212,7 @@ def compare(old, new):
         for model in sorted(was["m"].keys() | now["m"].keys()):
             entry = f"  {clean(model)}"
             if model not in was["m"]:
-                price = ", ".join(f"{label} {text}" for label, (text, _) in price_facts(now["m"][model]).items() if text is not None)
+                price = ", ".join(f"{label} {reading or compact(value)}" for label, (reading, value) in price_facts(now["m"][model]).items() if reading != "")
                 came.append((name, [f"{entry}: {price or 'no price'}"]))
                 rest = differences({}, now["m"][model], PRICE_FIELDS)
                 if rest:
