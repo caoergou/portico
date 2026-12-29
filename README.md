@@ -68,7 +68,7 @@ You can be your own administrator and invite colleagues later. **To sign in thro
    docker run -d --name portico -p 127.0.0.1:8080:8080 -v portico-data:/var/lib/portico -v portico-keys:/keys portico
    ```
 
-2. Run `docker logs portico` until it shows `portico listening`. Then run `docker exec portico portico-server setup-token` to read the setup code. Open the [setup page](http://localhost:8080/setup), create the administrator and download the credential sealing key. Store it away from this host.
+2. Run `docker exec portico portico-server setup-token` to read the setup code. It waits up to 10 seconds for the server to write it. Open the [setup page](http://localhost:8080/setup), create the administrator and download the credential sealing key. Store it away from this host.
 3. [Connect a provider](docs/guide/connect-provider.md) and check the model price. Tests and calls can cost money.
 4. In **Client setup**, choose a client such as Claude Code or Codex CLI. Follow the setup instructions and send a short message, then check **My usage** for the request and its cost.
 

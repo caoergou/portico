@@ -89,19 +89,14 @@
 <pre><code class="language-sh">docker run -d --name portico -p 127.0.0.1:8080:8080 -v portico-data:/var/lib/portico -v portico-keys:/keys portico</code></pre>
 
 <p><code>portico-data</code> holds the database and <code>portico-keys</code> the generated keys. Keep both volumes. Without them, removing the container deletes your data.</p>
-<p>If Docker says that the port is already allocated, run <code>docker rm portico</code>. Then repeat the command with another number instead of the first <code>8080</code>, and use that number in the address in step 6.</p>
+<p>If Docker says that the port is already allocated, run <code>docker rm portico</code>. Then repeat the command with another number instead of the first <code>8080</code>, and use that number in the address in step 5.</p>
 <ol start="4">
-<li>Repeat this command until the log shows <code>portico listening</code>. It takes a few seconds. If the container stopped instead, the last line of the log says why.</li>
-</ol>
-<pre><code class="language-sh">docker logs portico</code></pre>
-
-<ol start="5">
-<li>Read the one-time setup code. Portico never prints it into logs.</li>
+<li>Read the one-time setup code. The command waits up to 10 seconds for the server to write it. Portico never prints the code into logs.</li>
 </ol>
 <pre><code class="language-sh">docker exec portico portico-server setup-token</code></pre>
 
-<p>The code expires after one hour. To get a new one, run <code>docker restart portico</code>, wait until the log shows a second line with <code>portico listening</code>, and repeat this step.</p>
-<ol start="6">
+<p>If no code appears, check <code>docker logs portico</code> for startup errors and try again. If setup is complete, sign in. The code expires after one hour. If it has expired before setup, run <code>docker restart portico</code> and repeat this step.</p>
+<ol start="5">
 <li>Open <a href="http://localhost:8080/setup">http://localhost:8080/setup</a> on the host. Enter the setup code, confirm the public URL, and create the first administrator account with a password of at least 10 characters. Until this is done, model calls such as <code>/v1/models</code> answer <code>503 setup_required</code>.</li>
 <li>On the completion screen, download the one-time backup of the credential sealing key and store it in a restricted secret store outside the host and data volume. Without it, saved provider keys and proxy credentials cannot be decrypted after a volume loss.</li>
 </ol>
@@ -124,7 +119,7 @@
 </ol>
 <pre><code class="language-sh">docker stop portico&#10;docker rm portico&#10;sh portico-run.sh</code></pre>
 
-<p>Then run <code>docker logs portico</code> until it shows <code>portico listening</code>. If Docker or the log reports an error, correct the file and repeat this step.</p>
+<p>Check <code>docker ps --filter name=portico</code> for <code>healthy</code>. If startup fails, read <code>docker logs portico</code>, correct the file and repeat this step.</p>
 <p><strong>The sections below are written for Compose.</strong> Where they say <code>.env</code>, use <code>portico.env</code>. Where they say <code>docker compose up -d</code>, repeat step 3. <code>PORTICO_PORT</code> works only in Compose.</p>
 <p>To upgrade or roll back, follow <a href="upgrade-and-backup.html#upgrade-a-single-container">Upgrade a single container</a>.</p>
 <h3 id="use-compose-when-the-host-runs-for-other-people">Use Compose when the host runs for other people</h3>
@@ -142,7 +137,7 @@
 <pre><code class="language-sh">docker compose up -d --wait --pull never</code></pre>
 
 <ol start="4">
-<li>With local accounts, read the setup code, then do steps 6 and 7 of <a href="#start-a-new-instance">Start a new instance</a>. With OIDC, open the public address instead.</li>
+<li>With local accounts, read the setup code, then do steps 5 and 6 of <a href="#start-a-new-instance">Start a new instance</a>. With OIDC, open the public address instead.</li>
 </ol>
 <pre><code class="language-sh">docker compose exec portico portico-server setup-token</code></pre>
 
@@ -202,7 +197,7 @@
 
 <p>With Compose, run <code>docker compose up -d --wait --pull never</code> instead.</p>
 <ol start="5">
-<li>Run <code>docker logs portico</code>, or <code>docker compose logs portico</code>, until it shows <code>portico listening</code>. The log must also show <code>OIDC sign-in enabled</code>. If it shows <code>setup required</code> instead, Portico did not get the settings. Do not open the setup page. Correct the file, run <code>docker rm -f portico</code> and repeat step 4. With Compose, only repeat step 4.</li>
+<li>Once <code>docker ps --filter name=portico</code> shows <code>healthy</code>, check <code>docker logs portico</code> or <code>docker compose logs portico</code> for <code>OIDC sign-in enabled</code>. If it shows <code>setup required</code> instead, Portico did not get the settings. Do not open the setup page. Correct the file, run <code>docker rm -f portico</code> and repeat step 4. With Compose, only repeat step 4.</li>
 <li>Make sure that the public address reaches Portico, because the identity provider sends the browser back to it. For a remote address this means that the <a href="#public-url-https-reverse-proxy-and-trusted-proxies">HTTPS reverse proxy</a> is in place. Then open that address and sign in through your identity provider. There is no setup code and no setup page.</li>
 <li>Store a copy of <code>PORTICO_CREDENTIAL_SEAL_KEY</code> in a restricted secret store outside the host and data volume. Without it, saved provider keys and proxy credentials cannot be decrypted.</li>
 </ol>

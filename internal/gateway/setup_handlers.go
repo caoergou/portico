@@ -93,9 +93,13 @@ func (g *Gateway) PrepareSetup(ctx context.Context, dir, secret, backup string) 
 			g.Cfg.PublicURL = saved
 		}
 		g.Auth = g.localSession(g.Cfg.PublicURL, secret)
-		return s.removeToken()
+		if err := s.removeToken(); err != nil {
+			return err
+		}
+		setupfiles.MarkComplete(dir)
+		return nil
 	}
-	s.token, err = setupfiles.Generate(dir, "setup-token", true)
+	s.token, err = setupfiles.GenerateToken(dir)
 	if err != nil {
 		return err
 	}
@@ -310,6 +314,7 @@ func (g *Gateway) finishSetup(ctx context.Context, token, publicURL, name, email
 	}
 	s.expiryTimer.Stop()
 	s.clearToken()
+	setupfiles.MarkComplete(s.dir)
 	g.Cfg.PublicURL = publicURL
 	g.Auth = g.localSession(publicURL, s.secret)
 	s.owner = user

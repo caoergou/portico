@@ -32,24 +32,18 @@
 
    `portico-data` 存放数据库，`portico-keys` 存放自动生成的密钥。请保留这两个卷。不挂载卷时，删除容器会一并删掉数据。
 
-   如果 Docker 提示端口已被占用（`port is already allocated`），运行 `docker rm portico`。把上面启动命令中的第一个 `8080` 换成其他端口号，再运行一次启动命令。第 6 步的地址也要改用这个端口号。
+   如果 Docker 提示端口已被占用（`port is already allocated`），运行 `docker rm portico`。把上面启动命令中的第一个 `8080` 换成其他端口号，再运行一次启动命令。第 5 步的地址也要改用这个端口号。
 
-4. 重复运行这条命令，直到日志出现 `portico listening`，一般只要几秒。如果容器停止了，日志最后一行会写明原因。
-
-   ```sh
-   docker logs portico
-   ```
-
-5. 读取一次性初始化口令。Portico 不会把它打印到日志中。
+4. 读取一次性初始化口令。命令会等待服务器写入口令，最多等 10 秒。Portico 不会把口令打印到日志中。
 
    ```sh
    docker exec portico portico-server setup-token
    ```
 
-   初始化口令在一小时后过期。需要新口令时，运行 `docker restart portico`，等日志里第二次出现 `portico listening`，再重做这一步。
+   若未显示口令，用 `docker logs portico` 查看启动报错后重试。若已完成初始化，请直接登录。口令一小时后过期。若还没完成初始化口令就已过期，运行 `docker restart portico` 再重做这一步。
 
-6. 在宿主机上打开 [http://localhost:8080/setup](http://localhost:8080/setup)。输入初始化口令、确认公开地址，并创建首位管理员账号（密码至少 10 个字符）。完成之前，`/v1/models` 这类模型接口返回 `503 setup_required`。
-7. 在初始化完成页面下载凭证封存密钥的备份。备份只能下载一次。请将备份存入有访问控制的密钥库。密钥库必须位于宿主机和数据卷之外。如果数据卷丢失，又没有这把密钥，就无法解密已保存的供应商密钥和出站代理凭证。
+5. 在宿主机上打开 [http://localhost:8080/setup](http://localhost:8080/setup)。输入初始化口令、确认公开地址，并创建首位管理员账号（密码至少 10 个字符）。完成之前，`/v1/models` 这类模型接口返回 `503 setup_required`。
+6. 在初始化完成页面下载凭证封存密钥的备份。备份只能下载一次。请将备份存入有访问控制的密钥库。密钥库必须位于宿主机和数据卷之外。如果数据卷丢失，又没有这把密钥，就无法解密已保存的供应商密钥和出站代理凭证。
 
 ### 以后修改设置
 
@@ -85,7 +79,7 @@
    sh portico-run.sh
    ```
 
-   然后运行 `docker logs portico`，直到出现 `portico listening`。如果 Docker 或日志报错，改正文件后重做这一步。
+   用 `docker ps --filter name=portico` 确认状态变为 `healthy`。若启动失败，运行 `docker logs portico` 查看原因，改正文件后重做这一步。
 
 **下文各节以 Compose 为例。** 提到 `.env` 时，改用 `portico.env`。提到 `docker compose up -d` 时，重做第 3 步。`PORTICO_PORT` 只在 Compose 中有效。
 
@@ -111,7 +105,7 @@ Compose v2 使用同一个镜像。它会将容器的根文件系统设为只读
    docker compose up -d --wait --pull never
    ```
 
-4. 使用本地账号时，读取初始化口令，再做[新建实例](#新建实例)的第 6、7 步。使用 OIDC 时，直接打开公开地址。
+4. 使用本地账号时，读取初始化口令，再做[新建实例](#新建实例)的第 5、6 步。使用 OIDC 时，直接打开公开地址。
 
    ```sh
    docker compose exec portico portico-server setup-token
@@ -193,7 +187,7 @@ Compose v2 使用同一个镜像。它会将容器的根文件系统设为只读
 
    使用 Compose 时，改为运行 `docker compose up -d --wait --pull never`。
 
-5. 运行 `docker logs portico`（Compose 用 `docker compose logs portico`），直到出现 `portico listening`。日志里还必须有 `OIDC sign-in enabled`。如果出现的是 `setup required`，说明 Portico 没有读到这些设置。这时不要打开初始化页面。改正文件，运行 `docker rm -f portico`，再重做第 4 步。使用 Compose 时只需重做第 4 步。
+5. 等 `docker ps --filter name=portico` 显示 `healthy` 后，运行 `docker logs portico`（Compose 用 `docker compose logs portico`），确认日志里有 `OIDC sign-in enabled`。如果出现的是 `setup required`，说明 Portico 没有读到这些设置。这时不要打开初始化页面。改正文件，运行 `docker rm -f portico`，再重做第 4 步。使用 Compose 时只需重做第 4 步。
 6. 确认能通过公开地址访问 Portico。登录时，身份提供商会将浏览器重定向到这个地址。远程地址需要先配好 [HTTPS 反向代理](#公开地址https-反向代理与可信代理)。然后打开这个地址，通过身份提供商登录。这时没有初始化口令，也没有初始化页面。
 7. 将 `PORTICO_CREDENTIAL_SEAL_KEY` 备份到有访问控制的密钥库。密钥库必须位于宿主机和数据卷之外。没有这把密钥，将无法解密已保存的供应商密钥与出站代理凭证。
 
