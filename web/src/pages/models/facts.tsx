@@ -107,11 +107,13 @@ export const unpricedEffect = (t: ReturnType<typeof useI18n>["t"], effect?: stri
   effect && effect in effects ? t(effects[effect as keyof typeof effects][form === "mark" ? 1 : 0]) : ""
 
 /** A price that no spending limit can count, because its currency has no exchange rate. */
-export function MissingRate({ currency, link }: { currency?: string; /** Where a rate is set, or true for the settings. */ link?: string | boolean }) {
-  const { t } = useI18n()
-  if (!currency) return null
-  return <p data-missing-rate={currency} className="text-xs text-warning">
-    {t("models.noRate", currency)}{link && <> <a href={typeof link === "string" ? link : keepInboxReturn("/settings")} className="inline-flex items-center text-primary underline-offset-4 hover:underline max-md:flex max-md:min-h-11">{t("member.setRate")}</a></>}
+export function MissingRate({ currency, link }: { currency?: string | string[]; /** Where a rate is set, or true for the settings. */ link?: string | boolean }) {
+  const { t, locale } = useI18n()
+  const codes = Array.isArray(currency) ? currency : currency ? [currency] : []
+  if (!codes.length) return null
+  const message = codes.length === 1 ? t("models.noRate", codes[0]) : t("models.noRates", new Intl.ListFormat(locale).format(codes))
+  return <p data-missing-rate={codes.join(" ")} className="text-xs text-warning">
+    {message}{link && <> <a href={typeof link === "string" ? link : keepInboxReturn("/settings")} className="inline-flex items-center text-primary underline-offset-4 hover:underline max-md:flex max-md:min-h-11">{t("member.setRate")}</a></>}
   </p>
 }
 

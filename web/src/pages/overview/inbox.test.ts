@@ -626,6 +626,24 @@ describe("inbox workbench", () => {
     expect(html3).not.toContain('data-testid="inbox-zero"')
   })
 
+  it("names every missing currency once, including when the same model also needs a price", () => {
+    const both = { public_model: "chat", price: null, unpriced_effect: "refused",
+      missing_rate: "EUR", missing_rates: ["EUR", "CNY", "EUR"] }
+    const html = inbox({ chat: both })
+    expect(html.match(/data-unpriced-model="chat"/g)).toHaveLength(1)
+    expect(html).not.toContain('data-testid="inbox-rates"')
+    expect(html).toContain("Exchange rates are missing for EUR and CNY.")
+    expect(html.match(/href="\/settings\?from=%2Finbox"/g)).toHaveLength(1)
+    const rates = inbox({ chat: { public_model: "chat", missing_rates: ["EUR", "CNY"] } })
+    expect(rates.match(/data-rateless-model="chat"/g)).toHaveLength(1)
+    expect(rates).toContain("Exchange rates are missing for EUR and CNY.")
+    expect(rates).not.toContain('data-testid="inbox-unpriced"')
+    const fallback = inbox({ chat: { ...both, missing_rates: [] } })
+    expect(fallback).toContain("There is no exchange rate for EUR.")
+    vi.stubGlobal("localStorage", { getItem: () => "zh-CN" })
+    expect(inbox({ chat: both })).toContain("EUR和CNY")
+  })
+
   it("lists the models whose price has no exchange rate, with the way to set one (#550)", () => {
     const summaries = { "lab/max": { public_model: "lab/max", missing_rate: "CNY" }, priced: { public_model: "priced" } }
     const data: Record<string, unknown> = { ...clean, "/admin/api/channels": { ...(clean["/admin/api/channels"] as object), model_summaries: summaries } }
