@@ -9,6 +9,10 @@ Portico is a self-hosted AI gateway for managing model access across an organiza
 3. Identify **who is affected, what they need to decide, the current evidence, the smallest change and a failure case**. For example, two jobs may share a cache key. Pausing one must leave the other running. State which role, action and result will prove the change.
 4. Establish the baseline using [the gate](#the-gate). Record pre-existing failures separately and preserve the user's work.
 
+## Where work happens
+
+Issues, branches, pull requests and review records live in this repository, and all of them are public. Branch from `main`, open a pull request, let CI run the full gate, and merge by squash. Before you start on an issue, look for a claim in it and write your own. Red line 12 applies to issues, pull requests and review comments as it does to commits.
+
 ## How to iterate
 
 - Prefer removing a repeated setup step to adding a setting. When a new control is necessary, explain the safe default, who can change it, the impact on cost or access and how to recover. Include an ordinary API or unattended caller when a change is client-independent.
@@ -42,7 +46,7 @@ Portico is a self-hosted AI gateway for managing model access across an organiza
 
 - **Documentation only.** Check examples against the current commands, links and anchors in both languages, then run `git diff --check`. For pages served from `docs/`, run `make site` with Python Markdown installed, include generated output and confirm a second build is clean. Inspect desktop and mobile renders. Apply F13 for site visuals. A documentation change alone needs no full gate run.
 - **Application or tooling changes.** Run the whole `make check-fast` target before and after changes. Run the full `make check` with the race detector for money, access, credentials, outbound calls, storage or concurrency on a suitable dedicated machine. PostgreSQL tests require `PORTICO_TEST_POSTGRES_URL`. Preserve every guard. Report any failure or skipped coverage.
-- **Shared machines.** Follow [the scheduling rules](#several-agents-on-one-machine). The maintainer runs the full merge gate below for code changes.
+- **Shared machines.** Follow [the scheduling rules](#several-agents-on-one-machine). The CI run of the pull request is the full merge gate for code changes.
 
 ### Before a merge: the full gate
 
@@ -65,10 +69,8 @@ When multiple contributors share a machine these scheduling rules replace the lo
 2. **Test here only what you touch.** The race detector, the whole of `internal/gateway`, PostgreSQL and the image belong to the full gate.
 3. **Reuse what is there.** In a new worktree, `scripts/shared_machine.sh deps` provides `web/node_modules` and `scripts/shared_machine.sh web` the built console. Never use a symlink for `web/node_modules`: `tsc -b` keeps its state in it and then passes with type errors.
 4. **Do not repeat a green check.** A commit with a green run is not tested again, a reviewer included, who runs only what proves a finding.
-5. **Collect finished changes.** Join the branches that are ready and put them in one pull request: one run covers them all.
-6. **Say what you take on.** Before you start, look for a claim in the issue and write your own, with the files that others may change too. Write again when you pause and when you finish. Post it yourself only when you are authorized to write to the issue. Otherwise hand the text to the person who gave you the task.
-7. **One branch at a time waits for its merge.** Merge a green branch before the next one starts its run. When `main` has moved only in other files, the run stays valid.
-8. **Stop only what you started**, by its process ID, never by a name.
+5. **Say what you take on.** Before you start, look for a claim in the issue and write your own, with the files that others may change too. Write again when you pause and when you finish. Post it yourself only when you are authorized to write to the issue. Otherwise hand the text to the person who gave you the task.
+6. **Stop only what you started**, by its process ID, never by a name.
 
 ## Red lines
 
@@ -120,6 +122,8 @@ A report states what you tried, the exact failing output, the commit you are on 
 - Use the [PR template](.github/pull_request_template.md). List the actual commands, results, skipped checks and changed assumptions once in the PR. Link the issue, describe the counterexample and note any explicitly authorized rule changes.
 - Follow the [visual evidence requirements](.agents/rules/frontend.md) for the console, portal delivery and site. Never commit PR screenshots to the product branch.
 - **No pull request is merged with fewer than two rounds of adversarial review.** Each round reviews one commit and names it. The rounds may read different revisions. The last round reads the commit that will be merged, so a commit pushed after it needs a new round first. A reviewer is a different model from the author and leaves the branch under review untouched. For a fix, somebody watches its regression test fail with the fix reverted: the reviewer does this in a scratch copy, or checks the recorded output of that run. For access, cost, storage or protocol changes the reviewer also checks the applicable invariants. The author cannot approve their own work. A green gate does not replace a round.
+- **What blocks a merge.** A finding blocks when the branch introduced it and it breaks an invariant, a statement the change makes in the documentation or the changelog, or behavior that a user or a caller can observe. A fault that `main` already has is recorded as an issue and does not block. A round says for each finding which of the two it is.
+- **A merge of `main` after the last round** needs no new round when it conflicted only in `CHANGELOG.md` or generated pages and CI is green on the merge commit. Any other commit after the last round needs a round that reads it.
 
 ## Roles
 
