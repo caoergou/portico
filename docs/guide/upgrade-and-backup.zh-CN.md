@@ -113,36 +113,40 @@ portico-server migrate-to-postgres --sqlite-path /var/lib/portico/portico.db --p
 **升级之前：**
 
 - **组共用额度。** 现在会计入组内的服务账号，包括已停用的，因此有的组升级后可能立刻达到上限。打开 **成员与预算** → **分组与上限**，把每个组的 **组共用额度** 与成员和服务账号的合计花费对比。不够时调高额度，或把服务账号移到单独的组。
-- **属于多个组的成员。** 这些组在同一周期用不同币种设限时，现在只按其中一个组计算。请在这些成员的页面核对上限。
+- **属于多个组的成员。** 这些组在同一周期用多种币种设限时，现在只按其中一个组计算。请在这些成员的页面核对上限。
 - **搜索。** 装有搜索插件时，凡是有 `tool:web-search` 或 `*` 权限的人，升级后就能搜索。请先核对这些授权。
 - **反向代理。** 请设置 [`trusted_proxies`](install.zh-CN.md)，否则请求记录和登录记录里没有调用方的真实地址。设置后，IP 白名单只写了代理地址的密钥会拒绝经过代理的调用方，请改填调用方的地址。
-- **保存的地址。** Portico 会把每笔请求的来源 IP 保存 90 天。需要其他期限时，设置 `ip_retention_days`。
+- **保存的地址。** Portico 会把每笔请求的来源 IP 保存 90 天。需要其他期限时，设置 `ip_retention_days`（Compose 里是 `PORTICO_IP_RETENTION_DAYS`）。
+- **发送视频的客户端。** 有些视频现在会在发往供应商之前被拒绝：上传到供应商的文件 ID、私有网络里的地址或带用户名的地址、不是 base64 或没有视频类型的数据，以及超过 8 MiB 的视频。请把这些客户端改成使用公开的网页链接，或在请求里内联 base64 数据。
 - **视频。** 成员会发送视频时，把 Helm Chart 的 `resources.limits.memory` 设为 `1Gi`。见[视频需要的内存](https://github.com/caoergou/portico/blob/main/deploy/selfhost/README.zh-CN.md#视频需要的内存)和[确定不再回退之前](#确定不再回退之前)。
 - **账本较大的 PostgreSQL。** 请选空闲时段升级。首次启动会创建索引，期间模型请求要等待，旧副本上的请求也一样。记录达到数百万条时可能需要几分钟。
 - **自建目录**（`PORTICO_CATALOG_URL`）。`off_peak` 改用新格式，写明高峰时段 `peak`。条目要替换内置价格时，请加上 `prices` 或 `off_peak`。
 
-**滚动升级期间**，请尽快依次替换所有副本。等最后一个副本升级完，再暂停任务会话或接受有变化的 MCP 工具，并留意[安全护栏](#安全护栏的个人信息格式)和[官方价](#带前缀的模型名的价格)的说明。
+**滚动升级期间**，请尽快依次替换所有副本。等最后一个副本升级完，再暂停任务会话或接受有变化的 MCP 工具。升级前打开的 **待办** 页面要重新加载后再接受工具。另请留意[安全护栏](#安全护栏的个人信息格式)和[官方价](#带前缀的模型名的价格)的说明。
 
 **升级之后：**
 
-- **供应商账号。** 较早的构建可能清掉计费设置。对使用套餐、合同折扣系数或优先目录币种的账号，逐个打开 **编辑供应商** → **更多设置**，补上缺少的设置。
+- **组共用额度下出现 `503 ledger_unavailable`。** Portico 读不到某个服务账号所属的组，调高额度没有用。网关日志会写出是哪个账号。这来自直接改数据库的操作，控制台无法修复：请把 `principals` 表里该账号的 `groups_json` 设为组 ID 列表，例如 `["eng"]`。账号已删除时，恢复它的记录，或者等它有花费的周期结束。
+- **供应商账号。** 较早的构建可能清掉计费设置。对使用套餐、合同折扣系数或优先目录币种的账号，逐个打开 **编辑供应商**，补上缺少的设置：套餐在 **结算方式** 里，另外两项在 **更多设置** 里。
 - **价格。** 在 **待办** 里查看没有价格或缺少汇率的模型，有花费上限的成员无法调用它们。Messages 格式供应商的自定义价格要补上缓存创建价格。DeepSeek 现在按官方价计费，最高为原来的两倍，请核对相关成员的上限。
 - **已暂停的消费。** 暂停仍然有效，但暂停前的上限已无法得知。成员点 **核对上限**，分组则直接打开，保存上限后再点 **恢复消费**。只保存上限不再自动恢复。
-- **已暂停的任务会话。** 只靠缓存键识别的会话会变成新会话。仍需停止时，请暂停新会话。
-- **登录状态。** 对升级前的登录，退出操作不会在服务端结束会话。要立即结束，请在成员页面点 **全部退出登录**。
-- **Codex、Pi、Gemini CLI 和 `dsh`。** 请成员运行 `portico update`，再重新执行原来的 `portico setup` 命令。旧设置无法使用。Codex 需 0.118 或更高版本，`dsh` 需 0.3.0 或更高版本。
+- **已暂停的任务会话。** 缓存键不再构成会话。原来按缓存键识别的会话（例如 Codex 的）会变成新会话，对旧会话的暂停不再起作用：仍需停止时，请暂停新会话。只发送缓存键的客户端（例如较早的 OpenCode）没有会话，无法按会话暂停。要停下它，请暂停成员或服务账号。
+- **登录状态。** 对升级前的登录，退出操作不会在服务端结束会话。滚动升级期间仍在运行较早构建的副本也结束不了新会话，所以升级期间退出过的人同样受影响。要立即结束这些会话，请在所有副本替换完之后，在成员页面点 **全部退出登录**。成员也可以自己在 **账号** 里点 **退出其他登录**。
+- **Codex、Pi、Gemini CLI 和 `dsh`。** 请成员运行 `portico update`，再重新执行原来的 `portico setup` 命令。旧设置无法使用。以前用 `--model` 选过模型的成员要再写一次：不带选项时，setup 现在使用推荐的模型。此后 `portico reset` 可能要求加 `--force`，请先确认首次设置之后有没有手动改过这些文件。Codex 需 0.118 或更高版本，`dsh` 需 0.3.0 或更高版本。
 
 **调用管理 API 的脚本**需要相应修改：
 
 | 调用 | 改动 |
 | --- | --- |
 | `PUT /admin/api/connections/{id}` | 没有发送的计费设置会保留。要恢复默认值，请发送 `"billing_mode": "paygo"`、`"cost_factor_bps": 10000` 或 `"preferred_currency": ""`。 |
-| `PUT /admin/api/limits/…` | 设置大于零的金额不再恢复已暂停的消费，还要向 `…/pause` 发送 `{"revision":…,"paused":false}`。 |
-| `PUT /admin/api/guardrails` | 护栏开启时，`"enable_secrets": false` 会返回 `400`。请在 `off_kinds` 中列出要关闭的类型。 |
-| `POST /admin/api/models/rename` | 必须发送 `fixed_names`，固定模型名保持不变时也一样。 |
-| `POST /admin/api/drift/{server}/{tool}` | 必须发送 `GET /admin/api/drift` 返回的 `pending`。 |
-| `GET /admin/api/audit` 及其 CSV | 要包含管理员测试，请加 `origin=all`。CSV 第一列由 `time` 改名为 `time_utc`。`from` 或 `to` 既不是日期也不是 RFC 3339 时间时返回 `400`。 |
-| `GET /admin/api/usage` | `by_user` 的 `cost` 不含管理员测试。要得到原来的合计，请加上 `test_cost`。 |
+| `PUT /admin/api/limits/…` | 设置大于零的金额不再恢复已暂停的消费，还要用 `PUT` 向 `/admin/api/limits/members/{user}/pause` 或 `/admin/api/limits/groups/{group}/pause` 发送 `{"revision":…,"paused":false}`。 |
+| `PUT /admin/api/groups/{group}/members` | ID 前后带空白时返回 `400`，不做任何修改。以前会自动去掉空白。 |
+| `PUT /admin/api/guardrails` | `"enable_secrets": false` 与 `off` 以外的 `action` 一起发送时返回 `400`。请在 `off_kinds` 中列出要关闭的类型。以前这样保存的策略继续有效。 |
+| `POST /admin/api/models/rename` | 有固定模型名指向该模型时，要在 `fixed_names` 里发送它们，保持不变时也一样。不发送按空列表处理，与实际不符时返回 `409` 和当前的名称。读取固定模型名需要用账号登录，不能用密钥。 |
+| `POST /admin/api/drift/{server}/{tool}` | 必须发送 `GET /admin/api/drift` 返回的 `pending`。有另一个版本在等待时返回 `409`。读不到变更时，`GET /admin/api/drift` 返回 `503 ledger_unavailable`，不再是空列表。 |
+| `GET /admin/api/channels` | `account_results` 已移除。请读取 `health_verdict`，里面有每个供应商的状态和数字。 |
+| `GET /admin/api/audit` 及其 CSV | 要包含管理员测试，请加 `origin=all`。CSV 第一列由 `time` 改名为 `time_utc`。`from` 或 `to` 既不是日期也不是 RFC 3339 时间时返回 `400`。`billing_group.update` 的 `target_kind` 是 `person` 或 `service_account`，`oidc.sign_in` 的是 `person`，两者以前都是 `principal`。 |
+| `GET /admin/api/usage` | `by_user` 的 `cost` 和 `pending_cost_rows` 不含管理员测试。要得到原来的合计，请把 `test_cost` 加到 `cost` 上。 |
 
 ## 安全护栏的个人信息格式
 
