@@ -61,6 +61,43 @@ Portico 默认禁止访问私网与回环地址。在 `.env` 中将 `PORTICO_EGR
 
 Compose 文件没有设置内存上限。Portico 空闲时约占 90 MiB。带视频的请求处理期间，每段视频约占其大小十倍的内存：一段 7 MiB 的视频让总占用最高到 210 MiB，八段同时处理最高到 800 MiB。如果你给容器设置内存上限，而成员会发送视频，请至少设为 1 GiB。上限为 256 MiB 时，同时处理两段这样的视频就会让进程退出。
 
+## 加载签名插件包
+
+签名插件包用来添加可选插件，例如 [portico-plugins](https://github.com/caoergou/portico-plugins) 里的用量读取插件。不做以下步骤，Portico 不会加载任何插件包。以下命令适用于 Linux 主机。
+
+1. 把 [compose.extensions.yaml](https://github.com/caoergou/portico/blob/main/deploy/selfhost/compose.extensions.yaml) 放到 `compose.yaml` 旁边。发布包里已经带上。
+2. 创建主机目录，再复制已签名的插件包，这里假设它们在 `local/bundles`。Portico 以用户和组 `65532` 运行。这样设置后，该组可以读取，其他账号无法访问，新文件会沿用这个组。
+
+   ```sh
+   sudo install -d -m 2750 -o "$(id -u)" -g 65532 /srv/portico-extensions /srv/portico-extensions/reports
+   install -m 0640 local/bundles/*.portico.json /srv/portico-extensions/
+   ```
+
+3. 在 `.env` 中加入三行。公钥须与签名私钥配对，填 DER 格式的 base64 编码。签名私钥不要放在这台主机上。已经在用 `compose.override.yaml` 的，把它也写进 `COMPOSE_FILE`，放在另外两个文件之间：设置了 `COMPOSE_FILE` 之后，Compose 不再自动加载它。
+
+   ```env
+   COMPOSE_FILE=compose.yaml:compose.extensions.yaml
+   PORTICO_EXTENSION_HOST_DIR=/srv/portico-extensions
+   PORTICO_EXTENSION_PUBLIC_KEY=<base64 公钥>
+   ```
+
+4. 用原来的 `docker compose up -d` 命令启动 Portico，然后打开**插件**页。Compose 以只读方式挂载该目录，目录或公钥没有设置时会拒绝启动。有了 `COMPOSE_FILE`，以后的命令（包括升级）都会继续加载插件包，前提是不带 `-f`：带 `-f` 的命令只用它列出的文件。shell 里导出的值优先于 `.env`，所以运行 `docker compose` 的 shell 里不要把 `PORTICO_EXTENSION_PUBLIC_KEY` 和 `PORTICO_EXTENSION_HOST_DIR` 设成别的值。新增或替换文件后无需重启。
+
+用量报告放在 `reports/` 中，权限为 `0640`。portico-plugins 的工具默认写成 `0600`，Portico 读不到。工具支持 `--group-readable` 时请加上，否则每次写入后对报告执行 `chmod 0640`。采集程序使用单独账号时，须以组 `65532` 运行，并拥有 `reports/` 目录。这样它能写报告，但不能改动插件包。
+
+```sh
+sudo install -d -m 2750 -o <采集账号> -g 65532 /srv/portico-extensions/reports
+```
+
+日志不会说明插件包为什么没有出现，请看控制台上的提示。
+
+| 提示 | 检查什么 |
+| --- | --- |
+| 插件目录或签名公钥不可用。 | 公钥是 DER 的 base64 编码，不是 PEM。目录的组为 `65532`，权限为 `2750`。 |
+| 已忽略校验失败的插件 | 公钥与签名所用的私钥配对。文件的组为 `65532`，权限为 `0640`。 |
+| 只显示「没有匹配的插件」 | 目录中有 `*.portico.json` 文件。 |
+| 点击**接入报告**后显示「请求未完成，请重试。」 | 来源名称是去掉 `.usage.json` 的文件名。报告的组为 `65532`，权限为 `0640`。 |
+
 ## 升级与恢复
 
 修改 `PORTICO_IMAGE` 并重建容器前，记下原镜像标签，保管好凭证封存密钥。Portico 用不同程序版本打开已有数据库，或准备迁移数据时，会先在数据卷的 `/var/lib/portico/backups/pre-<旧版本>-<UTC 时间>.db` 保存快照。文件名里的 `unknown` 表示旧库还未记录程序版本，恢复时用你记下的原镜像标签。快照写不出来，或数据版本超出当前程序支持范围，Portico 会拒绝启动。

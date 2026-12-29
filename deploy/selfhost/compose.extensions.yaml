@@ -1,0 +1,14 @@
+# Optional: signed plugin packages and usage reports. Use it together with compose.yaml.
+# README.md, "Load signed packages", has the settings and the file permissions.
+services:
+  portico:
+    environment:
+      PORTICO_EXTENSION_DIR: /etc/portico/extensions
+      PORTICO_EXTENSION_PUBLIC_KEY: ${PORTICO_EXTENSION_PUBLIC_KEY:?set it in .env to the base64 public key that signed the packages}
+    volumes:
+      - type: bind
+        source: ${PORTICO_EXTENSION_HOST_DIR:?set it in .env to the host directory with the signed packages}
+        target: /etc/portico/extensions
+        read_only: true
+        bind:
+          create_host_path: false

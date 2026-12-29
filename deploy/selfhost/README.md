@@ -61,6 +61,43 @@ Portico blocks private and loopback destinations by default. In `.env`, set `POR
 
 The Compose file sets no memory limit. At rest, Portico takes about 90 MiB. A video clip takes about ten times its size while its request is on the way: one clip of 7 MiB took up to 210 MiB in total, and eight at once up to 800 MiB. If you limit the memory of the container and members send video, use at least 1 GiB. With 256 MiB, two such clips at once end the process.
 
+## Load signed packages
+
+Signed packages add optional plugins, such as the usage readers in [portico-plugins](https://github.com/caoergou/portico-plugins). An installation without these steps loads none. The commands are for a Linux host.
+
+1. Put [compose.extensions.yaml](https://github.com/caoergou/portico/blob/main/deploy/selfhost/compose.extensions.yaml) next to `compose.yaml`. The release bundle contains it.
+2. Create the host directory and copy the packages you signed into it, here from `local/bundles`. Portico runs as user and group `65532`. The group gets read access, other accounts get none, and new files inherit the group.
+
+   ```sh
+   sudo install -d -m 2750 -o "$(id -u)" -g 65532 /srv/portico-extensions /srv/portico-extensions/reports
+   install -m 0640 local/bundles/*.portico.json /srv/portico-extensions/
+   ```
+
+3. Add three lines to `.env`. The key is the base64-encoded DER public key that belongs to the signing key. Keep the signing key itself off this host. If you already use a `compose.override.yaml`, name it in `COMPOSE_FILE` too, between the other two: Compose stops loading it by itself once `COMPOSE_FILE` is set.
+
+   ```env
+   COMPOSE_FILE=compose.yaml:compose.extensions.yaml
+   PORTICO_EXTENSION_HOST_DIR=/srv/portico-extensions
+   PORTICO_EXTENSION_PUBLIC_KEY=<base64 public key>
+   ```
+
+4. Start Portico with the same `docker compose up -d` command as before, then open **Plugins**. Compose mounts the directory read-only and refuses to start when the directory or the key is not set. `COMPOSE_FILE` keeps the packages in later commands, upgrades included, as long as you do not pass `-f`: a command with `-f` uses only the files it names. A value exported in the shell wins over `.env`, so run `docker compose` in a shell where `PORTICO_EXTENSION_PUBLIC_KEY` and `PORTICO_EXTENSION_HOST_DIR` are not set to something else. New and replaced files need no restart.
+
+Usage reports go into `reports/` with mode `0640`. The tools in portico-plugins write mode `0600`, which Portico cannot read. Use `--group-readable` where a tool has it, or run `chmod 0640` on the report after each write. A collector with its own account must run with group `65532` and own `reports/`. It can then write reports and cannot change packages.
+
+```sh
+sudo install -d -m 2750 -o <collector> -g 65532 /srv/portico-extensions/reports
+```
+
+The log does not say why a package is missing. Use the message in the console.
+
+| Message | What to check |
+| --- | --- |
+| The package directory or signing key is unavailable. | The key is base64-encoded DER, not PEM. The directory has group `65532` and mode `2750`. |
+| Invalid packages skipped | The public key belongs to the key that signed the packages. The files have group `65532` and mode `0640`. |
+| No matching plugins, and nothing else | The directory contains `*.portico.json` files. |
+| Could not complete the request, after **Connect report** | The source name is the file name without `.usage.json`. The report has group `65532` and mode `0640`. |
+
 ## Upgrade and restore
 
 Keep the previous image tag and your credential sealing key before changing `PORTICO_IMAGE` and recreating the container. Portico saves a SQLite snapshot before opening an existing database with a different program version or applying a data migration. Look under `/var/lib/portico/backups/pre-<old-version>-<UTC>.db` in the data volume. `unknown` means the database predates version tracking; use the previous image tag you recorded. If Portico cannot save the snapshot or finds newer data it cannot read, it refuses to start.

@@ -209,7 +209,7 @@ jobs:
         run: |
           dist_dir="$RUNNER_TEMP/dist"
           mkdir -p "$RUNNER_TEMP/selfhost" "$dist_dir"
-          cp deploy/selfhost/README.md "$RUNNER_TEMP/selfhost/"
+          cp deploy/selfhost/README.md deploy/selfhost/compose.extensions.yaml "$RUNNER_TEMP/selfhost/"
           sed -E 's|^(    image: \$\{PORTICO_IMAGE:-)[^}]+(\})$|\1'"$DIGEST_REF"'\2|' deploy/selfhost/compose.yaml > "$RUNNER_TEMP/selfhost/compose.yaml"
           test "$(grep -Fxc "    image: \${PORTICO_IMAGE:-$DIGEST_REF}" "$RUNNER_TEMP/selfhost/compose.yaml")" -eq 1
           sed "s|^# PORTICO_IMAGE=.*|# PORTICO_IMAGE=$DIGEST_REF|" deploy/selfhost/.env.example > "$RUNNER_TEMP/selfhost/.env.example"

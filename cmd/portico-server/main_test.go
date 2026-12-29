@@ -16,6 +16,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -78,6 +79,103 @@ func TestSetupComposeZeroEnv(t *testing.T) {
 	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + os.Getenv("HOME")}
 	if output, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("compose config: %v: %s", err, output)
+	}
+}
+
+// The optional override must mount the packages where it tells the gateway to
+// look, and must refuse to start without either host setting.
+func TestSetupComposeExtensions(t *testing.T) {
+	const compose, override = "../../deploy/selfhost/compose.yaml", "../../deploy/selfhost/compose.extensions.yaml"
+	b, err := os.ReadFile(override)
+	if err != nil {
+		t.Fatal(err)
+	}
+	type mount struct {
+		Type, Source, Target string
+		ReadOnly             bool `yaml:"read_only"`
+		Bind                 struct {
+			Create *bool `yaml:"create_host_path"`
+		}
+	}
+	type file struct {
+		Services map[string]struct {
+			Environment map[string]string
+			Volumes     []mount
+			ReadOnly    *bool `yaml:"read_only"`
+		}
+	}
+	var doc file
+	if err := yaml.Unmarshal(b, &doc); err != nil {
+		t.Fatal(err)
+	}
+	service := doc.Services["portico"]
+	if len(doc.Services) != 1 || len(service.Volumes) != 1 || len(service.Environment) != 2 {
+		t.Fatalf("the override must add one mount and two settings to portico: %+v", doc)
+	}
+	m := service.Volumes[0]
+	const target = "/etc/portico/extensions"
+	if m.Type != "bind" || !m.ReadOnly || m.Target != target || service.Environment["PORTICO_EXTENSION_DIR"] != target {
+		t.Fatalf("packages must be mounted read-only at %s, where the gateway looks: %+v", target, m)
+	}
+	if service.ReadOnly != nil {
+		t.Fatal("the override must leave the read-only root of the base service alone")
+	}
+	if m.Bind.Create == nil || *m.Bind.Create {
+		t.Fatal("a missing host directory must be an error, not an empty directory")
+	}
+	// The whole value, so that nothing can follow the variable: the host
+	// directory itself is mounted, and its name differs from the name inside.
+	required := regexp.MustCompile(`^\$\{(\w+):\?[^}]+\}$`)
+	source, key := required.FindStringSubmatch(m.Source), required.FindStringSubmatch(service.Environment["PORTICO_EXTENSION_PUBLIC_KEY"])
+	if source == nil || source[1] != "PORTICO_EXTENSION_HOST_DIR" || key == nil || key[1] != "PORTICO_EXTENSION_PUBLIC_KEY" {
+		t.Fatalf("both host settings must be required and used as they are: %q, %q", m.Source, service.Environment["PORTICO_EXTENSION_PUBLIC_KEY"])
+	}
+	docker, err := exec.LookPath("docker")
+	if err != nil {
+		t.Log("Docker unavailable; Compose CLI check not run")
+		return
+	}
+	if err := exec.Command(docker, "compose", "version").Run(); err != nil {
+		t.Log("Compose plugin unavailable; CLI check not run")
+		return
+	}
+	run := func(env ...string) (string, error) {
+		cmd := exec.Command(docker, "compose", "--env-file", "/dev/null", "-f", compose, "-f", override, "config")
+		cmd.Env = append([]string{"PATH=" + os.Getenv("PATH"), "HOME=" + os.Getenv("HOME")}, env...)
+		out, err := cmd.CombinedOutput()
+		return string(out), err
+	}
+	host := t.TempDir()
+	dir, keySetting := "PORTICO_EXTENSION_HOST_DIR="+host, "PORTICO_EXTENSION_PUBLIC_KEY=example"
+	for missing, env := range map[string]string{"PORTICO_EXTENSION_HOST_DIR": keySetting, "PORTICO_EXTENSION_PUBLIC_KEY": dir} {
+		if out, err := run(env); err == nil || !strings.Contains(out, missing+" is missing a value: set it in .env") {
+			t.Errorf("without %s: err=%v: %s", missing, err, out)
+		}
+	}
+	// The name the gateway reads inside the container must not move the mount.
+	out, err := run(dir, keySetting, "PORTICO_EXTENSION_DIR=/elsewhere")
+	if err != nil {
+		t.Fatalf("compose config: %v: %s", err, out)
+	}
+	var merged file
+	if err := yaml.Unmarshal([]byte(out), &merged); err != nil {
+		t.Fatal(err)
+	}
+	got := merged.Services["portico"]
+	if got.Environment["PORTICO_EXTENSION_DIR"] != target || got.Environment["PORTICO_EXTENSION_PUBLIC_KEY"] != "example" || len(got.Volumes) != 3 {
+		t.Fatalf("merged service: %+v", got)
+	}
+	if got.ReadOnly == nil || !*got.ReadOnly {
+		t.Fatal("the merged service lost its read-only root")
+	}
+	found := false
+	for _, v := range got.Volumes {
+		if v.Target == target {
+			found = v.Type == "bind" && v.ReadOnly && v.Source == host
+		}
+	}
+	if !found {
+		t.Fatalf("the host directory %s must be mounted read-only at %s: %+v", host, target, got.Volumes)
 	}
 }
 
