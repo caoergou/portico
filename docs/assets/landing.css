@@ -5,6 +5,7 @@
   --muted: #67635b;
   --line: #e3e0d9;
   --line-strong: #c9c5bc;
+  --control-line: #8a867d;
   --wash: #f5f4f0;
   --surface: #f5f4f0;
   --paper: #fcfcfa;
@@ -27,6 +28,7 @@
     --muted: #9898a3;
     --line: #2a2a32;
     --line-strong: #3c3c46;
+    --control-line: #72727e;
     --wash: #18181d;
     --surface: #18181d;
     --paper: #101013;
@@ -59,7 +61,7 @@ pre code, pre samp { background: transparent; padding: 0; border-radius: 0; font
 .mark { display: inline-flex; align-items: center; gap: 10px; color: var(--ink) !important; font-weight: 650; font-size: 16px; letter-spacing: -0.01em; }
 .mark img { width: 24px; height: 24px; border-radius: 6px; }
 .bar nav { display: flex; align-items: center; flex-wrap: wrap; gap: 18px; }
-.lang-pill { padding: 4px 10px; border: 1px solid var(--line-strong); border-radius: 6px; font-size: 12.5px; color: var(--ink) !important; font-weight: 500; }
+.lang-pill { padding: 4px 10px; border: 1px solid var(--control-line); border-radius: 6px; font-size: 12.5px; color: var(--ink) !important; font-weight: 500; }
 
 /* Landing Container */
 .landing-main { max-width: var(--max-landing); margin: 0 auto; padding: 0 var(--inset) 56px; }
@@ -71,7 +73,7 @@ pre code, pre samp { background: transparent; padding: 0; border-radius: 0; font
 .actions { margin: 22px 0 14px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
 .btn { display: inline-flex; align-items: center; padding: 10px 18px; border-radius: 8px; font-size: 14.5px; font-weight: 600; text-decoration: none !important; border: 1px solid transparent; }
 .btn-primary { background: var(--accent); color: var(--on-accent) !important; }
-.btn-secondary { color: var(--ink); border-color: var(--line-strong); }
+.btn-secondary { color: var(--ink); border-color: var(--control-line); }
 .btn-secondary:hover { background: var(--wash); }
 .landing-main .note { color: var(--muted); font-size: 13px; }
 .note a, .feature a, .pair a, #quickstart p a { color: var(--accent); font-weight: 500; }

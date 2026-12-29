@@ -40,14 +40,14 @@
       <a class="btn btn-secondary" href="#demo">先看在线演示</a>
     </div>
     <p class="note">开源，Apache-2.0。早期版本，还没有安装包，从源码构建。 <a href="site-docs/member-setup.html#在门户中操作">同事邀请了你？看接入步骤</a></p>
-    <figure class="shot"><picture><source media="(max-width: 760px)" srcset="../media/landing-overview-phone-zh.png" width="390" height="640"><img src="../media/console-overview-zh.png" width="1280" height="498" alt="管理员概览：本月已确认花费、请求数、失败数、按模型的每日花费和成员花费"></picture><figcaption>管理员的概览页。本页截图都来自演示环境，人员是虚构的，供应商是模拟的。</figcaption></figure>
+    <figure class="shot"><picture><source media="(max-width: 760px)" srcset="../media/landing-overview-phone-zh.png" width="390" height="640"><img src="../media/console-overview-zh.png" width="1280" height="498" alt="管理员概览：本月已确认花费、请求数、失败数、活跃成员数和按模型的每日花费"></picture><figcaption>管理员的概览页。本页截图都来自演示环境，人员是虚构的，供应商是模拟的。</figcaption></figure>
   </section>
   <section class="section-block" id="why-portico">
     <div class="section-head"><h2>能做什么</h2></div>
-<section class="feature"><div><h3>每家供应商只接一次</h3><p>粘贴密钥，选好对哪些分组开放，测试通过就能用。供应商密钥留在网关上，不用再发给任何人。</p><p>OpenAI、Anthropic、Gemini、DeepSeek、阿里云百炼、火山方舟等都有预设，也能接你自己的 OpenAI 兼容接口。</p><p>还可以给一个模型指定另一家供应商作备用。第一家限流或不接受请求时，Portico 会换到备用的那家。第一家可能已经受理的请求，不会再发一次。</p><a href="site-docs/providers-and-clients.html">支持的供应商</a></div><figure class="shot"><picture><img src="../media/landing-provider-zh.png" width="440" height="606" loading="lazy" alt="添加供应商：选择供应商、填写 API 密钥、选择对哪些分组开放"></picture><figcaption>添加供应商的表单</figcaption></figure></section>
-<section class="feature"><div><h3>决定谁能用哪些模型</h3><p>按分组开放模型。每位同事用自己的密钥。定时任务或 Agent 用服务账号，并指定一位负责人。停掉一把密钥，不影响其他人。</p><p>图中 Data 组有两位同事和一个写周报的任务，三者这个月共用 $7.00，已经用掉 98%。</p><a href="site-docs/member-setup.html">接入同事和服务账号</a></div><figure class="shot"><picture><img src="../media/landing-groups-zh.png" width="440" height="420" loading="lazy" alt="两个分组，各自能用的模型和花费上限，其中 Data 组已接近共用上限"></picture><figcaption>分组、模型和上限。「GPT 2」指两个 GPT 模型。</figcaption></figure></section>
+<section class="feature"><div><h3>每家供应商只接一次</h3><p>粘贴密钥，选好对哪些分组开放，测试通过就能用。供应商密钥留在网关上，不用再发给任何人。</p><p>OpenAI、Anthropic、Gemini、DeepSeek、阿里云百炼、火山方舟等都有预设，也能接你自己的 OpenAI 兼容接口。</p><p>还可以给一个模型指定另一家供应商作备用。下面的例子里，第一家返回 429，Portico 换到了备用的那家。</p><a href="site-docs/providers-and-clients.html">支持的供应商</a></div><figure class="shot"><picture><img src="../media/landing-provider-zh.png" width="440" height="606" loading="lazy" alt="添加供应商：选择供应商、填写 API 密钥、选择对哪些分组开放"></picture><figcaption>添加供应商的表单</figcaption></figure></section>
+<section class="feature"><div><h3>决定谁能用哪些模型</h3><p>按分组开放模型。每位同事用自己的密钥。定时任务或 Agent 用服务账号，并指定一位负责人。停掉一把密钥，不影响其他人。</p><p>图中 Data 组有三位同事，还有一个写周报的服务账号，四者这个月共用 $7.00，已经用掉 98%。</p><a href="site-docs/member-setup.html">接入同事和服务账号</a></div><figure class="shot"><picture><img src="../media/landing-groups-zh.png" width="440" height="420" loading="lazy" alt="两个分组，各自能用的模型和花费上限，其中 Data 组已接近共用上限"></picture><figcaption>分组、模型和上限。「GPT 2」指两个 GPT 模型。</figcaption></figure></section>
 <section class="feature"><div><h3>超出上限的请求，发出前就拦下</h3><p>可以给个人设上限，也可以让一个分组共用一份额度。请求发出前，Portico 先估算费用并预留。上限里剩下的钱不够预留，请求就停在网关。</p><p>图中 Carol 当天上限 $5.00，已花 $4.56，这次没有限定回答长度，要按最长回答预留 $1.28。请求没有发给任何供应商，也不计费。</p><a href="site-docs/limits-and-billing.html">设置花费上限</a></div><figure class="shot"><picture><img src="../media/landing-refused-zh.png" width="438" height="464" loading="lazy" alt="一条没有发给供应商的请求：当时上限 5 美元，已花 4.56 美元，本次需预留 1.28 美元"></picture><figcaption>管理员看到的拒绝记录</figcaption></figure></section>
-<section class="feature"><div><h3>凭请求 ID 查清一次调用</h3><p>请求被拒绝时，客户端会收到错误码、重置时间和请求 ID。把 ID 发给管理员就够了，不用转发对话或密钥。</p><p>管理员在「请求记录」里搜这个 ID，就能看到谁发的、试过哪家供应商、为什么失败、花了多少钱。</p><a href="site-docs/inspect-request.html">排查一条请求</a></div><figure class="shot-code"><pre><samp>HTTP/1.1 402 Payment Required
+<section class="feature"><div><h3>凭请求 ID 查清一次调用</h3><p>上面 Carol 的请求被拒绝时，她的客户端收到了错误码、上限重置的时间和请求 ID。她把 ID 发给管理员就够了，不用转发对话或密钥。</p><p>管理员在「请求记录」里搜这个 ID，就能打开上面那样的记录：谁发的、用的哪把密钥和客户端、当时的上限、已经花了多少、这次要预留多少。</p><a href="site-docs/inspect-request.html">排查一条请求</a></div><figure class="shot-code"><pre><samp>HTTP/1.1 402 Payment Required
 X-Portico-Request-Id: a92519093524120d
 
 {&quot;error&quot;: {
@@ -58,7 +58,7 @@ X-Portico-Request-Id: a92519093524120d
     <div class="pair">
       <section>
         <h3>原来用什么工具，现在还用什么</h3>
-        <p>成员从网关的「命令行」页面安装 <code>portico</code> 并登录，之后一条命令就能配好 Claude Code、Codex CLI、OpenCode、Pi、Gemini CLI 和 DeepSeek Harness。Cursor、Cherry Studio 和各家 SDK 有现成配置可以复制。</p>
+        <p>成员从网关的「命令行工具」页面安装 <code>portico</code> 并登录，之后一条命令就能配好 Claude Code、Codex CLI、OpenCode、Pi、Gemini CLI 或 DeepSeek Harness。Cursor、Cherry Studio 和各家 SDK 有现成配置可以复制。</p>
         <pre><code>portico setup codex</code></pre>
         <a href="site-docs/providers-and-clients.html">支持的客户端</a>
       </section>
@@ -87,7 +87,7 @@ X-Portico-Request-Id: a92519093524120d
       <section>
         <pre><samp>HTTP/1.1 200 OK
 X-Portico-Request-Id: e1fb0408995714ab</samp></pre>
-        <p>在本地演示里可以照着做。[TRIGGER_429] 让模拟的第一家供应商返回 429。演示启动时会打印一条带 Bob 密钥的命令。</p>
+        <p><code>$PORTICO_API_KEY</code> 代表 Bob 的密钥。要在本地演示里重做一遍：演示启动时会打印一条带这把密钥的 curl 命令，在它的消息里加上 <code>[TRIGGER_429]</code> 再运行，加 <code>-i</code> 可以看到响应头。<code>[TRIGGER_429]</code> 让模拟的第一家供应商返回 429。</p>
       </section>
     </div>
     <div class="pair views">
@@ -97,7 +97,7 @@ X-Portico-Request-Id: e1fb0408995714ab</samp></pre>
       </section>
       <section>
         <h3>管理员看到的，同一个请求 ID</h3>
-        <figure class="shot"><picture><img src="../media/landing-admin-zh.png" width="438" height="860" loading="lazy" alt="管理员视角：Demo Anthropic 返回 429，Demo OpenAI 返回 200，附供应商报错原文和费用构成"></picture><figcaption>两家供应商的名字、各自的返回结果和报错内容。完整记录里还有发送人、密钥和客户端。</figcaption></figure>
+        <figure class="shot"><picture><img src="../media/landing-admin-zh.png" width="438" height="860" loading="lazy" alt="管理员视角：Demo Anthropic 返回 429，Demo OpenAI 返回 200，附供应商报错原文和费用构成"></picture><figcaption>两家供应商的名字、各自的返回结果和报错内容。完整记录里还有发送人、密钥名称和客户端。</figcaption></figure>
       </section>
     </div>
     <div class="pair">
@@ -116,8 +116,8 @@ claude -p "Hello"</code></pre>
     <table class="trade-offs">
       <thead><tr><th scope="col">我们的选择</th><th scope="col">好处</th><th scope="col">代价</th></tr></thead>
       <tbody>
-<tr><th scope="row">超限的请求不发出去</th><td data-label="好处">被拒绝的请求不花钱。</td><td data-label="代价">预留金额是偏高的估算，可能是实际费用的很多倍，所以钱没花完也可能被拒绝。限定回答长度可以降低预留。</td></tr>
-<tr><th scope="row">查不清的费用标为未知</th><td data-label="好处">确认不了的费用显示为「未知」，不显示成免费。</td><td data-label="代价">有些合计不完整，要对照供应商账单补齐。费用未知的请求最多占用上限一天，之后不再计入。</td></tr>
+<tr><th scope="row">超限的请求不发出去</th><td data-label="好处">上限不够时，请求停在网关，不发给供应商。Carol 那条请求没有产生费用。</td><td data-label="代价">预留金额是偏高的估算，可能是实际费用的很多倍，所以钱没花完也可能被拒绝。限定回答长度可以降低预留。</td></tr>
+<tr><th scope="row">查不清的费用标为未知</th><td data-label="好处">确认不了的费用显示为「未知」，不显示成免费。</td><td data-label="代价">有些合计不完整，要对照供应商账单补齐。费用未知的请求还会暂时占用上限，成员的页面上写着每一笔什么时候释放。</td></tr>
 <tr><th scope="row">不留对话内容</th><td data-label="好处">请求和回复不落盘，也不进日志。唯一的例外是供应商的报错回复：去掉其中你的原文后，留给管理员排查。</td><td data-label="代价">排查时看不到当时问了什么、答了什么。</td></tr>
 <tr><th scope="row">只有一个版本</th><td data-label="好处">登录、审计和上限都在同一份 Apache-2.0 源码里。</td><td data-label="代价">由你自己运行，HTTPS、备份和升级也归你管。</td></tr>
 <tr><th scope="row">单机就能跑</th><td data-label="好处">一个程序加一个 SQLite 文件，不用另装数据库。</td><td data-label="代价">要跑多个副本，得换成 PostgreSQL。</td></tr>
@@ -139,7 +139,7 @@ claude -p "Hello"</code></pre>
         <li>打开「成员与预算」→「分组与上限」，看一个分组能用哪些模型、全组共用多少额度。</li>
       </ol>
       <div class="demo-start">
-        <p><strong>第一次打开可能报错。</strong> 演示闲置时会休眠，唤醒最多要一分钟，这期间可能显示 502。等一会儿再刷新。一直不行，就<a href="#quickstart">在本机跑</a>。</p>
+        <p><strong>第一次打开可能报错。</strong> 演示闲置时会休眠，唤醒可能要等一分钟，这期间可能显示 502。等一会儿再刷新。一直不行，就<a href="#quickstart">在本机跑</a>。</p>
         <a class="btn btn-primary" href="https://portico-demo-1jbz.onrender.com">打开在线演示</a>
         <p class="note">所有访客共用这份数据，每次唤醒后重新开始。请不要填写真实密钥。</p>
       </div>
@@ -151,7 +151,7 @@ claude -p "Hello"</code></pre>
     <pre><code>docker build -t portico https://github.com/caoergou/portico.git &amp;&amp; docker run --rm -p 127.0.0.1:8080:8080 portico --demo</code></pre>
     <p>然后打开 <a href="http://localhost:8080/auth/login">localhost:8080</a>，照上面的步骤走一遍。不要把演示暴露到网络上。停止容器后数据会清空。</p>
     <h3>准备接入真实供应商？</h3>
-    <p>可以先自己一个人用，以后再邀请同事。 <a href="site-docs/install.html">按单机安装指南部署</a>。首个正式版本将是 v0.1.0，在那之前从源码构建。</p>
+    <p>可以先自己一个人用，以后再邀请同事。 <a href="site-docs/install.html">按单机安装指南部署</a>。首次公开发布的目标是 v0.1.0，目前还没有发布，在那之前从源码构建。</p>
   </section>
   <section id="docs" class="section-block">
     <div class="section-head"><h2>你要做什么？</h2></div>

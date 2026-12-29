@@ -84,19 +84,25 @@ class PublishedDocs(unittest.TestCase):
                 home = DOCS / language / "index.html"
                 landing = home.read_text(encoding="utf-8")
                 pictures = re.findall(r'(?:<img src|srcset)="([^"]*media/[^"]+)"', landing)
-                self.assertGreaterEqual(len(pictures), 5)
+                names = ("console-overview", "landing-overview-phone", "landing-provider", "landing-groups",
+                         "landing-refused", "landing-member", "landing-admin")
+                self.assertCountEqual(pictures, [f"{'../' if language else ''}media/{name}-{suffix}.png" for name in names])
                 for picture in pictures:
                     file = (home.parent / picture).resolve()
                     self.assertTrue(file.is_file(), picture)
-                    self.assertTrue(file.stem.endswith("-" + suffix), picture)
                     self.assertLess(file.stat().st_size, 300_000, picture)
-                for tag in re.findall(r"<img src=\"[^\"]*media/[^>]+>", landing):
-                    self.assertRegex(tag, r' width="\d+" height="\d+".* alt="[^"]+"')
-                # A sleeping demo can answer 502, so its only link stands beside the warning.
-                demo = landing.split('<div class="demo-start">')[1].split("</section>")[0]
+                tags = re.findall(r"<(?:img|source) [^>]*media/[^>]+>", landing)
+                self.assertEqual(len(tags), len(names))
+                for tag in tags:
+                    self.assertRegex(tag, r' width="\d+"')
+                    self.assertRegex(tag, r' height="\d+"')
+                    if tag.startswith("<img"):
+                        self.assertRegex(tag, r' alt="[^"]+"')
+                # A sleeping demo can answer 502, so its only link stands in the box with the warning.
+                box = landing.split('<div class="demo-start">')[1].split("</div>")[0]
                 self.assertEqual(landing.count("onrender.com"), 1)
-                self.assertIn("onrender.com", demo)
-                self.assertIn("502", demo)
+                self.assertRegex(box, r'<a [^>]*href="https://[^"]*onrender\.com[^"]*"')
+                self.assertIn("502", box)
 
     def test_no_changelog(self):
         # Pull request titles become the release notes. The page is gone, so a link to it is dead.

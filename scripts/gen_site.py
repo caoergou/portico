@@ -412,16 +412,16 @@ X-Portico-Request-Id: a92519093524120d
              "Paste the key, choose the groups that may use it and run the test. The provider key stays on the gateway, so you stop handing it out."),
           tr("OpenAI、Anthropic、Gemini、DeepSeek、阿里云百炼、火山方舟等都有预设，也能接你自己的 OpenAI 兼容接口。",
              "OpenAI, Anthropic, Gemini, DeepSeek, Bedrock, Azure and others have presets. Your own endpoint works too if it speaks the OpenAI API."),
-          tr("还可以给一个模型指定另一家供应商作备用。第一家限流或不接受请求时，Portico 会换到备用的那家。第一家可能已经受理的请求，不会再发一次。",
-             "You can give a model a backup at another provider. When the first one is rate limited or turns the request down, Portico tries the backup. It never sends a request again that the first one may have accepted.")],
+          tr("还可以给一个模型指定另一家供应商作备用。下面的例子里，第一家返回 429，Portico 换到了备用的那家。",
+             "You can give a model a backup at another provider. In the example below, the first provider answers 429 and Portico tries the backup.")],
          "providers-and-clients.html", tr("支持的供应商", "Supported providers"),
          picture("landing-provider", tr("添加供应商：选择供应商、填写 API 密钥、选择对哪些分组开放", "Add provider: pick the provider, paste the API key, choose the groups it is open to"),
                  tr("添加供应商的表单", "The form that adds a provider"))),
         (tr("决定谁能用哪些模型", "Decide who can use which models"),
          [tr("按分组开放模型。每位同事用自己的密钥。定时任务或 Agent 用服务账号，并指定一位负责人。停掉一把密钥，不影响其他人。",
              "Open models to a group. Each person has a personal key. A scheduled job or an agent uses a service account with a named owner. You can turn off one key without touching anyone else's."),
-          tr("图中 Data 组有两位同事和一个写周报的任务，三者这个月共用 $7.00，已经用掉 98%。",
-             "In the picture, two colleagues and a weekly report job share $7.00 a month in the group Data. They have used 98% of it.")],
+          tr("图中 Data 组有三位同事，还有一个写周报的服务账号，四者这个月共用 $7.00，已经用掉 98%。",
+             "In the picture, the group Data has three colleagues and a service account that writes a weekly report. The four share $7.00 a month and have used 98% of it.")],
          "member-setup.html", tr("接入同事和服务账号", "Connect people and service accounts"),
          picture("landing-groups", tr("两个分组，各自能用的模型和花费上限，其中 Data 组已接近共用上限", "Two groups with their models and spending limits. Data is close to its shared limit"),
                  tr("分组、模型和上限。「GPT 2」指两个 GPT 模型。", 'Groups with their models and limits. "GPT 2" means two GPT models.'))),
@@ -434,10 +434,10 @@ X-Portico-Request-Id: a92519093524120d
          picture("landing-refused", tr("一条没有发给供应商的请求：当时上限 5 美元，已花 4.56 美元，本次需预留 1.28 美元", "A request that was not sent to a provider: limit $5.00, spent $4.56, this request needed $1.28"),
                  tr("管理员看到的拒绝记录", "The refusal as the administrator sees it"))),
         (tr("凭请求 ID 查清一次调用", "Find one request by its ID"),
-         [tr("请求被拒绝时，客户端会收到错误码、重置时间和请求 ID。把 ID 发给管理员就够了，不用转发对话或密钥。",
-             "A refused client receives an error code, the time the limit resets and a request ID. Sending that ID to the administrator is enough. There is no need to forward the conversation or a key."),
-          tr("管理员在「请求记录」里搜这个 ID，就能看到谁发的、试过哪家供应商、为什么失败、花了多少钱。",
-             "The administrator searches for it in Request records and sees who sent the request, which providers were tried, why it failed and what it cost.")],
+         [tr("上面 Carol 的请求被拒绝时，她的客户端收到了错误码、上限重置的时间和请求 ID。她把 ID 发给管理员就够了，不用转发对话或密钥。",
+             "When Carol's request above was refused, her client received an error code, the time her limit resets and a request ID. Sending that ID to the administrator is enough. There is no need to forward the conversation or a key."),
+          tr("管理员在「请求记录」里搜这个 ID，就能打开上面那样的记录：谁发的、用的哪把密钥和客户端、当时的上限、已经花了多少、这次要预留多少。",
+             "The administrator searches for it in Request records and opens a record like the one pictured above: who sent the request, with which key and client, the limit at the time, the amount spent and the amount this request needed.")],
          "inspect-request.html", tr("排查一条请求", "Investigate a request"),
          f'<figure class="shot-code"><pre><samp>{esc(refusal)}</samp></pre>'
          f"<figcaption>{esc(refusal_note)}</figcaption></figure>"),
@@ -462,13 +462,14 @@ X-Portico-Request-Id: a92519093524120d
 X-Portico-Request-Id: e1fb0408995714ab"""
     trade_offs = [
         (tr("超限的请求不发出去", "Refuse before sending"),
-         tr("被拒绝的请求不花钱。", "A refused request costs nothing."),
+         tr("上限不够时，请求停在网关，不发给供应商。Carol 那条请求没有产生费用。",
+            "When the limit cannot cover a request, it stops at the gateway and is not sent to a provider. Carol's request cost nothing."),
          tr("预留金额是偏高的估算，可能是实际费用的很多倍，所以钱没花完也可能被拒绝。限定回答长度可以降低预留。",
             "The amount set aside is a high estimate and can be many times the real cost, so a request can be refused with money left. Limiting the answer length lowers it.")),
         (tr("查不清的费用标为未知", "Unknown is not zero"),
          tr("确认不了的费用显示为「未知」，不显示成免费。", "A cost that cannot be confirmed is shown as unknown, never as free."),
-         tr("有些合计不完整，要对照供应商账单补齐。费用未知的请求最多占用上限一天，之后不再计入。",
-            "Some totals are incomplete, so check the provider's invoice. A request with an unknown cost counts toward a limit for a day at most.")),
+         tr("有些合计不完整，要对照供应商账单补齐。费用未知的请求还会暂时占用上限，成员的页面上写着每一笔什么时候释放。",
+            "Some totals are incomplete, so check the provider's invoice. A request with an unknown cost also holds part of the limit for a while. The member's page shows when each hold is released.")),
         (tr("不留对话内容", "Requests and replies are not stored"),
          tr("请求和回复不落盘，也不进日志。唯一的例外是供应商的报错回复：去掉其中你的原文后，留给管理员排查。",
             "They are not written to disk or to logs. One exception: a provider's error reply is kept for administrators after your own text is removed from it."),
@@ -545,7 +546,7 @@ X-Portico-Request-Id: e1fb0408995714ab"""
       <a class="btn btn-secondary" href="#demo">{tr('先看在线演示', 'Try it online')}</a>
     </div>
     <p class="note">{tr('开源，Apache-2.0。早期版本，还没有安装包，从源码构建。', 'Open source, Apache-2.0. Early version: there is no packaged release yet, so you build it from source.')} <a href="site-docs/member-setup.html#{tr('在门户中操作', 'in-the-portal')}">{tr('同事邀请了你？看接入步骤', 'Invited by a colleague? See the setup steps')}</a></p>
-    {picture("console-overview", tr("管理员概览：本月已确认花费、请求数、失败数、按模型的每日花费和成员花费", "Administrator overview: confirmed spend this month, requests, failures, daily spend by model and spend by member"),
+    {picture("console-overview", tr("管理员概览：本月已确认花费、请求数、失败数、活跃成员数和按模型的每日花费", "Administrator overview: confirmed spend this month, requests, failures, active members and daily spend by model"),
              tr("管理员的概览页。本页截图都来自演示环境，人员是虚构的，供应商是模拟的。", "The administrator's overview. All pictures on this page show the demo, with invented people and simulated providers."),
              phone="landing-overview-phone", lazy=False)}
   </section>
@@ -555,7 +556,7 @@ X-Portico-Request-Id: e1fb0408995714ab"""
     <div class="pair">
       <section>
         <h3>{tr('原来用什么工具，现在还用什么', 'Keep the tools people already use')}</h3>
-        <p>{tr('成员从网关的「命令行」页面安装 <code>portico</code> 并登录，之后一条命令就能配好 Claude Code、Codex CLI、OpenCode、Pi、Gemini CLI 和 DeepSeek Harness。Cursor、Cherry Studio 和各家 SDK 有现成配置可以复制。', 'Members install <code>portico</code> from the <strong>Command line</strong> page of your gateway and sign in. Then one command sets up Claude Code, Codex CLI, OpenCode, Pi, Gemini CLI or DeepSeek Harness. Cursor, Cherry Studio and the SDKs get a configuration to copy.')}</p>
+        <p>{tr('成员从网关的「命令行工具」页面安装 <code>portico</code> 并登录，之后一条命令就能配好 Claude Code、Codex CLI、OpenCode、Pi、Gemini CLI 或 DeepSeek Harness。Cursor、Cherry Studio 和各家 SDK 有现成配置可以复制。', 'Members install <code>portico</code> from the <strong>Command line</strong> page of your gateway and sign in. Then one command sets up Claude Code, Codex CLI, OpenCode, Pi, Gemini CLI or DeepSeek Harness. Cursor, Cherry Studio and the SDKs get a configuration to copy.')}</p>
         <pre><code>portico setup codex</code></pre>
         <a href="site-docs/providers-and-clients.html">{tr('支持的客户端', 'Supported clients')}</a>
       </section>
@@ -575,7 +576,7 @@ X-Portico-Request-Id: e1fb0408995714ab"""
       </section>
       <section>
         <pre><samp>{esc(answer)}</samp></pre>
-        <p>{tr('在本地演示里可以照着做。[TRIGGER_429] 让模拟的第一家供应商返回 429。演示启动时会打印一条带 Bob 密钥的命令。', "You can repeat this in the local demo. [TRIGGER_429] makes its first provider answer 429. The demo prints a command with Bob's key when it starts.")}</p>
+        <p>{tr('<code>$PORTICO_API_KEY</code> 代表 Bob 的密钥。要在本地演示里重做一遍：演示启动时会打印一条带这把密钥的 curl 命令，在它的消息里加上 <code>[TRIGGER_429]</code> 再运行，加 <code>-i</code> 可以看到响应头。<code>[TRIGGER_429]</code> 让模拟的第一家供应商返回 429。', "<code>$PORTICO_API_KEY</code> stands for Bob's key. To repeat this in the local demo, take the curl command that the demo prints when it starts: it carries that key. Add <code>[TRIGGER_429]</code> to its message and run it with <code>-i</code> to see the headers. <code>[TRIGGER_429]</code> makes the simulated first provider answer 429.")}</p>
       </section>
     </div>
     <div class="pair views">
@@ -587,7 +588,7 @@ X-Portico-Request-Id: e1fb0408995714ab"""
       <section>
         <h3>{tr('管理员看到的，同一个请求 ID', 'What the administrator sees for the same ID')}</h3>
         {picture("landing-admin", tr("管理员视角：Demo Anthropic 返回 429，Demo OpenAI 返回 200，附供应商报错原文和费用构成", "Administrator view: Demo Anthropic answered 429, Demo OpenAI answered 200, with the provider's error reply and the cost breakdown"),
-                 tr("两家供应商的名字、各自的返回结果和报错内容。完整记录里还有发送人、密钥和客户端。", "Both providers, what each one answered and the error reply. The full record also names the sender, the key and the client."))}
+                 tr("两家供应商的名字、各自的返回结果和报错内容。完整记录里还有发送人、密钥名称和客户端。", "Both providers, what each one answered and the error reply. The full record also names the sender, the name of the key and the client."))}
       </section>
     </div>
     <div class="pair">
@@ -623,7 +624,7 @@ claude -p "Hello"</code></pre>
         <li>{tr('打开「成员与预算」→「分组与上限」，看一个分组能用哪些模型、全组共用多少额度。', 'Open <strong>Members</strong> → <strong>Groups &amp; limits</strong> to see which models a group can use and how much its members can spend together.')}</li>
       </ol>
       <div class="demo-start">
-        <p><strong>{tr('第一次打开可能报错。', 'The first visit may show an error.')}</strong> {tr('演示闲置时会休眠，唤醒最多要一分钟，这期间可能显示 502。等一会儿再刷新。一直不行，就<a href="#quickstart">在本机跑</a>。', 'The demo sleeps when nobody uses it and takes up to a minute to wake. Until then you may see a 502 page. Wait a moment, then reload. If it stays down, <a href="#quickstart">run it locally</a>.')}</p>
+        <p><strong>{tr('第一次打开可能报错。', 'The first visit may show an error.')}</strong> {tr('演示闲置时会休眠，唤醒可能要等一分钟，这期间可能显示 502。等一会儿再刷新。一直不行，就<a href="#quickstart">在本机跑</a>。', 'The demo sleeps when nobody uses it and may take a minute to wake. Until then you may see a 502 page. Wait a moment, then reload. If it stays down, <a href="#quickstart">run it locally</a>.')}</p>
         <a class="btn btn-primary" href="{DEMO}">{tr('打开在线演示', 'Open the hosted demo')}</a>
         <p class="note">{tr('所有访客共用这份数据，每次唤醒后重新开始。请不要填写真实密钥。', 'All visitors share the same data. It starts fresh each time the demo wakes. Never enter a real key.')}</p>
       </div>
@@ -635,7 +636,7 @@ claude -p "Hello"</code></pre>
     <pre><code>{esc(RUN_DEMO)}</code></pre>
     <p>{tr('然后打开', 'Then open')} <a href="http://localhost:8080/auth/login">localhost:8080</a>{tr('，照上面的步骤走一遍。不要把演示暴露到网络上。停止容器后数据会清空。', ' and follow the steps above. Do not expose the demo to a network. Stopping the container clears its data.')}</p>
     <h3>{tr('准备接入真实供应商？', 'Ready to connect a real provider?')}</h3>
-    <p>{tr('可以先自己一个人用，以后再邀请同事。', 'You can start alone and invite colleagues later.')} <a href="site-docs/install.html">{tr('按单机安装指南部署', 'Follow the single-host installation guide')}</a>{tr(f'。首个正式版本将是 {RELEASE_TARGET}，在那之前从源码构建。', f'. The first release will be {RELEASE_TARGET}. Until then, you build from source.')}</p>
+    <p>{tr('可以先自己一个人用，以后再邀请同事。', 'You can start alone and invite colleagues later.')} <a href="site-docs/install.html">{tr('按单机安装指南部署', 'Follow the single-host installation guide')}</a>{tr(f'。首次公开发布的目标是 {RELEASE_TARGET}，目前还没有发布，在那之前从源码构建。', f'. The first public release target is {RELEASE_TARGET}. Nothing is released yet, so you build from source.')}</p>
   </section>
   <section id="docs" class="section-block">
     <div class="section-head"><h2>{tr('你要做什么？', 'What do you need to do?')}</h2></div>
