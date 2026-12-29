@@ -157,14 +157,14 @@ func TestMessagesCacheReadClientStream(t *testing.T) {
 }
 
 func TestMessagesInvalidCacheReadOnFailure(t *testing.T) {
-	for _, count := range []string{"null", `"bad"`, "-1"} {
+	for _, count := range []string{"null", `"bad"`, `"2"`, "false", "{}", "[]", "-1"} {
 		for _, partial := range []bool{false, true} {
 			r := failureReceipt[anthropicUsage]{field: "usage", quantities: (*anthropicUsage).toUsage}
 			var want pricing.Usage
 			if partial {
 				r.add([]byte(`{"output_tokens":100}`))
 				want = pricing.Usage{"output_tokens": 100}
-				if count == "-1" {
+				if count != "null" {
 					want[pricing.InvalidCacheRead] = 1
 				}
 			}
@@ -182,6 +182,7 @@ func TestMessagesCacheReadErrorReceipt(t *testing.T) {
 	const bad = `"cache_read_input_tokens":-1`
 	frame := func(fields string) string { return `data: {"type":"error","usage":{` + fields + "}}\n\n" }
 	start := frame(base+","+two) + frame(bad)
+	duplicate := frame(base + `,"cache_read_input_tokens":{},"cache_read_input_tokens":2`)
 	rates := pricing.ResolvedRates{Source: pricing.SourceRateCard,
 		InputMicrodollarsPer1M: new(int64(1_000_000)), OutputMicrodollarsPer1M: new(int64(2_000_000)),
 		CacheReadMicrodollarsPer1M: new(int64(3_000_000)), CacheWriteMicrodollarsPer1M: new(int64(4_000_000))}
@@ -192,6 +193,15 @@ func TestMessagesCacheReadErrorReceipt(t *testing.T) {
 		micros     int64
 	}{
 		{"json", `{"error":{},"usage":{` + base + "," + bad + "}}", pricing.Usage{pricing.InvalidCacheRead: 1}, -1},
+		{"wrong type", frame(base + `,"cache_read_input_tokens":"2"`), pricing.Usage{pricing.InvalidCacheRead: 1}, -1},
+		{"valid duplicate cannot repair", duplicate, pricing.Usage{"cache_read_tokens": 2, pricing.InvalidCacheRead: 1}, -1},
+		{"later frame can repair", duplicate + frame(two), pricing.Usage{"cache_read_tokens": 2}, 214},
+		{"repeated usage", `{"error":{},"usage":{"cache_read_input_tokens":"bad"},"usage":{` + base + "," + two + "}}", pricing.Usage{"cache_read_tokens": 2, pricing.InvalidCacheRead: 1}, -1},
+		{"nested usage", `{"error":{"usage":{"cache_read_input_tokens":"bad"}},"usage":{` + base + "," + two + "}}", pricing.Usage{"cache_read_tokens": 2, pricing.InvalidCacheRead: 1}, -1},
+		{"object after count", frame(base+","+two) + frame(`"cache_read_input_tokens":{}`), pricing.Usage{"cache_read_tokens": 2, pricing.InvalidCacheRead: 1}, -1},
+		{"array then correction", frame(base+`,"cache_read_input_tokens":[]`) + frame(two), pricing.Usage{"cache_read_tokens": 2}, 214},
+		{"boolean then lower", frame(base+","+two) + frame(`"cache_read_input_tokens":false`) + frame(`"cache_read_input_tokens":1`), pricing.Usage{"cache_read_tokens": 2, pricing.InvalidCacheRead: 1}, -1},
+		{"null leaves prior count", frame(base+","+two) + frame(`"cache_read_input_tokens":null`), pricing.Usage{"cache_read_tokens": 2}, 214},
 		{"damage before usage", frame(bad) + frame(base), pricing.Usage{pricing.InvalidCacheRead: 1}, -1},
 		{"overflow", frame(base + `,"cache_read_input_tokens":1e309`), pricing.Usage{pricing.InvalidCacheRead: 1}, -1},
 		{"escaped duplicate", frame(base + "," + two + `,"cache_read_input_\u0074okens":0.5`), pricing.Usage{"cache_read_tokens": 2, pricing.InvalidCacheRead: 1}, -1},
