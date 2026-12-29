@@ -137,3 +137,49 @@ func TestRevokeLegacyGrantByRevision(t *testing.T) {
 		}
 	})
 }
+
+func TestRevokeLegacyGrantAfterTwoRenames(t *testing.T) {
+	onBothTestStores(t, func(t *testing.T, s *Service) {
+		ctx, st := t.Context(), s.SQLiteStore()
+		const user, target = "member", managedModelPrefix + "alpha"
+		if known, err := s.EnsureUser(user, "Member", "", []string{"members"}); !known || err != nil {
+			t.Fatalf("provisioning member: %v %v", known, err)
+		}
+		for _, capability := range []string{target, managedModelPrefix + "beta"} {
+			if _, err := st.DB().ExecContext(ctx, st.rebind(`
+				INSERT INTO capability_grants (user_id, capability, granted_by, granted_at)
+				VALUES (?, ?, 'alice', '2026-12-15T12:00:00Z')`), user, capability); err != nil {
+				t.Fatal(err)
+			}
+		}
+		revision := func(grants []Grant) string {
+			t.Helper()
+			for _, g := range grants {
+				if g.Capability == target && g.Revision != "" {
+					return g.Revision
+				}
+			}
+			t.Fatal("missing revision for alpha")
+			return ""
+		}
+		seen := revision(s.Grants()[user])
+		for _, move := range []ModelRename{{From: "alpha", To: "gamma"}, {From: "beta", To: "alpha"}} {
+			if err := st.CommitModelRename(ctx, nil, nil, nil, nil, move, AuditEvent{Actor: "admin", Action: "model.rename"}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		ok, err := s.RevokeGrantWithAudit(ctx, user, target, "", seen, func(string) AuditEvent {
+			return AuditEvent{Actor: "admin", Action: "grant.revoke"}
+		})
+		if ok || !errors.Is(err, ErrGrantConflict) {
+			t.Fatalf("stale removal after name reuse: revoked=%t err=%v", ok, err)
+		}
+		current := revision(s.Grants()[user])
+		if people := s.People(); len(people) != 1 || current == seen || revision(people[0].Grants) != current {
+			t.Fatal("grant lists did not identify the replacement under alpha")
+		}
+		if ok, err := revokeGrant(s, user, target); err != nil || !ok || !s.grantedTo(user, managedModelPrefix+"gamma") {
+			t.Fatalf("removing the replacement: revoked=%t err=%v", ok, err)
+		}
+	})
+}
