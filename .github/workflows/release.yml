@@ -9,7 +9,11 @@ permissions:
 concurrency: publish-${{ github.ref }}
 
 jobs:
+  gate:
+    uses: ./.github/workflows/ci.yml
+
   release:
+    needs: gate
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -24,7 +28,11 @@ jobs:
           fetch-depth: 0
       - name: Check the release tag and main history
         shell: bash
+        env:
+          CHECKED_SHA: ${{ needs.gate.outputs.checked_sha }}
         run: |
+          test "$CHECKED_SHA" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD)" = "$(git rev-parse "$CHECKED_SHA^{commit}")"
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           git merge-base --is-ancestor HEAD origin/main
           echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
@@ -41,7 +49,8 @@ jobs:
       - uses: azure/setup-helm@v5
         with:
           version: v3.17.2
-      - run: make check
+      # The gate runs on separate runners. Build the console here for go:embed.
+      - run: make web
       - uses: docker/setup-qemu-action@v4
       - uses: docker/setup-buildx-action@v4
       - uses: docker/login-action@v4
@@ -263,7 +272,7 @@ jobs:
 
           ### What the PostgreSQL test covers
 
-          The [acceptance suite](https://github.com/caoergou/portico/blob/__TAG__/docs/guide/multi-replica.md) runs separately from the release workflow with **3 replicas on PostgreSQL 16**.
+          The [acceptance suite](https://github.com/caoergou/portico/blob/__TAG__/docs/guide/multi-replica.md) runs before publication with **3 replicas on PostgreSQL 16**.
 
           - **Access** — Grant or key revocations, service account disablement and tighter guardrails take effect on the next request. A blocked request never reaches a provider.
           - **Guardrails** — A failed, timed-out or invalid policy read stops the request (`503 guardrail_policy_unavailable`, one-second read budget).
