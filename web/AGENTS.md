@@ -46,7 +46,7 @@ Keep bookmark aliases, language preferences, retired message names and both vali
 ```
 OUT=shots node scripts/console-shots.mjs # optional, from the root; BASE=HEAD PAGES=people,traces for a comparison
 make web-check                        # npm ci, build, eslint, tsc, vitest
-sh scripts/check_pr_visual_evidence.sh # verifies Before & After screenshots on UI/site PRs
+sh scripts/check_pr_visual_evidence.sh # verifies Before & After screenshots on PRs that change the UI or site visuals
 make check-fast                       # the gate for most changes, which includes web-check
 ```
 
