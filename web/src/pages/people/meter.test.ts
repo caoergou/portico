@@ -82,6 +82,26 @@ describe("member usage", () => {
     expect(unread).toMatchObject({ text: "|上限 500.00 CNY|用量未知|本月 · 个人上限|", label: undefined })
   })
 
+  it("distinguishes small spending and holds from an unused limit", () => {
+    const base = { spent: 0, held: 0, used_percent: 0 }
+    expect(render(MemberUsage, withLimit(base)).text).toContain("|0%|")
+    for (const change of [{ spent: 1 }, { held: 4_000 }, { spent: 4_999_999 }]) {
+      const small = withLimit({ ...base, ...change })
+      expect(render(MemberUsage, small).text).toContain("|&lt; 1%|")
+      expect(render(MemberUsage, small, "en").label).toContain(" · &lt; 1% · ")
+    }
+    expect(render(MemberUsage, withLimit({ ...base, spent: 5_000_000, used_percent: 1 })).text).toContain("|1%|")
+  })
+
+  it("does not put an upper bound on a partially counted share", () => {
+    const partial = { used_is_lower_bound: true, unpriced_requests: 1, spent: 4_000, held: 0, used_percent: 0 }
+    const { text, label } = render(MemberUsage, withLimit(partial))
+    expect(text).toContain("|&gt; 0%|")
+    expect(label).toContain(" · &gt; 0% · ")
+    expect(render(MemberUsage, withLimit({ ...partial, spent: 0 })).text).toContain("|至少 0%|")
+    expect(render(MemberUsage, withLimit({ ...partial, layer: "group_pool", group: "Research" }), "en").text).toContain("|&gt; 0%|")
+  })
+
   it("never presents a total with unknown costs as exact", () => {
     const { text, label } = render(MemberUsage, withLimit({ unpriced_requests: 2, used_is_lower_bound: true }))
     expect(text).toBe("|128.81 / 500.00 CNY，不完整|至少 25%|本月 · 个人上限|其中暂占 8.81 CNY|另有 2 笔已结束的请求费用未知|")
