@@ -5,8 +5,8 @@ before-agent-budget-375-light-zh.png,zh/site-docs/shared-budget.html,核对共�
 after-agent-budget-375-light-zh.png,zh/site-docs/agent-budget.html,排查 Agent 持续扣费 — Tollarch 文档,zh-CN,375,0,669a04b24c5ee2c322dcd61bb7921d3815875ec6bed3b8c1df93f7d9b9670bda
 before-api-375-light-zh.png,zh/site-docs/api.html,HTTP 接口参考（英文） — Tollarch 文档,zh-CN,375,0,74bc5eddecd1edaa22563366bcfb60e802514ac212bd8ee19895c1907876a7da
 after-api-375-light-zh.png,zh/site-docs/api.html,HTTP 接口参考（英文） — Tollarch 文档,zh-CN,375,0,74bc5eddecd1edaa22563366bcfb60e802514ac212bd8ee19895c1907876a7da
-before-architecture-375-light-zh.png,zh/site-docs/architecture.html,系统架构（英文） — Tollarch 文档,zh-CN,375,0,8b3d28b25f501204cb44ce63f7dbf01747b179f894f706067b3738d88f634030
-after-architecture-375-light-zh.png,zh/site-docs/architecture.html,系统架构（英文） — Tollarch 文档,zh-CN,375,0,8b3d28b25f501204cb44ce63f7dbf01747b179f894f706067b3738d88f634030
+before-architecture-375-light-zh.png,zh/site-docs/architecture.html,系统架构（英文） — Tollarch 文档,zh-CN,375,0,112fd9f952d9b20618524c30b4e6ebec3eafb63e4c09a0d29032a8a75f00e24a
+after-architecture-375-light-zh.png,zh/site-docs/architecture.html,系统架构（英文） — Tollarch 文档,zh-CN,375,0,112fd9f952d9b20618524c30b4e6ebec3eafb63e4c09a0d29032a8a75f00e24a
 before-coding-budget-375-light-zh.png,zh/site-docs/member-setup.html,接入同事和服务账号 — Tollarch 文档,zh-CN,375,0,1c408b0427750288d7f384550ba3c0c1cbd9805c04375f7d021660a3bfea97b9
 after-coding-budget-375-light-zh.png,zh/site-docs/coding-budget.html,Claude Code 和 Codex 预算 — Tollarch 文档,zh-CN,375,0,3bc179544153d19c3b5f0237746ff10b749b5aa6aaa4d62a1f6bdbd71bf1ae52
 before-comparison-375-light-zh.png,zh/site-docs/comparison.html,网关选型 — Tollarch 文档,zh-CN,375,0,abf393d6498cfc2a937c134257e2615f057939c31f82739288877d155bcf788f
@@ -23,8 +23,8 @@ before-inspect-request-375-light-zh.png,zh/site-docs/inspect-request.html,排查
 after-inspect-request-375-light-zh.png,zh/site-docs/inspect-request.html,排查请求 — Tollarch 文档,zh-CN,375,0,8715e666c61dde124d3f551c6a66e638a9ff3f96450c7626974e9ce7b5d5a927
 before-install-375-light-zh.png,zh/site-docs/install.html,安装与登录 — Tollarch 文档,zh-CN,375,0,7be852085e5fc069e1c9349e1ee0bbd0ceca2c2ef0852dff02daa69aad60aec1
 after-install-375-light-zh.png,zh/site-docs/install.html,安装与登录 — Tollarch 文档,zh-CN,375,0,7be852085e5fc069e1c9349e1ee0bbd0ceca2c2ef0852dff02daa69aad60aec1
-before-invariants-375-light-zh.png,zh/site-docs/invariants.html,工程约束（英文） — Tollarch 文档,zh-CN,375,0,0d7c75181d2b0b7bed7080312affc8a21b4b308fc8dde7f9b1d580b067010953
-after-invariants-375-light-zh.png,zh/site-docs/invariants.html,工程约束（英文） — Tollarch 文档,zh-CN,375,0,0d7c75181d2b0b7bed7080312affc8a21b4b308fc8dde7f9b1d580b067010953
+before-invariants-375-light-zh.png,zh/site-docs/invariants.html,工程约束（英文） — Tollarch 文档,zh-CN,375,0,ff9ead3441c108772709820bc0358d60b8b1a1d3b1f73836a3f6962bbb1dd40a
+after-invariants-375-light-zh.png,zh/site-docs/invariants.html,工程约束（英文） — Tollarch 文档,zh-CN,375,0,ff9ead3441c108772709820bc0358d60b8b1a1d3b1f73836a3f6962bbb1dd40a
 before-known-limitations-375-light-zh.png,zh/site-docs/known-limitations.html,已知限制 — Tollarch 文档,zh-CN,375,0,3d91e8337267e5f28629fea5b9e86f7fc88c38142f56df9c34a087faaaff3bba
 after-known-limitations-375-light-zh.png,zh/site-docs/known-limitations.html,已知限制 — Tollarch 文档,zh-CN,375,0,3d91e8337267e5f28629fea5b9e86f7fc88c38142f56df9c34a087faaaff3bba
 before-limits-and-billing-375-light-zh.png,zh/site-docs/limits-and-billing.html,花费上限与费用 — Tollarch 文档,zh-CN,375,0,cb96be7de1e038d5826658da041d13e48a25d97abc36c1548d89f12fcde12321
@@ -49,8 +49,8 @@ before-agent-budget-375-dark-zh.png,zh/site-docs/shared-budget.html,核对共用
 after-agent-budget-375-dark-zh.png,zh/site-docs/agent-budget.html,排查 Agent 持续扣费 — Tollarch 文档,zh-CN,375,0,2bd1689236615f4b4c481738aee7d3b744e63f321766b137503945a2ba48eb4e
 before-api-375-dark-zh.png,zh/site-docs/api.html,HTTP 接口参考（英文） — Tollarch 文档,zh-CN,375,0,29ae35aaeb2c66582d18c0be3b05a88dcc112834842a438b6dc9e32ecf3c916b
 after-api-375-dark-zh.png,zh/site-docs/api.html,HTTP 接口参考（英文） — Tollarch 文档,zh-CN,375,0,29ae35aaeb2c66582d18c0be3b05a88dcc112834842a438b6dc9e32ecf3c916b
-before-architecture-375-dark-zh.png,zh/site-docs/architecture.html,系统架构（英文） — Tollarch 文档,zh-CN,375,0,b013a55b1831264eeab80728f3223540b08700a7d6d50e77074c69efce2f88f3
-after-architecture-375-dark-zh.png,zh/site-docs/architecture.html,系统架构（英文） — Tollarch 文档,zh-CN,375,0,b013a55b1831264eeab80728f3223540b08700a7d6d50e77074c69efce2f88f3
+before-architecture-375-dark-zh.png,zh/site-docs/architecture.html,系统架构（英文） — Tollarch 文档,zh-CN,375,0,7392e5a5860344d0399752287cfc7ee2c585e679106ea4ffd46a7d371181fe93
+after-architecture-375-dark-zh.png,zh/site-docs/architecture.html,系统架构（英文） — Tollarch 文档,zh-CN,375,0,7392e5a5860344d0399752287cfc7ee2c585e679106ea4ffd46a7d371181fe93
 before-coding-budget-375-dark-zh.png,zh/site-docs/member-setup.html,接入同事和服务账号 — Tollarch 文档,zh-CN,375,0,254ea87186429f369d5484a7e93c639a3480697c2f5a14c2ca8d86cfc67c1120
 after-coding-budget-375-dark-zh.png,zh/site-docs/coding-budget.html,Claude Code 和 Codex 预算 — Tollarch 文档,zh-CN,375,0,e007079786040d48d3eac696d1437063359fd75a1b8ea6b989e0c068592a890e
 before-comparison-375-dark-zh.png,zh/site-docs/comparison.html,网关选型 — Tollarch 文档,zh-CN,375,0,87dc0ba2eaa8a8444273560430a246c29f836605981658f8259ce12d8fbc81f1
@@ -67,8 +67,8 @@ before-inspect-request-375-dark-zh.png,zh/site-docs/inspect-request.html,排查�
 after-inspect-request-375-dark-zh.png,zh/site-docs/inspect-request.html,排查请求 — Tollarch 文档,zh-CN,375,0,43cd53101e64ab7af5e67543c4554d59b5d4ff6fb8f7b53dedd34ea7b4ded62c
 before-install-375-dark-zh.png,zh/site-docs/install.html,安装与登录 — Tollarch 文档,zh-CN,375,0,23a45c1fdd0a19d275812acd8f98772abbe861d6d030a8b6be5ed674f8dfdf48
 after-install-375-dark-zh.png,zh/site-docs/install.html,安装与登录 — Tollarch 文档,zh-CN,375,0,23a45c1fdd0a19d275812acd8f98772abbe861d6d030a8b6be5ed674f8dfdf48
-before-invariants-375-dark-zh.png,zh/site-docs/invariants.html,工程约束（英文） — Tollarch 文档,zh-CN,375,0,b30478f1a8c36027223d317c40546d04918b49e1211f4b8ca56f4599fcb9e190
-after-invariants-375-dark-zh.png,zh/site-docs/invariants.html,工程约束（英文） — Tollarch 文档,zh-CN,375,0,b30478f1a8c36027223d317c40546d04918b49e1211f4b8ca56f4599fcb9e190
+before-invariants-375-dark-zh.png,zh/site-docs/invariants.html,工程约束（英文） — Tollarch 文档,zh-CN,375,0,a80256c4da296d0b5281fa7317324402d59cf80349f5a980105599d520c6c9ac
+after-invariants-375-dark-zh.png,zh/site-docs/invariants.html,工程约束（英文） — Tollarch 文档,zh-CN,375,0,a80256c4da296d0b5281fa7317324402d59cf80349f5a980105599d520c6c9ac
 before-known-limitations-375-dark-zh.png,zh/site-docs/known-limitations.html,已知限制 — Tollarch 文档,zh-CN,375,0,f6e0c3777b916a093a6baecbddea5d8c63266f1ec20ff935637529838941e1bd
 after-known-limitations-375-dark-zh.png,zh/site-docs/known-limitations.html,已知限制 — Tollarch 文档,zh-CN,375,0,f6e0c3777b916a093a6baecbddea5d8c63266f1ec20ff935637529838941e1bd
 before-limits-and-billing-375-dark-zh.png,zh/site-docs/limits-and-billing.html,花费上限与费用 — Tollarch 文档,zh-CN,375,0,ca892277c3fee983f1c7a9ee3a3b761d5c66b7feab4d3c85f327784d0bf97994
@@ -93,8 +93,8 @@ before-agent-budget-375-light-en.png,site-docs/shared-budget.html,Check a shared
 after-agent-budget-375-light-en.png,site-docs/agent-budget.html,Stop repeated charges — Tollarch Docs,en,375,0,2c0206d26e5479887f58c8755a5c72dfcb3170aef5b5683436a932918e6b7600
 before-api-375-light-en.png,site-docs/api.html,HTTP API reference — Tollarch Docs,en,375,0,22b1e11583090704ddbaee0da7ca1c2a09b24193deb62bc8f8abf730fdcb081a
 after-api-375-light-en.png,site-docs/api.html,HTTP API reference — Tollarch Docs,en,375,0,22b1e11583090704ddbaee0da7ca1c2a09b24193deb62bc8f8abf730fdcb081a
-before-architecture-375-light-en.png,site-docs/architecture.html,Architecture — Tollarch Docs,en,375,0,642947c91889d0c0a4ee095465815fbdc159546d800d59a813617ccdc68ae47e
-after-architecture-375-light-en.png,site-docs/architecture.html,Architecture — Tollarch Docs,en,375,0,642947c91889d0c0a4ee095465815fbdc159546d800d59a813617ccdc68ae47e
+before-architecture-375-light-en.png,site-docs/architecture.html,Architecture — Tollarch Docs,en,375,0,13d589549855580cbceded3b4217fbed38c42b430ce91716bb7e990587d44cc8
+after-architecture-375-light-en.png,site-docs/architecture.html,Architecture — Tollarch Docs,en,375,0,13d589549855580cbceded3b4217fbed38c42b430ce91716bb7e990587d44cc8
 before-coding-budget-375-light-en.png,site-docs/member-setup.html,Connect people and service accounts — Tollarch Docs,en,375,0,2c603e81812b4ab9adc79f0882da3130ab28d8fa6bdb60b5f5d41b3acc88091e
 after-coding-budget-375-light-en.png,site-docs/coding-budget.html,Claude Code and Codex budgets — Tollarch Docs,en,375,0,647e2c084b86497259b7dbf0d40bc7acea77e809c5aaffd94c18e401d6a54e0d
 before-comparison-375-light-en.png,site-docs/comparison.html,Choosing a gateway — Tollarch Docs,en,375,0,061129ad94752e74d64405b3252a851cbe312aab1ddc3402f77617d47e772799
@@ -111,8 +111,8 @@ before-inspect-request-375-light-en.png,site-docs/inspect-request.html,Investiga
 after-inspect-request-375-light-en.png,site-docs/inspect-request.html,Investigate a request — Tollarch Docs,en,375,0,2b89131277094af0973444d8ff5e6a8981afdf2a58bdea02efa749dfa0a615ae
 before-install-375-light-en.png,site-docs/install.html,Install Tollarch — Tollarch Docs,en,375,0,3419d8672b2af85f686af37c195b5a302e0ea2209db72004461f28ed509b4b17
 after-install-375-light-en.png,site-docs/install.html,Install Tollarch — Tollarch Docs,en,375,0,3419d8672b2af85f686af37c195b5a302e0ea2209db72004461f28ed509b4b17
-before-invariants-375-light-en.png,site-docs/invariants.html,Engineering invariants — Tollarch Docs,en,375,0,dfceefd7b5907bd57803015ba7c99c79e19b4e4d48db26bbfc51f46e52eb5eb7
-after-invariants-375-light-en.png,site-docs/invariants.html,Engineering invariants — Tollarch Docs,en,375,0,dfceefd7b5907bd57803015ba7c99c79e19b4e4d48db26bbfc51f46e52eb5eb7
+before-invariants-375-light-en.png,site-docs/invariants.html,Engineering invariants — Tollarch Docs,en,375,0,360f80bce70246e4c899dfe3453128fa081578b389bced3a06d9ecdac4f681f5
+after-invariants-375-light-en.png,site-docs/invariants.html,Engineering invariants — Tollarch Docs,en,375,0,360f80bce70246e4c899dfe3453128fa081578b389bced3a06d9ecdac4f681f5
 before-known-limitations-375-light-en.png,site-docs/known-limitations.html,Known limitations — Tollarch Docs,en,375,0,964db2b92c6a7176379f331aead682da436a45d5dd927faf9c830e66ca25b517
 after-known-limitations-375-light-en.png,site-docs/known-limitations.html,Known limitations — Tollarch Docs,en,375,0,964db2b92c6a7176379f331aead682da436a45d5dd927faf9c830e66ca25b517
 before-limits-and-billing-375-light-en.png,site-docs/limits-and-billing.html,Spending limits and costs — Tollarch Docs,en,375,0,a77c13827cf9920db811514fb9e54effb7c1d8c5ffc1ac056fb9e7b2e636aab3
@@ -137,8 +137,8 @@ before-agent-budget-375-dark-en.png,site-docs/shared-budget.html,Check a shared 
 after-agent-budget-375-dark-en.png,site-docs/agent-budget.html,Stop repeated charges — Tollarch Docs,en,375,0,0a3ecf93e235ffaceba42b31a832f74b4c75588c96bc6f5cf0f542392d1360b7
 before-api-375-dark-en.png,site-docs/api.html,HTTP API reference — Tollarch Docs,en,375,0,a81cd0ef824b5462768e5f60f65ab48e2181970f601ceb5455652be0fa6a0f9c
 after-api-375-dark-en.png,site-docs/api.html,HTTP API reference — Tollarch Docs,en,375,0,a81cd0ef824b5462768e5f60f65ab48e2181970f601ceb5455652be0fa6a0f9c
-before-architecture-375-dark-en.png,site-docs/architecture.html,Architecture — Tollarch Docs,en,375,0,15578aad0635526a2099b2c2d373242641618a296ba204eb9c2e6543ea54c238
-after-architecture-375-dark-en.png,site-docs/architecture.html,Architecture — Tollarch Docs,en,375,0,15578aad0635526a2099b2c2d373242641618a296ba204eb9c2e6543ea54c238
+before-architecture-375-dark-en.png,site-docs/architecture.html,Architecture — Tollarch Docs,en,375,0,125d0ffaeeb84d04ba0eb1e35b400c10d0ae18f55b2d83f0542dd023d2372f9f
+after-architecture-375-dark-en.png,site-docs/architecture.html,Architecture — Tollarch Docs,en,375,0,125d0ffaeeb84d04ba0eb1e35b400c10d0ae18f55b2d83f0542dd023d2372f9f
 before-coding-budget-375-dark-en.png,site-docs/member-setup.html,Connect people and service accounts — Tollarch Docs,en,375,0,df389dd2808907f98733c384a34a94b99fe04e7b8ba7d611bd71ac81bb17e847
 after-coding-budget-375-dark-en.png,site-docs/coding-budget.html,Claude Code and Codex budgets — Tollarch Docs,en,375,0,b7ae5898c3cf5565b5837fb09dc8d2c2d4bed75db5ae1b1afa60f125704fd8bf
 before-comparison-375-dark-en.png,site-docs/comparison.html,Choosing a gateway — Tollarch Docs,en,375,0,860026f5e66641fd66d2d8cd1ca8e2d6682516eee2a320dce5e91e349cc6c73e
@@ -155,8 +155,8 @@ before-inspect-request-375-dark-en.png,site-docs/inspect-request.html,Investigat
 after-inspect-request-375-dark-en.png,site-docs/inspect-request.html,Investigate a request — Tollarch Docs,en,375,0,e6321a894e3cae40c5eb40bccde601c289ba00cb9292ce9614a906b4a476f0dd
 before-install-375-dark-en.png,site-docs/install.html,Install Tollarch — Tollarch Docs,en,375,0,ca883f7e7f41fc9b33f0763fee98ecb0b0d4b16bce56aba3481641be3680ffc6
 after-install-375-dark-en.png,site-docs/install.html,Install Tollarch — Tollarch Docs,en,375,0,ca883f7e7f41fc9b33f0763fee98ecb0b0d4b16bce56aba3481641be3680ffc6
-before-invariants-375-dark-en.png,site-docs/invariants.html,Engineering invariants — Tollarch Docs,en,375,0,74a874c96be7cae7794e6c09594e6e82e7d8bf528ab85d397da771cdaa3023e8
-after-invariants-375-dark-en.png,site-docs/invariants.html,Engineering invariants — Tollarch Docs,en,375,0,74a874c96be7cae7794e6c09594e6e82e7d8bf528ab85d397da771cdaa3023e8
+before-invariants-375-dark-en.png,site-docs/invariants.html,Engineering invariants — Tollarch Docs,en,375,0,62da3bd31f9df16fcc6128fe306b8fdad170a62b53400dd8ffa1161d3a0a3857
+after-invariants-375-dark-en.png,site-docs/invariants.html,Engineering invariants — Tollarch Docs,en,375,0,62da3bd31f9df16fcc6128fe306b8fdad170a62b53400dd8ffa1161d3a0a3857
 before-known-limitations-375-dark-en.png,site-docs/known-limitations.html,Known limitations — Tollarch Docs,en,375,0,44dbd95a4279ce85cd5a292191bd473c3f9c68980926dcd42ceb8030af073306
 after-known-limitations-375-dark-en.png,site-docs/known-limitations.html,Known limitations — Tollarch Docs,en,375,0,44dbd95a4279ce85cd5a292191bd473c3f9c68980926dcd42ceb8030af073306
 before-limits-and-billing-375-dark-en.png,site-docs/limits-and-billing.html,Spending limits and costs — Tollarch Docs,en,375,0,4db0417e12bd7dd63779ea67a4353f8b23efb0c7e7b24bc039f8110781d34ee0
@@ -181,8 +181,8 @@ before-agent-budget-1360-light-zh.png,zh/site-docs/shared-budget.html,核对共�
 after-agent-budget-1360-light-zh.png,zh/site-docs/agent-budget.html,排查 Agent 持续扣费 — Tollarch 文档,zh-CN,1360,0,3d119b9626405ce7577ac061d53321183ecb4a03425c6680ccd67f8708586087
 before-api-1360-light-zh.png,zh/site-docs/api.html,HTTP 接口参考（英文） — Tollarch 文档,zh-CN,1360,0,2441a36c8a85349ceaa254fd48ed2e902d6d33398ad4e1218c27ce7d04a32671
 after-api-1360-light-zh.png,zh/site-docs/api.html,HTTP 接口参考（英文） — Tollarch 文档,zh-CN,1360,0,f5d2bd4d39a5252bbe580d1268b85a224e3d5d2c13b7926bfa6b77f7f12072dc
-before-architecture-1360-light-zh.png,zh/site-docs/architecture.html,系统架构（英文） — Tollarch 文档,zh-CN,1360,0,fbb5f7f145aa4aae3f49e5960e44c88c507c03c52bf9d5402f28601258c2b6ff
-after-architecture-1360-light-zh.png,zh/site-docs/architecture.html,系统架构（英文） — Tollarch 文档,zh-CN,1360,0,58e4dc2198f8bf175e221d8dc0859e5b398d9ebc7a47fd64aa0a14a053c9e5f0
+before-architecture-1360-light-zh.png,zh/site-docs/architecture.html,系统架构（英文） — Tollarch 文档,zh-CN,1360,0,259d24ef3e626ce49469892aaff0d1f3e15bd6f616dfa921a3a525fdf85b3790
+after-architecture-1360-light-zh.png,zh/site-docs/architecture.html,系统架构（英文） — Tollarch 文档,zh-CN,1360,0,81f2a75c7f867775ea9d3e63ff21bd587b3a971c591c89e9495429fd7b216024
 before-coding-budget-1360-light-zh.png,zh/site-docs/member-setup.html,接入同事和服务账号 — Tollarch 文档,zh-CN,1360,0,8cdf463cf4768f47fbe946d2ede250c61ab4a63f67f8155104bf9271cf3dfafe
 after-coding-budget-1360-light-zh.png,zh/site-docs/coding-budget.html,Claude Code 和 Codex 预算 — Tollarch 文档,zh-CN,1360,0,49d8858d0fd2845670d4c8a4fe9a41400453a33ff1ed39e1f7a8320458ca44ff
 before-comparison-1360-light-zh.png,zh/site-docs/comparison.html,网关选型 — Tollarch 文档,zh-CN,1360,0,e08029d060105623804be716a11ea3facc4773a20d2463496ca755de6915e5f9
@@ -199,8 +199,8 @@ before-inspect-request-1360-light-zh.png,zh/site-docs/inspect-request.html,排�
 after-inspect-request-1360-light-zh.png,zh/site-docs/inspect-request.html,排查请求 — Tollarch 文档,zh-CN,1360,0,8f812b9206ec6bbcf211c41675cb696990f470b23e1db8f4247306618833cb69
 before-install-1360-light-zh.png,zh/site-docs/install.html,安装与登录 — Tollarch 文档,zh-CN,1360,0,fd23161e4dcb0683c60da4eca117e81dfe6651b1a2c8b8a8456c7c5db57a8176
 after-install-1360-light-zh.png,zh/site-docs/install.html,安装与登录 — Tollarch 文档,zh-CN,1360,0,35b79819541cdfcfb5e68f417188cd95176070583a2dec5e05bf45e6d58f55ce
-before-invariants-1360-light-zh.png,zh/site-docs/invariants.html,工程约束（英文） — Tollarch 文档,zh-CN,1360,0,716a7d0b8d522218c2919571789bc9c0d4fe4926808c7799516dff52f31d233b
-after-invariants-1360-light-zh.png,zh/site-docs/invariants.html,工程约束（英文） — Tollarch 文档,zh-CN,1360,0,bd43a15e77705227ce82daf91467c1a09b335a72936f47dfacbde021b68a40e8
+before-invariants-1360-light-zh.png,zh/site-docs/invariants.html,工程约束（英文） — Tollarch 文档,zh-CN,1360,0,e2ff8a1fc5d68ea026386b1f27c395b79661ff6f0aa52ae2c405cb4e431650fb
+after-invariants-1360-light-zh.png,zh/site-docs/invariants.html,工程约束（英文） — Tollarch 文档,zh-CN,1360,0,d909f962e18aed76ae06b5cfc69a04fe2f54171880efc2c5880ef329a0975612
 before-known-limitations-1360-light-zh.png,zh/site-docs/known-limitations.html,已知限制 — Tollarch 文档,zh-CN,1360,0,0bc618541d6ec0271ec3044da9f2dd2f2a0319d10428176094c5f5b32549cf96
 after-known-limitations-1360-light-zh.png,zh/site-docs/known-limitations.html,已知限制 — Tollarch 文档,zh-CN,1360,0,ae872100cf6401088e7f3ad9935cd8b428132d57e35447609d91aa1315e921ba
 before-limits-and-billing-1360-light-zh.png,zh/site-docs/limits-and-billing.html,花费上限与费用 — Tollarch 文档,zh-CN,1360,0,ee8b21729511657309c2985aefeb54c2ef7746de8cff4cbc0a688230c99676bd
@@ -225,8 +225,8 @@ before-agent-budget-1360-dark-zh.png,zh/site-docs/shared-budget.html,核对共�
 after-agent-budget-1360-dark-zh.png,zh/site-docs/agent-budget.html,排查 Agent 持续扣费 — Tollarch 文档,zh-CN,1360,0,f3f16a698a0139dfe8e3a8a4823765c4af59f49a3d8d9f3ca422dbb1e1273b2d
 before-api-1360-dark-zh.png,zh/site-docs/api.html,HTTP 接口参考（英文） — Tollarch 文档,zh-CN,1360,0,8a1b30bf1165408bf1addde252d763fcd78df3256868f6f1b6de5ae72c91e07a
 after-api-1360-dark-zh.png,zh/site-docs/api.html,HTTP 接口参考（英文） — Tollarch 文档,zh-CN,1360,0,e706bf7b04e7a7b029c2d2aa38e67873110160976d9469150d34b5838d2ec3eb
-before-architecture-1360-dark-zh.png,zh/site-docs/architecture.html,系统架构（英文） — Tollarch 文档,zh-CN,1360,0,918ccba32226eeeac3c397ed6be018dd213380f82c7794be2357d9077f2931a6
-after-architecture-1360-dark-zh.png,zh/site-docs/architecture.html,系统架构（英文） — Tollarch 文档,zh-CN,1360,0,e62495000c35e952b4dae90c3dfc3171841d2de83dfd3a06cc7046619c8b7ae4
+before-architecture-1360-dark-zh.png,zh/site-docs/architecture.html,系统架构（英文） — Tollarch 文档,zh-CN,1360,0,4b31c6df85ab25c723920248be3a46f6b3f6eaf69a986fde20113d8183f5cbbb
+after-architecture-1360-dark-zh.png,zh/site-docs/architecture.html,系统架构（英文） — Tollarch 文档,zh-CN,1360,0,29507518d1081227067125c45059806c2f0cbf4ac6cb3739cfe5d6bcf4143ed0
 before-coding-budget-1360-dark-zh.png,zh/site-docs/member-setup.html,接入同事和服务账号 — Tollarch 文档,zh-CN,1360,0,c8fcb514af1432622cff3a5aa2c5c40ae5c7f1c9e787c8bccc3028d042337358
 after-coding-budget-1360-dark-zh.png,zh/site-docs/coding-budget.html,Claude Code 和 Codex 预算 — Tollarch 文档,zh-CN,1360,0,87cb6050f0087182b93cca79aa5bf5fd33f931a361b12838b9afd2bd109c2d3a
 before-comparison-1360-dark-zh.png,zh/site-docs/comparison.html,网关选型 — Tollarch 文档,zh-CN,1360,0,967e4c87311c2eff404e279a639bbb8a8b54ce5e0fc4f33342dd302e1149eeec
@@ -243,8 +243,8 @@ before-inspect-request-1360-dark-zh.png,zh/site-docs/inspect-request.html,排查
 after-inspect-request-1360-dark-zh.png,zh/site-docs/inspect-request.html,排查请求 — Tollarch 文档,zh-CN,1360,0,0e3e727191b52db361c23d9509b97f1632c8d422b8c54a9bfcba4dd9bbb74513
 before-install-1360-dark-zh.png,zh/site-docs/install.html,安装与登录 — Tollarch 文档,zh-CN,1360,0,1ef98a7b2fc3c9069dca98c7ba4e233d6d0689f79530da9fe8a4d8def0b2dd21
 after-install-1360-dark-zh.png,zh/site-docs/install.html,安装与登录 — Tollarch 文档,zh-CN,1360,0,a33da59b412550a44154a357dca9fccb3dc113f420b7676a61543c8be0d68512
-before-invariants-1360-dark-zh.png,zh/site-docs/invariants.html,工程约束（英文） — Tollarch 文档,zh-CN,1360,0,a90ecb7d6d3a53967095597b1c0d1c3bb89774d9a1059052860dad36369b013f
-after-invariants-1360-dark-zh.png,zh/site-docs/invariants.html,工程约束（英文） — Tollarch 文档,zh-CN,1360,0,e12d0023c372d48ffc499bc9cc8808fa4ed8bab13f794a25e127acb034e8f32a
+before-invariants-1360-dark-zh.png,zh/site-docs/invariants.html,工程约束（英文） — Tollarch 文档,zh-CN,1360,0,eb700319db087d673714aa0a6487caf4b16134a30c7c2adde100ff5109565280
+after-invariants-1360-dark-zh.png,zh/site-docs/invariants.html,工程约束（英文） — Tollarch 文档,zh-CN,1360,0,0cc3727d98d3629505bbbf1c8b65fecdd1450f5976aa4992ab6a0e63b0417f87
 before-known-limitations-1360-dark-zh.png,zh/site-docs/known-limitations.html,已知限制 — Tollarch 文档,zh-CN,1360,0,21c7b5bc7cf22886083742586a888218137689e7217888e1b63e075162fe13c6
 after-known-limitations-1360-dark-zh.png,zh/site-docs/known-limitations.html,已知限制 — Tollarch 文档,zh-CN,1360,0,9b323c6adaba6e9f48d3fd41f9651e0dadfb02e8dba7c7847d946bf69ef50dae
 before-limits-and-billing-1360-dark-zh.png,zh/site-docs/limits-and-billing.html,花费上限与费用 — Tollarch 文档,zh-CN,1360,0,a1188c173a23986a1e1a91f5692d9b5b97ee06949aafbcec0541c3e9572b2288
@@ -269,8 +269,8 @@ before-agent-budget-1360-light-en.png,site-docs/shared-budget.html,Check a share
 after-agent-budget-1360-light-en.png,site-docs/agent-budget.html,Stop repeated charges — Tollarch Docs,en,1360,0,2cb579144d60bd6d82ba9a8b1a882a7a0a0caa132a4f9139809f5ff559763753
 before-api-1360-light-en.png,site-docs/api.html,HTTP API reference — Tollarch Docs,en,1360,0,175c391b65d391a12ae5da0cfaa483823f8808b8b5b40f2f73b64b5693d1b61f
 after-api-1360-light-en.png,site-docs/api.html,HTTP API reference — Tollarch Docs,en,1360,0,c2617a5c484c3b0a0a8408e13642ee4e0a29ef86877ab2002df05f8101da104c
-before-architecture-1360-light-en.png,site-docs/architecture.html,Architecture — Tollarch Docs,en,1360,0,8c4756d331d78fa0527ac65f4b73271ba9c672a83fdca6e4f995f996148bffa9
-after-architecture-1360-light-en.png,site-docs/architecture.html,Architecture — Tollarch Docs,en,1360,0,afca4b21f50a9d8bd270f625a74944e8afb162652f2562960394b6732ac887e7
+before-architecture-1360-light-en.png,site-docs/architecture.html,Architecture — Tollarch Docs,en,1360,0,4aa51fc9ecc76fa4460d9e7098146d8e9305795b68bd89baffa6c724c7a7275a
+after-architecture-1360-light-en.png,site-docs/architecture.html,Architecture — Tollarch Docs,en,1360,0,1642a5e09e6c9151e480804f401ced187fa05dab31abf4017d814efbd55ff2bf
 before-coding-budget-1360-light-en.png,site-docs/member-setup.html,Connect people and service accounts — Tollarch Docs,en,1360,0,c53d81c4a6f27b037681ea870adc2a6f59eebfb9e826e96308a4b3700c6249c6
 after-coding-budget-1360-light-en.png,site-docs/coding-budget.html,Claude Code and Codex budgets — Tollarch Docs,en,1360,0,1e88e71daf7329e21d62f66e37aa5671c3e2f32ae4af341cd80f06d94b6b012c
 before-comparison-1360-light-en.png,site-docs/comparison.html,Choosing a gateway — Tollarch Docs,en,1360,0,99cb69afa1efaba65b5720f465e224047e69f0a038d13be83f6fd395a0ad8612
@@ -287,8 +287,8 @@ before-inspect-request-1360-light-en.png,site-docs/inspect-request.html,Investig
 after-inspect-request-1360-light-en.png,site-docs/inspect-request.html,Investigate a request — Tollarch Docs,en,1360,0,5f62ddd2cb508590b46d33db14b2042cb3f89442d6b712798811b8e12a644bff
 before-install-1360-light-en.png,site-docs/install.html,Install Tollarch — Tollarch Docs,en,1360,0,101bba34c78a910fef6b6bf2c603bea86af903518eb0ea9e548290ec03ab11c9
 after-install-1360-light-en.png,site-docs/install.html,Install Tollarch — Tollarch Docs,en,1360,0,eeaf78f244c504e733c79002a80c397ac8fc06c5853aaec4f57963d34544ea4d
-before-invariants-1360-light-en.png,site-docs/invariants.html,Engineering invariants — Tollarch Docs,en,1360,0,c126010f43463bd0839ee955e1cc2259df5c04c4fb02651c3e45c678deddc78c
-after-invariants-1360-light-en.png,site-docs/invariants.html,Engineering invariants — Tollarch Docs,en,1360,0,dab5ed4a4c87fca59525dfa6b9bd783b64d84875e2e32178e59ae7599861ffe5
+before-invariants-1360-light-en.png,site-docs/invariants.html,Engineering invariants — Tollarch Docs,en,1360,0,250c58313801333a3a15ffdb4539ad6968d64572724e36cf5a8ad0674c1fc531
+after-invariants-1360-light-en.png,site-docs/invariants.html,Engineering invariants — Tollarch Docs,en,1360,0,342dbce85e0ef1d2c06c5464c06262564564249335408559a487e51af65978d3
 before-known-limitations-1360-light-en.png,site-docs/known-limitations.html,Known limitations — Tollarch Docs,en,1360,0,b68d455b44cf1ed2ca3ae0c6a6b57580227ad36dfda8082d5f6c5d533e23b2f7
 after-known-limitations-1360-light-en.png,site-docs/known-limitations.html,Known limitations — Tollarch Docs,en,1360,0,315efcd4aa431b1ce7d2ea76c444c31d60346e16d21661140ecba3937d0f8371
 before-limits-and-billing-1360-light-en.png,site-docs/limits-and-billing.html,Spending limits and costs — Tollarch Docs,en,1360,0,0ff90f9d5d04212305af743289ee7229dbbeb0def6d98e86d918ebf6bbda76bb
@@ -313,8 +313,8 @@ before-agent-budget-1360-dark-en.png,site-docs/shared-budget.html,Check a shared
 after-agent-budget-1360-dark-en.png,site-docs/agent-budget.html,Stop repeated charges — Tollarch Docs,en,1360,0,8ac99223d183f7868947b272c185923356bb5c63c9bf6efc2dcbe9dcbf0981e3
 before-api-1360-dark-en.png,site-docs/api.html,HTTP API reference — Tollarch Docs,en,1360,0,ddb02c1cf1dfe5628dfdfcfde67fc8b933f047e29be98360a30d561ff70c5a36
 after-api-1360-dark-en.png,site-docs/api.html,HTTP API reference — Tollarch Docs,en,1360,0,294c5321dbe7241f747beed8b8b463673a37f997268e619a703b7064a492a22e
-before-architecture-1360-dark-en.png,site-docs/architecture.html,Architecture — Tollarch Docs,en,1360,0,ff0a573c03ae6db8610aa23009e33d9ee4d0531744df618908b712489802c54d
-after-architecture-1360-dark-en.png,site-docs/architecture.html,Architecture — Tollarch Docs,en,1360,0,bebb3c7cad56618f1adde432d149b20e15a425d98c181407f1ed570d0155581a
+before-architecture-1360-dark-en.png,site-docs/architecture.html,Architecture — Tollarch Docs,en,1360,0,b0568ba91ad96d02a887f8a6a16876888cdc13dda9a3a61cd810e1f533dba8ab
+after-architecture-1360-dark-en.png,site-docs/architecture.html,Architecture — Tollarch Docs,en,1360,0,1d30147bedfd37b74b714974626d23fd7f9ea02ec19cf7c9caf513c50d056092
 before-coding-budget-1360-dark-en.png,site-docs/member-setup.html,Connect people and service accounts — Tollarch Docs,en,1360,0,4c30783a0fee7959a6c62fd104cc53b9b2f9315b77c02167e064205b1d98cc33
 after-coding-budget-1360-dark-en.png,site-docs/coding-budget.html,Claude Code and Codex budgets — Tollarch Docs,en,1360,0,b5d45c8f67cd3ee6ccb9033f6773ee961e3e1026bac51ed38a0b5ed607760e28
 before-comparison-1360-dark-en.png,site-docs/comparison.html,Choosing a gateway — Tollarch Docs,en,1360,0,2cefeb5263775236a55313fc4974d577c331cda7d7ce5c6bc82d3436f876aadb
@@ -331,8 +331,8 @@ before-inspect-request-1360-dark-en.png,site-docs/inspect-request.html,Investiga
 after-inspect-request-1360-dark-en.png,site-docs/inspect-request.html,Investigate a request — Tollarch Docs,en,1360,0,cd5096f8db66dc5a3ae945cb217e9ed41a98cca7a00556a2a88aa4d7b65fb992
 before-install-1360-dark-en.png,site-docs/install.html,Install Tollarch — Tollarch Docs,en,1360,0,72702d1a4c3a4b97e8297b59ea21e4ac15b70ed18daafee00137dde29f0b7954
 after-install-1360-dark-en.png,site-docs/install.html,Install Tollarch — Tollarch Docs,en,1360,0,f5388124c464158e11f78177068ce6276b5ceba0803d31e7c9073ffcee3d7a52
-before-invariants-1360-dark-en.png,site-docs/invariants.html,Engineering invariants — Tollarch Docs,en,1360,0,412d275471474ab84d8f8ce52eb93c50476db466986b476825b5ff98bc76400f
-after-invariants-1360-dark-en.png,site-docs/invariants.html,Engineering invariants — Tollarch Docs,en,1360,0,d2589dcd07c5fa9e95d8179fc35a5792ea59bda6a122f0f6f9baeffcceaf5bb2
+before-invariants-1360-dark-en.png,site-docs/invariants.html,Engineering invariants — Tollarch Docs,en,1360,0,6f39400ca1c652e0fa785cbb42aa96eb8ecf52d2104e716178d27f3ee70dcc65
+after-invariants-1360-dark-en.png,site-docs/invariants.html,Engineering invariants — Tollarch Docs,en,1360,0,a3263842093e37796f85f18291d20e0fc14ed7c7bf3d1ab92960f62293920a40
 before-known-limitations-1360-dark-en.png,site-docs/known-limitations.html,Known limitations — Tollarch Docs,en,1360,0,f13db66c9fa195109e11ef202135ce4fbd98fa9bc5972964f027e2c07af9897d
 after-known-limitations-1360-dark-en.png,site-docs/known-limitations.html,Known limitations — Tollarch Docs,en,1360,0,6f0f1b3b27a2aec88cda28b6583214763fef7a7f313731117c39b3c6f658f2a8
 before-limits-and-billing-1360-dark-en.png,site-docs/limits-and-billing.html,Spending limits and costs — Tollarch Docs,en,1360,0,e5ef3e2513247ef61d3091dcade2ce6ab81386d812fb8d2dca2363f0103c0008
