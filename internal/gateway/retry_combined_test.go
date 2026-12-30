@@ -8,13 +8,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/config"
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/model"
-	"github.com/caoergou/portico/internal/quota"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/config"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/model"
+	"github.com/caoergou/tollarch/internal/quota"
 )
 
 // staticPair is a gateway with two providers of a configuration file. It tries
@@ -132,7 +132,7 @@ func TestRetryHeaderAfterAnAcceptedRequest(t *testing.T) {
 	calls := append(append(retryCalls(t), tokenCountCalls()...),
 		retryCall{"decision by a chat model", "/v1/decisions", `{"model":"pool","mode":"boolean","input":"x"}`, "application/json", chatAPI},
 		retryCall{"rerank without texts", "/v1/rerank", `{"model":"pool","query":"q","documents":["a"],"return_documents":false}`, "application/json", chatAPI})
-	// Portico does not look into the answers of these.
+	// Tollarch does not look into the answers of these.
 	passedOn := map[string]bool{"embeddings": true, "rerank": true, "transcription": true, "decision": true}
 	for _, call := range calls {
 		if call.name == "speech" {

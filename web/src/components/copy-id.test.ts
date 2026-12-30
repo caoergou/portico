@@ -11,7 +11,7 @@ afterEach(() => {
 })
 
 function renderCopy(props: { id: string; copyLabel?: string; manualLabel?: string }, locale = "en") {
-  vi.stubGlobal("localStorage", { getItem: (key: string) => (key === "portico-locale" ? locale : "") })
+  vi.stubGlobal("localStorage", { getItem: (key: string) => (key === "tollarch-locale" ? locale : "") })
   return renderToStaticMarkup(createElement(I18nProvider, null, createElement(CopyID, props)))
 }
 

@@ -2,8 +2,8 @@
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
-  name: {{ include "portico.fullname" . }}
-  labels: {{- include "portico.labels" . | nindent 4 }}
+  name: {{ include "tollarch.fullname" . }}
+  labels: {{- include "tollarch.labels" . | nindent 4 }}
   {{- with .Values.httpRoute.annotations }}
   annotations: {{- toYaml . | nindent 4 }}
   {{- end }}
@@ -21,7 +21,7 @@ spec:
         {{- if .backendRefs }}
         {{- toYaml .backendRefs | nindent 8 }}
         {{- else }}
-        - name: {{ include "portico.fullname" $ }}
+        - name: {{ include "tollarch.fullname" $ }}
           port: {{ $.Values.service.port }}
         {{- end }}
       {{- with .matches }}

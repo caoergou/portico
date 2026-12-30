@@ -8,7 +8,7 @@ const path = require("node:path");
 const scriptPath = path.join(__dirname, "check_pr_visual_evidence.sh");
 
 function runCheck({ files, body, author = "contributor" }) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "portico-vis-test-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tollarch-vis-test-"));
   try {
     const filesPath = path.join(dir, "files.txt");
     const bodyPath = path.join(dir, "body.md");
@@ -64,7 +64,7 @@ test("rejects web/src UI PR when only After screenshot is provided without Befor
     body: [
       "## Visual Evidence (Before & After)",
       "### After",
-      "![After overview](https://github.com/caoergou/portico/blob/assets/ux-pr-screenshots/pr-500/after.png?raw=true)",
+      "![After overview](https://github.com/caoergou/tollarch/blob/assets/ux-pr-screenshots/pr-500/after.png?raw=true)",
       "## Docs synced",
     ].join("\n"),
   });
@@ -84,7 +84,7 @@ test("passes web/src and docs/assets UI PRs with matching Before & After screens
         "## Visual Evidence (Before & After)",
         "| View | Before (`main`) | After (this PR) |",
         "| --- | --- | --- |",
-        "| Models 1440x900 light zh | ![Before](https://github.com/caoergou/portico/blob/assets/ux-pr-screenshots/pr-500/before-models.png?raw=true) | ![After](https://github.com/caoergou/portico/blob/assets/ux-pr-screenshots/pr-500/after-models.png?raw=true) |",
+        "| Models 1440x900 light zh | ![Before](https://github.com/caoergou/tollarch/blob/assets/ux-pr-screenshots/pr-500/before-models.png?raw=true) | ![After](https://github.com/caoergou/tollarch/blob/assets/ux-pr-screenshots/pr-500/after-models.png?raw=true) |",
         "",
         "## Design check",
         "- New or moved controls: none, the column order changed",
@@ -100,8 +100,8 @@ test("passes web/src and docs/assets UI PRs with matching Before & After screens
 test("asks for a design check with a cold read when pages or components change", () => {
   const pictures = [
     "## Visual Evidence (Before & After)",
-    "![Before](https://github.com/caoergou/portico/blob/assets/ux-pr-screenshots/pr-500/before.png?raw=true)",
-    "![After](https://github.com/caoergou/portico/blob/assets/ux-pr-screenshots/pr-500/after.png?raw=true)",
+    "![Before](https://github.com/caoergou/tollarch/blob/assets/ux-pr-screenshots/pr-500/before.png?raw=true)",
+    "![After](https://github.com/caoergou/tollarch/blob/assets/ux-pr-screenshots/pr-500/after.png?raw=true)",
   ];
   const check = (files, section) => runCheck({ files, body: [...pictures, ...section, "## Docs synced"].join("\n") });
   for (const files of [["web/src/pages/connect/models.tsx"], ["web/src/components/filters.tsx"]]) {
@@ -149,8 +149,8 @@ test("rejects stray binary screenshot files committed directly onto main tree", 
     files: ["web/src/pages/models/index.tsx", "screenshots/after-models.png"],
     body: [
       "## Visual Evidence (Before & After)",
-      "![Before](https://github.com/caoergou/portico/blob/assets/ux-pr-screenshots/pr-500/before.png?raw=true)",
-      "![After](https://github.com/caoergou/portico/blob/assets/ux-pr-screenshots/pr-500/after.png?raw=true)",
+      "![Before](https://github.com/caoergou/tollarch/blob/assets/ux-pr-screenshots/pr-500/before.png?raw=true)",
+      "![After](https://github.com/caoergou/tollarch/blob/assets/ux-pr-screenshots/pr-500/after.png?raw=true)",
     ].join("\n"),
   });
   assert.notEqual(res.status, 0);
@@ -158,7 +158,7 @@ test("rejects stray binary screenshot files committed directly onto main tree", 
 });
 
 const section = (...lines) => ["## What changed for the user", "Reworded a step.", "", "## Visual Evidence (Before & After)", ...lines, "", "## Docs synced"].join("\n");
-const picture = (name) => `![${name}](https://github.com/caoergou/portico/blob/assets/ux-pr-screenshots/pr-500/${name}.png?raw=true)`;
+const picture = (name) => `![${name}](https://github.com/caoergou/tollarch/blob/assets/ux-pr-screenshots/pr-500/${name}.png?raw=true)`;
 const notNeeded = section("N/A — only the wording of the guide changed");
 // A change that needs no screenshots passes with any description.
 const anyDescription = ["", "## Docs synced\n", notNeeded];
@@ -169,7 +169,7 @@ const page = (prose, { body = "<body>", toc = "", nav = "Docs", head = "" } = {}
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>Install — Portico Docs</title>${head}
+  <title>Install — Tollarch Docs</title>${head}
   <link rel="stylesheet" href="../assets/landing.css">
 </head>
 ${body}
@@ -231,7 +231,7 @@ const swapped = (from, to) => {
 // Runs the check on real commits. `commit` puts files (null deletes one) on top
 // of another commit, `check` compares two of them.
 function withRepo(run) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "portico-vis-git-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "tollarch-vis-git-"));
   const dir = path.join(root, "repo");
   const env = { PATH: process.env.PATH, HOME: root, GIT_CONFIG_NOSYSTEM: "1" };
   const git = (...args) => {

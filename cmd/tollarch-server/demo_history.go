@@ -10,11 +10,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/pricing"
-	"github.com/caoergou/portico/internal/quota"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/pricing"
+	"github.com/caoergou/tollarch/internal/quota"
 )
 
 // The demo shows one month of an invented team. Its request records go through
@@ -37,16 +37,16 @@ func (m demoMember) email() string { return m.id + "@example.com" }
 func (m demoMember) team() string { return m.groups[len(m.groups)-1] }
 
 var demoTeam = []demoMember{
-	{"alice", "Alice Admin", []string{"admins", "engineering"}, "claude-code", "2.1.4", []string{"portico/coding", "portico/fast"}},
-	{"bob", "Bob Builder", []string{"engineering"}, "claude-code", "2.1.4", []string{"portico/coding"}},
-	{"maya", "Maya Chen", []string{"engineering"}, "claude-code", "2.1.2", []string{"portico/coding", "portico/fast"}},
+	{"alice", "Alice Admin", []string{"admins", "engineering"}, "claude-code", "2.1.4", []string{"tollarch/coding", "tollarch/fast"}},
+	{"bob", "Bob Builder", []string{"engineering"}, "claude-code", "2.1.4", []string{"tollarch/coding"}},
+	{"maya", "Maya Chen", []string{"engineering"}, "claude-code", "2.1.2", []string{"tollarch/coding", "tollarch/fast"}},
 	{"alex", "Alex Rivera", []string{"engineering"}, "codex", "0.142.0", []string{"demo-gpt-6-2-sol"}},
-	{"tom", "Tom Weber", []string{"engineering"}, "codex", "0.140.2", []string{"demo-gpt-6-2-sol", "portico/coding"}},
+	{"tom", "Tom Weber", []string{"engineering"}, "codex", "0.140.2", []string{"demo-gpt-6-2-sol", "tollarch/coding"}},
 	{"priya", "Priya Nair", []string{"data"}, "openai-sdk", "2.8.1", []string{"demo-gpt-6-2-sol", "demo-gpt-6-luna"}},
-	{"omar", "Omar Haddad", []string{"data"}, "anthropic-sdk", "0.71.0", []string{"portico/fast"}},
+	{"omar", "Omar Haddad", []string{"data"}, "anthropic-sdk", "0.71.0", []string{"tollarch/fast"}},
 	{"yuki", "Yuki Tanaka", []string{"data"}, "cursor", "2.2.9", []string{"demo-gpt-6-2-sol"}},
-	{"carol", "Carol Design", []string{"product"}, "claude-code", "2.1.4", []string{"portico/coding"}},
-	{"lena", "Lena Fischer", []string{"product"}, "cursor", "2.2.9", []string{"portico/fast", "portico/coding"}},
+	{"carol", "Carol Design", []string{"product"}, "claude-code", "2.1.4", []string{"tollarch/coding"}},
+	{"lena", "Lena Fischer", []string{"product"}, "cursor", "2.2.9", []string{"tollarch/fast", "tollarch/coding"}},
 }
 
 const reportID = "svc_00000000000000000000000000000722"
@@ -112,8 +112,8 @@ var demoModels = []demoModel{
 
 // demoFixedNames lead to a first choice and a backup at the other provider.
 var demoFixedNames = map[string][2]string{
-	"portico/coding": {"demo-sonnet-5-6", "demo-gpt-6-2-sol"},
-	"portico/fast":   {"demo-haiku-5-5", "demo-gpt-6-luna"},
+	"tollarch/coding": {"demo-sonnet-5-6", "demo-gpt-6-2-sol"},
+	"tollarch/fast":   {"demo-haiku-5-5", "demo-gpt-6-luna"},
 }
 
 const demoMaxOutput = 8192
@@ -214,7 +214,7 @@ func (m demoModel) provider() demoAccount {
 type demoTask struct {
 	who    demoMember
 	model  string // as the client asks for it
-	key    string // synthetic digest of a distinct X-Portico-Run-Id
+	key    string // synthetic digest of a distinct X-Tollarch-Run-Id
 	r      *rand.Rand
 	weight float64 // how much a step reads and writes
 	size   float64 // tokens that the conversation has reached
@@ -394,7 +394,7 @@ func (h *demoHistory) build() error {
 	if err := h.examples(); err != nil {
 		return err
 	}
-	h.running = h.task("maya", "portico/fast", 9001, 0.5)
+	h.running = h.task("maya", "tollarch/fast", 9001, 0.5)
 	h.run(h.running, h.now.Add(-9*time.Minute), 6)
 	slices.SortStableFunc(h.rows, func(a, b meter.Row) int { return a.Time.Compare(b.Time) })
 	return nil
@@ -432,14 +432,14 @@ func (h *demoHistory) month() {
 		at := day.Add(13 * time.Hour)
 		switch ago {
 		case 9, 17:
-			t := h.task("maya", "portico/coding", uint64(ago), 1.5)
+			t := h.task("maya", "tollarch/coding", uint64(ago), 1.5)
 			h.run(t, h.switched(t, h.run(t, at, 3)).Add(30*time.Second), 2)
 		case 5, 20:
 			t := h.task("alex", "demo-gpt-6-2-sol", uint64(ago), 1.5)
 			h.run(t, h.failed(t, h.run(t, at, 2), "overloaded", "server_is_overloaded").Add(time.Minute), 3)
 		case 4, 11, 24: // large tasks, so that no two weeks look the same
 			who := []string{"tom", "bob", "maya"}[ago%3]
-			h.run(h.task(who, "portico/coding", uint64(ago), 2.6), at, 11)
+			h.run(h.task(who, "tollarch/coding", uint64(ago), 2.6), at, 11)
 		}
 	}
 }
@@ -464,7 +464,7 @@ func (h *demoHistory) lastDay() {
 	doc := h.row(astra, h.run(astra, h.now.Add(-10*time.Hour), 2))
 	h.answer(astra, &doc, demoModelNamed(astra.model), pricing.Usage{"input_tokens": 300_000, "output_tokens": 1000}, 18*time.Second)
 	h.rows = append(h.rows, doc)
-	t := h.task("alex", "portico/coding", 5100, 1.2)
+	t := h.task("alex", "tollarch/coding", 5100, 1.2)
 	at := h.run(t, h.now.Add(-3*time.Hour-20*time.Minute), 3)
 	h.run(t, h.switched(t, at).Add(40*time.Second), 2)
 }
@@ -481,7 +481,7 @@ func (h *demoHistory) bobsTask() {
 	// provider rejected the request before it started billing.
 	failed := h.failed(earlier, h.run(earlier, h.now.Add(-6*time.Hour), 3), "", "service_unavailable")
 	h.run(earlier, failed.Add(time.Minute), 3)
-	t := h.task("bob", "portico/coding", 7001, 0.8)
+	t := h.task("bob", "tollarch/coding", 7001, 0.8)
 	at := h.now.Add(-105 * time.Minute)
 	for step := 1; step <= demoBobSteps; step++ {
 		switch step {
@@ -507,7 +507,7 @@ func (h *demoHistory) bobsTask() {
 // carolsDay ends with a refusal. Early in the morning she reviews three
 // large files instead of building up a conversation over many turns.
 func (h *demoHistory) carolsDay(end time.Time) error {
-	t := h.task("carol", "portico/coding", 8001, 8.5)
+	t := h.task("carol", "tollarch/coding", 8001, 8.5)
 	start := end.Truncate(24 * time.Hour)
 	span := min(end.Sub(start), 4*time.Hour)
 	steps := 15
@@ -650,7 +650,7 @@ func (h *demoHistory) examples() error {
 	}
 	// The policy replaces complete tokens. A secret split across text blocks
 	// can survive replacement and is blocked by the final outbound check.
-	t := h.task("bob", "portico/coding", 9200, 0.5)
+	t := h.task("bob", "tollarch/coding", 9200, 0.5)
 	h.next(t, h.now.Add(-35*time.Minute))
 	h.rows[len(h.rows)-1].Attempts[0].Warnings = []string{"guardrail:redact_restore:1:GITHUB_TOKEN=1"}
 	r := h.row(t, h.now.Add(-32*time.Minute))

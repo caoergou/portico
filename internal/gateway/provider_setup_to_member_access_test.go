@@ -12,15 +12,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/config"
-	"github.com/caoergou/portico/internal/manifest"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/config"
+	"github.com/caoergou/tollarch/internal/manifest"
 )
 
 func TestWave3_AdminOnboardingRateCardToMemberCardsTryLimitsAndSkills(t *testing.T) {
-	t.Setenv("PORTICO_ALLOW_LOOPBACK_EGRESS", "1")
-	t.Setenv("PORTICO_CREDENTIAL_SEAL_KEYS", "k1:AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=")
+	t.Setenv("TOLLARCH_ALLOW_LOOPBACK_EGRESS", "1")
+	t.Setenv("TOLLARCH_CREDENTIAL_SEAL_KEYS", "k1:AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=")
 
 	const probeKey = "test-w3-integ-probe-secret"
 	const vaultKey = "test-w3-integ-vault-secret"
@@ -70,7 +70,7 @@ func TestWave3_AdminOnboardingRateCardToMemberCardsTryLimitsAndSkills(t *testing
 
 	g := newOIDCTestGateway(t, oidcTestGatewayOpts{
 		Profile: "selfhost", PublicURL: "https://portal.example.test",
-		DatabasePath: filepath.Join(dir, "portico.db"),
+		DatabasePath: filepath.Join(dir, "tollarch.db"),
 		Users:        map[string]config.User{"alice": {Name: "Alice", Groups: []string{"admins"}}, "bob": {Name: "Bob", Groups: []string{"eng"}}},
 		Groups: map[string]config.Group{
 			"admins": {Admin: true, Allow: []string{"*"}},
@@ -239,7 +239,7 @@ func TestWave3_AdminOnboardingRateCardToMemberCardsTryLimitsAndSkills(t *testing
 		t.Fatalf("expected custom rate_card settlement 125 microdollars, got source=%q cost=%v", rows[0].PriceSource, rows[0].Microdollars)
 	}
 
-	// 5. Member creates ptc_ key and reads /.well-known/agent-skills/index.json and /v1/me/limits.
+	// 5. Member creates tla_ key and reads /.well-known/agent-skills/index.json and /v1/me/limits.
 	bobKey, _, err := g.Access.CreateKey("bob", "bob-w3-key")
 	if err != nil {
 		t.Fatalf("CreateKey: %v", err)

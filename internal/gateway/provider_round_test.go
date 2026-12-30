@@ -8,11 +8,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/pricing"
-	"github.com/caoergou/portico/internal/provider"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/pricing"
+	"github.com/caoergou/tollarch/internal/provider"
 )
 
 func reviewCatalog(t *testing.T) (priceEnv, Connection) {
@@ -78,7 +78,7 @@ func TestProviderReviewRatiosWithoutCatalogPrice(t *testing.T) {
 	}
 }
 
-// Two models in Portico can lead to one model of the provider. The notice is
+// Two models in Tollarch can lead to one model of the provider. The notice is
 // settled only when both use the new price, by its source or by its amounts.
 func TestProviderReviewEveryRoute(t *testing.T) {
 	e, c := reviewCatalog(t)

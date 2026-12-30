@@ -5,8 +5,8 @@ import (
 	"math/big"
 	"strings"
 
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/manifest"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/manifest"
 )
 
 // BillingMode defines how a supplier account settles model usage.

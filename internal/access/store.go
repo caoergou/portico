@@ -15,8 +15,8 @@ import (
 
 	"strings"
 
-	"github.com/caoergou/portico/internal/config"
-	"github.com/caoergou/portico/internal/db"
+	"github.com/caoergou/tollarch/internal/config"
+	"github.com/caoergou/tollarch/internal/db"
 )
 
 // StoredKey is a self-service gateway key. Only its hash is kept.
@@ -86,7 +86,7 @@ func openStore(path string, upgrade UpgradeOptions) (*store, error) {
 		if isSQLiteFilePath(path) {
 			dbPath = path
 		} else {
-			dbPath = filepath.Join(dataDir, "portico.db")
+			dbPath = filepath.Join(dataDir, "tollarch.db")
 		}
 	}
 	sqlStore, err := openSQLiteDB(dataDir, dbPath, upgrade)
@@ -263,7 +263,7 @@ func (s *Service) user(name string) (u config.User, known bool, err error) {
 // ErrKeysDisabled indicates that the service has no state store for issuing keys.
 var ErrKeysDisabled = errors.New("self-service keys are disabled (no state file)")
 
-// CreateKey issues a new ptc_ CRC32 key for a user. The plaintext is returned once.
+// CreateKey issues a new tla_ CRC32 key for a user. The plaintext is returned once.
 // by says who asked, as in recordKeyTx.
 func (s *Service) CreateKey(user, name string, by ...AuditEvent) (string, StoredKey, error) {
 	st := s.activeStore()

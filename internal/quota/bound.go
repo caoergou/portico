@@ -8,8 +8,8 @@ import (
 	"math/big"
 	"reflect"
 
-	"github.com/caoergou/portico/internal/model"
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/model"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
 var (

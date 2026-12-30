@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/catalog"
+	"github.com/caoergou/tollarch/internal/catalog"
 )
 
 // ListedPrice is a price that a provider's own model list stated.
@@ -207,7 +207,7 @@ func quoteRates(q catalog.CardCurrencyPrice, card catalog.ModelInfoCard) Resolve
 		offPeak = nil
 	}
 	var readAt *time.Time
-	if at := card.PricedAt; !at.IsZero() && q.Currency == "USD" { // another currency comes from Portico's own list
+	if at := card.PricedAt; !at.IsZero() && q.Currency == "USD" { // another currency comes from Tollarch's own list
 		readAt = &at
 	}
 	return ResolvedRates{

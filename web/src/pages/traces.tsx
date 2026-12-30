@@ -368,7 +368,7 @@ export default function Traces({ hash }: Partial<PageProps>) {
       if (!res.ok || !res.headers.get("content-type")?.includes("text/csv")) throw responseError(res)
       const a = document.createElement("a")
       a.href = URL.createObjectURL(await res.blob())
-      a.download = res.headers.get("content-disposition")?.match(/filename="([-\w]+\.csv)"/)?.[1] || (billing ? "portico-focus-usage.csv" : "portico-requests.csv")
+      a.download = res.headers.get("content-disposition")?.match(/filename="([-\w]+\.csv)"/)?.[1] || (billing ? "tollarch-focus-usage.csv" : "tollarch-requests.csv")
       a.click()
       window.setTimeout(() => URL.revokeObjectURL(a.href), 1000)
     } catch (e) { setError(e) } finally { setExporting(false) }

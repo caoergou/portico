@@ -104,7 +104,7 @@ it("says when the month started only when the gateway does", () => {
 it("shows when a limit resets on the selected clock, and nothing else moves", () => {
   onTestFinished(() => { vi.unstubAllGlobals() })
   const draw = (zone: string) => {
-    vi.stubGlobal("localStorage", { getItem: (key: string) => key === "portico-time-zone" ? zone : "en" })
+    vi.stubGlobal("localStorage", { getItem: (key: string) => key === "tollarch-time-zone" ? zone : "en" })
     return renderToStaticMarkup(createElement(I18nProvider, { children: createElement(TimeZoneProvider, { local: "Asia/Shanghai", children: createElement(Limits, {
       data: { limits: [{ ...daily, resets_at: "2027-01-01T00:00:00Z" }] }, keyOnly: false, loading: false, error: null, reload: () => undefined,
     }) }) }))

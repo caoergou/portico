@@ -3,7 +3,7 @@ package gateway
 import (
 	"slices"
 
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
 // One rule answers "would a member's request fail right now, and for which

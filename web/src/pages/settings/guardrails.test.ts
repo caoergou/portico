@@ -48,8 +48,8 @@ describe("Day-2 guardrails, harness presets, and trace forensics", () => {
       audit: "warning",
       off: "destructive",
     })
-    expect(validGuardrailDryRun({ action: "redact_restore", redacted_text: "<<PORTICO_SECRET_OPENAI_12345678>>", redacted_count: 1, rule_categories: ["openai"] })).toBe(true)
-    expect(validGuardrailDryRun({ action: "redact_restore", preview: "<<PORTICO_SECRET_OPENAI_12345678>>", redacted_count: 1, rule_categories: ["openai"], blocked: false } as never)).toBe(true)
+    expect(validGuardrailDryRun({ action: "redact_restore", redacted_text: "<<TOLLARCH_SECRET_OPENAI_12345678>>", redacted_count: 1, rule_categories: ["openai"] })).toBe(true)
+    expect(validGuardrailDryRun({ action: "redact_restore", preview: "<<TOLLARCH_SECRET_OPENAI_12345678>>", redacted_count: 1, rule_categories: ["openai"], blocked: false } as never)).toBe(true)
     expect(validGuardrailDryRun({ action: "block", preview: "", redacted_count: 1, rule_categories: ["openai"], blocked: true } as never)).toBe(true)
     expect(validGuardrailDryRun({ action: "redact_restore", redacted_text: "", redacted_count: -1 })).toBe(false)
 
@@ -95,19 +95,19 @@ describe("Day-2 guardrails, harness presets, and trace forensics", () => {
       policyState: { data: { action: "redact_restore", enable_secrets: true, rules, ...policy }, loading: false, error: undefined, reload: () => {} } as never,
     })))
     const on = show({ exempt_private_channel: true })
-    for (const text of ["AI provider key", "NEW_KIND", "Checked: 2 of 2 kinds of keys", "receives these as they are", "&lt;&lt;PORTICO_SECRET_AI_KEY_", "Personal data: email address", "marked as internal", "Passwords"]) expect(on).toContain(text)
+    for (const text of ["AI provider key", "NEW_KIND", "Checked: 2 of 2 kinds of keys", "receives these as they are", "&lt;&lt;TOLLARCH_SECRET_AI_KEY_", "Personal data: email address", "marked as internal", "Passwords"]) expect(on).toContain(text)
     expect(show({ exempt_private_channel: false })).not.toContain("marked as internal")
     const all = show({ rules: rules.map((r) => ({ ...r, checked: true, selected: true })) })
     expect(all).not.toContain("Personal data:")
     const off = show({ action: "off", rules: rules.map((r) => ({ ...r, checked: false })) })
     expect(off).toContain("Nothing is checked")
-    expect(off).not.toContain("PORTICO_SECRET")
-    expect(show({ action: "audit" })).not.toContain("PORTICO_SECRET")
+    expect(off).not.toContain("TOLLARCH_SECRET")
+    expect(show({ action: "audit" })).not.toContain("TOLLARCH_SECRET")
     expect(off).toContain("AI provider key")
   })
 
   const rule = (category: string, over: Partial<GuardrailRule> = {}): GuardrailRule => ({ category, checked: true, selected: true, can_turn_off: true, ...over })
-  const saved: GuardrailRule[] = [rule("AI_KEY"), rule("STRIPE_KEY"), rule("PORTICO_KEY", { can_turn_off: false }),
+  const saved: GuardrailRule[] = [rule("AI_KEY"), rule("STRIPE_KEY"), rule("TOLLARCH_KEY", { can_turn_off: false }),
     rule("EMAIL", { personal: true, checked: false, selected: false }), rule("CN_PHONE", { personal: true, checked: false, selected: false })]
   const t = (locale: "en" | "zh-CN") => ((key, ...args) => translate(locale, key, ...args)) as Parameters<typeof guardrailChanges>[2]
   const policy = (over: Partial<GuardrailPolicy> = {}): GuardrailPolicy => ({ action: "redact_restore", enable_secrets: true, rules: saved, ...over })
@@ -115,10 +115,10 @@ describe("Day-2 guardrails, harness presets, and trace forensics", () => {
   it("sends the kinds that are off, and only while their group is on", () => {
     expect(guardrailChoice(saved, { kinds: {} })).toEqual({ enable_secrets: true, enable_pii: false, off_kinds: [] })
     expect(guardrailChoice(saved, { kinds: { STRIPE_KEY: false, EMAIL: true } })).toEqual({ enable_secrets: true, enable_pii: true, off_kinds: ["STRIPE_KEY", "CN_PHONE"] })
-    // Turning off every key that can be off leaves the Portico key on.
+    // Turning off every key that can be off leaves the Tollarch key on.
     expect(guardrailChoice(saved, { kinds: { STRIPE_KEY: false, AI_KEY: false } })).toEqual({ enable_secrets: true, enable_pii: false, off_kinds: ["AI_KEY", "STRIPE_KEY"] })
     expect(guardrailChoice(undefined, { kinds: {} })).toEqual({})
-    // An old policy that checks no key. The gateway adds the Portico key.
+    // An old policy that checks no key. The gateway adds the Tollarch key.
     const none = saved.map((r) => ({ ...r, checked: false, selected: false }))
     expect(guardrailChoice(none, { kinds: {} }).enable_secrets).toBe(false)
     expect(guardrailChoice(none, { kinds: { AI_KEY: true } })).toEqual({ enable_secrets: true, enable_pii: false, off_kinds: ["STRIPE_KEY"] })
@@ -130,7 +130,7 @@ describe("Day-2 guardrails, harness presets, and trace forensics", () => {
     expect(say({ kinds: { STRIPE_KEY: true } }).count).toBe(0)
     expect(say({ kinds: { STRIPE_KEY: false } })).toEqual({ count: 1, lines: ["Will not be checked, sent to the provider as it is: Stripe key"] })
     expect(say({ kinds: { STRIPE_KEY: false } }, {}, "zh-CN").lines).toEqual(["不会检查，会原样发给供应商：Stripe 密钥"])
-    expect(say({ kinds: { STRIPE_KEY: false, AI_KEY: false } }).lines[1]).toBe("Only this is still checked: Portico key")
+    expect(say({ kinds: { STRIPE_KEY: false, AI_KEY: false } }).lines[1]).toBe("Only this is still checked: Tollarch key")
     expect(say({ action: "off", kinds: {} })).toEqual({ count: 1, lines: ["Nothing is checked any more. The provider receives everything members send."] })
     expect(say({ action: "audit", kinds: { EMAIL: true } })).toEqual({ count: 2, lines: ["Will be checked: email address", "What is found is only recorded. The provider receives it."] })
     // While the guardrail is off, nothing on the page promises a check now.
@@ -156,8 +156,8 @@ describe("Day-2 guardrails, harness presets, and trace forensics", () => {
     expect(box(off)).toContain("AI provider key")
     expect(off).toContain("Checked: 2 of 3 kinds of keys")
     expect(off).toContain("Turned off by Alice")
-    expect(off).not.toContain("PORTICO_SECRET_AI_KEY")
-    expect(off).toContain("PORTICO_SECRET_PORTICO_KEY")
+    expect(off).not.toContain("TOLLARCH_SECRET_AI_KEY")
+    expect(off).toContain("TOLLARCH_SECRET_TOLLARCH_KEY")
     const none = show({ rules: saved.map((r) => ({ ...r, checked: false, selected: false })) })
     expect(none).toContain("Nothing is checked")
     expect(none).not.toContain("Reversible redaction is on")
@@ -185,7 +185,7 @@ describe("Day-2 guardrails, harness presets, and trace forensics", () => {
     vi.useFakeTimers({ now: new Date("2026-12-23T12:00:00Z") })
     const rules = [rule("AI_KEY"), rule("STRIPE_KEY", { checked: false, selected: false, turned_off_by: "Alice", turned_off_at: "2026-12-22T10:41:07Z" })]
     const show = (utc: boolean) => {
-      vi.stubGlobal("localStorage", { getItem: (key: string) => key === "portico-time-zone" && utc ? "utc" : "" })
+      vi.stubGlobal("localStorage", { getItem: (key: string) => key === "tollarch-time-zone" && utc ? "utc" : "" })
       return renderToStaticMarkup(createElement(I18nProvider, null, createElement(TimeZoneProvider, { local: "Asia/Shanghai", children: createElement(GuardrailsSection, {
         policyState: { data: policy({ rules }), loading: false, error: null, reload: () => {} },
       }) }))).replace(/<[^>]+>/g, "")
@@ -263,20 +263,20 @@ describe("Day-2 guardrails, harness presets, and trace forensics", () => {
 
   it("generates mergeable configurations for OpenCode, Pi, and DeepSeek Harness (dsh)", () => {
     const models: Model[] = [
-      { id: "portico/coding", protocols: ["openai-chat", "openai-responses"], claude: false },
+      { id: "tollarch/coding", protocols: ["openai-chat", "openai-responses"], claude: false },
     ]
     const base = "https://gateway.example.test"
     const oc = settings("opencode", models, {}, "unix", base)!.config
     expect(configPath(oc)).toBe("~/.config/opencode/opencode.json")
-    expect(JSON.parse(manual(oc, "")).provider.portico.options.baseURL).toBe(base + "/v1")
+    expect(JSON.parse(manual(oc, "")).provider.tollarch.options.baseURL).toBe(base + "/v1")
 
     const pi = settings("pi", models, {}, "unix", base)!.config
     expect(configPath(pi)).toBe("~/.pi/agent/models.json")
-    expect(JSON.parse(manual(pi, "")).providers.portico.api).toBe("openai-responses")
+    expect(JSON.parse(manual(pi, "")).providers.tollarch.api).toBe("openai-responses")
 
     const dsh = settings("dsh", models, {}, "windows", base)!.config
     expect(configPath(dsh)).toBe("%USERPROFILE%\\.dsh\\cordis.patch.yml")
-    expect(manual(dsh, "")).toContain("apiKeyEnv: PORTICO_API_KEY")
+    expect(manual(dsh, "")).toContain("apiKeyEnv: TOLLARCH_API_KEY")
   })
 
   it("accepts optional Day-2 forensic metadata on trace audit rows", () => {
@@ -286,7 +286,7 @@ describe("Day-2 guardrails, harness presets, and trace forensics", () => {
         request_id: "req_1",
         time: "2026-12-14T00:00:00Z",
         user: "alex",
-        capability: "model:portico/coding",
+        capability: "model:tollarch/coding",
         status: "ok",
         guardrail_action: "redact_restore",
         redacted_count: 2,
@@ -353,7 +353,7 @@ describe("Day-2 guardrails, harness presets, and trace forensics", () => {
       for (const text of ["damaged", says, repair]) expect(html).toContain(text)
     }
     for (const [alert, says] of [
-      [{ state: "unreadable", enforced: "blocked" }, "Every model request that does not get it in time is refused. Portico tries again with each one. Check the database and how fast it answers."],
+      [{ state: "unreadable", enforced: "blocked" }, "Every model request that does not get it in time is refused. Tollarch tries again with each one. Check the database and how fast it answers."],
       [{ state: "unreadable", enforced: "previous_valid" }, "Check the database"],
       [{ state: "unreadable", enforced: "blocked", other_process: true }, "Check the log of that process"],
     ] as const) {
@@ -449,7 +449,7 @@ describe("Day-2 guardrails, harness presets, and trace forensics", () => {
   it("groups personal data into four region-neutral switches with examples, partly-off state, and both locales", () => {
     const grouped: GuardrailRule[] = [
       rule("AI_KEY"),
-      rule("PORTICO_KEY", { can_turn_off: false }),
+      rule("TOLLARCH_KEY", { can_turn_off: false }),
       rule("EMAIL", { personal: true, group: "email", checked: true, selected: true }),
       rule("CN_PHONE", { personal: true, group: "phone", checked: true, selected: true }),
       rule("INTL_PHONE", { personal: true, group: "phone", checked: false, selected: false }),
@@ -529,7 +529,7 @@ describe("Day-2 guardrails, harness presets, and trace forensics", () => {
 
     // 仅部分格式有操作人关闭记录时，逐格式显示关闭人，不归因整个分组，也不把无关闭人的升级规则项算到人头上。
     const attributed: GuardrailRule[] = [
-      rule("PORTICO_KEY", { can_turn_off: false }),
+      rule("TOLLARCH_KEY", { can_turn_off: false }),
       rule("BANK_CARD", { personal: true, group: "bank_account", checked: true, selected: true }),
       rule("IBAN", { personal: true, group: "bank_account", checked: false, selected: false, turned_off_by: "Alice", turned_off_at: "2026-12-22T10:41:07Z" }),
       rule("CN_PHONE", { personal: true, group: "phone", checked: false, selected: false, turned_off_by: "Bob", turned_off_at: "2026-12-22T10:41:07Z" }),
@@ -571,7 +571,7 @@ describe("Day-2 guardrails, harness presets, and trace forensics", () => {
   it("cycles a saved partly-on group through all on, all off, and back to partly on without discarding other edits", () => {
     const partialRules: GuardrailRule[] = [
       rule("STRIPE_KEY"),
-      rule("PORTICO_KEY", { can_turn_off: false }),
+      rule("TOLLARCH_KEY", { can_turn_off: false }),
       rule("CN_PHONE", { personal: true, group: "phone", checked: true, selected: true }),
       rule("INTL_PHONE", { personal: true, group: "phone", checked: false, selected: false }),
       rule("US_PHONE", { personal: true, group: "phone", checked: false, selected: false }),

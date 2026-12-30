@@ -49,7 +49,7 @@ describe("portal transport", () => {
   })
   it("preserves the response ID on status, parser and shape failures without leaking the body", async () => {
     for (const [status, body] of [[409, "private"], [200, "private"], [200, '{"x":"private"}']] as const) {
-      send.mockResolvedValueOnce(new Response(body, { status, headers: { "X-Portico-Request-Id": "fixture" } }))
+      send.mockResolvedValueOnce(new Response(body, { status, headers: { "X-Tollarch-Request-Id": "fixture" } }))
       await expect(portalJSON("/admin/api/test", { validate: () => false })).rejects.toMatchObject({
         status, requestId: "fixture", message: expect.not.stringContaining("private"),
       })

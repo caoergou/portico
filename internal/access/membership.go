@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/caoergou/portico/internal/config"
+	"github.com/caoergou/tollarch/internal/config"
 )
 
 // Where a group membership comes from. A person can have both for one group.

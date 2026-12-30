@@ -38,7 +38,7 @@ func TestCatalogTrustAndPin(t *testing.T) {
 			data = append(data, ' ')
 		}
 		env, _ := json.Marshal(map[string][]byte{"payload": data, "signature": sig})
-		if err := os.WriteFile(filepath.Join(dir, "example.portico.json"), env, 0600); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, "example.tollarch.json"), env, 0600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -109,7 +109,7 @@ func writeTestSignedEnvelope(t *testing.T, dir, pkgID string, priv ed25519.Priva
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, pkgID+".portico.json"), envBytes, 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, pkgID+".tollarch.json"), envBytes, 0o600); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -141,7 +141,7 @@ func TestCatalogLoadErrorReasons(t *testing.T) {
 
 	// 4. Mixed directory: 1 valid, 1 unreadable, 1 wrong signer, 1 invalid manifest signed by trusted key
 	mixedDir := t.TempDir()
-	if err := os.Mkdir(filepath.Join(mixedDir, "unreadable.portico.json"), 0o755); err != nil {
+	if err := os.Mkdir(filepath.Join(mixedDir, "unreadable.tollarch.json"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	writeTestSignedEnvelope(t, mixedDir, "valid", priv, `{"schema":2,"id":"valid","publisher":"Example","version":"1.0.0","entries":[`+signedProvider+`]}`)

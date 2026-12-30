@@ -157,7 +157,7 @@ export async function renameModel(model: Pick<Model, "key" | "routes">, name: st
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ model: model.key, name, merge, update_fixed_names, fixed_names, routes }),
   })
-  const id = response.headers.get("X-Portico-Request-Id") ?? ""
+  const id = response.headers.get("X-Tollarch-Request-Id") ?? ""
   const body = await response.json().catch(() => null)
   const names = body?.error?.fixed_names
   if (response.status === 409 && body?.error?.code === "fixed_names_changed" &&

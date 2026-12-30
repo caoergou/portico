@@ -7,7 +7,7 @@ import (
 	"net/url"
 	"testing"
 
-	"github.com/caoergou/portico/internal/manifest"
+	"github.com/caoergou/tollarch/internal/manifest"
 )
 
 func TestGPUStackAndSGLangDialectProbersUnderSandbox(t *testing.T) {

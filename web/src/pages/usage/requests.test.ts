@@ -141,7 +141,7 @@ it("says what is wrong with a clip", () => {
 })
 
 it("offers a key-only sign-in nothing it cannot open", () => {
-  setPortalKey("ptc_example")
+  setPortalKey("tla_example")
   try {
     const html = details({ status: "denied", reason: "not_entitled" })
     expect(html).toContain("Ask an administrator")
@@ -162,7 +162,7 @@ it("gives each reason one main next step", () => {
   expect(main("key_budget_exceeded", "denied")).toEqual(["default|/keys|Manage personal keys"])
   const named = details({ reason: "key_budget_exceeded", status: "denied", key: "laptop", key_id: "key-exhausted-1" })
   expect(named).toContain('href="/keys?key=key-exhausted-1"')
-  expect(named).not.toContain("ptc_")
+  expect(named).not.toContain("tla_")
   expect(main("not_entitled", "denied")).toEqual(["default|/connect?model=m|Request access"])
   expect(main("unpriced_model", "denied")).toEqual([ask])
   expect(main("provider_failed")).toEqual([other, askToo])

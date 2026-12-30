@@ -79,7 +79,7 @@ func TestDemoShutdownWithUnfinishedBody(t *testing.T) {
 	if line, err := bufio.NewReader(model).ReadString('\n'); err != nil || line != "HTTP/1.1 100 Continue\r\n" {
 		t.Fatalf("model request not started: %q %v", line, err)
 	}
-	fmt.Fprint(model, `{"stream":true,"model":"portico/coding","messages":[`)
+	fmt.Fprint(model, `{"stream":true,"model":"tollarch/coding","messages":[`)
 	cancel()
 	select {
 	case err := <-done:

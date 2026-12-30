@@ -6,13 +6,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/quota"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/quota"
 )
 
 // The amounts beside a limit are the ones that refuse a request: in the list of
-// members, on the page of the member, on their own page and in portico status,
+// members, on the page of the member, on their own page and in tollarch status,
 // which reads the same address with a key.
 func TestPagesShowTheAmountsThatRefuse(t *testing.T) {
 	type amounts struct{ spent, held int64 }

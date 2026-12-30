@@ -12,7 +12,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/caoergou/portico/internal/provider"
+	"github.com/caoergou/tollarch/internal/provider"
 )
 
 // ProviderError is a complete, parseable error answer from a provider (either a

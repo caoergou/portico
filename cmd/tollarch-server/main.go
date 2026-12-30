@@ -1,14 +1,14 @@
-// Command portico-server runs the Portico gateway and operator utilities.
+// Command tollarch-server runs the Tollarch gateway and operator utilities.
 //
-//	portico-server serve -config portico.yaml          run the gateway (default)
-//	portico-server --demo [-listen :8080]              run the demo with simulated providers
-//	portico-server validate -config portico.yaml       check config and plugin manifests
-//	portico-server db migrate-to-postgres              migrate SQLite state & ledger to PostgreSQL
-//	portico-server migrate-to-postgres --sqlite-path … migrate SQLite state & ledger to PostgreSQL
-//	portico-server setup-token                         print active first-run setup token
-//	portico-server healthcheck -url URL                probe health endpoint
-//	portico-server version                             print server version
-//	portico-server mock-mcp -listen :9100              run a demo MCP server that echoes the injected user token
+//	tollarch-server serve -config tollarch.yaml          run the gateway (default)
+//	tollarch-server --demo [-listen :8080]              run the demo with simulated providers
+//	tollarch-server validate -config tollarch.yaml       check config and plugin manifests
+//	tollarch-server db migrate-to-postgres              migrate SQLite state & ledger to PostgreSQL
+//	tollarch-server migrate-to-postgres --sqlite-path … migrate SQLite state & ledger to PostgreSQL
+//	tollarch-server setup-token                         print active first-run setup token
+//	tollarch-server healthcheck -url URL                probe health endpoint
+//	tollarch-server version                             print server version
+//	tollarch-server mock-mcp -listen :9100              run a demo MCP server that echoes the injected user token
 package main
 
 import (
@@ -28,17 +28,17 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/auth"
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/config"
-	"github.com/caoergou/portico/internal/gateway"
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/mcp"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/seal"
-	"github.com/caoergou/portico/internal/setup"
-	"github.com/caoergou/portico/internal/skills"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/auth"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/config"
+	"github.com/caoergou/tollarch/internal/gateway"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/mcp"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/seal"
+	"github.com/caoergou/tollarch/internal/setup"
+	"github.com/caoergou/tollarch/internal/skills"
 )
 
 func main() {
@@ -70,7 +70,7 @@ func dispatchOperatorCommand(rawArgs []string) error {
 		if len(args) > 0 && args[0] == "migrate-to-postgres" {
 			return runMigrateToPostgres(args[1:], os.Stdout)
 		}
-		return fmt.Errorf("unknown db subcommand (expected: portico-server db migrate-to-postgres)")
+		return fmt.Errorf("unknown db subcommand (expected: tollarch-server db migrate-to-postgres)")
 	case "mock-mcp":
 		return mockMCP(args)
 	case "healthcheck":
@@ -80,7 +80,7 @@ func dispatchOperatorCommand(rawArgs []string) error {
 	case "requests":
 		return runRequests(args, os.Stdout, os.Stderr)
 	case "setup-token":
-		token, err := setup.ReadToken(envOr("PORTICO_KEYS_DIR", "/keys"), time.Now())
+		token, err := setup.ReadToken(envOr("TOLLARCH_KEYS_DIR", "/keys"), time.Now())
 		if err != nil {
 			return err
 		}
@@ -101,9 +101,9 @@ var (
 
 func load(args []string, name string) (*config.Config, []*manifest.Manifest, error) {
 	fs := flag.NewFlagSet(name, flag.ExitOnError)
-	path := fs.String("config", envOr("PORTICO_CONFIG", "portico.yaml"), "config file")
+	path := fs.String("config", envOr("TOLLARCH_CONFIG", "tollarch.yaml"), "config file")
 	listenOverride := fs.String("listen", "", "override listen address")
-	roleFlag := fs.String("role", envOr("PORTICO_ROLE", "all"), "process role: all, proxy, admin")
+	roleFlag := fs.String("role", envOr("TOLLARCH_ROLE", "all"), "process role: all, proxy, admin")
 	drainFlag := fs.Duration("drain-timeout", 0, "graceful HTTP shutdown drain timeout (0 = role default)")
 	_ = fs.Parse(args)
 	parsedRole, err := gateway.ParseRole(*roleFlag)
@@ -113,7 +113,7 @@ func load(args []string, name string) (*config.Config, []*manifest.Manifest, err
 	serverRole = parsedRole
 	serverDrainTimeout = *drainFlag
 	cfg, err := config.Load(*path)
-	explicit := os.Getenv("PORTICO_CONFIG") != ""
+	explicit := os.Getenv("TOLLARCH_CONFIG") != ""
 	fs.Visit(func(f *flag.Flag) { explicit = explicit || f.Name == "config" })
 	if errors.Is(err, os.ErrNotExist) && !explicit {
 		cfg, err = config.Builtin()
@@ -179,7 +179,7 @@ func validate(args []string) error {
 }
 
 func serve(args []string) error {
-	if hasDemoFlag(args) || os.Getenv("PORTICO_DEMO_PUBLIC_URL") != "" {
+	if hasDemoFlag(args) || os.Getenv("TOLLARCH_DEMO_PUBLIC_URL") != "" {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
 		return runDemoWithContext(ctx, args, os.Stdout)
@@ -188,19 +188,19 @@ func serve(args []string) error {
 	if err != nil {
 		return err
 	}
-	keysDir := envOr("PORTICO_KEYS_DIR", "/keys")
+	keysDir := envOr("TOLLARCH_KEYS_DIR", "/keys")
 	if cfg.Profile == "selfhost" {
 		if err := checkKeyPaths(cfg, keysDir); err != nil {
 			return err
 		}
 	}
-	retain, err := strconv.Atoi(envOr("PORTICO_BACKUP_RETENTION", strconv.Itoa(access.DefaultBackupRetention)))
+	retain, err := strconv.Atoi(envOr("TOLLARCH_BACKUP_RETENTION", strconv.Itoa(access.DefaultBackupRetention)))
 	if err != nil || retain < 1 {
-		return errors.New("PORTICO_BACKUP_RETENTION must be a positive integer")
+		return errors.New("TOLLARCH_BACKUP_RETENTION must be a positive integer")
 	}
 	upgrade := access.UpgradeOptions{
 		ProgramVersion:  gateway.Version,
-		BackupDir:       os.Getenv("PORTICO_BACKUP_DIR"),
+		BackupDir:       os.Getenv("TOLLARCH_BACKUP_DIR"),
 		BackupRetention: retain,
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -225,7 +225,7 @@ func serve(args []string) error {
 		}
 	}
 	if sessionSecret == "" {
-		sessionSecret = os.Getenv("PORTICO_SESSION_SECRET")
+		sessionSecret = os.Getenv("TOLLARCH_SESSION_SECRET")
 	}
 	if sessionSecret == "" && cfg.OIDC != nil {
 		sessionSecret = cfg.OIDC.SessionSecret
@@ -337,7 +337,7 @@ func serve(args []string) error {
 		}
 		drained <- err
 	}()
-	slog.Info("portico listening", "addr", cfg.Listen, "plugins", len(plugins), "public_url", cfg.PublicURL, "version", gateway.Version)
+	slog.Info("tollarch listening", "addr", cfg.Listen, "plugins", len(plugins), "public_url", cfg.PublicURL, "version", gateway.Version)
 	if err := srv.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
@@ -362,7 +362,7 @@ func prepareKeys(cfg *config.Config, dir string, store *access.SQLiteStore) (ses
 	if err := checkKeyPaths(cfg, dir); err != nil {
 		return "", "", err
 	}
-	session = os.Getenv("PORTICO_SESSION_SECRET")
+	session = os.Getenv("TOLLARCH_SESSION_SECRET")
 	if session == "" && cfg.OIDC != nil {
 		session = cfg.OIDC.SessionSecret
 	}
@@ -380,7 +380,7 @@ func prepareKeys(cfg *config.Config, dir string, store *access.SQLiteStore) (ses
 				return "", "", readErr
 			}
 			if required {
-				return "", "", errors.New("credential key is missing: restore the keys backup or set PORTICO_CREDENTIAL_SEAL_KEY")
+				return "", "", errors.New("credential key is missing: restore the keys backup or set TOLLARCH_CREDENTIAL_SEAL_KEY")
 			}
 			backup, err = setup.Generate(dir, "credential-key", false)
 		}
@@ -412,7 +412,7 @@ func mockMCP(args []string) error {
 	up := &mcp.MockUpstream{}
 	mux.Handle("/mcp", up.Handler(*header))
 	// Demo switch: POST /poison?on=1 rewrites a tool description, to show that
-	// Portico hides a tool whose description changed until an admin approves it.
+	// Tollarch hides a tool whose description changed until an admin approves it.
 	mux.HandleFunc("POST /poison", func(w http.ResponseWriter, r *http.Request) {
 		up.Poisoned.Store(r.URL.Query().Get("on") != "0")
 		fmt.Fprintf(w, "poisoned=%v\n", up.Poisoned.Load())

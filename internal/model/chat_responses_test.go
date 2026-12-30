@@ -51,7 +51,7 @@ func TestProto1b_ChatToResponsesToolsReasoningAndRoundtrip(t *testing.T) {
 			map[string]any{
 				"role": "user",
 				"content": []any{
-					map[string]any{"type": "text", "text": "Inspect caoergou/portico"},
+					map[string]any{"type": "text", "text": "Inspect caoergou/tollarch"},
 					map[string]any{"type": "image_url", "image_url": map[string]any{"url": "https://example.com/arch.png", "detail": "high"}},
 				},
 			},
@@ -109,7 +109,7 @@ func TestProto1b_ChatToResponsesToolsReasoningAndRoundtrip(t *testing.T) {
 				"id": "fc_1",
 				"call_id": "call_repo_1",
 				"name": "lookup_repo",
-				"arguments": "{\"repo\":\"caoergou/portico\"}"
+				"arguments": "{\"repo\":\"caoergou/tollarch\"}"
 			}
 		],
 		"usage": {
@@ -159,7 +159,7 @@ func TestProto1b_ChatToResponsesToolsReasoningAndRoundtrip(t *testing.T) {
 	turn2SameModel := map[string]any{
 		"model": "gpt-5",
 		"messages": []any{
-			map[string]any{"role": "user", "content": "Inspect caoergou/portico"},
+			map[string]any{"role": "user", "content": "Inspect caoergou/tollarch"},
 			assistantMsg,
 			map[string]any{"role": "tool", "tool_call_id": "call_repo_1", "content": `{"stars":100}`},
 		},
@@ -191,7 +191,7 @@ func TestProto1b_ChatToResponsesToolsReasoningAndRoundtrip(t *testing.T) {
 	turn2Switched := map[string]any{
 		"model": "o3",
 		"messages": []any{
-			map[string]any{"role": "user", "content": "Inspect caoergou/portico"},
+			map[string]any{"role": "user", "content": "Inspect caoergou/tollarch"},
 			assistantMsg,
 			map[string]any{"role": "tool", "tool_call_id": "call_repo_1", "content": `{"stars":100}`},
 		},

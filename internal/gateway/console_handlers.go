@@ -14,10 +14,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/iplocation"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/quota"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/iplocation"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/quota"
 )
 
 // --- access requests ---
@@ -312,8 +312,8 @@ func (g *Gateway) handleMyDaily(w http.ResponseWriter, r *http.Request) {
 const overviewMembersShown = 50
 
 func (g *Gateway) handleOverview(w http.ResponseWriter, r *http.Request) {
-	if w.Header().Get("X-Portico-Request-Id") == "" {
-		w.Header().Set("X-Portico-Request-Id", newID())
+	if w.Header().Get("X-Tollarch-Request-Id") == "" {
+		w.Header().Set("X-Tollarch-Request-Id", newID())
 	}
 	pendingOwners, err := g.Access.ServiceAccountsWithOffboardedOwners(r.Context())
 	if err != nil {
@@ -865,7 +865,7 @@ func (g *Gateway) handleAuditCSV(w http.ResponseWriter, r *http.Request) {
 	}
 	sort.Strings(curs)
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
-	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="portico-calls-%s.csv"`, time.Now().UTC().Format("20060102")))
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="tollarch-calls-%s.csv"`, time.Now().UTC().Format("20060102")))
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	cw := csv.NewWriter(w)
 	head := []string{"time_utc", "request_id", "user", "key", "capability", "plugin", "status", "error", "latency_ms", "quantities"}
@@ -923,8 +923,8 @@ func (g *Gateway) handleAuditCSV(w http.ResponseWriter, r *http.Request) {
 // --- people ---
 
 func (g *Gateway) handlePeople(w http.ResponseWriter, r *http.Request) {
-	if w.Header().Get("X-Portico-Request-Id") == "" {
-		w.Header().Set("X-Portico-Request-Id", newID())
+	if w.Header().Get("X-Tollarch-Request-Id") == "" {
+		w.Header().Set("X-Tollarch-Request-Id", newID())
 	}
 	type row struct {
 		access.Person
@@ -1075,12 +1075,12 @@ func (g *Gateway) defaultAuditActor() auditActorContext {
 func (g *Gateway) auditActor(w http.ResponseWriter, r *http.Request) auditActorContext {
 	reqID := ""
 	if w != nil {
-		reqID = strings.TrimSpace(w.Header().Get("X-Portico-Request-Id"))
+		reqID = strings.TrimSpace(w.Header().Get("X-Tollarch-Request-Id"))
 	}
 	if reqID == "" {
 		reqID = newID()
 		if w != nil {
-			w.Header().Set("X-Portico-Request-Id", reqID)
+			w.Header().Set("X-Tollarch-Request-Id", reqID)
 		}
 	}
 	actor := "system"

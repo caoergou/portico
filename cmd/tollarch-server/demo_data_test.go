@@ -18,11 +18,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/config"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/quota"
-	"github.com/caoergou/portico/internal/seal"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/config"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/quota"
+	"github.com/caoergou/tollarch/internal/seal"
 )
 
 // Limits, member totals and the records must read the same money.
@@ -341,8 +341,8 @@ func TestDemoPagesShowTheSameFigures(t *testing.T) {
 	}
 	fCost := slices.Index(focusRows[0], "BilledCost")
 	fCur := slices.Index(focusRows[0], "BillingCurrency")
-	fPending := slices.Index(focusRows[0], "x_portico_cost_pending")
-	fCharge := slices.Index(focusRows[0], "x_portico_charge")
+	fPending := slices.Index(focusRows[0], "x_tollarch_cost_pending")
+	fCharge := slices.Index(focusRows[0], "x_tollarch_charge")
 	focusSum := map[string]int64{}
 	var focusNotBilled int64
 	for _, r := range focusRows[1:] {
@@ -590,7 +590,7 @@ func TestDemoProviderChanges(t *testing.T) {
 	if !found {
 		t.Errorf("missing member name and ID: %+v", first.Callers)
 	}
-	if len(first.Fixed) != 1 || first.Fixed[0] != "portico/coding" || len(first.Groups) < 2 || len(first.Callers) == 0 || first.Effective["demo-gpt-6-2-sol"].Source != "official" || len(result.Items[1].Callers) == 0 {
+	if len(first.Fixed) != 1 || first.Fixed[0] != "tollarch/coding" || len(first.Groups) < 2 || len(first.Callers) == 0 || first.Effective["demo-gpt-6-2-sol"].Source != "official" || len(result.Items[1].Callers) == 0 {
 		t.Fatalf("impact: %+v", first)
 	}
 }
@@ -804,7 +804,7 @@ func checkDemoRefusals(t *testing.T, ledger *meter.Ledger, shared int64, want in
 
 func TestDemoTime(t *testing.T) {
 	clearDemoConfig(t)
-	t.Setenv("PORTICO_DEMO_PUBLIC_URL", "")
+	t.Setenv("TOLLARCH_DEMO_PUBLIC_URL", "")
 	const stamp = "2020-12-15T10:00:00Z"
 	address, login := startDemo(t, "-demo-time", stamp)
 	bob := login("bob")
@@ -915,7 +915,7 @@ func TestDemoTime(t *testing.T) {
 
 func TestDemoTimeLocalOnly(t *testing.T) {
 	clearDemoConfig(t)
-	t.Setenv("PORTICO_DEMO_PUBLIC_URL", "")
+	t.Setenv("TOLLARCH_DEMO_PUBLIC_URL", "")
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	for _, extra := range [][]string{
@@ -926,8 +926,8 @@ func TestDemoTimeLocalOnly(t *testing.T) {
 			t.Errorf("expected demo-time refusal with %v, got %v", extra, err)
 		}
 	}
-	t.Setenv("PORTICO_DATABASE_URL", "postgres://localhost/real")
-	if err := runDemoWithContext(ctx, []string{"-listen", "127.0.0.1:0", "-demo-time", "2026-12-15T10:00:00Z"}, io.Discard); err == nil || !strings.Contains(err.Error(), "PORTICO_DATABASE_URL") {
+	t.Setenv("TOLLARCH_DATABASE_URL", "postgres://localhost/real")
+	if err := runDemoWithContext(ctx, []string{"-listen", "127.0.0.1:0", "-demo-time", "2026-12-15T10:00:00Z"}, io.Discard); err == nil || !strings.Contains(err.Error(), "TOLLARCH_DATABASE_URL") {
 		t.Errorf("expected database refusal, got %v", err)
 	}
 }

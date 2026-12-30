@@ -11,10 +11,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/model"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/model"
 )
 
 const (
@@ -247,5 +247,5 @@ func (g *Gateway) handlePostCatalogSync(w http.ResponseWriter, r *http.Request) 
 }
 
 func loopEgressAllowed() bool {
-	return os.Getenv("PORTICO_ALLOW_LOOPBACK_EGRESS") == "1"
+	return os.Getenv("TOLLARCH_ALLOW_LOOPBACK_EGRESS") == "1"
 }

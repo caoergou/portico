@@ -14,18 +14,18 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/affinity"
-	"github.com/caoergou/portico/internal/auth"
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/category"
-	"github.com/caoergou/portico/internal/guardrails"
-	"github.com/caoergou/portico/internal/hooks"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/model"
-	"github.com/caoergou/portico/internal/pricing"
-	"github.com/caoergou/portico/internal/provider"
-	"github.com/caoergou/portico/internal/quota"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/affinity"
+	"github.com/caoergou/tollarch/internal/auth"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/category"
+	"github.com/caoergou/tollarch/internal/guardrails"
+	"github.com/caoergou/tollarch/internal/hooks"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/model"
+	"github.com/caoergou/tollarch/internal/pricing"
+	"github.com/caoergou/tollarch/internal/provider"
+	"github.com/caoergou/tollarch/internal/quota"
 )
 
 type modelAPI string
@@ -35,7 +35,7 @@ const (
 	messagesAPI  modelAPI = "anthropic"
 	responsesAPI modelAPI = "openai-responses"
 	geminiAPI    modelAPI = "gemini"
-	decisionAPI  modelAPI = "portico-decision"
+	decisionAPI  modelAPI = "tollarch-decision"
 )
 
 // modelRequest holds the original input and at most one cross-protocol
@@ -445,7 +445,7 @@ func (q *modelRequest) send(r *http.Request, c candidate, w http.ResponseWriter,
 		if q.ir != nil && q.ir.Output != nil {
 			spec = q.ir.Output.Decision
 		}
-		out, projErr := model.ProjectCanonicalToDecision(canonResp, w.Header().Get("X-Portico-Request-Id"), recordedModelName(q.asked), spec, c.exposeUpstreamModel(q.showProviders))
+		out, projErr := model.ProjectCanonicalToDecision(canonResp, w.Header().Get("X-Tollarch-Request-Id"), recordedModelName(q.asked), spec, c.exposeUpstreamModel(q.showProviders))
 		if projErr != nil {
 			return usage, http.StatusOK, projErr
 		}
@@ -700,7 +700,7 @@ func containsBoundHistory(value any) bool {
 		}
 	case map[string]any:
 		// Native deployments can carry provider-specific structured history outside content.
-		// Raw provider tokens bind the turn, while gateway-authenticated portico:rs1 envelopes remain portable.
+		// Raw provider tokens bind the turn, while gateway-authenticated tollarch:rs1 envelopes remain portable.
 		return isRawBoundReasoningMap(v) ||
 			containsBoundHistory(v["content"]) || containsBoundHistory(v["parts"]) ||
 			containsBoundHistory(v["contents"]) ||
@@ -934,7 +934,7 @@ func (g *Gateway) resolveModelCandidates(w http.ResponseWriter, r *http.Request,
 	}
 	asked = recordedModelName(asked)
 	if cands[0].slotRevision != 0 && asked != "" {
-		w.Header().Set("X-Portico-Slot", asked)
+		w.Header().Set("X-Tollarch-Slot", asked)
 	}
 	if g.rejectPausedSession(w, r, cands[0], asked, api, fail) {
 		return nil, "", r, false
@@ -1021,18 +1021,18 @@ func (g *Gateway) runModelRequest(w http.ResponseWriter, r *http.Request, q *mod
 		}
 		if supplierRefusal {
 			g.finish(r.Context(), call, nil, "", nil, sanitizedSupplierRequestAuditErr(reqErr))
-			w.Header().Set("X-Portico-Request-Id", call.RequestID)
-			w.Header().Del("X-Portico-Provider")
-			w.Header().Del("X-Portico-Fallback-From")
+			w.Header().Set("X-Tollarch-Request-Id", call.RequestID)
+			w.Header().Del("X-Tollarch-Provider")
+			w.Header().Del("X-Tollarch-Fallback-From")
 			writeRoutingPolicyError(w, q.api, reqErr)
 			return
 		}
 		var rte *model.ResponsesTranslationError
 		if q.api == responsesAPI && errors.As(why, &rte) {
 			g.finish(r.Context(), call, nil, "", nil, sanitizedResponsesTranslationAuditErr(rte))
-			w.Header().Set("X-Portico-Request-Id", call.RequestID)
-			w.Header().Del("X-Portico-Provider")
-			w.Header().Del("X-Portico-Fallback-From")
+			w.Header().Set("X-Tollarch-Request-Id", call.RequestID)
+			w.Header().Del("X-Tollarch-Provider")
+			w.Header().Del("X-Tollarch-Fallback-From")
 			w.Header().Set("Content-Type", "application/json")
 			status := rte.StatusCode
 			if status == 0 {
@@ -1098,7 +1098,7 @@ func (c Channel) routeGroup() string {
 }
 
 // clientTranslates reports whether a client protocol reaches an upstream
-// protocol through Portico's translators.
+// protocol through Tollarch's translators.
 func clientTranslates(api modelAPI, upstream string) bool {
 	switch api {
 	case responsesAPI:
@@ -1859,7 +1859,7 @@ func (g *Gateway) dispatchModel(w http.ResponseWriter, r *http.Request, q *model
 			a.hideProviders = !showProviders
 			a.guardResult = guardRes
 			a.restoreMap = restoreMap
-			a.Header().Set("X-Portico-Request-Id", call.RequestID)
+			a.Header().Set("X-Tollarch-Request-Id", call.RequestID)
 			if c.revision != 0 {
 				a.successHeader = [2]string{sessionPinHeader, g.issueSessionPin(p, strings.TrimPrefix(c.id, "managed/"), c.historyTarget())}
 			}
@@ -2016,7 +2016,7 @@ func (g *Gateway) dispatchModel(w http.ResponseWriter, r *http.Request, q *model
 			}
 			w.Header().Set("Retry-After", strconv.Itoa(retrySec))
 			if call != nil {
-				w.Header().Set("X-Portico-Request-Id", call.RequestID)
+				w.Header().Set("X-Tollarch-Request-Id", call.RequestID)
 				call.Status, call.Err = "denied", "principal_rate_limited"
 				g.releaseModelReservation(ctx, call)
 				g.settleCallAttempt(ctx, call.Principal, call, http.StatusTooManyRequests, nil, "", "", true, ctx.Err() != nil, bulkheadRejectErr)
@@ -2029,7 +2029,7 @@ func (g *Gateway) dispatchModel(w http.ResponseWriter, r *http.Request, q *model
 			g.RecordTrafficAdmission(string(trafficClass), "batch_throttled")
 			w.Header().Set("Retry-After", strconv.Itoa(batchThrottleRetrySec))
 			if call != nil {
-				w.Header().Set("X-Portico-Request-Id", call.RequestID)
+				w.Header().Set("X-Tollarch-Request-Id", call.RequestID)
 				call.Status, call.Err = "denied", "batch_throttled"
 				g.releaseModelReservation(ctx, call)
 				g.settleCallAttempt(ctx, call.Principal, call, http.StatusTooManyRequests, nil, "", "", true, ctx.Err() != nil, category.ErrNoVendor)
@@ -2247,7 +2247,7 @@ func writeMappedUpstreamError(w http.ResponseWriter, status int, requestID strin
 	if !ok {
 		return false
 	}
-	w.Header().Set("X-Portico-Request-Id", requestID)
+	w.Header().Set("X-Tollarch-Request-Id", requestID)
 	w.Header().Del("X-Request-Id")
 	if w.Header().Get(retryHeader) != "true" {
 		w.Header().Del("Retry-After")
@@ -2280,18 +2280,18 @@ func extractMemberRoutingPolicy(show bool, body map[string]any) (ProviderPrefs, 
 	return pp, err
 }
 
-// setSupplierResponseHeaders 按成员供应商可见开关写入或清理供应商路由响应头，不影响 X-Portico-Request-Id。
+// setSupplierResponseHeaders 按成员供应商可见开关写入或清理供应商路由响应头，不影响 X-Tollarch-Request-Id。
 func setSupplierResponseHeaders(hdr http.Header, showProviders bool, providerID string, tried []string) {
 	if !showProviders {
-		hdr.Del("X-Portico-Provider")
-		hdr.Del("X-Portico-Fallback-From")
+		hdr.Del("X-Tollarch-Provider")
+		hdr.Del("X-Tollarch-Fallback-From")
 		return
 	}
 	if providerID != "" {
-		hdr.Set("X-Portico-Provider", providerID)
+		hdr.Set("X-Tollarch-Provider", providerID)
 	}
 	if len(tried) > 0 {
-		hdr.Set("X-Portico-Fallback-From", strings.Join(tried, ","))
+		hdr.Set("X-Tollarch-Fallback-From", strings.Join(tried, ","))
 	}
 }
 
@@ -2300,8 +2300,8 @@ func copyAttemptResponseHeaders(dst, src http.Header, showProviders bool) {
 	if dst == nil {
 		return
 	}
-	if v := src.Get("X-Portico-Request-Id"); v != "" {
-		dst.Set("X-Portico-Request-Id", v)
+	if v := src.Get("X-Tollarch-Request-Id"); v != "" {
+		dst.Set("X-Tollarch-Request-Id", v)
 	}
 	model.AddCompatWarnings(dst, src.Values(model.CompatWarningsHeader)...)
 	supWarns := model.ExtractSupplierWarnings(src)
@@ -2310,11 +2310,11 @@ func copyAttemptResponseHeaders(dst, src http.Header, showProviders bool) {
 	}
 	model.AddSupplierWarnings(dst, supWarns...)
 	if !showProviders {
-		dst.Del("X-Portico-Provider")
-		dst.Del("X-Portico-Fallback-From")
+		dst.Del("X-Tollarch-Provider")
+		dst.Del("X-Tollarch-Fallback-From")
 		return
 	}
-	for _, key := range []string{"X-Portico-Provider", "X-Portico-Fallback-From"} {
+	for _, key := range []string{"X-Tollarch-Provider", "X-Tollarch-Fallback-From"} {
 		if v := src.Get(key); v != "" {
 			dst.Set(key, v)
 		}
@@ -2323,7 +2323,7 @@ func copyAttemptResponseHeaders(dst, src http.Header, showProviders bool) {
 
 func writeRoutingPolicyError(w http.ResponseWriter, api modelAPI, err error) {
 	ensureRequestID(w)
-	reqID := w.Header().Get("X-Portico-Request-Id")
+	reqID := w.Header().Get("X-Tollarch-Request-Id")
 	code := "invalid_request_error"
 	param := ""
 	var rpe *provider.RoutingPolicyError

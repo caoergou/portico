@@ -418,7 +418,7 @@ func isJSONObjectKey(data []byte, afterString int) bool {
 }
 
 // appendJSONString encodes s as an RFC 8259 JSON string literal without HTML-escaping
-// '<', '>', or '&', so placeholders like <<PORTICO_SECRET_...>> remain literal.
+// '<', '>', or '&', so placeholders like <<TOLLARCH_SECRET_...>> remain literal.
 func appendJSONString(dst []byte, s string) []byte {
 	dst = append(dst, '"')
 	dst = appendJSONStringContent(dst, s)

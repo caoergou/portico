@@ -12,8 +12,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
 // IRExecuteOptions 汇总一次候选上游出站调用所需的编码与协商配置。
@@ -32,7 +32,7 @@ type IRExecuteOptions struct {
 }
 
 // PrepareCanonicalPlan 针对特定候选部署（m, opts）完成：
-//  1. portico:rs1: 推理信封按（供应商族，模型，作用域）解封或剥离；
+//  1. tollarch:rs1: 推理信封按（供应商族，模型，作用域）解封或剥离；
 //  2. 目标协议对称编码（含跨协议不兼容特性显式拒绝）；
 //  3. 第 4 层参数协商（协议、托管商、模型卡片禁用参数与跨供应商参数剥离）；
 //  4. 供应商 RewriteRequest 与 ReasoningHistory 规则（含自动关闭当前轮思考或返回 ErrThinkingToolHistory）。

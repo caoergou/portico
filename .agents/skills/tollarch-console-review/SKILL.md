@@ -1,6 +1,6 @@
 ---
-name: portico-console-review
-description: Review a Portico console flow when changing page ownership, navigation, approvals, dashboards or user-facing copy. Use the running console to check role boundaries, the first phone screen and the effect of each action.
+name: tollarch-console-review
+description: Review a Tollarch console flow when changing page ownership, navigation, approvals, dashboards or user-facing copy. Use the running console to check role boundaries, the first phone screen and the effect of each action.
 ---
 
 # Review a console decision

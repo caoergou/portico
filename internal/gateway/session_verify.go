@@ -3,7 +3,7 @@ package gateway
 import (
 	"net/http"
 
-	"github.com/caoergou/portico/internal/access"
+	"github.com/caoergou/tollarch/internal/access"
 )
 
 // sessionVerifyResponse holds only the allowlisted identity and admin verdict

@@ -178,7 +178,7 @@ function PeopleTabs({ hash = "" }: Partial<PageProps>) {
     const csv = membersCSV(people.data.people, t("overview.flow.admin_group"))
     const a = document.createElement("a")
     a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }))
-    a.download = "portico-members.csv"
+    a.download = "tollarch-members.csv"
     a.click()
     window.setTimeout(() => URL.revokeObjectURL(a.href), 1000)
   }

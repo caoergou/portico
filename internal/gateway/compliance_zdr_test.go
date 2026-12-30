@@ -6,7 +6,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/caoergou/portico/internal/catalog"
+	"github.com/caoergou/tollarch/internal/catalog"
 )
 
 func TestZDRComplianceFilterLiveRoutingAndBlocks(t *testing.T) {
@@ -78,7 +78,7 @@ func TestZDRComplianceFilterLiveRoutingAndBlocks(t *testing.T) {
 		t.Fatalf("normal request routing unexpected: code=%d nonZDR=%d zdr=%d", wNormal.Code, nonZDRHits.Load(), zdrHits.Load())
 	}
 
-	// 2. With X-Portico-Require-ZDR: true, standard deployment is filtered out; 100% routes to zdr-dep!
+	// 2. With X-Tollarch-Require-ZDR: true, standard deployment is filtered out; 100% routes to zdr-dep!
 	for i := 0; i < 4; i++ {
 		wZDR := pinCall(e, "kb", "/v1/chat/completions", `{"model":"zdr-mix","messages":[{"role":"user","content":"sensitive"}]}`, map[string]string{RequireZDRHeader: "true"})
 		if wZDR.Code != http.StatusOK {
@@ -94,7 +94,7 @@ func TestZDRComplianceFilterLiveRoutingAndBlocks(t *testing.T) {
 	wBlocked := pinCall(e, "kb", "/v1/chat/completions", `{"model":"non-zdr-only","messages":[{"role":"user","content":" confidential "}]}`, map[string]string{RequireZDRHeader: "true"})
 	readActionable(t, wBlocked, http.StatusForbidden, "zdr_policy_blocked")
 	if nonZDRHits.Load() != beforeNonZDR {
-		t.Fatal("non-zdr-only reached upstream under X-Portico-Require-ZDR: true")
+		t.Fatal("non-zdr-only reached upstream under X-Tollarch-Require-ZDR: true")
 	}
 
 	// 4. Gateway-wide ZDR policy also blocks non-ZDR candidates without header, and returns 503 when the sole ZDR candidate is in cooldown!

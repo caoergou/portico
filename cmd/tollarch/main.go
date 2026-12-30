@@ -1,13 +1,13 @@
-// Command portico is the lasting member CLI for Portico.
+// Command tollarch is the lasting member CLI for Tollarch.
 //
-//	portico login            sign in with a browser link and save a personal key
-//	portico setup [client]   set up or update a client (reuses stored personal key after first run)
-//	portico reset [client]   restore client settings and remove stored key when no clients remain
-//	portico status           show account, gateway, spending limits, what stops you first, and default model
-//	portico usage            show this month's bill and recent requests in the display currency
-//	portico models           list fixed model names and available models with status and prices
-//	portico update           verify SHA-256 and update portico from the configured gateway
-//	portico version          print portico CLI version
+//	tollarch login            sign in with a browser link and save a personal key
+//	tollarch setup [client]   set up or update a client (reuses stored personal key after first run)
+//	tollarch reset [client]   restore client settings and remove stored key when no clients remain
+//	tollarch status           show account, gateway, spending limits, what stops you first, and default model
+//	tollarch usage            show this month's bill and recent requests in the display currency
+//	tollarch models           list fixed model names and available models with status and prices
+//	tollarch update           verify SHA-256 and update tollarch from the configured gateway
+//	tollarch version          print tollarch CLI version
 package main
 
 import (
@@ -34,7 +34,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/clientcfg"
+	"github.com/caoergou/tollarch/internal/clientcfg"
 )
 
 // Version is injected at build time via -ldflags "-X main.Version=...".
@@ -42,10 +42,10 @@ var Version = "dev"
 
 var (
 	codePattern  = regexp.MustCompile(`^[A-Za-z0-9_-]{43}$`)
-	keyPattern   = regexp.MustCompile(`^ptc_[A-Za-z0-9_-]+$`)
+	keyPattern   = regexp.MustCompile(`^tla_[A-Za-z0-9_-]+$`)
 	modelPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/-]{0,254}$`)
 	hostCleanRe  = regexp.MustCompile(`[^A-Za-z0-9.-]`)
-	backupRe     = regexp.MustCompile(`^\.portico-backup-\d+$`)
+	backupRe     = regexp.MustCompile(`^\.tollarch-backup-\d+$`)
 	tomlHeaderRe = regexp.MustCompile(`^\[\s*([\w.-]+)\s*\]\s*(?:#.*)?$`)
 	tomlAssignRe = regexp.MustCompile(`^(\s*)([\w.-]+)(\s*=\s*)("(?:[^"\\]|\\.)*"|'[^']*'|\[(?:[^\]"']|"(?:[^"\\]|\\.)*"|'[^']*')*\]|\d+)(\s*(?:#.*)?)$`)
 	tomlQuoteRe  = regexp.MustCompile(`"(?:[^"\\]|\\.)*"|'[^']*'|#.*`)
@@ -67,7 +67,7 @@ type setupError struct {
 
 func (e setupError) Error() string { return e.msg }
 
-// noModelError tells 'portico setup all' to go on with the next client.
+// noModelError tells 'tollarch setup all' to go on with the next client.
 type noModelError string
 
 func (e noModelError) Error() string { return string(e) }
@@ -118,17 +118,17 @@ func main() {
 }
 
 func printUsage(w io.Writer) {
-	fmt.Fprintln(w, `Usage: portico <command> [options]
+	fmt.Fprintln(w, `Usage: tollarch <command> [options]
 
 Commands:
   login            Sign in with your browser and save a personal key
   setup [client]   Set up or update a client (claude, codex, opencode, pi, gemini-cli, dsh, cursor, all)
-  reset [client]   Restore client settings changed by portico (--all resets every managed client)
+  reset [client]   Restore client settings changed by tollarch (--all resets every managed client)
   status           Show account, gateway, spending limits, what stops you first, and default model
   usage            Show this month's bill and recent requests
   models           List fixed model names and available models with status and prices
-  update           Update portico from your configured gateway
-  version          Print portico version`)
+  update           Update tollarch from your configured gateway
+  version          Print tollarch version`)
 }
 
 func rejectSecretArguments(args []string) error {
@@ -141,7 +141,7 @@ func rejectSecretArguments(args []string) error {
 			trimmed == "--key" || trimmed == "-key" ||
 			strings.HasPrefix(trimmed, "--api-key=") || strings.HasPrefix(trimmed, "-api-key=") ||
 			trimmed == "--api-key" || trimmed == "-api-key" {
-			return setupError{msg: "Personal keys cannot be passed on the command line. Run 'portico login' instead."}
+			return setupError{msg: "Personal keys cannot be passed on the command line. Run 'tollarch login' instead."}
 		}
 	}
 	return nil
@@ -188,7 +188,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	case "update":
 		return runUpdateCommand(rest, homeDir, stdout)
 	default:
-		return setupError{msg: "Unknown command. Run 'portico help' for usage."}
+		return setupError{msg: "Unknown command. Run 'tollarch help' for usage."}
 	}
 }
 
@@ -239,11 +239,11 @@ func runSetupCommand(args []string, homeDir string, stdin io.Reader, stdout, std
 	if err != nil {
 		return err
 	}
-	fs := flag.NewFlagSet("portico setup", flag.ContinueOnError)
+	fs := flag.NewFlagSet("tollarch setup", flag.ContinueOnError)
 	var flagBuf bytes.Buffer
 	fs.SetOutput(&flagBuf)
 
-	baseFlag := fs.String("base", "", "Portico gateway base URL")
+	baseFlag := fs.String("base", "", "Tollarch gateway base URL")
 	clientFlag := fs.String("client", "", "target client (claude|codex|opencode|pi|gemini-cli|dsh|cursor|all)")
 	modelFlag := fs.String("model", "", "default model ID")
 	opusFlag := fs.String("opus-model", "", "Claude Code Opus tier model override")
@@ -299,26 +299,26 @@ func runSetupCommand(args []string, homeDir string, stdin io.Reader, stdout, std
 		base, hintedHTTP = hint.GatewayURL, hint.AllowHTTP
 	}
 	if base == "" {
-		base = strings.TrimRight(strings.TrimSpace(os.Getenv("PORTICO_BASE_URL")), "/")
+		base = strings.TrimRight(strings.TrimSpace(os.Getenv("TOLLARCH_BASE_URL")), "/")
 	}
 	if base == "" {
-		return setupError{msg: "Add your gateway address with --base https://your-gateway, or run 'portico login' first."}
+		return setupError{msg: "Add your gateway address with --base https://your-gateway, or run 'tollarch login' first."}
 	}
 	trustedHTTP := *allowHTTP || hintedHTTP || (!explicitBase && cred != nil && cred.AllowHTTP && cred.GatewayURL == base)
 	if mode == "apply" && strings.HasPrefix(strings.ToLower(base), "http://") && !trustedHTTP {
 		return setupError{msg: "Use an HTTPS gateway, or rerun with --allow-http on a trusted network."}
 	}
 
-	envCode := popEnv("PORTICO_CONNECT_CODE")
+	envCode := popEnv("TOLLARCH_CONNECT_CODE")
 	preferredModel := strings.TrimSpace(*modelFlag)
-	if envModel := popEnv("PORTICO_CONNECT_MODEL"); preferredModel == "" {
+	if envModel := popEnv("TOLLARCH_CONNECT_MODEL"); preferredModel == "" {
 		preferredModel = envModel
 	}
 	customSlots := map[string]string{
-		"opus_model":     firstNonEmpty(strings.TrimSpace(*opusFlag), popEnv("PORTICO_CONNECT_OPUS_MODEL")),
-		"sonnet_model":   firstNonEmpty(strings.TrimSpace(*sonnetFlag), popEnv("PORTICO_CONNECT_SONNET_MODEL")),
-		"haiku_model":    firstNonEmpty(strings.TrimSpace(*haikuFlag), popEnv("PORTICO_CONNECT_HAIKU_MODEL")),
-		"subagent_model": firstNonEmpty(strings.TrimSpace(*subagentFlag), popEnv("PORTICO_CONNECT_SUBAGENT_MODEL")),
+		"opus_model":     firstNonEmpty(strings.TrimSpace(*opusFlag), popEnv("TOLLARCH_CONNECT_OPUS_MODEL")),
+		"sonnet_model":   firstNonEmpty(strings.TrimSpace(*sonnetFlag), popEnv("TOLLARCH_CONNECT_SONNET_MODEL")),
+		"haiku_model":    firstNonEmpty(strings.TrimSpace(*haikuFlag), popEnv("TOLLARCH_CONNECT_HAIKU_MODEL")),
+		"subagent_model": firstNonEmpty(strings.TrimSpace(*subagentFlag), popEnv("TOLLARCH_CONNECT_SUBAGENT_MODEL")),
 	}
 
 	if client == "" {
@@ -337,13 +337,13 @@ func runResetCommand(args []string, homeDir string, stdout, stderr io.Writer) er
 	if err != nil {
 		return err
 	}
-	fs := flag.NewFlagSet("portico reset", flag.ContinueOnError)
+	fs := flag.NewFlagSet("tollarch reset", flag.ContinueOnError)
 	var flagBuf bytes.Buffer
 	fs.SetOutput(&flagBuf)
 
 	clientFlag := fs.String("client", "", "client to reset (claude|codex|opencode|pi|gemini-cli|dsh)")
 	allFlag := fs.Bool("all", false, "reset all managed clients and remove stored personal key")
-	force := fs.Bool("force", false, "restore original backup even if non-Portico edits were made later")
+	force := fs.Bool("force", false, "restore original backup even if non-Tollarch edits were made later")
 
 	if err := fs.Parse(normalizeFlags(flagArgs)); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -353,7 +353,7 @@ func runResetCommand(args []string, homeDir string, stdout, stderr io.Writer) er
 		return setupError{msg: strings.TrimSpace(flagBuf.String())}
 	}
 	if fs.NArg() > 0 {
-		return setupError{msg: "Usage: portico reset [client] [--all] [--force]"}
+		return setupError{msg: "Usage: tollarch reset [client] [--all] [--force]"}
 	}
 
 	cred, _ := loadCredentials(homeDir)
@@ -371,7 +371,7 @@ func runResetCommand(args []string, homeDir string, stdout, stderr io.Writer) er
 		if err := removeCredentials(homeDir); err != nil {
 			return err
 		}
-		fmt.Fprintln(stdout, "Removed stored Portico credentials.")
+		fmt.Fprintln(stdout, "Removed stored Tollarch credentials.")
 		return nil
 	}
 
@@ -382,7 +382,7 @@ func runResetCommand(args []string, homeDir string, stdout, stderr io.Writer) er
 		} else {
 			detected, dErr := detectInstalledClient()
 			if dErr != nil {
-				return setupError{msg: "Specify which client to reset (e.g. 'portico reset claude') or pass --all."}
+				return setupError{msg: "Specify which client to reset (e.g. 'tollarch reset claude') or pass --all."}
 			}
 			client = detected
 		}
@@ -399,7 +399,7 @@ func runResetCommand(args []string, homeDir string, stdout, stderr io.Writer) er
 			if err := removeCredentials(homeDir); err != nil {
 				return err
 			}
-			fmt.Fprintln(stdout, "Removed stored Portico credentials.")
+			fmt.Fprintln(stdout, "Removed stored Tollarch credentials.")
 		} else {
 			cred.ManagedClients = remaining
 			_ = saveCredentials(homeDir, cred)
@@ -426,11 +426,11 @@ func restoreClient(client string, force bool, homeDir string, stdout, stderr io.
 		var unrecorded clientcfg.UnrecordedError
 		switch {
 		case errors.Is(err, clientcfg.ErrBackupNotFound):
-			return setupError{msg: "No Portico backup found under " + opts.BackupRoot + "."}
+			return setupError{msg: "No Tollarch backup found under " + opts.BackupRoot + "."}
 		case errors.Is(err, clientcfg.ErrEditedSinceSetup):
 			return setupError{msg: "Changes made after the first setup would be lost. Save them first, or rerun with --force to restore the original files anyway. " + strings.TrimPrefix(err.Error(), clientcfg.ErrEditedSinceSetup.Error()+": ")}
 		case errors.As(err, &unrecorded):
-			return setupError{msg: "An older version of portico did not record what it wrote, so changes that you made before the last setup can be lost. Save them from " + unrecorded.Backup + ", or rerun with --force to restore the original files anyway."}
+			return setupError{msg: "An older version of tollarch did not record what it wrote, so changes that you made before the last setup can be lost. Save them from " + unrecorded.Backup + ", or rerun with --force to restore the original files anyway."}
 		case err != nil:
 			return settingsError(err)
 		}
@@ -440,7 +440,7 @@ func restoreClient(client string, force bool, homeDir string, stdout, stderr io.
 }
 
 // settingsError says what to do about a backup that cannot be read. Without it,
-// portico would restore too little or take its own settings for the original.
+// tollarch would restore too little or take its own settings for the original.
 func settingsError(err error) error {
 	if errors.Is(err, clientcfg.ErrBackupUnreadable) {
 		return setupError{msg: "No setting was changed, because " + err.Error() + ". Repair this backup or move its folder away, then run the command again."}
@@ -459,7 +459,7 @@ func executeSetupOrRestore(
 	stdout, stderr io.Writer,
 ) error {
 	// Sign in first when this computer has no key for the gateway. A piped code
-	// or PORTICO_CONNECT_CODE still works for scripts.
+	// or TOLLARCH_CONNECT_CODE still works for scripts.
 	if mode == "apply" && envCode == "" && !hasKeyFor(cred, base) && isTerminal(stdin) {
 		var err error
 		if cred, err = signIn(base, allowHTTP, homeDir, cred, true, stdout, stderr); err != nil {
@@ -480,7 +480,7 @@ func executeSetupOrRestore(
 	}
 }
 
-// setupEveryClient sets up each client the way 'portico setup <client>' does.
+// setupEveryClient sets up each client the way 'tollarch setup <client>' does.
 func setupEveryClient(
 	base, mode string,
 	force, allowHTTP bool,
@@ -531,7 +531,7 @@ func setupEveryClient(
 		return setupError{msg: "Not set up: " + strings.Join(failed, ", ") + ". See the messages above."}
 	}
 	if done == 0 && preferredModel != "" {
-		return setupError{msg: fmt.Sprintf("No client was set up, because model %q is not available for any of them. Run 'portico models' to see your models.", preferredModel)}
+		return setupError{msg: fmt.Sprintf("No client was set up, because model %q is not available for any of them. Run 'tollarch models' to see your models.", preferredModel)}
 	}
 	if done == 0 {
 		return setupError{msg: "None of your models works with these clients. Ask your administrator for access."}
@@ -624,18 +624,18 @@ func detectInstalledClient() (string, error) {
 	_, hasCodex := exec.LookPath("codex")
 	switch {
 	case hasClaude == nil && hasCodex == nil:
-		return "", setupError{msg: "Both claude and codex are installed. Run 'portico setup claude' or 'portico setup codex'."}
+		return "", setupError{msg: "Both claude and codex are installed. Run 'tollarch setup claude' or 'tollarch setup codex'."}
 	case hasClaude == nil:
 		return "claude", nil
 	case hasCodex == nil:
 		return "codex", nil
 	default:
-		return "", setupError{msg: "No client detected. Run 'portico setup claude|codex|opencode|pi|gemini-cli|dsh'."}
+		return "", setupError{msg: "No client detected. Run 'tollarch setup claude|codex|opencode|pi|gemini-cli|dsh'."}
 	}
 }
 
 // fetchModelsWithPersonalKey queries granted models using a stored personal key
-// so re-running `portico setup` never needs a new one-time connect code.
+// so re-running `tollarch setup` never needs a new one-time connect code.
 func fetchModelsWithPersonalKey(base, key string) ([]clientcfg.Model, error) {
 	var payload portalModelsPayload
 	if err := portalGetJSON(base, key, "/portal/api/models", &payload); err == nil {
@@ -669,7 +669,7 @@ func fetchModelsWithPersonalKey(base, key string) ([]clientcfg.Model, error) {
 				Fixed:      m.FixedName,
 			})
 		}
-		// Prepend visible fixed model names (slots) so e.g. portico/coding can be chosen cleanly.
+		// Prepend visible fixed model names (slots) so e.g. tollarch/coding can be chosen cleanly.
 		if len(slots.Slots) > 0 && len(readyAny) > 0 {
 			slotProtos := readyAny
 			if len(readyAnthropic) > 0 {
@@ -738,7 +738,7 @@ func obtainKeyAndModels(
 		return "", nil, err
 	}
 	if !codePattern.MatchString(code) {
-		return "", nil, setupError{msg: "Not signed in. Run 'portico login' first."}
+		return "", nil, setupError{msg: "Not signed in. Run 'tollarch login' first."}
 	}
 	reply, err := exchangeCode(base, code, exchangeClient, preferredModel, customSlots)
 	if err != nil {
@@ -862,9 +862,9 @@ func runNativeClient(
 	isWindows := runtime.GOOS == "windows"
 	b := configBundle{
 		configPath: filepath.Join(root, cfgName),
-		envPath:    filepath.Join(root, "portico.env"),
-		statePath:  filepath.Join(root, ".portico-connect.json"),
-		marker:     fmt.Sprintf("# portico: written by Portico; undo with portico reset %s\n", client),
+		envPath:    filepath.Join(root, "tollarch.env"),
+		statePath:  filepath.Join(root, ".tollarch-connect.json"),
+		marker:     fmt.Sprintf("# tollarch: written by Tollarch; undo with tollarch reset %s\n", client),
 		windows:    isWindows,
 	}
 	if client == "claude" {
@@ -886,12 +886,12 @@ func runNativeClient(
 	hasRecord := false
 	if rawState := oldBytes[b.statePath]; rawState != nil {
 		if err := json.Unmarshal(rawState, &rec); err != nil {
-			return setupError{msg: "Could not read Portico connect state; configure manually or pass --force."}
+			return setupError{msg: "Could not read Tollarch connect state; configure manually or pass --force."}
 		}
 		hasRecord = true
 	}
 
-	// 'portico setup all' of older versions wrote the same file and kept a backup
+	// 'tollarch setup all' of older versions wrote the same file and kept a backup
 	// of its own. Unless that came after this record, it holds the original.
 	backupRoot := resolveHarnessBackupRoot(homeDir)
 	original, _, err := clientcfg.Original(backupRoot, b.configPath)
@@ -913,7 +913,7 @@ func runNativeClient(
 
 	if mode == "restore" {
 		if !allFirst && !hasRecord || hasRecord && !backupRe.MatchString(rec.Suffix) {
-			return setupError{msg: "No Portico backup found. Restore a saved config manually."}
+			return setupError{msg: "No Tollarch backup found. Restore a saved config manually."}
 		}
 		if !force && (rec.Dirty || changed) {
 			return setupError{msg: "Changes made after the first connect would be lost. Save them first, or rerun with --force to restore the original files anyway."}
@@ -958,12 +958,12 @@ func runNativeClient(
 		current = clientcfg.WithoutManagedBlock(current)
 	}
 	template := previewTemplate(base, client, preferredModel, customSlots)
-	_, observed, _, err := mergeClientSnippet(client, b.marker, current, template, "<PORTICO_API_KEY>")
+	_, observed, _, err := mergeClientSnippet(client, b.marker, current, template, "<TOLLARCH_API_KEY>")
 	if err != nil {
 		return err
 	}
-	if !hasRecord && client == "codex" && oldBytes[b.envPath] != nil && !porticoKeyFileRe.Match(oldBytes[b.envPath]) && mode == "apply" && !force {
-		return setupError{msg: "An unmanaged portico.env exists. Back it up or rerun with --force."}
+	if !hasRecord && client == "codex" && oldBytes[b.envPath] != nil && !tollarchKeyFileRe.Match(oldBytes[b.envPath]) && mode == "apply" && !force {
+		return setupError{msg: "An unmanaged tollarch.env exists. Back it up or rerun with --force."}
 	}
 	seen := snapshotManaged(client, observed, oldBytes[b.envPath])
 	for key := range observed {
@@ -973,7 +973,7 @@ func runNativeClient(
 		}
 	}
 	if hasRecord && (!allRan || allFirst) && !equalManagedMaps(seen, rec.Managed) && !force {
-		return setupError{msg: "Portico settings changed by hand. Save your changes or rerun with --force."}
+		return setupError{msg: "Tollarch settings changed by hand. Save your changes or rerun with --force."}
 	}
 
 	var (
@@ -1024,7 +1024,7 @@ func runNativeClient(
 			return cErr
 		}
 		if !codePattern.MatchString(code) {
-			return setupError{msg: "Not signed in. Run 'portico login' first."}
+			return setupError{msg: "Not signed in. Run 'tollarch login' first."}
 		}
 		reply, xErr := exchangeCode(base, code, client, preferredModel, customSlots)
 		if xErr != nil {
@@ -1066,7 +1066,7 @@ func runNativeClient(
 		if b.windows {
 			envText = personalKey + "\n"
 		} else {
-			envText = b.marker + "export PORTICO_API_KEY=" + personalKey + "\n"
+			envText = b.marker + "export TOLLARCH_API_KEY=" + personalKey + "\n"
 		}
 		changes[b.envPath] = []byte(envText)
 	}
@@ -1087,7 +1087,7 @@ func runNativeClient(
 
 	if !hasRecord || allFirst {
 		if !hasRecord {
-			rec = connectRecord{Suffix: ".portico-backup-" + strconv.FormatInt(time.Now().UnixNano(), 10), Existed: map[string]bool{}}
+			rec = connectRecord{Suffix: ".tollarch-backup-" + strconv.FormatInt(time.Now().UnixNano(), 10), Existed: map[string]bool{}}
 		}
 		for _, p := range b.files {
 			before := oldBytes[p]
@@ -1115,7 +1115,7 @@ func runNativeClient(
 	rec.Managed = snapshotManaged(client, managed, changes[b.envPath])
 	stateBytes, err := encodeJSONIndent(rec)
 	if err != nil {
-		return setupError{msg: "Could not encode Portico connect state."}
+		return setupError{msg: "Could not encode Tollarch connect state."}
 	}
 	changes[b.statePath] = stateBytes
 
@@ -1172,7 +1172,7 @@ func extractModelFromValidatedSnippet(client, snippet string) string {
 
 func printModel(model, note string, stdout io.Writer) {
 	if model == "" {
-		fmt.Fprintln(stdout, "Not signed in, so the model is not chosen yet. Run 'portico login' to see the real values.")
+		fmt.Fprintln(stdout, "Not signed in, so the model is not chosen yet. Run 'tollarch login' to see the real values.")
 		return
 	}
 	fmt.Fprintln(stdout, "Model:", model)
@@ -1230,7 +1230,7 @@ func runHarnessClient(
 			opts.Models = append(opts.Models, m.ID)
 		}
 	}
-	opts.APIKey = firstNonEmpty(personalKey, "<PORTICO_API_KEY>")
+	opts.APIKey = firstNonEmpty(personalKey, "<TOLLARCH_API_KEY>")
 	report, err := clientcfg.SyncAll(opts)
 	if err != nil {
 		return settingsError(err)
@@ -1276,7 +1276,7 @@ func previewTemplate(base, client, preferredModel string, customSlots map[string
 		}
 		env := map[string]string{
 			"ANTHROPIC_BASE_URL":   base,
-			"ANTHROPIC_AUTH_TOKEN": "<PORTICO_API_KEY>",
+			"ANTHROPIC_AUTH_TOKEN": "<TOLLARCH_API_KEY>",
 			"ANTHROPIC_MODEL":      model,
 		}
 		for _, key := range []string{"opus_model", "sonnet_model", "haiku_model", "subagent_model"} {
@@ -1373,13 +1373,13 @@ func exchangeCode(base, code, client, preferredModel string, customSlots map[str
 
 	req, err := http.NewRequest(http.MethodPost, base+"/connect/exchange", bytes.NewReader(body))
 	if err != nil {
-		return nil, setupError{msg: "Could not reach Portico. Check the gateway URL and network."}
+		return nil, setupError{msg: "Could not reach Tollarch. Check the gateway URL and network."}
 	}
 	req.Header.Set("Content-Type", "application/json")
 
 	res, err := newHTTPClient(20 * time.Second).Do(req)
 	if err != nil {
-		return nil, setupError{msg: "Could not reach Portico. Check the gateway URL and network."}
+		return nil, setupError{msg: "Could not reach Tollarch. Check the gateway URL and network."}
 	}
 	defer res.Body.Close()
 	if res.StatusCode >= 300 && res.StatusCode < 400 {
@@ -1390,11 +1390,11 @@ func exchangeCode(base, code, client, preferredModel string, customSlots map[str
 	}
 	raw, err := io.ReadAll(io.LimitReader(res.Body, 1024*1024))
 	if err != nil {
-		return nil, setupError{msg: "Could not read connect response from Portico."}
+		return nil, setupError{msg: "Could not read connect response from Tollarch."}
 	}
 	var out exchangeResponse
 	if err := json.Unmarshal(raw, &out); err != nil {
-		return nil, setupError{msg: "Portico returned malformed connect metadata."}
+		return nil, setupError{msg: "Tollarch returned malformed connect metadata."}
 	}
 	return &out, nil
 }
@@ -1427,12 +1427,12 @@ func validateSnippet(base, client, snippet string) (string, error) {
 		return "", setupError{msg: "Gateway returned unsafe client settings. No files changed; revoke the unused key in the portal."}
 	}
 	vals := map[string]string{}
-	for _, key := range []tomlKey{{"", "model"}, {"", "model_provider"}, {"model_providers.portico", "base_url"}, {"model_providers.portico", "wire_api"}} {
+	for _, key := range []tomlKey{{"", "model"}, {"", "model_provider"}, {"model_providers.tollarch", "base_url"}, {"model_providers.tollarch", "wire_api"}} {
 		if item, ok := found[key]; ok {
 			vals[key.name], _ = decodeTOMLString(item.match[4])
 		}
 	}
-	if vals["base_url"] != base+"/v1" || vals["model_provider"] != "portico" || vals["wire_api"] != "responses" || !modelPattern.MatchString(vals["model"]) {
+	if vals["base_url"] != base+"/v1" || vals["model_provider"] != "tollarch" || vals["wire_api"] != "responses" || !modelPattern.MatchString(vals["model"]) {
 		return "", setupError{msg: "Gateway returned unsafe client settings. No files changed; revoke the unused key in the portal."}
 	}
 	// Only the model comes from the gateway, so its TOML never reaches the file.
@@ -1518,9 +1518,9 @@ type tomlFound struct {
 }
 
 var tomlScope = map[string]map[string]bool{
-	"":                             {"model": true, "model_provider": true},
-	"model_providers.portico":      {"name": true, "base_url": true, "env_key": true, "wire_api": true},
-	"model_providers.portico.auth": {"command": true, "args": true, "timeout_ms": true},
+	"":                              {"model": true, "model_provider": true},
+	"model_providers.tollarch":      {"name": true, "base_url": true, "env_key": true, "wire_api": true},
+	"model_providers.tollarch.auth": {"command": true, "args": true, "timeout_ms": true},
 }
 
 // codexWebSearch stands for the member's choice about web search: the setting, or
@@ -1530,19 +1530,19 @@ var codexWebSearch = tomlKey{"", "web_search"}
 
 var codexWebSearchRe = regexp.MustCompile(`^(?:web_search\s*=|features\.web_search(?:_cached|_request)?\s*=\s*true\b)`)
 
-// codexKeysSinceRepair are the settings that older versions of portico left out.
+// codexKeysSinceRepair are the settings that older versions of tollarch left out.
 var codexKeysSinceRepair = map[string]bool{
-	"model_providers.portico.name":            true,
-	"model_providers.portico.auth.command":    true,
-	"model_providers.portico.auth.args":       true,
-	"model_providers.portico.auth.timeout_ms": true,
+	"model_providers.tollarch.name":            true,
+	"model_providers.tollarch.auth.command":    true,
+	"model_providers.tollarch.auth.args":       true,
+	"model_providers.tollarch.auth.timeout_ms": true,
 }
 
 // codexOtherAuthRe finds another way to sign in, which Codex refuses next to an auth command.
 var codexOtherAuthRe = regexp.MustCompile(`^(?:auth\s*[.=]|experimental_bearer_token\s*=|requires_openai_auth\s*=\s*true)`)
 
-// porticoKeyFileRe matches ~/.codex/portico.env as portico and the Client setup page write it.
-var porticoKeyFileRe = regexp.MustCompile(`^(?:# portico:[^\n]*\n)?(?:export PORTICO_API_KEY=)?ptc_[A-Za-z0-9_-]+\s*$`)
+// tollarchKeyFileRe matches ~/.codex/tollarch.env as tollarch and the Client setup page write it.
+var tollarchKeyFileRe = regexp.MustCompile(`^(?:# tollarch:[^\n]*\n)?(?:export TOLLARCH_API_KEY=)?tla_[A-Za-z0-9_-]+\s*$`)
 
 func splitLinesPreserveEnd(s string) []string {
 	if s == "" {
@@ -1586,9 +1586,9 @@ func locateTOML(lines []string) (map[string]int, map[tomlKey]tomlFound, error) {
 			} else {
 				section = header[1]
 			}
-			if (section == "?" && (strings.Contains(text, "model_providers") || strings.Contains(text, "portico"))) ||
+			if (section == "?" && (strings.Contains(text, "model_providers") || strings.Contains(text, "tollarch"))) ||
 				(seenSections[section] && tomlScope[section] != nil) {
-				return nil, nil, setupError{msg: "Unsupported Portico TOML table; configure manually."}
+				return nil, nil, setupError{msg: "Unsupported Tollarch TOML table; configure manually."}
 			}
 			seenSections[section] = true
 			starts[section] = i + 1
@@ -1604,16 +1604,16 @@ func locateTOML(lines []string) (map[string]int, map[tomlKey]tomlFound, error) {
 				m := tomlAssignRe.FindStringSubmatch(noNL)
 				tk := tomlKey{section: section, name: key}
 				if m == nil {
-					return nil, nil, setupError{msg: "Unsupported Portico TOML key syntax; configure manually."}
+					return nil, nil, setupError{msg: "Unsupported Tollarch TOML key syntax; configure manually."}
 				}
 				if _, dup := found[tk]; dup {
-					return nil, nil, setupError{msg: "Unsupported Portico TOML key syntax; configure manually."}
+					return nil, nil, setupError{msg: "Unsupported Tollarch TOML key syntax; configure manually."}
 				}
 				found[tk] = tomlFound{lineIdx: i, match: m}
-			} else if (section == "" || section == "model_providers") && (strings.Contains(lhs, "model_providers") || strings.Contains(lhs, "portico")) {
+			} else if (section == "" || section == "model_providers") && (strings.Contains(lhs, "model_providers") || strings.Contains(lhs, "tollarch")) {
 				return nil, nil, setupError{msg: "Unsupported provider TOML assignment; configure manually."}
-			} else if section == "model_providers.portico" && codexOtherAuthRe.MatchString(text) {
-				return nil, nil, setupError{msg: "Remove " + key + " from [model_providers.portico] in ~/.codex/config.toml, then run setup again. Codex does not accept it together with the settings of portico."}
+			} else if section == "model_providers.tollarch" && codexOtherAuthRe.MatchString(text) {
+				return nil, nil, setupError{msg: "Remove " + key + " from [model_providers.tollarch] in ~/.codex/config.toml, then run setup again. Codex does not accept it together with the settings of tollarch."}
 			}
 		}
 		if !strings.HasPrefix(text, "#") {
@@ -1653,18 +1653,18 @@ func mergeCodexTOML(marker string, raw []byte, snippet string) ([]byte, map[stri
 		{"", "model"},
 		{"", "model_provider"},
 		codexWebSearch,
-		{"model_providers.portico", "name"},
-		{"model_providers.portico", "base_url"},
-		{"model_providers.portico", "wire_api"},
-		{"model_providers.portico.auth", "command"},
-		{"model_providers.portico.auth", "args"},
-		{"model_providers.portico.auth", "timeout_ms"},
+		{"model_providers.tollarch", "name"},
+		{"model_providers.tollarch", "base_url"},
+		{"model_providers.tollarch", "wire_api"},
+		{"model_providers.tollarch.auth", "command"},
+		{"model_providers.tollarch.auth", "args"},
+		{"model_providers.tollarch.auth", "timeout_ms"},
 	}
 	// Codex refuses env_key next to an auth command, and it needs a variable that
 	// a new terminal does not have.
-	if old, ok := found[tomlKey{"model_providers.portico", "env_key"}]; ok {
+	if old, ok := found[tomlKey{"model_providers.tollarch", "env_key"}]; ok {
 		lines[old.lineIdx] = ""
-		if old.lineIdx > 0 && strings.HasPrefix(lines[old.lineIdx-1], "# portico: written by Portico") {
+		if old.lineIdx > 0 && strings.HasPrefix(lines[old.lineIdx-1], "# tollarch: written by Tollarch") {
 			lines[old.lineIdx-1] = ""
 		}
 	}
@@ -1680,7 +1680,7 @@ func mergeCodexTOML(marker string, raw []byte, snippet string) ([]byte, map[stri
 				continue
 			}
 			prefix := ""
-			if oldItem.lineIdx == 0 || !strings.HasPrefix(lines[oldItem.lineIdx-1], "# portico: written by Portico") {
+			if oldItem.lineIdx == 0 || !strings.HasPrefix(lines[oldItem.lineIdx-1], "# tollarch: written by Tollarch") {
 				prefix = marker
 			}
 			nl := "\n"
@@ -1762,7 +1762,7 @@ func snapshotManaged(client string, values map[string]string, envBytes []byte) m
 		out[k] = digestHex(buf.Bytes())
 	}
 	if client == "codex" {
-		out["portico.env"] = digestHex(envBytes)
+		out["tollarch.env"] = digestHex(envBytes)
 	}
 	return out
 }
@@ -1827,7 +1827,7 @@ func atomicWriteFileWithMode(dir, target string, data []byte, perm os.FileMode) 
 		}
 		return nil
 	}
-	tmp, err := os.CreateTemp(dir, ".portico-*")
+	tmp, err := os.CreateTemp(dir, ".tollarch-*")
 	if err != nil {
 		return err
 	}
@@ -1883,17 +1883,17 @@ func checkGatewayKey(base, key string, stdout, stderr io.Writer) {
 	req.Header.Set("Authorization", "Bearer "+key)
 	res, err := newHTTPClient(10 * time.Second).Do(req)
 	if err != nil {
-		fmt.Fprintln(stderr, "Could not verify the key with Portico. Check the gateway before running the client.")
+		fmt.Fprintln(stderr, "Could not verify the key with Tollarch. Check the gateway before running the client.")
 		return
 	}
 	_ = res.Body.Close()
 	if res.StatusCode >= 200 && res.StatusCode < 300 {
-		fmt.Fprintln(stdout, "Portico accepted the personal key.")
+		fmt.Fprintln(stdout, "Tollarch accepted the personal key.")
 	} else {
-		fmt.Fprintln(stderr, "Could not verify the key with Portico. Check the gateway before running the client.")
+		fmt.Fprintln(stderr, "Could not verify the key with Tollarch. Check the gateway before running the client.")
 	}
 }
 
 func redactCredentialHint(msg string) string {
-	return keyPattern.ReplaceAllString(msg, "ptc_****")
+	return keyPattern.ReplaceAllString(msg, "tla_****")
 }

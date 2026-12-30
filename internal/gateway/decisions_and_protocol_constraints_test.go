@@ -9,11 +9,11 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/caoergou/portico/internal/catalog"
+	"github.com/caoergou/tollarch/internal/catalog"
 )
 
 func TestWireConstraintsPreEgressStrippingAndAuditTraceForensics(t *testing.T) {
-	t.Setenv("PORTICO_ALLOW_LOOPBACK_EGRESS", "1")
+	t.Setenv("TOLLARCH_ALLOW_LOOPBACK_EGRESS", "1")
 	e := setup(t)
 	e.g.Catalog = catalog.NewEmbedded()
 	catalogTestSealKey(t)
@@ -78,12 +78,12 @@ func TestWireConstraintsPreEgressStrippingAndAuditTraceForensics(t *testing.T) {
 		t.Fatalf("expected temperature and top_p stripped by WireConstraints before egress, got: %+v", gotBody)
 	}
 
-	compatHdr := w.Header().Get("X-Portico-Compat-Warnings")
+	compatHdr := w.Header().Get("X-Tollarch-Compat-Warnings")
 	if !strings.Contains(compatHdr, "auto_stripped_disabled_param:temperature") || !strings.Contains(compatHdr, "auto_stripped_disabled_param:top_p") {
-		t.Fatalf("expected X-Portico-Compat-Warnings header, got %q", compatHdr)
+		t.Fatalf("expected X-Tollarch-Compat-Warnings header, got %q", compatHdr)
 	}
 
-	reqID := w.Header().Get("X-Portico-Request-Id")
+	reqID := w.Header().Get("X-Tollarch-Request-Id")
 	aCode, auditData, aRaw := e.do(http.MethodGet, "/admin/api/audit?request_id="+reqID, "ka", nil)
 	if aCode != http.StatusOK {
 		t.Fatalf("audit lookup failed: %d %s", aCode, aRaw)
@@ -100,7 +100,7 @@ func TestWireConstraintsPreEgressStrippingAndAuditTraceForensics(t *testing.T) {
 }
 
 func TestDecisionsEndpointBooleanChoiceRubricAndProxyRole(t *testing.T) {
-	t.Setenv("PORTICO_ALLOW_LOOPBACK_EGRESS", "1")
+	t.Setenv("TOLLARCH_ALLOW_LOOPBACK_EGRESS", "1")
 	e := setup(t)
 	e.g.Catalog = catalog.NewEmbedded()
 	catalogTestSealKey(t)
@@ -202,7 +202,7 @@ func TestDecisionsEndpointBooleanChoiceRubricAndProxyRole(t *testing.T) {
 }
 
 func TestProviderModelsCanonicalRelayJoinCodingPlanFallbackAndCatalogProxySync(t *testing.T) {
-	t.Setenv("PORTICO_ALLOW_LOOPBACK_EGRESS", "1")
+	t.Setenv("TOLLARCH_ALLOW_LOOPBACK_EGRESS", "1")
 	e := setup(t)
 	e.g.Catalog = catalog.NewEmbedded()
 	catalogTestSealKey(t)
@@ -277,7 +277,7 @@ func TestProviderModelsCanonicalRelayJoinCodingPlanFallbackAndCatalogProxySync(t
 }
 
 func TestDecisionsNativeCanonicalIRAcrossAnthropicAndFailoverToResponses(t *testing.T) {
-	t.Setenv("PORTICO_ALLOW_LOOPBACK_EGRESS", "1")
+	t.Setenv("TOLLARCH_ALLOW_LOOPBACK_EGRESS", "1")
 	e := setup(t)
 	catalogTestSealKey(t)
 

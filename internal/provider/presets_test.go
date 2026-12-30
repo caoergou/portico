@@ -14,13 +14,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/manifest"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/manifest"
 )
 
 func TestProviderPresetShape(t *testing.T) {
 	seenID, seenEnv := map[string]bool{}, map[string]bool{}
-	credentialName := regexp.MustCompile(`^PORTICO_CHANNEL_KEY_[A-Z0-9_]+$`)
+	credentialName := regexp.MustCompile(`^TOLLARCH_CHANNEL_KEY_[A-Z0-9_]+$`)
 	for _, d := range Presets() {
 		t.Run(d.ID, func(t *testing.T) {
 			if d.ID == "" || seenID[d.ID] {
@@ -283,11 +283,11 @@ func TestVendorPresetCatalogAuth(t *testing.T) {
 
 func TestRegionalModelDiscovery(t *testing.T) {
 	for _, tc := range []struct{ provider, catalog, host, messages, env string }{
-		{"moonshotai-cn", "moonshotai", "api.moonshot.ai", "/anthropic", "PORTICO_CHANNEL_KEY_MOONSHOT_GLOBAL"},
-		{"minimax-cn", "minimax", "api.minimax.io", "/anthropic", "PORTICO_CHANNEL_KEY_MINIMAX_GLOBAL"},
-		{"tencent-tokenhub", "tencent-tokenhub", "tokenhub-intl.tencentmaas.com", "", "PORTICO_CHANNEL_KEY_TENCENT_SINGAPORE"},
-		{"siliconflow-cn", "siliconflow", "api.siliconflow.com", "", "PORTICO_CHANNEL_KEY_SILICONFLOW_GLOBAL"},
-		{"stepfun", "stepfun-ai", "api.stepfun.ai", "/v1", "PORTICO_CHANNEL_KEY_STEPFUN_GLOBAL"},
+		{"moonshotai-cn", "moonshotai", "api.moonshot.ai", "/anthropic", "TOLLARCH_CHANNEL_KEY_MOONSHOT_GLOBAL"},
+		{"minimax-cn", "minimax", "api.minimax.io", "/anthropic", "TOLLARCH_CHANNEL_KEY_MINIMAX_GLOBAL"},
+		{"tencent-tokenhub", "tencent-tokenhub", "tokenhub-intl.tencentmaas.com", "", "TOLLARCH_CHANNEL_KEY_TENCENT_SINGAPORE"},
+		{"siliconflow-cn", "siliconflow", "api.siliconflow.com", "", "TOLLARCH_CHANNEL_KEY_SILICONFLOW_GLOBAL"},
+		{"stepfun", "stepfun-ai", "api.stepfun.ai", "/v1", "TOLLARCH_CHANNEL_KEY_STEPFUN_GLOBAL"},
 	} {
 		t.Run(tc.provider, func(t *testing.T) {
 			const key = "regional-test-key"

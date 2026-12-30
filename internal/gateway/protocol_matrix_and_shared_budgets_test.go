@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/model"
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/model"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
 func TestWave2_Full16CellHTTPProtocolMatrix(t *testing.T) {
@@ -225,7 +225,7 @@ func TestWave2_CompatWarningsAndForeignReasoningFailoverStripHTTP(t *testing.T) 
 		t.Fatalf("create responses channel: %d %s", code, raw)
 	}
 
-	// 1. Anthropic thinking + conflicting temperature=0.5 + Bedrock cache_control.ttl -> auto-stripped with X-Portico-Compat-Warnings.
+	// 1. Anthropic thinking + conflicting temperature=0.5 + Bedrock cache_control.ttl -> auto-stripped with X-Tollarch-Compat-Warnings.
 	msgPayload := `{
 		"model":"claude-think",
 		"max_tokens":2048,
@@ -245,7 +245,7 @@ func TestWave2_CompatWarningsAndForeignReasoningFailoverStripHTTP(t *testing.T) 
 	if w1.Code != http.StatusOK {
 		t.Fatalf("expected 200 on parameter-negotiated Messages call, got %d: %s", w1.Code, w1.Body.String())
 	}
-	warns1 := w1.Header().Get("X-Portico-Compat-Warnings")
+	warns1 := w1.Header().Get("X-Tollarch-Compat-Warnings")
 	if !strings.Contains(warns1, model.WarnAutoStrippedSamplingParamsForThinking) || !strings.Contains(warns1, model.WarnStrippedUnsupportedCacheTTL) {
 		t.Fatalf("expected thinking + bedrock cache_ttl warnings in header, got %q", warns1)
 	}
@@ -253,7 +253,7 @@ func TestWave2_CompatWarningsAndForeignReasoningFailoverStripHTTP(t *testing.T) 
 		t.Fatalf("expected conflicting temperature stripped before upstream egress: %#v", seenBedrockBody)
 	}
 
-	// 2. Portable portico:rs1 reasoning envelope sealed for claude-sonnet-4-5 sent to gpt-5 WITHOUT session pin -> strips foreign encrypted_content, preserves summary, emits warning!
+	// 2. Portable tollarch:rs1 reasoning envelope sealed for claude-sonnet-4-5 sent to gpt-5 WITHOUT session pin -> strips foreign encrypted_content, preserves summary, emits warning!
 	foreignEnv, err := model.SealReasoningEnvelope(model.ReasoningEnvelopePayload{
 		ProviderFamily: "anthropic",
 		ModelID:        "claude-sonnet-4-5",
@@ -283,14 +283,14 @@ func TestWave2_CompatWarningsAndForeignReasoningFailoverStripHTTP(t *testing.T) 
 	e.g.Bus.Wait()
 
 	if w2.Code != http.StatusOK {
-		t.Fatalf("expected 200 on mid-chat model switch with portico:rs1 envelope, got %d: %s", w2.Code, w2.Body.String())
+		t.Fatalf("expected 200 on mid-chat model switch with tollarch:rs1 envelope, got %d: %s", w2.Code, w2.Body.String())
 	}
-	warns2 := w2.Header().Get("X-Portico-Compat-Warnings")
+	warns2 := w2.Header().Get("X-Tollarch-Compat-Warnings")
 	if !strings.Contains(warns2, model.WarnStrippedForeignReasoningEnvelope) {
-		t.Fatalf("expected %s in X-Portico-Compat-Warnings, got %q", model.WarnStrippedForeignReasoningEnvelope, warns2)
+		t.Fatalf("expected %s in X-Tollarch-Compat-Warnings, got %q", model.WarnStrippedForeignReasoningEnvelope, warns2)
 	}
 	rawSeen, _ := json.Marshal(seenOpenAIBody)
-	if strings.Contains(string(rawSeen), "portico:rs1.") || strings.Contains(string(rawSeen), "sig_claude_secret") {
+	if strings.Contains(string(rawSeen), "tollarch:rs1.") || strings.Contains(string(rawSeen), "sig_claude_secret") {
 		t.Fatalf("foreign encrypted reasoning leaked to gpt-5 upstream: %s", rawSeen)
 	}
 	if !strings.Contains(string(rawSeen), "Readable summary kept across switch") {
@@ -336,15 +336,15 @@ func TestWave2_ScopedAPIKeysAndGroupSharedBudgetPoolsHTTP(t *testing.T) {
 		limitsRequest(t, e, "PUT", "/admin/api/model-access/"+spec.pub, "alice", "", `{"groups":["eng","design"],"revision":0}`, http.StatusOK)
 	}
 
-	// Configure slot portico/coding -> allowed-pro so we also verify slot-scoped keys.
-	limitsRequest(t, e, "PUT", "/admin/api/slots", "alice", "", `{"name":"portico/coding","primary_model":"allowed-pro","revision":0}`, http.StatusOK)
+	// Configure slot tollarch/coding -> allowed-pro so we also verify slot-scoped keys.
+	limitsRequest(t, e, "PUT", "/admin/api/slots", "alice", "", `{"name":"tollarch/coding","primary_model":"allowed-pro","revision":0}`, http.StatusOK)
 
 	// 1. Issue a Scoped API Key via POST /portal/api/keys for bob.
 	exp := time.Now().UTC().Add(2 * time.Hour).Format(time.RFC3339)
 	createKeyBody := fmt.Sprintf(`{
 		"name":"ci-scoped-key",
 		"expires_at":%q,
-		"allowed_models":["portico/coding","allowed-*"],
+		"allowed_models":["tollarch/coding","allowed-*"],
 		"sub_budget_micros":1500,
 		"ip_allowlist_cidr":"203.0.113.0/24"
 	}`, exp)
@@ -390,8 +390,8 @@ func TestWave2_ScopedAPIKeysAndGroupSharedBudgetPoolsHTTP(t *testing.T) {
 		t.Fatalf("expected 403 for model outside key scope, got %d hits=%d body=%s", w.Code, forbiddenHits.Load(), w.Body.String())
 	}
 
-	// 1c. Allowed IP + slot portico/coding within sub_budget_micros (bound ~850 <= 1500, settles 180) -> 200 OK!
-	if w := callWithKeyAndIP(issued.Key, "203.0.113.10:4321", "portico/coding", 10); w.Code != http.StatusOK || allowedHits.Load() != 1 {
+	// 1c. Allowed IP + slot tollarch/coding within sub_budget_micros (bound ~850 <= 1500, settles 180) -> 200 OK!
+	if w := callWithKeyAndIP(issued.Key, "203.0.113.10:4321", "tollarch/coding", 10); w.Code != http.StatusOK || allowedHits.Load() != 1 {
 		t.Fatalf("expected 200 for slot in key scope, got %d hits=%d body=%s", w.Code, allowedHits.Load(), w.Body.String())
 	}
 

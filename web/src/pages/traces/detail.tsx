@@ -75,7 +75,7 @@ const PROTOCOL_LABELS: Record<string, string> = {
   anthropic: "Anthropic Messages",
   messages: "Anthropic Messages",
   gemini: "Gemini",
-  "portico-decision": "Portico Decisions",
+  "tollarch-decision": "Tollarch Decisions",
 }
 
 export function formatProtocol(protocol: string): string {

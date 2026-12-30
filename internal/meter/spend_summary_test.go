@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
+	"github.com/caoergou/tollarch/internal/access"
 )
 
 func openSpendLedger(t testing.TB) (*Ledger, *access.SQLiteStore) {

@@ -14,25 +14,25 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/caoergou/portico/internal/gateway"
+	"github.com/caoergou/tollarch/internal/gateway"
 )
 
 const requestsUsage = `usage:
-  portico-server requests [-user <id>] [-key <name or id>] [-session <hash>] [-status error]
+  tollarch-server requests [-user <id>] [-key <name or id>] [-session <hash>] [-status error]
                           [-since 24h] [-until <time>] [-limit 50] [-json]
-  portico-server requests -id <request id>
+  tollarch-server requests -id <request id>
 
 Lists recorded requests, newest first, through the operator socket of the running
 server. -since and -until take a duration before now or an RFC 3339 time.
 UPLOAD MS is the time the client took to send the request. REPLY MS starts after
 it. What members sent and received is never shown.`
 
-// runRequests is `portico-server requests`: read-only diagnosis without the web console.
+// runRequests is `tollarch-server requests`: read-only diagnosis without the web console.
 func runRequests(args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("requests", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.Usage = func() { fmt.Fprintln(stderr, requestsUsage) }
-	socket := fs.String("socket", "", "operator socket path (default from PORTICO_OPERATOR_SOCKET or the database)")
+	socket := fs.String("socket", "", "operator socket path (default from TOLLARCH_OPERATOR_SOCKET or the database)")
 	asJSON := fs.Bool("json", false, "print every field as JSON")
 	query := url.Values{}
 	for name, param := range map[string]string{"user": "user", "key": "key", "session": "session", "status": "status",

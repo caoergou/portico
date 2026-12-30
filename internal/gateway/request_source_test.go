@@ -18,11 +18,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/config"
-	"github.com/caoergou/portico/internal/hooks"
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/config"
+	"github.com/caoergou/tollarch/internal/hooks"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 // sourceStores runs a test with SQLite and PostgreSQL. reopen starts the
@@ -51,7 +51,7 @@ func sourceStores(t *testing.T, run func(t *testing.T, e *env, reopen func() *en
 			return e
 		})
 	}
-	t.Run("SQLite", func(t *testing.T) { each(t, filepath.Join(t.TempDir(), "portico.db")) })
+	t.Run("SQLite", func(t *testing.T) { each(t, filepath.Join(t.TempDir(), "tollarch.db")) })
 	t.Run("PostgreSQL", func(t *testing.T) { each(t, postgresTestDSN(t)) })
 }
 
@@ -73,7 +73,7 @@ func callFrom(t *testing.T, e *env, ip, userAgent, key, path, body string, want 
 	w := httptest.NewRecorder()
 	e.g.Handler().ServeHTTP(w, r)
 	e.g.Bus.Wait()
-	id := w.Header().Get("X-Portico-Request-Id")
+	id := w.Header().Get("X-Tollarch-Request-Id")
 	if w.Code != want || id == "" {
 		t.Fatalf("%s from %s: %d, want %d, request %q: %s", path, ip, w.Code, want, id, w.Body)
 	}
@@ -157,7 +157,7 @@ func TestRecordedAddressFollowsTrustedProxies(t *testing.T) {
 		w := httptest.NewRecorder()
 		e.g.Handler().ServeHTTP(w, r)
 		e.g.Bus.Wait()
-		if got := sourceOf(t, e, w.Header().Get("X-Portico-Request-Id"))[0]; got != want {
+		if got := sourceOf(t, e, w.Header().Get("X-Tollarch-Request-Id"))[0]; got != want {
 			t.Errorf("from %s: recorded %q, want %q", remote, got, want)
 		}
 	}
@@ -370,7 +370,7 @@ func TestAddressesStayWithAdministrators(t *testing.T) {
 		scrape := httptest.NewRequest(http.MethodGet, "/metrics", nil)
 		scrape.RemoteAddr = "127.0.0.1:9"
 		e.g.Handler().ServeHTTP(w, scrape)
-		if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "portico_requests_total{") || strings.Contains(w.Body.String(), own) || strings.Contains(w.Body.String(), theirs) {
+		if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "tollarch_requests_total{") || strings.Contains(w.Body.String(), own) || strings.Contains(w.Body.String(), theirs) {
 			t.Errorf("metrics: %d %s", w.Code, w.Body)
 		}
 	})
@@ -396,7 +396,7 @@ func TestUnknownClientsAreNotGroupedIntoSessions(t *testing.T) {
 
 func TestIPRetentionSetting(t *testing.T) {
 	load := func(line string) (*config.Config, error) {
-		path := filepath.Join(t.TempDir(), "portico.yaml")
+		path := filepath.Join(t.TempDir(), "tollarch.yaml")
 		if err := os.WriteFile(path, []byte("listen: :0\n"+line), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -412,11 +412,11 @@ func TestIPRetentionSetting(t *testing.T) {
 			t.Errorf("%q: %v", line, err)
 		}
 	}
-	t.Setenv("PORTICO_IP_RETENTION_DAYS", "30")
+	t.Setenv("TOLLARCH_IP_RETENTION_DAYS", "30")
 	if c, err := load("ip_retention_days: 10\n"); err != nil || c.IPRetention() != 30 {
 		t.Errorf("the environment does not win: %v", err)
 	}
-	t.Setenv("PORTICO_IP_RETENTION_DAYS", "a month")
+	t.Setenv("TOLLARCH_IP_RETENTION_DAYS", "a month")
 	if _, err := load(""); err == nil {
 		t.Error("a malformed value was accepted")
 	}
@@ -673,7 +673,7 @@ func mcpErrorTextAndHasID(t *testing.T, raw, wantID string) string {
 }
 
 // Every tool, skill, MCP, probe and portal trial route that records a call
-// returns that exact record's ID in X-Portico-Request-Id and in any error body,
+// returns that exact record's ID in X-Tollarch-Request-Id and in any error body,
 // whether the call was refused, failed upstream, or succeeded.
 func TestRecordedRoutesAnswerWithTheirRecordID(t *testing.T) {
 	e := setup(t)
@@ -681,9 +681,9 @@ func TestRecordedRoutesAnswerWithTheirRecordID(t *testing.T) {
 
 	assertHTTP := func(label string, w *httptest.ResponseRecorder, wantCode int, wantStatus string) {
 		t.Helper()
-		id := w.Header().Get("X-Portico-Request-Id")
+		id := w.Header().Get("X-Tollarch-Request-Id")
 		if w.Code != wantCode || id == "" {
-			t.Fatalf("%s: status=%d (want %d) X-Portico-Request-Id=%q body=%s", label, w.Code, wantCode, id, w.Body.String())
+			t.Fatalf("%s: status=%d (want %d) X-Tollarch-Request-Id=%q body=%s", label, w.Code, wantCode, id, w.Body.String())
 		}
 		if wantCode >= 400 {
 			if bodyID := errorRequestIDFromBody(t, w.Body.String()); bodyID != id {
@@ -705,9 +705,9 @@ func TestRecordedRoutesAnswerWithTheirRecordID(t *testing.T) {
 			"params":  map[string]any{"name": tool, "arguments": args},
 		})
 		w := limitsResponse(e, http.MethodPost, "/mcp", user, key, string(rawBody))
-		id := w.Header().Get("X-Portico-Request-Id")
+		id := w.Header().Get("X-Tollarch-Request-Id")
 		if w.Code != http.StatusOK || id == "" {
-			t.Fatalf("%s: status=%d X-Portico-Request-Id=%q body=%s", label, w.Code, id, w.Body.String())
+			t.Fatalf("%s: status=%d X-Tollarch-Request-Id=%q body=%s", label, w.Code, id, w.Body.String())
 		}
 		if wantErr {
 			mcpErrorTextAndHasID(t, w.Body.String(), id)
@@ -724,10 +724,10 @@ func TestRecordedRoutesAnswerWithTheirRecordID(t *testing.T) {
 	assertHTTP("v1 images ok", limitsResponse(e, http.MethodPost, "/v1/images/generations", "", "kc", `{"prompt":"cat"}`), http.StatusOK, "ok")
 	assertHTTP("portal try images ok", limitsResponse(e, http.MethodPost, "/portal/api/try/images/generations", "carol", "", `{"prompt":"cat"}`), http.StatusOK, "ok")
 
-	assertHTTP("v1 search refused", limitsResponse(e, http.MethodPost, "/v1/search", "", "kd", `{"query":"portico"}`), http.StatusForbidden, "denied")
-	assertHTTP("portal try search refused", limitsResponse(e, http.MethodPost, "/portal/api/try/search", "dan", "", `{"query":"portico"}`), http.StatusForbidden, "denied")
-	assertHTTP("v1 search ok", limitsResponse(e, http.MethodPost, "/v1/search", "", "kb", `{"query":"portico"}`), http.StatusOK, "ok")
-	assertHTTP("portal try search ok", limitsResponse(e, http.MethodPost, "/portal/api/try/search", "bob", "", `{"query":"portico"}`), http.StatusOK, "ok")
+	assertHTTP("v1 search refused", limitsResponse(e, http.MethodPost, "/v1/search", "", "kd", `{"query":"tollarch"}`), http.StatusForbidden, "denied")
+	assertHTTP("portal try search refused", limitsResponse(e, http.MethodPost, "/portal/api/try/search", "dan", "", `{"query":"tollarch"}`), http.StatusForbidden, "denied")
+	assertHTTP("v1 search ok", limitsResponse(e, http.MethodPost, "/v1/search", "", "kb", `{"query":"tollarch"}`), http.StatusOK, "ok")
+	assertHTTP("portal try search ok", limitsResponse(e, http.MethodPost, "/portal/api/try/search", "bob", "", `{"query":"tollarch"}`), http.StatusOK, "ok")
 
 	assertHTTP("v1 skill ok", limitsResponse(e, http.MethodGet, "/v1/skills/demo-skill", "", "ka", ""), http.StatusOK, "ok")
 	assertHTTP("portal skill ok", limitsResponse(e, http.MethodGet, "/portal/api/skills/demo-skill", "alice", "", ""), http.StatusOK, "ok")
@@ -739,8 +739,8 @@ func TestRecordedRoutesAnswerWithTheirRecordID(t *testing.T) {
 
 	assertMCP("mcp image refused", "", "kb", "generate_image", map[string]any{"prompt": "cat"}, true, "denied")
 	assertMCP("mcp image ok", "", "ka", "generate_image", map[string]any{"prompt": "cat"}, false, "ok")
-	assertMCP("mcp search refused", "", "kd", "web_search", map[string]any{"query": "portico"}, true, "denied")
-	assertMCP("mcp search ok", "", "kb", "web_search", map[string]any{"query": "portico"}, false, "ok")
+	assertMCP("mcp search refused", "", "kd", "web_search", map[string]any{"query": "tollarch"}, true, "denied")
+	assertMCP("mcp search ok", "", "kb", "web_search", map[string]any{"query": "tollarch"}, false, "ok")
 	assertMCP("mcp get_skill ok", "", "ka", "get_skill", map[string]any{"name": "demo-skill"}, false, "ok")
 	assertMCP("mcp get_skill failed", "", "ka", "get_skill", map[string]any{"name": "demo-skill", "file": "missing.md"}, true, "error")
 	assertMCP("mcp upstream refused", "", "kc", "mcp-demo-docs__whoami", map[string]any{}, true, "denied")
@@ -765,8 +765,8 @@ func TestRecordedRoutesAnswerWithTheirRecordID(t *testing.T) {
 			broken = append(broken, m)
 		}
 	}
-	t.Setenv("PORTICO_SECRET_BROKEN_SEARCH_API_KEY", "k")
-	t.Setenv("PORTICO_SECRET_BROKEN_IMAGE_API_KEY", "k")
+	t.Setenv("TOLLARCH_SECRET_BROKEN_SEARCH_API_KEY", "k")
+	t.Setenv("TOLLARCH_SECRET_BROKEN_IMAGE_API_KEY", "k")
 	broken = append(broken,
 		&manifest.Manifest{
 			ID: "broken-search", Kind: manifest.KindTool, Category: "web-search@1", Adapter: "tavily",
@@ -788,10 +788,10 @@ func TestRecordedRoutesAnswerWithTheirRecordID(t *testing.T) {
 
 	assertHTTP("v1 images upstream failed", limitsResponse(e, http.MethodPost, "/v1/images/generations", "", "ka", `{"prompt":"cat"}`), http.StatusBadGateway, "error")
 	assertHTTP("portal try images circuit-open failed", limitsResponse(e, http.MethodPost, "/portal/api/try/images/generations", "alice", "", `{"prompt":"cat"}`), http.StatusServiceUnavailable, "error")
-	assertHTTP("v1 search upstream failed", limitsResponse(e, http.MethodPost, "/v1/search", "", "ka", `{"query":"portico"}`), http.StatusBadGateway, "unknown")
-	assertHTTP("portal try search circuit-open failed", limitsResponse(e, http.MethodPost, "/portal/api/try/search", "alice", "", `{"query":"portico"}`), http.StatusServiceUnavailable, "error")
+	assertHTTP("v1 search upstream failed", limitsResponse(e, http.MethodPost, "/v1/search", "", "ka", `{"query":"tollarch"}`), http.StatusBadGateway, "unknown")
+	assertHTTP("portal try search circuit-open failed", limitsResponse(e, http.MethodPost, "/portal/api/try/search", "alice", "", `{"query":"tollarch"}`), http.StatusServiceUnavailable, "error")
 	assertMCP("mcp image upstream failed", "", "ka", "generate_image", map[string]any{"prompt": "cat"}, true, "error")
-	assertMCP("mcp search upstream failed", "", "ka", "web_search", map[string]any{"query": "portico"}, true, "error")
+	assertMCP("mcp search upstream failed", "", "ka", "web_search", map[string]any{"query": "tollarch"}, true, "error")
 	assertMCP("mcp upstream call failed", "", "ka", "broken-mcp__ping", map[string]any{}, true, "error")
 
 	// 3. Channel probe and feature probe refusals/failures carry the recorded request_id in header and error JSON.
@@ -810,16 +810,16 @@ func TestRecordedRoutesAnswerWithTheirRecordID(t *testing.T) {
 }
 
 // A static guard over internal/gateway ensures every site that constructs a
-// metered Call either goes through beginCall (which binds X-Portico-Request-Id
+// metered Call either goes through beginCall (which binds X-Tollarch-Request-Id
 // on the active HTTP response) or belongs to the audited set of handlers that
-// set X-Portico-Request-Id (or return per-item probe IDs in a batch response).
+// set X-Tollarch-Request-Id (or return per-item probe IDs in a batch response).
 func TestEveryCallRecordingSiteBindsRequestID(t *testing.T) {
 	allowedCallConstructors := map[string]bool{
-		"beginCall":              true, // binds X-Portico-Request-Id synchronously via bindRecordedRequestID
-		"newProbeCall":           true, // probeChannel/handleFeatureProbes set X-Portico-Request-Id; batch publish/testSupplier return per-route request_id
-		"failBody":               true, // sets w.Header().Set("X-Portico-Request-Id", call.RequestID)
-		"recordChannelRejection": true, // sets w.Header().Set("X-Portico-Request-Id", call.RequestID)
-		"rejectPausedSession":    true, // sets w.Header().Set("X-Portico-Request-Id", call.RequestID)
+		"beginCall":              true, // binds X-Tollarch-Request-Id synchronously via bindRecordedRequestID
+		"newProbeCall":           true, // probeChannel/handleFeatureProbes set X-Tollarch-Request-Id; batch publish/testSupplier return per-route request_id
+		"failBody":               true, // sets w.Header().Set("X-Tollarch-Request-Id", call.RequestID)
+		"recordChannelRejection": true, // sets w.Header().Set("X-Tollarch-Request-Id", call.RequestID)
+		"rejectPausedSession":    true, // sets w.Header().Set("X-Tollarch-Request-Id", call.RequestID)
 		"checkBudget":            true, // read-only policy check; never emits MeterRecord
 		"prepareSlotFallback":    true, // read-only policy check carrying existing call.RequestID; never emits MeterRecord
 	}
@@ -857,7 +857,7 @@ func TestEveryCallRecordingSiteBindsRequestID(t *testing.T) {
 					if id, ok := node.Type.(*ast.Ident); ok && id.Name == "Call" {
 						if !allowedCallConstructors[fnName] {
 							pos := fset.Position(node.Pos())
-							t.Errorf("%s:%d: unexpected Call construction in %s; route through beginCall or bind X-Portico-Request-Id and register here", pos.Filename, pos.Line, fnName)
+							t.Errorf("%s:%d: unexpected Call construction in %s; route through beginCall or bind X-Tollarch-Request-Id and register here", pos.Filename, pos.Line, fnName)
 						}
 					}
 				case *ast.CallExpr:
@@ -867,7 +867,7 @@ func TestEveryCallRecordingSiteBindsRequestID(t *testing.T) {
 						}
 						if id.Name == "newProbeCall" && !allowedProbeCallers[fnName] {
 							pos := fset.Position(node.Pos())
-							t.Errorf("%s:%d: unexpected newProbeCall in %s; verify X-Portico-Request-Id binding", pos.Filename, pos.Line, fnName)
+							t.Errorf("%s:%d: unexpected newProbeCall in %s; verify X-Tollarch-Request-Id binding", pos.Filename, pos.Line, fnName)
 						}
 					}
 				}
@@ -876,6 +876,6 @@ func TestEveryCallRecordingSiteBindsRequestID(t *testing.T) {
 		}
 	}
 	if !foundBeginBind {
-		t.Errorf("beginCall must invoke bindRecordedRequestID synchronously so every recorded route carries X-Portico-Request-Id")
+		t.Errorf("beginCall must invoke bindRecordedRequestID synchronously so every recorded route carries X-Tollarch-Request-Id")
 	}
 }

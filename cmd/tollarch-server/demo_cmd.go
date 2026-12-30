@@ -21,16 +21,16 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/auth"
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/config"
-	"github.com/caoergou/portico/internal/egress"
-	"github.com/caoergou/portico/internal/gateway"
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/model"
-	"github.com/caoergou/portico/internal/seal"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/auth"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/config"
+	"github.com/caoergou/tollarch/internal/egress"
+	"github.com/caoergou/tollarch/internal/gateway"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/model"
+	"github.com/caoergou/tollarch/internal/seal"
 )
 
 func demoSearch() *manifest.Manifest {
@@ -70,10 +70,10 @@ func runDemoWithTask(ctx context.Context, args []string, stdout io.Writer, work 
 	fs := flag.NewFlagSet("demo", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	_ = fs.Bool("demo", true, "run the demo with simulated providers")
-	listenFlag := fs.String("listen", envOr("PORTICO_LISTEN", ":8080"), "listen address")
-	configFile := fs.String("config", os.Getenv("PORTICO_CONFIG"), "ignored in local demo mode")
-	origin := fs.String("public-url", os.Getenv("PORTICO_DEMO_PUBLIC_URL"), "HTTPS origin of the shared public demo")
-	header := fs.String("client-address-header", os.Getenv("PORTICO_DEMO_CLIENT_ADDRESS_HEADER"), "client IP header overwritten by the hosting proxy")
+	listenFlag := fs.String("listen", envOr("TOLLARCH_LISTEN", ":8080"), "listen address")
+	configFile := fs.String("config", os.Getenv("TOLLARCH_CONFIG"), "ignored in local demo mode")
+	origin := fs.String("public-url", os.Getenv("TOLLARCH_DEMO_PUBLIC_URL"), "HTTPS origin of the shared public demo")
+	header := fs.String("client-address-header", os.Getenv("TOLLARCH_DEMO_CLIENT_ADDRESS_HEADER"), "client IP header overwritten by the hosting proxy")
 	var fixed time.Time
 	fs.Func("demo-time", "fixed RFC3339 time for local screenshots", func(value string) error {
 		t, err := time.Parse(time.RFC3339, value)
@@ -90,24 +90,24 @@ func runDemoWithTask(ctx context.Context, args []string, stdout io.Writer, work 
 	listen := strings.TrimSpace(*listenFlag)
 	if !fixed.IsZero() {
 		host, _, err := net.SplitHostPort(listen)
-		if err != nil || !net.ParseIP(host).IsLoopback() || *origin != "" || os.Getenv("PORTICO_DEMO_PUBLIC_URL") != "" {
+		if err != nil || !net.ParseIP(host).IsLoopback() || *origin != "" || os.Getenv("TOLLARCH_DEMO_PUBLIC_URL") != "" {
 			return errors.New("-demo-time requires a loopback IP in -listen and no public URL")
 		}
-		if name := realGateway(cmp.Or(*configFile, os.Getenv("PORTICO_CONFIG"))); name != "" {
+		if name := realGateway(cmp.Or(*configFile, os.Getenv("TOLLARCH_CONFIG"))); name != "" {
 			return fmt.Errorf("-demo-time cannot be used with %s", name)
 		}
 	}
-	if *origin == "" && os.Getenv("PORTICO_DEMO_PUBLIC_URL") == "" {
+	if *origin == "" && os.Getenv("TOLLARCH_DEMO_PUBLIC_URL") == "" {
 		return runDemoOnce(ctx, listen, "", nil, stdout, work, fixed, timeout)
 	}
 	if name := realGateway(*configFile); name != "" {
-		return fmt.Errorf("remove PORTICO_DEMO_PUBLIC_URL for a real gateway or remove %s for the public demo", name)
+		return fmt.Errorf("remove TOLLARCH_DEMO_PUBLIC_URL for a real gateway or remove %s for the public demo", name)
 	}
 	base, err := publicDemoURL(*origin)
 	if err != nil {
 		return err
 	}
-	commit := cmp.Or(os.Getenv("PORTICO_DEMO_COMMIT"), os.Getenv("RENDER_GIT_COMMIT"), "local")
+	commit := cmp.Or(os.Getenv("TOLLARCH_DEMO_COMMIT"), os.Getenv("RENDER_GIT_COMMIT"), "local")
 	public := &gateway.PublicDemo{Version: gateway.Version + " (" + commit[:min(len(commit), 8)] + ")", AddressHeader: strings.TrimSpace(*header)}
 	for life := 0; ctx.Err() == nil; life++ {
 		if life == 7 {
@@ -125,15 +125,15 @@ func runDemoWithTask(ctx context.Context, args []string, stdout io.Writer, work 
 // the database on every host, so a path counts when there is a file.
 func realGateway(configFile string) string {
 	if configFile != "" {
-		return "-config and PORTICO_CONFIG"
+		return "-config and TOLLARCH_CONFIG"
 	}
-	for _, name := range []string{"PORTICO_DATABASE_URL", "DATABASE_URL", "PORTICO_DATABASE", "PORTICO_DATA_DIR"} {
+	for _, name := range []string{"TOLLARCH_DATABASE_URL", "DATABASE_URL", "TOLLARCH_DATABASE", "TOLLARCH_DATA_DIR"} {
 		value := strings.TrimSpace(os.Getenv(name))
 		if value == "" {
 			continue
 		}
-		if name == "PORTICO_DATA_DIR" {
-			value = filepath.Join(value, "portico.db")
+		if name == "TOLLARCH_DATA_DIR" {
+			value = filepath.Join(value, "tollarch.db")
 		}
 		path := config.LocalDatabasePath(value)
 		if path == "" { // a database server
@@ -162,13 +162,13 @@ func publicDemoURL(raw string) (string, error) {
 func runDemoOnce(ctx context.Context, listen, base string, public *gateway.PublicDemo, stdout io.Writer, work demoWorker, fixed time.Time, timeout demoShutdownTimeout) error {
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
-	tempDir, err := os.MkdirTemp("", "portico-demo-*")
+	tempDir, err := os.MkdirTemp("", "tollarch-demo-*")
 	if err != nil {
 		return fmt.Errorf("create demo sandbox directory: %w", err)
 	}
 	defer os.RemoveAll(tempDir)
 
-	restoreLoopback := setTempEnv("PORTICO_ALLOW_LOOPBACK_EGRESS", "1")
+	restoreLoopback := setTempEnv("TOLLARCH_ALLOW_LOOPBACK_EGRESS", "1")
 	defer restoreLoopback()
 
 	var sealBytes [32]byte
@@ -207,7 +207,7 @@ func runDemoOnce(ctx context.Context, listen, base string, public *gateway.Publi
 	_, _ = rand.Read(sessBytes[:])
 	demoSessionSecret := hex.EncodeToString(sessBytes[:])
 
-	stateDBPath := filepath.Join(tempDir, "data", "portico.db")
+	stateDBPath := filepath.Join(tempDir, "data", "tollarch.db")
 	if err := os.MkdirAll(filepath.Dir(stateDBPath), 0o700); err != nil {
 		return err
 	}
@@ -438,9 +438,9 @@ func demoEntrance(next http.Handler, sessionUser func(*http.Request) string, clo
 // The first call goes to the primary provider.
 const demoExample = `  curl -sS %s/v1/chat/completions \
     -H "Authorization: Bearer %s" \
-    -H "X-Portico-Run-Id: demo-terminal" \
+    -H "X-Tollarch-Run-Id: demo-terminal" \
     -H "Content-Type: application/json" \
-    -d '{"model":"portico/coding","max_tokens":256,"messages":[{"role":"user","content":"Hello"}]}'
+    -d '{"model":"tollarch/coding","max_tokens":256,"messages":[{"role":"user","content":"Hello"}]}'
 
 `
 
@@ -455,7 +455,7 @@ no real model answers, and nothing costs money.
 	const after = `Add [TRIGGER_429] to the message and run it again. The first provider refuses and the second answers.
 Then open the request in My usage as Bob, or in Request records as Alice.
 `
-	_, _ = fmt.Fprintf(w, "The Portico demo is running. "+about+
+	_, _ = fmt.Fprintf(w, "The Tollarch demo is running. "+about+
 		"Send a request as Bob:\n\n"+demoExample+after+
 		"Ctrl+C stops the demo and deletes its data.\n",
 		portalURL, apiURL, demoKey)

@@ -36,14 +36,14 @@ var (
 )
 
 // gatewayHint is the gateway the installer came from. It holds no secret and
-// lets the first 'portico login' run without an address.
+// lets the first 'tollarch login' run without an address.
 type gatewayHint struct {
 	GatewayURL string `json:"gateway_url"`
 	AllowHTTP  bool   `json:"allow_http,omitempty"`
 }
 
 func gatewayHintPath(homeDir string) string {
-	return filepath.Join(resolvePorticoConfigDir(homeDir), "gateway.json")
+	return filepath.Join(resolveTollarchConfigDir(homeDir), "gateway.json")
 }
 
 func loadGatewayHint(homeDir string) gatewayHint {
@@ -57,17 +57,17 @@ func loadGatewayHint(homeDir string) gatewayHint {
 
 // checkConfigDir finds a problem with the key file before a key is issued.
 func checkConfigDir(homeDir string) error {
-	dir := resolvePorticoConfigDir(homeDir)
+	dir := resolveTollarchConfigDir(homeDir)
 	if info, err := os.Lstat(dir); err == nil && (info.Mode()&os.ModeSymlink != 0 || !info.IsDir()) {
-		return setupError{msg: "Portico config directory is a symlink or not a directory."}
+		return setupError{msg: "Tollarch config directory is a symlink or not a directory."}
 	}
 	if info, err := os.Lstat(credentialsFilePath(homeDir)); err == nil && !info.Mode().IsRegular() {
-		return setupError{msg: "Portico credentials path is not a regular file."}
+		return setupError{msg: "Tollarch credentials path is not a regular file."}
 	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return setupError{msg: "Could not create Portico config directory."}
+		return setupError{msg: "Could not create Tollarch config directory."}
 	}
-	probe, err := os.CreateTemp(dir, ".portico-login-*")
+	probe, err := os.CreateTemp(dir, ".tollarch-login-*")
 	if err != nil {
 		return setupError{msg: "Could not write to " + dir + "."}
 	}
@@ -94,10 +94,10 @@ func isLoopbackHost(host string) bool {
 }
 
 func runLoginCommand(args []string, homeDir string, stdin io.Reader, stdout, stderr io.Writer) error {
-	fs := flag.NewFlagSet("portico login", flag.ContinueOnError)
+	fs := flag.NewFlagSet("tollarch login", flag.ContinueOnError)
 	var buf bytes.Buffer
 	fs.SetOutput(&buf)
-	baseFlag := fs.String("base", "", "Portico gateway base URL")
+	baseFlag := fs.String("base", "", "Tollarch gateway base URL")
 	allowHTTP := fs.Bool("allow-http", false, "allow plain HTTP gateway connections on trusted networks")
 	noBrowser := fs.Bool("no-browser", false, "print the link without opening a browser")
 	saveGateway := fs.Bool("save-gateway", false, "save the gateway address for a later sign-in, then exit")
@@ -109,7 +109,7 @@ func runLoginCommand(args []string, homeDir string, stdin io.Reader, stdout, std
 		return setupError{msg: strings.TrimSpace(buf.String())}
 	}
 	if fs.NArg() > 0 {
-		return setupError{msg: "Usage: portico login [--base URL] [--allow-http] [--no-browser]"}
+		return setupError{msg: "Usage: tollarch login [--base URL] [--allow-http] [--no-browser]"}
 	}
 
 	// An unreadable key file is replaced by this sign-in.
@@ -125,10 +125,10 @@ func runLoginCommand(args []string, homeDir string, stdin io.Reader, stdout, std
 	case cred != nil:
 		base, trusted = cred.GatewayURL, trusted || cred.AllowHTTP
 	default:
-		base = strings.TrimRight(strings.TrimSpace(os.Getenv("PORTICO_BASE_URL")), "/")
+		base = strings.TrimRight(strings.TrimSpace(os.Getenv("TOLLARCH_BASE_URL")), "/")
 	}
 	if base == "" {
-		return setupError{msg: "Add your gateway address: portico login --base https://your-gateway"}
+		return setupError{msg: "Add your gateway address: tollarch login --base https://your-gateway"}
 	}
 	if !validGatewayURL(base) {
 		return setupError{msg: "The gateway address must be an http or https URL without a query."}
@@ -144,7 +144,7 @@ func runLoginCommand(args []string, homeDir string, stdin io.Reader, stdout, std
 		if err != nil {
 			return setupError{msg: "Could not save the gateway address."}
 		}
-		if err := atomicWriteFileWithMode(resolvePorticoConfigDir(homeDir), gatewayHintPath(homeDir), raw, 0o600); err != nil {
+		if err := atomicWriteFileWithMode(resolveTollarchConfigDir(homeDir), gatewayHintPath(homeDir), raw, 0o600); err != nil {
 			return setupError{msg: "Could not save the gateway address."}
 		}
 		return nil
@@ -156,11 +156,11 @@ func runLoginCommand(args []string, homeDir string, stdin io.Reader, stdout, std
 	if out, ok := stdout.(*os.File); ok && isTerminal(stdin) && isTerminal(out) && offerSetup(next, homeDir, stdin, stdout, stderr) {
 		return nil
 	}
-	fmt.Fprintln(stdout, "Next: portico setup claude (or codex, opencode, pi, gemini-cli, dsh)")
+	fmt.Fprintln(stdout, "Next: tollarch setup claude (or codex, opencode, pi, gemini-cli, dsh)")
 	return nil
 }
 
-// The program each client that portico sets up is started with.
+// The program each client that tollarch sets up is started with.
 var clientPrograms = []struct{ client, program, name string }{
 	{"claude", "claude", "Claude Code"},
 	{"codex", "codex", "Codex"},
@@ -170,8 +170,8 @@ var clientPrograms = []struct{ client, program, name string }{
 	{"dsh", "dsh", "DeepSeek Harness"},
 }
 
-// offerSetup asks, for each client on this computer that portico has not set up
-// yet, whether to run 'portico setup' for it. Only a typed yes changes a file.
+// offerSetup asks, for each client on this computer that tollarch has not set up
+// yet, whether to run 'tollarch setup' for it. Only a typed yes changes a file.
 // Ctrl-C at a question skips the rest: the member is signed in already.
 // It reports whether a client was set up.
 func offerSetup(cred *storedCredentials, homeDir string, stdin io.Reader, stdout, stderr io.Writer) bool {
@@ -188,7 +188,7 @@ func offerSetup(cred *storedCredentials, homeDir string, stdin io.Reader, stdout
 		// otherwise end the program, or be lost where the shell ignores SIGINT.
 		signal.Notify(interrupted, os.Interrupt, syscall.SIGTERM)
 		if !asked {
-			fmt.Fprintln(stdout, "\nportico can set up the clients on this computer. It backs up their settings; 'portico reset <client>' restores them.")
+			fmt.Fprintln(stdout, "\ntollarch can set up the clients on this computer. It backs up their settings; 'tollarch reset <client>' restores them.")
 			asked = true
 		}
 		fmt.Fprintf(stdout, "Set up %s now? [y/N] ", c.name)
@@ -262,15 +262,15 @@ func signIn(base string, allowHTTP bool, homeDir string, cred *storedCredentials
 	case ctx.Err() != nil:
 		return nil, setupError{msg: "Sign-in cancelled. No key was saved."}
 	case err != nil:
-		return nil, setupError{msg: "Could not reach Portico at " + base + ". Check the address and your network."}
+		return nil, setupError{msg: "Could not reach Tollarch at " + base + ". Check the address and your network."}
 	case status == http.StatusNotFound || status == http.StatusMethodNotAllowed:
-		return nil, setupError{msg: "This gateway does not support 'portico login'. Ask your administrator to update Portico."}
+		return nil, setupError{msg: "This gateway does not support 'tollarch login'. Ask your administrator to update Tollarch."}
 	case status == http.StatusTooManyRequests:
 		return nil, setupError{msg: "Too many sign-ins from this network. Try again in a few minutes."}
 	case status != http.StatusCreated:
 		return nil, setupError{msg: fmt.Sprintf("Could not start the sign-in (HTTP %d).", status)}
 	case !loginCodePattern.MatchString(start.Code) || !codePattern.MatchString(start.Secret) || start.ExpiresIn <= 0 || start.ExpiresIn > 3600:
-		return nil, setupError{msg: "Portico returned an unexpected sign-in response."}
+		return nil, setupError{msg: "Tollarch returned an unexpected sign-in response."}
 	}
 
 	// Built from the configured address; nothing the gateway sends becomes a link.
@@ -295,12 +295,12 @@ func signIn(base string, allowHTTP bool, homeDir string, cred *storedCredentials
 		next.DefaultModel, next.ModelNamed = cred.DefaultModel, cred.ModelNamed
 	}
 	if err := saveCredentials(homeDir, next); err != nil {
-		return nil, setupError{msg: err.Error() + " Revoke the unused key under Personal keys, then run 'portico login' again."}
+		return nil, setupError{msg: err.Error() + " Revoke the unused key under Personal keys, then run 'tollarch login' again."}
 	}
 	_ = os.Remove(gatewayHintPath(homeDir))
 	fmt.Fprintf(stdout, "Signed in as %s.\n", printable(result.Account))
 	if len(next.ManagedClients) > 0 {
-		fmt.Fprintf(stdout, "Still using the key saved before: %s. Run portico setup for each to switch.\n", strings.Join(next.ManagedClients, ", "))
+		fmt.Fprintf(stdout, "Still using the key saved before: %s. Run tollarch setup for each to switch.\n", strings.Join(next.ManagedClients, ", "))
 	}
 	if cred != nil {
 		fmt.Fprintln(stdout, "The key saved before was not revoked. You can revoke it under Personal keys.")
@@ -349,9 +349,9 @@ func waitForLogin(ctx context.Context, base string, start loginStart) (loginResu
 }
 
 var (
-	errLoginExpired = setupError{msg: "The sign-in link expired. No key was saved. Run 'portico login' again."}
+	errLoginExpired = setupError{msg: "The sign-in link expired. No key was saved. Run 'tollarch login' again."}
 	// The answer with the key was lost on the way, or another process has it.
-	errLoginUsed = setupError{msg: "This sign-in was already used. No key was saved. Revoke its key under Personal keys, then run 'portico login' again."}
+	errLoginUsed = setupError{msg: "This sign-in was already used. No key was saved. Revoke its key under Personal keys, then run 'tollarch login' again."}
 )
 
 // cancelLogin ends the sign-in on the gateway so the link stops working.

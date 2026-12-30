@@ -18,7 +18,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/caoergou/portico/internal/config"
+	"github.com/caoergou/tollarch/internal/config"
 )
 
 // Principal is the authenticated caller.
@@ -55,7 +55,7 @@ const (
 
 // configuredKeyID 为配置中的静态 key 派生跨重启稳定、带域分隔且不可逆的标识编号。
 func configuredKeyID(user, rawKey string) string {
-	mac := hmac.New(sha256.New, []byte("portico/configured-key-id/v1"))
+	mac := hmac.New(sha256.New, []byte("tollarch/configured-key-id/v1"))
 	_, _ = mac.Write([]byte(user))
 	_, _ = mac.Write([]byte{0})
 	_, _ = mac.Write([]byte(rawKey))
@@ -77,7 +77,7 @@ func maskConfiguredKeyPrefix(raw string) string {
 		return "…"
 	case n <= 10:
 		return raw[:2] + "…"
-	case strings.HasPrefix(raw, "ptc_") && n > 12:
+	case strings.HasPrefix(raw, "tla_") && n > 12:
 		return raw[:12] + "…"
 	default:
 		return raw[:min(8, n/2)] + "…"
@@ -176,7 +176,7 @@ func (s *Service) RevalidateRequest(r *http.Request) (*Principal, error) {
 	return s.authenticateKey(BearerKey(r), r, false)
 }
 
-// AuthenticatePersonalRead authenticates a stored personal member key (ptc_...)
+// AuthenticatePersonalRead authenticates a stored personal member key (tla_...)
 // for read-only member status, usage, and model queries without elevating to
 // admin rights or overwriting the key's last_client telemetry.
 func (s *Service) AuthenticatePersonalRead(r *http.Request) (*Principal, error) {

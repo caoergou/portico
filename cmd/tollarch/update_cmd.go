@@ -33,20 +33,20 @@ type updateManifest struct {
 }
 
 func runUpdateCommand(args []string, homeDir string, stdout io.Writer) error {
-	fs := flag.NewFlagSet("portico update", flag.ContinueOnError)
+	fs := flag.NewFlagSet("tollarch update", flag.ContinueOnError)
 	var buf bytes.Buffer
 	fs.SetOutput(&buf)
-	baseFlag := fs.String("base", "", "Portico gateway base URL")
+	baseFlag := fs.String("base", "", "Tollarch gateway base URL")
 	allowHTTP := fs.Bool("allow-http", false, "allow plain HTTP gateway connections on trusted networks")
 	if err := fs.Parse(normalizeFlags(args)); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			fmt.Fprintln(stdout, "Usage: portico update [--base URL] [--allow-http]")
+			fmt.Fprintln(stdout, "Usage: tollarch update [--base URL] [--allow-http]")
 			return nil
 		}
 		return setupError{msg: strings.TrimSpace(buf.String())}
 	}
 	if fs.NArg() > 0 {
-		return setupError{msg: "Usage: portico update [--base URL] [--allow-http]"}
+		return setupError{msg: "Usage: tollarch update [--base URL] [--allow-http]"}
 	}
 
 	cred, err := loadCredentials(homeDir)
@@ -64,10 +64,10 @@ func runUpdateCommand(args []string, homeDir string, stdout io.Writer) error {
 		base, hintedHTTP = hint.GatewayURL, hint.AllowHTTP
 	}
 	if base == "" {
-		base = strings.TrimRight(strings.TrimSpace(os.Getenv("PORTICO_BASE_URL")), "/")
+		base = strings.TrimRight(strings.TrimSpace(os.Getenv("TOLLARCH_BASE_URL")), "/")
 	}
 	if base == "" {
-		return setupError{msg: "Specify --base https://your-gateway or run 'portico login' first."}
+		return setupError{msg: "Specify --base https://your-gateway or run 'tollarch login' first."}
 	}
 	trustedHTTP := *allowHTTP || hintedHTTP || (!explicitBase && cred != nil && cred.AllowHTTP && cred.GatewayURL == base)
 	if strings.HasPrefix(strings.ToLower(base), "http://") && !trustedHTTP {
@@ -76,7 +76,7 @@ func runUpdateCommand(args []string, homeDir string, stdout io.Writer) error {
 
 	execRaw, err := executablePathFn()
 	if err != nil || strings.TrimSpace(execRaw) == "" {
-		return setupError{msg: "Could not locate installed portico binary path."}
+		return setupError{msg: "Could not locate installed tollarch binary path."}
 	}
 	execPath, err := filepath.EvalSymlinks(execRaw)
 	if err != nil {
@@ -93,7 +93,7 @@ func runUpdateCommand(args []string, homeDir string, stdout io.Writer) error {
 		return setupError{msg: "Gateway returned malformed binary manifest."}
 	}
 	if !man.Available {
-		return setupError{msg: "This gateway does not publish portico binaries for self-update."}
+		return setupError{msg: "This gateway does not publish tollarch binaries for self-update."}
 	}
 
 	var targetURL, targetFilename, manifestSHA string
@@ -106,7 +106,7 @@ func runUpdateCommand(args []string, homeDir string, stdout io.Writer) error {
 		}
 	}
 	if targetFilename == "" || !sha256HexRe.MatchString(manifestSHA) {
-		return setupError{msg: fmt.Sprintf("No portico binary published for %s/%s.", runtime.GOOS, runtime.GOARCH)}
+		return setupError{msg: fmt.Sprintf("No tollarch binary published for %s/%s.", runtime.GOOS, runtime.GOARCH)}
 	}
 	if !strings.HasPrefix(targetURL, "/connect/bin/") {
 		return setupError{msg: "Gateway binary manifest returned an invalid download path."}
@@ -123,7 +123,7 @@ func runUpdateCommand(args []string, homeDir string, stdout io.Writer) error {
 
 	if curBytes, rErr := os.ReadFile(execPath); rErr == nil {
 		if digestHex(curBytes) == manifestSHA {
-			fmt.Fprintf(stdout, "portico is already up to date (%s, sha256:%s).\n", Version, manifestSHA[:12])
+			fmt.Fprintf(stdout, "tollarch is already up to date (%s, sha256:%s).\n", Version, manifestSHA[:12])
 			return nil
 		}
 	}
@@ -140,7 +140,7 @@ func runUpdateCommand(args []string, homeDir string, stdout io.Writer) error {
 	if err := atomicReplaceExecutable(execPath, dlBytes); err != nil {
 		return err
 	}
-	fmt.Fprintf(stdout, "Updated portico at %s (sha256:%s).\n", execPath, actualSHA[:12])
+	fmt.Fprintf(stdout, "Updated tollarch at %s (sha256:%s).\n", execPath, actualSHA[:12])
 	return nil
 }
 
@@ -151,7 +151,7 @@ func fetchPublicBytes(client *http.Client, urlStr string, limit int64) ([]byte, 
 	}
 	res, err := client.Do(req)
 	if err != nil {
-		return nil, setupError{msg: "Could not reach Portico gateway for update."}
+		return nil, setupError{msg: "Could not reach Tollarch gateway for update."}
 	}
 	defer res.Body.Close()
 	if res.StatusCode >= 300 && res.StatusCode < 400 {
@@ -179,7 +179,7 @@ func parseSHA256Sums(content, filename string) string {
 
 func atomicReplaceExecutable(targetPath string, data []byte) error {
 	dir := filepath.Dir(targetPath)
-	tmp, err := os.CreateTemp(dir, ".portico-update-*")
+	tmp, err := os.CreateTemp(dir, ".tollarch-update-*")
 	if err != nil {
 		return setupError{msg: "Could not write update in " + dir + " (check directory permissions)."}
 	}
@@ -192,18 +192,18 @@ func atomicReplaceExecutable(targetPath string, data []byte) error {
 	}()
 	if err := tmp.Chmod(0o755); err != nil {
 		_ = tmp.Close()
-		return setupError{msg: "Could not set executable permissions on updated portico binary."}
+		return setupError{msg: "Could not set executable permissions on updated tollarch binary."}
 	}
 	if _, err := tmp.Write(data); err != nil {
 		_ = tmp.Close()
-		return setupError{msg: "Could not write updated portico binary."}
+		return setupError{msg: "Could not write updated tollarch binary."}
 	}
 	if err := tmp.Sync(); err != nil {
 		_ = tmp.Close()
-		return setupError{msg: "Could not flush updated portico binary."}
+		return setupError{msg: "Could not flush updated tollarch binary."}
 	}
 	if err := tmp.Close(); err != nil {
-		return setupError{msg: "Could not finalize updated portico binary."}
+		return setupError{msg: "Could not finalize updated tollarch binary."}
 	}
 
 	if runtime.GOOS == "windows" {
@@ -211,11 +211,11 @@ func atomicReplaceExecutable(targetPath string, data []byte) error {
 		_ = os.Remove(oldPath)
 		if _, statErr := os.Stat(targetPath); statErr == nil {
 			if err := os.Rename(targetPath, oldPath); err != nil {
-				return setupError{msg: "Could not move running portico.exe aside for update."}
+				return setupError{msg: "Could not move running tollarch.exe aside for update."}
 			}
 			if err := os.Rename(tmpName, targetPath); err != nil {
 				_ = os.Rename(oldPath, targetPath)
-				return setupError{msg: "Could not replace portico.exe during update."}
+				return setupError{msg: "Could not replace tollarch.exe during update."}
 			}
 			cleanup = false
 			_ = os.Remove(oldPath)
@@ -223,7 +223,7 @@ func atomicReplaceExecutable(targetPath string, data []byte) error {
 		}
 	}
 	if err := os.Rename(tmpName, targetPath); err != nil {
-		return setupError{msg: "Could not replace portico binary in " + dir + "."}
+		return setupError{msg: "Could not replace tollarch binary in " + dir + "."}
 	}
 	cleanup = false
 	return nil

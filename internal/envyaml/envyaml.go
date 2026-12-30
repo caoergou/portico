@@ -1,4 +1,4 @@
-// Package envyaml reads Portico configuration and plugin manifests.
+// Package envyaml reads Tollarch configuration and plugin manifests.
 package envyaml
 
 import (

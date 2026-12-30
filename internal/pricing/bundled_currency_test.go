@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/caoergou/portico/internal/catalog"
+	"github.com/caoergou/tollarch/internal/catalog"
 )
 
 // An account that prefers CNY gets the CNY price of a model in place of the one in

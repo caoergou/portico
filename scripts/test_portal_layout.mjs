@@ -1,8 +1,8 @@
 // Run with --rows to exercise clickable list items and model navigation.
 // Opt-in browser test for DESIGN.md §1.2–1.3. From the repository root:
 //   make web && make build
-//   node scripts/test_portal_layout.mjs [bin/portico-server] [chromium]
-//   node scripts/test_portal_layout.mjs bin/portico-server chromium --history
+//   node scripts/test_portal_layout.mjs [bin/tollarch-server] [chromium]
+//   node scripts/test_portal_layout.mjs bin/tollarch-server chromium --history
 // Requires Node 22.12+ and a local Chromium executable. No browser download,
 // existing profile, debug port, external site or configured gateway is used.
 import assert from "node:assert/strict"
@@ -329,7 +329,7 @@ async function exercise(page, origin) {
     return checkRows(page, origin)
   }
   for (const lang of ["en", "zh-CN"]) for (const theme of ["light", "dark"]) {
-    await page.run('localStorage.setItem("portico-lang","' + lang + '"); localStorage.setItem("portico-theme","' + theme + '")')
+    await page.run('localStorage.setItem("tollarch-lang","' + lang + '"); localStorage.setItem("tollarch-theme","' + theme + '")')
     for (const [path, testId] of views) {
       await page.go(origin + path)
       for (const width of [1360, 375]) {
@@ -353,7 +353,7 @@ async function exercise(page, origin) {
   assert(!failures.length, failures.join("\n"))
 }
 
-const [server = "bin/portico-server", chromium = "chromium"] = process.argv.slice(2)
+const [server = "bin/tollarch-server", chromium = "chromium"] = process.argv.slice(2)
 // Cancel startup and in-flight commands through the same path. Keep these
 // handlers installed until both children have exited and the profile is gone.
 const stopped = new AbortController()
@@ -364,7 +364,7 @@ for (const [name, code] of [["SIGINT", 130], ["SIGTERM", 143]]) {
     fail(new Error("Interrupted by " + name))
   })
 }
-const dir = await mkdtemp(join(tmpdir(), "portico-layout-"))
+const dir = await mkdtemp(join(tmpdir(), "tollarch-layout-"))
 const children = []
 async function launch(executable, args, stdio) {
   stopped.signal.throwIfAborted()

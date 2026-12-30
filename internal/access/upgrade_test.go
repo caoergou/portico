@@ -17,8 +17,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/config"
-	"github.com/caoergou/portico/internal/seal"
+	"github.com/caoergou/tollarch/internal/config"
+	"github.com/caoergou/tollarch/internal/seal"
 )
 
 const (
@@ -71,7 +71,7 @@ func TestUpgradeBackupBeforeMigrate(t *testing.T) {
 	if refused != nil {
 		mustUpgrade(t, refused.Close())
 	}
-	if err == nil || !strings.Contains(err.Error(), "requires Portico "+upgradeNew) {
+	if err == nil || !strings.Contains(err.Error(), "requires Tollarch "+upgradeNew) {
 		t.Fatalf("refusal did not report minimum program version: %v", err)
 	}
 }
@@ -90,7 +90,7 @@ func TestUpgradeNoBackupSameVersion(t *testing.T) {
 func TestUpgradeBackupFailureBlocks(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	path := filepath.Join(dir, "portico.db")
+	path := filepath.Join(dir, "tollarch.db")
 	// A legacy rollback-mode DB detects an early switch to WAL in the checksum.
 	legacy, err := sql.Open("sqlite", path)
 	mustUpgrade(t, err)
@@ -117,7 +117,7 @@ func TestUpgradeNewerDBRefusedBeforeDDL(t *testing.T) {
 	for _, journalMode := range []string{"DELETE", "WAL"} {
 		t.Run(journalMode, func(t *testing.T) {
 			dir := t.TempDir()
-			path := filepath.Join(dir, "portico.db")
+			path := filepath.Join(dir, "tollarch.db")
 			raw, err := sql.Open("sqlite", path)
 			mustUpgrade(t, err)
 			defer raw.Close()
@@ -148,7 +148,7 @@ func TestUpgradeNewerDBRefusedBeforeDDL(t *testing.T) {
 			mustUpgrade(t, err)
 			defer check.Close()
 			var n int
-			mustUpgrade(t, check.QueryRow(`SELECT count(*) FROM sqlite_schema WHERE name IN ('idx_ledger_events_created', 'portico_upgrade_metadata')`).Scan(&n))
+			mustUpgrade(t, check.QueryRow(`SELECT count(*) FROM sqlite_schema WHERE name IN ('idx_ledger_events_created', 'tollarch_upgrade_metadata')`).Scan(&n))
 			if n != 0 || len(upgradeBackups(t, filepath.Join(dir, "backups"))) != 0 {
 				t.Fatal("refused start ran additive DDL or created a backup")
 			}
@@ -167,7 +167,7 @@ func TestUpgradeNewerWALDoesNotCreateSharedMemory(t *testing.T) {
 
 	// Model an offline volume with committed WAL frames but no transient index.
 	dir := t.TempDir()
-	path := filepath.Join(dir, "portico.db")
+	path := filepath.Join(dir, "tollarch.db")
 	for _, suffix := range []string{"", "-wal"} {
 		data, err := os.ReadFile(source + suffix)
 		mustUpgrade(t, err)
@@ -185,7 +185,7 @@ func TestUpgradeNewerWALDoesNotCreateSharedMemory(t *testing.T) {
 	mustUpgrade(t, err)
 	for _, file := range files {
 		switch file.Name() {
-		case "portico.db", "portico.db-wal", ".portico.lock":
+		case "tollarch.db", "tollarch.db-wal", ".tollarch.lock":
 		default:
 			t.Fatalf("refusal created %s", file.Name())
 		}
@@ -366,7 +366,7 @@ func TestUpgradeRepairsRemountedBackupModes(t *testing.T) {
 
 func TestUpgradeSQLiteFullError(t *testing.T) {
 	t.Parallel()
-	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "portico.db"))
+	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "tollarch.db"))
 	mustUpgrade(t, err)
 	defer db.Close()
 	_, err = db.Exec(`CREATE TABLE limited(body); PRAGMA max_page_count=2; INSERT INTO limited VALUES (zeroblob(16384))`)
@@ -419,7 +419,7 @@ func TestUpgradeDocumentedRestore(t *testing.T) {
 	if bytes.Contains(data, []byte(marker)) || bytes.Contains(data, []byte(key)) {
 		t.Fatal("backup contains a plaintext credential")
 	}
-	db := filepath.Join(dir, "portico.db")
+	db := filepath.Join(dir, "tollarch.db")
 	for _, suffix := range []string{"-wal", "-shm", "-journal"} {
 		mustUpgrade(t, os.WriteFile(db+suffix, bytes.Repeat([]byte("stale sidecar"), 512), 0o600))
 	}
@@ -427,7 +427,7 @@ func TestUpgradeDocumentedRestore(t *testing.T) {
 	for _, suffix := range []string{"", "-wal", "-shm", "-journal"} {
 		current, err := os.ReadFile(db + suffix)
 		mustUpgrade(t, err)
-		mustUpgrade(t, os.WriteFile(filepath.Join(preserved, "portico.db"+suffix), current, 0o600))
+		mustUpgrade(t, os.WriteFile(filepath.Join(preserved, "tollarch.db"+suffix), current, 0o600))
 	}
 	mustUpgrade(t, os.WriteFile(db+".restore", data, info.Mode().Perm()))
 	for _, suffix := range []string{"-wal", "-shm", "-journal"} {
@@ -474,7 +474,7 @@ func seedUpgradeStore(t *testing.T, dir string) (*Service, string, StoredKey) {
 func startUpgradeService(t *testing.T, dir string, options UpgradeOptions) *Service {
 	t.Helper()
 	s := New(&config.Config{Users: map[string]config.User{"member": {Name: "Member"}}})
-	mustUpgrade(t, s.UseStore(filepath.Join(dir, "portico.db"), options))
+	mustUpgrade(t, s.UseStore(filepath.Join(dir, "tollarch.db"), options))
 	t.Cleanup(func() { mustUpgrade(t, s.Close()) })
 	mustUpgrade(t, s.SQLiteStore().MarkProgramStarted(options.ProgramVersion))
 	return s

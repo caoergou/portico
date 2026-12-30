@@ -1,9 +1,9 @@
-{{- if and (not (include "portico.isPostgres" .)) .Values.persistence.enabled (not .Values.persistence.existingClaim) }}
+{{- if and (not (include "tollarch.isPostgres" .)) .Values.persistence.enabled (not .Values.persistence.existingClaim) }}
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: {{ include "portico.fullname" . }}
-  labels: {{- include "portico.labels" . | nindent 4 }}
+  name: {{ include "tollarch.fullname" . }}
+  labels: {{- include "tollarch.labels" . | nindent 4 }}
 spec:
   accessModes: [ReadWriteOnce]
   {{- if .Values.persistence.storageClass }}

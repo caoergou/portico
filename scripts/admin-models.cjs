@@ -360,7 +360,7 @@ test('removing a provider says what happens and archives every API format of it'
   assert.equal(slotReads.length, 0) // another provider remains
   const text = row(owner.id).by('data-confirm', '').textContent
   assert.match(text, /Clients can no longer call alias through R&D <Lab>\. Past usage stays/)
-  assert.doesNotMatch(text, /portico\/fast/)
+  assert.doesNotMatch(text, /tollarch\/fast/)
   assert.deepEqual(requests, [])
   await row(owner.id).button('Remove from this provider').click()
   assert.deepEqual(requests.map(({ method, path }) => [method, path]), [['POST', '/admin/api/channels/archive']])
@@ -372,12 +372,12 @@ test('removing the last provider names the fixed model names that stop working a
   const own = twoFormats.slice(0, 2)
   const { row } = await supplierList(t, () => ({ ok: true }), {
     d: { ...rowDirectory, channels: own, suppliers: suppliers.slice(1) }, model: { ...rowModel, routes: own },
-    slots: () => ({ slots: [{ name: 'portico/fast', primary_model: 'alias', revision: 1 }, { name: 'portico/safe', primary_model: 'x', fallback_models: ['alias'], revision: 1 }] }),
+    slots: () => ({ slots: [{ name: 'tollarch/fast', primary_model: 'alias', revision: 1 }, { name: 'tollarch/safe', primary_model: 'x', fallback_models: ['alias'], revision: 1 }] }),
   })
   assert.equal(row(owner.id).all(n => n.attrs.has('data-place') || n.attrs.has('data-move')).length, 0)
   await row(owner.id).by('data-remove', '').click()
   await settle()
-  assert.match(row(owner.id).by('data-fixed-names', '').textContent, /portico\/fast and portico\/safe/)
+  assert.match(row(owner.id).by('data-fixed-names', '').textContent, /tollarch\/fast and tollarch\/safe/)
   await row(owner.id).button('Remove from this provider').click()
   assert.equal(window.location.pathname, '/models')
 })
@@ -730,12 +730,12 @@ async function renameForm(t, handle, extra) {
 }
 
 test('renaming sends every provider in one write and offers to update fixed names', async t => {
-  const { page, requests, done, name, form } = await renameForm(t, () => ({ ok: true }), { slots: [{ name: 'portico/fast', primary_model: 'alias', revision: 1 }] })
-  assert.match(page.textContent, /Also update the fixed model names that use it: portico\/fast/)
+  const { page, requests, done, name, form } = await renameForm(t, () => ({ ok: true }), { slots: [{ name: 'tollarch/fast', primary_model: 'alias', revision: 1 }] })
+  assert.match(page.textContent, /Also update the fixed model names that use it: tollarch\/fast/)
   await name.input('next')
   await form.emit('submit')
   assert.deepEqual(requests.map(r => [r.method, r.path]), [['POST', '/admin/api/models/rename']])
-  assert.deepEqual(requests[0].body, { model: 'alias', name: 'next', merge: false, update_fixed_names: true, fixed_names: ['portico/fast'],
+  assert.deepEqual(requests[0].body, { model: 'alias', name: 'next', merge: false, update_fixed_names: true, fixed_names: ['tollarch/fast'],
     routes: twoFormats.map(({ id, revision }) => ({ id, revision })) })
   assert.deepEqual(done, ['close', 'refresh'])
 })
@@ -1450,7 +1450,7 @@ test('#639 the last provider cannot be removed before the fixed names are known,
   let release
   const { slotReads, row } = await supplierList(t, () => ({ ok: true }), {
     d: { ...rowDirectory, channels: own, suppliers: suppliers.slice(1) }, model: { ...rowModel, routes: own },
-    slots: n => n === 2 ? named('portico/read-2') : new Promise(done => { release = done }),
+    slots: n => n === 2 ? named('tollarch/read-2') : new Promise(done => { release = done }),
   })
   const remove = () => row(owner.id).button('Remove from this provider')
   await row(owner.id).by('data-remove', '').click()
@@ -1463,16 +1463,16 @@ test('#639 the last provider cannot be removed before the fixed names are known,
   assert.equal(remove().disabled, true)
   await row(owner.id).button('Try again').click()
   await settle()
-  assert.match(row(owner.id).by('data-fixed-names', '').textContent, /portico\/read-2/)
+  assert.match(row(owner.id).by('data-fixed-names', '').textContent, /tollarch\/read-2/)
   assert.equal(remove().disabled, false)
   await row(owner.id).by('data-cancel', '').click()
   await row(owner.id).by('data-remove', '').click()
   await settle()
   assert.equal(slotReads.length, 3)
   assert.equal(remove().disabled, true) // the earlier answer does not count
-  await act(async () => release(named('portico/read-3')))
+  await act(async () => release(named('tollarch/read-3')))
   await settle()
-  assert.match(row(owner.id).by('data-fixed-names', '').textContent, /portico\/read-3/)
+  assert.match(row(owner.id).by('data-fixed-names', '').textContent, /tollarch\/read-3/)
 })
 
 const official = { list: { id: 'zhipuai', name: 'Zhipu AI' }, model: 'glm-9', price: { currency: 'USD', input: 2, output: 8, source: 'official' } }
@@ -1538,16 +1538,16 @@ test('#639 the question before a removal does not use the fixed names that anoth
   const { ConfirmRemoval } = await load('pages/models/removal-warning.tsx')
   const { SessionContext, usePortal, useSessionReads } = await load('lib/portal.ts')
   let reads = 0
-  network(t, () => ({ slots: [{ name: 'portico/read-' + ++reads, primary_model: 'alias', revision: 1 }] }))
+  network(t, () => ({ slots: [{ name: 'tollarch/read-' + ++reads, primary_model: 'alias', revision: 1 }] }))
   const me = { principal: { user: 'admin', admin: true } }
   const Other = () => usePortal('/admin/api/slots').data?.slots[0].name ?? null
   const Page = ({ ask }) => h(SessionContext.Provider, { value: useSessionReads(me) }, h('p', { id: 'other' }, h(Other)),
     ask && h(ConfirmRemoval, { model: 'alias', provider: 'Lab', others: false, busy: false, run() {}, cancel() {} }))
   const page = await mount(t, Page)
-  assert.equal(page.by('id', 'other').textContent, 'portico/read-1')
+  assert.equal(page.by('id', 'other').textContent, 'tollarch/read-1')
   await page.render(Page, { ask: true })
   await settle()
-  assert.match(page.by('data-fixed-names', '').textContent, /portico\/read-2/)
+  assert.match(page.by('data-fixed-names', '').textContent, /tollarch\/read-2/)
 })
 
 test('#639 a person who signed in with a key can remove the last provider and stays signed in', async t => {

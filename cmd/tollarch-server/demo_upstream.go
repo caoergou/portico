@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/mcp"
+	"github.com/caoergou/tollarch/internal/mcp"
 )
 
 type demoUpstreamServer struct {
@@ -84,7 +84,7 @@ func handleDemoModelUpstream(w http.ResponseWriter, r *http.Request) {
 		path = strings.TrimPrefix(path, "/backup")
 	}
 
-	failoverTriggered := r.Header.Get("X-Portico-Demo-Failover") == "429" ||
+	failoverTriggered := r.Header.Get("X-Tollarch-Demo-Failover") == "429" ||
 		bytes.Contains(rawBody, []byte("[TRIGGER_429]")) ||
 		bytes.Contains(rawBody, []byte("TRIGGER_429"))
 
@@ -102,9 +102,9 @@ func handleDemoModelUpstream(w http.ResponseWriter, r *http.Request) {
 	}
 	stream, _ := payload["stream"].(bool)
 
-	reply := fmt.Sprintf("This is a simulated answer of the Portico demo. No real model was called. (%s)", modelName)
+	reply := fmt.Sprintf("This is a simulated answer of the Tollarch demo. No real model was called. (%s)", modelName)
 	if tier == "backup" && failoverTriggered {
-		reply = "The first provider answered 429, so Portico sent the request to the second one. " + reply
+		reply = "The first provider answered 429, so Tollarch sent the request to the second one. " + reply
 	}
 
 	switch {
@@ -127,7 +127,7 @@ func serveDemoOpenAIChat(w http.ResponseWriter, modelName, reply string, stream 
 	if !stream {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{
-			"id":      "chatcmpl-portico-demo",
+			"id":      "chatcmpl-tollarch-demo",
 			"object":  "chat.completion",
 			"created": now,
 			"model":   modelName,
@@ -166,7 +166,7 @@ func serveDemoOpenAIChat(w http.ResponseWriter, modelName, reply string, stream 
 			finish = "stop"
 		}
 		frame, _ := json.Marshal(map[string]any{
-			"id":      "chatcmpl-portico-demo",
+			"id":      "chatcmpl-tollarch-demo",
 			"object":  "chat.completion.chunk",
 			"created": now,
 			"model":   modelName,
@@ -180,7 +180,7 @@ func serveDemoOpenAIChat(w http.ResponseWriter, modelName, reply string, stream 
 		}
 	}
 	usageFrame, _ := json.Marshal(map[string]any{
-		"id":      "chatcmpl-portico-demo",
+		"id":      "chatcmpl-tollarch-demo",
 		"object":  "chat.completion.chunk",
 		"created": now,
 		"model":   modelName,
@@ -204,7 +204,7 @@ func serveDemoAnthropicMessages(w http.ResponseWriter, modelName, reply string, 
 	if !stream {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{
-			"id":          "msg_portico_demo",
+			"id":          "msg_tollarch_demo",
 			"type":        "message",
 			"role":        "assistant",
 			"model":       modelName,
@@ -235,7 +235,7 @@ func serveDemoAnthropicMessages(w http.ResponseWriter, modelName, reply string, 
 	writeSSE("message_start", map[string]any{
 		"type": "message_start",
 		"message": map[string]any{
-			"id": "msg_portico_demo", "type": "message", "role": "assistant", "model": modelName,
+			"id": "msg_tollarch_demo", "type": "message", "role": "assistant", "model": modelName,
 			"content": []any{}, "stop_reason": nil, "stop_sequence": nil,
 			"usage": map[string]any{
 				"input_tokens": 56, "output_tokens": 1,
@@ -264,7 +264,7 @@ func serveDemoAnthropicMessages(w http.ResponseWriter, modelName, reply string, 
 
 func serveDemoOpenAIResponses(w http.ResponseWriter, modelName, reply string, stream bool) {
 	completedObj := map[string]any{
-		"id":     "resp_portico_demo",
+		"id":     "resp_tollarch_demo",
 		"object": "response",
 		"status": "completed",
 		"model":  modelName,
@@ -301,7 +301,7 @@ func serveDemoOpenAIResponses(w http.ResponseWriter, modelName, reply string, st
 	createdBytes, _ := json.Marshal(map[string]any{
 		"type": "response.created",
 		"response": map[string]any{
-			"id": "resp_portico_demo", "object": "response", "status": "in_progress", "model": modelName,
+			"id": "resp_tollarch_demo", "object": "response", "status": "in_progress", "model": modelName,
 		},
 	})
 	_, _ = fmt.Fprintf(w, "event: response.created\ndata: %s\n\n", createdBytes)

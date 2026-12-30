@@ -14,10 +14,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/config"
-	"github.com/caoergou/portico/internal/db"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/config"
+	"github.com/caoergou/tollarch/internal/db"
 )
 
 // MigrateOptions configures a deterministic SQLite -> PostgreSQL migration run.
@@ -51,7 +51,7 @@ type migrationTableSpec struct {
 
 var migrationTables = []migrationTableSpec{
 	{"schema_migrations", []string{"id"}, "id ASC", []string{"id", "version"}},
-	{"portico_upgrade_metadata", []string{"name"}, "name ASC", []string{"name", "value"}},
+	{"tollarch_upgrade_metadata", []string{"name"}, "name ASC", []string{"name", "value"}},
 	{"installation", []string{"singleton"}, "singleton ASC", []string{"singleton", "public_url"}},
 	{"groups", []string{"id"}, "id ASC", []string{
 		"id", "name", "shared_pool_enabled", "shared_pool_daily_micros",
@@ -174,9 +174,9 @@ var migrationTables = []migrationTableSpec{
 func runMigrateToPostgres(args []string, stdout io.Writer) error {
 	fs := flag.NewFlagSet("migrate-to-postgres", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
-	sqlitePath := fs.String("sqlite-path", "", "path to source SQLite portico.db")
-	statePath := fs.String("state", "", "path to source state.json or portico.db")
-	pgURL := fs.String("postgres-url", os.Getenv("PORTICO_DATABASE_URL"), "target postgres:// or postgresql:// DSN")
+	sqlitePath := fs.String("sqlite-path", "", "path to source SQLite tollarch.db")
+	statePath := fs.String("state", "", "path to source state.json or tollarch.db")
+	pgURL := fs.String("postgres-url", os.Getenv("TOLLARCH_DATABASE_URL"), "target postgres:// or postgresql:// DSN")
 	dryRun := fs.Bool("dry-run", false, "inspect source counts and spend totals without writing to PostgreSQL")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -212,7 +212,7 @@ func resolveMigrationSQLitePath(sqlitePath, statePath string) (string, error) {
 		}
 		return statePath, nil
 	}
-	candidate := filepath.Join(filepath.Dir(statePath), "portico.db")
+	candidate := filepath.Join(filepath.Dir(statePath), "tollarch.db")
 	if _, err := os.Stat(candidate); err == nil {
 		return candidate, nil
 	}
@@ -222,7 +222,7 @@ func resolveMigrationSQLitePath(sqlitePath, statePath string) (string, error) {
 	return "", errors.New("source sqlite database file not found")
 }
 
-// MigrateSQLiteToPostgres copies all Portico access, routing, quota, audit, and ledger
+// MigrateSQLiteToPostgres copies all Tollarch access, routing, quota, audit, and ledger
 // tables from SQLite to PostgreSQL in deterministic FK order and verifies 100% parity.
 func MigrateSQLiteToPostgres(ctx context.Context, opts MigrateOptions) (MigrationReport, error) {
 	if ctx == nil {
@@ -367,9 +367,9 @@ func MigrateSQLiteToPostgres(ctx context.Context, opts MigrateOptions) (Migratio
 		if spec.Name == "schema_migrations" && want == 0 && got == 1 {
 			continue
 		}
-		if spec.Name == "portico_upgrade_metadata" {
+		if spec.Name == "tollarch_upgrade_metadata" {
 			var srcMin2 int64
-			_ = srcDB.QueryRowContext(ctx, `SELECT COUNT(*) FROM portico_upgrade_metadata WHERE name = 'minimum_program_2'`).Scan(&srcMin2)
+			_ = srcDB.QueryRowContext(ctx, `SELECT COUNT(*) FROM tollarch_upgrade_metadata WHERE name = 'minimum_program_2'`).Scan(&srcMin2)
 			want += 1 - srcMin2
 		}
 		if got != want {
@@ -528,7 +528,7 @@ func applyDatabaseURL(cfg *config.Config) error {
 		return nil
 	}
 	raw := strings.TrimSpace(cfg.Database)
-	for _, envKey := range []string{"PORTICO_DATABASE_URL", "DATABASE_URL", "PORTICO_DATABASE"} {
+	for _, envKey := range []string{"TOLLARCH_DATABASE_URL", "DATABASE_URL", "TOLLARCH_DATABASE"} {
 		if envVal := strings.TrimSpace(os.Getenv(envKey)); envVal != "" {
 			raw = envVal
 			break

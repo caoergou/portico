@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/model"
+	"github.com/caoergou/tollarch/internal/model"
 )
 
 type healthClock struct {
@@ -63,7 +63,7 @@ func pinnedChatRequest(t *testing.T, e *env, deploymentID string) *httptest.Resp
 	t.Helper()
 	request := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"model":"pool","messages":[{"role":"user","content":"hello"}]}`))
 	request.Header.Set("Authorization", "Bearer kb")
-	request.Header.Set("X-Portico-Channel", memberPin(t, e, "kb", "pool", deploymentID))
+	request.Header.Set("X-Tollarch-Channel", memberPin(t, e, "kb", "pool", deploymentID))
 	response := httptest.NewRecorder()
 	e.g.Handler().ServeHTTP(response, request)
 	e.g.Bus.Wait()

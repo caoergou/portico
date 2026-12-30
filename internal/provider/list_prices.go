@@ -6,7 +6,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/caoergou/portico/internal/catalog"
+	"github.com/caoergou/tollarch/internal/catalog"
 )
 
 // Prices that a supplier states in its own model list. A price decides whether

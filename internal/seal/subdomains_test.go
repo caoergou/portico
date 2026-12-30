@@ -14,10 +14,10 @@ func TestHKDFSubdomainIsolation(t *testing.T) {
 	b64A := base64.StdEncoding.EncodeToString(rawA)
 	b64B := base64.StdEncoding.EncodeToString(rawB)
 
-	if PurposeUpstreamVault != "portico-upstream-vault-v1" ||
-		PurposeUserVault != "portico-user-vault-v1" ||
-		PurposeGuardrailRedact != "portico-guard1b-redact-v1" ||
-		PurposeReasoningEnvelope != "portico-reasoning-envelope-v1" {
+	if PurposeUpstreamVault != "tollarch-upstream-vault-v1" ||
+		PurposeUserVault != "tollarch-user-vault-v1" ||
+		PurposeGuardrailRedact != "tollarch-guard1b-redact-v1" ||
+		PurposeReasoningEnvelope != "tollarch-reasoning-envelope-v1" {
 		t.Fatalf("unexpected HKDF purpose constants: %q %q %q %q",
 			PurposeUpstreamVault, PurposeUserVault, PurposeGuardrailRedact, PurposeReasoningEnvelope)
 	}

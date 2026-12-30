@@ -17,20 +17,20 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/config"
-	"github.com/caoergou/portico/internal/gateway"
+	"github.com/caoergou/tollarch/internal/config"
+	"github.com/caoergou/tollarch/internal/gateway"
 )
 
 const keysUsage = `usage:
-  portico-server keys create -user <id> [-name N] [-expires 24h] [-models a,b] [-budget 1.50] [-currency USD]
-  portico-server keys list   -user <id>
-  portico-server keys revoke -user <id> -id <key id>
+  tollarch-server keys create -user <id> [-name N] [-expires 24h] [-models a,b] [-budget 1.50] [-currency USD]
+  tollarch-server keys list   -user <id>
+  tollarch-server keys revoke -user <id> -id <key id>
 
-Talks to the running server through its operator socket (PORTICO_OPERATOR_SOCKET,
+Talks to the running server through its operator socket (TOLLARCH_OPERATOR_SOCKET,
 default operator.sock next to the SQLite database). "create" prints only the key
 on stdout and the key details on stderr.`
 
-// runKeys is `portico-server keys`: operator key management without the web console.
+// runKeys is `tollarch-server keys`: operator key management without the web console.
 func runKeys(args []string, stdout, stderr io.Writer) error {
 	if len(args) == 0 {
 		return errors.New(keysUsage)
@@ -38,7 +38,7 @@ func runKeys(args []string, stdout, stderr io.Writer) error {
 	sub, args := args[0], args[1:]
 	fs := flag.NewFlagSet("keys "+sub, flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	socket := fs.String("socket", "", "operator socket path (default from PORTICO_OPERATOR_SOCKET or the database)")
+	socket := fs.String("socket", "", "operator socket path (default from TOLLARCH_OPERATOR_SOCKET or the database)")
 	user := fs.String("user", "", "member user ID")
 	name := fs.String("name", "", "key name")
 	expires := fs.String("expires", "24h", "lifetime, at most 720h")
@@ -107,10 +107,10 @@ func runKeys(args []string, stdout, stderr io.Writer) error {
 
 func operatorSocket(path string) (string, error) {
 	if path == "" {
-		path = gateway.OperatorSocketPath(&config.Config{Database: envOr("PORTICO_DATABASE", "")})
+		path = gateway.OperatorSocketPath(&config.Config{Database: envOr("TOLLARCH_DATABASE", "")})
 	}
 	if path == "" {
-		return "", errors.New("no operator socket: set PORTICO_OPERATOR_SOCKET or -socket")
+		return "", errors.New("no operator socket: set TOLLARCH_OPERATOR_SOCKET or -socket")
 	}
 	return path, nil
 }

@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
+	"github.com/caoergou/tollarch/internal/access"
 )
 
 func TestHasDemoFlag(t *testing.T) {
@@ -27,7 +27,7 @@ func TestHasDemoFlag(t *testing.T) {
 		{[]string{"-demo"}, true},
 		{[]string{"--demo", "-listen", ":8080"}, true},
 		{[]string{"-listen", "127.0.0.1:0", "--demo=true"}, true},
-		{[]string{"-config", "portico.yaml"}, false},
+		{[]string{"-config", "tollarch.yaml"}, false},
 		{nil, false},
 	}
 	for _, tc := range cases {
@@ -72,7 +72,7 @@ func TestDemoSandbox_ZeroKeyAirGappedEndToEnd(t *testing.T) {
 	}
 
 	banner := bannerBuf.String()
-	for _, needle := range []string{"Open     http://localhost:", "Alice", "Bob", "ptc_demo_bob_", "curl ", "portico/coding", "X-Portico-Run-Id: demo-terminal", "[TRIGGER_429]"} {
+	for _, needle := range []string{"Open     http://localhost:", "Alice", "Bob", "tla_demo_bob_", "curl ", "tollarch/coding", "X-Tollarch-Run-Id: demo-terminal", "[TRIGGER_429]"} {
 		if !strings.Contains(banner, needle) {
 			t.Fatalf("banner missing %q:\n%s", needle, banner)
 		}
@@ -92,7 +92,7 @@ func TestDemoSandbox_ZeroKeyAirGappedEndToEnd(t *testing.T) {
 		t.Fatalf("split host port %q: %v", addr, err)
 	}
 
-	keyRe := regexp.MustCompile(`ptc_demo_bob_[0-9A-Za-z]+[0-9a-f]{8}`)
+	keyRe := regexp.MustCompile(`tla_demo_bob_[0-9A-Za-z]+[0-9a-f]{8}`)
 	demoKey := keyRe.FindString(banner)
 	if demoKey == "" || !access.ValidateKeyFormat(demoKey) {
 		t.Fatalf("extracted invalid demo key %q from banner:\n%s", demoKey, banner)
@@ -262,8 +262,8 @@ func TestDemoSandbox_ZeroKeyAirGappedEndToEnd(t *testing.T) {
 		}
 	}
 
-	// 2. Non-streaming /v1/chat/completions via semantic slot portico/coding
-	chatReqBody := `{"model":"portico/coding","messages":[{"role":"user","content":"Hello Portico demo!"}]}`
+	// 2. Non-streaming /v1/chat/completions via semantic slot tollarch/coding
+	chatReqBody := `{"model":"tollarch/coding","messages":[{"role":"user","content":"Hello Tollarch demo!"}]}`
 	req, _ := http.NewRequest(http.MethodPost, baseURL+"/v1/chat/completions", strings.NewReader(chatReqBody))
 	req.Header.Set("Authorization", "Bearer "+demoKey)
 	req.Header.Set("Content-Type", "application/json")
@@ -288,8 +288,8 @@ func TestDemoSandbox_ZeroKeyAirGappedEndToEnd(t *testing.T) {
 		t.Fatalf("unexpected /v1/chat/completions payload: %s", string(rawChat))
 	}
 
-	// 3. Streaming /v1/chat/completions via semantic slot portico/fast
-	streamReqBody := `{"model":"portico/fast","stream":true,"messages":[{"role":"user","content":"Stream fast response"}]}`
+	// 3. Streaming /v1/chat/completions via semantic slot tollarch/fast
+	streamReqBody := `{"model":"tollarch/fast","stream":true,"messages":[{"role":"user","content":"Stream fast response"}]}`
 	sReq, _ := http.NewRequest(http.MethodPost, baseURL+"/v1/chat/completions", strings.NewReader(streamReqBody))
 	sReq.Header.Set("Authorization", "Bearer "+demoKey)
 	sReq.Header.Set("Content-Type", "application/json")
@@ -304,7 +304,7 @@ func TestDemoSandbox_ZeroKeyAirGappedEndToEnd(t *testing.T) {
 	}
 
 	// 4. Anthropic /v1/messages endpoint
-	msgReqBody := `{"model":"portico/coding","max_tokens":128,"messages":[{"role":"user","content":"Hello from Claude Code"}]}`
+	msgReqBody := `{"model":"tollarch/coding","max_tokens":128,"messages":[{"role":"user","content":"Hello from Claude Code"}]}`
 	mReq, _ := http.NewRequest(http.MethodPost, baseURL+"/v1/messages", strings.NewReader(msgReqBody))
 	mReq.Header.Set("x-api-key", demoKey)
 	mReq.Header.Set("anthropic-version", "2023-06-01")
@@ -330,7 +330,7 @@ func TestDemoSandbox_ZeroKeyAirGappedEndToEnd(t *testing.T) {
 	}
 
 	// 5. Deterministic synthetic 429 failover on [TRIGGER_429] prompt
-	failoverBody := `{"model":"portico/coding","messages":[{"role":"user","content":"Please test [TRIGGER_429] failover now"}]}`
+	failoverBody := `{"model":"tollarch/coding","messages":[{"role":"user","content":"Please test [TRIGGER_429] failover now"}]}`
 	fReq, _ := http.NewRequest(http.MethodPost, baseURL+"/v1/chat/completions", strings.NewReader(failoverBody))
 	fReq.Header.Set("Authorization", "Bearer "+demoKey)
 	fReq.Header.Set("Content-Type", "application/json")
@@ -365,16 +365,16 @@ func TestDemoMockUpstream_AllProtocols(t *testing.T) {
 
 	client := &http.Client{Timeout: 3 * time.Second}
 
-	// Primary returns 429 on X-Portico-Demo-Failover: 429 header
+	// Primary returns 429 on X-Tollarch-Demo-Failover: 429 header
 	req429, _ := http.NewRequest(http.MethodPost, up.BaseURL+"/primary/v1/chat/completions", strings.NewReader(`{"model":"m","messages":[{"role":"user","content":"hi"}]}`))
-	req429.Header.Set("X-Portico-Demo-Failover", "429")
+	req429.Header.Set("X-Tollarch-Demo-Failover", "429")
 	r429, err := client.Do(req429)
 	if err != nil {
 		t.Fatal(err)
 	}
 	r429.Body.Close()
 	if r429.StatusCode != http.StatusTooManyRequests {
-		t.Fatalf("expected 429 on X-Portico-Demo-Failover header, got %d", r429.StatusCode)
+		t.Fatalf("expected 429 on X-Tollarch-Demo-Failover header, got %d", r429.StatusCode)
 	}
 
 	// OpenAI Responses endpoint

@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/quota/hold"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/quota/hold"
 )
 
 // ReserveInTx runs ReserveTx against an abstract access.QuotaTx.

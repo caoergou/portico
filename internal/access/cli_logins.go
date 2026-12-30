@@ -278,7 +278,7 @@ func (s *Service) CancelCLILogin(ctx context.Context, secret string) (string, er
 	return status, err
 }
 
-// CLIComputer 是用 portico login 登录过、密钥仍然有效的一台电脑。同一台电脑登录几次就有几把密钥，各占一条。
+// CLIComputer 是用 tollarch login 登录过、密钥仍然有效的一台电脑。同一台电脑登录几次就有几把密钥，各占一条。
 type CLIComputer struct {
 	KeyID      string
 	Name       string
@@ -288,7 +288,7 @@ type CLIComputer struct {
 	LastUsedAt *time.Time
 }
 
-const cliKeySuffix = "-portico"
+const cliKeySuffix = "-tollarch"
 
 // cliComputersTx 列出成员的电脑，最近登录的在前。密钥的来源以操作审计为准，成员可以给自己的密钥起任何名字。
 func (s *SQLiteStore) cliComputersTx(ctx context.Context, tx rowsQuerier, user string, now time.Time) ([]CLIComputer, error) {
@@ -334,7 +334,7 @@ func (s *SQLiteStore) cliComputersTx(ctx context.Context, tx rowsQuerier, user s
 	return out, rows.Err()
 }
 
-// CLILoginComputers 统计成员仍在用 portico login 所发密钥的电脑数。同一台电脑多次登录的密钥同名，只算一次。
+// CLILoginComputers 统计成员仍在用 tollarch login 所发密钥的电脑数。同一台电脑多次登录的密钥同名，只算一次。
 func (s *Service) CLILoginComputers(ctx context.Context, user string, now time.Time) (int, error) {
 	st := s.activeStore()
 	if st == nil {

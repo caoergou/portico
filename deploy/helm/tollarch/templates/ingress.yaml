@@ -14,8 +14,8 @@
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
-  name: {{ include "portico.fullname" . }}
-  labels: {{- include "portico.labels" . | nindent 4 }}
+  name: {{ include "tollarch.fullname" . }}
+  labels: {{- include "tollarch.labels" . | nindent 4 }}
   {{- with $annotations }}
   annotations: {{- toYaml . | nindent 4 }}
   {{- end }}
@@ -34,6 +34,6 @@ spec:
             pathType: Prefix
             backend:
               service:
-                name: {{ include "portico.fullname" . }}
+                name: {{ include "tollarch.fullname" . }}
                 port: { name: http }
 {{- end }}

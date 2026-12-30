@@ -1,10 +1,10 @@
-# Demo MCP server (run with `portico-server mock-mcp`). It acts as each employee:
-# Portico injects the caller's own token, and the server echoes which one arrived.
+# Demo MCP server (run with `tollarch-server mock-mcp`). It acts as each employee:
+# Tollarch injects the caller's own token, and the server echoes which one arrived.
 id: mcp-demo-docs
 kind: mcp
 name: Demo docs
 upstream:
-  url: ${PORTICO_MOCK_MCP_URL:-http://127.0.0.1:9100/mcp}
+  url: ${TOLLARCH_MOCK_MCP_URL:-http://127.0.0.1:9100/mcp}
 credential: per_user_oauth
 oauth:
   provider: demo
@@ -12,7 +12,7 @@ oauth:
 tools:
   read:  [whoami, search-doc]
   write: [create-doc]
-  # delete-doc is in no group, so Portico never exposes it.
+  # delete-doc is in no group, so Tollarch never exposes it.
 meter:
   - dim: call
     quantity: 1

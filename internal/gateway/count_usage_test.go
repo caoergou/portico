@@ -34,7 +34,7 @@ func TestCountTokensHonorsErrorUsage(t *testing.T) {
 				_, next := addPoolDeployment(t, e, "b", call.api, 0, answer(200, count))
 				w := actionableRequest(e.g.Handler(), call.path, "kb", "en", call.body)
 				e.g.Bus.Wait()
-				if first.Load() != 1 || w.Header().Get("X-Portico-Request-Id") == "" || strings.Contains(w.Body.String(), "private detail") {
+				if first.Load() != 1 || w.Header().Get("X-Tollarch-Request-Id") == "" || strings.Contains(w.Body.String(), "private detail") {
 					t.Fatalf("first called %d times, HTTP %d %v %s", first.Load(), w.Code, w.Header(), w.Body)
 				}
 				if rows := mustLedgerRecent(t, e.g.Ledger, "bob", 1); len(rows) != 0 {

@@ -9,8 +9,8 @@ import (
 )
 
 const (
-	fingerprintDomainKey     = "portico:affinity:v1:key"
-	fingerprintDomainSession = "portico:affinity:v1:session"
+	fingerprintDomainKey     = "tollarch:affinity:v1:key"
+	fingerprintDomainSession = "tollarch:affinity:v1:session"
 )
 
 // Fingerprint computes an irreversible, member-scoped hex digest from a stable

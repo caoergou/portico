@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 const statsDays = 30
@@ -186,7 +186,7 @@ func (g *Gateway) statsAdmin(next http.HandlerFunc) http.HandlerFunc {
 	admin := g.channelAdmin(next)
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
-		w.Header().Set("X-Portico-Request-Id", newID())
+		w.Header().Set("X-Tollarch-Request-Id", newID())
 		if g.Cfg.Profile != "selfhost" && hasKeyHeader(r) {
 			writeErr(w, access.ErrNotEntitled)
 			return

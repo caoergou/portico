@@ -252,7 +252,7 @@ func requireStoredCredentials(homeDir string) (*storedCredentials, error) {
 		return nil, err
 	}
 	if cred == nil {
-		return nil, setupError{msg: "Not signed in. Run 'portico login' first."}
+		return nil, setupError{msg: "Not signed in. Run 'tollarch login' first."}
 	}
 	return cred, nil
 }
@@ -260,17 +260,17 @@ func requireStoredCredentials(homeDir string) (*storedCredentials, error) {
 func portalGetJSON(base, key, path string, out any) error {
 	req, err := http.NewRequest(http.MethodGet, strings.TrimRight(base, "/")+path, nil)
 	if err != nil {
-		return setupError{msg: "Could not reach Portico. Check the gateway URL."}
+		return setupError{msg: "Could not reach Tollarch. Check the gateway URL."}
 	}
 	req.Header.Set("Authorization", "Bearer "+key)
 	req.Header.Set("Accept", "application/json")
 	res, err := newHTTPClient(15 * time.Second).Do(req)
 	if err != nil {
-		return setupError{msg: "Could not reach Portico at " + base + ". Check your network."}
+		return setupError{msg: "Could not reach Tollarch at " + base + ". Check your network."}
 	}
 	defer res.Body.Close()
 	if res.StatusCode == http.StatusUnauthorized {
-		return setupError{msg: "Your saved key was rejected (HTTP 401). Run 'portico login' to sign in again."}
+		return setupError{msg: "Your saved key was rejected (HTTP 401). Run 'tollarch login' to sign in again."}
 	}
 	if res.StatusCode == http.StatusForbidden {
 		return setupError{msg: "Access refused by gateway (HTTP 403). Check your account status or key permissions."}
@@ -283,10 +283,10 @@ func portalGetJSON(base, key, path string, out any) error {
 	}
 	raw, err := io.ReadAll(io.LimitReader(res.Body, 2*1024*1024))
 	if err != nil {
-		return setupError{msg: "Could not read response from Portico."}
+		return setupError{msg: "Could not read response from Tollarch."}
 	}
 	if err := json.Unmarshal(raw, out); err != nil {
-		return setupError{msg: "Portico returned an unexpected response format."}
+		return setupError{msg: "Tollarch returned an unexpected response format."}
 	}
 	return nil
 }
@@ -363,18 +363,18 @@ func portalUsageStatusLabel(status string) string {
 }
 
 func runStatusCommand(args []string, homeDir string, stdout io.Writer) error {
-	fs := flag.NewFlagSet("portico status", flag.ContinueOnError)
+	fs := flag.NewFlagSet("tollarch status", flag.ContinueOnError)
 	var buf bytes.Buffer
 	fs.SetOutput(&buf)
 	if err := fs.Parse(normalizeFlags(args)); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			fmt.Fprintln(stdout, "Usage: portico status")
+			fmt.Fprintln(stdout, "Usage: tollarch status")
 			return nil
 		}
 		return setupError{msg: strings.TrimSpace(buf.String())}
 	}
 	if fs.NArg() > 0 {
-		return setupError{msg: "Usage: portico status"}
+		return setupError{msg: "Usage: tollarch status"}
 	}
 	cred, err := requireStoredCredentials(homeDir)
 	if err != nil {
@@ -547,19 +547,19 @@ func writeStatusLimits(stdout io.Writer, cur displayCurrencySetting, rows []port
 }
 
 func runUsageCommand(args []string, homeDir string, stdout io.Writer) error {
-	fs := flag.NewFlagSet("portico usage", flag.ContinueOnError)
+	fs := flag.NewFlagSet("tollarch usage", flag.ContinueOnError)
 	var buf bytes.Buffer
 	fs.SetOutput(&buf)
 	limitFlag := fs.Int("n", 10, "number of recent requests to display (1-100)")
 	if err := fs.Parse(normalizeFlags(args)); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			fmt.Fprintln(stdout, "Usage: portico usage [-n 10]")
+			fmt.Fprintln(stdout, "Usage: tollarch usage [-n 10]")
 			return nil
 		}
 		return setupError{msg: strings.TrimSpace(buf.String())}
 	}
 	if fs.NArg() > 0 || *limitFlag < 1 || *limitFlag > 100 {
-		return setupError{msg: "Usage: portico usage [-n 1..100]"}
+		return setupError{msg: "Usage: tollarch usage [-n 1..100]"}
 	}
 	cred, err := requireStoredCredentials(homeDir)
 	if err != nil {
@@ -645,18 +645,18 @@ func runUsageCommand(args []string, homeDir string, stdout io.Writer) error {
 }
 
 func runModelsCommand(args []string, homeDir string, stdout io.Writer) error {
-	fs := flag.NewFlagSet("portico models", flag.ContinueOnError)
+	fs := flag.NewFlagSet("tollarch models", flag.ContinueOnError)
 	var buf bytes.Buffer
 	fs.SetOutput(&buf)
 	if err := fs.Parse(normalizeFlags(args)); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			fmt.Fprintln(stdout, "Usage: portico models")
+			fmt.Fprintln(stdout, "Usage: tollarch models")
 			return nil
 		}
 		return setupError{msg: strings.TrimSpace(buf.String())}
 	}
 	if fs.NArg() > 0 {
-		return setupError{msg: "Usage: portico models"}
+		return setupError{msg: "Usage: tollarch models"}
 	}
 	cred, err := requireStoredCredentials(homeDir)
 	if err != nil {

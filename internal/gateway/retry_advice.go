@@ -7,12 +7,12 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/category"
-	"github.com/caoergou/portico/internal/model"
-	"github.com/caoergou/portico/internal/pricing"
-	"github.com/caoergou/portico/internal/provider"
-	"github.com/caoergou/portico/internal/quota"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/category"
+	"github.com/caoergou/tollarch/internal/model"
+	"github.com/caoergou/tollarch/internal/pricing"
+	"github.com/caoergou/tollarch/internal/provider"
+	"github.com/caoergou/tollarch/internal/quota"
 )
 
 const retryHeader = "X-Should-Retry"
@@ -48,7 +48,7 @@ const (
 	generates callEffect = iota
 	// computes: embeddings, rerank, audio and token counts leave nothing behind,
 	// so the client may choose while no provider has accepted the request.
-	// Portico also answers 502 for whatever a provider says about embeddings and
+	// Tollarch also answers 502 for whatever a provider says about embeddings and
 	// rerank, which hides the reason from the client.
 	computes
 )
@@ -310,7 +310,7 @@ func writeOutcomeUnknown(w http.ResponseWriter, status int, anthropic bool) {
 		"next_step": localized(outcomeUnknownNextSteps, lang),
 	}
 	response := map[string]any{"error": detail}
-	if id := w.Header().Get("X-Portico-Request-Id"); id != "" {
+	if id := w.Header().Get("X-Tollarch-Request-Id"); id != "" {
 		response["request_id"], detail["request_id"] = id, id
 	}
 	if anthropic {

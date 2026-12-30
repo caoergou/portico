@@ -1,36 +1,36 @@
-# Portico demo configuration.
+# Tollarch demo configuration.
 # Every value can come from the environment: ${VAR} or ${VAR:-default}.
 
-listen: "${PORTICO_LISTEN:-:8080}"
-public_url: ${PORTICO_PUBLIC_URL:-http://localhost:8080}
+listen: "${TOLLARCH_LISTEN:-:8080}"
+public_url: ${TOLLARCH_PUBLIC_URL:-http://localhost:8080}
 
 # Plugins: the community catalog plus demo-only mock plugins.
 # Real vendors (Tavily, Seedream, DeepSeek, Feishu) stay "not configured"
-# until you set the PORTICO_SECRET_* variable the admin page names.
+# until you set the TOLLARCH_SECRET_* variable the admin page names.
 plugin_dirs:
-  - ${PORTICO_PLUGINS:-plugins}
-  - ${PORTICO_DEMO_PLUGINS:-examples/demo/plugins}
+  - ${TOLLARCH_PLUGINS:-plugins}
+  - ${TOLLARCH_DEMO_PLUGINS:-examples/demo/plugins}
 
-# Optional SQLite WAL path (e.g. data/portico.db) or PostgreSQL DSN to persist keys, channels, vault, and usage ledger across restarts.
-database: ${PORTICO_DATABASE:-}
-catalog_url: ${PORTICO_CATALOG_URL:-https://models.dev/api.json}   # "off" for air-gapped demos
+# Optional SQLite WAL path (e.g. data/tollarch.db) or PostgreSQL DSN to persist keys, channels, vault, and usage ledger across restarts.
+database: ${TOLLARCH_DATABASE:-}
+catalog_url: ${TOLLARCH_CATALOG_URL:-https://models.dev/api.json}   # "off" for air-gapped demos
 
 # Clients that send bare model names (Claude Code sends claude-*) are mapped here.
 # With separately configured vendors, current snapshot examples are
-# PORTICO_CLAUDE_MODEL=anthropic/claude-sonnet-5-5 and PORTICO_GPT_MODEL=openai/gpt-5.4.
+# TOLLARCH_CLAUDE_MODEL=anthropic/claude-sonnet-5-5 and TOLLARCH_GPT_MODEL=openai/gpt-5.4.
 model_aliases:
-  "claude-*": ${PORTICO_CLAUDE_MODEL:-mock/echo}
-  "gpt-*": ${PORTICO_GPT_MODEL:-mock/echo}
+  "claude-*": ${TOLLARCH_CLAUDE_MODEL:-mock/echo}
+  "gpt-*": ${TOLLARCH_GPT_MODEL:-mock/echo}
 
 # Portal sign-in. "mock" serves a built-in demo identity provider at /mock-idp.
 # For a real provider set issuer, client_id and client_secret (redirect URI: <public_url>/auth/callback).
 oidc:
-  issuer: ${PORTICO_OIDC_ISSUER:-mock}
-  client_id: ${PORTICO_OIDC_CLIENT_ID:-}
-  client_secret: ${PORTICO_OIDC_CLIENT_SECRET:-}
+  issuer: ${TOLLARCH_OIDC_ISSUER:-mock}
+  client_id: ${TOLLARCH_OIDC_CLIENT_ID:-}
+  client_secret: ${TOLLARCH_OIDC_CLIENT_SECRET:-}
   user_claim: preferred_username
   default_groups: [engineering]      # people signing in for the first time (try "Dave Newhire")
-  session_secret: ${PORTICO_SESSION_SECRET:-}
+  session_secret: ${TOLLARCH_SESSION_SECRET:-}
 
 users:
   alice: { name: Alice Admin, email: alice@example.com, groups: [admins, engineering] }
@@ -38,9 +38,9 @@ users:
   carol: { name: Carol Design, email: carol@example.com, groups: [design] }
 
 keys:
-  - { key: "${PORTICO_KEY_ALICE:-pk-alice-demo}", user: alice, name: alice-laptop }
-  - { key: "${PORTICO_KEY_BOB:-pk-bob-demo}",     user: bob,   name: bob-laptop }
-  - { key: "${PORTICO_KEY_CAROL:-pk-carol-demo}", user: carol, name: carol-laptop }
+  - { key: "${TOLLARCH_KEY_ALICE:-pk-alice-demo}", user: alice, name: alice-laptop }
+  - { key: "${TOLLARCH_KEY_BOB:-pk-bob-demo}",     user: bob,   name: bob-laptop }
+  - { key: "${TOLLARCH_KEY_CAROL:-pk-carol-demo}", user: carol, name: carol-laptop }
 
 groups:
   admins:
@@ -61,7 +61,7 @@ groups:
     budget: { USD: 5 }                 # per person per month; 402 when used up
 
   design:
-    allow: ["model:mock/*", "tool:image-generation", "tool:web-search", "skill:skill-portico-connect"]
+    allow: ["model:mock/*", "tool:image-generation", "tool:web-search", "skill:skill-tollarch-connect"]
     quota:
       "tool:image-generation": { output_image: 5 }
       "tool:web-search":       { calls: 5 }

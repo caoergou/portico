@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 func TestSessionLiveSnapshot(t *testing.T) {
@@ -27,7 +27,7 @@ func TestSessionLiveSnapshot(t *testing.T) {
 		if i == 2 {
 			at = time.Now().UTC().Add(-2 * time.Minute)
 		}
-		row := meter.Row{RequestID: "req-" + key, Time: at, User: "bob", Capability: "model:managed/private-target", Client: "codex", RequestedModel: "portico/old", SlotRevision: 1, SessionSource: "header", SessionKeyHash: hash(key), Status: "ok", Microdollars: &amounts[i], Currency: "USD", PriceSource: "rate_card"}
+		row := meter.Row{RequestID: "req-" + key, Time: at, User: "bob", Capability: "model:managed/private-target", Client: "codex", RequestedModel: "tollarch/old", SlotRevision: 1, SessionSource: "header", SessionKeyHash: hash(key), Status: "ok", Microdollars: &amounts[i], Currency: "USD", PriceSource: "rate_card"}
 		if i < 3 {
 			quantity := float64(amounts[i] - 1)
 			row.Dims = []meter.Dim{
@@ -38,7 +38,7 @@ func TestSessionLiveSnapshot(t *testing.T) {
 		if i == 2 {
 			row.RequestID = "recent"
 			row.Client = "cursor"
-			row.RequestedModel = "portico/coding"
+			row.RequestedModel = "tollarch/coding"
 		}
 		if i == 3 {
 			row.CostPending = true
@@ -49,8 +49,8 @@ func TestSessionLiveSnapshot(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	seedPendingSlot(t, e, "portico/testing")
-	id, err := e.g.Ledger.BeginAttempt(t.Context(), meter.AttemptIntent{RequestID: "long-stream", UserID: "bob", CreatedAt: start.Add(30 * time.Minute), Client: "codex", Capability: "model:managed/private-target", SessionKeyHash: hash("b"), SessionSource: "header", RequestedModel: "portico/testing", SlotRevision: 1})
+	seedPendingSlot(t, e, "tollarch/testing")
+	id, err := e.g.Ledger.BeginAttempt(t.Context(), meter.AttemptIntent{RequestID: "long-stream", UserID: "bob", CreatedAt: start.Add(30 * time.Minute), Client: "codex", Capability: "model:managed/private-target", SessionKeyHash: hash("b"), SessionSource: "header", RequestedModel: "tollarch/testing", SlotRevision: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +81,7 @@ func TestSessionLiveSnapshot(t *testing.T) {
 	get(member, "carol", 0)
 	get(admin, "alice", 2)
 	rows := get(member, "bob", 2)
-	if len(rows) != 2 || rows[0].ID != hash("a") || rows[0].Model != "portico/coding" || rows[0].Client != "cursor" || rows[0].Requests != 2 || rows[0].Cost["USD"] != 46 || rows[0].CostPending {
+	if len(rows) != 2 || rows[0].ID != hash("a") || rows[0].Model != "tollarch/coding" || rows[0].Client != "cursor" || rows[0].Requests != 2 || rows[0].Cost["USD"] != 46 || rows[0].CostPending {
 		t.Fatalf("recent task %+v", rows)
 	}
 	if rows[1].ID != hash("b") || rows[1].Requests != 2 || rows[1].InFlight != 1 || !rows[1].CostPending || rows[1].Cost["USD"] != 23 {

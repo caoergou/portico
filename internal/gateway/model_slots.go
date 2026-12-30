@@ -10,9 +10,9 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
 type modelSlot = access.ModelSlot
@@ -354,7 +354,7 @@ func (g *Gateway) handleAdminSlots(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": map[string]any{
 			"type": "conflict", "code": "slot_name_conflict", "conflicts": conflicts,
 			"message":    "Choose a different slot name. This name is already in use.",
-			"request_id": w.Header().Get("X-Portico-Request-Id"),
+			"request_id": w.Header().Get("X-Tollarch-Request-Id"),
 		}})
 	case errors.Is(err, access.ErrSlotConflict):
 		writeActionableError(w, http.StatusConflict, "conflict", "conflict", false, err)

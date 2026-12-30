@@ -160,7 +160,7 @@ describe("useSessionReads lightweight session verification", () => {
     const { body, win, send, reject, state } = await mountSession()
     send.mockResolvedValueOnce(Response.json(
       { principal: { user: "bob", admin: false, groups: ["eng"] }, can_administer: false },
-      { headers: { "X-Portico-Request-Id": "req-switch" } },
+      { headers: { "X-Tollarch-Request-Id": "req-switch" } },
     ))
 
     await act(async () => {
@@ -179,7 +179,7 @@ describe("useSessionReads lightweight session verification", () => {
     const { body, win, send, reject, state } = await mountSession()
     send.mockResolvedValueOnce(new Response(null, {
       status,
-      headers: { "X-Portico-Request-Id": `req-${status}` },
+      headers: { "X-Tollarch-Request-Id": `req-${status}` },
     }))
 
     await act(async () => {
@@ -196,7 +196,7 @@ describe("useSessionReads lightweight session verification", () => {
     const { send, reject, state } = await mountSession()
     send.mockResolvedValueOnce(new Response(null, {
       status: 403,
-      headers: { "X-Portico-Request-Id": "req-direct-403" },
+      headers: { "X-Tollarch-Request-Id": "req-direct-403" },
     }))
 
     await act(async () => {
@@ -217,7 +217,7 @@ describe("useSessionReads lightweight session verification", () => {
     ["missing principal", { can_administer: true }],
   ])("rejects session when %s", async (_label, payload) => {
     const { win, send, reject, state } = await mountSession()
-    send.mockResolvedValueOnce(Response.json(payload, { headers: { "X-Portico-Request-Id": "req-role" } }))
+    send.mockResolvedValueOnce(Response.json(payload, { headers: { "X-Tollarch-Request-Id": "req-role" } }))
 
     await act(async () => {
       win.dispatchEvent(new Event("focus"))
@@ -323,7 +323,7 @@ describe("useSessionReads lightweight session verification", () => {
     expect(requestPaths(send)).toEqual(["/portal/api/session", "/portal/api/session"])
 
     await act(async () => {
-      finishFirst(new Response(null, { status: 401, headers: { "X-Portico-Request-Id": "stale-401" } }))
+      finishFirst(new Response(null, { status: 401, headers: { "X-Tollarch-Request-Id": "stale-401" } }))
     })
     expect(reject).not.toHaveBeenCalled()
     expect(body.inert).toBe(true)
@@ -359,7 +359,7 @@ describe("useSessionReads lightweight session verification", () => {
   })
 
   it("bypasses focus/visibility rechecks in key mode without hiding or fetching", async () => {
-    const { body, doc, win, send, reject } = await mountSession({ portalKey: "ptc_fixture_key" })
+    const { body, doc, win, send, reject } = await mountSession({ portalKey: "tla_fixture_key" })
 
     await act(async () => {
       doc.dispatchEvent(new Event("visibilitychange"))

@@ -99,9 +99,9 @@ function Protection({ policy, draft }: { policy: GuardrailPolicy; draft: boolean
   const action = nothing ? "off" : policy.action
   const Icon = MODE_ICON[action]
   const [surface, ink] = MODE_TONE[action]
-  // The example is a kind that this policy finds. The Portico key is never off.
+  // The example is a kind that this policy finds. The Tollarch key is never off.
   const finds = (category: string) => action === "off" || !checked || checked.some((r) => r.category === category)
-  const [key, value] = finds("AI_KEY") ? ["AI_KEY", "sk-proj-a1B2c3D4…"] : ["PORTICO_KEY", "ptc_a1B2c3D4…"]
+  const [key, value] = finds("AI_KEY") ? ["AI_KEY", "sk-proj-a1B2c3D4…"] : ["TOLLARCH_KEY", "tla_a1B2c3D4…"]
   const secret = <mark className="rounded-sm bg-destructive-soft px-1 text-destructive">{value}</mark>
   // Names what is really checked, so personal data only when it is on.
   const some = (key: Counted, n = 0) => n ? [count(t, key, n)] : []
@@ -138,7 +138,7 @@ function Protection({ policy, draft }: { policy: GuardrailPolicy; draft: boolean
           <p className="text-xs text-muted-foreground">{t("settings.guardReceived")}</p>
           <p className="mt-1.5 font-mono text-xs leading-5 break-words">
             {action === "block" ? t("settings.guardBlocked") : <>{t("settings.guardExample")}{action === "redact_restore"
-              ? <mark className="rounded-sm bg-success-soft px-1 break-all text-success">{`<<PORTICO_SECRET_${key}_5f2c91d0>>`}</mark> : secret}</>}
+              ? <mark className="rounded-sm bg-success-soft px-1 break-all text-success">{`<<TOLLARCH_SECRET_${key}_5f2c91d0>>`}</mark> : secret}</>}
           </p>
         </div>
       </div>}

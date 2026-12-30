@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
 type responsesProtocolCodec struct{}
@@ -726,7 +726,7 @@ func (responsesProtocolCodec) EncodeResponse(resp *CanonicalResponse, state *IRC
 			return json.Marshal(safe)
 		}
 
-		// 检查是否有推理项需要写回 portico:rs1: 封包密文。
+		// 检查是否有推理项需要写回 tollarch:rs1: 封包密文。
 		sealedByIndex := map[int]string{}
 		reasoningOrd := 0
 		for _, p := range resp.Parts {
@@ -765,7 +765,7 @@ func (responsesProtocolCodec) EncodeResponse(resp *CanonicalResponse, state *IRC
 
 	id := resp.ID
 	if id == "" || !strings.HasPrefix(id, "resp_") {
-		id = fmt.Sprintf("resp_portico_%d", time.Now().UnixNano())
+		id = fmt.Sprintf("resp_tollarch_%d", time.Now().UnixNano())
 	}
 	created := resp.CreatedAt
 	if created == 0 {
@@ -1437,7 +1437,7 @@ func (responsesProtocolCodec) NewStreamEncoder(w http.ResponseWriter, state *IRC
 		w:            w,
 		flusher:      fl,
 		state:        state,
-		respID:       fmt.Sprintf("resp_portico_%d", now.UnixNano()),
+		respID:       fmt.Sprintf("resp_tollarch_%d", now.UnixNano()),
 		createdAt:    now.Unix(),
 		passthrough:  state != nil && state.OriginProtocol == ProtocolResponses && state.TargetProtocol == ProtocolResponses,
 		toolsByIndex: map[int]*responsesStreamSlot{},
@@ -1638,7 +1638,7 @@ func (e *responsesIRStreamEncoder) addFunctionToolSlot(slot *responsesStreamSlot
 	e.nextOutput++
 	callID := slot.callID
 	if callID == "" {
-		callID = fmt.Sprintf("call_portico_%d", slot.outputIndex)
+		callID = fmt.Sprintf("call_tollarch_%d", slot.outputIndex)
 		slot.callID = callID
 	}
 	added := map[string]any{
@@ -1666,7 +1666,7 @@ func (e *responsesIRStreamEncoder) closeToolSlot(slot *responsesStreamSlot) erro
 	args := slot.buf.String()
 	callID := slot.callID
 	if callID == "" {
-		callID = fmt.Sprintf("call_portico_%d", len(e.completedOutput))
+		callID = fmt.Sprintf("call_tollarch_%d", len(e.completedOutput))
 		slot.callID = callID
 	}
 	if !slot.added && e.isCustomTool(slot.name) {

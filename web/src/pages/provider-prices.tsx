@@ -32,7 +32,7 @@ export type Item = {
 }
 
 type T = ReturnType<typeof useI18n>["t"]
-/** The models in Portico, first those that still need a step. */
+/** The models in Tollarch, first those that still need a step. */
 export const modelNames = (i: Item) => [...new Set([...(i.behind ?? []).filter(name => name in i.effective), ...Object.keys(i.effective)])]
 const dimensions = ["input", "output", "cache_read", "cache_write", "cache_write_1h", "explicit_cache_read"] as const
 type Dimension = typeof dimensions[number]

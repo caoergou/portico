@@ -10,12 +10,12 @@ import (
 
 const (
 	// PlaceholderPrefix and PlaceholderSuffix delimit deterministic redaction tokens:
-	// <<PORTICO_SECRET_<TYPE>_<8HEX>>> (e.g. <<PORTICO_SECRET_AWS_8f3a2c1d>>).
-	PlaceholderPrefix = "<<PORTICO_SECRET_"
+	// <<TOLLARCH_SECRET_<TYPE>_<8HEX>>> (e.g. <<TOLLARCH_SECRET_AWS_8f3a2c1d>>).
+	PlaceholderPrefix = "<<TOLLARCH_SECRET_"
 	PlaceholderSuffix = ">>"
 
-	guardrailHKDFSalt = "portico:guardrails:v1"
-	guardrailHKDFInfo = "portico:guardrails:placeholder-hmac-key:v1"
+	guardrailHKDFSalt = "tollarch:guardrails:v1"
+	guardrailHKDFInfo = "tollarch:guardrails:placeholder-hmac-key:v1"
 
 	maxPlaceholderTypeLen = 64
 )
@@ -31,7 +31,7 @@ func DeriveGuardrailKey(sealingKey []byte) ([]byte, error) {
 }
 
 // FormatPlaceholder computes a deterministic, stateless placeholder:
-// <<PORTICO_SECRET_<TYPE>_<8HEX>>> where <8HEX> is the first 4 bytes (8 lowercase
+// <<TOLLARCH_SECRET_<TYPE>_<8HEX>>> where <8HEX> is the first 4 bytes (8 lowercase
 // hex chars) of HMAC-SHA256(derivedGuardrailKey, principalID+"\x00"+ruleType+"\x00"+rawSecret).
 func FormatPlaceholder(derivedKey []byte, principalID, ruleType, rawSecret string) (string, error) {
 	if isZeroKey(derivedKey) {

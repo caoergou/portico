@@ -6,10 +6,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/caoergou/portico/internal/access"
+	"github.com/caoergou/tollarch/internal/access"
 )
 
-const slotChain = `{"name":"portico/coding","primary_model":"alpha","fallback_models":["beta","gamma"],"revision":0}`
+const slotChain = `{"name":"tollarch/coding","primary_model":"alpha","fallback_models":["beta","gamma"],"revision":0}`
 
 func TestSlotFallbackConfiguration(t *testing.T) {
 	dir := t.TempDir()
@@ -19,11 +19,11 @@ func TestSlotFallbackConfiguration(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, list := range []string{`["alpha"]`, `["beta","beta"]`, `["unknown"]`, `["portico/coding"]`, `[""]`} {
+	for _, list := range []string{`["alpha"]`, `["beta","beta"]`, `["unknown"]`, `["tollarch/coding"]`, `[""]`} {
 		limitsRequest(t, e, "PUT", adminSlotsPath, "alice", "", strings.Replace(slotChain, `["beta","gamma"]`, list, 1), 400)
 	}
 	w := limitsRequest(t, e, "PUT", adminSlotsPath, "alice", "", slotChain, 200)
-	events, err := e.g.Access.QueryAuditEvents(t.Context(), access.AuditQuery{RequestID: w.Header().Get("X-Portico-Request-Id")})
+	events, err := e.g.Access.QueryAuditEvents(t.Context(), access.AuditQuery{RequestID: w.Header().Get("X-Tollarch-Request-Id")})
 	if err != nil || len(events) != 1 || !slices.Contains(events[0].ChangedFields, "fallback_models") {
 		t.Fatalf("missing chain audit: %v %v", events, err)
 	}
@@ -54,8 +54,8 @@ func TestSlotFallbackConfiguration(t *testing.T) {
 		t.Fatal(err)
 	}
 	limitsRequest(t, e, "PUT", adminSlotsPath, "alice", "", `{"name":"beta","primary_model":"alpha","revision":0}`, 409)
-	limitsRequest(t, e, "PUT", adminSlotsPath, "alice", "", `{"name":"portico/coding","primary_model":"delta","fallback_models":[],"revision":2}`, 200)
-	events, err = e.g.Access.QueryAuditEvents(t.Context(), access.AuditQuery{TargetID: "portico/coding"})
+	limitsRequest(t, e, "PUT", adminSlotsPath, "alice", "", `{"name":"tollarch/coding","primary_model":"delta","fallback_models":[],"revision":2}`, 200)
+	events, err = e.g.Access.QueryAuditEvents(t.Context(), access.AuditQuery{TargetID: "tollarch/coding"})
 	if err != nil || len(events) != 3 || !slices.Contains(events[0].ChangedFields, "fallback_models") || slices.Contains(events[0].ChangedFields, "primary_model") {
 		t.Fatalf("clearing backups changed the wrong fields: %+v %v", events, err)
 	}

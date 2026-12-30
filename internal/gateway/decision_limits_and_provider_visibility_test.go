@@ -8,11 +8,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/caoergou/portico/internal/catalog"
+	"github.com/caoergou/tollarch/internal/catalog"
 )
 
 func TestWaveADecisionsBodyBoundsRubricEnumAndHiddenProviderIsolation(t *testing.T) {
-	t.Setenv("PORTICO_ALLOW_LOOPBACK_EGRESS", "1")
+	t.Setenv("TOLLARCH_ALLOW_LOOPBACK_EGRESS", "1")
 	e := setup(t)
 	e.g.Catalog = catalog.NewEmbedded()
 	catalogTestSealKey(t)
@@ -66,9 +66,9 @@ func TestWaveADecisionsBodyBoundsRubricEnumAndHiddenProviderIsolation(t *testing
 	}
 
 	// 4. Hidden-provider mode (show_providers = false):
-	//    - 200 OK /v1/chat/completions on MiniMax MUST neutralize reasoning_split in X-Portico-Warning / Warning
-	//      and omit X-Portico-Provider.
-	//    - 200 OK /v1/decisions MUST mask upstream model ("ep-2026-secret-upstream" -> "team-judge") and omit X-Portico-Provider.
+	//    - 200 OK /v1/chat/completions on MiniMax MUST neutralize reasoning_split in X-Tollarch-Warning / Warning
+	//      and omit X-Tollarch-Provider.
+	//    - 200 OK /v1/decisions MUST mask upstream model ("ep-2026-secret-upstream" -> "team-judge") and omit X-Tollarch-Provider.
 	e.g.setVisibilityCache(e.g.Access.SQLiteStore(), false, 1)
 
 	reqChat := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"model":"team-judge","reasoning_effort":"medium","messages":[{"role":"user","content":"hello"}]}`))
@@ -80,10 +80,10 @@ func TestWaveADecisionsBodyBoundsRubricEnumAndHiddenProviderIsolation(t *testing
 	if wChat.Code != http.StatusOK {
 		t.Fatalf("hidden chat failed: %d %s", wChat.Code, wChat.Body.String())
 	}
-	if wChat.Header().Get("X-Portico-Provider") != "" {
-		t.Fatalf("X-Portico-Provider leaked under show_providers=false")
+	if wChat.Header().Get("X-Tollarch-Provider") != "" {
+		t.Fatalf("X-Tollarch-Provider leaked under show_providers=false")
 	}
-	joinedWarn := strings.ToLower(wChat.Header().Get("X-Portico-Warning") + " " + strings.Join(wChat.Header().Values("Warning"), " "))
+	joinedWarn := strings.ToLower(wChat.Header().Get("X-Tollarch-Warning") + " " + strings.Join(wChat.Header().Values("Warning"), " "))
 	if strings.Contains(joinedWarn, "reasoning_split") || strings.Contains(joinedWarn, "minimax") {
 		t.Fatalf("supplier fingerprint leaked in 200 OK warning headers under show_providers=false: %q", joinedWarn)
 	}

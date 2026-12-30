@@ -12,10 +12,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/config"
-	"github.com/caoergou/portico/internal/db"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/config"
+	"github.com/caoergou/tollarch/internal/db"
 )
 
 func seedMigrationFixtureSQLite(t *testing.T, dir string) string {
@@ -48,17 +48,17 @@ func seedMigrationFixtureSQLite(t *testing.T, dir string) string {
 		{
 			q: `INSERT INTO principals (id, name, email, groups_json, source, provisioned, principal_kind, created_at, updated_at, primary_billing_group_id)
 				VALUES (?, ?, ?, ?, 'sign-in', 1, 'human', ?, ?, ?)`,
-			args: []any{"alice", "Alice Admin", "alice@portico.test", `["admins","eng"]`, now, now, "eng"},
+			args: []any{"alice", "Alice Admin", "alice@tollarch.test", `["admins","eng"]`, now, now, "eng"},
 		},
 		{
 			q: `INSERT INTO principals (id, name, email, groups_json, source, provisioned, principal_kind, created_at, updated_at, primary_billing_group_id)
 				VALUES (?, ?, ?, ?, 'sign-in', 1, 'human', ?, ?, ?)`,
-			args: []any{"bob", "Bob Builder", "bob@portico.test", `["eng"]`, now, now, "eng"},
+			args: []any{"bob", "Bob Builder", "bob@tollarch.test", `["eng"]`, now, now, "eng"},
 		},
 		{
 			q: `INSERT INTO api_keys (id, user_id, name, prefix, key_hash, crc32_valid, scopes_json, principal_kind, created_at, allowed_models_json, sub_budget_micros, sub_budget_currency, ip_allowlist_cidr)
 				VALUES (?, ?, ?, ?, ?, 1, '[]', 'human', ?, ?, ?, ?, ?)`,
-			args: []any{"key-alice-1", "alice", "laptop", "ptc_abcd1234…", "hash_alice_1", now, `["portico/coding"]`, int64(25_000_000), "CNY", "10.0.0.0/8"},
+			args: []any{"key-alice-1", "alice", "laptop", "tla_abcd1234…", "hash_alice_1", now, `["tollarch/coding"]`, int64(25_000_000), "CNY", "10.0.0.0/8"},
 		},
 		{
 			q:    `INSERT INTO subscription_observations (source_hash, observed_at, receipt_hash, previous_hash) VALUES (?,?,?,?)`,
@@ -85,12 +85,12 @@ func seedMigrationFixtureSQLite(t *testing.T, dir string) string {
 		},
 		{
 			q: `INSERT INTO model_slots (name, primary_model, fallback_models_json, allow_member_override, revision, updated_by, updated_at)
-				VALUES ('portico/coding', 'claude-sonnet-4-5', '[]', 0, 1, 'alice', ?)`,
+				VALUES ('tollarch/coding', 'claude-sonnet-4-5', '[]', 0, 1, 'alice', ?)`,
 			args: []any{now},
 		},
 		{
 			q: `INSERT INTO audit_events (id, request_id, actor, auth_method, action, target_kind, target_id, changed_fields, summary, created_at)
-				VALUES ('aud-1', 'req-setup', 'alice', 'session', 'slot.write', 'model_slot', 'portico/coding', '["primary_model"]', 'configured coding slot', ?)`,
+				VALUES ('aud-1', 'req-setup', 'alice', 'session', 'slot.write', 'model_slot', 'tollarch/coding', '["primary_model"]', 'configured coding slot', ?)`,
 			args: []any{now},
 		},
 		{
@@ -105,7 +105,7 @@ func seedMigrationFixtureSQLite(t *testing.T, dir string) string {
 			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, 'anthropic', 'ok', 200, 2000, 500, 1000, 0, ?, 'USD', 'rate_card', 0, 0, 320, '[]', '[]', '[]', '{}', ?, ?, 'v2026.12', 'priority', 0, 'USD', ?, 10000, ?, 10000)`,
 			args: []any{
 				"led-1", "req-1", "alice", "key-alice-1", "laptop", "model:managed/claude-sonnet-4-5", "channel-dep-sonnet",
-				"ch-primary", "dep-sonnet", "portico/coding", "claude-sonnet-4-5-20250929",
+				"ch-primary", "dep-sonnet", "tollarch/coding", "claude-sonnet-4-5-20250929",
 				int64(13800), now, now, int64(13800), int64(13800),
 			},
 		},
@@ -120,7 +120,7 @@ func seedMigrationFixtureSQLite(t *testing.T, dir string) string {
 			) VALUES (?, ?, ?, '', '', ?, ?, ?, ?, ?, 1, ?, 'anthropic', 'ok', 200, 10000, 1000, ?, 'CNY', 'rate_card', 0, 0, 410, '[]', '[]', '[]', '{}', ?, ?, 'v2026.12', 'standard', 1, 'CNY', ?, 1400, ?, 8000)`,
 			args: []any{
 				"led-2", "req-2", "bob", "model:managed/claude-sonnet-4-5", "channel-dep-sonnet",
-				"ch-primary", "dep-sonnet", "portico/coding", "claude-sonnet-4-5-20250929",
+				"ch-primary", "dep-sonnet", "tollarch/coding", "claude-sonnet-4-5-20250929",
 				int64(45000), now, now, int64(321428), int64(45000),
 			},
 		},
@@ -130,7 +130,7 @@ func seedMigrationFixtureSQLite(t *testing.T, dir string) string {
 			t.Fatalf("seed statement failed: %v\nSQL: %s", err, s.q)
 		}
 	}
-	return filepath.Join(dir, "portico.db")
+	return filepath.Join(dir, "tollarch.db")
 }
 
 func TestMigrateToPostgres_DryRunAndFullParity(t *testing.T) {
@@ -141,7 +141,7 @@ func TestMigrateToPostgres_DryRunAndFullParity(t *testing.T) {
 	var dryOut bytes.Buffer
 	if err := runMigrateToPostgres([]string{
 		"--sqlite-path", srcDB,
-		"--postgres-url", "postgres://portico:super-secret@127.0.0.1:1/portico?sslmode=disable",
+		"--postgres-url", "postgres://tollarch:super-secret@127.0.0.1:1/tollarch?sslmode=disable",
 		"--dry-run",
 	}, &dryOut); err != nil {
 		t.Fatalf("dry-run failed: %v", err)
@@ -325,7 +325,7 @@ func TestMigrateToPostgres_RejectsInvalidFlagsAndRedactsDSN(t *testing.T) {
 	var out bytes.Buffer
 	err := runMigrateToPostgres([]string{
 		"--sqlite-path", srcDB,
-		"--postgres-url", "mysql://root:my-secret-pw@127.0.0.1:3306/portico",
+		"--postgres-url", "mysql://root:my-secret-pw@127.0.0.1:3306/tollarch",
 	}, &out)
 	if err == nil {
 		t.Fatal("expected unsupported scheme error")
@@ -337,10 +337,10 @@ func TestMigrateToPostgres_RejectsInvalidFlagsAndRedactsDSN(t *testing.T) {
 
 func TestApplyDatabaseURL_PostgresAndSQLite(t *testing.T) {
 	t.Run("postgres_dsn_overrides_database_and_skips_local_dir_checks", func(t *testing.T) {
-		t.Setenv("PORTICO_DATABASE_URL", "postgres://portico:pw123@pg.internal:5432/portico?sslmode=require")
+		t.Setenv("TOLLARCH_DATABASE_URL", "postgres://tollarch:pw123@pg.internal:5432/tollarch?sslmode=require")
 		cfg := &config.Config{
 			Profile:  "selfhost",
-			Database: "/data/portico.db",
+			Database: "/data/tollarch.db",
 		}
 		if err := applyDatabaseURL(cfg); err != nil {
 			t.Fatalf("applyDatabaseURL: %v", err)
@@ -355,8 +355,8 @@ func TestApplyDatabaseURL_PostgresAndSQLite(t *testing.T) {
 
 	t.Run("sqlite_dsn_resolves_file_path", func(t *testing.T) {
 		dir := t.TempDir()
-		dbFile := filepath.Join(dir, "data", "portico.db")
-		t.Setenv("PORTICO_DATABASE_URL", "sqlite://"+dbFile)
+		dbFile := filepath.Join(dir, "data", "tollarch.db")
+		t.Setenv("TOLLARCH_DATABASE_URL", "sqlite://"+dbFile)
 		cfg := &config.Config{Profile: "selfhost"}
 		if err := applyDatabaseURL(cfg); err != nil {
 			t.Fatalf("applyDatabaseURL sqlite: %v", err)
@@ -367,11 +367,11 @@ func TestApplyDatabaseURL_PostgresAndSQLite(t *testing.T) {
 	})
 
 	t.Run("invalid_dsn_fails_closed_without_secret_leak", func(t *testing.T) {
-		t.Setenv("PORTICO_DATABASE_URL", "mysql://admin:topsecret@db:3306/portico")
+		t.Setenv("TOLLARCH_DATABASE_URL", "mysql://admin:topsecret@db:3306/tollarch")
 		cfg := &config.Config{Profile: "selfhost"}
 		err := applyDatabaseURL(cfg)
 		if err == nil {
-			t.Fatal("expected invalid PORTICO_DATABASE_URL error")
+			t.Fatal("expected invalid TOLLARCH_DATABASE_URL error")
 		}
 		if strings.Contains(err.Error(), "topsecret") {
 			t.Fatalf("error leaked secret: %v", err)
@@ -426,10 +426,10 @@ func TestMigratedStoreSaysSinceWhenSignInsAreRecorded(t *testing.T) {
 		source []string
 		missed bool
 	}{
-		"the version before sign-ins": {[]string{`DROP TABLE sign_ins`, `INSERT INTO portico_upgrade_metadata VALUES ('last_program', 'v1.0.0')`}, true},
-		"a version without a name":    {[]string{`DROP TABLE sign_ins`, `DROP TABLE portico_upgrade_metadata`}, true},
-		"no member in the database":   {[]string{`DROP TABLE sign_ins`, `DROP TABLE portico_upgrade_metadata`, `DELETE FROM principals`, `DELETE FROM api_keys`}, true},
-		"a version that records them": {[]string{`INSERT INTO portico_upgrade_metadata VALUES ('last_program', 'v2.0.0'), ('sign_ins_program', 'v2.0.0')`}, false},
+		"the version before sign-ins": {[]string{`DROP TABLE sign_ins`, `INSERT INTO tollarch_upgrade_metadata VALUES ('last_program', 'v1.0.0')`}, true},
+		"a version without a name":    {[]string{`DROP TABLE sign_ins`, `DROP TABLE tollarch_upgrade_metadata`}, true},
+		"no member in the database":   {[]string{`DROP TABLE sign_ins`, `DROP TABLE tollarch_upgrade_metadata`, `DELETE FROM principals`, `DELETE FROM api_keys`}, true},
+		"a version that records them": {[]string{`INSERT INTO tollarch_upgrade_metadata VALUES ('last_program', 'v2.0.0'), ('sign_ins_program', 'v2.0.0')`}, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			src := seedMigrationFixtureSQLite(t, t.TempDir())
@@ -443,7 +443,7 @@ func TestMigratedStoreSaysSinceWhenSignInsAreRecorded(t *testing.T) {
 					t.Fatalf("%s: %v", q, err)
 				}
 			}
-			path := filepath.Join(t.TempDir(), "portico.db")
+			path := filepath.Join(t.TempDir(), "tollarch.db")
 			target, err := sql.Open("sqlite", "file:"+path)
 			if err != nil {
 				t.Fatal(err)

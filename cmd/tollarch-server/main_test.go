@@ -26,12 +26,12 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/config"
-	"github.com/caoergou/portico/internal/gateway"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/seal"
-	"github.com/caoergou/portico/internal/setup"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/config"
+	"github.com/caoergou/tollarch/internal/gateway"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/seal"
+	"github.com/caoergou/tollarch/internal/setup"
 )
 
 func TestSetupComposeZeroEnv(t *testing.T) {
@@ -53,19 +53,19 @@ func TestSetupComposeZeroEnv(t *testing.T) {
 	if err := yaml.Unmarshal(b, &doc); err != nil {
 		t.Fatal(err)
 	}
-	service := doc.Services["portico"]
-	// The source install builds "portico" locally. In particular a fresh
+	service := doc.Services["tollarch"]
+	// The source install builds "tollarch" locally. In particular a fresh
 	// checkout must never pull an image by an unreleased version tag.
-	if service.Image != "${PORTICO_IMAGE:-portico}" || service.PullPolicy != "never" {
+	if service.Image != "${TOLLARCH_IMAGE:-tollarch}" || service.PullPolicy != "never" {
 		t.Fatalf("source Compose must use the local build without pulling, got image %q, pull_policy %q", service.Image, service.PullPolicy)
 	}
-	if !service.ReadOnly || service.Environment["PORTICO_KEYS_DIR"] != "/keys" {
+	if !service.ReadOnly || service.Environment["TOLLARCH_KEYS_DIR"] != "/keys" {
 		t.Fatal("Compose must use a read-only root and /keys")
 	}
-	if _, ok := doc.Volumes["portico-keys"]; !ok {
+	if _, ok := doc.Volumes["tollarch-keys"]; !ok {
 		t.Fatal("missing named key volume")
 	}
-	if !slices.Contains(service.Volumes, "portico-keys:/keys") || !slices.Contains(service.Volumes, "portico-data:"+service.Environment["PORTICO_DATA_DIR"]) {
+	if !slices.Contains(service.Volumes, "tollarch-keys:/keys") || !slices.Contains(service.Volumes, "tollarch-data:"+service.Environment["TOLLARCH_DATA_DIR"]) {
 		t.Fatal("missing distinct key and data mounts")
 	}
 	for key, value := range service.Environment {
@@ -115,13 +115,13 @@ func TestSetupComposeExtensions(t *testing.T) {
 	if err := yaml.Unmarshal(b, &doc); err != nil {
 		t.Fatal(err)
 	}
-	service := doc.Services["portico"]
+	service := doc.Services["tollarch"]
 	if len(doc.Services) != 1 || len(service.Volumes) != 1 || len(service.Environment) != 2 {
-		t.Fatalf("the override must add one mount and two settings to portico: %+v", doc)
+		t.Fatalf("the override must add one mount and two settings to tollarch: %+v", doc)
 	}
 	m := service.Volumes[0]
-	const target = "/etc/portico/extensions"
-	if m.Type != "bind" || !m.ReadOnly || m.Target != target || service.Environment["PORTICO_EXTENSION_DIR"] != target {
+	const target = "/etc/tollarch/extensions"
+	if m.Type != "bind" || !m.ReadOnly || m.Target != target || service.Environment["TOLLARCH_EXTENSION_DIR"] != target {
 		t.Fatalf("packages must be mounted read-only at %s, where the gateway looks: %+v", target, m)
 	}
 	if service.ReadOnly != nil {
@@ -133,9 +133,9 @@ func TestSetupComposeExtensions(t *testing.T) {
 	// The whole value, so that nothing can follow the variable: the host
 	// directory itself is mounted, and its name differs from the name inside.
 	required := regexp.MustCompile(`^\$\{(\w+):\?[^}]+\}$`)
-	source, key := required.FindStringSubmatch(m.Source), required.FindStringSubmatch(service.Environment["PORTICO_EXTENSION_PUBLIC_KEY"])
-	if source == nil || source[1] != "PORTICO_EXTENSION_HOST_DIR" || key == nil || key[1] != "PORTICO_EXTENSION_PUBLIC_KEY" {
-		t.Fatalf("both host settings must be required and used as they are: %q, %q", m.Source, service.Environment["PORTICO_EXTENSION_PUBLIC_KEY"])
+	source, key := required.FindStringSubmatch(m.Source), required.FindStringSubmatch(service.Environment["TOLLARCH_EXTENSION_PUBLIC_KEY"])
+	if source == nil || source[1] != "TOLLARCH_EXTENSION_HOST_DIR" || key == nil || key[1] != "TOLLARCH_EXTENSION_PUBLIC_KEY" {
+		t.Fatalf("both host settings must be required and used as they are: %q, %q", m.Source, service.Environment["TOLLARCH_EXTENSION_PUBLIC_KEY"])
 	}
 	docker, err := exec.LookPath("docker")
 	if err != nil {
@@ -153,14 +153,14 @@ func TestSetupComposeExtensions(t *testing.T) {
 		return string(out), err
 	}
 	host := t.TempDir()
-	dir, keySetting := "PORTICO_EXTENSION_HOST_DIR="+host, "PORTICO_EXTENSION_PUBLIC_KEY=example"
-	for missing, env := range map[string]string{"PORTICO_EXTENSION_HOST_DIR": keySetting, "PORTICO_EXTENSION_PUBLIC_KEY": dir} {
+	dir, keySetting := "TOLLARCH_EXTENSION_HOST_DIR="+host, "TOLLARCH_EXTENSION_PUBLIC_KEY=example"
+	for missing, env := range map[string]string{"TOLLARCH_EXTENSION_HOST_DIR": keySetting, "TOLLARCH_EXTENSION_PUBLIC_KEY": dir} {
 		if out, err := run(env); err == nil || !strings.Contains(out, missing+" is missing a value: set it in .env") {
 			t.Errorf("without %s: err=%v: %s", missing, err, out)
 		}
 	}
 	// The name the gateway reads inside the container must not move the mount.
-	out, err := run(dir, keySetting, "PORTICO_EXTENSION_DIR=/elsewhere")
+	out, err := run(dir, keySetting, "TOLLARCH_EXTENSION_DIR=/elsewhere")
 	if err != nil {
 		t.Fatalf("compose config: %v: %s", err, out)
 	}
@@ -168,8 +168,8 @@ func TestSetupComposeExtensions(t *testing.T) {
 	if err := yaml.Unmarshal([]byte(out), &merged); err != nil {
 		t.Fatal(err)
 	}
-	got := merged.Services["portico"]
-	if got.Environment["PORTICO_EXTENSION_DIR"] != target || got.Environment["PORTICO_EXTENSION_PUBLIC_KEY"] != "example" || len(got.Volumes) != 3 {
+	got := merged.Services["tollarch"]
+	if got.Environment["TOLLARCH_EXTENSION_DIR"] != target || got.Environment["TOLLARCH_EXTENSION_PUBLIC_KEY"] != "example" || len(got.Volumes) != 3 {
 		t.Fatalf("merged service: %+v", got)
 	}
 	if got.ReadOnly == nil || !*got.ReadOnly {
@@ -190,10 +190,10 @@ func TestValidateUsesSameDefaultConfigAsServe(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
 	for _, name := range []string{"CONFIG", "DATABASE", "DATABASE_URL", "LISTEN", "PUBLIC_URL", "OIDC_ISSUER", "OIDC_CLIENT_ID", "OIDC_CLIENT_SECRET", "ADMIN_SUB", "SESSION_SECRET", "CATALOG_URL", "UPSTREAM_MODEL", "UPSTREAM_BASE_URL", "SECRET_MODEL_UPSTREAM_API_KEY"} {
-		t.Setenv("PORTICO_"+name, "")
+		t.Setenv("TOLLARCH_"+name, "")
 	}
 	t.Setenv("DATABASE_URL", "")
-	t.Setenv("PORTICO_DATA_DIR", filepath.Join(dir, "data"))
+	t.Setenv("TOLLARCH_DATA_DIR", filepath.Join(dir, "data"))
 	serveConfig, servePlugins, err := load(nil, "serve")
 	if err != nil {
 		t.Fatal(err)
@@ -216,7 +216,7 @@ func TestValidateUsesSameDefaultConfigAsServe(t *testing.T) {
 }
 
 func TestSetupZeroConfigChild(t *testing.T) {
-	if os.Getenv("PORTICO_SETUP_TEST_CHILD") != "1" {
+	if os.Getenv("TOLLARCH_SETUP_TEST_CHILD") != "1" {
 		return
 	}
 	if err := serve(nil); err != nil {
@@ -233,7 +233,7 @@ func TestSetupZeroConfigStart(t *testing.T) {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		child := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestSetupZeroConfigChild$")
 		child.Dir = dir
-		child.Env = []string{"PORTICO_SETUP_TEST_CHILD=1", "PORTICO_LISTEN=" + addr, "PORTICO_DATA_DIR=" + data, "PORTICO_KEYS_DIR=" + keys}
+		child.Env = []string{"TOLLARCH_SETUP_TEST_CHILD=1", "TOLLARCH_LISTEN=" + addr, "TOLLARCH_DATA_DIR=" + data, "TOLLARCH_KEYS_DIR=" + keys}
 		if err := child.Start(); err != nil {
 			cancel()
 			t.Fatal(err)
@@ -285,13 +285,13 @@ func TestSetupZeroConfigStart(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Nothing ran before a new installation, so its list of sign-ins is complete.
-	store, err := sql.Open("sqlite", "file:"+filepath.Join(data, "portico.db"))
+	store, err := sql.Open("sqlite", "file:"+filepath.Join(data, "tollarch.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer store.Close()
 	var started, missed int
-	if err := store.QueryRow(`SELECT count(*) FILTER (WHERE name = 'sign_ins_program'), count(*) FILTER (WHERE name = 'sign_ins_since') FROM portico_upgrade_metadata`).Scan(&started, &missed); err != nil || started != 1 || missed != 0 {
+	if err := store.QueryRow(`SELECT count(*) FILTER (WHERE name = 'sign_ins_program'), count(*) FILTER (WHERE name = 'sign_ins_since') FROM tollarch_upgrade_metadata`).Scan(&started, &missed); err != nil || started != 1 || missed != 0 {
 		t.Fatalf("started %d, sign-ins missed %d: %v", started, missed, err)
 	}
 }
@@ -315,7 +315,7 @@ func TestSetupKeysOutsideData(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg.Database = filepath.Join(data, "portico.db")
+	cfg.Database = filepath.Join(data, "tollarch.db")
 	t.Setenv(seal.EnvSealKey, "")
 	t.Setenv(seal.EnvSealKeys, "")
 	cfg.Database = data
@@ -326,8 +326,8 @@ func TestSetupKeysOutsideData(t *testing.T) {
 	if err != nil || len(entries) != 0 {
 		t.Fatal("overlap wrote files")
 	}
-	cfg.Database = filepath.Join(data, "portico.db")
-	t.Setenv("PORTICO_SESSION_SECRET", strings.Repeat("x", 32))
+	cfg.Database = filepath.Join(data, "tollarch.db")
+	t.Setenv("TOLLARCH_SESSION_SECRET", strings.Repeat("x", 32))
 	t.Setenv(seal.EnvSealKey, "fixture-for-precedence")
 	keys := filepath.Join(base, "keys")
 	session, backup, err := prepareKeys(cfg, keys, nil)
@@ -342,9 +342,9 @@ func TestSetupKeysOutsideData(t *testing.T) {
 func TestSetupOIDCDoesNotGenerateKeys(t *testing.T) {
 	t.Setenv(seal.EnvSealKey, "")
 	t.Setenv(seal.EnvSealKeys, "")
-	t.Setenv("PORTICO_SESSION_SECRET", "")
+	t.Setenv("TOLLARCH_SESSION_SECRET", "")
 	dir := t.TempDir()
-	cfg := &config.Config{Database: filepath.Join(dir, "data", "portico.db"), OIDC: &config.OIDC{Issuer: "https://idp.example.test", SessionSecret: strings.Repeat("s", 32)}}
+	cfg := &config.Config{Database: filepath.Join(dir, "data", "tollarch.db"), OIDC: &config.OIDC{Issuer: "https://idp.example.test", SessionSecret: strings.Repeat("s", 32)}}
 	keys := filepath.Join(dir, "keys")
 	session, backup, err := prepareKeys(cfg, keys, nil)
 	if err != nil || session != cfg.OIDC.SessionSecret || backup != "" {
@@ -377,8 +377,8 @@ func TestSetupMissingCredentialKey(t *testing.T) {
 		if _, err := store.DB().Exec(statement); err != nil {
 			t.Fatal(err)
 		}
-		cfg := &config.Config{Database: filepath.Join(data, "portico.db")}
-		if _, _, err := prepareKeys(cfg, keys, store); err == nil || !strings.Contains(err.Error(), "restore the keys backup or set PORTICO_CREDENTIAL_SEAL_KEY") {
+		cfg := &config.Config{Database: filepath.Join(data, "tollarch.db")}
+		if _, _, err := prepareKeys(cfg, keys, store); err == nil || !strings.Contains(err.Error(), "restore the keys backup or set TOLLARCH_CREDENTIAL_SEAL_KEY") {
 			t.Fatalf("missing key: %v", err)
 		}
 		if _, err := os.Stat(keys); !os.IsNotExist(err) {
@@ -414,8 +414,8 @@ func TestServeShutdownDrainsAndRecordsStream(t *testing.T) {
 
 	dir := t.TempDir()
 	addr := freeLoopbackAddress(t)
-	dbPath := filepath.Join(dir, "portico.db")
-	config := filepath.Join(dir, "portico.yaml")
+	dbPath := filepath.Join(dir, "tollarch.db")
+	config := filepath.Join(dir, "tollarch.yaml")
 	plugins := filepath.Join(dir, "plugins")
 	if err := os.Mkdir(plugins, 0o700); err != nil {
 		t.Fatal(err)
@@ -444,8 +444,8 @@ upstream:
 
 	child := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestServeShutdownChild$")
 	child.Env = []string{
-		"PORTICO_SHUTDOWN_CHILD_CONFIG=" + config,
-		"PORTICO_ALLOW_LOOPBACK_EGRESS=1",
+		"TOLLARCH_SHUTDOWN_CHILD_CONFIG=" + config,
+		"TOLLARCH_ALLOW_LOOPBACK_EGRESS=1",
 	}
 	log, err := os.Create(filepath.Join(dir, "serve.log"))
 	if err != nil {
@@ -508,7 +508,7 @@ upstream:
 		body, _ := io.ReadAll(resp.Body)
 		t.Fatalf("unexpected gateway status %d: %s", resp.StatusCode, body)
 	}
-	requestID := resp.Header.Get("X-Portico-Request-Id")
+	requestID := resp.Header.Get("X-Tollarch-Request-Id")
 	if requestID == "" {
 		t.Fatal("missing gateway request ID")
 	}
@@ -557,7 +557,7 @@ upstream:
 		t.Fatalf("expected one usage event for request_id=%s, got %d", requestID, len(events))
 	}
 	ev := events[0]
-	if ev.RequestID != requestID || ev.UserID != "tester" || ev.KeyID != "cfg_hklrglmrrmsflddt" || ev.KeyName != "stream-test" || ev.Status != "ok" {
+	if ev.RequestID != requestID || ev.UserID != "tester" || ev.KeyID != "cfg_mcphhgrglltdfhlg" || ev.KeyName != "stream-test" || ev.Status != "ok" {
 		t.Fatalf("wrong usage event: %+v", ev)
 	}
 	if ev.InputTokens == nil || *ev.InputTokens != 3 || ev.OutputTokens == nil || *ev.OutputTokens != 2 {
@@ -577,7 +577,7 @@ upstream:
 }
 
 func TestServeShutdownChild(t *testing.T) {
-	config := os.Getenv("PORTICO_SHUTDOWN_CHILD_CONFIG")
+	config := os.Getenv("TOLLARCH_SHUTDOWN_CHILD_CONFIG")
 	if config == "" {
 		t.Skip("serve subprocess only")
 	}
@@ -610,13 +610,13 @@ func TestOperatorCommandAllowlist(t *testing.T) {
 	if err := dispatchOperatorCommand([]string{"version"}); err != nil {
 		t.Fatalf("version operator command failed: %v", err)
 	}
-	if err := dispatchOperatorCommand([]string{"db"}); err == nil || !strings.Contains(err.Error(), "portico-server db migrate-to-postgres") {
-		t.Fatalf("expected db usage message naming portico-server, got %v", err)
+	if err := dispatchOperatorCommand([]string{"db"}); err == nil || !strings.Contains(err.Error(), "tollarch-server db migrate-to-postgres") {
+		t.Fatalf("expected db usage message naming tollarch-server, got %v", err)
 	}
 	for _, retired := range []string{"sync", "restore", "snippet"} {
 		err := dispatchOperatorCommand([]string{retired})
 		if err == nil || !strings.Contains(err.Error(), "unknown command") {
-			t.Fatalf("expected %q to be removed from portico-server, got %v", retired, err)
+			t.Fatalf("expected %q to be removed from tollarch-server, got %v", retired, err)
 		}
 	}
 }
@@ -631,14 +631,14 @@ func TestSelfhostLoadKeepsUnconfiguredShippedPluginsInactive(t *testing.T) {
 	writeFixture(t, cfgPath, fmt.Sprintf(`
 profile: selfhost
 listen: ":18080"
-public_url: "https://portico.example.test"
+public_url: "https://tollarch.example.test"
 database: %q
 catalog_url: "off"
 plugin_dirs: [%q]
-`, filepath.Join(dir, "portico.db"), filepath.Join(repoRoot, "plugins")))
+`, filepath.Join(dir, "tollarch.db"), filepath.Join(repoRoot, "plugins")))
 
-	t.Setenv("PORTICO_SECRET_MCP_GITHUB_OAUTH_APP_APP_SECRET", "")
-	t.Setenv("PORTICO_SECRET_MCP_FEISHU_DOCS_OAUTH_APP_APP_SECRET", "")
+	t.Setenv("TOLLARCH_SECRET_MCP_GITHUB_OAUTH_APP_APP_SECRET", "")
+	t.Setenv("TOLLARCH_SECRET_MCP_FEISHU_DOCS_OAUTH_APP_APP_SECRET", "")
 
 	_, plugins, err := load([]string{"-config", cfgPath}, "validate")
 	if err != nil {
@@ -676,11 +676,11 @@ func TestBootOrderDerivesDeterministicKeysFromKeysDirWithoutEnv(t *testing.T) {
 
 	t.Setenv(seal.EnvSealKey, "")
 	t.Setenv(seal.EnvSealKeys, "")
-	t.Setenv("PORTICO_SESSION_SECRET", "")
+	t.Setenv("TOLLARCH_SESSION_SECRET", "")
 
 	cfg := &config.Config{
 		Profile:    "selfhost",
-		Database:   filepath.Join(data, "portico.db"),
+		Database:   filepath.Join(data, "tollarch.db"),
 		CatalogURL: "off",
 	}
 

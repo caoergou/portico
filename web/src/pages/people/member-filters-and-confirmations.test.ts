@@ -213,14 +213,14 @@ function expandWithFibers(node: React.ReactNode, stopAt?: ReadonlySet<unknown>):
 const flush = () => new Promise((r) => setTimeout(r, 0))
 
 const groups: Group[] = [
-  { name: "portico-local-admin", admin: true, members: ["eric@acme.dev"], allow: ["*"] },
+  { name: "tollarch-local-admin", admin: true, members: ["eric@acme.dev"], allow: ["*"] },
   { name: "engineering", admin: false, members: ["eric@acme.dev", "alice@acme.dev"], allow: ["model:*"] },
 ]
 
 const people: Person[] = [
-  { user: "eric@acme.dev", name: "Eric Cao", email: "eric@acme.dev", source: "oidc", admin: true, groups: ["portico-local-admin"], calls: 10, spent: { USD: 5 }, pending_cost_rows: 0 },
-  { user: "dana@acme.dev", name: "Dana Lin", email: "dana@acme.dev", source: "oidc", admin: true, groups: ["portico-local-admin"], calls: 5, spent: { USD: 2 }, pending_cost_rows: 0 },
-  { user: "former@acme.dev", name: "Former Ops", email: "former@acme.dev", source: "oidc", admin: true, disabled: "2026-12-01T00:00:00Z", groups: ["portico-local-admin"], calls: 0, spent: {}, pending_cost_rows: 0 },
+  { user: "eric@acme.dev", name: "Eric Cao", email: "eric@acme.dev", source: "oidc", admin: true, groups: ["tollarch-local-admin"], calls: 10, spent: { USD: 5 }, pending_cost_rows: 0 },
+  { user: "dana@acme.dev", name: "Dana Lin", email: "dana@acme.dev", source: "oidc", admin: true, groups: ["tollarch-local-admin"], calls: 5, spent: { USD: 2 }, pending_cost_rows: 0 },
+  { user: "former@acme.dev", name: "Former Ops", email: "former@acme.dev", source: "oidc", admin: true, disabled: "2026-12-01T00:00:00Z", groups: ["tollarch-local-admin"], calls: 0, spent: {}, pending_cost_rows: 0 },
   { user: "alice@acme.dev", name: "Alice Chen", email: "alice@acme.dev", source: "oidc", groups: ["engineering"], calls: 12, spent: { USD: 3 }, pending_cost_rows: 0 },
 ]
 

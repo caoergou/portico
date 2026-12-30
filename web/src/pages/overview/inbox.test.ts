@@ -326,7 +326,7 @@ async function mountHost(element: ReactElement, locale = "en", initialUrl = "htt
         if (entries.length <= 1) return
         entries.pop()
         win.location = entries.at(-1)!.url
-        if (win.dispatchEvent(new Event("portico:before-popstate", { cancelable: true }))) win.dispatchEvent(new Event("popstate"))
+        if (win.dispatchEvent(new Event("tollarch:before-popstate", { cancelable: true }))) win.dispatchEvent(new Event("popstate"))
       },
     },
     navigator: { languages: [locale] },
@@ -535,7 +535,7 @@ describe("inbox workbench", () => {
     vi.spyOn(portal, "portalFetch").mockImplementation(async (path, init) => {
       sent.push([path, JSON.parse(String(init?.body))])
       waiting = { pending: "v3", description: "" } // an empty new description is not in the answer
-      return new Response("{}", { status: 409, headers: { "X-Portico-Request-Id": "req-409" } })
+      return new Response("{}", { status: 409, headers: { "X-Tollarch-Request-Id": "req-409" } })
     })
     const { container, unmount } = await mountHost(createElement(InboxPage))
     const allow = () => container.buttonsByText("Allow new version")[0]
@@ -768,18 +768,18 @@ describe("inbox workbench", () => {
       if (shouldFail) {
         return new Response(JSON.stringify({ error: "boom" }), {
           status: 500,
-          headers: { "Content-Type": "application/json", "X-Portico-Request-Id": "req-fail" },
+          headers: { "Content-Type": "application/json", "X-Tollarch-Request-Id": "req-fail" },
         })
       }
       return new Response(JSON.stringify(decided(path, init)), {
         status: 200,
-        headers: { "Content-Type": "application/json", "X-Portico-Request-Id": "req-test" },
+        headers: { "Content-Type": "application/json", "X-Tollarch-Request-Id": "req-test" },
       })
     })
 
     const { container, win, unmount } = await mountHost(createElement(InboxPage), "zh-CN")
     let pendingEvents = 0
-    win.addEventListener("portico:pending-changed", () => { pendingEvents += 1 })
+    win.addEventListener("tollarch:pending-changed", () => { pendingEvents += 1 })
 
     expect(container.textContent).toContain("批准后仅向该成员个人开通。")
     expect(container.buttonsByText("附言")).toHaveLength(0)
@@ -860,7 +860,7 @@ describe("inbox workbench", () => {
     const answers: ((path: string, init?: RequestInit) => Response)[] = []
     vi.spyOn(portal, "portalFetch").mockImplementation(async (path, init) => answers.shift()!(path, init))
     const lost = () => { throw new TypeError("network") }
-    const proxy = () => new Response("", { status: 502, headers: { "X-Portico-Request-Id": "req-proxy" } })
+    const proxy = () => new Response("", { status: 502, headers: { "X-Tollarch-Request-Id": "req-proxy" } })
     const { container, unmount } = await mountHost(createElement(InboxPage), "en")
     const unclear = "No clear answer came back, so the change may have been made."
     const text = () => container.textContent
@@ -970,7 +970,7 @@ describe("inbox workbench", () => {
       })
       return new Response(JSON.stringify({ id: "sa-ci", revision: 4, owner: "alice" }), {
         status: 200,
-        headers: { "Content-Type": "application/json", "X-Portico-Request-Id": "req-sa" },
+        headers: { "Content-Type": "application/json", "X-Tollarch-Request-Id": "req-sa" },
       })
     })
 
@@ -1244,7 +1244,7 @@ describe("inbox workbench", () => {
     }
     const { container, win, unmount } = await mountHost(createElement(Guard), "en", "https://portal.invalid/people")
     win.history.replaceState(null, "", "/inbox")
-    win.dispatchEvent(new Event("portico:before-popstate", { cancelable: true }))
+    win.dispatchEvent(new Event("tollarch:before-popstate", { cancelable: true }))
     vi.spyOn(win.history, "back").mockImplementationOnce(() => {})
     ask.mock.calls[0][0]()
     await container.buttonsByText("Toggle")[0].click()
@@ -1419,7 +1419,7 @@ describe("inbox workbench", () => {
     await container.byTestId("sa-issue-toggle-job")!.click()
     await container.byTestId("sa-issue-form-job")!.emit("submit")
     await act(async () => {
-      win.dispatchEvent(new CustomEvent("portico:before-navigate", { cancelable: true, detail: { to: "/inbox", go: vi.fn() } }))
+      win.dispatchEvent(new CustomEvent("tollarch:before-navigate", { cancelable: true, detail: { to: "/inbox", go: vi.fn() } }))
     })
     expect(!!container.byTestId("sa-issue-dialog")).toBe(false)
     reload.mockClear()
@@ -1542,7 +1542,7 @@ describe("inbox workbench", () => {
     expect(picked()).toBe(true)
     const go = vi.fn()
     const leave = (to: string) => act(async () => {
-      win.dispatchEvent(new CustomEvent("portico:before-navigate", { cancelable: true, detail: { to, go } }))
+      win.dispatchEvent(new CustomEvent("tollarch:before-navigate", { cancelable: true, detail: { to, go } }))
     })
     ask.mockClear()
     await leave("/people?services=&panel=new-service")
@@ -1592,7 +1592,7 @@ describe("inbox workbench", () => {
     await container.buttonsByText("Revoke")[0].click()
     await container.byTestId("action-confirm-submit")!.click()
     const go = vi.fn()
-    win.dispatchEvent(new CustomEvent("portico:before-navigate", { cancelable: true, detail: { to: "/inbox", go } }))
+    win.dispatchEvent(new CustomEvent("tollarch:before-navigate", { cancelable: true, detail: { to: "/inbox", go } }))
     expect(ask).toHaveBeenCalledWith("Leave while saving?")
     expect(go).not.toHaveBeenCalled()
     await act(async () => pending.resolve({}))
@@ -1831,7 +1831,7 @@ describe("inbox workbench", () => {
     expect(field.value).toBe("draft")
     const go = vi.fn()
     await act(async () => {
-      ui.win.dispatchEvent(new CustomEvent("portico:before-navigate", { cancelable: true, detail: { to: "/inbox", go } }))
+      ui.win.dispatchEvent(new CustomEvent("tollarch:before-navigate", { cancelable: true, detail: { to: "/inbox", go } }))
     })
     expect(ui.container.byTestId("sa-create-discard-dialog")).toBeDefined()
     await ui.container.buttonsByText("Keep editing")[0].click()
@@ -1896,7 +1896,7 @@ describe("inbox workbench", () => {
     const calls: { url: string; method: string; body: unknown }[] = []
     vi.spyOn(portal, "portalFetch").mockImplementation(async (path, init) => {
       calls.push({ url: path, method: (init?.method ?? "GET").toUpperCase(), body: init?.body ? JSON.parse(String(init.body)) : undefined })
-      return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "Content-Type": "application/json", "X-Portico-Request-Id": "req-drift" } })
+      return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "Content-Type": "application/json", "X-Tollarch-Request-Id": "req-drift" } })
     })
     const { container, unmount } = await mountHost(createElement(InboxPage), "en")
     const allow = container.byTestId("inbox-drift-allow-mcp-docs/search")!
@@ -1951,7 +1951,7 @@ it("keeps a manager's key label across conflict and asks before hiding the secre
     expect(code.textContent).toBe("example")
     expect(code.getAttribute("hidden") != null).toBe(hidden)
   }
-  const leave = new CustomEvent("portico:before-navigate", { cancelable: true, detail: { to: "/inbox", go: vi.fn() } })
+  const leave = new CustomEvent("tollarch:before-navigate", { cancelable: true, detail: { to: "/inbox", go: vi.fn() } })
   win.dispatchEvent(leave)
   expect(leave.defaultPrevented).toBe(true)
   expect(confirm).toHaveBeenCalledOnce()

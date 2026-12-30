@@ -18,7 +18,7 @@ import (
 
 const (
 	loginTestSecret = "abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG"
-	loginTestKey    = "ptc_login_fixture_key"
+	loginTestKey    = "tla_login_fixture_key"
 )
 
 // loginGateway answers polls with the given bodies in turn, repeating the last one.
@@ -77,7 +77,7 @@ func loginHome(t *testing.T) (home string, opened *[]string) {
 	t.Setenv("USERPROFILE", home)
 	t.Setenv("APPDATA", filepath.Join(home, "AppData"))
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
-	t.Setenv("PORTICO_BASE_URL", "")
+	t.Setenv("TOLLARCH_BASE_URL", "")
 	opened = &[]string{}
 	oldOpen, oldUnit := openBrowserFn, loginPollUnit
 	openBrowserFn = func(link string) { *opened = append(*opened, link) }
@@ -227,7 +227,7 @@ func TestLoginOnAnOlderGateway(t *testing.T) {
 		t.Fatalf("older gateway: %v", err)
 	}
 	var out bytes.Buffer
-	if err := run([]string{"setup", "claude", "--base", srv.URL, "--allow-http"}, strings.NewReader(""), &out, &out); err == nil || !strings.Contains(err.Error(), "portico login") {
+	if err := run([]string{"setup", "claude", "--base", srv.URL, "--allow-http"}, strings.NewReader(""), &out, &out); err == nil || !strings.Contains(err.Error(), "tollarch login") {
 		t.Fatalf("setup without a key: %v", err)
 	}
 	if cred, _ := loadCredentials(home); cred != nil {
@@ -344,7 +344,7 @@ func TestLoginQuestionTakesAnImmediateInterrupt(t *testing.T) {
 	defer typing.Close()
 	done := make(chan bool, 1)
 	go func() {
-		done <- offerSetup(&storedCredentials{GatewayURL: "https://portico.example.invalid"}, home, stdin, w, w)
+		done <- offerSetup(&storedCredentials{GatewayURL: "https://tollarch.example.invalid"}, home, stdin, w, w)
 	}()
 	select {
 	case set := <-done:

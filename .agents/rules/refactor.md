@@ -35,7 +35,7 @@ Read before moving code between files or packages, and whenever your card type i
 - Allowed imports between `internal` packages are an explicit list that a guard test reads (card H2c). Its file name and row syntax are in that test's header comment.
 - The list is a ratchet. A card may delete rows it makes unnecessary. It adds rows only for a package it creates: one row per allowed import, in the commit that creates the package, exactly as the card names them.
 - Never add a row to make an existing violation pass.
-- True today and to be kept: `internal/model`, `internal/pricing` and `internal/meter` do not import `internal/gateway`; only `cmd/portico-server` imports `internal/gateway`; `meter`, `auth`, `catalog`, `hooks`, `mcp`, `skills` and `envyaml` import no other internal package.
+- True today and to be kept: `internal/model`, `internal/pricing` and `internal/meter` do not import `internal/gateway`; only `cmd/tollarch-server` imports `internal/gateway`; `meter`, `auth`, `catalog`, `hooks`, `mcp`, `skills` and `envyaml` import no other internal package.
 
 - Storage seams: callers outside `internal/access` should depend on narrow interfaces (`ConfigRepository`, `IdentityRepository`, `QuotaCoordinator`, `LedgerRetentionStore`) rather than adding new concrete `*access.SQLiteStore` references.
 - Extension pipeline: new extension points register on `internal/ext` typed stages instead of adding untyped `any` events to `internal/hooks`.

@@ -16,7 +16,7 @@ func TestAgentGuideCLIFlowNoSecretsAndByteForByteReset(t *testing.T) {
 	const (
 		testCode   = "ABCD-EFGH"
 		testSecret = "S234567890123456789012345678901234567890123"
-		testKey    = "ptc_secret_key_must_never_appear_in_output"
+		testKey    = "tla_secret_key_must_never_appear_in_output"
 	)
 
 	origOpen := openBrowserFn

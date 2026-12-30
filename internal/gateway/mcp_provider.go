@@ -12,13 +12,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/category"
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/mcp"
-	"github.com/caoergou/portico/internal/model"
-	"github.com/caoergou/portico/internal/pricing"
-	"github.com/caoergou/portico/internal/quota"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/category"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/mcp"
+	"github.com/caoergou/tollarch/internal/model"
+	"github.com/caoergou/tollarch/internal/pricing"
+	"github.com/caoergou/tollarch/internal/quota"
 )
 
 // mcpProvider exposes category tools and upstream MCP servers as one tool list,
@@ -210,8 +210,8 @@ var (
 		"zh-CN": {"连不上工具服务器，这次调用没有发出。", "请稍后重试。如果一直失败，请把请求 ID 发给管理员。"},
 	}
 	toolNotOpened = errorTranslations{
-		"en":    {"Portico could not open a session with the tool server, so the call was not sent.", "Give the request ID to your administrator, who can check the setup of the server."},
-		"zh-CN": {"Portico 没能与工具服务器建立会话，这次调用没有发出。", "请把请求 ID 发给管理员，由管理员检查服务器的设置。"},
+		"en":    {"Tollarch could not open a session with the tool server, so the call was not sent.", "Give the request ID to your administrator, who can check the setup of the server."},
+		"zh-CN": {"Tollarch 没能与工具服务器建立会话，这次调用没有发出。", "请把请求 ID 发给管理员，由管理员检查服务器的设置。"},
 	}
 	toolUnanswered = errorTranslations{
 		"en":    {"The tool server did not send a complete answer in time, so the tool may have run.", "Check the result before you call it again. If it keeps failing, give the request ID to your administrator."},
@@ -441,5 +441,5 @@ func (g *Gateway) mcpInstructions(ctx context.Context, tools []mcp.Tool) string 
 	for _, t := range tools {
 		names = append(names, t.Name)
 	}
-	return "Portico: your company's AI capabilities. Tools you may use: " + strings.Join(names, ", ") + "."
+	return "Tollarch: your company's AI capabilities. Tools you may use: " + strings.Join(names, ", ") + "."
 }

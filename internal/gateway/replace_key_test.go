@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
+	"github.com/caoergou/tollarch/internal/access"
 )
 
 func TestReplaceMemberKey(t *testing.T) {
@@ -44,7 +44,7 @@ func TestReplaceMemberKey(t *testing.T) {
 				}
 				w := httptest.NewRecorder()
 				h.ServeHTTP(w, r)
-				if w.Code != want || w.Header().Get("Cache-Control") != "no-store" || w.Header().Get("X-Portico-Request-Id") == "" {
+				if w.Code != want || w.Header().Get("Cache-Control") != "no-store" || w.Header().Get("X-Tollarch-Request-Id") == "" {
 					t.Fatalf("replace status %d, want %d with no-store and request ID", w.Code, want)
 				}
 				return w
@@ -109,7 +109,7 @@ func TestReplaceMemberKey(t *testing.T) {
 				t.Fatal("expected exactly one revocation and one creation after the first key")
 			}
 			for _, ev := range events[:2] {
-				if ev.Actor != "bob" || ev.RequestID != w.Header().Get("X-Portico-Request-Id") || !strings.Contains(ev.Summary, k.ID) || strings.Contains(ev.Summary, old) || strings.Contains(ev.Summary, got.Key) {
+				if ev.Actor != "bob" || ev.RequestID != w.Header().Get("X-Tollarch-Request-Id") || !strings.Contains(ev.Summary, k.ID) || strings.Contains(ev.Summary, old) || strings.Contains(ev.Summary, got.Key) {
 					t.Fatal("incorrect or unsafe audit details")
 				}
 			}

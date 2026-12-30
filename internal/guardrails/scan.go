@@ -45,7 +45,7 @@ var secrets = []rule{
 	{"SLACK_TOKEN", "xox", regexp.MustCompile(`xox[baprs]-[A-Za-z0-9-]{20,}`)},
 	{"STRIPE_KEY", "k_live_", regexp.MustCompile(`[sr]k_live_[A-Za-z0-9]{20,}`)},
 	{"STRIPE_KEY", "k_test_", regexp.MustCompile(`[sr]k_test_[A-Za-z0-9]{20,}`)},
-	{"PORTICO_KEY", "ptc_", regexp.MustCompile(`ptc_[A-Za-z0-9]{24,}`)},
+	{"TOLLARCH_KEY", "tla_", regexp.MustCompile(`tla_[A-Za-z0-9]{24,}`)},
 	{"DATABASE_URL", "@", regexp.MustCompile(databaseScheme + `[^\s:/?#@]*:[^\s/?#@]+@[\pL\pN._:/?&=+%#@~\[\]-]+`)},
 	{"DATABASE_URL", "?", regexp.MustCompile(databaseScheme + `[^\s?#]*\?(?:[^\s#]*&)?password=[\pL\pN!$'()*+,;=:@/?%._~\[\]-]+`)},
 }

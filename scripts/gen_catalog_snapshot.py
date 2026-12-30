@@ -150,7 +150,7 @@ def trim_cost_tiers(cost, error):
 
 # --- Prices from the second output ------------------------------------------
 #
-# Portico stores the price of a standard request: no batch, the standard service
+# Tollarch stores the price of a standard request: no batch, the standard service
 # tier, the provider's global endpoint. A condition that this script does not know
 # gives the model no price and a warning, never a guess.
 
@@ -616,7 +616,7 @@ def read_source(path, url):
     else:
         request = urllib.request.Request(
             url,
-            headers={"Accept": "application/json", "User-Agent": "portico-catalog-snapshot/1"},
+            headers={"Accept": "application/json", "User-Agent": "tollarch-catalog-snapshot/1"},
         )
         with urllib.request.urlopen(request, timeout=60) as response:
             data = response.read(MAX_INPUT_BYTES + 1)
@@ -628,7 +628,7 @@ def read_source(path, url):
 def main():
     script_path = Path(__file__).resolve()
     repo = script_path.parents[1]
-    parser = argparse.ArgumentParser(description="Generate Portico's trimmed models.dev snapshot")
+    parser = argparse.ArgumentParser(description="Generate Tollarch's trimmed models.dev snapshot")
     parser.add_argument("--input", type=Path, help="use a recorded models.dev API response")
     parser.add_argument("--prices-input", type=Path, help="use a recorded response of the second output; without it, --input alone gives the prices")
     parser.add_argument("--record-input", type=Path, help="preserve the exact downloaded input")

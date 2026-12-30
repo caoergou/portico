@@ -1,19 +1,19 @@
-# Contributing to Portico
+# Contributing to Tollarch
 
-Start with [who runs Portico](PRODUCT.md) and the [current release checks](docs/roadmap.md). A report about where a first-time administrator got stuck is useful even if you do not write Go.
+Start with [who runs Tollarch](PRODUCT.md) and the [current release checks](docs/roadmap.md). A report about where a first-time administrator got stuck is useful even if you do not write Go.
 
 ## Ways to help right now
 
 | You have | Do this | Where |
 |---|---|---|
-| 5 minutes | Describe how you give a colleague or agent access and check what it costs | [Use case issue](https://github.com/caoergou/portico/issues/new?template=use-case.yml) |
-| 15 minutes | Try the [local demo](README.md#try-portico) and share the first step where you needed help | [Design feedback issue](https://github.com/caoergou/portico/issues/new?template=design-feedback.yml) |
+| 5 minutes | Describe how you give a colleague or agent access and check what it costs | [Use case issue](https://github.com/caoergou/tollarch/issues/new?template=use-case.yml) |
+| 15 minutes | Try the [local demo](README.md#try-tollarch) and share the first step where you needed help | [Design feedback issue](https://github.com/caoergou/tollarch/issues/new?template=design-feedback.yml) |
 | 30 minutes | Write a plugin manifest for a model or search vendor you use | Pull request to [`plugins/`](plugins/) |
-| An idea | Start a conversation before it becomes a proposal | [Discussions](https://github.com/caoergou/portico/discussions) |
+| An idea | Start a conversation before it becomes a proposal | [Discussions](https://github.com/caoergou/tollarch/discussions) |
 
 Use synthetic examples. Leave out prompts, credentials and internal addresses. Report [security concerns privately](SECURITY.md).
 
-Issues labeled [`good first issue`](https://github.com/caoergou/portico/labels/good%20first%20issue) are small and self-contained.
+Issues labeled [`good first issue`](https://github.com/caoergou/tollarch/labels/good%20first%20issue) are small and self-contained.
 
 ## Writing a plugin manifest
 
@@ -41,7 +41,7 @@ You need the Go version and toolchain declared in [go.mod](go.mod) and Node.js 2
 | Command | What it does |
 |---|---|
 | `make web` | Installs the pinned npm packages and builds the web console into `internal/gateway/webui/dist`. Run it before `make build` |
-| `make build` | Builds `bin/portico-server` and `bin/portico` |
+| `make build` | Builds `bin/tollarch-server` and `bin/tollarch` |
 | `make run` | Builds, then starts the gateway with the demo config and a mock MCP server |
 | `make check-fast` | The same list as `make check` without the race detector. Run it for application and tooling changes |
 | `make check` | The full gate: formatting, the web console build, lint, type check and tests, vet, race tests, the portal tests, demo config validation |
@@ -68,7 +68,7 @@ See the [repository map](AGENTS.md#map) for package responsibilities and [How to
 
 [`docs/invariants.md`](docs/invariants.md) lists twenty rules with the tests that guard them: for example, a request that an upstream may have accepted is never replayed, unknown usage or price is never recorded as zero, and secrets never reach logs or responses. A pull request names the invariants it touches.
 
-Portico is licensed under Apache-2.0. Some gateways it is compared with are AGPL or GPL. Learn from their design, but do not copy or adapt their code, tests or comments.
+Tollarch is licensed under Apache-2.0. Some gateways it is compared with are AGPL or GPL. Learn from their design, but do not copy or adapt their code, tests or comments.
 
 ### If you contribute with a coding agent
 

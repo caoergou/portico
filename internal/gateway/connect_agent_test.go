@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/caoergou/portico/internal/config"
+	"github.com/caoergou/tollarch/internal/config"
 )
 
 func TestConnectAgentGuideUnauthenticatedAndOriginSafe(t *testing.T) {
@@ -45,7 +45,7 @@ func TestConnectAgentGuideUnauthenticatedAndOriginSafe(t *testing.T) {
 	if strings.Contains(body, "evil.example") || strings.Contains(body, "attacker.example") {
 		t.Fatalf("untrusted host header leaked into agent.md:\n%s", body)
 	}
-	if strings.Contains(body, "ptc_") {
+	if strings.Contains(body, "tla_") {
 		t.Fatal("agent.md must not contain any key prefix or secret")
 	}
 	if regexp.MustCompile(`[A-Za-z0-9_-]{43}`).MatchString(body) {
@@ -59,25 +59,25 @@ func TestConnectAgentGuideUnauthenticatedAndOriginSafe(t *testing.T) {
 		"## Step 3",
 		"--dry-run",
 		"## Step 4",
-		"portico status",
+		"tollarch status",
 		"## Undo",
-		"portico reset <client>",
-		"portico reset --all",
+		"tollarch reset <client>",
+		"tollarch reset --all",
 		"https://ai.example.com/install.sh",
 		"https://ai.example.com/install.ps1",
 		// The choices of the page reach both commands.
 		"Add every option that the member's message names",
-		"portico setup <client> [options] --dry-run",
-		"portico setup <client> [options]\n",
+		"tollarch setup <client> [options] --dry-run",
+		"tollarch setup <client> [options]\n",
 		// A test request from the client itself.
 		"`Verify:`",
 		// The link of a sign-in that waits.
 		"while the command still runs",
 		"in the background",
-		`Start-Process portico "login --base https://ai.example.com --no-browser" -WindowStyle Hidden`,
+		`Start-Process tollarch "login --base https://ai.example.com --no-browser" -WindowStyle Hidden`,
 		// What the installer adds, and what undo leaves.
 		"--no-modify-path",
-		"# Added by the portico installer",
+		"# Added by the tollarch installer",
 		"https://ai.example.com/keys",
 	} {
 		if !strings.Contains(body, want) {
@@ -120,21 +120,21 @@ func TestConnectAgentGuideHTTPAndImplicitURLRejected(t *testing.T) {
 
 func TestConnectAgentGuideCommandsExistInCLI(t *testing.T) {
 	body := buildConnectAgentGuide("https://ai.example.com")
-	cliMain, err := os.ReadFile(filepath.Join("..", "..", "cmd", "portico", "main.go"))
+	cliMain, err := os.ReadFile(filepath.Join("..", "..", "cmd", "tollarch", "main.go"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	cliLogin, err := os.ReadFile(filepath.Join("..", "..", "cmd", "portico", "login_cmd.go"))
+	cliLogin, err := os.ReadFile(filepath.Join("..", "..", "cmd", "tollarch", "login_cmd.go"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	cliPortal, err := os.ReadFile(filepath.Join("..", "..", "cmd", "portico", "portal_cmds.go"))
+	cliPortal, err := os.ReadFile(filepath.Join("..", "..", "cmd", "tollarch", "portal_cmds.go"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	allCLI := string(cliMain) + "\n" + string(cliLogin) + "\n" + string(cliPortal)
 
-	cmdRe := regexp.MustCompile("(?m)^portico\\s+([a-z]+)(.*)$")
+	cmdRe := regexp.MustCompile("(?m)^tollarch\\s+([a-z]+)(.*)$")
 	flagRe := regexp.MustCompile(`--([a-z][a-z-]*)`)
 	found := 0
 	for _, m := range cmdRe.FindAllStringSubmatch(body, -1) {
@@ -146,11 +146,11 @@ func TestConnectAgentGuideCommandsExistInCLI(t *testing.T) {
 		for _, fm := range flagRe.FindAllStringSubmatch(m[2], -1) {
 			flagName := fm[1]
 			if !strings.Contains(allCLI, `"`+flagName+`"`) {
-				t.Fatalf("agent.md references unknown flag --%s for portico %s", flagName, sub)
+				t.Fatalf("agent.md references unknown flag --%s for tollarch %s", flagName, sub)
 			}
 		}
 	}
 	if found < 4 {
-		t.Fatalf("expected at least 4 portico commands in agent.md, found %d", found)
+		t.Fatalf("expected at least 4 tollarch commands in agent.md, found %d", found)
 	}
 }

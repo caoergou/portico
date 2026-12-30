@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/affinity"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/affinity"
 )
 
 func TestSessionAffinityKeyDerivationPriorityOrder(t *testing.T) {
@@ -291,12 +291,12 @@ func TestSessionAffinityReleaseAndSkipReasons(t *testing.T) {
 	}
 
 	// 2. Explicit session pin skips affinity.
-	pinToken := wNoKey.Header().Get("X-Portico-Session-Pin")
+	pinToken := wNoKey.Header().Get("X-Tollarch-Session-Pin")
 	if pinToken == "" {
 		_ = chA
-		t.Fatal("expected X-Portico-Session-Pin header on response")
+		t.Fatal("expected X-Tollarch-Session-Pin header on response")
 	}
-	call(map[string]string{"X-Session-Id": "pin-sess", "X-Portico-Session-Pin": pinToken})
+	call(map[string]string{"X-Session-Id": "pin-sess", "X-Tollarch-Session-Pin": pinToken})
 	if got := lastReason(); got != AffinityReasonSkippedPin {
 		t.Fatalf("pin: got %q, want %q", got, AffinityReasonSkippedPin)
 	}
@@ -321,7 +321,7 @@ func TestSessionAffinityReleaseAndSkipReasons(t *testing.T) {
 	if got := lastReason(); got != AffinityReasonReused {
 		t.Fatalf("reused session: got %q, want %q", got, AffinityReasonReused)
 	}
-	reqID := wReused.Header().Get("X-Portico-Request-Id")
+	reqID := wReused.Header().Get("X-Tollarch-Request-Id")
 	if ev, ok := e.g.SessionAffinityEventForRequest(reqID); !ok || ev.Reason != AffinityReasonReused || ev.RequestID != reqID {
 		t.Fatalf("expected SessionAffinityEventForRequest(%q) reused event, got (%+v, %v)", reqID, ev, ok)
 	}

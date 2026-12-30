@@ -2,7 +2,7 @@
 set +x
 set -eu
 umask 077
-base='@@PORTICO_BASE_URL@@'
+base='@@TOLLARCH_BASE_URL@@'
 client=
 mode=apply
 force=no
@@ -16,8 +16,8 @@ if [ "$entry" = install ]; then
     install_only=yes
     login=yes
     modify_path=yes
-    for portico_arg do
-        case "$portico_arg" in
+    for tollarch_arg do
+        case "$tollarch_arg" in
             --allow-http) allow_http=yes ;;
             --no-login) login=no ;;
             --no-modify-path) modify_path=no ;;
@@ -69,10 +69,10 @@ if [ "$mode" != install ]; then
         fi
     fi
     case "$client" in
-        claude) snippet=$(printf '{"env":{"ANTHROPIC_BASE_URL":"%s","ANTHROPIC_AUTH_TOKEN":"<PORTICO_API_KEY>","ANTHROPIC_MODEL":"<granted-model>"}}' "$base") ;;
+        claude) snippet=$(printf '{"env":{"ANTHROPIC_BASE_URL":"%s","ANTHROPIC_AUTH_TOKEN":"<TOLLARCH_API_KEY>","ANTHROPIC_MODEL":"<granted-model>"}}' "$base") ;;
         codex)
             # shellcheck disable=SC2016 # the shell that Codex starts expands these
-            snippet=$(printf 'model = "<granted-responses-model>"\nmodel_provider = "portico"\nweb_search = "disabled"\n\n[model_providers.portico]\nname = "Portico"\nbase_url = "%s/v1"\nwire_api = "responses"\n\n[model_providers.portico.auth]\ncommand = "sh"\nargs = ["-c", ". \\"$HOME/.codex/portico.env\\" && printf %%s \\"$PORTICO_API_KEY\\""]' "$base") ;;
+            snippet=$(printf 'model = "<granted-responses-model>"\nmodel_provider = "tollarch"\nweb_search = "disabled"\n\n[model_providers.tollarch]\nname = "Tollarch"\nbase_url = "%s/v1"\nwire_api = "responses"\n\n[model_providers.tollarch.auth]\ncommand = "sh"\nargs = ["-c", ". \\"$HOME/.codex/tollarch.env\\" && printf %%s \\"$TOLLARCH_API_KEY\\""]' "$base") ;;
         opencode|pi|gemini-cli|dsh|all) ;;
         *) printf '%s\n' 'Use --client claude|codex|opencode|pi|gemini-cli|dsh|all.' >&2; exit 2 ;;
     esac
@@ -86,24 +86,24 @@ case "$base" in
         fi ;;
 esac
 
-portico_detect_platform() {
-    portico_raw_os=$(uname -s 2>/dev/null || printf '')
-    portico_raw_arch=$(uname -m 2>/dev/null || printf '')
-    case "$portico_raw_os" in
-        Darwin) portico_bin_os=darwin ;;
-        Linux) portico_bin_os=linux ;;
+tollarch_detect_platform() {
+    tollarch_raw_os=$(uname -s 2>/dev/null || printf '')
+    tollarch_raw_arch=$(uname -m 2>/dev/null || printf '')
+    case "$tollarch_raw_os" in
+        Darwin) tollarch_bin_os=darwin ;;
+        Linux) tollarch_bin_os=linux ;;
         *) return 1 ;;
     esac
-    case "$portico_raw_arch" in
-        arm64|aarch64) portico_bin_arch=arm64 ;;
-        x86_64|amd64) portico_bin_arch=amd64 ;;
+    case "$tollarch_raw_arch" in
+        arm64|aarch64) tollarch_bin_arch=arm64 ;;
+        x86_64|amd64) tollarch_bin_arch=amd64 ;;
         *) return 1 ;;
     esac
-    portico_bin_name="portico-${portico_bin_os}-${portico_bin_arch}"
+    tollarch_bin_name="tollarch-${tollarch_bin_os}-${tollarch_bin_arch}"
     return 0
 }
 
-portico_sha256() {
+tollarch_sha256() {
     if command -v sha256sum >/dev/null 2>&1; then
         sha256sum "$1" | awk '{print $1}' | tr '[:upper:]' '[:lower:]'
     elif command -v shasum >/dev/null 2>&1; then
@@ -115,224 +115,224 @@ portico_sha256() {
     fi
 }
 
-portico_http_download() {
-    portico_dl_url=$1
-    portico_dl_dest=$2
+tollarch_http_download() {
+    tollarch_dl_url=$1
+    tollarch_dl_dest=$2
     case "$base" in
         https://*)
-            portico_http_code=$(curl --proto '=https' -sS --max-redirs 0 --connect-timeout 3 --max-time 60 -o "$portico_dl_dest" -w '%{http_code}' "$portico_dl_url" 2>/dev/null) || portico_http_code='000'
+            tollarch_http_code=$(curl --proto '=https' -sS --max-redirs 0 --connect-timeout 3 --max-time 60 -o "$tollarch_dl_dest" -w '%{http_code}' "$tollarch_dl_url" 2>/dev/null) || tollarch_http_code='000'
             ;;
         *)
-            portico_http_code=$(curl -sS --max-redirs 0 --connect-timeout 3 --max-time 60 -o "$portico_dl_dest" -w '%{http_code}' "$portico_dl_url" 2>/dev/null) || portico_http_code='000'
+            tollarch_http_code=$(curl -sS --max-redirs 0 --connect-timeout 3 --max-time 60 -o "$tollarch_dl_dest" -w '%{http_code}' "$tollarch_dl_url" 2>/dev/null) || tollarch_http_code='000'
             ;;
     esac
-    [ "$portico_http_code" = "200" ]
+    [ "$tollarch_http_code" = "200" ]
 }
 
-portico_tmp_dir=''
-portico_cleanup_tmp() {
-    if [ -n "$portico_tmp_dir" ] && [ -d "$portico_tmp_dir" ]; then
-        rm -rf "$portico_tmp_dir"
+tollarch_tmp_dir=''
+tollarch_cleanup_tmp() {
+    if [ -n "$tollarch_tmp_dir" ] && [ -d "$tollarch_tmp_dir" ]; then
+        rm -rf "$tollarch_tmp_dir"
     fi
 }
 
 # Adds the folder to the shell's profile once and names the file. Sets
-# portico_path_line, the line that does the same in the current terminal.
-portico_add_to_path() {
-    case "$portico_install_dir" in
-        "$HOME"/*) portico_path_dir="\$HOME/${portico_install_dir#"$HOME"/}" ;;
-        *) portico_path_dir=$portico_install_dir ;;
+# tollarch_path_line, the line that does the same in the current terminal.
+tollarch_add_to_path() {
+    case "$tollarch_install_dir" in
+        "$HOME"/*) tollarch_path_dir="\$HOME/${tollarch_install_dir#"$HOME"/}" ;;
+        *) tollarch_path_dir=$tollarch_install_dir ;;
     esac
-    portico_path_line="export PATH=\"${portico_path_dir}:\$PATH\""
-    portico_profile=''
+    tollarch_path_line="export PATH=\"${tollarch_path_dir}:\$PATH\""
+    tollarch_profile=''
     case "${SHELL:-}" in
-        */zsh) portico_profile="${ZDOTDIR:-$HOME}/.zshrc" ;;
+        */zsh) tollarch_profile="${ZDOTDIR:-$HOME}/.zshrc" ;;
         */bash)
-            portico_profile="$HOME/.bashrc"
+            tollarch_profile="$HOME/.bashrc"
             # Terminals on macOS open login shells, which read only the first of these.
-            if [ "$portico_bin_os" = darwin ]; then
-                for portico_profile in "$HOME/.bash_profile" "$HOME/.bash_login" "$HOME/.profile" "$HOME/.bash_profile"; do
-                    [ ! -e "$portico_profile" ] || break
+            if [ "$tollarch_bin_os" = darwin ]; then
+                for tollarch_profile in "$HOME/.bash_profile" "$HOME/.bash_login" "$HOME/.profile" "$HOME/.bash_profile"; do
+                    [ ! -e "$tollarch_profile" ] || break
                 done
             fi ;;
         */fish)
-            portico_profile="${XDG_CONFIG_HOME:-$HOME/.config}/fish/config.fish"
-            portico_path_line="set -gx PATH \"${portico_path_dir}\" \$PATH" ;;
-        */sh|*/dash|*/ash|*/ksh) portico_profile="$HOME/.profile" ;;
+            tollarch_profile="${XDG_CONFIG_HOME:-$HOME/.config}/fish/config.fish"
+            tollarch_path_line="set -gx PATH \"${tollarch_path_dir}\" \$PATH" ;;
+        */sh|*/dash|*/ash|*/ksh) tollarch_profile="$HOME/.profile" ;;
     esac
-    portico_path_saved=no
+    tollarch_path_saved=no
     # A folder name that a shell could expand is never written to a file.
-    case "${portico_path_dir#"\$HOME"}" in
+    case "${tollarch_path_dir#"\$HOME"}" in
         /*[!A-Za-z0-9/._\ @+-]*|[!/]*) return 0 ;;
     esac
-    if [ "$modify_path" != yes ] || [ -z "$portico_profile" ]; then return 0; fi
-    portico_save_path "$portico_profile" || return 0
+    if [ "$modify_path" != yes ] || [ -z "$tollarch_profile" ]; then return 0; fi
+    tollarch_save_path "$tollarch_profile" || return 0
     # On Linux a login shell, for example over SSH, reads .bashrc only through its own profile.
-    if [ "$portico_profile" = "$HOME/.bashrc" ]; then
-        for portico_profile in "$HOME/.bash_profile" "$HOME/.bash_login" "$HOME/.profile"; do
-            [ ! -e "$portico_profile" ] || break
+    if [ "$tollarch_profile" = "$HOME/.bashrc" ]; then
+        for tollarch_profile in "$HOME/.bash_profile" "$HOME/.bash_login" "$HOME/.profile"; do
+            [ ! -e "$tollarch_profile" ] || break
         done
-        grep -Fq bashrc "$portico_profile" 2>/dev/null || portico_save_path "$portico_profile" || return 0
+        grep -Fq bashrc "$tollarch_profile" 2>/dev/null || tollarch_save_path "$tollarch_profile" || return 0
     fi
-    portico_path_saved=yes
+    tollarch_path_saved=yes
 }
 
-# Adds portico_path_line to one file, once.
-portico_save_path() {
+# Adds tollarch_path_line to one file, once.
+tollarch_save_path() {
     # Read before the write below: a file is never read and appended in one command.
-    portico_gap=no
-    [ ! -s "$1" ] || portico_gap=yes
-    if grep -Fqx "$portico_path_line" "$1" 2>/dev/null; then
+    tollarch_gap=no
+    [ ! -s "$1" ] || tollarch_gap=yes
+    if grep -Fqx "$tollarch_path_line" "$1" 2>/dev/null; then
         printf '%s\n' "Already added to PATH in $1"
     elif mkdir -p "$(dirname "$1")" 2>/dev/null &&
-        { [ "$portico_gap" = no ] || printf '\n'
-          printf '%s\n' '# Added by the portico installer' "$portico_path_line"; } 2>/dev/null >>"$1"; then
+        { [ "$tollarch_gap" = no ] || printf '\n'
+          printf '%s\n' '# Added by the tollarch installer' "$tollarch_path_line"; } 2>/dev/null >>"$1"; then
         printf '%s\n' "Added to PATH in $1"
     else
         return 1
     fi
 }
 
-# The last lines of /install.sh: how to use portico in this terminal.
-portico_print_path() {
-    [ -n "$portico_path_line" ] || return 0
-    if [ "$portico_path_saved" = yes ]; then
-        printf '%s\n' 'New terminals find portico. To use it in this one, run:'
+# The last lines of /install.sh: how to use tollarch in this terminal.
+tollarch_print_path() {
+    [ -n "$tollarch_path_line" ] || return 0
+    if [ "$tollarch_path_saved" = yes ]; then
+        printf '%s\n' 'New terminals find tollarch. To use it in this one, run:'
     else
-        printf '%s\n' 'portico is not on your PATH. Run this line, and add it to your shell profile to keep it:'
+        printf '%s\n' 'tollarch is not on your PATH. Run this line, and add it to your shell profile to keep it:'
     fi
-    printf '  %s\n' "$portico_path_line"
+    printf '  %s\n' "$tollarch_path_line"
 }
 
 # Signs in when a person can answer. Every way out names the next step.
-portico_sign_in() {
-    if "$portico_exec_bin" status 2>/dev/null </dev/null | grep -Fqx "Gateway: ${base}"; then
-        printf '%s\n' 'Already signed in.' 'Next: portico setup claude (or codex, opencode, pi, gemini-cli, dsh)'
-        portico_print_path
+tollarch_sign_in() {
+    if "$tollarch_exec_bin" status 2>/dev/null </dev/null | grep -Fqx "Gateway: ${base}"; then
+        printf '%s\n' 'Already signed in.' 'Next: tollarch setup claude (or codex, opencode, pi, gemini-cli, dsh)'
+        tollarch_print_path
         return 0
     fi
     # This script may arrive on standard input, so the sign-in reads the terminal itself.
     if [ "$login" != yes ] || [ ! -t 1 ] || ! (: </dev/tty) 2>/dev/null; then
-        portico_print_path
-        printf '%s\n' 'Next: portico login'
+        tollarch_print_path
+        printf '%s\n' 'Next: tollarch login'
         return 0
     fi
     set -- login --base "$base"
     if [ "$allow_http" = yes ]; then set -- "$@" --allow-http; fi
-    portico_rc=0
-    "$portico_exec_bin" "$@" </dev/tty || portico_rc=$?
-    if [ "$portico_rc" -ne 0 ]; then
-        printf '%s\n' 'portico is installed. To sign in, run: portico login' >&2
+    tollarch_rc=0
+    "$tollarch_exec_bin" "$@" </dev/tty || tollarch_rc=$?
+    if [ "$tollarch_rc" -ne 0 ]; then
+        printf '%s\n' 'tollarch is installed. To sign in, run: tollarch login' >&2
     fi
-    portico_print_path
-    return "$portico_rc"
+    tollarch_print_path
+    return "$tollarch_rc"
 }
 
-# Install verified portico CLI onto user PATH (~/.local/bin/portico, 0755, no sudo).
-portico_install_on_path() {
-    portico_src=$1
-    portico_install_dir=${PORTICO_INSTALL_DIR:-"$HOME/.local/bin"}
+# Install verified tollarch CLI onto user PATH (~/.local/bin/tollarch, 0755, no sudo).
+tollarch_install_on_path() {
+    tollarch_src=$1
+    tollarch_install_dir=${TOLLARCH_INSTALL_DIR:-"$HOME/.local/bin"}
     if ! command -v mkdir >/dev/null 2>&1 || ! command -v cp >/dev/null 2>&1 || ! command -v mv >/dev/null 2>&1; then
         return 1
     fi
-    if [ -L "$portico_install_dir" ]; then
-        printf '%s\n' "Refusing to install into symlinked directory ${portico_install_dir}." >&2
+    if [ -L "$tollarch_install_dir" ]; then
+        printf '%s\n' "Refusing to install into symlinked directory ${tollarch_install_dir}." >&2
         return 1
     fi
-    mkdir -p "$portico_install_dir" || return 1
-    portico_target="${portico_install_dir}/portico"
-    portico_stage="${portico_install_dir}/.portico.tmp.$$"
-    cp "$portico_src" "$portico_stage" || return 1
-    chmod 0755 "$portico_stage" || { rm -f "$portico_stage"; return 1; }
-    mv -f "$portico_stage" "$portico_target" || { rm -f "$portico_stage"; return 1; }
-    printf '%s\n' "Installed: ${portico_target}"
-    portico_path_line=''
+    mkdir -p "$tollarch_install_dir" || return 1
+    tollarch_target="${tollarch_install_dir}/tollarch"
+    tollarch_stage="${tollarch_install_dir}/.tollarch.tmp.$$"
+    cp "$tollarch_src" "$tollarch_stage" || return 1
+    chmod 0755 "$tollarch_stage" || { rm -f "$tollarch_stage"; return 1; }
+    mv -f "$tollarch_stage" "$tollarch_target" || { rm -f "$tollarch_stage"; return 1; }
+    printf '%s\n' "Installed: ${tollarch_target}"
+    tollarch_path_line=''
     case ":${PATH:-}:" in
-        *":${portico_install_dir}:"*) ;;
+        *":${tollarch_install_dir}:"*) ;;
         *) if [ "$entry" = install ]; then
-            portico_add_to_path
+            tollarch_add_to_path
         else
-            printf '%s\n' "Add to PATH: export PATH=\"${portico_install_dir}:\$PATH\""
+            printf '%s\n' "Add to PATH: export PATH=\"${tollarch_install_dir}:\$PATH\""
         fi ;;
     esac
-    portico_installed_bin=$portico_target
+    tollarch_installed_bin=$tollarch_target
     return 0
 }
 
-# Prefer SHA-256 verified native portico binary; fall back to Python 3 only when native binary is not published.
-portico_try_native() {
+# Prefer SHA-256 verified native tollarch binary; fall back to Python 3 only when native binary is not published.
+tollarch_try_native() {
     if ! command -v curl >/dev/null 2>&1; then
         return 1
     fi
     if ! command -v sha256sum >/dev/null 2>&1 && ! command -v shasum >/dev/null 2>&1 && ! command -v openssl >/dev/null 2>&1; then
         return 1
     fi
-    if ! portico_detect_platform; then
+    if ! tollarch_detect_platform; then
         return 1
     fi
-    portico_tmp_dir=$(mktemp -d "${TMPDIR:-/tmp}/portico-cli.XXXXXX" 2>/dev/null) || return 1
-    trap 'portico_cleanup_tmp' EXIT HUP INT TERM
+    tollarch_tmp_dir=$(mktemp -d "${TMPDIR:-/tmp}/tollarch-cli.XXXXXX" 2>/dev/null) || return 1
+    trap 'tollarch_cleanup_tmp' EXIT HUP INT TERM
 
-    portico_sums_file="$portico_tmp_dir/SHA256SUMS"
-    if ! portico_http_download "${base}/connect/bin/SHA256SUMS" "$portico_sums_file"; then
-        portico_cleanup_tmp
-        portico_tmp_dir=''
+    tollarch_sums_file="$tollarch_tmp_dir/SHA256SUMS"
+    if ! tollarch_http_download "${base}/connect/bin/SHA256SUMS" "$tollarch_sums_file"; then
+        tollarch_cleanup_tmp
+        tollarch_tmp_dir=''
         return 1
     fi
-    portico_expected_sha=$(awk -v f="$portico_bin_name" '{ name=$2; sub(/^\*/, "", name); if (name == f) { print $1; exit } }' "$portico_sums_file" | tr '[:upper:]' '[:lower:]')
-    if ! printf '%s\n' "$portico_expected_sha" | grep -Eq '^[0-9a-f]{64}$'; then
-        portico_cleanup_tmp
-        portico_tmp_dir=''
+    tollarch_expected_sha=$(awk -v f="$tollarch_bin_name" '{ name=$2; sub(/^\*/, "", name); if (name == f) { print $1; exit } }' "$tollarch_sums_file" | tr '[:upper:]' '[:lower:]')
+    if ! printf '%s\n' "$tollarch_expected_sha" | grep -Eq '^[0-9a-f]{64}$'; then
+        tollarch_cleanup_tmp
+        tollarch_tmp_dir=''
         return 1
     fi
 
-    portico_bin_path="$portico_tmp_dir/$portico_bin_name"
-    if ! portico_http_download "${base}/connect/bin/${portico_bin_os}/${portico_bin_arch}" "$portico_bin_path"; then
-        portico_cleanup_tmp
-        portico_tmp_dir=''
+    tollarch_bin_path="$tollarch_tmp_dir/$tollarch_bin_name"
+    if ! tollarch_http_download "${base}/connect/bin/${tollarch_bin_os}/${tollarch_bin_arch}" "$tollarch_bin_path"; then
+        tollarch_cleanup_tmp
+        tollarch_tmp_dir=''
         return 1
     fi
-    portico_actual_sha=$(portico_sha256 "$portico_bin_path" || printf '')
-    if [ "$portico_actual_sha" != "$portico_expected_sha" ]; then
-        portico_cleanup_tmp
-        portico_tmp_dir=''
-        printf '%s\n' "SHA-256 checksum verification failed for ${portico_bin_name}; aborting without fallback." >&2
+    tollarch_actual_sha=$(tollarch_sha256 "$tollarch_bin_path" || printf '')
+    if [ "$tollarch_actual_sha" != "$tollarch_expected_sha" ]; then
+        tollarch_cleanup_tmp
+        tollarch_tmp_dir=''
+        printf '%s\n' "SHA-256 checksum verification failed for ${tollarch_bin_name}; aborting without fallback." >&2
         exit 1
     fi
-    chmod 0755 "$portico_bin_path" || {
-        portico_cleanup_tmp
-        portico_tmp_dir=''
+    chmod 0755 "$tollarch_bin_path" || {
+        tollarch_cleanup_tmp
+        tollarch_tmp_dir=''
         return 1
     }
 
-    portico_exec_bin=$portico_bin_path
+    tollarch_exec_bin=$tollarch_bin_path
     if [ "$mode" != preview ]; then
-        portico_installed_bin=''
-        if portico_install_on_path "$portico_bin_path"; then
-            portico_exec_bin=$portico_installed_bin
+        tollarch_installed_bin=''
+        if tollarch_install_on_path "$tollarch_bin_path"; then
+            tollarch_exec_bin=$tollarch_installed_bin
         elif [ "$mode" = install ]; then
-            portico_cleanup_tmp
-            portico_tmp_dir=''
-            printf '%s\n' 'Could not install portico into ~/.local/bin.' >&2
+            tollarch_cleanup_tmp
+            tollarch_tmp_dir=''
+            printf '%s\n' 'Could not install tollarch into ~/.local/bin.' >&2
             exit 1
         fi
     fi
 
     if [ "$mode" = install ]; then
-        # Remember this gateway so 'portico login' needs no address.
+        # Remember this gateway so 'tollarch login' needs no address.
         if [ "$allow_http" = yes ]; then
-            "$portico_exec_bin" login --save-gateway --base "$base" --allow-http >/dev/null 2>&1 </dev/null || true
+            "$tollarch_exec_bin" login --save-gateway --base "$base" --allow-http >/dev/null 2>&1 </dev/null || true
         else
-            "$portico_exec_bin" login --save-gateway --base "$base" >/dev/null 2>&1 </dev/null || true
+            "$tollarch_exec_bin" login --save-gateway --base "$base" >/dev/null 2>&1 </dev/null || true
         fi
-        portico_cleanup_tmp
-        portico_tmp_dir=''
+        tollarch_cleanup_tmp
+        tollarch_tmp_dir=''
         if [ "$entry" = install ]; then
-            portico_rc=0
-            portico_sign_in || portico_rc=$?
-            exit "$portico_rc"
+            tollarch_rc=0
+            tollarch_sign_in || tollarch_rc=$?
+            exit "$tollarch_rc"
         fi
-        printf '%s\n' 'Next: portico login'
+        printf '%s\n' 'Next: tollarch login'
         exit 0
     fi
 
@@ -354,38 +354,38 @@ portico_try_native() {
         fi
     fi
 
-    portico_rc=0
+    tollarch_rc=0
     if [ -t 3 ] && [ ! -t 0 ]; then
-        "$portico_exec_bin" "$@" <&3 || portico_rc=$?
+        "$tollarch_exec_bin" "$@" <&3 || tollarch_rc=$?
     else
-        "$portico_exec_bin" "$@" || portico_rc=$?
+        "$tollarch_exec_bin" "$@" || tollarch_rc=$?
     fi
-    portico_cleanup_tmp
-    portico_tmp_dir=''
-    exit "$portico_rc"
+    tollarch_cleanup_tmp
+    tollarch_tmp_dir=''
+    exit "$tollarch_rc"
 }
 
-portico_try_native || true
+tollarch_try_native || true
 if [ "$mode" = install ]; then
-    printf '%s\n' "Native portico binary is unavailable at ${base}/connect/bin. See ${base}/connect/tools for other ways to set up." >&2
+    printf '%s\n' "Native tollarch binary is unavailable at ${base}/connect/bin. See ${base}/connect/tools for other ways to set up." >&2
     exit 1
 fi
 # /install.sh ends here. What follows sets up a client without the binary.
 case "$client" in
     claude|codex) ;;
     *)
-        printf '%s\n' "Native portico binary is unavailable for --client ${client}. See ${base}/connect/tools for other ways to set up." >&2
+        printf '%s\n' "Native tollarch binary is unavailable for --client ${client}. See ${base}/connect/tools for other ways to set up." >&2
         exit 1 ;;
 esac
 if ! command -v python3 >/dev/null 2>&1; then
     printf '%s\n' "$snippet" >&2
-    [ "$client" != codex ] || printf '%s\n' 'Save this line in ~/.codex/portico.env: export PORTICO_API_KEY=<PORTICO_API_KEY>' >&2
-    printf '%s\n' 'Native binary unavailable. Install Python 3, download portico from the portal, or configure manually. No files changed.' >&2
+    [ "$client" != codex ] || printf '%s\n' 'Save this line in ~/.codex/tollarch.env: export TOLLARCH_API_KEY=<TOLLARCH_API_KEY>' >&2
+    printf '%s\n' 'Native binary unavailable. Install Python 3, download tollarch from the portal, or configure manually. No files changed.' >&2
     exit 1
 fi
 input='pipe'
 if [ -t 0 ] || [ -t 3 ]; then input='tty'; fi
-exec python3 -I -c 'import os; exec(os.fdopen(4).read())' "$base" "$client" "$mode" "$force" "$snippet" "$input" 4<<'PORTICO_PY'
+exec python3 -I -c 'import os; exec(os.fdopen(4).read())' "$base" "$client" "$mode" "$force" "$snippet" "$input" 4<<'TOLLARCH_PY'
 import hashlib
 import json
 import os
@@ -401,15 +401,15 @@ import urllib.request
 base, client, mode, force, template, input_mode = sys.argv[1:]
 root = Path.home() / ('.claude' if client == 'claude' else '.codex')
 config = root / ('settings.json' if client == 'claude' else 'config.toml')
-envfile = root / 'portico.env'
-state = root / '.portico-connect.json'
+envfile = root / 'tollarch.env'
+state = root / '.tollarch-connect.json'
 files = [config] if client == 'claude' else [config, envfile]
 windows = input_mode == 'windows'
-restore_command = 'portico reset ' + client
-marker = f'# portico: written by Portico; undo with {restore_command}\n'
+restore_command = 'tollarch reset ' + client
+marker = f'# tollarch: written by Tollarch; undo with {restore_command}\n'
 if windows and client == 'claude':
     template = json.dumps({'env': {
-        'ANTHROPIC_BASE_URL': base, 'ANTHROPIC_AUTH_TOKEN': '<PORTICO_API_KEY>',
+        'ANTHROPIC_BASE_URL': base, 'ANTHROPIC_AUTH_TOKEN': '<TOLLARCH_API_KEY>',
         'ANTHROPIC_MODEL': '<granted-model>',
     }})
 claude_keys = {'ANTHROPIC_BASE_URL', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_MODEL',
@@ -423,12 +423,12 @@ web_search_off = 'web_search = "disabled"\n'
 
 def codex_toml(model):
     """The same text as CodexTOML in internal/clientcfg; a test compares them."""
-    command, args, wait = 'sh', ['-c', '. "$HOME/.codex/portico.env" && printf %s "$PORTICO_API_KEY"'], ''
+    command, args, wait = 'sh', ['-c', '. "$HOME/.codex/tollarch.env" && printf %s "$TOLLARCH_API_KEY"'], ''
     if windows:
         command, wait = 'powershell', 'timeout_ms = 15000\n'
-        args = ['-NoProfile', '-NonInteractive', '-Command', 'Get-Content -Raw (Join-Path $HOME .codex/portico.env)']
-    return (f'model = {json.dumps(model)}\nmodel_provider = "portico"\n{web_search_off}\n[model_providers.portico]\nname = "Portico"\n'
-            f'base_url = {json.dumps(base + "/v1")}\nwire_api = "responses"\n\n[model_providers.portico.auth]\n'
+        args = ['-NoProfile', '-NonInteractive', '-Command', 'Get-Content -Raw (Join-Path $HOME .codex/tollarch.env)']
+    return (f'model = {json.dumps(model)}\nmodel_provider = "tollarch"\n{web_search_off}\n[model_providers.tollarch]\nname = "Tollarch"\n'
+            f'base_url = {json.dumps(base + "/v1")}\nwire_api = "responses"\n\n[model_providers.tollarch.auth]\n'
             f'command = {json.dumps(command)}\nargs = {json.dumps(args)}\n{wait}')
 
 
@@ -449,7 +449,7 @@ def atomic(path, data):
     if data is None:
         path.unlink(missing_ok=True)
         return
-    fd, name = tempfile.mkstemp(dir=root, prefix='.portico-')
+    fd, name = tempfile.mkstemp(dir=root, prefix='.tollarch-')
     try:
         with os.fdopen(fd, 'wb') as f:
             f.write(data)
@@ -478,15 +478,15 @@ def claude_merge(raw, snippet, key):
     return json_bytes(doc), old, dict(old, **new)
 
 
-scope = {'': {'model', 'model_provider'}, 'model_providers.portico': {'name', 'base_url', 'env_key', 'wire_api'},
-         'model_providers.portico.auth': {'command', 'args', 'timeout_ms'}}
+scope = {'': {'model', 'model_provider'}, 'model_providers.tollarch': {'name', 'base_url', 'env_key', 'wire_api'},
+         'model_providers.tollarch.auth': {'command', 'args', 'timeout_ms'}}
 # Older versions did not write these, so adding one by hand is a repair.
-added_later = {'model_providers.portico.name'} | {'model_providers.portico.auth.' + k for k in ('command', 'args', 'timeout_ms')}
+added_later = {'model_providers.tollarch.name'} | {'model_providers.tollarch.auth.' + k for k in ('command', 'args', 'timeout_ms')}
 # The member's choice about web search, also as an older switch of Codex. It is written once and never compared.
 web_search = ('', 'web_search')
 own_search = re.compile(r'web_search\s*=|features\.web_search(?:_cached|_request)?\s*=\s*true\b')
 other_auth = re.compile(r'auth\s*[.=]|experimental_bearer_token\s*=|requires_openai_auth\s*=\s*true')
-key_file = re.compile(rb'(?:# portico:[^\n]*\n)?(?:export PORTICO_API_KEY=)?ptc_[A-Za-z0-9_-]+\s*')
+key_file = re.compile(rb'(?:# tollarch:[^\n]*\n)?(?:export TOLLARCH_API_KEY=)?tla_[A-Za-z0-9_-]+\s*')
 string = r'"(?:[^"\\]|\\.)*"|\'[^\']*\''
 assignment = re.compile(r'^(\s*)([\w.-]+)(\s*=\s*)(' + string + r'|\[(?:[^\]"\']|' + string + r')*\]|\d+)(\s*(?:#.*)?)$')
 quoted = re.compile(r'"(?:[^"\\]|\\.)*"|\'[^\']*\'|#.*')
@@ -503,8 +503,8 @@ def toml_locations(lines):
         if not depth and text.startswith('['):
             header = re.fullmatch(r'\[\s*([\w.-]+)\s*\]\s*(?:#.*)?', text.rstrip())
             section = header[1] if header else '?'
-            if (section == '?' and re.search(r'model_providers|portico', text)) or section in starts and section in scope:
-                raise SetupError('Unsupported Portico TOML table; configure manually.')
+            if (section == '?' and re.search(r'model_providers|tollarch', text)) or section in starts and section in scope:
+                raise SetupError('Unsupported Tollarch TOML table; configure manually.')
             starts[section] = i + 1
             continue
         if not depth and not text.startswith('#') and '=' in text:
@@ -515,13 +515,13 @@ def toml_locations(lines):
             elif key in scope.get(section, ()):
                 match = assignment.fullmatch(line.rstrip('\r\n'))
                 if not match or (section, key) in found:
-                    raise SetupError('Unsupported Portico TOML key syntax; configure manually.')
+                    raise SetupError('Unsupported Tollarch TOML key syntax; configure manually.')
                 found[section, key] = (i, match)
-            elif section in ('', 'model_providers') and ('model_providers' in lhs or 'portico' in lhs):
+            elif section in ('', 'model_providers') and ('model_providers' in lhs or 'tollarch' in lhs):
                 raise SetupError('Unsupported provider TOML assignment; configure manually.')
-            elif section == 'model_providers.portico' and other_auth.match(text):
-                raise SetupError('Remove ' + key + ' from [model_providers.portico] in ~/.codex/config.toml, then run setup again. '
-                                 'Codex does not accept it together with the settings of portico.')
+            elif section == 'model_providers.tollarch' and other_auth.match(text):
+                raise SetupError('Remove ' + key + ' from [model_providers.tollarch] in ~/.codex/config.toml, then run setup again. '
+                                 'Codex does not accept it together with the settings of tollarch.')
         if not text.startswith('#'):
             triple = next((d for d in ('"' * 3, "'" * 3) if line.count(d) % 2), None)
         if triple is None:
@@ -546,8 +546,8 @@ def toml_merge(raw, snippet):
     if lines and not lines[-1].endswith('\n'):
         lines[-1] += '\n'
     # Codex refuses env_key next to an auth command, and it needs a variable that a new terminal does not have.
-    if ('model_providers.portico', 'env_key') in found:
-        i, _ = found['model_providers.portico', 'env_key']
+    if ('model_providers.tollarch', 'env_key') in found:
+        i, _ = found['model_providers.tollarch', 'env_key']
         lines[i] = ''
         if i and lines[i-1] == marker:
             lines[i-1] = ''
@@ -578,14 +578,14 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 def exchange(code):
     host = re.sub(r'[^A-Za-z0-9.-]', '-', socket.gethostname())[:63].lstrip('.-') or 'localhost'
     payload = dict(code=code, hostname=host, client=client)
-    model = os.environ.pop('PORTICO_CONNECT_MODEL', '')
+    model = os.environ.pop('TOLLARCH_CONNECT_MODEL', '')
     if model:
         payload['model'] = model
     slot_vars = (
-        ('PORTICO_CONNECT_OPUS_MODEL', 'opus_model'),
-        ('PORTICO_CONNECT_SONNET_MODEL', 'sonnet_model'),
-        ('PORTICO_CONNECT_HAIKU_MODEL', 'haiku_model'),
-        ('PORTICO_CONNECT_SUBAGENT_MODEL', 'subagent_model'),
+        ('TOLLARCH_CONNECT_OPUS_MODEL', 'opus_model'),
+        ('TOLLARCH_CONNECT_SONNET_MODEL', 'sonnet_model'),
+        ('TOLLARCH_CONNECT_HAIKU_MODEL', 'haiku_model'),
+        ('TOLLARCH_CONNECT_SUBAGENT_MODEL', 'subagent_model'),
     )
     for env_key, field in slot_vars:
         val = os.environ.pop(env_key, '')
@@ -599,18 +599,18 @@ def exchange(code):
     except urllib.error.HTTPError as err:
         raise SetupError(f'Exchange failed (HTTP {err.code}). Check the gateway and get a fresh code in the portal.') from None
     except (urllib.error.URLError, TimeoutError):
-        raise SetupError('Could not reach Portico. Check the gateway URL and network.') from None
+        raise SetupError('Could not reach Tollarch. Check the gateway URL and network.') from None
 
 
 def snapshot(values, env):
     result = {k: digest(json_bytes(v)) for k, v in values.items()}
     if client == 'codex':
-        result['portico.env'] = digest(env)
+        result['tollarch.env'] = digest(env)
     return result
 
 
 def read_code():
-    code = os.environ.pop('PORTICO_CONNECT_CODE', '')
+    code = os.environ.pop('TOLLARCH_CONNECT_CODE', '')
     if code:
         return code
     if input_mode != 'tty':
@@ -645,8 +645,8 @@ def validate_snippet(snippet):
         _, found = toml_locations(snippet.splitlines(keepends=True))
         values = {k: match[4][1:-1] if match[4][0] == "'" else json.loads(match[4])
                   for (_, k), (_, match) in found.items()}
-        valid = (values.get('base_url') == base + '/v1' and values.get('env_key') == 'PORTICO_API_KEY'
-                 and values.get('model_provider') == 'portico' and values.get('wire_api') == 'responses'
+        valid = (values.get('base_url') == base + '/v1' and values.get('env_key') == 'TOLLARCH_API_KEY'
+                 and values.get('model_provider') == 'tollarch' and values.get('wire_api') == 'responses'
                  and model_name(values.get('model')))
     if not valid:
         raise SetupError('Gateway returned unsafe client settings. No files changed; revoke the unused key in the portal.')
@@ -675,8 +675,8 @@ def main():
     record = json.loads(old[state] or b'{}')
     changed = record and any(digest(old[p]) != record['written'][p.name] for p in files)
     if mode == 'restore':
-        if not record or not re.fullmatch(r'\.portico-backup-\d+', record['suffix']):
-            raise SetupError('No Portico backup found. Restore a saved config manually.')
+        if not record or not re.fullmatch(r'\.tollarch-backup-\d+', record['suffix']):
+            raise SetupError('No Tollarch backup found. Restore a saved config manually.')
         if force != 'yes' and (record.get('dirty') or changed):
             raise SetupError('Changes made after the first connect would be lost. Save them first, or rerun --restore --force to restore the original files anyway.')
         restored = {p: read(p.with_name(p.name + record['suffix'])) if record['existed'][p.name] else None for p in files}
@@ -687,13 +687,13 @@ def main():
             print('Restored:', p)
         return
     merge = claude_merge if client == 'claude' else lambda raw, snippet, _: toml_merge(raw, snippet)
-    _, observed, _ = merge(old[config], template, '<PORTICO_API_KEY>')
+    _, observed, _ = merge(old[config], template, '<TOLLARCH_API_KEY>')
     if (not record and client == 'codex' and old[envfile] is not None and not key_file.fullmatch(old[envfile])
             and mode == 'apply' and force != 'yes'):
-        raise SetupError('An unmanaged portico.env exists. Back it up or rerun with --force.')
+        raise SetupError('An unmanaged tollarch.env exists. Back it up or rerun with --force.')
     seen = snapshot(observed, old.get(envfile))
     if record and {k: v for k, v in seen.items() if k in record['managed'] or k not in added_later} != record['managed'] and force != 'yes':
-        raise SetupError('Portico settings changed by hand. Save your changes or rerun with --force.')
+        raise SetupError('Tollarch settings changed by hand. Save your changes or rerun with --force.')
     if mode == 'preview':
         shown = template.replace(web_search_off, '') if client == 'codex' and keeps_web_search(old[config]) else template
         print('Preview only; no files changed. Existing values are hidden because they may contain secrets.')
@@ -708,18 +708,18 @@ def main():
         print('Warning: use HTTPS before connecting over an untrusted network.', file=sys.stderr)
     key = response['key']
     snippet = response[client].get('snippet')
-    if not snippet or not re.fullmatch(r'ptc_[A-Za-z0-9_-]+', key):
+    if not snippet or not re.fullmatch(r'tla_[A-Za-z0-9_-]+', key):
         raise SetupError('No usable config returned. Check model grants and revoke the unused key in the portal.')
     snippet = validate_snippet(snippet)
     merged, _, managed = merge(old[config], snippet, key)
     changes = {config: merged}
     if client == 'codex':
-        changes[envfile] = ((key if windows else marker + 'export PORTICO_API_KEY=' + key) + '\n').encode()
+        changes[envfile] = ((key if windows else marker + 'export TOLLARCH_API_KEY=' + key) + '\n').encode()
     if any(read(p) != data for p, data in old.items()):
         raise SetupError('Config changed during setup. Revoke the unused key, then retry.')
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
     if not record:
-        suffix = '.portico-backup-' + str(time.time_ns())
+        suffix = '.tollarch-backup-' + str(time.time_ns())
         for p in files:
             if old[p] is not None:
                 backup = p.with_name(p.name + suffix)
@@ -750,9 +750,9 @@ def check_key(key):
     request = urllib.request.Request(base + '/v1/models', headers={'Authorization': 'Bearer ' + key})
     try:
         with urllib.request.build_opener(NoRedirect()).open(request, timeout=10):
-            print('Portico accepted the personal key.')
+            print('Tollarch accepted the personal key.')
     except (urllib.error.URLError, TimeoutError):
-        print('Could not verify the key with Portico. Check the gateway before running the client.', file=sys.stderr)
+        print('Could not verify the key with Tollarch. Check the gateway before running the client.', file=sys.stderr)
 
 
 try:
@@ -765,4 +765,4 @@ except KeyboardInterrupt:
 except (OSError, ValueError, AttributeError, KeyError, TypeError):
     print('Could not read or update configuration. Check file format and permissions, or configure manually.', file=sys.stderr)
     sys.exit(1)
-PORTICO_PY
+TOLLARCH_PY

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/caoergou/portico/internal/config"
+	"github.com/caoergou/tollarch/internal/config"
 )
 
 func checkSchemaVersion(t *testing.T, db *sql.DB, want int) {
@@ -84,7 +84,7 @@ func TestSchemaPreflight(t *testing.T) {
 	for name, ddl := range invalidSchemaVersions {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
-			path := filepath.Join(dir, "portico.db")
+			path := filepath.Join(dir, "tollarch.db")
 			raw, err := sql.Open("sqlite", path)
 			mustUpgrade(t, err)
 			defer raw.Close()
@@ -141,12 +141,12 @@ func TestSchemaRollback(t *testing.T) {
 		t.Fatalf("missing marker did not fail migration: %v", err)
 	}
 	before := onlyUpgradeBackup(t, dir, upgradeOld)
-	raw, err := sql.Open("sqlite", filepath.Join(dir, "portico.db"))
+	raw, err := sql.Open("sqlite", filepath.Join(dir, "tollarch.db"))
 	mustUpgrade(t, err)
 	checkSchemaVersion(t, raw, 1)
 	var changed bool
 	mustUpgrade(t, raw.QueryRow(`SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name='migrated')
-		OR EXISTS(SELECT 1 FROM portico_upgrade_metadata WHERE name='minimum_program_2')`).Scan(&changed))
+		OR EXISTS(SELECT 1 FROM tollarch_upgrade_metadata WHERE name='minimum_program_2')`).Scan(&changed))
 	if changed {
 		t.Fatal("failed migration committed data or minimum program")
 	}
@@ -171,7 +171,7 @@ func TestSchemaSymlinkWAL(t *testing.T) {
 	_, err = s.DB().Exec(`INSERT INTO principals(id,created_at,updated_at) VALUES('member','','')`)
 	mustUpgrade(t, err)
 	mustUpgrade(t, s.Close())
-	base := filepath.Join(seed, "portico.db")
+	base := filepath.Join(seed, "tollarch.db")
 	raw, err := sql.Open("sqlite", base)
 	mustUpgrade(t, err)
 	defer raw.Close()
@@ -188,7 +188,7 @@ func TestSchemaSymlinkWAL(t *testing.T) {
 			mustUpgrade(t, err)
 			dir := t.TempDir()
 			real := filepath.Join(dir, "state.db")
-			alias := filepath.Join(dir, "portico.db")
+			alias := filepath.Join(dir, "tollarch.db")
 			// Simulate an offline volume with committed WAL frames and no shared index.
 			for _, suffix := range []string{"", "-wal"} {
 				data, err := os.ReadFile(base + suffix)
@@ -196,7 +196,7 @@ func TestSchemaSymlinkWAL(t *testing.T) {
 				mustUpgrade(t, os.WriteFile(real+suffix, data, 0o600))
 			}
 			mustUpgrade(t, os.Symlink("state.db", alias))
-			mustUpgrade(t, os.WriteFile(filepath.Join(dir, ".portico.lock"), nil, 0o600))
+			mustUpgrade(t, os.WriteFile(filepath.Join(dir, ".tollarch.lock"), nil, 0o600))
 			before, wal := upgradeChecksum(t, real), upgradeChecksum(t, real+"-wal")
 			var store *SQLiteStore
 			store, err = openSQLiteDB(dir, alias, UpgradeOptions{ProgramVersion: upgradeNew})
@@ -234,7 +234,7 @@ func TestSchemaHardLinksAndSymlinkTargetPath(t *testing.T) {
 	s, err := OpenSQLiteStore(dir)
 	mustUpgrade(t, err)
 	mustUpgrade(t, s.Close())
-	path := filepath.Join(dir, "portico.db")
+	path := filepath.Join(dir, "tollarch.db")
 	mustUpgrade(t, os.Link(path, filepath.Join(dir, "other.db")))
 	if s, err = OpenSQLiteStore(dir); s != nil || err == nil || !strings.Contains(err.Error(), "multiple hard links") {
 		t.Fatalf("expected an actionable hard link refusal at startup, got %v", err)
@@ -244,7 +244,7 @@ func TestSchemaHardLinksAndSymlinkTargetPath(t *testing.T) {
 	a, b := filepath.Join(root, "a"), filepath.Join(root, "b")
 	for _, d := range []string{a, b} {
 		svc := New(&config.Config{})
-		mustUpgrade(t, svc.UseStore(filepath.Join(d, "portico.db")))
+		mustUpgrade(t, svc.UseStore(filepath.Join(d, "tollarch.db")))
 		_, err := svc.SQLiteStore().DB().Exec("INSERT INTO principals(id,name,created_at,updated_at) VALUES('member',?,'','')", filepath.Base(d))
 		mustUpgrade(t, err)
 		mustUpgrade(t, svc.Close())
@@ -252,8 +252,8 @@ func TestSchemaHardLinksAndSymlinkTargetPath(t *testing.T) {
 	mustUpgrade(t, os.Mkdir(filepath.Join(b, "child"), 0o700))
 	mustUpgrade(t, os.Symlink("../b/child", filepath.Join(a, "link")))
 	prefix := a + "/link/../"
-	svc := New(&config.Config{Database: prefix + "portico.db"})
-	mustUpgrade(t, svc.UseStore(prefix+"portico.db"))
+	svc := New(&config.Config{Database: prefix + "tollarch.db"})
+	mustUpgrade(t, svc.UseStore(prefix+"tollarch.db"))
 	var serving string
 	mustUpgrade(t, svc.SQLiteStore().DB().QueryRow("SELECT name FROM principals WHERE id='member'").Scan(&serving))
 	mustUpgrade(t, svc.Close())

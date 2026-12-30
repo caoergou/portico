@@ -16,7 +16,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/config"
+	"github.com/caoergou/tollarch/internal/config"
 )
 
 // Request is a person asking for a capability their groups do not grant.
@@ -604,7 +604,7 @@ func (s *Service) memberAdmin(user string, groups []string, signInAdmin bool) bo
 		(s.cfg.OIDC != nil && s.cfg.OIDC.UserClaim == "sub" && user != "" && user == s.cfg.OIDC.AdminSubject)
 }
 
-// People lists everyone Portico knows: people in the config file and people
+// People lists everyone Tollarch knows: people in the config file and people
 // provisioned on first sign-in.
 func (s *Service) People() []Person {
 	byUser := map[string]*Person{}

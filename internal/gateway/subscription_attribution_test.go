@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
 func TestSubscriptionAttributionAcrossViews(t *testing.T) {
@@ -73,7 +73,7 @@ func TestSubscriptionAttributionAcrossViews(t *testing.T) {
 		if err != nil || len(exported) != 2 {
 			t.Fatalf("billing export %v: %s", err, billing)
 		}
-		for name, expected := range map[string]string{"x_portico_subscription_id": id, "x_portico_subscription_label": "Research", "x_portico_request_id": row.RequestID} {
+		for name, expected := range map[string]string{"x_tollarch_subscription_id": id, "x_tollarch_subscription_label": "Research", "x_tollarch_request_id": row.RequestID} {
 			if index := slices.Index(exported[0], name); index == -1 || exported[1][index] != expected {
 				t.Fatalf("billing %s mismatched: %v", name, exported)
 			}
@@ -326,7 +326,7 @@ func TestSubscriptionEstimatedSettlementSurvivesRepricing(t *testing.T) {
 		bill.Rows[0].Src.SubscriptionID != first.Funding().SubscriptionID {
 		t.Error("paged billing record lost its subscription, real zero or original estimate")
 	}
-	for _, export := range []struct{ path, prefix string }{{"audit.csv", ""}, {"usage/export.csv", "x_portico_"}} {
+	for _, export := range []struct{ path, prefix string }{{"audit.csv", ""}, {"usage/export.csv", "x_tollarch_"}} {
 		raw := e.admin("GET", "/admin/api/"+export.path+"?request_id="+first.RequestID, nil, 200)
 		rows, err := csv.NewReader(strings.NewReader(string(raw))).ReadAll()
 		if err != nil || len(rows) != 2 {

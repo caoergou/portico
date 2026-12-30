@@ -1,6 +1,6 @@
 services:
-  portico:
-    image: portico:selfhost-local
+  tollarch:
+    image: tollarch:selfhost-local
     pull_policy: build
     build:
       context: ../..

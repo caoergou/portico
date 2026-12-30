@@ -135,12 +135,12 @@ export function usePanelAddress(field: string, { search, scroller, ready = true,
       event.preventDefault()
       ask(go)
     }
-    window.addEventListener("portico:before-navigate", navigate)
-    window.addEventListener("portico:before-popstate", leave)
+    window.addEventListener("tollarch:before-navigate", navigate)
+    window.addEventListener("tollarch:before-popstate", leave)
     window.addEventListener("beforeunload", unload)
     return () => {
-      window.removeEventListener("portico:before-navigate", navigate)
-      window.removeEventListener("portico:before-popstate", leave)
+      window.removeEventListener("tollarch:before-navigate", navigate)
+      window.removeEventListener("tollarch:before-popstate", leave)
       window.removeEventListener("beforeunload", unload)
     }
   }, [ask, close, discard, field, id, listField])

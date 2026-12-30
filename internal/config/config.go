@@ -14,7 +14,7 @@ import (
 	"time"
 	_ "time/tzdata"
 
-	"github.com/caoergou/portico/internal/envyaml"
+	"github.com/caoergou/tollarch/internal/envyaml"
 )
 
 // Config is the whole gateway configuration.
@@ -66,7 +66,7 @@ type ArchiveConfig struct {
 	Rules             []ArchiveScopeRule `yaml:"rules"`
 }
 
-// User is a person known to Portico.
+// User is a person known to Tollarch.
 type User struct {
 	Name   string   `yaml:"name"`
 	Email  string   `yaml:"email"`
@@ -113,11 +113,11 @@ func IsExactOIDCGroup(name string) bool {
 
 // Builtin returns the configuration used when no file was selected.
 func Builtin() (*Config, error) {
-	data := os.Getenv("PORTICO_DATA_DIR")
+	data := os.Getenv("TOLLARCH_DATA_DIR")
 	if data == "" {
 		data = "/data"
 	}
-	c := Config{Profile: "selfhost", Listen: os.Getenv("PORTICO_LISTEN"), PublicURL: os.Getenv("PORTICO_PUBLIC_URL"), Database: filepath.Join(data, "portico.db"), CatalogURL: os.Getenv("PORTICO_CATALOG_URL"), OIDC: &OIDC{Issuer: os.Getenv("PORTICO_OIDC_ISSUER"), ClientID: os.Getenv("PORTICO_OIDC_CLIENT_ID"), ClientSecret: os.Getenv("PORTICO_OIDC_CLIENT_SECRET"), AdminSubject: os.Getenv("PORTICO_ADMIN_SUB"), SessionSecret: os.Getenv("PORTICO_SESSION_SECRET"), UserClaim: "sub", DefaultGroups: []string{"selfhost"}}, Groups: map[string]Group{"selfhost": {Allow: []string{"model:upstream/*"}}}}
+	c := Config{Profile: "selfhost", Listen: os.Getenv("TOLLARCH_LISTEN"), PublicURL: os.Getenv("TOLLARCH_PUBLIC_URL"), Database: filepath.Join(data, "tollarch.db"), CatalogURL: os.Getenv("TOLLARCH_CATALOG_URL"), OIDC: &OIDC{Issuer: os.Getenv("TOLLARCH_OIDC_ISSUER"), ClientID: os.Getenv("TOLLARCH_OIDC_CLIENT_ID"), ClientSecret: os.Getenv("TOLLARCH_OIDC_CLIENT_SECRET"), AdminSubject: os.Getenv("TOLLARCH_ADMIN_SUB"), SessionSecret: os.Getenv("TOLLARCH_SESSION_SECRET"), UserClaim: "sub", DefaultGroups: []string{"selfhost"}}, Groups: map[string]Group{"selfhost": {Allow: []string{"model:upstream/*"}}}}
 	c.PublicURLConfigured = c.PublicURL != ""
 	if c.Listen == "" {
 		c.Listen = ":8080"
@@ -135,7 +135,7 @@ func Builtin() (*Config, error) {
 	c.OptionalPluginDirs = append(c.OptionalPluginDirs, struct {
 		Path       string   `yaml:"path"`
 		WhenAnyEnv []string `yaml:"when_any_env"`
-	}{"/etc/portico/selfhost/plugins", []string{"PORTICO_UPSTREAM_MODEL", "PORTICO_UPSTREAM_BASE_URL", "PORTICO_SECRET_MODEL_UPSTREAM_API_KEY"}})
+	}{"/etc/tollarch/selfhost/plugins", []string{"TOLLARCH_UPSTREAM_MODEL", "TOLLARCH_UPSTREAM_BASE_URL", "TOLLARCH_SECRET_MODEL_UPSTREAM_API_KEY"}})
 	c.defaults()
 	return &c, c.validate()
 }
@@ -184,13 +184,13 @@ func (c *Config) defaults() {
 		}
 	}
 	c.PublicURL = strings.TrimRight(c.PublicURL, "/")
-	for _, envKey := range []string{"PORTICO_DATABASE_URL", "DATABASE_URL", "PORTICO_DATABASE"} {
+	for _, envKey := range []string{"TOLLARCH_DATABASE_URL", "DATABASE_URL", "TOLLARCH_DATABASE"} {
 		if raw := strings.TrimSpace(os.Getenv(envKey)); raw != "" {
 			c.Database = raw
 			break
 		}
 	}
-	if raw := strings.TrimSpace(os.Getenv("PORTICO_IP_RETENTION_DAYS")); raw != "" {
+	if raw := strings.TrimSpace(os.Getenv("TOLLARCH_IP_RETENTION_DAYS")); raw != "" {
 		days, _ := strconv.Atoi(raw) // validate refuses the 0 of a malformed value
 		c.IPRetentionDays = &days
 	}
@@ -198,7 +198,7 @@ func (c *Config) defaults() {
 	for i, item := range c.TrustedProxies {
 		c.TrustedProxies[i] = strings.TrimSpace(item)
 	}
-	if raw := strings.TrimSpace(os.Getenv("PORTICO_TRUSTED_PROXIES")); raw != "" {
+	if raw := strings.TrimSpace(os.Getenv("TOLLARCH_TRUSTED_PROXIES")); raw != "" {
 		var proxies []string
 		for _, item := range strings.Split(raw, ",") {
 			if tok := strings.TrimSpace(item); tok != "" {
@@ -332,7 +332,7 @@ func (c *Config) validate() error {
 				return fmt.Errorf("oidc.group_map requires nonempty names without wildcards")
 			}
 			if _, ok := c.Groups[group]; !ok {
-				return fmt.Errorf("oidc.group_map refers to an unknown Portico group")
+				return fmt.Errorf("oidc.group_map refers to an unknown Tollarch group")
 			}
 		}
 		for _, name := range oidc.AdminGroups {
@@ -413,10 +413,10 @@ func (c *Config) validateArchive() error {
 	if dbPath := LocalDatabasePath(c.Database); dbPath != "" {
 		protected = append(protected, filepath.Dir(dbPath))
 	}
-	if envData := strings.TrimSpace(os.Getenv("PORTICO_DATA_DIR")); envData != "" {
+	if envData := strings.TrimSpace(os.Getenv("TOLLARCH_DATA_DIR")); envData != "" {
 		protected = append(protected, envData)
 	}
-	if envKeys := strings.TrimSpace(os.Getenv("PORTICO_KEYS_DIR")); envKeys != "" {
+	if envKeys := strings.TrimSpace(os.Getenv("TOLLARCH_KEYS_DIR")); envKeys != "" {
 		protected = append(protected, envKeys)
 	}
 	arcAbs, err := filepath.Abs(c.Archive.Dir)

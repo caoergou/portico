@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/catalog"
+	"github.com/caoergou/tollarch/internal/catalog"
 )
 
 func quote(currency string, in, out int64) catalog.CardCurrencyPrice {

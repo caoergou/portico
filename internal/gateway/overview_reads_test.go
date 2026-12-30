@@ -13,10 +13,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/config"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/quota"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/config"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/quota"
 )
 
 func execOverviewSQL(t *testing.T, e *env, query string, args ...any) {
@@ -369,8 +369,8 @@ func TestListChannelsReadsRowsWithoutAttemptsInOneScan(t *testing.T) {
 		}
 		now := time.Date(2026, 12, 15, 14, 0, 0, 0, time.UTC)
 		e.g.SetRouterClock(func() time.Time { return now })
-		t.Setenv("PORTICO_CHANNEL_KEY_OPENAI", "test-key-zero-attempts")
-		saveTestConnection(t, e.g, Connection{ID: "conn-a", Name: "Vendor A", BaseURL: "https://api.openai.com/v1", CredentialEnv: "PORTICO_CHANNEL_KEY_OPENAI",
+		t.Setenv("TOLLARCH_CHANNEL_KEY_OPENAI", "test-key-zero-attempts")
+		saveTestConnection(t, e.g, Connection{ID: "conn-a", Name: "Vendor A", BaseURL: "https://api.openai.com/v1", CredentialEnv: "TOLLARCH_CHANNEL_KEY_OPENAI",
 			Deployments: []Deployment{{ID: "dep-a", Name: "Primary", Protocol: "openai-chat", PublicModel: "pool", UpstreamModel: "gpt-4o", Enabled: true}}}, secretUpdate{})
 		row := pricedModelRow(now.Add(-time.Hour), "by-deployment", "bob", "model:managed/pool", "USD", 2)
 		row.DeploymentID = "dep-a"

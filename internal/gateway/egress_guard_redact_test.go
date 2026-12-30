@@ -10,11 +10,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/caoergou/portico/internal/guardrails"
+	"github.com/caoergou/tollarch/internal/guardrails"
 )
 
 func testSealingKey() []byte {
-	return []byte("portico-test-sealing-key-32bytes!")
+	return []byte("tollarch-test-sealing-key-32bytes!")
 }
 
 // writeInPieces sends data through the writer that puts redacted values back, in
@@ -297,7 +297,7 @@ func TestEgressGuardSSEStreamRestore(t *testing.T) {
 		}
 	}
 
-	// Each size cuts at other places, also inside "<<PORTICO_SECRET_" and ">>".
+	// Each size cuts at other places, also inside "<<TOLLARCH_SECRET_" and ">>".
 	for _, size := range []int{1, 3, 5, 7, 17, 64, len(sseStream)} {
 		verifySSE(t, writeInPieces(t, []byte(sseStream), restoreMap, size))
 	}
@@ -394,7 +394,7 @@ func TestEgressGuardClearRestoreMap(t *testing.T) {
 	ClearRestoreMap(&empty)
 
 	rm := guardrails.RestoreMap{
-		"<<PORTICO_SECRET_AWS_ACCESS_KEY_12345678>>": "AKIA" + strings.Repeat("C", 16),
+		"<<TOLLARCH_SECRET_AWS_ACCESS_KEY_12345678>>": "AKIA" + strings.Repeat("C", 16),
 	}
 	alias := rm
 	ClearRestoreMap(&rm)
@@ -600,7 +600,7 @@ func TestEgressGuard_NothingIsLostAtTheEnd(t *testing.T) {
 		if got := writeInPieces(t, append([]byte("data: "), out...), rmap, size); content(got) != pemSecret {
 			t.Errorf("last line of a stream in pieces of %d bytes: %s", size, got)
 		}
-		for _, cut := range []string{`{"content":"<<PORTICO_SEC`, `data: {"content":"<<PORTICO_SEC`, "OK"} {
+		for _, cut := range []string{`{"content":"<<TOLLARCH_SEC`, `data: {"content":"<<TOLLARCH_SEC`, "OK"} {
 			if got := writeInPieces(t, []byte(cut), rmap, size); got != cut {
 				t.Errorf("%q in pieces of %d bytes: %q", cut, size, got)
 			}

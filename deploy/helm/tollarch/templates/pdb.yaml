@@ -7,8 +7,8 @@
 apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata:
-  name: {{ include "portico.fullname" . }}
-  labels: {{- include "portico.labels" . | nindent 4 }}
+  name: {{ include "tollarch.fullname" . }}
+  labels: {{- include "tollarch.labels" . | nindent 4 }}
 spec:
   {{- if $hasMin }}
   minAvailable: {{ .Values.podDisruptionBudget.minAvailable }}
@@ -18,6 +18,6 @@ spec:
   minAvailable: 1
   {{- end }}
   selector:
-    matchLabels: {{- include "portico.selector" . | nindent 6 }}
+    matchLabels: {{- include "tollarch.selector" . | nindent 6 }}
       app.kubernetes.io/component: gateway
 {{- end }}

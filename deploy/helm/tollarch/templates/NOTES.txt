@@ -18,39 +18,39 @@
     {{- $checkURL = $externalURL -}}
   {{- end -}}
 {{- end -}}
-Portico has been installed in namespace "{{ .Release.Namespace }}".
+Tollarch has been installed in namespace "{{ .Release.Namespace }}".
 
-1. Reach Portico:
+1. Reach Tollarch:
 {{- if .Values.ingress.enabled }}
    Ingress URL: {{ $externalURL }}
 {{- else if .Values.httpRoute.enabled }}
   {{- if $externalURL }}
    Gateway API HTTPRoute URL: {{ $externalURL }}
   {{- else }}
-   HTTPRoute "{{ include "portico.fullname" . }}" is enabled. Configure httpRoute.hostnames or publicURL, or port-forward locally:
-   kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "portico.fullname" . }} 8080:{{ .Values.service.port }}
+   HTTPRoute "{{ include "tollarch.fullname" . }}" is enabled. Configure httpRoute.hostnames or publicURL, or port-forward locally:
+   kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "tollarch.fullname" . }} 8080:{{ .Values.service.port }}
   {{- end }}
 {{- else }}
-   kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "portico.fullname" . }} 8080:{{ .Values.service.port }}
+   kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "tollarch.fullname" . }} 8080:{{ .Values.service.port }}
    Then open: http://localhost:8080
 {{- end }}
 
 2. Verify readiness:
-   kubectl -n {{ .Release.Namespace }} rollout status deploy/{{ include "portico.fullname" . }}
+   kubectl -n {{ .Release.Namespace }} rollout status deploy/{{ include "tollarch.fullname" . }}
    curl -fsS {{ $checkURL }}/readyz
 
 3. First-run setup & credentials:
-   - First-run setup flow: open {{ $checkURL }}/setup (read setup code via: kubectl -n {{ .Release.Namespace }} exec deploy/{{ include "portico.fullname" . }} -- portico-server setup-token)
-   - Selfhost OIDC configuration expects PORTICO_PUBLIC_URL, PORTICO_OIDC_ISSUER, PORTICO_OIDC_CLIENT_ID, PORTICO_OIDC_CLIENT_SECRET, and PORTICO_SESSION_SECRET via existingSecret (or set oidc.enabled=false for local admin /setup).
-   - Set PORTICO_METRICS_TOKEN when scraping /metrics from outside localhost.
+   - First-run setup flow: open {{ $checkURL }}/setup (read setup code via: kubectl -n {{ .Release.Namespace }} exec deploy/{{ include "tollarch.fullname" . }} -- tollarch-server setup-token)
+   - Selfhost OIDC configuration expects TOLLARCH_PUBLIC_URL, TOLLARCH_OIDC_ISSUER, TOLLARCH_OIDC_CLIENT_ID, TOLLARCH_OIDC_CLIENT_SECRET, and TOLLARCH_SESSION_SECRET via existingSecret (or set oidc.enabled=false for local admin /setup).
+   - Set TOLLARCH_METRICS_TOKEN when scraping /metrics from outside localhost.
 
 4. Storage:
-{{- if include "portico.isPostgres" . }}
-   PostgreSQL mode enabled (no SQLite PVC mounted; PORTICO_DATABASE_URL configured).
+{{- if include "tollarch.isPostgres" . }}
+   PostgreSQL mode enabled (no SQLite PVC mounted; TOLLARCH_DATABASE_URL configured).
 {{- else if and .Values.persistence.enabled .Values.persistence.existingClaim }}
-   Using existing PVC "{{ .Values.persistence.existingClaim }}" mounted at /var/lib/portico.
+   Using existing PVC "{{ .Values.persistence.existingClaim }}" mounted at /var/lib/tollarch.
 {{- else if .Values.persistence.enabled }}
-   Using PVC "{{ include "portico.fullname" . }}" ({{ .Values.persistence.size }}) mounted at /var/lib/portico.
+   Using PVC "{{ include "tollarch.fullname" . }}" ({{ .Values.persistence.size }}) mounted at /var/lib/tollarch.
 {{- else }}
-   Using an ephemeral emptyDir at /var/lib/portico (data is lost on Pod restart).
+   Using an ephemeral emptyDir at /var/lib/tollarch (data is lost on Pod restart).
 {{- end }}

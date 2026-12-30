@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/auth"
+	"github.com/caoergou/tollarch/internal/auth"
 )
 
 const controlsURL = "/admin/api/subscription-controls"
@@ -39,7 +39,7 @@ func (c changePreview) change() map[string]any {
 func controlRequest(e *consentEnv, method string, in any, want int) []byte {
 	e.t.Helper()
 	if e.g.Auth == nil {
-		e.g.Cfg.PublicURL = "http://portico.test"
+		e.g.Cfg.PublicURL = "http://tollarch.test"
 		var err error
 		e.g.Auth, err = auth.New(e.t.Context(), auth.Config{Issuer: "mock", PublicURL: e.g.Cfg.PublicURL})
 		if err != nil {

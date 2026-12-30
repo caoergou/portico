@@ -182,7 +182,7 @@ describe("amounts", () => {
   it("shows a group slug the way the portal does", () => {
     expect(groupLabel("eng", "Admins")).toBe("Eng")
     expect(groupLabel("data-team", "Admins")).toBe("Data Team")
-    expect(groupLabel("portico-local-admin", "Admins")).toBe("Admins")
+    expect(groupLabel("tollarch-local-admin", "Admins")).toBe("Admins")
     expect(groupLabel("  ", "Admins")).toBe("")
   })
 
@@ -194,7 +194,7 @@ describe("amounts", () => {
     expect(name("selfhost")).toBe("Selfhost")
     expect(name("data-team")).toBe("Analytics")
     expect(name("selfhost-tools")).toBe("Selfhost Tools")
-    expect(name("portico-local-admin")).toBe("Admins")
+    expect(name("tollarch-local-admin")).toBe("Admins")
     expect(overviewGroupNames(null, "Admins", "默认分组")("selfhost")).toBe("selfhost")
     expect(overviewGroupNames([{ name: "selfhost", display_name: "  " }], "Admins", "Default")("selfhost")).toBe("Default")
   })

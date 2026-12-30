@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/caoergou/portico/internal/gateway"
+	"github.com/caoergou/tollarch/internal/gateway"
 )
 
 func fakeOperatorSocket(t *testing.T, h http.HandlerFunc) string {
@@ -34,14 +34,14 @@ func TestKeysCreatePrintsOnlyTheKeyOnStdout(t *testing.T) {
 		}
 		_ = json.NewDecoder(r.Body).Decode(&got)
 		w.WriteHeader(http.StatusCreated)
-		w.Write([]byte(`{"key":"ptc_secret","meta":{"id":"k1"}}`))
+		w.Write([]byte(`{"key":"tla_secret","meta":{"id":"k1"}}`))
 	})
 	var stdout, stderr bytes.Buffer
 	err := runKeys([]string{"create", "-socket", path, "-user", "bob", "-expires", "2h", "-models", "a, b", "-budget", "1.25"}, &stdout, &stderr)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if stdout.String() != "ptc_secret\n" || !strings.Contains(stderr.String(), `"k1"`) || strings.Contains(stderr.String(), "ptc_secret") {
+	if stdout.String() != "tla_secret\n" || !strings.Contains(stderr.String(), `"k1"`) || strings.Contains(stderr.String(), "tla_secret") {
 		t.Fatalf("stdout %q stderr %q", stdout.String(), stderr.String())
 	}
 	if got.User != "bob" || got.ExpiresIn != "2h" || strings.Join(got.AllowedModels, "|") != "a|b" || got.SubBudgetMicros == nil || *got.SubBudgetMicros != 1250000 || got.SubBudgetCurrency != "USD" {

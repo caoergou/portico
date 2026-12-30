@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/subscription"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/subscription"
 )
 
 // Only resolve routes. The organization contract and report are simulated,
@@ -21,13 +21,13 @@ import (
 func TestSubscriptionCapacityAtSelectionAndSend(t *testing.T) {
 	e := newConsentEnv(t)
 	dir := t.TempDir()
-	t.Setenv("PORTICO_EXTENSION_DIR", dir)
+	t.Setenv("TOLLARCH_EXTENSION_DIR", dir)
 	pub, priv, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatal(err)
 	}
 	der, _ := x509.MarshalPKIXPublicKey(pub)
-	t.Setenv("PORTICO_EXTENSION_PUBLIC_KEY", base64.StdEncoding.EncodeToString(der))
+	t.Setenv("TOLLARCH_EXTENSION_PUBLIC_KEY", base64.StdEncoding.EncodeToString(der))
 	if err := os.Mkdir(filepath.Join(dir, "reports"), 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -41,7 +41,7 @@ func TestSubscriptionCapacityAtSelectionAndSend(t *testing.T) {
 		}
 	}
 	payload := []byte(`{"schema":2,"id":"allowed","publisher":"Test","version":"1.0.0","entries":[{"id":"usage","kind":"provider","subtype":"subscription","contract":1,"name":"Allowance","vendor":"minimax","product":"m-plan","regions":["global"],"terms":"https://example.org/legal","reviewed":"2026-01-01","capabilities":{"usage.read":{"driver":"local-report-v1","source":"export"}}}]}`)
-	write("allowed.portico.json", map[string]any{"payload": payload, "signature": ed25519.Sign(priv, payload)})
+	write("allowed.tollarch.json", map[string]any{"payload": payload, "signature": ed25519.Sign(priv, payload)})
 	path, cat, err := extensionDirectory()
 	if err != nil || len(cat.Offers) != 1 {
 		t.Fatalf("fixture catalog: %v", err)

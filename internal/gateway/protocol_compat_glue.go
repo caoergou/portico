@@ -3,13 +3,13 @@ package gateway
 import (
 	"strings"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/model"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/model"
 )
 
 // entitledForModel checks whether principal p is authorized for routeID ("managed/foo" or "plugin/foo"),
-// honoring both direct model/glob key scopes and slot-scoped key allowlists ("portico/coding").
+// honoring both direct model/glob key scopes and slot-scoped key allowlists ("tollarch/coding").
 func (g *Gateway) entitledForModel(p *access.Principal, routeID, requestedModel string) bool {
 	if p == nil {
 		return false
@@ -35,13 +35,13 @@ func (g *Gateway) entitledForModel(p *access.Principal, routeID, requestedModel 
 	return false
 }
 
-// isEnvelopeString reports whether v is a gateway-authenticated portico:rs1 reasoning envelope.
+// isEnvelopeString reports whether v is a gateway-authenticated tollarch:rs1 reasoning envelope.
 func isEnvelopeString(v any) bool {
 	s, ok := v.(string)
 	return ok && model.IsReasoningEnvelope(s)
 }
 
-// bodyHasReasoningEnvelope reports whether any reasoning carrier in v holds a portico:rs1 envelope.
+// bodyHasReasoningEnvelope reports whether any reasoning carrier in v holds a tollarch:rs1 envelope.
 func bodyHasReasoningEnvelope(v any) bool {
 	switch node := v.(type) {
 	case string:
@@ -63,7 +63,7 @@ func bodyHasReasoningEnvelope(v any) bool {
 }
 
 // chatAssistantHasRawBoundReasoning reports whether a Chat assistant message carries
-// raw provider-bound reasoning history (as opposed to portable portico:rs1 envelopes).
+// raw provider-bound reasoning history (as opposed to portable tollarch:rs1 envelopes).
 func chatAssistantHasRawBoundReasoning(msg map[string]any) bool {
 	if msg["role"] != "assistant" {
 		return false
@@ -108,7 +108,7 @@ func chatAssistantHasRawBoundReasoning(msg map[string]any) bool {
 }
 
 // isRawBoundReasoningMap inspects one map node for raw (non-envelope) provider-bound history.
-// Portable portico:rs1 envelopes return false so they can safely failover or switch models.
+// Portable tollarch:rs1 envelopes return false so they can safely failover or switch models.
 func isRawBoundReasoningMap(v map[string]any) bool {
 	switch v["type"] {
 	case "item_reference":
@@ -176,8 +176,8 @@ func candidateUpstreamVendor(c candidate) string {
 	return strings.ToLower(strings.TrimSpace(c.providerID))
 }
 
-// prepareInboundEnvelopeForCandidate normalizes portico:rs1 reasoning envelopes on inbound
-// payloads when dispatching natively or via translators that do not unwrap portico:rs1 directly.
+// prepareInboundEnvelopeForCandidate normalizes tollarch:rs1 reasoning envelopes on inbound
+// payloads when dispatching natively or via translators that do not unwrap tollarch:rs1 directly.
 func prepareInboundEnvelopeForCandidate(body map[string]any, clientAPI modelAPI, c candidate) (map[string]any, []string) {
 	if body == nil || !bodyHasReasoningEnvelope(body) {
 		return body, nil

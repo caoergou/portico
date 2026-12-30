@@ -27,11 +27,11 @@ import (
 const (
 	// EnvSealKeys configures a comma-separated keyring of "<key_id>:<base64-32B>".
 	// The first entry is the active primary key used to seal new credentials.
-	EnvSealKeys = "PORTICO_CREDENTIAL_SEAL_KEYS"
+	EnvSealKeys = "TOLLARCH_CREDENTIAL_SEAL_KEYS"
 	// EnvSealKey configures a single primary 32-byte base64 sealing key.
-	EnvSealKey = "PORTICO_CREDENTIAL_SEAL_KEY"
+	EnvSealKey = "TOLLARCH_CREDENTIAL_SEAL_KEY"
 	// EnvPreviousSealKey configures a retired 32-byte base64 sealing key accepted for decryption.
-	EnvPreviousSealKey = "PORTICO_PREVIOUS_CREDENTIAL_SEAL_KEY"
+	EnvPreviousSealKey = "TOLLARCH_PREVIOUS_CREDENTIAL_SEAL_KEY"
 
 	PurposeChannel = "channel"
 	PurposeProxy   = "proxy"
@@ -97,7 +97,7 @@ func decodeRawKey(b64 string) ([]byte, error) {
 }
 
 func deriveKeyID(raw []byte) string {
-	fp, err := hkdf.Key(sha256.New, raw, []byte("portico-seal-key-id-v2"), "key-id", 4)
+	fp, err := hkdf.Key(sha256.New, raw, []byte("tollarch-seal-key-id-v2"), "key-id", 4)
 	if err != nil {
 		sum := sha256.Sum256(raw)
 		return "k_" + hex.EncodeToString(sum[:4])
@@ -109,7 +109,7 @@ func deriveSubkeys(master []byte, purpose, keyID string) (encKey, macKey []byte,
 	if purpose == "" {
 		purpose = PurposeDefault
 	}
-	salt := []byte("portico-seal-subkey-v2")
+	salt := []byte("tollarch-seal-subkey-v2")
 	encKey, err = hkdf.Key(sha256.New, master, salt, "enc\x00"+purpose+"\x00"+keyID, 32)
 	if err != nil {
 		return nil, nil, err
@@ -271,8 +271,8 @@ func EnvFingerprint() [sha256.Size]byte {
 	return fingerprintEffectiveEnvKeyring(useMulti, keys, primary, prev)
 }
 
-// NewKeyringFromEnv loads the configured sealing keyring from PORTICO_CREDENTIAL_SEAL_KEYS
-// or falls back to PORTICO_CREDENTIAL_SEAL_KEY (+ optional PORTICO_PREVIOUS_CREDENTIAL_SEAL_KEY).
+// NewKeyringFromEnv loads the configured sealing keyring from TOLLARCH_CREDENTIAL_SEAL_KEYS
+// or falls back to TOLLARCH_CREDENTIAL_SEAL_KEY (+ optional TOLLARCH_PREVIOUS_CREDENTIAL_SEAL_KEY).
 func NewKeyringFromEnv() (*Keyring, error) {
 	useMulti, keys, primary, prev := readEffectiveEnvKeyring()
 	return keyringFromEffectiveEnv(useMulti, keys, primary, prev)
@@ -530,7 +530,7 @@ func OriginScope(kind, objectID, rawURL string) ([]byte, error) {
 	if strings.Contains(host, ":") {
 		host = "[" + host + "]"
 	}
-	return []byte("portico:v2:" + kind + ":" + objectID + ":" + scheme + "://" + host + ":" + port), nil
+	return []byte("tollarch:v2:" + kind + ":" + objectID + ":" + scheme + "://" + host + ":" + port), nil
 }
 
 // MaskSecret returns a safe redacted hint for UI display without exposing full or middle bytes.

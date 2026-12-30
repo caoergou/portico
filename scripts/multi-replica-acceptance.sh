@@ -18,7 +18,7 @@ for ((attempt=0; attempt<60; attempt++)); do
 done
 docker exec "$cid" psql -U postgres -Atc 'SHOW server_version'
 address=$(docker port "$cid" 5432/tcp)
-export PORTICO_TEST_POSTGRES_URL="postgres://postgres@${address}/postgres?sslmode=disable"
+export TOLLARCH_TEST_POSTGRES_URL="postgres://postgres@${address}/postgres?sslmode=disable"
 "$root/scripts/shared_machine.sh" run -C "$root" \
     go test -count=1 -timeout=2m -v ./internal/gateway \
     -run '^TestPostgres(Replica((Crash)?Acceptance|Guardrail.*|CountTokensOffKindsTightening)|AdminProbesConfirmStoredPolicy)$'

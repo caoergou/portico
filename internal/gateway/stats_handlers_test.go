@@ -17,15 +17,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/auth"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/model"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/auth"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/model"
 )
 
 func statsSession(t *testing.T, e *env) {
 	t.Helper()
-	mgr, err := auth.New(context.Background(), auth.Config{Issuer: "mock", PublicURL: "http://portico.test"})
+	mgr, err := auth.New(context.Background(), auth.Config{Issuer: "mock", PublicURL: "http://tollarch.test"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +47,7 @@ func getStats(t *testing.T, e *env, path, user, key string, want int, out any) {
 	}
 	w := httptest.NewRecorder()
 	e.g.Handler().ServeHTTP(w, r)
-	if w.Code != want || w.Header().Get("X-Portico-Request-Id") == "" || w.Header().Get("Cache-Control") != "no-store" {
+	if w.Code != want || w.Header().Get("X-Tollarch-Request-Id") == "" || w.Header().Get("Cache-Control") != "no-store" {
 		t.Fatalf("%s: HTTP %d, headers %v, body %s", path, w.Code, w.Header(), w.Body)
 	}
 	for _, marker := range []string{"PRIVATE_STATS_MARKER", `"attempt_id"`, `"provider_request_id"`, `"credential_env"`, `"raw_json"`} {
@@ -110,7 +110,7 @@ func TestStatsPerUpstreamAndRoutingFlow(t *testing.T) {
 	w := httptest.NewRecorder()
 	e.g.Handler().ServeHTTP(w, request)
 	e.g.Bus.Wait()
-	second := w.Header().Get("X-Portico-Request-Id")
+	second := w.Header().Get("X-Tollarch-Request-Id")
 	if w.Code != 504 || second == "" || primary.Load() != 2 || backup.Load() != 1 {
 		t.Fatalf("expected timeout without replay: HTTP %d, primary/backup %d/%d, %s", w.Code, primary.Load(), backup.Load(), w.Body)
 	}
@@ -670,7 +670,7 @@ func TestStatsHistoryLargeLedger(t *testing.T) {
 	const layout = "2006-01-02T15:04:05.000000000Z"
 	const budget = 60 * time.Second
 	rows := 50000
-	if os.Getenv("PORTICO_STATS_COMPARE_500K") == "1" {
+	if os.Getenv("TOLLARCH_STATS_COMPARE_500K") == "1" {
 		rows = 500000
 	}
 	if err := store.WithTx(context.Background(), func(tx *sql.Tx) error {

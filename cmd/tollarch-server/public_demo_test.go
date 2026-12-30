@@ -37,14 +37,14 @@ func (s publicStarts) Write(p []byte) (int, error) {
 
 func clearDemoConfig(t *testing.T) {
 	t.Helper()
-	for _, key := range []string{"PORTICO_CONFIG", "PORTICO_DATABASE", "PORTICO_DATABASE_URL", "DATABASE_URL", "PORTICO_DATA_DIR"} {
+	for _, key := range []string{"TOLLARCH_CONFIG", "TOLLARCH_DATABASE", "TOLLARCH_DATABASE_URL", "DATABASE_URL", "TOLLARCH_DATA_DIR"} {
 		t.Setenv(key, "")
 	}
 }
 
 func TestPublicDemoRestarts(t *testing.T) {
 	clearDemoConfig(t)
-	t.Setenv("PORTICO_DEMO_PUBLIC_URL", "https://demo.invalid")
+	t.Setenv("TOLLARCH_DEMO_PUBLIC_URL", "https://demo.invalid")
 	expire := make(chan func(), 1)
 	defer func() { demoTimer = time.AfterFunc }()
 	demoTimer = func(d time.Duration, stop func()) *time.Timer {
@@ -104,16 +104,16 @@ func TestPublicDemoRestarts(t *testing.T) {
 
 func TestPublicDemoConflict(t *testing.T) {
 	clearDemoConfig(t)
-	t.Setenv("PORTICO_DEMO_PUBLIC_URL", "https://demo.invalid")
+	t.Setenv("TOLLARCH_DEMO_PUBLIC_URL", "https://demo.invalid")
 	dir := t.TempDir()
-	file := filepath.Join(dir, "portico.db")
+	file := filepath.Join(dir, "tollarch.db")
 	if err := os.WriteFile(file, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	for _, tc := range [][2]string{
-		{"-config", "file"}, {"PORTICO_CONFIG", "file"},
-		{"PORTICO_DATABASE", file}, {"PORTICO_DATABASE", "sqlite://" + file}, {"PORTICO_DATABASE", "postgres://db.invalid/portico"},
-		{"PORTICO_DATABASE_URL", "postgresql://db.invalid/portico"}, {"DATABASE_URL", "postgres://db.invalid/portico"}, {"PORTICO_DATA_DIR", dir},
+		{"-config", "file"}, {"TOLLARCH_CONFIG", "file"},
+		{"TOLLARCH_DATABASE", file}, {"TOLLARCH_DATABASE", "sqlite://" + file}, {"TOLLARCH_DATABASE", "postgres://db.invalid/tollarch"},
+		{"TOLLARCH_DATABASE_URL", "postgresql://db.invalid/tollarch"}, {"DATABASE_URL", "postgres://db.invalid/tollarch"}, {"TOLLARCH_DATA_DIR", dir},
 	} {
 		t.Run(tc[0]+" "+filepath.Base(tc[1]), func(t *testing.T) {
 			args := []string{"serve", "-listen", "invalid"}
@@ -122,18 +122,18 @@ func TestPublicDemoConflict(t *testing.T) {
 			} else {
 				t.Setenv(tc[0], tc[1])
 			}
-			if err := dispatchOperatorCommand(args); err == nil || !strings.Contains(err.Error(), tc[0]) || !strings.Contains(err.Error(), "PORTICO_DEMO_PUBLIC_URL") {
+			if err := dispatchOperatorCommand(args); err == nil || !strings.Contains(err.Error(), tc[0]) || !strings.Contains(err.Error(), "TOLLARCH_DEMO_PUBLIC_URL") {
 				t.Fatal(err)
 			}
 		})
 	}
 }
 
-// The image sets PORTICO_DATABASE. Without a file there it is no real gateway.
+// The image sets TOLLARCH_DATABASE. Without a file there it is no real gateway.
 func TestPublicDemoDefaultImageCommand(t *testing.T) {
 	clearDemoConfig(t)
-	t.Setenv("PORTICO_DATABASE", filepath.Join(t.TempDir(), "portico.db"))
-	t.Setenv("PORTICO_DEMO_PUBLIC_URL", "http://invalid.test")
+	t.Setenv("TOLLARCH_DATABASE", filepath.Join(t.TempDir(), "tollarch.db"))
+	t.Setenv("TOLLARCH_DEMO_PUBLIC_URL", "http://invalid.test")
 	for _, args := range [][]string{{"serve"}, {"serve", "-public-url="}} {
 		if err := dispatchOperatorCommand(args); err == nil || !strings.Contains(err.Error(), "HTTPS origin") {
 			t.Fatalf("public demo did not reject insecure origin: %v", err)
@@ -178,7 +178,7 @@ func exerciseSharedDemo(t *testing.T, ctx context.Context, client *http.Client, 
 		if strings.HasPrefix(path, "/auth/login") {
 			session = res.Cookies()[0]
 		}
-		return string(b), res.Header.Get("X-Portico-Request-Id")
+		return string(b), res.Header.Get("X-Tollarch-Request-Id")
 	}
 	login := func(user string) { call("POST", "/auth/login?user="+user, "{}", "", 204) }
 	login("bob")
@@ -199,7 +199,7 @@ func exerciseSharedDemo(t *testing.T, ctx context.Context, client *http.Client, 
 	call("GET", "/v1/models", "", "X-API-Key", 200)
 	call("GET", "/admin/api/people", "", "Authorization", 403)
 	call("POST", "/mcp", `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"demo","version":"1"}}}`, "Authorization", 200)
-	const chat = `{"model":"portico/coding","max_tokens":256,"messages":[{"role":"user","content":"Hello"}]}`
+	const chat = `{"model":"tollarch/coding","max_tokens":256,"messages":[{"role":"user","content":"Hello"}]}`
 	_, id := call("POST", "/v1/chat/completions", chat, "Authorization", 200)
 	// Too large is no broken upload: a client must not send the same body again.
 	call("POST", "/v1/chat/completions", strings.Repeat(" ", 256<<10)+chat, "Authorization", 413)

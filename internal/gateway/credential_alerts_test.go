@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
 func TestSharedCredentialAlertImpact(t *testing.T) {
@@ -24,7 +24,7 @@ func TestSharedCredentialAlertImpact(t *testing.T) {
 		route("alpha-chat", "shared", "alpha"), route("alpha-other", "other", "alpha"),
 		route("gamma-chat", "shared", "gamma"), route("gamma-other", "other", "gamma"),
 	}
-	slots := []modelSlot{{Name: "portico/coding", PrimaryModel: "beta", FallbackModels: []string{"gamma"}}}
+	slots := []modelSlot{{Name: "tollarch/coding", PrimaryModel: "beta", FallbackModels: []string{"gamma"}}}
 	health := map[string]DeploymentHealth{"alpha-chat": {State: HealthCredentialPaused, CooldownUntil: now.Add(31500 * time.Millisecond), LastHTTPStatus: 401, Reason: "key_invalid"}}
 	alerts := func() []flowAlert {
 		return buildFlowAlerts(newRouteReach(routes, health, slots), map[string]string{"shared": "Shared"}, now, map[string]int{"alpha": 1, "beta": 3})
@@ -41,7 +41,7 @@ func TestSharedCredentialAlertImpact(t *testing.T) {
 	}
 	beta, alpha := got[0], got[1]
 	if !beta.DirectFails || !beta.MembersAffected || beta.RecentFailures != 3 || len(beta.Backups) != 0 ||
-		!slices.Equal(beta.FixedNames, []fixedNameReach{{"portico/coding", "gamma"}}) {
+		!slices.Equal(beta.FixedNames, []fixedNameReach{{"tollarch/coding", "gamma"}}) {
 		t.Errorf("wrong impact on beta: %+v", beta)
 	}
 	if alpha.DirectFails || alpha.MembersAffected || alpha.RecentFailures != 1 || len(alpha.Backups) != 1 || alpha.Backups[0].Connection != "other" {

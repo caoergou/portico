@@ -46,7 +46,7 @@ class DemoTest(unittest.TestCase):
             return self.ready, b"ready"
         self.assertEqual(path, "/")
         version = self.versions.pop(0) if len(self.versions) > 1 else self.versions[0]
-        return 200, f'<head><meta name="portico-public-demo" content="dev ({version})">'.encode()
+        return 200, f'<head><meta name="tollarch-public-demo" content="dev ({version})">'.encode()
 
     def invoke(self, **changes):
         with patch.object(demo, "github", self.github), patch.object(demo, "get", self.get), \
@@ -60,7 +60,7 @@ class DemoTest(unittest.TestCase):
         self.assertIn("/readyz", self.reads)
 
     def test_disabled_on_fork_wrong_event_rerun_or_missing_sha(self):
-        for key, value in (("GITHUB_REPOSITORY", "example/portico"), ("GITHUB_EVENT_NAME", "pull_request"),
+        for key, value in (("GITHUB_REPOSITORY", "example/tollarch"), ("GITHUB_EVENT_NAME", "pull_request"),
                            ("GITHUB_REF", "refs/heads/other"), ("GITHUB_RUN_ATTEMPT", "2"),
                            ("GITHUB_SHA", "main")):
             self.assertEqual(self.invoke(**{key: value}), 1)
@@ -69,7 +69,7 @@ class DemoTest(unittest.TestCase):
 
     def test_wrong_run_or_skipped_check_is_not_evidence(self):
         for key, value in (("event", "pull_request"), ("head_branch", "other"),
-                           ("head_sha", "a" * 40), ("head_repository", {"full_name": "other/portico"}),
+                           ("head_sha", "a" * 40), ("head_repository", {"full_name": "other/tollarch"}),
                            ("status", "in_progress"),
                            ("conclusion", "failure"), ("path", ".github/workflows/other.yml")):
             with patch.dict(self.run_info, {key: value}):
@@ -115,5 +115,5 @@ class DemoTest(unittest.TestCase):
                 host, path, method, _, _ = request.call_args.args
                 self.assertEqual(host, "api.github.com")
                 self.assertEqual(method, "PATCH")
-                self.assertEqual(path, "/repos/caoergou/portico/git/refs/heads/demo-verified")
+                self.assertEqual(path, "/repos/caoergou/tollarch/git/refs/heads/demo-verified")
                 self.assertNotIn("fixture", str(error.exception))

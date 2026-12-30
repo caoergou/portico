@@ -7,14 +7,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 func TestSlotReviewNamedConfirmations(t *testing.T) {
 	e := replacementFixture(t)
 	row := meter.Row{Time: time.Now().UTC().Add(-time.Minute), RequestID: "old", Origin: meter.OriginClient, User: "bob", KeyID: "kb",
-		Client: "codex", Capability: "model:managed/alpha", RequestedModel: "portico/coding", SlotRevision: 1, Status: "ok",
+		Client: "codex", Capability: "model:managed/alpha", RequestedModel: "tollarch/coding", SlotRevision: 1, Status: "ok",
 		Attempts: []meter.Attempt{{Status: "ok", DeploymentID: "alpha", Revision: 1, UpstreamModel: "alpha", ClientProtocol: string(chatAPI), Stream: new(false)}}}
 	if err := e.g.Ledger.Record(row); err != nil {
 		t.Fatal(err)
@@ -23,7 +23,7 @@ func TestSlotReviewNamedConfirmations(t *testing.T) {
 	// the live deployment supplies rollback evidence without erasing unknowns.
 	limitsRequest(t, e, "POST", "/v1/chat/completions", "", "kb", slotChat, 200)
 	const approve = `,"acknowledged_checks":["tools","streaming","continuation","context","access"]`
-	const rollback = `{"name":"portico/coding","primary_model":"alpha","revision":2,"rollback":true}`
+	const rollback = `{"name":"tollarch/coding","primary_model":"alpha","revision":2,"rollback":true}`
 	for _, body := range []string{updateCoding, rollback} {
 		r := getSlotDecision(t, e, body)
 		if !r.Allowed || len(r.Checks) != 5 {
@@ -45,7 +45,7 @@ func TestSlotReviewNamedConfirmations(t *testing.T) {
 		limitsRequest(t, e, "PUT", adminSlotsPath, "alice", "", req+approve+"}", 200)
 		limitsRequest(t, e, "PUT", adminSlotsPath, "alice", "", req+approve+"}", 409)
 	}
-	slot, _ := e.g.lookupSlot("portico/coding")
+	slot, _ := e.g.lookupSlot("tollarch/coding")
 	if slot.PrimaryModel != "alpha" || slot.Revision != 3 {
 		t.Fatalf("wrong rollback %+v", slot)
 	}
@@ -84,7 +84,7 @@ func TestSlotDirectEditIsSeparateFromReview(t *testing.T) {
 	limitsRequest(t, e, "POST", reviewSlotURL, "alice", "", start+`,"acknowledged_checks":[]}`, 400)
 	limitsRequest(t, e, "PUT", adminSlotsPath, "alice", "", updateCoding, 200)
 	limitsRequest(t, e, "PUT", adminSlotsPath, "alice", "", updateCoding, 409)
-	slot, _ := e.g.lookupSlot("portico/coding")
+	slot, _ := e.g.lookupSlot("tollarch/coding")
 	events, err := e.g.Access.QueryAuditEvents(t.Context(), access.AuditQuery{TargetKind: "model_slot", TargetID: slot.Name})
 	if err != nil || len(events) != 2 || slot.PrimaryModel != "beta" || slot.Revision != 2 || len(slot.FallbackModels) > 0 {
 		t.Fatalf("direct edit and creation only: %v, %d records, %+v", err, len(events), slot)

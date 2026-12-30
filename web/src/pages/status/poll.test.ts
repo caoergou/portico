@@ -11,7 +11,7 @@ const snapshot = {
     pending: true, unbilled: false, cost: {}, attempts: [] }],
 }
 const empty = { ...snapshot, events: [] }
-const headers = { "X-Portico-Request-Id": "failed" }
+const headers = { "X-Tollarch-Request-Id": "failed" }
 const tick = (ms = 30_000) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
 
 class TestElement {

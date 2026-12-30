@@ -288,8 +288,8 @@ func TestFeatureProbeNativeToolHistory(t *testing.T) {
 		api   modelAPI
 		first string
 	}{
-		{messagesAPI, `{"type":"message","role":"assistant","content":[{"type":"tool_use","id":"local123","name":"portico_probe_value","input":{}}]}`},
-		{responsesAPI, `{"id":"r1","status":"completed","output":[{"type":"function_call","call_id":"local123","name":"portico_probe_value","arguments":"{}"}]}`},
+		{messagesAPI, `{"type":"message","role":"assistant","content":[{"type":"tool_use","id":"local123","name":"tollarch_probe_value","input":{}}]}`},
+		{responsesAPI, `{"id":"r1","status":"completed","output":[{"type":"function_call","call_id":"local123","name":"tollarch_probe_value","arguments":"{}"}]}`},
 	} {
 		t.Run(string(test.api), func(t *testing.T) {
 			var calls atomic.Int32

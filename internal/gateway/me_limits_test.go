@@ -14,10 +14,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/auth"
-	"github.com/caoergou/portico/internal/config"
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/auth"
+	"github.com/caoergou/tollarch/internal/config"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 func TestMeLimitsAuthAndRedaction(t *testing.T) {
@@ -28,7 +28,7 @@ func TestMeLimitsAuthAndRedaction(t *testing.T) {
 	attachTempSQLiteStore(t, e, false)
 	statsSession(t, e)
 
-	// 1. Anonymous and invalid keys return 401 with X-Portico-Request-Id.
+	// 1. Anonymous and invalid keys return 401 with X-Tollarch-Request-Id.
 	for _, tc := range []struct {
 		name, authHeader string
 	}{
@@ -41,7 +41,7 @@ func TestMeLimitsAuthAndRedaction(t *testing.T) {
 		}
 		rec := httptest.NewRecorder()
 		e.g.handleMeLimits(rec, req)
-		if rec.Code != http.StatusUnauthorized || rec.Header().Get("X-Portico-Request-Id") == "" {
+		if rec.Code != http.StatusUnauthorized || rec.Header().Get("X-Tollarch-Request-Id") == "" {
 			t.Fatalf("%s: expected 401 with request id, got %d", tc.name, rec.Code)
 		}
 	}
@@ -87,7 +87,7 @@ func TestMeLimitsAuthAndRedaction(t *testing.T) {
 	rec := httptest.NewRecorder()
 	e.g.handleMeLimits(rec, req)
 	raw := rec.Body.String()
-	if rec.Code != http.StatusOK || rec.Header().Get("Cache-Control") != "no-store" || rec.Header().Get("X-Portico-Request-Id") == "" {
+	if rec.Code != http.StatusOK || rec.Header().Get("Cache-Control") != "no-store" || rec.Header().Get("X-Tollarch-Request-Id") == "" {
 		t.Fatalf("unexpected response: %d %s", rec.Code, raw)
 	}
 
@@ -146,7 +146,7 @@ func TestMeLimitsAuthAndRedaction(t *testing.T) {
 	postReq := httptest.NewRequest(http.MethodPost, "/v1/me/limits", nil)
 	postRec := httptest.NewRecorder()
 	e.g.handleMeLimits(postRec, postReq)
-	if postRec.Code != http.StatusMethodNotAllowed || postRec.Header().Get("X-Portico-Request-Id") == "" {
+	if postRec.Code != http.StatusMethodNotAllowed || postRec.Header().Get("X-Tollarch-Request-Id") == "" {
 		t.Fatalf("expected 405 with request id, got %d", postRec.Code)
 	}
 }
@@ -241,7 +241,7 @@ func TestMeLimitsBudgetThresholdsAndCurrencyIsolation(t *testing.T) {
 func TestStableKeyIDEndToEndAcceptanceMatrix(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
-	dbPath := filepath.Join(dir, "portico.db")
+	dbPath := filepath.Join(dir, "tollarch.db")
 	const staticLaptopKey = "pk-static-laptop-TEST_ONLY_MARKER_9876"
 
 	e := setup(t)
@@ -258,7 +258,7 @@ func TestStableKeyIDEndToEndAcceptanceMatrix(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = led.Close() })
 	e.g.Ledger = led
-	mgr, err := auth.New(ctx, auth.Config{Issuer: "mock", PublicURL: "http://portico.test"})
+	mgr, err := auth.New(ctx, auth.Config{Issuer: "mock", PublicURL: "http://tollarch.test"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -278,12 +278,12 @@ func TestStableKeyIDEndToEndAcceptanceMatrix(t *testing.T) {
 		}
 		if cookie != nil {
 			req.AddCookie(cookie)
-			req.Header.Set("Origin", "http://portico.test")
+			req.Header.Set("Origin", "http://tollarch.test")
 		}
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 		e.g.Bus.Wait()
-		return rec.Code, rec.Header().Get("X-Portico-Request-Id")
+		return rec.Code, rec.Header().Get("X-Tollarch-Request-Id")
 	}
 	callLimits := func(bearer string) (int, meLimitsResponse, string) {
 		t.Helper()
@@ -358,7 +358,7 @@ func TestStableKeyIDEndToEndAcceptanceMatrix(t *testing.T) {
 		t.Fatalf("key2 /v1/me/limits 归属异常: code=%d %+v", c, lim2.Key)
 	}
 	// 同步覆盖非预意图记账路径（如 /v1/search）透传稳定 KeyID 与 KeyName。
-	searchReq := httptest.NewRequest(http.MethodPost, "/v1/search", bytes.NewBufferString(`{"query":"portico"}`))
+	searchReq := httptest.NewRequest(http.MethodPost, "/v1/search", bytes.NewBufferString(`{"query":"tollarch"}`))
 	searchReq.Header.Set("Content-Type", "application/json")
 	searchReq.Header.Set("Authorization", "Bearer "+plain2)
 	searchRec := httptest.NewRecorder()
@@ -479,7 +479,7 @@ func TestStableKeyIDEndToEndAcceptanceMatrix(t *testing.T) {
 	if evPK := findLedgerEvent(reqIDPortalKey); evPK.KeyID != portalKeyMeta.ID || evPK.KeyName != "portal" {
 		t.Fatalf("名为 portal 的个人 key 应归属自身编号: %+v", evPK)
 	}
-	// selfhost 模式下个人 key 可只读本人用量（供 portico usage 使用），但仍不可调用会话专属密钥管理接口。
+	// selfhost 模式下个人 key 可只读本人用量（供 tollarch usage 使用），但仍不可调用会话专属密钥管理接口。
 	portalKeyUsageReq := httptest.NewRequest(http.MethodGet, "/portal/api/usage", nil)
 	portalKeyUsageReq.Header.Set("Authorization", "Bearer "+portalKeyPlain)
 	portalKeyUsageRec := httptest.NewRecorder()
@@ -574,12 +574,12 @@ func TestStableKeyIDEndToEndAcceptanceMatrix(t *testing.T) {
 	}
 	csvKeyByReq := map[string]string{}
 	for _, row := range csvRows[1:] {
-		csvKeyByReq[row[colIdx["x_portico_request_id"]]] = row[colIdx["x_portico_key_id"]]
+		csvKeyByReq[row[colIdx["x_tollarch_request_id"]]] = row[colIdx["x_tollarch_key_id"]]
 	}
 	if csvKeyByReq[reqID1] != meta1.ID || csvKeyByReq[reqID2] != meta2.ID || csvKeyByReq[reqID3] != meta3.ID ||
 		csvKeyByReq[reqIDStatic] != evStatic.KeyID || csvKeyByReq[reqIDTry] != "" ||
 		csvKeyByReq[svcReqID1] != svcMeta1.ID || csvKeyByReq[svcReqID2] != svcMeta2.ID {
-		t.Fatalf("FOCUS CSV x_portico_key_id 归属不匹配: %+v", csvKeyByReq)
+		t.Fatalf("FOCUS CSV x_tollarch_key_id 归属不匹配: %+v", csvKeyByReq)
 	}
 	auditCSVReq := httptest.NewRequest(http.MethodGet, "/admin/api/audit.csv", nil)
 	auditCSVReq.AddCookie(adminCookie)

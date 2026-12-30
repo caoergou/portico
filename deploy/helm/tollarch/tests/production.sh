@@ -49,7 +49,7 @@ helm lint "$chart" >"$tmp/lint" || { cat "$tmp/lint" >&2; exit 1; }
 helm template demo "$chart" >"$tmp/default.yaml"
 assert_contains "$tmp/default.yaml" "terminationGracePeriodSeconds: 120" "default terminationGracePeriodSeconds"
 assert_contains "$tmp/default.yaml" "kind: PersistentVolumeClaim" "default creates PVC"
-assert_contains "$tmp/default.yaml" "claimName: demo-portico" "default mounts chart PVC"
+assert_contains "$tmp/default.yaml" "claimName: demo-tollarch" "default mounts chart PVC"
 assert_contains "$tmp/default.yaml" "readOnlyRootFilesystem: true" "security default readOnlyRootFilesystem"
 assert_contains "$tmp/default.yaml" "runAsNonRoot: true" "security default runAsNonRoot"
 assert_contains "$tmp/default.yaml" "path: /readyz" "readinessProbe /readyz"
@@ -107,36 +107,36 @@ assert_not_contains "$tmp/memory-none.yaml" "GOMEMLIMIT" "no GOMEMLIMIT without 
 # 3. persistence.existingClaim: no PVC created, Deployment mounts existingClaim.
 helm template demo "$chart" \
     --set persistence.enabled=true \
-    --set persistence.existingClaim=preexisting-portico-data \
+    --set persistence.existingClaim=preexisting-tollarch-data \
     >"$tmp/existing-claim.yaml"
 assert_not_contains "$tmp/existing-claim.yaml" "kind: PersistentVolumeClaim" "existingClaim skips PVC creation"
-assert_contains "$tmp/existing-claim.yaml" "claimName: preexisting-portico-data" "existingClaim mounted in Deployment"
+assert_contains "$tmp/existing-claim.yaml" "claimName: preexisting-tollarch-data" "existingClaim mounted in Deployment"
 
 # Signed packages use a separate, read-only claim on either database backend.
-assert_not_contains "$tmp/default.yaml" "PORTICO_EXTENSION_" "no package settings by default"
+assert_not_contains "$tmp/default.yaml" "TOLLARCH_EXTENSION_" "no package settings by default"
 assert_not_contains "$tmp/default.yaml" "name: extensions" "no package volume by default"
-refs=extensions.existingClaim=portico-packages,extensions.existingSecret=portico-package-key
+refs=extensions.existingClaim=tollarch-packages,extensions.existingSecret=tollarch-package-key
 helm template demo "$chart" --set "extensions.enabled=true,$refs" >"$tmp/packages.yaml"
 helm template demo "$chart" -f "$chart/values-postgres-replicas.yaml" \
     --set "extensions.enabled=true,$refs" >"$tmp/pg-packages.yaml"
 for rendered in "$tmp/packages.yaml" "$tmp/pg-packages.yaml"; do
-    assert_contains "$rendered" '{ name: PORTICO_EXTENSION_DIR, value: /etc/portico/extensions }' "package directory"
-    assert_contains "$rendered" '- name: PORTICO_EXTENSION_PUBLIC_KEY' "signing public key"
-    assert_contains "$rendered" 'secretKeyRef: { name: "portico-package-key", key: PORTICO_EXTENSION_PUBLIC_KEY }' "required Secret key"
-    assert_contains "$rendered" '{ name: extensions, mountPath: /etc/portico/extensions, readOnly: true }' "read-only mount"
-    assert_contains "$rendered" 'persistentVolumeClaim: { claimName: "portico-packages", readOnly: true }' "read-only source"
+    assert_contains "$rendered" '{ name: TOLLARCH_EXTENSION_DIR, value: /etc/tollarch/extensions }' "package directory"
+    assert_contains "$rendered" '- name: TOLLARCH_EXTENSION_PUBLIC_KEY' "signing public key"
+    assert_contains "$rendered" 'secretKeyRef: { name: "tollarch-package-key", key: TOLLARCH_EXTENSION_PUBLIC_KEY }' "required Secret key"
+    assert_contains "$rendered" '{ name: extensions, mountPath: /etc/tollarch/extensions, readOnly: true }' "read-only mount"
+    assert_contains "$rendered" 'persistentVolumeClaim: { claimName: "tollarch-packages", readOnly: true }' "read-only source"
     assert_contains "$rendered" "runAsUser: 65532" "package reader user"
     assert_contains "$rendered" "fsGroup: 65532" "package reader group"
 done
-assert_contains "$tmp/packages.yaml" "claimName: demo-portico" "separate SQLite data"
+assert_contains "$tmp/packages.yaml" "claimName: demo-tollarch" "separate SQLite data"
 assert_not_contains "$tmp/pg-packages.yaml" "kind: PersistentVolumeClaim" "no PVC created for packages"
 assert_contains "$tmp/pg-packages.yaml" "mountPath: /keys" "PostgreSQL keys retained"
 
 # Sites that already provide these variables can keep doing so with the option off.
 helm template demo "$chart" --set "$refs" \
-    --set extraEnv.PORTICO_EXTENSION_DIR=/existing,extraEnv.PORTICO_EXTENSION_PUBLIC_KEY=external >"$tmp/own.yaml"
-assert_contains "$tmp/own.yaml" '{ name: PORTICO_EXTENSION_DIR, value: "/existing" }' "custom package directory"
-assert_contains "$tmp/own.yaml" '{ name: PORTICO_EXTENSION_PUBLIC_KEY, value: "external" }' "custom public key"
+    --set extraEnv.TOLLARCH_EXTENSION_DIR=/existing,extraEnv.TOLLARCH_EXTENSION_PUBLIC_KEY=external >"$tmp/own.yaml"
+assert_contains "$tmp/own.yaml" '{ name: TOLLARCH_EXTENSION_DIR, value: "/existing" }' "custom package directory"
+assert_contains "$tmp/own.yaml" '{ name: TOLLARCH_EXTENSION_PUBLIC_KEY, value: "external" }' "custom public key"
 assert_not_contains "$tmp/own.yaml" "name: extensions" "custom settings add no claim"
 
 reject_packages() {
@@ -148,17 +148,17 @@ reject_packages() {
     fi
     assert_contains "$tmp/bad.err" "$expected" "package configuration error"
 }
-reject_packages extensions.existingClaim --set extensions.existingSecret=portico-package-key
-reject_packages extensions.existingSecret --set extensions.existingClaim=portico-packages
+reject_packages extensions.existingClaim --set extensions.existingSecret=tollarch-package-key
+reject_packages extensions.existingSecret --set extensions.existingClaim=tollarch-packages
 reject_packages extensions.existingClaim --set "$refs" --set-string 'extensions.existingClaim= '
 reject_packages extensions.existingSecret --set "$refs" --set extensions.existingSecret=bad/name
-reject_packages extensions.existingSecret --set "$refs" --set extensions.existingSecret=demo-portico
+reject_packages extensions.existingSecret --set "$refs" --set extensions.existingSecret=demo-tollarch
 reject_packages extensions.enabled --set "$refs" --set-string extensions.enabled=false
 reject_packages extensions --set "$refs" --set extensions.mountPath=/custom
 reject_packages extensions --set "$refs" --set extensions.readOnly=false
-reject_packages extensions.existingClaim --set "$refs" --set extensions.existingClaim=demo-portico
-reject_packages extensions.existingClaim --set "$refs" --set persistence.existingClaim=portico-packages
-for variable in PORTICO_EXTENSION_DIR PORTICO_EXTENSION_PUBLIC_KEY; do
+reject_packages extensions.existingClaim --set "$refs" --set extensions.existingClaim=demo-tollarch
+reject_packages extensions.existingClaim --set "$refs" --set persistence.existingClaim=tollarch-packages
+for variable in TOLLARCH_EXTENSION_DIR TOLLARCH_EXTENSION_PUBLIC_KEY; do
     reject_packages "$variable" --set "$refs" --set "extraEnv.$variable=duplicate"
     reject_packages "$variable" --set "$refs" --set "secretEnv.$variable=duplicate"
 done
@@ -229,7 +229,7 @@ assert_contains "$tmp/httproute.yaml" "kind: HTTPRoute" "HTTPRoute kind"
 assert_contains "$tmp/httproute.yaml" "name: shared-gateway" "HTTPRoute parentRefs"
 assert_contains "$tmp/httproute.yaml" "ai.example.com" "HTTPRoute hostnames"
 assert_contains "$tmp/httproute.yaml" "type: PathPrefix" "HTTPRoute default match"
-assert_contains "$tmp/httproute.yaml" "name: demo-portico" "HTTPRoute backendRef service"
+assert_contains "$tmp/httproute.yaml" "name: demo-tollarch" "HTTPRoute backendRef service"
 assert_contains "$tmp/httproute.yaml" "example.com/tier: prod" "HTTPRoute annotations"
 
 helm template demo "$chart" \
@@ -254,22 +254,22 @@ done
 # 7b. Several replicas on PostgreSQL: multi-replica, RollingUpdate, no SQLite PVC, HPA, and optional OIDC.
 helm template demo "$chart" \
     --set database.type=postgresql \
-    --set database.existingSecret=portico-pg-secret \
+    --set database.existingSecret=tollarch-pg-secret \
     --set replicaCount=3 \
     --set oidc.enabled=false \
     >"$tmp/pg-replicas.yaml"
 assert_contains "$tmp/pg-replicas.yaml" "replicas: 3" "several replicas on PostgreSQL allow replicaCount > 1"
 assert_contains "$tmp/pg-replicas.yaml" "type: RollingUpdate" "several replicas on PostgreSQL use RollingUpdate"
-assert_contains "$tmp/pg-replicas.yaml" "name: PORTICO_DATABASE_URL" "several replicas on PostgreSQL inject PORTICO_DATABASE_URL"
-assert_contains "$tmp/pg-replicas.yaml" "name: portico-pg-secret" "several replicas on PostgreSQL wire database.existingSecret"
-assert_contains "$tmp/pg-replicas.yaml" "issuer: !env-optional PORTICO_OIDC_ISSUER" "optional OIDC renders !env-optional"
+assert_contains "$tmp/pg-replicas.yaml" "name: TOLLARCH_DATABASE_URL" "several replicas on PostgreSQL inject TOLLARCH_DATABASE_URL"
+assert_contains "$tmp/pg-replicas.yaml" "name: tollarch-pg-secret" "several replicas on PostgreSQL wire database.existingSecret"
+assert_contains "$tmp/pg-replicas.yaml" "issuer: !env-optional TOLLARCH_OIDC_ISSUER" "optional OIDC renders !env-optional"
 assert_not_contains "$tmp/pg-replicas.yaml" "kind: PersistentVolumeClaim" "several replicas on PostgreSQL omit SQLite PVC"
 assert_not_contains "$tmp/pg-replicas.yaml" "claimName:" "several replicas on PostgreSQL do not mount PVC claim"
-assert_not_contains "$tmp/pg-replicas.yaml" "mountPath: /var/lib/portico" "several replicas on PostgreSQL do not mount SQLite volume"
+assert_not_contains "$tmp/pg-replicas.yaml" "mountPath: /var/lib/tollarch" "several replicas on PostgreSQL do not mount SQLite volume"
 
 helm template demo "$chart" \
     --set database.type=postgresql \
-    --set database.url="postgresql://portico@db.internal:5432/portico?sslmode=require" \
+    --set database.url="postgresql://tollarch@db.internal:5432/tollarch?sslmode=require" \
     --set autoscaling.enabled=true \
     >"$tmp/pg-hpa.yaml"
 assert_contains "$tmp/pg-hpa.yaml" "kind: HorizontalPodAutoscaler" "several replicas on PostgreSQL enable HPA"
@@ -277,7 +277,7 @@ assert_contains "$tmp/pg-hpa.yaml" "minReplicas: 2" "PostgreSQL HPA minReplicas"
 
 # 8. NOTES.txt tailored to port-forward, Ingress, HTTPRoute, and existingClaim.
 render_notes "$tmp/notes-default.txt"
-assert_contains "$tmp/notes-default.txt" "port-forward svc/demo-portico 8080:80" "default NOTES port-forward"
+assert_contains "$tmp/notes-default.txt" "port-forward svc/demo-tollarch 8080:80" "default NOTES port-forward"
 assert_contains "$tmp/notes-default.txt" "http://localhost:8080/readyz" "default NOTES /readyz"
 assert_contains "$tmp/notes-default.txt" "http://localhost:8080/setup" "default NOTES /setup"
 
@@ -292,38 +292,38 @@ assert_contains "$tmp/notes-ingress.txt" "https://ai.example.com/setup" "ingress
 render_notes "$tmp/notes-httproute.txt" \
     --set httpRoute.enabled=true \
     --set 'httpRoute.hostnames[0]=gw.example.com' \
-    --set persistence.existingClaim=preexisting-portico-data
+    --set persistence.existingClaim=preexisting-tollarch-data
 assert_contains "$tmp/notes-httproute.txt" "https://gw.example.com" "HTTPRoute NOTES URL"
 assert_contains "$tmp/notes-httproute.txt" "https://gw.example.com/readyz" "HTTPRoute NOTES /readyz"
 assert_contains "$tmp/notes-httproute.txt" "https://gw.example.com/setup" "HTTPRoute NOTES /setup"
-assert_contains "$tmp/notes-httproute.txt" 'existing PVC "preexisting-portico-data"' "NOTES existingClaim mention"
+assert_contains "$tmp/notes-httproute.txt" 'existing PVC "preexisting-tollarch-data"' "NOTES existingClaim mention"
 
 render_notes "$tmp/notes-pg.txt" --set database.type=postgresql
 assert_contains "$tmp/notes-pg.txt" "PostgreSQL mode enabled" "NOTES PostgreSQL mention"
 
 # Image tag: a chart packaged like release.yml must pull its own release image.
 helm package "$chart" --version 9.9.9 --app-version v9.9.9 --destination "$tmp/pkg" >/dev/null
-helm template demo "$tmp/pkg/portico-9.9.9.tgz" --set mockMcp.enabled=true >"$tmp/release-image.yaml"
-assert_contains "$tmp/release-image.yaml" 'image: "ghcr.io/caoergou/portico:v9.9.9"' "release chart defaults image tag to appVersion"
-assert_not_contains "$tmp/release-image.yaml" "portico:dev" "release chart does not pull the dev tag"
-if [ "$(grep -c 'portico:v9.9.9' "$tmp/release-image.yaml")" -ne 2 ]; then
+helm template demo "$tmp/pkg/tollarch-9.9.9.tgz" --set mockMcp.enabled=true >"$tmp/release-image.yaml"
+assert_contains "$tmp/release-image.yaml" 'image: "ghcr.io/caoergou/tollarch:v9.9.9"' "release chart defaults image tag to appVersion"
+assert_not_contains "$tmp/release-image.yaml" "tollarch:dev" "release chart does not pull the dev tag"
+if [ "$(grep -c 'tollarch:v9.9.9' "$tmp/release-image.yaml")" -ne 2 ]; then
     echo "FAIL: gateway and mock-mcp both use the release tag" >&2
     exit 1
 fi
-helm template demo "$tmp/pkg/portico-9.9.9.tgz" --set image.tag=v1.2.3 >"$tmp/pinned-image.yaml"
-assert_contains "$tmp/pinned-image.yaml" 'image: "ghcr.io/caoergou/portico:v1.2.3"' "explicit image.tag overrides appVersion"
+helm template demo "$tmp/pkg/tollarch-9.9.9.tgz" --set image.tag=v1.2.3 >"$tmp/pinned-image.yaml"
+assert_contains "$tmp/pinned-image.yaml" 'image: "ghcr.io/caoergou/tollarch:v1.2.3"' "explicit image.tag overrides appVersion"
 digest=$(printf '%064d' 0)
-helm template demo "$tmp/pkg/portico-9.9.9.tgz" \
-    --set image.repository=registry.example.com/portico@sha256 \
+helm template demo "$tmp/pkg/tollarch-9.9.9.tgz" \
+    --set image.repository=registry.example.com/tollarch@sha256 \
     --set-string image.tag="$digest" >"$tmp/digest-image.yaml"
-assert_contains "$tmp/digest-image.yaml" "image: \"registry.example.com/portico@sha256:$digest\"" "digest pin renders repository@sha256:digest"
-assert_contains "$tmp/default.yaml" 'image: "ghcr.io/caoergou/portico:dev"' "in-repo chart defaults to the dev tag"
+assert_contains "$tmp/digest-image.yaml" "image: \"registry.example.com/tollarch@sha256:$digest\"" "digest pin renders repository@sha256:digest"
+assert_contains "$tmp/default.yaml" 'image: "ghcr.io/caoergou/tollarch:dev"' "in-repo chart defaults to the dev tag"
 
-assert_contains "$tmp/default.yaml" 'command: ["portico-server"]' "Deployment runs portico-server entrypoint"
-if [ "$(grep -Fc 'command: ["portico-server"]' "$tmp/release-image.yaml")" -ne 2 ]; then
-    echo "FAIL: gateway and mock-mcp must both run portico-server" >&2
+assert_contains "$tmp/default.yaml" 'command: ["tollarch-server"]' "Deployment runs tollarch-server entrypoint"
+if [ "$(grep -Fc 'command: ["tollarch-server"]' "$tmp/release-image.yaml")" -ne 2 ]; then
+    echo "FAIL: gateway and mock-mcp must both run tollarch-server" >&2
     exit 1
 fi
-assert_contains "$tmp/notes-default.txt" "portico-server setup-token" "NOTES references portico-server setup-token"
+assert_contains "$tmp/notes-default.txt" "tollarch-server setup-token" "NOTES references tollarch-server setup-token"
 
 echo "HELM1b production chart checks passed"

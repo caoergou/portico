@@ -9,7 +9,7 @@ param(
     [switch]$NoModifyPath
 )
 
-$base = '@@PORTICO_BASE_URL@@'
+$base = '@@TOLLARCH_BASE_URL@@'
 # The gateway writes 'install' here for /install.ps1, which installs and signs in.
 $entry = 'connect'
 if ($entry -eq 'install' -and ($InstallOnly -or $Client -or $DryRun -or $Restore -or $Force)) {
@@ -33,13 +33,13 @@ $mode = if ($InstallOnly -or (-not $Client -and -not $DryRun -and -not $Restore)
     'apply'
 }
 if ($mode -ne 'install' -and -not $Client) {
-    throw 'Specify -Client claude|codex|opencode|pi|gemini-cli|dsh|all, or run without flags to install portico.'
+    throw 'Specify -Client claude|codex|opencode|pi|gemini-cli|dsh|all, or run without flags to install tollarch.'
 }
 if (($mode -eq 'apply' -or $mode -eq 'install') -and $base.StartsWith('http://') -and -not $AllowHttp) {
     throw 'Use an HTTPS gateway, or use -AllowHttp on a trusted network.'
 }
 
-function Resolve-PorticoWindowsArch {
+function Resolve-TollarchWindowsArch {
     try {
         $arch = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant()
         if ($arch -eq 'arm64') { return 'arm64' }
@@ -49,12 +49,12 @@ function Resolve-PorticoWindowsArch {
     return 'amd64'
 }
 
-function Install-PorticoOnUserPath {
+function Install-TollarchOnUserPath {
     param([string]$SourceBinary)
-    $installDir = if ($env:PORTICO_INSTALL_DIR) { $env:PORTICO_INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA 'Portico\bin' }
+    $installDir = if ($env:TOLLARCH_INSTALL_DIR) { $env:TOLLARCH_INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA 'Tollarch\bin' }
     New-Item -ItemType Directory -Path $installDir -Force | Out-Null
-    $targetPath = Join-Path $installDir 'portico.exe'
-    $stagePath = Join-Path $installDir ('.portico-' + [Guid]::NewGuid().ToString('N') + '.tmp')
+    $targetPath = Join-Path $installDir 'tollarch.exe'
+    $stagePath = Join-Path $installDir ('.tollarch-' + [Guid]::NewGuid().ToString('N') + '.tmp')
     Copy-Item -Path $SourceBinary -Destination $stagePath -Force
     try { Unblock-File -Path $stagePath -ErrorAction SilentlyContinue } catch {}
     Move-Item -Path $stagePath -Destination $targetPath -Force
@@ -76,7 +76,7 @@ function Install-PorticoOnUserPath {
     } elseif (-not $hasEntry) {
         $nextUserPath = if ($userPath) { $userPath.TrimEnd(';') + ';' + $installDir } else { $installDir }
         [Environment]::SetEnvironmentVariable('Path', $nextUserPath, 'User')
-        Write-Host "Added to user PATH: $installDir (open a new terminal if portico is not yet recognized)"
+        Write-Host "Added to user PATH: $installDir (open a new terminal if tollarch is not yet recognized)"
     }
     $sessionEntries = ($env:Path -split ';') | ForEach-Object { $_.TrimEnd('\') }
     if ($sessionEntries -notcontains $normalizedTarget) {
@@ -86,31 +86,31 @@ function Install-PorticoOnUserPath {
 }
 
 # Signs in when a person can answer. Every way out names the next step.
-function Invoke-PorticoSignIn {
+function Invoke-TollarchSignIn {
     param([string]$Binary)
     $status = try { & $Binary status 2>$null } catch { @() }
     if ($status -contains "Gateway: $base") {
         Write-Host 'Already signed in.'
-        Write-Host 'Next: portico setup claude (or codex, opencode, pi, gemini-cli, dsh)'
+        Write-Host 'Next: tollarch setup claude (or codex, opencode, pi, gemini-cli, dsh)'
         return
     }
     $terminal = try { -not [Console]::IsInputRedirected -and -not [Console]::IsOutputRedirected } catch { $false }
     if ($NoLogin -or -not $terminal) {
-        Write-Host 'Next: portico login'
+        Write-Host 'Next: tollarch login'
         return
     }
     $loginArgs = @('login', '--base', $base)
     if ($AllowHttp) { $loginArgs += '--allow-http' }
     # The output of a command called with & would become the result of this
-    # function. Start-Process gives portico the terminal itself.
+    # function. Start-Process gives tollarch the terminal itself.
     $login = Start-Process -FilePath $Binary -ArgumentList $loginArgs -NoNewWindow -Wait -PassThru
-    if ($login.ExitCode -ne 0) { Write-Host 'portico is installed. To sign in, run: portico login' }
+    if ($login.ExitCode -ne 0) { Write-Host 'tollarch is installed. To sign in, run: tollarch login' }
 }
 
-function Invoke-PorticoNativeBinary {
+function Invoke-TollarchNativeBinary {
     param([string]$Arch)
-    $binName = "portico-windows-$Arch.exe"
-    $tmpDir = Join-Path ([IO.Path]::GetTempPath()) ("portico-cli-" + [Guid]::NewGuid().ToString('N'))
+    $binName = "tollarch-windows-$Arch.exe"
+    $tmpDir = Join-Path ([IO.Path]::GetTempPath()) ("tollarch-cli-" + [Guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $tmpDir -Force | Out-Null
     try {
         try {
@@ -143,17 +143,17 @@ function Invoke-PorticoNativeBinary {
         }
         $execPath = $binPath
         if ($mode -ne 'preview') {
-            $execPath = Install-PorticoOnUserPath -SourceBinary $binPath
+            $execPath = Install-TollarchOnUserPath -SourceBinary $binPath
         }
         if ($mode -eq 'install') {
-            # Remember this gateway so 'portico login' needs no address.
+            # Remember this gateway so 'tollarch login' needs no address.
             $saveArgs = @('login', '--save-gateway', '--base', $base)
             if ($AllowHttp) { $saveArgs += '--allow-http' }
             try { & $execPath @saveArgs 2>&1 | Out-Null } catch {}
             if ($entry -eq 'install') {
-                Invoke-PorticoSignIn -Binary $execPath
+                Invoke-TollarchSignIn -Binary $execPath
             } else {
-                Write-Host 'Next: portico login'
+                Write-Host 'Next: tollarch login'
             }
             return $true
         }
@@ -167,7 +167,7 @@ function Invoke-PorticoNativeBinary {
             if ($AllowHttp) { $binArgs += '--allow-http' }
         }
         & $execPath @binArgs
-        if ($LASTEXITCODE -ne 0) { throw 'Portico command failed. See the message above.' }
+        if ($LASTEXITCODE -ne 0) { throw 'Tollarch command failed. See the message above.' }
         return $true
     } finally {
         Remove-Item -Path $tmpDir -Recurse -Force -ErrorAction SilentlyContinue
@@ -175,27 +175,27 @@ function Invoke-PorticoNativeBinary {
 }
 
 try {
-    $arch = Resolve-PorticoWindowsArch
-    if (Invoke-PorticoNativeBinary -Arch $arch) { return }
+    $arch = Resolve-TollarchWindowsArch
+    if (Invoke-TollarchNativeBinary -Arch $arch) { return }
     if ($mode -eq 'install') {
-        throw "Native portico binary is unavailable at $base/connect/bin. See $base/connect/tools for other ways to set up."
+        throw "Native tollarch binary is unavailable at $base/connect/bin. See $base/connect/tools for other ways to set up."
     }
     if ($Client -notin @('claude', 'codex')) {
-        throw "Native portico binary is unavailable for -Client $Client. See $base/connect/tools for other ways to set up."
+        throw "Native tollarch binary is unavailable for -Client $Client. See $base/connect/tools for other ways to set up."
     }
-    if ($mode -eq 'apply' -and -not $env:PORTICO_CONNECT_CODE) {
+    if ($mode -eq 'apply' -and -not $env:TOLLARCH_CONNECT_CODE) {
         $secret = Read-Host 'Connect code' -AsSecureString
         $ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secret)
-        try { $env:PORTICO_CONNECT_CODE = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr) }
+        try { $env:TOLLARCH_CONNECT_CODE = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr) }
         finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr) }
-        if (-not $env:PORTICO_CONNECT_CODE) { throw 'Enter a connect code from the portal.' }
+        if (-not $env:TOLLARCH_CONNECT_CODE) { throw 'Enter a connect code from the portal.' }
     }
     $python = Get-Command py, python, python3 -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-    if (-not $python) { throw 'Native binary unavailable. Install Python 3, download portico from the portal, or configure manually. No files changed.' }
+    if (-not $python) { throw 'Native binary unavailable. Install Python 3, download tollarch from the portal, or configure manually. No files changed.' }
     $flags = if ($python.Name -in @('py', 'py.exe')) { @('-3') } else { @() }
     $overwrite = if ($Force) { 'yes' } else { 'no' }
-    '@@PORTICO_PYTHON@@' | & $python.Source @flags -I -c 'import base64, sys; exec(base64.b64decode(sys.stdin.buffer.readline()))' $base $Client $mode $overwrite '-' 'windows'
-    if ($LASTEXITCODE -ne 0) { throw 'Portico setup failed. See the message above.' }
+    '@@TOLLARCH_PYTHON@@' | & $python.Source @flags -I -c 'import base64, sys; exec(base64.b64decode(sys.stdin.buffer.readline()))' $base $Client $mode $overwrite '-' 'windows'
+    if ($LASTEXITCODE -ne 0) { throw 'Tollarch setup failed. See the message above.' }
 } finally {
-    Remove-Item Env:PORTICO_CONNECT_CODE, Env:PORTICO_CONNECT_MODEL, Env:PORTICO_CONNECT_OPUS_MODEL, Env:PORTICO_CONNECT_SONNET_MODEL, Env:PORTICO_CONNECT_HAIKU_MODEL, Env:PORTICO_CONNECT_SUBAGENT_MODEL -ErrorAction SilentlyContinue
+    Remove-Item Env:TOLLARCH_CONNECT_CODE, Env:TOLLARCH_CONNECT_MODEL, Env:TOLLARCH_CONNECT_OPUS_MODEL, Env:TOLLARCH_CONNECT_SONNET_MODEL, Env:TOLLARCH_CONNECT_HAIKU_MODEL, Env:TOLLARCH_CONNECT_SUBAGENT_MODEL -ErrorAction SilentlyContinue
 }

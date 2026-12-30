@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/caoergou/portico/internal/config"
+	"github.com/caoergou/tollarch/internal/config"
 )
 
 func TestRevalidateRequestUsesLiveKeyRestrictions(t *testing.T) {
@@ -15,7 +15,7 @@ func TestRevalidateRequestUsesLiveKeyRestrictions(t *testing.T) {
 		Users:          map[string]config.User{"bob": {}},
 		TrustedProxies: []string{"10.0.0.0/8"},
 	})
-	if err := s.UseStore(filepath.Join(t.TempDir(), "portico.db")); err != nil {
+	if err := s.UseStore(filepath.Join(t.TempDir(), "tollarch.db")); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = s.Close() })
@@ -69,7 +69,7 @@ func TestRevalidateRequestUsesLiveKeyRestrictions(t *testing.T) {
 }
 
 func TestRevalidateRequestRefusesDisabledServiceAccount(t *testing.T) {
-	s := setupServiceStore(t, filepath.Join(t.TempDir(), "portico.db"))
+	s := setupServiceStore(t, filepath.Join(t.TempDir(), "tollarch.db"))
 	a := createTestService(t, s)
 	ev := AuditEvent{Actor: "admin"}
 	rev, _, raw, err := s.IssueServiceKey(t.Context(), a.ID, ServiceAccountChange{Revision: &a.Revision, Name: "test"}, ev)

@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/caoergou/portico/internal/db"
+	"github.com/caoergou/tollarch/internal/db"
 )
 
 func TestPostgresRenameChecksOtherReplica(t *testing.T) {

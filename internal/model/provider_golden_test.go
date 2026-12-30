@@ -29,17 +29,17 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
 var updateGolden = flag.Bool("update-golden", false, "regenerate golden snapshots under testdata/golden/")
 
 var (
-	rePorticoRespID = regexp.MustCompile(`"resp_portico_[0-9]+"`)
-	rePorticoMsgID  = regexp.MustCompile(`"msg_portico_[0-9]+"`)
-	reCreatedAt     = regexp.MustCompile(`"created_at":\s*[0-9]+`)
+	reTollarchRespID = regexp.MustCompile(`"resp_tollarch_[0-9]+"`)
+	reTollarchMsgID  = regexp.MustCompile(`"msg_tollarch_[0-9]+"`)
+	reCreatedAt      = regexp.MustCompile(`"created_at":\s*[0-9]+`)
 )
 
 type goldenSnapshot struct {
@@ -482,8 +482,8 @@ func buildGoldenSnapshot(
 	pending bool,
 ) goldenSnapshot {
 	t.Helper()
-	responsesNorm := reCreatedAt.ReplaceAll(rePorticoRespID.ReplaceAll(responsesRaw, []byte(`"resp_portico_0"`)), []byte(`"created_at":0`))
-	messagesNorm := rePorticoMsgID.ReplaceAll(messagesRaw, []byte(`"msg_portico_0"`))
+	responsesNorm := reCreatedAt.ReplaceAll(reTollarchRespID.ReplaceAll(responsesRaw, []byte(`"resp_tollarch_0"`)), []byte(`"created_at":0`))
+	messagesNorm := reTollarchMsgID.ReplaceAll(messagesRaw, []byte(`"msg_tollarch_0"`))
 
 	snap := goldenSnapshot{
 		Fixture:             fixture,

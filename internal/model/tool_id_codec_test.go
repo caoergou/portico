@@ -19,7 +19,7 @@ func TestToolIDCodec_DeterministicBijection(t *testing.T) {
 		t.Fatalf("valid ID should stay unchanged, got %q", got)
 	}
 
-	// 2. Invalid IDs (>64 chars, colons, dots, slashes, empty) sanitize deterministically to ptc_<hash> and restore cleanly.
+	// 2. Invalid IDs (>64 chars, colons, dots, slashes, empty) sanitize deterministically to tla_<hash> and restore cleanly.
 	badIDs := []string{
 		"call:openai.responses/item.0123456789:with:illegal:colons",
 		strings.Repeat("long_tool_call_id_", 6),
@@ -32,8 +32,8 @@ func TestToolIDCodec_DeterministicBijection(t *testing.T) {
 		if san1 != san2 {
 			t.Fatalf("non-deterministic sanitization for %q: %q != %q", orig, san1, san2)
 		}
-		if !strings.HasPrefix(san1, "ptc_") || !validRe.MatchString(san1) {
-			t.Fatalf("sanitized ID %q does not match ptc_ + ^[a-zA-Z0-9_-]{1,64}$", san1)
+		if !strings.HasPrefix(san1, "tla_") || !validRe.MatchString(san1) {
+			t.Fatalf("sanitized ID %q does not match tla_ + ^[a-zA-Z0-9_-]{1,64}$", san1)
 		}
 		if restored := codec.Decode(san1); restored != orig {
 			t.Fatalf("Decode(%q) = %q, want %q", san1, restored, orig)

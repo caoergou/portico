@@ -6,7 +6,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
+	"github.com/caoergou/tollarch/internal/access"
 )
 
 // overviewChannel 为概览页提供的轻量路由投影，仅包含故障判定、状态行、启动引导与实时条所需字段。

@@ -14,8 +14,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/caoergou/portico/internal/config"
-	"github.com/caoergou/portico/internal/model"
+	"github.com/caoergou/tollarch/internal/config"
+	"github.com/caoergou/tollarch/internal/model"
 )
 
 var probeFeatures = []string{"tool_call", "vision", "video", "structured_output", "streaming", "disconnect", "reasoning"}
@@ -61,7 +61,7 @@ func deriveProbeKeyFromSecret(secret string) (key [sha256.Size]byte, ok bool) {
 		return key, false
 	}
 	mac := hmac.New(sha256.New, []byte(secret))
-	mac.Write([]byte("portico/feature-probe-runtime/v1"))
+	mac.Write([]byte("tollarch/feature-probe-runtime/v1"))
 	copy(key[:], mac.Sum(nil))
 	return key, true
 }

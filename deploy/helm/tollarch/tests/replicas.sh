@@ -39,7 +39,7 @@ reject --is-upgrade --set replicaCount=2
 reject --set persistence.enabled=false,replicaCount=2
 reject --set database.type=postgres,replicaCount=2
 reject --set postgresql.enabled=true,replicaCount=2
-reject --set database.external.existingSecret=portico-db,replicaCount=2
+reject --set database.external.existingSecret=tollarch-db,replicaCount=2
 reject -f "$chart/values-demo.yaml" --set replicaCount=2
 
 for value in 2 02 01 1.0 1e0 ' 1' '1 ' ''; do
@@ -52,8 +52,8 @@ reject --set 'replicaCount[0]=1'
 reject --set replicaCount.count=1
 
 # PostgreSQL mode allows multiple replicas without any SQLite PVC.
-accept 3 --set database.type=postgresql,replicaCount=3,database.existingSecret=portico-pg
-helm template audit "$chart" --set database.type=postgresql,replicaCount=3,database.existingSecret=portico-pg >"$tmp/pg.yaml"
+accept 3 --set database.type=postgresql,replicaCount=3,database.existingSecret=tollarch-pg
+helm template audit "$chart" --set database.type=postgresql,replicaCount=3,database.existingSecret=tollarch-pg >"$tmp/pg.yaml"
 if grep -Fq "kind: PersistentVolumeClaim" "$tmp/pg.yaml" || grep -Fq "claimName:" "$tmp/pg.yaml"; then
     echo "Unexpected SQLite PVC in PostgreSQL mode" >&2
     exit 1
@@ -66,9 +66,9 @@ helm template audit "$chart" -f "$pg_values" >"$tmp/pg-values.yaml"
 for required in \
     "replicas: 3" \
     "type: RollingUpdate" \
-    "name: PORTICO_DATABASE_URL" \
-    "name: portico-postgres" \
-    "key: PORTICO_DATABASE_URL" \
+    "name: TOLLARCH_DATABASE_URL" \
+    "name: tollarch-postgres" \
+    "key: TOLLARCH_DATABASE_URL" \
     "path: /readyz" \
     "path: /healthz" \
     "kind: PodDisruptionBudget" \
@@ -80,7 +80,7 @@ do
         exit 1
     fi
 done
-for forbidden in "kind: PersistentVolumeClaim" "claimName:" "mountPath: /var/lib/portico" "type: Recreate"; do
+for forbidden in "kind: PersistentVolumeClaim" "claimName:" "mountPath: /var/lib/tollarch" "type: Recreate"; do
     if grep -Fq -- "$forbidden" "$tmp/pg-values.yaml"; then
         echo "Unexpected line in values-postgres-replicas.yaml render: $forbidden" >&2
         exit 1
@@ -93,7 +93,7 @@ reject -f "$pg_values" --set database.type=postgres
 
 # Enabling persistence flags alongside PostgreSQL must still render no SQLite PVC or mount.
 helm template audit "$chart" -f "$pg_values" --set persistence.enabled=true,persistence.existingClaim=old-sqlite >"$tmp/pg-pvc-ignored.yaml"
-for forbidden in "kind: PersistentVolumeClaim" "claimName:" "mountPath: /var/lib/portico"; do
+for forbidden in "kind: PersistentVolumeClaim" "claimName:" "mountPath: /var/lib/tollarch"; do
     if grep -Fq -- "$forbidden" "$tmp/pg-pvc-ignored.yaml"; then
         echo "Unexpected SQLite volume when persistence is enabled with values-postgres-replicas.yaml: $forbidden" >&2
         exit 1

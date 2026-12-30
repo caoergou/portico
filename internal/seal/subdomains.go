@@ -10,15 +10,15 @@ import (
 const (
 	// HKDF-SHA256 subdomain purpose constants for blast-radius isolation across
 	// all gateway cryptographic subsystems derived from the root sealing keyring.
-	PurposeUpstreamVault     = "portico-upstream-vault-v1"
-	PurposeUserVault         = "portico-user-vault-v1"
-	PurposeGuardrailRedact   = "portico-guard1b-redact-v1"
-	PurposeReasoningEnvelope = "portico-reasoning-envelope-v1"
-	PurposeSessionPin        = "portico-session-pin-v1"
-	PurposeTraceCorrelation  = "portico-task-correlation-v1"
-	PurposeChannelProbe      = "portico-feature-probe-runtime-v1"
+	PurposeUpstreamVault     = "tollarch-upstream-vault-v1"
+	PurposeUserVault         = "tollarch-user-vault-v1"
+	PurposeGuardrailRedact   = "tollarch-guard1b-redact-v1"
+	PurposeReasoningEnvelope = "tollarch-reasoning-envelope-v1"
+	PurposeSessionPin        = "tollarch-session-pin-v1"
+	PurposeTraceCorrelation  = "tollarch-task-correlation-v1"
+	PurposeChannelProbe      = "tollarch-feature-probe-runtime-v1"
 
-	purposeSubdomainSalt = "portico-seal-purpose-v1"
+	purposeSubdomainSalt = "tollarch-seal-purpose-v1"
 )
 
 // ErrInvalidPurpose indicates an empty HKDF subdomain purpose string.

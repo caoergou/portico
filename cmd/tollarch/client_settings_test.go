@@ -52,7 +52,7 @@ func setupHome(t *testing.T, want clientSettings) (home, base string, command fu
 		case r.URL.Path == "/portal/api/me":
 			_, _ = w.Write([]byte(`{"principal":{"user":"bob"}}`))
 		case r.URL.Path == "/portal/api/slots":
-			_, _ = w.Write([]byte(`{"slots":[{"name":"portico/coding"}]}`))
+			_, _ = w.Write([]byte(`{"slots":[{"name":"tollarch/coding"}]}`))
 		default:
 			http.NotFound(w, r)
 		}
@@ -67,13 +67,13 @@ func setupHome(t *testing.T, want clientSettings) (home, base string, command fu
 		var out bytes.Buffer
 		err := run(args, strings.NewReader(""), &out, &out)
 		if strings.Contains(out.String(), want.Key) {
-			t.Fatalf("portico %v printed the key:\n%s", args, out.String())
+			t.Fatalf("tollarch %v printed the key:\n%s", args, out.String())
 		}
 		return out.String(), err
 	}
 }
 
-// parseSettings reads the small part of each format that portico writes.
+// parseSettings reads the small part of each format that tollarch writes.
 func parseSettings(t *testing.T, path string, raw []byte) any {
 	t.Helper()
 	var out any
@@ -139,7 +139,7 @@ func checkSettings(t *testing.T, home, base string, want clientSettings, client 
 func TestSetupWritesTheSettingsEachClientWasTriedWith(t *testing.T) {
 	want := recordedSettings(t)
 	if len(want.Clients) != len(clientPrograms) {
-		t.Errorf("%d clients are recorded, portico sets up %d", len(want.Clients), len(clientPrograms))
+		t.Errorf("%d clients are recorded, tollarch sets up %d", len(want.Clients), len(clientPrograms))
 	}
 	for _, c := range clientPrograms {
 		t.Run(c.client, func(t *testing.T) {
@@ -174,7 +174,7 @@ func TestSetupWritesTheSettingsEachClientWasTriedWith(t *testing.T) {
 				t.Fatalf("%v\n%s", err, out)
 			}
 			for path := range homeFiles(t, home) {
-				if _, ok := before[path]; !ok && !strings.HasPrefix(path, ".config/portico/") {
+				if _, ok := before[path]; !ok && !strings.HasPrefix(path, ".config/tollarch/") {
 					t.Errorf("reset left %s", path)
 				}
 			}
@@ -309,7 +309,7 @@ func TestSetupRepairsTheSettingsOfOlderVersions(t *testing.T) {
 				}
 			}
 			now := homeFiles(t, home)
-			for _, path := range []string{".dsh/profiles/portico.json", ".gemini/settings.json", ".codex/config.toml"} {
+			for _, path := range []string{".dsh/profiles/tollarch.json", ".gemini/settings.json", ".codex/config.toml"} {
 				if strings.Contains(now[path], want.Key) || strings.Contains(now[path], "env_key") {
 					t.Errorf("%s keeps settings of the older version:\n%s", path, now[path])
 				}
@@ -328,7 +328,7 @@ func TestSetupRepairsTheSettingsOfOlderVersions(t *testing.T) {
 				}
 			}
 			for path := range after {
-				if _, ok := mine[path]; !ok && !strings.HasPrefix(path, ".config/portico/backups/") && !strings.Contains(path, ".portico-backup-") {
+				if _, ok := mine[path]; !ok && !strings.HasPrefix(path, ".config/tollarch/backups/") && !strings.Contains(path, ".tollarch-backup-") {
 					t.Errorf("reset left %s", path)
 				}
 			}
@@ -513,10 +513,10 @@ func TestNothingChangesWhenABackupCannotBeRead(t *testing.T) {
 				for _, args := range commands {
 					out, err := command(args...)
 					if err == nil || !strings.Contains(err.Error(), folder) {
-						t.Errorf("portico %v does not name the backup: %v\n%s", args, err, out)
+						t.Errorf("tollarch %v does not name the backup: %v\n%s", args, err, out)
 					}
 					if after := homeFiles(t, home); !maps.Equal(before, after) {
-						t.Fatalf("portico %v changed files", args)
+						t.Fatalf("tollarch %v changed files", args)
 					}
 				}
 				if out, err := command("reset", "--all"); err == nil || strings.Contains(out, "Removed stored") {
@@ -594,11 +594,11 @@ func TestSetupKeepsTheWebSearchOfTheMember(t *testing.T) {
 func TestSetupFillsAnEmptyProviderTable(t *testing.T) {
 	want := recordedSettings(t)
 	for _, before := range []string{
-		"[model_providers.portico]\n",
-		"approval_policy = \"on-request\"\n\n[model_providers.portico]",
-		"[model_providers.portico]\n# mine\n\n",
-		"[model_providers.portico.auth]\n",
-		"[model_providers.portico]\n[model_providers.portico.auth]\n",
+		"[model_providers.tollarch]\n",
+		"approval_policy = \"on-request\"\n\n[model_providers.tollarch]",
+		"[model_providers.tollarch]\n# mine\n\n",
+		"[model_providers.tollarch.auth]\n",
+		"[model_providers.tollarch]\n[model_providers.tollarch.auth]\n",
 	} {
 		t.Run(before, func(t *testing.T) {
 			home, base, command := setupHome(t, want)
@@ -630,7 +630,7 @@ func TestSetupKeepsWebSearchThatWasTurnedOnAgain(t *testing.T) {
 	if err := os.WriteFile(path, []byte(on), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	for _, model := range []string{"portico/coding", "gpt-5"} {
+	for _, model := range []string{"tollarch/coding", "gpt-5"} {
 		if out, err := command("setup", "codex", "--model", model); err != nil {
 			t.Fatalf("%v\n%s", err, out)
 		}
@@ -654,11 +654,11 @@ func TestSetupKeepsTheModelThatTheMemberNamed(t *testing.T) {
 		args []string
 		want string
 	}{
-		{[]string{"claude"}, "portico/coding"},
+		{[]string{"claude"}, "tollarch/coding"},
 		{[]string{"claude", "--model", "gpt-5"}, ""},
 		{[]string{"claude", "--model", "claude-sonnet-4-5"}, "claude-sonnet-4-5"},
 		{[]string{"claude"}, "claude-sonnet-4-5"},
-		{[]string{"codex"}, "portico/coding"}, // Codex cannot use it
+		{[]string{"codex"}, "tollarch/coding"}, // Codex cannot use it
 		{[]string{"claude", "--dry-run"}, "claude-sonnet-4-5"},
 		{[]string{"opencode", "--model", "gpt-5"}, "gpt-5"},
 		{[]string{"pi"}, "gpt-5"},
@@ -725,7 +725,7 @@ func TestPreviewWithoutASignIn(t *testing.T) {
 		if err := run([]string{"setup", c.client, "--base", "https://ai.example.com", "--dry-run"}, strings.NewReader(""), &out, &out); err != nil {
 			t.Fatal(err)
 		}
-		if !strings.Contains(out.String(), "portico login") || strings.Contains(out.String(), "Model:") {
+		if !strings.Contains(out.String(), "tollarch login") || strings.Contains(out.String(), "Model:") {
 			t.Errorf("%s:\n%s", c.client, out.String())
 		}
 	}
@@ -734,7 +734,7 @@ func TestPreviewWithoutASignIn(t *testing.T) {
 	}
 }
 
-// Cursor is set up by hand, so portico names a model that Cursor can really use.
+// Cursor is set up by hand, so tollarch names a model that Cursor can really use.
 func TestSetupNamesARealModelForCursor(t *testing.T) {
 	want := recordedSettings(t)
 	_, _, command := setupHome(t, want)
@@ -756,13 +756,13 @@ func TestSetupNamesARealModelForCursor(t *testing.T) {
 	_, _, command = setupHome(t, none)
 	for _, args := range [][]string{{"setup", "cursor"}, {"setup", "cursor", "--dry-run"}} {
 		if out, err := command(args...); err == nil || !strings.Contains(err.Error(), "None of your models works with cursor") {
-			t.Errorf("without a model, portico %v: %v\n%s", args, err, out)
+			t.Errorf("without a model, tollarch %v: %v\n%s", args, err, out)
 		}
 	}
 	loginHome(t) // without a sign-in
 	var out bytes.Buffer
 	err := run([]string{"setup", "cursor", "--base", "https://ai.example.com", "--dry-run"}, strings.NewReader(""), &out, &out)
-	if err != nil || strings.Contains(out.String(), "portico-default") || !strings.Contains(out.String(), "portico login") {
+	if err != nil || strings.Contains(out.String(), "tollarch-default") || !strings.Contains(out.String(), "tollarch login") {
 		t.Errorf("without a sign-in: %v\n%s", err, out.String())
 	}
 }
@@ -771,7 +771,7 @@ func TestSetupNamesARealModelForCursor(t *testing.T) {
 func TestSetupAllNamesAWrongModel(t *testing.T) {
 	_, _, command := setupHome(t, recordedSettings(t))
 	out, err := command("setup", "all", "--model", "typo")
-	if err == nil || !strings.Contains(err.Error(), `"typo"`) || !strings.Contains(err.Error(), "portico models") || strings.Contains(err.Error(), "None of your models") {
+	if err == nil || !strings.Contains(err.Error(), `"typo"`) || !strings.Contains(err.Error(), "tollarch models") || strings.Contains(err.Error(), "None of your models") {
 		t.Errorf("%v\n%s", err, out)
 	}
 }
@@ -785,18 +785,18 @@ func TestModelsListsEachNameOnce(t *testing.T) {
 			list = strings.ReplaceAll(list, `"fixed_name"`, `"other"`)
 		}
 		want := want
-		want.Models = json.RawMessage(strings.Replace(list, `"id": "portico/coding",`, `"id": "portico/coding", "price": {"currency": "USD", "input": 3, "output": 15},`, 1))
+		want.Models = json.RawMessage(strings.Replace(list, `"id": "tollarch/coding",`, `"id": "tollarch/coding", "price": {"currency": "USD", "input": 3, "output": 15},`, 1))
 		_, _, command := setupHome(t, want)
 		out, err := command("models")
 		fixed, models, ok := strings.Cut(out, "Your models (4 of 4 available):\n")
-		if err != nil || !ok || strings.Count(out, "portico/coding") != 1 || !strings.Contains(fixed, "Fixed model names:\n  portico/coding") || !strings.Contains(fixed, "3.00") || strings.Count(models, "\n") != 4 {
+		if err != nil || !ok || strings.Count(out, "tollarch/coding") != 1 || !strings.Contains(fixed, "Fixed model names:\n  tollarch/coding") || !strings.Contains(fixed, "3.00") || strings.Count(models, "\n") != 4 {
 			t.Errorf("marked %t: %v\n%s", marked, err, out)
 		}
 	}
 	only := want
-	only.Models = json.RawMessage(`[{"id": "portico/coding", "client_protocols": ["anthropic"], "fixed_name": true}]`)
+	only.Models = json.RawMessage(`[{"id": "tollarch/coding", "client_protocols": ["anthropic"], "fixed_name": true}]`)
 	_, _, command := setupHome(t, only)
-	if out, err := command("models"); err != nil || !strings.Contains(out, "portico/coding") || strings.Contains(out, "Your models") {
+	if out, err := command("models"); err != nil || !strings.Contains(out, "tollarch/coding") || strings.Contains(out, "Your models") {
 		t.Errorf("only a fixed name: %v\n%s", err, out)
 	}
 }

@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/caoergou/portico/internal/db"
+	"github.com/caoergou/tollarch/internal/db"
 )
 
 // Upload says how long the client took to send a request body, and its size. A

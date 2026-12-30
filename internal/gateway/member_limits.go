@@ -10,8 +10,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/quota"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/quota"
 )
 
 // What the gateway decides about a limit, or about a member as a whole.

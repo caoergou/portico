@@ -126,7 +126,7 @@ func TestRestore_RejectsTamperedManifestChecksumAndRelativeTarget(t *testing.T) 
 
 func TestMergeTOMLManagedBlock_RootKeysInsertedBeforeFirstTable(t *testing.T) {
 	existing := []byte("# user comment\n[existing_table]\nfoo = \"bar\"\n")
-	managed := "model = \"gpt-4o\"\nmodel_provider = \"portico\"\n"
+	managed := "model = \"gpt-4o\"\nmodel_provider = \"tollarch\"\n"
 
 	out, err := MergeTOMLManagedBlock(existing, managed, false)
 	if err != nil {
@@ -146,7 +146,7 @@ func TestMergeTOMLManagedBlock_RootKeysInsertedBeforeFirstTable(t *testing.T) {
 }
 
 func TestRedactSecrets_TOMLSingleQuotedAndPrefixedKeys(t *testing.T) {
-	in := "portico_api_key = \"supersecret123\"\nmy_auth_token = 'singlequotedsecret'\nmax_tokens = \"4096\"\n"
+	in := "tollarch_api_key = \"supersecret123\"\nmy_auth_token = 'singlequotedsecret'\nmax_tokens = \"4096\"\n"
 	out := RedactSecrets(in)
 	if strings.Contains(out, "supersecret123") || strings.Contains(out, "singlequotedsecret") {
 		t.Fatalf("TOML secrets leaked: %s", out)

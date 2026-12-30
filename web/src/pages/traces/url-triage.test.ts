@@ -156,7 +156,7 @@ describe("Cross-page pre-filtered triage deep-links and URL state hydration", ()
       expect(chips("status=unsent")).not.toContain(model)
     })
 
-  it.each([["en", "Model in Portico", "Provider model"], ["zh-CN", "Portico 中的模型", "供应商模型"]])(
+  it.each([["en", "Model in Tollarch", "Provider model"], ["zh-CN", "Tollarch 中的模型", "供应商模型"]])(
     "tells the model of the list from the one at the provider (%s)", (language, listed, provider) => {
       vi.stubGlobal("localStorage", { getItem: () => language })
       vi.stubGlobal("window", { location: new URL("https://portal.invalid/traces?resolved_model=gpt-6&provider_model=lab%2Fgpt-6") })

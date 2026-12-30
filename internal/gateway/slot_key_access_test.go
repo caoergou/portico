@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
+	"github.com/caoergou/tollarch/internal/access"
 )
 
 func TestSlotUnusedKeyAccess(t *testing.T) {
@@ -21,7 +21,7 @@ func TestSlotUnusedKeyAccess(t *testing.T) {
 	}{
 		{"gain", "bob", []string{"beta"}, 403, 200},
 		{"loss", "bob", []string{"al*"}, 200, 403},
-		{"fixed", "bob", []string{"portico/*", "beta"}, 200, 200},
+		{"fixed", "bob", []string{"tollarch/*", "beta"}, 200, 200},
 		{"both", "bob", []string{"alpha", "beta"}, 200, 200},
 		{"neither", "bob", []string{"other"}, 403, 403},
 		{"no base grant", "carol", []string{"beta"}, 403, 403},
@@ -80,7 +80,7 @@ func TestSlotUnusedKeyAccess(t *testing.T) {
 			// Only now use the key. Compare dispatch on the live fixed name
 			// with the proposed target, including a denial before egress.
 			limitsRequest(t, e, "POST", "/v1/chat/completions", "", raw, slotChat, tc.before)
-			limitsRequest(t, e, "POST", "/v1/chat/completions", "", raw, strings.Replace(slotChat, "portico/coding", "beta", 1), tc.after)
+			limitsRequest(t, e, "POST", "/v1/chat/completions", "", raw, strings.Replace(slotChat, "tollarch/coding", "beta", 1), tc.after)
 			if (a.Load() == 1) != (tc.before == 200) || (b.Load() == 1) != (tc.after == 200) {
 				t.Fatal("dispatch did not enforce the key scope before egress")
 			}
@@ -93,7 +93,7 @@ func TestSlotUnusedKeyStandby(t *testing.T) {
 	for _, name := range []string{"alpha", "beta", "gamma"} {
 		slotRoute(t, e, name, 1_000_000, poolReply(chatAPI))
 	}
-	limitsRequest(t, e, "PUT", adminSlotsPath, "alice", "", `{"name":"portico/coding","primary_model":"alpha","fallback_models":["gamma"],"revision":0}`, 200)
+	limitsRequest(t, e, "PUT", adminSlotsPath, "alice", "", `{"name":"tollarch/coding","primary_model":"alpha","fallback_models":["gamma"],"revision":0}`, 200)
 	_, meta, err := e.g.Access.CreateScopedKey(t.Context(), "bob", "private_unused", access.ScopedKeyOptions{AllowedModels: []string{"alpha", "beta"}})
 	if err != nil {
 		t.Fatal(err)
@@ -101,7 +101,7 @@ func TestSlotUnusedKeyStandby(t *testing.T) {
 	if r := getSlotDecision(t, e, updateCoding); !r.Allowed {
 		t.Fatalf("unchanged standby blocked an equivalent primary: %v", r.Reasons)
 	}
-	const edit = `{"name":"portico/coding","primary_model":"alpha","fallback_models":["beta"],"revision":1}`
+	const edit = `{"name":"tollarch/coding","primary_model":"alpha","fallback_models":["beta"],"revision":1}`
 	if r := getSlotDecision(t, e, edit); r.Allowed || !slices.Contains(r.Reasons, "access") {
 		t.Error("unused key gained standby access")
 	}
@@ -128,8 +128,8 @@ func TestSlotUsedKeyOrderedStandbys(t *testing.T) {
 
 func checkOrderedStandbys(t *testing.T, used bool) {
 	t.Helper()
-	const start = `{"name":"portico/coding","primary_model":"alpha","fallback_models":["gamma","delta"],"revision":0}`
-	const edit = `{"name":"portico/coding","primary_model":"alpha","fallback_models":["gamma","beta"],"revision":1}`
+	const start = `{"name":"tollarch/coding","primary_model":"alpha","fallback_models":["gamma","delta"],"revision":0}`
+	const edit = `{"name":"tollarch/coding","primary_model":"alpha","fallback_models":["gamma","beta"],"revision":1}`
 	for _, tc := range []struct {
 		name, user string
 		models     []string
@@ -206,7 +206,7 @@ func TestSlotKeyReviewRace(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			guard, err := e.g.Access.SlotUsageSnapshot(ctx, "portico/coding", time.Now().Add(-time.Hour))
+			guard, err := e.g.Access.SlotUsageSnapshot(ctx, "tollarch/coding", time.Now().Add(-time.Hour))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -221,7 +221,7 @@ func TestSlotKeyReviewRace(t *testing.T) {
 			} else if _, _, err := e.g.Access.CreateScopedKey(ctx, "bob", "new", access.ScopedKeyOptions{AllowedModels: []string{"beta"}}); err != nil {
 				t.Fatal(err)
 			}
-			next := access.ModelSlot{Name: "portico/coding", Revision: 1, PrimaryModel: "beta", ReviewUsage: &guard, ReviewSequence: &sequence.Sequence}
+			next := access.ModelSlot{Name: "tollarch/coding", Revision: 1, PrimaryModel: "beta", ReviewUsage: &guard, ReviewSequence: &sequence.Sequence}
 			if _, err := st.WriteModelSlot(ctx, next, access.AuditEvent{Actor: "alice"}); !errors.Is(err, access.ErrSlotConflict) {
 				t.Errorf("accepted an access change during review: %v", err)
 			}

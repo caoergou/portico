@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-const LocalAdminGroup = "portico-local-admin"
+const LocalAdminGroup = "tollarch-local-admin"
 
 func (s *SQLiteStore) SetupURL(ctx context.Context) (string, error) {
 	var url string

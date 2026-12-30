@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/seal"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/seal"
 )
 
 func TestDemoTourWindow(t *testing.T) {
@@ -223,18 +223,18 @@ func TestDemoMatchesHandlers(t *testing.T) {
 			}
 			a, b := e.Changes[0], w.Changes[0]
 			// Names and generated prefixes differ for the two sets of keys.
-			name, prefix := e.TargetID+"-laptop", "ptc_demo_"+e.TargetID+"_"
+			name, prefix := e.TargetID+"-laptop", "tla_demo_"+e.TargetID+"_"
 			if slices.Contains([]string{"alice", "bob", "carol"}, e.TargetID) {
 				prefix = "pk-" + e.TargetID
 			}
 			switch e.Summary {
 			case "key_id=key-demo-workshop":
-				name, prefix = "workshop", "ptc_demo_workshop_"
+				name, prefix = "workshop", "tla_demo_workshop_"
 			case "key_id=key-demo-terminal":
-				name, prefix = "terminal", "ptc_demo_bob_"
+				name, prefix = "terminal", "tla_demo_bob_"
 			}
 			if e.Action == "service_account.key.issue" {
-				name, prefix = "report-job", "ptc_demo_weekly_"
+				name, prefix = "report-job", "tla_demo_weekly_"
 			}
 			if !strings.HasPrefix(a.To, name+" ("+prefix) || !strings.HasSuffix(a.To, "…)") || !strings.HasSuffix(b.To, "…)") {
 				return false

@@ -11,13 +11,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/config"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/provider"
-	"github.com/caoergou/portico/internal/quota"
-	"github.com/caoergou/portico/internal/seal"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/config"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/provider"
+	"github.com/caoergou/tollarch/internal/quota"
+	"github.com/caoergou/tollarch/internal/seal"
 )
 
 func (m demoModel) card(cat *catalog.Catalog) (catalog.Model, bool) {
@@ -400,7 +400,7 @@ func (h *demoHistory) keepRunning(ctx context.Context, ledger *meter.Ledger, sto
 }
 
 func (h *demoHistory) runTasks(ctx context.Context, ledger *meter.Ledger, store *access.SQLiteStore, now func() time.Time, wait func(time.Duration) bool) error {
-	tasks := []*demoTask{h.running, h.task("alex", "demo-gpt-6-2-sol", 9002, 0.4), h.task("alice", "portico/fast", 9003, 0.4)}
+	tasks := []*demoTask{h.running, h.task("alex", "demo-gpt-6-2-sol", 9002, 0.4), h.task("alice", "tollarch/fast", 9003, 0.4)}
 	// Interleave Carol’s next shift with the other three callers. Only
 	// record an answer once its full duration has elapsed.
 	day := h.now.Truncate(24 * time.Hour)

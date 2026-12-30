@@ -16,19 +16,19 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/clientcfg"
+	"github.com/caoergou/tollarch/internal/clientcfg"
 )
 
 func TestMemberCLILifecycleReuseStatusUsageModelsResetUpdate(t *testing.T) {
 	const code1 = "abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG"
 	const code2 = "ZYXWVUTSRQPONMLKJIHGFEDCBA9876543210abcdefg"
-	const personalKey = "ptc_lasting_member_secret_987654"
+	const personalKey = "tla_lasting_member_secret_987654"
 
 	var exchangeCount atomic.Int32
-	newBinaryPayload := []byte("#!/bin/sh\necho updated-portico-v2\n")
+	newBinaryPayload := []byte("#!/bin/sh\necho updated-tollarch-v2\n")
 	newSum := sha256.Sum256(newBinaryPayload)
 	newSHA := hex.EncodeToString(newSum[:])
-	targetFilename := fmt.Sprintf("portico-%s-%s", runtime.GOOS, runtime.GOARCH)
+	targetFilename := fmt.Sprintf("tollarch-%s-%s", runtime.GOOS, runtime.GOARCH)
 	if runtime.GOOS == "windows" {
 		targetFilename += ".exe"
 	}
@@ -45,7 +45,7 @@ func TestMemberCLILifecycleReuseStatusUsageModelsResetUpdate(t *testing.T) {
 			}
 			exchangeCount.Add(1)
 			ms := []clientcfg.Model{
-				{ID: "portico/coding", Protocols: []string{"anthropic", "openai-chat", "openai-responses"}, ClaudeCode: true},
+				{ID: "tollarch/coding", Protocols: []string{"anthropic", "openai-chat", "openai-responses"}, ClaudeCode: true},
 				{ID: "claude-sonnet-4-5", Protocols: []string{"anthropic"}, ClaudeCode: true},
 				{ID: "gpt-5", Protocols: []string{"openai-chat", "openai-responses"}},
 			}
@@ -62,7 +62,7 @@ func TestMemberCLILifecycleReuseStatusUsageModelsResetUpdate(t *testing.T) {
 				w.WriteHeader(http.StatusUnauthorized)
 				return
 			}
-			_, _ = w.Write([]byte(`{"data":[{"id":"portico/coding"}]}`))
+			_, _ = w.Write([]byte(`{"data":[{"id":"tollarch/coding"}]}`))
 		case "/portal/api/me":
 			if r.Header.Get("Authorization") != "Bearer "+personalKey {
 				w.WriteHeader(http.StatusUnauthorized)
@@ -108,7 +108,7 @@ func TestMemberCLILifecycleReuseStatusUsageModelsResetUpdate(t *testing.T) {
 				return
 			}
 			_ = json.NewEncoder(w).Encode(map[string]any{
-				"slots": []map[string]string{{"name": "portico/coding"}},
+				"slots": []map[string]string{{"name": "tollarch/coding"}},
 			})
 		case "/portal/api/models":
 			if r.Header.Get("Authorization") != "Bearer "+personalKey {
@@ -150,7 +150,7 @@ func TestMemberCLILifecycleReuseStatusUsageModelsResetUpdate(t *testing.T) {
 			}
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"by_capability": []map[string]any{
-					{"capability": "model:portico/coding", "calls": 4, "cost": map[string]float64{"USD": 1.4}, "unpriced_rows": 1, "pending_cost_rows": 0},
+					{"capability": "model:tollarch/coding", "calls": 4, "cost": map[string]float64{"USD": 1.4}, "unpriced_rows": 1, "pending_cost_rows": 0},
 				},
 			})
 		case "/portal/api/usage":
@@ -162,8 +162,8 @@ func TestMemberCLILifecycleReuseStatusUsageModelsResetUpdate(t *testing.T) {
 				"recent": []map[string]any{
 					{
 						"time": time.Date(2026, 12, 18, 12, 0, 0, 0, time.UTC), "request_id": "req-1",
-						"client": "claude-code", "capability": "model:portico/coding",
-						"requested_model": "portico/coding", "is_slot": true, "status": "ok",
+						"client": "claude-code", "capability": "model:tollarch/coding",
+						"requested_model": "tollarch/coding", "is_slot": true, "status": "ok",
 						"cost": map[string]float64{"USD": 0.14}, "charge": "unpriced_search_fee",
 					},
 					{
@@ -202,7 +202,7 @@ func TestMemberCLILifecycleReuseStatusUsageModelsResetUpdate(t *testing.T) {
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
 	t.Setenv("XDG_CONFIG_HOME", xdg)
-	t.Setenv("PORTICO_CONNECT_CODE", "")
+	t.Setenv("TOLLARCH_CONNECT_CODE", "")
 
 	execCLI := func(stdinText string, args ...string) (string, error) {
 		t.Helper()
@@ -226,7 +226,7 @@ func TestMemberCLILifecycleReuseStatusUsageModelsResetUpdate(t *testing.T) {
 	// 1. First setup exchanges connect code and creates 0600 credentials.json.
 	outSetup1, err := execCLI(code1+"\n", "setup", "claude", "--base", srv.URL, "--allow-http")
 	if err != nil {
-		t.Fatalf("portico setup claude failed: %v\n%s", err, outSetup1)
+		t.Fatalf("tollarch setup claude failed: %v\n%s", err, outSetup1)
 	}
 	if exchangeCount.Load() != 1 {
 		t.Fatalf("expected 1 exchange on first setup, got %d", exchangeCount.Load())
@@ -243,7 +243,7 @@ func TestMemberCLILifecycleReuseStatusUsageModelsResetUpdate(t *testing.T) {
 	// 2. Second setup (adding codex + switching claude model) reuses stored personal key without a connect code!
 	outSetup2, err := execCLI("", "setup", "codex", "--model", "gpt-5")
 	if err != nil {
-		t.Fatalf("portico setup codex (reusing key) failed: %v\n%s", err, outSetup2)
+		t.Fatalf("tollarch setup codex (reusing key) failed: %v\n%s", err, outSetup2)
 	}
 	if !strings.Contains(outSetup2, "Reused saved personal key.") || exchangeCount.Load() != 1 {
 		t.Fatalf("expected stored key reuse without exchange, exchanges=%d out:\n%s", exchangeCount.Load(), outSetup2)
@@ -256,7 +256,7 @@ func TestMemberCLILifecycleReuseStatusUsageModelsResetUpdate(t *testing.T) {
 	// 2b. Adding opencode harness also reuses the stored personal key without a connect code!
 	outSetup3, err := execCLI("", "setup", "opencode", "--model", "gpt-5")
 	if err != nil || exchangeCount.Load() != 1 {
-		t.Fatalf("portico setup opencode failed to reuse key: err=%v exchanges=%d\n%s", err, exchangeCount.Load(), outSetup3)
+		t.Fatalf("tollarch setup opencode failed to reuse key: err=%v exchanges=%d\n%s", err, exchangeCount.Load(), outSetup3)
 	}
 
 	// 3. INV-17 origin binding: changing --base to a foreign origin must NOT reuse the stored key.
@@ -271,10 +271,10 @@ func TestMemberCLILifecycleReuseStatusUsageModelsResetUpdate(t *testing.T) {
 		t.Fatal("expected foreign gateway setup without valid connect code to fail")
 	}
 
-	// 4. portico status displays identity, gateway, configured clients, CNY display currency, and which limit stops first.
+	// 4. tollarch status displays identity, gateway, configured clients, CNY display currency, and which limit stops first.
 	outStatus, err := execCLI("", "status")
 	if err != nil {
-		t.Fatalf("portico status failed: %v\n%s", err, outStatus)
+		t.Fatalf("tollarch status failed: %v\n%s", err, outStatus)
 	}
 	for _, want := range []string{
 		"Account: Bob Builder (bob)",
@@ -288,39 +288,39 @@ func TestMemberCLILifecycleReuseStatusUsageModelsResetUpdate(t *testing.T) {
 		"1 finished request has an unknown cost, so the amount left may be too high.",
 	} {
 		if !strings.Contains(outStatus, want) {
-			t.Fatalf("portico status missing %q in:\n%s", want, outStatus)
+			t.Fatalf("tollarch status missing %q in:\n%s", want, outStatus)
 		}
 	}
 	if strings.Contains(outStatus, "0001-01-01") {
-		t.Fatalf("portico status printed zero reset timestamp:\n%s", outStatus)
+		t.Fatalf("tollarch status printed zero reset timestamp:\n%s", outStatus)
 	}
 
-	// 5. portico usage displays current month bill and recent requests in CNY with portal status words.
+	// 5. tollarch usage displays current month bill and recent requests in CNY with portal status words.
 	outUsage, err := execCLI("", "usage", "-n", "5")
 	if err != nil {
-		t.Fatalf("portico usage failed: %v\n%s", err, outUsage)
+		t.Fatalf("tollarch usage failed: %v\n%s", err, outUsage)
 	}
 	for _, want := range []string{
 		"This month’s bill: 10.00 CNY + 1 unpriced (4 requests)",
 		"Succeeded",
-		"portico/coding",
+		"tollarch/coding",
 		"1.00 CNY", "1.00 CNY (Search fee not included)",
 		"Denied",
 		"Not billed",
 	} {
 		if !strings.Contains(outUsage, want) {
-			t.Fatalf("portico usage missing %q in:\n%s", want, outUsage)
+			t.Fatalf("tollarch usage missing %q in:\n%s", want, outUsage)
 		}
 	}
 
-	// 6. portico models displays fixed model names and models with Available / Paused and CNY prices.
+	// 6. tollarch models displays fixed model names and models with Available / Paused and CNY prices.
 	outModels, err := execCLI("", "models")
 	if err != nil {
-		t.Fatalf("portico models failed: %v\n%s", err, outModels)
+		t.Fatalf("tollarch models failed: %v\n%s", err, outModels)
 	}
 	for _, want := range []string{
 		"Fixed model names:",
-		"portico/coding",
+		"tollarch/coding",
 		"Your models (2 of 5 available):",
 		"claude-sonnet-4-5",
 		"Available",
@@ -332,12 +332,12 @@ func TestMemberCLILifecycleReuseStatusUsageModelsResetUpdate(t *testing.T) {
 		"rerank-with-output            Paused       Input / output per 1M: 10.00 CNY / 50.00 CNY\n",
 	} {
 		if !strings.Contains(outModels, want) {
-			t.Fatalf("portico models missing %q in:\n%s", want, outModels)
+			t.Fatalf("tollarch models missing %q in:\n%s", want, outModels)
 		}
 	}
 
-	// 7. portico update verifies SHA-256 (aborts on tamper, replaces atomically on match, and detects up-to-date).
-	fakeBin := filepath.Join(t.TempDir(), "portico")
+	// 7. tollarch update verifies SHA-256 (aborts on tamper, replaces atomically on match, and detects up-to-date).
+	fakeBin := filepath.Join(t.TempDir(), "tollarch")
 	if err := os.WriteFile(fakeBin, []byte("old-binary"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -347,7 +347,7 @@ func TestMemberCLILifecycleReuseStatusUsageModelsResetUpdate(t *testing.T) {
 
 	tamperUpdate.Store(true)
 	if _, err := execCLI("", "update"); err == nil || !strings.Contains(err.Error(), "SHA-256 checksum verification failed") {
-		t.Fatalf("expected portico update to reject tampered binary, got %v", err)
+		t.Fatalf("expected tollarch update to reject tampered binary, got %v", err)
 	}
 	if got, _ := os.ReadFile(fakeBin); string(got) != "old-binary" {
 		t.Fatal("tampered update modified installed binary")
@@ -355,15 +355,15 @@ func TestMemberCLILifecycleReuseStatusUsageModelsResetUpdate(t *testing.T) {
 
 	tamperUpdate.Store(false)
 	outUpd, err := execCLI("", "update")
-	if err != nil || !strings.Contains(outUpd, "Updated portico at") {
-		t.Fatalf("portico update failed: %v\n%s", err, outUpd)
+	if err != nil || !strings.Contains(outUpd, "Updated tollarch at") {
+		t.Fatalf("tollarch update failed: %v\n%s", err, outUpd)
 	}
 	if got, _ := os.ReadFile(fakeBin); !bytes.Equal(got, newBinaryPayload) {
-		t.Fatal("portico update did not replace binary bytes")
+		t.Fatal("tollarch update did not replace binary bytes")
 	}
 	outUpd2, err := execCLI("", "update")
 	if err != nil || !strings.Contains(outUpd2, "already up to date") {
-		t.Fatalf("second portico update should report up to date: %v\n%s", err, outUpd2)
+		t.Fatalf("second tollarch update should report up to date: %v\n%s", err, outUpd2)
 	}
 
 	// 8. Permission check on Unix: overly permissive 0644 credentials.json is refused.
@@ -379,33 +379,33 @@ func TestMemberCLILifecycleReuseStatusUsageModelsResetUpdate(t *testing.T) {
 		}
 	}
 
-	// 9. portico reset [client] keeps credentials while other clients remain, then removes credentials when nothing is left!
+	// 9. tollarch reset [client] keeps credentials while other clients remain, then removes credentials when nothing is left!
 	if _, err := execCLI("", "reset", "claude"); err != nil {
-		t.Fatalf("portico reset claude failed: %v", err)
+		t.Fatalf("tollarch reset claude failed: %v", err)
 	}
 	if _, err := os.Stat(credPath); err != nil {
 		t.Fatalf("credentials.json should remain while codex & opencode are still managed: %v", err)
 	}
 	if _, err := execCLI("", "reset", "codex"); err != nil {
-		t.Fatalf("portico reset codex failed: %v", err)
+		t.Fatalf("tollarch reset codex failed: %v", err)
 	}
 	if _, err := os.Stat(credPath); err != nil {
 		t.Fatalf("credentials.json should remain while opencode is still managed: %v", err)
 	}
 	outResetLast, err := execCLI("", "reset", "opencode")
 	if err != nil {
-		t.Fatalf("portico reset opencode failed: %v\n%s", err, outResetLast)
+		t.Fatalf("tollarch reset opencode failed: %v\n%s", err, outResetLast)
 	}
 	if _, err := os.Stat(credPath); !os.IsNotExist(err) {
 		t.Fatal("expected credentials.json to be removed once the last managed client was reset")
 	}
 
-	// 10. portico version works both as subcommand and legacy --version flag.
+	// 10. tollarch version works both as subcommand and legacy --version flag.
 	if outV, err := execCLI("", "version"); err != nil || strings.TrimSpace(outV) != Version {
-		t.Fatalf("portico version = %q err=%v", outV, err)
+		t.Fatalf("tollarch version = %q err=%v", outV, err)
 	}
 	if outVF, err := execCLI("", "--version"); err != nil || strings.TrimSpace(outVF) != Version {
-		t.Fatalf("portico --version = %q err=%v", outVF, err)
+		t.Fatalf("tollarch --version = %q err=%v", outVF, err)
 	}
 }
 

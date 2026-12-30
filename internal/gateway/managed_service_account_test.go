@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/caoergou/portico/internal/access"
+	"github.com/caoergou/tollarch/internal/access"
 )
 
 const myServices = "/portal/api/service-accounts"
@@ -31,7 +31,7 @@ func TestManagedServiceLifecycle(t *testing.T) {
 		request := func(user, method, path, body string, status int) *httptest.ResponseRecorder {
 			t.Helper()
 			w := limitsResponse(e, method, path, user, "", body)
-			if w.Code != status || w.Header().Get("X-Portico-Request-Id") == "" || w.Header().Get("Cache-Control") != "no-store" {
+			if w.Code != status || w.Header().Get("X-Tollarch-Request-Id") == "" || w.Header().Get("Cache-Control") != "no-store" {
 				t.Fatalf("%s %s got %d, want %d with no-store and request ID", method, path, w.Code, status)
 			}
 			return w

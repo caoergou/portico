@@ -148,15 +148,15 @@ describe("health history", () => {
 describe("an alert's impact", () => {
   const zh = (key: Parameters<typeof translate>[1], ...args: (string | number)[]) => translate("zh-CN", key, ...args)
   it("says a fixed name is on its backup while direct calls to the model fail", () => {
-    const alert = { connection: "a", backups: [], model: "claude-sonnet", direct_fails: true, fixed_names: [{ name: "portico/coding", served_by: "gpt-5" }, { name: "portico/fast" }] }
+    const alert = { connection: "a", backups: [], model: "claude-sonnet", direct_fails: true, fixed_names: [{ name: "tollarch/coding", served_by: "gpt-5" }, { name: "tollarch/fast" }] }
     expect(validImpact(alert)).toBe(true)
-    expect(impactText(alert, zh, "zh-CN")).toEqual(["portico/coding 已切换到备用：gpt-5", "调用 portico/fast 会失败", "直接调用 claude-sonnet 会失败"])
+    expect(impactText(alert, zh, "zh-CN")).toEqual(["tollarch/coding 已切换到备用：gpt-5", "调用 tollarch/fast 会失败", "直接调用 claude-sonnet 会失败"])
     // Without a fixed name nobody needs to know what a direct call is.
     expect(impactText({ ...alert, fixed_names: [] }, zh, "zh-CN")).toEqual(["调用 claude-sonnet 会失败"])
     // A working direct route does not cover a fixed name that fails.
-    expect(impactText({ ...alert, direct_fails: false, backups: [{ connection: "b", name: "Peer" }], fixed_names: [{ name: "portico/fast" }] }, zh, "zh-CN"))
-      .toEqual(["调用 portico/fast 会失败", "直接调用 claude-sonnet 有可用线路"])
-    expect(validImpact({ ...alert, fixed_names: [{ name: "portico/coding", served_by: 1 }] } as never)).toBe(false)
+    expect(impactText({ ...alert, direct_fails: false, backups: [{ connection: "b", name: "Peer" }], fixed_names: [{ name: "tollarch/fast" }] }, zh, "zh-CN"))
+      .toEqual(["调用 tollarch/fast 会失败", "直接调用 claude-sonnet 有可用线路"])
+    expect(validImpact({ ...alert, fixed_names: [{ name: "tollarch/coding", served_by: 1 }] } as never)).toBe(false)
   })
 
   it("describes the backup without granting a service account access to a subscription", () => {

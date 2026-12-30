@@ -5,13 +5,13 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/caoergou/portico/internal/access"
+	"github.com/caoergou/tollarch/internal/access"
 )
 
 func TestSlotSettlementCapability(t *testing.T) {
 	const primary, fallback = "model:managed/a", "model:managed/b"
 	intent := AttemptIntent{
-		RequestID: "request", UserID: "member", KeyID: "key", RequestedModel: "portico/coding", SlotRevision: 7,
+		RequestID: "request", UserID: "member", KeyID: "key", RequestedModel: "tollarch/coding", SlotRevision: 7,
 		Capability: primary, DeploymentID: "dep-a", Plugin: "plugin-a", UpstreamModel: "up-a",
 	}
 	a := Attempt{ID: "a", DeploymentID: "dep-a", Plugin: "plugin-a", UpstreamModel: "up-a", HTTPStatus: 429, Status: "error"}

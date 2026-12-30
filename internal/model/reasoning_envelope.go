@@ -1,4 +1,4 @@
-// Layer 1: Authenticated Reasoning-State Envelope (portico:rs1:<base64url(payload_json || hmac_sha256)>).
+// Layer 1: Authenticated Reasoning-State Envelope (tollarch:rs1:<base64url(payload_json || hmac_sha256)>).
 // Cryptographic HKDF-SHA256 key derivation, HMAC-SHA256 sealing/verification,
 // and outbound client carrier embedding helpers.
 package model
@@ -20,10 +20,10 @@ import (
 )
 
 const (
-	// ReasoningEnvelopePrefix prefixes all Portico authenticated reasoning envelopes.
-	ReasoningEnvelopePrefix = "portico:rs1:"
+	// ReasoningEnvelopePrefix prefixes all Tollarch authenticated reasoning envelopes.
+	ReasoningEnvelopePrefix = "tollarch:rs1:"
 	// ReasoningEnvelopeDomainInfo is the HKDF-SHA256 domain separation string.
-	ReasoningEnvelopeDomainInfo = "portico-reasoning-envelope-v1"
+	ReasoningEnvelopeDomainInfo = "tollarch-reasoning-envelope-v1"
 	// WarnStrippedForeignReasoningEnvelope is emitted when foreign or mismatched
 	// reasoning ciphertext/signatures are stripped before forwarding upstream.
 	WarnStrippedForeignReasoningEnvelope = "stripped_foreign_reasoning_envelope"
@@ -60,7 +60,7 @@ type ReasoningScope struct {
 
 type reasoningScopeCtxKey struct{}
 
-// WithReasoningScope attaches scope to ctx for sealing and opening portico:rs1 envelopes.
+// WithReasoningScope attaches scope to ctx for sealing and opening tollarch:rs1 envelopes.
 func WithReasoningScope(ctx context.Context, scope ReasoningScope) context.Context {
 	return context.WithValue(ctx, reasoningScopeCtxKey{}, scope)
 }
@@ -86,7 +86,7 @@ func (s ReasoningScope) canonicalAAD() []byte {
 	return []byte(b.String())
 }
 
-// ReasoningEnvelopePayload is the authenticated JSON payload sealed inside portico:rs1:.
+// ReasoningEnvelopePayload is the authenticated JSON payload sealed inside tollarch:rs1:.
 type ReasoningEnvelopePayload struct {
 	ProviderFamily string        `json:"provider_family"`
 	ModelID        string        `json:"model_id"`
@@ -195,7 +195,7 @@ func deriveReasoningMACKey(masterKey []byte) ([]byte, error) {
 	return hkdf.Key(sha256.New, masterKey, nil, ReasoningEnvelopeDomainInfo, 32)
 }
 
-// IsReasoningEnvelope reports whether s has the portico:rs1: envelope prefix.
+// IsReasoningEnvelope reports whether s has the tollarch:rs1: envelope prefix.
 func IsReasoningEnvelope(s string) bool {
 	return strings.HasPrefix(s, ReasoningEnvelopePrefix)
 }
@@ -213,7 +213,7 @@ func SealReasoningEnvelopeWithScope(p ReasoningEnvelopePayload, scope ReasoningS
 	return SealReasoningEnvelopeWithKey(currentReasoningEnvelopeKey(), p)
 }
 
-// SealReasoningEnvelopeWithKey statelessly seals p into portico:rs1:<base64url(payload_json || hmac_sha256)>.
+// SealReasoningEnvelopeWithKey statelessly seals p into tollarch:rs1:<base64url(payload_json || hmac_sha256)>.
 func SealReasoningEnvelopeWithKey(key []byte, p ReasoningEnvelopePayload) (string, error) {
 	if p.ProviderFamily == "" {
 		return "", errors.New("reasoning envelope requires provider_family")
@@ -274,7 +274,7 @@ func OpenReasoningEnvelopeWithKey(key []byte, token, targetProviderFamily, targe
 // bound to scope's AAD and checks provider/model/scope compatibility.
 func OpenReasoningEnvelopeWithKeyAndScope(key []byte, token, targetProviderFamily, targetModelID string, scope ReasoningScope) (*ReasoningEnvelopePayload, EnvelopeAction, error) {
 	if !IsReasoningEnvelope(token) {
-		return nil, EnvelopeActionStripped, errors.New("not a portico:rs1 reasoning envelope")
+		return nil, EnvelopeActionStripped, errors.New("not a tollarch:rs1 reasoning envelope")
 	}
 	macKey, err := deriveReasoningMACKey(key)
 	if err != nil {

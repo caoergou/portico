@@ -2,16 +2,16 @@
 apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
 metadata:
-  name: {{ include "portico.fullname" . }}
+  name: {{ include "tollarch.fullname" . }}
   labels:
-    {{- include "portico.labels" . | nindent 4 }}
+    {{- include "tollarch.labels" . | nindent 4 }}
     {{- with .Values.metrics.serviceMonitor.labels }}
     {{- toYaml . | nindent 4 }}
     {{- end }}
 spec:
   selector:
     matchLabels:
-      {{- include "portico.selector" . | nindent 6 }}
+      {{- include "tollarch.selector" . | nindent 6 }}
       app.kubernetes.io/component: gateway
   endpoints:
     - port: http

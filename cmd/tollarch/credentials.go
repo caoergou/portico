@@ -10,7 +10,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/caoergou/portico/internal/clientcfg"
+	"github.com/caoergou/tollarch/internal/clientcfg"
 )
 
 type storedCredentials struct {
@@ -22,25 +22,25 @@ type storedCredentials struct {
 	AllowHTTP      bool     `json:"allow_http,omitempty"`
 }
 
-func resolvePorticoConfigDir(homeDir string) string {
+func resolveTollarchConfigDir(homeDir string) string {
 	if xdg := strings.TrimSpace(os.Getenv("XDG_CONFIG_HOME")); xdg != "" {
-		return filepath.Join(xdg, "portico")
+		return filepath.Join(xdg, "tollarch")
 	}
 	switch runtime.GOOS {
 	case "darwin":
-		return filepath.Join(homeDir, "Library", "Application Support", "portico")
+		return filepath.Join(homeDir, "Library", "Application Support", "tollarch")
 	case "windows":
 		if appData := strings.TrimSpace(os.Getenv("APPDATA")); appData != "" {
-			return filepath.Join(appData, "portico")
+			return filepath.Join(appData, "tollarch")
 		}
-		return filepath.Join(homeDir, "AppData", "Roaming", "portico")
+		return filepath.Join(homeDir, "AppData", "Roaming", "tollarch")
 	default:
-		return filepath.Join(homeDir, ".config", "portico")
+		return filepath.Join(homeDir, ".config", "tollarch")
 	}
 }
 
 func credentialsFilePath(homeDir string) string {
-	return filepath.Join(resolvePorticoConfigDir(homeDir), "credentials.json")
+	return filepath.Join(resolveTollarchConfigDir(homeDir), "credentials.json")
 }
 
 func resolveHarnessBackupRoot(homeDir string) string {
@@ -48,14 +48,14 @@ func resolveHarnessBackupRoot(homeDir string) string {
 	if xdg == "" {
 		xdg = filepath.Join(homeDir, ".config")
 	}
-	return filepath.Join(xdg, "portico", "backups")
+	return filepath.Join(xdg, "tollarch", "backups")
 }
 
 func loadCredentials(homeDir string) (*storedCredentials, error) {
-	dir := resolvePorticoConfigDir(homeDir)
+	dir := resolveTollarchConfigDir(homeDir)
 	if dInfo, err := os.Lstat(dir); err == nil {
 		if dInfo.Mode()&os.ModeSymlink != 0 || !dInfo.IsDir() {
-			return nil, setupError{msg: "Portico config directory is a symlink or not a directory."}
+			return nil, setupError{msg: "Tollarch config directory is a symlink or not a directory."}
 		}
 	}
 	p := filepath.Join(dir, "credentials.json")
@@ -64,64 +64,64 @@ func loadCredentials(homeDir string) (*storedCredentials, error) {
 		if errors.Is(err, os.ErrNotExist) {
 			return nil, nil
 		}
-		return nil, setupError{msg: "Could not inspect Portico credentials file."}
+		return nil, setupError{msg: "Could not inspect Tollarch credentials file."}
 	}
 	if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
-		return nil, setupError{msg: "Portico credentials file must be a regular file, not a symlink."}
+		return nil, setupError{msg: "Tollarch credentials file must be a regular file, not a symlink."}
 	}
 	if runtime.GOOS != "windows" && info.Mode().Perm()&0o077 != 0 {
-		return nil, setupError{msg: "Portico credentials file permissions are too open; run chmod 600 " + p + " or run portico login."}
+		return nil, setupError{msg: "Tollarch credentials file permissions are too open; run chmod 600 " + p + " or run tollarch login."}
 	}
 	raw, err := os.ReadFile(p)
 	if err != nil {
-		return nil, setupError{msg: "Could not read Portico credentials file."}
+		return nil, setupError{msg: "Could not read Tollarch credentials file."}
 	}
 	var cred storedCredentials
 	if err := json.Unmarshal(raw, &cred); err != nil {
-		return nil, setupError{msg: "Portico credentials file is unreadable; run portico login."}
+		return nil, setupError{msg: "Tollarch credentials file is unreadable; run tollarch login."}
 	}
 	cred.GatewayURL = strings.TrimRight(strings.TrimSpace(cred.GatewayURL), "/")
 	if cred.GatewayURL == "" || !keyPattern.MatchString(cred.Key) {
-		return nil, setupError{msg: "Stored Portico credentials are invalid; run portico login."}
+		return nil, setupError{msg: "Stored Tollarch credentials are invalid; run tollarch login."}
 	}
 	if _, ok := canonicalOrigin(cred.GatewayURL); !ok {
-		return nil, setupError{msg: "Stored Portico gateway URL is invalid; run portico login."}
+		return nil, setupError{msg: "Stored Tollarch gateway URL is invalid; run tollarch login."}
 	}
 	return &cred, nil
 }
 
 func saveCredentials(homeDir string, cred *storedCredentials) error {
 	if cred == nil || !keyPattern.MatchString(cred.Key) {
-		return setupError{msg: "Cannot save invalid Portico credentials."}
+		return setupError{msg: "Cannot save invalid Tollarch credentials."}
 	}
 	cred.GatewayURL = strings.TrimRight(strings.TrimSpace(cred.GatewayURL), "/")
 	if _, ok := canonicalOrigin(cred.GatewayURL); !ok {
-		return setupError{msg: "Cannot save invalid Portico gateway URL."}
+		return setupError{msg: "Cannot save invalid Tollarch gateway URL."}
 	}
-	dir := resolvePorticoConfigDir(homeDir)
+	dir := resolveTollarchConfigDir(homeDir)
 	if dInfo, err := os.Lstat(dir); err == nil {
 		if dInfo.Mode()&os.ModeSymlink != 0 || !dInfo.IsDir() {
-			return setupError{msg: "Portico config directory is a symlink or not a directory."}
+			return setupError{msg: "Tollarch config directory is a symlink or not a directory."}
 		}
 	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return setupError{msg: "Could not create Portico config directory."}
+		return setupError{msg: "Could not create Tollarch config directory."}
 	}
 	if runtime.GOOS != "windows" {
 		_ = os.Chmod(dir, 0o700)
 	}
 	p := filepath.Join(dir, "credentials.json")
 	if info, err := os.Lstat(p); err == nil && (info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular()) {
-		return setupError{msg: "Portico credentials path is not a regular file."}
+		return setupError{msg: "Tollarch credentials path is not a regular file."}
 	}
 	slices.Sort(cred.ManagedClients)
 	cred.ManagedClients = slices.Compact(cred.ManagedClients)
 	raw, err := encodeJSONIndent(cred)
 	if err != nil {
-		return setupError{msg: "Could not encode Portico credentials."}
+		return setupError{msg: "Could not encode Tollarch credentials."}
 	}
 	if err := atomicWriteFileWithMode(dir, p, raw, 0o600); err != nil {
-		return setupError{msg: "Could not save Portico credentials."}
+		return setupError{msg: "Could not save Tollarch credentials."}
 	}
 	return nil
 }
@@ -129,7 +129,7 @@ func saveCredentials(homeDir string, cred *storedCredentials) error {
 func removeCredentials(homeDir string) error {
 	p := credentialsFilePath(homeDir)
 	if err := os.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return setupError{msg: "Could not remove Portico credentials file."}
+		return setupError{msg: "Could not remove Tollarch credentials file."}
 	}
 	_ = os.Remove(gatewayHintPath(homeDir))
 	return nil
@@ -179,8 +179,8 @@ func detectManagedClientsOnDisk(homeDir string, cred *storedCredentials) []strin
 	}
 	backups := harnessOptions(homeDir)
 	for client, harness := range map[string]string{"claude": "claude-code", "codex": "codex"} {
-		info, err := os.Lstat(filepath.Join(homeDir, "."+client, ".portico-connect.json"))
-		// Older versions of 'portico setup all' left a backup and no record.
+		info, err := os.Lstat(filepath.Join(homeDir, "."+client, ".tollarch-connect.json"))
+		// Older versions of 'tollarch setup all' left a backup and no record.
 		fromAll := seen[harness] && clientcfg.HasBackup(backups, harness)
 		delete(seen, harness)
 		delete(seen, client)

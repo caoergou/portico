@@ -1,5 +1,5 @@
 image:
-  repository: ghcr.io/caoergou/portico
+  repository: ghcr.io/caoergou/tollarch
   # Empty uses the chart appVersion, which a release chart sets to its own tag.
   tag: ""
   pullPolicy: IfNotPresent
@@ -16,7 +16,7 @@ database:
   url: ""
   # Existing Kubernetes Secret containing the PostgreSQL DSN under database.secretKey.
   existingSecret: ""
-  secretKey: PORTICO_DATABASE_URL
+  secretKey: TOLLARCH_DATABASE_URL
 
 oidc:
   # Set false to omit mandatory OIDC env requirements and initialize via local admin /setup.
@@ -39,34 +39,34 @@ drainTimeoutSeconds: 0
 #       seconds: 5
 lifecycle: {}
 
-# Set to your external HTTPS URL (e.g. https://portico.example.com).
+# Set to your external HTTPS URL (e.g. https://tollarch.example.com).
 publicURL: ""
 
-# Production selfhost configuration (portico.yaml).
+# Production selfhost configuration (tollarch.yaml).
 # Required OIDC and session secrets must be injected via existingSecret or secretEnv;
 # startup fails explicitly if any required !env variable is unset (unless oidc.enabled=false).
 config: |
   profile: selfhost
   listen: ":8080"
-  public_url: !env PORTICO_PUBLIC_URL
+  public_url: !env TOLLARCH_PUBLIC_URL
   plugin_dirs:
-    - /etc/portico/plugins
-    - /etc/portico/extra-plugins
-  database: /var/lib/portico/portico.db
-  catalog_url: "${PORTICO_CATALOG_URL:-off}"
+    - /etc/tollarch/plugins
+    - /etc/tollarch/extra-plugins
+  database: /var/lib/tollarch/tollarch.db
+  catalog_url: "${TOLLARCH_CATALOG_URL:-off}"
   oidc:
-    issuer: !env PORTICO_OIDC_ISSUER
-    client_id: !env PORTICO_OIDC_CLIENT_ID
-    client_secret: !env PORTICO_OIDC_CLIENT_SECRET
-    session_secret: !env PORTICO_SESSION_SECRET
+    issuer: !env TOLLARCH_OIDC_ISSUER
+    client_id: !env TOLLARCH_OIDC_CLIENT_ID
+    client_secret: !env TOLLARCH_OIDC_CLIENT_SECRET
+    session_secret: !env TOLLARCH_SESSION_SECRET
     user_claim: sub
-    admin_subject: !env-optional PORTICO_ADMIN_SUB
+    admin_subject: !env-optional TOLLARCH_ADMIN_SUB
     default_groups: [selfhost]
   groups:
     selfhost:
       allow: []
 
-# Extra plugin manifests, mounted at /etc/portico/extra-plugins.
+# Extra plugin manifests, mounted at /etc/tollarch/extra-plugins.
 extraPlugins: {}
 #  search-exa.yaml: |
 #    id: search-exa
@@ -76,12 +76,12 @@ extraPlugins: {}
 # both names in the release namespace. The chart creates neither resource.
 extensions:
   enabled: false
-  # Dedicated PVC with *.portico.json and reports/, mounted read-only.
+  # Dedicated PVC with *.tollarch.json and reports/, mounted read-only.
   existingClaim: ""
-  # PORTICO_EXTENSION_PUBLIC_KEY holds the base64 Ed25519 PKIX DER public key.
+  # TOLLARCH_EXTENSION_PUBLIC_KEY holds the base64 Ed25519 PKIX DER public key.
   existingSecret: ""
 
-# Provide PORTICO_OIDC_*, PORTICO_SESSION_SECRET, PORTICO_ADMIN_SUB, PORTICO_METRICS_TOKEN,
+# Provide TOLLARCH_OIDC_*, TOLLARCH_SESSION_SECRET, TOLLARCH_ADMIN_SUB, TOLLARCH_METRICS_TOKEN,
 # and provider credentials via an existing Secret in production.
 secretEnv: {}
 existingSecret: ""
@@ -98,15 +98,15 @@ service:
   type: ClusterIP
   port: 80
 
-# Prometheus metrics at /metrics on the gateway port (requires PORTICO_METRICS_TOKEN or loopback).
+# Prometheus metrics at /metrics on the gateway port (requires TOLLARCH_METRICS_TOKEN or loopback).
 metrics:
   podAnnotations: false
   serviceMonitor:
     enabled: false           # needs the Prometheus Operator CRDs
     interval: 30s
     labels: {}
-    # bearerTokenSecret references the Kubernetes Secret key holding PORTICO_METRICS_TOKEN, e.g.:
-    # bearerTokenSecret: { name: portico-metrics, key: token }
+    # bearerTokenSecret references the Kubernetes Secret key holding TOLLARCH_METRICS_TOKEN, e.g.:
+    # bearerTokenSecret: { name: tollarch-metrics, key: token }
     bearerTokenSecret: {}
 
 ingress:
@@ -116,7 +116,7 @@ ingress:
   # Individual keys can be overridden via ingress.annotations, or set streamingDefaults: false to disable.
   streamingDefaults: true
   annotations: {}
-  host: portico.local
+  host: tollarch.local
   tls: []
 
 # Optional Kubernetes Gateway API HTTPRoute (requires Gateway API CRDs in the cluster).

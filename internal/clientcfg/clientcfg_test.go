@@ -63,7 +63,7 @@ func TestConfigAndExamplesEscapeModel(t *testing.T) {
 		t.Fatal("model is not a quoted TOML string")
 	}
 	for name, snippet := range map[string]string{"curl": Examples(testBase, models).Curl, "python": Examples(testBase, models).Python, "node": Examples(testBase, models).Node} {
-		if !strings.Contains(snippet, "PORTICO_API_KEY") || strings.Contains(snippet, "'\nnext") {
+		if !strings.Contains(snippet, "TOLLARCH_API_KEY") || strings.Contains(snippet, "'\nnext") {
 			t.Errorf("%s must reference the environment and escape model newlines", name)
 		}
 	}

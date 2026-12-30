@@ -10,7 +10,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/caoergou/portico/internal/manifest"
+	"github.com/caoergou/tollarch/internal/manifest"
 )
 
 var (
@@ -158,7 +158,7 @@ func (o *SyncOrchestrator) SyncAll(opts SyncOptions) (SyncReport, error) {
 		if xdg == "" {
 			xdg = filepath.Join(homeDir, ".config")
 		}
-		backupRoot = filepath.Join(xdg, "portico", "backups")
+		backupRoot = filepath.Join(xdg, "tollarch", "backups")
 	}
 
 	// One entry per file: a client can keep its key in a second one.
@@ -262,7 +262,7 @@ func (o *SyncOrchestrator) SyncAll(opts SyncOptions) (SyncReport, error) {
 	return report, nil
 }
 
-// managedContent is what portico writes, and nothing else of the file. The file
+// managedContent is what tollarch writes, and nothing else of the file. The file
 // can hold keys of other programs, and an assistant repeats the preview in its chat.
 func managedContent(opts ApplyOptions) (string, error) {
 	if opts.Format != FormatJSON {
@@ -273,7 +273,7 @@ func managedContent(opts ApplyOptions) (string, error) {
 }
 
 // obsoleteFiles were written by older versions and are read by no client.
-var obsoleteFiles = map[string]string{"dsh": "$DSH_HOME/profiles/portico.json"}
+var obsoleteFiles = map[string]string{"dsh": "$DSH_HOME/profiles/tollarch.json"}
 
 // targetFiles are the files of one harness. Only config is always set.
 type targetFiles struct{ config, key, obsolete string }
@@ -414,7 +414,7 @@ func GenerateClientSnippet(clientID, baseURL, apiKey, model string) (ClientSnipp
 	switch normalizedID {
 	case "cherry-studio":
 		snippetBytes, err := MergeJSON(nil, map[string]any{
-			"name":    "Portico",
+			"name":    "Tollarch",
 			"type":    "openai",
 			"apiHost": openAIBase,
 			"apiKey":  redactedKey,
@@ -439,7 +439,7 @@ func GenerateClientSnippet(clientID, baseURL, apiKey, model string) (ClientSnipp
 			},
 			Instructions: []string{
 				"Open Cherry Studio Settings -> Model Provider -> Add Custom Provider (OpenAI-compatible).",
-				fmt.Sprintf("Set API Host to %s and paste your Portico API key (redacted above as %s).", openAIBase, redactedKey),
+				fmt.Sprintf("Set API Host to %s and paste your Tollarch API key (redacted above as %s).", openAIBase, redactedKey),
 				fmt.Sprintf("Add model %q and click Check to verify connectivity.", cleanModel),
 			},
 			ReadOnly: true,
@@ -470,7 +470,7 @@ func GenerateClientSnippet(clientID, baseURL, apiKey, model string) (ClientSnipp
 			},
 			Instructions: []string{
 				"Open Cursor Settings -> Models -> OpenAI API Key.",
-				fmt.Sprintf("Enable Override OpenAI Base URL, enter %s, and paste your Portico API key (redacted above as %s).", openAIBase, redactedKey),
+				fmt.Sprintf("Enable Override OpenAI Base URL, enter %s, and paste your Tollarch API key (redacted above as %s).", openAIBase, redactedKey),
 				fmt.Sprintf("Add custom model %q and click Verify.", cleanModel),
 			},
 			ReadOnly: true,
@@ -494,7 +494,7 @@ func GenerateClientSnippet(clientID, baseURL, apiKey, model string) (ClientSnipp
 			},
 			Instructions: []string{
 				"Open Open WebUI Admin Panel -> Settings -> Connections -> OpenAI API (or configure the environment variables above).",
-				fmt.Sprintf("Set the API Base URL to %s and paste your Portico API key (redacted above as %s).", openAIBase, redactedKey),
+				fmt.Sprintf("Set the API Base URL to %s and paste your Tollarch API key (redacted above as %s).", openAIBase, redactedKey),
 				fmt.Sprintf("Save and select %q in the model selector.", cleanModel),
 			},
 			ReadOnly: true,
@@ -528,7 +528,7 @@ func GenerateClientSnippet(clientID, baseURL, apiKey, model string) (ClientSnipp
 			},
 			Instructions: []string{
 				"Open Dify Settings -> Model Provider -> OpenAI-API-compatible -> Add Model.",
-				fmt.Sprintf("Set API endpoint URL to %s and paste your Portico API key (redacted above as %s).", openAIBase, redactedKey),
+				fmt.Sprintf("Set API endpoint URL to %s and paste your Tollarch API key (redacted above as %s).", openAIBase, redactedKey),
 				fmt.Sprintf("Enter Model Name %q, choose Chat mode, and click Save.", cleanModel),
 			},
 			ReadOnly: true,
@@ -808,7 +808,7 @@ func buildApplyOptions(
 		opts.HasCredentials = false
 	case manifest.ConfigFormatYAML:
 		if m.ID != "dsh" {
-			return ApplyOptions{}, fmt.Errorf("%w: portico has no YAML settings for %q", ErrInvalidOptions, m.ID)
+			return ApplyOptions{}, fmt.Errorf("%w: tollarch has no YAML settings for %q", ErrInvalidOptions, m.ID)
 		}
 		opts.Format = FormatYAMLManagedBlock
 		opts.ManagedTOML = dshPatch(endpointForProtocol(baseURL, m.Protocol), model, modelList(model, models))
@@ -851,10 +851,10 @@ func buildManagedJSON(
 		}
 		return map[string]any{
 			"$schema": "https://opencode.ai/config.json",
-			"model":   "portico/" + model,
+			"model":   "tollarch/" + model,
 			"provider": map[string]any{
-				"portico": map[string]any{
-					"name": "Portico",
+				"tollarch": map[string]any{
+					"name": "Tollarch",
 					"npm":  "@ai-sdk/openai-compatible",
 					"options": map[string]any{
 						"baseURL": endpoint,
@@ -872,7 +872,7 @@ func buildManagedJSON(
 		}
 		return map[string]any{
 			"providers": map[string]any{
-				"portico": map[string]any{
+				"tollarch": map[string]any{
 					"baseUrl": endpoint,
 					"api":     "openai-responses",
 					"apiKey":  apiKey,
@@ -918,7 +918,7 @@ func buildManagedJSON(
 	}
 	if len(root) == 0 {
 		root["providers"] = map[string]any{
-			"portico": providerPayload,
+			"tollarch": providerPayload,
 		}
 	}
 	return root, true
@@ -939,7 +939,7 @@ func isValidTOMLSection(section string) bool {
 
 func buildManagedTOML(m manifest.HarnessManifest, baseURL, model string) (string, error) {
 	endpoint := endpointForProtocol(baseURL, m.Protocol)
-	section := "model_providers.portico"
+	section := "model_providers.tollarch"
 	if m.TOMLBlock != nil && strings.TrimSpace(m.TOMLBlock.Section) != "" {
 		section = strings.TrimSpace(m.TOMLBlock.Section)
 		if !isValidTOMLSection(section) {
@@ -947,12 +947,12 @@ func buildManagedTOML(m manifest.HarnessManifest, baseURL, model string) (string
 		}
 	}
 	return fmt.Sprintf(`model = %s
-model_provider = "portico"
+model_provider = "tollarch"
 
 [%s]
-name = "Portico"
+name = "Tollarch"
 base_url = %s
-env_key = "PORTICO_API_KEY"
+env_key = "TOLLARCH_API_KEY"
 wire_api = %s`,
 		quoted(model),
 		section,
@@ -972,9 +972,9 @@ func buildManagedENV(
 		kv[k] = expandTemplateValue(tmpl, endpoint, apiKey, model, env)
 	}
 	if len(kv) == 0 {
-		kv["PORTICO_BASE_URL"] = endpoint
-		kv["PORTICO_API_KEY"] = apiKey
-		kv["PORTICO_MODEL"] = model
+		kv["TOLLARCH_BASE_URL"] = endpoint
+		kv["TOLLARCH_API_KEY"] = apiKey
+		kv["TOLLARCH_MODEL"] = model
 	}
 
 	keys := make([]string, 0, len(kv))
@@ -1056,11 +1056,11 @@ func wireAPIForProtocol(proto manifest.Protocol) string {
 func maskAPIKey(apiKey string) string {
 	trimmed := strings.TrimSpace(apiKey)
 	if trimmed == "" {
-		return "<PORTICO_API_KEY>"
+		return "<TOLLARCH_API_KEY>"
 	}
 	switch {
-	case strings.HasPrefix(trimmed, "ptc_"):
-		return "ptc_****"
+	case strings.HasPrefix(trimmed, "tla_"):
+		return "tla_****"
 	case strings.HasPrefix(trimmed, "sk-"):
 		return "sk-****"
 	default:

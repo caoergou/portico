@@ -10,8 +10,8 @@ import (
 
 // Read limits once at startup. Every egress path owns its own idle pool.
 var (
-	egressIdleTotal   = egressIdleLimit("PORTICO_EGRESS_MAX_IDLE_CONNS", 512)
-	egressIdlePerHost = min(egressIdleTotal, egressIdleLimit("PORTICO_EGRESS_MAX_IDLE_CONNS_PER_HOST", 128))
+	egressIdleTotal   = egressIdleLimit("TOLLARCH_EGRESS_MAX_IDLE_CONNS", 512)
+	egressIdlePerHost = min(egressIdleTotal, egressIdleLimit("TOLLARCH_EGRESS_MAX_IDLE_CONNS_PER_HOST", 128))
 )
 
 func egressIdleLimit(name string, fallback int) int {

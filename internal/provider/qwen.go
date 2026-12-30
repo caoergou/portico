@@ -22,7 +22,7 @@ const (
 
 var qwen = Definition{
 	ID: "qwen", Name: "Alibaba Cloud Model Studio",
-	CredentialEnv: "PORTICO_CHANNEL_KEY_QWEN",
+	CredentialEnv: "TOLLARCH_CHANNEL_KEY_QWEN",
 	// Official directory: https://help.aliyun.com/zh/model-studio/list-models
 	// GET https://{WorkspaceId}.<region>.maas.aliyuncs.com/api/v1/models,
 	// Bearer auth, paginated with page_no/page_size and output.total.

@@ -19,8 +19,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/caoergou/portico/internal/egress"
-	"github.com/caoergou/portico/internal/model"
+	"github.com/caoergou/tollarch/internal/egress"
+	"github.com/caoergou/tollarch/internal/model"
 )
 
 const maxMCPResponseBytes = 8 << 20
@@ -324,7 +324,7 @@ func (u *Upstream) session(ctx context.Context, credKey string, headers map[stri
 	params, _ := json.Marshal(map[string]any{
 		"protocolVersion": ProtocolVersion,
 		"capabilities":    map[string]any{},
-		"clientInfo":      map[string]any{"name": "portico", "version": "0"},
+		"clientInfo":      map[string]any{"name": "tollarch", "version": "0"},
 	})
 	_, sess, err := u.post(ctx, headers, "", Request{JSONRPC: "2.0", ID: u.id(), Method: "initialize", Params: params})
 	if err != nil {

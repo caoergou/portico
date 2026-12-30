@@ -1,21 +1,21 @@
 profile: selfhost
-listen: "${PORTICO_LISTEN:-:8080}"
-public_url: !env PORTICO_PUBLIC_URL
+listen: "${TOLLARCH_LISTEN:-:8080}"
+public_url: !env TOLLARCH_PUBLIC_URL
 optional_plugin_dirs:
-  - path: /etc/portico/selfhost/plugins
-    when_any_env: [PORTICO_UPSTREAM_MODEL, PORTICO_UPSTREAM_BASE_URL, PORTICO_SECRET_MODEL_UPSTREAM_API_KEY]
-# Portico persists operational state, sealed credentials, and the usage ledger in SQLite WAL
-# (or PostgreSQL when PORTICO_DATABASE_URL is configured).
-database: /var/lib/portico/portico.db
-catalog_url: "${PORTICO_CATALOG_URL:-https://models.dev/api.json}"
+  - path: /etc/tollarch/selfhost/plugins
+    when_any_env: [TOLLARCH_UPSTREAM_MODEL, TOLLARCH_UPSTREAM_BASE_URL, TOLLARCH_SECRET_MODEL_UPSTREAM_API_KEY]
+# Tollarch persists operational state, sealed credentials, and the usage ledger in SQLite WAL
+# (or PostgreSQL when TOLLARCH_DATABASE_URL is configured).
+database: /var/lib/tollarch/tollarch.db
+catalog_url: "${TOLLARCH_CATALOG_URL:-https://models.dev/api.json}"
 
 oidc:
-  issuer: !env PORTICO_OIDC_ISSUER
-  client_id: !env PORTICO_OIDC_CLIENT_ID
-  client_secret: !env PORTICO_OIDC_CLIENT_SECRET
-  session_secret: !env PORTICO_SESSION_SECRET
+  issuer: !env TOLLARCH_OIDC_ISSUER
+  client_id: !env TOLLARCH_OIDC_CLIENT_ID
+  client_secret: !env TOLLARCH_OIDC_CLIENT_SECRET
+  session_secret: !env TOLLARCH_SESSION_SECRET
   user_claim: sub
-  admin_subject: !env-optional PORTICO_ADMIN_SUB
+  admin_subject: !env-optional TOLLARCH_ADMIN_SUB
   default_groups: [selfhost]
 
 groups:

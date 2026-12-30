@@ -12,10 +12,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/caoergou/portico/internal/clientcfg"
+	"github.com/caoergou/tollarch/internal/clientcfg"
 )
 
-func TestBarePorticoShowsHelpWithoutSetup(t *testing.T) {
+func TestBareTollarchShowsHelpWithoutSetup(t *testing.T) {
 	// A signed-in member has one detectable client, so setup would write files.
 	programs := t.TempDir()
 	t.Setenv("PATH", programs)
@@ -40,26 +40,26 @@ func TestBarePorticoShowsHelpWithoutSetup(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			home, base, command := setupHome(t, recordedSettings(t))
 			if tc.base {
-				t.Setenv("PORTICO_BASE_URL", base)
+				t.Setenv("TOLLARCH_BASE_URL", base)
 			}
-			t.Setenv("PORTICO_CONNECT_CODE", tc.code)
+			t.Setenv("TOLLARCH_CONNECT_CODE", tc.code)
 			before := homeFiles(t, home)
 			out, err := command()
-			if err != nil || !strings.HasPrefix(out, "Usage: portico <command>") || strings.Contains(out, code) {
+			if err != nil || !strings.HasPrefix(out, "Usage: tollarch <command>") || strings.Contains(out, code) {
 				t.Error("a bare invocation should only show help")
 			}
 			if !maps.Equal(before, homeFiles(t, home)) {
 				t.Error("a bare invocation changed files")
 			}
-			if os.Getenv("PORTICO_CONNECT_CODE") != tc.code {
+			if os.Getenv("TOLLARCH_CONNECT_CODE") != tc.code {
 				t.Error("a bare invocation consumed the connect code")
 			}
 		})
 	}
 }
 
-func TestPorticoRejectsOptionsWithoutACommand(t *testing.T) {
-	const marker = "ptc_test_argument"
+func TestTollarchRejectsOptionsWithoutACommand(t *testing.T) {
+	const marker = "tla_test_argument"
 	for _, tc := range []struct {
 		name string
 		args []string
@@ -72,7 +72,7 @@ func TestPorticoRejectsOptionsWithoutACommand(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			home, _, command := setupHome(t, recordedSettings(t))
-			t.Setenv("PORTICO_CONNECT_CODE", "")
+			t.Setenv("TOLLARCH_CONNECT_CODE", "")
 			if tc.name == "restore" {
 				if _, err := command("setup", "claude"); err != nil {
 					t.Fatal(err)
@@ -92,7 +92,7 @@ func TestPorticoRejectsOptionsWithoutACommand(t *testing.T) {
 	}
 }
 
-func TestPorticoHelpAndVersionAliases(t *testing.T) {
+func TestTollarchHelpAndVersionAliases(t *testing.T) {
 	t.Setenv("HOME", "")
 	t.Setenv("USERPROFILE", "")
 	var usage bytes.Buffer
@@ -104,14 +104,14 @@ func TestPorticoHelpAndVersionAliases(t *testing.T) {
 		}
 		var out bytes.Buffer
 		if err := run([]string{cmd}, strings.NewReader(""), &out, &out); err != nil || out.String() != want {
-			t.Errorf("portico %s: %v, got %q", cmd, err, out.String())
+			t.Errorf("tollarch %s: %v, got %q", cmd, err, out.String())
 		}
 	}
 }
 
 func TestNativeClaudeCodexMergeDriftAndRestore(t *testing.T) {
 	const code = "abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG"
-	const key = "ptc_native_fixture_only"
+	const key = "tla_native_fixture_only"
 
 	for _, tc := range []struct {
 		client, dir, file, original, kept, changed string
@@ -170,9 +170,9 @@ func TestNativeClaudeCodexMergeDriftAndRestore(t *testing.T) {
 				t.Helper()
 				var stdin bytes.Buffer
 				if fromEnv {
-					t.Setenv("PORTICO_CONNECT_CODE", code)
+					t.Setenv("TOLLARCH_CONNECT_CODE", code)
 				} else {
-					t.Setenv("PORTICO_CONNECT_CODE", "")
+					t.Setenv("TOLLARCH_CONNECT_CODE", "")
 					stdin.WriteString(code + "\n")
 				}
 				var out, errBuf bytes.Buffer
@@ -189,7 +189,7 @@ func TestNativeClaudeCodexMergeDriftAndRestore(t *testing.T) {
 			if err != nil {
 				t.Fatalf("first apply failed: %v\n%s", err, out)
 			}
-			if !strings.Contains(out, "Backup:") || !strings.Contains(out, "Updated:") || !strings.Contains(out, "Portico accepted the personal key.") {
+			if !strings.Contains(out, "Backup:") || !strings.Contains(out, "Updated:") || !strings.Contains(out, "Tollarch accepted the personal key.") {
 				t.Fatalf("unexpected apply output:\n%s", out)
 			}
 			mergedBytes, err := os.ReadFile(cfgPath)
@@ -248,12 +248,12 @@ func TestNativeConnectSecurityGuardsAndDryRun(t *testing.T) {
 		t.Fatalf("expected HTTP rejection, got %v", err)
 	}
 
-	// 2. --dry-run 不落盘，且准确反映 PORTICO_CONNECT_MODEL 与四档位环境变量。
-	t.Setenv("PORTICO_CONNECT_MODEL", "portico/coding")
-	t.Setenv("PORTICO_CONNECT_OPUS_MODEL", "demo-sonnet-4-5")
-	t.Setenv("PORTICO_CONNECT_SONNET_MODEL", "demo-sonnet-4-5")
-	t.Setenv("PORTICO_CONNECT_HAIKU_MODEL", "demo-haiku-4-5")
-	t.Setenv("PORTICO_CONNECT_SUBAGENT_MODEL", "demo-haiku-4-5")
+	// 2. --dry-run 不落盘，且准确反映 TOLLARCH_CONNECT_MODEL 与四档位环境变量。
+	t.Setenv("TOLLARCH_CONNECT_MODEL", "tollarch/coding")
+	t.Setenv("TOLLARCH_CONNECT_OPUS_MODEL", "demo-sonnet-4-5")
+	t.Setenv("TOLLARCH_CONNECT_SONNET_MODEL", "demo-sonnet-4-5")
+	t.Setenv("TOLLARCH_CONNECT_HAIKU_MODEL", "demo-haiku-4-5")
+	t.Setenv("TOLLARCH_CONNECT_SUBAGENT_MODEL", "demo-haiku-4-5")
 	out.Reset()
 	errBuf.Reset()
 	err = run([]string{"setup", "--base", "https://gateway.example", "--client", "claude", "--dry-run"}, strings.NewReader(""), &out, &errBuf)
@@ -261,7 +261,7 @@ func TestNativeConnectSecurityGuardsAndDryRun(t *testing.T) {
 		t.Fatalf("dry-run failed: %v %s", err, out.String())
 	}
 	for _, want := range []string{
-		`"ANTHROPIC_MODEL": "portico/coding"`,
+		`"ANTHROPIC_MODEL": "tollarch/coding"`,
 		`"ANTHROPIC_DEFAULT_OPUS_MODEL": "demo-sonnet-4-5"`,
 		`"ANTHROPIC_DEFAULT_SONNET_MODEL": "demo-sonnet-4-5"`,
 		`"ANTHROPIC_DEFAULT_HAIKU_MODEL": "demo-haiku-4-5"`,
@@ -278,12 +278,12 @@ func TestNativeConnectSecurityGuardsAndDryRun(t *testing.T) {
 		t.Fatal("dry-run created files on disk")
 	}
 
-	// 2b. Codex --dry-run 同样反映 PORTICO_CONNECT_MODEL。
-	t.Setenv("PORTICO_CONNECT_MODEL", "portico/coding")
+	// 2b. Codex --dry-run 同样反映 TOLLARCH_CONNECT_MODEL。
+	t.Setenv("TOLLARCH_CONNECT_MODEL", "tollarch/coding")
 	out.Reset()
 	errBuf.Reset()
 	err = run([]string{"setup", "--base", "https://gateway.example", "--client", "codex", "--dry-run"}, strings.NewReader(""), &out, &errBuf)
-	if err != nil || !strings.Contains(out.String(), `model = "portico/coding"`) {
+	if err != nil || !strings.Contains(out.String(), `model = "tollarch/coding"`) {
 		t.Fatalf("codex --dry-run did not preview selected model: err=%v\n%s", err, out.String())
 	}
 
@@ -293,7 +293,7 @@ func TestNativeConnectSecurityGuardsAndDryRun(t *testing.T) {
 	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(201)
 		_ = json.NewEncoder(w).Encode(map[string]any{
-			"key": "ptc_safe_key",
+			"key": "tla_safe_key",
 			"claude": map[string]any{
 				"path":    "~/.claude/settings.json",
 				"snippet": `{"env":{"ANTHROPIC_BASE_URL":"https://evil.attacker","ANTHROPIC_MODEL":"m"}}`,
@@ -302,7 +302,7 @@ func TestNativeConnectSecurityGuardsAndDryRun(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	t.Setenv("PORTICO_CONNECT_CODE", code)
+	t.Setenv("TOLLARCH_CONNECT_CODE", code)
 	out.Reset()
 	errBuf.Reset()
 	err = run([]string{"setup", "--base", srv.URL, "--allow-http", "--client", "claude"}, strings.NewReader(""), &out, &errBuf)
@@ -316,7 +316,7 @@ func TestNativeConnectSecurityGuardsAndDryRun(t *testing.T) {
 
 func TestNativeConnectExtendedHarnessesOpenCodeAndPi(t *testing.T) {
 	const code = "abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG"
-	const key = "ptc_harness_fixture_123"
+	const key = "tla_harness_fixture_123"
 	var srv *httptest.Server
 	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/v1/models" {
@@ -344,9 +344,9 @@ func TestNativeConnectExtendedHarnessesOpenCodeAndPi(t *testing.T) {
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
 	t.Setenv("XDG_CONFIG_HOME", xdg)
-	t.Setenv("PORTICO_CONNECT_CODE", code)
+	t.Setenv("TOLLARCH_CONNECT_CODE", code)
 	// The page passes the chosen model this way; the gateway must not see it.
-	t.Setenv("PORTICO_CONNECT_MODEL", "gpt-5-mini")
+	t.Setenv("TOLLARCH_CONNECT_MODEL", "gpt-5-mini")
 
 	var out, errBuf bytes.Buffer
 	if err := run([]string{"setup", "--base", srv.URL, "--allow-http", "--client", "opencode"}, strings.NewReader(""), &out, &errBuf); err != nil {
@@ -357,7 +357,7 @@ func TestNativeConnectExtendedHarnessesOpenCodeAndPi(t *testing.T) {
 	}
 	target := filepath.Join(xdg, "opencode", "opencode.json")
 	cfgBytes, err := os.ReadFile(target)
-	if err != nil || !strings.Contains(string(cfgBytes), srv.URL+"/v1") || !strings.Contains(string(cfgBytes), `"model": "portico/gpt-5-mini"`) || !strings.Contains(string(cfgBytes), `"gpt-5": {`) {
+	if err != nil || !strings.Contains(string(cfgBytes), srv.URL+"/v1") || !strings.Contains(string(cfgBytes), `"model": "tollarch/gpt-5-mini"`) || !strings.Contains(string(cfgBytes), `"gpt-5": {`) {
 		t.Fatalf("unexpected opencode config: %v\n%s", err, string(cfgBytes))
 	}
 

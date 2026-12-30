@@ -9,10 +9,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/pricing"
-	"github.com/caoergou/portico/internal/quota"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/pricing"
+	"github.com/caoergou/tollarch/internal/quota"
 )
 
 const free = -1
@@ -404,7 +404,7 @@ func TestVideoRefusalAgreesWithRecords(t *testing.T) {
 			if got["limit_source"] != wantSource || !strings.Contains(msg, wantAmount) || !strings.Contains(msg, wantNext) {
 				t.Errorf("%s answer: source=%v msg=%q (want %s, %q, %q)", name, got["limit_source"], msg, wantSource, wantAmount, wantNext)
 			}
-			id := w.Header().Get("X-Portico-Request-Id")
+			id := w.Header().Get("X-Tollarch-Request-Id")
 			var audit struct {
 				Rows []auditedRow `json:"rows"`
 			}

@@ -14,7 +14,7 @@ function fake(handler: (path: string, body: Record<string, unknown>) => unknown)
   vi.stubGlobal("window", { location: { origin: "https://gateway.invalid" } })
   const fetch = vi.fn(async (url, init) => {
     const result = handler(new URL(url).pathname, init.body ? JSON.parse(init.body) : undefined)
-    return Response.json(result, { status: typeof result === "number" ? result : 200, headers: { "X-Portico-Request-Id": "trace-id" } })
+    return Response.json(result, { status: typeof result === "number" ? result : 200, headers: { "X-Tollarch-Request-Id": "trace-id" } })
   })
   vi.stubGlobal("fetch", fetch)
   return fetch
@@ -63,7 +63,7 @@ describe("provider actions", () => {
     vi.stubGlobal("window", { location: { origin: "https://gateway.invalid" } })
     const network = vi.fn()
       .mockResolvedValueOnce(Response.json({ error: { type: "egress_address_blocked", message: "hidden provider response" } },
-        { status: 502, headers: { "X-Portico-Request-Id": "blocked-id" } }))
+        { status: 502, headers: { "X-Tollarch-Request-Id": "blocked-id" } }))
       .mockResolvedValueOnce(Response.json({ sync_state: { upstream: [] }, diff: { truncated: false } }))
     vi.stubGlobal("fetch", network)
     const error = await sync(account).catch(err => err)
@@ -89,7 +89,7 @@ describe("provider actions", () => {
     vi.stubGlobal("window", { location: { origin: "https://gateway.invalid" } })
     vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(Response.json(
       { error: { type: "provider_rate_limited", message: "hidden provider response" } },
-      { status: 502, headers: { "X-Portico-Request-Id": "limited-id" } })))
+      { status: 502, headers: { "X-Tollarch-Request-Id": "limited-id" } })))
     const error = await sync(account).catch(err => err)
     expect(error).toBeInstanceOf(RateLimited)
     expect(error.requestId).toBe("limited-id")
@@ -99,7 +99,7 @@ describe("provider actions", () => {
   it("keeps a console address refusal distinct from a failed save or provider probe", async () => {
     vi.stubGlobal("window", { location: { origin: "https://old.invalid" } })
     const error = { code: "origin_mismatch", type: "origin_mismatch", expected_origin: "https://new.invalid" }
-    const network = vi.fn(async () => Response.json({ error }, { status: 403, headers: { "X-Portico-Request-Id": "req-origin" } }))
+    const network = vi.fn(async () => Response.json({ error }, { status: 403, headers: { "X-Tollarch-Request-Id": "req-origin" } }))
     vi.stubGlobal("fetch", network)
     const problem = { code: error.code, requestId: "req-origin", detail: { expectedOrigin: error.expected_origin } }
     const route = { id: "a", name: "a", public_model: "Alpha", upstream_model: "a", priority: 0, revision: 6, enabled: false, protocol: "anthropic" }
@@ -189,7 +189,7 @@ describe("provider actions", () => {
   ])("keeps every saved setting of the account when it %s", async (_name, act) => {
     const saved = {
       billing_mode: "subscription_quota" as const, cost_factor_bps: 8000, preferred_currency: "CNY",
-      default_groups: ["Readers"], proxy: "office", credential_env: "PORTICO_CHANNEL_KEY_TEST", icon: "openai", weight: 3, auto_sync: false,
+      default_groups: ["Readers"], proxy: "office", credential_env: "TOLLARCH_CHANNEL_KEY_TEST", icon: "openai", weight: 3, auto_sync: false,
     }
     const routes = [["on", true], ["idle", false]].map(([id, enabled]) => ({ id: String(id), name: String(id), public_model: String(id),
       upstream_model: String(id), priority: 3, revision: 6, enabled: Boolean(enabled), protocol: "anthropic" }))

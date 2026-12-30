@@ -47,18 +47,18 @@ func TestCommandLinePageShowsRealOutput(t *testing.T) {
 		t.Helper()
 		var out bytes.Buffer
 		if err := run(args, strings.NewReader(""), &out, &out); err != nil {
-			t.Fatalf("portico %v: %v\n%s", args, err, out.String())
+			t.Fatalf("tollarch %v: %v\n%s", args, err, out.String())
 		}
 		return strings.TrimSpace(strings.NewReplacer(srv.URL, "https://ai.example.com", home, "/home/alice").Replace(out.String()))
 	}
-	got := map[string]string{"portico login": command("login", "--base", srv.URL, "--allow-http")}
+	got := map[string]string{"tollarch login": command("login", "--base", srv.URL, "--allow-http")}
 	for _, client := range []string{"codex", "claude"} {
 		command("setup", client)
 	}
 	for _, name := range []string{"status", "usage", "models"} {
-		got["portico "+name] = command(name)
+		got["tollarch "+name] = command(name)
 	}
-	got["portico reset claude"] = command("reset", "claude")
+	got["tollarch reset claude"] = command("reset", "claude")
 
 	raw, err := os.ReadFile(page)
 	var shown map[string]string

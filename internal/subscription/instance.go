@@ -7,7 +7,7 @@ import (
 	"net/url"
 	"slices"
 
-	"github.com/caoergou/portico/internal/extension"
+	"github.com/caoergou/tollarch/internal/extension"
 )
 
 // Instance contains non-secret, opaque references from the operator's
