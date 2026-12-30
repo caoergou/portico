@@ -8,7 +8,7 @@
 
 每家供应商只需接入一次，密钥留在网关里。同事在 Claude Code、Codex CLI 等工具里使用自己的 Portico 密钥。定时任务使用有负责人的服务账号。
 
-**周报跑到第九步时预算不够，前八步还收费吗？** 等演示唤醒时，可以先看[周报任务（Weekly report）的账单示例](docs/demo.zh-CN.md)。前八次请求已经计入共用额度。第九次请求在转发前被拒绝，这一次不收费。演示使用模拟供应商。
+[每人一把密钥，团队共用预算（15 秒演示）](https://eric.run.place/portico/media/team-keys-zh.mp4) · 无声 MP4，使用模拟数据。
 
 ## 能做什么
 
@@ -46,7 +46,7 @@
 
 ## 体验 Portico
 
-[在线演示](https://portico-demo-1jbz.onrender.com)免注册。服务休眠后，首次打开可能要等一分钟。
+[在线演示](https://portico-demo-1jbz.onrender.com)免注册。服务休眠后，首次打开可能要等一分钟。等待时可以先看[如何核对一份周报的费用](docs/demo.zh-CN.md)。
 
 想在自己电脑上跑演示，只需要 Docker。下面一行命令会从本仓库构建并启动，首次构建要几分钟。演示用的是模拟供应商，不需要 API 密钥。
 
