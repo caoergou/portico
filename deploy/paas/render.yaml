@@ -1,4 +1,5 @@
-# The owner triggers a deployment from main at most once a day, after checks pass.
+# For caoergou/portico only. Set up demo-verified first (see README.md).
+# GitHub advances this branch daily after CI. Do not watch every push to main.
 # Shared changes reset after 24 hours or a restart. Use only simulated data.
 # Enter the HTTPS address Render shows after creation, including any suffix.
 services:
@@ -6,8 +7,8 @@ services:
     name: portico-demo
     runtime: docker
     plan: free
-    branch: main
-    autoDeployTrigger: 'off'
+    branch: demo-verified
+    autoDeployTrigger: commit
     healthCheckPath: /readyz
     envVars:
       - key: PORTICO_DEMO_PUBLIC_URL
