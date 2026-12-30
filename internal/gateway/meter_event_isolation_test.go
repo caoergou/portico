@@ -325,14 +325,16 @@ func (s timedSink) Emit(ctx context.Context, _ ext.MeterEvent) error {
 	s.calls.Add(1)
 	s.busy.Add(1)
 	defer s.busy.Add(-1)
-	defer context.AfterFunc(ctx, s.ended)()
-	ended := ctx.Done()
-	if !s.watches {
-		ended = nil
-	}
+	finished := time.After(s.takes)
 	select {
-	case <-ended:
-	case <-time.After(s.takes):
+	case <-ctx.Done():
+		// Record cancellation here. A deferred stop can prevent an AfterFunc
+		// from running even after Done has closed.
+		s.ended()
+		if !s.watches {
+			<-finished
+		}
+	case <-finished:
 	}
 	return nil
 }
