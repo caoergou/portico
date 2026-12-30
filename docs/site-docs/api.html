@@ -1604,7 +1604,7 @@ retains only the ID in tab storage.</p>
 <tr>
 <td><code>POST /portal/api/cli-login/allow</code>, <code>…/deny</code></td>
 <td>Signed-in portal session and same-origin JSON <code>{"code":"K7QF-29XM"}</code></td>
-<td><code>204</code>. The same <code>404</code> as lookup for any unknown or closed code.</td>
+<td><code>204</code>. Only a successful <code>allow</code> returns <code>X-Tollarch-Cli-Key-Id</code>, the 32-character lowercase hexadecimal ID of the key that this terminal can collect. Use it to filter your own usage. The ID cannot sign in, collect a key or authorize a request. The same <code>404</code> as lookup for any unknown or closed code.</td>
 </tr>
 <tr>
 <td><code>POST /connect/exchange</code></td>

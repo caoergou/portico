@@ -52,10 +52,11 @@ export function SetupTool({ config, os, prefs, watch, onCopyContext, manifest: s
         <CommandLine primary key={install} label={t("cli.installLabel")} value={install} onCopy={copied} />
         <p className="text-muted-foreground">{t("cli.installHint")}</p>
       </div>
-      <div className="space-y-2">
+      <details className="space-y-2">
+        <summary className="min-h-11 cursor-pointer py-3 font-medium text-primary">{t("tools.optionalSetup", names[config.client])}</summary>
         <p>{t("tools.afterInstall", names[config.client])}</p>
         <CommandLine key={command} label={t("tools.runLabel")} value={command} onCopy={copied} />
-      </div>
+      </details>
     </div>
   )
   const choices = setupQuery(config.client, { model: config.model, os, claudeTiers: prefs.claudeTiers })
@@ -74,21 +75,8 @@ export function SetupTool({ config, os, prefs, watch, onCopyContext, manifest: s
 
 type Result = { match?: { time: string; request_id: string }; recent?: boolean; timeout?: boolean; error?: unknown }
 
-export type ComputerLogin = { name: string; system: string; started_at: string; expires_at: string }
-
-// The terminal collects its key after Allow. A name alone can also belong to a
-// personal key or a previous login. Only the gateway knows which keys came from login.
-async function computerKey(login: ComputerLogin, signal: AbortSignal) {
-  type Computer = { name: string; system?: string; key_id: string; signed_in_at: string }
-  const { computers } = await portalJSON<{ computers: Computer[] }>("/portal/api/sign-ins", {
-    signal,
-    validate: data => Array.isArray(data?.computers) && data.computers.every(c =>
-      typeof c?.name === "string" && typeof c.key_id === "string" && !!c.key_id && Number.isFinite(Date.parse(c.signed_in_at))),
-  })
-  const matches = computers.filter(c => c.name === login.name && c.system === login.system &&
-    Date.parse(c.signed_in_at) >= Date.parse(login.started_at) && Date.parse(c.signed_in_at) < Date.parse(login.expires_at))
-  return matches.length === 1 ? matches[0].key_id : undefined
-}
+// The member's approval response names the exact key the terminal will collect.
+export type ComputerLogin = { name: string; keyId: string }
 
 type VerificationProps = {
   client?: SetupClient; model?: string; computer?: ComputerLogin
@@ -123,7 +111,8 @@ function Watch({ client, model = "", computer, models, keyId, observeOnly, onSuc
     const controller = new AbortController()
     const { signal } = controller
     const ignored = ignoredRef.current
-    let id = keyId
+    const id = computer?.keyId ?? keyId
+    const path = "/portal/api/usage" + usageQuery(id, { n: "20" })
     let first = true
     let timer: number | undefined
     const timeout = window.setTimeout(() => { controller.abort(); setResult({ timeout: true }) }, 600000)
@@ -131,16 +120,6 @@ function Watch({ client, model = "", computer, models, keyId, observeOnly, onSuc
       if (signal.aborted) return
       if (!document.hidden) {
         try {
-          if (computer && !id) {
-            id = await computerKey(computer, signal)
-            if (signal.aborted) return
-            if (!id) {
-              setStartedChecking(true)
-              timer = window.setTimeout(check, 4000)
-              return
-            }
-          }
-          const path = "/portal/api/usage" + usageQuery(id, { n: "20" })
           const { recent } = await portalJSON<{ recent: Usage[] }>(path, {
             onReadBoundary: (boundary) => { if (first) gatewayStart = boundary },
             signal, validate: (data) => validUsage(data) && data.recent.every((row) => typeof row.request_id === "string" && !!row.request_id),

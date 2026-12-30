@@ -1895,15 +1895,15 @@ test('the note in the dialog that replaces a key follows the choice', async t =>
 });
 
 test('the page that allowed a sign-in waits for a request from that computer', async t => {
-  const row = { status: 'ok', capability: 'model:any', client: 'codex', key: 'erin-dev-tollarch', key_id: 'new-device' };
+  const row = { status: 'ok', capability: 'model:any', client: 'codex', key: 'erin-dev-tollarch', key_id: 'a'.repeat(32) };
   const usage = { recent: [] };
   const device = { name: waiting.name, system: waiting.system, signed_in_at: new Date().toISOString(), key_id: row.key_id };
   const computers = [{ ...device, key_id: 'old-device', signed_in_at: new Date(Date.parse(waiting.started_at) - 1000).toISOString() }];
   const ui = await cliLogin(t, path => {
     if (path.endsWith('/lookup')) return json(waiting);
-    if (path.endsWith('/allow')) return new Response(null, { status: 204 });
+    if (path.endsWith('/allow')) return new Response(null, { status: 204, headers: { 'X-Tollarch-Cli-Key-Id': row.key_id } });
     if (path.endsWith('/sign-ins')) return json({ computers });
-    assert.equal(path, '/portal/api/usage?n=20&key=new-device');
+    assert.equal(path, '/portal/api/usage?n=20&key=' + row.key_id);
     return json(usage);
   });
   const timers = new Map();
@@ -1915,7 +1915,7 @@ test('the page that allowed a sign-in waits for a request from that computer', a
   assert.match(ui.el.textContent, /Return to the terminal.*send a message.*First request.*Waiting for a request from this computer/s);
   assert.equal(ui.el.all(n => n.getAttribute('data-variant') === 'default').length, 0, 'nothing here looks like the next step but the steps');
   const at = () => new Date(Date.now() + 1000).toISOString();
-  assert.ok(!ui.calls.some(c => c.url.includes('/usage?')), 'the previous sign-in cannot prove setup');
+  assert.ok(ui.calls.some(c => c.url.endsWith('/usage?n=20&key=' + row.key_id)), 'check only the ID assigned by the gateway');
   computers.push(device);
   usage.recent = [{ ...row, time: at(), request_id: 'previous', key_id: 'old-device' },
     { ...row, time: at(), request_id: 'elsewhere', key: 'other-pc-tollarch' },
@@ -1925,9 +1925,53 @@ test('the page that allowed a sign-in waits for a request from that computer', a
   usage.recent = [{ ...row, time: at(), request_id: 'first' }, ...usage.recent];
   await poll();
   assert.match(ui.el.textContent, /This computer sent a request and got a reply\. Setup is complete\./);
+  assert.doesNotMatch(ui.el.textContent, /send a message|may cost money/i, 'success must not ask for a second paid request');
   assert.ok(ui.el.tags('a').some(a => a.getAttribute('href') === '/usage?record=first'));
   assert.equal(timers.has(4000), false);
   assert.ok(!ui.calls.some(c => c.url.includes('/portal/api/cli-login/') && !/lookup|allow/.test(c.url)));
+});
+
+test('overlapping sign-ins with the same name and system never verify one another', async t => {
+  const current = 'a'.repeat(32), other = 'b'.repeat(32);
+  for (const both of [false, true]) await t.test(both ? 'both collected' : 'only the other collected', async t => {
+    const device = { name: waiting.name, system: waiting.system, signed_in_at: waiting.started_at };
+    const computers = [{ ...device, key_id: other }];
+    if (both) computers.push({ ...device, key_id: current });
+    const success = { status: 'ok', capability: 'model:any', client: 'codex', key: 'erin-dev-tollarch', time: new Date().toISOString() };
+    const recent = [{ ...success, key_id: other, request_id: 'other' }];
+    const ui = await cliLogin(t, path => {
+      if (path.endsWith('/lookup')) return json(waiting);
+      if (path.endsWith('/allow')) return new Response(null, { status: 204, headers: { 'X-Tollarch-Cli-Key-Id': current } });
+      if (path.endsWith('/sign-ins')) return json({ computers });
+      return json({ recent });
+    });
+    const timers = new Map();
+    ui.win.setTimeout = (fn, ms) => { timers.set(ms, fn); return ms; };
+    ui.win.clearTimeout = id => typeof id === 'number' ? timers.delete(id) : clearTimeout(id);
+    await ui.click('Allow');
+    assert.doesNotMatch(ui.el.textContent, /Setup is complete/, 'the other computer cannot confirm this approval');
+    if (!both) computers.push({ ...device, key_id: current });
+    recent.push({ ...success, key_id: current, request_id: 'this-approval' });
+    await act(async () => timers.get(4000)());
+    assert.match(ui.el.textContent, /Setup is complete/);
+    assert.ok(ui.el.tags('a').some(a => a.getAttribute('href') === '/usage?record=this-approval'));
+    assert.ok(!ui.calls.some(c => c.url.endsWith('/sign-ins')));
+    assert.deepEqual(ui.calls.filter(c => c.url.includes('/usage?')).map(c => new URL(c.url).searchParams.get('key')), [current, current]);
+  });
+});
+
+test('approval without a valid key ID cannot attribute another computer’s request', async t => {
+  for (const id of ['', 'invalid']) await t.test(id || 'old gateway', async t => {
+    const ui = await cliLogin(t, path => {
+      if (path.endsWith('/lookup')) return json(waiting);
+      if (path.endsWith('/allow')) return new Response(null, { status: 204, headers: id ? { 'X-Tollarch-Cli-Key-Id': id } : {} });
+      return json({ computers: [], recent: [] });
+    });
+    await ui.click('Allow');
+    assert.match(ui.el.textContent, /Sign-in allowed.*My usage/s);
+    assert.doesNotMatch(ui.el.textContent, /Setup is complete|Waiting for a request/);
+    assert.ok(!ui.calls.some(c => c.url.includes('/usage?') || c.url.endsWith('/sign-ins')));
+  });
 });
 
 test('coming back from a sign-in starts the check, and a timeout offers to go on', async t => {
@@ -1975,6 +2019,11 @@ test('Client setup starts with the installation only when no computer is signed 
     assert.equal(install.test(ui.el.textContent), first);
     assert.equal(ui.el.tags('a').some(a => a.textContent === 'Install it first'), !first);
     assert.match(ui.el.textContent, /tollarch setup claude/);
+    if (first) {
+      const optional = ui.el.tags('details').find(d => d.textContent.includes('tollarch setup claude'));
+      assert.ok(optional && !optional.open, 'the installer works on its own');
+      assert.match(optional.tags('summary')[0].textContent, /Optional/);
+    }
     // Somebody without a key starts here, so the header leads to the other page.
     assert.ok(ui.el.tags('a').some(a => a.textContent === 'See models and limits' && a.getAttribute('href') === '/connect'));
   });

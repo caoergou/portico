@@ -225,8 +225,8 @@ irm https://ai.example.com/install.ps1 | iex
 
 1. Open the one-time link from the terminal within 10 minutes. Over SSH, open it on another computer.
 2. Check the computer and code. Select **Allow** only for a sign-in you started. If unsure, select **Deny**.
-3. Return to the terminal. Type `y` when asked to set up your client. If it still needs setup, run the `tollarch setup` command for that client in **Client setup**.
-4. Open that client and send a message. **This may cost money.** Keep the approval page open. It checks for a successful model request with the new computer key. For other settings, select **Choose another client or model**.
+3. Return to the terminal. Type `y` when asked to set up your client. If you skipped the client or want to use the selected model, expand **Optional setup** in **Client setup** and run the `tollarch setup` command.
+4. Keep the approval page open. It checks for a successful model request with the new computer key. If you have not sent one yet, open that client and send a message. **This may cost money.** For other settings, select **Choose another client or model**.
 
 - Your key stays private in your user configuration directory. The terminal never prints it.
 - `tollarch` backs up each client and writes the same key to its files. New terminals need no extra variables.

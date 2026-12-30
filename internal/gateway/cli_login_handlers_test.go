@@ -157,6 +157,57 @@ func TestCLILoginDeliversTheKeyOnceAndNeverLogsIt(t *testing.T) {
 	}
 }
 
+func TestCLILoginApprovalIdentifiesOnlyItsOwnKey(t *testing.T) {
+	g, h, alice, bob := newSelfhostSecurityEnv(t, connectTestURL)
+	t.Cleanup(func() { _ = g.Access.Close() })
+	const header = "X-Tollarch-Cli-Key-Id"
+	first := startCLILoginForTest(t, h, "192.0.2.20")
+	second := startCLILoginForTest(t, h, "192.0.2.20")
+	decide := func(login cliLoginReply, action string, cookie *http.Cookie, status int) string {
+		t.Helper()
+		w := cliLoginCall(h, "/portal/api/cli-login/"+action, "192.0.2.21", codeBody(login.Code), asSession(cookie))
+		cliLoginOK(t, w, status)
+		id := w.Header().Get(header)
+		if status == 204 && action == "allow" {
+			if w.Body.Len() != 0 || len(id) != 32 || strings.Trim(id, "0123456789abcdef") != "" {
+				t.Fatal("approval must return only an opaque key ID in its header")
+			}
+		} else if id != "" {
+			t.Fatal("only a successful approval may reveal the key ID")
+		}
+		return id
+	}
+	decide(first, "lookup", bob, 200)
+	a := decide(first, "allow", bob, 204)
+	b := decide(second, "allow", bob, 204)
+	if a == b || len(g.Access.ListKeys("bob")) != 0 {
+		t.Fatal("overlapping approvals must reserve distinct IDs without issuing keys")
+	}
+	decide(first, "allow", alice, 404)
+	decide(first, "lookup", alice, 404)
+	decide(startCLILoginForTest(t, h, "192.0.2.20"), "deny", bob, 204)
+	collect := func(login cliLoginReply, want string) {
+		t.Helper()
+		poll := cliLoginCall(h, "/connect/login/poll", "192.0.2.20", `{"secret":"`+login.Secret+`"}`, nil)
+		got := cliLoginOK(t, poll, 201)
+		member, err := g.Access.Authenticate(got.Key)
+		if err != nil || member.User != "bob" || member.KeyID != want || poll.Header().Get(header) != "" {
+			t.Fatal("the terminal received a key unrelated to its own approval")
+		}
+		if _, err := g.Access.Authenticate(want); err == nil {
+			t.Fatal("the approval ID must not authenticate a request")
+		}
+	}
+	collect(second, b)
+	if keys := g.Access.ListKeys("bob"); len(keys) != 1 || keys[0].ID != b {
+		t.Fatal("only the second terminal has collected its key")
+	}
+	collect(first, a)
+	if keys := g.Access.ListKeys("bob"); len(keys) != 2 || keys[0].Name != keys[1].Name {
+		t.Fatal("both terminals should be signed in with the same name")
+	}
+}
+
 func TestKeyListCountsComputersThatSignedIn(t *testing.T) {
 	g, h, alice, bob := newSelfhostSecurityEnv(t, connectTestURL)
 	t.Cleanup(func() { _ = g.Access.Close() })
@@ -407,7 +458,8 @@ func TestPostgresCLILoginAcrossReplicas(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := b.g.Access.DecideCLILogin(ctx, code, "bob", true, "allow"); err != nil {
+	wantID, err := b.g.Access.DecideCLILoginWithKeyID(ctx, code, "bob", true, "allow")
+	if err != nil {
 		t.Fatal(err)
 	}
 	var mu sync.Mutex
@@ -427,8 +479,8 @@ func TestPostgresCLILoginAcrossReplicas(t *testing.T) {
 		})
 	}
 	wg.Wait()
-	if issued != 1 || len(b.g.Access.ListKeys("bob")) != 1 {
-		t.Fatalf("issued %d keys, want 1", issued)
+	if keys := b.g.Access.ListKeys("bob"); issued != 1 || len(keys) != 1 || keys[0].ID != wantID {
+		t.Fatalf("issued %d keys, want one with the ID promised by the other replica", issued)
 	}
 	limited := 0
 	for i := range 40 {

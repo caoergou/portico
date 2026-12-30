@@ -4,7 +4,7 @@ import { PortalErrorView, PortalLoading } from "@/components/portal"
 import { Button } from "@/components/ui/button"
 import { useI18n } from "@/i18n"
 import { useTime } from "@/lib/time-zone"
-import { hasPortalKey, portalJSON, PortalError } from "@/lib/portal"
+import { hasPortalKey, portalFetch, portalJSON, PortalError, responseError } from "@/lib/portal"
 import { cliCodePattern, CLI_LOGIN_PATH } from "@/lib/routes"
 import { signInURL, signOut, type Me } from "@/lib/session"
 import { cliLoginSetupPath } from "@/lib/setup-context"
@@ -12,7 +12,7 @@ import { AccountError, AccountPage, Field, useAccountAction } from "./signin/acc
 import { Verification, type ComputerLogin } from "./tools/installer"
 
 const closed = ["approved", "denied", "used", "expired", "cancelled"] as const
-type Closed = { status: "approved"; computer: ComputerLogin } | { status: "denied" | "unknown"; requestId?: string }
+type Closed = { status: "approved"; computer?: ComputerLogin } | { status: "denied" | "unknown"; requestId?: string }
 type Waiting = { status: "pending"; name: string; system: string; started_at: string; expires_at: string; expires_in: number
   address?: string; address_same?: boolean; address_location?: Place }
 type Login = Waiting | { status: (typeof closed)[number] }
@@ -24,9 +24,6 @@ function valid(data: Login) {
     (data.address === undefined || typeof data.address === "string") &&
     validPlace(data.address_location)
 }
-
-const send = <T,>(action: "lookup" | "allow" | "deny", code: string, signal: AbortSignal, validate?: (data: T) => boolean) =>
-  portalJSON<T>("/portal/api/cli-login/" + action, { method: "POST", body: { code }, signal, validate })
 
 function SwitchAccount({ code }: { code: string }) {
   const { t } = useI18n()
@@ -67,15 +64,18 @@ function CodeEntry({ submit }: { submit: (code: string) => void }) {
   )
 }
 
-function Allowed({ computer, setupHref }: { computer: ComputerLogin; setupHref: string }) {
+function Allowed({ computer, setupHref }: { computer?: ComputerLogin; setupHref: string }) {
   const { t } = useI18n()
   const [checking, setChecking] = useState(true)
+  const [complete, setComplete] = useState(false)
   return <>
-    <ol className="list-decimal space-y-1 ps-5">
+    {!complete && <ol className="list-decimal space-y-1 ps-5">
       <li>{t("cli.login.stepTerminal")}</li>
       <li>{t("cli.login.stepMessage")}</li>
-    </ol>
-    <Verification computer={computer} models={[]} active={checking} setActive={setChecking} />
+    </ol>}
+    {computer
+      ? <Verification computer={computer} models={[]} active={checking} setActive={setChecking} onSuccess={() => setComplete(true)} />
+      : <p><a className={link} href="/usage">{t("cli.login.checkUsage")}</a></p>}
     <p><a className={link} href={setupHref}>{t("cli.login.setup")}</a></p>
   </>
 }
@@ -103,8 +103,16 @@ function Confirm({ me, code, login, close }: {
   // Only these two buttons send a decision. Nothing is sent when the page opens.
   const decide = (allow: boolean) => run(async (signal) => {
     try {
-      await send(allow ? "allow" : "deny", code, signal)
-      close(allow ? { status: "approved", computer: login } : { status: "denied" })
+      const response = await portalFetch("/portal/api/cli-login/" + (allow ? "allow" : "deny"), {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code }), signal,
+      })
+      if (signal.aborted) return
+      if (!response.ok) throw responseError(response)
+      if (!allow) return close({ status: "denied" })
+      // Older gateways and proxies may omit the ID. Never infer it from the device name.
+      const keyId = response.headers.get("X-Tollarch-Cli-Key-Id")
+      const computer = keyId && /^[a-f0-9]{32}$/.test(keyId) ? { keyId, name: login.name } : undefined
+      close({ status: "approved", computer })
     } catch (error) {
       // Older gateways reported a closed sign-in as 409.
       if (!(error instanceof PortalError) || (error.status !== 409 && error.status !== 404)) throw error
@@ -165,7 +173,9 @@ function Review({ me, code }: { me: Me; code: string }) {
   useEffect(() => {
     if (keyOnly || !cliCodePattern.test(code)) return
     const control = new AbortController()
-    send<Login>("lookup", code, control.signal, valid).then(
+    portalJSON<Login>("/portal/api/cli-login/lookup", {
+      method: "POST", body: { code }, signal: control.signal, validate: valid,
+    }).then(
       (data) => {
         // A previous gateway may still return a closed status. Show approval or
         // denial only in response to a decision made on this page.
