@@ -68,7 +68,7 @@ type RowProps = {
   aside?: React.ReactNode
   /** Actions at the end of the row, which never tick the model. */
   end?: React.ReactNode
-  /** On a phone the actions stand below the name instead of beside it. */
+  /** Let the aside wrap under the name, then stack the actions on phones. */
   endBelow?: boolean
   children?: React.ReactNode
 }
@@ -82,8 +82,8 @@ export function ModelRow({ id, name, title, pick, muted, mark, notes, facts, det
         {pick && <input type="checkbox" className="size-4 shrink-0 scroll-mb-40 accent-primary max-sm:mt-0.5" checked={pick.checked}
           disabled={pick.disabled} onChange={pick.toggle} />}
         {mark && <span className="shrink-0 max-sm:mt-0.5">{mark}</span>}
-        <span className="flex min-w-0 grow items-center gap-x-4 max-sm:flex-wrap">
-          <span className="min-w-0 grow wrap-anywhere max-sm:basis-full">
+        <span className={cn("flex min-w-0 grow items-center gap-x-4", endBelow ? "flex-wrap" : "max-sm:flex-wrap")}>
+          <span className={cn("min-w-0 grow wrap-anywhere max-sm:basis-full", endBelow && "sm:basis-40")}>
             <span className="flex flex-wrap items-baseline gap-x-2">
               <span className={cn("font-semibold", muted && "text-muted-foreground")} title={title}>{name || id}</span>
               {notes}

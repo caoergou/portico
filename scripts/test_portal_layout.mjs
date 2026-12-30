@@ -122,6 +122,55 @@ async function measure({ path, testId, lang, theme, width }) {
       errors.push("clipped provider access choice")
     }
   }
+  if (path === "/vendors/new") {
+    const list = main.querySelector("[data-testid=vendor-model-list]")
+    const rows = visible("[data-testid=vendor-model-list] [data-model-id]")
+    if (!shown(list) || !rows.length) throw new Error("Missing provider model list")
+    const bounds = list.getBoundingClientRect()
+    if (list.scrollWidth > list.clientWidth || bounds.left < 0 || bounds.right > width) {
+      errors.push("provider model list overflows horizontally")
+    }
+    // The price heading sits outside the scrolling list. Either can overflow
+    // independently while the page itself stays within the viewport.
+    const fits = el => {
+      if (!shown(el) || clipped(el)) return false
+      const rect = el.getBoundingClientRect()
+      return rect.width > 0 && rect.left >= bounds.left && rect.right <= bounds.right
+    }
+    const unit = lang === "en" ? "USD / million tokens" : "USD / 百万 Token"
+    if (width >= 640) {
+      const header = list.previousElementSibling
+      const price = header?.lastElementChild
+      const title = lang === "en" ? "Input / output price" : "输入 / 输出价"
+      if (!fits(price) || clipped(header) || !price.innerText.includes(title) || !price.innerText.includes(unit)) {
+        errors.push("missing or clipped provider price heading")
+      }
+      // Simulate a long catalog. Near the wrapping point the scrollbar can
+      // push the date below the model while its heading stays in a column.
+      const date = lang === "en" ? "Released" : "发布时间"
+      const dateHead = [...header.querySelectorAll("span")].find(el => el.innerText === date)
+      const released = rows[0].querySelector("label > span > span:last-child")
+      const previous = list.style.overflowY
+      list.style.overflowY = "scroll"
+      if (!fits(dateHead) || !fits(released) || !/^\d{4}-\d{2}-\d{2}$/.test(released.innerText) ||
+          Math.abs(dateHead.getBoundingClientRect().left - released.getBoundingClientRect().left) > 1) {
+        errors.push("provider release date and heading do not line up with a scrollbar")
+      }
+      list.style.overflowY = previous
+    }
+    // The demo's short names and IDs may wrap, but never letter by letter.
+    const readable = el => fits(el) && el.innerText.trim() && el.offsetHeight <= 2 * parseFloat(getComputedStyle(el).lineHeight)
+    for (const row of rows) {
+      const name = row.querySelector("label .font-semibold")
+      const id = row.querySelector("label code")
+      if (!readable(name) || (id && !readable(id))) errors.push("unreadable provider model " + row.dataset.modelId)
+      const price = row.querySelector("[data-testid=vendor-price]")
+      const pair = price?.getAttribute("aria-label")?.match(/\d[\d.,]* \/ \d[\d.,]*$/)?.[0]
+      if (!fits(price) || !pair || !price.innerText.includes(pair) || (width < 640 && !price.innerText.includes(unit))) {
+        errors.push("missing or clipped provider price for " + row.dataset.modelId)
+      }
+    }
+  }
   if (path === "/models/demo-gpt-6-2-sol" && !controls.some(el => el.matches('header button[data-copy-name="demo-gpt-6-2-sol"]'))) {
     throw new Error("Missing model name copy button")
   }
@@ -332,7 +381,8 @@ async function exercise(page, origin) {
     await page.run('localStorage.setItem("tollarch-lang","' + lang + '"); localStorage.setItem("tollarch-theme","' + theme + '")')
     for (const [path, testId] of views) {
       await page.go(origin + path)
-      for (const width of [1360, 375]) {
+      const widths = path === "/vendors/new" ? [1360, 1200, 900, 899, 758, 640, 375] : [1360, 375]
+      for (const width of widths) {
         const label = [lang, theme, width, path].join(" ")
         const context = JSON.stringify({ path, testId, lang, theme, width })
         await page.resize(width)
@@ -347,7 +397,7 @@ async function exercise(page, origin) {
         }
       }
     }
-    console.log(lang, theme, views.size, "views × 2 widths")
+    console.log(lang, theme, views.size, "views × 2 widths + 5 provider catalog widths")
   }
   console.log(scenarios, "scenarios,", headings, "headings,", controls, "controls")
   assert(!failures.length, failures.join("\n"))
