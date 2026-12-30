@@ -29,7 +29,9 @@ type MockIDP struct {
 	Issuer   string
 	ClientID string
 	Intro    map[string]string
+	keyOnce  sync.Once
 	key      *rsa.PrivateKey
+	keyErr   error
 	mu       sync.Mutex
 	codes    map[string]mockAuthCode
 	People   []mockPerson
@@ -50,10 +52,9 @@ type mockAuthCode struct {
 	expires     time.Time
 }
 
-// NewMockIDP creates a provider with a fresh signing key.
+// NewMockIDP creates a provider with its own signing key, generated on first use.
 func NewMockIDP(issuer, clientID string) *MockIDP {
-	k, _ := rsa.GenerateKey(rand.Reader, 2048)
-	return &MockIDP{Issuer: issuer, ClientID: clientID, key: k, codes: map[string]mockAuthCode{}, People: []mockPerson{
+	return &MockIDP{Issuer: issuer, ClientID: clientID, codes: map[string]mockAuthCode{}, People: []mockPerson{
 		{"alice", "Alice Admin", "alice@example.com", map[string]string{
 			"en": "Administrator. Sees the whole team: spending, limits, providers and the record of every request.",
 			"zh": "管理员。能看到整个团队的花费、上限、供应商和每一条请求记录。"}, true},
@@ -65,12 +66,19 @@ func NewMockIDP(issuer, clientID string) *MockIDP {
 	}}
 }
 
+func (p *MockIDP) signingKey() (*rsa.PrivateKey, error) {
+	p.keyOnce.Do(func() {
+		p.key, p.keyErr = rsa.GenerateKey(rand.Reader, 2048)
+	})
+	return p.key, p.keyErr
+}
+
 // KeySet verifies tokens signed by this provider without HTTP discovery.
-func (p *MockIDP) KeySet() oidc.KeySet { return staticKeySet{&p.key.PublicKey} }
+func (p *MockIDP) KeySet() oidc.KeySet { return mockKeySet{p} }
 
-type staticKeySet struct{ pub *rsa.PublicKey }
+type mockKeySet struct{ provider *MockIDP }
 
-func (s staticKeySet) VerifySignature(_ context.Context, jwt string) ([]byte, error) {
+func (s mockKeySet) VerifySignature(_ context.Context, jwt string) ([]byte, error) {
 	parts := strings.Split(jwt, ".")
 	if len(parts) != 3 {
 		return nil, fmt.Errorf("malformed jwt")
@@ -80,7 +88,11 @@ func (s staticKeySet) VerifySignature(_ context.Context, jwt string) ([]byte, er
 		return nil, err
 	}
 	h := sha256.Sum256([]byte(parts[0] + "." + parts[1]))
-	if err := rsa.VerifyPKCS1v15(s.pub, crypto.SHA256, h[:], sig); err != nil {
+	key, err := s.provider.signingKey()
+	if err != nil {
+		return nil, err
+	}
+	if err := rsa.VerifyPKCS1v15(&key.PublicKey, crypto.SHA256, h[:], sig); err != nil {
 		return nil, err
 	}
 	return base64.RawURLEncoding.DecodeString(parts[1])
@@ -95,7 +107,14 @@ func (p *MockIDP) sign(claims map[string]any) string {
 	head := b64(map[string]string{"alg": "RS256", "typ": "JWT", "kid": "mock"})
 	body := b64(claims)
 	h := sha256.Sum256([]byte(head + "." + body))
-	sig, _ := rsa.SignPKCS1v15(rand.Reader, p.key, crypto.SHA256, h[:])
+	key, err := p.signingKey()
+	if err != nil {
+		return ""
+	}
+	sig, err := rsa.SignPKCS1v15(rand.Reader, key, crypto.SHA256, h[:])
+	if err != nil {
+		return ""
+	}
 	return head + "." + body + "." + base64.RawURLEncoding.EncodeToString(sig)
 }
 
@@ -117,7 +136,12 @@ func (p *MockIDP) Handler() http.Handler {
 		})
 	})
 	mux.HandleFunc("/jwks", func(w http.ResponseWriter, _ *http.Request) {
-		pub := p.key.PublicKey
+		key, err := p.signingKey()
+		if err != nil {
+			http.Error(w, "mock signing key unavailable", http.StatusInternalServerError)
+			return
+		}
+		pub := key.PublicKey
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{"keys": []any{map[string]string{"kty": "RSA", "alg": "RS256", "use": "sig", "kid": "mock",
 			"n": base64.RawURLEncoding.EncodeToString(pub.N.Bytes()), "e": base64.RawURLEncoding.EncodeToString(big.NewInt(int64(pub.E)).Bytes())}}})
@@ -188,6 +212,10 @@ func (p *MockIDP) Handler() http.Handler {
 			"name":               authCode.person.Name,
 			"preferred_username": authCode.person.User,
 		})
+		if idt == "" {
+			http.Error(w, "mock signing failed", http.StatusInternalServerError)
+			return
+		}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{"access_token": randString(), "token_type": "Bearer", "expires_in": 3600, "id_token": idt})
 	})
