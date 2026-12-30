@@ -260,20 +260,6 @@ type liveUpstream struct {
 	CooldownRemainingSeconds *int64        `json:"cooldown_remaining_seconds"`
 }
 
-// lastCallCanceled supplies the request-level fallback for both stats views.
-// Search records interrupted reads in FailureStage, without the timing and
-// stream fields of a model call. A search reply read without interruption
-// can still be unusable before the caller leaves.
-func lastCallCanceled(capability, status, recorded string, attempts []meter.Attempt) bool {
-	if capability == access.WebSearch && len(attempts) > 0 {
-		last := attempts[len(attempts)-1]
-		if last.HTTPStatus > 0 && last.FailureStage == "" {
-			return false
-		}
-	}
-	return canceledRequest(status, recorded, attempts)
-}
-
 func (g *Gateway) handleLiveStats(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	window, windowErr := time.ParseDuration(q.Get("window"))
