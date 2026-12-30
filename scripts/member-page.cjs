@@ -171,7 +171,7 @@ test('the page answers what limits a member, from where, and what the group give
   const ui = await open(t, '/people/bob', api);
   assert.match(ui.text(), /Bob.*bob@example\.test.*Spending limit \(UTC\).*Change limit.*\$43\.00 \/ \$50\.00.*86% Near limit · \$7\.00 left.*This month · Limit per member · Eng Team/);
   const cells = ui.find('table').tags('tr').slice(1).map(row => row.tags('td').map(n => n.textContent));
-  assert.match(cells[0].join('|'), /^Monthly\|Personal limitNone\|Limit per member of the group\$50\.00 Eng Team\|Default limit for everyone\$30\.00, not used\|In effect \$50\.00$/);
+  assert.match(cells[0].join('|'), /^Monthly\|Personal limitNone\|Limit per member of the group\$50\.00 Eng Team\|Default limit for everyone\$30\.00, not used\|In effect \$50\.00\$43\.00 used · 86% · Near limit$/);
   assert.match(cells[1].join('|'), /Weekly.*None.*Not set.*Not set.*No limit/);
   assert.match(ui.text(), /first one that is set applies.*never added up/);
   assert.match(ui.el.by('data-testid', 'shared-limits').textContent, /Also limited byShared group limit · Eng Team · all 2 members and any service accounts together\$?.*Monthly \$180\.00 \/ \$300\.00View group/);
@@ -201,6 +201,19 @@ test('limits of several groups that cannot be compared all apply, and the page s
   assert.match(ui.text(), /no exchange rate for EUR.*needed to tell which group has the highest limit.*the highest amount of each currency applies\. Set exchange rates/);
   await change(ui);
   assert.match(ui.find('form').textContent, /Monthly 20\.00 EUR and \$50\.00, from Design · Eng Team/);
+});
+
+test('the daily row includes usage even when the top meter shows today', async t => {
+  const daily = used('person', 5, 4.5, { period: 'daily' });
+  const cached = used('person', 5, 4.375, { period: 'daily' });
+  const { store, api } = gateway({ '/admin/api/people': () => Response.json({ people: [{ ...bob, limits: [cached, ...bob.limits] }] }) });
+  store.limits = [{ period: 'daily', currency: 'USD', amount: usd(5) }];
+  store.extra = { periods: policy([]).periods.map(p => p.period === 'daily'
+    ? { ...p, personal: set(5), source: 'person', in_effect: [daily] } : p) };
+  const ui = await open(t, '/people/bob', api);
+  assert.match(ui.text(), /\$4\.50 \/ \$5\.00.*90% Near limit/);
+  const day = ui.find('table').tags('tr').at(-1);
+  assert.match(day.textContent, /Daily.*In effect \$5\.00\$4\.50 used · 90% · Near limit/);
 });
 
 test('every limit says how many requests are missing, not only the closest one', async t => {
@@ -243,7 +256,7 @@ test('a limit in one period only names the right source for every period', async
   store.limits = [{ period: 'weekly', currency: 'USD', amount: usd(25) }];
   const ui = await open(t, '/people/bob', api);
   const rows = ui.find('table').tags('tr').slice(1).map(n => n.textContent);
-  assert.match(rows[0], /Personal limitNone.*\$50\.00 Eng Team.*In effect \$50\.00$/);
+  assert.match(rows[0], /Personal limitNone.*\$50\.00 Eng Team.*In effect \$50\.00\$43\.00 used · 86% · Near limit$/);
   assert.match(rows[1], /Personal limit\$25\.00.*In effect \$25\.00\$20\.00 used · 80% · Near limit/);
   assert.match(rows[2], /No limit$/);
 });
