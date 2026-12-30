@@ -611,9 +611,28 @@ func (g *Gateway) handleSearch(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, resp)
 }
 
+// A missing query is rejected before entitlement and quota checks. Keep the
+// same input error even if the caller could not have made a valid search.
+func (g *Gateway) rejectMissingSearchQuery(ctx context.Context, p *access.Principal) (category.SearchResponse, string, error) {
+	err := badRequestHint("Query is required.")
+	if p == nil {
+		return category.SearchResponse{}, "", err
+	}
+	call := &Call{
+		RequestID: newID(), Principal: p, Started: time.Now(), Client: recordedClient(ctx),
+		Capability: access.WebSearch, Status: "error", Err: err.Error(),
+		microdollars: new(int64), priceSource: priceNoEgress,
+	}
+	bindRecordedRequestID(ctx, call.RequestID)
+	// MCP defers attribution. A failed read or ledger write must not hide the input error.
+	ctx, _ = withDeferredBillingGroup(ctx)
+	_ = g.recordDurableCall(ctx, call)
+	return category.SearchResponse{}, call.RequestID, err
+}
+
 func (g *Gateway) search(ctx context.Context, p *access.Principal, req category.SearchRequest, r *http.Request) (category.SearchResponse, string, error) {
 	if req.Query == "" {
-		return category.SearchResponse{}, "", badRequestHint("Query is required.")
+		return g.rejectMissingSearchQuery(ctx, p)
 	}
 	ctx, err := withMCPBillingGroup(ctx)
 	if err != nil {
