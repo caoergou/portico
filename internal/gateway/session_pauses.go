@@ -248,10 +248,12 @@ func (g *Gateway) savePause(ctx context.Context, st access.ConfigRepository, id,
 }
 
 func (g *Gateway) withTask(r *http.Request, body map[string]any) *http.Request {
-	if task := g.traceKey.requestTask(principalFrom(r.Context()), r.Header, body); task.source != "" {
-		return r.WithContext(context.WithValue(r.Context(), taskContextKey{}, task))
+	// The decoded body can change or clear a client marker read at ingress.
+	task := g.traceKey.requestTask(principalFrom(r.Context()), r.Header, body)
+	if task == taskFromContext(r.Context()) {
+		return r
 	}
-	return r
+	return r.WithContext(context.WithValue(r.Context(), taskContextKey{}, task))
 }
 
 const pauseCode = "session_paused"

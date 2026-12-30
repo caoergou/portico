@@ -707,16 +707,22 @@ func (g *Gateway) requestBillingContext(r *http.Request, p *access.Principal) (c
 		// MCP also serves discovery and notifications. Resolve only when a
 		// tool reaches metering, and use the same result for the whole request.
 		return g.deferBillingGroup(ctx, p), nil
-	case "/v1/embeddings", "/v1/rerank", "/v1/audio/transcriptions", "/v1/audio/translations", "/v1/audio/speech":
-		ctx = g.withTask(r.WithContext(ctx), nil).Context()
-	case "/v1/chat/completions", "/v1/responses", "/v1/messages", "/v1/decisions",
+	case "/v1/embeddings", "/v1/rerank", "/v1/audio/transcriptions", "/v1/audio/translations", "/v1/audio/speech",
+		"/v1/chat/completions", "/v1/responses", "/v1/messages", "/v1/decisions",
 		"/portal/api/try", "/portal/api/try/chat/completions", "/portal/api/try/responses",
 		"/portal/api/try/messages", "/portal/api/try/decisions":
-		// The handlers resolve task headers together with body markers.
+		// Model handlers refine task attribution with body markers once decoded.
+		return g.withHeaderAttribution(r.WithContext(ctx))
 	default:
 		return ctx, nil
 	}
-	return g.withBillingGroup(ctx, p)
+}
+
+// Capture the authenticated caller's task and billing group even if the
+// upload stops before the handler can decode the body.
+func (g *Gateway) withHeaderAttribution(r *http.Request) (context.Context, error) {
+	ctx := g.withTask(r, nil).Context()
+	return g.withBillingGroup(ctx, principalFrom(ctx))
 }
 
 type deferredBillingGroupKey struct{}
