@@ -348,6 +348,50 @@ func TestOfficialPricingDoesNotAcceptManualMatches(t *testing.T) {
 
 const chooseGPT = `{"official_price":{"list":"openai","model":"gpt-x"}}`
 
+func TestOfficialPricingRejectsBulkChoicesBeforeCheckingPrices(t *testing.T) {
+	e := newTermsEnv(t)
+	e.choose(routeRefs(t, e.env, "a", "pool"), 200)
+	c := e.conn()
+	c.Deployments = append(c.Deployments, Deployment{ID: "another", Name: "another", Protocol: string(chatAPI), PublicModel: "another", UpstreamModel: "gpt-x"})
+	if _, err := e.g.saveConnection(c, false); err != nil {
+		t.Fatal(err)
+	}
+	e.billing(yuanTerms)
+	if e.supplier().OfficialPrice == nil || e.directory().of(t, "a", "another").OfficialPrice != nil || e.billed("another") == "none" {
+		t.Fatal("need a saved link and an automatic price without a link")
+	}
+	pick := func(t *testing.T, want int, names ...string) {
+		t.Helper()
+		var models []any
+		for _, name := range names {
+			models = append(models, map[string]any{"routes": routeRefs(t, e.env, "a", name), "official_price": pricing.OfficialLink{List: "openai", Model: "gpt-x"}})
+		}
+		body, _ := json.Marshal(map[string]any{"models": models})
+		w := limitsRequest(t, e.env, "PUT", "/admin/api/suppliers/official-prices", "alice", "", string(body), want)
+		if want == 400 && !strings.Contains(w.Body.String(), "matches official prices automatically") {
+			t.Fatalf("unexpected refusal: %s", w.Body)
+		}
+	}
+	const action = "supplier.official_price.choose"
+	before, rev := e.watermark().Sequence, e.conn().Revision
+	for _, names := range [][]string{{"another"}, {"pool"}, {"pool", "another"}} {
+		t.Run(strings.Join(names, "+"), func(t *testing.T) {
+			pick(t, 400, names...)
+		})
+	}
+	if e.watermark().Sequence != before || e.conn().Revision != rev || len(e.audits(action)) != 1 ||
+		e.supplier().OfficialPrice == nil || e.directory().of(t, "a", "another").OfficialPrice != nil {
+		t.Fatal("a rejected batch changed the account or wrote an audit event")
+	}
+	e.billing(`{"official_pricing":null}`)
+	before = e.watermark().Sequence
+	pick(t, 200, "pool", "another")
+	pick(t, 200, "pool", "another")
+	if e.watermark().Sequence != before+1 || len(e.audits(action)) != 2 || e.directory().of(t, "a", "another").OfficialPrice == nil {
+		t.Fatal("without terms, fill the missing link once and keep the repeated batch a no-op")
+	}
+}
+
 func TestOfficialPricingPreservesOtherPrices(t *testing.T) {
 	e := newTermsEnv(t)
 	e.save(`{"upstream_model":"gpt-x-1017"}`, 200)
@@ -365,8 +409,11 @@ func TestOfficialPricingPreservesOtherPrices(t *testing.T) {
 	e.save(`{"rate_card":{"currency":"CNY","input_microdollars_per_1m":2000000,"output_microdollars_per_1m":8000000,"cache_read_microdollars_per_1m":1000000}}`, 200)
 	e.native(e.call(), "rate_card", 2_000+4_000+800) // the amounts typed are the ones charged, in their currency
 	e.choose(stale, 409)
-	e.choose(routeRefs(t, e.env, "a", "pool"), 409)
+	e.choose(routeRefs(t, e.env, "a", "pool"), 400)
 	e.save(chooseGPT, 400)
+	e.native(e.call(), "rate_card", 6_800)
+	e.billing(`{"official_pricing":null}`)
+	e.choose(routeRefs(t, e.env, "a", "pool"), 409)
 	e.native(e.call(), "rate_card", 6_800)
 }
 

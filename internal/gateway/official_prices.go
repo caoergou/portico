@@ -58,14 +58,22 @@ func (g *Gateway) officialOffers(ch Channel, catalogID string) (offers []officia
 	return offers
 }
 
+// A batch must check the policy before skipping saved links or reporting price conflicts.
+func (c *Connection) checkManualOfficialPrice() error {
+	if c.OfficialPricing != nil {
+		return badRequestHint("This account matches official prices automatically. Set a custom price to override the match.")
+	}
+	return nil
+}
+
 // checkOfficialPrice refuses a link to anything but an offer. The amounts come
 // from the catalog, never from the request.
 func (g *Gateway) checkOfficialPrice(c Connection, d Deployment, s supplierSettings) error {
 	if s.OfficialPrice == nil {
 		return nil
 	}
-	if c.OfficialPricing != nil {
-		return badRequestHint("This account matches official prices automatically. Set a custom price to override the match.")
+	if err := c.checkManualOfficialPrice(); err != nil {
+		return err
 	}
 	row, err := c.channel(d)
 	if err != nil {
@@ -95,6 +103,9 @@ func (g *Gateway) chooseOfficialPrices(models []officialChoice, actor auditActor
 	list := make([]supplierChange, len(models))
 	for i, m := range models {
 		list[i] = supplierChange{m.Routes, func(c *Connection, first Deployment, routes []*Deployment) error {
+			if err := c.checkManualOfficialPrice(); err != nil {
+				return err
+			}
 			var todo []*Deployment
 			for _, d := range routes {
 				if d.rateCardID == nil && d.OfficialPrice.Same(&m.OfficialPrice) {
