@@ -51,6 +51,7 @@ export type SupplierStatus = {
   // The chosen price of a list, and those that can be chosen.
   official_price?: OfficialPrice
   official_offers?: OfficialPrice[]
+  published_in?: string[]
   // Applies once the own or the official price is removed. Absent when there is none.
   price_without_own?: Price
   // What follows while there is no price, or would be none without the own one.

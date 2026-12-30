@@ -100,6 +100,7 @@ var migrationTables = []migrationTableSpec{
 	{"channel_billing_policies", []string{"channel_id"}, "channel_id ASC", []string{
 		"channel_id", "billing_mode", "cost_factor_bps", "preferred_currency",
 	}},
+	{"channel_official_pricing", []string{"channel_id"}, "channel_id ASC", []string{"channel_id", "currency", "rate_micros"}},
 	{"deployments", []string{"id"}, "id ASC", []string{
 		"id", "channel_id", "name", "protocol", "public_model", "upstream_model", "base_path",
 		"priority", "weight", "input_modalities_json", "rate_card_id", "soft_budget_microdollars",

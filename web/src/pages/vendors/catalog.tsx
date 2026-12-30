@@ -13,11 +13,14 @@ import { cn } from "@/lib/utils"
 import { FamilySection, ModelRow, PriceHead, priceText, PriceText, toggled } from "../models/model-list"
 import { editableRate } from "../models/validation"
 import { BaseModel } from "./base-model"
+import { ContractPrice } from "../models/facts"
+import type { Otherwise } from "../models/price-form"
+import { PriceWhenAdded } from "./official-pricing"
 import { PriceEditor } from "./price"
-import { canPick, catalogQuery, catalogRate, formatRatePair, normalizeModel, priceBeforeSaving, suggested, suggestedRate, validModel, type Billing } from "./account"
+import { canPick, catalogQuery, catalogRate, contractOf, formatRatePair, normalizeModel, priceBeforeSaving, suggested, suggestedRate, validModel, type Billing } from "./account"
 import { validCard } from "./actions"
 import { SORTS, modelFamilies, partitionCatalog, releaseDate, shownPrice, sortModels, type Sort } from "./catalog-list"
-import { MAX_SELECTION, type Catalog, type Model, type Preset, type Rate } from "./contract"
+import { MAX_SELECTION, type Account, type Catalog, type Model, type Preset, type Rate } from "./contract"
 import { type CatalogModel, type CatalogModelType, type Role, MODEL_TYPES, classifyModelType, recommendModels } from "./mainstream"
 
 type PickerProps = {
@@ -34,6 +37,8 @@ type PickerProps = {
   setBaseModels?: (baseModels: Map<string, string>) => void
   configured?: Set<string>
   billing?: Billing
+  /** The saved account that gets the models. */
+  account?: Account
   /** The billing settings can still change on the same page. */
   draft?: boolean
   hideLocalNotice?: boolean
@@ -103,19 +108,22 @@ type RowProps = {
   /** The directory has not answered, so nothing is known about the model. */
   unread: boolean
   billing?: Billing
+  /** Set when the account charges official prices. Only the gateway knows the price then. */
+  charging?: Account
   draft?: boolean
 }
 
-const CatalogRow = React.memo(function CatalogRow({ model: m, checked, full, role, override, baseModel, actions, unread, billing, draft }: RowProps) {
+const CatalogRow = React.memo(function CatalogRow({ model: m, checked, full, role, override, baseModel, actions, unread, billing, charging, draft }: RowProps) {
   const { t, locale } = useI18n()
   const [editing, setEditing] = React.useState(false)
   const pickable = canPick(m)
   const added = m.status === "configured"
-  const official = catalogRate(m)
-  const detected = suggestedRate(m)
+  const contract = contractOf(charging)
+  const official = contract ? { currency: contract.currency } : catalogRate(m)
+  const detected = charging ? undefined : suggestedRate(m)
   const rate = override ?? official
   const type = m.model_type // the saved row has no other source
-  const shown = shownPrice(rate)
+  const shown = shownPrice(rate, !!contract)
   const price = priceText(shown, type)
   const date = releaseDate(m)
   const successor = m.retired ? m.successor_model : undefined
@@ -124,11 +132,13 @@ const CatalogRow = React.memo(function CatalogRow({ model: m, checked, full, rol
   const reason = role && t("vendors.recommendedFor", t(`vendors.role.${role}`))
   // Of a model priced as another one, only the gateway knows the price.
   const unknown = unread || !!baseModel
-  const unpriced = unknown ? "—" : t("models.unpriced")
+  const unpriced = charging ? t("vendors.officialWhenAdded") : unknown ? "—" : t("models.unpriced")
   const preferred = billing?.preferred_currency
   const otherwise = unknown ? undefined : { price: priceBeforeSaving(m, billing), effect: "skipped",
     note: draft ? t("vendors.beforeBilling") : preferred && preferred !== rate.currency ? t("vendors.preferredFirst", preferred) : undefined }
-  const amount = unknown && !price ? <Unread label={t("vendors.price")} /> : <span className="whitespace-nowrap"><PriceText price={shown} type={type} /></span>
+  const amount = contract && override ? <ContractPrice price={{ source: "rate_card", currency: shown.currency, input: shown.input ?? null, output: shown.output ?? null }} type={type} /> : charging && !price ? <span className="text-xs whitespace-normal">{unpriced}</span> : unknown && !price ? <Unread label={t("vendors.price")} /> : <span className="whitespace-nowrap"><PriceText price={shown} type={type} /></span>
+  const editor = (otherwise?: Otherwise) => <PriceEditor close={() => setEditing(false)} rate={rate} contract={contract} type={type} otherwise={otherwise}
+    save={value => actions.setPrice(m.id, value)} remove={override ? () => actions.setPrice(m.id) : undefined} />
   return <ModelRow id={m.id} name={m.name} title={localizedCopy(locale, m.description, m.description_zh) || undefined} muted={!pickable && !checked}
     pick={{ checked: checked || added, tickable: pickable, highlight: checked, disabled: !checked && (!pickable || full), toggle: () => actions.toggle(m.id) }}
     notes={<>
@@ -156,13 +166,12 @@ const CatalogRow = React.memo(function CatalogRow({ model: m, checked, full, rol
         {t("vendors.useDetectedPrice", formatRatePair(t, detected, type))}
       </Button>}
     </div>}>
-    {editing && <PriceEditor close={() => setEditing(false)} rate={rate} type={type} otherwise={otherwise}
-      save={value => actions.setPrice(m.id, value)} remove={override ? () => actions.setPrice(m.id) : undefined} />}
+    {editing && (charging ? <PriceWhenAdded account={charging} model={m.id} baseModel={baseModel}>{editor}</PriceWhenAdded> : editor(otherwise))}
   </ModelRow>
 })
 
 export function CatalogPicker({
-  initialQuery, preset, base, billing, draft, snapshot, truncated, selected, change, prices, setPrices, baseModels, setBaseModels, configured, hideLocalNotice, onNames,
+  initialQuery, preset, base, billing, account, draft, snapshot, truncated, selected, change, prices, setPrices, baseModels, setBaseModels, configured, hideLocalNotice, onNames,
 }: PickerProps) {
   const { t } = useI18n()
   const [query, setQuery] = React.useState(initialQuery ?? "")
@@ -249,7 +258,8 @@ export function CatalogPicker({
 
   function renderRow(m: CatalogModel) {
     return <CatalogRow key={m.id} model={m} checked={marked.has(m.id)} full={full}
-      role={recommended.get(m.id)} override={prices.get(m.id)} baseModel={baseModels?.get(m.id)} actions={actions} unread={unread && !known.has(m.id)} billing={billing} draft={draft} />
+      role={recommended.get(m.id)} override={prices.get(m.id)} baseModel={baseModels?.get(m.id)} actions={actions} unread={unread && !known.has(m.id)} billing={billing} draft={draft}
+      charging={contractOf(account) && account} />
   }
 
   // Rows get one stable object, so ticking a model redraws that row only.
@@ -378,7 +388,7 @@ export function CatalogPicker({
         <div aria-hidden className="flex items-end gap-4 px-2.5 pb-1 text-xs text-muted-foreground max-sm:hidden">
           <span className="grow ps-7">{t("vendors.model")}</span>
           <span className="w-24 shrink-0">{t("vendors.releaseDate")}</span>
-          <PriceHead className="w-44" />
+          <PriceHead className="w-44" unit={!contractOf(account)} />
         </div>
         <div className="max-h-110 scroll-pt-10 overflow-y-auto border-y" data-state="ready" data-testid="vendor-model-list">
           {groups.map(({ key, label, rows }) => <FamilySection key={key} label={label} count={rows.length}

@@ -37,6 +37,13 @@ func (r ResolvedRates) writeAt(above int64) *int64 {
 	return nil
 }
 
+// A negative quote becomes nil under a contract. It still identifies a
+// separate lifetime and must not fall back to the five-minute rate.
+func (r ResolvedRates) hasHourlyWrite() bool {
+	return r.CacheWrite1hBps > 0 || r.CacheWrite1hMicrodollarsPer1M != nil ||
+		r.stated != nil && r.stated.CacheWrite1hMicrodollarsPer1M != nil
+}
+
 // writePrices gives the same two choices to settlement and reservation.
 // A route with only an explicit one-hour price and no standard write
 // quote still needs the request marker to opt in to that special price.
@@ -44,7 +51,7 @@ func (r ResolvedRates) writePrices() (standard, hour ResolvedRates) {
 	if r.defaultWrites != nil {
 		return *r.defaultWrites, r
 	}
-	if (r.CacheWrite1hBps > 0 || r.CacheWrite1hMicrodollarsPer1M != nil) && (r.splitWrites || r.CacheWriteMicrodollarsPer1M != nil) {
+	if r.hasHourlyWrite() && (r.splitWrites || r.CacheWriteMicrodollarsPer1M != nil) {
 		return r, r.WithExplicitCache(false, true)
 	}
 	return r, r

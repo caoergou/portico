@@ -206,6 +206,38 @@ on its own. Select <strong>Connect report</strong> to finish. Installing a reade
 </table>
 <p><strong>Off-peak rates</strong> apply automatically to pay-as-you-go catalog prices. A custom price overrides both the schedule and the contract multiplier.</p>
 <p>If you maintain a catalog, check the provider, region and <a href="https://github.com/caoergou/tollarch/blob/main/internal/catalog/enrichment_test.go">catalog example</a> for your Tollarch version. For a model with a single <code>off_peak</code> window, 09:00–11:00 in Beijing is 01:00–03:00 UTC. Count minutes from midnight UTC. Set <code>start_minute_utc</code> to <code>60</code> (inclusive) and <code>end_minute_utc</code> to <code>180</code> (exclusive). For half-price input and output, set both <code>input_bps</code> and <code>output_bps</code> to <code>5000</code>. If your version lists <code>peak</code> windows instead, those mark full-price hours.</p>
+<h3 id="charge-the-makers-official-prices">Charge the maker’s official prices</h3>
+<p>For a reseller that charges a fixed multiple of the maker’s prices, add the pay-as-you-go provider first. Open <strong>Edit provider → More settings → Billing policy</strong> and select <strong>Charges the makers' official prices</strong>. Enter the multiplier and currency. For a currency other than USD, enter the contract rate for 1 USD. The example below uses <code>0.9</code>, <code>CNY</code> and <code>7.2</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Published price</th>
+<th>Contract price</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A price in CNY, for example 12 CNY</td>
+<td>12 × 0.9 = 10.8 CNY</td>
+</tr>
+<tr>
+<td>No CNY price, but a USD price of 5 USD</td>
+<td>5 × 0.9 × 7.2 = 32.4 CNY</td>
+</tr>
+<tr>
+<td>Neither</td>
+<td>No automatic official price. USD amounts converted by the catalog do not qualify</td>
+</tr>
+</tbody>
+</table>
+<p>Tollarch checks the provider’s model ID first, then the model you accepted as a reference. Exactly one eligible entry must match. Case is ignored and dots and dashes are interchangeable. A prefix can be the maker’s catalog ID, as in <code>openai/gpt-5.5</code>, or one of <code>x-ai</code>, <code>z-ai</code>, <code>mistralai</code> and <code>tencent</code>. Other prefixes, regions, cloud versions and dates can mean different prices. An entry for <code>gpt-5.5</code> alone does not match <code>vip/gpt-5.5</code> or <code>gpt-5.5-1017</code>.</p>
+<p><strong>Before saving</strong>, compare prices, currencies and sources in the preview with the quotation. Different prices for different API formats appear on separate lines. Official prices use peak rates, including context tiers and cache writes. Catalog prices have six decimals per million tokens. Tollarch rounds once after applying the multiplier and any conversion. A catalog change affects later requests only.</p>
+<ul>
+<li>A custom price set on a model stays unchanged. An official price chosen earlier takes precedence over an automatic match and uses the contract terms. While the setting is on, you cannot select new official prices by hand.</li>
+<li>Without a match, Tollarch tries the provider’s price, the public catalog and an accepted reference model in order. It applies the multiplier in the original currency. The account’s default price stays saved and applies again when you turn the setting off.</li>
+<li>For a model still without a price, save and select <strong>Set price</strong> in its row on the provider page. Enter amounts in the currency shown. The multiplier does not apply to custom prices.</li>
+</ul>
+<p>The contract rate determines the provider’s charge. If a member’s spending limit uses another currency, set the exchange rate in <strong>Settings</strong> too. Without it that member cannot use this route.</p>
 <h2 id="enter-a-key-manually-and-grant-access">Enter a key manually and grant access</h2>
 <p>If you imported a configuration, continue at step 3. Once the model is enabled, members of authorized groups can see it under <strong>Models &amp; limits</strong>. A new subscription route also requires approval for those members. If you publish a fixed model name, use it when <a href="member-setup.html">checking client setup</a>. You can set <a href="limits-and-billing.html">shared group limits</a> separately.</p>
 <ol>
@@ -217,9 +249,9 @@ on its own. Select <strong>Connect report</strong> to finish. Installing a reade
    - <strong>Native Google Gemini</strong>: the <strong>Google Gemini</strong> preset knows the OpenAI-compatible endpoint (<code>/v1beta/openai</code>) and the native endpoint (<code>/v1beta</code>). A published model gets one route per API format the provider supports, shown as one row, so Gemini CLI and the Google GenAI SDK can use the native <code>/v1beta/models*</code> paths without extra settings.</li>
 <li><strong>Select models, review pricing, and choose group access</strong>:
    - Pick models discovered from the provider or from the <code>models.dev</code> catalog, or enter a provider model ID manually. The newest generation of each line stays open unless the whole line is over a year behind the latest release of its kind. <strong>Select all current</strong> leaves out <strong>Earlier models</strong> even when expanded. Search or filter to include them. Retired models stay separate.
-   - For a private ID, open <strong>Enter model ID</strong>. Type the ID your provider gave you. Search for the matching catalog model by name, provider or release date and select it before you choose <strong>Add</strong>. The results favor the maker’s listing. Type the seller’s full model ID to find its listing. Selecting a model saves its ID, not a price. For an ID outside the catalog, choose <strong>Use this ID</strong>. The model supplies capabilities and limits. The page cannot show the price before you save. After you choose <strong>Add</strong>, set a price in the model row, or save and check the price Tollarch uses on the provider’s page. Members with spending limits cannot use unpriced models.
+   - For a private ID, open <strong>Enter model ID</strong>. Type the ID your provider gave you. Search for the matching catalog model by name, provider or release date and select it before you choose <strong>Add</strong>. The results favor the maker’s listing. Type the seller’s full model ID to find its listing. Selecting a model saves its ID, not a price. For an ID outside the catalog, choose <strong>Use this ID</strong>. The model supplies capabilities and limits. If the provider charges official prices, you can preview the price when adding a model. After you choose <strong>Add</strong>, set a price in the model row, or save and check the price Tollarch uses on the provider’s page. Members with spending limits cannot use unpriced models.
    - Review the pre-filled input, output, and cache-read prices (per 1M tokens). A price is kept in the currency you enter, such as CNY for a mainland supplier; set its exchange rate in <strong>Settings</strong>. Without one, members whose spending limit is in another currency cannot use the price. <strong>Edit price</strong> sets a contract price.
-   - Later, the model's page names the source of each price: <strong>Custom</strong>, the <strong>Official price</strong> of the maker, <strong>From the provider</strong>, <strong>Public catalog</strong> or <strong>Priced as</strong> another model. <strong>Remove custom price</strong> under <strong>Settings</strong> says first which price then applies. Save applies the removal with your other edits. Cancel discards them together. If someone else saved first, compare the saved settings with your draft, then keep your edits or discard them. Only the fields that you changed are kept, and keeping them still requires Save. If the currency of the saved price changed, enter your amounts again. For a provider that resells models, the price form offers the official price of the maker. A model without a price says what follows from it; see <a href="limits-and-billing.html#where-a-price-comes-from">Where a price comes from</a>.
+   - Later, the model's page names the source of each price: <strong>Custom</strong>, the <strong>Official price</strong> of the maker, <strong>From the provider</strong>, <strong>Public catalog</strong> or <strong>Priced as</strong> another model. <strong>Remove custom price</strong> under <strong>Settings</strong> says first which price then applies. Save applies the removal with your other edits. Cancel discards them together. If someone else saved first, compare the saved settings with your draft, then keep your edits or discard them. Only the fields that you changed are kept, and keeping them still requires Save. If the currency of the saved price changed, enter your amounts again. For resold models, you can choose the maker’s price when automatic matching is off. A model without a price says what follows from it; see <a href="limits-and-billing.html#where-a-price-comes-from">Where a price comes from</a>.
    - For your own use, leave <strong>Open to groups</strong> empty, and remove any group that is already selected. You can continue if it says “No member groups available.” To share new models, select the groups that need them, or open the models later in <strong>Members</strong> → <strong>Groups &amp; limits</strong>. Existing model names keep their current group rules.</li>
 <li>Select <strong>Save and test</strong>. Tollarch sends one small verification probe (capped at 64 output tokens) to each newly added model. When all probes in the batch succeed, the saved models are enabled automatically; if any probe fails, the newly saved models remain disabled until repaired and re-tested.</li>
 </ol>
@@ -320,7 +352,10 @@ defaults: { entitled: everyone }
 </ul>
 </li>
 <li><a href="#add-a-usage-report">Add a usage report</a></li>
-<li><a href="#import-an-existing-configuration">Import an existing configuration</a></li>
+<li><a href="#import-an-existing-configuration">Import an existing configuration</a><ul>
+<li><a href="#charge-the-makers-official-prices">Charge the maker’s official prices</a></li>
+</ul>
+</li>
 <li><a href="#enter-a-key-manually-and-grant-access">Enter a key manually and grant access</a></li>
 <li><a href="#multiple-accounts-failover-and-providermodel">Multiple accounts, failover, and &lt;provider&gt;/&lt;model&gt;</a><ul>
 <li><a href="#several-providers-for-one-model">Several providers for one model</a></li>

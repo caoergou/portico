@@ -38,6 +38,8 @@ type AccountBillingPolicy struct {
 	Mode              BillingMode `json:"billing_mode,omitempty"`
 	CostFactorBPS     *int64      `json:"cost_factor_bps,omitempty"`
 	PreferredCurrency string      `json:"preferred_currency,omitempty"`
+	// Official is set when the account charges the official prices of the makers.
+	Official *OfficialTerms `json:"official_pricing,omitempty"`
 }
 
 // EffectiveFactorBPS returns the active basis-point multiplier (10000 = 1.00x).

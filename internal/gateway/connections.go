@@ -68,11 +68,14 @@ type Connection struct {
 	BillingMode            string               `json:"billing_mode,omitempty"`
 	CostFactorBPS          *int64               `json:"cost_factor_bps,omitempty"`
 	PreferredCurrency      string               `json:"preferred_currency,omitempty"`
+	// OfficialPricing is set when the account charges the makers' official
+	// prices times CostFactorBPS.
+	OfficialPricing *pricing.OfficialTerms `json:"official_pricing,omitempty"`
 }
 
 // omittedBilling names the billing settings that an account write left out. The
 // write keeps the saved ones; the values of the Connection apply otherwise.
-type omittedBilling struct{ mode, factor, currency bool }
+type omittedBilling struct{ mode, factor, currency, official bool }
 
 // continueAs takes over the settings of the shared account that its only route
 // has left. Both call the same address, so the agreement with the provider, the
@@ -80,6 +83,7 @@ type omittedBilling struct{ mode, factor, currency bool }
 func (c *Connection) continueAs(shared Connection) {
 	c.BaseURL = shared.BaseURL
 	c.BillingMode, c.CostFactorBPS, c.PreferredCurrency = shared.BillingMode, cloneInt64Ptr(shared.CostFactorBPS), shared.PreferredCurrency
+	c.OfficialPricing = cloneTerms(shared.OfficialPricing)
 	c.softBudgetMicrodollars = cloneInt64Ptr(shared.softBudgetMicrodollars)
 	c.AutoSync, c.DefaultGroups, c.SyncState = shared.AutoSync, slices.Clone(shared.DefaultGroups), shared.SyncState.clone()
 	c.releaseUnrouted()
@@ -100,12 +104,29 @@ func (c *Connection) releaseUnrouted() {
 	}
 }
 
+// defaultPrice is the price in use for the routes without one of their own. Official
+// prices replace it. It stays saved then, and applies again once they are off.
+func (c Connection) defaultPrice() *string {
+	if c.OfficialPricing != nil {
+		return nil
+	}
+	return c.rateCardID
+}
+
 func (c Connection) billingPolicy() pricing.AccountBillingPolicy {
 	return pricing.AccountBillingPolicy{
 		Mode:              pricing.BillingMode(strings.TrimSpace(c.BillingMode)),
 		CostFactorBPS:     cloneInt64Ptr(c.CostFactorBPS),
 		PreferredCurrency: strings.ToUpper(strings.TrimSpace(c.PreferredCurrency)),
+		Official:          cloneTerms(c.OfficialPricing),
 	}
+}
+
+func cloneTerms(t *pricing.OfficialTerms) *pricing.OfficialTerms {
+	if t == nil {
+		return nil
+	}
+	return new(*t)
 }
 
 // connectionSyncState is the persisted upstream directory snapshot of one
@@ -397,6 +418,7 @@ func (c Connection) clone() Connection {
 	c.rateCardID = cloneStrPtr(c.rateCardID)
 	c.softBudgetMicrodollars = cloneInt64Ptr(c.softBudgetMicrodollars)
 	c.CostFactorBPS = cloneInt64Ptr(c.CostFactorBPS)
+	c.OfficialPricing = cloneTerms(c.OfficialPricing)
 	c.archivedAt = cloneTimePtr(c.archivedAt)
 	c.DefaultGroups = slices.Clone(c.DefaultGroups)
 	c.SyncState = c.SyncState.clone()
@@ -543,7 +565,7 @@ func (c Connection) channel(d Deployment) (Channel, error) {
 			weight = c.weight
 		}
 	}
-	rc, accountPrice := parseRateCard(d.rateCardID), parseRateCard(c.rateCardID)
+	rc, accountPrice := parseRateCard(d.rateCardID), parseRateCard(c.defaultPrice())
 	ownPrice := rc != nil
 	if !ownPrice && d.OfficialPrice == nil {
 		rc = accountPrice
@@ -705,6 +727,9 @@ func persistedConnection(rec access.ChannelRecord, later laterValues) Connection
 		BillingMode:            rec.BillingMode,
 		CostFactorBPS:          cloneInt64Ptr(rec.CostFactorBPS),
 		PreferredCurrency:      rec.PreferredCurrency,
+	}
+	if rec.OfficialCurrency != "" {
+		c.OfficialPricing = &pricing.OfficialTerms{Currency: rec.OfficialCurrency, RateMicros: rec.OfficialRateMicros}
 	}
 	c.notePlan()
 	return c
@@ -1344,6 +1369,9 @@ func commitRenameRepo(ctx context.Context, repo access.ConfigRepository, expecte
 			CostFactorBPS:          cloneInt64Ptr(c.CostFactorBPS),
 			PreferredCurrency:      c.PreferredCurrency,
 		}
+		if terms := c.OfficialPricing; terms != nil {
+			rec.OfficialCurrency, rec.OfficialRateMicros = terms.Currency, terms.RateMicros
+		}
 		if c.SyncState != nil {
 			snapshot := *c.SyncState
 			snapshot.raw = rec.SyncStateJSON
@@ -1549,30 +1577,19 @@ func (g *Gateway) saveConnection(input Connection, create bool) (Connection, err
 	return g.saveConnectionWithSecretAndAudit(input, create, secretUpdate{}, g.defaultAuditActor())
 }
 
-func (g *Gateway) saveConnectionWithSecretAndAudit(input Connection, create bool, upd secretUpdate, actor auditActorContext) (Connection, error) {
-	g.channels.mu.Lock()
-	defer g.channels.mu.Unlock()
-	conns := slices.Clone(g.channels.connections)
-	index := connectionIndex(conns, input.ID)
-	switch {
-	case create && (index >= 0 || input.Revision != 0):
-		return input, fmt.Errorf("%w: duplicate connection or revision supplied on creation", channelConflict)
-	case !create && index < 0:
-		return input, channelNotFound
-	case !create && conns[index].Revision != input.Revision:
-		return input, fmt.Errorf("%w: connection revision changed, reload before saving", channelConflict)
-	}
+// draftConnection returns the account that a write would store, before its secret and
+// its routes: the settings are checked, and what the write left out stays as it was.
+// A preview of its prices uses it too, so that both see the same account.
+func draftConnection(input, previous Connection, exists bool) (Connection, error) {
 	c := input.clone()
 	c.BaseURL = provider.SanitizeEndpointBaseURL(c.BaseURL)
 	if _, err := connectionFields(c.ID, c.Name, c.BaseURL, c.CredentialEnv, c.Proxy); err != nil {
-		return input, badRequestCause("Check the connection ID, name, endpoint, and proxy settings.", err)
+		return Connection{}, badRequestCause("Check the connection ID, name, endpoint, and proxy settings.", err)
 	}
 	if err := provider.CheckCredentialOrigin(c.CredentialEnv, c.BaseURL); err != nil {
-		return input, badRequestCause("Use an endpoint that matches the configured credential.", err)
+		return Connection{}, badRequestCause("Use an endpoint that matches the configured credential.", err)
 	}
-	var previous Connection
-	if index >= 0 {
-		previous = conns[index]
+	if exists {
 		c.createdAt = previous.createdAt
 		c.rateCardID = cloneStrPtr(previous.rateCardID)
 		c.weight = previous.weight
@@ -1587,44 +1604,77 @@ func (g *Gateway) saveConnectionWithSecretAndAudit(input Connection, create bool
 		if c.omitted.currency {
 			c.PreferredCurrency = previous.PreferredCurrency
 		}
+		if c.omitted.official {
+			c.OfficialPricing = cloneTerms(previous.OfficialPricing)
+		}
 	}
+	omitted := c.omitted
 	c.omitted = omittedBilling{} // it describes this write, not the account
 	configured := derefStr(previous.ProviderID)
 	if c.ProviderID != nil {
 		configured = *c.ProviderID
 		if !connectionProviderPattern.MatchString(configured) {
-			return input, badRequestHint("Use 2 to 32 lowercase letters, digits, or hyphens for the provider ID.")
+			return Connection{}, badRequestHint("Use 2 to 32 lowercase letters, digits, or hyphens for the provider ID.")
 		}
 	}
 	id := resolveConnectionProvider(c.BaseURL, configured, c.Name, c.ID)
 	if c.ProviderID != nil && configured != id {
 		if _, registered := provider.Lookup(id); registered {
-			return input, badRequestHint("Set provider to the registered ID for this endpoint.")
+			return Connection{}, badRequestHint("Set provider to the registered ID for this endpoint.")
 		}
-		return input, badRequestHint("Set provider to a custom ID that does not match a registered provider.")
+		return Connection{}, badRequestHint("Set provider to a custom ID that does not match a registered provider.")
 	}
 	c.ProviderID = &id
 	c.BillingMode = strings.TrimSpace(c.BillingMode)
 	if !pricing.ValidBillingMode(c.BillingMode) {
-		return input, badRequestHint("Set billing_mode to paygo, subscription_quota, or free_pool.")
+		return Connection{}, badRequestHint("Set billing_mode to paygo, subscription_quota, or free_pool.")
 	}
 	if c.CostFactorBPS != nil && (*c.CostFactorBPS < 0 || *c.CostFactorBPS > pricing.MaxCostFactorBPS) {
-		return input, badRequestHint("Set cost_factor_bps between 0 and 1000000 (10000 = 1.00x).")
+		return Connection{}, badRequestHint("Set cost_factor_bps between 0 and 1000000 (10000 = 1.00x).")
 	}
 	c.PreferredCurrency = strings.ToUpper(strings.TrimSpace(c.PreferredCurrency))
 	if c.PreferredCurrency != "" && !pricing.ValidCurrency(c.PreferredCurrency) {
-		return input, badRequestHint("Set preferred_currency to a three-letter code such as USD or CNY.")
+		return Connection{}, badRequestHint("Set preferred_currency to a three-letter code such as USD or CNY.")
 	}
 	if c.Weight < 0 {
-		return input, badRequestHint("Weight must be positive.")
+		return Connection{}, badRequestHint("Weight must be positive.")
 	}
 	if c.Weight > 0 {
 		c.weight = c.Weight
 	}
 	if rateCardID, err := applyRateCard(c.rateCardID, c.RateCard, c.ClearRateCard); err != nil {
-		return input, err
+		return Connection{}, err
 	} else {
 		c.rateCardID, c.ClearRateCard = rateCardID, false
+	}
+	if err := c.checkOfficialPricing(omitted); err != nil {
+		return Connection{}, err
+	}
+	c.SyncState = previous.SyncState.clone()
+	c.notePlan()
+	return c, nil
+}
+
+func (g *Gateway) saveConnectionWithSecretAndAudit(input Connection, create bool, upd secretUpdate, actor auditActorContext) (Connection, error) {
+	g.channels.mu.Lock()
+	defer g.channels.mu.Unlock()
+	conns := slices.Clone(g.channels.connections)
+	index := connectionIndex(conns, input.ID)
+	switch {
+	case create && (index >= 0 || input.Revision != 0):
+		return input, fmt.Errorf("%w: duplicate connection or revision supplied on creation", channelConflict)
+	case !create && index < 0:
+		return input, channelNotFound
+	case !create && conns[index].Revision != input.Revision:
+		return input, fmt.Errorf("%w: connection revision changed, reload before saving", channelConflict)
+	}
+	var previous Connection
+	if index >= 0 {
+		previous = conns[index]
+	}
+	c, err := draftConnection(input, previous, index >= 0)
+	if err != nil {
+		return input, err
 	}
 	if c.Proxy != previous.Proxy && model.IsManagedProxy(c.Proxy) && g.channels.proxies[c.Proxy].Revision == 0 {
 		return input, badRequestHint("Select a saved proxy.")
@@ -1642,8 +1692,6 @@ func (g *Gateway) saveConnectionWithSecretAndAudit(input Connection, create bool
 	if err := g.validateConnectionGroups(c.DefaultGroups); err != nil {
 		return input, err
 	}
-	c.SyncState = previous.SyncState.clone()
-	c.notePlan()
 	secAction, err := g.applyConnectionSecret(&c, previous, upd, create)
 	if err != nil {
 		return input, err
@@ -1973,7 +2021,7 @@ func (g *Gateway) saveChannelWithSecretAndAudit(c Channel, create bool, upd secr
 		if c.Weight > 0 {
 			d.weight = c.Weight
 		}
-		if c.ClearRateCard && conn.liveRoutes() == 1 {
+		if c.ClearRateCard && conn.defaultPrice() != nil && conn.liveRoutes() == 1 {
 			// Creating a single route also stored its price as the account default.
 			conn.rateCardID, conn.RateCard = nil, nil
 		}
@@ -2010,7 +2058,7 @@ func (g *Gateway) saveChannelWithSecretAndAudit(c Channel, create bool, upd secr
 			splitFrom.weight = cmp.Or(d.weight, conn.weight)
 			inheritedIcon = cloneStrPtr(conn.Icon)
 			if inheritedPrice = d.rateCardID; inheritedPrice == nil && !cleared && d.OfficialPrice == nil {
-				inheritedPrice = cloneStrPtr(conn.rateCardID) // the account default this route was billed at
+				inheritedPrice = cloneStrPtr(conn.defaultPrice()) // the account default this route was billed at
 			}
 			conn.Deployments = slices.Delete(conn.Deployments, di, di+1)
 			conn.releaseUnrouted()
@@ -2020,7 +2068,7 @@ func (g *Gateway) saveChannelWithSecretAndAudit(c Channel, create bool, upd secr
 				conn.BaseURL, d.BasePath = c.BaseURL, ""
 				// Another address starts as pay-as-you-go, as for a route split off:
 				// a plan that does not cover it would count its costs as zero.
-				conn.BillingMode, conn.CostFactorBPS, conn.PreferredCurrency = "", nil, ""
+				conn.BillingMode, conn.CostFactorBPS, conn.PreferredCurrency, conn.OfficialPricing = "", nil, "", nil
 			}
 			id := resolveConnectionProvider(conn.BaseURL, previousProvider, conn.Name, conn.ID)
 			conn.ProviderID = &id
@@ -2110,6 +2158,9 @@ func (g *Gateway) saveChannelWithSecretAndAudit(c Channel, create bool, upd secr
 		}
 		c.ClearRateCard = false
 		conn.rateCardID, conn.Deployments[0].rateCardID = cloneStrPtr(price), price
+		if price == nil && conn.OfficialPricing != nil {
+			conn.rateCardID = cloneStrPtr(splitFrom.rateCardID) // not in use, and not lost either
+		}
 		conn.Icon = inheritedIcon
 		secAction, err = g.applyConnectionSecret(&conn, Connection{}, upd, true)
 		if err != nil {

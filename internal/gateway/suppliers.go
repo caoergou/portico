@@ -197,7 +197,7 @@ func (g *Gateway) applySettings(c *Connection, first Deployment, routes []*Deplo
 			return err
 		}
 	}
-	if (s.ClearRateCard || s.OfficialPrice != nil) && c.liveRoutes() == len(routes) {
+	if (s.ClearRateCard || s.OfficialPrice != nil) && c.defaultPrice() != nil && c.liveRoutes() == len(routes) {
 		// Creating a single route also stored its price as the account default.
 		c.rateCardID, c.RateCard = nil, nil
 	}

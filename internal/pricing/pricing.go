@@ -382,6 +382,13 @@ type ResolvedRates struct {
 	// factor, which makes Source rate_card, except for an official price. It is
 	// empty without a factor.
 	FactoredSource PriceSource `json:"-"`
+	// Charged is set when the amounts are an official price at the terms of the
+	// account.
+	Charged *OfficialCharge `json:"-"`
+	// stated is the price before the terms of an account that charges official prices,
+	// and by is what it was multiplied by. Every price of such an account has them.
+	stated *ResolvedRates
+	by     share
 	// OffPeak is the discount outside peak hours that the rates do not contain yet; see At.
 	OffPeak *catalog.OffPeakSchedule `json:"-"`
 }
@@ -392,6 +399,15 @@ type ResolvedRates struct {
 // when a breakpoint asks for a one-hour lifetime. Reported durations take
 // precedence. Direct Anthropic also reserves enough for tool breakpoints.
 func (r ResolvedRates) WithExplicitCache(marked, oneHour bool) ResolvedRates {
+	// Preserve the charged five-minute rates before either projection. A
+	// provider can report both lifetimes even when the request asked for one.
+	if oneHour && r.defaultWrites == nil && r.hasHourlyWrite() {
+		baseRates := r
+		r.defaultWrites = &baseRates
+	}
+	if r.stated != nil {
+		return r.chargedExplicitCache(marked, oneHour)
+	}
 	base := r.InputMicrodollarsPer1M
 	special := func(input, exact *int64, bps int64) *int64 {
 		switch {
@@ -411,10 +427,6 @@ func (r ResolvedRates) WithExplicitCache(marked, oneHour bool) ResolvedRates {
 		if p := special(input, r.CacheWrite1hMicrodollarsPer1M, r.CacheWrite1hBps); oneHour && p != nil {
 			*write = p
 		}
-	}
-	if oneHour && r.defaultWrites == nil && (r.CacheWrite1hBps > 0 || r.CacheWrite1hMicrodollarsPer1M != nil) {
-		baseRates := r
-		r.defaultWrites = &baseRates
 	}
 	reprice(r.InputMicrodollarsPer1M, &r.CacheReadMicrodollarsPer1M, &r.CacheWriteMicrodollarsPer1M)
 	r.Tiers = slices.Clone(r.Tiers)

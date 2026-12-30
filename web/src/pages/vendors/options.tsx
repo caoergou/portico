@@ -8,9 +8,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useI18n } from "@/i18n"
 import { displayCurrency } from "@/lib/currency"
 import { groupLabel } from "../overview/overview-data"
-import { formatCostFactorInput, knownCredential, rateFields, rateInDisplay, sanitizePastedBaseURL } from "./account"
+import { formatCostFactorInput, knownCredential, officialTerms, rateFields, rateInDisplay, sanitizePastedBaseURL } from "./account"
 import { IconPicker, Mark } from "./artwork"
 import type { Account, BillingMode, Directory, Entitlements, Preset } from "./contract"
+import { Missing, OfficialPricingFields, sentences } from "./official-pricing"
 import { localizeRegionLabel, matchesProviderQuery, presetDisplayName, regionDisplayName } from "./mainstream"
 
 const field = "block min-w-0 space-y-1"
@@ -33,7 +34,7 @@ export function Choice({ label, value, change, options, name, placeholder, disab
 const tiles = "flex min-w-0 flex-wrap gap-1"
 const categories = ["vendor", "cloud", "aggregator"] as const
 
-export type InvalidVendorField = "base" | "key" | "slug" | "rates" | "costFactor"
+export type InvalidVendorField = "base" | "key" | "slug" | "rates" | "costFactor" | "official"
 
 type ProviderProps = { accounts?: Account[]; presets: Preset[]; current: string; change: (id: string) => void }
 export function ProviderPicker({ accounts, presets, current, change }: ProviderProps) {
@@ -131,6 +132,8 @@ type OptionsProps = {
   onTrimmedSuffix?: () => void
   moreOpen?: boolean; onMoreOpenChange?: (open: boolean) => void
   invalidField?: InvalidVendorField; clearInvalidField?: () => void
+  /** The prices to ask the gateway for, as the form is now. Empty while it is not complete. */
+  askedPrices?: () => string
 }
 
 export function BaseAddress({ base, address, invalid, onTrimmedSuffix }: Pick<OptionsProps, "base" | "address" | "onTrimmedSuffix"> & { invalid?: boolean }) {
@@ -154,8 +157,9 @@ export function AccountOptions(props: OptionsProps) {
   const {
     directory, preset, entitlements, account, groupNames, base, proxy, protocol, name, env,
     groups: controlledGroups, onGroupsChange,
-    billingMode, onTrimmedSuffix, moreOpen, onMoreOpenChange, invalidField, clearInvalidField,
+    billingMode, onTrimmedSuffix, moreOpen, onMoreOpenChange, invalidField, clearInvalidField, askedPrices,
   } = props
+  const [official, setOfficial] = React.useState(!!account?.official_pricing)
   const [icon, setIcon] = React.useState(account?.icon ?? "")
   const defaults = React.useMemo(
     () => (account ? account.default_groups ?? [] : entitlements.default_groups),
@@ -259,12 +263,16 @@ export function AccountOptions(props: OptionsProps) {
         </div>
       </fieldset>
       <BillingPolicyFields
-        account={account}
+        account={account} protocols={directory.protocols}
         mode={billingMode}
         invalidFactor={invalidField === "costFactor"}
+        invalidOfficial={invalidField === "official"}
         clearInvalid={clearInvalidField}
+        official={official} setOfficial={setOfficial} askedPrices={askedPrices}
       />
-      <DefaultRateFields account={account} invalid={invalidField === "rates"} clearInvalid={clearInvalidField} />
+      {official ? <p data-default-rates-off="" className="border-t pt-3 text-xs text-muted-foreground">
+        {sentences(t, t("vendors.officialNoDefault"), !!account?.rate_card && t("vendors.officialKeepsDefault"))}
+      </p> : <DefaultRateFields account={account} invalid={invalidField === "rates"} clearInvalid={clearInvalidField} />}
       <input type="hidden" name="icon" value={icon} />
       <IconPicker presets={directory.presets} provider={preset?.id} icon={icon} choose={setIcon} busy={props.setUploading} />
     </details>
@@ -281,34 +289,54 @@ export function SettlementField({ mode, change, editing }: { mode: BillingMode; 
   </div>
 }
 
-function BillingPolicyFields({ account, mode = account?.billing_mode, invalidFactor, clearInvalid }: {
+function BillingPolicyFields({ account, protocols, mode = account?.billing_mode, invalidFactor, invalidOfficial, clearInvalid, official, setOfficial, askedPrices }: {
   account?: Account
+  protocols: Directory["protocols"]
+  official: boolean
+  setOfficial: (on: boolean) => void
+  askedPrices?: () => string
   mode?: BillingMode
   invalidFactor: boolean
+  invalidOfficial: boolean
   clearInvalid?: () => void
 }) {
   const { t } = useI18n()
   const [preferredCurrency, setPreferredCurrency] = React.useState(() => (account?.preferred_currency ?? "").trim().toUpperCase())
+  const hint = React.useId()
+  const saved = account?.official_pricing
+  // The multiplier has no default here, so the saved one shows, also when it is 1.
+  const [factor, setFactor] = React.useState(() => saved ? String((account?.cost_factor_bps ?? 0) / 10000) : formatCostFactorInput(account?.cost_factor_bps))
   if (mode && mode !== "paygo") return null
+  const missing = official && !officialTerms(factor, "USD", "")
+  const invalid = invalidFactor || (invalidOfficial && missing)
   return (
     <div className="space-y-2 border-t pt-3">
       <p className="font-medium">{t("vendors.billingHeading")}</p>
+      {account && <>
+        <input type="hidden" name="official_pricing_shown" value="1" />
+        <label className={check}><input type="checkbox" name="official_pricing" checked={official} aria-describedby={hint}
+          onChange={e => { setOfficial(e.target.checked); if (invalidOfficial) clearInvalid?.() }} />{t("vendors.officialPricing")}</label>
+        <p id={hint} className="text-xs text-muted-foreground">{t("vendors.officialPricingHint")}</p>
+      </>}
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-        <label className={field}><span>{t("vendors.costFactor")}</span>
+        <label className={field}><span>{t(official ? "vendors.officialMultiplier" : "vendors.costFactor")}</span>
           <Input
             name="cost_factor"
             inputMode="decimal"
-            placeholder="1.00"
-            defaultValue={formatCostFactorInput(account?.cost_factor_bps)}
-            aria-invalid={invalidFactor || undefined}
-            className={invalidFactor ? "border-destructive" : undefined}
-            onInput={() => { if (invalidFactor) clearInvalid?.() }}
+            placeholder={official ? undefined : "1.00"}
+            defaultValue={factor}
+            aria-invalid={invalid || undefined}
+            aria-describedby={missing ? hint + "-factor" : undefined}
+            className={invalid ? "border-destructive" : undefined}
+            onInput={e => { setFactor(e.currentTarget.value); if (invalidFactor || invalidOfficial) clearInvalid?.() }}
           />
+          {missing && <Missing id={hint + "-factor"}>{t("vendors.officialMultiplierMissing")}</Missing>}
         </label>
         <input type="hidden" name="preferred_currency" value={preferredCurrency} />
-        <Choice label={t("vendors.preferredCurrency")} value={preferredCurrency || "auto"} change={value => setPreferredCurrency(value === "auto" ? "" : value)}
-          options={[{ value: "auto", label: t("vendors.preferredCurrencyAuto") }, { value: "CNY", label: "CNY" }, { value: "USD", label: "USD" }]} />
+        {!official && <Choice label={t("vendors.preferredCurrency")} value={preferredCurrency || "auto"} change={value => setPreferredCurrency(value === "auto" ? "" : value)}
+          options={[{ value: "auto", label: t("vendors.preferredCurrencyAuto") }, { value: "CNY", label: "CNY" }, { value: "USD", label: "USD" }]} />}
       </div>
+      {official && account && <OfficialPricingFields account={account} protocols={protocols} askedPrices={askedPrices} factor={factor} invalid={invalidOfficial} clearInvalid={clearInvalid} />}
     </div>
   )
 }

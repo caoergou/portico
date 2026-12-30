@@ -111,6 +111,13 @@ func auditBilling(out *access.AuditChanges, before, after Connection) {
 	out.Add("", "billing_mode", mode(before), mode(after))
 	out.Add("", "cost_factor_bps", factor(before), factor(after))
 	out.Add("", "preferred_currency", before.PreferredCurrency, after.PreferredCurrency)
+	terms := func(c Connection) string {
+		if c.OfficialPricing == nil {
+			return ""
+		}
+		return auditAmount(c.OfficialPricing.Currency, c.OfficialPricing.RateMicros)
+	}
+	out.Add("", "official_pricing", terms(before), terms(after))
 }
 
 func auditDirectory(out *access.AuditChanges, before, after Connection) {

@@ -1,7 +1,7 @@
 import { demoMessage, originMismatch, originRefusal, PortalError, responseError, portalFetch, requestId } from "@/lib/portal"
 import { validSupplier } from "../models/suppliers"
 import { validVerdict } from "../status/health"
-import { accountRates, accountWrite, addressConflict, randomID, validModel, type Draft } from "./account"
+import { accountRates, accountWrite, addressConflict, defaultRate, randomID, validModel, type Draft } from "./account"
 import { ACCOUNTS, MAX_SELECTION, accountPath, type Account, type Directory, type Form, type Model, type Outcome, type Probe, type Published, type Rate, type Route, type Snapshot } from "./contract"
 
 export const validCard = (item: Model) => typeof item.id === "string" && !!item.id && (!item.name || typeof item.name === "string")
@@ -72,7 +72,7 @@ export function publish(account: Account, models: string[], prices = new Map<str
   if (!models.length || models.length > MAX_SELECTION || !models.every(validModel)) throw new Error()
   const priced = models.filter(id => prices.has(id))
   if (!priced.length) return nativePublish(account, models, true, baseModels, groups)
-  return publishWithPrices(account, models, priced, accountRates(prices, account.rate_card), current, baseModels, groups)
+  return publishWithPrices(account, models, priced, accountRates(prices, defaultRate(account)), current, baseModels, groups)
 }
 
 // Expand protocols on the server and set prices while routes are disabled.

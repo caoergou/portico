@@ -280,6 +280,7 @@ func TestMigrateToPostgres_CopiesSpendAndRoutePolicies(t *testing.T) {
 		`INSERT INTO service_account_requests VALUES ('second', 'Digest', 'bob', 'pending', 1, NULL, '2026-12-15')`,
 		`INSERT INTO usage_window_rollups VALUES ('user', 'alice', '2026-12-14T10:00:00.000000000Z', 'USD', 13800, 1)`,
 		`INSERT INTO channel_billing_policies VALUES ('ch-primary', 'subscription_quota', 5000, 'CNY')`,
+		`INSERT INTO channel_official_pricing VALUES ('ch-primary', 'CNY', 7200000)`,
 		`INSERT INTO deployment_base_models VALUES ('dep-sonnet', 'claude-sonnet-4-5')`,
 		`INSERT INTO deployment_official_prices VALUES ('dep-sonnet', 'anthropic', 'claude-sonnet-4-5', 'claude-sonnet-4-5', '')`,
 	} {
@@ -301,6 +302,7 @@ func TestMigrateToPostgres_CopiesSpendAndRoutePolicies(t *testing.T) {
 		`SELECT requester FROM service_account_requests WHERE status='pending' AND account_id IS NULL`:                                            "bob",
 		`SELECT settled_micros || '/' || request_count FROM usage_window_rollups WHERE scope_id = 'alice'`:                                        "13800/1",
 		`SELECT billing_mode || '/' || cost_factor_bps || '/' || preferred_currency FROM channel_billing_policies`:                                "subscription_quota/5000/CNY",
+		`SELECT currency || '/' || rate_micros FROM channel_official_pricing`:                                                                     "CNY/7200000",
 		`SELECT base_model FROM deployment_base_models WHERE deployment_id = 'dep-sonnet'`:                                                        "claude-sonnet-4-5",
 		`SELECT list || '/' || model FROM deployment_official_prices WHERE deployment_id = 'dep-sonnet'`:                                          "anthropic/claude-sonnet-4-5",
 	} {

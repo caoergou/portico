@@ -207,8 +207,8 @@ func (p *changeImpact) follows(c Channel, rates pricing.ResolvedRates) bool {
 	case "catalog":
 		return source == pricing.SourceCatalog
 	default:
-		_, linked := source.List()
-		return linked && c.OfficialPrice != nil && c.OfficialPrice.List+"/"+c.OfficialPrice.Model == p.Source
+		list, linked := source.List()
+		return linked && list+"/"+rates.BaseModel == p.Source
 	}
 }
 

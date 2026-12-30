@@ -20,7 +20,7 @@ import { ProviderFailures, RecentFailures } from "../status/verdict"
 import { AccountDot, accountHealth } from "./account-state"
 import { ModelMetrics } from "./history"
 import type { Attempts } from "./history-data"
-import { MissingRate, PriceSource } from "../models/facts"
+import { ContractPrice, MissingRate, PriceSource } from "../models/facts"
 import { SupplierDot, SupplierNotes } from "../models/result"
 import { Confirm, ConfirmRemoval } from "../models/removal-warning"
 import { otherRemains, places, providerRows, removeRow } from "../models/rows"
@@ -30,9 +30,10 @@ import { SupplierSettings } from "../models/supplier-settings"
 import { type Supplier, type SupplierState, type SupplierStatus } from "../models/suppliers"
 import { editableRate } from "../models/validation"
 import { OfficialPrices } from "./official-prices"
+import { sentences, whyUnpriced } from "./official-pricing"
 import type { Account as ModelAccount, Directory as ModelsDirectory, Price, Route as ModelRoute } from "../models/data"
 import { pricePair } from "@/lib/model-price"
-import { catalogRate, formatRatePair, modelRef, resolvedRate } from "./account"
+import { catalogRate, contractOf, defaultRate, formatRatePair, modelRef, resolvedRate } from "./account"
 import { AlreadyAdded, AccountSaveError, BlockedAddress, RateLimited, publish, retryRoute, setPaused, sync } from "./actions"
 import { CatalogPicker, ModelFacts } from "./catalog"
 import { PAGE_SIZE, type Account, type Directory, type Model, type Outcome, type Rate, type Route } from "./contract"
@@ -74,11 +75,11 @@ function toModelsDirectory(directory: Directory): ModelsDirectory {
 // One row is one provider model on this account. Its API formats share one
 // state, price and place in the provider order, and change together.
 function SavedRoute({
-  routes, card, account, directory, modelsDirectory, changes, disabled, retry, remove, refresh, credBlocked,
+  routes, card, account, directory, supplier, modelsDirectory, changes, disabled, retry, remove, refresh, credBlocked,
   hidden, label, editing, focusEditorOnMount, onRequestEdit, onCloseEdit, onDirtyChange,
   pendingSwitchFrom, pendingAction, hasPendingSwitch, onConfirmSwitch, onCancelSwitch, unsaved,
 }: {
-  routes: Route[]; card?: Model; account: Account; directory: Directory; modelsDirectory: ModelsDirectory; changes: Changes
+  routes: Route[]; card?: Model; account: Account; directory: Directory; supplier?: SupplierStatus; modelsDirectory: ModelsDirectory; changes: Changes
   disabled: boolean; credBlocked: boolean
   refresh: () => void; retry: () => void; remove: () => void
   hidden: boolean; label: string; editing: boolean; focusEditorOnMount?: boolean
@@ -126,7 +127,6 @@ function SavedRoute({
   const params = new URLSearchParams({ model: route.public_model })
   const ref = modelRef(account, routes.find(r => r.enabled) ?? route, directory)
   // The same verdict as on the page of the model. Without one it is unknown, never working.
-  const supplier = directory.suppliers?.find(s => s.formats.some(f => f.route_id === route.id))
   const states = routes.map((r): SupplierState => r.enabled ? supplier?.formats.find(f => f.route_id === r.id)?.status ?? "unknown" : "disabled")
   // Right after the provider was resumed, the directory still calls the model off.
   const verdict = supplier && supplier.status !== "disabled" ? supplier.status : "unknown"
@@ -147,7 +147,7 @@ function SavedRoute({
   const samePrice = routes.every(r => JSON.stringify(directory.route_stats?.[r.id]?.price ?? null) === JSON.stringify(price ?? null) &&
     JSON.stringify(r.rate_card ?? null) === JSON.stringify(route.rate_card ?? null))
   // A chosen official price applies before the default price of the provider.
-  const effective = route.rate_card ?? (supplier?.official_price ? undefined : account.rate_card) ??
+  const effective = route.rate_card ?? (supplier?.official_price ? undefined : defaultRate(account)) ??
     (stat ? resolvedRate(price) : catalogRate(card ?? { id: route.upstream_model }))
   const own = !stat ? route.rate_card : undefined
   const type = source?.model_type ?? card?.model_type ?? modelSummary?.model_type
@@ -167,6 +167,9 @@ function SavedRoute({
      r.rate_card.output_microdollars_per_1m !== officialRate.output_microdollars_per_1m),
   ))
   const isUnpriced = priceText === "—"
+  // At an account that charges official prices, the row says why one does not apply.
+  const contract = contractOf(account)
+  const why = contract && supplier?.unpriced ? sentences(t, whyUnpriced(t, supplier.published_in), t("vendors.officialSetHere")) : ""
   const fallbackStatus: SupplierStatus = {
     model: route.public_model,
     connection_id: account.id,
@@ -255,8 +258,13 @@ function SavedRoute({
             )}
           >
             {hasCustomRate && <span className="rounded bg-muted px-1 text-foreground">{t("vendors.customPriceTag")}</span>}
-            <span>{priceText}</span>
-            {samePrice && price?.source && <span data-price-source={price.source}>· <PriceSource price={price as Price} /></span>}
+            {samePrice && !own && price && (price.official_pricing || contract)
+              // One text, which wraps as a whole on a phone.
+              ? <span data-price-source={price.source} className="min-w-0 text-start"><ContractPrice price={price as Price} type={type} /> · <PriceSource price={price as Price} /></span>
+              : <>
+                <span>{priceText}</span>
+                {samePrice && price?.source && <span data-price-source={price.source}>· <PriceSource price={price as Price} /></span>}
+              </>}
             {isUnpriced ? (
               <span className="underline decoration-dashed underline-offset-4">{t("vendors.setPriceShort")}</span>
             ) : (
@@ -268,6 +276,7 @@ function SavedRoute({
         )}
       </span>
     </div>
+    {why && <p data-official-why="set" className="text-xs text-warning">{why}</p>}
     {pendingSwitchFrom && onConfirmSwitch && onCancelSwitch && (
       <Confirm
         label={t(pendingAction === "close" ? "models.discardAndClose" : "models.discardAndSwitch")}
@@ -434,9 +443,16 @@ export function AccountDetail({ edited, fullPage, back, refreshAction, stats, ac
       refresh()
     } catch (e) { setError(e) } finally { setBusy(undefined) }
   }
+  // Only the gateway knows whether a disabled format counts against the supplier.
+  // Use its verdict for both the total and the explanation on each row.
+  const supplierByRoute = new Map<string, SupplierStatus>()
+  for (const s of directory.suppliers ?? []) {
+    for (const f of s.formats) supplierByRoute.set(f.route_id, s)
+  }
   // The gateway saves the routes of one public model at a time, so each public model has its own row.
   const rows = providerRows(account.deployments, d => d.public_model)
     .sort((a, b) => a.routes[0].public_model.localeCompare(b.routes[0].public_model) || a.upstream.localeCompare(b.upstream))
+  const unpricedRows = rows.filter(row => supplierByRoute.get(row.routes[0].id)?.unpriced).length
   const activeRow = bindingEditor.active ? rows.find(r => rowEditorKey(r) === bindingEditor.active!.key) : undefined
   const labelOf = ({ public_model, upstream_model }: Route) => public_model === upstream_model ? public_model : `${public_model} (${upstream_model})`
   const unsaved = [
@@ -603,10 +619,11 @@ export function AccountDetail({ edited, fullPage, back, refreshAction, stats, ac
             </Button>
           </div>
           <p className="text-xs text-muted-foreground">
-            {t(account.deployments.length ? "vendors.routeHint" : "vendors.noSavedRoutes")}
+            {!account.deployments.length ? t("vendors.noSavedRoutes") : !contractOf(account) ? t("vendors.routeHint")
+              : sentences(t, t("vendors.officialSavedHint"), unpricedRows > 0 && t("vendors.officialSavedUnpriced", unpricedRows), t("vendors.officialSavedLink"))}
           </p>
           {!(activeRow && rows.indexOf(activeRow) >= page * PAGE_SIZE && rows.indexOf(activeRow) < (page + 1) * PAGE_SIZE) && changes.feedback}
-          <OfficialPrices account={account} directory={directory} disabled={blocked || confirm} done={applied => { if (applied) savedRoutes(); refresh() }} />
+          {!account.official_pricing && <OfficialPrices account={account} directory={directory} disabled={blocked || confirm} done={applied => { if (applied) savedRoutes(); refresh() }} />}
           {rows.length > 0 && (
             <>
               <ul className="divide-y">{rows.map((row, i) => ({ row, here: Math.floor(i / PAGE_SIZE) === page }))
@@ -617,7 +634,7 @@ export function AccountDetail({ edited, fullPage, back, refreshAction, stats, ac
                   const isActive = bindingEditor.active?.key === rowKey
                   const isPending = bindingEditor.pendingSwitch?.key === rowKey
                   return <SavedRoute key={rowKey} refresh={refresh} account={account} routes={routes} directory={directory}
-                    modelsDirectory={modelsDirectory} changes={changes}
+                    supplier={supplierByRoute.get(routes[0].id)} modelsDirectory={modelsDirectory} changes={changes}
                     card={snapshot?.upstream.find(m => m.id === routes[0].upstream_model)} credBlocked={hasCredErr}
                     disabled={blocked || confirm}
                     hidden={!here} label={labelOf(routes[0])}
@@ -655,7 +672,7 @@ export function AccountDetail({ edited, fullPage, back, refreshAction, stats, ac
             message={directoryError instanceof RateLimited ? t("vendors.rateLimited") : undefined} />}
           {snapshot?.last_error && snapshot.upstream.length > 0 && <p role="status" className="text-warning">{t("vendors.syncError")}</p>}
           <fieldset disabled={!!busy || !!read.error || !!review} className="min-w-0">
-            <CatalogPicker initialQuery={candidate ?? ""} billing={account} prices={prices} setPrices={setPrices} baseModels={baseModels} setBaseModels={setBaseModels}
+            <CatalogPicker initialQuery={candidate ?? ""} billing={account} account={account} prices={prices} setPrices={setPrices} baseModels={baseModels} setBaseModels={setBaseModels}
               configured={configured} onNames={setNames}
               preset={preset} base={account.base_url} snapshot={snapshot?.upstream}
               hideLocalNotice={preset?.model_catalog === false}

@@ -15,7 +15,7 @@ import { cn } from "@/lib/utils"
 import { RecentFailures } from "../status/verdict"
 import type { Changes } from "./changes"
 import { amount, type Directory, type Model, type Price as PriceView } from "./data"
-import { cacheText, MissingRate, PriceSource, unpricedEffect } from "./facts"
+import { cacheText, DisplayPriceSource, MissingRate, unpricedEffect } from "./facts"
 import { Confirm, ConfirmRemoval } from "./removal-warning"
 import { FeatureTests } from "./features"
 import { Failures, PassedRecords, protocolName, SupplierDot, SupplierNotes } from "./result"
@@ -50,7 +50,7 @@ function PriceLines({ price, type }: { price: PriceView; type?: string }) {
     <>
       {inputOnly(type, price.output) ? t("models.priceLineInput", input) : t("models.priceLine", input.replace(code, ""), output)}
       {cache && <span className="block">{cache}</span>}
-      <span data-price-source={price.source} className="block"><PriceSource price={price} /></span>
+      <span data-price-source={price.source} className="block"><DisplayPriceSource price={price} type={type} /></span>
     </>
   )
 }

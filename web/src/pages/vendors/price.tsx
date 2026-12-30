@@ -4,8 +4,8 @@ import { Button } from "@/components/ui/button"
 import { useI18n } from "@/i18n"
 import { draftOf, PriceForm, priceSettings, type Otherwise, type PriceProblem } from "../models/price-form"
 import { editableRate } from "../models/validation"
-import { rateInDisplay } from "./account"
-import type { Rate } from "./contract"
+import { rateToEdit } from "./account"
+import type { OfficialTerms, Rate } from "./contract"
 
 /** False when nothing was written, so that the form stays open. */
 type Written = void | boolean | Promise<void | boolean>
@@ -15,6 +15,8 @@ type Props = {
   /** Removes the administrator's own price. Absent when there is none. */
   remove?: () => Written
   otherwise?: Otherwise
+  /** The terms of an account that charges official prices. */
+  contract?: OfficialTerms
   type?: string
   disabled?: boolean
   close: () => void
@@ -22,9 +24,9 @@ type Props = {
 
 /** Draft-only price editor for catalog selection before a model is saved.
  * Saved bindings on /vendors/:id use the shared SupplierSettings editor. */
-export function PriceEditor({ rate: saved, save, remove, otherwise, type, disabled, close }: Props) {
+export function PriceEditor({ rate: saved, save, remove, otherwise, contract, type, disabled, close }: Props) {
   const { t } = useI18n()
-  const rate = rateInDisplay({ ...saved, currency: saved.currency?.trim().toUpperCase() || "USD" })
+  const rate = rateToEdit({ ...saved, currency: saved.currency?.trim().toUpperCase() || "USD" }, !!remove, contract)
   const before = draftOf(rate)
   const [draft, setDraft] = React.useState(before)
   const [saving, setSaving] = React.useState(false)

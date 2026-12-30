@@ -46,8 +46,9 @@ func (l *OfficialLink) Same(o *OfficialLink) bool {
 }
 
 // Resolve is the one rule for which price applies: the administrator's own, then
-// the official price that the administrator chose, then the provider's list, then
-// the public catalog, then the accepted other model. The first source that knows
+// the official price that the administrator chose, then the official price of an
+// account that charges those, then the provider's list, then the public catalog,
+// then the accepted other model. The first source that knows
 // input and output wins. A price is unknown when none does, and when the chosen
 // official price is gone: another price would apply without a choice. A price that
 // depends on the hour is the peak price; At gives the price of one moment.
@@ -60,6 +61,11 @@ func Resolve(r Request) ResolvedRates {
 	}
 	if r.Official != nil {
 		return r.adjust(r.official())
+	}
+	if r.Policy.Official != nil {
+		if r.Official = r.Match(); r.Official != nil {
+			return r.adjust(r.official())
+		}
 	}
 	rates := r.reference(r.Model)
 	if rates.Source == SourceUnknown {
@@ -92,13 +98,17 @@ func planRates(r Request) ResolvedRates {
 }
 
 // official returns the price of the linked entry. A discount outside peak hours
-// is left out: a reseller need not pass it on, and the cost must not be too low.
+// is left out, also for an account that charges the official prices: a reseller
+// need not pass it on, and the cost must not be too low.
 func (r Request) official() ResolvedRates {
 	var card catalog.ModelInfoCard
 	if r.Catalog != nil && r.Official.List != "" {
 		card, _ = r.Catalog.LookupCard(r.Official.List, r.Official.Model)
 	}
 	rates := r.fromCard(card)
+	if r.Policy.Official != nil {
+		rates = r.published(card)
+	}
 	if rates.Source == SourceUnknown {
 		return rates
 	}
@@ -143,7 +153,7 @@ func PrefixLink(r Request) *OfficialLink {
 // sameRates compares the amounts of two prices, not where they come from.
 func sameRates(a, b ResolvedRates) bool {
 	for _, r := range []*ResolvedRates{&a, &b} {
-		r.Source, r.FactoredSource, r.BaseModel, r.ReadAt, r.OffPeak = "", "", "", nil, nil
+		r.Source, r.FactoredSource, r.BaseModel, r.ReadAt, r.OffPeak, r.Charged, r.stated, r.by = "", "", "", nil, nil, nil, nil, share{}
 	}
 	return reflect.DeepEqual(a, b)
 }
@@ -266,8 +276,12 @@ func fillCachePrices(listed *ResolvedRates, cat ResolvedRates) {
 
 // adjust applies the account's factor. With a factor the price is one an
 // administrator set; FactoredSource keeps where it came from. A linked price keeps
-// its source: records must name its list.
+// its source: records must name its list. An account that charges official prices has
+// arithmetic of its own.
 func (r Request) adjust(rates ResolvedRates) ResolvedRates {
+	if r.Policy.Official != nil {
+		return r.Policy.charge(rates)
+	}
 	factor := r.Policy.EffectiveFactorBPS()
 	if factor == DefaultCostFactorBPS || rates.Source == SourceUnknown {
 		return rates

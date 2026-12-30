@@ -15,7 +15,7 @@ import { groupLabel, isCredentialErrorState } from "../overview/overview-data"
 import {
   addressConflict, credentialAllowed, defaultBillingModeForEndpoint, defaultPresetPattern, endpoint, expandEndpoint,
   iamAddress, knownCredential, matchingPreset, matchingPresetRegion, parseBillingPolicy, parsePaste, protocolAddress,
-  rateFields, rateInDisplay, rates, regionChoiceValue, serviceAccountAddress, shouldInterceptSmartPaste, validKey, type Draft,
+  rateFields, rateInDisplay, rates, regionChoiceValue, sameTerms, serviceAccountAddress, shouldInterceptSmartPaste, priceRequest, validKey, OfficialPricingError, type Draft,
 } from "./account"
 import { AccountSaveError, BlockedAddress, RateLimited, directoryPost, publish, save, sync, testExplicit, validCard } from "./actions"
 import { CatalogPicker } from "./catalog"
@@ -36,7 +36,7 @@ type FeedbackKey =
   | "resetOrigin" | "reject" | "pasted" | "invalid" | "imported" | "ambiguous"
   | "refreshKey" | "vertexOnly" | "replacement" | "selectAtLeastOne"
   | "invalidAddress" | "missingKey" | "invalidKey" | "invalidSlug" | "invalidRates"
-  | "invalidCostFactor" | "trimmedSuffix" | "priceCurrencyChanged"
+  | "invalidCostFactor" | OfficialPricingError["key"] | "officialWait" | "trimmedSuffix" | "priceCurrencyChanged"
 
 const validEntitlements = (e: Entitlements) => Array.isArray(e.groups) && Array.isArray(e.default_groups)
 
@@ -54,6 +54,12 @@ function nextName(preset: Preset | undefined, accounts: Account[], locale?: stri
   const label = presetDisplayName(preset, locale)
   const count = accounts.filter(a => a.provider === preset.id).length
   return count ? label + " · " + (count + 1) : label
+}
+
+class InvalidField extends Error {
+  readonly field: InvalidVendorField
+  readonly text: FeedbackKey
+  constructor(field: InvalidVendorField, text: FeedbackKey) { super(text); this.field = field; this.text = text }
 }
 
 const isSearch = (field: HTMLElement) => field.getAttribute("type") === "search" || field.getAttribute("role") === "combobox"
@@ -407,11 +413,46 @@ function Editor({ missing, fullPage, account: current, accounts, directory, grou
     }
   }
 
+  /** What the form says now. A save sends it, and the prices are asked for with it. */
+  function draftOf(form: FormData): Draft {
+    form.set("billing_mode", billingMode)
+    const origin = endpoint(base)
+    if (!origin) throw new InvalidField("base", "invalidAddress")
+    let card
+    try {
+      // Absent when the account charges official prices.
+      if (form.has("rate_currency")) card = rates(form, account?.rate_card)
+    } catch {
+      throw new InvalidField("rates", "invalidRates")
+    }
+    let policy
+    try {
+      policy = parseBillingPolicy(form, account)
+    } catch (err) {
+      throw err instanceof OfficialPricingError ? new InvalidField("official", err.key) : new InvalidField("costFactor", "invalidCostFactor")
+    }
+    return {
+      name: name.trim() || origin.hostname, provider: preset?.id || String(form.get("provider") || "").trim() || undefined, base_url: base,
+      credential_env: env, proxy, default_groups: groups, auto_sync: form.has("auto"),
+      weight: Number(form.get("weight")), icon: String(form.get("icon") ?? ""), rate_card: card,
+      ...policy,
+    }
+  }
+
+  function askedPrices() {
+    if (!account || !editor.current) return ""
+    try {
+      const draft = draftOf(new FormData(editor.current))
+      return draft.official_pricing ? priceRequest(account, draft) : ""
+    } catch {
+      return "" // the form is not complete
+    }
+  }
+
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (unread || pending.current || busy || interrupted || reading || uploading || conflict || planAddress) return
     const form = new FormData(event.currentTarget)
-    form.set("billing_mode", billingMode)
     const origin = endpoint(base)
     const keys = [password.current?.value.trim() || "", ...extras.current]
     const slug = String(form.get("provider") || "").trim()
@@ -458,22 +499,19 @@ function Editor({ missing, fullPage, account: current, accounts, directory, grou
       setFeedback("invalidSlug")
       return
     }
-    let card
+    let draft: Draft
     try {
-      card = rates(form, account?.rate_card)
-    } catch {
+      draft = draftOf(form)
+    } catch (err) {
+      if (!(err instanceof InvalidField)) throw err
       setMoreOpen(true)
-      setInvalidField("rates")
-      setFeedback("invalidRates")
+      setInvalidField(err.field)
+      setFeedback(err.text)
       return
     }
-    let policy
-    try {
-      policy = parseBillingPolicy(form, account)
-    } catch {
+    if (account && draft.official_pricing && form.get("official_previewed") !== priceRequest(account, draft)) {
       setMoreOpen(true)
-      setInvalidField("costFactor")
-      setFeedback("invalidCostFactor")
+      setFeedback("officialWait")
       return
     }
     const asks = {
@@ -484,12 +522,6 @@ function Editor({ missing, fullPage, account: current, accounts, directory, grou
       setImpact(asks)
       setConfirm(true)
       return
-    }
-    const draft: Draft = {
-      name: name.trim() || origin.hostname, provider: preset?.id || slug || undefined, base_url: base,
-      credential_env: env, proxy, default_groups: groups, auto_sync: form.has("auto"),
-      weight: Number(form.get("weight")), icon: String(form.get("icon") ?? ""), rate_card: card,
-      ...policy,
     }
     const explicit = (!preset && protocol !== "openai-chat") || !!rules?.stage_each_model
     const reports: Report[] = []
@@ -600,6 +632,10 @@ function Editor({ missing, fullPage, account: current, accounts, directory, grou
     }
     if (refused.cost_factor_bps !== undefined && refused.cost_factor_bps !== account.cost_factor_bps) next.cost_factor_bps = refused.cost_factor_bps
     if (refused.preferred_currency !== undefined && refused.preferred_currency !== account.preferred_currency) next.preferred_currency = refused.preferred_currency
+    if (refused.official_pricing !== undefined && !sameTerms(refused.official_pricing, account.official_pricing)) {
+      next.official_pricing = refused.official_pricing ?? undefined
+      if (refused.cost_factor_bps !== undefined) next.cost_factor_bps = refused.cost_factor_bps // stated together
+    }
     if (name === account.name) setName(current.name)
     setRestoreDestination(!!(password.current?.value || reseal) &&
       (current.base_url !== account.base_url || current.proxy !== account.proxy || current.credential_env !== account.credential_env))
@@ -689,7 +725,7 @@ function Editor({ missing, fullPage, account: current, accounts, directory, grou
         billingMode={billingMode}
         onTrimmedSuffix={() => setFeedback("trimmedSuffix")}
         moreOpen={moreOpen} onMoreOpenChange={setMoreOpen}
-        invalidField={invalidField} clearInvalidField={clearFieldError} />
+        invalidField={invalidField} clearInvalidField={clearFieldError} askedPrices={askedPrices} />
     </>
   )
 

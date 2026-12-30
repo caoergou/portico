@@ -3,6 +3,7 @@ package gateway
 import (
 	"cmp"
 	"context"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -99,6 +100,11 @@ func adminPrice(cat *catalog.Catalog, rates pricing.ResolvedRates, policy pricin
 		Currency: rates.Currency, Input: perMillion(rates.InputMicrodollarsPer1M), Output: perMillion(rates.OutputMicrodollarsPer1M),
 		CacheRead: perMillion(rates.CacheReadMicrodollarsPer1M), CacheWrite: perMillion(rates.CacheWriteMicrodollarsPer1M),
 		ReadAt: rates.ReadAt, BaseModel: rates.BaseModel, offPeak: rates.OffPeak,
+	}
+	if rates.Charged != nil {
+		list := rates.Stated()
+		p.OfficialPricing = &officialCharge{*rates.Charged, listAmounts{Input: perMillion(list.InputMicrodollarsPer1M), Output: perMillion(list.OutputMicrodollarsPer1M),
+			CacheRead: perMillion(list.CacheReadMicrodollarsPer1M), CacheWrite: perMillion(list.CacheWriteMicrodollarsPer1M)}}
 	}
 	source := cmp.Or(rates.FactoredSource, rates.Source)
 	p.Source = string(source)
@@ -215,6 +221,9 @@ func (g *Gateway) addPrices(ctx context.Context, views []supplierView, rows []Ch
 			v.Unpriced = true
 			if v.PriceOffer == nil {
 				v.PriceOffer = g.offerPrice(c, catalogID)
+			}
+			if c.billingPolicy.Official != nil && v.OfficialOffers == nil && v.PublishedIn == nil {
+				v.PublishedIn = g.Catalog.OtherPublishedCurrencies(c.effectiveCatalogModel(), c.billingPolicy.Official.Currency)
 			}
 		}
 	}
@@ -360,6 +369,15 @@ func auditListPrice(p *catalog.CardCurrencyPrice) (rates, cache string) {
 	return rates, strings.TrimPrefix(cache, ", ")
 }
 
+// Special cache prices can change independently of ordinary reads and
+// writes. Only record their amounts and currency, as for auditListPrice.
+func auditExplicitCachePrice(p *catalog.CardCurrencyPrice) string {
+	if p == nil {
+		return ""
+	}
+	return formatRatePair(p.Currency, p.ExplicitCacheReadMicrosPer1M, p.CacheWrite1hMicrosPer1M)
+}
+
 // auditListPrices records the changed list prices of the models in use.
 func auditListPrices(out *access.AuditChanges, conn Connection, next *connectionSyncState) {
 	before := map[string]*catalog.CardCurrencyPrice{}
@@ -383,6 +401,24 @@ func auditListPrices(out *access.AuditChanges, conn Connection, next *connection
 		newRates, newCache := auditListPrice(entry.ListPrice)
 		out.Add(entry.ID, "list_price", oldRates, newRates)
 		out.Add(entry.ID, "list_cache_price", oldCache, newCache)
+	}
+	if conn.OfficialPricing == nil || conn.SyncState == nil {
+		return
+	}
+	// The account charges these prices without a choice for each model, so the
+	// history also names what the makers changed.
+	for _, id := range slices.Sorted(maps.Keys(next.Official)) {
+		model, source, _ := strings.Cut(id, "\x00")
+		old, known := conn.SyncState.Official[id]
+		if !known || source == "catalog" {
+			continue
+		}
+		oldRates, oldCache := auditListPrice(old)
+		current := next.Official[id]
+		newRates, newCache := auditListPrice(current)
+		out.Add(model, "official_list_price", oldRates, newRates)
+		out.Add(model, "official_list_cache_price", oldCache, newCache)
+		out.Add(model, "official_list_explicit_cache_price", auditExplicitCachePrice(old), auditExplicitCachePrice(current))
 	}
 }
 
@@ -424,7 +460,11 @@ func (g *Gateway) priceModelLimit(c candidate, catalogID string, of func(catalog
 	if n := listed(c.listed[c.upstream]); n > 0 || g == nil || g.Catalog == nil {
 		return n
 	}
-	if link := c.officialPrice; link != nil {
+	link := c.officialPrice
+	if link == nil && c.billingPolicy.Official != nil {
+		link = g.priceRequest(c.priceQuery(catalogID)).Match()
+	}
+	if link != nil {
 		if m, ok := g.Catalog.Lookup(link.List, link.Model); ok && of(m) > 0 {
 			return of(m)
 		}
