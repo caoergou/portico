@@ -2,6 +2,8 @@ package gateway
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -446,4 +448,223 @@ func TestAccountSyncStartupOverdueJitterAndRestartBeforeIntervalEnds(t *testing.
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
+}
+
+func setStoredSyncState(t *testing.T, e *env, connID, raw string) {
+	t.Helper()
+	res, err := e.g.Access.SQLiteStore().DB().Exec(rebindFor(e, `UPDATE channels SET sync_state_json = ? WHERE id = ?`), raw, connID)
+	if err != nil {
+		t.Fatalf("set sync_state_json: %v", err)
+	}
+	if n, err := res.RowsAffected(); err != nil || n != 1 {
+		t.Fatalf("set sync_state_json rows=%d err=%v", n, err)
+	}
+}
+
+func storedSyncStateValue(t *testing.T, e *env, connID string) *string {
+	t.Helper()
+	recs, err := e.g.Access.SQLiteStore().ListChannels(t.Context())
+	if err != nil {
+		t.Fatalf("ListChannels: %v", err)
+	}
+	for _, rec := range recs {
+		if rec.ID == connID {
+			return rec.SyncStateJSON
+		}
+	}
+	t.Fatalf("channel %q not found", connID)
+	return nil
+}
+
+func TestInvalidSyncStateRepairsItself(t *testing.T) {
+	eachStore(t, func(t *testing.T, e *env) {
+		catalogTestSealKey(t)
+		admin := httptest.NewRecorder()
+		setSession(e.g, admin, "alice", time.Hour)
+		adminCookie := admin.Result().Cookies()[0]
+
+		status := http.StatusOK
+		srv, hits := syncTestUpstream(t, func() []string { return []string{"model-a"} }, func() int { return status })
+		create := func(id string, autoSync any) {
+			t.Helper()
+			createSyncTestConnection(t, e, adminCookie, id, srv.URL+"/v1", "test-repair-key-01", autoSync, nil)
+		}
+		reloadWith := func(id, raw string) {
+			t.Helper()
+			setStoredSyncState(t, e, id, raw)
+			if err := e.g.LoadChannels(); err != nil {
+				t.Fatalf("LoadChannels: %v", err)
+			}
+			conn, ok := e.g.findConnection(id)
+			if !ok || conn.SyncState != nil {
+				t.Fatalf("%s: expected nil SyncState after loading %q, got ok=%v state=%+v", id, raw, ok, conn.SyncState)
+			}
+		}
+
+		// 1. Manual sync repairs non-NULL invalid JSON values and clears stale raw CAS state.
+		for i, corrupt := range []string{"{corrupt", "[]", ""} {
+			id := fmt.Sprintf("repair-manual-%d", i)
+			create(id, false)
+			reloadWith(id, corrupt)
+
+			code, _, raw := e.doAdminCookie(http.MethodPost, "/admin/api/connections/"+id+"/sync", adminCookie, map[string]any{})
+			if code != http.StatusOK {
+				t.Fatalf("manual sync (%q): got %d %s, want 200", corrupt, code, raw)
+			}
+			stored := storedSyncStateValue(t, e, id)
+			if stored == nil {
+				t.Fatalf("manual sync (%q): stored sync_state_json is nil", corrupt)
+			}
+			var decoded connectionSyncState
+			if err := json.Unmarshal([]byte(*stored), &decoded); err != nil || len(decoded.Upstream) != 1 || decoded.Upstream[0].ID != "model-a" {
+				t.Fatalf("manual sync (%q): invalid repaired snapshot %q err=%v", corrupt, *stored, err)
+			}
+			if events := syncAuditEvents(t, e, id); len(events) != 1 {
+				t.Fatalf("manual sync (%q): expected 1 audit event, got %+v", corrupt, events)
+			}
+			code, _, raw = e.doAdminCookie(http.MethodPost, "/admin/api/connections/"+id+"/sync", adminCookie, map[string]any{})
+			if code != http.StatusOK {
+				t.Fatalf("second manual sync (%q): got %d %s, want 200", corrupt, code, raw)
+			}
+		}
+
+		// 2. Failed upstream fetch also repairs a corrupt snapshot to valid JSON with last_error.
+		create("repair-fail", false)
+		reloadWith("repair-fail", "{corrupt")
+		status = http.StatusInternalServerError
+		code, _, raw := e.doAdminCookie(http.MethodPost, "/admin/api/connections/repair-fail/sync", adminCookie, map[string]any{})
+		if code != http.StatusBadGateway {
+			t.Fatalf("failed sync: got %d %s, want 502", code, raw)
+		}
+		stored := storedSyncStateValue(t, e, "repair-fail")
+		if stored == nil {
+			t.Fatal("failed sync: corrupt sync_state_json was not repaired")
+		}
+		var failedDecoded connectionSyncState
+		if err := json.Unmarshal([]byte(*stored), &failedDecoded); err != nil || failedDecoded.LastError == "" {
+			t.Fatalf("failed sync: expected valid JSON with last_error, got %q err=%v", *stored, err)
+		}
+		if events := syncAuditEvents(t, e, "repair-fail"); len(events) != 1 {
+			t.Fatalf("failed sync: expected 1 audit event, got %+v", events)
+		}
+		status = http.StatusOK
+		if code, _, raw := e.doAdminCookie(http.MethodPost, "/admin/api/connections/repair-fail/sync", adminCookie, map[string]any{}); code != http.StatusOK {
+			t.Fatalf("sync after failed-sync repair: got %d %s, want 200", code, raw)
+		}
+
+		// 3. Background auto-sync repairs corrupt sync_state_json automatically.
+		create("repair-auto", true)
+		reloadWith("repair-auto", "{corrupt")
+		hitsBefore := hits.Load()
+		e.g.runDueAutoSyncs(t.Context(), time.Hour, map[string]time.Time{})
+		if hits.Load() <= hitsBefore {
+			t.Fatalf("auto-sync did not run for repair-auto: before=%d after=%d", hitsBefore, hits.Load())
+		}
+		stored = storedSyncStateValue(t, e, "repair-auto")
+		if stored == nil {
+			t.Fatal("auto-sync: corrupt sync_state_json was not repaired")
+		}
+		var autoDecoded connectionSyncState
+		if err := json.Unmarshal([]byte(*stored), &autoDecoded); err != nil || len(autoDecoded.Upstream) != 1 || autoDecoded.LastError != "" {
+			t.Fatalf("auto-sync: invalid repaired snapshot %q err=%v", *stored, err)
+		}
+		if events := syncAuditEvents(t, e, "repair-auto"); len(events) != 1 {
+			t.Fatalf("auto-sync: expected 1 audit event, got %+v", events)
+		}
+
+		// 4. Editing/saving a connection repairs corrupt sync_state_json to NULL on both
+		// the edited connection and an untouched sibling connection, clearing syncStateRaw
+		// so subsequent saves and syncs succeed without reloading channels.
+		create("repair-sibling", false)
+		create("repair-save", false)
+		setStoredSyncState(t, e, "repair-sibling", "{corrupt")
+		reloadWith("repair-save", "{corrupt")
+		if sib, ok := e.g.findConnection("repair-sibling"); !ok || sib.SyncState != nil {
+			t.Fatalf("repair-sibling: expected nil SyncState after reload, got ok=%v state=%+v", ok, sib.SyncState)
+		}
+		conn, _ := e.g.findConnection("repair-save")
+		editBody := func(name string, rev uint64) map[string]any {
+			return map[string]any{
+				"id": "repair-save", "name": name, "base_url": srv.URL + "/v1",
+				"provider": "custom-relay", "proxy": "direct", "revision": rev, "deployments": []any{},
+			}
+		}
+		code, _, raw = e.doAdminCookie(http.MethodPut, "/admin/api/connections/repair-save", adminCookie, editBody("Repaired 1", conn.Revision))
+		if code != http.StatusOK {
+			t.Fatalf("save with corrupt sync_state_json: got %d %s, want 200", code, raw)
+		}
+		if stored := storedSyncStateValue(t, e, "repair-save"); stored != nil {
+			t.Fatalf("save should persist NULL sync_state_json when SyncState is nil, got %q", *stored)
+		}
+		if stored := storedSyncStateValue(t, e, "repair-sibling"); stored != nil {
+			t.Fatalf("sibling save should persist NULL sync_state_json when SyncState is nil, got %q", *stored)
+		}
+		conn, _ = e.g.findConnection("repair-save")
+		code, _, raw = e.doAdminCookie(http.MethodPut, "/admin/api/connections/repair-save", adminCookie, editBody("Repaired 2", conn.Revision))
+		if code != http.StatusOK {
+			t.Fatalf("second save after repair: got %d %s, want 200", code, raw)
+		}
+		code, _, raw = e.doAdminCookie(http.MethodPost, "/admin/api/connections/repair-save/sync", adminCookie, map[string]any{})
+		if code != http.StatusOK {
+			t.Fatalf("sync after save repair: got %d %s, want 200", code, raw)
+		}
+		code, _, raw = e.doAdminCookie(http.MethodPost, "/admin/api/connections/repair-sibling/sync", adminCookie, map[string]any{})
+		if code != http.StatusOK {
+			t.Fatalf("sibling sync after unrelated save without reload: got %d %s, want 200", code, raw)
+		}
+
+		// 5. Negative CAS control: another replica writes valid JSON (or clears to NULL)
+		// after LoadChannels saw "{corrupt".
+		const otherSnapshot = `{"last_synced_at":null,"upstream":[]}`
+		create("cas-sync", false)
+		reloadWith("cas-sync", "{corrupt")
+		setStoredSyncState(t, e, "cas-sync", otherSnapshot)
+		code, _, raw = e.doAdminCookie(http.MethodPost, "/admin/api/connections/cas-sync/sync", adminCookie, map[string]any{})
+		if code != http.StatusConflict {
+			t.Fatalf("sync CAS conflict: got %d %s, want 409", code, raw)
+		}
+		if got := storedSyncStateValue(t, e, "cas-sync"); got == nil || *got != otherSnapshot {
+			t.Fatalf("sync overwrote concurrent snapshot: got %v, want %q", got, otherSnapshot)
+		}
+		if events := syncAuditEvents(t, e, "cas-sync"); len(events) != 0 {
+			t.Fatalf("conflicted sync must leave no audit event, got %+v", events)
+		}
+		if err := e.g.LoadChannels(); err != nil {
+			t.Fatalf("LoadChannels after cas-sync conflict: %v", err)
+		}
+
+		create("cas-save", false)
+		reloadWith("cas-save", "{corrupt")
+		conn, _ = e.g.findConnection("cas-save")
+		setStoredSyncState(t, e, "cas-save", otherSnapshot)
+		code, _, raw = e.doAdminCookie(http.MethodPut, "/admin/api/connections/cas-save", adminCookie, map[string]any{
+			"id": "cas-save", "name": "Stale Save", "base_url": srv.URL + "/v1",
+			"provider": "custom-relay", "proxy": "direct", "revision": conn.Revision, "deployments": []any{},
+		})
+		if code != http.StatusConflict {
+			t.Fatalf("save CAS conflict: got %d %s, want 409", code, raw)
+		}
+		if got := storedSyncStateValue(t, e, "cas-save"); got == nil || *got != otherSnapshot {
+			t.Fatalf("save overwrote concurrent snapshot: got %v, want %q", got, otherSnapshot)
+		}
+		if audits, err := e.g.Access.SQLiteStore().QueryAuditEvents(t.Context(), access.AuditQuery{
+			TargetID: "cas-save", Action: "connection.update",
+			From: time.Now().Add(-time.Hour), To: time.Now().Add(time.Hour), Limit: 10,
+		}); err != nil || len(audits) != 0 {
+			t.Fatalf("conflicted save must leave no audit event: err=%v events=%+v", err, audits)
+		}
+		if _, err := e.g.Access.SQLiteStore().DB().Exec(rebindFor(e, `UPDATE channels SET sync_state_json = NULL WHERE id = ?`), "cas-save"); err != nil {
+			t.Fatalf("clear sync_state_json: %v", err)
+		}
+		code, _, raw = e.doAdminCookie(http.MethodPost, "/admin/api/connections/cas-save/sync", adminCookie, map[string]any{})
+		if code != http.StatusConflict {
+			t.Fatalf("sync CAS conflict against NULL: got %d %s, want 409", code, raw)
+		}
+		if got := storedSyncStateValue(t, e, "cas-save"); got != nil {
+			t.Fatalf("sync overwrote concurrent NULL snapshot: got %q", *got)
+		}
+		if err := e.g.persistSyncState(t.Context(), "cas-save", conn.Revision, &connectionSyncState{Upstream: []upstreamModelEntry{}}, access.AuditEvent{Action: "connection.sync"}, &connectionSyncState{Upstream: []upstreamModelEntry{}}); !errors.Is(err, channelConflict) {
+			t.Fatalf("in-memory prior mismatch must still return channelConflict, got %v", err)
+		}
+	})
 }
