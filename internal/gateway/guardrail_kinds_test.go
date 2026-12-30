@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/caoergou/tollarch/internal/access"
 	"github.com/caoergou/tollarch/internal/guardrails"
@@ -455,6 +456,47 @@ func TestTokenCountingWithAnOldPolicyWithoutKeys(t *testing.T) {
 	}
 }
 
+func TestGuardrailChangeUsesRouterClock(t *testing.T) {
+	e, _ := kindsEnv(t)
+	check := func(p guardrailPolicyResponse, kind string, want time.Time) {
+		t.Helper()
+		// Check the UTC representation as well as the instant.
+		if at := ruleOf(t, p, kind).TurnedOffAt; at == nil || *at != want.UTC() {
+			t.Errorf("%s turned off at %v, want %v", kind, at, want.UTC())
+		}
+	}
+	first := time.Date(2031, time.January, 1, 1, 2, 3, 456000000, time.FixedZone("UTC+8", 8*60*60))
+	e.g.SetRouterClock(func() time.Time { return first })
+	got := putGuardrails(t, e, "alice", `{"action":"block","off_kinds":["STRIPE_KEY"],"revision":0}`, http.StatusOK)
+	check(got, "STRIPE_KEY", first)
+
+	second := first.Add(time.Hour)
+	e.g.SetRouterClock(func() time.Time { return second })
+	putGuardrails(t, e, "alice", `{"action":"off","revision":0}`, http.StatusConflict)
+	got = putGuardrails(t, e, "alice", `{"action":"audit","off_kinds":["STRIPE_KEY","AI_KEY"],"revision":1}`, http.StatusOK)
+	check(got, "STRIPE_KEY", first)
+	check(got, "AI_KEY", second)
+	e.g.initGuardrails()
+	e.g.refreshGuardrailsFromStore(t.Context())
+	saved := getGuardrails(t, e)
+	check(saved, "STRIPE_KEY", first)
+	check(saved, "AI_KEY", second)
+
+	w := limitsResponse(e, "GET", "/admin/api/audit?kind=config&action="+guardrailsAuditAction, "alice", "", "")
+	if w.Code != http.StatusOK {
+		t.Fatalf("guardrail history: HTTP %d", w.Code)
+	}
+	var history struct{ Events []access.AuditEvent }
+	if err := json.Unmarshal(w.Body.Bytes(), &history); err != nil || len(history.Events) != 2 {
+		t.Fatalf("got %d guardrail changes, want two successful writes: %v", len(history.Events), err)
+	}
+	for i, want := range []time.Time{second.UTC(), first.UTC()} {
+		if ev := history.Events[i]; ev.RequestID == "" || ev.Actor != "alice" || ev.CreatedAt != want {
+			t.Errorf("change %q by %s at %v, want a request by alice at %v", ev.RequestID, ev.Actor, ev.CreatedAt, want)
+		}
+	}
+}
+
 func TestWhoTurnedAKindOff(t *testing.T) {
 	e, _ := kindsEnv(t)
 	putGuardrails(t, e, "alice", `{"action":"block","off_kinds":["STRIPE_KEY"]}`, http.StatusOK)
@@ -693,5 +735,28 @@ func testCountTokensRetryTightening(t *testing.T, setupGateways func(*testing.T)
 			readActionable(t, got, http.StatusBadRequest, "secret_detected")
 			checkRetryHeaders(t, got, "false", "")
 		})
+	}
+}
+
+func TestGuardrailChangeDuringClockReplacement(t *testing.T) {
+	g := &Gateway{}
+	g.initGuardrails()
+	before := time.Date(2031, 1, 1, 1, 0, 0, 0, time.UTC)
+	after := before.Add(time.Hour)
+	g.SetRouterClock(func() time.Time { return before })
+	// Neither operation waits for the other. The race detector checks that
+	// the policy update takes a synchronized snapshot of the clock.
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		g.SetRouterClock(func() time.Time { return after })
+	}()
+	rev, err := g.SetGuardrailPolicy(stripeOff(guardrails.ActionBlock))
+	<-done
+	if err != nil || rev != 1 {
+		t.Fatalf("change with concurrent clock update: revision %d, error %v", rev, err)
+	}
+	if at := g.guardrails.turnedOff["STRIPE_KEY"].At; at != before && at != after {
+		t.Errorf("change at %v, want %v or %v", at, before, after)
 	}
 }
