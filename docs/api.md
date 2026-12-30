@@ -906,6 +906,14 @@ A missing report, a relay or an unsupported price leaves a separate `unpriced_se
 | `GET /v1/skills.tar.gz` | Downloads all authorized skills as a `.tar.gz` archive. |
 | `GET /v1/skills/pull.sh` | Shell installer (`curl -fsSL .../v1/skills/pull.sh \| TOLLARCH_API_KEY=... sh`) syncing authorized skills into `~/.claude/skills` and `~/.agents/skills`. |
 
+A task pause also covers skill reads carrying the same caller's task marker.
+The API and portal return `429 session_paused` for an authorized skill and
+its files. This also applies to an archive that contains authorized skills.
+With no authorized skills, the archive stays empty. MCP `get_skill` returns a tool error with a request
+ID. A refused read returns no file and costs nothing. A blocked archive has
+one refusal record under the first authorized skill in the download.
+Listing authorized skills still works.
+
 ---
 
 ### Spend limits

@@ -1449,6 +1449,13 @@ The two supplier response headers now return supplier IDs.</p>
 </tr>
 </tbody>
 </table>
+<p>A task pause also covers skill reads carrying the same caller's task marker.
+The API and portal return <code>429 session_paused</code> for an authorized skill and
+its files. This also applies to an archive that contains authorized skills.
+With no authorized skills, the archive stays empty. MCP <code>get_skill</code> returns a tool error with a request
+ID. A refused read returns no file and costs nothing. A blocked archive has
+one refusal record under the first authorized skill in the download.
+Listing authorized skills still works.</p>
 <hr />
 <h3 id="spend-limits">Spend limits</h3>
 <p>In the <code>GET /v1/me/limits</code> response, each entry in <code>limits</code> has <code>layer</code> (<code>person</code>, <code>group</code> or <code>everyone</code>), <code>period</code>, <code>currency</code>, <code>source</code> (<code>personal</code>, the group ID or <code>everyone</code>), <code>label</code> (the group name, for <code>group</code>), <code>limit</code>, <code>spent</code>, <code>held</code>, <code>remaining</code>, <code>unpriced_requests</code>, <code>used_is_lower_bound</code>, and RFC 3339 <code>starts_at</code> and <code>resets_at</code>, between which requests count. It returns only the limit of the person, the group or everyone—never shared group limits (<code>group_pool</code>) or the limit of the key (<code>key</code>). <code>not_counted</code> has what the person spent in the period that counts toward no limit, as an amount for each currency in whole units; it is absent when there is none. The four amounts are integers in millionths of the entry's currency. Unknown amounts are <code>null</code>. The endpoint uses only the authenticated caller's limits and usage. The existing monthly fields continue to report the legacy summary, for the month of the limits.</p>

@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/caoergou/tollarch/internal/access"
 	"github.com/caoergou/tollarch/internal/mcp"
@@ -173,6 +174,32 @@ func (g *Gateway) withHeaderBilling(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
+// Check the task after resolving an authorized skill and before reading any
+// files. A paused download has one receipt, even if it would pull many skills.
+func (g *Gateway) checkSkillPause(ctx context.Context, p *access.Principal, s *skills.Skill) (string, error) {
+	pause, err := g.taskPause(ctx, p)
+	if err != nil || pause == nil {
+		return "", err
+	}
+	// Preserve entitlement errors without asking for a quota reservation.
+	// A request already stopped by a pause cannot spend anything.
+	call := &Call{
+		RequestID: newID(), Principal: p, Client: recordedClient(ctx), Started: time.Now(),
+		Capability: "skill:" + s.ID, microdollars: new(int64), priceSource: priceNoEgress,
+	}
+	bindRecordedRequestID(ctx, call.RequestID)
+	err = g.checkCallEntitlement(ctx, call)
+	if err == nil {
+		err = pause
+		call.sessionPaused = true
+	}
+	call.deny(err)
+	if err := g.recordDurableCall(ctx, call); err != nil {
+		return call.RequestID, errLedgerUnavailable
+	}
+	return call.RequestID, err
+}
+
 // readSkill meters one read of a skill file.
 func (g *Gateway) readSkill(ctx context.Context, p *access.Principal, name, file string) ([]byte, *skills.Skill, string, error) {
 	s := g.findSkill(p, name)
@@ -182,6 +209,9 @@ func (g *Gateway) readSkill(ctx context.Context, p *access.Principal, name, file
 	ctx, err := withMCPBillingGroup(ctx)
 	if err != nil {
 		return nil, nil, "", err
+	}
+	if id, err := g.checkSkillPause(ctx, p, s); err != nil {
+		return nil, nil, id, err
 	}
 	call, err := g.begin(ctx, p, "skill:"+s.ID)
 	if err != nil {
@@ -231,6 +261,16 @@ func (g *Gateway) handleSkillFile(w http.ResponseWriter, r *http.Request) {
 func (g *Gateway) handleSkillsArchive(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
 	list := g.mySkills(p)
+	// The first pull supplies the request ID for the whole archive.
+	if len(list) > 0 {
+		if id, err := g.checkSkillPause(r.Context(), p, list[0]); err != nil {
+			if id != "" {
+				w.Header().Set("X-Tollarch-Request-Id", id)
+			}
+			writeSkillErr(w, err)
+			return
+		}
+	}
 	b, err := skills.Archive(list)
 	if err != nil {
 		writeErr(w, err)
@@ -303,6 +343,10 @@ func (g *Gateway) callGetSkill(ctx context.Context, p *access.Principal, args ma
 	b, s, id, err := g.readSkill(ctx, p, name, file)
 	if errors.Is(err, errMCPBillingGroupUnavailable) {
 		return mcp.Result{}, err
+	}
+	var pause *pausedSession
+	if errors.As(err, &pause) || errors.Is(err, errLedgerUnavailable) {
+		return mcpToolError(ctx, err, g.showProviders(), id), nil
 	}
 	if err != nil {
 		return withMCPRequestID(mcp.TextResult(err.Error(), true), id), nil
