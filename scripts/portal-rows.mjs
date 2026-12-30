@@ -55,6 +55,16 @@ export async function checkRows(page, origin) {
   const key = async (key, windowsVirtualKeyCode) => {
     for (const type of ["keyDown", "keyUp"]) await page.send("Input.dispatchKeyEvent", { type, key, windowsVirtualKeyCode })
   }
+  // Dispatch a real press and release so the popover can detect an outside click.
+  const click = async selector => {
+    const point = await run("(" + (button => {
+      const { x, y, width, height } = button.getBoundingClientRect()
+      return { x: x + width / 2, y: y + height / 2 }
+    }) + ")(" + selector + ")")
+    for (const type of ["mousePressed", "mouseReleased"]) {
+      await page.send("Input.dispatchMouseEvent", { type, button: "left", clickCount: 1, ...point })
+    }
+  }
   const row = i => "document.querySelector('[data-model-row=\"Sample/A+B #" + i + "\"]')"
   const link = i => row(i) + "?.querySelector('a[data-model]')"
   const list = "document.querySelector('[data-testid=models-page]')"
@@ -62,7 +72,26 @@ export async function checkRows(page, origin) {
   const group = list + ".querySelector('[data-filter=group]')"
   const selected = "Sample/A+B #65"
   const path = "/models/" + encodeURIComponent(selected)
+  // On a phone the time details can cover the address. Use separate columns
+  // so a real click always lands on the intended control.
   await page.resize(1360)
+  await page.go(origin + "/traces")
+  const record = "document.querySelector('main tr:has([data-request-id]) button[data-slot=popover-trigger]:not(:has(time))')?.closest('tr')"
+  const preview = part => `[...${record}.querySelectorAll('button[data-slot=popover-trigger]${part}')].find(b => b.getClientRects().length)`
+  const time = preview(":has(time)"), ip = preview(":not(:has(time))")
+  await until(record)
+  await until(ip)
+  await run(time + ".scrollIntoView({ block: 'center' })")
+  const active = "document.querySelectorAll('[role=dialog][data-state=open]')"
+  for (const button of [time, ip, time]) {
+    await click(button)
+    await until(button + ".getAttribute('aria-expanded') === 'true' && " + active + ".length === 1")
+    assert.equal(await run("new URLSearchParams(location.search).has('id')"), false)
+  }
+  await key("Escape", 27)
+  await until("!document.querySelector('[role=dialog]') && document.activeElement === " + time)
+  console.log("Switching from request time to IP and back passed")
+
   await checkHover(page, origin)
   for (const width of [1360, 375]) {
     await page.resize(width)
@@ -191,13 +220,7 @@ export async function checkRows(page, origin) {
     await run(test + ".click()")
     await until("window.finishTest && " + test + ".disabled")
     // A second click while disabled must not fall through to the row.
-    const point = await run("(" + (button => {
-      const { x, y, width, height } = button.getBoundingClientRect()
-      return { x: x + width / 2, y: y + height / 2 }
-    }) + ")(" + test + ")")
-    for (const type of ["mousePressed", "mouseReleased"]) {
-      await page.send("Input.dispatchMouseEvent", { type, button: "left", clickCount: 1, ...point })
-    }
+    await click(test)
     assert.equal(await run("location.pathname"), "/models")
     await run("window.finishTest()")
     await until("window.probes === 1 && " + row(65) + "?.querySelector('[data-test-record]')")
