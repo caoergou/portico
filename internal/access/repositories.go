@@ -73,10 +73,23 @@ type TelemetryRepository interface {
 	VisitExportRows(ctx context.Context, f UsageFilter, visit func(LedgerEvent) error) error
 }
 
+// QuotaSettingKey identifies a row in quota_settings by (kind, target).
+type QuotaSettingKey struct {
+	Kind   string
+	Target string
+}
+
+// QuotaSettingRow holds the raw JSON payload and revision of a quota_settings row.
+type QuotaSettingRow struct {
+	Raw      string
+	Revision int64
+}
+
 // QuotaTx abstracts an active quota policy & budget reservation transaction so
 // internal/gateway never imports database/sql or manipulates *sql.Tx directly.
 type QuotaTx interface {
 	ReadSetting(ctx context.Context, kind, target string, value any) (int64, error)
+	ReadSettings(ctx context.Context, keys []QuotaSettingKey) (map[QuotaSettingKey]QuotaSettingRow, error)
 	WriteSetting(ctx context.Context, expected int64, value any, event AuditEvent) (int64, error)
 	MarkSetting(ctx context.Context, mark, target string, revision int64) error
 	IsKnownGroup(ctx context.Context, group string) (bool, error)
