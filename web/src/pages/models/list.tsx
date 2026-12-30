@@ -15,7 +15,7 @@ import { type Account, type Directory, type Model } from "./data"
 import { count, Mark, unpricedEffect } from "./facts"
 import { PassedRecords, protocolName, resultTitle, SupplierDot } from "./result"
 import { StateDot, stateText } from "../status/verdict"
-import { firstSupplier, rowName, suppliersOf, testSupplier, trouble, type Result, type Supplier, type TestOutcome } from "./suppliers"
+import { firstSupplier, rowName, supplierLabelKey, suppliersOf, testSupplier, trouble, type Result, type Supplier, type TestOutcome } from "./suppliers"
 import { completePrice } from "./validation"
 
 function TotalTime({ summary }: { summary: Model["s"] }) {
@@ -66,10 +66,8 @@ export function ModelRow({ model, d, accounts, refresh, open }: RowProps) {
   const first = firstSupplier(model, suppliers)
   // A literal account name can look exactly like another name with its model in parentheses.
   // In that row, give every model its own labelled line, including the first choice.
-  // Compare the text as it appears, but keep the original spelling in the label.
-  const visible = (text: string) => text.replace(/\p{Default_Ignorable_Code_Point}/gu, "").normalize("NFC").trim().replace(/\s+/g, " ")
-  const names = new Set(suppliers.map(s => visible(s.name)))
-  const separate = suppliers.some(s => s.detail && names.has(visible(rowName(s))))
+  const names = new Set(suppliers.map(s => supplierLabelKey(s.name)))
+  const separate = suppliers.some(s => s.detail && names.has(supplierLabelKey(rowName(s))))
   function label(supplier: Supplier, suffix = "") {
     // Without a name the supplier falls back to an internal ID. Keep it out of the list.
     if (!supplier.account?.name && !d.channel_status[supplier.row.routes[0].id]?.supplier_name) return null

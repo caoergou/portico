@@ -631,6 +631,19 @@ for (const { rows, note, locale, expectedNote, labels, scenario } of [
     labels: ['Lab +2 Model live-v1', 'Disabled · Lab Model standby-v2', 'Disabled · Lab (standby-v2) Model standby-v3'],
   },
   {
+    rows: [['Primary', 'live-v1', 'working'], ['Reserve', 'fallback', 'failing'],
+      ['Café', 'standby-v2', 'disabled'], ['Cafe\u0301', 'standby-v3', 'disabled']],
+    note: 'backup_failing', locale: 'en', expectedNote: 'First choice working, backup failing',
+    labels: ['Primary +3', 'Disabled · Café (standby-v2)', 'Disabled · Cafe\u0301 (standby-v3)'],
+    scenario: 'visually identical disabled names',
+  },
+  {
+    rows: [['Lab', 'sharéd', 'failing'], ['Reserve', 'fallback', 'working'], ['L\u200bab', 'share\u0301d', 'disabled']],
+    note: 'backup_working', locale: 'en', expectedNote: 'First choice failing, backup working',
+    labels: ['Lab (sharéd · east.test) +2', 'Disabled · L\u200bab (share\u0301d · west.test)'],
+    scenario: 'visually identical names and upstreams',
+  },
+  {
     rows: [['Café', 'live-v1', 'working'], ['Café', 'standby-v2', 'disabled'], ['Cafe\u0301 (standby-v2)', 'standby-v3', 'disabled']],
     locale: 'en', expectedNote: '',
     labels: ['Café +2 Model live-v1', 'Disabled · Café Model standby-v2', 'Disabled · Cafe\u0301 (standby-v2) Model standby-v3'],
