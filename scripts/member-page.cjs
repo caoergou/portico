@@ -171,7 +171,7 @@ test('the page answers what limits a member, from where, and what the group give
   const ui = await open(t, '/people/bob', api);
   assert.match(ui.text(), /Bob.*bob@example\.test.*Spending limit \(UTC\).*Change limit.*\$43\.00 \/ \$50\.00.*86% Near limit · \$7\.00 left.*This month · Limit per member · Eng Team/);
   const cells = ui.find('table').tags('tr').slice(1).map(row => row.tags('td').map(n => n.textContent));
-  assert.match(cells[0].join('|'), /^Monthly\|Personal limitNone\|Limit per member of the group\$50\.00 Eng Team\|Default limit for everyone\$30\.00, not used\|In effect \$50\.00$/);
+  assert.match(cells[0].join('|'), /^Monthly\|Personal limitNone\|Limit per member of the group\$50\.00 Eng Team\|Default limit for everyone\$30\.00, not used\|In effect \$50\.00\$43\.00 used · 86% · Near limit$/);
   assert.match(cells[1].join('|'), /Weekly.*None.*Not set.*Not set.*No limit/);
   assert.match(ui.text(), /first one that is set applies.*never added up/);
   assert.match(ui.el.by('data-testid', 'shared-limits').textContent, /Also limited byShared group limit · Eng Team · all 2 members and any service accounts together\$?.*Monthly \$180\.00 \/ \$300\.00View group/);
@@ -182,10 +182,10 @@ test('the page answers what limits a member, from where, and what the group give
   assert.doesNotMatch(ui.text(), /eng_team/);
 });
 
-test('the member page names a group added in Portico', async t => {
+test('the member page names a group added in Tollarch', async t => {
   const { api } = gateway({ '/admin/api/people': () => Response.json({ people: [{ ...bob, group_sources: { eng_team: ['manual'] } }] }) });
   const ui = await open(t, '/people/bob', api);
-  assert.match(ui.el.by('data-testid', 'member-groups').textContent, /Eng Team Added in Portico/);
+  assert.match(ui.el.by('data-testid', 'member-groups').textContent, /Eng Team Added in Tollarch/);
 });
 
 test('limits of several groups that cannot be compared all apply, and the page says so', async t => {
@@ -201,6 +201,19 @@ test('limits of several groups that cannot be compared all apply, and the page s
   assert.match(ui.text(), /no exchange rate for EUR.*needed to tell which group has the highest limit.*the highest amount of each currency applies\. Set exchange rates/);
   await change(ui);
   assert.match(ui.find('form').textContent, /Monthly 20\.00 EUR and \$50\.00, from Design · Eng Team/);
+});
+
+test('the daily row includes usage even when the top meter shows today', async t => {
+  const daily = used('person', 5, 4.5, { period: 'daily' });
+  const cached = used('person', 5, 4.375, { period: 'daily' });
+  const { store, api } = gateway({ '/admin/api/people': () => Response.json({ people: [{ ...bob, limits: [cached, ...bob.limits] }] }) });
+  store.limits = [{ period: 'daily', currency: 'USD', amount: usd(5) }];
+  store.extra = { periods: policy([]).periods.map(p => p.period === 'daily'
+    ? { ...p, personal: set(5), source: 'person', in_effect: [daily] } : p) };
+  const ui = await open(t, '/people/bob', api);
+  assert.match(ui.text(), /\$4\.50 \/ \$5\.00.*90% Near limit/);
+  const day = ui.find('table').tags('tr').at(-1);
+  assert.match(day.textContent, /Daily.*In effect \$5\.00\$4\.50 used · 90% · Near limit/);
 });
 
 test('every limit says how many requests are missing, not only the closest one', async t => {
@@ -224,8 +237,8 @@ test('every limit says how many requests are missing, not only the closest one',
 });
 
 test('the page says where each key was last used from', async t => {
-  const keys = [{ id: 'k1', name: 'laptop', prefix: 'ptc_a', last_client: 'claude-code', last_used_ip: '203.0.113.7', last_used_ip_location: { country: 'US', operator: 'Example Net' } },
-    { id: 'k2', name: 'office', prefix: 'ptc_b', last_used_ip: '10.0.0.8', last_used_ip_location: { internal: true } }];
+  const keys = [{ id: 'k1', name: 'laptop', prefix: 'tla_a', last_client: 'claude-code', last_used_ip: '203.0.113.7', last_used_ip_location: { country: 'US', operator: 'Example Net' } },
+    { id: 'k2', name: 'office', prefix: 'tla_b', last_used_ip: '10.0.0.8', last_used_ip_location: { internal: true } }];
   const ui = await open(t, '/people/bob', gateway({ '/admin/api/people/bob/keys': () => Response.json({ keys }) }).api);
   assert.match(ui.text(), /laptop.*Claude Code · 203\.0\.113\.7United States · Example Net \(approximate\).*office.*10\.0\.0\.8Internal address/);
 });
@@ -243,7 +256,7 @@ test('a limit in one period only names the right source for every period', async
   store.limits = [{ period: 'weekly', currency: 'USD', amount: usd(25) }];
   const ui = await open(t, '/people/bob', api);
   const rows = ui.find('table').tags('tr').slice(1).map(n => n.textContent);
-  assert.match(rows[0], /Personal limitNone.*\$50\.00 Eng Team.*In effect \$50\.00$/);
+  assert.match(rows[0], /Personal limitNone.*\$50\.00 Eng Team.*In effect \$50\.00\$43\.00 used · 86% · Near limit$/);
   assert.match(rows[1], /Personal limit\$25\.00.*In effect \$25\.00\$20\.00 used · 80% · Near limit/);
   assert.match(rows[2], /No limit$/);
 });
@@ -273,7 +286,7 @@ test('states that cannot be told never read as zero, empty or no limit', async t
 });
 
 test('a failed read of the limits is an error, and an unknown member has an answer', async t => {
-  const { api } = gateway({ '/admin/api/limits/members/bob/policy': () => Response.json({}, { status: 503, headers: { 'X-Portico-Request-Id': 'req-policy' } }) });
+  const { api } = gateway({ '/admin/api/limits/members/bob/policy': () => Response.json({}, { status: 503, headers: { 'X-Tollarch-Request-Id': 'req-policy' } }) });
   const ui = await open(t, '/people/bob', api);
   assert.match(ui.el.by('data-testid', 'member-limits').textContent, /req-policy/);
   assert.equal(ui.el.tags('table').length, 0);
@@ -348,7 +361,7 @@ test('going back to the default says which one that is, and clears every persona
 });
 
 test('an amount replaces a limit without an exchange rate, and a refusal for one says so', async t => {
-  const rate = ({ limits }) => limits.some(l => l.currency === 'EUR') && Response.json({ error: { type: 'invalid_request', param: 'currency' } }, { status: 400, headers: { 'X-Portico-Request-Id': 'req-rate' } });
+  const rate = ({ limits }) => limits.some(l => l.currency === 'EUR') && Response.json({ error: { type: 'invalid_request', param: 'currency' } }, { status: 400, headers: { 'X-Tollarch-Request-Id': 'req-rate' } });
   const path = '/admin/api/limits/members/bob', eur = (period, amount) => ({ period, currency: 'EUR', amount: usd(amount) });
   const { api: answer, store } = gateway();
   const api = (url, options = {}) => {
@@ -385,7 +398,7 @@ test('ending the only period without a limit chooses the default', async t => {
 test('a default that could not be read can be read again', async t => {
   let down = true;
   const { api: answer } = gateway();
-  const api = (url, options) => down && url.includes('limits=%5B%5D') ? Response.json({}, { status: 503, headers: { 'X-Portico-Request-Id': 'req-default' } }) : answer(url, options);
+  const api = (url, options) => down && url.includes('limits=%5B%5D') ? Response.json({}, { status: 503, headers: { 'X-Tollarch-Request-Id': 'req-default' } }) : answer(url, options);
   const ui = await open(t, '/people/bob', api);
   await change(ui);
   assert.match(ui.find('form').textContent, /Could not be read.*req-default/);
@@ -522,7 +535,7 @@ test('the page starts with who this is, and offers the sign-out that fits', asyn
 });
 
 test('what ends a sign-in or a key anywhere on the page shows in both lists', async t => {
-  const key = { id: 'k1', name: 'laptop-portico', prefix: 'ptc_a' }, seen = '2026-12-20T08:00:00Z';
+  const key = { id: 'k1', name: 'laptop-tollarch', prefix: 'tla_a' }, seen = '2026-12-20T08:00:00Z';
   const store = { keys: [key], disabled: undefined };
   const revoke = () => { store.keys = []; return Response.json({ revoked: true, id: 'k1' }); };
   const change = { '/admin/api/people/bob/keys': () => Response.json({ keys: store.keys }),
@@ -592,7 +605,7 @@ test('one period without a limit is named in the panel and cleared alone', async
 });
 
 test('a failed read says why models or menu actions are missing', async t => {
-  const down = id => () => Response.json({}, { status: 503, headers: { 'X-Portico-Request-Id': id } });
+  const down = id => () => Response.json({}, { status: 503, headers: { 'X-Tollarch-Request-Id': id } });
   for (const [path, place, says] of [['/portal/api/me', 'member-page', /menu can lack actions.*req-down/], ['/auth/info', 'member-page', /menu can lack actions.*req-down/],
     ['/admin/api/channels', 'member-models', /^1 model.*names of the models could not be read.*req-down/], ['/admin/api/people/bob/models', 'member-page', /req-down/]]) await t.test(path, async t => {
     const { api } = gateway({ [path]: down('req-down') });
@@ -674,7 +687,7 @@ test('member billing group auto-re-reads on 409, retries failed saves, guards le
   select.value = 'design';
   await select.emit('change');
   assert.equal(selectedOf(ui.el.by('data-testid', 'billing-group-select-bob')), 'design');
-  const nav = new CustomEvent('portico:before-navigate', {
+  const nav = new CustomEvent('tollarch:before-navigate', {
     cancelable: true,
     detail: { to: '/people', go: () => {} },
   });
@@ -789,7 +802,7 @@ test('a failed read of the groups keeps an unsaved billing group and the questio
   assert.match(part('select').textContent, /Design/);
   let confirms = 0;
   ui.win.confirm = () => { confirms++; return false; };
-  const leave = new CustomEvent('portico:before-navigate', { cancelable: true, detail: { to: '/people', go: () => {} } });
+  const leave = new CustomEvent('tollarch:before-navigate', { cancelable: true, detail: { to: '/people', go: () => {} } });
   await act(async () => { ui.win.dispatchEvent(leave); });
   assert.deepEqual([confirms, leave.defaultPrevented], [1, true]);
 
@@ -881,7 +894,7 @@ test('a limit draft survives Cancel and a link to another page until discard', a
   await ui.doc.body.button('Keep editing').click();
   const go = t.mock.fn();
   await act(async () => {
-    const event = new CustomEvent('portico:before-navigate', { cancelable: true, detail: { to: '/inbox', go } });
+    const event = new CustomEvent('tollarch:before-navigate', { cancelable: true, detail: { to: '/inbox', go } });
     assert.equal(ui.win.dispatchEvent(event), false);
   });
   assert.equal(go.mock.callCount(), 0);
@@ -1047,7 +1060,7 @@ test('a failed reload of the people list keeps an unsaved billing group and the 
 
   let confirms = 0;
   ui.win.confirm = () => { confirms++; return false; };
-  const leave = new CustomEvent('portico:before-navigate', { cancelable: true, detail: { to: '/people', go: () => {} } });
+  const leave = new CustomEvent('tollarch:before-navigate', { cancelable: true, detail: { to: '/people', go: () => {} } });
   await act(async () => { ui.win.dispatchEvent(leave); });
   assert.deepEqual([confirms, leave.defaultPrevented], [1, true]);
 

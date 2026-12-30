@@ -15,9 +15,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/quota"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/quota"
 )
 
 func serviceAccountIn(t *testing.T, e *env, name string, groups ...string) (id, key string) {
@@ -213,7 +213,7 @@ func TestSharedLimitIsUnknownWithAnAccountThatCannotBePlaced(t *testing.T) {
 		exec(`UPDATE principals SET groups_json='{' WHERE id=?`, id)
 		check("unreadable groups", false)
 
-		// Portico deletes no account, but a record can outlive one.
+		// Tollarch deletes no account, but a record can outlive one.
 		exec(`DELETE FROM service_accounts WHERE id=?`, id)
 		exec(`DELETE FROM principals WHERE id=?`, id)
 		check("deleted, nothing spent", true)

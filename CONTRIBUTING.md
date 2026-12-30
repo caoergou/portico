@@ -1,19 +1,19 @@
-# Contributing to Portico
+# Contributing to Tollarch
 
-Start with [who runs Portico](PRODUCT.md) and the [current release checks](docs/roadmap.md). A report about where a first-time administrator got stuck is useful even if you do not write Go.
+Start with [who runs Tollarch](PRODUCT.md) and the [current release checks](docs/roadmap.md). A report about where a first-time administrator got stuck is useful even if you do not write Go.
 
 ## Ways to help right now
 
 | You have | Do this | Where |
 |---|---|---|
-| 5 minutes | Describe how you give a colleague or agent access and check what it costs | [Use case issue](https://github.com/caoergou/portico/issues/new?template=use-case.yml) |
-| 15 minutes | Try the [local demo](README.md#try-portico) and share the first step where you needed help | [Design feedback issue](https://github.com/caoergou/portico/issues/new?template=design-feedback.yml) |
+| 5 minutes | Describe how you give a colleague or agent access and check what it costs | [Use case issue](https://github.com/caoergou/tollarch/issues/new?template=use-case.yml) |
+| 15 minutes | Try the [local demo](README.md#try-tollarch) and share the first step where you needed help | [Design feedback issue](https://github.com/caoergou/tollarch/issues/new?template=design-feedback.yml) |
 | 30 minutes | Write a plugin manifest for a model or search vendor you use | Pull request to [`plugins/`](plugins/) |
-| An idea | Start a conversation before it becomes a proposal | [Discussions](https://github.com/caoergou/portico/discussions) |
+| An idea | Start a conversation before it becomes a proposal | [Discussions](https://github.com/caoergou/tollarch/discussions) |
 
 Use synthetic examples. Leave out prompts, credentials and internal addresses. Report [security concerns privately](SECURITY.md).
 
-Issues labeled [`good first issue`](https://github.com/caoergou/portico/labels/good%20first%20issue) are small and self-contained.
+Issues labeled [`good first issue`](https://github.com/caoergou/tollarch/labels/good%20first%20issue) are small and self-contained.
 
 ## Writing a plugin manifest
 
@@ -41,7 +41,7 @@ You need the Go version and toolchain declared in [go.mod](go.mod) and Node.js 2
 | Command | What it does |
 |---|---|
 | `make web` | Installs the pinned npm packages and builds the web console into `internal/gateway/webui/dist`. Run it before `make build` |
-| `make build` | Builds `bin/portico-server` and `bin/portico` |
+| `make build` | Builds `bin/tollarch-server` and `bin/tollarch` |
 | `make run` | Builds, then starts the gateway with the demo config and a mock MCP server |
 | `make check-fast` | The same list as `make check` without the race detector. Run it for application and tooling changes |
 | `make check` | The full gate: formatting, the web console build, lint, type check and tests, vet, race tests, the portal tests, demo config validation |
@@ -66,7 +66,7 @@ See the [repository map](AGENTS.md#map) for package responsibilities and [How to
 
 ### Updating the bundled model catalog
 
-The server binary carries a snapshot of [models.dev](https://models.dev), `internal/catalog/models_dev_snapshot.json`. It is one of [the sources of the prices](docs/guide/limits-and-billing.md#where-a-price-comes-from) that Portico charges with. It has the data of the day it was made. What models.dev changes or announces later is not in it until a maintainer updates it. A price that the snapshot already has for a later date takes effect on that date without an update.
+The server binary carries a snapshot of [models.dev](https://models.dev), `internal/catalog/models_dev_snapshot.json`. Tollarch uses it as [one source of prices](docs/guide/limits-and-billing.md#where-a-price-comes-from). It has the data of the day it was made. What models.dev changes or announces later is not in it until a maintainer updates it. A price that the snapshot already has for a later date takes effect on that date without an update.
 
 The workflow [`catalog-sync`](.github/workflows/catalog-sync.yml) is scheduled for every Tuesday. It makes a new snapshot from models.dev and compares it with the one on `main`. When they differ, the issue "Update the bundled models.dev snapshot" gets the list of changes and the steps below.
 
@@ -74,7 +74,7 @@ You need write access, a clone of this repository without uncommitted changes, P
 
 Until step 3 sends your branch to GitHub, your changes are in your clone only. When a command of step 2 or 3 fails, find the cause and start again from step 2.
 
-1. **Check the changed prices in the issue.** models.dev takes proposals from the public. Compare a surprising price with the price page of the provider. If models.dev is wrong, stop here: [report it there](https://github.com/anomalyco/models.dev/issues), leave the issue open and do not edit the snapshot by hand. Start again when models.dev has the right price. The issue says how much its list leaves out. The run printed the complete list into its log, and the issue links to it. GitHub's default is to keep logs [for 90 days](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository#configuring-the-retention-period-for-github-actions-artifacts-and-logs-in-your-repository). When the log is gone, start another run.
+1. **Check the changed prices in the issue.** models.dev takes proposals from the public. Compare a surprising price with the price page of the provider. For Anthropic, check the one-hour cache write rate separately. The snapshot lists the default rate. The [one-hour rule](internal/catalog/catalog_overlays.json) is outside this comparison. If models.dev is wrong, stop here: [report it there](https://github.com/anomalyco/models.dev/issues), leave the issue open and do not edit the snapshot by hand. Start again when models.dev has the right price. The issue says how much its list leaves out. The run printed the complete list into its log, and the issue links to it. GitHub's default is to keep logs [for 90 days](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository#configuring-the-retention-period-for-github-actions-artifacts-and-logs-in-your-repository). When the log is gone, start another run.
 2. **Make the new snapshot.** In the clone, run:
 
    ```bash
@@ -134,7 +134,7 @@ GitHub's documentation says that it turns off the schedule of a public repositor
 
 [`docs/invariants.md`](docs/invariants.md) lists twenty rules with the tests that guard them: for example, a request that an upstream may have accepted is never replayed, unknown usage or price is never recorded as zero, and secrets never reach logs or responses. A pull request names the invariants it touches.
 
-Portico is licensed under Apache-2.0. Some gateways it is compared with are AGPL or GPL. Learn from their design, but do not copy or adapt their code, tests or comments.
+Tollarch is licensed under Apache-2.0. Some gateways it is compared with are AGPL or GPL. Learn from their design, but do not copy or adapt their code, tests or comments.
 
 ### If you contribute with a coding agent
 

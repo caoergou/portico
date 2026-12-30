@@ -5,6 +5,7 @@ import datetime
 import hashlib
 import itertools
 import json
+import math
 from pathlib import Path
 import re
 import sys
@@ -33,12 +34,46 @@ MODEL_FIELDS = {
 }
 
 
-def selected_fields(source, names):
-    return {
-        output_name: source[name]
-        for name, output_name in names.items()
-        if name in source and source[name] is not None and source[name] != "" and source[name] != [] and source[name] != {}
-    }
+def load_feed(data):
+    # Python accepts non-JSON constants and converts e.g. 1e999 to infinity.
+    # Check even discarded fields, but keep exact JSON integers as integers.
+    def finite(token):
+        value = float(token)
+        if not math.isfinite(value):
+            raise ValueError("non-finite number in models.dev input")
+        return value
+
+    def integer(token):
+        finite(token)
+        return int(token)
+
+    return json.loads(data, parse_constant=finite, parse_float=finite, parse_int=integer)
+
+
+def valid_int(value):
+    # The snapshot uses Go int (64-bit release targets) and int64.
+    return type(value) is int and -(1 << 63) <= value < 1 << 63
+
+
+def valid_rate(value):
+    return type(value) in (int, float) and abs(value) <= sys.float_info.max
+
+
+def valid_media(value):
+    return isinstance(value, list) and all(isinstance(item, str) for item in value)
+
+
+def selected_fields(source, names, valid, where):
+    selected = {}
+    for name, key in names.items():
+        value = source.get(name)
+        if value is None:
+            continue
+        if not valid(value):
+            raise ValueError(f"{where}{name}")
+        if value != "" and value != []:
+            selected[key] = value
+    return selected
 
 
 def positive_int(value):
@@ -58,7 +93,7 @@ def declared_free(provider_id, model_id):
     return listed is not None and model_id in listed.get("models", [model_id])
 
 
-def trim_reasoning_options(raw_options):
+def trim_reasoning_options(raw_options, error):
     if not isinstance(raw_options, list):
         return []
     out = []
@@ -77,12 +112,14 @@ def trim_reasoning_options(raw_options):
         for bound in ("min", "max"):
             raw_bound = item.get(bound)
             if isinstance(raw_bound, int) and not isinstance(raw_bound, bool):
+                if not valid_int(raw_bound):
+                    raise ValueError(f"{error}reasoning_options.{bound}")
                 trimmed[bound] = raw_bound
         out.append(trimmed)
     return out
 
 
-def trim_cost_tiers(cost):
+def trim_cost_tiers(cost, error):
     by_threshold = {}
     raw_tiers = cost.get("tiers")
     if isinstance(raw_tiers, list):
@@ -95,7 +132,9 @@ def trim_cost_tiers(cost):
             threshold = positive_int(tier_meta.get("size"))
             if threshold is None:
                 continue
-            rates = selected_fields(entry, COST_RATE_FIELDS)
+            if not valid_int(threshold):
+                raise ValueError(f"{error}cost.tiers.size")
+            rates = selected_fields(entry, COST_RATE_FIELDS, valid_rate, error + "cost.tiers.")
             if rates:
                 by_threshold[threshold] = {"a": threshold, **rates}
     if by_threshold:
@@ -103,7 +142,7 @@ def trim_cost_tiers(cost):
 
     over_200k = cost.get("context_over_200k")
     if isinstance(over_200k, dict):
-        rates = selected_fields(over_200k, COST_RATE_FIELDS)
+        rates = selected_fields(over_200k, COST_RATE_FIELDS, valid_rate, error + "cost.context_over_200k.")
         if rates:
             return [{"a": 200000, **rates}]
     return []
@@ -111,7 +150,7 @@ def trim_cost_tiers(cost):
 
 # --- Prices from the second output ------------------------------------------
 #
-# Portico stores the price of a standard request: no batch, the standard service
+# Tollarch stores the price of a standard request: no batch, the standard service
 # tier, the provider's global endpoint. A condition that this script does not know
 # gives the model no price and a warning, never a guess.
 
@@ -236,8 +275,12 @@ def price_at(cost, at):
         "e": (("text", "input", "cache", "explicit", "read"), explicit.get("read")),
     }
     rates = {name: price for name, (_, price) in prices.items() if price is not None}
+    if not all(valid_rate(rate) for rate in rates.values()):
+        raise ValueError("invalid price in text rates")
     for rule in cost.get("multipliers", []):
         factors = {name: factor_at(rule["factor"], prices[name][0]) for name in rates}
+        if not all(valid_rate(factor) for factor in factors.values()):
+            raise ValueError("invalid price multiplier")
         if all(factor == 1 for factor in factors.values()):
             continue  # for images or audio
         applies = holds(rule["when"], at)
@@ -257,6 +300,8 @@ def check_standard_price(provider_id, model_id, model, cost):
     paid, answered = text["input"].get("price"), text["output"].get("price")
     if paid is None or answered is None:
         raise NoPrice("no price for text input and output")
+    if not valid_rate(paid) or not valid_rate(answered):
+        raise ValueError("invalid price")
     if paid == 0:
         media = any(cost.get(kind) for kind in ("image", "audio", "video"))
         if answered != 0 or media or not declared_free(provider_id, model_id):
@@ -405,6 +450,18 @@ def standard_price(provider_id, model_id, model, captured_at):
         elif price != current:
             out.setdefault("nx", []).append({"d": day, **price})
             current = price
+    # Check derived numbers only after resolving all dates. A later
+    # condition can leave the model unpriced, discarding the whole schedule.
+    for entry in (out, *out.get("nx", [])):
+        price = entry["p"]
+        tiers = price.get("t", [])
+        if any(not valid_int(tier["a"]) for tier in tiers):
+            raise ValueError("invalid context threshold")
+        # allow_nan=False catches floats, but Python integers can grow past
+        # the Go reader's float64 range without becoming infinity.
+        for rates in (price, *tiers):
+            if any(type(rate) is int and not valid_rate(rate) for rate in rates.values()):
+                raise ValueError("invalid price after multiplication")
     return out
 
 
@@ -422,6 +479,8 @@ def first_output_shape(model):
             options.append({"type": "budget_tokens", **reasoning["budget"]})
 
     def media(kinds):
+        if not valid_media(kinds):
+            raise ValueError("invalid price feed modalities")
         names = ["pdf" if kind == "application/pdf" else ADDED_TYPES.get(kind, kind.split("/")[0]) for kind in kinds]
         return list(dict.fromkeys(names))
 
@@ -461,6 +520,8 @@ def apply_prices(providers, raw, captured_at):
                 if added:
                     continue
                 price = {}
+            except ValueError as error:
+                raise ValueError(f"model {provider_id}/{model_id} has {error}") from error
             entry = trim_model(provider_id, model_id, first_output_shape(model)) if added else models[model_id]
             before = entry.pop("p", {})
             entry.update(price)
@@ -504,22 +565,22 @@ def trim_model(provider_id, model_id, model):
     raw_status = model.get("status")
     if isinstance(raw_status, str) and raw_status.strip():
         trimmed["st"] = raw_status.strip().lower()
-    reasoning_options = trim_reasoning_options(model.get("reasoning_options"))
+    error = f"model {provider_id}/{model_id} has invalid "
+    reasoning_options = trim_reasoning_options(model.get("reasoning_options"), error)
     if reasoning_options:
         trimmed["ro"] = reasoning_options
-    for group, names in (
-        ("cost", COST_RATE_FIELDS),
-        ("limit", {"context": "c", "output": "o"}),
-        ("modalities", {"input": "i", "output": "o"}),
+    for group, output_group, names, valid in (
+        ("cost", "p", COST_RATE_FIELDS, valid_rate),
+        ("limit", "l", {"context": "c", "output": "o"}, valid_int),
+        ("modalities", "m", {"input": "i", "output": "o"}, valid_media),
     ):
-        output_group = {"cost": "p", "limit": "l", "modalities": "m"}[group]
         values = model.get(group)
         if values is not None:
             if not isinstance(values, dict):
                 raise ValueError(f"model {provider_id}/{model_id} has invalid {group}")
-            selected = selected_fields(values, names)
+            selected = selected_fields(values, names, valid, error + group + ".")
             if group == "cost":
-                tiers = trim_cost_tiers(values)
+                tiers = trim_cost_tiers(values, error)
                 if tiers:
                     selected["t"] = tiers
             if selected:
@@ -539,7 +600,10 @@ def trim_catalog(raw):
         for model_id, model in provider["models"].items():
             models[model_id] = trim_model(provider_id, model_id, model)
             model_count += 1
-        providers[provider_id] = selected_fields(provider, {"name": "n", "api": "a", "npm": "p"})
+        providers[provider_id] = selected_fields(
+            provider, {"name": "n", "api": "a", "npm": "p"}, lambda value: isinstance(value, str),
+            f"provider {provider_id} has invalid ",
+        )
         providers[provider_id]["m"] = models
     if model_count == 0:
         raise ValueError("models.dev input contains no models")
@@ -552,7 +616,7 @@ def read_source(path, url):
     else:
         request = urllib.request.Request(
             url,
-            headers={"Accept": "application/json", "User-Agent": "portico-catalog-snapshot/1"},
+            headers={"Accept": "application/json", "User-Agent": "tollarch-catalog-snapshot/1"},
         )
         with urllib.request.urlopen(request, timeout=60) as response:
             data = response.read(MAX_INPUT_BYTES + 1)
@@ -564,7 +628,7 @@ def read_source(path, url):
 def main():
     script_path = Path(__file__).resolve()
     repo = script_path.parents[1]
-    parser = argparse.ArgumentParser(description="Generate Portico's trimmed models.dev snapshot")
+    parser = argparse.ArgumentParser(description="Generate Tollarch's trimmed models.dev snapshot")
     parser.add_argument("--input", type=Path, help="use a recorded models.dev API response")
     parser.add_argument("--prices-input", type=Path, help="use a recorded response of the second output; without it, --input alone gives the prices")
     parser.add_argument("--record-input", type=Path, help="preserve the exact downloaded input")
@@ -586,7 +650,7 @@ def main():
         "captured_at": captured_at,
         "input_sha256": hashlib.sha256(input_bytes).hexdigest(),
         "generator_sha256": hashlib.sha256(script_path.read_bytes()).hexdigest(),
-        "providers": trim_catalog(json.loads(input_bytes)),
+        "providers": trim_catalog(load_feed(input_bytes)),
     }
     warnings = drop_undeclared_zeros(snapshot["providers"])
     if args.prices_input or not args.input:
@@ -595,11 +659,11 @@ def main():
             args.record_prices_input.write_bytes(price_bytes)
         snapshot["prices_url"] = args.prices_url
         snapshot["prices_sha256"] = hashlib.sha256(price_bytes).hexdigest()
-        warnings += apply_prices(snapshot["providers"], json.loads(price_bytes), captured_at)
+        warnings += apply_prices(snapshot["providers"], load_feed(price_bytes), captured_at)
     add_second_names(snapshot["providers"])
     for warning in warnings:
         print(f"warning: {warning}", file=sys.stderr)
-    encoded = (json.dumps(snapshot, ensure_ascii=False, sort_keys=True, separators=(",", ":")) + "\n").encode()
+    encoded = (json.dumps(snapshot, allow_nan=False, ensure_ascii=False, sort_keys=True, separators=(",", ":")) + "\n").encode()
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_bytes(encoded)
     print(f"wrote {args.output} ({len(encoded)} bytes)")

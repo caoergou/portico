@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
 func priced(id string, input, output float64) catalog.Model {
@@ -17,7 +17,7 @@ func priced(id string, input, output float64) catalog.Model {
 // One supplier publishes a price list per region. Billing and the console must
 // read the list of the endpoint's own region.
 func TestCatalogPriceFollowsTheEndpointRegion(t *testing.T) {
-	t.Setenv("PORTICO_CHANNEL_KEY_QWEN", "test-key")
+	t.Setenv("TOLLARCH_CHANNEL_KEY_QWEN", "test-key")
 	e := setup(t)
 	e.g.Catalog.SetModels("alibaba", priced("qwen-x", 2, 6), priced("only-global", 1, 1))
 	e.g.Catalog.SetModels("alibaba-cn", priced("qwen-x", 1.5, 4.5))
@@ -49,7 +49,7 @@ func TestCatalogPriceFollowsTheEndpointRegion(t *testing.T) {
 }
 
 func TestClearRateCardReturnsToTheCatalogPrice(t *testing.T) {
-	t.Setenv("PORTICO_CHANNEL_KEY_DEEPSEEK", "test-key")
+	t.Setenv("TOLLARCH_CHANNEL_KEY_DEEPSEEK", "test-key")
 	e := setup(t)
 	e.g.Catalog.SetModels("deepseek", priced("ds-chat", 3, 9))
 	const path = "/admin/api/channels/east"
@@ -62,7 +62,7 @@ func TestClearRateCardReturnsToTheCatalogPrice(t *testing.T) {
 		}
 		return *p.Input, p.Source
 	}
-	c := Channel{ID: "east", Name: "East", Protocol: "openai-chat", BaseURL: "https://api.deepseek.com/v1", CredentialEnv: "PORTICO_CHANNEL_KEY_DEEPSEEK",
+	c := Channel{ID: "east", Name: "East", Protocol: "openai-chat", BaseURL: "https://api.deepseek.com/v1", CredentialEnv: "TOLLARCH_CHANNEL_KEY_DEEPSEEK",
 		PublicModel: "team-code", UpstreamModel: "ds-chat", RateCard: &pricing.RateCard{Currency: "USD", InputMicrodollarsPer1M: new(int64(500_000)), OutputMicrodollarsPer1M: new(int64(700_000))}}
 	if code, _, raw := e.do("POST", "/admin/api/channels", "ka", c); code != http.StatusCreated {
 		t.Fatalf("create: %d %s", code, raw)

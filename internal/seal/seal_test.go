@@ -51,7 +51,7 @@ func TestKeyringV2MultiVersionResealAndOriginBinding(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const secret = "ptc_test_secret_marker_999"
+	const secret = "tla_test_secret_marker_999"
 	cred, err := kr1.SealOriginSecret(KindChannel, "east", "https://API.Example.COM/v1", []byte(secret))
 	if err != nil {
 		t.Fatal(err)
@@ -161,7 +161,7 @@ func TestParseKeyringValidationAndMaskSecret(t *testing.T) {
 		}
 	}
 
-	for _, sec := range []string{"", "a", "abc", "12345678", "123456789", "short-12char", "sk-proj-1234567890abcdef", "ptc_test_secret_marker_999"} {
+	for _, sec := range []string{"", "a", "abc", "12345678", "123456789", "short-12char", "sk-proj-1234567890abcdef", "tla_test_secret_marker_999"} {
 		masked := MaskSecret(sec)
 		if sec == "" {
 			if masked != "" {
@@ -176,7 +176,7 @@ func TestParseKeyringValidationAndMaskSecret(t *testing.T) {
 	if got := MaskSecret("sk-proj-abcdef1234"); got != "sk-***1234" {
 		t.Fatalf("unexpected mask hint %q", got)
 	}
-	if got := MaskSecret("ptc_test_secret_marker_999"); got != "ptc_***_999" {
+	if got := MaskSecret("tla_test_secret_marker_999"); got != "tla_***_999" {
 		t.Fatalf("unexpected mask hint %q", got)
 	}
 }
@@ -187,7 +187,7 @@ func TestConsoleSealKeyMessagesMatchEnvSealKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	entryRe := regexp.MustCompile(`"(vendors\.encryption(?:Banner)?)":\s*"([^"]+)"`)
-	envRe := regexp.MustCompile(`\bPORTICO_[A-Z0-9_]+\b`)
+	envRe := regexp.MustCompile(`\bTOLLARCH_[A-Z0-9_]+\b`)
 	matches := entryRe.FindAllStringSubmatch(string(raw), -1)
 	counts := map[string]int{}
 	for _, m := range matches {
@@ -221,8 +221,8 @@ func TestConsoleSealKeyMessagesMatchEnvSealKey(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			if strings.Contains(string(b), "PORTICO_SEAL_KEY") {
-				t.Errorf("%s still references PORTICO_SEAL_KEY instead of %s", path, EnvSealKey)
+			if strings.Contains(string(b), "TOLLARCH_SEAL_KEY") {
+				t.Errorf("%s still references TOLLARCH_SEAL_KEY instead of %s", path, EnvSealKey)
 			}
 			return nil
 		})

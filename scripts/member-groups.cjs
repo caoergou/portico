@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const { act, h, load, markup, mount, openable } = require('./member-fixture.cjs');
 
-const failure = (status, id) => Response.json({ message: 'private detail' }, { status, headers: { 'X-Portico-Request-Id': id } });
+const failure = (status, id) => Response.json({ message: 'private detail' }, { status, headers: { 'X-Tollarch-Request-Id': id } });
 const summary = (id, change = {}) => ({ public_model: id, status: 'ready', providers: ['p'], member_groups: [], inherited_groups: [], all_members: false,
   supplier_status: 'working', model_type: 'chat', price: { currency: 'USD', source: 'x', input: 2, output: 8 }, context: 400000, ...change });
 const directory = models => ({ channels: [], channel_status: {}, route_stats: {}, model_clients: {}, protocols: [], groups: [],
@@ -34,7 +34,7 @@ async function list(t, { groups = [staff], models = [], pools = [], configured, 
     '/admin/api/budget-pools/staff/use': { limits: [] },
     '/admin/api/limits/everyone/preview': { ...nobody, without_limit: 0, service_accounts_without_limit: [] },
   };
-  const ui = await mount(t, h(People, { hash }), { prefs: { 'portico-lang': lang },
+  const ui = await mount(t, h(People, { hash }), { prefs: { 'tollarch-lang': lang },
     api: (path, options) => api(path, options) ?? (answers[path] ?? answers[path.replace(/(\/preview)\?.*/, '$1')] ? Response.json(answers[path] ?? answers[path.replace(/\?.*/, '')]) : failure(503, 'offline')) });
   ui.row = name => ui.el.by('data-group', name);
   ui.cells = name => ui.row(name).tags('td').map(text);
@@ -57,7 +57,7 @@ function policies(models, groups = [staff], configured) {
     const { add, remove, revision: read } = JSON.parse(body);
     if (read !== revision(now(), group)) return failure(409, 'req-changed');
     for (const id of [...add, ...remove]) if (state.get(id.replace('managed/', '')).inherited_groups.includes(group)) {
-      return Response.json({ error: { type: 'configured_model' } }, { status: 400, headers: { 'X-Portico-Request-Id': 'req-locked' } });
+      return Response.json({ error: { type: 'configured_model' } }, { status: 400, headers: { 'X-Tollarch-Request-Id': 'req-locked' } });
     }
     writes.push([group, add, remove]);
     for (const id of add) state.get(id.replace('managed/', '')).groups.push(group);

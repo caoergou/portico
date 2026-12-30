@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/model"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/model"
 )
 
 func addSessionEvent(t *testing.T, s *sessionTotals, ev meter.LedgerEvent) sessionCharge {

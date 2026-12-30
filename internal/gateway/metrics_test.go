@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/config"
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/config"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 func TestW2C_OTelGenAIMetricsChatMessagesAndAlerts(t *testing.T) {
@@ -87,7 +87,7 @@ meter:
 		t.Fatal(err)
 	}
 	cfg := &config.Config{
-		PublicURL: "http://portico.test",
+		PublicURL: "http://tollarch.test",
 		Users:     map[string]config.User{"bob": {Groups: []string{"eng"}}},
 		Keys:      []config.Key{{Key: "kb", User: "bob"}},
 		Groups:    map[string]config.Group{"eng": {Allow: []string{"model:*"}}},
@@ -167,11 +167,11 @@ meter:
 		t.Fatalf("metrics leaked upstream error marker: %s", body)
 	}
 	for _, want := range []string{
-		// Legacy portico_* metrics remain intact.
-		`portico_requests_total{kind="model",capability="model:openai/gpt-4o",plugin="model-openai",status="ok"} 1`,
-		`portico_requests_total{kind="model",capability="model:anthropic/claude-sonnet-4-5",plugin="model-anthropic",status="ok"} 1`,
-		`portico_gen_ai_tokens_total{gen_ai_provider_name="openai",gen_ai_request_model="gpt-4o",gen_ai_token_type="input"} 100`,
-		`portico_gen_ai_tokens_total{gen_ai_provider_name="anthropic",gen_ai_request_model="claude-sonnet-4-5",gen_ai_token_type="cache_read"} 15`,
+		// Legacy tollarch_* metrics remain intact.
+		`tollarch_requests_total{kind="model",capability="model:openai/gpt-4o",plugin="model-openai",status="ok"} 1`,
+		`tollarch_requests_total{kind="model",capability="model:anthropic/claude-sonnet-4-5",plugin="model-anthropic",status="ok"} 1`,
+		`tollarch_gen_ai_tokens_total{gen_ai_provider_name="openai",gen_ai_request_model="gpt-4o",gen_ai_token_type="input"} 100`,
+		`tollarch_gen_ai_tokens_total{gen_ai_provider_name="anthropic",gen_ai_request_model="claude-sonnet-4-5",gen_ai_token_type="cache_read"} 15`,
 		// OTel GenAI v0.1.0 token usage counter.
 		`# TYPE gen_ai_client_token_usage counter`,
 		`gen_ai_client_token_usage{gen_ai_system="openai",gen_ai_operation_name="chat",gen_ai_request_model="gpt-4o",gen_ai_token_type="input"} 100`,
@@ -189,8 +189,8 @@ meter:
 		`gen_ai_client_operation_duration_seconds_count{gen_ai_system="anthropic",gen_ai_operation_name="chat",gen_ai_request_model="claude-sonnet-4-5"} 1`,
 		`gen_ai_client_operation_duration_seconds_count{gen_ai_system="anthropic",gen_ai_operation_name="chat",gen_ai_request_model="claude-rate-limit",error_type="429"} 1`,
 		// Soft budget & cooldown counters.
-		`portico_soft_budget_alerts_total{scope="user",state="warning_80",currency="USD"} 1`,
-		`portico_channel_cooldowns_total{channel="ch-anth",deployment="dep-sonnet",level="deployment",reason="429"} 1`,
+		`tollarch_soft_budget_alerts_total{scope="user",state="warning_80",currency="USD"} 1`,
+		`tollarch_channel_cooldowns_total{channel="ch-anth",deployment="dep-sonnet",level="deployment",reason="429"} 1`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("missing metric line %s in:\n%s", want, body)

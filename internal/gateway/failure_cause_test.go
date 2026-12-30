@@ -5,15 +5,16 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/category"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/model"
-	"github.com/caoergou/portico/internal/quota"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/category"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/model"
+	"github.com/caoergou/tollarch/internal/quota"
 )
 
 func TestFailureCauseNamesTheRealReason(t *testing.T) {
@@ -82,6 +83,101 @@ func TestMemberReasonForARequestTheProviderRefused(t *testing.T) {
 		}
 		if got := memberReasonForRow(row); got != tc.want {
 			t.Errorf("%s: %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestSearchRefusalAfterOverload(t *testing.T) {
+	for _, tc := range []struct {
+		first, last   int
+		cause, reason string
+	}{
+		{503, 400, causeProvider, "request_refused"},
+		{503, 422, causeProvider, "request_refused"},
+		{400, 503, causeOverloaded, "provider_failed"},
+		{422, 503, causeOverloaded, "provider_failed"},
+	} {
+		t.Run(fmt.Sprintf("%d then %d", tc.first, tc.last), func(t *testing.T) {
+			e := limitsFixture(t)
+			key, _ := cappedKey(t, e, "bob", "search", 20000)
+			exa := searchServer(t, e, nil)
+			tavily := *exa
+			tavily.ID, tavily.Upstream.URL, tavily.ProxyProfile = "tavily", "https://tavily.example/search", "direct"
+			tavily.Priority = exa.Priority + 1
+			refusal := tc.last
+			if tc.last == 503 {
+				exa.Priority, tavily.Priority = tavily.Priority, exa.Priority
+				refusal = tc.first
+			}
+			exaServer(t, exa, func(w http.ResponseWriter, r *http.Request) {
+				if r.Host == "tavily.example" {
+					w.WriteHeader(refusal)
+					fmt.Fprint(w, `{"error":"refused"}`)
+					return
+				}
+				exaOverloaded(w, r)
+			})
+			e.g.SetPlugins(append(slices.Clone(e.g.Plugins()), &tavily))
+
+			w := limitsResponse(e, http.MethodPost, "/v1/search", "", key, searchBody)
+			id := w.Header().Get("X-Tollarch-Request-Id")
+			if w.Code < 400 || id == "" {
+				t.Fatalf("expected a search failure with a request ID, got HTTP %d, ID %q", w.Code, id)
+			}
+			row := readSingleAuditedRow(t, e, id)
+			if len(row.Attempts) != 2 || row.Attempts[0].HTTPStatus != tc.first || row.Attempts[1].HTTPStatus != tc.last {
+				t.Fatalf("unexpected search attempts: %+v", row.Attempts)
+			}
+			if row.Cause != tc.cause {
+				t.Errorf("audit cause %q, want %q", row.Cause, tc.cause)
+			}
+			raw := limitsRequest(t, e, http.MethodGet, "/portal/api/usage?request_id="+id, "bob", "", "", http.StatusOK).Body
+			var usage struct{ Recent []memberUsageRow }
+			if err := json.Unmarshal(raw.Bytes(), &usage); err != nil || len(usage.Recent) != 1 || usage.Recent[0].RequestID != id {
+				t.Fatalf("usage for %s: %v %s", id, err, raw)
+			}
+			if got := usage.Recent[0].Reason; got != tc.reason {
+				t.Errorf("member reason %q, want %q", got, tc.reason)
+			}
+		})
+	}
+}
+
+func TestSearchRefusalKeepsMoreSpecificCauses(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		last          meter.Attempt
+		cause, reason string
+	}{
+		{"context", meter.Attempt{HTTPStatus: 400, FailureClass: "context_too_long"}, causeContextTooLong, "context_too_long"},
+		{"content", meter.Attempt{HTTPStatus: 422, FailureClass: "content_refused"}, causeContentRefused, "content_refused"},
+		{"key", meter.Attempt{HTTPStatus: 400, FailureClass: "key_invalid"}, causeKeyInvalid, "provider_failed"},
+		{"reading", meter.Attempt{HTTPStatus: 422, FailureStage: model.StageReading}, causeUncertain, "outcome_unknown"},
+		{"canceled", meter.Attempt{HTTPStatus: 400, EndedBy: meter.EndedByClient}, causeCanceled, "canceled"},
+	} {
+		row := meter.Row{Capability: access.WebSearch, Status: "error", Attempts: []meter.Attempt{
+			{HTTPStatus: 503, FailureClass: "overloaded"}, tc.last,
+		}}
+		if cause, reason := rowCause(row), memberReasonForRow(row); cause != tc.cause || reason != tc.reason {
+			t.Errorf("%s: got %q/%q, want %q/%q", tc.name, cause, reason, tc.cause, tc.reason)
+		}
+	}
+}
+
+func TestSearchRefusalDoesNotChangeOtherFailures(t *testing.T) {
+	for _, tc := range []struct {
+		capability string
+		status     int
+	}{
+		{access.WebSearch, 401},
+		{access.WebSearch, 429},
+		{"model:pool", 400},
+	} {
+		row := meter.Row{Capability: tc.capability, Status: "error", Attempts: []meter.Attempt{
+			{HTTPStatus: 503, FailureClass: "overloaded"}, {HTTPStatus: tc.status},
+		}}
+		if cause, reason := rowCause(row), memberReasonForRow(row); cause != causeOverloaded || reason != "provider_failed" {
+			t.Errorf("%s after 503 then %d: got %q/%q", tc.capability, tc.status, cause, reason)
 		}
 	}
 }

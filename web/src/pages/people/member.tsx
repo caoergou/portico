@@ -54,13 +54,11 @@ function LevelCell({ level, name, row, noGroup, groupName }: { level: Level; nam
   })
 }
 
-function Levels({ user, policy, closest, groupName }: { user: string; policy: MemberPolicy; closest?: Person["limits"]; groupName: GroupName }) {
+function Levels({ user, policy, groupName }: { user: string; policy: MemberPolicy; groupName: GroupName }) {
   const { t } = useI18n()
   const inEffect = t(policy.paused ? "member.afterResume" : "member.inEffect")
   const heads = [t("people.fromPersonal"), t("member.groupEach"), t("member.everyoneEach")]
   const noGroup = !policy.groups.length && !policy.groups_unknown
-  // The meter above has the use of the closest limit; the others say theirs here.
-  const [shown] = closest ?? []
   const label = (text: string) => <span aria-hidden className="max-w-2/3 shrink-0 text-xs text-muted-foreground @4xl:hidden">{text}</span>
   return (
     <div className="@container"><Table role="table" className="tabular-nums @max-4xl:block" data-testid="limit-levels">
@@ -80,7 +78,7 @@ function Levels({ user, policy, closest, groupName }: { user: string; policy: Me
           <TableCell role="cell" className="text-right @max-4xl:p-0">
             <span className="sr-only @4xl:hidden">{inEffect} </span>
             <span className={row.source === "unknown" ? "text-warning" : row.in_effect.length ? "font-semibold" : "text-muted-foreground"}>{periodLimit(t, policy, period)}</span>
-            {row.in_effect.filter((l) => l.state !== "paused" && !(shown && shown.layer === l.layer && shown.period === l.period && shown.currency === l.currency)).map((l) => <Use key={l.currency} user={user} limit={l} />)}
+            {row.in_effect.filter((l) => l.state !== "paused").map((l) => <Use key={l.currency} user={user} limit={l} />)}
           </TableCell>
         </TableRow>
       })}</TableBody>
@@ -206,6 +204,12 @@ function Page({ person: p, everyone, back, monthStart, period, peopleError, relo
   )
   // A new read replaces the limits on screen when it arrives, not before.
   const policy = useLastGood(read)
+  // The directory can be cached. Use the policy snapshot for the same limit
+  // in the meter and the table, keeping the gateway's choice of closest limit.
+  const closest = p.limits?.[0]
+  const current = closest && policy?.periods.find(row => row.period === closest.period)?.in_effect.find(
+    l => l.layer === closest.layer && l.currency === closest.currency && l.group === closest.group,
+  )
   const usable = usePortal<MemberAccess>("/admin/api/people/" + encodeURIComponent(p.user) + "/models", 0, validMemberAccess)
   const models = useLastGood(usable)
   const signIns = useSignIns(p.user)
@@ -282,14 +286,14 @@ function Page({ person: p, everyone, back, monthStart, period, peopleError, relo
             <Heading level={2}>{zone ? t("time.in_zone", t("member.limits"), zone) : t("member.limits")}</Heading>
             <Button ref={(el) => { triggers.current.limit = el }} variant={panel ? "outline" : "default"} aria-haspopup="dialog" onClick={() => memberPanel.select("limit", "limit")}>{t("member.change")}</Button>
           </div>
-          {!policy?.paused && <MemberUsage person={p} large groupName={groupName} />}
+          {!policy?.paused && <MemberUsage person={current ? { ...p, limits: [current] } : p} large groupName={groupName} />}
           {/* The meter counts held money, another period or a whole group. This is the person's own month. */}
           {(!!p.limits?.length || policy?.paused) && <p className="text-muted-foreground tabular-nums" data-testid="member-spent">{t("member.ownSpent", spentText(t, p))}</p>}
           <TestCost person={p} />
           <MonthStart at={monthStart} />
           {period && <CallerSources user={p.user} {...period} />}
           {policy ? <>
-            <Levels user={p.user} policy={policy} closest={policy.paused ? undefined : p.limits} groupName={groupName} />
+            <Levels user={p.user} policy={policy} groupName={groupName} />
             <div className="text-xs text-muted-foreground">
               <p>{t("member.order")}</p>
               {policy.groups.length > 1 && <p>{t("member.highest")}</p>}

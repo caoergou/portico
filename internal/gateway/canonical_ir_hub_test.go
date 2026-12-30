@@ -11,7 +11,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/caoergou/portico/internal/catalog"
+	"github.com/caoergou/tollarch/internal/catalog"
 )
 
 // TestGatewayCanonicalIR_4x4MatrixAndDeclarativeAllowedParams 验证网关 HTTP 层经由对称 Canonical IR Hub 的
@@ -249,7 +249,7 @@ func TestGatewayCanonicalIR_4x4MatrixAndDeclarativeAllowedParams(t *testing.T) {
 			}
 		}
 
-		// 3. 跨供应商（Chat -> Anthropic Messages）时，声明为 vendor_only_params 的参数自动剥离并记录 X-Portico-Compat-Warnings。
+		// 3. 跨供应商（Chat -> Anthropic Messages）时，声明为 vendor_only_params 的参数自动剥离并记录 X-Tollarch-Compat-Warnings。
 		e.g.Catalog.ApplyOverlaysJSON([]byte(`{
 			"schema_version": 1,
 			"wire_rules": [
@@ -272,8 +272,8 @@ func TestGatewayCanonicalIR_4x4MatrixAndDeclarativeAllowedParams(t *testing.T) {
 		if crossRec.Code != http.StatusOK {
 			t.Fatalf("vendor_only_params cross-dialect failed: %d %s", crossRec.Code, crossRec.Body.String())
 		}
-		if !strings.Contains(crossRec.Header().Get("X-Portico-Compat-Warnings"), "auto_stripped_vendor_param:vendor_trace_tag") {
-			t.Fatalf("expected auto_stripped_vendor_param warning, got %q", crossRec.Header().Get("X-Portico-Compat-Warnings"))
+		if !strings.Contains(crossRec.Header().Get("X-Tollarch-Compat-Warnings"), "auto_stripped_vendor_param:vendor_trace_tag") {
+			t.Fatalf("expected auto_stripped_vendor_param warning, got %q", crossRec.Header().Get("X-Tollarch-Compat-Warnings"))
 		}
 	})
 }

@@ -24,7 +24,7 @@ func TestSessionRoundTripWithOIDCSubject(t *testing.T) {
 	const sub = "issuer|account|123"
 	setSession(&m, w, sub, "", time.Hour)
 	c := w.Result().Cookies()[0]
-	if c.Name != "__Host-portico_session" || !c.Secure || !c.HttpOnly || c.SameSite != http.SameSiteLaxMode || c.Path != "/" {
+	if c.Name != "__Host-tollarch_session" || !c.Secure || !c.HttpOnly || c.SameSite != http.SameSiteLaxMode || c.Path != "/" {
 		t.Fatalf("HTTPS session cookie missing protection: %+v", c)
 	}
 	r := httptest.NewRequest("GET", "/", nil)

@@ -15,7 +15,7 @@ var kindSamples = map[string]string{
 	"GOOGLE_KEY":     "AIza" + strings.Repeat("f", 35),
 	"SLACK_TOKEN":    "xoxb-" + strings.Repeat("m3", 14),
 	"STRIPE_KEY":     "sk_test_" + strings.Repeat("k4", 12),
-	"PORTICO_KEY":    "ptc_" + strings.Repeat("p5", 16),
+	"TOLLARCH_KEY":   "tla_" + strings.Repeat("p5", 16),
 	"DATABASE_URL":   "postgres://" + "demo:fixture@db/app",
 	"EMAIL":          "a@example.com",
 	"CN_PHONE":       "139" + strings.Repeat("0", 8),
@@ -101,13 +101,13 @@ func TestOverlappingKindsProtectEachOther(t *testing.T) {
 }
 
 func TestPolicyRefusesUnknownAndRequiredKinds(t *testing.T) {
-	for _, kind := range []string{"PORTICO_KEY", "CUSTOM", "SCAN_LIMIT", "stripe_key", ""} {
+	for _, kind := range []string{"TOLLARCH_KEY", "CUSTOM", "SCAN_LIMIT", "stripe_key", ""} {
 		if err := allKinds(kind).Validate(); !errors.Is(err, ErrInvalidKind) {
 			t.Errorf("%q: %v", kind, err)
 		}
 		// Even a policy that was never validated keeps looking for gateway keys.
-		if _, hit := allKinds(kind).SecretScanner().Scan(kindSamples["PORTICO_KEY"], Block, 0); hit.Category != "PORTICO_KEY" {
-			t.Errorf("%q turned the Portico key off", kind)
+		if _, hit := allKinds(kind).SecretScanner().Scan(kindSamples["TOLLARCH_KEY"], Block, 0); hit.Category != "TOLLARCH_KEY" {
+			t.Errorf("%q turned the Tollarch key off", kind)
 		}
 	}
 }

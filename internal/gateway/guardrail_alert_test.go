@@ -103,7 +103,7 @@ func TestGuardrailSQLiteDamagedPolicyTokenCounting(t *testing.T) {
 		"GOOGLE_KEY":     "AIza" + strings.Repeat("f", 35),
 		"SLACK_TOKEN":    "xoxb-" + strings.Repeat("m3", 14),
 		"STRIPE_KEY":     kindOff,
-		"PORTICO_KEY":    "ptc_" + strings.Repeat("p5", 16),
+		"TOLLARCH_KEY":   "tla_" + strings.Repeat("p5", 16),
 		"DATABASE_URL":   "postgres://" + "demo:fixture@db/app",
 	}
 	for _, tc := range []struct{ name, model string }{
@@ -112,7 +112,7 @@ func TestGuardrailSQLiteDamagedPolicyTokenCounting(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			w := count(tc.model, "hello")
-			if w.Code != http.StatusOK || w.Header().Get("X-Portico-Token-Count-Source") != "estimate" {
+			if w.Code != http.StatusOK || w.Header().Get("X-Tollarch-Token-Count-Source") != "estimate" {
 				t.Fatalf("expected a local estimate, got HTTP %d: %s", w.Code, w.Body)
 			}
 			for kind, key := range keys {
@@ -312,7 +312,7 @@ func TestRefusalWithoutPolicyIsNotAFinding(t *testing.T) {
 			e.g.Handler().ServeHTTP(mw, r)
 			metrics := mw.Body.String()
 			for _, line := range strings.Split(metrics, "\n") {
-				if strings.HasPrefix(line, "portico_guardrail_actions_total") && !strings.Contains(line, `outcome="policy_unavailable"`) {
+				if strings.HasPrefix(line, "tollarch_guardrail_actions_total") && !strings.Contains(line, `outcome="policy_unavailable"`) {
 					t.Errorf("counted as a finding: %s", line)
 				}
 			}

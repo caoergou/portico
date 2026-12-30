@@ -6,15 +6,15 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/caoergou/portico/internal/guardrails"
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/guardrails"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 func TestCombineAndExtractGuardrailWarning(t *testing.T) {
 	t.Parallel()
 
 	hdr := http.Header{}
-	hdr.Add("X-Portico-Compat-Warnings", "auto_stripped_disabled_param:temperature")
+	hdr.Add("X-Tollarch-Compat-Warnings", "auto_stripped_disabled_param:temperature")
 
 	warnings := combineAttemptWarnings(hdr, guardrails.RedactResult{Action: "redact_restore", RedactedCount: 3, CategoryCounts: map[string]int{"DATABASE_URL": 1, "AI_KEY": 2}})
 	if len(warnings) != 2 {

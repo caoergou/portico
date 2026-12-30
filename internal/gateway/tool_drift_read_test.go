@@ -16,9 +16,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/db"
-	"github.com/caoergou/portico/internal/mcp"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/db"
+	"github.com/caoergou/tollarch/internal/mcp"
 )
 
 const docsPlugin, docsSearch, docsWhoami = "mcp-demo-docs", "mcp-demo-docs__search-doc", "mcp-demo-docs__whoami"

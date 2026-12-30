@@ -6,7 +6,6 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"fmt"
-	"maps"
 	"net/http"
 	"sync"
 )
@@ -14,8 +13,8 @@ import (
 const (
 	// MaxToolCallIDLen is Anthropic Messages' hard 64-character tool_use.id limit.
 	MaxToolCallIDLen = 64
-	// SanitizedToolIDPrefix identifies deterministically hashed Portico tool call IDs.
-	SanitizedToolIDPrefix = "ptc_"
+	// SanitizedToolIDPrefix identifies deterministically hashed Tollarch tool call IDs.
+	SanitizedToolIDPrefix = "tla_"
 	// NamespaceToolSeparator joins namespace and tool name when flattened.
 	NamespaceToolSeparator = "__"
 	// MaxNamespaceToolsDescriptionBytes caps total copied namespace description bytes at 8 MiB.
@@ -78,7 +77,7 @@ func IsValidToolCallID(id string) bool {
 }
 
 // SanitizeToolCallID returns id unchanged if it already satisfies ^[a-zA-Z0-9_-]{1,64}$,
-// or deterministically hashes it to ptc_<32-char-base64url> (36 chars total).
+// or deterministically hashes it to tla_<32-char-base64url> (36 chars total).
 func SanitizeToolCallID(id string) string {
 	if IsValidToolCallID(id) {
 		return id
@@ -205,85 +204,4 @@ func (c *NamespaceToolCodec) ApplyToItem(item map[string]any) {
 		item["namespace"] = ns
 		item["name"] = origName
 	}
-}
-
-// FlattenResponsesNamespaceTools flattens any Responses {"type": "namespace"} tool
-// groups into namespace__function definitions while enforcing the 8 MiB total
-// copied-description guardrail.
-func FlattenResponsesNamespaceTools(raw any) ([]map[string]any, *NamespaceToolCodec, error) {
-	if raw == nil {
-		return nil, nil, nil
-	}
-	list, ok := raw.([]any)
-	if !ok {
-		return nil, nil, nil
-	}
-	codec := NewNamespaceToolCodec()
-	var copiedBytes int
-	var out []map[string]any
-
-	var walk func(entries []any, nsPrefix, nsDesc string) error
-	walk = func(entries []any, nsPrefix, nsDesc string) error {
-		for _, entry := range entries {
-			t, _ := entry.(map[string]any)
-			if t == nil {
-				continue
-			}
-			if t["type"] == "namespace" {
-				subNS, _ := t["name"].(string)
-				if subNS == "" {
-					return responsesMessagesErr("invalid_request_error", "tools.namespace.name", "namespace tool requires a name")
-				}
-				combinedNS := subNS
-				if nsPrefix != "" {
-					combinedNS = nsPrefix + NamespaceToolSeparator + subNS
-				}
-				subDesc, _ := t["description"].(string)
-				combinedDesc := subDesc
-				if nsDesc != "" && subDesc != "" {
-					combinedDesc = nsDesc + "\n" + subDesc
-				} else if nsDesc != "" {
-					combinedDesc = nsDesc
-				}
-				nested, _ := t["tools"].([]any)
-				if err := walk(nested, combinedNS, combinedDesc); err != nil {
-					return err
-				}
-				continue
-			}
-
-			cp := maps.Clone(t)
-			origName, _ := cp["name"].(string)
-			if nsPrefix != "" && origName != "" {
-				flatName := FlattenNamespaceToolName(nsPrefix, origName)
-				cp["name"] = flatName
-				codec.flatToOrigin[flatName] = NamespaceToolOrigin{
-					Namespace: nsPrefix,
-					Name:      origName,
-				}
-				if nsDesc != "" {
-					copiedBytes += len(nsDesc)
-					if copiedBytes > MaxNamespaceToolsDescriptionBytes {
-						return &NamespaceToolsTooLargeError{
-							CopiedBytes: copiedBytes,
-							LimitBytes:  MaxNamespaceToolsDescriptionBytes,
-						}
-					}
-					fnDesc, _ := cp["description"].(string)
-					if fnDesc != "" {
-						cp["description"] = nsDesc + "\n" + fnDesc
-					} else {
-						cp["description"] = nsDesc
-					}
-				}
-			}
-			out = append(out, cp)
-		}
-		return nil
-	}
-
-	if err := walk(list, "", ""); err != nil {
-		return nil, nil, err
-	}
-	return out, codec, nil
 }

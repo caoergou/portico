@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
 // billing saves the billing settings of the account "a".
@@ -35,7 +35,7 @@ func (e priceEnv) rates(revision int, rates string) {
 // One request to a plan account in CNY used to stop every model of a group
 // with a limit: neither its cost of zero nor any later sum could be converted.
 func TestAPlanInACurrencyWithoutARateBlocksNothing(t *testing.T) {
-	t.Setenv("PORTICO_CREDENTIAL_SEAL_KEY", "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=")
+	t.Setenv("TOLLARCH_CREDENTIAL_SEAL_KEY", "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=")
 	e := newPriceEnv(t)
 	e.limitEng()
 	e.billing(`{"billing_mode":"subscription_quota","preferred_currency":"CNY","api_key":"fixture"}`)

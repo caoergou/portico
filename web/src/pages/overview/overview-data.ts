@@ -154,7 +154,7 @@ export type Person = {
   limits?: LimitRow[]
   limit_state?: LimitState
 }
-export type Group = { name: string; admin?: boolean; budget?: Record<string, number> }
+export type Group = { name: string; display_name?: string; admin?: boolean; budget?: Record<string, number> }
 export type AccessRequest = {
   id: string
   user: string
@@ -188,7 +188,8 @@ export function validOverviewStatus(data: OverviewStatus): boolean {
     !!data.channel_status && typeof data.channel_status === "object" && !Array.isArray(data.channel_status) &&
     Array.isArray(data.accounts) &&
     Array.isArray(data.people) &&
-    Array.isArray(data.groups) &&
+    Array.isArray(data.groups) && data.groups.every((group) =>
+      typeof group?.name === "string" && (group.display_name === undefined || typeof group.display_name === "string")) &&
     validCount(data.pending_requests) &&
     validCount(data.drifted_count)
 }
@@ -370,6 +371,7 @@ export function formatUSD(value: number) {
 export type Requester = "group" | "user" | "client"
 export type Measure = "calls" | "usd"
 
+type SankeyPart = { label: string; value: number }
 export type SankeyNode = {
   key: string
   label: string
@@ -380,13 +382,13 @@ export type SankeyNode = {
   failed: number
   other: boolean
   // What the node stands for when it collects the rest: its largest members.
-  parts: { label: string; value: number }[]
+  parts: SankeyPart[]
 }
 export type SankeyLink = { source: number; target: number; value: number }
 // One line of the map, the way a table reads it: who asked, which model, who answered.
-export type SankeyRow = { source: string; model: string; target: string; value: number }
+export type SankeyRow = { key: string; source: string; model: string; target: string; value: number }
 export type Sankey = { nodes: SankeyNode[]; links: SankeyLink[]; rows: SankeyRow[]; served: number; running: number; unsent: { cause: string; calls: number }[] }
-export type SankeyLabels = { other: string; noGroup: string; groupUnknown?: string; unknownClient: string; client?: (name: string) => string; service?: (id: string, account: ServiceAccount) => string; adminGroup: string; unattributed?: string }
+export type SankeyLabels = { other: string; noGroup: string; groupUnknown?: string; group?: (id: string) => string; unknownClient: string; client?: (name: string) => string; service?: (id: string, account: ServiceAccount) => string; adminGroup: string; unattributed?: string }
 
 const MAX_LEFT_NODES = 6
 const MAX_MODEL_NODES = 8
@@ -399,8 +401,44 @@ const MAX_PARTS = 5
 export const groupLabel = (group: string, adminLabel: string) => {
   const name = group.trim()
   if (!name) return ""
-  if (name === "portico-local-admin") return adminLabel
+  if (name === "tollarch-local-admin") return adminLabel
   return name.replace(/[-_]+/g, " ").replace(/\b[a-z]/g, (c) => c.toUpperCase())
+}
+
+// Configured IDs are exact. Show otherwise invisible whitespace rather
+// than labelling a real group as an ungrouped request.
+const visibleID = (id: string) => id.replace(/\s/g, (c) => `U+${c.charCodeAt(0).toString(16).toUpperCase().padStart(4, "0")}`)
+
+// Match Members. A stored label can itself be "selfhost" or a translated
+// default. Only the absence of a name authorizes a localized fallback.
+export function overviewGroupNames(
+  groups: Group[] | null, adminLabel: string, defaultLabel: string, reserved: string[] = [], history: string[] = [],
+) {
+  const names = new Map<string, string>()
+  const fallback = (id: string) => (id !== "selfhost" && groupLabel(id, adminLabel).trim()) || visibleID(id)
+  // Routes can outlive their group. Reserve their labels too.
+  for (const id of history) {
+    if (id && !names.has(id)) names.set(id, fallback(id))
+  }
+  for (const { name, display_name } of groups ?? []) {
+    names.set(name, display_name?.trim() || (name === "selfhost" ? defaultLabel : fallback(name)))
+  }
+  const taken = new Set(reserved)
+  const ambiguous = new Set(reserved)
+  for (const label of names.values()) {
+    if (taken.has(label)) ambiguous.add(label)
+    taken.add(label)
+  }
+  for (const [id, label] of names) {
+    if (!ambiguous.has(label)) continue
+    // A saved name can itself look like a disambiguated label.
+    let unique = `${label} (${visibleID(id)})`
+    for (let n = 2; taken.has(unique); n++) unique = `${label} (${visibleID(id)}) · ${n}`
+    taken.add(unique)
+    names.set(id, unique)
+  }
+  // A failed directory read cannot tell us that the group is unnamed.
+  return (id: string, previous?: string) => names.get(id) || previous || fallback(id)
 }
 
 // Names the nodes that keep their own place in a column. Everything below the
@@ -437,11 +475,17 @@ export function buildSankey(
   const names = new Map(people.map((person) => [person.user, person.name || person.user]))
   const accounts = new Map(stats.accounts.map((account) => [account.id, account.name]))
   const who = (flow: FlowRow) => {
-    if (requester === "group" && flow.group_unknown) return labels.groupUnknown ?? labels.noGroup
-    if (requester === "group") return groupLabel(flow.group, labels.adminGroup) || labels.noGroup
+    // Separate groups can have the same name, including the label for the folded tail.
+    if (requester === "group") return flow.group_unknown ? "unknown" : `group:${flow.group}`
     if (requester === "user" && flow.service_account && labels.service) return labels.service(flow.user, flow.service_account)
     if (requester === "user") return names.get(flow.user) ?? flow.user
     return unknownClient(flow.client) ? labels.unknownClient : labels.client?.(flow.client) ?? flow.client
+  }
+  const sourceLabel = (flow: FlowRow, key: string) => {
+    if (requester !== "group") return key
+    if (flow.group_unknown) return labels.groupUnknown ?? labels.noGroup
+    if (!flow.group) return labels.noGroup
+    return (labels.group?.(flow.group) ?? groupLabel(flow.group, labels.adminGroup)) || visibleID(flow.group)
   }
 
   const left = new Map<string, number>()
@@ -473,7 +517,7 @@ export function buildSankey(
 
   const nodes: SankeyNode[] = []
   const index = new Map<string, number>()
-  const parts = new Map<number, Map<string, number>>()
+  const parts = new Map<number, Map<string, SankeyPart>>()
   const lines = new Map<string, SankeyRow>()
   const node = (column: 0 | 1 | 2, key: string, label: string, short?: string) => {
     const id = `${column}:${key}`
@@ -486,10 +530,10 @@ export function buildSankey(
     return at
   }
   // An "other" node keeps the largest things it stands for, so the page can say what is inside it.
-  const note = (at: number, label: string, amount: number) => {
+  const note = (at: number, label: string, amount: number, key = label) => {
     if (!nodes[at].other) return
-    const kept = parts.get(at) ?? new Map<string, number>()
-    kept.set(label, (kept.get(label) ?? 0) + amount)
+    const kept = parts.get(at) ?? new Map<string, SankeyPart>()
+    kept.set(key, { label, value: (kept.get(key)?.value ?? 0) + amount })
     parts.set(at, kept)
   }
   const links = new Map<string, SankeyLink>()
@@ -500,16 +544,17 @@ export function buildSankey(
     links.set(id, existing)
   }
   for (const flow of served) {
-    const leftName = who(flow)
+    const source = who(flow)
+    const leftName = sourceLabel(flow, source)
     const connKey = resolveConnectionKey(flow.connection)
     const rightName = resolveConnectionLabel(connKey)
-    const leftKey = keepLeft(leftName) ?? labels.other
+    const leftKey = keepLeft(source) ?? labels.other
     const modelKey = keepModel(flow.model) ?? labels.other
     const rightKey = keepRight(connKey) ?? labels.other
-    const from = node(0, leftKey, leftKey, requester === "user" && leftKey === leftName ? flow.service_account?.name : undefined)
+    const from = node(0, leftKey, leftKey === labels.other ? labels.other : leftName, requester === "user" && leftKey === leftName ? flow.service_account?.name : undefined)
     const middle = node(1, modelKey, modelKey)
     const to = node(2, rightKey, rightKey === labels.other ? labels.other : rightName)
-    note(from, leftName, value(flow))
+    note(from, leftName, value(flow), source)
     note(middle, flow.model, value(flow))
     note(to, rightName, value(flow))
     link(from, middle, value(flow))
@@ -518,16 +563,15 @@ export function buildSankey(
     if (flow.outcome === "error") {
       for (const at of [from, middle, to]) nodes[at].failed += flow.calls
     }
-    const line = `${leftKey}>${modelKey}>${rightKey}`
-    const row = lines.get(line) ?? { source: leftKey, model: modelKey, target: rightKey === labels.other ? labels.other : rightName, value: 0 }
+    const line = JSON.stringify([leftKey, modelKey, rightKey])
+    const row = lines.get(line) ?? { key: line, source: nodes[from].label, model: modelKey, target: nodes[to].label, value: 0 }
     row.value += value(flow)
     lines.set(line, row)
   }
   for (const [at, kept] of parts) {
-    nodes[at].parts = [...kept.entries()]
-      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    nodes[at].parts = [...kept.values()]
+      .sort((a, b) => b.value - a.value || a.label.localeCompare(b.label))
       .slice(0, MAX_PARTS)
-      .map(([label, amount]) => ({ label, value: amount }))
   }
   // "Other" sinks to the bottom of its column; the rest keep their size order.
   const order = nodes

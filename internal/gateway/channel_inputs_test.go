@@ -62,7 +62,7 @@ func TestChannelInputPolicyAcrossProtocols(t *testing.T) {
 					if w.Code != 400 || !strings.Contains(w.Body.String(), "image input is disabled") || calls.Load() != 1 {
 						t.Fatalf("%s through %s: %d %s, supplier calls=%d", client, upstream, w.Code, w.Body.String(), calls.Load())
 					}
-					id := w.Header().Get("X-Portico-Request-Id")
+					id := w.Header().Get("X-Tollarch-Request-Id")
 					row := mustLedgerRecent(t, e.g.Ledger, "bob", 1)[0]
 					if id == "" || row.RequestID != id || row.RequestedModel != channel.PublicModel ||
 						row.Error != errChannelInput.Error() || row.Status != "error" || row.UpstreamModel != "" || row.Plugin != "" || len(row.Dims) != 0 {

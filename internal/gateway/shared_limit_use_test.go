@@ -7,9 +7,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/quota"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/model"
+	"github.com/caoergou/tollarch/internal/quota"
 )
 
 func readSharedUse(t *testing.T, e *env, group string) map[string]string {
@@ -90,8 +91,7 @@ func TestSharedLimitNamesWhoUsedIt(t *testing.T) {
 	})
 }
 
-// The lists name the last request only when a limit refused it, with the cause
-// that its record shows.
+// The lists distinguish a known limit refusal from unreadable evidence.
 func TestListsNameARefusalByALimit(t *testing.T) {
 	onBothStores(t, func(t *testing.T, e *env) {
 		now := midMonth(e)
@@ -135,7 +135,7 @@ func TestListsNameARefusalByALimit(t *testing.T) {
 			{meter.Row{Status: "denied", Error: access.ErrBudget.Error() + ": " + quota.PausedText}, causeSpendingPaused},
 			{meter.Row{Status: "error", Error: access.ErrNotEntitled.Error()}, ""},
 			{meter.Row{Status: "error", Error: "key_budget_exceeded"}, causeKeyLimit},
-			// The provider's own words are no limit of Portico.
+			// The provider's own words are no limit of Tollarch.
 			{meter.Row{Status: "error", Error: "budget of the provider is used up", Attempts: []meter.Attempt{{Status: "error", HTTPStatus: 429}}}, ""},
 		} {
 			for _, user := range []string{"bob", job} {
@@ -151,5 +151,78 @@ func TestListsNameARefusalByALimit(t *testing.T) {
 				}
 			}
 		}
+		// A damaged list proves neither that a provider received the request
+		// nor that Tollarch refused it. Keep the link for this caller only.
+		for _, user := range []string{"bob", job} {
+			id := user + "-damaged"
+			recordRequests(t, e, meter.Row{Time: now.Add(-time.Minute), User: user, RequestID: id,
+				Capability: "model:managed/m", Status: "error", Error: "budget exceeded"})
+			for _, tc := range []struct{ raw, want string }{
+				{`[{"status":"error"}`, "unknown"},
+				{`{"unexpected":true}`, "unknown"},
+				{`[null]`, "unknown"},
+				{`[{"status":7}]`, "unknown"},
+				{`[{"status":"error"}]`, ""},
+				{`[{"status":"error","first_byte_ms":null}]`, ""},
+				{` [ ] `, causeLimit},
+				{`null`, causeLimit},
+				{`[]`, causeLimit},
+			} {
+				execOverviewSQL(t, e, "UPDATE ledger_events SET attempts_json=? WHERE request_id=?", tc.raw, id)
+				if tc.want == causeUnknown {
+					if got := auditRowOf(t, e, id).Cause; got != causeUnknown {
+						t.Errorf("audit of %s attempts %s: got cause %q, want unknown", user, tc.raw, got)
+					}
+				}
+				want := tc.want
+				if want != "" {
+					want = id + " " + want
+				}
+				if got := read(user); got != want {
+					t.Errorf("%s attempts %s: got %q, want %q", user, tc.raw, got, want)
+				}
+			}
+			execOverviewSQL(t, e, "UPDATE ledger_events SET error_code='key_budget_exceeded',attempts_json='{' WHERE request_id=?", id)
+			if got := read(user); got != id+" "+causeKeyLimit {
+				t.Errorf("lost an explicit key limit refusal for %s: %q", user, got)
+			}
+			if got := auditRowOf(t, e, id).Cause; got != causeKeyLimit {
+				t.Errorf("audit lost an explicit key limit refusal for %s: %q", user, got)
+			}
+			execOverviewSQL(t, e, "UPDATE ledger_events SET status='unknown',error_code=? WHERE request_id=?", model.ErrAcceptanceUnknown.Error(), id)
+			if got := read(user); got != "" {
+				t.Errorf("explicit provider error for %s showed a possible limit refusal: %q", user, got)
+			}
+			if got := auditRowOf(t, e, id).Cause; got != causeUncertain {
+				t.Errorf("audit lost an explicit provider error for %s: %q", user, got)
+			}
+			execOverviewSQL(t, e, "UPDATE ledger_events SET status='aborted',error_code='upstream returned status 429',attempts_json='[null]' WHERE request_id=?", id)
+			if got := read(user); got != "" {
+				t.Errorf("canceled request for %s showed a possible limit refusal: %q", user, got)
+			}
+			if got := auditRowOf(t, e, id).Cause; got != causeCanceled {
+				t.Errorf("audit lost the cancellation for %s: %q", user, got)
+			}
+			execOverviewSQL(t, e, "UPDATE ledger_events SET status='ok',attempts_json='{' WHERE request_id=?", id)
+			if got := read(user); got != "" {
+				t.Errorf("successful request of %s showed a refusal: %q", user, got)
+			}
+		}
 	})
+}
+
+// An unreadable list can change how the refusal is described, but it must
+// not split the charge shown in the record from the compact limit count.
+func TestUnreadableRefusalKeepsTheSameCharge(t *testing.T) {
+	ev := meter.LedgerEvent{
+		Capability: "model:managed/m", Status: "error", ErrorCode: "unclassified",
+		AttemptsJSON: "{", SkippedJSON: `[{"reason":"rate_limited"}]`, CostPending: true,
+	}
+	full, compact := meter.EventRow(ev), meter.VerdictRow(ev, true)
+	if got := rowCause(full); got != causeUnknown {
+		t.Errorf("the skipped provider does not explain the request: %q", got)
+	}
+	if a, b := costVerdict(full), costVerdict(compact); a != costNotBilled || b != a {
+		t.Errorf("cost in record %q, in limits %q, want both not billed", a, b)
+	}
 }

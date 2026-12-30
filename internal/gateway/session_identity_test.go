@@ -6,20 +6,20 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/caoergou/portico/internal/access"
+	"github.com/caoergou/tollarch/internal/access"
 )
 
 func TestTaskIdentityBoundaries(t *testing.T) {
 	const marker = "private-task-7319"
 	key := deriveTraceKey(strings.Repeat("a", 32))
 	alice := &access.Principal{User: "alice", KeyID: "laptop"}
-	headers := http.Header{"X-Portico-Session-Id": {marker}}
+	headers := http.Header{"X-Tollarch-Session-Id": {marker}}
 	cache := map[string]any{"prompt_cache_key": marker}
 	got := key.identify(alice, headers, cache)
 	if got.source != "header" || len(got.hash) != 64 || strings.Contains(fmt.Sprint(got), marker) {
 		t.Fatalf("unexpected projection %+v", got)
 	}
-	if key.identify(&access.Principal{User: "alice", KeyID: "ci"}, http.Header{"X-Portico-Run-Id": {marker}}, nil) != got ||
+	if key.identify(&access.Principal{User: "alice", KeyID: "ci"}, http.Header{"X-Tollarch-Run-Id": {marker}}, nil) != got ||
 		deriveTraceKey(strings.Repeat("a", 32)).identify(alice, headers, nil) != got {
 		t.Fatal("explicit task split across clients, key rotation or restart")
 	}
@@ -62,12 +62,12 @@ func TestTaskIdentityBoundaries(t *testing.T) {
 func TestTaskIdentityRejectsAmbiguousMarkers(t *testing.T) {
 	key := deriveTraceKey(strings.Repeat("a", 32))
 	p := &access.Principal{User: "alice"}
-	explicit := http.Header{"X-Portico-Run-Id": {"run-1"}}
+	explicit := http.Header{"X-Tollarch-Run-Id": {"run-1"}}
 	for _, id := range []taskIdentity{
 		key.identify(nil, explicit, nil),
 		key.identify(&access.Principal{}, explicit, nil),
 		deriveTraceKey("").identify(p, explicit, nil),
-		key.identify(p, http.Header{"X-Portico-Channel": {"pin"}, "X-Portico-Session-Pin": {"pin"}}, map[string]any{"input": "private", "metadata": map[string]any{"user_id": "account-only"}}),
+		key.identify(p, http.Header{"X-Tollarch-Channel": {"pin"}, "X-Tollarch-Session-Pin": {"pin"}}, map[string]any{"input": "private", "metadata": map[string]any{"user_id": "account-only"}}),
 		key.identify(p, nil, map[string]any{"metadata": map[string]any{"user_id": `{"session_id":23}`}}),
 		// Runs can share these, so they name none.
 		key.identify(p, nil, map[string]any{"prompt_cache_key": "shared"}),
@@ -84,12 +84,12 @@ func TestTaskIdentityRejectsAmbiguousMarkers(t *testing.T) {
 		}
 	}
 	for _, h := range []http.Header{
-		{"X-Portico-Session-Id": {"a", "b"}},
-		{"X-Portico-Session-Id": {"a"}, "X-Portico-Run-Id": {"a"}},
-		{"X-Portico-Run-Id": {"a,b"}},
-		{"X-Portico-Session-Id": {"a"}, "X-Portico-Run-Id": {"b"}},
-		{"X-Portico-Run-Id": {" "}},
-		{"X-Portico-Run-Id": {strings.Repeat("x", 4097)}},
+		{"X-Tollarch-Session-Id": {"a", "b"}},
+		{"X-Tollarch-Session-Id": {"a"}, "X-Tollarch-Run-Id": {"a"}},
+		{"X-Tollarch-Run-Id": {"a,b"}},
+		{"X-Tollarch-Session-Id": {"a"}, "X-Tollarch-Run-Id": {"b"}},
+		{"X-Tollarch-Run-Id": {" "}},
+		{"X-Tollarch-Run-Id": {strings.Repeat("x", 4097)}},
 	} {
 		if id := key.identify(p, h, map[string]any{"prompt_cache_key": "shared"}); id != (taskIdentity{}) {
 			t.Fatalf("malformed header fell through to a shared hint: %+v", id)

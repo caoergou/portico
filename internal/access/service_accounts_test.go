@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/caoergou/portico/internal/config"
+	"github.com/caoergou/tollarch/internal/config"
 )
 
 func setupServiceStore(t *testing.T, filename string) *Service {
@@ -105,7 +105,7 @@ func TestServiceAccountHumanStateIsolation(t *testing.T) {
 
 func TestServiceAccountOwnerDisabledInsideTransaction(t *testing.T) {
 	ctx := context.Background()
-	s := setupServiceStore(t, filepath.Join(t.TempDir(), "portico.db"))
+	s := setupServiceStore(t, filepath.Join(t.TempDir(), "tollarch.db"))
 	a := createTestService(t, s)
 	// Disable the proposed owner during the revision write, after the preflight check.
 	if _, err := s.SQLiteStore().DB().Exec(`CREATE TRIGGER test_offboard_owner AFTER UPDATE OF revision ON service_accounts BEGIN

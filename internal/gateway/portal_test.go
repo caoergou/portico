@@ -69,7 +69,7 @@ func TestPortalServesShellLegacyAndAssets(t *testing.T) {
 		"assets/vendors-x.css": {Data: []byte("body{}")},
 	})
 	for _, p := range []string{
-		"/", "/index.html", "/overview", "/status", "/models", "/models/gpt-4.1", "/models/portico/coding",
+		"/", "/index.html", "/overview", "/status", "/models", "/models/gpt-4.1", "/models/tollarch/coding",
 		"/connect", "/connect/tools", "/connect/tools/",
 		"/keys", "/api-reference", "/account", "/vendors", "/vendors/new", "/vendors/conn-1", "/people", "/people/bob", "/people/bob%40example.com", "/people/team%2Fbob", "/settings", "/changes", "/traces?id=a%2Fb", "/usage", "/plugins", "/signin",
 	} {
@@ -192,7 +192,7 @@ func TestPortalArtworkETagValidation(t *testing.T) {
 		media string
 	}{
 		{"favicon.png", "\x89PNG\r\n\x1a\npng-bytes", "image/png"},
-		{"portico.svg", `<svg xmlns="http://www.w3.org/2000/svg"><circle r="4"/></svg>`, "image/svg+xml"},
+		{"tollarch.svg", `<svg xmlns="http://www.w3.org/2000/svg"><circle r="4"/></svg>`, "image/svg+xml"},
 		{"client-icons/codex.svg", `<svg xmlns="http://www.w3.org/2000/svg"><rect width="8" height="8"/></svg>`, "image/svg+xml"},
 		{"provider-icons/catalog/a.svg", `<svg xmlns="http://www.w3.org/2000/svg"><symbol id="acme"/></svg>`, "image/svg+xml"},
 		{"provider-icons/LICENSE.txt", "MIT License\n", "text/plain"},
@@ -300,27 +300,27 @@ func TestPortalArtworkETagValidation(t *testing.T) {
 func TestPortalArtworkETagIsolatedPerHandler(t *testing.T) {
 	v1 := []byte(`<svg xmlns="http://www.w3.org/2000/svg"><circle r="1"/></svg>`)
 	v2 := []byte(`<svg xmlns="http://www.w3.org/2000/svg"><circle r="2"/></svg>`)
-	h1 := newPortalHandler(fstest.MapFS{"portico.svg": {Data: v1}})
-	h2 := newPortalHandler(fstest.MapFS{"portico.svg": {Data: v2}})
+	h1 := newPortalHandler(fstest.MapFS{"tollarch.svg": {Data: v1}})
+	h2 := newPortalHandler(fstest.MapFS{"tollarch.svg": {Data: v2}})
 
-	w1 := portalGet(h1, http.MethodGet, "/portico.svg")
-	w2 := portalGet(h2, http.MethodGet, "/portico.svg")
+	w1 := portalGet(h1, http.MethodGet, "/tollarch.svg")
+	w2 := portalGet(h2, http.MethodGet, "/tollarch.svg")
 	etag1 := w1.Header().Get("ETag")
 	etag2 := w2.Header().Get("ETag")
 	if etag1 != expectedStrongETag(v1) || etag2 != expectedStrongETag(v2) || etag1 == etag2 {
 		t.Fatalf("expected distinct handler-local ETags, got h1=%q h2=%q", etag1, etag2)
 	}
-	if w := portalRequest(h2, http.MethodGet, "/portico.svg", etag1); w.Code != http.StatusOK || w.Header().Get("ETag") != etag2 {
+	if w := portalRequest(h2, http.MethodGet, "/tollarch.svg", etag1); w.Code != http.StatusOK || w.Header().Get("ETag") != etag2 {
 		t.Fatalf("stale ETag from another handler must not match: %d %v", w.Code, w.Header())
 	}
 }
 
 func TestPortalArtworkETagReadFailureFailsSafe(t *testing.T) {
 	base := fstest.MapFS{
-		"portico.svg": {Data: []byte(`<svg/>`)},
+		"tollarch.svg": {Data: []byte(`<svg/>`)},
 	}
-	h := newPortalHandler(unreadableArtworkFS{base: base, fail: "portico.svg"})
-	w := portalGet(h, http.MethodGet, "/portico.svg")
+	h := newPortalHandler(unreadableArtworkFS{base: base, fail: "tollarch.svg"})
+	w := portalGet(h, http.MethodGet, "/tollarch.svg")
 	if w.Code != http.StatusNotFound || w.Header().Get("ETag") != "" {
 		t.Fatalf("read failure = %d ETag=%q, want 404 with empty ETag", w.Code, w.Header().Get("ETag"))
 	}
@@ -329,7 +329,7 @@ func TestPortalArtworkETagReadFailureFailsSafe(t *testing.T) {
 func TestPortalArtworkETagConcurrentAccess(t *testing.T) {
 	files := map[string]string{
 		"favicon.png":                  "\x89PNG\r\n\x1a\nconcurrent",
-		"portico.svg":                  `<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0"/></svg>`,
+		"tollarch.svg":                 `<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0"/></svg>`,
 		"client-icons/claude.svg":      `<svg xmlns="http://www.w3.org/2000/svg"><rect width="4" height="4"/></svg>`,
 		"provider-icons/catalog/b.svg": `<svg xmlns="http://www.w3.org/2000/svg"><symbol id="beta"/></svg>`,
 		"provider-icons/LICENSE.txt":   "MIT License\n",

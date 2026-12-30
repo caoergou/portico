@@ -38,8 +38,8 @@ describe("account and model settings", () => {
   })
 
   it("uses account-free staging for new public names and an explicit env credential when chosen", () => {
-    const created = accountWrite(undefined, { ...draft, credential_env: "PORTICO_CHANNEL_KEY_TEST" }, "", false)
-    expect(created).toMatchObject({ revision: 0, deployments: [], credential_env: "PORTICO_CHANNEL_KEY_TEST" })
+    const created = accountWrite(undefined, { ...draft, credential_env: "TOLLARCH_CHANNEL_KEY_TEST" }, "", false)
+    expect(created).toMatchObject({ revision: 0, deployments: [], credential_env: "TOLLARCH_CHANNEL_KEY_TEST" })
     expect(created.id).toMatch(/^[a-z0-9]+$/)
     expect(created).not.toHaveProperty("api_key")
   })

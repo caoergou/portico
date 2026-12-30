@@ -19,12 +19,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/config"
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/config"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
 func doVisibilityReq(h http.Handler, method, body string, cookie *http.Cookie, headers map[string]string) *httptest.ResponseRecorder {
@@ -96,8 +96,8 @@ func TestMemberVisibilityAdminPlaneIsolationAndValidation(t *testing.T) {
 					if rec.Code != tc.want {
 						t.Fatalf("status = %d, want %d; body=%s", rec.Code, tc.want, rec.Body.String())
 					}
-					if rec.Header().Get("X-Portico-Request-Id") == "" {
-						t.Fatalf("缺少 X-Portico-Request-Id 响应头")
+					if rec.Header().Get("X-Tollarch-Request-Id") == "" {
+						t.Fatalf("缺少 X-Tollarch-Request-Id 响应头")
 					}
 					if rec.Header().Get("Cache-Control") != "no-store" {
 						t.Fatalf("Cache-Control = %q, want no-store", rec.Header().Get("Cache-Control"))
@@ -149,7 +149,7 @@ func TestMemberVisibilityAdminPlaneIsolationAndValidation(t *testing.T) {
 
 func TestMemberVisibilityCASConsistencyAuditAndRestartRecovery(t *testing.T) {
 	dir := t.TempDir()
-	dbPath := filepath.Join(dir, "portico.db")
+	dbPath := filepath.Join(dir, "tollarch.db")
 
 	buildGateway := func(t *testing.T) (*Gateway, http.Handler, *http.Cookie) {
 		t.Helper()
@@ -258,7 +258,7 @@ func TestMemberVisibilityCASConsistencyAuditAndRestartRecovery(t *testing.T) {
 // 真正未挂载存储的网关：读取返回默认显示态，写入被拒绝且不改变状态（无存储就无审计）。
 func TestMemberVisibilityNoStoreRejectsWrites(t *testing.T) {
 	ledger := meter.New()
-	g := New(&config.Config{PublicURL: "http://portico.test"}, nil, ledger, catalog.New())
+	g := New(&config.Config{PublicURL: "http://tollarch.test"}, nil, ledger, catalog.New())
 	if g.visibilityStore() != nil {
 		t.Fatal("测试前提：网关不应挂载存储")
 	}
@@ -280,7 +280,7 @@ func TestMemberVisibilityNoStoreRejectsWrites(t *testing.T) {
 			Type string `json:"type"`
 		} `json:"error"`
 	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || rec.Code != http.StatusServiceUnavailable || body.Error.Type != "ledger_unavailable" || rec.Header().Get("X-Portico-Request-Id") == "" {
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || rec.Code != http.StatusServiceUnavailable || body.Error.Type != "ledger_unavailable" || rec.Header().Get("X-Tollarch-Request-Id") == "" {
 		t.Fatalf("无存储 PUT 应返回带 request ID 的 503 ledger_unavailable: %d %v %s", rec.Code, rec.Header(), rec.Body.String())
 	}
 }
@@ -324,7 +324,7 @@ func TestMemberVisibilityColdStartReadFailureFailsClosed(t *testing.T) {
 	open := func(t *testing.T) (*Gateway, http.Handler) {
 		t.Helper()
 		cfg := &config.Config{
-			Profile: "selfhost", PublicURL: "https://portal.example.test", Database: filepath.Join(dir, "portico.db"),
+			Profile: "selfhost", PublicURL: "https://portal.example.test", Database: filepath.Join(dir, "tollarch.db"),
 			Users:  map[string]config.User{"bob": {Name: "Bob", Groups: []string{"eng"}}},
 			Groups: map[string]config.Group{"eng": {Allow: []string{"model:*"}}},
 		}
@@ -417,8 +417,8 @@ func stripProtocolFields(v any) any {
 
 func assertNoProviderLeaks(t *testing.T, label string, rec *httptest.ResponseRecorder, forbidden []string) {
 	t.Helper()
-	if rec.Header().Get("X-Portico-Provider") != "" || rec.Header().Get("X-Portico-Fallback-From") != "" {
-		t.Fatalf("%s 隐藏模式下泄露供应商响应头: provider=%q fallback=%q", label, rec.Header().Get("X-Portico-Provider"), rec.Header().Get("X-Portico-Fallback-From"))
+	if rec.Header().Get("X-Tollarch-Provider") != "" || rec.Header().Get("X-Tollarch-Fallback-From") != "" {
+		t.Fatalf("%s 隐藏模式下泄露供应商响应头: provider=%q fallback=%q", label, rec.Header().Get("X-Tollarch-Provider"), rec.Header().Get("X-Tollarch-Fallback-From"))
 	}
 	bodyText := rec.Body.String()
 	var parsed any
@@ -573,7 +573,7 @@ func newVisibilityGuardEnv(t *testing.T) *visibilityGuardEnv {
 	cat.SetModels("openrouter", catalog.Model{ID: "upstream-secret-or", Name: "Claude Sonnet 4 (OpenRouter)", CanonicalID: "anthropic/claude-sonnet-4", Family: "claude", Context: 200000})
 	g := newOIDCTestGateway(t, oidcTestGatewayOpts{
 		Profile: "selfhost", PublicURL: publicURL,
-		DatabasePath: filepath.Join(dir, "portico.db"),
+		DatabasePath: filepath.Join(dir, "tollarch.db"),
 		Users:        map[string]config.User{"alice": {Name: "Alice", Groups: []string{"admins", "eng"}}, "bob": {Name: "Bob", Groups: []string{"eng"}}},
 		Groups:       map[string]config.Group{"admins": {Admin: true, Allow: []string{"*"}}, "eng": {Allow: []string{"model:*", "tool:web-search"}}},
 		Plugins:      plugins, Catalog: cat, EnableExperimentalHub: true, UseSessionVersions: true,
@@ -852,7 +852,7 @@ func snapshotOf(rec *httptest.ResponseRecorder) visibilitySnapshot {
 func withoutSupplierHeaders(names []string) []string {
 	out := []string{}
 	for _, n := range names {
-		if n != "X-Portico-Provider" && n != "X-Portico-Fallback-From" {
+		if n != "X-Tollarch-Provider" && n != "X-Tollarch-Fallback-From" {
 			out = append(out, n)
 		}
 	}
@@ -928,14 +928,14 @@ func TestMemberVisibilityInferenceSnapshotParity(t *testing.T) {
 		if !reflect.DeepEqual(on.keys, off.keys) {
 			t.Errorf("%s: JSON 字段集合两态不一致\nshow=%v\nhide=%v", p.label, on.keys, off.keys)
 		}
-		if p.wantProvider && on.rec.Header().Get("X-Portico-Provider") == "" {
-			t.Errorf("%s: 显示态应带 X-Portico-Provider，守护测试失去意义: %v", p.label, on.rec.Header())
+		if p.wantProvider && on.rec.Header().Get("X-Tollarch-Provider") == "" {
+			t.Errorf("%s: 显示态应带 X-Tollarch-Provider，守护测试失去意义: %v", p.label, on.rec.Header())
 		}
-		if p.wantFallbk && on.rec.Header().Get("X-Portico-Fallback-From") == "" {
-			t.Errorf("%s: 显示态应带 X-Portico-Fallback-From: %v", p.label, on.rec.Header())
+		if p.wantFallbk && on.rec.Header().Get("X-Tollarch-Fallback-From") == "" {
+			t.Errorf("%s: 显示态应带 X-Tollarch-Fallback-From: %v", p.label, on.rec.Header())
 		}
-		if off.rec.Header().Get("X-Portico-Request-Id") == "" && on.rec.Header().Get("X-Portico-Request-Id") != "" {
-			t.Errorf("%s: 隐藏态丢失 X-Portico-Request-Id", p.label)
+		if off.rec.Header().Get("X-Tollarch-Request-Id") == "" && on.rec.Header().Get("X-Tollarch-Request-Id") != "" {
+			t.Errorf("%s: 隐藏态丢失 X-Tollarch-Request-Id", p.label)
 		}
 		assertNoProviderLeaks(t, p.label, off.rec, hide.forbidden)
 	}
@@ -979,7 +979,7 @@ func TestMemberVisibilitySupplierQualifiedMatchesUnknownModel(t *testing.T) {
 		if qualified.Code != unknown.Code || normalizeRequestID(qualified.Body.Bytes()) != normalizeRequestID(unknown.Body.Bytes()) {
 			t.Errorf("%s: 带供应商前缀与未知模型不一致\nqualified=%d %s\nunknown=%d %s", e.name, qualified.Code, qualified.Body.String(), unknown.Code, unknown.Body.String())
 		}
-		if qualified.Code < 400 || qualified.Header().Get("X-Portico-Request-Id") == "" {
+		if qualified.Code < 400 || qualified.Header().Get("X-Tollarch-Request-Id") == "" {
 			t.Errorf("%s: 带供应商前缀应被拒绝且带 request ID: %d %v", e.name, qualified.Code, qualified.Header())
 		}
 		assertNoProviderLeaks(t, e.name+" qualified", qualified, v.forbidden)
@@ -988,7 +988,7 @@ func TestMemberVisibilitySupplierQualifiedMatchesUnknownModel(t *testing.T) {
 	for _, action := range []string{":generateContent", ":streamGenerateContent?alt=sse", ":countTokens"} {
 		qual := v.call(http.MethodPost, "/v1beta/models/gem-alpha/shared-gemini"+action, geminiBody, nil, v.geminiHdr())
 		unk := v.call(http.MethodPost, "/v1beta/models/nosuch/not-real"+action, geminiBody, nil, v.geminiHdr())
-		if qual.Code < 400 || qual.Header().Get("X-Portico-Request-Id") == "" {
+		if qual.Code < 400 || qual.Header().Get("X-Tollarch-Request-Id") == "" {
 			t.Errorf("Gemini %s 带供应商前缀应被拒绝且带 request ID: %d %v", action, qual.Code, qual.Header())
 		}
 		if qual.Code != unk.Code || normalizeRequestID(qual.Body.Bytes()) != normalizeRequestID(unk.Body.Bytes()) {
@@ -1011,7 +1011,7 @@ func TestMemberVisibilityProviderPreferenceRejectedUniformly(t *testing.T) {
 		var first *httptest.ResponseRecorder
 		for _, pref := range prefs {
 			rec := v.post(e, e.body("shared-chat", `,"provider":`+pref))
-			if rec.Code != http.StatusBadRequest || rec.Header().Get("X-Portico-Request-Id") == "" {
+			if rec.Code != http.StatusBadRequest || rec.Header().Get("X-Tollarch-Request-Id") == "" {
 				t.Fatalf("%s provider=%s: 期望带 request ID 的 400，实际 %d %s", e.name, pref, rec.Code, rec.Body.String())
 			}
 			assertNoProviderLeaks(t, e.name+" provider "+pref, rec, v.forbidden)
@@ -1036,7 +1036,7 @@ func TestMemberVisibilityProviderPreferenceRejectedUniformly(t *testing.T) {
 	// 显示态仍接受合法偏好，保证隐藏态的拒绝来自开关而非请求本身。
 	show := newVisibilityGuardEnv(t)
 	rec := show.call(http.MethodPost, "/v1/chat/completions", `{"model":"shared-chat","messages":[{"role":"user","content":"hi"}],"provider":{"only":["acme-alpha"]}}`, nil, show.bearer())
-	if rec.Code != 200 || rec.Header().Get("X-Portico-Provider") != "acme-alpha" {
+	if rec.Code != 200 || rec.Header().Get("X-Tollarch-Provider") != "acme-alpha" {
 		t.Fatalf("显示态应接受 provider.only: %d %v %s", rec.Code, rec.Header(), rec.Body.String())
 	}
 }
@@ -1054,8 +1054,8 @@ func TestMemberVisibilityToolVendorField(t *testing.T) {
 		}
 		return doc.Vendor
 	}
-	on := show.call(http.MethodPost, "/v1/search", `{"query":"portico"}`, nil, show.bearer())
-	off := hide.call(http.MethodPost, "/v1/search", `{"query":"portico"}`, nil, hide.bearer())
+	on := show.call(http.MethodPost, "/v1/search", `{"query":"tollarch"}`, nil, show.bearer())
+	off := hide.call(http.MethodPost, "/v1/search", `{"query":"tollarch"}`, nil, hide.bearer())
 	if vendorOf(on) == "" {
 		t.Fatalf("显示态应返回 vendor，守护测试失去意义: %s", on.Body.String())
 	}
@@ -1094,7 +1094,7 @@ func TestMemberVisibilityTryAndCountTokensHiddenRules(t *testing.T) {
 		}
 		assertNoProviderLeaks(t, "try provider "+pref, rec, v.forbidden)
 		ct := v.call(http.MethodPost, "/v1/messages/count_tokens", `{"model":"shared-claude","messages":[{"role":"user","content":"hi"}],"provider":`+pref+`}`, nil, v.anthropicHdr())
-		if ct.Code != http.StatusBadRequest || !strings.Contains(ct.Body.String(), "provider_routing_disabled") || ct.Header().Get("X-Portico-Request-Id") == "" {
+		if ct.Code != http.StatusBadRequest || !strings.Contains(ct.Body.String(), "provider_routing_disabled") || ct.Header().Get("X-Tollarch-Request-Id") == "" {
 			t.Errorf("count_tokens provider=%s 应得带 request ID 的 400: %d %v %s", pref, ct.Code, ct.Header(), ct.Body.String())
 		}
 	}
@@ -1224,11 +1224,11 @@ func TestMemberVisibilityReadRecoveryAppliesToNextRequest(t *testing.T) {
 	}
 	rec := httptest.NewRecorder()
 	srv.Handler.ServeHTTP(rec, req)
-	if rec.Code != 200 || rec.Header().Get("X-Portico-Provider") != "" {
+	if rec.Code != 200 || rec.Header().Get("X-Tollarch-Provider") != "" {
 		t.Fatalf("首次读失败的请求应保持隐藏: %d %v", rec.Code, rec.Header())
 	}
 	next := v.call(http.MethodPost, "/v1/chat/completions", chatBody, nil, v.bearer())
-	if next.Code != 200 || next.Header().Get("X-Portico-Provider") == "" {
+	if next.Code != 200 || next.Header().Get("X-Tollarch-Provider") == "" {
 		t.Fatalf("后续请求应使用恢复后的显示设置: %d %v", next.Code, next.Header())
 	}
 	// 在启动时成功读过的数据库，无需等到收到第一个模型请求才建立缓存。
@@ -1342,7 +1342,7 @@ func TestMemberVisibilityResponseModelProjectionAndUpstreamRequestID(t *testing.
 	addVisibilityDeployment(t, v.g, "p-ge", srv.URL+"/gem", "pr-ge", "pub-gem", "internal-gem", string(geminiAPI), 10)
 
 	// 显示态保留上游 model，但成员响应不带上游 X-Request-Id。
-	if r := v.call(http.MethodPost, "/v1/chat/completions", `{"model":"pub-chat","messages":[{"role":"user","content":"hi"}]}`, nil, v.bearerHdr()); r.Code != 200 || !strings.Contains(r.Body.String(), `"model":"internal-chat-a"`) || r.Header().Get("X-Request-Id") != "" || r.Header().Get("X-Portico-Request-Id") == "" {
+	if r := v.call(http.MethodPost, "/v1/chat/completions", `{"model":"pub-chat","messages":[{"role":"user","content":"hi"}]}`, nil, v.bearerHdr()); r.Code != 200 || !strings.Contains(r.Body.String(), `"model":"internal-chat-a"`) || r.Header().Get("X-Request-Id") != "" || r.Header().Get("X-Tollarch-Request-Id") == "" {
 		t.Fatalf("显示态异常: %d hdr=%v body=%s", r.Code, r.Header(), r.Body.String())
 	}
 	v.hide()
@@ -1362,7 +1362,7 @@ func TestMemberVisibilityResponseModelProjectionAndUpstreamRequestID(t *testing.
 	} {
 		rec := v.call(http.MethodPost, tc.path, tc.body, nil, tc.hdr)
 		v.g.Bus.Wait()
-		out, rid := rec.Body.String(), rec.Header().Get("X-Portico-Request-Id")
+		out, rid := rec.Body.String(), rec.Header().Get("X-Tollarch-Request-Id")
 		if rec.Code != 200 || rid == "" || rec.Header().Get("X-Request-Id") != "" || !strings.Contains(out, tc.meta) ||
 			strings.Contains(out, `"model":"`+tc.internal+`"`) || strings.Contains(out, `"modelVersion":"`+tc.internal+`"`) ||
 			!strings.Contains(out, "keep "+tc.internal) || (tc.argKeep != "" && !strings.Contains(out, tc.argKeep)) || (tc.term != "" && !strings.Contains(out, tc.term)) {
@@ -1399,7 +1399,7 @@ func TestMemberVisibilityResponseModelProjectionAndUpstreamRequestID(t *testing.
 	chatBadJSON.Store(true)
 	recBad := v.call(http.MethodPost, "/v1/chat/completions", `{"model":"pub-chat","messages":[{"role":"user","content":"hi"}]}`, nil, v.bearerHdr())
 	v.g.Bus.Wait()
-	if recBad.Code == 200 || strings.Contains(recBad.Body.String(), "internal-chat-a") || recBad.Header().Get("X-Portico-Request-Id") == "" || chatBHits.Load() != hitsBefore {
+	if recBad.Code == 200 || strings.Contains(recBad.Body.String(), "internal-chat-a") || recBad.Header().Get("X-Tollarch-Request-Id") == "" || chatBHits.Load() != hitsBefore {
 		t.Fatalf("截断普通 JSON 异常: code=%d hits=%d->%d hdr=%v body=%s", recBad.Code, hitsBefore, chatBHits.Load(), recBad.Header(), recBad.Body.String())
 	}
 }
@@ -1684,7 +1684,7 @@ func TestMemberVisibilityMCPToolsAndSharedAdminAuth(t *testing.T) {
 			{v.adminCookie, nil, http.StatusOK},
 		} {
 			rec := v.call(http.MethodGet, ep, "", tc.cookie, tc.hdr)
-			if rec.Code != tc.want || rec.Header().Get("X-Portico-Request-Id") == "" || rec.Header().Get("Cache-Control") != "no-store" {
+			if rec.Code != tc.want || rec.Header().Get("X-Tollarch-Request-Id") == "" || rec.Header().Get("Cache-Control") != "no-store" {
 				t.Fatalf("%s want=%d got=%d hdr=%v", ep, tc.want, rec.Code, rec.Header())
 			}
 		}
@@ -1695,7 +1695,7 @@ func TestMemberVisibilityMCPToolsAndSharedAdminAuth(t *testing.T) {
 		t.Fatal(err)
 	}
 	putRec := v.call(http.MethodPut, "/admin/api/settings/member-visibility", `{"show_providers":true,"revision":1}`, v.adminCookie, sameOriginJSONHeaders())
-	putReqID := putRec.Header().Get("X-Portico-Request-Id")
+	putReqID := putRec.Header().Get("X-Tollarch-Request-Id")
 	if putRec.Code != http.StatusOK || putReqID == "" || putRec.Header().Get("Cache-Control") != "no-store" {
 		t.Fatalf("PUT member-visibility 失败: %d hdr=%v body=%s", putRec.Code, putRec.Header(), putRec.Body.String())
 	}

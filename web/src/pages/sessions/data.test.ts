@@ -75,6 +75,105 @@ describe("session timeline", () => {
     children: createElement(Timeline, { data: { session: summary, steps, total: steps.length }, start: 0, open: vi.fn() }),
   }))
 
+  it("shows individual small costs while calculating shares before rounding", () => {
+    const steps = [13851, 13149].map((microdollars, i) => ({ ...step, request_id: String(i), microdollars }))
+    const html = render({ ...session, requests: 2, cost_microdollars: { USD: 27000 } }, steps)
+    expect(html).toContain('title="$0.027">$0.03<')
+    expect(html).toContain("Step 1 · $0.0139 · 51.3% of the total before rounding")
+    expect(html).toContain('aria-label="Step 2 · $0.0131 · Succeeded"')
+    expect(html).toContain(">$0.0131<")
+  })
+
+  it.each([
+    [0.006, 1, "$0.000000006"],
+    [0.00401, 50000, "$0.000201"],
+    [0.006, 249, "$0.00000149"],
+    [0.006, 16666, "$0.0001"],
+    [0.00715, 70, "$0.000000501"],
+    [1e-15, 1, "$1.00e-21"],
+  ] as const)("keeps a tiny cost and its total consistent at a rate of %s", (rate, microdollars, price) => {
+    setDisplayCurrency({ display: "USD", rates: { JPY: rate } })
+    try {
+      const html = render({ ...session, requests: 2, cost_microdollars: { JPY: microdollars } },
+        [{ ...step, currency: "JPY", microdollars }, { ...step, request_id: "free", microdollars: 0 }])
+      expect(html).toContain(`title="${price}">&lt; $0.01<`)
+      expect(html).toContain(`aria-label="Step 1 · ${price} · Succeeded"`)
+      expect(html).toContain(`Step 1 · ${price} · 100% of the total before rounding`)
+      expect(html).toContain(`>${price}<`)
+      expect(html).toContain(">$0.00<")
+    } finally {
+      setDisplayCurrency(undefined)
+    }
+  })
+
+  it("distinguishes a positive cost from zero even if conversion to whole units underflows", () => {
+    setDisplayCurrency({ display: "USD", rates: { JPY: 4.94066e-319 } })
+    try {
+      const html = render({ ...session, requests: 2, cost_microdollars: { JPY: 5 } },
+        [{ ...step, currency: "JPY", microdollars: 5 }, { ...step, request_id: "free", microdollars: 0 }])
+      expect(html).toContain("Step 1 · &lt; $0.01 · 100% of the total before rounding")
+      expect(html).toContain('aria-label="Step 2 · $0.00 · Succeeded"')
+      expect(html).toContain(">&lt; $0.01</div>")
+    } finally {
+      setDisplayCurrency(undefined)
+    }
+  })
+
+  it("uses the same converted value for tied steps at a rounding boundary", () => {
+    setDisplayCurrency({ display: "JPY", rates: { JPY: 0.006 } })
+    try {
+      const html = render({ ...session, requests: 3, cost_microdollars: { USD: 1218, JPY: 101500 } },
+        [{ ...step, microdollars: 609 }, { ...step, request_id: "yen", currency: "JPY", microdollars: 101500 },
+          { ...step, request_id: "partial", microdollars: 609, charge: "unpriced_search_fee" }])
+      expect(html).toContain('aria-label="Step 1 · 0.102 JPY · Succeeded"')
+      expect(html).toContain('aria-label="Step 2 · 0.102 JPY · Succeeded"')
+      expect(html).toContain('aria-label="Step 3 · 0.102 JPY + Search fee not included · Succeeded"')
+      expect(html).not.toContain('data-highest="true"')
+    } finally {
+      setDisplayCurrency(undefined)
+    }
+  })
+
+  it("normalizes converted micro-units before shifting the decimal point", () => {
+    setDisplayCurrency({ display: "USD", rates: { JPY: 0.1074999999999995 } })
+    try {
+      const html = render({ ...session, requests: 2, cost_microdollars: { JPY: 1000000, USD: 107500 } },
+        [{ ...step, microdollars: 1000000, currency: "JPY" }, { ...step, request_id: "usd", microdollars: 107500 }])
+      expect(html).toContain("Step 1 · $0.108 · Succeeded")
+      expect(html).toContain("Step 2 · $0.108 · Succeeded")
+      expect(html).not.toContain('data-highest="true"')
+    } finally {
+      setDisplayCurrency(undefined)
+    }
+  })
+
+  it("preserves cents for large converted charges with or without a search fee", () => {
+    setDisplayCurrency({ display: "VND", rates: { JPY: 0.00671234, VND: 0.0000398211 } })
+    try {
+      const yen = { ...step, currency: "JPY", microdollars: 6274877045 }
+      const html = render({ ...session, requests: 2, cost_microdollars: { JPY: 2 * yen.microdollars } },
+        [yen, { ...yen, request_id: "partial", charge: "unpriced_search_fee" }])
+      expect(html).toContain("Step 1 · 1,057,708.30 VND · Succeeded")
+      expect(html).toContain("Step 2 · 1,057,708.30 VND + Search fee not included")
+    } finally {
+      setDisplayCurrency(undefined)
+    }
+  })
+
+  it("keeps the step label when conversion exceeds the safe integer range", () => {
+    setDisplayCurrency({ display: "CNY", rates: { CNY: 1e308, JPY: 1e308 } })
+    try {
+      const html = render({ ...session, cost_microdollars: { JPY: 2 } }, [{ ...step, currency: "JPY", microdollars: 2 }])
+      expect(html).toContain('aria-label="Step 1 · 0.000002 CNY · Succeeded"')
+      setDisplayCurrency({ display: "VND", rates: { VND: 0.00004 } })
+      const microdollars = 400000000000002
+      const large = render({ ...session, cost_microdollars: { USD: microdollars } }, [{ ...step, microdollars }])
+      expect(large).toContain('aria-label="Step 1 · 10,000,000,000,000.05 VND · Succeeded"')
+    } finally {
+      setDisplayCurrency(undefined)
+    }
+  })
+
   it("compares known steps only in display currency, with no ID or settlement labels", () => {
     setDisplayCurrency({ display: "CNY", rates: { CNY: 0.125 } })
     try {
@@ -89,7 +188,7 @@ describe("session timeline", () => {
         most_expensive_request_id: { USD: step.request_id, CNY: "other-page" },
       }, steps)
       for (const value of ["1.10 CNY", "0.80 CNY", "5.00 EUR", "1 cost unknown", "37.5%",
-        "Step 1 · 0.80 CNY · 80% of comparable cost", "2 excluded from the ranking: unpriced, not settled yet or without an exchange rate.", 'data-highest="true"', 'data-failed="true"', 'data-failover="true"',
+        "Step 1 · 0.80 CNY · 80% of comparable cost before rounding", "2 excluded from the ranking: unpriced, not settled yet or without an exchange rate.", 'data-highest="true"', 'data-failed="true"', 'data-failover="true"',
         "Failed", "Limit reached", "Backup switches", "&lt;img src=x onerror=1&gt;"]) expect(html).toContain(value)
       expect(html).not.toMatch(/<img|Highest cost ·|USD|>other-page</)
     } finally {

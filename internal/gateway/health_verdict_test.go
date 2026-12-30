@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/model"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/model"
 )
 
 func TestFailureRateLevels(t *testing.T) {
@@ -56,6 +56,28 @@ func TestWhatACallShows(t *testing.T) {
 		"refused content":                 {meter.Attempt{Status: "error", HTTPStatus: 400, FailureClass: "content_refused"}, false, callSilent},
 		"never left the gateway":          {meter.Attempt{Status: "error", FailureStage: model.StageNotSent}, false, callSilent},
 		"ended by the client":             {meter.Attempt{Status: "unknown", FailureStage: model.StageNoReply, EndedBy: meter.EndedByClient}, false, callSilent},
+		"left after a complete 429":       {meter.Attempt{Status: "error", HTTPStatus: 429, FailureClass: "rate_limited"}, true, callFailed},
+		"left while reading a 429":        {meter.Attempt{Status: "error", HTTPStatus: 429, EndedBy: meter.EndedByClient}, true, callSilent},
+		"left after provider hung up":     {meter.Attempt{Status: "unknown", FailureStage: model.StageReading, EndedBy: meter.EndedByProvider}, true, callFailed},
+		"left after gateway timeout":      {meter.Attempt{Status: "unknown", FailureStage: model.StageNoReply, EndedBy: meter.EndedByGateway}, true, callFailed},
+		"old interrupted reply":           {meter.Attempt{Status: "error", HTTPStatus: 502, FailureStage: model.StageReading}, true, callSilent},
+		"left after connection failed":    {meter.Attempt{Status: "error", FailureStage: model.StageConnect}, true, callFailed},
+		"left during connection":          {meter.Attempt{Status: "error", FailureStage: model.StageConnect, EndedBy: meter.EndedByClient}, true, callSilent},
+		"left after DNS failed":           {meter.Attempt{Status: "error", FailureStage: model.StageDNS}, true, callFailed},
+		"left after a 200 refusal":        {meter.Attempt{Status: "error", HTTPStatus: 200, FailureClass: "rate_limited"}, true, callFailed},
+		"left after a 400 refusal":        {meter.Attempt{Status: "error", HTTPStatus: 400, FailureClass: "content_refused"}, true, callSilent},
+		"left before dispatch":            {meter.Attempt{Status: "error", FailureStage: model.StageNotSent}, true, callSilent},
+		"left after unusable reply":       {meter.Attempt{Status: "error", HTTPStatus: 200, RepliedMS: new(int64(32)), ReplyFormat: "other", ReplyBytes: 64, ClientProtocol: "responses", RequestLine: "POST https://example.test/v1/responses"}, true, callFailed},
+		"left during old 200 stream":      {meter.Attempt{Status: "unknown", HTTPStatus: 200, RepliedMS: new(int64(30)), FailureStage: model.StageReading}, true, callSilent},
+		"left after recorded timeout":     {meter.Attempt{Status: "error", TimedOut: true, FailureStage: model.StageNoReply}, true, callFailed},
+		"left after just headers":         {meter.Attempt{Status: "unknown", HTTPStatus: 200, RepliedMS: new(int64(30))}, true, callSilent},
+		"old error, only headers":         {meter.Attempt{Status: "error", HTTPStatus: 200, RepliedMS: new(int64(30))}, true, callSilent},
+		"old stream, no stage":            {meter.Attempt{Status: "unknown", HTTPStatus: 200, RepliedMS: new(int64(30)), ReplyFormat: "stream"}, true, callSilent},
+		"old reply with no bytes":         {meter.Attempt{Status: "error", HTTPStatus: 200, RepliedMS: new(int64(30)), ReplyFormat: "empty"}, true, callSilent},
+		"old reply, only a prefix":        {meter.Attempt{Status: "error", HTTPStatus: 200, RepliedMS: new(int64(30)), ReplyFormat: "other", ReplyBytes: 5}, true, callSilent},
+		"left after a failed event":       {meter.Attempt{Status: "error", HTTPStatus: 200, RepliedMS: new(int64(30)), ReplyFormat: "stream", ReplyBytes: 124, ClientProtocol: "responses", RequestLine: "POST https://example.test/v1/responses"}, true, callFailed},
+		"left during a stream":            {meter.Attempt{Status: "error", HTTPStatus: 200, RepliedMS: new(int64(30)), ReplyFormat: "stream", ReplyBytes: 124, ClientProtocol: "responses", RequestLine: "POST https://example.test/v1/responses", EndedBy: meter.EndedByClient}, true, callSilent},
+		"interrupted 200 reply":           {meter.Attempt{Status: "unknown", HTTPStatus: 200, RepliedMS: new(int64(30)), ReplyFormat: "stream", ReplyBytes: 124, ClientProtocol: "responses", RequestLine: "POST https://example.test/v1/responses"}, true, callSilent},
 		"an old canceled request":         {meter.Attempt{Status: "error", FailureStage: model.StageNoReply}, true, callSilent},
 	} {
 		if got := resultOf(tc.attempt, tc.canceled); got != tc.want {

@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/config"
-	"github.com/caoergou/portico/internal/db"
+	"github.com/caoergou/tollarch/internal/config"
+	"github.com/caoergou/tollarch/internal/db"
 )
 
 // GroupSharedPool configures shared token budget ceilings for a group.

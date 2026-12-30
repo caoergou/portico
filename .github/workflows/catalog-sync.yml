@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
   sync:
-    if: github.repository == 'caoergou/portico'
+    if: github.repository == 'caoergou/tollarch'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

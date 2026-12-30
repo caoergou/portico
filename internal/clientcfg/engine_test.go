@@ -29,7 +29,7 @@ func TestMergeJSONPreservesUnrelatedAndIdempotent(t *testing.T) {
 	managed := map[string]any{
 		"env": map[string]any{
 			"ANTHROPIC_BASE_URL":   "https://gateway.example",
-			"ANTHROPIC_AUTH_TOKEN": "ptc_test_marker_json_001",
+			"ANTHROPIC_AUTH_TOKEN": "tla_test_marker_json_001",
 			"ANTHROPIC_MODEL":      "claude-sonnet-4",
 		},
 	}
@@ -123,11 +123,11 @@ env_key = "CORP_API_KEY"
 wire_api = "responses"
 `)
 	managedV1 := `model = "gpt-5"
-model_provider = "portico"
+model_provider = "tollarch"
 
-[model_providers.portico]
+[model_providers.tollarch]
 base_url = "https://gateway.example/v1"
-env_key = "PORTICO_API_KEY"
+env_key = "TOLLARCH_API_KEY"
 wire_api = "responses"
 `
 	first, err := MergeTOMLManagedBlock(existing, managedV1, false)
@@ -151,7 +151,7 @@ wire_api = "responses"
 		t.Fatalf("MergeTOMLManagedBlock not idempotent:\nfirst:\n%s\nsecond:\n%s", first, second)
 	}
 
-	// Clean Portico-driven update (no manual edits) succeeds without force.
+	// Clean Tollarch-driven update (no manual edits) succeeds without force.
 	managedV2 := strings.ReplaceAll(managedV1, `"gpt-5"`, `"gpt-5.2"`)
 	updated, err := MergeTOMLManagedBlock(first, managedV2, false)
 	if err != nil {
@@ -202,7 +202,7 @@ func TestDryRunZeroWrites(t *testing.T) {
 	target := filepath.Join(dir, "nested", "settings.json")
 	backupRoot := filepath.Join(dir, "backups")
 
-	secretKey := "ptc_test_marker_9f8e7d6c5b4a3210"
+	secretKey := "tla_test_marker_9f8e7d6c5b4a3210"
 	bearerTok := "eyJhbGciOiJIUzI1NiJ9.test_bearer_marker"
 
 	opts := ApplyOptions{
@@ -247,7 +247,7 @@ func TestDryRunZeroWrites(t *testing.T) {
 	}
 
 	// Verify placeholders and env_key names are not clobbered by redaction.
-	tomlSample := "env_key = \"PORTICO_API_KEY\"\nANTHROPIC_AUTH_TOKEN = \"<PORTICO_API_KEY>\"\n"
+	tomlSample := "env_key = \"TOLLARCH_API_KEY\"\nANTHROPIC_AUTH_TOKEN = \"<TOLLARCH_API_KEY>\"\n"
 	if got := RedactSecrets(tomlSample); got != tomlSample {
 		t.Fatalf("RedactSecrets unexpectedly altered placeholders/env_key:\ngot:  %q\nwant: %q", got, tomlSample)
 	}
@@ -273,7 +273,7 @@ func TestApplyPermissionsAtomicAndRestoreByteExact(t *testing.T) {
 		Format:     FormatJSON,
 		ManagedJSON: map[string]any{
 			"env": map[string]any{
-				"ANTHROPIC_AUTH_TOKEN": "ptc_test_marker_apply_secret",
+				"ANTHROPIC_AUTH_TOKEN": "tla_test_marker_apply_secret",
 			},
 		},
 		HasCredentials: true,
@@ -336,7 +336,7 @@ func TestApplyPermissionsAtomicAndRestoreByteExact(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, e := range entries {
-		if strings.HasPrefix(e.Name(), ".portico-tmp-") {
+		if strings.HasPrefix(e.Name(), ".tollarch-tmp-") {
 			t.Fatalf("stray temp file left behind: %s", e.Name())
 		}
 	}
@@ -491,7 +491,7 @@ func TestConcurrentPlanApplyAndRestoreRaceSafe(t *testing.T) {
 				Format:     FormatJSON,
 				ManagedJSON: map[string]any{
 					"env": map[string]any{
-						"ANTHROPIC_AUTH_TOKEN": "ptc_test_marker_concurrent_key",
+						"ANTHROPIC_AUTH_TOKEN": "tla_test_marker_concurrent_key",
 						"WORKER":               idx,
 					},
 				},

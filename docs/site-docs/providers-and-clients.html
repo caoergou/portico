@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <script id="site-language">
 (() => {
-  const key = 'portico.site.language';
+  const key = 'tollarch.site.language';
   const directory = location.pathname.endsWith('/');
   if (directory && document.documentElement.lang === 'en') {
     let choice;
@@ -48,25 +48,25 @@
 </script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Check provider presets, client setup options, and API formats.">
-  <title>Providers and clients — Portico Docs</title>
-  <link rel="canonical" href="https://eric.run.place/portico/site-docs/providers-and-clients.html">
-  <link rel="sitemap" type="application/xml" href="https://eric.run.place/portico/sitemap.xml">
-  <link rel="alternate" hreflang="en" href="https://eric.run.place/portico/site-docs/providers-and-clients.html">
-  <link rel="alternate" hreflang="zh-CN" href="https://eric.run.place/portico/zh/site-docs/providers-and-clients.html">
+  <title>Providers and clients — Tollarch Docs</title>
+  <link rel="canonical" href="https://eric.run.place/tollarch/site-docs/providers-and-clients.html">
+  <link rel="sitemap" type="application/xml" href="https://eric.run.place/tollarch/sitemap.xml">
+  <link rel="alternate" hreflang="en" href="https://eric.run.place/tollarch/site-docs/providers-and-clients.html">
+  <link rel="alternate" hreflang="zh-CN" href="https://eric.run.place/tollarch/zh/site-docs/providers-and-clients.html">
   <link rel="describedby" href="../llms.txt">
   <link rel="alternate" type="text/markdown" href="../providers-and-clients.md">
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%7Bfill%3A%2326262b%3Bstroke%3A%2374747d%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%23111113%22%2F%3E%3Cpath%20d%3D%22M8%2019v-6a5%205%200%200%201%2010%200v6m-5%200v-5%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%3Afirst-of-type%7Bfill%3A%23231f42%3Bstroke%3A%236d64b8%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%231b1833%22%2F%3E%3Cpath%20fill%3D%22%23fff%22%20d%3D%22M5.5%2020.4V12.6a7.5%207.5%200%200%201%2015%200h-3.75a3.75%203.75%200%200%200-7.5%200v7.8H5.5Z%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2214.1%22%20width%3D%223.75%22%20height%3D%222.4%22%20rx%3D%220.55%22%20fill%3D%22%23b6adff%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2217.9%22%20width%3D%223.75%22%20height%3D%222.5%22%20rx%3D%220.55%22%20fill%3D%22%23fff%22%2F%3E%3C%2Fsvg%3E">
   <link rel="stylesheet" href="../assets/landing.css">
 </head>
 <body>
   <header class="site-header">
     <div class="bar">
-      <a class="mark" href="../index.html"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%7Bfill%3A%2326262b%3Bstroke%3A%2374747d%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%23111113%22%2F%3E%3Cpath%20d%3D%22M8%2019v-6a5%205%200%200%201%2010%200v6m-5%200v-5%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E" alt="">Portico</a>
+      <a class="mark" href="../index.html"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%3Afirst-of-type%7Bfill%3A%23231f42%3Bstroke%3A%236d64b8%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%231b1833%22%2F%3E%3Cpath%20fill%3D%22%23fff%22%20d%3D%22M5.5%2020.4V12.6a7.5%207.5%200%200%201%2015%200h-3.75a3.75%203.75%200%200%200-7.5%200v7.8H5.5Z%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2214.1%22%20width%3D%223.75%22%20height%3D%222.4%22%20rx%3D%220.55%22%20fill%3D%22%23b6adff%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2217.9%22%20width%3D%223.75%22%20height%3D%222.5%22%20rx%3D%220.55%22%20fill%3D%22%23fff%22%2F%3E%3C%2Fsvg%3E" alt="">Tollarch</a>
       <nav>
         <a class="wide-nav" href="../index.html#quickstart">Quick Start</a>
-        <a class="wide-nav" href="../index.html#why-portico">What it does</a>
+        <a class="wide-nav" href="../index.html#why-tollarch">What it does</a>
         <a href="../index.html#docs" class="active">Docs</a>
-        <a href="https://github.com/caoergou/portico">GitHub</a>
+        <a href="https://github.com/caoergou/tollarch">GitHub</a>
         <a class="lang-pill" href="../zh/site-docs/providers-and-clients.html" hreflang="zh-CN" lang="zh-CN">中文</a>
       </nav>
     </div>
@@ -77,7 +77,7 @@
       <div class="nav-group">
         <p class="nav-group-title">Get started</p>
         <ul class="nav-list">
-          <li><a href="install.html">Install Portico</a></li>
+          <li><a href="install.html">Install Tollarch</a></li>
           <li><a href="connect-provider.html">Connect a provider</a></li>
           <li><a href="member-setup.html">Connect people and service accounts</a></li>
           <li><a href="shared-budget.html">Check a shared budget</a></li>
@@ -111,15 +111,15 @@
       </div>
     </aside>
     <article class="docs-article">
-      <div class="docs-breadcrumb">Evaluate · <a href="https://github.com/caoergou/portico/blob/main/docs/providers-and-clients.md">docs/providers-and-clients.md</a></div>
+      <div class="docs-breadcrumb">Evaluate · <a href="https://github.com/caoergou/tollarch/blob/main/docs/providers-and-clients.md">docs/providers-and-clients.md</a></div>
       <h1 id="providers-and-clients">Providers and clients</h1>
 <p><a href="../zh/site-docs/providers-and-clients.html">简体中文</a></p>
 <p>The <a href="roadmap.html">roadmap</a> distinguishes current source behavior and planned changes. For scheduled jobs, start with <a href="member-setup.html">a separate service account</a>.</p>
 <h2 id="match-the-client-to-the-model">Match the client to the model</h2>
-<p>Claude Code uses Anthropic Messages, Codex uses OpenAI Responses, and Gemini CLI uses native Gemini. Portico also supports Chat Completions. Translation depends on model capabilities and request parameters. Start with text, then test tools, streaming, and history. If translation fails, check the formats the model accepts and the suggested alternatives.</p>
+<p>Claude Code uses Anthropic Messages, Codex uses OpenAI Responses, and Gemini CLI uses native Gemini. Tollarch also supports Chat Completions. Translation depends on model capabilities and request parameters. Start with text, then test tools, streaming, and history. If translation fails, check the formats the model accepts and the suggested alternatives.</p>
 <p>To ask about a screen recording or another clip, see <a href="#send-a-video">Send a video</a>.</p>
-<p><strong>Clients set up by <code>portico setup</code>:</strong> Claude Code, Codex CLI, OpenCode, Pi, Gemini CLI and DeepSeek Harness (<code>dsh</code>). Codex needs version 0.118 or later, <code>dsh</code> 0.3.0 or later.</p>
-<p><strong>Clients with a configuration to copy:</strong> Cherry Studio, Open WebUI, Dify, Cline, Roo Code, and the OpenAI, Anthropic and Gemini SDKs. Cursor sends requests from its own servers, so it needs a Portico address that is reachable from the internet over HTTPS.</p>
+<p><strong>Clients set up by <code>tollarch setup</code>:</strong> Claude Code, Codex CLI, OpenCode, Pi, Gemini CLI and DeepSeek Harness (<code>dsh</code>). Codex needs version 0.118 or later, <code>dsh</code> 0.3.0 or later.</p>
+<p><strong>Clients with a configuration to copy:</strong> Cherry Studio, Open WebUI, Dify, Cline, Roo Code, and the OpenAI, Anthropic and Gemini SDKs. Cursor sends requests from its own servers, so it needs a Tollarch address that is reachable from the internet over HTTPS.</p>
 <h2 id="send-a-video">Send a video</h2>
 <p>A model that understands video answers a question about a clip with text. Video generation is a separate task.</p>
 <ol>
@@ -155,26 +155,26 @@
 </table>
 <ul>
 <li><strong>Size.</strong> A clip in the request can have up to 8 MiB. For a larger one, use a web address; the provider sets the limit.</li>
-<li><strong>Web address.</strong> The provider opens it, not Portico. It has to be an <code>http</code> or <code>https</code> address that is open to everyone and holds no user name. A signed link, such as one from S3 or OSS, is open to everyone who has it, and Portico sends every link as you wrote it. Portico refuses addresses in private networks and names that lead there, such as <code>storage.internal</code>, <code>minio.default.svc</code> or <code>10.0.0.1.nip.io</code>. It does not ask DNS, so it cannot tell when a public name leads to a private address. Not every provider opens links: Moonshot takes only data and its own files, and Gemini documents YouTube addresses.</li>
-<li><strong>Uploaded files.</strong> Portico refuses the ID of a file that was uploaded to a provider, because all members share the account there.</li>
-<li><strong>Length and file type.</strong> Portico sets no limit on the length and accepts every video type. The provider decides what it can read. A longer clip costs more.</li>
-<li><strong>Format.</strong> Portico does not translate a clip to another API format. Use one that the page of the model shows. A clip in a Responses request is refused.</li>
-<li><strong>Video in the field of a picture.</strong> Some providers take a video there. It needs the permission for video and follows the same limits, however its address is written. Data that says neither its type nor shows the bytes of a picture counts as video, and is refused where video is off. A link in the field of a picture counts as a picture, because Portico does not open it.</li>
-<li><strong>Options.</strong> Portico sends options of the provider beside the clip unchanged, such as <code>fps</code> or Gemini's <code>videoMetadata</code>.</li>
-<li><strong>Spending limits.</strong> Providers bill a clip by its length, so its cost is not known before the request. For a member with a spending limit, Portico sets aside the price of the longest input of the model until the answer is complete, and then counts the real cost. A clip can therefore be refused while a small part of the limit is left. On the page of the model, such a member sees only the API formats for which Portico knows the price and the longest input; without one, it refuses the clip, and the filter says so. When one clip needs more than the whole limit, waiting does not help: the page says so, and the error names the amount. Portico counts with the price of text. Where a model charges more for sound, a clip with sound can cost more than the amount set aside. The real cost counts in any case.</li>
-<li><strong>Privacy.</strong> Guardrails check the text of the request, not the pictures or the sound. A link with a key or a match of your own patterns in it is refused, because a changed link does not open. The key ID that a signed link of S3, Google Cloud Storage or OSS names is no secret. Personal data in a link is sent as it is. Portico does not store the clip.</li>
+<li><strong>Web address.</strong> The provider opens it, not Tollarch. It has to be an <code>http</code> or <code>https</code> address that is open to everyone and holds no user name. A signed link, such as one from S3 or OSS, is open to everyone who has it, and Tollarch sends every link as you wrote it. Tollarch refuses addresses in private networks and names that lead there, such as <code>storage.internal</code>, <code>minio.default.svc</code> or <code>10.0.0.1.nip.io</code>. It does not ask DNS, so it cannot tell when a public name leads to a private address. Not every provider opens links: Moonshot takes only data and its own files, and Gemini documents YouTube addresses.</li>
+<li><strong>Uploaded files.</strong> Tollarch refuses the ID of a file that was uploaded to a provider, because all members share the account there.</li>
+<li><strong>Length and file type.</strong> Tollarch sets no limit on the length and accepts every video type. The provider decides what it can read. A longer clip costs more.</li>
+<li><strong>Format.</strong> Tollarch does not translate a clip to another API format. Use one that the page of the model shows. A clip in a Responses request is refused.</li>
+<li><strong>Video in the field of a picture.</strong> Some providers take a video there. It needs the permission for video and follows the same limits, however its address is written. Data that says neither its type nor shows the bytes of a picture counts as video, and is refused where video is off. A link in the field of a picture counts as a picture, because Tollarch does not open it.</li>
+<li><strong>Options.</strong> Tollarch sends options of the provider beside the clip unchanged, such as <code>fps</code> or Gemini's <code>videoMetadata</code>.</li>
+<li><strong>Spending limits.</strong> Providers bill a clip by its length, so its cost is not known before the request. For a member with a spending limit, Tollarch sets aside the price of the longest input of the model until the answer is complete, and then counts the real cost. A clip can therefore be refused while a small part of the limit is left. On the page of the model, such a member sees only the API formats for which Tollarch knows the price and the longest input; without one, it refuses the clip, and the filter says so. When one clip needs more than the whole limit, waiting does not help: the page says so, and the error names the amount. Tollarch counts with the price of text. Where a model charges more for sound, a clip with sound can cost more than the amount set aside. The real cost counts in any case.</li>
+<li><strong>Privacy.</strong> Guardrails check the text of the request, not the pictures or the sound. A link with a key or a match of your own patterns in it is refused, because a changed link does not open. The key ID that a signed link of S3, Google Cloud Storage or OSS names is no secret. Personal data in a link is sent as it is. Tollarch does not store the clip.</li>
 </ul>
 <p>For administrators:</p>
 <ul>
 <li><strong>Turn video on or off.</strong> Open a model under <strong>Models</strong>, then <strong>Settings</strong> of a provider, and tick <strong>Video</strong> under <strong>Allowed inputs</strong>. Pictures and video are separate.</li>
-<li><strong>New models.</strong> A model that you add accepts text, and pictures and video when the model list of the provider or the catalog names them. When neither names any input, Portico sets no restriction.</li>
+<li><strong>New models.</strong> A model that you add accepts text, and pictures and video when the model list of the provider or the catalog names them. When neither names any input, Tollarch sets no restriction.</li>
 <li><strong>Test it.</strong> The <strong>Video input</strong> test sends a clip of six seconds with three colors and compares the answer with them. The provider may charge for it.</li>
-<li><strong>A model without a known longest input.</strong> Portico reads it from the model list of the provider or from the catalog. To let members with a spending limit send video to a model without one, exclude that model from all limits with <code>PUT /admin/api/limits/models/{model}</code> (<a href="api.html">API reference</a>). Its cost then has no limit.</li>
-<li><strong>Memory.</strong> Video needs more memory than text: see <a href="https://github.com/caoergou/portico/blob/main/deploy/selfhost/README.md#memory-for-video">Memory for video</a>.</li>
+<li><strong>A model without a known longest input.</strong> Tollarch reads it from the model list of the provider or from the catalog. To let members with a spending limit send video to a model without one, exclude that model from all limits with <code>PUT /admin/api/limits/models/{model}</code> (<a href="api.html">API reference</a>). Its cost then has no limit.</li>
+<li><strong>Memory.</strong> Video needs more memory than text: see <a href="https://github.com/caoergou/tollarch/blob/main/deploy/selfhost/README.md#memory-for-video">Memory for video</a>.</li>
 </ul>
 <h2 id="connect-a-provider">Connect a provider</h2>
 <p><strong>Providers with a preset:</strong> OpenAI, Anthropic, Google Gemini, DeepSeek, Alibaba Cloud Model Studio (pay-as-you-go, Coding Plan and MaaS), Volcengine Ark and its Coding Plan, Zhipu, Moonshot (Kimi), MiniMax, Baidu Qianfan, Tencent TokenHub, SiliconFlow, ModelScope, Infini-AI, StepFun, NVIDIA NIM, Fireworks AI, Cerebras, Cohere, OpenRouter, Mistral, Groq, SambaNova, Nebius, Together, xAI, Azure OpenAI, AWS Bedrock and Google Vertex AI.</p>
-<p><strong>Your own endpoints:</strong> you can configure an endpoint that speaks the OpenAI API by entering its address, for example vLLM. When Portico recognizes LiteLLM, New-API, Ollama, SGLang or GPUStack behind it, it tries to read their own model information as well.</p>
+<p><strong>Your own endpoints:</strong> you can configure an endpoint that speaks the OpenAI API by entering its address, for example vLLM. When Tollarch recognizes LiteLLM, New-API, Ollama, SGLang or GPUStack behind it, it tries to read their own model information as well.</p>
 <p>Also included: <code>POST /v1/decisions</code> for yes/no, multiple-choice and rubric answers, a separate outbound proxy per provider, and roles (<code>--role=all|proxy|admin</code>) for running the gateway and the console apart. See the <a href="api.html">API reference</a>.</p>
       <nav class="docs-pager" aria-label="Page navigation">
       <a class="pager-link" href="multi-replica.html"><small>Previous</small><strong>← Multiple replicas on PostgreSQL</strong></a>
@@ -194,15 +194,15 @@
     </aside>
   </div>
   <footer class="site-footer">
-    <div>Portico · A self-hosted AI gateway for your organization</div>
+    <div>Tollarch · A self-hosted AI gateway for your organization</div>
     <div class="footer-links">
       <a href="../index.html#docs">Docs</a>
       <a href="../site-docs/invariants.html">Invariants</a>
       <a href="../site-docs/known-limitations.html">Known Limitations</a>
       <a href="../sitemap.xml">Sitemap</a>
-      <a href="https://github.com/caoergou/portico/releases">Releases</a>
-      <a href="https://github.com/caoergou/portico/blob/main/SECURITY.md">Security</a>
-      <a href="https://github.com/caoergou/portico/blob/main/LICENSE">Apache-2.0</a>
+      <a href="https://github.com/caoergou/tollarch/releases">Releases</a>
+      <a href="https://github.com/caoergou/tollarch/blob/main/SECURITY.md">Security</a>
+      <a href="https://github.com/caoergou/tollarch/blob/main/LICENSE">Apache-2.0</a>
     </div>
   </footer>
 <script>

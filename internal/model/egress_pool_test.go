@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/manifest"
+	"github.com/caoergou/tollarch/internal/manifest"
 )
 
 func TestEgressPoolLimits(t *testing.T) {
@@ -35,9 +35,9 @@ func TestEgressPoolLimits(t *testing.T) {
 		{"overflow", "18446744073709551616", "18446744073709551616", 512, 128},
 		{"invalidHost", "96", "invalid-pool-value", 96, 96},
 	}
-	const child = "PORTICO_TEST_POOL_CASE"
-	const total = "PORTICO_EGRESS_MAX_IDLE_CONNS"
-	const host = "PORTICO_EGRESS_MAX_IDLE_CONNS_PER_HOST"
+	const child = "TOLLARCH_TEST_POOL_CASE"
+	const total = "TOLLARCH_EGRESS_MAX_IDLE_CONNS"
+	const host = "TOLLARCH_EGRESS_MAX_IDLE_CONNS_PER_HOST"
 	if index := os.Getenv(child); index != "" {
 		i, err := strconv.Atoi(index)
 		if err != nil || i < 0 || i >= len(cases) {
@@ -84,8 +84,8 @@ func TestEgressPoolLimits(t *testing.T) {
 }
 
 func TestEgressPoolProxyReplacement(t *testing.T) {
-	t.Setenv("PORTICO_ALLOW_LOOPBACK_EGRESS", "")
-	t.Setenv("PORTICO_EGRESS_ALLOW_CIDRS", "")
+	t.Setenv("TOLLARCH_ALLOW_LOOPBACK_EGRESS", "")
+	t.Setenv("TOLLARCH_EGRESS_ALLOW_CIDRS", "")
 	closed := make(chan struct{}, 2)
 	proxy := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		want := "Basic " + base64.StdEncoding.EncodeToString([]byte(strings.TrimPrefix(r.URL.Path, "/")+":fixture"))

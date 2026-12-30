@@ -131,7 +131,12 @@ export function CopyID({ id, copyLabel, manualLabel }: { id: string; copyLabel?:
 // that copies it. after is a badge of the name. A button with text is for a whole
 // block. The name can be part of a button, where nobody can select it, so a browser
 // that refuses to copy gets it once more below.
-export function CopyName({ name, children, after }: { name: string; children: React.ReactNode; after?: React.ReactNode }) {
+export function CopyName({ name, children, after, size = "icon-sm" }: {
+  name: string
+  children: React.ReactNode
+  after?: React.ReactNode
+  size?: "icon" | "icon-sm"
+}) {
   const { t } = useI18n()
   const { state, seq, late, copy } = useCopyFeedback()
   const refused = React.useRef<HTMLElement>(null)
@@ -142,7 +147,7 @@ export function CopyName({ name, children, after }: { name: string; children: Re
   return <div className="max-w-full min-w-0 max-md:py-1">
     <div className="flex min-w-0 items-center gap-x-1">
       {children}
-      <Button type="button" variant="ghost" size="icon-sm" className="relative z-10 -my-1 shrink-0 font-sans text-muted-foreground max-md:-my-2 max-md:-ms-1" data-copy-name={name}
+      <Button type="button" variant="ghost" size={size} className="relative z-10 -my-1 shrink-0 font-sans text-muted-foreground max-md:-my-2 max-md:-ms-1" data-copy-name={name}
         aria-label={label} title={label} onClick={() => copy(name)}>{state === "copied" ? <Check className="text-success" /> : <Copy />}</Button>
       {after}
     </div>

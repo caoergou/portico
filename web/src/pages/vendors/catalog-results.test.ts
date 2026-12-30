@@ -232,7 +232,7 @@ it("collapses outbound intranet blocks into one clear saved-disabled outcome wit
   })
   const zh = render(page, "zh-CN")
   expect(zh).toContain("供应商已保存，线路暂保持停用")
-  expect(zh).toContain("PORTICO_EGRESS_ALLOW_CIDRS")
+  expect(zh).toContain("TOLLARCH_EGRESS_ALLOW_CIDRS")
   expect(zh).not.toContain("刷新失败")
   expect(zh).not.toContain("请求未完成")
   expect(zh).not.toContain("已启用 0 个模型")

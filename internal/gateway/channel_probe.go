@@ -11,12 +11,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/hooks"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/model"
-	"github.com/caoergou/portico/internal/pricing"
-	"github.com/caoergou/portico/internal/provider"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/hooks"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/model"
+	"github.com/caoergou/tollarch/internal/pricing"
+	"github.com/caoergou/tollarch/internal/provider"
 )
 
 var errProbeCanceled = errors.New("The probe was canceled.")
@@ -74,7 +74,7 @@ func (g *Gateway) probeChannel(w http.ResponseWriter, r *http.Request, channel C
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
 	call := newProbeCall(ctx, channel)
-	w.Header().Set("X-Portico-Request-Id", call.RequestID)
+	w.Header().Set("X-Tollarch-Request-Id", call.RequestID)
 	// The admin role authorizes the probe even before the model is published.
 	// Organization quotas and budgets still apply to this inference request.
 	if err := g.Bus.Serial(ctx, hooks.QuotaReserve, call); err != nil {

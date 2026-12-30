@@ -1,7 +1,7 @@
 package gateway
 
 import (
-	"github.com/caoergou/portico/internal/access"
+	"github.com/caoergou/tollarch/internal/access"
 	"net/http"
 )
 

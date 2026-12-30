@@ -82,6 +82,7 @@ type syncWorkflow struct {
 	Permissions map[string]string
 	Env         map[string]string
 	Jobs        map[string]struct {
+		If          string
 		Permissions map[string]string
 		Env         map[string]string
 		Steps       []syncStep
@@ -341,7 +342,8 @@ func TestCatalogSyncOpensAnIssue(t *testing.T) {
 	if state != "open" {
 		t.Errorf("issue %s", state)
 	}
-	contains(t, body, "input: 1 → 3 (+200.0%)", "It is scheduled for every Tuesday", "It does not open a pull request, because its token may only read the code and write issues",
+	contains(t, guideSection(t), "Tollarch")
+	contains(t, body, "Tollarch", "input: 1 → 3 (+200.0%)", "It is scheduled for every Tuesday", "It does not open a pull request, because its token may only read the code and write issues",
 		"at commit [`"+s.run(s.remote, "git", "rev-parse", "HEAD")[:7], "made on 2026-12-24, with a new one made from models.dev on 2026-12-29",
 		"This reads models.dev again, so your list can differ from the one in this issue. Go by your list", stopCondition, onFailure, secondTry, "Step 4 also needs `make`, `jq` and the Go version",
 		"A price that it already has for a later date takes effect on that date without an update", "Write `Closes #` with the number of this issue",
@@ -574,6 +576,14 @@ func TestCatalogSyncChangesNothingInTheRepository(t *testing.T) {
 		if strings.Contains(string(script)+workflow, word) {
 			t.Errorf("%q is in the script or the workflow", word)
 		}
+	}
+}
+
+// The runner evaluates the job condition before any of the tested steps run.
+func TestCatalogSyncRunsOnlyInUpstream(t *testing.T) {
+	workflow, _ := readSyncWorkflow(t)
+	if got := workflow.Jobs["sync"].If; got != "github.repository == 'caoergou/tollarch'" {
+		t.Fatalf("unexpected repository guard: %q", got)
 	}
 }
 

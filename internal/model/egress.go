@@ -27,12 +27,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/egress"
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/provider"
+	"github.com/caoergou/tollarch/internal/egress"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/provider"
 )
 
-const proxyPrefix = "PORTICO_CHANNEL_PROXY_"
+const proxyPrefix = "TOLLARCH_CHANNEL_PROXY_"
 
 // DefaultMaxResponseBytes bounds upstream response bodies read through egress.
 const DefaultMaxResponseBytes int64 = 64 << 20
@@ -384,11 +384,11 @@ var lookupEgressIPs = func(ctx context.Context, host string) ([]netip.Addr, erro
 }
 
 func allowLoopback() bool {
-	return os.Getenv("PORTICO_ALLOW_LOOPBACK_EGRESS") == "1"
+	return os.Getenv("TOLLARCH_ALLOW_LOOPBACK_EGRESS") == "1"
 }
 
 func egressAllowedCIDRs() []netip.Prefix {
-	raw := strings.TrimSpace(os.Getenv("PORTICO_EGRESS_ALLOW_CIDRS"))
+	raw := strings.TrimSpace(os.Getenv("TOLLARCH_EGRESS_ALLOW_CIDRS"))
 	if raw == "" {
 		return nil
 	}

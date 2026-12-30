@@ -10,8 +10,8 @@ import (
 	"strconv"
 	"sync"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/extension"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/extension"
 )
 
 const extensionSetting = "extensions"
@@ -95,8 +95,8 @@ func logExtensionCatalog(c extension.Catalog) {
 }
 
 func extensionDirectory() (string, extension.Catalog, error) {
-	path := os.Getenv("PORTICO_EXTENSION_DIR")
-	c, err := extension.Load(path, os.Getenv("PORTICO_EXTENSION_PUBLIC_KEY"))
+	path := os.Getenv("TOLLARCH_EXTENSION_DIR")
+	c, err := extension.Load(path, os.Getenv("TOLLARCH_EXTENSION_PUBLIC_KEY"))
 	logExtensionCatalog(c)
 	return path, c, err
 }
@@ -239,7 +239,7 @@ func (g *Gateway) writeExtensionInventory(ctx context.Context, w http.ResponseWr
 // Only the two demo modes can offer a browser-only walkthrough. A local
 // operator who stages packages must still see and manage the real catalog.
 func (g *Gateway) previewExtensions() bool {
-	return g.PublicDemo != nil || g.demoSimulator && os.Getenv("PORTICO_EXTENSION_DIR") == ""
+	return g.PublicDemo != nil || g.demoSimulator && os.Getenv("TOLLARCH_EXTENSION_DIR") == ""
 }
 
 func (g *Gateway) handleExtensions(w http.ResponseWriter, r *http.Request) {

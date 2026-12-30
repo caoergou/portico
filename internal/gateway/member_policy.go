@@ -8,8 +8,8 @@ import (
 	"net/http"
 	"slices"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/quota"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/quota"
 )
 
 // What one level says about one period.

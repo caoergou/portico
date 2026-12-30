@@ -33,13 +33,19 @@ it("wraps a long sender on a phone, apart from a count that stays on one line", 
 })
 
 it("opens exactly the tests that it counts", () => {
-  const line = (count: number, locale = "en") => {
+  const line = (count: number, locale = "en", outside = 5) => {
     vi.stubGlobal("localStorage", { getItem: () => locale })
-    return renderToStaticMarkup(h(I18nProvider, null, h(FlowSankey, { model, measure: "calls", outside: 5, tests: { count, from: "2026-12-01", to: "2026-12-24" } })))
+    return renderToStaticMarkup(h(I18nProvider, null, h(FlowSankey, { model, measure: "calls", outside, tests: { count, from: "2026-12-01", to: "2026-12-24" } })))
   }
   expect(line(3)).toMatch(/<a [^>]*href="\/traces\?from=2026-12-01&amp;to=2026-12-24&amp;origin=test">View 3 administrator tests<\/a>/)
   expect(line(1)).toContain(">View 1 administrator test<")
-  expect(line(3, "zh-CN")).toContain("（5 次）。 <a ")
+  expect(line(1, "en", 2)).toContain("The request total includes 2 more, such as tool calls or administrator tests.")
+  expect(line(1, "zh-CN", 2)).toContain("请求总数还包括其他 2 笔，例如工具调用或管理员测试。 <a ")
+  expect(line(1, "zh-CN", 2)).toContain(">查看 1 笔管理员测试<")
+  expect(line(0, "en", 1)).toContain("The request total includes 1 more,")
+  expect(line(0, "zh-CN", 1)).toContain("请求总数还包括其他 1 笔")
+  expect(line(0, "zh-CN", 1)).not.toContain("origin=test")
+  expect(line(0, "en", 0)).not.toContain("The request total includes")
   expect(line(0)).not.toContain("origin=test")
 })
 
@@ -150,8 +156,7 @@ class TestNode {
   }
 }
 
-it("supports desktop keyboard stepping, edge-aware callout, focus ring, and band selection", async () => {
-  mobileView = false
+function chartHost(initialWidth = 800) {
   const body = new TestNode("body")
   const doc = Object.assign(new EventTarget(), {
     body,
@@ -168,12 +173,47 @@ it("supports desktop keyboard stepping, edge-aware callout, focus ring, and band
   vi.stubGlobal("document", doc)
   vi.stubGlobal("window", Object.assign(new EventTarget(), { document: doc, HTMLIFrameElement: class {}, setTimeout, clearTimeout }))
   vi.stubGlobal("localStorage", { getItem: () => "en" })
+  let target: TestNode | undefined
+  let notify: (entries: { contentRect: { width: number } }[]) => void
   vi.stubGlobal("ResizeObserver", class {
-    observe(node: TestNode) { node.clientWidth = 800 }
-    disconnect() {}
+    constructor(callback: typeof notify) { notify = callback }
+    observe(node: TestNode) {
+      target = node
+      node.clientWidth = initialWidth
+    }
+    disconnect() { target = undefined }
   })
-
   const root = createRoot(host as unknown as HTMLElement)
+  function resize(width: number) {
+    if (target?.isConnected) notify([{ contentRect: { width } }])
+  }
+  return { body, host, root, resize }
+}
+
+it.each(["phone", "narrow container", "empty range"])("draws the route map at its measured width after the %s view", async (start) => {
+  mobileView = start === "phone"
+  const empty = start === "empty range"
+  const { host, root, resize } = chartHost(empty ? 800 : 375)
+  const render = (data: typeof model) => root.render(h(I18nProvider, null, h(FlowSankey, { model: data, measure: "calls", outside: 0 })))
+  const widths = () => host.findAll((n) => n.tagName === "SVG").map((n) => n.getAttribute("width"))
+  try {
+    await act(async () => render(empty ? { ...model, nodes: [], links: [], rows: [], served: 0 } : model))
+    expect(widths()).toEqual([])
+    expect(host.textContent).toContain(empty ? "Nothing to show for this range" : sender)
+    await act(async () => {
+      mobileView = false
+      if (!empty) resize(945.75)
+      render(model)
+    })
+    expect(widths()).toEqual([empty ? "800" : "945"])
+  } finally {
+    await act(async () => root.unmount())
+  }
+})
+
+it("supports desktop keyboard stepping, edge-aware callout, focus ring, and band selection", async () => {
+  mobileView = false
+  const { body, host, root } = chartHost()
   try {
     await act(async () => {
       root.render(h(I18nProvider, null, h(FlowSankey, { model, measure: "calls", outside: 0 })))

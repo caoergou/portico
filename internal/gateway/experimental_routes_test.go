@@ -11,11 +11,11 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/config"
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/mcp"
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/config"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/mcp"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 func newExperimentalFlagEnv(t *testing.T, profile string) (*Gateway, http.Handler, *atomic.Int32) {
@@ -68,7 +68,7 @@ meter:
 	}
 	cfg := &config.Config{
 		Profile:   profile,
-		PublicURL: "http://portico.test",
+		PublicURL: "http://tollarch.test",
 		Users: map[string]config.User{
 			"alice": {Groups: []string{"admins"}},
 			"bob":   {Groups: []string{"eng"}},
@@ -203,7 +203,7 @@ func TestExperimentalCapabilityHubDisabledByDefault(t *testing.T) {
 				key    string
 				body   string
 			}{
-				{http.MethodPost, "/v1/images/generations", "ka", `{"prompt":"a portico","size":"1K"}`},
+				{http.MethodPost, "/v1/images/generations", "ka", `{"prompt":"a tollarch","size":"1K"}`},
 				{http.MethodPost, "/mcp", "ka", `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}`},
 				{http.MethodPost, "/mcp", "ka", `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"mcp-demo-docs__whoami","arguments":{}}}`},
 				{http.MethodGet, "/mcp", "ka", ""},
@@ -211,7 +211,7 @@ func TestExperimentalCapabilityHubDisabledByDefault(t *testing.T) {
 				{http.MethodGet, "/mcp/foo", "ka", ""},
 				{http.MethodPut, "/portal/api/vault/mcp-demo-docs", "kb", `{"token":"bob-secret-token"}`},
 				{http.MethodDelete, "/portal/api/vault/mcp-demo-docs", "ka", ""},
-				{http.MethodPost, "/portal/api/try/images/generations", "ka", `{"prompt":"a portico","size":"1K"}`},
+				{http.MethodPost, "/portal/api/try/images/generations", "ka", `{"prompt":"a tollarch","size":"1K"}`},
 			}
 			for _, tc := range cases {
 				w := doRecordedRequest(h, g, tc.method, tc.path, tc.key, tc.body, nil)
@@ -232,12 +232,12 @@ func TestExperimentalCapabilityHubDisabledByDefault(t *testing.T) {
 			}
 
 			for _, path := range []string{"/v1/search", "/portal/api/try/search"} {
-				if w := doRecordedRequest(h, g, http.MethodPost, path, "ka", `{"query":"portico"}`, nil); w.Code != 200 {
+				if w := doRecordedRequest(h, g, http.MethodPost, path, "ka", `{"query":"tollarch"}`, nil); w.Code != 200 {
 					t.Fatalf("%s: %d %s", path, w.Code, w.Body)
 				}
 			}
 			// Auth and origin boundaries remain enforced even when experimental routes are disabled.
-			if w := doRecordedRequest(h, g, http.MethodPost, "/v1/search", "", `{"query":"portico"}`, nil); w.Code != http.StatusUnauthorized {
+			if w := doRecordedRequest(h, g, http.MethodPost, "/v1/search", "", `{"query":"tollarch"}`, nil); w.Code != http.StatusUnauthorized {
 				t.Fatalf("unauthenticated /v1/search = %d, want 401", w.Code)
 			}
 			if w := doRecordedRequest(h, g, http.MethodPost, "/mcp", "", `{"jsonrpc":"2.0","id":1,"method":"initialize"}`, nil); w.Code != http.StatusUnauthorized {
@@ -274,10 +274,10 @@ func TestExperimentalCapabilityHubEnabledViaEnv(t *testing.T) {
 		t.Fatal("expected ExperimentalCapabilityHubEnabled() to be true when env=true")
 	}
 
-	if w := doRecordedRequest(h, g, http.MethodPost, "/v1/search", "ka", `{"query":"portico"}`, nil); w.Code != http.StatusOK {
+	if w := doRecordedRequest(h, g, http.MethodPost, "/v1/search", "ka", `{"query":"tollarch"}`, nil); w.Code != http.StatusOK {
 		t.Fatalf("POST /v1/search enabled = %d, want 200 (%s)", w.Code, w.Body.String())
 	}
-	if w := doRecordedRequest(h, g, http.MethodPost, "/v1/images/generations", "ka", `{"prompt":"a portico","size":"1K"}`, nil); w.Code != http.StatusOK {
+	if w := doRecordedRequest(h, g, http.MethodPost, "/v1/images/generations", "ka", `{"prompt":"a tollarch","size":"1K"}`, nil); w.Code != http.StatusOK {
 		t.Fatalf("POST /v1/images/generations enabled = %d, want 200 (%s)", w.Code, w.Body.String())
 	}
 	if w := doRecordedRequest(h, g, http.MethodPost, "/mcp", "ka", `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}`, nil); w.Code != http.StatusOK {
@@ -301,10 +301,10 @@ func TestExperimentalCapabilityHubEnabledViaEnv(t *testing.T) {
 	if got := g.Access.VaultToken("mcp-demo-docs", "bob"); got != "" {
 		t.Fatalf("vault token after enabled DELETE = %q, want empty", got)
 	}
-	if w := doRecordedRequest(h, g, http.MethodPost, "/portal/api/try/search", "ka", `{"query":"portico"}`, nil); w.Code != http.StatusOK {
+	if w := doRecordedRequest(h, g, http.MethodPost, "/portal/api/try/search", "ka", `{"query":"tollarch"}`, nil); w.Code != http.StatusOK {
 		t.Fatalf("POST /portal/api/try/search enabled = %d, want 200 (%s)", w.Code, w.Body.String())
 	}
-	if w := doRecordedRequest(h, g, http.MethodPost, "/portal/api/try/images/generations", "ka", `{"prompt":"a portico","size":"1K"}`, nil); w.Code != http.StatusOK {
+	if w := doRecordedRequest(h, g, http.MethodPost, "/portal/api/try/images/generations", "ka", `{"prompt":"a tollarch","size":"1K"}`, nil); w.Code != http.StatusOK {
 		t.Fatalf("POST /portal/api/try/images/generations enabled = %d, want 200 (%s)", w.Code, w.Body.String())
 	}
 }

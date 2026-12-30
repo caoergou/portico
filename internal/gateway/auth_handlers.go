@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
+	"github.com/caoergou/tollarch/internal/access"
 )
 
 type demoAccountInfo struct {
@@ -248,7 +248,7 @@ func (g *Gateway) handleCallback(w http.ResponseWriter, r *http.Request) {
 	}
 	if !permitted {
 		w.WriteHeader(http.StatusForbidden)
-		fmt.Fprintf(w, "<p>%s signed in, but has no access to Portico. Ask an admin to add you.</p>", html.EscapeString(id.User))
+		fmt.Fprintf(w, "<p>%s signed in, but has no access to Tollarch. Ask an admin to add you.</p>", html.EscapeString(id.User))
 		return
 	}
 	if err := g.startCurrentSession(w, r, id.User, access.SignInSingleSignOn); err != nil {
@@ -275,7 +275,7 @@ func (g *Gateway) handleLogout(w http.ResponseWriter, r *http.Request) {
 		// Another person may use this computer next, so the cookie goes in any case.
 		g.Auth.ClearSession(w)
 		if unchecked || signedIn && err != nil {
-			slog.Error("signed a browser out without ending its session", "request_id", w.Header().Get("X-Portico-Request-Id"), "error", err)
+			slog.Error("signed a browser out without ending its session", "request_id", w.Header().Get("X-Tollarch-Request-Id"), "error", err)
 			writeActionableError(w, http.StatusServiceUnavailable, "session_not_ended", "session_not_ended", false, nil)
 			return
 		}
@@ -393,7 +393,7 @@ func (g *Gateway) handleCreateKey(w http.ResponseWriter, r *http.Request) {
 	}
 	k.Hash = ""
 	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, 201, map[string]any{"key": plain, "meta": k, "note": "Copy the key now; Portico keeps only its hash."})
+	writeJSON(w, 201, map[string]any{"key": plain, "meta": k, "note": "Copy the key now; Tollarch keeps only its hash."})
 }
 
 func (g *Gateway) handleReplaceKey(w http.ResponseWriter, r *http.Request) {

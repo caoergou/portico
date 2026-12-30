@@ -16,7 +16,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/caoergou/portico/internal/db"
+	"github.com/caoergou/tollarch/internal/db"
 
 	"modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
@@ -25,7 +25,7 @@ import (
 const (
 	DefaultBackupRetention = 5
 	backupTimeFormat       = "20060102T150405.000000000Z"
-	upgradeMetadataDDL     = `CREATE TABLE IF NOT EXISTS portico_upgrade_metadata (name TEXT PRIMARY KEY, value TEXT NOT NULL)`
+	upgradeMetadataDDL     = `CREATE TABLE IF NOT EXISTS tollarch_upgrade_metadata (name TEXT PRIMARY KEY, value TEXT NOT NULL)`
 	versionPattern         = `[A-Za-z0-9][A-Za-z0-9.+_-]{0,127}`
 )
 
@@ -210,7 +210,7 @@ func prepareSQLiteUpgrade(dataDir, dbPath string, o UpgradeOptions) (sqliteUpgra
 	}
 	previous, err := readUpgradeMetadata(db, "last_program")
 	if err != nil {
-		return sqliteUpgrade{}, upgradeError("read last successful Portico version", err)
+		return sqliteUpgrade{}, upgradeError("read last successful Tollarch version", err)
 	}
 	startup := sqliteUpgrade{dataVersion: version}
 	if version >= maxVersion && o.ProgramVersion == "" {
@@ -250,13 +250,60 @@ func prepareSQLiteUpgrade(dataDir, dbPath string, o UpgradeOptions) (sqliteUpgra
 	return startup, err
 }
 
-func readUpgradeMetadata(db *sql.DB, name string) (string, error) {
+// Inspect both spellings before backup or DDL. Never combine histories
+// after two server versions have independently initialized the database.
+func legacyMetadata(ctx context.Context, q db.RowQuerier, d db.Dialect) (bool, error) {
+	query := `SELECT EXISTS (SELECT 1 FROM sqlite_schema WHERE type='table' AND name='portico_upgrade_metadata'),
+                  EXISTS (SELECT 1 FROM sqlite_schema WHERE type='table' AND name='tollarch_upgrade_metadata')`
+	if d == db.DialectPostgres {
+		query = "SELECT to_regclass('portico_upgrade_metadata') IS NOT NULL, to_regclass('tollarch_upgrade_metadata') IS NOT NULL"
+	}
+	var old, current bool
+	if err := q.QueryRowContext(ctx, query).Scan(&old, &current); err != nil {
+		return false, err
+	}
+	if old && current {
+		return false, errors.New("conflicting upgrade metadata tables: restore a single consistent database backup")
+	}
+	return old, nil
+}
+
+func renameLegacyMetadata(ctx context.Context, d db.Dialect, exec db.TxExecer) error {
+	q, ok := exec.(db.RowQuerier)
+	if !ok {
+		return errors.New("cannot inspect upgrade metadata")
+	}
+	old, err := legacyMetadata(ctx, q, d)
+	if err != nil || !old {
+		return err
+	}
+	_, err = exec.ExecContext(ctx, "ALTER TABLE portico_upgrade_metadata RENAME TO tollarch_upgrade_metadata")
+	return err
+}
+
+func readUpgradeMetadata(conn *sql.DB, name string) (string, error) {
+	old, err := legacyMetadata(context.Background(), conn, db.DialectSQLite)
+	if err != nil {
+		return "", err
+	}
+	if old {
+		var value string
+		err = conn.QueryRow("SELECT value FROM portico_upgrade_metadata WHERE name = ?", name).Scan(&value)
+		if errors.Is(err, sql.ErrNoRows) {
+			return "", nil
+		}
+		return value, err
+	}
+	return readCurrentMetadata(conn, name)
+}
+
+func readCurrentMetadata(db *sql.DB, name string) (string, error) {
 	var exists bool
-	if err := db.QueryRow(`SELECT EXISTS (SELECT 1 FROM sqlite_schema WHERE type='table' AND name='portico_upgrade_metadata')`).Scan(&exists); err != nil || !exists {
+	if err := db.QueryRow(`SELECT EXISTS (SELECT 1 FROM sqlite_schema WHERE type='table' AND name='tollarch_upgrade_metadata')`).Scan(&exists); err != nil || !exists {
 		return "", err
 	}
 	var value string
-	err := db.QueryRow(`SELECT value FROM portico_upgrade_metadata WHERE name = ?`, name).Scan(&value)
+	err := db.QueryRow(`SELECT value FROM tollarch_upgrade_metadata WHERE name = ?`, name).Scan(&value)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil
 	}
@@ -271,10 +318,13 @@ func (s *SQLiteStore) recordUpgradeBackup() error {
 	if _, err := s.db.Exec(`PRAGMA synchronous=FULL`); err != nil {
 		return upgradeError("enable durable SQLite upgrade log", err)
 	}
+	if err := renameLegacyMetadata(context.Background(), db.DialectSQLite, s.db); err != nil {
+		return upgradeError("rename SQLite upgrade metadata", err)
+	}
 	if _, err := s.db.Exec(upgradeMetadataDDL); err != nil {
 		return upgradeError("initialize SQLite upgrade metadata", err)
 	}
-	if _, err := s.db.Exec(`INSERT INTO portico_upgrade_metadata(name, value) VALUES (?, ?)`, s.upgrade.transition, s.upgrade.name); err != nil {
+	if _, err := s.db.Exec(`INSERT INTO tollarch_upgrade_metadata(name, value) VALUES (?, ?)`, s.upgrade.transition, s.upgrade.name); err != nil {
 		return upgradeError("record SQLite upgrade backup", err)
 	}
 	return nil
@@ -293,7 +343,7 @@ func (s *SQLiteStore) MarkProgramStarted(version string) error {
 			if err := s.markSignInsRecorded(tx, version); err != nil {
 				return err
 			}
-			_, err := tx.Exec(s.rebind(`INSERT INTO portico_upgrade_metadata(name, value) VALUES ('last_program', ?)
+			_, err := tx.Exec(s.rebind(`INSERT INTO tollarch_upgrade_metadata(name, value) VALUES ('last_program', ?)
 				ON CONFLICT(name) DO UPDATE SET value=excluded.value`), version)
 			return err
 		})
@@ -318,16 +368,16 @@ func (s *SQLiteStore) MarkProgramStarted(version string) error {
 				if err := s.markSignInsRecorded(tx, version); err != nil {
 					return err
 				}
-				if _, err := tx.Exec(`INSERT INTO portico_upgrade_metadata(name, value) VALUES ('last_program', ?)
+				if _, err := tx.Exec(`INSERT INTO tollarch_upgrade_metadata(name, value) VALUES ('last_program', ?)
 					ON CONFLICT(name) DO UPDATE SET value=excluded.value WHERE value <> excluded.value`, version); err != nil {
 					return err
 				}
 			}
-			_, err := tx.Exec(`DELETE FROM portico_upgrade_metadata WHERE name LIKE 'backup/%'`)
+			_, err := tx.Exec(`DELETE FROM tollarch_upgrade_metadata WHERE name LIKE 'backup/%'`)
 			return err
 		})
 		if err != nil {
-			return upgradeError("record successful Portico version", err)
+			return upgradeError("record successful Tollarch version", err)
 		}
 	}
 	if u.name != "" {
@@ -362,7 +412,7 @@ func (s *SQLiteStore) applySQLiteMigration(m sqliteMigration) error {
 	if err := m.apply(tx); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(`INSERT INTO portico_upgrade_metadata(name, value) VALUES (?, ?)`,
+	if _, err := tx.Exec(`INSERT INTO tollarch_upgrade_metadata(name, value) VALUES (?, ?)`,
 		fmt.Sprintf("minimum_program_%d", m.version), m.minimumProgram); err != nil {
 		return err
 	}
@@ -530,7 +580,7 @@ func upgradeError(operation string, err error) error {
 
 func unsupportedSchemaVersionError(engine string, ver, maxVersion int64, minimum, programVersion string) error {
 	if programVersionPattern.MatchString(minimum) && minimum != programVersion {
-		return fmt.Errorf("%s data version %d is newer than supported version %d; requires Portico %s or a release that supports data version %d", engine, ver, maxVersion, minimum, ver)
+		return fmt.Errorf("%s data version %d is newer than supported version %d; requires Tollarch %s or a release that supports data version %d", engine, ver, maxVersion, minimum, ver)
 	}
-	return fmt.Errorf("%s data version %d is newer than supported version %d; use a Portico release that supports data version %d or restore a compatible backup", engine, ver, maxVersion, ver)
+	return fmt.Errorf("%s data version %d is newer than supported version %d; use a Tollarch release that supports data version %d or restore a compatible backup", engine, ver, maxVersion, ver)
 }

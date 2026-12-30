@@ -3,14 +3,14 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const { act, filterMenu, h, load, mount, openable, pickFilter } = require('./member-fixture.cjs');
 
-const failure = () => Response.json({}, { status: 503, headers: { 'X-Portico-Request-Id': 'req-503' } });
+const failure = () => Response.json({}, { status: 503, headers: { 'X-Tollarch-Request-Id': 'req-503' } });
 const row = (id, extra) => ({ request_id: id, time: '2026-12-24T03:00:00Z', capability: 'model:m', requested_model: 'm', status: 'ok', latency_ms: 1200, client: 'codex', ...extra });
 const answer = (calls, extra = {}) => ({ recent: [row('r' + calls)], matched: calls, slot_names: [], choices: { models: ['m'], clients: ['codex'], keys: [{ id: 'k1', name: 'laptop' }] },
   summary: { calls, unsuccessful: 0, cost: { USD: calls }, pending_cost_rows: 0, unpriced_rows: 0, unranked_rows: 0 }, buckets: [], ...extra });
 
 // Mounts the page at a moment in a zone. `usage` answers each question about the
 // requests, and `asked` has the questions so far.
-async function open(t, { now = '2026-12-24T04:00:00Z', zone = 'Asia/Shanghai', search = '', usage = () => answer(120), others = {}, prefs = { 'portico-lang': 'en' }, width = 1360 } = {}) {
+async function open(t, { now = '2026-12-24T04:00:00Z', zone = 'Asia/Shanghai', search = '', usage = () => answer(120), others = {}, prefs = { 'tollarch-lang': 'en' }, width = 1360 } = {}) {
   t.mock.timers.enable({ apis: ['Date'], now: Date.parse(now) });
   const { default: Usage } = await load('pages/usage.tsx');
   const { TimeZoneProvider } = await load('lib/time-zone.tsx');
@@ -23,7 +23,7 @@ async function open(t, { now = '2026-12-24T04:00:00Z', zone = 'Asia/Shanghai', s
     const { pathname, searchParams } = new URL(path, 'https://portal.invalid');
     const reply = pathname === '/portal/api/usage' ? await usage(searchParams)
       : others[pathname] ? await others[pathname](searchParams)
-        : { '/portal/api/me': me, '/portal/api/models': { models: [] }, '/portal/api/keys': { keys: [{ id: 'k1', name: 'laptop', prefix: 'ptc_1' }] },
+        : { '/portal/api/me': me, '/portal/api/models': { models: [] }, '/portal/api/keys': { keys: [{ id: 'k1', name: 'laptop', prefix: 'tla_1' }] },
           '/portal/api/me/limits': { limits: [] }, '/portal/api/sessions': { sessions: [], total: 0 }, '/portal/api/sessions/live': { sessions: [], total: 0 } }[pathname] ?? {};
     return reply instanceof Response ? reply : Response.json(reply);
   } });
@@ -42,7 +42,7 @@ async function open(t, { now = '2026-12-24T04:00:00Z', zone = 'Asia/Shanghai', s
 }
 
 test('a page left open past midnight reads the new day, by the button and by itself', async t => {
-  const page = await open(t, { now: '2026-12-24T15:58:00Z', search: '?range=today', prefs: { 'portico-lang': 'en', 'portico-mr-auto': '15' } });
+  const page = await open(t, { now: '2026-12-24T15:58:00Z', search: '?range=today', prefs: { 'tollarch-lang': 'en', 'tollarch-mr-auto': '15' } });
   assert.equal(page.asked().at(-1).get('from'), '2026-12-23T16:00:00.000Z');
   // Paging and an earlier refresh stay on the day.
   t.mock.timers.setTime(Date.parse('2026-12-24T16:08:00Z'));
@@ -75,7 +75,7 @@ test('the menu of the period and the menu behind the refresh button change what 
   await every.click();
   await every.emit('menu.itemSelect'); // what the menu sends itself after a click; elements here send nothing
   await page.wait(20);
-  assert.equal(page.prefs['portico-mr-auto'], '30');
+  assert.equal(page.prefs['tollarch-mr-auto'], '30');
   assert.equal(page.ticks.length, 1);
 });
 
@@ -83,7 +83,7 @@ test('the refresh button keeps the focus and one read at a time, beside the titl
   const { PortalPage } = await load('components/portal.tsx');
   let reads = 0;
   const page = busy => h(PortalPage, { title: 'Page', refresh: { busy, onClick: () => { reads++; } }, actions: h('button', { id: 'new' }, 'New') });
-  const ui = await mount(t, page(false), { prefs: { 'portico-lang': 'en' } });
+  const ui = await mount(t, page(false), { prefs: { 'tollarch-lang': 'en' } });
   const button = () => ui.find('button', n => n.getAttribute('data-refresh') !== null);
   const first = button();
   await first.click();

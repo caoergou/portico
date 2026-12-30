@@ -89,6 +89,7 @@ jobs:
       - run: make check-site
       # A reproducible build can still publish broken links.
       - run: python3 scripts/test_site.py
+      - run: python3 -B -m unittest discover -s scripts -p test_deploy_demo.py
       - run: make web
       # Unlike a local check-go, CI requires Helm and the pinned scanner.
       - run: helm version --short
@@ -107,7 +108,7 @@ jobs:
           echo "::add-mask::$pw"
           docker run -d --name gate-postgres -e POSTGRES_PASSWORD="$pw" -p 127.0.0.1:5432:5432 postgres:18-alpine -c max_connections=500
           timeout 60 sh -c 'until docker exec gate-postgres pg_isready -h 127.0.0.1 -U postgres; do sleep 1; done'
-          echo "PORTICO_TEST_POSTGRES_URL=postgres://postgres:$pw@127.0.0.1:5432/postgres?sslmode=disable" >> "$GITHUB_ENV"
+          echo "TOLLARCH_TEST_POSTGRES_URL=postgres://postgres:$pw@127.0.0.1:5432/postgres?sslmode=disable" >> "$GITHUB_ENV"
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
@@ -118,7 +119,7 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - run: make web
       - run: |
-          : "${PORTICO_TEST_POSTGRES_URL:?PostgreSQL is required in CI}"
+          : "${TOLLARCH_TEST_POSTGRES_URL:?PostgreSQL is required in CI}"
           PART=others make check-tests
 
   # 16 batches of the gateway tests, four on each of four machines. Four jobs
@@ -136,7 +137,7 @@ jobs:
           echo "::add-mask::$pw"
           docker run -d --name gate-postgres -e POSTGRES_PASSWORD="$pw" -p 127.0.0.1:5432:5432 postgres:18-alpine -c max_connections=500
           timeout 60 sh -c 'until docker exec gate-postgres pg_isready -h 127.0.0.1 -U postgres; do sleep 1; done'
-          echo "PORTICO_TEST_POSTGRES_URL=postgres://postgres:$pw@127.0.0.1:5432/postgres?sslmode=disable" >> "$GITHUB_ENV"
+          echo "TOLLARCH_TEST_POSTGRES_URL=postgres://postgres:$pw@127.0.0.1:5432/postgres?sslmode=disable" >> "$GITHUB_ENV"
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
@@ -150,7 +151,7 @@ jobs:
         env:
           SHARD_ONLY: "0 1 2 3"
         run: &gateway-tests |
-          : "${PORTICO_TEST_POSTGRES_URL:?PostgreSQL is required in CI}"
+          : "${TOLLARCH_TEST_POSTGRES_URL:?PostgreSQL is required in CI}"
           pwsh -NoProfile -NonInteractive -Command '$PSVersionTable.PSVersion.Major'
           PART=gateway SHARDS=16 make check-tests
           # The installer test can skip locally. Require a pass on its runner.
@@ -171,7 +172,7 @@ jobs:
           echo "::add-mask::$pw"
           docker run -d --name gate-postgres -e POSTGRES_PASSWORD="$pw" -p 127.0.0.1:5432:5432 postgres:18-alpine -c max_connections=500
           timeout 60 sh -c 'until docker exec gate-postgres pg_isready -h 127.0.0.1 -U postgres; do sleep 1; done'
-          echo "PORTICO_TEST_POSTGRES_URL=postgres://postgres:$pw@127.0.0.1:5432/postgres?sslmode=disable" >> "$GITHUB_ENV"
+          echo "TOLLARCH_TEST_POSTGRES_URL=postgres://postgres:$pw@127.0.0.1:5432/postgres?sslmode=disable" >> "$GITHUB_ENV"
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
@@ -198,7 +199,7 @@ jobs:
           echo "::add-mask::$pw"
           docker run -d --name gate-postgres -e POSTGRES_PASSWORD="$pw" -p 127.0.0.1:5432:5432 postgres:18-alpine -c max_connections=500
           timeout 60 sh -c 'until docker exec gate-postgres pg_isready -h 127.0.0.1 -U postgres; do sleep 1; done'
-          echo "PORTICO_TEST_POSTGRES_URL=postgres://postgres:$pw@127.0.0.1:5432/postgres?sslmode=disable" >> "$GITHUB_ENV"
+          echo "TOLLARCH_TEST_POSTGRES_URL=postgres://postgres:$pw@127.0.0.1:5432/postgres?sslmode=disable" >> "$GITHUB_ENV"
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
@@ -225,7 +226,7 @@ jobs:
           echo "::add-mask::$pw"
           docker run -d --name gate-postgres -e POSTGRES_PASSWORD="$pw" -p 127.0.0.1:5432:5432 postgres:18-alpine -c max_connections=500
           timeout 60 sh -c 'until docker exec gate-postgres pg_isready -h 127.0.0.1 -U postgres; do sleep 1; done'
-          echo "PORTICO_TEST_POSTGRES_URL=postgres://postgres:$pw@127.0.0.1:5432/postgres?sslmode=disable" >> "$GITHUB_ENV"
+          echo "TOLLARCH_TEST_POSTGRES_URL=postgres://postgres:$pw@127.0.0.1:5432/postgres?sslmode=disable" >> "$GITHUB_ENV"
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod

@@ -3,8 +3,11 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
 import { I18nProvider } from "@/i18n"
+import { setDisplayCurrency } from "@/lib/currency"
 import type { DailyBucket } from "./overview-data"
 import { SpendChart } from "./spend-chart"
+
+vi.mock("./use-width", () => ({ useWidth: () => [{ current: null }, 600] }))
 
 const days: DailyBucket[] = [
   {
@@ -53,5 +56,31 @@ describe("SpendChart accessibility", () => {
     expect(html).toContain('<table class="sr-only">')
     expect(html).toContain("<th>Day</th><th>Spent</th><th>Requests</th><th>Failed</th>")
     expect(html).toContain("<td>$1.50</td><td>2</td><td>0</td>")
+  })
+})
+
+describe("SpendChart scale", () => {
+  function ticks(usd: number, bucket: "day" | "week" = "day", locale = "en") {
+    const day = { ...days[0], cost: { USD: usd }, by_capability: { "model:managed/alpha": usd } }
+    const svg = render([day], bucket, locale).split("</svg>")[0]
+    return Array.from(svg.matchAll(/<text [^>]*text-anchor="end"[^>]*>([^<]+)<\/text>/g), ([, label]) => label.replace("&lt;", "<"))
+      .filter((label) => !label.includes("/"))
+  }
+
+  it("keeps both ends when the midpoint would repeat a sub-cent label", () => {
+    expect(ticks(0.004)).toEqual(["$0.00", "< $0.01"])
+    expect(ticks(0.000001, "week")).toEqual(["$0.00", "< $0.01"])
+    expect(ticks(0.01)).toEqual(["$0.00", "< $0.01", "$0.01"])
+    expect(ticks(2)).toEqual(["$0", "$1", "$2"])
+  })
+
+  it("distinguishes a tiny positive amount from zero after display conversion", () => {
+    setDisplayCurrency({ display: "CNY", rates: { CNY: 0.125 } })
+    try {
+      expect(ticks(0.0005, "day", "zh-CN")).toEqual(["0.00", "< 0.01"])
+      expect(ticks(0.0125)).toEqual(["0.00", "0.05", "0.10"])
+    } finally {
+      setDisplayCurrency(undefined)
+    }
   })
 })

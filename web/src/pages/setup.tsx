@@ -66,9 +66,9 @@ export default function Setup() {
   const formRef = React.useRef<HTMLFormElement>(null)
   const more = React.useRef<HTMLDetailsElement>(null)
   const [closed] = React.useState(() =>
-    document.head?.querySelector<HTMLMetaElement>('meta[name="portico-setup-closed"]')?.content === "1")
+    document.head?.querySelector<HTMLMetaElement>('meta[name="tollarch-setup-closed"]')?.content === "1")
   const [locked] = React.useState(() =>
-    configuredOrigin(document.head?.querySelector<HTMLMetaElement>('meta[name="portico-public-url"]')?.content))
+    configuredOrigin(document.head?.querySelector<HTMLMetaElement>('meta[name="tollarch-public-url"]')?.content))
   React.useEffect(() => {
     function hide() {
       clearSecrets(formRef.current)
@@ -102,7 +102,7 @@ export default function Setup() {
     if (signal.aborted) return
     const file = document.createElement("a")
     file.href = URL.createObjectURL(blob)
-    file.download = "portico-credential-key.txt"
+    file.download = "tollarch-credential-key.txt"
     try {
       file.click()
       setComplete({ backup: false })

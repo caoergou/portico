@@ -34,8 +34,9 @@ export type Person = {
   /** What administrator tests of this person cost, which is no part of spent. */
   test_cost?: Record<string, number>
 }
-/** The last request, when a spending limit refused it. */
-export type Refusal = { request_id: string; cause: "limit" | "key_limit" | "spending_paused" }
+const refusalCauses = ["limit", "key_limit", "spending_paused", "unknown"] as const
+/** A limit refused the last request, or its attempt evidence is unreadable. */
+export type Refusal = { request_id: string; cause: (typeof refusalCauses)[number] }
 // The gateway's verdict: a page shows it and never works it out again.
 export type LimitState = "paused" | "reached" | "near" | "unknown" | "ok" | "none" | "exempt"
 export type MemberLimit = {
@@ -84,7 +85,7 @@ export const validLimitRow = (l: MemberLimit) => typeof l?.layer === "string" &&
   && money({ amount: l.limit, currency: l.currency }) && [l.spent, l.held, l.used_percent].every(countOrNull)
   && (l.remaining === undefined || countOrNull(l.remaining)) && limitStates.includes(l.state) && count(l.unpriced_requests)
   && optional(l.starts_at) && optional(l.resets_at) && (l.used_is_lower_bound === undefined || typeof l.used_is_lower_bound === "boolean") && validCost(l.not_counted)
-const validRefusal = (r?: Refusal) => r === undefined || id(r?.request_id) && ["limit", "key_limit", "spending_paused"].includes(r.cause)
+const validRefusal = (r?: Refusal) => r === undefined || id(r?.request_id) && refusalCauses.includes(r.cause)
 export const validPeople = (d: People) => Array.isArray(d?.people)
   && (d.service_accounts === undefined || (Array.isArray(d.service_accounts) && d.service_accounts.every((a) => id(a?.id) && typeof a.name === "string")))
   && (d.everyone_limit_set === undefined || typeof d.everyone_limit_set === "boolean")

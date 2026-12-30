@@ -53,7 +53,7 @@ export type Capability = {
 export type Account = { principal: { user: string; key_name?: string }; capabilities: Capability[] | null }
 export type Devices = { keys: { name: string; last_client?: string; last_used?: string }[] }
 export type Limit = {
-  layer: "group" | "person" | "everyone" | "group_pool" | "key"; label?: string; group_name?: string; period: "daily" | "weekly" | "monthly" | "total"; currency: string; limit: number
+  layer: "group" | "person" | "everyone" | "group_pool" | "key"; label?: string; group_name?: string; default_group?: boolean; period: "daily" | "weekly" | "monthly" | "total"; currency: string; limit: number
   remaining: number | null; spent: number | null; held: number | null; unpriced_requests?: number; used_is_lower_bound?: boolean; not_counted?: Record<string, number>; starts_at?: string; resets_at?: string
 }
 const periods = ["daily", "weekly", "monthly", "total"]
@@ -83,6 +83,8 @@ export const validAccount = (v: Account) => typeof v?.principal?.user === "strin
       optionalStrings(c.request.note, c.request.decided_at, c.request.decided_by))))))
 export const validLimits = (v: { limits: Limit[] }) => Array.isArray(v?.limits) && v.limits.every(r => r &&
   periods.includes(r.period) && ["person", "group", "everyone", "group_pool", "key"].includes(r.layer) &&
+  (r.default_group === undefined || r.default_group === false ||
+    (r.default_group === true && (r.layer === "group" || r.layer === "group_pool"))) &&
   optionalStrings(r.label, r.group_name, r.starts_at) && typeof r.currency === "string" &&
   /^[A-Z]{3}$/.test(r.currency) && Number.isSafeInteger(r.limit) &&
   (r.period === "total" ? (r.resets_at === undefined || typeof r.resets_at === "string") : (typeof r.resets_at === "string" && Number.isFinite(Date.parse(r.resets_at)))) &&
@@ -115,13 +117,17 @@ export const spendingPaused = (row: Limit) => row.limit === 0 && row.layer !== "
 // Without an exchange rate the gateway cannot check a limit, and refuses too.
 export const blocksRequests = (row: Limit) => !row.remaining
 
+// A real group can be named "selfhost" too. Only the gateway knows which
+// label is a fallback for the built-in group.
+export const limitSource = (r: Limit) => JSON.stringify([r.layer, !!r.default_group, r.label, r.group_name?.trim()])
+
 // A pause is one row for each amount that it replaces, and one card. The gateway
 // names it before any other limit.
 export function sortedLimits(limits: Limit[], first = firstLimit(limits)) {
   const rank = (r: Limit) => spendingPaused(r) ? 0 : r.remaining === 0 ? 1 : r.remaining == null ? 2 : r === first ? 3 : 4
   const pauses = new Set<string>()
   return limits.filter(r => {
-    const pause = [r.layer, r.label].join()
+    const pause = limitSource(r)
     if (!spendingPaused(r)) return true
     return !pauses.has(pause) && pauses.add(pause)
   }).sort((a, b) => rank(a) - rank(b) || periods.indexOf(a.period) - periods.indexOf(b.period))

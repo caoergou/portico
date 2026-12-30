@@ -6,8 +6,8 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/manifest"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/manifest"
 )
 
 func TestOpenRouterListPriceAcceptsOnlyWhatIsDocumented(t *testing.T) {

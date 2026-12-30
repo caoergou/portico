@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Portico 生产自托管环境初始化脚本：
+# Tollarch 生产自托管环境初始化脚本：
 # 以 0600 权限幂等生成 deploy/selfhost/.env，自动填充高强度会话密钥与 Vault 主密封密钥。
 # 遵循 INV-07 安全红线：绝不在终端输出、日志或命令回显中打印任何密钥明文。
 
@@ -21,8 +21,8 @@ usage() {
 Usage: ./scripts/init-selfhost.sh [options]
 
 Optional for OIDC sign-in or operator-managed keys. Skip it for default local setup.
-Bootstrap a Portico self-host environment file (.env) with 0600 permissions,
-generating random 32-byte PORTICO_SESSION_SECRET and PORTICO_CREDENTIAL_SEAL_KEY values
+Bootstrap a Tollarch self-host environment file (.env) with 0600 permissions,
+generating random 32-byte TOLLARCH_SESSION_SECRET and TOLLARCH_CREDENTIAL_SEAL_KEY values
 if they are not already set. Existing non-empty secrets are preserved.
 
 Options:
@@ -169,36 +169,36 @@ set_env_value() {
 
 # 1. 按传入参数更新非机密基础连接项
 if [[ -n "${PUBLIC_URL}" ]]; then
-  set_env_value "PORTICO_PUBLIC_URL" "${PUBLIC_URL%/}" "plain" "${ENV_FILE}"
+  set_env_value "TOLLARCH_PUBLIC_URL" "${PUBLIC_URL%/}" "plain" "${ENV_FILE}"
 fi
 if [[ -n "${OIDC_ISSUER}" ]]; then
-  set_env_value "PORTICO_OIDC_ISSUER" "${OIDC_ISSUER}" "plain" "${ENV_FILE}"
+  set_env_value "TOLLARCH_OIDC_ISSUER" "${OIDC_ISSUER}" "plain" "${ENV_FILE}"
 fi
 if [[ -n "${OIDC_CLIENT_ID}" ]]; then
-  set_env_value "PORTICO_OIDC_CLIENT_ID" "${OIDC_CLIENT_ID}" "plain" "${ENV_FILE}"
+  set_env_value "TOLLARCH_OIDC_CLIENT_ID" "${OIDC_CLIENT_ID}" "plain" "${ENV_FILE}"
 fi
 if [[ -n "${ADMIN_SUB}" ]]; then
-  set_env_value "PORTICO_ADMIN_SUB" "${ADMIN_SUB}" "single" "${ENV_FILE}"
+  set_env_value "TOLLARCH_ADMIN_SUB" "${ADMIN_SUB}" "single" "${ENV_FILE}"
 fi
 
 # 2. 幂等生成会话签名密钥（32 字节 hex）与 Vault 主密封密钥（32 字节 base64）
 session_state="preserved existing value"
-if [[ -z "$(read_env_value "PORTICO_SESSION_SECRET" "${ENV_FILE}")" ]]; then
-  set_env_value "PORTICO_SESSION_SECRET" "$(openssl rand -hex 32)" "single" "${ENV_FILE}"
+if [[ -z "$(read_env_value "TOLLARCH_SESSION_SECRET" "${ENV_FILE}")" ]]; then
+  set_env_value "TOLLARCH_SESSION_SECRET" "$(openssl rand -hex 32)" "single" "${ENV_FILE}"
   session_state="generated (32-byte hex)"
 fi
 
 seal_state="preserved existing value"
-if [[ -z "$(read_env_value "PORTICO_CREDENTIAL_SEAL_KEY" "${ENV_FILE}")" ]]; then
-  set_env_value "PORTICO_CREDENTIAL_SEAL_KEY" "$(openssl rand -base64 32)" "single" "${ENV_FILE}"
+if [[ -z "$(read_env_value "TOLLARCH_CREDENTIAL_SEAL_KEY" "${ENV_FILE}")" ]]; then
+  set_env_value "TOLLARCH_CREDENTIAL_SEAL_KEY" "$(openssl rand -base64 32)" "single" "${ENV_FILE}"
   seal_state="generated (32-byte base64)"
 fi
 
-current_url="$(read_env_value "PORTICO_PUBLIC_URL" "${ENV_FILE}")"
-current_issuer="$(read_env_value "PORTICO_OIDC_ISSUER" "${ENV_FILE}")"
-current_client="$(read_env_value "PORTICO_OIDC_CLIENT_ID" "${ENV_FILE}")"
+current_url="$(read_env_value "TOLLARCH_PUBLIC_URL" "${ENV_FILE}")"
+current_issuer="$(read_env_value "TOLLARCH_OIDC_ISSUER" "${ENV_FILE}")"
+current_client="$(read_env_value "TOLLARCH_OIDC_CLIENT_ID" "${ENV_FILE}")"
 has_client_secret="unset (required only for OIDC)"
-if [[ -n "$(read_env_value "PORTICO_OIDC_CLIENT_SECRET" "${ENV_FILE}")" ]]; then
+if [[ -n "$(read_env_value "TOLLARCH_OIDC_CLIENT_SECRET" "${ENV_FILE}")" ]]; then
   has_client_secret="configured"
 fi
 
@@ -207,16 +207,16 @@ if [[ "${created_new}" -eq 1 ]]; then
 else
   echo "Updated ${ENV_FILE} (mode 0600)."
 fi
-echo "  PORTICO_PUBLIC_URL          : ${current_url:-<unset>}"
-echo "  PORTICO_OIDC_ISSUER         : ${current_issuer:-<unset>}"
-echo "  PORTICO_OIDC_CLIENT_ID      : ${current_client:-<unset>}"
-echo "  PORTICO_OIDC_CLIENT_SECRET  : ${has_client_secret}"
-echo "  PORTICO_SESSION_SECRET      : ${session_state}"
-echo "  PORTICO_CREDENTIAL_SEAL_KEY : ${seal_state}"
+echo "  TOLLARCH_PUBLIC_URL          : ${current_url:-<unset>}"
+echo "  TOLLARCH_OIDC_ISSUER         : ${current_issuer:-<unset>}"
+echo "  TOLLARCH_OIDC_CLIENT_ID      : ${current_client:-<unset>}"
+echo "  TOLLARCH_OIDC_CLIENT_SECRET  : ${has_client_secret}"
+echo "  TOLLARCH_SESSION_SECRET      : ${session_state}"
+echo "  TOLLARCH_CREDENTIAL_SEAL_KEY : ${seal_state}"
 echo ""
 if [[ -n "${current_issuer}" ]]; then
-  echo "Register '${current_url:-<PORTICO_PUBLIC_URL>}/auth/callback' with your issuer."
-  echo "Set PORTICO_OIDC_CLIENT_SECRET in ${ENV_FILE} before starting Portico."
+  echo "Register '${current_url:-<TOLLARCH_PUBLIC_URL>}/auth/callback' with your issuer."
+  echo "Set TOLLARCH_OIDC_CLIENT_SECRET in ${ENV_FILE} before starting Tollarch."
 fi
-echo "Back up PORTICO_CREDENTIAL_SEAL_KEY outside the data volume."
-echo "Start Portico from ${SELFHOST_DIR}: docker compose up -d"
+echo "Back up TOLLARCH_CREDENTIAL_SEAL_KEY outside the data volume."
+echo "Start Tollarch from ${SELFHOST_DIR}: docker compose up -d"

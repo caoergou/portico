@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/db"
-	"github.com/caoergou/portico/internal/quota/cost"
-	"github.com/caoergou/portico/internal/quota/hold"
+	"github.com/caoergou/tollarch/internal/db"
+	"github.com/caoergou/tollarch/internal/quota/cost"
+	"github.com/caoergou/tollarch/internal/quota/hold"
 )
 
 // Spent has one meaning on every page: what a person's requests are known to have

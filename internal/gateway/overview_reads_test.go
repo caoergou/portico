@@ -13,9 +13,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/quota"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/config"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/quota"
 )
 
 func execOverviewSQL(t *testing.T, e *env, query string, args ...any) {
@@ -132,6 +133,71 @@ func TestOverviewLeavesOutCountsItCannotRead(t *testing.T) {
 		}
 		execOverviewSQL(t, e, `ALTER TABLE quota_settings_away RENAME TO quota_settings`)
 	})
+}
+
+func TestOverviewStatusGroupDisplayNames(t *testing.T) {
+	e := limitsFixture(t)
+	e.g.Cfg.Groups["selfhost"] = config.Group{Budget: map[string]float64{"USD": 50}}
+	groups := func(path string) map[string]map[string]any {
+		t.Helper()
+		var got struct {
+			Groups []map[string]any `json:"groups"`
+		}
+		readAsAdmin(t, e, path, &got)
+		byID := make(map[string]map[string]any)
+		for _, row := range got.Groups {
+			id, _ := row["name"].(string)
+			if id == "" || byID[id] != nil {
+				t.Fatalf("%s: missing or duplicate group ID %q", path, id)
+			}
+			byID[id] = row
+		}
+		return byID
+	}
+	want := map[string]any{"name": "selfhost", "budget": map[string]any{"USD": 50.0}}
+	if got := groups("overview/status")["selfhost"]; !reflect.DeepEqual(got, want) {
+		t.Fatalf("unnamed default group = %v, want %v", got, want)
+	}
+	for id, name := range map[string]string{"selfhost": "  Build Team  ", "custom": "  Research  ", "eng": "  "} {
+		if err := e.g.Access.UpsertGroupSharedPool(t.Context(), access.GroupSharedPool{GroupID: id, Name: name}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	status := groups("overview/status")
+	want["display_name"] = "Build Team"
+	if !reflect.DeepEqual(status["selfhost"], want) {
+		t.Errorf("configured group = %v, want %v", status["selfhost"], want)
+	}
+	if got := status["custom"]; !reflect.DeepEqual(got, map[string]any{"name": "custom", "display_name": "Research"}) {
+		t.Errorf("pool-only group = %v, want custom with display name Research", got)
+	}
+	if _, ok := status["eng"]["display_name"]; ok {
+		t.Error("whitespace-only group name was exposed")
+	}
+	for id, row := range groups("entitlements") {
+		for _, field := range []string{"display_name", "DisplayName"} {
+			if _, ok := row[field]; ok {
+				t.Errorf("entitlements group %q exposed %s", id, field)
+			}
+		}
+	}
+}
+
+func TestOverviewStatusRejectsUnreadableGroupNames(t *testing.T) {
+	e := limitsFixture(t)
+	configured, err := access.New(e.g.Cfg).GroupListWithNames(t.Context(), nil)
+	if err != nil || len(configured) != len(e.g.Cfg.Groups) {
+		t.Fatalf("groups without a store = %v, %v", configured, err)
+	}
+	if err := e.g.Access.UpsertGroupSharedPool(t.Context(), access.GroupSharedPool{GroupID: "eng", Name: "Build Team"}); err != nil {
+		t.Fatal(err)
+	}
+	execOverviewSQL(t, e, `ALTER TABLE groups RENAME COLUMN name TO name_away`)
+	w := limitsResponse(e, http.MethodGet, "/admin/api/overview/status", "alice", "", "")
+	readActionable(t, w, http.StatusServiceUnavailable, "ledger_unavailable")
+	if got := e.g.Access.GroupListOf(nil); !reflect.DeepEqual(got, configured) {
+		t.Errorf("best-effort group list changed after a failed read: %v", got)
+	}
 }
 
 func TestOverviewStatusKeepsUnknownGroupsApart(t *testing.T) {
@@ -303,8 +369,8 @@ func TestListChannelsReadsRowsWithoutAttemptsInOneScan(t *testing.T) {
 		}
 		now := time.Date(2026, 12, 15, 14, 0, 0, 0, time.UTC)
 		e.g.SetRouterClock(func() time.Time { return now })
-		t.Setenv("PORTICO_CHANNEL_KEY_OPENAI", "test-key-zero-attempts")
-		saveTestConnection(t, e.g, Connection{ID: "conn-a", Name: "Vendor A", BaseURL: "https://api.openai.com/v1", CredentialEnv: "PORTICO_CHANNEL_KEY_OPENAI",
+		t.Setenv("TOLLARCH_CHANNEL_KEY_OPENAI", "test-key-zero-attempts")
+		saveTestConnection(t, e.g, Connection{ID: "conn-a", Name: "Vendor A", BaseURL: "https://api.openai.com/v1", CredentialEnv: "TOLLARCH_CHANNEL_KEY_OPENAI",
 			Deployments: []Deployment{{ID: "dep-a", Name: "Primary", Protocol: "openai-chat", PublicModel: "pool", UpstreamModel: "gpt-4o", Enabled: true}}}, secretUpdate{})
 		row := pricedModelRow(now.Add(-time.Hour), "by-deployment", "bob", "model:managed/pool", "USD", 2)
 		row.DeploymentID = "dep-a"

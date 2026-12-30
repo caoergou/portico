@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/quota"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/quota"
 )
 
 // Exercise a real denial through both stores. The user only has a small amount
@@ -56,7 +56,7 @@ func TestBudgetRecordSurvivesPolicyChange(t *testing.T) {
 			t.Fatal(err)
 		}
 		snapshot, err := json.Marshal(ev.Refusal)
-		if err != nil || raw != `{"portico_budget_refusal_v1":`+string(snapshot)+"}" || strings.Contains(raw, marker) {
+		if err != nil || raw != `{"tollarch_budget_refusal_v1":`+string(snapshot)+"}" || strings.Contains(raw, marker) {
 			t.Fatal("expected only a refusal snapshot on the ledger row")
 		}
 		r := meter.EventRow(ev).Refusal

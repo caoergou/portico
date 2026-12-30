@@ -124,7 +124,7 @@ export function ModelCatalogSection({ initial, reload }: { initial: CatalogStatu
         setNotice("synced")
       } else {
         if (payload?.status && validCatalogStatus(payload.status)) setStatus(payload.status)
-        setNotice({ key: catalogSyncFailureKey(payload?.error?.type, payload?.error?.code), id: res.headers.get("X-Portico-Request-Id") ?? "" })
+        setNotice({ key: catalogSyncFailureKey(payload?.error?.type, payload?.error?.code), id: res.headers.get("X-Tollarch-Request-Id") ?? "" })
       }
     } catch {
       setNotice({ key: "settings.catalogSyncFailed" })
@@ -269,10 +269,10 @@ export function Exports() {
   }
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <Button variant="outline" disabled={busy} onClick={() => save("/admin/api/usage/export.csv", "portico-billing.csv")}>
+      <Button variant="outline" disabled={busy} onClick={() => save("/admin/api/usage/export.csv", "tollarch-billing.csv")}>
         <DownloadIcon />{t("settings.billing")}
       </Button>
-      <Button variant="outline" disabled={busy} onClick={() => save("/admin/api/audit.csv?origin=all", "portico-requests.csv")}>
+      <Button variant="outline" disabled={busy} onClick={() => save("/admin/api/audit.csv?origin=all", "tollarch-requests.csv")}>
         <DownloadIcon />{t("settings.audit")}
       </Button>
       {saved && <span role="status">{t("settings.download")}</span>}

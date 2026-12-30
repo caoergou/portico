@@ -17,8 +17,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/extension"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/extension"
 )
 
 const providersPath = "/admin/api/subscription-providers"
@@ -31,8 +31,8 @@ func TestSubscriptionProviderInstallAndRefresh(t *testing.T) {
 		t.Fatal(err)
 	}
 	der, _ := x509.MarshalPKIXPublicKey(pub)
-	t.Setenv("PORTICO_EXTENSION_DIR", dir)
-	t.Setenv("PORTICO_EXTENSION_PUBLIC_KEY", base64.StdEncoding.EncodeToString(der))
+	t.Setenv("TOLLARCH_EXTENSION_DIR", dir)
+	t.Setenv("TOLLARCH_EXTENSION_PUBLIC_KEY", base64.StdEncoding.EncodeToString(der))
 	if err := os.Mkdir(filepath.Join(dir, "reports"), 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +47,7 @@ func TestSubscriptionProviderInstallAndRefresh(t *testing.T) {
 		}
 	}
 	data := []byte(`{"schema":2,"id":"plan","publisher":"Test","version":"1.0.0","entries":[{"id":"usage","kind":"provider","subtype":"subscription","contract":1,"name":"Example","vendor":"minimax","product":"m-plan","regions":["global"],"aliases":["demo"],"terms":"https://example.org/legal","reviewed":"2026-12-01","capabilities":{"usage.read":{"driver":"local-report-v1","source":"export"}}}]}`)
-	write("plan.portico.json", object{"payload": data, "signature": ed25519.Sign(priv, data)})
+	write("plan.tollarch.json", object{"payload": data, "signature": ed25519.Sign(priv, data)})
 	const extensionsPath = "/admin/api/extensions"
 	for _, providersPath := range []string{extensionsPath, providersPath} {
 		for _, method := range []string{"GET", "PUT"} {
@@ -174,7 +174,7 @@ func TestSubscriptionProviderInstallAndRefresh(t *testing.T) {
 	if usage()["state"] != "unavailable" {
 		t.Fatal("accepted changed resource")
 	}
-	write("plan.portico.json", object{"payload": data, "signature": []byte("invalid")})
+	write("plan.tollarch.json", object{"payload": data, "signature": []byte("invalid")})
 	if usage()["state"] != "paused" {
 		t.Fatal("invalid plugin still active")
 	}
@@ -189,8 +189,8 @@ func TestSubscriptionProviderInstallAndRefresh(t *testing.T) {
 // A public demo has no operator-managed catalog. The two visible pages must
 // be readable by the demo administrator, even on a host with a private feed.
 func TestPublicDemoExtensionPages(t *testing.T) {
-	t.Setenv("PORTICO_EXTENSION_DIR", t.TempDir())
-	t.Setenv("PORTICO_EXTENSION_PUBLIC_KEY", "not-a-host-key")
+	t.Setenv("TOLLARCH_EXTENSION_DIR", t.TempDir())
+	t.Setenv("TOLLARCH_EXTENSION_PUBLIC_KEY", "not-a-host-key")
 	e, admin, member := newVaultTestEnv(t, t.TempDir(), true)
 	e.g.PublicDemo = &PublicDemo{}
 	h := e.g.Handler()
@@ -320,8 +320,8 @@ func TestExtensionLoadReasonsLoggingAndUnreadableReport(t *testing.T) {
 
 	// 1. Bad public key logs once without leaking path or key bytes.
 	badKey := "not-a-valid-key-secret-material"
-	t.Setenv("PORTICO_EXTENSION_DIR", secretDir)
-	t.Setenv("PORTICO_EXTENSION_PUBLIC_KEY", badKey)
+	t.Setenv("TOLLARCH_EXTENSION_DIR", secretDir)
+	t.Setenv("TOLLARCH_EXTENSION_PUBLIC_KEY", badKey)
 	_, cat1, _ := extensionDirectory()
 	_, _, _ = extensionDirectory()
 	if cat1.LoadError != extension.LoadErrorInvalidKey {
@@ -344,7 +344,7 @@ func TestExtensionLoadReasonsLoggingAndUnreadableReport(t *testing.T) {
 		t.Fatal(err)
 	}
 	pubB64 := base64.StdEncoding.EncodeToString(der)
-	t.Setenv("PORTICO_EXTENSION_PUBLIC_KEY", pubB64)
+	t.Setenv("TOLLARCH_EXTENSION_PUBLIC_KEY", pubB64)
 	_, catEmpty, err := extensionDirectory()
 	_, _, _ = extensionDirectory()
 	if err != nil || catEmpty.LoadError != "" || len(catEmpty.Offers) != 0 {
@@ -361,7 +361,7 @@ func TestExtensionLoadReasonsLoggingAndUnreadableReport(t *testing.T) {
 		"payload":   base64.StdEncoding.EncodeToString(payload),
 		"signature": base64.StdEncoding.EncodeToString(sig),
 	})
-	if err := os.WriteFile(filepath.Join(secretDir, "plan.portico.json"), pkgJSON, 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(secretDir, "plan.tollarch.json"), pkgJSON, 0o644); err != nil {
 		t.Fatal(err)
 	}
 

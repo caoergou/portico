@@ -50,7 +50,7 @@ afterEach(() => {
 })
 
 const groups: Group[] = [
-  { name: "portico-local-admin", admin: true, members: ["eric@acme.dev", "former@acme.dev"], allow: ["*"] },
+  { name: "tollarch-local-admin", admin: true, members: ["eric@acme.dev", "former@acme.dev"], allow: ["*"] },
   { name: "selfhost", admin: true, members: [], allow: ["*"] },
   { name: "engineering", admin: false, members: ["eric@acme.dev", "alice@acme.dev"], allow: ["model:*"] },
   { name: "evaluation", admin: false, members: [], allow: null },
@@ -73,7 +73,7 @@ const people: Person[] = [
     name: "Dana Lin",
     email: "dana@acme.dev",
     source: "oidc",
-    groups: ["portico-local-admin"],
+    groups: ["tollarch-local-admin"],
     admin: true,
     calls: 10,
     spent: { USD: 3.1 },
@@ -85,7 +85,7 @@ const people: Person[] = [
     email: "former@acme.dev",
     source: "oidc",
     disabled: "2026-12-01T00:00:00Z",
-    groups: ["portico-local-admin"],
+    groups: ["tollarch-local-admin"],
     admin: true,
     calls: 0,
     spent: {},
@@ -183,13 +183,13 @@ describe("service account response & write contracts", () => {
     expect(buildServiceKeyIssuePayload(sa, "   ")).toBeNull()
     expect(
       validIssuedServiceKey(
-        { key: "ptc_live_secret123", meta: { id: "k_1", name: "ci-deploy-key", prefix: "ptc_live_" }, revision: 4 },
+        { key: "tla_live_secret123", meta: { id: "k_1", name: "ci-deploy-key", prefix: "tla_live_" }, revision: 4 },
         3,
       ),
     ).toBe(true)
     expect(
       validIssuedServiceKey(
-        { key: "ptc_live_secret123", meta: { id: "k_1", name: "ci-deploy-key", prefix: "ptc_live_" }, revision: 3 },
+        { key: "tla_live_secret123", meta: { id: "k_1", name: "ci-deploy-key", prefix: "tla_live_" }, revision: 3 },
         3,
       ),
     ).toBe(false)
@@ -197,7 +197,7 @@ describe("service account response & write contracts", () => {
 
   it("computes 1-click member group batch updates while locking self-admin demotion", () => {
     const visible = assignableMemberGroups(groups)
-    expect(visible.map((g) => g.name)).toEqual(["engineering", "evaluation", "portico-local-admin"])
+    expect(visible.map((g) => g.name)).toEqual(["engineering", "evaluation", "tollarch-local-admin"])
 
     const adminGroup = groups[0]
     const engGroup = groups[2]
@@ -296,8 +296,8 @@ describe("Services and the groups of a member", () => {
     expect(html).toContain('data-testid="member-groups-picker"')
     expect(html).toContain('data-group-tag="engineering"')
     expect(html).toContain('data-group-remove="engineering"')
-    expect(html).toContain('data-group-tag="portico-local-admin"')
-    expect(html).not.toContain('data-group-remove="portico-local-admin"')
+    expect(html).toContain('data-group-tag="tollarch-local-admin"')
+    expect(html).not.toContain('data-group-remove="tollarch-local-admin"')
     expect(html).not.toContain("selfhost")
   })
 
@@ -312,12 +312,12 @@ describe("Services and the groups of a member", () => {
 
   it("shows built-in selfhost group when it is the sole member group or has members, and localizes it cleanly", () => {
     const builtinOnly: Group[] = [
-      { name: "portico-local-admin", admin: true, members: ["admin@acme.dev"], allow: ["*"] },
+      { name: "tollarch-local-admin", admin: true, members: ["admin@acme.dev"], allow: ["*"] },
       { name: "selfhost", admin: false, members: [], allow: ["model:upstream/*"] },
     ]
     expect(isVisibleBuiltInGroup(builtinOnly[1], builtinOnly)).toBe(true)
     expect(assignableServiceGroups(builtinOnly).map((g) => g.name)).toEqual(["selfhost"])
-    expect(assignableMemberGroups(builtinOnly).map((g) => g.name)).toEqual(["selfhost", "portico-local-admin"])
+    expect(assignableMemberGroups(builtinOnly).map((g) => g.name)).toEqual(["selfhost", "tollarch-local-admin"])
 
     const bobInSelfhost: Person = {
       user: "local:bob",
@@ -330,14 +330,14 @@ describe("Services and the groups of a member", () => {
       pending_cost_rows: 0,
     }
     const withCustomAndSelfhostMember: Group[] = [
-      { name: "portico-local-admin", admin: true, members: ["admin@acme.dev"], allow: ["*"] },
+      { name: "tollarch-local-admin", admin: true, members: ["admin@acme.dev"], allow: ["*"] },
       { name: "selfhost", admin: false, members: ["local:bob"], allow: ["model:upstream/*"] },
       { name: "engineering", admin: false, members: [], allow: [] },
     ]
     expect(assignableMemberGroups(withCustomAndSelfhostMember, bobInSelfhost).map((g) => g.name)).toEqual([
       "engineering",
       "selfhost",
-      "portico-local-admin",
+      "tollarch-local-admin",
     ])
 
     const html = renderToStaticMarkup(
@@ -398,8 +398,8 @@ describe("Services and the groups of a member", () => {
       reload: vi.fn(),
     }))
     const post = vi.spyOn(portal, "portalJSON").mockResolvedValue({
-      key: "ptc_live_once_secret",
-      meta: { id: "k-1", name: "github-actions-ci-key", prefix: "ptc_live_" },
+      key: "tla_live_once_secret",
+      meta: { id: "k-1", name: "github-actions-ci-key", prefix: "tla_live_" },
       revision: 3,
     })
 
@@ -471,7 +471,7 @@ describe("Services and the groups of a member", () => {
     expect.soft(container.byTestId("sa-issue-dialog")!.all().find((n) => n.tagName === "H2")?.textContent).toBe("Issue key")
     await container.byTestId("sa-issue-form-sa-ci")!.emit("submit")
     expect(post).toHaveBeenCalledWith("/admin/api/service-accounts/sa-ci/keys", expect.objectContaining({ method: "POST", body: { revision: 2, name: "github-actions-ci-key" } }))
-    expect(container.byTestId("sa-issued-banner-sa-ci")?.textContent).toContain("ptc_live_once_secret")
+    expect(container.byTestId("sa-issued-banner-sa-ci")?.textContent).toContain("tla_live_once_secret")
     for (const name of ["onEscapeKeyDown", "onInteractOutside"]) {
       const preventDefault = vi.fn()
       const dismiss = dismissal[name] as (event: { preventDefault: () => void }) => void
@@ -494,34 +494,34 @@ describe("Services and the groups of a member", () => {
     expect.soft(labels()).toEqual([["Copy key", "default"], ["Close", "outline"]])
     await container.byTestId("sa-hide-key-sa-ci")!.emit("click")
     expect(banner().textContent).toContain("You have not copied this key. Close anyway?")
-    expect(banner().textContent).toContain("ptc_live_once_secret")
+    expect(banner().textContent).toContain("tla_live_once_secret")
     await buttons().find((n) => n.textContent === "Cancel")!.emit("click")
     expect(labels()).toEqual([["Copy key", "default"], ["Close", "outline"]])
     await container.byTestId("sa-hide-key-sa-ci")!.emit("click")
     await buttons().find((n) => n.textContent === "Close anyway")!.emit("click")
     expect(container.byTestId("sa-issue-dialog")).toBeUndefined()
-    expect(container.textContent).not.toContain("ptc_live_once_secret")
+    expect(container.textContent).not.toContain("tla_live_once_secret")
     await toggle.emit("click")
     await container.byTestId("sa-issue-form-sa-ci")!.emit("submit")
-    expect(container.byTestId("sa-issued-banner-sa-ci")?.textContent).toContain("ptc_live_once_secret")
+    expect(container.byTestId("sa-issued-banner-sa-ci")?.textContent).toContain("tla_live_once_secret")
     const writeText = vi.fn().mockResolvedValue(undefined)
     vi.stubGlobal("navigator", { clipboard: { writeText } })
     await buttons().find((n) => n.textContent === "Copy key")!.emit("click")
-    expect(writeText).toHaveBeenCalledWith("ptc_live_once_secret")
+    expect(writeText).toHaveBeenCalledWith("tla_live_once_secret")
     expect(labels()).toEqual([["Copied", "default"], ["Close", "outline"]])
     expect(win.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(true)
     await container.byTestId("sa-hide-key-sa-ci")!.emit("click")
     expect(container.byTestId("sa-issue-dialog")).toBeUndefined()
-    expect(container.textContent).not.toContain("ptc_live_once_secret")
+    expect(container.textContent).not.toContain("tla_live_once_secret")
     await toggle.emit("click")
     await container.byTestId("sa-issue-form-sa-ci")!.emit("submit")
-    expect(banner().textContent).toContain("ptc_live_once_secret")
+    expect(banner().textContent).toContain("tla_live_once_secret")
     expect(labels()).toEqual([["Copied", "default"], ["Close", "outline"]])
     await act(async () => { doc.dispatchEvent(new Event("visibilitychange")) })
-    expect(banner().textContent).toContain("ptc_live_once_secret")
+    expect(banner().textContent).toContain("tla_live_once_secret")
     await act(async () => { win.dispatchEvent(new Event("pagehide")) })
     expect(container.byTestId("sa-issue-dialog")).toBeUndefined()
-    expect(container.textContent).not.toContain("ptc_live_once_secret")
+    expect(container.textContent).not.toContain("tla_live_once_secret")
     let finish!: (value: unknown) => void
     post.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
     writeText.mockClear()

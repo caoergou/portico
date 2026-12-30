@@ -8,16 +8,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 func TestSlotMemberCatalog(t *testing.T) {
 	e := limitsFixture(t)
 	const path = "/portal/api/slots"
-	const name = "portico/coding"
+	const name = "tollarch/coding"
 	ch := slotChannel("alpha")
 	ch.Protocol = "openai-responses"
 	if _, err := e.g.saveChannel(ch, true); err != nil {
@@ -76,7 +76,7 @@ func TestSlotMemberCatalog(t *testing.T) {
 
 func TestSlotUsageKeepsTargetPrivate(t *testing.T) {
 	e := limitsFixture(t)
-	const name = "portico/coding"
+	const name = "tollarch/coding"
 	for _, row := range []meter.Row{
 		{RequestID: "refused", RequestedModel: name, SlotRevision: 2, Capability: "model:managed/secret-target", Status: "denied"},
 		{RequestID: "via-slot", RequestedModel: name, SlotRevision: 1, Capability: "model:managed/direct", Status: "ok"},
@@ -140,7 +140,7 @@ func TestSlotSurvivesCatalogRefresh(t *testing.T) {
 	for _, show := range []bool{true, false} {
 		e := limitsFixture(t)
 		e.g.setVisibilityCache(e.g.Access.SQLiteStore(), show, 1)
-		m := &manifest.Manifest{ID: "model-dynamic", Kind: manifest.KindModel, Catalog: &manifest.Catalog{Provider: "portico", Source: "models.dev"}, Upstream: manifest.Upstream{Protocol: "mock"}}
+		m := &manifest.Manifest{ID: "model-dynamic", Kind: manifest.KindModel, Catalog: &manifest.Catalog{Provider: "tollarch", Source: "models.dev"}, Upstream: manifest.Upstream{Protocol: "mock"}}
 		e.g.SetPlugins(append(e.g.Plugins(), m))
 		if _, err := e.g.saveChannel(slotChannel("alpha"), true); err != nil {
 			t.Fatal(err)
@@ -149,11 +149,11 @@ func TestSlotSurvivesCatalogRefresh(t *testing.T) {
 		// The supplier prefix only contributes to the displayed ID when visible.
 		id := "coding"
 		if !show {
-			id = "portico/coding"
+			id = "tollarch/coding"
 		}
-		e.g.Catalog.SetModels("portico", catalog.Model{ID: id})
+		e.g.Catalog.SetModels("tollarch", catalog.Model{ID: id})
 		group := e.g.Cfg.Groups["design"]
-		group.Allow = []string{"model:portico/*"}
+		group.Allow = []string{"model:tollarch/*"}
 		e.g.Cfg.Groups["design"] = group
 		for _, tc := range []struct {
 			key, user string
@@ -171,7 +171,7 @@ func TestSlotSurvivesCatalogRefresh(t *testing.T) {
 				}
 				count := 0
 				for _, item := range append(directory.Data, directory.Models...) {
-					if item.ID == "portico/coding" {
+					if item.ID == "tollarch/coding" {
 						count++
 					}
 				}
@@ -184,17 +184,17 @@ func TestSlotSurvivesCatalogRefresh(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, _, found := e.g.resolveMemberRequestTarget(t.Context(), p, "model:portico/coding", show); found {
+		if _, _, found := e.g.resolveMemberRequestTarget(t.Context(), p, "model:tollarch/coding", show); found {
 			t.Error("offered access to a shadowed model")
 		}
-		if w := qualifiedChat(e, "kc", "portico/coding", ""); w.Code != 403 {
+		if w := qualifiedChat(e, "kc", "tollarch/coding", ""); w.Code != 403 {
 			t.Fatalf("bypassed authorization: %d", w.Code)
 		}
 	}
 }
 
 func TestSlotNameWorksInGeminiPath(t *testing.T) {
-	if validSlotName("portico/cod..ing") {
+	if validSlotName("tollarch/cod..ing") {
 		t.Error("accepted a slot that cannot be used in a Gemini model path")
 	}
 }
@@ -209,7 +209,7 @@ func TestSlotScopedPersonalKeyCatalogAndPortalModels(t *testing.T) {
 	limitsRequest(t, e, "PUT", adminSlotsPath, "alice", "", createCoding, 200)
 
 	slotKey, _, err := e.g.Access.CreateScopedKey(t.Context(), "bob", "bob-slot-only", access.ScopedKeyOptions{
-		AllowedModels: []string{"portico/coding"},
+		AllowedModels: []string{"tollarch/coding"},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -230,7 +230,7 @@ func TestSlotScopedPersonalKeyCatalogAndPortalModels(t *testing.T) {
 				Name string `json:"name"`
 			} `json:"slots"`
 		}
-		if err := json.Unmarshal(wSlots.Body.Bytes(), &slotOut); err != nil || len(slotOut.Slots) != 1 || slotOut.Slots[0].Name != "portico/coding" {
+		if err := json.Unmarshal(wSlots.Body.Bytes(), &slotOut); err != nil || len(slotOut.Slots) != 1 || slotOut.Slots[0].Name != "tollarch/coding" {
 			t.Fatalf("show=%t slotKey /portal/api/slots = %s", show, wSlots.Body.String())
 		}
 
@@ -248,7 +248,7 @@ func TestSlotScopedPersonalKeyCatalogAndPortalModels(t *testing.T) {
 		for _, m := range portalOut.Models {
 			portalIDs = append(portalIDs, m.ID)
 		}
-		if !slices.Equal(portalIDs, []string{"portico/coding"}) || portalOut.Models[0].Availability != "ready" {
+		if !slices.Equal(portalIDs, []string{"tollarch/coding"}) || portalOut.Models[0].Availability != "ready" {
 			t.Fatalf("show=%t slotKey /portal/api/models ids=%v body=%s", show, portalIDs, wPortal.Body.String())
 		}
 
@@ -261,11 +261,11 @@ func TestSlotScopedPersonalKeyCatalogAndPortalModels(t *testing.T) {
 				ID string `json:"id"`
 			} `json:"data"`
 		}
-		if err := json.Unmarshal(wV1.Body.Bytes(), &v1Out); err != nil || len(v1Out.Data) != 1 || v1Out.Data[0].ID != "portico/coding" {
+		if err := json.Unmarshal(wV1.Body.Bytes(), &v1Out); err != nil || len(v1Out.Data) != 1 || v1Out.Data[0].ID != "tollarch/coding" {
 			t.Fatalf("show=%t slotKey /v1/models = %s", show, wV1.Body.String())
 		}
 
-		// A key scoped to an unrelated model must see neither portico/coding nor alpha.
+		// A key scoped to an unrelated model must see neither tollarch/coding nor alpha.
 		wOtherSlots := limitsRequest(t, e, "GET", "/portal/api/slots", "", otherKey, "", 200)
 		if err := json.Unmarshal(wOtherSlots.Body.Bytes(), &slotOut); err != nil || len(slotOut.Slots) != 0 {
 			t.Fatalf("show=%t otherKey /portal/api/slots = %s", show, wOtherSlots.Body.String())
@@ -281,7 +281,7 @@ func TestFixedNameDirectoryFollowsServingModel(t *testing.T) {
 	for _, scenario := range []string{"backup", "disabled_primary", "denied", "exhausted"} {
 		t.Run(scenario, func(t *testing.T) {
 			e := limitsFixture(t)
-			const name = "portico/coding"
+			const name = "tollarch/coding"
 			e.g.setVisibilityCache(e.g.Access.SQLiteStore(), false, 1)
 			cool := func(w http.ResponseWriter, _ *http.Request) {
 				w.Header().Set("Retry-After", "120")
@@ -293,7 +293,7 @@ func TestFixedNameDirectoryFollowsServingModel(t *testing.T) {
 				reply = cool
 			}
 			hits := slotRoute(t, e, "beta", 10_000_000, reply)
-			limitsRequest(t, e, "PUT", adminSlotsPath, "alice", "", `{"name":"portico/coding","primary_model":"alpha","fallback_models":["beta"],"revision":0}`, 200)
+			limitsRequest(t, e, "PUT", adminSlotsPath, "alice", "", `{"name":"tollarch/coding","primary_model":"alpha","fallback_models":["beta"],"revision":0}`, 200)
 			user := "bob"
 			if scenario == "denied" {
 				// Bob's group grants all models. Carol may only use the primary.
@@ -330,7 +330,7 @@ func TestFixedNameDirectoryFollowsServingModel(t *testing.T) {
 			case "backup":
 				limitsRequest(t, e, "POST", "/v1/chat/completions", "", key, slotChat, 200)
 				check(true, true, 10)
-				limitsRequest(t, e, "POST", "/portal/api/try", "bob", "", `{"model":"portico/coding","protocol":"openai-chat","prompt":"hi"}`, 200)
+				limitsRequest(t, e, "POST", "/portal/api/try", "bob", "", `{"model":"tollarch/coding","protocol":"openai-chat","prompt":"hi"}`, 200)
 				if hits.Load() != 2 {
 					t.Fatalf("backup calls = %d", hits.Load())
 				}
@@ -386,7 +386,7 @@ func TestFixedNameDeniedIntermediateBackup(t *testing.T) {
 	}
 	for _, path := range []string{"/portal/api/models", "/portal/api/slots"} {
 		w := limitsRequest(t, e, "GET", path, "carol", "", "", 200)
-		if strings.Contains(w.Body.String(), "portico/coding") {
+		if strings.Contains(w.Body.String(), "tollarch/coding") {
 			t.Errorf("%s advertised a blocked fixed name", path)
 		}
 	}

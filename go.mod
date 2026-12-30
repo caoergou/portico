@@ -1,4 +1,4 @@
-module github.com/caoergou/portico
+module github.com/caoergou/tollarch
 
 go 1.26.0
 

@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/quota"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/quota"
 )
 
 type meLimitKey struct {
@@ -68,6 +68,8 @@ type portalSpendLimit struct {
 	// NotCounted is what the person spent in the period beside Spent, by
 	// currency: requests that count toward no limit.
 	NotCounted map[string]float64 `json:"not_counted,omitempty"`
+
+	defaultGroup bool // localize the fallback only in the portal
 }
 
 func (g *Gateway) handlePortalLimits(w http.ResponseWriter, r *http.Request) {
@@ -93,7 +95,7 @@ func (g *Gateway) handlePortalLimits(w http.ResponseWriter, r *http.Request) {
 					writeErr(w, err)
 					return
 				}
-				writeJSON(w, http.StatusOK, map[string]any{"limits": []portalSpendLimit{row}, "shared_limits_unknown": true})
+				writePortalLimits(w, []portalSpendLimit{row}, true)
 				return
 			}
 		}
@@ -121,9 +123,24 @@ func (g *Gateway) handlePortalLimits(w http.ResponseWriter, r *http.Request) {
 	if keyRow != nil {
 		rows = append(rows, *keyRow)
 	}
+	writePortalLimits(w, rows, false)
+}
+
+// Only the portal localizes an unnamed default group. The API and console
+// share the underlying limit rows and keep their existing fields.
+func writePortalLimits(w http.ResponseWriter, rows []portalSpendLimit, sharedUnknown bool) {
+	type portalLimit struct {
+		*portalSpendLimit
+		DefaultGroup bool `json:"default_group,omitempty"`
+	}
+	limits := make([]portalLimit, len(rows))
+	for i := range rows {
+		limits[i] = portalLimit{&rows[i], rows[i].defaultGroup}
+	}
 	writeJSON(w, http.StatusOK, struct {
-		Limits []portalSpendLimit `json:"limits"`
-	}{rows})
+		Limits        []portalLimit `json:"limits"`
+		SharedUnknown bool          `json:"shared_limits_unknown,omitempty"`
+	}{limits, sharedUnknown})
 }
 
 func (g *Gateway) readSpendLimits(ctx context.Context, p *access.Principal, now time.Time) ([]meSpendLimit, error) {
@@ -145,7 +162,7 @@ func (g *Gateway) readPolicySpend(ctx context.Context, user string, policy quota
 	if err != nil {
 		return nil, errLedgerUnavailable
 	}
-	return limitsWithSpend(user, policy, spend, now, func(group string) string { return g.groupDisplayName(ctx, group) }), nil
+	return limitsWithSpend(user, policy, spend, now, func(group string) limitLabel { return g.groupLimitLabel(ctx, group) }), nil
 }
 
 // spendStore is where the use of limits is read. It is nil without a store: no limit has an amount then.
@@ -160,11 +177,12 @@ func (g *Gateway) spendStore() (quota.Store, error) {
 }
 
 // limitsWithSpend joins the limits of a policy with what one person used of each.
-func limitsWithSpend(user string, policy quotaPolicy, spend []quota.Spend, now time.Time, groupName func(string) string) []meSpendLimit {
+func limitsWithSpend(user string, policy quotaPolicy, spend []quota.Spend, now time.Time, groupName func(string) limitLabel) []meSpendLimit {
 	limits := make([]meSpendLimit, len(policy.limits))
 	for i, limit := range policy.limits {
 		start, end := policy.calendar.Window(now, limit.Period)
-		label, group := "", ""
+		var label limitLabel
+		var group string
 		if limit.Layer == quota.LayerGroup {
 			label, group = groupName(limit.Source), limit.Source
 		}
@@ -173,7 +191,7 @@ func limitsWithSpend(user string, policy quotaPolicy, spend []quota.Spend, now t
 			portalSpendLimit: portalSpendLimit{
 				Layer: limit.Layer, Period: limit.Period, Currency: limit.Currency,
 				Limit: limit.Amount, Spent: spend[i].Spent, Held: spend[i].Held,
-				Remaining: spend[i].Remaining, ResetsAt: end, Label: label, group: group,
+				Remaining: spend[i].Remaining, ResetsAt: end, Label: label.text, group: group, defaultGroup: label.defaultGroup,
 				StartsAt: start, members: []string{user},
 			},
 		}
@@ -191,17 +209,37 @@ func limitRows(limits []meSpendLimit) []*portalSpendLimit {
 
 // groupDisplayName is the name an administrator gave the group, or its ID.
 func (g *Gateway) groupDisplayName(ctx context.Context, id string) string {
-	if group, err := g.Access.GetGroupSharedPool(ctx, id); err == nil {
-		return firstNonEmptyStr(strings.TrimSpace(group.Name), id)
+	return g.groupLimitLabel(ctx, id).text
+}
+
+type limitLabel struct {
+	text         string
+	defaultGroup bool
+}
+
+func groupLabel(id, name string) limitLabel {
+	return limitLabel{text: firstNonEmptyStr(name, id), defaultGroup: id == "selfhost" && strings.TrimSpace(name) == ""}
+}
+
+func (g *Gateway) groupLimitLabel(ctx context.Context, id string) limitLabel {
+	group, err := g.Access.GetGroupSharedPool(ctx, id)
+	if err == nil {
+		return groupLabel(id, group.Name)
 	}
-	return id
+	// A group can have limits without a saved pool. A failed read cannot
+	// establish that the group has no name.
+	unnamed := err == access.ErrNotFound
+	if err == access.ErrNoStore && g.Cfg != nil && !g.Ledger.HasStore() {
+		_, unnamed = g.Cfg.Groups[id]
+	}
+	return limitLabel{text: id, defaultGroup: id == "selfhost" && unnamed}
 }
 
 // handleMeLimits serves GET /v1/me/limits for Data-plane API key callers only.
 // It returns allowlisted caller spend, key prefix, allowed models, and soft budget status (INV-03, INV-11).
 func (g *Gateway) handleMeLimits(w http.ResponseWriter, r *http.Request) {
-	if w.Header().Get("X-Portico-Request-Id") == "" {
-		w.Header().Set("X-Portico-Request-Id", newID())
+	if w.Header().Get("X-Tollarch-Request-Id") == "" {
+		w.Header().Set("X-Tollarch-Request-Id", newID())
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Vary", "Authorization, X-API-Key, Cookie")
@@ -311,7 +349,7 @@ func maskKeyPrefix(raw string) string {
 		return "…"
 	case n <= 10:
 		return raw[:2] + "…"
-	case strings.HasPrefix(raw, "ptc_") && n > 12:
+	case access.HasPersonalKeyPrefix(raw) && n > 12:
 		return raw[:12] + "…"
 	default:
 		return raw[:min(8, n/2)] + "…"

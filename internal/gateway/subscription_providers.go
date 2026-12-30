@@ -12,9 +12,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/extension"
-	"github.com/caoergou/portico/internal/subscription"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/extension"
+	"github.com/caoergou/tollarch/internal/subscription"
 )
 
 type reportLink struct {
@@ -127,7 +127,7 @@ func (g *Gateway) reportViews(ctx context.Context, s extensionSettings, accounts
 // StartSubscriptionReports preloads only explicitly selected local reports.
 // It never probes a model, starts an allowance window, signs in or buys usage.
 func (g *Gateway) StartSubscriptionReports(ctx context.Context) {
-	if g.PublicDemo != nil || os.Getenv("PORTICO_EXTENSION_DIR") == "" {
+	if g.PublicDemo != nil || os.Getenv("TOLLARCH_EXTENSION_DIR") == "" {
 		return
 	}
 	go func() {

@@ -4,8 +4,8 @@ import (
 	"context"
 	"sync"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
 // routeAvailability checks the account policy for an administrative snapshot.

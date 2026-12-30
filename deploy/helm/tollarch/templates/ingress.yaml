@@ -1,0 +1,39 @@
+{{- if .Values.ingress.enabled }}
+{{- $annotations := dict -}}
+{{- if .Values.ingress.streamingDefaults -}}
+{{- $_ := set $annotations "nginx.ingress.kubernetes.io/proxy-read-timeout" "600" -}}
+{{- $_ := set $annotations "nginx.ingress.kubernetes.io/proxy-buffering" "off" -}}
+{{- end -}}
+{{- range $k, $v := .Values.ingress.annotations -}}
+{{- if kindIs "invalid" $v -}}
+{{- $_ := unset $annotations $k -}}
+{{- else -}}
+{{- $_ := set $annotations $k (toString $v) -}}
+{{- end -}}
+{{- end -}}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "tollarch.fullname" . }}
+  labels: {{- include "tollarch.labels" . | nindent 4 }}
+  {{- with $annotations }}
+  annotations: {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- if .Values.ingress.className }}
+  ingressClassName: {{ .Values.ingress.className }}
+  {{- end }}
+  {{- with .Values.ingress.tls }}
+  tls: {{- toYaml . | nindent 4 }}
+  {{- end }}
+  rules:
+    - host: {{ .Values.ingress.host | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "tollarch.fullname" . }}
+                port: { name: http }
+{{- end }}

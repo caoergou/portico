@@ -141,11 +141,11 @@ func TestProto1e_MessagesToResponsesRequestRoundtripAndFailover(t *testing.T) {
 	}
 	thinkBlk := content[0].(map[string]any)
 	if thinkBlk["type"] != "thinking" || !IsReasoningEnvelope(thinkBlk["signature"].(string)) {
-		t.Fatalf("expected thinking block with portico:rs1: signature, got %#v", thinkBlk)
+		t.Fatalf("expected thinking block with tollarch:rs1: signature, got %#v", thinkBlk)
 	}
 	tu0 := content[2].(map[string]any)
 	tu1 := content[3].(map[string]any)
-	if !IsValidToolCallID(tu0["id"].(string)) || !strings.HasPrefix(tu0["id"].(string), "ptc_") {
+	if !IsValidToolCallID(tu0["id"].(string)) || !strings.HasPrefix(tu0["id"].(string), "tla_") {
 		t.Fatalf("expected sanitized Anthropic-valid tool_use.id for illegal colon ID, got %q", tu0["id"])
 	}
 	if tu1["id"] != "call_valid_2" {
@@ -166,7 +166,7 @@ func TestProto1e_MessagesToResponsesRequestRoundtripAndFailover(t *testing.T) {
 			map[string]any{
 				"role": "user",
 				"content": []any{
-					map[string]any{"type": "tool_result", "tool_use_id": tu0["id"], "content": "module portico"},
+					map[string]any{"type": "tool_result", "tool_use_id": tu0["id"], "content": "module tollarch"},
 					map[string]any{"type": "tool_result", "tool_use_id": tu1["id"], "is_error": true, "content": "permission denied"},
 				},
 			},

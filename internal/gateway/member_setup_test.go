@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 func checkMemberSetup(t *testing.T, e *env, key string, want bool) {
@@ -28,7 +28,7 @@ func TestMemberSetupCountsAnyClientOutsideTheConsole(t *testing.T) {
 			checkMemberSetup(t, e, "kb", false)
 			external := callFrom(t, e, "192.0.2.1", agent, "kb", "/v1/chat/completions", echoChat, 200)
 			checkMemberSetup(t, e, "kb", true)
-			if got := listRequests(t, e, "client=Portico"); len(got.Rows) != 2 {
+			if got := listRequests(t, e, "client=Tollarch"); len(got.Rows) != 2 {
 				t.Errorf("console filter returned %d rows, want both trials", len(got.Rows))
 			} else {
 				for _, row := range got.Rows {
@@ -95,7 +95,7 @@ func TestMemberSetupDoesNotGuessOnLedgerFailure(t *testing.T) {
 	}
 	callFrom(t, e, "192.0.2.1", "curl/8", "kb", "/portal/api/try", `{"model":"mock/echo"}`, 200)
 	checkMemberSetup(t, e, "kb", false)
-	callFrom(t, e, "192.0.2.1", "Portico", "kb", "/v1/chat/completions", echoChat, 200)
+	callFrom(t, e, "192.0.2.1", "Tollarch", "kb", "/v1/chat/completions", echoChat, 200)
 	checkMemberSetup(t, e, "kb", true)
 	fail = true
 	code, daily, _ := e.do("GET", "/portal/api/usage/daily", "kb", nil)

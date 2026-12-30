@@ -3,7 +3,7 @@ import { Building2, FileCode2, Puzzle } from "lucide-react"
 import { CopyID } from "@/components/copy-id"
 import { ListFilters } from "@/components/filters"
 import { Heading } from "@/components/heading"
-import { PortalEmpty, PortalErrorView, PortalLoading, PortalPage, SearchBox } from "@/components/portal"
+import { PortalEmpty, PortalErrorView, PortalLoading, PortalPage, SearchBox, useSearchReset } from "@/components/portal"
 import { Button } from "@/components/ui/button"
 import { useI18n } from "@/i18n"
 import { PortalError, portalJSON, useLastGood, usePortal } from "@/lib/portal"
@@ -30,14 +30,21 @@ function PluginInventory({ search }: { search: string }) {
   const [query, setQuery] = React.useState(linked ?? "")
   const [filter, setFilter] = React.useState(() => pluginFilter(search))
   const [only, setOnly] = React.useState(false)
+  const { searchRef, clear } = useSearchReset(() => {
+    setOnly(false)
+    setQuery("")
+    setFilter(pluginFilter(""))
+  })
   const [busy, setBusy] = React.useState(false)
   const [failure, setFailure] = React.useState<Error>()
   const preview = usePreview(data?.demo === true)
-  const showPreview = data?.demo === true && (!linked || query !== linked || previewPlugin.id === linked) &&
+  const exactLink = !!linked && query === linked
+  const filtered = only || !!filter.kind || !!query.trim() || exactLink
+  const showPreview = data?.demo === true && (!exactLink || previewPlugin.id === linked) &&
     (!only || preview.state !== "available") &&
     pluginMatches({ ...previewPlugin, name: t("plugins.sampleName") }, filter, query, t("plugins.provider"), t("plugins.subscription"))
   const rows = data ? inventory(data) : []
-  const matches = rows.filter(row => (!linked || query !== linked || row.id === linked) && (!only || row.installed || row.fromFile) &&
+  const matches = rows.filter(row => (!exactLink || row.id === linked) && (!only || row.installed || row.fromFile) &&
     pluginMatches(row, filter, query, t(types[row.kind]), row.subtype === "subscription" ? t("plugins.subscription") : ""))
   async function change(input: Change) {
     if (!data || data.demo) return
@@ -56,7 +63,7 @@ function PluginInventory({ search }: { search: string }) {
     <div className="space-y-4 text-sm">
       {error ? <PortalErrorView error={error} retry={refresh} /> : !data ? <PortalLoading /> : <>
         <ListFilters
-          search={<SearchBox fill value={query} onChange={setQuery} label={t("plugins.find")} />}
+          search={<SearchBox fill inputRef={searchRef} value={query} onChange={setQuery} label={t("plugins.find")} />}
           fields={[{ id: "kind", kind: "choice", label: t("plugins.types"), value: filter.kind,
             options: Object.entries(types).filter(([k]) => k === "provider" || rows.some(row => row.kind === k)).map(([value, label]) => ({ value, label: t(label) })) },
           ...(filter.kind === "provider" ? [{ id: "subtype", kind: "choice" as const, label: t("plugins.subtype"), value: filter.subtype,
@@ -72,14 +79,14 @@ function PluginInventory({ search }: { search: string }) {
           data.catalog.load_error === "invalid_public_key" ? "plugins.badKey" :
           data.catalog.load_error === "directory_unreadable" ? "plugins.dirUnreadable" : "vendors.plugFailed"
         )}</p> :
-          !data.catalog.configured ? (!matches.length && !query && !only && <p className="text-muted-foreground">{t("vendors.plugSetup")}</p>) :
+          !data.catalog.configured ? (!matches.length && !query.trim() && !only && <p className="text-balance text-muted-foreground">{t("vendors.plugSetup")}</p>) :
           !data.catalog.offers.length && !data.catalog.unreadable && !data.catalog.bad_signature && !data.catalog.rejected && <p className="text-muted-foreground">{t("plugins.dirEmpty")}</p>}
         {!!data.catalog.unreadable && <p role="alert" className="text-warning">{t("plugins.unreadable", data.catalog.unreadable)}</p>}
         {!!data.catalog.bad_signature && <p role="alert" className="text-warning">{t("plugins.badSig", data.catalog.bad_signature)}</p>}
         {!!data.catalog.rejected && <p role="alert" className="text-warning">{t("plugins.invalidManifest", data.catalog.rejected)}</p>}
         {failure && <PortalErrorView error={failure} retry={refresh} />}
-        {!matches.length && !showPreview ? <PortalEmpty title={t("plugins.empty")}>
-          <Button variant="outline" onClick={() => { setOnly(false); setQuery(""); setFilter(pluginFilter("")) }}>{t("plugins.clear")}</Button>
+        {!matches.length && !showPreview ? filtered && <PortalEmpty title={t("plugins.empty")}>
+          <Button variant="outline" onClick={clear}>{t("plugins.clear")}</Button>
         </PortalEmpty> : <div className="divide-y border-y">
           {showPreview && <PreviewRow preview={preview} />}
           {matches.map(row => <PluginRow key={[row.fromFile, row.id, row.offer?.origin, row.offer?.digest, row.replacement?.origin, row.replacement?.digest, row.impact?.preview, data.revision].join("/")} row={row}

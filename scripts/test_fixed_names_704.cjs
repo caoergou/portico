@@ -3,7 +3,7 @@ const assert = require('node:assert/strict')
 const { load, mount, network, failure, settle, h } = require('./portal-react.cjs')
 
 const path = '/admin/api/slots'
-const original = { name: 'portico/coding', revision: 41, primary_model: 'old', fallback_models: ['new', 'extra'], review_supported: true }
+const original = { name: 'tollarch/coding', revision: 41, primary_model: 'old', fallback_models: ['new', 'extra'], review_supported: true }
 const change = { name: original.name, revision: 41, primary_model: 'new', fallback_models: ['extra'] }
 const target = model => ({ model, ready: true, exempt: false, groups: ['Research'], routes: [{
   id: 'private', name: 'West', ready: true, context: 64000,

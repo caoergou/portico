@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/config"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/config"
 )
 
 const entitlementsPath = "/admin/api/entitlements"
@@ -30,7 +30,7 @@ func entitlements(t *testing.T, e *env) entitlementsAnswer {
 }
 
 func TestGroupAccess(t *testing.T) {
-	t.Setenv("PORTICO_CHANNEL_KEY_EAST", "test-upstream-only")
+	t.Setenv("TOLLARCH_CHANNEL_KEY_EAST", "test-upstream-only")
 	e := setup(t)
 	for _, name := range []string{"team-code", "team-chat"} {
 		c := testChannel("http://127.0.0.1:1")

@@ -5,9 +5,9 @@ import (
 	"log/slog"
 	"path/filepath"
 
-	"github.com/caoergou/portico/internal/config"
-	"github.com/caoergou/portico/internal/hooks"
-	"github.com/caoergou/portico/plugins/archive"
+	"github.com/caoergou/tollarch/internal/config"
+	"github.com/caoergou/tollarch/internal/hooks"
+	"github.com/caoergou/tollarch/plugins/archive"
 )
 
 func (g *Gateway) initArchive() {

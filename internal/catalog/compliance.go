@@ -47,7 +47,7 @@ const (
 	RegionUnknown DataRegion = "unknown"
 )
 
-// GatewayRetentionPolicy classifies Portico gateway's own storage behavior.
+// GatewayRetentionPolicy classifies Tollarch gateway's own storage behavior.
 // Defaults to GatewayRetentionMetadataOnly (zero prompt/response body storage).
 type GatewayRetentionPolicy string
 

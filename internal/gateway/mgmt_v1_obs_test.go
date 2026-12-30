@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 type mgmtObsRequestsResp struct {
@@ -304,7 +304,7 @@ func TestMgmtV1ObsGrantScopingAndUsageAggregation(t *testing.T) {
 
 func TestMgmtV1ObsRejectsPlaintextKeyQueryParamsAndBadInputs(t *testing.T) {
 	f := newSvcFixture(t)
-	secretVal := "sk-portico-NEVER-ECHO-THIS-12345"
+	secretVal := "sk-tollarch-NEVER-ECHO-THIS-12345"
 
 	for _, param := range []string{"api_key", "apikey", "key", "token", "access_token", "secret", "bearer", "x-api-key", "authorization"} {
 		for _, path := range []string{"/api/v1/requests", "/api/v1/usage"} {

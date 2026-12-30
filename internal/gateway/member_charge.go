@@ -6,9 +6,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/model"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/model"
 )
 
 // Why a member's request has no known cost. The member's usage shows these
@@ -158,6 +158,14 @@ func zeroUsageRejected(row meter.Row) bool {
 	})
 }
 
+// unsentForCost applies the same evidence as the compact cost reads. Full
+// rows can additionally flag a damaged attempt list for the explanation of
+// a refusal. That flag must not change historical costs or funding.
+func unsentForCost(row meter.Row) bool {
+	row.AttemptsUnknown = false
+	return unsentCauses[rowCause(row)]
+}
+
 // neverSent reports a request that ended before any provider was called, so
 // nothing can be charged.
 func neverSent(row meter.Row) bool {
@@ -168,7 +176,7 @@ func neverSent(row meter.Row) bool {
 	if row.Capability == access.WebSearch && row.PriceSource == priceNoEgress && len(row.Attempts) == 0 && len(row.Dims) == 0 {
 		return true
 	}
-	if len(row.Attempts) == 0 && eventStatus(row.Status) == "error" && callsModel(row) && len(row.Dims) == 0 && unsentCauses[rowCause(row)] {
+	if len(row.Attempts) == 0 && eventStatus(row.Status) == "error" && callsModel(row) && len(row.Dims) == 0 && unsentForCost(row) {
 		for _, v := range row.CostSummary().Cost {
 			if v != 0 {
 				return false

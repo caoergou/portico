@@ -1,18 +1,19 @@
 package gateway
 
 import (
+	"net/http"
 	"slices"
 	"strconv"
 	"strings"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/category"
-	"github.com/caoergou/portico/internal/iplocation"
-	"github.com/caoergou/portico/internal/mcp"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/model"
-	"github.com/caoergou/portico/internal/provider"
-	"github.com/caoergou/portico/internal/quota"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/category"
+	"github.com/caoergou/tollarch/internal/iplocation"
+	"github.com/caoergou/tollarch/internal/mcp"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/model"
+	"github.com/caoergou/tollarch/internal/provider"
+	"github.com/caoergou/tollarch/internal/quota"
 )
 
 // Causes of a request that did not succeed. The overview, the request record
@@ -64,14 +65,15 @@ func limitCause(cause string) bool {
 	return cause == causeLimit || cause == causeKeyLimit || cause == causeSpendingPaused
 }
 
-// lastRefusal is the last request of a caller when a spending limit refused it.
+// lastRefusal links to a last request refused by a limit or one whose refusal could not be verified.
 type lastRefusal struct {
 	RequestID string `json:"request_id"`
 	Cause     string `json:"cause"`
 }
 
 func refusedByLimit(last meter.LastRequest) *lastRefusal {
-	if cause := failureCause(last.Status, last.Error, last.Called || last.Status == "unknown"); limitCause(cause) {
+	cause := failureCauseWithEvidence(last.Status, last.Error, last.Called || last.Status == "unknown", last.AttemptsUnknown)
+	if limitCause(cause) || last.AttemptsUnknown && cause == causeUnknown {
 		return &lastRefusal{last.RequestID, cause}
 	}
 	return nil
@@ -177,8 +179,12 @@ var refusalWords = []struct{ word, cause string }{
 // whether any provider was called. It is empty for a request that succeeded or
 // is still running.
 func failureCause(status, recorded string, sent bool) string {
+	return failureCauseWithEvidence(status, recorded, sent, false)
+}
+
+func failureCauseWithEvidence(status, recorded string, sent, attemptsUnknown bool) string {
 	switch status {
-	case "ok", "pending", "succeeded":
+	case "ok", "pending", "succeeded", "success", "inflight":
 		return ""
 	}
 	text := strings.ToLower(strings.TrimSpace(recorded))
@@ -187,6 +193,16 @@ func failureCause(status, recorded string, sent bool) string {
 		if text == known || strings.HasPrefix(text, known+":") {
 			return f.cause
 		}
+	}
+	// A recorded error is authoritative. Without readable attempts,
+	// neither a provider call nor a local refusal can be inferred.
+	if attemptsUnknown {
+		// A client can leave after the provider replied. Settlement
+		// keeps the last upstream error even when it records the abort.
+		if status == "aborted" {
+			return causeCanceled
+		}
+		return causeUnknown
 	}
 	if sent {
 		if status == "unknown" {
@@ -259,20 +275,31 @@ func untracedTest(row meter.Row) bool {
 	return meter.IsProbe(row.Capability) && row.Status == "error" && len(row.Attempts) == 0 && len(row.Skipped) == 0
 }
 
+func providerRefusedRequest(status int) bool {
+	return status == http.StatusBadRequest || status == http.StatusUnprocessableEntity
+}
+
 func rowCause(row meter.Row) string {
 	// A crash during a call leaves the status "unknown" without the call.
-	cause := failureCause(row.Status, row.Error, len(row.Attempts) != 0 || row.Status == "unknown" || untracedTest(row))
+	sent := len(row.Attempts) != 0 || row.Status == "unknown" || untracedTest(row)
+	cause := failureCauseWithEvidence(row.Status, row.Error, sent, row.AttemptsUnknown)
+	if row.AttemptsUnknown && cause == causeUnknown {
+		return cause
+	}
 	if cause == causeUncertain || cause == causeProvider {
 		if n := len(row.Attempts); row.Status == "aborted" || n > 0 && row.Attempts[n-1].EndedBy == meter.EndedByClient {
 			return causeCanceled
 		}
 	}
 	if cause == causeProvider && len(row.Attempts) > 0 {
-		if c := stageCause(row.Attempts[len(row.Attempts)-1]); c != "" {
+		last := row.Attempts[len(row.Attempts)-1]
+		// A backup's refusal of the search request supersedes an earlier overload.
+		if row.Capability == access.WebSearch && providerRefusedRequest(last.HTTPStatus) {
+			return callCause(last)
+		}
+		if c := stageCause(last); c != "" {
 			return c
 		}
-	}
-	if cause == causeProvider && len(row.Attempts) > 0 {
 		for i := len(row.Attempts) - 1; i >= 0; i-- {
 			if c := causeForFailureClass(row.Attempts[i].FailureClass); c != "" {
 				return c

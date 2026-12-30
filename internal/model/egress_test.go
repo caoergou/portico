@@ -19,12 +19,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/manifest"
+	"github.com/caoergou/tollarch/internal/manifest"
 )
 
 func init() {
 	// Tests spin up local httptest upstream servers; keep loopback disabled by default in production builds.
-	_ = os.Setenv("PORTICO_ALLOW_LOOPBACK_EGRESS", "1")
+	_ = os.Setenv("TOLLARCH_ALLOW_LOOPBACK_EGRESS", "1")
 }
 
 func TestChannelProxyProfiles(t *testing.T) {
@@ -251,7 +251,7 @@ func TestEgressBlocksRedirectsAndMetadata(t *testing.T) {
 				http.Redirect(w, r, tc.location, http.StatusFound)
 			}))
 			defer upstream.Close()
-			envName := "PORTICO_TEST_EGRESS_KEY"
+			envName := "TOLLARCH_TEST_EGRESS_KEY"
 			t.Setenv(envName, "upstream-secret-marker")
 			req, _ := http.NewRequest("POST", upstream.URL+"/v1/chat/completions", nil)
 			req.Header.Set("Authorization", "Bearer upstream-secret-marker")
@@ -312,8 +312,8 @@ func TestEgressBlocksSSRFMetadataPrivateAndLoopback(t *testing.T) {
 		}
 	}
 
-	// Loopback is blocked when PORTICO_ALLOW_LOOPBACK_EGRESS is unset (production default).
-	t.Setenv("PORTICO_ALLOW_LOOPBACK_EGRESS", "")
+	// Loopback is blocked when TOLLARCH_ALLOW_LOOPBACK_EGRESS is unset (production default).
+	t.Setenv("TOLLARCH_ALLOW_LOOPBACK_EGRESS", "")
 	for _, loopbackURL := range []string{"http://127.0.0.1:8080/v1", "http://localhost:8080/v1", "http://[::1]:8080/v1", "http://[::ffff:127.0.0.1]:8080/v1"} {
 		lreq, _ := http.NewRequest("GET", loopbackURL, nil)
 		if _, err := DoChannelRequest(&manifest.Manifest{ProxyProfile: "direct"}, lreq); !errors.Is(err, ErrBlockedAddress) {
@@ -324,10 +324,10 @@ func TestEgressBlocksSSRFMetadataPrivateAndLoopback(t *testing.T) {
 
 func TestEgressAllowsLoopbackAndPrivateProxiesInProductionWhileBlockingMetadata(t *testing.T) {
 	// Production default: loopback destination disallowed, no CIDR override.
-	t.Setenv("PORTICO_ALLOW_LOOPBACK_EGRESS", "")
-	t.Setenv("PORTICO_EGRESS_ALLOW_CIDRS", "")
+	t.Setenv("TOLLARCH_ALLOW_LOOPBACK_EGRESS", "")
+	t.Setenv("TOLLARCH_EGRESS_ALLOW_CIDRS", "")
 
-	// 1. Named proxy on 127.0.0.1 must reach external target without PORTICO_ALLOW_LOOPBACK_EGRESS=1.
+	// 1. Named proxy on 127.0.0.1 must reach external target without TOLLARCH_ALLOW_LOOPBACK_EGRESS=1.
 	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		io.WriteString(w, "proxied-ok")
 	}))
@@ -379,8 +379,8 @@ func TestEgressAllowsLoopbackAndPrivateProxiesInProductionWhileBlockingMetadata(
 		}
 	}
 
-	// 5. PORTICO_EGRESS_ALLOW_CIDRS unblocks explicit internal CIDR destinations while never unblocking IMDS.
-	t.Setenv("PORTICO_EGRESS_ALLOW_CIDRS", "10.20.0.0/16,100.64.0.0/10,169.254.0.0/16")
+	// 5. TOLLARCH_EGRESS_ALLOW_CIDRS unblocks explicit internal CIDR destinations while never unblocking IMDS.
+	t.Setenv("TOLLARCH_EGRESS_ALLOW_CIDRS", "10.20.0.0/16,100.64.0.0/10,169.254.0.0/16")
 	if err := checkEgressHost(context.Background(), "10.20.1.5", false); err != nil {
 		t.Fatalf("allowlisted internal CIDR rejected: %v", err)
 	}
@@ -406,7 +406,7 @@ func TestEgressStripsCallerCredentialHeaders(t *testing.T) {
 
 	// Without channel credential: all caller credential headers must be stripped.
 	req, _ := http.NewRequest("POST", upstream.URL, nil)
-	req.Header.Set("Cookie", "portico_session=caller-cookie-marker")
+	req.Header.Set("Cookie", "tollarch_session=caller-cookie-marker")
 	req.Header.Set("Authorization", "Bearer pk-caller-marker")
 	req.Header.Set("x-api-key", "pk-caller-marker")
 	resp, err := DoChannelRequest(&manifest.Manifest{ProxyProfile: "direct"}, req)
@@ -419,10 +419,10 @@ func TestEgressStripsCallerCredentialHeaders(t *testing.T) {
 	}
 
 	// With channel credential: mismatched caller credentials are stripped, channel credential passes.
-	envName := "PORTICO_TEST_CHANNEL_KEY"
+	envName := "TOLLARCH_TEST_CHANNEL_KEY"
 	t.Setenv(envName, "upstream-bound-secret")
 	req2, _ := http.NewRequest("POST", upstream.URL, nil)
-	req2.Header.Set("Cookie", "portico_session=caller-cookie-marker")
+	req2.Header.Set("Cookie", "tollarch_session=caller-cookie-marker")
 	req2.Header.Set("Authorization", "Bearer upstream-bound-secret")
 	req2.Header.Set("x-api-key", "pk-caller-marker")
 	resp2, err := DoChannelRequest(&manifest.Manifest{ProxyProfile: "direct", APIKeyEnv: &envName}, req2)

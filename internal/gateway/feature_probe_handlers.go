@@ -55,7 +55,7 @@ func (g *Gateway) handleFeatureProbes(w http.ResponseWriter, r *http.Request) {
 		if status == "denied" {
 			reqID = ids[len(ids)-1] // a tool test can be refused on its second step
 		}
-		w.Header().Set("X-Portico-Request-Id", reqID)
+		w.Header().Set("X-Tollarch-Request-Id", reqID)
 	}
 	probeErr := func(typ, msg string) map[string]string {
 		e := map[string]string{"type": typ, "message": msg}

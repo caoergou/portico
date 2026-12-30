@@ -16,13 +16,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/config"
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/pricing"
-	"github.com/caoergou/portico/internal/seal"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/config"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/pricing"
+	"github.com/caoergou/tollarch/internal/seal"
 )
 
 const (
@@ -50,8 +50,8 @@ func newConsentEnv(t *testing.T) *consentEnv {
 
 func newConsentEnvOn(t *testing.T, db string) *consentEnv {
 	t.Helper()
-	t.Setenv("PORTICO_ALLOW_LOOPBACK_EGRESS", "1")
-	t.Setenv("PORTICO_CREDENTIAL_SEAL_KEY", "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=")
+	t.Setenv("TOLLARCH_ALLOW_LOOPBACK_EGRESS", "1")
+	t.Setenv("TOLLARCH_CREDENTIAL_SEAL_KEY", "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=")
 	e := &consentEnv{t: t, hits: map[string]int{}, onCall: map[string]func() bool{}, db: db}
 	e.cfg = &config.Config{
 		Listen: ":0",
@@ -322,7 +322,7 @@ func TestMemberModelAndUsageOmitAccountFunding(t *testing.T) {
 	if w.Code != http.StatusOK || e.calls("private-supply") != 1 {
 		t.Fatalf("model call = %d", w.Code)
 	}
-	if strings.Contains(w.Header().Get("X-Portico-Provider")+w.Header().Get("X-Portico-Fallback-From"), "private-supply") {
+	if strings.Contains(w.Header().Get("X-Tollarch-Provider")+w.Header().Get("X-Tollarch-Fallback-From"), "private-supply") {
 		t.Error("response exposed the subscription account name as a supplier")
 	}
 	for _, name := range []string{"private-suppl/studio", "studi"} {
@@ -857,7 +857,7 @@ func TestSubscriptionApprovalEndsWithItsCredential(t *testing.T) {
 				e.approve("plan")
 				e.call(consentBob, "plan-m", key, http.StatusOK, 1)
 			}
-			e.mustEnable("plan", map[string]any{"credential_env": "PORTICO_CHANNEL_KEY_OTHER"})
+			e.mustEnable("plan", map[string]any{"credential_env": "TOLLARCH_CHANNEL_KEY_OTHER"})
 			if state, _ := e.consent("plan"); state != access.SubscriptionNone {
 				t.Fatalf("another credential variable left %q", state)
 			}

@@ -3,7 +3,7 @@ package access
 import (
 	"testing"
 
-	"github.com/caoergou/portico/internal/db"
+	"github.com/caoergou/tollarch/internal/db"
 )
 
 // An active read is compatible with serving traffic but conflicts with ALTER

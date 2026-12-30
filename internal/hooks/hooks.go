@@ -1,4 +1,4 @@
-// Package hooks is Portico's in-process extension bus. Every event has a
+// Package hooks is Tollarch's in-process extension bus. Every event has a
 // dispatch mode that is part of its contract, and every registration returns
 // a disposer so a plugin can be removed without a restart.
 package hooks

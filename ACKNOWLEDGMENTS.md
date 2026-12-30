@@ -1,6 +1,6 @@
 # Acknowledgments
 
-Portico is a design built on other people's work. None of the projects below are affiliated with Portico or endorse it. We list them because we studied their code, docs or discussions and changed our design because of what we found. Thank you to their authors and communities.
+Tollarch is a design built on other people's work. None of the projects below are affiliated with Tollarch or endorse it. We list them because we studied their code, docs or discussions and changed our design because of what we found. Thank you to their authors and communities.
 
 ## Provider, model and client icons
 
@@ -24,12 +24,12 @@ Recorded Chat Completions and SSE stream fixtures for Moonshot, Alibaba Cloud Mo
 
 | Project | What we learned from it |
 |---|---|
-| [magpie](https://github.com/yetone/magpie) by yetone and contributors | Search vendors as plugins with ordered fallback, a single MCP router with tools on demand, a skill router, and one key limit shared by every capability. Magpie serves one person's agents. Portico asks what the same shape looks like for a whole company |
+| [magpie](https://github.com/yetone/magpie) by yetone and contributors | Search vendors as plugins with ordered fallback, a single MCP router with tools on demand, a skill router, and one key limit shared by every capability. Magpie serves one person's agents. Tollarch asks what the same shape looks like for a whole company |
 | [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) and [Cordis](https://github.com/cordiverse/cordis) by Shigma and contributors | "Everything is a plugin" with no privileged kernel. Services with declared dependencies, typed events whose dispatch mode is part of the contract, registrations that undo themselves, and configuration as layered patches |
 | [Model Context Protocol](https://modelcontextprotocol.io) and the [MCP Registry](https://github.com/modelcontextprotocol/registry) | The tool protocol at our edge, and the rule that tool annotations are untrusted hints |
 | [Agent Skills](https://agentskills.io) | The skill format our catalog distributes |
 | [ToolHive](https://github.com/stacklok/toolhive) by Stacklok | Custody of per-user OAuth tokens, keyed by user and server and bound to their destination |
-| [models.dev](https://models.dev) ([repo](https://github.com/anomalyco/models.dev)), used by opencode | An open catalog of models, providers and prices. Portico uses it as the source of model metadata and list prices, adopts its `provider/model` IDs and its split between model facts and provider serving, and follows its community model of one validated file per entry for plugin manifests |
+| [models.dev](https://models.dev) ([repo](https://github.com/anomalyco/models.dev)), used by opencode | An open catalog of models, providers and prices. Tollarch uses it as the source of model metadata and list prices, adopts its `provider/model` IDs and its split between model facts and provider serving, and follows its community model of one validated file per entry for plugin manifests |
 | [OpenMeter](https://github.com/openmeterio/openmeter) | Features, entitlements and grants as a way to meter tokens, calls and images in one model |
 
 ## Projects that shaped our thinking
@@ -50,8 +50,8 @@ Recorded Chat Completions and SSE stream fixtures for Moonshot, Alibaba Cloud Mo
 
 Vendor documentation from Tavily, Volcano Engine and Feishu Open Platform let us test the plugin manifest against real APIs.
 
-If we described your project inaccurately, or you would like it removed, please [open an issue](https://github.com/caoergou/portico/issues/new).
+If we described your project inaccurately, or you would like it removed, please [open an issue](https://github.com/caoergou/tollarch/issues/new).
 
 ## Contributors
 
-Everyone who opens an issue, joins a discussion or sends a pull request is listed on the [contributors page](https://github.com/caoergou/portico/graphs/contributors). Design feedback counts as much as code.
+Everyone who opens an issue, joins a discussion or sends a pull request is listed on the [contributors page](https://github.com/caoergou/tollarch/graphs/contributors). Design feedback counts as much as code.

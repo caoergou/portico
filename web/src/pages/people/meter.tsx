@@ -19,9 +19,19 @@ function limitSource(t: Translate, l: MemberLimit, groupName: GroupName) {
   }
 }
 
+// The gateway rounds down to a whole percent. A positive amount can still
+// display as zero. If costs are missing, the upper bound is unknown.
+function limitPercent(t: Translate, l: MemberLimit) {
+  if (l.used_percent === null) return ""
+  if (l.used_percent === 0 && l.spent !== null && l.held !== null && (l.spent > 0 || l.held > 0)) {
+    return l.used_is_lower_bound ? "> 0%" : "< 1%"
+  }
+  return l.used_is_lower_bound ? t("people.atLeast", l.used_percent) : `${l.used_percent}%`
+}
+
 /** How full a limit is, in numbers, words and color, as the gateway judged it. */
 export function limitVerdict(t: Translate, l: MemberLimit) {
-  const percent = l.used_percent === null ? "" : l.used_is_lower_bound ? t("people.atLeast", l.used_percent) : `${l.used_percent}%`
+  const percent = limitPercent(t, l)
   if (l.state === "reached") return { percent, word: t("people.reached"), tone: "text-destructive", bar: "destructive" } as const
   if (l.state === "near") return { percent, word: t("people.nearLimit"), tone: "text-warning", bar: "warning" } as const
   return { percent, word: "", tone: "text-muted-foreground", bar: "primary" } as const
@@ -100,12 +110,15 @@ function LimitMeter({ user, limit: l, large, groupName }: { user: string; limit:
   )
 }
 
-/** The last request, when a limit refused it, with its record. A request can be over a limit
- * that is not used up, so the words are not those of a limit that is reached. */
+/** The last request can be refused or unclear even when the limit is not used up. */
 export function LastRefusal({ refusal: r, className }: { refusal?: Refusal; className?: string }) {
   const { t } = useI18n()
-  return r ? <a className={cn("inline-flex items-center text-xs text-destructive underline-offset-4 hover:underline max-sm:min-h-11", className)}
-    href={tracePath(r.request_id)}>{r.cause === "limit" ? t("people.refusedLimit") : t("people.refused", t(`cause.short.${r.cause}`))}</a> : null
+  if (!r) return null
+  const label = r.cause === "unknown" ? t("people.refusalUnknown")
+    : r.cause === "limit" ? t("people.refusedLimit") : t("people.refused", t(`cause.short.${r.cause}`))
+  return <a className={cn("inline-flex items-center text-xs underline-offset-4 hover:underline max-sm:min-h-11",
+    r.cause === "unknown" ? "text-primary max-sm:max-w-40 max-sm:text-balance" : "text-destructive", className)}
+    href={tracePath(r.request_id)}>{label}</a>
 }
 
 /** What a member spent this month. */

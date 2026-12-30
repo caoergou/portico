@@ -7,7 +7,7 @@
 data
 docs
 deploy/helm
-examples/demo/portico.yaml
+examples/demo/tollarch.yaml
 *.md
 !plugins/**/*.md
 bin

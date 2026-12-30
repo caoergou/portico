@@ -15,19 +15,19 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/config"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/provider"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/config"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/provider"
 )
 
 func testChannel(url string) Channel {
 	return Channel{ID: "east", Name: "East deployment", Protocol: "openai-chat", BaseURL: url + "/v1",
-		CredentialEnv: "PORTICO_CHANNEL_KEY_EAST", PublicModel: "team-code", UpstreamModel: "deployment-v1", Enabled: true}
+		CredentialEnv: "TOLLARCH_CHANNEL_KEY_EAST", PublicModel: "team-code", UpstreamModel: "deployment-v1", Enabled: true}
 }
 
 func TestManagedChannelDistribution(t *testing.T) {
-	t.Setenv("PORTICO_CHANNEL_KEY_EAST", "test-upstream-only")
+	t.Setenv("TOLLARCH_CHANNEL_KEY_EAST", "test-upstream-only")
 	var hits atomic.Int32
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
@@ -42,7 +42,7 @@ func TestManagedChannelDistribution(t *testing.T) {
 	}))
 	defer up.Close()
 	e := setup(t)
-	dbPath := filepath.Join(t.TempDir(), "portico.db")
+	dbPath := filepath.Join(t.TempDir(), "tollarch.db")
 	e.g.Cfg.Database = dbPath
 	if err := e.g.Access.UseStore(dbPath); err != nil {
 		t.Fatal(err)
@@ -56,7 +56,7 @@ func TestManagedChannelDistribution(t *testing.T) {
 	if code != 201 || obj["revision"] != 1.0 || strings.Contains(raw, "test-upstream-only") {
 		t.Fatalf("create returned %d: %s", code, raw)
 	}
-	if code, _, raw := e.do("GET", admin, "ka", nil); code != 200 || !strings.Contains(raw, "PORTICO_CHANNEL_KEY_EAST") || strings.Contains(raw, "test-upstream-only") {
+	if code, _, raw := e.do("GET", admin, "ka", nil); code != 200 || !strings.Contains(raw, "TOLLARCH_CHANNEL_KEY_EAST") || strings.Contains(raw, "test-upstream-only") {
 		t.Fatalf("list: %d %s", code, raw)
 	}
 	if code, _, raw := e.do("GET", "/v1/models", "kb", nil); code != 200 || !strings.Contains(raw, `"id": "team-code"`) {
@@ -120,7 +120,7 @@ func TestManagedChannelDistribution(t *testing.T) {
 }
 
 func TestChannelConfigurationBoundaries(t *testing.T) {
-	t.Setenv("PORTICO_CHANNEL_KEY_EAST", "")
+	t.Setenv("TOLLARCH_CHANNEL_KEY_EAST", "")
 	e := setup(t)
 	c := testChannel("https://provider.example")
 	if code, _, _ := e.do("POST", "/admin/api/channels", "ka", c); code != 400 {
@@ -128,7 +128,7 @@ func TestChannelConfigurationBoundaries(t *testing.T) {
 	}
 	c.Enabled = false
 	for label, change := range map[string]func(*Channel){
-		"secret outside channel namespace": func(c *Channel) { c.CredentialEnv = "PORTICO_OIDC_CLIENT_SECRET" },
+		"secret outside channel namespace": func(c *Channel) { c.CredentialEnv = "TOLLARCH_OIDC_CLIENT_SECRET" },
 		"inline userinfo":                  func(c *Channel) { c.BaseURL = "https://user:secret@provider.example" },
 		"credential in query":              func(c *Channel) { c.BaseURL += "?api_key=secret" },
 		"static model":                     func(c *Channel) { c.PublicModel = "echo" },
@@ -164,7 +164,7 @@ func TestChannelConfigurationBoundaries(t *testing.T) {
 func TestManagedPoolPriorityAndVisibility(t *testing.T) {
 	e := setup(t)
 	const url = "https://supplier.example/v1"
-	const primaryKey = "PORTICO_CHANNEL_KEY_MAIN"
+	const primaryKey = "TOLLARCH_CHANNEL_KEY_MAIN"
 	t.Setenv(primaryKey, "synthetic")
 	primary := testChannel(url)
 	primary.ID, primary.Priority, primary.CredentialEnv = "west", 10, primaryKey
@@ -231,7 +231,7 @@ func TestManagedPoolPriorityAndVisibility(t *testing.T) {
 
 func TestConcurrentChannelEditsAndRecovery(t *testing.T) {
 	dir := t.TempDir()
-	cfg := &config.Config{Database: filepath.Join(dir, "portico.db")}
+	cfg := &config.Config{Database: filepath.Join(dir, "tollarch.db")}
 	ledger := meter.New()
 	g := New(cfg, nil, ledger, catalog.New())
 	if err := g.Access.UseStore(cfg.Database); err != nil {
@@ -305,9 +305,9 @@ func TestManagedChannelAuditBeforeSelectingUpstream(t *testing.T) {
 		w := httptest.NewRecorder()
 		handler.ServeHTTP(w, req)
 		e.g.Bus.Wait()
-		id := w.Header().Get("X-Portico-Request-Id")
-		if w.Code != code || w.Header().Get("X-Portico-Provider") != "" {
-			t.Fatalf("%s: status %d, provider %q", path, w.Code, w.Header().Get("X-Portico-Provider"))
+		id := w.Header().Get("X-Tollarch-Request-Id")
+		if w.Code != code || w.Header().Get("X-Tollarch-Provider") != "" {
+			t.Fatalf("%s: status %d, provider %q", path, w.Code, w.Header().Get("X-Tollarch-Provider"))
 		}
 		rows := mustLedgerRecent(t, e.g.Ledger, "", 20)
 		if status == "" {
@@ -346,7 +346,7 @@ func TestManagedChannelAuditBeforeSelectingUpstream(t *testing.T) {
 func TestLegacyPresetOriginMismatchRemainsRepairable(t *testing.T) {
 	g := connectionTestGateway(t)
 	old := testChannel("https://custom.example.invalid")
-	old.CredentialEnv = "PORTICO_CHANNEL_KEY_OPENAI"
+	old.CredentialEnv = "TOLLARCH_CHANNEL_KEY_OPENAI"
 	old.Revision = 1
 	if err := commitRoutingRepo(context.Background(), g.Access.SQLiteStore(), []Connection{singleConnection(old.ID, old.Revision, old)}, nil, nil, nil); err != nil {
 		t.Fatal(err)
@@ -361,7 +361,7 @@ func TestLegacyPresetOriginMismatchRemainsRepairable(t *testing.T) {
 	if _, err := g.saveChannel(old, false); !errors.Is(err, provider.ErrCredentialOrigin) {
 		t.Fatalf("resaved incompatible preset: %v", err)
 	}
-	old.CredentialEnv = "PORTICO_CHANNEL_KEY_PRIMARY"
+	old.CredentialEnv = "TOLLARCH_CHANNEL_KEY_PRIMARY"
 	old.Enabled = false
 	fixed, err := g.saveChannel(old, false)
 	if err != nil || fixed.Revision != 2 {

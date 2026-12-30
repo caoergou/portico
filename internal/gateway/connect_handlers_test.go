@@ -17,8 +17,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/manifest"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/manifest"
 )
 
 const connectTestURL = "https://portal.example.test"
@@ -75,7 +75,7 @@ func TestConnectIssueSessionAndLimit(t *testing.T) {
 		{alice, connectTestURL, jsonType, "", 201},
 	} {
 		w := issueConnectForTest(h, tc.cookie, tc.origin, tc.media, tc.key)
-		if w.Code != tc.status || w.Header().Get("X-Portico-Request-Id") == "" || w.Header().Get("Cache-Control") != "no-store" {
+		if w.Code != tc.status || w.Header().Get("X-Tollarch-Request-Id") == "" || w.Header().Get("Cache-Control") != "no-store" {
 			t.Errorf("issue status=%d, want %d with request ID and no-store", w.Code, tc.status)
 		}
 	}
@@ -109,7 +109,7 @@ func TestConnectExchangeIssuesKeyOnceAndRecordsOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 	failed := exchangeConnectForTest(h, issued.Code, "192.0.2.31:42", nil)
-	if failed.Code != 500 || failed.Header().Get("X-Portico-Request-Id") == "" || strings.Contains(failed.Body.String(), `"key"`) || strings.Contains(failed.Body.String(), "audit failure marker") {
+	if failed.Code != 500 || failed.Header().Get("X-Tollarch-Request-Id") == "" || strings.Contains(failed.Body.String(), `"key"`) || strings.Contains(failed.Body.String(), "audit failure marker") {
 		t.Fatal("audit failure should return a sanitized storage error without a key")
 	}
 	if _, err := db.Exec(`DROP TRIGGER fail_connect_audit`); err != nil {
@@ -136,7 +136,7 @@ func TestConnectExchangeIssuesKeyOnceAndRecordsOwner(t *testing.T) {
 	h.ServeHTTP(w, r)
 	g.Bus.Wait()
 	latest := mustLedgerRecent(t, g.Ledger, "", 1)
-	if w.Code != 200 || len(latest) != 1 || latest[0].User != "bob" || latest[0].RequestID != w.Header().Get("X-Portico-Request-Id") {
+	if w.Code != 200 || len(latest) != 1 || latest[0].User != "bob" || latest[0].RequestID != w.Header().Get("X-Tollarch-Request-Id") {
 		t.Fatalf("model call or ledger attribution failed: status %d, rows %d", w.Code, len(latest))
 	}
 	if keys := g.Access.ListKeys("bob"); len(keys) != 1 || keys[0].Name != "test-laptop-api" || len(g.Access.ListKeys("alice")) != 0 {
@@ -146,7 +146,7 @@ func TestConnectExchangeIssuesKeyOnceAndRecordsOwner(t *testing.T) {
 	if err := g.Access.SQLiteStore().DB().QueryRow("SELECT code_hash FROM connect_codes").Scan(&stored); err != nil || stored != fmt.Sprintf("%x", sha256.Sum256([]byte(issued.Code))) {
 		t.Fatal("connect code hash was not stored")
 	}
-	for requestID, action := range map[string]string{issue.Header().Get("X-Portico-Request-Id"): "connect_code.issue", reply.Header().Get("X-Portico-Request-Id"): "connect_code.exchange"} {
+	for requestID, action := range map[string]string{issue.Header().Get("X-Tollarch-Request-Id"): "connect_code.issue", reply.Header().Get("X-Tollarch-Request-Id"): "connect_code.exchange"} {
 		events, err := g.Access.QueryAuditEvents(context.Background(), access.AuditQuery{RequestID: requestID})
 		if err != nil || len(events) != 1 || events[0].Actor != "bob" || events[0].Action != action {
 			t.Fatal("missing or incorrect connect audit")
@@ -209,7 +209,7 @@ func TestConnectScriptDryRun(t *testing.T) {
 	t.Cleanup(func() { _ = g.Access.Close() })
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, httptest.NewRequest("GET", "/connect.sh", nil))
-	if w.Code != 200 || !strings.Contains(w.Header().Get("Content-Type"), "text/x-shellscript") || strings.Contains(w.Body.String(), "@@PORTICO") {
+	if w.Code != 200 || !strings.Contains(w.Header().Get("Content-Type"), "text/x-shellscript") || strings.Contains(w.Body.String(), "@@TOLLARCH") {
 		t.Fatal("invalid served script")
 	}
 	home := t.TempDir()
@@ -337,7 +337,7 @@ func TestConnectIssueAuditFailure(t *testing.T) {
 	}
 }
 
-// Without a named model, a connect code gives the same models as 'portico setup'.
+// Without a named model, a connect code gives the same models as 'tollarch setup'.
 func TestConnectExchangeRecommendsAModel(t *testing.T) {
 	g, h, _, bob := newSelfhostSecurityEnv(t, connectTestURL)
 	t.Cleanup(func() {

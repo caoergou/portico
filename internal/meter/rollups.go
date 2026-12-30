@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/db"
-	"github.com/caoergou/portico/internal/quota/cost"
+	"github.com/caoergou/tollarch/internal/db"
+	"github.com/caoergou/tollarch/internal/quota/cost"
 )
 
 // RollupBucketStart truncates t to its UTC hour bucket formatted identically

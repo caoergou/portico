@@ -14,23 +14,23 @@ import (
 )
 
 const (
-	// ManagedBlockStart marks the start of a Portico-managed block in TOML files.
-	ManagedBlockStart = "# >>> portico managed >>>"
-	// ManagedBlockEnd marks the end of a Portico-managed block in TOML files.
-	ManagedBlockEnd = "# <<< portico managed <<<"
+	// ManagedBlockStart marks the start of a Tollarch-managed block in TOML files.
+	ManagedBlockStart = "# >>> tollarch managed >>>"
+	// ManagedBlockEnd marks the end of a Tollarch-managed block in TOML files.
+	ManagedBlockEnd = "# <<< tollarch managed <<<"
 
-	managedChecksumPrefix = "# portico-sha256: "
+	managedChecksumPrefix = "# tollarch-sha256: "
 )
 
 var (
-	// ErrManagedBlockModified is returned when an existing Portico managed block
+	// ErrManagedBlockModified is returned when an existing Tollarch managed block
 	// was modified manually and force is false.
-	ErrManagedBlockModified = errors.New("portico managed block was modified manually; pass --force to overwrite")
+	ErrManagedBlockModified = errors.New("tollarch managed block was modified manually; pass --force to overwrite")
 	// ErrManagedBlockMalformed is returned when managed block markers are unpaired,
 	// reversed, or duplicated.
-	ErrManagedBlockMalformed = errors.New("portico managed block markers are malformed")
+	ErrManagedBlockMalformed = errors.New("tollarch managed block markers are malformed")
 	// ErrNotYAMLList is returned when a YAML file is not a list with one item per line.
-	ErrNotYAMLList = errors.New("the settings file is not a YAML list that portico can extend; add the provider by hand")
+	ErrNotYAMLList = errors.New("the settings file is not a YAML list that tollarch can extend; add the provider by hand")
 )
 
 type lineSpan struct {
@@ -39,7 +39,7 @@ type lineSpan struct {
 	text  string
 }
 
-// MergeTOMLManagedBlock updates or appends the Portico managed block inside a TOML file.
+// MergeTOMLManagedBlock updates or appends the Tollarch managed block inside a TOML file.
 // Comments and other tables outside the managed block are preserved verbatim.
 // If an existing managed block has a checksum mismatch (manual edit) and force is false,
 // ErrManagedBlockModified is returned without modifying the document.

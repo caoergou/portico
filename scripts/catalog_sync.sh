@@ -74,7 +74,7 @@ build() {
 
 differs() {
   cat <<END
-**The bundled models.dev snapshot needs an update: a new one has other data.** The server binary carries a snapshot of [models.dev](https://models.dev). It is one of [the sources of the prices]($site/blob/main/docs/guide/limits-and-billing.md#where-a-price-comes-from) that Portico charges with. The one on \`main\` has the data of the day it was made, $ours. What models.dev changed or announced later is not in it. A price that it already has for a later date takes effect on that date without an update.
+**The bundled models.dev snapshot needs an update: a new one has other data.** The server binary carries a snapshot of [models.dev](https://models.dev). Tollarch uses it as [one source of prices]($site/blob/main/docs/guide/limits-and-billing.md#where-a-price-comes-from). The one on \`main\` has the data of the day it was made, $ours. What models.dev changed or announced later is not in it. A price that it already has for a later date takes effect on that date without an update.
 
 The workflow \`catalog-sync\` wrote this issue. It is scheduled for every Tuesday. It does not open a pull request, because its token may only read the code and write issues.
 
@@ -82,7 +82,7 @@ The workflow \`catalog-sync\` wrote this issue. It is scheduled for every Tuesda
 
 Until step 3 sends your branch to GitHub, your changes are in your clone only. When a command of step 2 or 3 fails, find the cause and start again from step 2.
 
-1. **Check the changed prices in the list at the end.** models.dev takes proposals from the public. Compare a surprising price with the price page of the provider. If models.dev is wrong, stop here: [report it there](https://github.com/anomalyco/models.dev/issues) and leave this issue open. Start again when models.dev has the right price.
+1. **Check the changed prices in the list at the end.** models.dev takes proposals from the public. Compare a surprising price with the price page of the provider. For Anthropic, check the one-hour cache write rate separately. The snapshot lists the default rate. The [one-hour rule]($site/blob/main/internal/catalog/catalog_overlays.json) is outside this comparison. If models.dev is wrong, stop here: [report it there](https://github.com/anomalyco/models.dev/issues) and leave this issue open. Start again when models.dev has the right price.
 2. **Make the new snapshot.** In the clone, run:
 
 $make_snapshot

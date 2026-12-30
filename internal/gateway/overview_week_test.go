@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/config"
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/config"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 func TestOverviewTrendBounds(t *testing.T) {
@@ -24,7 +24,7 @@ func TestOverviewTrendBounds(t *testing.T) {
 		t.Run(storage, func(t *testing.T) {
 			ledger := meter.New()
 			g := New(&config.Config{
-				PublicURL: "http://portico.test",
+				PublicURL: "http://tollarch.test",
 				Users:     map[string]config.User{"alice": {Groups: []string{"admins"}}, "bob": {}},
 				Groups:    map[string]config.Group{"admins": {Admin: true}},
 			}, nil, ledger, catalog.New())
@@ -77,7 +77,7 @@ func TestOverviewTrendBounds(t *testing.T) {
 					}
 					w := httptest.NewRecorder()
 					handler.ServeHTTP(w, req)
-					if w.Code != http.StatusOK || w.Header().Get("X-Portico-Request-Id") == "" {
+					if w.Code != http.StatusOK || w.Header().Get("X-Tollarch-Request-Id") == "" {
 						t.Fatalf("invalid overview response, HTTP %d", w.Code)
 					}
 					var got struct {

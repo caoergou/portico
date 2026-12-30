@@ -8,11 +8,12 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/model"
-	"github.com/caoergou/portico/internal/provider"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/model"
+	"github.com/caoergou/tollarch/internal/provider"
 )
 
 const (
@@ -101,6 +102,7 @@ type accountPauseEntry struct {
 }
 
 type routerState struct {
+	replyOrder       atomic.Uint64
 	history          healthQueue
 	mu               sync.Mutex
 	now              func() time.Time
@@ -185,6 +187,17 @@ func (rs *routerState) deploymentWeightLocked(id string) int {
 		return w
 	}
 	return DefaultDeploymentWeight
+}
+
+// Keep one clock for the attempt. Reading it at header arrival must not
+// wait for a channel writer or for quota publication under rs.mu.
+func (rs *routerState) attemptClock() func() time.Time {
+	rs.mu.Lock()
+	defer rs.mu.Unlock()
+	if rs.now != nil {
+		return rs.now
+	}
+	return time.Now
 }
 
 func (rs *routerState) nowTime() time.Time {
@@ -379,7 +392,20 @@ func (g *Gateway) currentHealthChannel(rows []Channel, id string, rev uint64, ta
 	return nil
 }
 
+// Order is independent of time: two responses can arrive in the same
+// clock tick, and concurrent replies can finish reading in either order.
+type replyArrival struct {
+	at    time.Time
+	order uint64
+}
+
+type attemptHeaders struct {
+	http.Header
+	arrival replyArrival
+}
+
 type healthTrigger struct {
+	arrival   replyArrival
 	probe     *healthEntry
 	acctProbe *accountPauseEntry
 	requestID string
@@ -399,7 +425,7 @@ func (rs *routerState) acquireRequestAttempt(g *Gateway, c candidate, requestID 
 		if retryAfter != "" {
 			hdr = http.Header{"Retry-After": []string{retryAfter}}
 		}
-		finish(status, err, hdr, clientCanceled)
+		finish(status, err, attemptHeaders{Header: hdr}, clientCanceled)
 	}, nil
 }
 
@@ -447,9 +473,9 @@ func (rs *routerState) checkSkip(g *Gateway, c candidate) *attemptSkip {
 	return nil
 }
 
-func (rs *routerState) acquireRequestAttemptWithHeaders(g *Gateway, c candidate, requestID string) (func(status int, err error, respHeaders http.Header, clientCanceled bool), *attemptSkip) {
+func (rs *routerState) acquireRequestAttemptWithHeaders(g *Gateway, c candidate, requestID string) (func(status int, err error, respHeaders attemptHeaders, clientCanceled bool), *attemptSkip) {
 	if c.revision == 0 || c.deploymentID == "" {
-		return func(int, error, http.Header, bool) {}, nil
+		return func(int, error, attemptHeaders, bool) {}, nil
 	}
 	tag := g.candidateRuntimeTag(c)
 	rows := g.channels.snapshot()
@@ -525,13 +551,10 @@ func (rs *routerState) acquireRequestAttemptWithHeaders(g *Gateway, c candidate,
 	}
 
 	var once sync.Once
-	finish := func(status int, err error, respHeaders http.Header, clientCanceled bool) {
+	finish := func(status int, err error, respHeaders attemptHeaders, clientCanceled bool) {
 		once.Do(func() {
-			var retryAfter string
-			if respHeaders != nil {
-				retryAfter = respHeaders.Get("Retry-After")
-			}
-			rs.finishAttemptWithHeaders(g, c.connectionID, c.deploymentID, c.revision, tag, probe != nil, status, err, retryAfter, respHeaders, clientCanceled, healthTrigger{probe, acctProbe, requestID})
+			retryAfter := respHeaders.Get("Retry-After")
+			rs.finishAttemptWithHeaders(g, c.connectionID, c.deploymentID, c.revision, tag, probe != nil, status, err, retryAfter, respHeaders.Header, clientCanceled, healthTrigger{probe: probe, acctProbe: acctProbe, requestID: requestID, arrival: respHeaders.arrival})
 		})
 	}
 	return finish, nil
@@ -554,9 +577,12 @@ func (rs *routerState) finishAttemptWithHeaders(g *Gateway, connID, id string, r
 	acctOwner := source.acctProbe
 	var cooldownLevel, cooldownReason string
 
-	// Take the channel snapshot before rs.mu, as RouterHealth does.
-	rows := g.channels.snapshot()
+	// Acquire in channel → router order, preserving publication order
+	// even if a replacement is approved while we wait for the router.
+	g.channels.mu.RLock()
+	rows := g.channels.rows
 	rs.mu.Lock()
+	g.channels.mu.RUnlock()
 	ch := g.currentHealthChannel(rows, id, rev, tag)
 	if ch == nil {
 		// If the original configuration returns, its completed probe must not
@@ -606,13 +632,13 @@ func (rs *routerState) finishAttemptWithHeaders(g *Gateway, connID, id string, r
 	if respHeaders == nil && retryAfter != "" {
 		respHeaders = http.Header{"Retry-After": []string{retryAfter}}
 	}
-	if rs.headroom == nil {
-		rs.headroom = make(map[string]*UpstreamHeadroomSnapshot)
+	// Provider deadlines start when headers arrive. Time spent reading
+	// a slow error body must not restart a relative retry window.
+	receivedAt := source.arrival.at
+	if receivedAt.IsZero() || receivedAt.After(now) {
+		receivedAt = now
 	}
-	parsedRL := ParseUpstreamRateLimitHeaders(id, respHeaders, status, now, rs.headroom[id])
-	if parsedRL.Headroom != nil {
-		rs.headroom[id] = parsedRL.Headroom
-	}
+	parsedRL := ParseUpstreamRateLimitHeaders(id, respHeaders, status, receivedAt)
 
 	before := entry.phase(now)
 	if err == nil && status >= 200 && status < 300 {
@@ -710,22 +736,11 @@ func (rs *routerState) finishAttemptWithHeaders(g *Gateway, connID, id string, r
 		e.cooldownUntil = now.Add(MaxCooldownDuration)
 		e.reason = string(class)
 		cooldownLevel, cooldownReason = "deployment", e.reason
-	case class == provider.FailureOverloaded && status < 500:
-		e := ensureEntry()
-		e.consecutiveFails++
-		e.state = HealthCooldown
-		e.lastHTTPStatus = status
-		if parsedRL.HasCooldown {
-			e.cooldownUntil = parsedRL.CooldownUntil
-			e.shortCooldown = parsedRL.ShortCooldown
-		} else {
-			dur := parseRetryAfterCooldown(retryAfter, now)
-			e.cooldownUntil = now.Add(dur)
-			e.shortCooldown = dur <= ShortCooldownThreshold
+	case class == provider.FailureOverloaded && status < 500,
+		class == provider.FailureRateLimited || status == http.StatusTooManyRequests:
+		if !rs.acceptRateLimitLocked(id, rev, tag, source.arrival.order) {
+			break
 		}
-		e.reason = string(class)
-		cooldownLevel, cooldownReason = "deployment", e.reason
-	case class == provider.FailureRateLimited || status == http.StatusTooManyRequests:
 		e := ensureEntry()
 		e.consecutiveFails++
 		e.state = HealthCooldown
@@ -734,11 +749,14 @@ func (rs *routerState) finishAttemptWithHeaders(g *Gateway, connID, id string, r
 			e.cooldownUntil = parsedRL.CooldownUntil
 			e.shortCooldown = parsedRL.ShortCooldown
 		} else {
-			dur := parseRetryAfterCooldown(retryAfter, now)
-			e.cooldownUntil = now.Add(dur)
+			dur := parseRetryAfterCooldown(retryAfter, receivedAt)
+			e.cooldownUntil = receivedAt.Add(dur)
 			e.shortCooldown = dur <= ShortCooldownThreshold
 		}
 		e.reason = "rate_limited"
+		if class == provider.FailureOverloaded && status < 500 {
+			e.reason = string(class)
+		}
 		cooldownLevel, cooldownReason = "deployment", e.reason
 	case status == http.StatusNotFound:
 		e := ensureEntry()

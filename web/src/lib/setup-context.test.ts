@@ -40,8 +40,8 @@ describe("setup context helpers", () => {
   })
 
   it("validates client, model, os, and Claude tiers", () => {
-    const claude = validatedSetupParams(new URLSearchParams("client=claude&model=portico/coding&os=macos&opus=claude-opus-4-5&bad=1"))
-    expect(claude.toString()).toBe("client=claude&model=portico%2Fcoding&os=macos&opus=claude-opus-4-5")
+    const claude = validatedSetupParams(new URLSearchParams("client=claude&model=tollarch/coding&os=macos&opus=claude-opus-4-5&bad=1"))
+    expect(claude.toString()).toBe("client=claude&model=tollarch%2Fcoding&os=macos&opus=claude-opus-4-5")
 
     const codex = validatedSetupParams(new URLSearchParams("client=codex&model=gpt-5&os=linux&opus=claude-opus-4-5"))
     expect(codex.toString()).toBe("client=codex&model=gpt-5&os=linux")
@@ -52,7 +52,7 @@ describe("setup context helpers", () => {
 
   it("persists user-scoped validated options, merges OS without overwriting client/model, and degrades safely", () => {
     const store = stubStorage()
-    saveSetupContext(new URLSearchParams("client=codex&model=gpt-5&os=windows&token=ptc_secret&code=K7QF-29XM"), "alice")
+    saveSetupContext(new URLSearchParams("client=codex&model=gpt-5&os=windows&token=tla_secret&code=K7QF-29XM"), "alice")
     expect(JSON.parse(store.get(SETUP_CONTEXT_KEY)!)).toEqual({
       user: "alice",
       params: "client=codex&model=gpt-5&os=windows",

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 func TestRouteReachNamesWhichRequestsFail(t *testing.T) {
@@ -17,7 +17,7 @@ func TestRouteReachNamesWhichRequestsFail(t *testing.T) {
 		return reachRoute{ID: id, Account: account, Name: account, Model: model, Enabled: true}
 	}
 	routes := []reachRoute{route("alpha-1", "a", "alpha"), route("beta-1", "b", "beta"), route("gamma-1", "c", "gamma")}
-	slots := []modelSlot{{Name: "portico/coding", PrimaryModel: "alpha", FallbackModels: []string{"beta"}}}
+	slots := []modelSlot{{Name: "tollarch/coding", PrimaryModel: "alpha", FallbackModels: []string{"beta"}}}
 	alertFor := func(alerts []flowAlert, model string) flowAlert {
 		t.Helper()
 		for _, a := range alerts {
@@ -33,7 +33,7 @@ func TestRouteReachNamesWhichRequestsFail(t *testing.T) {
 	reach := newRouteReach(routes, map[string]DeploymentHealth{"alpha-1": cool}, slots)
 	alerts := buildFlowAlerts(reach, nil, now, nil)
 	a := alertFor(alerts, "alpha")
-	if len(alerts) != 1 || !a.DirectFails || len(a.FixedNames) != 1 || a.FixedNames[0] != (fixedNameReach{"portico/coding", "beta"}) ||
+	if len(alerts) != 1 || !a.DirectFails || len(a.FixedNames) != 1 || a.FixedNames[0] != (fixedNameReach{"tollarch/coding", "beta"}) ||
 		!a.MembersAffected || len(a.Backups) != 0 || a.State != HealthCooldown || a.RemainingSeconds != 60 {
 		t.Fatalf("fixed name on its backup, direct calls failing: %+v", alerts)
 	}
@@ -44,7 +44,7 @@ func TestRouteReachNamesWhichRequestsFail(t *testing.T) {
 	// With the backup cooling too, requests through the fixed name fail.
 	reach = newRouteReach(routes, map[string]DeploymentHealth{"alpha-1": cool, "beta-1": cool}, slots)
 	a = alertFor(buildFlowAlerts(reach, nil, now, nil), "alpha")
-	if len(a.FixedNames) != 1 || a.FixedNames[0] != (fixedNameReach{"portico/coding", ""}) || !a.MembersAffected {
+	if len(a.FixedNames) != 1 || a.FixedNames[0] != (fixedNameReach{"tollarch/coding", ""}) || !a.MembersAffected {
 		t.Fatalf("fixed name without a serving model: %+v", a)
 	}
 	// Cooling the backup alone leaves the fixed name on its primary: nothing fails.
@@ -54,7 +54,7 @@ func TestRouteReachNamesWhichRequestsFail(t *testing.T) {
 	}
 
 	// Dispatch does not pass over a model without a route once an earlier one only rests.
-	chain := []modelSlot{{Name: "portico/coding", PrimaryModel: "alpha", FallbackModels: []string{"beta", "gamma"}}}
+	chain := []modelSlot{{Name: "tollarch/coding", PrimaryModel: "alpha", FallbackModels: []string{"beta", "gamma"}}}
 	off := slices.Clone(routes)
 	off[1].Enabled = false
 	if by := newRouteReach(off, map[string]DeploymentHealth{"alpha-1": cool}, chain).servedBy(chain[0]); by != "" {
@@ -105,7 +105,7 @@ func TestFixedNameServedByBackupWhilePrimaryCools(t *testing.T) {
 	// The primary is cooling now: the next request is never sent to it and goes to the backup.
 	w := limitsRequest(t, e, "POST", "/v1/chat/completions", "", "kb", slotChat, 200)
 	row := limitsLedgerEvent(t, e, w)
-	if alpha.Load() != 1 || beta.Load() != 2 || row.Capability != "model:managed/beta" || row.RequestedModel != "portico/coding" {
+	if alpha.Load() != 1 || beta.Load() != 2 || row.Capability != "model:managed/beta" || row.RequestedModel != "tollarch/coding" {
 		t.Fatalf("calls %d/%d, row %+v", alpha.Load(), beta.Load(), row)
 	}
 	// A direct call to the primary has no backup.
@@ -122,7 +122,7 @@ func TestFixedNameServedByBackupWhilePrimaryCools(t *testing.T) {
 		t.Fatalf("want one alert on both pages: %+v %+v", flows.Alerts, events.Alerts)
 	}
 	fa, ea := flows.Alerts[0], events.Alerts[0]
-	want := []fixedNameReach{{"portico/coding", "beta"}}
+	want := []fixedNameReach{{"tollarch/coding", "beta"}}
 	for _, got := range []struct {
 		model         string
 		state         HealthState
@@ -152,7 +152,7 @@ func TestFixedNameServedByBackupWhilePrimaryCools(t *testing.T) {
 	var after requestEvents // an absent served_by would keep the value of an earlier answer
 	getStats(t, e, "events", "alice", "", 200, &after)
 	i = slices.IndexFunc(after.Alerts, func(a requestAlert) bool { return a.Model == "alpha" })
-	if i < 0 || !slices.Equal(after.Alerts[i].FixedNames, []fixedNameReach{{"portico/coding", ""}}) {
+	if i < 0 || !slices.Equal(after.Alerts[i].FixedNames, []fixedNameReach{{"tollarch/coding", ""}}) {
 		t.Fatalf("the fixed name fails: %+v", after.Alerts)
 	}
 }

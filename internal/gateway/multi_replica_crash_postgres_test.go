@@ -15,11 +15,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/quota/hold"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/quota/hold"
 )
 
-const crashAcceptanceDSN = "PORTICO_ACCEPTANCE_CHILD_DSN"
+const crashAcceptanceDSN = "TOLLARCH_ACCEPTANCE_CHILD_DSN"
 
 func acceptanceProcess(t *testing.T, dsn string) (string, func()) {
 	t.Helper()
@@ -99,7 +99,7 @@ func TestPostgresReplicaCrashAcceptance(t *testing.T) {
 	}
 	defer resp.Body.Close()
 	first, err := bufio.NewReader(resp.Body).ReadString('\n')
-	id := resp.Header.Get("X-Portico-Request-Id")
+	id := resp.Header.Get("X-Tollarch-Request-Id")
 	if resp.StatusCode != 200 || err != nil || !strings.Contains(first, "partial") || id == "" {
 		t.Fatalf("missing active SSE turn, HTTP %d, err=%v", resp.StatusCode, err)
 	}

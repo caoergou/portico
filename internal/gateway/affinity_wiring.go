@@ -10,10 +10,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/affinity"
-	"github.com/caoergou/portico/internal/model"
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/affinity"
+	"github.com/caoergou/tollarch/internal/model"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
 const (
@@ -105,7 +105,7 @@ func (g *Gateway) extractRequestAffinity(p *access.Principal, publicModel string
 		}
 	}
 	if hdrMap["x-session-id"] == "" {
-		for _, k := range []string{"x-portico-session-id", "x-portico-run-id"} {
+		for _, k := range []string{"x-tollarch-session-id", "x-tollarch-run-id"} {
 			if v := hdrMap[k]; v != "" {
 				hdrMap["x-session-id"] = v
 				break

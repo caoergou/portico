@@ -12,11 +12,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/provider"
-	"github.com/caoergou/portico/internal/seal"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/provider"
+	"github.com/caoergou/tollarch/internal/seal"
 )
 
 func credentialEncryptionReady() bool {
@@ -1053,7 +1053,7 @@ func (g *Gateway) handleSaveConnection(w http.ResponseWriter, r *http.Request) {
 func writeChannelSaveResult(w http.ResponseWriter, create bool, saved any, err error) {
 	errObj := func(typ, msg string) map[string]string {
 		e := map[string]string{"type": typ, "message": msg}
-		if id := w.Header().Get("X-Portico-Request-Id"); id != "" {
+		if id := w.Header().Get("X-Tollarch-Request-Id"); id != "" {
 			e["request_id"] = id
 		}
 		return e

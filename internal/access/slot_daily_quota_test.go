@@ -3,7 +3,7 @@ package access
 import (
 	"testing"
 
-	"github.com/caoergou/portico/internal/config"
+	"github.com/caoergou/tollarch/internal/config"
 )
 
 func TestSlotDailyQuotaContinuity(t *testing.T) {

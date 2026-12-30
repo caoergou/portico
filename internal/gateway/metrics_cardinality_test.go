@@ -62,7 +62,7 @@ func TestMetricsLowCardinalityGuardAfterRequestsAndErrors(t *testing.T) {
 
 	var observedRequestIDs []string
 	collectReqID := func(w *httptest.ResponseRecorder) {
-		if id := strings.TrimSpace(w.Header().Get("X-Portico-Request-Id")); id != "" {
+		if id := strings.TrimSpace(w.Header().Get("X-Tollarch-Request-Id")); id != "" {
 			observedRequestIDs = append(observedRequestIDs, id)
 		}
 	}
@@ -164,9 +164,9 @@ func TestMetricsLowCardinalityGuardAfterRequestsAndErrors(t *testing.T) {
 
 	// Verify Day-2 low-cardinality counters are registered and emitted cleanly.
 	for _, expected := range []string{
-		`portico_guardrail_actions_total{action="redact_restore",outcome="redacted"}`,
-		`portico_prompt_cache_events_total{`,
-		`portico_traffic_admissions_total{traffic_class="interactive",outcome="admitted"}`,
+		`tollarch_guardrail_actions_total{action="redact_restore",outcome="redacted"}`,
+		`tollarch_prompt_cache_events_total{`,
+		`tollarch_traffic_admissions_total{traffic_class="interactive",outcome="admitted"}`,
 	} {
 		if !strings.Contains(metricsBody, expected) {
 			t.Fatalf("expected low-cardinality metric %q in /metrics:\n%s", expected, metricsBody)

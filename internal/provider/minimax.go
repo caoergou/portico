@@ -28,7 +28,7 @@ var minimax = Definition{
 		{Name: "China", Endpoints: compatibleEndpoints(minimaxOpenAI, minimaxMessages), KeysURL: "https://platform.minimax.cn/user-center/basic-information/interface-key", catalogURL: minimaxOpenAI + "/models"},
 		{Name: "Global", report: &reportSource{vendor: "minimax", product: "m-plan", region: "global"}, Endpoints: compatibleEndpoints("https://api.minimax.io/v1", "https://api.minimax.io/anthropic"), KeysURL: "https://platform.minimax.io/user-center/basic-information/interface-key", catalogURL: "https://api.minimax.io/v1/models", catalogID: "minimax"},
 	},
-	CredentialEnv: "PORTICO_CHANNEL_KEY_MINIMAX",
+	CredentialEnv: "TOLLARCH_CHANNEL_KEY_MINIMAX",
 	ModelCatalog:  true, CatalogURL: minimaxOpenAI + "/models", CatalogAuth: "bearer",
 	endpoints: map[string]string{"openai-chat": minimaxOpenAI, "openai-responses": minimaxOpenAI, "anthropic": minimaxMessages},
 	failures: []failureRule{
