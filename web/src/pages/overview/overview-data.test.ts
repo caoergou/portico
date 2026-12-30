@@ -18,6 +18,7 @@ import {
   memberMonthlyLimits,
   memberMonths,
   modelName,
+  overviewGroupNames,
   presetRange,
   rangeChoice,
   rangeFromSearch,
@@ -184,9 +185,73 @@ describe("amounts", () => {
     expect(groupLabel("portico-local-admin", "Admins")).toBe("Admins")
     expect(groupLabel("  ", "Admins")).toBe("")
   })
+
+  it("prefers a saved name and uses the localized default only for selfhost", () => {
+    const name = overviewGroupNames([
+      { name: "selfhost", display_name: "  Selfhost  " },
+      { name: "data-team", display_name: "  Analytics  " },
+    ], "Admins", "默认分组")
+    expect(name("selfhost")).toBe("Selfhost")
+    expect(name("data-team")).toBe("Analytics")
+    expect(name("selfhost-tools")).toBe("Selfhost Tools")
+    expect(name("portico-local-admin")).toBe("Admins")
+    expect(overviewGroupNames(null, "Admins", "默认分组")("selfhost")).toBe("selfhost")
+    expect(overviewGroupNames([{ name: "selfhost", display_name: "  " }], "Admins", "Default")("selfhost")).toBe("Default")
+  })
 })
 
 describe("the request flow map", () => {
+  it("keeps group totals separate when names match and distinguishes unknown from no group", () => {
+    const group = overviewGroupNames([{ name: "eng", display_name: "Default" }, { name: "selfhost" }], "Admins", "Default", [LABELS.other])
+    const model = buildSankey(stats([
+      flow({ group: "eng", calls: 5 }),
+      flow({ group: "eng", calls: 2 }),
+      flow({ group: "selfhost", calls: 4 }),
+      flow({ group: "eng", group_unknown: true, calls: 3 }),
+      flow({ group: "", calls: 1 }),
+    ]), [], "group", "calls", { ...LABELS, group, groupUnknown: "Unknown group" })
+    const left = model.nodes.filter((node) => node.column === 0)
+    const totals = [["Default (eng)", 7], ["Default (selfhost)", 4], ["Unknown group", 3], ["No group", 1]]
+    expect(left.map((node) => [node.label, node.value])).toEqual(totals)
+    expect(model.rows.map((row) => [row.source, row.value])).toEqual(totals)
+    expect(new Set(model.rows.map((row) => row.key)).size).toBe(4)
+  })
+
+  it("distinguishes a configured space from a request with no group", () => {
+    const group = overviewGroupNames([{ name: " " }], "Admins", "Default")
+    const model = buildSankey(stats([flow({ group: " " }), flow({ group: "" })]), [], "group", "calls", { ...LABELS, group })
+    expect(model.rows.map((row) => row.source).sort()).toEqual(["No group", "U+0020"])
+  })
+
+  it("distinguishes saved names that look like generated labels or historical groups", () => {
+    const group = overviewGroupNames([
+      { name: "selfhost" },
+      { name: "default-group", display_name: "Default group" },
+      { name: "literal", display_name: "Default group (default-group)" },
+      { name: "eng", display_name: "Research" },
+    ], "Admins", "Default group", [], ["research"])
+    expect(group("literal")).toBe("Default group (default-group)")
+    expect(new Set(["literal", "selfhost", "default-group", "eng", "research"].map((id) => group(id))).size).toBe(5)
+  })
+
+  it("keeps a group named Other apart from the folded groups and lists each of their totals", () => {
+    const group = overviewGroupNames([
+      { name: "eng", display_name: "Other" },
+      { name: "a", display_name: "Small" },
+      { name: "b", display_name: "Small" },
+    ], "Admins", "Default", [LABELS.other])
+    const model = buildSankey(stats([
+      flow({ group: "eng", calls: 990 }),
+      flow({ group: "a", calls: 11 }),
+      flow({ group: "b", calls: 10 }),
+    ]), [], "group", "calls", { ...LABELS, group })
+    expect(model.nodes.filter((node) => node.column === 0)).toMatchObject([
+      { label: "Other (eng)", value: 990, other: false, parts: [] },
+      { label: "Other", value: 21, other: true, parts: [{ label: "Small (a)", value: 11 }, { label: "Small (b)", value: 10 }] },
+    ])
+    expect(model.rows.map((row) => [row.source, row.value])).toEqual([["Other (eng)", 990], ["Other", 21]])
+  })
+
   it("keeps requests that were never sent out of the picture and counts them by cause", () => {
     const model = buildSankey(
       stats([flow({ calls: 7 }), flow({ outcome: "unsent", cause: "limit", calls: 1, connection: "", usd: 0 }), flow({ outcome: "unsent", cause: "format", calls: 2, connection: "", usd: 0 }), flow({ user: "x", outcome: "unsent", cause: "format", calls: 2, connection: "", usd: 0 })]),
@@ -294,8 +359,8 @@ describe("what the flow map collects", () => {
       LABELS,
     )
     expect(model.rows).toEqual([
-      { source: "Design", model: "claude", target: "OpenAI", value: 9 },
-      { source: "Eng", model: "gpt-4o", target: "OpenAI", value: 7 },
+      { key: '["group:design","claude","acct-1"]', source: "Design", model: "claude", target: "OpenAI", value: 9 },
+      { key: '["group:eng","gpt-4o","acct-1"]', source: "Eng", model: "gpt-4o", target: "OpenAI", value: 7 },
     ])
   })
 
@@ -476,6 +541,7 @@ describe("compact overview status validation and member spend merge", () => {
 
   it("rejects malformed overview status payloads instead of treating missing fields as empty or zero", () => {
     expect(validOverviewStatus(validStatus)).toBe(true)
+    expect(validOverviewStatus({ ...validStatus, groups: [{ name: "eng" }, { name: "selfhost", display_name: "Team" }] })).toBe(true)
     for (const bad of [
       null,
       { ...validStatus, accounts: null },
@@ -483,6 +549,8 @@ describe("compact overview status validation and member spend merge", () => {
       { ...validStatus, channel_status: [] },
       { ...validStatus, people: null },
       { ...validStatus, groups: null },
+      { ...validStatus, groups: [null] },
+      { ...validStatus, groups: [{ name: "eng", display_name: 12 }] },
       { ...validStatus, pending_requests: -1 },
       { ...validStatus, drifted_count: 0.5 },
     ]) {

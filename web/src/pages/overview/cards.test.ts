@@ -8,12 +8,25 @@ import { TimeZoneProvider } from "@/lib/time-zone"
 import type { HealthVerdict, ProviderHealth } from "../status/health"
 import { MemberUsage } from "../people/meter"
 import { MembersCard, SpendCard, StatusLine } from "./cards"
-import type { FlowStats, Overview } from "./overview-data"
+import type { FlowStats, Group, Overview } from "./overview-data"
 
-const members = (person: object, zone?: string, local = "UTC", month_start?: string) => renderToStaticMarkup(createElement(I18nProvider, null, createElement(TimeZoneProvider, { local,
+const members = (person: object, zone?: string, local = "UTC", month_start?: string, groups: Group[] = []) => renderToStaticMarkup(createElement(I18nProvider, null, createElement(TimeZoneProvider, { local,
   children: createElement(MembersCard, { overview: { by_person: [{ user: "a", name: "A", calls: 1, cost: {}, pending_cost_rows: 0 }], budget: { month_start } } as unknown as Overview,
     people: [{ user: "a", groups: [], ...person }] as never, months: new Map([["a", { spent: {}, ...person }]]) as never,
-    monthZone: zone, groups: [], showAll: false, onShowAll: () => {} }) })))
+    monthZone: zone, groups, showAll: false, onShowAll: () => {} }) })))
+
+it("shows the same default group and saved names in member rows and shared warnings", () => {
+  const pool = { ...limit, layer: "group_pool", group: "selfhost", label: "Previous name", state: "near", used_percent: 90 }
+  const person = { groups: ["selfhost"], limits: [pool], limit_state: "near" }
+  const plain = members(person, undefined, "UTC", undefined, [{ name: "selfhost" }])
+  expect(plain).toContain('title="Default group"')
+  expect(plain).toContain("Shared by Default group")
+  for (const display_name of ["Build Team", "Selfhost", "selfhost"]) {
+    const html = members(person, undefined, "UTC", undefined, [{ name: "selfhost", display_name }])
+    expect(html).toContain(`title="${display_name}"`)
+    expect(html).toContain(`Shared by ${display_name}`)
+  }
+})
 
 it("names the zone of the budget month, only beside another zone", () => {
   expect(members({}, undefined, "Asia/Shanghai")).toContain("Budget this month (UTC)<")
