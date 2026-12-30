@@ -460,6 +460,55 @@ func (e SearchEntry) matchesWords(query string) bool {
 	return false
 }
 
+func isASCIIWordByte(c byte) bool {
+	return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')
+}
+
+func matchesWordStart(text, needle string) bool {
+	if needle == "" {
+		return false
+	}
+	startsWord := isASCIIWordByte(needle[0])
+	for offset := 0; offset <= len(text)-len(needle); {
+		idx := strings.Index(text[offset:], needle)
+		if idx < 0 {
+			return false
+		}
+		pos := offset + idx
+		if pos == 0 || !startsWord || !isASCIIWordByte(text[pos-1]) {
+			return true
+		}
+		offset = pos + 1
+	}
+	return false
+}
+
+func (e SearchEntry) isMidWordProviderOnly(query, words string, chineseHit bool) bool {
+	if query == "" || chineseHit {
+		return false
+	}
+	m := e.Model
+	if strings.EqualFold(m.ID, query) || strings.EqualFold(m.Name, query) || strings.EqualFold(m.CanonicalID, query) || strings.EqualFold(m.Family, query) {
+		return false
+	}
+	for _, field := range [...]string{m.ID, m.Name, m.Family, m.ReleaseDate} {
+		lower := strings.ToLower(field)
+		if strings.Contains(lower, query) || strings.Contains(searchSeparators.Replace(lower), words) {
+			return false
+		}
+	}
+	if strings.EqualFold(e.ProviderID, query) || strings.EqualFold(e.ProviderName, query) {
+		return false
+	}
+	for _, field := range [...]string{e.ProviderID, e.ProviderName} {
+		lower := strings.ToLower(field)
+		if matchesWordStart(lower, query) || matchesWordStart(searchSeparators.Replace(lower), words) {
+			return false
+		}
+	}
+	return true
+}
+
 func retiredEntry(m Model) bool {
 	return m.Retired || m.Status == "retired" || m.Status == "deprecated"
 }
@@ -515,14 +564,15 @@ func (c *Catalog) search(query, provider string, limit int, newest bool) SearchR
 
 	if newest {
 		type match struct {
-			at             int
-			key            string
-			maker, retired bool
+			at                                  int
+			key                                 string
+			midWordProviderOnly, maker, retired bool
 		}
 		var matches []match
 		words := searchSeparators.Replace(query)
 		for i, entry := range entries {
-			if entry.matchRank(query) >= 0 || entry.matchesWords(words) || chinesePlan.matchRank(entry) >= 0 {
+			chineseHit := chinesePlan.matchRank(entry) >= 0
+			if entry.matchRank(query) >= 0 || entry.matchesWords(words) || chineseHit {
 				key := officialKey(entry.Model.ID)
 				owners := official[key]
 				if len(owners) == 0 {
@@ -534,7 +584,7 @@ func (c *Catalog) search(query, provider string, limit int, newest bool) SearchR
 				// when a seller says nothing about it.
 				retired := retiredEntry(entry.Model) || len(owners) > 0 &&
 					!slices.ContainsFunc(owners, func(at int) bool { return !retiredEntry(entries[at].Model) })
-				matches = append(matches, match{i, key, slices.Contains(owners, i), retired})
+				matches = append(matches, match{i, key, entry.isMidWordProviderOnly(query, words, chineseHit), slices.Contains(owners, i), retired})
 			}
 		}
 		sort.SliceStable(matches, func(i, j int) bool {
@@ -547,6 +597,9 @@ func (c *Catalog) search(query, provider string, limit int, newest bool) SearchR
 			}
 			if matches[i].maker != matches[j].maker {
 				return matches[i].maker
+			}
+			if matches[i].midWordProviderOnly != matches[j].midWordProviderOnly {
+				return matches[j].midWordProviderOnly
 			}
 			if (a.ID == raw) != (b.ID == raw) {
 				return a.ID == raw
