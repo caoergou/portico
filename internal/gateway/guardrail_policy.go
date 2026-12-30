@@ -803,7 +803,8 @@ func compareGuardrails(old guardrailRemains, policy guardrails.Policy, actor str
 // replaceDamaged, a policy that is not valid gives way to a strict one with the
 // change; a valid one is changed as always.
 func (g *Gateway) updateGuardrailPolicy(ctx context.Context, change func(guardrails.Policy) (guardrails.Policy, error), expectedRev *int64, replaceDamaged bool, actor auditActorContext) (savedGuardrailPolicy, int64, error) {
-	now := time.Now().UTC()
+	clock := g.router().attemptClock()
+	now := clock().UTC()
 	apply := func(base guardrails.Policy, old guardrailRemains) (savedGuardrailPolicy, access.AuditChanges, error) {
 		policy, err := change(base)
 		if err == nil && g.PublicDemo != nil {
