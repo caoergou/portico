@@ -1,11 +1,14 @@
 package ext
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -95,8 +98,9 @@ type RouteNarrowRequest struct {
 }
 
 // RouteNarrow is Stage 4 (Per-Request, default FailClosed). It may filter or
-// re-weight already-entitled candidates; any unknown/injected candidate ID is
-// silently dropped by the pipeline runner.
+// reorder already-entitled candidates; canonical candidate fields (including
+// Weight) are preserved by the runner, and any unknown or duplicate candidate
+// ID is dropped.
 type RouteNarrow interface {
 	NarrowRoutes(ctx context.Context, req RouteNarrowRequest) ([]Candidate, error)
 }
@@ -145,8 +149,8 @@ type responseHeaderEntry struct {
 	hook ResponseHeadersHook
 }
 
-// StreamObserver is Stage 6b (zero-copy, read-only SSE frame tee).
-// It observes raw frame bytes without buffering or mutating TTFT.
+// StreamObserver is Stage 6b (read-only SSE frame observer; receives a cloned
+// copy of each frame so observers cannot mutate caller bytes).
 type StreamObserver interface {
 	ObserveFrame(ctx context.Context, frame []byte)
 }
@@ -368,22 +372,20 @@ func (s *Snapshot) RunAuthzNarrow(ctx context.Context, req AuthzRequest) (AuthzD
 	}
 	var nonFatal []*HookError
 	for _, e := range s.authzNarrow {
-		dec, hErr := runHook(ctx, "authz_narrow", e.meta, func(hctx context.Context) (AuthzDecision, error) {
-			return e.hook.NarrowAuthz(hctx, req)
+		hookReq := req
+		hookReq.Groups = slices.Clone(req.Groups)
+		dec, hErr := runHook(s, ctx, "authz_narrow", e.meta, func(hctx context.Context) (AuthzDecision, error) {
+			return e.hook.NarrowAuthz(hctx, hookReq)
 		})
 		if hErr != nil {
 			if e.meta.Policy == FailClosed {
-				return AuthzDecision{Allowed: false, Code: "extension_error", Reason: hErr.Error()}, append(nonFatal, hErr)
+				return AuthzDecision{Allowed: false, Code: "extension_unavailable", Reason: "extension policy check failed"}, append(nonFatal, hErr)
 			}
 			nonFatal = append(nonFatal, hErr)
 			continue
 		}
 		if !dec.Allowed {
-			code := dec.Code
-			if code == "" {
-				code = "extension_denied"
-			}
-			return AuthzDecision{Allowed: false, Code: code, Reason: dec.Reason}, nonFatal
+			return AuthzDecision{Allowed: false, Code: "extension_denied", Reason: "denied by extension policy"}, nonFatal
 		}
 	}
 	return AuthzDecision{Allowed: true}, nonFatal
@@ -398,49 +400,56 @@ func (s *Snapshot) RunInputGuard(ctx context.Context, req InputGuardRequest) (bo
 	}
 	cur := req
 	for _, e := range s.inputGuards {
-		res, hErr := runHook(ctx, "input_guard", e.meta, func(hctx context.Context) (InputGuardResult, error) {
-			return e.hook.InspectInput(hctx, cur)
+		hookReq := cur
+		hookReq.RawBody = bytes.Clone(cur.RawBody)
+		res, hErr := runHook(s, ctx, "input_guard", e.meta, func(hctx context.Context) (InputGuardResult, error) {
+			return e.hook.InspectInput(hctx, hookReq)
 		})
 		if hErr != nil {
 			if e.meta.Policy == FailClosed {
-				d := AuthzDecision{Allowed: false, Code: "guard_error", Reason: hErr.Error()}
+				d := AuthzDecision{Allowed: false, Code: "guard_unavailable", Reason: "input guard check failed"}
 				return nil, &d, append(errs, hErr)
 			}
 			errs = append(errs, hErr)
 			continue
 		}
 		if res.Denied {
-			code := res.Code
-			if code == "" {
-				code = "guard_denied"
-			}
-			d := AuthzDecision{Allowed: false, Code: code, Reason: res.Reason}
+			d := AuthzDecision{Allowed: false, Code: "guard_denied", Reason: "denied by input guard"}
 			return nil, &d, errs
 		}
 		if res.Modified {
-			body = res.Body
-			cur.RawBody = res.Body
+			cloned := bytes.Clone(res.Body)
+			body = cloned
+			cur.RawBody = cloned
 		}
 	}
 	return body, nil, errs
 }
 
-// RunRouteNarrow executes Stage 4. Any candidate ID not present in the original
-// entitled input slice is dropped so extensions can never inject unentitled
-// channels (INV-16).
+// RunRouteNarrow executes Stage 4. Chained hooks strictly intersect the
+// deduplicated entitled pool, drop unknown or duplicate IDs, and preserve
+// canonical candidate fields (INV-16).
 func (s *Snapshot) RunRouteNarrow(ctx context.Context, req RouteNarrowRequest) ([]Candidate, []*HookError) {
 	if s == nil || len(s.routeNarrowers) == 0 {
 		return req.Candidates, nil
 	}
-	allowedIDs := make(map[string]struct{}, len(req.Candidates))
+	allowed := make(map[string]Candidate, len(req.Candidates))
+	initial := make([]Candidate, 0, len(req.Candidates))
 	for _, c := range req.Candidates {
-		allowedIDs[c.ID] = struct{}{}
+		if _, dup := allowed[c.ID]; dup {
+			continue
+		}
+		allowed[c.ID] = c
+		initial = append(initial, c)
 	}
 	cur := req
+	cur.Candidates = initial
 	var errs []*HookError
 	for _, e := range s.routeNarrowers {
-		next, hErr := runHook(ctx, "route_narrow", e.meta, func(hctx context.Context) ([]Candidate, error) {
-			return e.hook.NarrowRoutes(hctx, cur)
+		hookReq := cur
+		hookReq.Candidates = slices.Clone(cur.Candidates)
+		next, hErr := runHook(s, ctx, "route_narrow", e.meta, func(hctx context.Context) ([]Candidate, error) {
+			return e.hook.NarrowRoutes(hctx, hookReq)
 		})
 		if hErr != nil {
 			if e.meta.Policy == FailClosed {
@@ -449,12 +458,20 @@ func (s *Snapshot) RunRouteNarrow(ctx context.Context, req RouteNarrowRequest) (
 			errs = append(errs, hErr)
 			continue
 		}
-		filtered := make([]Candidate, 0, len(next))
+		filtered := make([]Candidate, 0, min(len(next), len(allowed)))
+		nextAllowed := make(map[string]Candidate, min(len(next), len(allowed)))
 		for _, c := range next {
-			if _, ok := allowedIDs[c.ID]; ok {
-				filtered = append(filtered, c)
+			orig, ok := allowed[c.ID]
+			if !ok {
+				continue
 			}
+			if _, dup := nextAllowed[c.ID]; dup {
+				continue
+			}
+			nextAllowed[c.ID] = orig
+			filtered = append(filtered, orig)
 		}
+		allowed = nextAllowed
 		cur.Candidates = filtered
 	}
 	return cur.Candidates, errs
@@ -462,18 +479,38 @@ func (s *Snapshot) RunRouteNarrow(ctx context.Context, req RouteNarrowRequest) (
 
 // RunAttemptPrepare executes Stage 5 before credential/SigV4 signing.
 func (s *Snapshot) RunAttemptPrepare(ctx context.Context, req *AttemptPrepareRequest) []*HookError {
-	if s == nil || len(s.attemptPrepares) == 0 {
+	if s == nil || req == nil || len(s.attemptPrepares) == 0 {
 		return nil
 	}
 	var errs []*HookError
 	for _, e := range s.attemptPrepares {
-		_, hErr := runHook(ctx, "attempt_prepare", e.meta, func(hctx context.Context) (struct{}, error) {
-			return struct{}{}, e.hook.PrepareAttempt(hctx, req)
+		hookReq := *req
+		if req.Headers != nil {
+			hookReq.Headers = req.Headers.Clone()
+		} else {
+			hookReq.Headers = make(http.Header)
+		}
+		prepared, hErr := runHook(s, ctx, "attempt_prepare", e.meta, func(hctx context.Context) (http.Header, error) {
+			if err := e.hook.PrepareAttempt(hctx, &hookReq); err != nil {
+				return nil, err
+			}
+			return hookReq.Headers.Clone(), nil
 		})
 		if hErr != nil {
 			errs = append(errs, hErr)
 			if e.meta.Policy == FailClosed {
 				return errs
+			}
+			continue
+		}
+		if req.Headers == nil {
+			if len(prepared) > 0 {
+				req.Headers = prepared.Clone()
+			}
+		} else {
+			clear(req.Headers)
+			for k, vals := range prepared {
+				req.Headers[k] = slices.Clone(vals)
 			}
 		}
 	}
@@ -487,8 +524,10 @@ func (s *Snapshot) RunResponseHeaders(ctx context.Context, ev ResponseHeaderEven
 	}
 	var errs []*HookError
 	for _, e := range s.responseHeaders {
-		_, hErr := runHook(ctx, "response_headers", e.meta, func(hctx context.Context) (struct{}, error) {
-			return struct{}{}, e.hook.OnResponseHeaders(hctx, ev)
+		hookEv := ev
+		hookEv.Headers = ev.Headers.Clone()
+		_, hErr := runHook(s, ctx, "response_headers", e.meta, func(hctx context.Context) (struct{}, error) {
+			return struct{}{}, e.hook.OnResponseHeaders(hctx, hookEv)
 		})
 		if hErr != nil {
 			errs = append(errs, hErr)
@@ -500,14 +539,16 @@ func (s *Snapshot) RunResponseHeaders(ctx context.Context, ev ResponseHeaderEven
 	return errs
 }
 
-// ObserveStreamFrame invokes all Stage 6b zero-copy observers.
+// ObserveStreamFrame invokes all Stage 6b read-only observers with a cloned
+// copy of frame so observers cannot mutate caller bytes.
 func (s *Snapshot) ObserveStreamFrame(ctx context.Context, frame []byte) {
 	if s == nil || len(s.streamObservers) == 0 {
 		return
 	}
 	for _, e := range s.streamObservers {
-		_, _ = runHook(ctx, "stream_observer", e.meta, func(hctx context.Context) (struct{}, error) {
-			e.hook.ObserveFrame(hctx, frame)
+		frameCopy := bytes.Clone(frame)
+		_, _ = runHook(s, ctx, "stream_observer", e.meta, func(hctx context.Context) (struct{}, error) {
+			e.hook.ObserveFrame(hctx, frameCopy)
 			return struct{}{}, nil
 		})
 	}
@@ -527,8 +568,9 @@ func (s *Snapshot) TransformStreamFrame(ctx context.Context, frame []byte) ([]by
 	cur := frame
 	var errs []*HookError
 	for _, e := range s.streamXforms {
-		out, hErr := runHook(ctx, "stream_transform", e.meta, func(hctx context.Context) ([]byte, error) {
-			return e.hook.TransformFrame(hctx, cur)
+		frameCopy := bytes.Clone(cur)
+		out, hErr := runHook(s, ctx, "stream_transform", e.meta, func(hctx context.Context) ([]byte, error) {
+			return e.hook.TransformFrame(hctx, frameCopy)
 		})
 		if hErr != nil {
 			errs = append(errs, hErr)
@@ -537,7 +579,7 @@ func (s *Snapshot) TransformStreamFrame(ctx context.Context, frame []byte) ([]by
 			}
 			continue
 		}
-		cur = out
+		cur = bytes.Clone(out)
 	}
 	return cur, errs
 }
@@ -663,6 +705,9 @@ func (d *MeterDispatcher) Emit(ev MeterEvent) bool {
 	if d.closed {
 		d.dropped.Add(1)
 		return false
+	}
+	if ev.Attributes != nil {
+		ev.Attributes = maps.Clone(ev.Attributes)
 	}
 	d.accepted.Add(1) // before a worker can take it
 	select {

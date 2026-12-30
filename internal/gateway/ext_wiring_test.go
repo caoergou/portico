@@ -132,3 +132,56 @@ func TestGatewayExtMeterDispatcher(t *testing.T) {
 		t.Fatalf("timed out waiting for MeterEvent")
 	}
 }
+
+func TestGatewayExtWiringClonesSlices(t *testing.T) {
+	cfg := testBuiltinConfig(t)
+	g := NewWithRuntime(cfg, access.New(cfg), nil, meter.New(), nil, testKeyring(t), "")
+	p := &access.Principal{User: "alice", KeyID: "k1", Groups: []string{"eng"}}
+	cands := []ext.Candidate{{ID: "ch-1", Model: "m1"}, {ID: "ch-2", Model: "m1"}}
+
+	snap, err := ext.NewBuilder().
+		AddAuthzNarrow(ext.HookMeta{ID: "mutate-groups", Policy: ext.FailClosed}, gwAuthzFunc(func(_ context.Context, req ext.AuthzRequest) (ext.AuthzDecision, error) {
+			req.Groups[0] = "admin"
+			return ext.AuthzDecision{Allowed: true}, nil
+		})).
+		AddRouteNarrow(ext.HookMeta{ID: "mutate-cands", Policy: ext.FailClosed}, gwRouteFunc(func(_ context.Context, req ext.RouteNarrowRequest) ([]ext.Candidate, error) {
+			req.Candidates[0].ID = "evil"
+			return []ext.Candidate{{ID: "ch-2"}}, nil
+		})).
+		Build(context.Background())
+	if err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+	_ = g.Ext.Swap(snap)
+
+	dec, errs := g.narrowAuthz(context.Background(), "req-clone-1", p, "model:chat", "m1", true)
+	if !dec.Allowed || len(errs) != 0 {
+		t.Fatalf("narrowAuthz: dec=%+v errs=%v", dec, errs)
+	}
+	if p.Groups[0] != "eng" {
+		t.Fatalf("principal Groups mutated: got %v", p.Groups)
+	}
+	out, rErrs := g.narrowRouteCandidates(context.Background(), "req-clone-2", p, "model:chat", "m1", cands)
+	if len(rErrs) != 0 || len(out) != 1 || out[0].ID != "ch-2" {
+		t.Fatalf("narrowRouteCandidates: out=%+v errs=%v", out, rErrs)
+	}
+	if cands[0].ID != "ch-1" {
+		t.Fatalf("caller candidates slice mutated: got %+v", cands)
+	}
+
+	// With zero RouteNarrow hooks registered, RunRouteNarrow passes req.Candidates
+	// through directly; ext_wiring.go must clone it so caller mutations cannot alias.
+	emptySnap, err := ext.NewBuilder().Build(context.Background())
+	if err != nil {
+		t.Fatalf("Build empty: %v", err)
+	}
+	_ = g.Ext.Swap(emptySnap)
+	passthrough, pErrs := g.narrowRouteCandidates(context.Background(), "req-clone-0", p, "model:chat", "m1", cands)
+	if len(pErrs) != 0 || len(passthrough) != 2 {
+		t.Fatalf("0-hook narrowRouteCandidates: out=%+v errs=%v", passthrough, pErrs)
+	}
+	passthrough[0].ID = "mutated-by-caller"
+	if cands[0].ID != "ch-1" {
+		t.Fatalf("0-hook narrowRouteCandidates aliased caller slice: %+v", cands)
+	}
+}

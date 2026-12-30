@@ -100,42 +100,100 @@ func (e *HookError) Error() string {
 
 func (e *HookError) Unwrap() error { return e.Err }
 
-// runHook executes fn with a bounded timeout and panic recovery.
-func runHook[T any](ctx context.Context, stage string, meta HookMeta, fn func(context.Context) (T, error)) (out T, hErr *HookError) {
+var (
+	errHookPanicked   = errors.New("hook panicked")
+	errSnapshotClosed = errors.New("extension snapshot closed")
+)
+
+type hookResult[T any] struct {
+	out      T
+	err      error
+	panicked bool
+}
+
+// runHook executes fn with a hard timeout, panic containment, and a retained
+// snapshot reference until fn returns so Module.Cleanup never races a slow hook.
+func runHook[T any](s *Snapshot, ctx context.Context, stage string, meta HookMeta, fn func(context.Context) (T, error)) (T, *HookError) {
+	var zero T
 	if ctx == nil {
 		ctx = context.Background()
 	}
 	hctx, cancel := context.WithTimeout(ctx, meta.Timeout)
 	defer cancel()
-
-	var err error
-	func() {
-		defer func() {
-			if r := recover(); r != nil {
-				hErr = &HookError{
-					Stage:    stage,
-					HookID:   meta.ID,
-					Policy:   meta.Policy,
-					Panicked: true,
-					Err:      fmt.Errorf("%v", r),
-				}
-			}
-		}()
-		out, err = fn(hctx)
-	}()
-	if hErr != nil {
-		return out, hErr
-	}
-	if err != nil {
-		return out, &HookError{
+	if err := hctx.Err(); err != nil {
+		return zero, &HookError{
 			Stage:    stage,
 			HookID:   meta.ID,
 			Policy:   meta.Policy,
-			TimedOut: errors.Is(err, context.DeadlineExceeded) || errors.Is(hctx.Err(), context.DeadlineExceeded),
+			TimedOut: errors.Is(err, context.DeadlineExceeded),
 			Err:      err,
 		}
 	}
-	return out, nil
+
+	release, ok := s.acquire()
+	if !ok {
+		return zero, &HookError{
+			Stage:  stage,
+			HookID: meta.ID,
+			Policy: meta.Policy,
+			Err:    errSnapshotClosed,
+		}
+	}
+	done := make(chan hookResult[T], 1)
+	go func() {
+		var res hookResult[T]
+		completed := false
+		// Defer order (LIFO): recover fn panics, release snapshot ref, then notify
+		// caller so non-timed-out callers observe released refs before returning.
+		defer func() {
+			if !completed {
+				res.panicked = true
+				res.err = errHookPanicked
+			}
+			done <- res
+		}()
+		defer release()
+		defer func() {
+			if r := recover(); r != nil {
+				res.panicked = true
+				res.err = errHookPanicked
+			}
+		}()
+		res.out, res.err = fn(hctx)
+		completed = true
+	}()
+
+	select {
+	case res := <-done:
+		if res.panicked {
+			return zero, &HookError{
+				Stage:    stage,
+				HookID:   meta.ID,
+				Policy:   meta.Policy,
+				Panicked: true,
+				Err:      errHookPanicked,
+			}
+		}
+		if res.err != nil {
+			return res.out, &HookError{
+				Stage:    stage,
+				HookID:   meta.ID,
+				Policy:   meta.Policy,
+				TimedOut: errors.Is(res.err, context.DeadlineExceeded) || errors.Is(hctx.Err(), context.DeadlineExceeded),
+				Err:      res.err,
+			}
+		}
+		return res.out, nil
+	case <-hctx.Done():
+		err := hctx.Err()
+		return zero, &HookError{
+			Stage:    stage,
+			HookID:   meta.ID,
+			Policy:   meta.Policy,
+			TimedOut: errors.Is(err, context.DeadlineExceeded),
+			Err:      err,
+		}
+	}
 }
 
 // Snapshot is an immutable, reference-counted extension pipeline configuration.
@@ -163,16 +221,28 @@ func newSnapshot(modules []Module) *Snapshot {
 	return s
 }
 
+func (s *Snapshot) acquire() (func(), bool) {
+	if s == nil {
+		return func() {}, true
+	}
+	for {
+		refs := s.refs.Load()
+		if refs <= 0 {
+			return func() {}, false
+		}
+		if s.refs.CompareAndSwap(refs, refs+1) {
+			var once sync.Once
+			return func() {
+				once.Do(s.release)
+			}, true
+		}
+	}
+}
+
 // Acquire increments the snapshot reference count and returns a Release func.
 func (s *Snapshot) Acquire() func() {
-	if s == nil {
-		return func() {}
-	}
-	s.refs.Add(1)
-	var once sync.Once
-	return func() {
-		once.Do(s.release)
-	}
+	release, _ := s.acquire()
+	return release
 }
 
 func (s *Snapshot) release() {
@@ -218,14 +288,14 @@ func (p *Pipeline) Acquire() (*Snapshot, func()) {
 		if s == nil {
 			return nil, func() {}
 		}
-		if s.refs.Load() <= 0 {
+		refs := s.refs.Load()
+		if refs <= 0 {
 			continue
 		}
-		if s.refs.Add(1) > 1 {
+		if s.refs.CompareAndSwap(refs, refs+1) {
 			var once sync.Once
 			return s, func() { once.Do(s.release) }
 		}
-		s.refs.Add(-1)
 	}
 }
 
