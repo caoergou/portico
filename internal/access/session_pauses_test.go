@@ -300,3 +300,63 @@ func TestSessionPauseRejectsInvalidWritesAndUnreadableState(t *testing.T) {
 		t.Fatalf("invalid deadline looked like a tombstone: %+v %v", rows, err)
 	}
 }
+
+func TestSessionPauseIgnoresModelUploadFailures(t *testing.T) {
+	ctx := t.Context()
+	s := pauseStore(t, "")
+	now := time.Now().UTC()
+	until := now.Add(time.Hour)
+
+	// A task with a model row and a bare "model:" upload-failure row stays pausable and resumable.
+	mixed := strings.Repeat("1", 64)
+	pauseIntent(t, s, AttemptIntent{RequestID: "ok-1", UserID: "alice", Capability: "model:a", SessionSource: "header", SessionKeyHash: mixed})
+	pauseIntent(t, s, AttemptIntent{RequestID: "up-1", UserID: "alice", Capability: "model:", SessionSource: "header", SessionKeyHash: mixed})
+	p, err := s.ChangeSessionPause(ctx, mixed, "alice", 0, until, now, pauseAudit("alice", "pause-1"))
+	if err != nil || p.Revision != 1 || p.UserID != "alice" || p.Source != "header" {
+		t.Fatalf("pause with upload failure row: %+v %v", p, err)
+	}
+	pauseIntent(t, s, AttemptIntent{RequestID: "up-2", UserID: "alice", Capability: "model:", SessionSource: "header", SessionKeyHash: mixed})
+	resumed, err := s.ChangeSessionPause(ctx, mixed, "alice", 1, time.Time{}, now.Add(time.Second), pauseAudit("alice", "resume-1"))
+	if err != nil || resumed.Revision != 2 || !resumed.PausedUntil.IsZero() {
+		t.Fatalf("resume after upload failure row: %+v %v", resumed, err)
+	}
+
+	// A task that only has bare "model:" upload-failure rows has no pausable session scope.
+	onlyUpload := strings.Repeat("2", 64)
+	pauseIntent(t, s, AttemptIntent{RequestID: "up-only", UserID: "alice", Capability: "model:", SessionSource: "header", SessionKeyHash: onlyUpload})
+	for _, member := range []string{"alice", ""} {
+		if _, err := s.ChangeSessionPause(ctx, onlyUpload, member, 0, until, now, pauseAudit("alice", "pause-only")); !errors.Is(err, ErrNotFound) {
+			t.Fatalf("upload-only task member=%q: got %v, want ErrNotFound", member, err)
+		}
+	}
+
+	// Non-upload invalid rows still make the digest fail closed.
+	badCap := strings.Repeat("3", 64)
+	pauseIntent(t, s, AttemptIntent{RequestID: "ok-2", UserID: "alice", Capability: "model:a", SessionSource: "header", SessionKeyHash: badCap})
+	pauseIntent(t, s, AttemptIntent{RequestID: "bad-cap", UserID: "alice", Capability: "", SessionSource: "header", SessionKeyHash: badCap})
+	if _, err := s.ChangeSessionPause(ctx, badCap, "alice", 0, until, now, pauseAudit("alice", "pause-bad")); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("empty capability row must stay rejected: %v", err)
+	}
+}
+
+func TestSessionPauseChecksModelUploadScope(t *testing.T) {
+	s := pauseStore(t, "")
+	now := time.Now().UTC()
+	service := PrincipalKindService
+	for i, tc := range []AttemptIntent{
+		{RequestID: "other-user", UserID: "bob", SessionSource: "header"},
+		{RequestID: "other-kind", UserID: "alice", PrincipalKind: &service, SessionSource: "header"},
+		{RequestID: "other-source", UserID: "alice", SessionSource: "client_native"},
+		{RequestID: "", UserID: "alice", SessionSource: "header"},
+	} {
+		hash := fmt.Sprintf("%064x", i)
+		pauseIntent(t, s, AttemptIntent{RequestID: "ok-" + tc.RequestID, UserID: "alice", Capability: "model:a", SessionSource: "header", SessionKeyHash: hash})
+		tc.Capability, tc.SessionKeyHash = "model:", hash
+		pauseIntent(t, s, tc)
+		for _, member := range []string{"alice", ""} {
+			if _, err := s.ChangeSessionPause(t.Context(), hash, member, 0, now.Add(time.Hour), now, pauseAudit("alice", "pause")); !errors.Is(err, ErrNotFound) {
+				t.Fatalf("inconsistent upload %q member=%q: got %v, want ErrNotFound", tc.RequestID, member, err)
+			}
+		}
+	}
+}

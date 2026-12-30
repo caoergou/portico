@@ -18,15 +18,12 @@ func DefaultBulkheadConfig() BulkheadConfig {
 }
 
 type trafficRuntime struct {
-	mu          sync.RWMutex
-	bulkheadCfg BulkheadConfig
-	bulkhead    *Bulkhead
+	mu       sync.RWMutex
+	bulkhead *Bulkhead
 }
 
 func (g *Gateway) initTraffic() {
-	bCfg := DefaultBulkheadConfig()
-	g.traffic.bulkheadCfg = bCfg
-	g.traffic.bulkhead = NewBulkhead(bCfg)
+	g.traffic.bulkhead = NewBulkhead(DefaultBulkheadConfig())
 }
 
 func (g *Gateway) Bulkhead() *Bulkhead {
@@ -36,20 +33,6 @@ func (g *Gateway) Bulkhead() *Bulkhead {
 	g.traffic.mu.RLock()
 	defer g.traffic.mu.RUnlock()
 	return g.traffic.bulkhead
-}
-
-func (g *Gateway) BulkheadConfig() BulkheadConfig {
-	g.traffic.mu.RLock()
-	defer g.traffic.mu.RUnlock()
-	return g.traffic.bulkheadCfg
-}
-
-func (g *Gateway) SetBulkheadConfig(cfg BulkheadConfig) {
-	b := NewBulkhead(cfg)
-	g.traffic.mu.Lock()
-	g.traffic.bulkheadCfg = cfg
-	g.traffic.bulkhead = b
-	g.traffic.mu.Unlock()
 }
 
 func (g *Gateway) acquireModelBulkhead(ctx context.Context, p *access.Principal, providerKey string) (func(), error) {

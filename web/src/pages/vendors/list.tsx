@@ -6,6 +6,7 @@ import { Pager, PortalEmpty, PortalErrorView, PortalLoading, SearchBox } from "@
 import { Button } from "@/components/ui/button"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { useI18n } from "@/i18n"
+import { useAddressValue } from "@/lib/list-query"
 import { useDebounced, type usePortal } from "@/lib/portal"
 import { opensRow, plainClick } from "@/lib/rows"
 import { confirmedUSD, formatPercent, formatUSD } from "../overview/overview-data"
@@ -53,12 +54,12 @@ export function AccountList({ accounts, directory, open, history, group, reports
       linked.set(id, rows)
     }
   }
-  const [query, setQuery] = React.useState(() => params.get("q") || "")
-  const [filter, setState] = React.useState(() => {
-    const state = params.get("state") ?? ""
-    return ["active", "inactive", "plans", "review", ...providerStates].includes(state) ? state : ""
-  })
-  const [page, setPage] = React.useState(0)
+  const [query, setQuery] = useAddressValue(params.get("q") ?? "")
+  const state = params.get("state") ?? ""
+  const [filter, setState] = useAddressValue(["active", "inactive", "plans", "review", ...providerStates].includes(state) ? state : "")
+  const [position, setPosition] = React.useState({ query, filter, page: 0 })
+  const setPage = (page: number) => setPosition({ query, filter, page })
+  if (position.page && (position.query !== query || position.filter !== filter)) setPage(0)
   const term = useDebounced(query).trim().toLowerCase()
   const rows = React.useMemo(() => {
     const names = new Map(directory.presets.map(p => [p.id, p.name]))
@@ -85,7 +86,7 @@ export function AccountList({ accounts, directory, open, history, group, reports
       matchesProviderIdOrName(account.provider || "", provider, term, locale) ||
       account.deployments.some(d => matches(d.public_model) || matches(d.upstream_model))
   })
-  const current = Math.max(0, Math.min(page, Math.ceil(filtered.length / PAGE_SIZE) - 1))
+  const current = Math.max(0, Math.min(position.page, Math.ceil(filtered.length / PAGE_SIZE) - 1))
   const attempts = new Map(history.data?.upstreams.map(row => [row.upstream_id, row]))
   // Each allowance has one scope. A filtered list never changes its denominator.
   const first = linked.get(filtered[0]?.account.id)?.[0]
@@ -108,11 +109,13 @@ export function AccountList({ accounts, directory, open, history, group, reports
   const shown = new Set<string>()
   const summarized = new Set<typeof first>()
   const change = (id: string, value: string) => {
-    setPage(0)
     if (id === "state") setState(value)
     setFilter(id, value)
     // The page reads the accounts of a group.
-    if (id === "inPool") window.dispatchEvent(new PopStateEvent("popstate"))
+    if (id === "inPool") {
+      setPage(0)
+      window.dispatchEvent(new PopStateEvent("popstate"))
+    }
   }
   function move(event: React.KeyboardEvent<HTMLTableElement>) {
     if (!["ArrowUp", "ArrowDown"].includes(event.key)) return
@@ -131,7 +134,7 @@ export function AccountList({ accounts, directory, open, history, group, reports
   return <section className="space-y-4" data-state="ready">
     <ListFilters
       search={<SearchBox fill label={t("vendors.search")} value={query}
-        onChange={value => { setPage(0); setQuery(value); setFilter("q", value) }} />}
+        onChange={value => { setQuery(value); setFilter("q", value) }} />}
       more={poolAction}
       lead={!!review.size && filter !== "review" && <Button variant="ghost" className="-ms-3 text-warning"
         onClick={() => { setQuery(""); setFilter("q", ""); change("state", "review") }}>

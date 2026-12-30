@@ -65,7 +65,6 @@ func (g *Gateway) handleDecisions(w http.ResponseWriter, r *http.Request) {
 
 	// Mode 1: Native tollarch-decision upstream passthrough.
 	if nativeCands := g.peekNativeDecisionCandidates(r, ir.PublicModel, pp, show); len(nativeCands) > 0 {
-		r = g.withTask(r, nil)
 		asked := recordedModelName(ir.PublicModel)
 		first := nativeCands[0]
 		if first.slotRevision != 0 && asked != "" {
