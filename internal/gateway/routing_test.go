@@ -787,7 +787,7 @@ func TestSmoothWRR2To1DistributionAndCooldownTakeover(t *testing.T) {
 	}
 
 	var aFail atomic.Bool
-	_, aHits := addPoolDeployment(t, e, "a", chatAPI, 10, func(w http.ResponseWriter, r *http.Request) {
+	a, aHits := addPoolDeployment(t, e, "a", chatAPI, 10, func(w http.ResponseWriter, r *http.Request) {
 		if aFail.Load() {
 			w.Header().Set("Retry-After", "60")
 			w.WriteHeader(http.StatusTooManyRequests)
@@ -795,11 +795,19 @@ func TestSmoothWRR2To1DistributionAndCooldownTakeover(t *testing.T) {
 		}
 		poolReply(chatAPI)(w, r)
 	})
-	_, bHits := addPoolDeployment(t, e, "b", chatAPI, 10, poolReply(chatAPI))
-
-	e.g.SetDeploymentWeight("a", 2)
-	e.g.SetDeploymentWeight("b", 1)
+	b, bHits := addPoolDeployment(t, e, "b", chatAPI, 10, poolReply(chatAPI))
 	e.g.Cfg.Profile = "selfhost"
+	statsSession(t, e)
+	saveWeight := func(ch Channel, weight int) {
+		t.Helper()
+		ch.Weight = weight
+		body, err := json.Marshal(ch)
+		if err != nil {
+			t.Fatal(err)
+		}
+		limitsRequest(t, e, "PUT", "/admin/api/channels/"+ch.ID, "alice", "", string(body), http.StatusOK)
+	}
+	saveWeight(a, 2) // b still has the default weight of 1.
 
 	callOnce := func(waitBus bool) (int, string, string) {
 		req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"model":"pool","messages":[{"role":"user","content":"wrr"}]}`))
@@ -903,6 +911,18 @@ func TestSmoothWRR2To1DistributionAndCooldownTakeover(t *testing.T) {
 	gotB := bHits.Load() - bAfter
 	if gotA != 4 || gotB != 2 {
 		t.Fatalf("expected 4:2 split after recovery, got %d:%d", gotA, gotB)
+	}
+
+	// A live edit must take effect on the next request without a router reset.
+	saveWeight(b, 4)
+	aBefore, bBefore = aHits.Load(), bHits.Load()
+	for _, want := range []string{"provider-b", "provider-a", "provider-b"} {
+		if code, got, _ := callOnce(true); code != http.StatusOK || got != want {
+			t.Fatalf("after saving weights 2:4, got HTTP %d from %s, want 200 from %s", code, got, want)
+		}
+	}
+	if aHits.Load()-aBefore != 1 || bHits.Load()-bBefore != 2 {
+		t.Fatalf("after weight edit got %d:%d upstream calls, want 1:2", aHits.Load()-aBefore, bHits.Load()-bBefore)
 	}
 
 	// Sanity check JSON marshaling of RouterHealth().
