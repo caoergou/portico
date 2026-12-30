@@ -69,7 +69,7 @@ Members can check their balance and reset time in **Models & limits**. A **Share
 
 #### Clients in another region
 
-At 20 KiB/s, uploading 2 MiB takes about 102 seconds. Tollarch’s default HTTP/1.1 server allows 10 seconds for headers and 60 seconds for headers and body together. A long conversation may cross that limit on every turn.
+At 20 KiB/s, uploading 2 MiB takes about 102 seconds. Tollarch allows 10 seconds for headers, then keeps an active upload open while bytes arrive at or above 4096 bytes per second (15 seconds initial grace and 15 minutes total ceiling by default), configurable via `upload.min_bytes_per_sec` / `TOLLARCH_UPLOAD_MIN_BYTES_PER_SEC` and `upload.max_duration` / `TOLLARCH_UPLOAD_MAX_DURATION`. Model POST requests also accept `Content-Encoding: gzip`, and inbound cleartext HTTP/2 (`h2c`) multiplexes concurrent turns. At 20 KiB/s a 2 MiB upload completes under the default progress rule, though a nearby buffering proxy still helps on lossy links or strict client and proxy timeouts.
 
 For a team far from the gateway, a trusted HTTPS reverse proxy near the team can **buffer the request** before forwarding it over a faster link. This can prevent the timeout. The client still has to upload the whole request.
 

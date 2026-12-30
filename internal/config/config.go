@@ -47,8 +47,26 @@ type Config struct {
 	// IPRetentionDays is how long the source IPs of requests, and sign-ins with theirs, are kept. Read it with IPRetention.
 	IPRetentionDays *int `yaml:"ip_retention_days"`
 	// Archive controls the opt-in ARC0 request/response archive plugin (strictly disabled by default; INV-08).
-	Archive            *ArchiveConfig `yaml:"archive"`
+	Archive *ArchiveConfig `yaml:"archive"`
+	// Upload configures progress-based request body read timeouts for slow links.
+	Upload             *UploadConfig `yaml:"upload"`
 	publicURLDefaulted bool
+}
+
+// Defaults and bounds for progress-based request body upload timeouts.
+const (
+	DefaultUploadMinBytesPerSec = 4096
+	MinUploadMinBytesPerSec     = 1024
+	MaxUploadMinBytesPerSec     = 100 << 20
+	DefaultUploadMaxDuration    = 15 * time.Minute
+	MinUploadMaxDuration        = 5 * time.Second
+	MaxUploadMaxDuration        = time.Hour
+)
+
+// UploadConfig configures progress-based deadlines for inbound model/upload bodies.
+type UploadConfig struct {
+	MinBytesPerSec *int   `yaml:"min_bytes_per_sec"`
+	MaxDuration    string `yaml:"max_duration"`
 }
 
 // ArchiveScopeRule configures an opt-in archive tier for a group or key ID.
@@ -227,6 +245,22 @@ func (c *Config) defaults() {
 			c.TrustedProxies = proxies
 		}
 	}
+	if raw := strings.TrimSpace(os.Getenv("TOLLARCH_UPLOAD_MIN_BYTES_PER_SEC")); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil {
+			v = -1 // validateUpload refuses malformed values
+		}
+		if c.Upload == nil {
+			c.Upload = &UploadConfig{}
+		}
+		c.Upload.MinBytesPerSec = &v
+	}
+	if raw := strings.TrimSpace(os.Getenv("TOLLARCH_UPLOAD_MAX_DURATION")); raw != "" {
+		if c.Upload == nil {
+			c.Upload = &UploadConfig{}
+		}
+		c.Upload.MaxDuration = raw
+	}
 }
 
 // parseTrustedProxyPrefix 校验并将单个 IP 或 CIDR 转为掩码对齐的前缀，IPv4-mapped IPv6 先做 Unmap。
@@ -332,6 +366,9 @@ func (c *Config) validate() error {
 		return err
 	}
 	if err := c.validateArchive(); err != nil {
+		return err
+	}
+	if err := c.validateUpload(); err != nil {
 		return err
 	}
 	groupAdmin := false
@@ -453,6 +490,53 @@ func (c *Config) validateArchive() error {
 		}
 	}
 	return nil
+}
+
+func (c *Config) validateUpload() error {
+	if c.Upload == nil {
+		return nil
+	}
+	if c.Upload.MinBytesPerSec != nil {
+		if rate := *c.Upload.MinBytesPerSec; rate < MinUploadMinBytesPerSec || rate > MaxUploadMinBytesPerSec {
+			return fmt.Errorf("upload.min_bytes_per_sec requires a whole number between %d and %d bytes/sec", MinUploadMinBytesPerSec, MaxUploadMinBytesPerSec)
+		}
+	}
+	if raw := strings.TrimSpace(c.Upload.MaxDuration); raw != "" {
+		d, err := time.ParseDuration(raw)
+		if err != nil || d < MinUploadMaxDuration || d > MaxUploadMaxDuration {
+			return fmt.Errorf("upload.max_duration requires a duration between %s and %s", MinUploadMaxDuration, MaxUploadMaxDuration)
+		}
+	}
+	return nil
+}
+
+// UploadMinBytesPerSec returns the minimum sustained upload rate in bytes per second.
+func (c *Config) UploadMinBytesPerSec() int {
+	if c == nil || c.Upload == nil || c.Upload.MinBytesPerSec == nil || *c.Upload.MinBytesPerSec <= 0 {
+		return DefaultUploadMinBytesPerSec
+	}
+	return *c.Upload.MinBytesPerSec
+}
+
+// UploadMaxDuration returns the maximum wall-clock duration allowed for one upload body.
+func (c *Config) UploadMaxDuration() time.Duration {
+	if c == nil || c.Upload == nil {
+		return DefaultUploadMaxDuration
+	}
+	raw := strings.TrimSpace(c.Upload.MaxDuration)
+	if raw == "" {
+		return DefaultUploadMaxDuration
+	}
+	d, err := time.ParseDuration(raw)
+	if err != nil || d <= 0 {
+		return DefaultUploadMaxDuration
+	}
+	return d
+}
+
+// HasExplicitUploadPolicy reports whether the operator explicitly configured upload progress bounds.
+func (c *Config) HasExplicitUploadPolicy() bool {
+	return c != nil && c.Upload != nil && (c.Upload.MinBytesPerSec != nil || strings.TrimSpace(c.Upload.MaxDuration) != "")
 }
 
 // LocalDatabasePath returns the local filesystem path when raw configures a SQLite

@@ -1208,7 +1208,7 @@ func (g *Gateway) routes(mux gatewayMux) http.Handler {
 
 	}
 	if !g.servesControlPlane() {
-		return logRequests(g.withExtSnapshot(g.recordSource(limitRequestBodies(g.rejectGeminiQueryKeyHandler(mux)))))
+		return g.logRequests(g.withExtSnapshot(g.recordSource(limitRequestBodies(g.rejectGeminiQueryKeyHandler(mux)))))
 	}
 	mux.HandleFunc("GET /setup.html", setupNotFound)
 	mux.HandleFunc("GET /setup", g.handleSetup)
@@ -1437,18 +1437,22 @@ func (g *Gateway) routes(mux gatewayMux) http.Handler {
 	if g.PublicDemo != nil {
 		return g.withExtSnapshot(g.publicHandler(mux))
 	}
-	return logRequests(g.withExtSnapshot(g.recordSource(limitRequestBodies(g.setupGate(g.rejectGeminiQueryKeyHandler(mux))))))
+	return g.logRequests(g.withExtSnapshot(g.recordSource(limitRequestBodies(g.setupGate(g.rejectGeminiQueryKeyHandler(mux))))))
 }
 
 func isModelPath(path string) bool { return strings.HasPrefix(path, "/v1/") || isGeminiPath(path) }
 
 func logRequests(h http.Handler) http.Handler {
+	return (*Gateway)(nil).logRequests(h)
+}
+
+func (g *Gateway) logRequests(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		ctx, binding := withResponseBinding(r.Context(), w.Header())
 		binding.locale = negotiateServerLocale(r.Header.Get("Accept-Language"))
 		sw := &statusWriter{ResponseWriter: w, status: 200, errorLang: binding.locale, modelAPI: isModelPath(r.URL.Path), binding: binding}
-		r = measureUpload(r.WithContext(ctx))
+		r = g.measureUpload(sw, r.WithContext(ctx))
 		h.ServeHTTP(sw, r)
 		binding.markWritten()
 		if r.URL.Path != "/healthz" && r.URL.Path != "/readyz" {
@@ -1495,6 +1499,7 @@ func (s *statusWriter) Flush() {
 		f.Flush()
 	}
 }
+func (s *statusWriter) Unwrap() http.ResponseWriter { return s.ResponseWriter }
 
 // --- capability listing (shared by portal, /v1/models and MCP) ---
 

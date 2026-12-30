@@ -216,7 +216,7 @@ func (g *Gateway) publicHandler(mux gatewayMux) http.Handler {
 	changes := map[string]int{} // of each visitor, no more entries than stored allows
 	var salt [32]byte
 	_, _ = rand.Read(salt[:])
-	return g.PublicDemo.limit(logRequests(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return g.PublicDemo.limit(g.logRequests(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ensureRequestID(w)
 		w.Header().Set("Cache-Control", "no-store")
 		_, pattern := mux.Handler(r)
@@ -514,6 +514,8 @@ func (w *demoWriter) Flush() {
 		f.Flush()
 	}
 }
+
+func (w *demoWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
 // demoAlias stands for the address of a visitor in everything that is recorded.
 // Administrators see where a request came from, and here every visitor can be

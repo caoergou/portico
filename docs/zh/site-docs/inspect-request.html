@@ -161,7 +161,7 @@
 <p><strong>管理员</strong>可以在<strong>请求记录</strong>中查找这笔请求。找到后打开详情，查看<strong>客户端上传</strong>。这里显示 Tollarch 实际读到的字节数和读取耗时。如果代理先收齐了请求，客户端实际等待的时间可能长得多。</p>
 <p><strong>查不到记录？</strong> 例如，统计 Token 数时遇到这个错误就不会产生请求记录。用请求 ID 或时间和路径在网关日志中查找 <code>body_bytes</code> 和 <code>upload_ms</code>。如果经过代理，也要检查代理的状态码和耗时。</p>
 <h4 id="客户端和网关跨地区部署">客户端和网关跨地区部署</h4>
-<p>以 20 KiB/s 上传 2 MiB 约需 102 秒。Tollarch 的 HTTP/1.1 服务默认在 10 秒内读完请求头，读取请求头和正文合计限时 60 秒。长对话每一轮都可能超时。</p>
+<p>以 20 KiB/s 上传 2 MiB 约需 102 秒。Tollarch 默认在 10 秒内读完请求头，随后只要上传持续达到每秒 4096 字节就会保持连接（默认初始宽限 15 秒，总时长上限 15 分钟），可通过 <code>upload.min_bytes_per_sec</code> / <code>TOLLARCH_UPLOAD_MIN_BYTES_PER_SEC</code> 和 <code>upload.max_duration</code> / <code>TOLLARCH_UPLOAD_MAX_DURATION</code> 调整。模型 POST 请求也接受 <code>Content-Encoding: gzip</code>，明文 HTTP/2（<code>h2c</code>）可复用单条连接并发多路传输。默认进度规则下 20 KiB/s 上传 2 MiB 可以完成；在高丢包链路或客户端/代理超时较紧时，附近的请求缓冲代理仍能改善稳定性。</p>
 <p>可以在靠近团队的地区部署可信的 HTTPS 反向代理，开启<strong>请求缓冲</strong>。代理先收齐正文，再通过更快的线路发给网关。这有助于避免网关读取超时。客户端仍需上传整个请求。</p>
 <ul>
 <li>按需转发 <code>/v1/</code> 和 <code>/v1beta/</code>（Gemini）下的模型接口。监控用 <code>GET /healthz</code> 检查进程是否存活，用 <code>GET /readyz</code> 检查服务是否就绪。登录、使用一次性初始化口令和访问控制台仍走主站。</li>
