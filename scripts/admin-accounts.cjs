@@ -711,7 +711,38 @@ test('an account charges official prices only after the effect on each model was
     assert.match(lines[1], /^twogptMessagesInput 19\.44 CNY/)
     assert.match(lines[2], /^twogptChatInput 33\.00 USD/)
     assert.ok(preview())
+    assert.equal(preview().tags('li').length, 2)
+    assert.equal(preview().by('role', 'status').textContent, 'Models: 2. After saving: 1 at the official price, 0 at another price. Official and other prices on different formats: 1.')
   })
+  await t.test('two custom prices for one model count once and both formats show their amounts', async t => {
+    const [chat, messages] = effect.models
+    const own = effect.models.find(m => m.result === 'own').price
+    const { shown, preview } = await open(t, { ...account, cost_factor_bps: 9000, official_pricing: terms }, () => ({ models: [
+      { ...chat, result: 'own', price: own }, { ...messages, result: 'own', price: { ...own, input: 6 } }] }))
+    await shown()
+    assert.equal(preview().by('role', 'status').textContent, 'Models: 1. After saving: 0 at the official price, 1 at another price.')
+    assert.equal(preview().tags('li').length, 1)
+    assert.match(preview().tags('li')[0].textContent, /ChatInput 3\.00 CNY.*MessagesInput 6\.00 CNY/)
+  })
+  for (const [chatOn, messagesOn] of [[true, false], [false, false], [true, true]]) {
+    await t.test(`a missing price on Messages counts only for formats in use or an entirely disabled model (Chat ${chatOn}, Messages ${messagesOn})`, async t => {
+      const [chat, messages] = effect.models
+      const { shown, preview } = await open(t, { ...account, cost_factor_bps: 9000, official_pricing: terms }, () => ({ models: [
+        { ...chat, enabled: chatOn }, { ...messages, enabled: messagesOn, result: 'unmatched', price: null }] }))
+      await shown()
+      const status = preview().by('role', 'status').textContent
+      if (chatOn && !messagesOn) {
+        assert.equal(status, 'Models: 1. After saving: 1 at the official price, 0 at another price.')
+        assert.doesNotMatch(preview().textContent, /Set price/)
+      } else {
+        assert.equal(status, 'Models: 1. After saving: 0 at the official price, 0 at another price. Missing a price on at least one format: 1.')
+        assert.match(preview().textContent, /Set price/)
+      }
+      assert.equal(preview().tags('li').length, 1)
+      assert.match(preview().textContent, /Chat.*Input 19\.44 CNY/)
+      assert.match(preview().textContent, messagesOn ? /MessagesNo price yet/ : /Messages · DisabledNo price yet/)
+    })
+  }
   await t.test('a model without a price counts once in the summary, as on the provider page', async t => {
     const dated = effect.models.find(m => m.model === 'dated')
     const { shown, preview } = await open(t, { ...account, cost_factor_bps: 9000, official_pricing: terms }, () => ({ models: [

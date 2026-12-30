@@ -21,16 +21,32 @@ type Preview = { models: PreviewModel[]; missing_rate?: string }
 
 const nameOf = (m: PreviewModel) => m.model + "\n" + m.upstream_model
 
-/** Routes of a model with the same price from the same source are one line. Otherwise
- * each line names its formats. */
-function linesOf(models: PreviewModel[]) {
-  const lines = new Map<string, PreviewModel & { protocols: string[]; alone: boolean }>()
+type PreviewLine = PreviewModel & { protocols: string[] }
+
+/** One list item and one count per provider model. Separate formats when their
+ * prices, sources or enabled states differ. */
+function previewGroups(models: PreviewModel[]) {
+  const groups = new Map<string, Map<string, PreviewLine>>()
   for (const m of models) {
-    const key = JSON.stringify([nameOf(m), m.result, m.price, m.published_in])
-    lines.set(key, { ...m, protocols: [...lines.get(key)?.protocols ?? [], m.protocol], alone: true })
+    const name = nameOf(m)
+    const lines = groups.get(name) ?? new Map<string, PreviewLine>()
+    const key = JSON.stringify([m.enabled, m.result, m.price, m.published_in])
+    const existing = lines.get(key)
+    if (existing) existing.protocols.push(m.protocol)
+    else lines.set(key, { ...m, protocols: [m.protocol] })
+    groups.set(name, lines)
   }
-  const all = [...lines.values()]
-  return all.map(line => ({ ...line, alone: all.filter(other => nameOf(other) === nameOf(line)).length === 1 }))
+  return Array.from(groups, ([name, formats]) => {
+    const lines = [...formats.values()].sort((a, b) => Number(b.enabled) - Number(a.enabled) || results.indexOf(a.result) - results.indexOf(b.result))
+    // As on the provider page, preview all formats of a disabled model. Once
+    // any are enabled, show the others for reference only.
+    const enabled = lines.filter(m => m.enabled)
+    const counted = enabled.length ? enabled : lines
+    const official = counted.filter(m => m.result === "official").length
+    const category = counted.some(m => m.result === "unmatched") ? "unmatched"
+      : official === counted.length ? "official" : official ? "mixed" : "other"
+    return { name, lines, category, enabled: enabled.length > 0, partial: category === "unmatched" && counted.some(m => m.result !== "unmatched") }
+  })
 }
 
 const field = "block min-w-0 space-y-1"
@@ -116,30 +132,47 @@ function PricePreview({ account, protocols, body }: { account: Account; protocol
   const { preview, error, retry } = usePreview(account, body, 300) // typing a number changes the body with every key
   if (error) return <PortalErrorView error={error} retry={retry} />
   if (!preview) return <PortalLoading />
-  const lines = linesOf(preview.models)
-  const count = (...of: PreviewModel["result"][]) => lines.filter(m => of.includes(m.result)).length
-  // By model, as on the provider page, and not by line.
-  const unpriced = new Set(lines.filter(m => !m.price).map(nameOf)).size
+  const groups = previewGroups(preview.models)
+  const categories = ["unmatched", "official", "mixed", "other"] as const
+  const count = (category: typeof categories[number]) => groups.filter(g => g.category === category).length
+  const mixed = count("mixed"), unpriced = count("unmatched")
+  const missing = groups.some(g => g.partial) ? "vendors.officialPreviewMissingFormat" : "vendors.officialPreviewUnpriced"
   return <section data-official-preview="" className="space-y-2">
     <input type="hidden" name="official_previewed" value={body} />
-    <p className="font-medium" role="status">{preview.models.length
-      ? sentences(t, t("vendors.officialPreview", count("official"), count("own", "other")), unpriced > 0 && t("vendors.officialPreviewUnpriced", unpriced))
+    <p className="font-medium" role="status">{groups.length
+      ? sentences(t, t("vendors.officialPreview", count("official"), count("other"), groups.length),
+        mixed > 0 && t("vendors.officialPreviewMixed", mixed), unpriced > 0 && t(missing, unpriced))
       : t("vendors.officialPreviewEmpty")}</p>
     <MissingRate currency={preview.missing_rate} link />
     <ul className="divide-y border-y text-xs">
-      {results.flatMap(result => lines.filter(m => m.result === result)).map(m => (
-        <li key={[m.model, m.upstream_model, ...m.protocols].join("\n")} data-official-result={m.result} className="space-y-1 py-2">
-          <p className="font-mono text-sm wrap-anywhere">{m.model}{m.upstream_model !== m.model && <span className="block text-xs text-muted-foreground">{m.upstream_model}</span>}</p>
-          {!m.alone && <p data-official-formats="">{m.protocols.map(id => protocols.find(p => p.id === id)?.name ?? id).join(t("models.formatSeparator"))}</p>}
-          {m.price ? <>
-            <p><ContractPrice price={m.price} cache /></p>
-            <p className="text-muted-foreground">{m.result === "official" ? <><PriceSource price={m.price} cache /> · {m.price.base_model}</>
-              : m.result === "own" ? t("vendors.officialKeepsOwn") : <>{t("vendors.officialKeepsOther")}<PriceSource price={m.price} /></>}</p>
-          </> : <p className="text-warning">{sentences(t, whyUnpriced(t, m.published_in), t("vendors.officialSetLater"))}</p>}
+      {categories.flatMap(category => groups.filter(g => g.category === category)).map(group => (
+        <li key={group.name} className="space-y-2 py-2">
+          {group.lines.map(m => <FormatPrice key={m.route_id ?? m.protocols.join("\n")} m={m} protocols={protocols}
+            split={group.lines.length > 1} inactive={group.enabled && !m.enabled} />)}
         </li>
       ))}
     </ul>
   </section>
+}
+
+function FormatPrice({ m, protocols, split, inactive }: {
+  m: PreviewLine; protocols: Directory["protocols"]; split: boolean; inactive: boolean
+}) {
+  const { t } = useI18n()
+  return <div data-official-result={m.result} className="space-y-1">
+    <p className="font-mono text-sm wrap-anywhere">{m.model}{m.upstream_model !== m.model && <span className="block text-xs text-muted-foreground">{m.upstream_model}</span>}</p>
+    {(split || !m.enabled) && <p data-official-formats="">
+      {m.protocols.map(id => protocols.find(p => p.id === id)?.name ?? id).join(t("models.formatSeparator"))}
+      {!m.enabled && <> · {t("vendors.disabled")}</>}
+    </p>}
+    {m.price ? <>
+      <p><ContractPrice price={m.price} cache /></p>
+      <p className="text-muted-foreground">{m.result === "official" ? <><PriceSource price={m.price} cache /> · {m.price.base_model}</>
+        : m.result === "own" ? t("vendors.officialKeepsOwn") : <>{t("vendors.officialKeepsOther")}<PriceSource price={m.price} /></>}</p>
+    </> : <p className={inactive ? "text-muted-foreground" : "text-warning"}>
+      {sentences(t, whyUnpriced(t, m.published_in), !inactive && t("vendors.officialSetLater"))}
+    </p>}
+  </div>
 }
 
 /** What a model gets without a price of its own once it is added to an account that
