@@ -48,6 +48,7 @@ type Connection struct {
 	archivedAt             *time.Time
 	createdAt              time.Time
 	autoSyncSet            bool
+	syncStateRaw           *string // raw non-NULL sync_state_json kept for CAS repair when unreadable
 	omitted                omittedBilling
 	pendingModels          []modelSelection
 	ID                     string               `json:"id"`
@@ -205,6 +206,16 @@ func decodeSyncState(raw *string) *connectionSyncState {
 	s.raw = raw
 	s.index()
 	return &s
+}
+
+// storedSyncState returns the persisted sync_state_json text for CAS checks,
+// preserving an unreadable raw value so a later sync or save can repair it
+// without disabling optimistic concurrency control.
+func (c Connection) storedSyncState() *string {
+	if c.SyncState != nil {
+		return snapshotText(c.SyncState)
+	}
+	return c.syncStateRaw
 }
 
 type Deployment struct {
@@ -422,6 +433,7 @@ func (c Connection) clone() Connection {
 	c.archivedAt = cloneTimePtr(c.archivedAt)
 	c.DefaultGroups = slices.Clone(c.DefaultGroups)
 	c.SyncState = c.SyncState.clone()
+	c.syncStateRaw = cloneStrPtr(c.syncStateRaw)
 	if c.pendingModels != nil {
 		c.pendingModels = slices.Clone(c.pendingModels)
 		for i := range c.pendingModels {
@@ -702,6 +714,11 @@ func persistedConnection(rec access.ChannelRecord, later laterValues) Connection
 			BasePath:               d.BasePath,
 		})
 	}
+	syncState := decodeSyncState(rec.SyncStateJSON)
+	var syncStateRaw *string
+	if syncState == nil && rec.SyncStateJSON != nil {
+		syncStateRaw = cloneStrPtr(rec.SyncStateJSON)
+	}
 	c := Connection{
 		sealedSecret:           derefStr(rec.SealedSecret),
 		secretMaskedHint:       derefStr(rec.SecretMaskedHint),
@@ -723,7 +740,8 @@ func persistedConnection(rec access.ChannelRecord, later laterValues) Connection
 		Deployments:            deps,
 		DefaultGroups:          slices.Clone(rec.DefaultGroups),
 		AutoSync:               rec.AutoSync,
-		SyncState:              decodeSyncState(rec.SyncStateJSON),
+		SyncState:              syncState,
+		syncStateRaw:           syncStateRaw,
 		BillingMode:            rec.BillingMode,
 		CostFactorBPS:          cloneInt64Ptr(rec.CostFactorBPS),
 		PreferredCurrency:      rec.PreferredCurrency,
@@ -1267,7 +1285,7 @@ func (g *Gateway) commitRoutingRename(conns []Connection, proxies map[string]sav
 		}
 		for _, c := range g.channels.connections {
 			expected.Accounts[c.ID] = c.Revision
-			expected.SyncState[c.ID] = snapshotText(c.SyncState)
+			expected.SyncState[c.ID] = c.storedSyncState()
 		}
 		for id, p := range g.channels.proxies {
 			expected.Proxies[id] = p.Revision
@@ -1292,6 +1310,7 @@ func (g *Gateway) commitRoutingRename(conns []Connection, proxies map[string]sav
 	for i := range conns {
 		conns[i].prepareSubscription = false
 		conns[i].presetReceipt = nil
+		conns[i].syncStateRaw = nil
 	}
 	g.channels.connections, g.channels.rows = conns, rows
 	g.setProxiesLocked(proxies)
