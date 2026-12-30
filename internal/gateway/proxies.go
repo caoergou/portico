@@ -349,7 +349,7 @@ func (g *Gateway) saveProxyWithAudit(id string, input proxyInput, create bool, a
 		Changes:       changes.List,
 		ChangedFields: changes.Fields(),
 		Summary:       fmt.Sprintf("%s proxy %s (%s://%s, has_auth=%t, rev=%d)", action, id, next.Scheme, next.Address, next.Secret != "", next.Revision),
-		CreatedAt:     time.Now().UTC(),
+		CreatedAt:     g.clockUTC(),
 	}
 	if err := g.commitRoutingWithAudit(g.channels.connections, rows, &ev); err != nil {
 		return proxyView{}, err
@@ -398,7 +398,7 @@ func (g *Gateway) deleteProxyWithAudit(id string, revision uint64, actor auditAc
 			TargetName:    p.Name,
 			ChangedFields: []string{"deleted"},
 			Summary:       fmt.Sprintf("deleted proxy %s (%s://%s, rev=%d)", id, p.Scheme, p.Address, p.Revision),
-			CreatedAt:     time.Now().UTC(),
+			CreatedAt:     g.clockUTC(),
 		}
 		return g.commitRoutingWithAudit(g.channels.connections, rows, &ev)
 	}

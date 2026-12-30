@@ -25,7 +25,7 @@ func TestManagedProviderAttributionUsesAccountProvider(t *testing.T) {
 		req.Header.Set("Authorization", "Bearer kb")
 		req.Header.Set("X-Tollarch-Channel", memberPin(t, e, "kb", "pool", id))
 		w := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, req)
+		e.requestHandler().ServeHTTP(w, req)
 		e.g.Bus.Wait()
 		if w.Code != http.StatusOK || w.Header().Get("X-Tollarch-Request-Id") == "" {
 			t.Fatalf("member response: %d %v", w.Code, w.Header())
@@ -164,7 +164,7 @@ func TestManagedResponseSupplierHeaders(t *testing.T) {
 			req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(body))
 			req.Header.Set("Authorization", "Bearer "+tc.key)
 			w := httptest.NewRecorder()
-			e.g.Handler().ServeHTTP(w, req)
+			e.requestHandler().ServeHTTP(w, req)
 			e.g.Bus.Wait()
 			wantProvider := "final-relay"
 			if tc.want == http.StatusForbidden {
@@ -214,7 +214,7 @@ func TestOpenRouterProviderRoutingPolicy(t *testing.T) {
 		}`))
 		req.Header.Set("Authorization", "Bearer kb")
 		w := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, req)
+		e.requestHandler().ServeHTTP(w, req)
 		e.g.Bus.Wait()
 
 		if w.Code != http.StatusOK || w.Header().Get("X-Tollarch-Provider") != "provider-b" {
@@ -237,7 +237,7 @@ func TestOpenRouterProviderRoutingPolicy(t *testing.T) {
 		}`))
 		req2.Header.Set("Authorization", "Bearer kb")
 		w2 := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w2, req2)
+		e.requestHandler().ServeHTTP(w2, req2)
 		e.g.Bus.Wait()
 
 		if w2.Code != http.StatusTooManyRequests || aHits.Load() != 0 || bHits.Load() != 2 {
@@ -262,7 +262,7 @@ func TestOpenRouterProviderRoutingPolicy(t *testing.T) {
 		}`))
 		req.Header.Set("Authorization", "Bearer kb")
 		w := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, req)
+		e.requestHandler().ServeHTTP(w, req)
 		e.g.Bus.Wait()
 
 		if w.Code != http.StatusTooManyRequests || aHits.Load() != 1 || bHits.Load() != 0 {
@@ -286,7 +286,7 @@ func TestOpenRouterProviderRoutingPolicy(t *testing.T) {
 		}`))
 		req.Header.Set("Authorization", "Bearer kb")
 		w := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, req)
+		e.requestHandler().ServeHTTP(w, req)
 		e.g.Bus.Wait()
 		if w.Code != http.StatusOK || w.Header().Get("X-Tollarch-Provider") != "provider-b" || aHits.Load() != 0 || bHits.Load() != 1 {
 			t.Fatalf("order preference ignored at equal priority: status=%d prov=%q a=%d b=%d", w.Code, w.Header().Get("X-Tollarch-Provider"), aHits.Load(), bHits.Load())
@@ -300,7 +300,7 @@ func TestOpenRouterProviderRoutingPolicy(t *testing.T) {
 		}`))
 		req2.Header.Set("Authorization", "Bearer kb")
 		w2 := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w2, req2)
+		e.requestHandler().ServeHTTP(w2, req2)
 		e.g.Bus.Wait()
 		if w2.Code != http.StatusOK || w2.Header().Get("X-Tollarch-Provider") != "provider-a" || aHits.Load() != 1 || bHits.Load() != 1 {
 			t.Fatalf("ignore filter failed: status=%d prov=%q a=%d b=%d", w2.Code, w2.Header().Get("X-Tollarch-Provider"), aHits.Load(), bHits.Load())
@@ -355,7 +355,7 @@ func TestOpenRouterProviderRoutingPolicy(t *testing.T) {
 				fmt.Sprintf(`{"model":"shared","provider":{"only":[%q]},"messages":[{"role":"user","content":"hi"}]}`, id)))
 			req.Header.Set("Authorization", "Bearer kb")
 			w := httptest.NewRecorder()
-			e.g.Handler().ServeHTTP(w, req)
+			e.requestHandler().ServeHTTP(w, req)
 			e.g.Bus.Wait()
 			if w.Code != http.StatusServiceUnavailable || connAHits.Load() != 0 || connBHits.Load() != 0 ||
 				w.Header().Get("X-Tollarch-Provider") != "" || strings.Contains(w.Body.String(), id) {
@@ -385,7 +385,7 @@ func TestOpenRouterProviderRoutingPolicy(t *testing.T) {
 					badReq.Header.Set("X-Tollarch-Channel", tc.headerPin)
 				}
 				badW := httptest.NewRecorder()
-				e.g.Handler().ServeHTTP(badW, badReq)
+				e.requestHandler().ServeHTTP(badW, badReq)
 				e.g.Bus.Wait()
 
 				if badW.Code != http.StatusBadRequest || connAHits.Load() != beforeA || connBHits.Load() != beforeB {

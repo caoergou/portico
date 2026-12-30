@@ -1,7 +1,6 @@
 package gateway
 
 import (
-	"slices"
 	"time"
 
 	"github.com/caoergou/tollarch/internal/affinity"
@@ -72,51 +71,6 @@ func affinityTraceReason(r affinity.Reason) AffinityTraceReason {
 	default:
 		return AffinityReasonNoSessionKey
 	}
-}
-
-// SetModelAffinityEnabled enables or disables sticky session affinity for a
-// single public model.
-func (g *Gateway) SetModelAffinityEnabled(publicModel string, enabled bool) {
-	if g == nil || g.affinity.store == nil {
-		return
-	}
-	g.affinity.store.SetModelEnabled(publicModel, enabled)
-}
-
-// IsModelAffinityEnabled reports whether sticky session affinity is enabled for
-// publicModel.
-func (g *Gateway) IsModelAffinityEnabled(publicModel string) bool {
-	if g == nil || g.affinity.store == nil {
-		return true
-	}
-	return g.affinity.store.IsModelEnabled(publicModel)
-}
-
-// SessionAffinityEvents returns a copy of recent bounded session-affinity trace
-// events, oldest first.
-func (g *Gateway) SessionAffinityEvents() []SessionAffinityEvent {
-	if g == nil {
-		return nil
-	}
-	g.affinity.mu.Lock()
-	defer g.affinity.mu.Unlock()
-	return slices.Clone(g.affinity.traceEvents)
-}
-
-// SessionAffinityEventForRequest returns the most recent affinity trace event
-// recorded for requestID, if any.
-func (g *Gateway) SessionAffinityEventForRequest(requestID string) (SessionAffinityEvent, bool) {
-	if g == nil || requestID == "" {
-		return SessionAffinityEvent{}, false
-	}
-	g.affinity.mu.Lock()
-	defer g.affinity.mu.Unlock()
-	for i := len(g.affinity.traceEvents) - 1; i >= 0; i-- {
-		if g.affinity.traceEvents[i].RequestID == requestID {
-			return g.affinity.traceEvents[i], true
-		}
-	}
-	return SessionAffinityEvent{}, false
 }
 
 func (g *Gateway) recordSessionAffinityEvent(ev SessionAffinityEvent) {

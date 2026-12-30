@@ -1,6 +1,6 @@
 # Architecture
 
-Tollarch is a self-hosted AI gateway for managing model access across an organization. It manages calls that pass through it and does not run or observe agents. A person uses a personal key. An unattended job uses a service account with an owner, its own credentials and group-based access. Administrators manage providers, permissions, budgets and diagnostics.
+This guide helps contributors trace a request through the gateway and find the code that handles each step. Tollarch is a self-hosted AI gateway for managing model access across an organization. It manages calls that pass through it and does not run or observe agents. A person uses a personal key. An unattended job uses a service account with an owner, its own credentials and group-based access. Administrators manage providers, permissions, budgets and diagnostics.
 
 This page describes the source tree. For release scope see the [roadmap](roadmap.md). Start with one instance and SQLite, or read [Multiple replicas on PostgreSQL](guide/multi-replica.md) and [Known limitations](known-limitations.md) before running several PostgreSQL-backed replicas. Search requires a configured vendor and a grant. Image generation and MCP require the experimental capability hub, disabled by default. Shared skills are served to callers that hold a grant.
 
