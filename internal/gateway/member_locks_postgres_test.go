@@ -156,6 +156,9 @@ func useKey(e *env, plain string) error {
 	if err != nil {
 		return err
 	}
+	if err := e.g.Access.FlushKeyUse(context.Background()); err != nil {
+		return err
+	}
 	var recorded bool
 	err = e.g.Access.SQLiteStore().DB().QueryRow(`SELECT last_used_at IS NOT NULL FROM api_keys WHERE id = ?`, p.KeyID).Scan(&recorded)
 	if err == nil && !recorded {
@@ -917,5 +920,192 @@ func TestPostgresOptionalReservationSharedPoolRequest(t *testing.T) {
 	var settled int
 	if err := a.g.Access.SQLiteStore().DB().QueryRow(`SELECT COUNT(*) FROM ledger_events WHERE user_id = 'bob' AND status = 'ok' AND microdollars > 0`).Scan(&settled); err != nil || settled != 1 {
 		t.Errorf("settled = %d, err = %v; want 1, nil", settled, err)
+	}
+}
+
+// Background key-use batching uses FOR UPDATE OF k SKIP LOCKED on PostgreSQL so a
+// locked key row never blocks updates to other keys, revoked keys are dropped, and
+// the deferred locked key is persisted once its row lock clears.
+func TestPostgresBackgroundKeyUseFlushSkipsLockedRow(t *testing.T) {
+	a, _ := lockReplicas(t)
+	lockedKey, lockedMeta, err := a.g.Access.CreateKey("bob", "locked")
+	if err != nil {
+		t.Fatal(err)
+	}
+	freeKey, freeMeta, err := a.g.Access.CreateKey("gina", "free")
+	if err != nil {
+		t.Fatal(err)
+	}
+	revokedKey, revokedMeta, err := a.g.Access.CreateKey("bob", "revoked")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	db := a.g.Access.SQLiteStore().DB()
+	row, err := db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer row.Rollback()
+	if _, err := row.Exec(`UPDATE api_keys SET last_used_ua = 'lock' WHERE id = $1`, lockedMeta.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	sendReq := func(key, ip, ua string) {
+		t.Helper()
+		req := httptest.NewRequest("GET", "/v1/models", nil)
+		req.RemoteAddr = ip + ":1234"
+		req.Header.Set("Authorization", "Bearer "+key)
+		req.Header.Set("User-Agent", ua)
+		if _, err := a.g.Access.AuthenticateRequest(req); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sendReq(revokedKey, "192.0.2.30", "curl/8.5.0")
+	if ok, err := a.g.Access.RevokeKey("bob", revokedMeta.ID); !ok || err != nil {
+		t.Fatalf("RevokeKey: ok=%v err=%v", ok, err)
+	}
+	sendReq(lockedKey, "192.0.2.10", "claude-code/1.9.0")
+	sendReq(freeKey, "192.0.2.20", "openai/python 1.0")
+
+	isRecorded := func(id string) bool {
+		t.Helper()
+		var ok bool
+		if err := db.QueryRow(`SELECT last_used_at IS NOT NULL FROM api_keys WHERE id = $1`, id).Scan(&ok); err != nil {
+			t.Fatal(err)
+		}
+		return ok
+	}
+	assertClientAndIP := func(id, wantClient, wantIP string) {
+		t.Helper()
+		var client, ip, seenAt string
+		if err := db.QueryRow(`
+			SELECT c.last_client, k.last_used_ip, t.seen_at
+			FROM api_keys k
+			JOIN api_key_clients c ON c.key_id = k.id
+			JOIN api_key_ip_times t ON t.key_id = k.id
+			WHERE k.id = $1
+		`, id).Scan(&client, &ip, &seenAt); err != nil {
+			t.Fatalf("telemetry missing for %s: %v", id, err)
+		}
+		if client != wantClient || ip != wantIP || seenAt == "" {
+			t.Fatalf("key %s got client=%q ip=%q seenAt=%q, want %q %q non-empty", id, client, ip, seenAt, wantClient, wantIP)
+		}
+	}
+
+	// Wait for the background timer (500ms) to flush freeKey while lockedKey stays row-locked.
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) && !isRecorded(freeMeta.ID) {
+		time.Sleep(15 * time.Millisecond)
+	}
+	if !isRecorded(freeMeta.ID) {
+		t.Fatalf("unlocked key %s was not flushed while %s was row-locked", freeMeta.ID, lockedMeta.ID)
+	}
+	if isRecorded(lockedMeta.ID) {
+		t.Fatalf("row-locked key %s should not have committed while lock is held", lockedMeta.ID)
+	}
+	if isRecorded(revokedMeta.ID) {
+		t.Fatalf("revoked key %s should not have updated last_used_at", revokedMeta.ID)
+	}
+	if err := row.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.g.Access.FlushKeyUse(t.Context()); err != nil {
+		t.Fatalf("FlushKeyUse after unlock: %v", err)
+	}
+	if !isRecorded(lockedMeta.ID) {
+		t.Fatalf("locked key %s was not persisted after lock release", lockedMeta.ID)
+	}
+	if isRecorded(revokedMeta.ID) {
+		t.Fatalf("revoked key %s updated last_used_at after final FlushKeyUse", revokedMeta.ID)
+	}
+	assertClientAndIP(freeMeta.ID, "openai-sdk", "192.0.2.20")
+	assertClientAndIP(lockedMeta.ID, "claude-code", "192.0.2.10")
+}
+
+func TestPostgresKeyUseBatchMonotonicityAndDisabledDrop(t *testing.T) {
+	a, _ := lockReplicas(t)
+	plain, meta, err := a.g.Access.CreateKey("bob", "mono")
+	if err != nil {
+		t.Fatal(err)
+	}
+	req1 := httptest.NewRequest("GET", "/v1/models", nil)
+	req1.RemoteAddr = "203.0.113.9:1234"
+	req1.Header.Set("Authorization", "Bearer "+plain)
+	req1.Header.Set("User-Agent", "openai/python 1.0")
+	if _, err := a.g.Access.AuthenticateRequest(req1); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.g.Access.FlushKeyUse(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	db := a.g.Access.SQLiteStore().DB()
+	var baseUsed, baseSeen string
+	if err := db.QueryRow(`SELECT k.last_used_at, t.seen_at FROM api_keys k JOIN api_key_ip_times t ON t.key_id = k.id WHERE k.id = $1`, meta.ID).Scan(&baseUsed, &baseSeen); err != nil {
+		t.Fatal(err)
+	}
+	// Send a newer request with empty UA and no valid IP; existing IP/UA/seen_at must remain intact.
+	req2 := httptest.NewRequest("GET", "/v1/models", nil)
+	req2.RemoteAddr = "not-an-ip"
+	req2.Header.Set("Authorization", "Bearer "+plain)
+	if _, err := a.g.Access.AuthenticateRequest(req2); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.g.Access.FlushKeyUse(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	var gotUsed, gotIP, gotUA, gotClient, gotSeen string
+	if err := db.QueryRow(`
+		SELECT k.last_used_at, k.last_used_ip, k.last_used_ua, c.last_client, t.seen_at
+		FROM api_keys k
+		JOIN api_key_clients c ON c.key_id = k.id
+		JOIN api_key_ip_times t ON t.key_id = k.id
+		WHERE k.id = $1
+	`, meta.ID).Scan(&gotUsed, &gotIP, &gotUA, &gotClient, &gotSeen); err != nil {
+		t.Fatal(err)
+	}
+	if gotUsed < baseUsed || gotIP != "203.0.113.9" || gotUA != "openai-sdk" || gotClient != "none" || gotSeen != baseSeen {
+		t.Fatalf("unexpected PG monotonic result: used=%s (base=%s) ip=%s ua=%s client=%s seen=%s (base=%s)", gotUsed, baseUsed, gotIP, gotUA, gotClient, gotSeen, baseSeen)
+	}
+
+	// Enqueue an authorized request before disabling bob so FlushKeyUse actually runs
+	// writePostgres against a disabled principal and exercises its disabled_at guard.
+	req3 := httptest.NewRequest("GET", "/v1/models", nil)
+	req3.RemoteAddr = "198.51.100.7:1234"
+	req3.Header.Set("Authorization", "Bearer "+plain)
+	req3.Header.Set("User-Agent", "curl/8.5.0")
+	if _, err := a.g.Access.AuthenticateRequest(req3); err != nil {
+		t.Fatalf("pre-disable AuthenticateRequest failed: %v", err)
+	}
+	nowStr := time.Now().UTC().Format("2006-01-02T15:04:05.000000000Z")
+	if _, err := db.Exec(`
+		INSERT INTO principals (id, name, email, groups_json, source, provisioned, principal_kind, disabled_at, created_at, updated_at)
+		VALUES ('bob', 'Bob', '', '["eng"]', 'config', 0, 'human', $1, $1, $1)
+		ON CONFLICT(id) DO UPDATE SET disabled_at = excluded.disabled_at
+	`, nowStr); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.g.Access.FlushKeyUse(t.Context()); err != nil {
+		t.Fatalf("FlushKeyUse after disable: %v", err)
+	}
+	var afterUsed, afterIP, afterClient string
+	if err := db.QueryRow(`
+		SELECT k.last_used_at, k.last_used_ip, c.last_client
+		FROM api_keys k
+		JOIN api_key_clients c ON c.key_id = k.id
+		WHERE k.id = $1
+	`, meta.ID).Scan(&afterUsed, &afterIP, &afterClient); err != nil {
+		t.Fatal(err)
+	}
+	if afterUsed != gotUsed || afterIP != "203.0.113.9" || afterClient != "none" {
+		t.Fatalf("disabled bob mutated telemetry in writePostgres: used=%s ip=%s client=%s", afterUsed, afterIP, afterClient)
+	}
+
+	req4 := httptest.NewRequest("GET", "/v1/models", nil)
+	req4.RemoteAddr = "198.51.100.8:1234"
+	req4.Header.Set("Authorization", "Bearer "+plain)
+	req4.Header.Set("User-Agent", "curl/8.5.0")
+	if _, err := a.g.Access.AuthenticateRequest(req4); !errors.Is(err, access.ErrUnauthenticated) {
+		t.Fatalf("disabled bob got %v, want ErrUnauthenticated", err)
 	}
 }

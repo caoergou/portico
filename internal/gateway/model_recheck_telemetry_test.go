@@ -45,6 +45,10 @@ func TestManagedModelRecheckWritesKeyTelemetryOnce(t *testing.T) {
 				t.Fatal(err)
 			}
 			checkUpdates := func(stage string) {
+				if err := e.g.Access.FlushKeyUse(context.Background()); err != nil {
+					t.Errorf("%s: flush key telemetry: %v", stage, err)
+					return
+				}
 				var n int
 				if err := db.QueryRow(`SELECT count(*) FROM key_telemetry_updates WHERE key_id = ?`, meta.ID).Scan(&n); err != nil {
 					t.Errorf("%s: read telemetry count: %v", stage, err)

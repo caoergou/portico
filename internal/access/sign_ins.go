@@ -122,6 +122,9 @@ func (s *Service) SignIns(ctx context.Context, user, current string, now time.Ti
 	if out.Computers, err = st.sql.cliComputersTx(ctx, tx, user, now); err != nil {
 		return out, err
 	}
+	for i := range out.Computers {
+		st.keyUses.applyToCLIComputer(&out.Computers[i])
+	}
 	out.Since, err = st.sql.signInsSinceTx(ctx, tx)
 	return out, err
 }

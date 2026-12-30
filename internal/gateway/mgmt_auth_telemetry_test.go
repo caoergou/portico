@@ -136,6 +136,9 @@ func TestDeniedAdminAndMgmtRoutesDoNotWriteKeyTelemetry(t *testing.T) {
 		})
 	}
 
+	if err := f.g.Access.FlushKeyUse(t.Context()); err != nil {
+		t.Fatalf("FlushKeyUse after denied routes: %v", err)
+	}
 	if got := auditCount(); got != 0 {
 		t.Fatalf("api_keys.last_used_at trigger fired %d times on denied admin/mgmt routes, want 0", got)
 	}
@@ -145,6 +148,9 @@ func TestDeniedAdminAndMgmtRoutesDoNotWriteKeyTelemetry(t *testing.T) {
 
 	// 正向校验：触发器本身正常工作，数据面合法调用会触发一次 last_used_at 写入。
 	send("/v1/models", cidrKey, "192.0.2.7", http.StatusOK)
+	if err := f.g.Access.FlushKeyUse(t.Context()); err != nil {
+		t.Fatalf("FlushKeyUse after /v1/models: %v", err)
+	}
 	if got := auditCount(); got != 1 {
 		t.Fatalf("sanity check: expected trigger count 1 after /v1/models, got %d", got)
 	}

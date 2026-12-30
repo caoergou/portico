@@ -305,6 +305,10 @@ func TestScopedAPIKeyColumnsValidationAndAuthEnforcement(t *testing.T) {
 		t.Fatalf("AuthenticateRequest allowed IP = (%+v, %v)", p, err)
 	}
 
+	if err := svc.FlushKeyUse(ctx); err != nil {
+		t.Fatalf("FlushKeyUse: %v", err)
+	}
+
 	var modelsJSON, cidr, usedAt, usedIP, usedUA string
 	var gotSubBudget int64
 	if err := svc.SQLiteStore().DB().QueryRowContext(ctx, `

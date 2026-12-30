@@ -62,18 +62,19 @@ func (s *Service) ListMemberKeysForAdmin(ctx context.Context, user string) ([]Ad
 	if st == nil {
 		return nil, ErrNoStore
 	}
-	st.mu.Lock()
-	defer st.mu.Unlock()
 	out := []AdminMemberKey{}
-	err := st.sql.WithTx(ctx, func(tx *sql.Tx) error {
-		exists, err := s.userExistsTx(ctx, tx, user)
-		if err != nil {
-			return err
-		}
-		if !exists {
-			return ErrNotFound
-		}
-		rows, err := tx.QueryContext(ctx, st.sql.rebind(`
+	err := func() error {
+		st.mu.Lock()
+		defer st.mu.Unlock()
+		return st.sql.WithTx(ctx, func(tx *sql.Tx) error {
+			exists, err := s.userExistsTx(ctx, tx, user)
+			if err != nil {
+				return err
+			}
+			if !exists {
+				return ErrNotFound
+			}
+			rows, err := tx.QueryContext(ctx, st.sql.rebind(`
 			SELECT k.id, k.name, k.prefix, k.created_at, k.last_used_at, COALESCE(c.last_client, ''), COALESCE(k.last_used_ip, ''), k.principal_kind = 'service'
 			FROM api_keys k
 			LEFT JOIN service_accounts sa ON k.principal_kind = 'service' AND sa.id = k.user_id
@@ -85,28 +86,32 @@ func (s *Service) ListMemberKeysForAdmin(ctx context.Context, user string) ([]Ad
 			  )
 			ORDER BY k.created_at DESC, k.id ASC
 		`), user, user)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var item AdminMemberKey
-			var createdRaw string
-			var lastRaw sql.NullString
-			if err := rows.Scan(&item.ID, &item.Name, &item.Prefix, &createdRaw, &lastRaw, &item.LastClient, &item.LastUsedIP, &item.ServiceAccount); err != nil {
+			if err != nil {
 				return err
 			}
-			item.CreatedAt, _ = parseTimeFlexible(createdRaw)
-			if t, _ := parseNullTime(lastRaw); t != nil {
-				lu := *t
-				item.LastUsedAt = &lu
+			defer rows.Close()
+			for rows.Next() {
+				var item AdminMemberKey
+				var createdRaw string
+				var lastRaw sql.NullString
+				if err := rows.Scan(&item.ID, &item.Name, &item.Prefix, &createdRaw, &lastRaw, &item.LastClient, &item.LastUsedIP, &item.ServiceAccount); err != nil {
+					return err
+				}
+				item.CreatedAt, _ = parseTimeFlexible(createdRaw)
+				if t, _ := parseNullTime(lastRaw); t != nil {
+					lu := *t
+					item.LastUsedAt = &lu
+				}
+				out = append(out, item)
 			}
-			out = append(out, item)
-		}
-		return rows.Err()
-	})
+			return rows.Err()
+		})
+	}()
 	if err != nil {
 		return nil, err
+	}
+	for i := range out {
+		st.keyUses.applyToAdminMemberKey(&out[i])
 	}
 	return out, nil
 }
