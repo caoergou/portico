@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -34,6 +35,33 @@ type env struct {
 	srv *httptest.Server
 	g   *Gateway
 	up  *mcp.MockUpstream
+
+	handlerMu sync.Mutex
+	routes    fixtureRoutes
+	handler   http.Handler
+}
+
+// Gateway.routes binds these when registering handlers. Tests may install
+// a mock provider, change the role or enable the public demo after setup.
+type fixtureRoutes struct {
+	g    *Gateway
+	role Role
+	mock *auth.MockIDP
+	demo *PublicDemo
+}
+
+func (e *env) requestHandler() http.Handler {
+	e.handlerMu.Lock()
+	defer e.handlerMu.Unlock()
+	routes := fixtureRoutes{g: e.g, role: e.g.Role(), demo: e.g.PublicDemo}
+	if e.g.Auth != nil {
+		routes.mock = e.g.Auth.Mock
+	}
+	if e.routes != routes {
+		e.handler = e.g.Handler()
+		e.routes = routes
+	}
+	return e.handler
 }
 
 func setup(t *testing.T) *env {
@@ -107,9 +135,10 @@ meter:
 	g := New(cfg, plugins, ledger, catalog.New())
 	g.SetExperimentalCapabilityHubEnabled(true)
 	g.Access.UseStore("")
-	srv := httptest.NewServer(g.Handler())
-	t.Cleanup(srv.Close)
-	return &env{t, srv, g, up}
+	e := &env{t: t, g: g, up: up}
+	e.srv = httptest.NewServer(e.requestHandler())
+	t.Cleanup(e.srv.Close)
+	return e
 }
 
 func (e *env) do(method, path, key string, body any) (int, map[string]any, string) {
@@ -152,6 +181,55 @@ func toolNames(res map[string]any) []string {
 		names = append(names, t.(map[string]any)["name"].(string))
 	}
 	return names
+}
+
+func TestFixtureHandlerReuse(t *testing.T) {
+	f := newSvcFixture(t)
+	const discovery = "/mock-idp/.well-known/openid-configuration"
+	// The fixture installed a mock provider after setup built its server.
+	f.req("GET", discovery, "", "", nil, 200)
+	mounted := f.handler
+	calls := 0
+	f.handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		mounted.ServeHTTP(w, r)
+	})
+	f.req("GET", discovery, "", "", nil, 200)
+	if w := limitsResponse(f.env, "GET", discovery, "", "", ""); w.Code != 200 {
+		t.Fatalf("discovery returned %d", w.Code)
+	}
+	if w := pinCall(f.env, "", "/v1/chat/completions", pinChat, nil); w.Code != 401 {
+		t.Fatalf("anonymous chat returned %d", w.Code)
+	}
+	if calls != 3 {
+		t.Fatalf("only %d of 3 helpers used the mounted handler", calls)
+	}
+
+	f.g.SetRole(RoleProxy)
+	f.req("GET", discovery, "", "", nil, 404)
+	f.g.SetRole(RoleAll)
+	f.req("GET", discovery, "", "", nil, 200)
+	f.g.PublicDemo = &PublicDemo{}
+	f.req("GET", discovery, "", "", nil, 403)
+	f.g.PublicDemo = nil
+	f.req("GET", discovery, "", "", nil, 200)
+}
+
+func TestFixtureHandlerFollowsReplacementGateway(t *testing.T) {
+	// Some replica tests construct an env without starting a test server.
+	first, second := setup(t), setup(t)
+	second.g.SetExperimentalCapabilityHubEnabled(false)
+	e := &env{g: first.g}
+	call := func() int {
+		return pinCall(e, "ka", "/v1/images/generations", "{}", nil).Code
+	}
+	if got := call(); got != 400 {
+		t.Fatalf("missing prompt returned %d", got)
+	}
+	e.g = second.g
+	if got := call(); got != 404 {
+		t.Fatalf("disabled image route returned %d", got)
+	}
 }
 
 func TestAuthAndModels(t *testing.T) {

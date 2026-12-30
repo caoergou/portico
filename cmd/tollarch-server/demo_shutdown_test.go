@@ -34,6 +34,7 @@ func TestDemoShutdownWithUnfinishedBody(t *testing.T) {
 	previous := slog.Default()
 	slog.SetDefault(slog.New(slog.NewTextHandler(&log, nil)))
 	defer slog.SetDefault(previous)
+	finished := watchMeterEvents(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	reader, writer := io.Pipe()
@@ -85,6 +86,9 @@ func TestDemoShutdownWithUnfinishedBody(t *testing.T) {
 	case err := <-done:
 		if err != nil {
 			t.Fatal(err)
+		}
+		if events := finished(); len(events) != 1 || events[0].Status != "error" {
+			t.Errorf("events of one unfinished request: %+v", events)
 		}
 		if !slices.Equal(waits, []time.Duration{5 * time.Second, 2 * time.Second}) {
 			t.Errorf("shutdown timeouts = %v, want 5s then 2s", waits)

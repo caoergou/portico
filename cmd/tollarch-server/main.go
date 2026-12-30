@@ -138,6 +138,7 @@ func dispatchOperatorCommand(rawArgs []string) error {
 var (
 	serverRole         = gateway.RoleAll
 	serverDrainTimeout time.Duration
+	beforeListen       = func(*gateway.Gateway) {} // replaced by tests only
 )
 
 func load(args []string, name string) (*config.Config, []*manifest.Manifest, error) {
@@ -351,6 +352,7 @@ func serve(args []string) error {
 		}
 		defer stopOperator()
 	}
+	beforeListen(g)
 	requests, cancelRequests := context.WithCancelCause(context.Background())
 	defer cancelRequests(nil)
 	srv := g.NewHTTPServer(cfg.Listen)
@@ -386,7 +388,7 @@ func serve(args []string) error {
 		return err
 	}
 	err = <-drained
-	g.Bus.Wait()
+	g.FinishBackground()
 	return err
 }
 

@@ -116,7 +116,7 @@ func TestGatewayExtMeterDispatcher(t *testing.T) {
 		UserID:     "alice",
 		Capability: "model:chat",
 		Status:     "succeeded",
-		CostMicros: 500,
+		CostMicros: new(int64(500)),
 		Currency:   "USD",
 		OccurredAt: time.Now().UTC(),
 	}
@@ -125,7 +125,7 @@ func TestGatewayExtMeterDispatcher(t *testing.T) {
 	}
 	select {
 	case got := <-sink.ch:
-		if got.RequestID != "req-m1" || got.CostMicros != 500 {
+		if got.RequestID != "req-m1" || got.CostMicros == nil || *got.CostMicros != 500 {
 			t.Fatalf("unexpected MeterEvent: %+v", got)
 		}
 	case <-time.After(time.Second):

@@ -82,19 +82,31 @@ func otlpInt(k string, v int64) otlpKeyValue {
 }
 
 // Emit sends one immutable, content-free MeterEvent using the OTLP/HTTP v1
-// Logs JSON wire format.
+// Logs JSON wire format. An unknown count or cost has no attribute.
 func (s *OTLPMeterSink) Emit(ctx context.Context, ev MeterEvent) error {
 	attrs := []otlpKeyValue{
 		otlpStr("tollarch.request_id", ev.RequestID),
 		otlpStr("tollarch.user_id", ev.UserID),
 		otlpStr("tollarch.capability", ev.Capability),
 		otlpStr("tollarch.status", ev.Status),
-		otlpInt("tollarch.input_tokens", ev.InputTokens),
-		otlpInt("tollarch.output_tokens", ev.OutputTokens),
-		otlpInt("tollarch.cache_read_tokens", ev.CacheRead),
-		otlpInt("tollarch.cache_write_tokens", ev.CacheWrite),
-		otlpInt("tollarch.cost_micros", ev.CostMicros),
 		otlpInt("tollarch.latency_ms", ev.LatencyMS),
+	}
+	for _, known := range []struct {
+		key   string
+		value *int64
+	}{
+		{"tollarch.input_tokens", ev.InputTokens},
+		{"tollarch.output_tokens", ev.OutputTokens},
+		{"tollarch.cache_read_tokens", ev.CacheRead},
+		{"tollarch.cache_write_tokens", ev.CacheWrite},
+		{"tollarch.cost_micros", ev.CostMicros},
+	} {
+		if known.value != nil {
+			attrs = append(attrs, otlpInt(known.key, *known.value))
+		}
+	}
+	if ev.CostIncomplete {
+		attrs = append(attrs, otlpStr("tollarch.cost_incomplete", "true"))
 	}
 	if ev.KeyID != "" {
 		attrs = append(attrs, otlpStr("tollarch.key_id", ev.KeyID))

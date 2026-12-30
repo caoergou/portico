@@ -28,6 +28,7 @@ import (
 
 	"github.com/caoergou/tollarch/internal/access"
 	"github.com/caoergou/tollarch/internal/config"
+	"github.com/caoergou/tollarch/internal/ext"
 	"github.com/caoergou/tollarch/internal/gateway"
 	"github.com/caoergou/tollarch/internal/meter"
 	"github.com/caoergou/tollarch/internal/seal"
@@ -581,8 +582,46 @@ func TestServeShutdownChild(t *testing.T) {
 	if config == "" {
 		t.Skip("serve subprocess only")
 	}
+	finished := watchMeterEvents(t)
 	if err := serve([]string{"-config", config}); err != nil {
 		t.Fatal(err)
+	}
+	events := finished()
+	if len(events) != 1 || events[0].Status != "ok" || events[0].InputTokens == nil || *events[0].InputTokens != 3 {
+		t.Fatalf("events of one stream: %+v", events)
+	}
+}
+
+type meterSink func(ext.MeterEvent)
+
+func (meterSink) ID() string { return "test" }
+func (f meterSink) Emit(_ context.Context, ev ext.MeterEvent) error {
+	f(ev)
+	return nil
+}
+
+// watchMeterEvents gives the next gateway of a command a sink. Call the result
+// when the command has returned: it requires that the command closed the
+// dispatcher, which delivers what is queued, and returns the events.
+func watchMeterEvents(t *testing.T) func() []ext.MeterEvent {
+	t.Helper()
+	var events []ext.MeterEvent // by one worker, read after it has ended
+	var sinks *ext.MeterDispatcher
+	previous := beforeListen
+	t.Cleanup(func() { beforeListen = previous })
+	beforeListen = func(g *gateway.Gateway) {
+		sinks = ext.NewMeterDispatcher(16, 1, meterSink(func(ev ext.MeterEvent) { events = append(events, ev) }))
+		g.MeterOut = sinks
+	}
+	return func() []ext.MeterEvent {
+		t.Helper()
+		if sinks == nil {
+			t.Fatal("the command did not offer its gateway")
+		}
+		if sinks.Emit(ext.MeterEvent{}) {
+			t.Fatal("the command returned with its meter sinks still open")
+		}
+		return events
 	}
 }
 

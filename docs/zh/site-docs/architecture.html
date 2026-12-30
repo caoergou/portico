@@ -151,8 +151,8 @@
 <p>For a model call, follow the request ID from authentication to settlement. An OIDC sign-in establishes a console session. The client uses a gateway key for model requests. The review order comes from <a href="invariants.html#inv-01-pipeline-order">INV-01</a>.</p>
 <ol>
 <li>Identify the person or service account and authorize the requested model.</li>
-<li>Check the applicable limits and reserve funds before contacting a provider.</li>
-<li>Select a compatible route and recheck access before each attempt. A request can have multiple attempts only when safe to retry.</li>
+<li>Check the daily quota of the caller. The candidate routes can be looked up before this check, and a request without one ends there.</li>
+<li>Select a compatible route and recheck access before each attempt. Generation, embeddings and rerank calls reserve against applicable spending limits before each attempt. Audio calls check the budget once without placing a hold. A request can have multiple attempts only when safe to retry.</li>
 <li>Settle known usage and record the outcome. Keep missing usage or prices visible. A refusal must also be traceable.</li>
 </ol>
 <p>Typical responses include <code>401</code> for an unknown caller, <code>403</code> for a missing entitlement, <code>400</code> for unsupported fields, <code>402 budget_exhausted</code> for a spending limit and <code>429</code> for rate limiting. Use <code>X-Tollarch-Request-Id</code> to distinguish a local refusal from a provider failure.</p>
@@ -212,7 +212,8 @@
 <h2 id="identity">Identity</h2>
 <p>Tollarch is an OIDC relying party. A dedicated provider client signs people into the portal. Tollarch checks its local identity and key records for each authenticated call. Disabling access at the provider controls future sign-ins. Automatic deactivation of issued gateway keys based on provider events is planned.</p>
 <h2 id="plugins">Plugins</h2>
-<p>A plugin is a manifest plus, when needed, an adapter. See <a href="https://github.com/caoergou/tollarch/blob/main/docs/plugin-manifest.md">plugin-manifest.md</a> for the manifest and <a href="https://github.com/caoergou/tollarch/blob/main/docs/plugin-model.md">plugin-model.md</a> for trust tiers, hooks and service seams.</p>
+<p>A plugin is a manifest plus, when needed, an adapter. See <a href="https://github.com/caoergou/tollarch/blob/main/docs/plugin-manifest.md">plugin-manifest.md</a> for the manifest and <a href="https://github.com/caoergou/tollarch/blob/main/docs/plugin-model.md">plugin-model.md</a> for trust rings, extension stages and which of them are connected.</p>
+<p>Of the extension stages only the meter event is connected. The builtin ledger listener sends one event for each request record whose write the ledger acknowledged; the seeded records of the demo have none. When the write that creates a record is not acknowledged, the gateway sends no event and logs the request ID. When only the outcome of the settlement is unknown, it tries to read the record back: when it finds the row, the event describes it, and otherwise the gateway sends no event and logs the request ID. A normal HTTP shutdown tries to deliver the queued events for at most ten seconds and drops the rest. The sinks and the extensions together delay the exit by at most eleven seconds, also when a sink ignores cancellation or an extension does not finish its cleanup. The gateway's own log writes about them come on top.</p>
 <table>
 <thead>
 <tr>
@@ -234,7 +235,7 @@
 </tr>
 <tr>
 <td>Built-in hook</td>
-<td>Quota, metering, routing strategy, audit</td>
+<td>Entitlement, quota, metering (<code>internal/hooks</code>)</td>
 <td>In process, maintained by the core team</td>
 </tr>
 </tbody>

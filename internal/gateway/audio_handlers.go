@@ -119,7 +119,7 @@ func (g *Gateway) handleAudioMultipart(w http.ResponseWriter, r *http.Request, e
 	selfhost := g.Cfg.Profile == "selfhost"
 
 	firstID := strings.TrimPrefix(cands[0].id, "model:")
-	call, err := g.beginModel(w, r, firstID, asked, cands[0].slotRevision)
+	call, err := g.beginModel(w, r, firstID, asked, cands[0].slotRevision, cands[0].revision != 0)
 	if err != nil {
 		writeErr(w, err)
 		return
@@ -150,7 +150,7 @@ func (g *Gateway) handleAudioMultipart(w http.ResponseWriter, r *http.Request, e
 
 		if g.Ledger != nil && g.Ledger.HasStore() && call.ledgerIntentID == "" {
 			task := taskFromContext(ctx)
-			intentID, intentErr := g.Ledger.BeginAttempt(ctx, meter.AttemptIntent{
+			intentErr := g.beginIntent(ctx, call, meter.AttemptIntent{
 				SessionKeyHash: task.hash,
 				SessionSource:  task.source,
 				RequestID:      call.RequestID,
@@ -179,9 +179,6 @@ func (g *Gateway) handleAudioMultipart(w http.ResponseWriter, r *http.Request, e
 				g.Bus.Emit(ctx, hooks.MeterRecord, call)
 				writeErr(w, errLedgerUnavailable)
 				return
-			}
-			if intentErr == nil {
-				call.ledgerIntentID = intentID
 			}
 		}
 
@@ -417,7 +414,7 @@ func (g *Gateway) handleAudioSpeech(w http.ResponseWriter, r *http.Request) {
 	selfhost := g.Cfg.Profile == "selfhost"
 
 	firstID := strings.TrimPrefix(cands[0].id, "model:")
-	call, err := g.beginModel(w, r, firstID, asked, cands[0].slotRevision)
+	call, err := g.beginModel(w, r, firstID, asked, cands[0].slotRevision, cands[0].revision != 0)
 	if err != nil {
 		writeErr(w, err)
 		return
@@ -462,7 +459,7 @@ func (g *Gateway) handleAudioSpeech(w http.ResponseWriter, r *http.Request) {
 
 		if g.Ledger != nil && g.Ledger.HasStore() && call.ledgerIntentID == "" {
 			task := taskFromContext(ctx)
-			intentID, intentErr := g.Ledger.BeginAttempt(ctx, meter.AttemptIntent{
+			intentErr := g.beginIntent(ctx, call, meter.AttemptIntent{
 				SessionKeyHash: task.hash,
 				SessionSource:  task.source,
 				RequestID:      call.RequestID,
@@ -491,9 +488,6 @@ func (g *Gateway) handleAudioSpeech(w http.ResponseWriter, r *http.Request) {
 				g.Bus.Emit(ctx, hooks.MeterRecord, call)
 				writeErr(w, errLedgerUnavailable)
 				return
-			}
-			if intentErr == nil {
-				call.ledgerIntentID = intentID
 			}
 		}
 

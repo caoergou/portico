@@ -7,7 +7,9 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
+	"unicode"
 )
 
 const searchLimit = 40
@@ -40,7 +42,242 @@ var (
 		"minimax": {"minimax"}, "minimax-cn": {"minimax"}, "tencent-tokenhub": {"hy", "hunyuan"},
 		"mistral": {"mistral", "codestral", "ministral", "magistral"}, "xai": {"grok"},
 	}
+	// extraMakerChineseAliases supplements maker.zhName from makers.go with
+	// maker/provider names only, never model-family names that could match
+	// third-party models hosted on a cloud.
+	extraMakerChineseAliases = map[string][]string{
+		"DeepSeek":      {"深度求索"},
+		"Google":        {"谷歌"},
+		"Alibaba Cloud": {"阿里云百炼", "百炼"},
+		"Zhipu AI":      {"智谱清言"},
+		"Volcengine":    {"火山方舟", "字节跳动"},
+		"Tencent":       {"腾讯云"},
+		"MiniMax":       {"稀宇", "稀宇科技"},
+		"StepFun":       {"阶跃"},
+	}
+	// extraMakerSearchStems supplements makers whose makers.go entry omits stems
+	// (because their first-party list contains only their own models), so search
+	// can still attribute reseller/cloud entries that are absent from the maker's
+	// own list or carry :free/:tee tags.
+	extraMakerSearchStems = map[string][]string{
+		"DeepSeek": {"deepseek"},
+		"Google":   {"gemini", "gemma", "lyria", "deep-research"},
+	}
+	// extraProviderChineseAliases matches provider-specific Chinese labels.
+	// google-vertex matches "谷歌云" directly and inherits Google's "谷歌" at
+	// substring rank (2), matching English Search("google", "google-vertex").
+	extraProviderChineseAliases = map[string][]string{
+		"google-vertex": {"谷歌云"},
+	}
+	chineseAliasesOnce     sync.Once
+	providerChineseAliases map[string][]chineseAlias
+	makerChineseEntries    []makerChineseEntry
 )
+
+type chineseAlias struct {
+	raw     string
+	compact string
+	maxRank int // 0 means unconstrained (1 exact, 2 substring); 2 caps at substring rank
+}
+
+type makerChineseEntry struct {
+	aliases []chineseAlias
+	stems   []string
+}
+
+type chineseQueryPlan struct {
+	providers map[string]int
+	stems     []string
+}
+
+func normalizeChineseSearch(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsSpace(r) || r == '-' || r == '.' || r == '_' {
+			return -1
+		}
+		return unicode.ToLower(r)
+	}, s)
+}
+
+func hasNonASCII(s string) bool {
+	for i := range len(s) {
+		if s[i] >= 0x80 {
+			return true
+		}
+	}
+	return false
+}
+
+func initChineseMakerAliases() {
+	chineseAliasesOnce.Do(func() {
+		providerChineseAliases = make(map[string][]chineseAlias, len(makers)*2)
+		addAliases := func(dst []chineseAlias, seen map[string]bool, maxRank int, names ...string) []chineseAlias {
+			for _, name := range names {
+				raw := strings.ToLower(strings.TrimSpace(name))
+				if raw == "" || seen[raw] {
+					continue
+				}
+				seen[raw] = true
+				dst = append(dst, chineseAlias{raw: raw, compact: normalizeChineseSearch(raw), maxRank: maxRank})
+			}
+			return dst
+		}
+		var googleAliases []chineseAlias
+		for _, m := range makers {
+			seen := make(map[string]bool)
+			var aliases []chineseAlias
+			if m.zhName != "" {
+				aliases = addAliases(aliases, seen, 0, m.zhName)
+			}
+			aliases = addAliases(aliases, seen, 0, extraMakerChineseAliases[m.name]...)
+			if len(aliases) == 0 {
+				continue
+			}
+			stems := append(slices.Clone(m.stems), extraMakerSearchStems[m.name]...)
+			for _, l := range m.lists {
+				providerChineseAliases[l.id] = aliases
+			}
+			makerChineseEntries = append(makerChineseEntries, makerChineseEntry{
+				aliases: aliases,
+				stems:   stems,
+			})
+			if m.name == "Google" {
+				googleAliases = aliases
+			}
+		}
+		for pid, names := range extraProviderChineseAliases {
+			seen := make(map[string]bool)
+			aliases := addAliases(nil, seen, 0, names...)
+			if pid == "google-vertex" {
+				for _, ga := range googleAliases {
+					if !seen[ga.raw] {
+						seen[ga.raw] = true
+						aliases = append(aliases, chineseAlias{raw: ga.raw, compact: ga.compact, maxRank: 2})
+					}
+				}
+			}
+			if len(aliases) > 0 {
+				providerChineseAliases[pid] = aliases
+			}
+		}
+	})
+}
+
+func matchChineseAliases(aliases []chineseAlias, query, compactQuery string) int {
+	best := -1
+	for _, a := range aliases {
+		rank := -1
+		if a.raw == query || a.compact == compactQuery {
+			rank = 1
+		} else if strings.Contains(a.raw, query) || strings.Contains(a.compact, compactQuery) {
+			rank = 2
+		}
+		if rank < 0 {
+			continue
+		}
+		if a.maxRank > rank {
+			rank = a.maxRank
+		}
+		if rank == 1 {
+			return 1
+		}
+		best = rank
+	}
+	return best
+}
+
+// buildChineseQueryPlan resolves matching providers and maker stems once per
+// non-ASCII query, avoiding per-entry work for ASCII or non-matching queries.
+func buildChineseQueryPlan(query string) *chineseQueryPlan {
+	if query == "" || !hasNonASCII(query) {
+		return nil
+	}
+	compactQuery := normalizeChineseSearch(query)
+	if compactQuery == "" {
+		return nil
+	}
+	initChineseMakerAliases()
+	var providers map[string]int
+	for pid, aliases := range providerChineseAliases {
+		if rank := matchChineseAliases(aliases, query, compactQuery); rank >= 0 {
+			if providers == nil {
+				providers = make(map[string]int)
+			}
+			providers[pid] = rank
+		}
+	}
+	var stems []string
+	var seenStems map[string]bool
+	for _, entry := range makerChineseEntries {
+		if matchChineseAliases(entry.aliases, query, compactQuery) < 0 {
+			continue
+		}
+		for _, stem := range entry.stems {
+			if seenStems == nil {
+				seenStems = make(map[string]bool)
+			}
+			if !seenStems[stem] {
+				seenStems[stem] = true
+				stems = append(stems, stem)
+			}
+		}
+	}
+	if len(providers) == 0 && len(stems) == 0 {
+		return nil
+	}
+	return &chineseQueryPlan{providers: providers, stems: stems}
+}
+
+// chineseSearchModelKey normalizes a model ID for search attribution without
+// dropping :free/:tee or free-tagged variants (unlike pricing's officialKey).
+func chineseSearchModelKey(raw string) string {
+	s := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(raw)), "model:")
+	s = strings.ToLower(CleanRelayModelSlug(s))
+	s = s[strings.LastIndexByte(s, '/')+1:]
+	s = strings.TrimLeft(s, "~")
+	if cut := strings.IndexByte(s, ':'); cut >= 0 {
+		s = s[:cut]
+	}
+	for _, prefix := range browseRegionalPfx {
+		s = strings.TrimPrefix(s, prefix)
+	}
+	for _, vendor := range []string{"anthropic.", "amazon.", "meta.", "mistral.", "cohere.", "ai21."} {
+		s = strings.TrimPrefix(s, vendor)
+	}
+	return officialKeyDashes.Replace(s)
+}
+
+func matchesSearchStem(key, stem string) bool {
+	if !strings.HasPrefix(key, stem) {
+		return false
+	}
+	// Short stems such as Tencent's "hy" must stop at a token or digit boundary
+	// so unrelated models like "hydra-1-flash" are not mis-attributed.
+	if len(stem) <= 2 && len(key) > len(stem) {
+		ch := key[len(stem)]
+		return ch == '-' || ch == '_' || ch == '.' || (ch >= '0' && ch <= '9')
+	}
+	return true
+}
+
+func (p *chineseQueryPlan) matchRank(entry SearchEntry) int {
+	if p == nil {
+		return -1
+	}
+	if rank, ok := p.providers[entry.ProviderID]; ok {
+		return rank
+	}
+	if len(p.stems) == 0 {
+		return -1
+	}
+	key := chineseSearchModelKey(entry.Model.ID)
+	for _, stem := range p.stems {
+		if matchesSearchStem(key, stem) {
+			return 2
+		}
+	}
+	return -1
+}
 
 // entryIndex is built once for each set of models, published with its catalog
 // snapshot and then only read.
@@ -262,6 +499,7 @@ func (c *Catalog) search(query, provider string, limit int, newest bool) SearchR
 
 	raw := strings.TrimSpace(query)
 	query = strings.ToLower(raw)
+	chinesePlan := buildChineseQueryPlan(query)
 	if query == "" && provider != "" {
 		var matches []SearchEntry
 		idSet := make(map[string]struct{})
@@ -288,7 +526,7 @@ func (c *Catalog) search(query, provider string, limit int, newest bool) SearchR
 		var matches []match
 		words := searchSeparators.Replace(query)
 		for i, entry := range entries {
-			if entry.matchRank(query) >= 0 || entry.matchesWords(words) {
+			if entry.matchRank(query) >= 0 || entry.matchesWords(words) || chinesePlan.matchRank(entry) >= 0 {
 				key := officialKey(entry.Model.ID)
 				owners := official[key]
 				if len(owners) == 0 {
@@ -349,6 +587,9 @@ func (c *Catalog) search(query, provider string, limit int, newest bool) SearchR
 			continue
 		}
 		rank := entry.matchRank(query)
+		if rank < 0 {
+			rank = chinesePlan.matchRank(entry)
+		}
 		if rank < 0 {
 			continue
 		}
