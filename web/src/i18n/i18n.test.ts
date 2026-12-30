@@ -50,8 +50,15 @@ describe("first-run and gateway terminology", () => {
     // The sign-in page names a button and the page it is on.
     for (const texts of [en, zhCN]) for (const name of ["devices.others", "nav.account"] as const) expect(texts["signin.browserOnly"]).toContain(texts[name])
     expect(en["setup.token"]).toBe("Setup code")
-    expect(zhCN["tools.secret"]).toContain("不要让我在聊天中粘贴密钥。")
+    expect(en["tools.agentIntro"]).toContain("never asks for a key in chat.")
+    expect(zhCN["tools.agentIntro"]).toContain("不会让你在聊天里粘贴密钥。")
     expect(translate("en", "tools.sent", "target")).toBe("New request received for model target.")
+  })
+
+  it.each(["tools.start", "tools.secret", "tools.finish"])("omits the retired setup prompt fragment %s", (key) => {
+    for (const [code, messages] of Object.entries(LOCALES)) {
+      expect(Object.hasOwn(messages, key), code).toBe(false)
+    }
   })
 
   it("keeps periods, unknown prices and permission outcomes distinct", () => {
