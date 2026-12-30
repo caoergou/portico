@@ -118,3 +118,217 @@ func TestSearchNewestWordsAndRetirement(t *testing.T) {
 		}
 	}
 }
+
+func TestSearchNewestChineseMakerNames(t *testing.T) {
+	c := NewEmbedded()
+	for query, want := range map[string]struct {
+		providers []string
+		stem      string
+	}{
+		"阿里云":        {[]string{"alibaba", "alibaba-cn"}, "qwen"},
+		"阿里":         {[]string{"alibaba", "alibaba-cn"}, "qwen"},
+		"阿里云百炼":      {[]string{"alibaba", "alibaba-cn"}, "qwen"},
+		"百炼":         {[]string{"alibaba", "alibaba-cn"}, "qwen"},
+		"智谱":         {[]string{"zhipuai", "zai"}, "glm"},
+		"智谱 AI":      {[]string{"zhipuai", "zai"}, "glm"},
+		"智谱AI":       {[]string{"zhipuai", "zai"}, "glm"},
+		"智谱-AI":      {[]string{"zhipuai", "zai"}, "glm"},
+		"智谱.AI":      {[]string{"zhipuai", "zai"}, "glm"},
+		"智谱_AI":      {[]string{"zhipuai", "zai"}, "glm"},
+		"智谱\u3000AI": {[]string{"zhipuai", "zai"}, "glm"},
+		"智谱\u00a0AI": {[]string{"zhipuai", "zai"}, "glm"},
+		"智谱清言":       {[]string{"zhipuai", "zai"}, "glm"},
+		"月之暗面":       {[]string{"moonshotai", "moonshotai-cn"}, "kimi"},
+		"深度求索":       {[]string{"deepseek"}, "deepseek"},
+		"火山引擎":       {[]string{"volcengine"}, ""},
+		"火山方舟":       {[]string{"volcengine"}, ""},
+		"字节跳动":       {[]string{"volcengine"}, ""},
+		"腾讯":         {[]string{"tencent-tokenhub"}, "hy"},
+		"腾讯云":        {[]string{"tencent-tokenhub"}, "hy"},
+		"阶跃星辰":       {[]string{"stepfun", "stepfun-ai"}, "step"},
+		"阶跃":         {[]string{"stepfun", "stepfun-ai"}, "step"},
+		"小米":         {[]string{"xiaomi"}, "mimo"},
+		"稀宇":         {[]string{"minimax", "minimax-cn"}, "minimax"},
+		"稀宇科技":       {[]string{"minimax", "minimax-cn"}, "minimax"},
+		"谷歌":         {[]string{"google", "google-vertex"}, "gemini"},
+		"谷歌云":        {[]string{"google-vertex"}, ""},
+	} {
+		got := c.SearchNewest(query)
+		if len(got.Models) == 0 {
+			t.Errorf("%q: no results", query)
+			continue
+		}
+		first := got.Models[0]
+		if !slices.Contains(want.providers, first.ProviderID) {
+			t.Errorf("%q: first entry from %s/%s, want provider in %v", query, first.ProviderID, first.Model.ID, want.providers)
+		}
+		if want.stem != "" && !matchesSearchStem(chineseSearchModelKey(first.Model.ID), want.stem) {
+			t.Errorf("%q: first entry %s/%s does not match maker stem %q", query, first.ProviderID, first.Model.ID, want.stem)
+		}
+	}
+	for _, unknown := range []string{"不存在的厂商", "。", "—"} {
+		if got := c.SearchNewest(unknown).Models; len(got) != 0 {
+			t.Errorf("%q: got %d entries, want 0", unknown, len(got))
+		}
+	}
+	// Whitespace-only query behaves like empty query; ASCII query is unaffected.
+	if got := c.SearchNewest("   ").Models; len(got) == 0 {
+		t.Error("whitespace-only query returned no results")
+	}
+	if got := c.SearchNewest("deepseek-v4").Models; len(got) == 0 || got[0].ProviderID != "deepseek" {
+		t.Errorf("ASCII query regression: got %+v", got)
+	}
+}
+
+func TestSearchChineseMakerRealSnapshotRecallAndBoundaries(t *testing.T) {
+	c := NewEmbedded()
+
+	// Tencent's short stem "hy" must not match unrelated perplexity/hydra-1-flash.
+	if got := c.Search("腾讯", "nano-gpt"); slices.ContainsFunc(got.Models, func(e SearchEntry) bool {
+		return e.Model.ID == "perplexity/hydra-1-flash"
+	}) {
+		t.Fatalf("Search(腾讯, nano-gpt) falsely matched perplexity/hydra-1-flash")
+	}
+	if got := c.SearchNewest("腾讯"); slices.ContainsFunc(got.Models, func(e SearchEntry) bool {
+		return e.Model.ID == "perplexity/hydra-1-flash"
+	}) {
+		t.Fatalf("SearchNewest(腾讯) falsely matched perplexity/hydra-1-flash")
+	}
+
+	// Real OpenRouter DeepSeek recall must match more than the 4 models on deepseek's own list.
+	dsOR := c.Search("深度求索", "openrouter")
+	if len(dsOR.Models) < 15 || !slices.ContainsFunc(dsOR.Models, func(e SearchEntry) bool {
+		return e.Model.ID == "deepseek/deepseek-r1-0528" || e.Model.ID == "deepseek/deepseek-chat"
+	}) {
+		t.Fatalf("Search(深度求索, openrouter): got %d models, missing reseller-only DeepSeek models", len(dsOR.Models))
+	}
+	dsNewest := c.SearchNewest("深度求索")
+	if len(dsNewest.Models) < 15 {
+		t.Fatalf("SearchNewest(深度求索): got %d models, want reseller-only DeepSeek models included", len(dsNewest.Models))
+	}
+
+	// Colon-suffixed :free and :tee variants must still match on OpenRouter.
+	zhipuOR := c.Search("智谱", "openrouter")
+	if !slices.ContainsFunc(zhipuOR.Models, func(e SearchEntry) bool { return e.Model.ID == "z-ai/glm-5.3:free" }) ||
+		!slices.ContainsFunc(zhipuOR.Models, func(e SearchEntry) bool { return e.Model.ID == "z-ai/glm-5.1:tee" }) {
+		t.Fatalf("Search(智谱, openrouter): missing :free or :tee GLM variants in %d results", len(zhipuOR.Models))
+	}
+
+	// Real OpenRouter Google recall must include gemma / preview models absent from google's list.
+	googleOR := c.Search("谷歌", "openrouter")
+	if !googleOR.Truncated && len(googleOR.Models) < 35 {
+		t.Fatalf("Search(谷歌, openrouter): got %d models (truncated=%v), expected broad Google recall", len(googleOR.Models), googleOR.Truncated)
+	}
+	if !slices.ContainsFunc(googleOR.Models, func(e SearchEntry) bool { return e.Model.ID == "google/gemini-2.5-pro-preview" }) {
+		t.Fatalf("Search(谷歌, openrouter): missing google/gemini-2.5-pro-preview")
+	}
+
+	// google-vertex matches "谷歌云" directly and "谷歌" at substring rank (parity with English "google").
+	if gv := c.Search("谷歌云", "google-vertex"); len(gv.Models) == 0 || !gv.Truncated {
+		t.Fatalf("Search(谷歌云, google-vertex): got %d (truncated=%v), want truncated google-vertex catalog", len(gv.Models), gv.Truncated)
+	}
+	// Truncation must be set when deduped matches exceed searchLimit.
+	if res := c.SearchNewest("阿里云"); !res.Truncated || len(res.Models) != searchLimit {
+		t.Fatalf("SearchNewest(阿里云): got %d (truncated=%v), want %d truncated", len(res.Models), res.Truncated, searchLimit)
+	}
+	// Search("深度求索", "alibaba-cn") must not return Qwen models hosted on alibaba-cn.
+	dsAlibaba := c.Search("深度求索", "alibaba-cn")
+	if len(dsAlibaba.Models) == 0 {
+		t.Fatal("Search(深度求索, alibaba-cn): got 0 models")
+	}
+	for _, entry := range dsAlibaba.Models {
+		if !matchesSearchStem(chineseSearchModelKey(entry.Model.ID), "deepseek") {
+			t.Errorf("Search(深度求索, alibaba-cn): unexpected non-DeepSeek model %s", entry.Model.ID)
+		}
+	}
+}
+
+func TestSearchChineseMakerInsideResellerAndCloud(t *testing.T) {
+	c := New()
+	c.SetModels("deepseek", Model{ID: "deepseek-v3", ReleaseDate: "2025-12"})
+	c.SetModels("zhipuai", Model{ID: "glm-5", ReleaseDate: "2026-02"})
+	c.SetModels("alibaba-cn",
+		Model{ID: "qwen-max", ReleaseDate: "2026-01"},
+		Model{ID: "deepseek-v3", ReleaseDate: "2026-03"},
+	)
+	c.SetModels("openrouter",
+		Model{ID: "deepseek/deepseek-v3", ReleaseDate: "2026-03"},
+		Model{ID: "z-ai/glm-5", ReleaseDate: "2026-02"},
+		Model{ID: "z-ai/glm-5:free", ReleaseDate: "2026-02"},
+		Model{ID: "openai/gpt-5", ReleaseDate: "2026-04"},
+	)
+	c.SetModels("google-vertex",
+		Model{ID: "claude-opus-4", ReleaseDate: "2026-05"},
+		Model{ID: "gemini-2.5-pro", ReleaseDate: "2026-04"},
+	)
+	c.SetModels("openai", Model{ID: "gpt-5", ReleaseDate: "2026-04"})
+	c.SetModels("nano-gpt", Model{ID: "perplexity/hydra-1-flash", ReleaseDate: "2026-12"})
+
+	snapshotBefore := slices.Clone(c.index.entries)
+
+	// Provider-scoped search inside a reseller returns only that maker's model.
+	if got := c.Search("深度求索", "openrouter").Models; len(got) != 1 || got[0].ProviderID != "openrouter" || got[0].Model.ID != "deepseek/deepseek-v3" {
+		t.Errorf("Search(深度求索, openrouter): got %+v, want only openrouter/deepseek/deepseek-v3", got)
+	}
+	if got := c.Search("智谱", "openrouter").Models; len(got) != 2 {
+		t.Errorf("Search(智谱, openrouter): got %+v, want z-ai/glm-5 and z-ai/glm-5:free", got)
+	}
+	// Searching DeepSeek inside Alibaba Cloud must not return Qwen.
+	if got := c.Search("深度求索", "alibaba-cn").Models; len(got) != 1 || got[0].ProviderID != "alibaba-cn" || got[0].Model.ID != "deepseek-v3" {
+		t.Errorf("Search(深度求索, alibaba-cn): got %+v, want only alibaba-cn/deepseek-v3", got)
+	}
+	// Searching Alibaba inside Alibaba Cloud returns both hosted models, matching English provider behavior.
+	if got := c.Search("阿里云", "alibaba-cn").Models; len(got) != 2 {
+		t.Errorf("Search(阿里云, alibaba-cn): got %d entries, want 2: %+v", len(got), got)
+	}
+	// SearchNewest("阿里云") ranks maker's own model before third-party hosted model.
+	if got := c.SearchNewest("阿里云").Models; len(got) != 2 || got[0].Model.ID != "qwen-max" || got[1].Model.ID != "deepseek-v3" {
+		t.Errorf("SearchNewest(阿里云): got %+v, want qwen-max before deepseek-v3", got)
+	}
+	// Unscoped Search("深度求索", "") ranks deepseek's own entry before reseller entries and excludes unrelated models.
+	gotDeepSeek := c.Search("深度求索", "").Models
+	if len(gotDeepSeek) != 3 || gotDeepSeek[0].ProviderID != "deepseek" || gotDeepSeek[0].Model.ID != "deepseek-v3" {
+		t.Errorf("Search(深度求索, \"\"): got %+v, want 3 entries with deepseek/deepseek-v3 first", gotDeepSeek)
+	}
+	for _, entry := range gotDeepSeek {
+		if entry.Model.ID == "openai/gpt-5" || entry.Model.ID == "qwen-max" || entry.Model.ID == "gpt-5" {
+			t.Errorf("Search(深度求索, \"\"): unexpected unrelated entry %s/%s", entry.ProviderID, entry.Model.ID)
+		}
+	}
+	// google-vertex inherits "谷歌" at rank 2 (substring parity with English "google"),
+	// and matches "谷歌云" at rank 1.
+	planGoogle := buildChineseQueryPlan("谷歌")
+	if planGoogle == nil || planGoogle.providers["google"] != 1 || planGoogle.providers["google-vertex"] != 2 {
+		t.Errorf("buildChineseQueryPlan(谷歌): got %+v, want google=1 and google-vertex=2", planGoogle)
+	}
+	planGoogleCloud := buildChineseQueryPlan("谷歌云")
+	if planGoogleCloud == nil || planGoogleCloud.providers["google-vertex"] != 1 {
+		t.Errorf("buildChineseQueryPlan(谷歌云): got %+v, want google-vertex=1", planGoogleCloud)
+	}
+	// Tencent stem "hy" stops at token boundary and ignores "hydra".
+	if got := c.Search("腾讯", "").Models; len(got) != 0 {
+		t.Errorf("Search(腾讯, \"\"): got %+v, want 0 (must not match hydra)", got)
+	}
+	// Spacing variants match identically.
+	for _, q := range []string{"智谱AI", "智谱 AI", "智谱-AI", "智谱\u3000AI"} {
+		if got := c.SearchNewest(q).Models; len(got) != 2 || got[0].ProviderID != "zhipuai" || got[0].Model.ID != "glm-5" {
+			t.Errorf("SearchNewest(%q): got %+v, want zhipuai/glm-5 first and 2 results", q, got)
+		}
+	}
+	// Empty query with provider still browses the provider unchanged.
+	if got := c.Search("", "openai").Models; len(got) != 1 || got[0].Model.ID != "gpt-5" {
+		t.Errorf("Search(\"\", openai): got %+v, want openai/gpt-5", got)
+	}
+	// Search must not mutate catalog index entries.
+	if len(c.index.entries) != len(snapshotBefore) {
+		t.Fatalf("search changed entry count from %d to %d", len(snapshotBefore), len(c.index.entries))
+	}
+	for i := range snapshotBefore {
+		if c.index.entries[i].ProviderID != snapshotBefore[i].ProviderID ||
+			c.index.entries[i].ProviderName != snapshotBefore[i].ProviderName ||
+			c.index.entries[i].Model.ID != snapshotBefore[i].Model.ID ||
+			c.index.entries[i].Model.Retired != snapshotBefore[i].Model.Retired {
+			t.Errorf("search mutated index entry %d", i)
+		}
+	}
+}
