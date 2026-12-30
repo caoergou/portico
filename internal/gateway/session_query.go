@@ -32,6 +32,7 @@ type taskSummary struct {
 	User              string       `json:"user,omitempty"`
 	PrincipalKind     string       `json:"principal_kind,omitempty"`
 	hasModel          bool
+	hasPausableStep   bool
 	owner             string // ownerKind: who may see and pause it
 	// ServiceAccount names the sender when it is a service account; administrators only.
 	ServiceAccount *callerAccount `json:"service_account,omitempty"`
@@ -74,6 +75,44 @@ type taskPage struct {
 func sessionCapability(id string) bool {
 	return id == access.WebSearch || strings.HasPrefix(id, "model:") && len(id) > len("model:")
 }
+
+// Keep the read filter in step with access.sessionStepSQL. Only models and
+// search establish a pause target. Other steps require an exact marker and
+// display a category rather than a private plugin ID.
+func (g *Gateway) sessionStepLabel(ev meter.LedgerEvent, show bool, lang string) (string, bool) {
+	if sessionCapability(ev.Capability) {
+		return g.sessionModelLabel(ev, show, lang), true
+	}
+	if ev.SessionKeyHash == "" {
+		return "", false
+	}
+	if name := sessionToolName(ev.Capability); name != nil {
+		return localized(name, lang), true
+	}
+	return "", false
+}
+
+func sessionToolName(id string) map[string]string {
+	switch {
+	case id == "tool:image-generation":
+		return map[string]string{"en": "Image generation", "zh-CN": "图片生成"}
+	case strings.HasPrefix(id, "mcp:") && len(id) > len("mcp:"):
+		return map[string]string{"en": "MCP tool", "zh-CN": "MCP 工具"}
+	case strings.HasPrefix(id, "skill:") && len(id) > len("skill:"):
+		return map[string]string{"en": "Skill read", "zh-CN": "读取技能"}
+	}
+	return nil
+}
+
+// History names the first model. The live view follows the latest model.
+// A tool or skill can start a task but cannot replace its model.
+func (s *taskSummary) observeTarget(capability, label string, live bool) {
+	s.hasPausableStep = s.hasPausableStep || sessionCapability(capability)
+	if strings.HasPrefix(capability, "model:") && (live || !s.hasModel) {
+		s.Model, s.hasModel = label, true
+	}
+}
+
 func (g *Gateway) sessionModelLabel(ev meter.LedgerEvent, show bool, lang string) string {
 	if ev.Capability == access.WebSearch {
 		return localized(map[string]string{"en": "Web search", "zh-CN": "联网搜索"}, lang)
@@ -294,7 +333,11 @@ func (g *Gateway) taskView(admin, live bool) http.HandlerFunc {
 		active := false
 		err := g.visitSessionRows(r.Context(), f, hash, page.inferred, func(ev meter.LedgerEvent) error {
 			kind := ownerKind(ev.PrincipalKind)
-			if ev.RequestID == "" || !sessionCapability(ev.Capability) || !admin && (ev.UserID != f.UserID || kind != "human") {
+			if ev.RequestID == "" || !admin && (ev.UserID != f.UserID || kind != "human") {
+				return nil
+			}
+			label, ok := g.sessionStepLabel(ev, show, requestLocale(r.Context()))
+			if !ok {
 				return nil
 			}
 			if ev.CreatedAt.IsZero() {
@@ -309,7 +352,6 @@ func (g *Gateway) taskView(admin, live bool) http.HandlerFunc {
 			if key == "" || id != "" && key != id {
 				return nil
 			}
-			label := g.sessionModelLabel(ev, show, requestLocale(r.Context()))
 			keyName := sessionKeyLabel(ev)
 			client := recognizedClient(ev.Client)
 			s := groups[key]
@@ -319,11 +361,7 @@ func (g *Gateway) taskView(admin, live bool) http.HandlerFunc {
 			} else if s.User != ev.UserID || s.owner != kind || s.Source != source {
 				return errors.New("inconsistent task ownership")
 			}
-			// A search can start a task. Keep its name on the step and use
-			// the first model, when present, for the task list.
-			if !s.hasModel && ev.Capability != access.WebSearch {
-				s.Model, s.hasModel = label, true
-			}
+			s.observeTarget(ev.Capability, label, live)
 			if keyName != "" && s.KeyName == "" {
 				s.KeyName = keyName
 			}
@@ -334,7 +372,7 @@ func (g *Gateway) taskView(admin, live bool) http.HandlerFunc {
 				if ev.Status == "pending" {
 					s.InFlight++
 				}
-				s.Client, s.Model = client, label
+				s.Client = client
 				if keyName != "" {
 					s.KeyName = keyName
 				}
@@ -380,17 +418,22 @@ func (g *Gateway) taskView(admin, live bool) http.HandlerFunc {
 					continue
 				}
 				// 回溯补查该被暂停会话的历史记录以便展示完整模型与客户端信息。
-				pf := access.UsageFilter{UserID: p.UserID}
+				// An SQL user filter selects human rows. For the admin view,
+				// select by the exact hash and check the owner below, including services.
+				pf := access.UsageFilter{UserID: f.UserID}
 				var ps *taskSummary
 				err := g.visitSessionRows(r.Context(), pf, p.Hash, false, func(ev meter.LedgerEvent) error {
 					kind := ownerKind(ev.PrincipalKind)
-					if ev.RequestID == "" || !sessionCapability(ev.Capability) || (!admin && (ev.UserID != p.UserID || kind != "human")) {
+					if ev.RequestID == "" || ev.UserID != p.UserID || kind != ownerKind(&p.PrincipalKind) {
 						return nil
 					}
-					if ev.SessionKeyHash != p.Hash || (ev.SessionSource != "header" && ev.SessionSource != "client_native") {
+					if ev.SessionKeyHash != p.Hash || ev.SessionSource != p.Source {
 						return nil
 					}
-					label := g.sessionModelLabel(ev, show, requestLocale(r.Context()))
+					label, ok := g.sessionStepLabel(ev, show, requestLocale(r.Context()))
+					if !ok {
+						return nil
+					}
 					keyName := sessionKeyLabel(ev)
 					client := recognizedClient(ev.Client)
 					if ps == nil {
@@ -402,9 +445,7 @@ func (g *Gateway) taskView(admin, live bool) http.HandlerFunc {
 					} else if keyName != "" && ps.KeyName == "" {
 						ps.KeyName = keyName
 					}
-					if !ps.hasModel && ev.Capability != access.WebSearch {
-						ps.Model, ps.hasModel = label, true
-					}
+					ps.observeTarget(ev.Capability, label, false)
 					ps.LastAt = ev.CreatedAt
 					if _, err := ps.addProjected(ev, label, admin); err != nil {
 						return err
@@ -458,6 +499,9 @@ func (g *Gateway) taskView(admin, live bool) http.HandlerFunc {
 			}
 			accounts := g.callerAccounts(r.Context())
 			for _, s := range rows {
+				if !s.hasPausableStep && s.Pause != nil && s.Pause.Revision == 0 {
+					s.Pause = nil
+				}
 				if admin {
 					s.ServiceAccount = accounts(&s.PrincipalKind, s.User)
 				} else {

@@ -737,6 +737,12 @@ and `POST /mcp` use only headers. Token counting checks headers and body
 markers after decoding. Failed uploads to `POST /mcp` and token counting
 endpoints leave no billing record.
 
+The **Task sessions** view includes recorded image generation, MCP tool calls and
+skill reads when they carry the task marker. Each step has its own request ID,
+time and charge status. The list shows the model name when a task also has
+model requests. A task with only image, MCP or skill steps cannot start a pause.
+A model request or web search can make the task eligible for a pause.
+
 If a model request fails during upload, it adds no step to **Task sessions**.
 It cannot start a session on its own. You can still pause or resume an
 existing session that includes the same task ID.
