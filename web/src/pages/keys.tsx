@@ -34,7 +34,7 @@ import {
   type Profile,
 } from "./keys/data"
 import { Resources } from "./keys/tools"
-import { ManagedServices } from "./keys/managed-services"
+import { ManagedServices, type ServiceRequestState } from "./keys/managed-services"
 
 type Issuance = { id?: string; revoked: Set<string> }
 
@@ -532,6 +532,9 @@ export default function KeysPage({ hash }: PageProps) {
   const params = new URLSearchParams(hash.split("?")[1])
   // The tool in the address is that of a panel. The keys above stay as they are.
   const showTools = params.has("open")
+  // Coordinate a single page leave question without sharing either input.
+  const [trial, setTrial] = useState(false)
+  const [request, setRequest] = useState<ServiceRequestState>()
   const own = new URLSearchParams(params)
   own.delete("open")
   const scroller = useRef<HTMLDivElement>(null)
@@ -557,9 +560,11 @@ export default function KeysPage({ hash }: PageProps) {
         {profile.error ? <PortalErrorView error={profile.error} retry={profile.reload} /> :
           profile.data ? <PersonalKeys key={JSON.stringify([profile.data.principal.user, own.toString()])} refresh={turn} owner={profile.data.principal} search={params.get("q") ?? ""} highlightKeyId={highlightKeyId} creating={creating} setCreating={setCreating} onCount={setCount} createButton={createButton} /> : <PortalLoading />}
         {draftOwner && !hasPortalKey() && <div hidden={!profile.data}>
-          <ManagedServices key={draftOwner} refresh={turn} unavailable={!profile.data} />
+          <ManagedServices key={draftOwner} refresh={turn} unavailable={!profile.data}
+            trial={showTools && trial} onRequest={setRequest} />
         </div>}
-        {showTools && draftOwner && <Resources key={draftOwner} page="member-tools" search={params.toString()} scroller={scroller} profile={profile.data} refresh={profile.reload} />}
+        {showTools && draftOwner && <Resources key={draftOwner} page="member-tools" search={params.toString()} scroller={scroller}
+          profile={profile.data} refresh={profile.reload} request={request} onTrial={setTrial} />}
       </div>
     </PortalPage>
   )

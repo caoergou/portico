@@ -177,7 +177,7 @@ export function Details({ item, refresh, onDraft, trial }: DetailProps & { trial
   const { t } = useI18n()
   const [page, setPage] = useState(0)
   if (!item.available) return <p>{t("keys.missing")}</p>
-  if (!item.entitled) return <Access item={item} refresh={refresh} onDraft={onDraft} />
+  if (!item.entitled) return <Access key={status(item)} item={item} refresh={refresh} onDraft={onDraft} />
   const personal = item.credential === "per_user_oauth"
   const tools = item.tools ?? []
   const state = status(item)
@@ -185,7 +185,7 @@ export function Details({ item, refresh, onDraft, trial }: DetailProps & { trial
   return (
     <>
       {item.kind !== "tool" && typeof item.description === "string" && <p>{item.description}</p>}
-      {personal && validPath(item.plugin) && typeof item.connected === "boolean" && <Account item={item} refresh={refresh} onDraft={onDraft} />}
+      {personal && validPath(item.plugin) && typeof item.connected === "boolean" && <Account key={item.plugin} item={item} refresh={refresh} onDraft={onDraft} />}
       {item.kind === "skill" && <Skill plugin={item.plugin} />}
       {item.kind === "tool" && ["web-search", "image-generation"].includes(item.name) &&
         <TrialForm search={item.name === "web-search"} {...trial} />}

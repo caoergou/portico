@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { Heading } from "@/components/heading"
 import { ServiceKeyResult } from "@/components/service-key-result"
 import { focusWriteError, PortalEmpty, PortalErrorView, PortalLoading } from "@/components/portal"
@@ -55,7 +55,13 @@ export async function changeManagedKey(account: ManagedService, name: string, si
   })
 }
 
-type ServiceProps = { refresh?: number; unavailable?: boolean }
+export type ServiceRequestState = "draft" | "pending"
+type ServiceProps = {
+  refresh?: number
+  unavailable?: boolean
+  trial?: boolean
+  onRequest?: (state: ServiceRequestState | undefined) => void
+}
 
 export function ManagedServices(props: ServiceProps) {
   const { t } = useI18n()
@@ -72,21 +78,26 @@ function useServiceRequest(unavailable = false) {
   return { read, purpose, setPurpose, application }
 }
 
-export function ManagedServiceContents({ refresh, unavailable }: ServiceProps) {
+export function ManagedServiceContents({ refresh, unavailable, trial, onRequest }: ServiceProps) {
   const { t } = useI18n()
   const draft = useServiceRequest(unavailable)
-  usePageLeave("member-tools", unavailable && draft.purpose ? go => {
+  const request = draft.application.pending ? "pending" : draft.purpose ? "draft" : undefined
+  useLayoutEffect(() => {
+    onRequest?.(request)
+    return () => onRequest?.(undefined)
+  }, [onRequest, request])
+  usePageLeave("member-tools", unavailable && request && !trial ? go => {
     if (!window.confirm(t(draft.application.pending ? "people.leaveSaving" : "people.leaveTitle"))) return
     draft.application.clear()
     go()
   } : undefined, "dialog")
   // Keep the application and its response, but unmount all key material
   // and cancel key operations until the profile has been verified again.
-  return unavailable ? null : <ServiceControls {...draft} refresh={refresh} />
+  return unavailable ? null : <ServiceControls {...draft} refresh={refresh} trial={trial} />
 }
 
 type Target = { account: ManagedService; key?: Key }
-function ServiceControls({ read, purpose, setPurpose, application, refresh: turn }: ReturnType<typeof useServiceRequest> & { refresh?: number }) {
+function ServiceControls({ read, purpose, setPurpose, application, refresh: turn, trial }: ReturnType<typeof useServiceRequest> & Pick<ServiceProps, "refresh" | "trial">) {
   const { t } = useI18n()
   const list = { ...read, data: useLastGood(read) }
   const write = useWrite<Issued | undefined>()
@@ -101,7 +112,9 @@ function ServiceControls({ read, purpose, setPurpose, application, refresh: turn
 
   const question = pending ? (target && !target.key ? "keys.leave_pending" : "people.leaveSaving") : value ? (!copiedAt && "keys.discard")
     : keyName && "people.leaveTitle"
-  usePageLeave("member-tools", question || purpose ? go => {
+  // A trial asks about the request as well, but never for a key dialog.
+  const ask = target || !trial ? question || purpose : false
+  usePageLeave("member-tools", ask ? go => {
     if (!window.confirm(t(question || "people.leaveTitle"))) return
     write.clear()
     application.clear()

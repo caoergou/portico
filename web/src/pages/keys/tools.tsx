@@ -1,4 +1,4 @@
-import { useRef, useState, type RefObject } from "react"
+import { useLayoutEffect, useRef, useState, type RefObject } from "react"
 import { Heading } from "@/components/heading"
 import { Pager, PortalEmpty, PortalErrorView, SearchBox } from "@/components/portal"
 import { neighbors, SidePanel, usePanelAddress, usePanelRows } from "@/components/side-panel"
@@ -16,6 +16,7 @@ import { Details } from "./details"
 import { ResourceDisclosure } from "./resource-disclosure"
 import { canUseMCP, mcpClients, mcpSetup, resources, skillInstall, status, type Resource } from "./resources"
 import type { Profile } from "./data"
+import type { ServiceRequestState } from "./managed-services"
 
 function Setup({ items, base }: { items: Resource[]; base: string }) {
   const { t } = useI18n()
@@ -51,22 +52,29 @@ type Props = {
   search: string
   scroller?: RefObject<HTMLElement | null>
   showEmpty?: boolean
+  request?: ServiceRequestState
+  onTrial?: (dirty: boolean) => void
 }
-export function Resources({ profile, refresh, page: owner, search, scroller, showEmpty = false }: Props) {
+export function Resources({ profile, refresh, page: owner, search, scroller, showEmpty = false, request, onTrial }: Props) {
   const { t } = useI18n()
-  const [draft, setDraft] = useState("")
+  const [draft, setDraft] = useState<{ id: string; title: string; form: string; plugin: string }>()
   // A failed profile refresh removes the forms. Keep only the member's trial
   // input for a retry, never the token, the result or an old permission.
-  const [trial, setTrial] = useState<Pick<Resource, "id" | "name" | "plugin"> & { text: string }>()
+  const [trial, setTrial] = useState<Pick<Resource, "id" | "name"> & { text: string }>()
   const trialName = trial?.text.trim() ? trial.name : undefined
-  const unsaved = draft || trialName
+  useLayoutEffect(() => {
+    onTrial?.(!!trialName)
+    return () => onTrial?.(false)
+  }, [onTrial, trialName])
+  const unsaved = trialName ?? draft?.title
   const question = useLeaveQuestion(unsaved ? [unsaved] : [], owner)
-  const panel = usePanelAddress("open", { search, scroller, ready: !!profile, keepField: !showEmpty, ask: unsaved ? question.ask : undefined })
+  const panel = usePanelAddress("open", { search, scroller, ready: !!profile, keepField: !showEmpty,
+    ask: unsaved ? go => question.ask(go, [unsaved]) : undefined })
   const selected = panel.id
   const [drafted, setDrafted] = useState(selected)
   if (drafted !== selected) {
     setDrafted(selected)
-    setDraft("")
+    setDraft(undefined)
     setTrial(undefined)
   }
   const [term, setTerm] = useState("")
@@ -83,15 +91,23 @@ export function Resources({ profile, refresh, page: owner, search, scroller, sho
   const rows = usePanelRows(ids, panel)
   // An old link names the plugin. It may now point to a different tool.
   const current = items?.find((r) => r.id === selected) ?? items?.find((r) => r.plugin === selected && selected !== "managed")
-  if (draft && !current) setDraft("")
+  if (draft && (!current || current.id !== draft.id || status(current) !== draft.form ||
+    (draft.form === "account" && current.plugin !== draft.plugin))) setDraft(undefined)
+  // A tool's plugin lists the current vendors, not the identity of the tool.
   if (profile && trial && (!current?.available || !current.entitled || current.kind !== "tool" ||
-    current.id !== trial.id || current.name !== trial.name || current.plugin !== trial.plugin)) setTrial(undefined)
+    current.id !== trial.id || current.name !== trial.name)) setTrial(undefined)
 
+  function trialDescription(search: boolean) {
+    if (!profile) return t(search ? "keys.retrySearch" : "keys.retryImage", t("settings.leaveStay"), t("shell.retry"))
+    return search ? t(draft ? "keys.loseSearchToken" : "keys.loseSearch")
+      : t(draft ? "keys.loseImageToken" : "keys.loseImage")
+  }
+  const description = trialDescription(trialName === "web-search")
   const leave = <LeaveQuestion {...question} message={trialName ? {
     title: t("keys.discardInput"),
-    description: trialName === "web-search"
-      ? t(draft ? "keys.loseSearchToken" : "keys.loseSearch")
-      : t(draft ? "keys.loseImageToken" : "keys.loseImage"),
+    description: request && !question.leave?.lost
+      ? t(request === "pending" ? "keys.sendingRequest" : "keys.losePurpose", description)
+      : description,
   } : undefined} />
   if (!profile) return leave
   if (!items) return <PortalErrorView error={null} retry={refresh} />
@@ -138,10 +154,11 @@ export function Resources({ profile, refresh, page: owner, search, scroller, sho
         navigation={neighbors(ids, current?.id ?? "", t("keys.prevTool"), t("keys.nextTool"))}>
         {current ? <div className="space-y-4">
           {statusText(current, true)}
-          <Details key={current.id} item={current} refresh={refresh} onDraft={(on) => setDraft(on ? name(current) : "")}
+          <Details key={current.id} item={current} refresh={refresh}
+            onDraft={(on) => setDraft(on ? { id: current.id, title: name(current), form: status(current), plugin: current.plugin } : undefined)}
             trial={{
               text: trial?.text ?? "",
-              onChange: (text) => setTrial(text ? { id: current.id, name: current.name, plugin: current.plugin, text } : undefined),
+              onChange: (text) => setTrial(text ? { id: current.id, name: current.name, text } : undefined),
             }} />
         </div> : <p>{t("keys.missing")}</p>}
       </SidePanel>
