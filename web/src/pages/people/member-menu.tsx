@@ -12,6 +12,7 @@ import { validPausable, type PausableQuota, type Person, type Service } from "./
 import { memberLimitsPath, type MemberPolicy } from "./policy"
 
 type Act = "pause" | "resume" | "offboard" | "restore" | "reset"
+export type ResetGuard = { ask: (go: () => void) => void }
 
 /** Pauses or resumes spending. The limits stay as they are. */
 export function PauseAction({ user, revision, pause, primary, done, reload }: { user: string; revision: number; pause: boolean; primary?: boolean; done: () => void; reload: () => void }) {
@@ -29,11 +30,12 @@ export function RestoreAction({ user, prompt, primary, done }: { user: string; p
 }
 
 /** What is rarely done and cuts off access: each asks once in a dialog. */
-export function MemberMenu({ person: p, policy, self, password, ownedServices, servicesLoading, servicesError, reloadServices, reloadPolicy, done }: {
+export function MemberMenu({ person: p, policy, self, password, onResetGuard, ownedServices, servicesLoading, servicesError, reloadServices, reloadPolicy, done }: {
   person: Person
   policy?: MemberPolicy
   self?: string
   password: boolean
+  onResetGuard?: (guard?: ResetGuard) => void
   ownedServices?: Service[]
   servicesLoading?: boolean
   servicesError?: Error | null
@@ -45,6 +47,8 @@ export function MemberMenu({ person: p, policy, self, password, ownedServices, s
   const { t } = useI18n()
   const [open, setOpen] = React.useState(false)
   const [act, setAct] = React.useState<Act>("pause")
+  const [linkState, setLinkState] = React.useState<boolean | "link" | "saving">(false)
+  const [discard, setDiscard] = React.useState<true | (() => void)>()
   const trigger = React.useRef<HTMLButtonElement>(null)
   const name = p.name || p.user
   const path = "/admin/api/people/" + encodeURIComponent(p.user)
@@ -58,7 +62,23 @@ export function MemberMenu({ person: p, policy, self, password, ownedServices, s
     ? { act: "restore", label: "people.restore", note: "member.restoreNote", ask: t("people.restoreNote", name) }
     : { act: "offboard", label: "people.offboard", note: "member.disableNote", ask: t("people.offboardNote", name), destructive: true })
   const item = items.find((i) => i.act === act)
-  const close = () => setOpen(false)
+  const uncopied = open && item?.act === "reset" && linkState === "link"
+  React.useLayoutEffect(() => {
+    if (!uncopied) return
+    onResetGuard?.({ ask: go => setDiscard(() => go) })
+    return () => onResetGuard?.(undefined)
+  }, [uncopied, onResetGuard])
+  // Hiding the page clears the link even while the question is open.
+  if (discard && !uncopied) setDiscard(undefined)
+  const close = () => {
+    setOpen(false)
+    setLinkState(false)
+    setDiscard(undefined)
+  }
+  const requestClose = () => {
+    if (uncopied) setDiscard(discard ? undefined : true)
+    else close()
+  }
   const finish = () => { close(); done(act) }
   if (!items.length) return null
   return <>
@@ -75,11 +95,11 @@ export function MemberMenu({ person: p, policy, self, password, ownedServices, s
         </DropdownMenuItem>)}
       </DropdownMenuContent>
     </DropdownMenu>
-    <Dialog open={open && !!item} onOpenChange={setOpen}>
+    <Dialog open={open && !!item} onOpenChange={next => { if (!next) requestClose() }}>
       {item && <DialogContent closeLabel={t("status.close")} onCloseAutoFocus={(e) => { e.preventDefault(); trigger.current?.focus() }}>
         <DialogHeader>
-          <DialogTitle>{t(item.label)}</DialogTitle>
-          <DialogDescription>{item.ask}</DialogDescription>
+          <DialogTitle>{t(discard ? "people.leaveLink" : item.label)}</DialogTitle>
+          <DialogDescription>{discard ? t("people.uncopiedResetLink") : item.ask}</DialogDescription>
         </DialogHeader>
         {act === "offboard" && (ownedServices && ownedServices.length > 0 ? (
           <div role="alert" data-testid="offboard-owned-services" className="space-y-2 rounded-md bg-warning-soft p-3 text-xs text-warning">
@@ -105,7 +125,14 @@ export function MemberMenu({ person: p, policy, self, password, ownedServices, s
             {t("people.offboardServicesChecking")}
           </p>
         ) : null)}
-        {act === "reset" ? <AccountLink reset={path + "/password-reset"} close={close} /> : <DialogFooter className="flex-row justify-end">
+        {discard && <DialogFooter className="flex-row justify-end">
+          <Button type="button" autoFocus variant="outline" onClick={() => setDiscard(undefined)}>{t("keys.cancel")}</Button>
+          <Button type="button" variant="destructive" onClick={() => {
+            close()
+            if (typeof discard === "function") discard()
+          }}>{t("keys.discard_confirm")}</Button>
+        </DialogFooter>}
+        {act === "reset" ? open && <AccountLink reset={path + "/password-reset"} close={requestClose} onDirtyChange={setLinkState} confirming={!!discard} /> : <DialogFooter className="flex-row justify-end">
           <Button type="button" variant="outline" onClick={close}>{t("overview.pending.cancel")}</Button>
           {(act === "pause" || act === "resume") && policy && <PauseAction user={p.user} revision={policy.revision} pause={act === "pause"} primary done={finish} reload={reloadPolicy} />}
           {act === "offboard" && <Action path={path + "/offboard"} label={t("people.offboard")} destructive done={finish}
