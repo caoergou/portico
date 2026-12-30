@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"strings"
@@ -59,6 +60,7 @@ func validateWebhookConfig(cfg WebhookConfig, defaultPolicy FailurePolicy) (Webh
 			return cfg, nil, fmt.Errorf("ext: webhook %q may not configure secret auth header %q (INV-07)", cfg.ID, k)
 		}
 	}
+	cfg.Headers = maps.Clone(cfg.Headers)
 	if cfg.Policy == "" {
 		cfg.Policy = defaultPolicy
 	}

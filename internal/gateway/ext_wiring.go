@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
@@ -29,7 +30,7 @@ func (g *Gateway) narrowAuthz(ctx context.Context, reqID string, p *access.Princ
 	if p != nil {
 		userID = p.User
 		keyID = p.KeyID
-		groups = p.Groups
+		groups = slices.Clone(p.Groups)
 	}
 	return snap.RunAuthzNarrow(ctx, ext.AuthzRequest{
 		RequestID:   reqID,
@@ -80,7 +81,7 @@ func (g *Gateway) narrowRouteCandidates(ctx context.Context, reqID string, p *ac
 		UserID:     userID,
 		Capability: capability,
 		Model:      model,
-		Candidates: candidates,
+		Candidates: slices.Clone(candidates),
 	})
 }
 

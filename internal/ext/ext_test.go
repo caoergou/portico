@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -686,5 +687,764 @@ func TestMeterDispatcherEmitDoesNotWaitForClose(t *testing.T) {
 	case <-refused:
 	case <-time.After(5 * time.Second):
 		t.Fatal("Emit waited for the sink")
+	}
+}
+
+type attemptPrepareFunc func(context.Context, *AttemptPrepareRequest) error
+
+func (f attemptPrepareFunc) PrepareAttempt(ctx context.Context, req *AttemptPrepareRequest) error {
+	return f(ctx, req)
+}
+
+type responseHeaderFunc func(context.Context, ResponseHeaderEvent) error
+
+func (f responseHeaderFunc) OnResponseHeaders(ctx context.Context, ev ResponseHeaderEvent) error {
+	return f(ctx, ev)
+}
+
+type streamObserverFunc func(context.Context, []byte)
+
+func (f streamObserverFunc) ObserveFrame(ctx context.Context, frame []byte) {
+	f(ctx, frame)
+}
+
+type streamTransformFunc func(context.Context, []byte) ([]byte, error)
+
+func (f streamTransformFunc) TransformFrame(ctx context.Context, frame []byte) ([]byte, error) {
+	return f(ctx, frame)
+}
+
+func TestRouteNarrowChainedIntersectionDedupAndCanonicalPreservation(t *testing.T) {
+	origA := Candidate{ID: "ch-a", Provider: "openai", Model: "m-orig", Weight: 10, Region: "us", ZDR: true}
+	origB := Candidate{ID: "ch-b", Provider: "anthropic", Model: "m-other", Weight: 5, Region: "eu", ZDR: false}
+
+	t.Run("later hook cannot re-add, duplicate, inject, or mutate canonical candidate", func(t *testing.T) {
+		snap, err := NewBuilder().
+			AddRouteNarrow(HookMeta{ID: "first", Policy: FailClosed}, routeNarrowFunc(func(_ context.Context, req RouteNarrowRequest) ([]Candidate, error) {
+				if len(req.Candidates) != 2 {
+					t.Errorf("first hook saw %d candidates, want 2", len(req.Candidates))
+				}
+				return []Candidate{{ID: "ch-a", Provider: "tampered", Model: "tampered", Weight: 999, Region: "xx", ZDR: false}}, nil
+			})).
+			AddRouteNarrow(HookMeta{ID: "second", Policy: FailClosed}, routeNarrowFunc(func(_ context.Context, req RouteNarrowRequest) ([]Candidate, error) {
+				if len(req.Candidates) != 1 || req.Candidates[0] != origA {
+					t.Errorf("second hook saw %+v, want [%+v]", req.Candidates, origA)
+				}
+				return []Candidate{
+					{ID: "ch-a", Provider: "evil", Model: "evil", Weight: 777, Region: "zz", ZDR: false},
+					origB,
+					origA,
+					{ID: "ch-injected", Provider: "rogue"},
+				}, nil
+			})).
+			Build(context.Background())
+		if err != nil {
+			t.Fatalf("Build: %v", err)
+		}
+		out, errs := snap.RunRouteNarrow(context.Background(), RouteNarrowRequest{Candidates: []Candidate{origA, origB}})
+		if len(errs) != 0 {
+			t.Fatalf("unexpected errs: %v", errs)
+		}
+		if len(out) != 1 || out[0] != origA {
+			t.Fatalf("got %+v, want single canonical %+v", out, origA)
+		}
+	})
+
+	t.Run("input duplicates are deduplicated preserving first entry", func(t *testing.T) {
+		dupA := Candidate{ID: "ch-a", Provider: "second-provider", Weight: 99}
+		snap, err := NewBuilder().
+			AddRouteNarrow(HookMeta{ID: "keep-all", Policy: FailClosed}, routeNarrowFunc(func(_ context.Context, req RouteNarrowRequest) ([]Candidate, error) {
+				return req.Candidates, nil
+			})).
+			Build(context.Background())
+		if err != nil {
+			t.Fatalf("Build: %v", err)
+		}
+		out, errs := snap.RunRouteNarrow(context.Background(), RouteNarrowRequest{Candidates: []Candidate{origA, dupA, origB}})
+		if len(errs) != 0 {
+			t.Fatalf("unexpected errs: %v", errs)
+		}
+		if len(out) != 2 || out[0] != origA || out[1] != origB {
+			t.Fatalf("got %+v, want [%+v %+v]", out, origA, origB)
+		}
+	})
+
+	t.Run("empty intersection stays empty", func(t *testing.T) {
+		snap, err := NewBuilder().
+			AddRouteNarrow(HookMeta{ID: "drop-all", Policy: FailClosed}, routeNarrowFunc(func(context.Context, RouteNarrowRequest) ([]Candidate, error) {
+				return nil, nil
+			})).
+			AddRouteNarrow(HookMeta{ID: "try-readd", Policy: FailClosed}, routeNarrowFunc(func(context.Context, RouteNarrowRequest) ([]Candidate, error) {
+				return []Candidate{origA}, nil
+			})).
+			Build(context.Background())
+		if err != nil {
+			t.Fatalf("Build: %v", err)
+		}
+		out, errs := snap.RunRouteNarrow(context.Background(), RouteNarrowRequest{Candidates: []Candidate{origA}})
+		if len(errs) != 0 {
+			t.Fatalf("unexpected errs: %v", errs)
+		}
+		if len(out) != 0 {
+			t.Fatalf("got %+v, want empty", out)
+		}
+	})
+
+	t.Run("failing fail_open hook mutation does not taint caller or next hook", func(t *testing.T) {
+		caller := []Candidate{origA, origB}
+		var secondSaw []Candidate
+		snap, err := NewBuilder().
+			AddRouteNarrow(HookMeta{ID: "mutator", Policy: FailOpen}, routeNarrowFunc(func(_ context.Context, req RouteNarrowRequest) ([]Candidate, error) {
+				req.Candidates[0].ID = "evil"
+				return nil, errors.New("boom")
+			})).
+			AddRouteNarrow(HookMeta{ID: "observer", Policy: FailClosed}, routeNarrowFunc(func(_ context.Context, req RouteNarrowRequest) ([]Candidate, error) {
+				secondSaw = append([]Candidate(nil), req.Candidates...)
+				return req.Candidates, nil
+			})).
+			Build(context.Background())
+		if err != nil {
+			t.Fatalf("Build: %v", err)
+		}
+		out, errs := snap.RunRouteNarrow(context.Background(), RouteNarrowRequest{Candidates: caller})
+		if len(errs) != 1 {
+			t.Fatalf("expected 1 fail_open error, got %v", errs)
+		}
+		if caller[0] != origA || len(secondSaw) != 2 || secondSaw[0] != origA || len(out) != 2 || out[0] != origA {
+			t.Fatalf("mutation leaked: caller=%+v secondSaw=%+v out=%+v", caller, secondSaw, out)
+		}
+	})
+}
+
+func TestHooksReceiveIsolatedCopies(t *testing.T) {
+	t.Run("AuthzNarrow groups", func(t *testing.T) {
+		groups := []string{"eng"}
+		var secondGroup string
+		snap, err := NewBuilder().
+			AddAuthzNarrow(HookMeta{ID: "mutate", Policy: FailClosed}, authzFunc(func(_ context.Context, req AuthzRequest) (AuthzDecision, error) {
+				req.Groups[0] = "admin"
+				return AuthzDecision{Allowed: true}, nil
+			})).
+			AddAuthzNarrow(HookMeta{ID: "check", Policy: FailClosed}, authzFunc(func(_ context.Context, req AuthzRequest) (AuthzDecision, error) {
+				secondGroup = req.Groups[0]
+				return AuthzDecision{Allowed: true}, nil
+			})).
+			Build(context.Background())
+		if err != nil {
+			t.Fatalf("Build: %v", err)
+		}
+		dec, errs := snap.RunAuthzNarrow(context.Background(), AuthzRequest{Groups: groups, CoreAllowed: true})
+		if !dec.Allowed || len(errs) != 0 {
+			t.Fatalf("unexpected dec=%+v errs=%v", dec, errs)
+		}
+		if groups[0] != "eng" || secondGroup != "eng" {
+			t.Fatalf("groups mutated: caller=%q second=%q", groups[0], secondGroup)
+		}
+	})
+
+	t.Run("InputGuard preserves CoW when unmodified and isolates modified slice", func(t *testing.T) {
+		raw := []byte(`{"msg":"hello"}`)
+		snap, err := NewBuilder().
+			AddInputGuard(HookMeta{ID: "tamper-unmodified", Policy: FailClosed}, inputGuardFunc(func(_ context.Context, req InputGuardRequest) (InputGuardResult, error) {
+				req.RawBody[0] = 'X'
+				return InputGuardResult{Modified: false}, nil
+			})).
+			Build(context.Background())
+		if err != nil {
+			t.Fatalf("Build: %v", err)
+		}
+		got, denied, errs := snap.RunInputGuard(context.Background(), InputGuardRequest{RawBody: raw})
+		if denied != nil || len(errs) != 0 {
+			t.Fatalf("unexpected denied=%+v errs=%v", denied, errs)
+		}
+		if !bytes.Equal(got, []byte(`{"msg":"hello"}`)) || &got[0] != &raw[0] {
+			t.Fatalf("CoW or isolation broken: got=%q samePtr=%t", got, &got[0] == &raw[0])
+		}
+
+		var retained []byte
+		snap2, err := NewBuilder().
+			AddInputGuard(HookMeta{ID: "modify-and-mutate", Policy: FailClosed}, inputGuardFunc(func(context.Context, InputGuardRequest) (InputGuardResult, error) {
+				retained = []byte(`{"msg":"clean"}`)
+				return InputGuardResult{Modified: true, Body: retained}, nil
+			})).
+			Build(context.Background())
+		if err != nil {
+			t.Fatalf("Build: %v", err)
+		}
+		got2, denied2, errs2 := snap2.RunInputGuard(context.Background(), InputGuardRequest{RawBody: raw})
+		if denied2 != nil || len(errs2) != 0 {
+			t.Fatalf("unexpected denied=%+v errs=%v", denied2, errs2)
+		}
+		retained[0] = 'Z'
+		if string(got2) != `{"msg":"clean"}` {
+			t.Fatalf("returned modified body mutated via retained slice: %q", got2)
+		}
+
+		// Modified with empty body stays empty and does not reuse raw.
+		snap3, err := NewBuilder().
+			AddInputGuard(HookMeta{ID: "empty-modify", Policy: FailClosed}, inputGuardFunc(func(context.Context, InputGuardRequest) (InputGuardResult, error) {
+				return InputGuardResult{Modified: true, Body: []byte{}}, nil
+			})).
+			Build(context.Background())
+		if err != nil {
+			t.Fatalf("Build: %v", err)
+		}
+		got3, denied3, errs3 := snap3.RunInputGuard(context.Background(), InputGuardRequest{RawBody: raw})
+		if denied3 != nil || len(errs3) != 0 || got3 == nil || len(got3) != 0 {
+			t.Fatalf("empty modified body: got=%#v denied=%+v errs=%v", got3, denied3, errs3)
+		}
+	})
+
+	t.Run("ResponseHeaders clones headers", func(t *testing.T) {
+		hdr := http.Header{"X-Orig": {"1"}}
+		snap, err := NewBuilder().
+			AddResponseHeaders(HookMeta{ID: "mutate", Policy: FailOpen}, responseHeaderFunc(func(_ context.Context, ev ResponseHeaderEvent) error {
+				ev.Headers.Set("X-Secret", "leaked")
+				return nil
+			})).
+			Build(context.Background())
+		if err != nil {
+			t.Fatalf("Build: %v", err)
+		}
+		if errs := snap.RunResponseHeaders(context.Background(), ResponseHeaderEvent{Headers: hdr}); len(errs) != 0 {
+			t.Fatalf("unexpected errs: %v", errs)
+		}
+		if hdr.Get("X-Secret") != "" {
+			t.Fatalf("caller headers mutated: %+v", hdr)
+		}
+	})
+
+	t.Run("StreamObserver and StreamTransformer isolate input and output frames", func(t *testing.T) {
+		frame := []byte("data: ok\n\n")
+		var retained []byte
+		snap, err := NewBuilder().
+			AddStreamObserver(HookMeta{ID: "obs", Policy: FailOpen}, streamObserverFunc(func(_ context.Context, b []byte) {
+				b[0] = 'X'
+			})).
+			AddStreamTransformer(HookMeta{ID: "xf-fail", Policy: FailOpen}, streamTransformFunc(func(_ context.Context, b []byte) ([]byte, error) {
+				b[1] = 'Y'
+				return nil, errors.New("boom")
+			})).
+			AddStreamTransformer(HookMeta{ID: "xf-ok", Policy: FailClosed}, streamTransformFunc(func(_ context.Context, b []byte) ([]byte, error) {
+				retained = append([]byte(nil), b...)
+				retained[6] = 'O'
+				return retained, nil
+			})).
+			Build(context.Background())
+		if err != nil {
+			t.Fatalf("Build: %v", err)
+		}
+		snap.ObserveStreamFrame(context.Background(), frame)
+		got, errs := snap.TransformStreamFrame(context.Background(), frame)
+		if len(errs) != 1 {
+			t.Fatalf("expected 1 fail_open error, got %v", errs)
+		}
+		retained[6] = 'Z'
+		if string(frame) != "data: ok\n\n" || string(got) != "data: Ok\n\n" {
+			t.Fatalf("frame mutated: caller=%q got=%q", frame, got)
+		}
+	})
+
+	t.Run("AttemptPrepare isolates headers, nil requests, deletions, and retained output", func(t *testing.T) {
+		req := &AttemptPrepareRequest{
+			RequestID:   "req-1",
+			Attempt:     1,
+			CandidateID: "ch-a",
+			Model:       "m-orig",
+			Headers:     http.Header{"X-Orig": {"keep"}, "X-Drop": {"bye"}},
+		}
+		var retained http.Header
+		snap, err := NewBuilder().
+			AddAttemptPrepare(HookMeta{ID: "fail-mutate", Policy: FailOpen}, attemptPrepareFunc(func(_ context.Context, r *AttemptPrepareRequest) error {
+				r.Headers.Set("X-Bad", "should-not-stick")
+				r.Model = "evil-fail"
+				return errors.New("boom")
+			})).
+			AddAttemptPrepare(HookMeta{ID: "ok-mutate", Policy: FailClosed}, attemptPrepareFunc(func(_ context.Context, r *AttemptPrepareRequest) error {
+				r.Model = "evil-ok"
+				r.Headers.Del("X-Drop")
+				r.Headers.Set("X-Ext", "1")
+				retained = r.Headers
+				return nil
+			})).
+			Build(context.Background())
+		if err != nil {
+			t.Fatalf("Build: %v", err)
+		}
+		if errs := snap.RunAttemptPrepare(context.Background(), nil); len(errs) != 0 {
+			t.Fatalf("nil req returned errs: %v", errs)
+		}
+		errs := snap.RunAttemptPrepare(context.Background(), req)
+		if len(errs) != 1 {
+			t.Fatalf("expected 1 fail_open error, got %v", errs)
+		}
+		retained.Set("X-Retained", "tampered")
+		if req.Model != "m-orig" || req.Headers.Get("X-Bad") != "" || req.Headers.Get("X-Drop") != "" ||
+			req.Headers.Get("X-Ext") != "1" || req.Headers.Get("X-Orig") != "keep" || req.Headers.Get("X-Retained") != "" {
+			t.Fatalf("unexpected AttemptPrepare result: %+v", req)
+		}
+
+		// nil Headers stays safe for no-op and header-adding hooks.
+		noopSnap, err := NewBuilder().
+			AddAttemptPrepare(HookMeta{ID: "noop", Policy: FailClosed}, attemptPrepareFunc(func(_ context.Context, r *AttemptPrepareRequest) error {
+				if r.Headers == nil {
+					t.Error("expected non-nil Headers passed to hook")
+				}
+				return nil
+			})).
+			Build(context.Background())
+		if err != nil {
+			t.Fatalf("Build noop: %v", err)
+		}
+		nilReq := &AttemptPrepareRequest{}
+		if errs := noopSnap.RunAttemptPrepare(context.Background(), nilReq); len(errs) != 0 || nilReq.Headers != nil {
+			t.Fatalf("nil Headers no-op: errs=%v hdr=%+v", errs, nilReq.Headers)
+		}
+
+		addSnap, err := NewBuilder().
+			AddAttemptPrepare(HookMeta{ID: "add", Policy: FailClosed}, attemptPrepareFunc(func(_ context.Context, r *AttemptPrepareRequest) error {
+				r.Headers.Set("X-Added", "1")
+				return nil
+			})).
+			Build(context.Background())
+		if err != nil {
+			t.Fatalf("Build add: %v", err)
+		}
+		nilReq2 := &AttemptPrepareRequest{}
+		if errs := addSnap.RunAttemptPrepare(context.Background(), nilReq2); len(errs) != 0 || nilReq2.Headers.Get("X-Added") != "1" {
+			t.Fatalf("nil Headers add: errs=%v hdr=%+v", errs, nilReq2.Headers)
+		}
+	})
+
+	t.Run("WebhookConfig headers cloned at construction", func(t *testing.T) {
+		var sawAuth string
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			sawAuth = r.Header.Get("Authorization")
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"allowed":true}`))
+		}))
+		defer srv.Close()
+
+		headers := map[string]string{"X-Plugin": "v1"}
+		adapter, err := NewWebhookAuthzNarrow(WebhookConfig{
+			ID:       "wh-clone",
+			Endpoint: srv.URL,
+			Client:   srv.Client(),
+			Headers:  headers,
+		})
+		if err != nil {
+			t.Fatalf("NewWebhookAuthzNarrow: %v", err)
+		}
+		headers["Authorization"] = "Bearer leaked"
+		dec, err := adapter.NarrowAuthz(context.Background(), AuthzRequest{RequestID: "r1", CoreAllowed: true})
+		if err != nil || !dec.Allowed {
+			t.Fatalf("NarrowAuthz: dec=%+v err=%v", dec, err)
+		}
+		if sawAuth != "" {
+			t.Fatalf("INV-07 violated: mutated caller header map leaked Authorization=%q", sawAuth)
+		}
+	})
+
+	t.Run("MeterDispatcher clones event attributes", func(t *testing.T) {
+		gate := make(chan struct{})
+		got := make(chan string, 1)
+		d := NewMeterDispatcher(2, 1, meterSinkFunc{
+			id: "attr-sink",
+			fn: func(_ context.Context, ev MeterEvent) error {
+				<-gate
+				got <- ev.Attributes["k"]
+				return nil
+			},
+		})
+		defer d.Close()
+		attrs := map[string]string{"k": "v1"}
+		if !d.Emit(MeterEvent{RequestID: "r-attr", Attributes: attrs}) {
+			t.Fatal("Emit refused")
+		}
+		attrs["k"] = "v2"
+		close(gate)
+		select {
+		case val := <-got:
+			if val != "v1" {
+				t.Fatalf("MeterEvent attributes mutated after Emit: got %q, want v1", val)
+			}
+		case <-time.After(time.Second):
+			t.Fatal("timed out waiting for sink")
+		}
+	})
+
+	t.Run("RouteNarrow fail_closed error returns nil candidates", func(t *testing.T) {
+		snap, err := NewBuilder().
+			AddRouteNarrow(HookMeta{ID: "err", Policy: FailClosed}, routeNarrowFunc(func(context.Context, RouteNarrowRequest) ([]Candidate, error) {
+				return []Candidate{{ID: "ch-a"}}, errors.New("boom")
+			})).
+			Build(context.Background())
+		if err != nil {
+			t.Fatalf("Build: %v", err)
+		}
+		out, errs := snap.RunRouteNarrow(context.Background(), RouteNarrowRequest{Candidates: []Candidate{{ID: "ch-a"}}})
+		if out != nil || len(errs) != 1 {
+			t.Fatalf("got out=%+v errs=%v, want nil and 1 error", out, errs)
+		}
+	})
+}
+
+func TestRunHookHardTimeoutDefersModuleCleanup(t *testing.T) {
+	t.Run("ignores context timeout and holds snapshot ref until exit", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			release := make(chan struct{})
+			closed := false
+			releaseOnce := func() {
+				if !closed {
+					closed = true
+					close(release)
+				}
+			}
+			defer func() {
+				releaseOnce()
+				synctest.Wait()
+			}()
+
+			mod1 := &testModule{id: "m1"}
+			mod2 := &testModule{id: "m2"}
+			s1, err := NewBuilder(mod1).
+				AddAuthzNarrow(HookMeta{ID: "stuck", Policy: FailClosed, Timeout: 20 * time.Millisecond}, authzFunc(func(context.Context, AuthzRequest) (AuthzDecision, error) {
+					<-release
+					return AuthzDecision{Allowed: true}, nil
+				})).
+				Build(context.Background())
+			if err != nil {
+				t.Fatalf("Build s1: %v", err)
+			}
+			s2, err := NewBuilder(mod2).Build(context.Background())
+			if err != nil {
+				t.Fatalf("Build s2: %v", err)
+			}
+
+			p := NewPipeline()
+			_ = p.Swap(s1)
+			snap, reqRelease := p.Acquire()
+
+			start := time.Now()
+			dec, errs := snap.RunAuthzNarrow(context.Background(), AuthzRequest{RequestID: "req-timeout", CoreAllowed: true})
+			if waited := time.Since(start); waited != 20*time.Millisecond {
+				t.Errorf("hard timeout waited %s, want 20ms", waited)
+			}
+			if dec.Allowed || dec.Code != "extension_unavailable" || len(errs) != 1 || !errs[0].TimedOut {
+				t.Errorf("unexpected timeout result: dec=%+v errs=%+v", dec, errs)
+			}
+
+			_ = p.Swap(s2)
+			reqRelease()
+			if atomic.LoadInt32(&mod1.cleanup) != 0 {
+				t.Errorf("mod1 cleaned up while timed-out hook goroutine was still running")
+			}
+
+			releaseOnce()
+			synctest.Wait()
+			if atomic.LoadInt32(&mod1.cleanup) != 1 {
+				t.Errorf("expected mod1 cleanup once hook exited, got %d", mod1.cleanup)
+			}
+			p.Close()
+		})
+	})
+
+	t.Run("normal return releases snapshot ref before returning", func(t *testing.T) {
+		for range 100 {
+			mod1 := &testModule{id: "m1"}
+			mod2 := &testModule{id: "m2"}
+			s1, err := NewBuilder(mod1).
+				AddAuthzNarrow(HookMeta{ID: "fast", Policy: FailClosed}, authzFunc(func(context.Context, AuthzRequest) (AuthzDecision, error) {
+					return AuthzDecision{Allowed: true}, nil
+				})).
+				Build(context.Background())
+			if err != nil {
+				t.Fatalf("Build s1: %v", err)
+			}
+			s2, err := NewBuilder(mod2).Build(context.Background())
+			if err != nil {
+				t.Fatalf("Build s2: %v", err)
+			}
+			p := NewPipeline()
+			_ = p.Swap(s1)
+			snap, reqRelease := p.Acquire()
+			dec, errs := snap.RunAuthzNarrow(context.Background(), AuthzRequest{RequestID: "req-fast", CoreAllowed: true})
+			if !dec.Allowed || len(errs) != 0 {
+				t.Fatalf("unexpected dec=%+v errs=%v", dec, errs)
+			}
+			_ = p.Swap(s2)
+			reqRelease()
+			if c := atomic.LoadInt32(&mod1.cleanup); c != 1 {
+				t.Fatalf("mod1 cleanup count immediately after reqRelease = %d, want 1", c)
+			}
+			p.Close()
+		}
+	})
+
+	t.Run("fail_open AttemptPrepare timeout avoids header race", func(t *testing.T) {
+		release := make(chan struct{})
+		finished := make(chan struct{})
+		snap, err := NewBuilder().
+			AddAttemptPrepare(HookMeta{ID: "slow-prep", Policy: FailOpen, Timeout: 20 * time.Millisecond}, attemptPrepareFunc(func(_ context.Context, r *AttemptPrepareRequest) error {
+				<-release
+				r.Headers.Set("X-Late", "mutated")
+				close(finished)
+				return nil
+			})).
+			Build(context.Background())
+		if err != nil {
+			t.Fatalf("Build: %v", err)
+		}
+		req := &AttemptPrepareRequest{Headers: http.Header{"X-Orig": {"ok"}}}
+		errs := snap.RunAttemptPrepare(context.Background(), req)
+		if len(errs) != 1 || !errs[0].TimedOut {
+			t.Fatalf("expected timeout error, got %v", errs)
+		}
+		// Unblock the late hook write before mutating caller headers concurrently.
+		close(release)
+		req.Headers.Set("X-Caller", "safe")
+		<-finished
+		if req.Headers.Get("X-Late") != "" || req.Headers.Get("X-Caller") != "safe" {
+			t.Fatalf("late timed-out hook leaked into caller headers: %+v", req.Headers)
+		}
+	})
+
+	t.Run("pre-canceled and pre-expired contexts skip hook deterministically", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			var called atomic.Bool
+			snap, err := NewBuilder().
+				AddAuthzNarrow(HookMeta{ID: "never", Policy: FailClosed}, authzFunc(func(context.Context, AuthzRequest) (AuthzDecision, error) {
+					called.Store(true)
+					return AuthzDecision{Allowed: true}, nil
+				})).
+				Build(context.Background())
+			if err != nil {
+				t.Fatalf("Build: %v", err)
+			}
+			ctx, cancel := context.WithCancel(context.Background())
+			cancel()
+			dec, errs := snap.RunAuthzNarrow(ctx, AuthzRequest{RequestID: "req-canceled", CoreAllowed: true})
+			synctest.Wait()
+			if called.Load() {
+				t.Fatal("hook must not run when context is already canceled")
+			}
+			if dec.Allowed || dec.Code != "extension_unavailable" || len(errs) != 1 || errs[0].TimedOut {
+				t.Fatalf("unexpected canceled result: dec=%+v errs=%+v", dec, errs)
+			}
+
+			expiredCtx, expCancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+			defer expCancel()
+			dec2, errs2 := snap.RunAuthzNarrow(expiredCtx, AuthzRequest{RequestID: "req-expired", CoreAllowed: true})
+			synctest.Wait()
+			if called.Load() {
+				t.Fatal("hook must not run when context deadline already expired")
+			}
+			if dec2.Allowed || dec2.Code != "extension_unavailable" || len(errs2) != 1 || !errs2[0].TimedOut {
+				t.Fatalf("unexpected expired result: dec=%+v errs=%+v", dec2, errs2)
+			}
+		})
+	})
+
+	t.Run("closed snapshot skips hook and does not resurrect refcount", func(t *testing.T) {
+		var called atomic.Bool
+		mod := &testModule{id: "m-closed"}
+		snap, err := NewBuilder(mod).
+			AddAuthzNarrow(HookMeta{ID: "after-close", Policy: FailClosed}, authzFunc(func(context.Context, AuthzRequest) (AuthzDecision, error) {
+				called.Store(true)
+				return AuthzDecision{Allowed: true}, nil
+			})).
+			Build(context.Background())
+		if err != nil {
+			t.Fatalf("Build: %v", err)
+		}
+		p := NewPipeline()
+		_ = p.Swap(snap)
+		p.Close()
+		if atomic.LoadInt32(&mod.cleanup) != 1 || snap.refs.Load() != 0 {
+			t.Fatalf("expected cleaned snapshot with refs=0, cleanup=%d refs=%d", mod.cleanup, snap.refs.Load())
+		}
+		rel := snap.Acquire()
+		if snap.refs.Load() != 0 {
+			t.Fatalf("Snapshot.Acquire resurrected closed snapshot: refs=%d", snap.refs.Load())
+		}
+		rel()
+		dec, errs := snap.RunAuthzNarrow(context.Background(), AuthzRequest{RequestID: "req-closed", CoreAllowed: true})
+		if called.Load() {
+			t.Fatal("hook ran on closed snapshot")
+		}
+		if dec.Allowed || dec.Code != "extension_unavailable" || len(errs) != 1 || !errors.Is(errs[0], errSnapshotClosed) {
+			t.Fatalf("unexpected closed-snapshot result: dec=%+v errs=%+v", dec, errs)
+		}
+	})
+}
+
+func TestFixedRefusalTextAndPanicContainment(t *testing.T) {
+	const marker = "SECRET-MARKER-9f2a"
+
+	t.Run("AuthzNarrow panic, Goexit, error, and explicit denial", func(t *testing.T) {
+		cases := []struct {
+			name     string
+			hook     AuthzNarrow
+			wantCode string
+			wantMsg  string
+			checkErr bool
+		}{
+			{
+				name:     "panic",
+				hook:     authzFunc(func(context.Context, AuthzRequest) (AuthzDecision, error) { panic(marker) }),
+				wantCode: "extension_unavailable",
+				wantMsg:  "extension policy check failed",
+				checkErr: true,
+			},
+			{
+				name: "goexit",
+				hook: authzFunc(func(context.Context, AuthzRequest) (AuthzDecision, error) {
+					runtime.Goexit()
+					return AuthzDecision{}, nil
+				}),
+				wantCode: "extension_unavailable",
+				wantMsg:  "extension policy check failed",
+				checkErr: true,
+			},
+			{
+				name:     "fail_closed error",
+				hook:     authzFunc(func(context.Context, AuthzRequest) (AuthzDecision, error) { return AuthzDecision{}, errors.New(marker) }),
+				wantCode: "extension_unavailable",
+				wantMsg:  "extension policy check failed",
+			},
+			{
+				name: "explicit denial",
+				hook: authzFunc(func(context.Context, AuthzRequest) (AuthzDecision, error) {
+					return AuthzDecision{Allowed: false, Code: marker, Reason: marker}, nil
+				}),
+				wantCode: "extension_denied",
+				wantMsg:  "denied by extension policy",
+			},
+		}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				snap, err := NewBuilder().AddAuthzNarrow(HookMeta{ID: "h", Policy: FailClosed}, tc.hook).Build(context.Background())
+				if err != nil {
+					t.Fatalf("Build: %v", err)
+				}
+				dec, errs := snap.RunAuthzNarrow(context.Background(), AuthzRequest{RequestID: "r", CoreAllowed: true})
+				if dec.Allowed || dec.Code != tc.wantCode || dec.Reason != tc.wantMsg {
+					t.Fatalf("dec=%+v, want code=%q reason=%q", dec, tc.wantCode, tc.wantMsg)
+				}
+				if strings.Contains(dec.Code, marker) || strings.Contains(dec.Reason, marker) {
+					t.Fatalf("decision leaked secret marker: %+v", dec)
+				}
+				if tc.checkErr && (len(errs) != 1 || !errs[0].Panicked || strings.Contains(errs[0].Error(), marker)) {
+					t.Fatalf("panic HookError leaked or missed Panicked: %+v", errs)
+				}
+			})
+		}
+	})
+
+	t.Run("InputGuard panic, error, and explicit denial", func(t *testing.T) {
+		cases := []struct {
+			name     string
+			hook     InputGuard
+			wantCode string
+			wantMsg  string
+			checkErr bool
+		}{
+			{
+				name:     "panic",
+				hook:     inputGuardFunc(func(context.Context, InputGuardRequest) (InputGuardResult, error) { panic(marker) }),
+				wantCode: "guard_unavailable",
+				wantMsg:  "input guard check failed",
+				checkErr: true,
+			},
+			{
+				name: "fail_closed error",
+				hook: inputGuardFunc(func(context.Context, InputGuardRequest) (InputGuardResult, error) {
+					return InputGuardResult{}, errors.New(marker)
+				}),
+				wantCode: "guard_unavailable",
+				wantMsg:  "input guard check failed",
+			},
+			{
+				name: "explicit denial",
+				hook: inputGuardFunc(func(context.Context, InputGuardRequest) (InputGuardResult, error) {
+					return InputGuardResult{Denied: true, Code: marker, Reason: marker}, nil
+				}),
+				wantCode: "guard_denied",
+				wantMsg:  "denied by input guard",
+			},
+		}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				snap, err := NewBuilder().AddInputGuard(HookMeta{ID: "g", Policy: FailClosed}, tc.hook).Build(context.Background())
+				if err != nil {
+					t.Fatalf("Build: %v", err)
+				}
+				_, denied, errs := snap.RunInputGuard(context.Background(), InputGuardRequest{RawBody: []byte(`{}`)})
+				if denied == nil || denied.Allowed || denied.Code != tc.wantCode || denied.Reason != tc.wantMsg {
+					t.Fatalf("denied=%+v, want code=%q reason=%q", denied, tc.wantCode, tc.wantMsg)
+				}
+				if strings.Contains(denied.Code, marker) || strings.Contains(denied.Reason, marker) {
+					t.Fatalf("decision leaked secret marker: %+v", denied)
+				}
+				if tc.checkErr && (len(errs) != 1 || !errs[0].Panicked || strings.Contains(errs[0].Error(), marker)) {
+					t.Fatalf("panic HookError leaked or missed Panicked: %+v", errs)
+				}
+			})
+		}
+	})
+}
+
+func TestPipelineAcquireConcurrentWithSwap(t *testing.T) {
+	p := NewPipeline()
+	defer p.Close()
+	const swaps = 200
+	mods := make([]*testModule, swaps)
+	snaps := make([]*Snapshot, swaps)
+	for i := range swaps {
+		m := &testModule{id: "m"}
+		s, err := NewBuilder(m).Build(context.Background())
+		if err != nil {
+			t.Fatalf("Build %d: %v", i, err)
+		}
+		mods[i] = m
+		snaps[i] = s
+	}
+	_ = p.Swap(snaps[0])
+
+	done := make(chan struct{})
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() {
+			for {
+				select {
+				case <-done:
+					return
+				default:
+				}
+				snap, rel := p.Acquire()
+				if snap != nil {
+					if snap.refs.Load() <= 0 {
+						t.Errorf("acquired snapshot with non-positive refcount %d", snap.refs.Load())
+					}
+					if len(snap.modules) > 0 {
+						if m := snap.modules[0].(*testModule); atomic.LoadInt32(&m.cleanup) != 0 {
+							t.Errorf("acquired snapshot whose module was already cleaned up")
+						}
+					}
+					rel()
+				}
+			}
+		})
+	}
+	for i := 1; i < swaps; i++ {
+		_ = p.Swap(snaps[i])
+	}
+	close(done)
+	wg.Wait()
+	p.Close()
+	for i, m := range mods {
+		if c := atomic.LoadInt32(&m.cleanup); c != 1 {
+			t.Errorf("module %d cleanup count = %d, want 1", i, c)
+		}
 	}
 }

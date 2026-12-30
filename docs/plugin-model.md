@@ -28,7 +28,7 @@ Core owns the `INV-01` spine. Extensions plug into typed slots and **cannot reor
 | 1. `AuthzNarrow` | Defined, not connected | `fail_closed` | Runs after the core `INV-09` decision and can only turn an allow into a deny. |
 | 2. `InputGuard` | Defined, not connected | `fail_closed` | When the request is allowed and no guard modifies the body, the runner returns the same byte slice. |
 | 3. Quota and reservation | Core, no extension slot | Cannot be bypassed | The daily quota is checked before a route is chosen. The candidate routes of a model can be looked up earlier, and a request without one ends there. Generation, embeddings and rerank calls reserve against applicable spending limits before each attempt. Audio calls check the budget once without placing a hold. |
-| 4. `RouteNarrow` | Defined, not connected | `fail_closed` | Gets the entitled candidates. The runner drops every candidate ID that was not in that list. |
+| 4. `RouteNarrow` | Defined, not connected | `fail_closed` | Gets a copy of the entitled candidates. Chained hooks strictly intersect, drop unknown or duplicate IDs, and preserve canonical candidate fields. |
 | 5. `AttemptPrepare` | Defined, not connected | `fail_closed` | For each upstream attempt, before the credential is added or the request signed. |
 | 6. `ResponseHeadersHook`, `StreamObserver`, `StreamTransformer` | Defined, not connected | `fail_open`; `fail_closed` for the transformer | Headers before the reply is committed; stream frames read-only, or rewritten when a transformer is registered. |
 | 7. `MeterEvent` | **Connected** | `fail_open` | See below. |
@@ -50,7 +50,7 @@ The builtin ledger listener sends one `MeterEvent` for each request record whose
 ## Mandatory Hook Rules
 
 - **Explicit `FailurePolicy`**: Every hook declares `fail_closed` or `fail_open`; invalid values fail snapshot validation.
-- **Bounded Execution**: Synchronous hooks run with `context.WithTimeout` (`<= 3000ms`) and `recover()` panic containment. The timeout binds only a hook that watches its context.
+- **Bounded Execution**: Synchronous hooks run in a goroutine with `context.WithTimeout` (`<= 3000ms`), a hard wait on the caller, and `recover()` panic containment that returns a fixed error without repeating panic values. An active snapshot retains its reference until the hook returns (a released snapshot skips invoking the hook). Hooks receive defensive copies of mutable slices, headers, and frame bytes, and `AuthzNarrow`/`InputGuard` return fixed refusal codes and text.
 - **Graceful Reload**: `Pipeline.Swap` replaces the active `Snapshot` with one that is already built and validated. `Module.Cleanup()` of the previous one runs after its last reference is released. Nothing triggers a reload yet, and requests do not hold a reference.
 - **Choke-Point Compliance (`INV-07`, `INV-08`, `INV-12`)**: Ring 3 adapters require an injected `*http.Client` (never `http.DefaultClient`), reject secret auth headers (`Authorization`, `X-Api-Key`, `X-Goog-Api-Key`, `Proxy-Authorization`), block redirects, bound response bytes, and never emit prompt/reply content.
 - **OTLP/HTTP Export**: `OTLPMeterSink` emits the standard OTLP/HTTP v1 Logs JSON format directly over the injected egress `*http.Client` with zero ambient `OTEL_*` environment probing.
