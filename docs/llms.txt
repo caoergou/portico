@@ -2,6 +2,8 @@
 
 > Tollarch is a self-hosted AI gateway for teams, licensed under Apache-2.0. A single Go binary runs with SQLite by default or PostgreSQL. Built-in OIDC sign-in requires no extra license. The gateway reserves estimated spend before dispatch and refuses requests that exceed the available budget. It settles reported usage and returns X-Tollarch-Request-Id for per-request reconciliation.
 
+[All guides in one file](https://eric.run.place/tollarch/llms-full.txt)
+
 ## Get started
 
 - [Install Tollarch](https://eric.run.place/tollarch/guide/install.md) — Install on one host, configure sign-in, and set up HTTPS.
@@ -19,6 +21,8 @@
 ## Evaluate
 
 - [Providers and clients](https://eric.run.place/tollarch/providers-and-clients.md) — Check provider presets, client setup options, and API formats.
+- [Tollarch at a glance](https://eric.run.place/tollarch/facts.md) — Check license, sign-in, storage and spending controls.
+- [Frequently asked questions](https://eric.run.place/tollarch/faq.md) — Understand shared balances, refusals and charges.
 - [Choosing a gateway](https://eric.run.place/tollarch/comparison.md) — Try the same onboarding and cost checks across gateways.
 - [Roadmap](https://eric.run.place/tollarch/roadmap.md) — Check what you can try, what needs verification and what comes next.
 - [Known limitations](https://eric.run.place/tollarch/known-limitations.md) — Review deployment, billing, and privacy considerations.

@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from html import escape as esc
 from pathlib import Path
 from typing import Final, Literal
-from urllib.parse import quote
+from urllib.parse import quote, urljoin
 
 import markdown
 from markdown.extensions.toc import slugify_unicode
@@ -189,6 +189,28 @@ DOCS_CATALOG: Final[tuple[DocEntry, ...]] = (
         src_zh="docs/providers-and-clients.zh-CN.md",
     ),
     DocEntry(
+        slug="facts",
+        section_en="Evaluate",
+        section_zh="选型与版本",
+        title_en="Tollarch at a glance",
+        title_zh="产品概览",
+        desc_en="Check license, sign-in, storage and spending controls.",
+        desc_zh="核对许可、登录、存储和费用控制。",
+        src_en="docs/facts.md",
+        src_zh="docs/facts.zh-CN.md",
+    ),
+    DocEntry(
+        slug="faq",
+        section_en="Evaluate",
+        section_zh="选型与版本",
+        title_en="Frequently asked questions",
+        title_zh="常见问题",
+        desc_en="Understand shared balances, refusals and charges.",
+        desc_zh="了解组余额、请求被拒与计费。",
+        src_en="docs/faq.md",
+        src_zh="docs/faq.zh-CN.md",
+    ),
+    DocEntry(
         slug="comparison",
         section_en="Evaluate",
         section_zh="选型与版本",
@@ -304,6 +326,19 @@ def published_markdown(src: str) -> str:
     return src.removeprefix("docs/")
 
 
+def render_full_guides(lang: Lang) -> str:
+    """Keep every guide attributable and its relative Markdown links usable in a bundle."""
+    parts = ["# Tollarch"]
+    for entry in DOCS_CATALOG:
+        src = entry.src_zh if lang == "zh-CN" else entry.src_en
+        url = SITE + published_markdown(src)
+        body = (REPO / src).read_text(encoding="utf-8").strip()
+        # Resolve links against each original file, including in-page links.
+        body = re.sub(r"\]\(([^)\s]+)\)", lambda m: f"]({urljoin(url, m[1])})", body)
+        parts.append(f"---\n\nSource: {url}\n\n{body}")
+    return "\n\n".join(parts) + "\n"
+
+
 def render_llms_txt(lang: Lang) -> str:
     zh = lang == "zh-CN"
     intro = (
@@ -314,7 +349,9 @@ def render_llms_txt(lang: Lang) -> str:
         "Built-in OIDC sign-in requires no extra license. The gateway reserves estimated spend before dispatch and refuses requests "
         "that exceed the available budget. It settles reported usage and returns X-Tollarch-Request-Id for per-request reconciliation."
     )
-    lines = ["# Tollarch", "", f"> {intro}"]
+    full = SITE + ("zh/" if zh else "") + "llms-full.txt"
+    label = "下载全部指南" if zh else "All guides in one file"
+    lines = ["# Tollarch", "", f"> {intro}", "", f"[{label}]({full})"]
     for section, entries in doc_groups(lang).items():
         lines.extend(["", f"## {section}", ""])
         for entry in entries:
@@ -930,6 +967,8 @@ def main(repo: Path = REPO) -> None:
     (repo / "docs/llms.txt").write_text(render_llms_txt("en"), encoding="utf-8")
     (repo / "docs/zh/llms.txt").write_text(render_llms_txt("zh-CN"), encoding="utf-8")
 
+    (repo / "docs/llms-full.txt").write_text(render_full_guides("en"), encoding="utf-8")
+    (repo / "docs/zh/llms-full.txt").write_text(render_full_guides("zh-CN"), encoding="utf-8")
     (repo / "docs/sitemap.xml").write_text(render_sitemap(), encoding="utf-8")
 
     en_docs_dir = repo / "docs/site-docs"

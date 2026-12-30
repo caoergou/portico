@@ -2,6 +2,8 @@
 
 > Tollarch 是团队共用的自托管 AI 网关，按 Apache-2.0 开源。一个 Go 可执行文件即可运行，默认使用 SQLite，也支持 PostgreSQL。内置 OIDC 单点登录，无需另购许可。发给供应商前，网关按预计费用预留预算，余额不足时拦截请求。收到用量后按实际费用结算，可凭响应头 X-Tollarch-Request-Id 逐笔核账。
 
+[下载全部指南](https://eric.run.place/tollarch/zh/llms-full.txt)
+
 ## 快速上手
 
 - [安装与登录](https://eric.run.place/tollarch/guide/install.zh-CN.md) — 在单机上安装，配置登录方式与 HTTPS。
@@ -19,6 +21,8 @@
 ## 选型与版本
 
 - [供应商与客户端](https://eric.run.place/tollarch/providers-and-clients.zh-CN.md) — 查看供应商预设、客户端配置方式和接口兼容性。
+- [产品概览](https://eric.run.place/tollarch/facts.zh-CN.md) — 核对许可、登录、存储和费用控制。
+- [常见问题](https://eric.run.place/tollarch/faq.zh-CN.md) — 了解组余额、请求被拒与计费。
 - [网关选型](https://eric.run.place/tollarch/comparison.zh-CN.md) — 用同一组接入和费用问题评估不同网关。
 - [路线图](https://eric.run.place/tollarch/roadmap.zh-CN.md) — 区分当前源码、首发验收和后续计划。
 - [已知限制](https://eric.run.place/tollarch/known-limitations.zh-CN.md) — 部署前核对多副本、费用计算与隐私限制。

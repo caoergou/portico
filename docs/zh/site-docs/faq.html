@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <script id="site-language">
+(() => {
+  const key = 'tollarch.site.language';
+  const directory = location.pathname.endsWith('/');
+  if (directory && document.documentElement.lang === 'en') {
+    let choice;
+    try {
+      choice = localStorage.getItem(key);
+    } catch { /* Storage is optional. */ }
+    const languages = navigator.languages?.length ? navigator.languages : [navigator.language];
+    if (choice !== 'en' && choice !== 'zh-CN') {
+      choice = languages.find(tag => /^(en|zh)(-|$)/i.test(tag));
+    }
+    if (/^zh(-|$)/i.test(choice)) {
+      location.replace('zh/' + location.search + location.hash);
+      return;
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    const link = document.querySelector('a.lang-pill');
+    // Guides can link to their translation in the article as well as the header.
+    for (const anchor of document.links) {
+      if (anchor.href !== link.href) continue;
+      anchor.addEventListener('click', () => {
+        try {
+          localStorage.setItem(key, link.getAttribute('hreflang'));
+        } catch { /* The explicit link still works. */ }
+      });
+    }
+    // Homepage sections share IDs across languages. Guide headings can differ.
+    if (directory || location.pathname.endsWith('/index.html')) {
+      const target = new URL(link.href);
+      const sync = () => {
+        target.search = location.search;
+        target.hash = location.hash;
+        link.href = target.href;
+      };
+      sync();
+      window.addEventListener('hashchange', sync);
+    }
+  });
+})();
+</script>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="了解组余额、请求被拒与计费。">
+  <title>常见问题 — Tollarch 文档</title>
+  <link rel="canonical" href="https://eric.run.place/tollarch/zh/site-docs/faq.html">
+  <link rel="sitemap" type="application/xml" href="https://eric.run.place/tollarch/sitemap.xml">
+  <link rel="alternate" hreflang="en" href="https://eric.run.place/tollarch/site-docs/faq.html">
+  <link rel="alternate" hreflang="zh-CN" href="https://eric.run.place/tollarch/zh/site-docs/faq.html">
+  <link rel="describedby" href="../llms.txt">
+  <link rel="alternate" type="text/markdown" href="../../faq.zh-CN.md">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%3Afirst-of-type%7Bfill%3A%23231f42%3Bstroke%3A%236d64b8%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%231b1833%22%2F%3E%3Cpath%20fill%3D%22%23fff%22%20d%3D%22M5.5%2020.4V12.6a7.5%207.5%200%200%201%2015%200h-3.75a3.75%203.75%200%200%200-7.5%200v7.8H5.5Z%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2214.1%22%20width%3D%223.75%22%20height%3D%222.4%22%20rx%3D%220.55%22%20fill%3D%22%23b6adff%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2217.9%22%20width%3D%223.75%22%20height%3D%222.5%22%20rx%3D%220.55%22%20fill%3D%22%23fff%22%2F%3E%3C%2Fsvg%3E">
+  <link rel="stylesheet" href="../../assets/landing.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="bar">
+      <a class="mark" href="../../zh/index.html"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%3Afirst-of-type%7Bfill%3A%23231f42%3Bstroke%3A%236d64b8%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%231b1833%22%2F%3E%3Cpath%20fill%3D%22%23fff%22%20d%3D%22M5.5%2020.4V12.6a7.5%207.5%200%200%201%2015%200h-3.75a3.75%203.75%200%200%200-7.5%200v7.8H5.5Z%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2214.1%22%20width%3D%223.75%22%20height%3D%222.4%22%20rx%3D%220.55%22%20fill%3D%22%23b6adff%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2217.9%22%20width%3D%223.75%22%20height%3D%222.5%22%20rx%3D%220.55%22%20fill%3D%22%23fff%22%2F%3E%3C%2Fsvg%3E" alt="">Tollarch</a>
+      <nav>
+        <a class="wide-nav" href="../../zh/index.html#quickstart">快速开始</a>
+        <a class="wide-nav" href="../../zh/index.html#why-tollarch">主要功能</a>
+        <a href="../../zh/index.html#docs" class="active">文档</a>
+        <a href="https://github.com/caoergou/tollarch">GitHub</a>
+        <a class="lang-pill" href="../../site-docs/faq.html" hreflang="en" lang="en">English</a>
+      </nav>
+    </div>
+  </header>
+  <div class="docs-shell">
+    <a class="mobile-index" href="#guide-index">浏览文档目录</a>
+    <aside id="guide-index" tabindex="-1" class="docs-sidebar" aria-label="文档导航">
+      <div class="nav-group">
+        <p class="nav-group-title">快速上手</p>
+        <ul class="nav-list">
+          <li><a href="install.html">安装与登录</a></li>
+          <li><a href="connect-provider.html">接入供应商</a></li>
+          <li><a href="member-setup.html">接入同事和服务账号</a></li>
+          <li><a href="shared-budget.html">核对共用额度下的周报费用</a></li>
+        </ul>
+      </div>
+      <div class="nav-group">
+        <p class="nav-group-title">日常管理</p>
+        <ul class="nav-list">
+          <li><a href="limits-and-billing.html">花费上限与费用</a></li>
+          <li><a href="inspect-request.html">排查请求</a></li>
+          <li><a href="upgrade-and-backup.html">升级与备份</a></li>
+          <li><a href="multi-replica.html">PostgreSQL 多副本部署</a></li>
+        </ul>
+      </div>
+      <div class="nav-group">
+        <p class="nav-group-title">选型与版本</p>
+        <ul class="nav-list">
+          <li><a href="providers-and-clients.html">供应商与客户端</a></li>
+          <li><a href="facts.html">产品概览</a></li>
+          <li><a href="faq.html" class="active">常见问题</a></li>
+          <li><a href="comparison.html">网关选型</a></li>
+          <li><a href="roadmap.html">路线图</a></li>
+          <li><a href="known-limitations.html">已知限制</a></li>
+        </ul>
+      </div>
+      <div class="nav-group">
+        <p class="nav-group-title">技术参考</p>
+        <ul class="nav-list">
+          <li><a href="api.html">HTTP 接口参考（英文）</a></li>
+          <li><a href="architecture.html">系统架构（英文）</a></li>
+          <li><a href="invariants.html">工程约束（英文）</a></li>
+        </ul>
+      </div>
+    </aside>
+    <article class="docs-article">
+      <div class="docs-breadcrumb">选型与版本 · <a href="https://github.com/caoergou/tollarch/blob/main/docs/faq.zh-CN.md">docs/faq.zh-CN.md</a></div>
+      <h1 id="tollarch-常见问题">Tollarch 常见问题</h1>
+<p><a href="../../site-docs/faq.html">English</a></p>
+<h2 id="可以先自己用再邀请同事吗">可以先自己用，再邀请同事吗？</h2>
+<p>可以。在一台主机上以管理员身份接入供应商，开放一个模型，用个人密钥试用。之后再邀请同事，各自登录并获得模型权限。定时任务使用<a href="member-setup.html">有明确负责人的服务账号</a>。需要停用某个调用方时，可以单独撤销它的密钥。</p>
+<h2 id="先用本地账号以后能换成公司单点登录吗">先用本地账号，以后能换成公司单点登录吗？</h2>
+<p>用本地账号初始化后，无法原地切换到 OIDC。如果公司要求单点登录，请在首次启动前<a href="install.html#可选-oidc-登录">配置 OIDC</a>。团队还需要自行维护 HTTPS、备份和升级。</p>
+<h2 id="明明还有余额为什么请求被拒绝">明明还有余额，为什么请求被拒绝？</h2>
+<p>假设本月额度 100 美元，已花费 90 美元，其他进行中的请求又预留了 8 美元，可用金额只剩 2 美元。新请求需要预留 3 美元，就会在转发前收到 <code>402 budget_exhausted</code>。可以等预留释放，或确认能否调低最大输出长度。重试前先<a href="inspect-request.html">检查被拒时的上限</a>。</p>
+<h2 id="请求失败就一定免费吗">请求失败就一定免费吗？</h2>
+<p>不一定。第一次转发前就被网关拦下，这次请求没有费用。同一请求中较早的尝试可能已经产生费用。流式输出中断、用量缺失时，费用可能一直未知。请按请求 ID 核对每次尝试，结果未明时避免重复执行。详见<a href="known-limitations.html">计费限制</a>。</p>
+<h2 id="为什么组共用额度和账单导出的数字不同">为什么组共用额度和账单导出的数字不同？</h2>
+<p>组共用额度按<strong>当前组成员</strong>计算，包含他们在本周期入组前已经发生且计入上限的费用。账单保留请求发生时的计费组。成员换组后，实时余额可能变化，历史账单仍然保留原来的归属。请<a href="limits-and-billing.html">核对周期、币种和请求 ID</a>。</p>
+<h2 id="tollarch-能让失控的-agent-停下来吗">Tollarch 能让失控的 Agent 停下来吗？</h2>
+<p>触发适用的上限后，Tollarch 可以拦下通过网关发出的后续请求。如果程序还在重试，请在运行它的调度器中停止任务。排查时把请求 ID 和错误码私下发给管理员，省略对话、密钥和完整日志。详见<a href="inspect-request.html">如何追踪任务</a>。</p>
+      <nav class="docs-pager" aria-label="文章导航">
+      <a class="pager-link" href="facts.html"><small>上一篇</small><strong>← 产品概览</strong></a>
+      <a class="pager-link pager-next" href="comparison.html"><small>下一篇</small><strong>网关选型 →</strong></a>
+      </nav>
+    </article>
+    <aside class="docs-toc" aria-label="本页目录">
+      <p class="docs-toc-title">本页目录</p>
+      <div class="toc">
+<ul>
+<li><a href="#可以先自己用再邀请同事吗">可以先自己用，再邀请同事吗？</a></li>
+<li><a href="#先用本地账号以后能换成公司单点登录吗">先用本地账号，以后能换成公司单点登录吗？</a></li>
+<li><a href="#明明还有余额为什么请求被拒绝">明明还有余额，为什么请求被拒绝？</a></li>
+<li><a href="#请求失败就一定免费吗">请求失败就一定免费吗？</a></li>
+<li><a href="#为什么组共用额度和账单导出的数字不同">为什么组共用额度和账单导出的数字不同？</a></li>
+<li><a href="#tollarch-能让失控的-agent-停下来吗">Tollarch 能让失控的 Agent 停下来吗？</a></li>
+</ul>
+</div>
+
+    </aside>
+  </div>
+  <footer class="site-footer">
+    <div>Tollarch · 团队共用的自托管 AI 网关</div>
+    <div class="footer-links">
+      <a href="../../zh/index.html#docs">文档</a>
+      <a href="../../zh/site-docs/invariants.html">工程约束</a>
+      <a href="../../zh/site-docs/known-limitations.html">已知限制</a>
+      <a href="../../sitemap.xml">网站地图</a>
+      <a href="https://github.com/caoergou/tollarch/releases">发布记录</a>
+      <a href="https://github.com/caoergou/tollarch/blob/main/SECURITY.md">安全政策</a>
+      <a href="https://github.com/caoergou/tollarch/blob/main/LICENSE">Apache-2.0</a>
+    </div>
+  </footer>
+<script>
+document.querySelectorAll('pre > code').forEach(code => {
+  const btn = document.createElement('button');
+  const zh = document.documentElement.lang === 'zh-CN';
+  const label = zh ? '复制' : 'Copy';
+  btn.className = 'copy-btn';
+  btn.type = 'button';
+  btn.textContent = label;
+  btn.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(code.textContent.trim());
+      btn.textContent = zh ? '已复制' : 'Copied';
+    } catch {
+      btn.textContent = zh ? '请手动复制' : 'Copy manually';
+    }
+    setTimeout(() => { btn.textContent = label; }, 1800);
+  });
+  code.parentElement.appendChild(btn);
+});
+</script>
+</body>
+</html>
