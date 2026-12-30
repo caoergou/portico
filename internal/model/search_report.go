@@ -3,7 +3,10 @@ package model
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
+	"strings"
 )
 
 // A search receipt stays separate from token usage. An unpriced token
@@ -23,6 +26,15 @@ func (ex *Exchange) Searches() (int64, bool) {
 	ex.mu.Lock()
 	defer ex.mu.Unlock()
 	return ex.searches.count, ex.searches.reported && !ex.searches.incomplete
+}
+
+func (ex *Exchange) markSearchIncomplete() {
+	if ex == nil {
+		return
+	}
+	ex.mu.Lock()
+	ex.searches.incomplete = true
+	ex.mu.Unlock()
 }
 
 func searchReport(ctx context.Context) *Exchange {
@@ -148,4 +160,258 @@ func (ex *Exchange) observeSearchItem(raw []byte) {
 	}
 	r.seen[item.ID] = struct{}{}
 	r.count, r.reported = int64(len(r.seen)), true
+}
+
+func containsFoldASCII(b []byte, lowerNeedle string) bool {
+	n := len(lowerNeedle)
+	if n == 0 || len(b) < n {
+		return false
+	}
+	for i := 0; i <= len(b)-n; i++ {
+		matched := true
+		for j := 0; j < n; j++ {
+			c := b[i+j]
+			if c >= 'A' && c <= 'Z' {
+				c += 'a' - 'A'
+			}
+			if c != lowerNeedle[j] {
+				matched = false
+				break
+			}
+		}
+		if matched {
+			return true
+		}
+	}
+	return false
+}
+
+// walkJSONObject visits every member in wire order while flagging syntax errors,
+// trailing bytes, and exact or ASCII case-folded duplicate keys.
+func walkJSONObject(raw []byte, visit func(name string, value json.RawMessage)) bool {
+	trimmed := bytes.TrimSpace(raw)
+	dec := json.NewDecoder(bytes.NewReader(trimmed))
+	tok, err := dec.Token()
+	if err != nil || tok != json.Delim('{') {
+		return false
+	}
+	clean := true
+	seen := make(map[string]bool)
+	for dec.More() {
+		key, err := dec.Token()
+		name, ok := key.(string)
+		var value json.RawMessage
+		if err != nil || !ok || dec.Decode(&value) != nil {
+			return false
+		}
+		folded := strings.ToLower(name)
+		if seen[folded] {
+			clean = false
+		}
+		seen[folded] = true
+		visit(name, value)
+	}
+	tok, err = dec.Token()
+	if err != nil || tok != json.Delim('}') || dec.InputOffset() != int64(len(trimmed)) {
+		return false
+	}
+	return clean
+}
+
+// Gemini reports grounding queries under candidates[].groundingMetadata.webSearchQueries.
+// Only hashed (candidate, index, query) keys are retained so query text never stays in memory
+// beyond parsing (INV-08). A finishReason proves zero queries on an ungrounded response.
+// Token-walking catches exact and case-folded duplicate keys that encoding/json would overwrite.
+// https://ai.google.dev/gemini-api/docs/pricing (2026-12-30)
+func (ex *Exchange) observeGeminiSearch(raw []byte) {
+	if ex == nil || (!containsFoldASCII(raw, "candidates") && !containsFoldASCII(raw, "groundingmetadata") &&
+		!containsFoldASCII(raw, "grounding_metadata") && !containsFoldASCII(raw, "finishreason") &&
+		!containsFoldASCII(raw, "finish_reason") && !bytes.Contains(raw, []byte(`\u`))) {
+		return
+	}
+	present := func(val json.RawMessage) (json.RawMessage, bool) {
+		trimmed := bytes.TrimSpace(val)
+		if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+			return nil, false
+		}
+		return trimmed, true
+	}
+
+	ex.mu.Lock()
+	defer ex.mu.Unlock()
+	r := &ex.searches
+	sawFinish := false
+	var candidateArrays []json.RawMessage
+	topClean := walkJSONObject(raw, func(name string, value json.RawMessage) {
+		if strings.EqualFold(name, "candidates") {
+			if name != "candidates" {
+				r.incomplete = true
+				return
+			}
+			if arr, ok := present(value); ok {
+				candidateArrays = append(candidateArrays, arr)
+			}
+		}
+	})
+	if !topClean {
+		r.incomplete = true
+	}
+	for _, rawCands := range candidateArrays {
+		var cands []json.RawMessage
+		if json.Unmarshal(rawCands, &cands) != nil {
+			r.incomplete = true
+			continue
+		}
+		for ci, rawCand := range cands {
+			candIdx := ci
+			var hasExplicitIndex bool
+			var badIndex bool
+			var hasFinishCamel, hasFinishSnake bool
+			var hasGMCamel, hasGMSnake bool
+			var gmCamel, gmSnake []json.RawMessage
+			candClean := walkJSONObject(rawCand, func(name string, value json.RawMessage) {
+				switch {
+				case strings.EqualFold(name, "index"):
+					if name != "index" {
+						r.incomplete = true
+						badIndex = true
+						return
+					}
+					var idx *int
+					if json.Unmarshal(value, &idx) != nil {
+						r.incomplete = true
+						badIndex = true
+						return
+					}
+					if idx != nil && !hasExplicitIndex {
+						candIdx = *idx
+						hasExplicitIndex = true
+					}
+				case strings.EqualFold(name, "finishReason"), strings.EqualFold(name, "finish_reason"):
+					if name != "finishReason" && name != "finish_reason" {
+						r.incomplete = true
+						return
+					}
+					if name == "finishReason" {
+						hasFinishCamel = true
+					} else {
+						hasFinishSnake = true
+					}
+					if v, ok := present(value); ok {
+						var reason string
+						if json.Unmarshal(v, &reason) != nil {
+							r.incomplete = true
+							return
+						}
+						if strings.TrimSpace(reason) != "" {
+							sawFinish = true
+						}
+					}
+				case strings.EqualFold(name, "groundingMetadata"):
+					if name != "groundingMetadata" {
+						r.incomplete = true
+						return
+					}
+					hasGMCamel = true
+					if v, ok := present(value); ok {
+						gmCamel = append(gmCamel, v)
+					}
+				case strings.EqualFold(name, "grounding_metadata"):
+					if name != "grounding_metadata" {
+						r.incomplete = true
+						return
+					}
+					hasGMSnake = true
+					if v, ok := present(value); ok {
+						gmSnake = append(gmSnake, v)
+					}
+				}
+			})
+			if !candClean {
+				r.incomplete = true
+			}
+			if hasFinishCamel && hasFinishSnake {
+				r.incomplete = true
+			}
+			if badIndex {
+				continue
+			}
+			if hasGMCamel && hasGMSnake {
+				r.incomplete = true
+				if len(gmCamel) > 0 && len(gmSnake) > 0 {
+					continue
+				}
+			}
+			rawGMs := gmCamel
+			if len(rawGMs) == 0 {
+				rawGMs = gmSnake
+			}
+			for _, rawGM := range rawGMs {
+				var hasQCamel, hasQSnake bool
+				var qCamel, qSnake []json.RawMessage
+				gmClean := walkJSONObject(rawGM, func(name string, value json.RawMessage) {
+					switch {
+					case strings.EqualFold(name, "webSearchQueries"):
+						if name != "webSearchQueries" {
+							r.incomplete = true
+							return
+						}
+						hasQCamel = true
+						if v, ok := present(value); ok {
+							qCamel = append(qCamel, v)
+						}
+					case strings.EqualFold(name, "web_search_queries"):
+						if name != "web_search_queries" {
+							r.incomplete = true
+							return
+						}
+						hasQSnake = true
+						if v, ok := present(value); ok {
+							qSnake = append(qSnake, v)
+						}
+					}
+				})
+				if !gmClean {
+					r.incomplete = true
+				}
+				if hasQCamel && hasQSnake {
+					r.incomplete = true
+					if len(qCamel) > 0 && len(qSnake) > 0 {
+						continue
+					}
+				}
+				rawQs := qCamel
+				if len(rawQs) == 0 {
+					rawQs = qSnake
+				}
+				for _, trimmedQ := range rawQs {
+					var items []json.RawMessage
+					if json.Unmarshal(trimmedQ, &items) != nil {
+						r.incomplete = true
+						continue
+					}
+					for qi, rawQ := range items {
+						var q string
+						if json.Unmarshal(rawQ, &q) != nil || strings.TrimSpace(q) == "" {
+							r.incomplete = true
+							continue
+						}
+						if r.seen == nil {
+							r.seen = make(map[string]struct{})
+						}
+						sum := sha256.Sum256([]byte(q))
+						key := fmt.Sprintf("g:%d:%d:%x", candIdx, qi, sum[:8])
+						r.seen[key] = struct{}{}
+						if n := int64(len(r.seen)); n > r.count {
+							r.count = n
+						}
+						r.reported = true
+					}
+				}
+			}
+		}
+	}
+	if sawFinish && !r.incomplete {
+		r.reported = true
+	}
 }

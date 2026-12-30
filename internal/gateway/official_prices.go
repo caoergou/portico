@@ -108,7 +108,7 @@ func (g *Gateway) chooseOfficialPrices(models []officialChoice, actor auditActor
 			}
 			var todo []*Deployment
 			for _, d := range routes {
-				if d.rateCardID == nil && d.OfficialPrice.Same(&m.OfficialPrice) {
+				if !parseRateCard(d.rateCardID).HasOwnTokenPrice() && d.OfficialPrice.Same(&m.OfficialPrice) {
 					continue
 				}
 				row, err := c.channel(*d)

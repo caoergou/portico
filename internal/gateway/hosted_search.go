@@ -1,20 +1,30 @@
 package gateway
 
 import (
+	"cmp"
 	"encoding/json"
+	"math"
+	"math/big"
 	"strings"
 
+	"github.com/caoergou/tollarch/internal/catalog"
 	"github.com/caoergou/tollarch/internal/meter"
 	"github.com/caoergou/tollarch/internal/pricing"
 	"github.com/caoergou/tollarch/internal/provider"
 	"github.com/caoergou/tollarch/internal/quota"
 )
 
-// Only the standard tools on their own provider endpoints have a known list
-// price. A relay can speak the same protocol and charge a different amount.
+// hostedSearch holds the resolved fee policy for one request's provider-hosted
+// search tool. Rules come from catalog overlays on verified direct supplier
+// endpoints or from an explicit deployment/account RateCard override.
 type hostedSearch struct {
-	requested, priced bool
+	requested         bool
+	priced            bool
+	receiptProvesZero bool
 	unitMicros        int64
+	currency          string
+	unit              string
+	rule              *catalog.HostedSearchRule
 }
 
 // An alias may hide the actual search model on a managed deployment.
@@ -39,8 +49,10 @@ const automaticSearchKind = "automatic"
 func (q *modelRequest) searchKind() string {
 	body := q.body
 	const other = "other"
-	parameters, _ := body["search_parameters"].(map[string]any)
 	name, _ := body["model"].(string)
+	if searchModel(name) {
+		return automaticSearchKind
+	}
 	plugins, _ := body["plugins"].([]any)
 	for _, raw := range plugins {
 		plugin, _ := raw.(map[string]any)
@@ -48,29 +60,39 @@ func (q *modelRequest) searchKind() string {
 			return other
 		}
 	}
-	switch body["enable_search"] {
-	case true, "true", float64(1), 1, json.Number("1"):
-		return other
-	}
-	if searchModel(name) {
-		return automaticSearchKind
-	}
+	parameters, _ := body["search_parameters"].(map[string]any)
 	if body["web_search_options"] != nil || parameters != nil && parameters["mode"] != "off" {
 		return other
 	}
-	tools, _ := body["tools"].([]any)
 	var found string
+	record := func(k string) {
+		if found == "" {
+			found = k
+		} else {
+			found = other
+		}
+	}
+	switch body["enable_search"] {
+	case true, "true", float64(1), 1, json.Number("1"):
+		record("enable_search")
+	}
+	tools, _ := body["tools"].([]any)
 	for _, raw := range tools {
 		tool, _ := raw.(map[string]any)
-		for _, key := range []string{"googleSearch", "google_search", "googleSearchRetrieval", "google_search_retrieval"} {
+		for _, key := range []string{"googleSearch", "google_search"} {
 			if tool[key] != nil {
-				return other
+				record("google_search")
+			}
+		}
+		for _, key := range []string{"googleSearchRetrieval", "google_search_retrieval"} {
+			if tool[key] != nil {
+				record(other)
 			}
 		}
 		kind, _ := tool["type"].(string)
 		switch kind {
 		case "openrouter:web_search", "openrouter:fusion", "live_search", "x_search", "browser_search":
-			return other
+			record(other)
 		case "web_search":
 			options, _ := tool["web_search"].(map[string]any)
 			if q.api == chatAPI && (options["enable"] == false || options["enable"] == "False") {
@@ -79,43 +101,109 @@ func (q *modelRequest) searchKind() string {
 		}
 		function, _ := tool["function"].(map[string]any)
 		if kind == "builtin_function" && function["name"] == "$web_search" {
-			return other
+			record("$web_search")
 		}
 		if kind == "web_search" || strings.HasPrefix(kind, "web_search_") {
-			if found != "" {
-				return other
-			}
-			found = kind
+			record(kind)
 		}
 	}
 	return found
 }
 
+func searchRateOverride(c candidate) *pricing.RateCard {
+	if c.rateCard != nil && c.rateCard.SearchPerCallMicrodollars != nil {
+		return c.rateCard
+	}
+	if c.accountRateCard != nil && c.accountRateCard.SearchPerCallMicrodollars != nil {
+		return c.accountRateCard
+	}
+	return nil
+}
+
+func scaleSearchMicros(unitMicros, factorBPS int64) int64 {
+	if unitMicros <= 0 || factorBPS <= 0 {
+		return 0
+	}
+	if factorBPS == pricing.DefaultCostFactorBPS {
+		return unitMicros
+	}
+	prod := new(big.Int).Mul(big.NewInt(unitMicros), big.NewInt(factorBPS))
+	prod.Add(prod, big.NewInt(pricing.DefaultCostFactorBPS/2))
+	prod.Quo(prod, big.NewInt(pricing.DefaultCostFactorBPS))
+	if !prod.IsInt64() {
+		return math.MaxInt64
+	}
+	return prod.Int64()
+}
+
+func standardSearchReceipt(api modelAPI, kind string) bool {
+	switch api {
+	case messagesAPI, responsesAPI, geminiAPI:
+		return catalog.HasRecognizedHostedSearchTool(string(api), kind)
+	default:
+		return false
+	}
+}
+
 func (q *modelRequest) searchTerms(c candidate) hostedSearch {
 	kind := q.searchKind()
 	if searchModel(c.upstream) {
-		return hostedSearch{requested: true}
+		kind = automaticSearchKind
 	}
 	if kind == "" {
 		return hostedSearch{}
 	}
+	directProto := c.m != nil && c.m.Upstream.Protocol == string(q.api)
+	provesZero := directProto && standardSearchReceipt(q.api, kind)
 	terms := hostedSearch{requested: true}
-	supplier, _ := provider.IdentifyEndpoint(c.m.Upstream.URL)
-	if c.providerID != "" && supplier != c.providerID || c.m.Upstream.Protocol != string(q.api) {
+	if override := searchRateOverride(c); override != nil {
+		cur := strings.ToUpper(strings.TrimSpace(override.Currency))
+		if cur == "" {
+			cur = "USD"
+		}
+		if *override.SearchPerCallMicrodollars < 0 || !pricing.ValidCurrency(cur) {
+			return terms
+		}
+		terms.priced = true
+		terms.receiptProvesZero = provesZero
+		terms.currency = cur
+		terms.unit = "per_call"
+		if q.api == geminiAPI && kind == "google_search" {
+			terms.unit = "per_query"
+		}
+		if c.billingPolicy.Mode == pricing.BillingSubscriptionQuota || c.billingPolicy.Mode == pricing.BillingFreePool {
+			terms.unitMicros = 0
+		} else {
+			terms.unitMicros = *override.SearchPerCallMicrodollars
+		}
 		return terms
 	}
-	terms.priced = q.api == messagesAPI && supplier == "anthropic" && (kind == "web_search_20250305" || kind == "web_search_20260209") ||
-		q.api == responsesAPI && supplier == "openai" && kind == "web_search"
-	// $0.01 is 10,000 micros, exactly one micro per basis point.
-	const listMicros = 10000
-	terms.unitMicros = listMicros * c.billingPolicy.EffectiveFactorBPS() / pricing.DefaultCostFactorBPS
+	if c.m == nil {
+		return terms
+	}
+	supplier, catalogID := provider.IdentifyEndpoint(c.m.Upstream.URL)
+	if c.providerID != "" && supplier != c.providerID || !directProto {
+		return terms
+	}
+	if rule, ok := catalog.LookupHostedSearchRule(supplier, catalogID, string(q.api), kind); ok {
+		terms.priced = true
+		terms.receiptProvesZero = provesZero
+		terms.currency = rule.Currency
+		terms.unit = rule.Unit
+		terms.rule = &rule
+		terms.unitMicros = scaleSearchMicros(*rule.UnitMicros, c.billingPolicy.EffectiveFactorBPS())
+	}
 	return terms
 }
 
 // A partial receipt can include both billable actions and an unknown fee.
 func (s hostedSearch) settleReceipt(dims []meter.Dim, amount *int64, currency string, count int64, complete bool) ([]meter.Dim, *int64) {
+	if s.priced && s.unitMicros == 0 {
+		return s.settle(dims, amount, currency, count, complete)
+	}
+	searchCur := cmp.Or(s.currency, "USD")
 	if count > 0 && !complete {
-		if s.priced && (currency == "" || currency == "USD") {
+		if s.priced && (currency == "" || currency == searchCur) {
 			dims, amount = s.settle(dims, amount, currency, count, true)
 		}
 		s.requested = true
@@ -124,13 +212,21 @@ func (s hostedSearch) settleReceipt(dims []meter.Dim, amount *int64, currency st
 }
 
 func (s hostedSearch) settle(dims []meter.Dim, amount *int64, currency string, count int64, reported bool) ([]meter.Dim, *int64) {
+	if s.priced && s.unitMicros == 0 {
+		if count > 0 {
+			cur := cmp.Or(s.currency, "USD")
+			dims = append(dims, meter.Dim{Dim: "web_search_requests", Quantity: float64(count), Currency: cur, UnitPrice: 0, Cost: 0, PriceStatus: "known"})
+		}
+		return dims, amount
+	}
 	// Only direct priced standard tools prove zero billable searches from an
 	// empty output list or zero counter; automatic/unpriced searches (such as
 	// openrouter/fusion) may run vendor searches hidden from that receipt.
-	if count == 0 && (!s.requested || reported && s.priced) {
+	if count == 0 && (!s.requested || reported && s.priced && s.receiptProvesZero) {
 		return dims, amount
 	}
-	if !reported || !s.priced || currency != "" && currency != "USD" {
+	searchCur := cmp.Or(s.currency, "USD")
+	if !reported || !s.priced || (count == 0 && !s.receiptProvesZero) || currency != "" && currency != searchCur {
 		// One excluded fee, not an invented quantity of searches.
 		return append(dims, meter.Dim{Dim: meter.UnpricedSearchFee, Quantity: 1, PriceStatus: "unknown"}), amount
 	}
@@ -139,5 +235,5 @@ func (s hostedSearch) settle(dims []meter.Dim, amount *int64, currency string, c
 		total := quota.WithSearchFee(*amount, count, s.unitMicros)
 		amount = &total
 	}
-	return append(dims, meter.Dim{Dim: "web_search_requests", Quantity: float64(count), Currency: "USD", UnitPrice: float64(s.unitMicros) / 1e6, Cost: float64(fee) / 1e6, PriceStatus: "known"}), amount
+	return append(dims, meter.Dim{Dim: "web_search_requests", Quantity: float64(count), Currency: searchCur, UnitPrice: float64(s.unitMicros) / 1e6, Cost: float64(fee) / 1e6, PriceStatus: "known"}), amount
 }

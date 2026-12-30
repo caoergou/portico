@@ -60,13 +60,20 @@ type priceQuery struct {
 	open        bool // see Deployment.priceOpen
 }
 
+func effectiveTokenRateCard(own, account *pricing.RateCard, official *pricing.OfficialLink) *pricing.RateCard {
+	if own != nil && !own.HasOwnTokenPrice() && official == nil && account.HasOwnTokenPrice() {
+		return account
+	}
+	return own
+}
+
 func (c Channel) priceQuery(catalogID string) priceQuery {
-	return priceQuery{own: c.RateCard, model: c.UpstreamModel, base: c.BaseModel, listed: c.listed, policy: c.billingPolicy, catalogID: catalogID,
+	return priceQuery{own: effectiveTokenRateCard(c.RateCard, c.accountPrice, c.OfficialPrice), model: c.UpstreamModel, base: c.BaseModel, listed: c.listed, policy: c.billingPolicy, catalogID: catalogID,
 		official: c.OfficialPrice, open: c.priceOpen}
 }
 
 func (c candidate) priceQuery(catalogID string) priceQuery {
-	return priceQuery{own: c.rateCard, model: c.upstream, base: c.baseModel, listed: c.listed, policy: c.billingPolicy, catalogID: catalogID,
+	return priceQuery{own: effectiveTokenRateCard(c.rateCard, c.accountRateCard, c.officialPrice), model: c.upstream, base: c.baseModel, listed: c.listed, policy: c.billingPolicy, catalogID: catalogID,
 		official: c.officialPrice, open: c.priceOpen}
 }
 
@@ -136,7 +143,7 @@ type priceOffer struct {
 
 func (g *Gateway) offerPrice(ch Channel, catalogID string) *priceOffer {
 	undated, ok := catalog.UndatedModel(ch.UpstreamModel)
-	if !ok || undated == strings.TrimSpace(ch.BaseModel) || ch.RateCard != nil {
+	if !ok || undated == strings.TrimSpace(ch.BaseModel) || ch.RateCard.HasOwnTokenPrice() {
 		return nil
 	}
 	price := g.modelPrice(ch, undated, catalogID)

@@ -18,6 +18,67 @@
     ":extended",
     ":beta"
   ],
+  "hosted_search_rules": [
+    {
+      "provider": "anthropic",
+      "protocol": "anthropic",
+      "tools": ["web_search_20250305", "web_search_20260209", "web_search_20260318"],
+      "unit": "per_call",
+      "currency": "USD",
+      "unit_micros": 10000,
+      "wire_cap_field": "max_uses",
+      "default_cap": 8,
+      "source_url": "https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool",
+      "read_on": "2026-12-30"
+    },
+    {
+      "provider": "openai",
+      "protocol": "openai-responses",
+      "tools": ["web_search"],
+      "unit": "per_call",
+      "currency": "USD",
+      "unit_micros": 10000,
+      "wire_cap_field": "max_tool_calls",
+      "default_cap": 8,
+      "source_url": "https://developers.openai.com/api/docs/guides/tools-web-search",
+      "read_on": "2026-12-30"
+    },
+    {
+      "provider": "deepseek",
+      "protocol": "openai-responses",
+      "tools": ["web_search"],
+      "unit": "per_call",
+      "currency": "USD",
+      "unit_micros": 0,
+      "wire_cap_field": "max_tool_calls",
+      "default_cap": 8,
+      "source_url": "https://api-docs.deepseek.com/",
+      "read_on": "2026-12-30"
+    },
+    {
+      "provider": "gemini",
+      "protocol": "gemini",
+      "tools": ["google_search"],
+      "unit": "per_query",
+      "currency": "USD",
+      "unit_micros": 14000,
+      "default_cap": 10,
+      "source_url": "https://ai.google.dev/gemini-api/docs/pricing",
+      "read_on": "2026-12-30"
+    },
+    {
+      "provider": "qwen",
+      "catalog_ids": ["alibaba-cn", "alibaba-coding-plan-cn"],
+      "protocol": "openai-chat",
+      "tools": ["enable_search"],
+      "unit": "per_call",
+      "currency": "CNY",
+      "unit_micros": 4000,
+      "default_cap": 10,
+      "source_url": "https://help.aliyun.com/zh/model-studio/web-search",
+      "read_on": "2026-12-30"
+    }
+  ],
   "type_rules": [
     {
       "model_type": "decision",

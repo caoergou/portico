@@ -560,7 +560,7 @@ func (g *Gateway) channelCandidates(p *access.Principal, id, requestedModel stri
 // candidate is c as a route of the model with the capability id.
 func (c Channel) candidate(id string) candidate {
 	src := c.fundingSource()
-	return candidate{binding: src.SubscriptionID, funding: src, accountName: c.accountName, m: c.manifest(), id: id, egressName: c.proxyLabel, connectionID: c.ConnectionID, deploymentID: c.ID, providerID: c.providerID, upstream: c.UpstreamModel, baseModel: c.BaseModel, inputModalities: c.InputModalities, revision: c.Revision, rateCard: c.RateCard, listed: c.listed, billingPolicy: c.billingPolicy, officialPrice: c.OfficialPrice, priceOpen: c.priceOpen}
+	return candidate{binding: src.SubscriptionID, funding: src, accountName: c.accountName, m: c.manifest(), id: id, egressName: c.proxyLabel, connectionID: c.ConnectionID, deploymentID: c.ID, providerID: c.providerID, upstream: c.UpstreamModel, baseModel: c.BaseModel, inputModalities: c.InputModalities, revision: c.Revision, rateCard: c.RateCard, accountRateCard: c.accountPrice, listed: c.listed, billingPolicy: c.billingPolicy, officialPrice: c.OfficialPrice, priceOpen: c.priceOpen}
 }
 
 func (g *Gateway) channelCapabilities(p *access.Principal) []Capability {

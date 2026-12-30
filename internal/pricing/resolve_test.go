@@ -214,3 +214,43 @@ func TestResolveAppliesTheAccountFactorToEveryPrice(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 }
+
+func TestRateCardHasOwnTokenPrice(t *testing.T) {
+	cat := catalog.New()
+	cat.SetModels("p", priced("m", 3, 4))
+	searchFee := int64(4000)
+	inRate := int64(1_000_000)
+	outRate := int64(2_000_000)
+
+	searchOnly := &RateCard{Currency: "CNY", SearchPerCallMicrodollars: &searchFee}
+	if searchOnly.HasOwnTokenPrice() {
+		t.Fatal("search-only RateCard must not claim own token pricing")
+	}
+	if got := Resolve(Request{Own: searchOnly, Catalog: cat, CatalogID: "p", Model: "m"}); got.Source != SourceCatalog || *got.InputMicrodollarsPer1M != 3_000_000 {
+		t.Fatalf("search-only RateCard blocked catalog fallback: %+v", got)
+	}
+
+	partialWithSearch := &RateCard{Currency: "CNY", InputMicrodollarsPer1M: &inRate, SearchPerCallMicrodollars: &searchFee}
+	if !partialWithSearch.HasOwnTokenPrice() {
+		t.Fatal("partial token RateCard with search fee must claim own token pricing")
+	}
+	if got := Resolve(Request{Own: partialWithSearch, Catalog: cat, CatalogID: "p", Model: "m"}); got.Source != SourceUnknown {
+		t.Fatalf("partial token RateCard fell back instead of unknown: %+v", got)
+	}
+
+	currencyOnly := &RateCard{Currency: "CNY"}
+	if !currencyOnly.HasOwnTokenPrice() {
+		t.Fatal("currency-only RateCard must fail closed as own token pricing")
+	}
+	if got := Resolve(Request{Own: currencyOnly, Catalog: cat, CatalogID: "p", Model: "m"}); got.Source != SourceUnknown {
+		t.Fatalf("currency-only RateCard fell back instead of unknown: %+v", got)
+	}
+
+	complete := &RateCard{Currency: "CNY", InputMicrodollarsPer1M: &inRate, OutputMicrodollarsPer1M: &outRate, SearchPerCallMicrodollars: &searchFee}
+	if !complete.HasOwnTokenPrice() {
+		t.Fatal("complete RateCard must claim own token pricing")
+	}
+	if got := Resolve(Request{Own: complete, Catalog: cat, CatalogID: "p", Model: "m"}); got.Source != SourceRateCard || got.Currency != "CNY" || *got.InputMicrodollarsPer1M != inRate {
+		t.Fatalf("complete RateCard unexpected: %+v", got)
+	}
+}

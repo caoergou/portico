@@ -112,15 +112,16 @@ func (g *Gateway) denyProbe(ctx context.Context, call *Call, err error) error {
 // priceProbe prices a test request with the resolver used for routed traffic.
 func (g *Gateway) priceProbe(ctx context.Context, call *Call, channel Channel, usage pricing.Usage) {
 	c := candidate{
-		m:             channel.manifest(),
-		upstream:      channel.UpstreamModel,
-		baseModel:     channel.BaseModel,
-		revision:      max(channel.Revision, 1),
-		rateCard:      channel.RateCard,
-		listed:        channel.listed,
-		billingPolicy: channel.billingPolicy,
-		officialPrice: channel.OfficialPrice,
-		priceOpen:     channel.priceOpen,
+		m:               channel.manifest(),
+		upstream:        channel.UpstreamModel,
+		baseModel:       channel.BaseModel,
+		revision:        max(channel.Revision, 1),
+		rateCard:        channel.RateCard,
+		accountRateCard: channel.accountPrice,
+		listed:          channel.listed,
+		billingPolicy:   channel.billingPolicy,
+		officialPrice:   channel.OfficialPrice,
+		priceOpen:       channel.priceOpen,
 	}
 	call.Plugin, call.UpstreamModel = c.m.ID, channel.UpstreamModel
 	if usage == nil {

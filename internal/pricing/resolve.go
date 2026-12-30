@@ -368,13 +368,30 @@ func ResolveModelRates(own *RateCard, cat *catalog.Catalog, providerID, modelID 
 	}
 }
 
-// stated reports whether an administrator entered any price. A partial one is
-// not replaced by another source.
-func (c *RateCard) stated() bool {
-	return c != nil && (strings.TrimSpace(c.Currency) != "" ||
-		c.InputMicrodollarsPer1M != nil ||
+// HasOwnTokenPrice reports whether the rate card declares or attempts to declare
+// token pricing. A search-only override (SearchPerCallMicrodollars without any
+// token rate or tier) returns false so token resolution continues to inherit
+// account, official, listed, or catalog prices while a currency-only card still
+// fails closed as unknown (INV-03).
+func (c *RateCard) HasOwnTokenPrice() bool {
+	if c == nil {
+		return false
+	}
+	if c.InputMicrodollarsPer1M != nil ||
 		c.OutputMicrodollarsPer1M != nil ||
 		c.CacheReadMicrodollarsPer1M != nil ||
 		c.CacheWriteMicrodollarsPer1M != nil ||
-		len(c.Tiers) > 0)
+		len(c.Tiers) > 0 {
+		return true
+	}
+	if c.SearchPerCallMicrodollars != nil {
+		return false
+	}
+	return strings.TrimSpace(c.Currency) != ""
+}
+
+// stated reports whether an administrator entered any token price. A partial
+// one is not replaced by another source.
+func (c *RateCard) stated() bool {
+	return c.HasOwnTokenPrice()
 }

@@ -1469,8 +1469,10 @@ func encodeIRToolChoiceToGemini(tc *IRToolChoice, origin Protocol) (map[string]a
 }
 
 func (geminiProtocolCodec) DecodeResponse(ctx context.Context, raw []byte, state *IRCodecState) (*CanonicalResponse, error) {
+	searchReport(ctx).observeGeminiSearch(raw)
 	reply, usage, err := parseGeminiCompletion(raw)
 	if err != nil {
+		searchReport(ctx).markSearchIncomplete()
 		return nil, err
 	}
 	upModel := reply.ModelVersion
@@ -1812,10 +1814,13 @@ func (geminiProtocolCodec) DecodeStream(ctx context.Context, r io.Reader, state 
 		}
 		trimmed := bytes.TrimSpace(data)
 		if !bytes.HasPrefix(trimmed, []byte("{")) {
+			searchReport(ctx).markSearchIncomplete()
 			return false, errors.New("invalid JSON in Gemini stream")
 		}
+		searchReport(ctx).observeGeminiSearch(trimmed)
 		var chunk geminiReply
 		if err := json.Unmarshal(trimmed, &chunk); err != nil {
+			searchReport(ctx).markSearchIncomplete()
 			return false, errors.New("invalid JSON in Gemini stream")
 		}
 		if chunk.ModelVersion != "" && (state == nil || state.UpstreamModel == "") {
@@ -2018,7 +2023,11 @@ func (geminiProtocolCodec) DecodeStream(ctx context.Context, r io.Reader, state 
 		return false, nil
 	})
 
-	if errors.Is(err, io.ErrUnexpectedEOF) && sawFinish && tracker.cleanEOF && !tracker.inFrame {
+	completeStream := errors.Is(err, io.ErrUnexpectedEOF) && sawFinish && tracker.cleanEOF && !tracker.inFrame && !tracker.pendingCR
+	if !completeStream {
+		searchReport(ctx).markSearchIncomplete()
+	}
+	if completeStream {
 		err = nil
 		if cErr := closeOpenReasoning(); cErr != nil {
 			err = cErr

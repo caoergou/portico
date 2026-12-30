@@ -372,6 +372,152 @@ func applyRateCard(saved *string, rc *pricing.RateCard, clear bool) (*string, er
 	return encodeRateCard(rc)
 }
 
+type routePriorState struct {
+	hidden          bool
+	hasTokens       bool
+	hasSearch       bool
+	hadOfficial     bool
+	droppedOfficial bool
+}
+
+func captureRoutePrior(defaultCardRaw *string, d Deployment) routePriorState {
+	if defaultCardRaw == nil {
+		return routePriorState{}
+	}
+	rc := parseRateCard(d.rateCardID)
+	return routePriorState{
+		hidden:      (d.rateCardID != nil && *d.rateCardID != *defaultCardRaw) || (d.rateCardID == nil && d.OfficialPrice != nil),
+		hasTokens:   rc.HasOwnTokenPrice(),
+		hasSearch:   rc != nil && rc.SearchPerCallMicrodollars != nil,
+		hadOfficial: d.OfficialPrice != nil,
+	}
+}
+
+func searchOnlyRateCard(rc *pricing.RateCard) (*string, bool) {
+	if rc == nil || rc.SearchPerCallMicrodollars == nil {
+		return nil, false
+	}
+	cur := strings.ToUpper(strings.TrimSpace(rc.Currency))
+	if *rc.SearchPerCallMicrodollars < 0 || (cur != "" && !pricing.ValidCurrency(cur)) {
+		return nil, false
+	}
+	encoded, err := encodeRateCard(&pricing.RateCard{
+		Currency:                  rc.Currency,
+		SearchPerCallMicrodollars: cloneInt64Ptr(rc.SearchPerCallMicrodollars),
+	})
+	if err != nil || encoded == nil {
+		return nil, false
+	}
+	return encoded, true
+}
+
+// clearSingleRouteDefault removes an inherited or duplicated account-level
+// default card when a route-level write replaces or clears all live routes'
+// pricing, narrows token+search defaults to search-only when hidden search
+// fees must survive, and refuses mixed supplier writes whose routes conflict.
+func clearSingleRouteDefault(conn *Connection, editedRoutes int, clearCard, setOfficial bool, newCard *pricing.RateCard, priors []routePriorState) error {
+	if conn.defaultPrice() == nil || conn.liveRoutes() != editedRoutes {
+		return nil
+	}
+	defaultCard := parseRateCard(conn.defaultPrice())
+	defaultHasTokens := defaultCard.HasOwnTokenPrice()
+	defaultHasSearch := defaultCard != nil && defaultCard.SearchPerCallMicrodollars != nil
+	switch {
+	case clearCard:
+	case setOfficial:
+		var anyNeedSearch, anyStrippedSearch bool
+		for _, p := range priors {
+			if defaultHasSearch && ((p.hasTokens && p.hasSearch) || (defaultHasTokens && !p.hidden && !p.hasSearch)) {
+				anyStrippedSearch = true
+			}
+			if defaultHasSearch && !p.hasSearch && (p.hidden || !defaultHasTokens) {
+				anyNeedSearch = true
+			}
+		}
+		if anyStrippedSearch && anyNeedSearch {
+			return badRequestHint("This account has a default search fee that conflicts with mixed route overrides; edit the account default or clear route overrides first.")
+		}
+		if anyNeedSearch {
+			if defaultHasTokens {
+				searchCard, ok := searchOnlyRateCard(defaultCard)
+				if !ok {
+					return badRequestHint("This account has a default rate card that conflicts with route overrides; edit the account default first.")
+				}
+				conn.rateCardID, conn.RateCard = searchCard, nil
+			}
+			return nil
+		}
+		if !defaultHasTokens && !anyStrippedSearch {
+			return nil
+		}
+	case newCard != nil:
+		newHasSearch := newCard.SearchPerCallMicrodollars != nil
+		newHasTokens := newCard.HasOwnTokenPrice() || !newHasSearch
+		var anyNeedTokens, anyNeedSearch, anyStrippedTokens, anyStrippedSearch bool
+		for _, p := range priors {
+			if defaultHasTokens && !newHasTokens {
+				if !p.hasTokens && !p.hadOfficial {
+					anyNeedTokens = true
+				} else if p.hasTokens || p.droppedOfficial {
+					anyStrippedTokens = true
+				}
+			}
+			if defaultHasSearch && !newHasSearch {
+				if p.hidden && !p.hasSearch {
+					anyNeedSearch = true
+				} else {
+					anyStrippedSearch = true
+				}
+			}
+		}
+		if (anyStrippedSearch && anyNeedSearch) || (anyStrippedTokens && anyNeedTokens) || (anyNeedTokens && anyStrippedSearch) {
+			return badRequestHint("This account has a default rate card that conflicts with mixed route overrides; edit the account default or include both token and search prices.")
+		}
+		if anyNeedSearch && defaultHasTokens && !anyNeedTokens {
+			if searchCard, ok := searchOnlyRateCard(defaultCard); ok {
+				conn.rateCardID, conn.RateCard = searchCard, nil
+				return nil
+			}
+			return badRequestHint("This account has a default rate card that conflicts with mixed route overrides; edit the account default first.")
+		}
+		if anyNeedTokens || anyNeedSearch {
+			return nil
+		}
+	default:
+		var anyDroppedSearchOnly, anyNeedTokens, anyNeedSearch bool
+		for _, p := range priors {
+			if p.droppedOfficial && p.hasSearch && !p.hasTokens {
+				anyDroppedSearchOnly = true
+				continue
+			}
+			if defaultHasTokens && !p.hasTokens && (!p.hadOfficial || p.droppedOfficial) {
+				anyNeedTokens = true
+			}
+			if defaultHasSearch && !p.hasSearch {
+				anyNeedSearch = true
+			}
+		}
+		if !anyDroppedSearchOnly {
+			return nil
+		}
+		if anyNeedTokens {
+			return badRequestHint("This account has a default rate card that conflicts with mixed route overrides; edit the account default or clear route overrides first.")
+		}
+		if anyNeedSearch {
+			if defaultHasTokens {
+				searchCard, ok := searchOnlyRateCard(defaultCard)
+				if !ok {
+					return badRequestHint("This account has a default rate card that conflicts with mixed route overrides; edit the account default first.")
+				}
+				conn.rateCardID, conn.RateCard = searchCard, nil
+			}
+			return nil
+		}
+	}
+	conn.rateCardID, conn.RateCard = nil, nil
+	return nil
+}
+
 func encodeRateCard(rc *pricing.RateCard) (*string, error) {
 	if rc == nil {
 		return nil, nil
@@ -384,6 +530,7 @@ func encodeRateCard(rc *pricing.RateCard) (*string, error) {
 		rc.OutputMicrodollarsPer1M,
 		rc.CacheReadMicrodollarsPer1M,
 		rc.CacheWriteMicrodollarsPer1M,
+		rc.SearchPerCallMicrodollars,
 	} {
 		if ptr != nil && *ptr < 0 {
 			return nil, badRequestHint("Set non-negative prices in rate_card.")
@@ -577,9 +724,10 @@ func (c Connection) channel(d Deployment) (Channel, error) {
 			weight = c.weight
 		}
 	}
-	rc, accountPrice := parseRateCard(d.rateCardID), parseRateCard(c.defaultPrice())
-	ownPrice := rc != nil
-	if !ownPrice && d.OfficialPrice == nil {
+	dCard, accountPrice := parseRateCard(d.rateCardID), parseRateCard(c.defaultPrice())
+	ownPrice := dCard.HasOwnTokenPrice()
+	rc := dCard
+	if rc == nil && d.OfficialPrice == nil {
 		rc = accountPrice
 	}
 	return Channel{
@@ -688,7 +836,7 @@ func persistedConnection(rec access.ChannelRecord, later laterValues) Connection
 			later.add(d.ID, "input_modalities", kind)
 		}
 		var official *pricing.OfficialLink
-		if d.OfficialList != "" && d.RateCardID == nil { // an earlier version can have set an own price since
+		if d.OfficialList != "" && !parseRateCard(d.RateCardID).HasOwnTokenPrice() { // an earlier version can have set an own price since
 			official = &pricing.OfficialLink{List: d.OfficialList, Model: d.OfficialModel}
 		}
 		deps = append(deps, Deployment{
@@ -1991,7 +2139,7 @@ func (g *Gateway) prepareDeploymentsWithProxies(c *Connection, previous Connecti
 			return err
 		} else {
 			d.rateCardID, d.ClearRateCard = rateCardID, false
-			if d.RateCard != nil {
+			if d.RateCard != nil && parseRateCard(rateCardID).HasOwnTokenPrice() {
 				d.OfficialPrice = nil
 			}
 		}
@@ -2078,9 +2226,10 @@ func (g *Gateway) saveChannelWithSecretAndAudit(c Channel, create bool, upd secr
 		return c, err
 	}
 
-	detach, sameAddress := false, false
+	detach, sameAddress, cleared := false, false, false
 	var splitRoute Deployment
 	var inheritedIcon, inheritedPrice *string
+	var prior routePriorState
 	var splitFrom Connection // the shared account that a detached route leaves
 	var previousProvider string
 	var secAction string
@@ -2091,29 +2240,35 @@ func (g *Gateway) saveChannelWithSecretAndAudit(c Channel, create bool, upd secr
 		conn := conns[ci].clone()
 		previousProvider = derefStr(conn.ProviderID)
 		di := slices.IndexFunc(conn.Deployments, func(d Deployment) bool { return d.ID == c.ID })
+		prevDep := conn.Deployments[di]
 		d := deploymentFromChannel(c)
-		d.BasePath = conn.Deployments[di].BasePath
-		if err := d.keepOfficialPrice(conn.Deployments[di], nil); err != nil {
+		d.BasePath = prevDep.BasePath
+		if err := d.keepOfficialPrice(prevDep, nil); err != nil {
 			return c, err
 		}
-		d.rateCardID = cloneStrPtr(conn.Deployments[di].rateCardID)
-		d.weight = conn.Deployments[di].weight
+		d.rateCardID = cloneStrPtr(prevDep.rateCardID)
+		d.weight = prevDep.weight
 		if c.Weight < 0 {
 			return c, badRequestHint("Weight must be positive.")
 		}
 		if c.Weight > 0 {
 			d.weight = c.Weight
 		}
-		if c.ClearRateCard && conn.defaultPrice() != nil && conn.liveRoutes() == 1 {
-			// Creating a single route also stored its price as the account default.
-			conn.rateCardID, conn.RateCard = nil, nil
-		}
-		cleared := c.ClearRateCard
+		cleared = c.ClearRateCard
+		prior = captureRoutePrior(conn.defaultPrice(), prevDep)
+		prior.droppedOfficial = prevDep.OfficialPrice != nil && d.OfficialPrice == nil
 		if rateCardID, err := applyRateCard(d.rateCardID, c.RateCard, c.ClearRateCard); err != nil {
 			return c, err
 		} else {
-			d.rateCardID, c.ClearRateCard = rateCardID, false
+			var encodedNewCard *pricing.RateCard
 			if c.RateCard != nil {
+				encodedNewCard = parseRateCard(rateCardID)
+			}
+			if err := clearSingleRouteDefault(&conn, 1, cleared, false, encodedNewCard, []routePriorState{prior}); err != nil {
+				return c, err
+			}
+			d.rateCardID, c.ClearRateCard = rateCardID, false
+			if encodedNewCard.HasOwnTokenPrice() {
 				d.OfficialPrice = nil
 			}
 			c.OfficialPrice, c.priceOpen = d.OfficialPrice, d.priceOpen
@@ -2192,7 +2347,7 @@ func (g *Gateway) saveChannelWithSecretAndAudit(c Channel, create bool, upd secr
 			} else {
 				d.rateCardID, c.ClearRateCard = rateCardID, false
 			}
-			if d.rateCardID == nil {
+			if !parseRateCard(d.rateCardID).HasOwnTokenPrice() {
 				d.OfficialPrice = conn.supplierOfficialPrice(d.PublicModel, d.UpstreamModel)
 				c.OfficialPrice = d.OfficialPrice
 			}
@@ -2241,6 +2396,20 @@ func (g *Gateway) saveChannelWithSecretAndAudit(c Channel, create bool, upd secr
 		}
 		c.ClearRateCard = false
 		conn.rateCardID, conn.Deployments[0].rateCardID = cloneStrPtr(price), price
+		priceCard := parseRateCard(price)
+		if detach && !cleared && splitRoute.OfficialPrice == nil && price != nil && !priceCard.HasOwnTokenPrice() && !prior.hasTokens && !prior.hadOfficial && parseRateCard(splitFrom.defaultPrice()).HasOwnTokenPrice() {
+			conn.rateCardID = cloneStrPtr(splitFrom.defaultPrice())
+		} else if detach && !cleared && (c.RateCard == nil || (c.RateCard.SearchPerCallMicrodollars == nil && prior.hidden && !prior.hasSearch)) {
+			if acct := parseRateCard(splitFrom.defaultPrice()); acct != nil && acct.SearchPerCallMicrodollars != nil && conn.OfficialPricing == nil {
+				if (splitRoute.OfficialPrice != nil && price == nil) || (price != nil && (priceCard == nil || priceCard.SearchPerCallMicrodollars == nil)) {
+					searchCard, ok := searchOnlyRateCard(acct)
+					if !ok {
+						return c, badRequestHint("This account has a default rate card that conflicts with route overrides; edit the account default first.")
+					}
+					conn.rateCardID = searchCard
+				}
+			}
+		}
 		if price == nil && conn.OfficialPricing != nil {
 			conn.rateCardID = cloneStrPtr(splitFrom.rateCardID) // not in use, and not lost either
 		}

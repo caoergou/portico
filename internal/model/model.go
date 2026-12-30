@@ -420,6 +420,8 @@ func (r *failureReceipt[T]) envelope(raw []byte, depth int) bool {
 			r.search.observeResponsesSearch(raw)
 		case *anthropicUsage:
 			r.search.observeMessagesSearch(raw)
+		case *geminiUsage:
+			r.search.observeGeminiSearch(raw)
 		}
 	}
 	var sawError bool
@@ -544,6 +546,9 @@ func providerFailureField[T failureCounts](resp *http.Response, w http.ResponseW
 		// SSE permits CR, LF and CRLF as line endings.
 		body = bytes.ReplaceAll(body, []byte("\r\n"), []byte("\n"))
 		r.stream(bytes.ReplaceAll(body, []byte("\r"), []byte("\n")))
+	}
+	if _, ok := any(&r.total).(*geminiUsage); ok {
+		r.search.markSearchIncomplete()
 	}
 	var err error
 	var empty T
