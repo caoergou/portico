@@ -4,6 +4,7 @@ import { ChevronDownIcon } from "lucide-react"
 import { PortalLoading } from "@/components/portal"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { useIsMobile } from "@/hooks/use-mobile"
 import { useI18n } from "@/i18n"
 import { cn } from "@/lib/utils"
 
@@ -34,19 +35,31 @@ export function PeriodMenu<P extends PeriodId>({ value, options, choose, text, f
 }) {
   const { t } = useI18n()
   const [open, setOpen] = React.useState(false)
+  const phone = useIsMobile()
+  const mobileCalendar = phone && calendar
+  const trigger = React.useRef<HTMLButtonElement>(null)
+  const [boundary, setBoundary] = React.useState<HTMLElement | null>(null)
+  const toggle = (next: boolean) => {
+    // The calendar can sit at either end of the filter bar. Keep it over the page.
+    if (next && calendar) setBoundary(trigger.current?.closest("main") ?? null)
+    setOpen(next)
+  }
   const selected = React.useRef<HTMLButtonElement>(null)
   const shown = value ? t(periodName[value]) : text ?? ""
-  return <Popover open={open} onOpenChange={setOpen}>
+  return <Popover open={open} onOpenChange={toggle}>
     <PopoverTrigger asChild>
-      <Button type="button" variant="outline" data-filter="range" data-value={value === "all" ? "" : value || "custom"} title={full} aria-label={t("traces.reason", t("period.label"), full && value ? `${shown}, ${full}` : full || shown)}
+      <Button ref={trigger} type="button" variant="outline" data-filter="range" data-value={value === "all" ? "" : value || "custom"} title={full} aria-label={t("traces.reason", t("period.label"), full && value ? `${shown}, ${full}` : full || shown)}
         className={cn("min-w-36 justify-between font-normal tabular-nums max-md:flex-1 md:max-w-72", className)}>
         <span className="truncate">{shown}</span><ChevronDownIcon className="text-muted-foreground" />
       </Button>
     </PopoverTrigger>
-    <PopoverContent align="end" collisionPadding={16} aria-label={t("period.label")} className={cn("p-0", calendar ? "w-auto" : "w-44")}
+    <PopoverContent align={mobileCalendar ? "start" : "end"} collisionBoundary={boundary ?? undefined} collisionPadding={mobileCalendar ? 4 : 16}
+      aria-label={t("period.label")} className={cn("p-0", calendar
+        ? "w-auto max-h-(--radix-popover-content-available-height) scroll-pb-16 max-md:max-w-[calc(100vw-0.5rem)]"
+        : "w-44")}
       onOpenAutoFocus={(e) => { if (selected.current) { e.preventDefault(); selected.current.focus() } }}>
       <div className="flex flex-col md:flex-row">
-        <div className={cn("p-2", calendar ? "grid grid-cols-2 gap-1 border-b md:flex md:flex-col md:border-r md:border-b-0" : "flex w-full flex-col gap-1")}>
+        <div className={cn("p-2", calendar ? "grid grid-cols-2 gap-1 border-b max-md:gap-y-0 max-md:py-1 md:flex md:flex-col md:border-r md:border-b-0" : "flex w-full flex-col gap-1")}>
           {options.map((id) => <Button key={id} ref={id === value ? selected : undefined} type="button" variant={id === value ? "secondary" : "ghost"} data-period={id}
             aria-pressed={id === value} className="justify-start" onClick={() => { choose(id); setOpen(false) }}>{t(periodName[id])}</Button>)}
         </div>

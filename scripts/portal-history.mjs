@@ -82,6 +82,39 @@ export async function checkHistory(page, origin) {
     await until(find(filter("range")) + ".dataset.value===" + JSON.stringify(value === "all" ? "" : value))
     await until("document.activeElement===" + find(filter("range")))
   }
+  // A calendar can be the first control on the left or follow a search on the right.
+  for (const [width, view] of [[1360, "sessions"], [640, "billing"], [375, "requests"], [320, "sessions"]]) {
+    await page.resize(width)
+    await visit(view === "requests" ? "/traces" : "/traces?view=" + view)
+    await until(find("main [data-state=ready], main [data-state=empty]"))
+    await click(filter("range"))
+    await until(dialog + "?.querySelector('[role=grid]')")
+    await until(`(() => {
+      const menu = ${dialog}
+      const box = menu.getBoundingClientRect()
+      const main = document.querySelector("main").getBoundingClientRect()
+      return box.width > 0 && box.left >= main.left && box.right <= main.right &&
+        box.top >= 0 && box.bottom <= innerHeight && menu.scrollWidth <= menu.clientWidth
+    })()`)
+    if (width === 375) {
+      // Exercise the last row of a complete month under the sticky Apply bar.
+      const grid = find('[role=dialog][data-state=open] [role=grid]')
+      const first = grid + ".querySelector('button[data-day]:enabled')"
+      await run(first + ".focus()")
+      const day = await run(first + ".dataset.day")
+      await page.key("PageUp", 33)
+      await until(first + ".dataset.day!==" + JSON.stringify(day))
+      await run("[..." + grid + ".querySelectorAll('button[data-day]:enabled')].at(-1).focus()")
+      await until(`(() => {
+        const button = document.activeElement
+        const box = button.getBoundingClientRect()
+        return button.hasAttribute("data-day") &&
+          button.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))
+      })()`)
+    }
+    await page.key("Escape", 27)
+    await until("document.activeElement===" + find(filter("range")))
+  }
   const next = "main nav button:last-child"
   const record = id => find('[data-request-id="req-' + id + '"]')
 
