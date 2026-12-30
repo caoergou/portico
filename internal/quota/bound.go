@@ -215,6 +215,19 @@ func InputForProtocol(body map[string]any, protocol string) (int64, error) {
 // a clip by its length, which the request does not tell, but never for more than
 // window, the most input tokens that the model reads. Zero is an unknown window.
 func InputWithin(body map[string]any, protocol string, window int64) (int64, error) {
+	return inputWithin(body, protocol, window, false)
+}
+
+// InputWithinForHostedSearch is InputWithin for a request that has already been
+// qualified and priced for a recognized provider-hosted search tool. On Gemini
+// it admits googleSearch / google_search object entries while still rejecting
+// cachedContext, codeExecution, urlContext, googleSearchRetrieval, non-map
+// search values, and unknown hosted tools.
+func InputWithinForHostedSearch(body map[string]any, protocol string, window int64) (int64, error) {
+	return inputWithin(body, protocol, window, true)
+}
+
+func inputWithin(body map[string]any, protocol string, window int64, allowGeminiSearch bool) (int64, error) {
 	content := maps.Clone(body)
 	delete(content, "tools") // a schema can name a parameter file_data
 	images, clip, ok := countMedia(content)
@@ -229,7 +242,7 @@ func InputWithin(body map[string]any, protocol string, window int64) (int64, err
 		if _, present := body["cached_content"]; present {
 			return 0, ErrNoBound
 		}
-		if rawTools, present := body["tools"]; present && hasGeminiHostedTool(rawTools) {
+		if rawTools, present := body["tools"]; present && hasGeminiHostedTool(rawTools, allowGeminiSearch) {
 			return 0, ErrNoBound
 		}
 	}
@@ -247,9 +260,10 @@ func InputWithin(body map[string]any, protocol string, window int64) (int64, err
 	return input, nil
 }
 
-// hasGeminiHostedTool 采用白名单 fail-closed 策略，仅放行客户端函数声明工具，
+// hasGeminiHostedTool 采用白名单 fail-closed 策略，仅放行客户端函数声明工具
+// （以及 allowSearch 时已定价且为对象的 googleSearch / google_search），
 // 其余任何服务端托管或未知工具键一律拦截以防请求体外计费（B7）。
-func hasGeminiHostedTool(raw any) bool {
+func hasGeminiHostedTool(raw any, allowSearch bool) bool {
 	if raw == nil {
 		return false
 	}
@@ -262,9 +276,16 @@ func hasGeminiHostedTool(raw any) bool {
 		if !ok || len(item) == 0 {
 			return true
 		}
-		for k := range item {
+		for k, val := range item {
 			switch k {
 			case "functionDeclarations", "function_declarations":
+			case "googleSearch", "google_search":
+				if !allowSearch {
+					return true
+				}
+				if m, isMap := val.(map[string]any); !isMap || m == nil {
+					return true
+				}
 			default:
 				return true
 			}

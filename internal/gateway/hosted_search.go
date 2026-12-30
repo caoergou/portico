@@ -8,7 +8,9 @@ import (
 	"strings"
 
 	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/config"
 	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/model"
 	"github.com/caoergou/tollarch/internal/pricing"
 	"github.com/caoergou/tollarch/internal/provider"
 	"github.com/caoergou/tollarch/internal/quota"
@@ -25,6 +27,50 @@ type hostedSearch struct {
 	currency          string
 	unit              string
 	rule              *catalog.HostedSearchRule
+}
+
+type hostedSearchBoundPlan struct {
+	active       bool
+	kind         string
+	wireCapField string
+	toolIndex    int
+	searchCap    int64
+	injectCap    int64
+	unitMicros   int64
+	currency     string
+}
+
+const maxExactJSONInt = 1<<53 - 1
+
+func exactPositiveInt(v any) (int64, bool) {
+	switch n := v.(type) {
+	case float64:
+		if !math.IsNaN(n) && !math.IsInf(n, 0) && n >= 1 && n <= maxExactJSONInt && n == math.Trunc(n) {
+			return int64(n), true
+		}
+	case int:
+		return int64(n), n >= 1 && int64(n) <= maxExactJSONInt
+	case int64:
+		return n, n >= 1 && n <= maxExactJSONInt
+	case json.Number:
+		i, err := n.Int64()
+		return i, err == nil && i >= 1 && i <= maxExactJSONInt
+	}
+	return 0, false
+}
+
+func saturatingAddInt64(a, b int64) int64 {
+	if b > 0 && a > math.MaxInt64-b {
+		return math.MaxInt64
+	}
+	return a + b
+}
+
+func saturatingMulInt64(a, b int64) int64 {
+	if a > 0 && b > 0 && a > math.MaxInt64/b {
+		return math.MaxInt64
+	}
+	return a * b
 }
 
 // An alias may hide the actual search model on a managed deployment.
@@ -108,6 +154,304 @@ func (q *modelRequest) searchKind() string {
 		}
 	}
 	return found
+}
+
+func (q *modelRequest) costBoundableWithHostedSearch(c candidate, kind string) (int, bool) {
+	if q.body == nil {
+		return -1, false
+	}
+	if q.body["web_search_options"] != nil || q.body["mcp_servers"] != nil ||
+		q.body["previous_response_id"] != nil || q.body["conversation"] != nil ||
+		q.body["prompt"] != nil || q.body["context_management"] != nil ||
+		containsServerStateItem(q.body["input"]) {
+		return -1, false
+	}
+	for _, key := range []string{"store", "background"} {
+		if val, present := q.body[key]; present && val != false {
+			return -1, false
+		}
+	}
+	if q.api == geminiAPI {
+		for _, field := range []string{"generateContentRequest", "generate_content_request", "cachedContent", "cached_content"} {
+			if _, present := q.body[field]; present {
+				return -1, false
+			}
+		}
+	}
+	var ir *model.CanonicalRequest
+	if q.irByCand != nil {
+		ir = q.irByCand[candidateTranslationKey(c)]
+	}
+	if ir == nil {
+		q.ensureDefaultIR()
+		ir = q.ir
+	}
+	if ir != nil {
+		if ir.HasServerStateItems || len(ir.ProhibitedStateRefs) > 0 {
+			return -1, false
+		}
+		if ir.ToolChoice != nil && len(ir.ToolChoice.AllowedTools) > 0 {
+			for _, allowed := range ir.ToolChoice.AllowedTools {
+				switch allowed.Kind {
+				case model.ToolKindFunction, model.ToolKindCustom, model.ToolKindLocalShell:
+				case model.ToolKindToolSearch:
+					if allowed.Execution != "client" {
+						return -1, false
+					}
+				case model.ToolKindWebSearch:
+					if allowed.Name != kind {
+						return -1, false
+					}
+				default:
+					return -1, false
+				}
+			}
+		}
+	}
+	rawTools, hasTools := q.body["tools"]
+	if !hasTools || rawTools == nil {
+		return -1, kind == "enable_search"
+	}
+	tools, ok := rawTools.([]any)
+	if !ok {
+		return -1, false
+	}
+	matched := 0
+	toolIdx := -1
+	for i, item := range tools {
+		tool, ok := item.(map[string]any)
+		if !ok || tool == nil {
+			return -1, false
+		}
+		if q.api == geminiAPI {
+			if len(tool) == 0 {
+				return -1, false
+			}
+			for k, val := range tool {
+				switch k {
+				case "functionDeclarations", "function_declarations":
+				case "googleSearch", "google_search":
+					if kind != "google_search" {
+						return -1, false
+					}
+					if m, isMap := val.(map[string]any); !isMap || m == nil {
+						return -1, false
+					}
+					matched++
+					toolIdx = i
+				default:
+					return -1, false
+				}
+			}
+			continue
+		}
+		typ, _ := tool["type"].(string)
+		if kind != "enable_search" && typ == kind {
+			matched++
+			toolIdx = i
+			continue
+		}
+		if !localModelTools(q.api, []any{item}) {
+			return -1, false
+		}
+	}
+	if kind == "enable_search" {
+		if matched != 0 {
+			return -1, false
+		}
+		return -1, true
+	}
+	if matched != 1 {
+		return -1, false
+	}
+	return toolIdx, true
+}
+
+func (q *modelRequest) planHostedSearchBound(c candidate) (hostedSearchBoundPlan, error) {
+	kind := q.searchKind()
+	if kind == automaticSearchKind {
+		return hostedSearchBoundPlan{}, errAutomaticSearch
+	}
+	if kind == "" {
+		if searchModel(c.upstream) {
+			return hostedSearchBoundPlan{}, errAutomaticSearch
+		}
+		return hostedSearchBoundPlan{}, nil
+	}
+	if searchModel(c.upstream) {
+		return hostedSearchBoundPlan{}, errProviderTool
+	}
+	if c.m == nil || c.m.Upstream.Protocol != string(q.api) {
+		return hostedSearchBoundPlan{}, errProviderTool
+	}
+	terms := q.searchTerms(c)
+	if !terms.priced {
+		return hostedSearchBoundPlan{}, errProviderTool
+	}
+	var wireCapField string
+	var ruleDefault int64
+	if terms.rule != nil {
+		if !catalog.HasRecognizedHostedSearchTool(string(q.api), kind) {
+			return hostedSearchBoundPlan{}, errProviderTool
+		}
+		wireCapField = terms.rule.WireCapField
+		ruleDefault = terms.rule.DefaultCap
+	} else {
+		var ok bool
+		wireCapField, ruleDefault, ok = catalog.HostedSearchCapSpec(string(q.api), kind)
+		if !ok {
+			return hostedSearchBoundPlan{}, errProviderTool
+		}
+	}
+	toolIdx, ok := q.costBoundableWithHostedSearch(c, kind)
+	if !ok {
+		return hostedSearchBoundPlan{}, errProviderTool
+	}
+	var cfg *config.Config
+	if q.g != nil {
+		cfg = q.g.Cfg
+	}
+	policyMaxCap := cfg.HostedSearchMaxCap()
+	var searchCap, injectCap int64
+	switch wireCapField {
+	case "max_uses":
+		tools, ok := q.body["tools"].([]any)
+		if !ok || toolIdx < 0 || toolIdx >= len(tools) {
+			return hostedSearchBoundPlan{}, errProviderTool
+		}
+		tool, ok := tools[toolIdx].(map[string]any)
+		if !ok || tool == nil {
+			return hostedSearchBoundPlan{}, errProviderTool
+		}
+		raw, present := tool["max_uses"]
+		if !present || raw == nil {
+			searchCap = cfg.HostedSearchDefaultCap(ruleDefault, true)
+			injectCap = searchCap
+		} else {
+			n, valid := exactPositiveInt(raw)
+			if !valid || n > policyMaxCap {
+				return hostedSearchBoundPlan{}, errProviderTool
+			}
+			searchCap = n
+		}
+	case "max_tool_calls":
+		raw, present := q.body["max_tool_calls"]
+		if !present || raw == nil {
+			searchCap = cfg.HostedSearchDefaultCap(ruleDefault, true)
+			injectCap = searchCap
+		} else {
+			n, valid := exactPositiveInt(raw)
+			if !valid || n > policyMaxCap {
+				return hostedSearchBoundPlan{}, errProviderTool
+			}
+			searchCap = n
+		}
+	case "":
+		if cfg.HostedSearchStrictZeroOverdraft() {
+			return hostedSearchBoundPlan{}, errProviderTool
+		}
+		searchCap = cfg.HostedSearchDefaultCap(ruleDefault, false)
+	default:
+		return hostedSearchBoundPlan{}, errProviderTool
+	}
+	return hostedSearchBoundPlan{
+		active:       true,
+		kind:         kind,
+		wireCapField: wireCapField,
+		toolIndex:    toolIdx,
+		searchCap:    searchCap,
+		injectCap:    injectCap,
+		unitMicros:   terms.unitMicros,
+		currency:     cmp.Or(strings.ToUpper(strings.TrimSpace(terms.currency)), "USD"),
+	}, nil
+}
+
+func applyInjectedSearchCapToBody(body map[string]any, plan hostedSearchBoundPlan) {
+	if body == nil || !plan.active || plan.injectCap <= 0 {
+		return
+	}
+	switch plan.wireCapField {
+	case "max_tool_calls":
+		body["max_tool_calls"] = plan.injectCap
+	case "max_uses":
+		switch tools := body["tools"].(type) {
+		case []any:
+			if plan.toolIndex >= 0 && plan.toolIndex < len(tools) {
+				if tool, ok := tools[plan.toolIndex].(map[string]any); ok && tool["type"] == plan.kind {
+					tool["max_uses"] = plan.injectCap
+					return
+				}
+			}
+			for _, item := range tools {
+				if tool, ok := item.(map[string]any); ok && tool["type"] == plan.kind {
+					tool["max_uses"] = plan.injectCap
+					return
+				}
+			}
+		case []map[string]any:
+			if plan.toolIndex >= 0 && plan.toolIndex < len(tools) && tools[plan.toolIndex]["type"] == plan.kind {
+				tools[plan.toolIndex]["max_uses"] = plan.injectCap
+				return
+			}
+			for _, tool := range tools {
+				if tool["type"] == plan.kind {
+					tool["max_uses"] = plan.injectCap
+					return
+				}
+			}
+		}
+	}
+}
+
+// withInjectedSearchCap clones q and applies the spend-limit wire cap to both
+// the deep-copied body and any already-decoded (e.g. guardrail-redacted) IR,
+// clearing cached encoded plans so outbound send reflects the injected cap
+// without mutating q or losing prior redactions (GUARD1b / INV-07).
+func (q *modelRequest) withInjectedSearchCap(c candidate, plan hostedSearchBoundPlan) *modelRequest {
+	if q == nil || !plan.active || plan.injectCap <= 0 {
+		return q
+	}
+	out := *q
+	out.body = model.DeepCopyBody(q.body)
+	applyInjectedSearchCapToBody(out.body, plan)
+
+	key := candidateTranslationKey(c)
+	var baseIR *model.CanonicalRequest
+	if q.irByCand != nil {
+		baseIR = q.irByCand[key]
+	}
+	if baseIR == nil {
+		baseIR = q.ir
+	}
+	if baseIR != nil {
+		clonedIR := baseIR.Clone()
+		switch plan.wireCapField {
+		case "max_tool_calls":
+			if clonedIR.Ext.SafeFields == nil {
+				clonedIR.Ext.SafeFields = map[string]any{}
+			}
+			clonedIR.Ext.SafeFields["max_tool_calls"] = plan.injectCap
+		case "max_uses":
+			for i := range clonedIR.Tools {
+				t := &clonedIR.Tools[i]
+				if t.Kind == model.ToolKindWebSearch && t.Ext.SafeFields != nil && t.Ext.SafeFields["type"] == plan.kind {
+					t.Ext.SafeFields["max_uses"] = plan.injectCap
+					break
+				}
+			}
+		}
+		out.ir = clonedIR
+		out.irByCand = map[string]*model.CanonicalRequest{key: clonedIR}
+	} else {
+		out.ir = nil
+		out.irByCand = nil
+	}
+	out.plansByCand = nil
+	out.translated = nil
+	out.translatedByCand = nil
+	out.supplierWarningsByCand = nil
+	out.compatWarningsByCand = nil
+	return &out
 }
 
 func searchRateOverride(c candidate) *pricing.RateCard {

@@ -24,10 +24,21 @@ func TestAllHostedSearchRulesValidAndUnique(t *testing.T) {
 		t.Fatalf("expected matching built-in hosted_search_rules, got %d vs %d", len(rules), len(strictRules))
 	}
 	type ruleKey struct{ provider, catalogID, protocol, tool string }
+	type capSpec struct {
+		wireCapField string
+		defaultCap   int64
+	}
 	seen := map[ruleKey]bool{}
+	capByTool := map[[2]string]capSpec{}
 	for _, r := range rules {
 		if !validHostedSearchRule(r) {
 			t.Errorf("invalid hosted search rule: %+v", r)
+		}
+		if r.WireCapField != "" && r.WireCapField != "max_uses" && r.WireCapField != "max_tool_calls" {
+			t.Errorf("unexpected wire_cap_field %q in %+v", r.WireCapField, r)
+		}
+		if r.DefaultCap <= 0 {
+			t.Errorf("expected positive default_cap in %+v", r)
 		}
 		source, err := url.Parse(r.SourceURL)
 		named := err == nil && source.Scheme == "https" && source.Hostname() != ""
@@ -45,6 +56,12 @@ func TestAllHostedSearchRulesValidAndUnique(t *testing.T) {
 					t.Errorf("duplicate hosted search rule key: %+v", k)
 				}
 				seen[k] = true
+				tk := [2]string{r.Protocol, tool}
+				spec := capSpec{wireCapField: r.WireCapField, defaultCap: r.DefaultCap}
+				if prev, exists := capByTool[tk]; exists && prev != spec {
+					t.Errorf("cap spec mismatch for %v: got %+v, prev %+v", tk, spec, prev)
+				}
+				capByTool[tk] = spec
 			}
 		}
 	}
@@ -120,6 +137,30 @@ func TestLookupHostedSearchRule(t *testing.T) {
 	} {
 		if got := HasRecognizedHostedSearchTool(tc.protocol, tc.tool); got != tc.want {
 			t.Errorf("HasRecognizedHostedSearchTool(%q, %q) = %t, want %t", tc.protocol, tc.tool, got, tc.want)
+		}
+	}
+
+	for _, tc := range []struct {
+		protocol string
+		tool     string
+		wantCap  string
+		wantDef  int64
+		wantOK   bool
+	}{
+		{"anthropic", "web_search_20250305", "max_uses", 8, true},
+		{"anthropic", "web_search_20260209", "max_uses", 8, true},
+		{"anthropic", "web_search_20260318", "max_uses", 8, true},
+		{"openai-responses", "web_search", "max_tool_calls", 8, true},
+		{"gemini", "google_search", "", 10, true},
+		{"openai-chat", "enable_search", "", 10, true},
+		{"anthropic", "web_search_preview", "", 0, false},
+		{"openai-chat", "other", "", 0, false},
+		{"openai-chat", "web_search", "", 0, false},
+	} {
+		gotCap, gotDef, gotOK := HostedSearchCapSpec(tc.protocol, tc.tool)
+		if gotCap != tc.wantCap || gotDef != tc.wantDef || gotOK != tc.wantOK {
+			t.Errorf("HostedSearchCapSpec(%q, %q) = (%q, %d, %t), want (%q, %d, %t)",
+				tc.protocol, tc.tool, gotCap, gotDef, gotOK, tc.wantCap, tc.wantDef, tc.wantOK)
 		}
 	}
 }
