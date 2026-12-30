@@ -266,13 +266,15 @@ func TestSelfhostKeysRequireOIDCSession(t *testing.T) {
 		t.Fatalf("key creation with session: %d %s", created.Code, created.Body.String())
 	}
 	var key struct {
+		Key  string           `json:"key"`
 		Meta access.StoredKey `json:"meta"`
 	}
-	if err := json.Unmarshal(created.Body.Bytes(), &key); err != nil || key.Meta.ID == "" {
-		t.Fatal("create response missing key ID")
+	if err := json.Unmarshal(created.Body.Bytes(), &key); err != nil || key.Key == "" || key.Meta.ID == "" {
+		t.Fatal("create response missing key or ID")
 	}
 	for _, route := range []struct{ method, path string }{
 		{"GET", path}, {"POST", path}, {"DELETE", path + "/" + key.Meta.ID},
+		{"POST", previewPage},
 	} {
 		for _, credentials := range []struct {
 			header, value string
@@ -281,6 +283,8 @@ func TestSelfhostKeysRequireOIDCSession(t *testing.T) {
 		}{
 			{"", "", false, 401},
 			{"Authorization", "Bearer configured-key", false, 403},
+			{"Authorization", "Bearer " + key.Key, false, 403},
+			{"Authorization", "Bearer " + key.Key, true, 403},
 			{"Authorization", "bearer configured-key", true, 403},
 			{"Authorization", "Bearer", true, 403},
 			{"X-API-Key", "configured-key", true, 403},

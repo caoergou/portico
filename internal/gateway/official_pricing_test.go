@@ -413,6 +413,13 @@ func TestOwnPriceWinsOverOfficialPricing(t *testing.T) {
 	if m := e.preview(yuanTerms, 200).Models[0]; m.Result != pricingOwn || *m.Price.Input != 3 || m.Price.Currency != "USD" {
 		t.Fatalf("preview: %+v", m)
 	}
+	for _, mode := range []string{"free_pool", "subscription_quota"} {
+		draft := fmt.Sprintf(`{"billing_mode":%q,%s`, mode, yuanTerms[1:])
+		m := e.preview(draft, 200).Models[0]
+		if m.Result != pricingOther || m.Price == nil || m.Price.Source != "plan" || *m.Price.Input != 0 || *m.Price.Output != 0 {
+			t.Errorf("%s with a saved custom price: result %q, price %+v", mode, m.Result, m.Price)
+		}
+	}
 	if row := e.call(); row.PriceSource != "rate_card" || row.NativeCurrency != "USD" || *row.Microdollars != 3_000+400+1_000 {
 		t.Fatalf("request: %+v", row)
 	}
@@ -871,6 +878,37 @@ func TestOfficialPricingPublishUsesCurrentAccount(t *testing.T) {
 		d := saved.Deployments[i]
 		if got := e.billed(d.ID); got != "official:openai CNY 19.44 25.92 of official:openai" || d.RateCard != nil || d.OfficialPrice != nil {
 			t.Errorf("published %s with price %s", name, got)
+		}
+	}
+}
+
+// A price can change for just one cache lifetime without moving the ordinary
+// input, output, read or write amounts. Record only the numeric quote.
+func TestOfficialPricingAuditsSpecialCachePrices(t *testing.T) {
+	const id = "gpt-x\x00openai/gpt-x"
+	state := func(read, hour int64) *connectionSyncState {
+		p := quoteUSD(3_000_000, 4_000_000, 300_000)
+		p.ExplicitCacheReadMicrosPer1M = &read
+		p.CacheWrite1hMicrosPer1M = &hour
+		return &connectionSyncState{Official: map[string]*catalog.CardCurrencyPrice{id: p}}
+	}
+	conn := Connection{OfficialPricing: &pricing.OfficialTerms{Currency: "CNY", RateMicros: 7_200_000}, SyncState: state(400_000, 6_000_000)}
+	for _, tc := range []struct {
+		read, hour int64
+		want       string
+	}{
+		{400_000, 6_000_000, ""},
+		{500_000, 6_000_000, "USD 0.5 / 6"},
+		{400_000, 7_000_000, "USD 0.4 / 7"},
+	} {
+		var changes access.AuditChanges
+		auditListPrices(&changes, conn, state(tc.read, tc.hour))
+		var want []access.AuditChange
+		if tc.want != "" {
+			want = []access.AuditChange{{Subject: "gpt-x", Field: "official_list_explicit_cache_price", From: "USD 0.4 / 6", To: tc.want}}
+		}
+		if !slices.Equal(changes.List, want) {
+			t.Errorf("got %+v, want %+v", changes.List, want)
 		}
 	}
 }

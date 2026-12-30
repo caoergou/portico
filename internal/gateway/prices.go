@@ -369,6 +369,15 @@ func auditListPrice(p *catalog.CardCurrencyPrice) (rates, cache string) {
 	return rates, strings.TrimPrefix(cache, ", ")
 }
 
+// Special cache prices can change independently of ordinary reads and
+// writes. Only record their amounts and currency, as for auditListPrice.
+func auditExplicitCachePrice(p *catalog.CardCurrencyPrice) string {
+	if p == nil {
+		return ""
+	}
+	return formatRatePair(p.Currency, p.ExplicitCacheReadMicrosPer1M, p.CacheWrite1hMicrosPer1M)
+}
+
 // auditListPrices records the changed list prices of the models in use.
 func auditListPrices(out *access.AuditChanges, conn Connection, next *connectionSyncState) {
 	before := map[string]*catalog.CardCurrencyPrice{}
@@ -405,9 +414,11 @@ func auditListPrices(out *access.AuditChanges, conn Connection, next *connection
 			continue
 		}
 		oldRates, oldCache := auditListPrice(old)
-		newRates, newCache := auditListPrice(next.Official[id])
+		current := next.Official[id]
+		newRates, newCache := auditListPrice(current)
 		out.Add(model, "official_list_price", oldRates, newRates)
 		out.Add(model, "official_list_cache_price", oldCache, newCache)
+		out.Add(model, "official_list_explicit_cache_price", auditExplicitCachePrice(old), auditExplicitCachePrice(current))
 	}
 }
 

@@ -161,7 +161,7 @@ func (g *Gateway) previewOfficialPricing(ctx context.Context, id string, draft p
 		case m.Price == nil:
 			m.Result = pricingUnmatched
 			m.PublishedIn = g.Catalog.OtherPublishedCurrencies(row.effectiveCatalogModel(), next.OfficialPricing.Currency)
-		case row.ownPrice:
+		case row.ownPrice && m.Price.Source == string(pricing.SourceRateCard):
 			m.Result = pricingOwn
 		case rates.Charged != nil:
 			m.Result = pricingOfficial
