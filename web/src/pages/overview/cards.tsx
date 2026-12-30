@@ -22,7 +22,7 @@ import {
   formatCount,
   formatPercent,
   formatUSD,
-  groupLabel,
+  overviewGroupNames,
   hasOtherCurrency,
   LINK,
   memberMonthlyLimits,
@@ -210,11 +210,16 @@ export function Stat({
 
 type Note = { text: string; tone: string }
 
+// A pool label can be the raw ID when no name was saved.
+function poolName(limit: MemberLimit, groupName: ReturnType<typeof overviewGroupNames>) {
+  return groupName(limit.group ?? "", limit.label)
+}
+
 /** A limit in the words of Members, with the period and who shares it. Nothing while it is fine. */
-function limitNote(t: ReturnType<typeof useI18n>["t"], l: MemberLimit, adminGroup: string): Note[] {
+function limitNote(t: ReturnType<typeof useI18n>["t"], l: MemberLimit, groupName: ReturnType<typeof overviewGroupNames>): Note[] {
   const { word, tone } = l.state === "unknown" ? { word: t("people.usedUnknown"), tone: "text-warning" } : limitVerdict(t, l)
   if (!word) return []
-  const shared = l.layer === "group_pool" && t("overview.members.shared_by", l.label || groupLabel(l.group ?? "", adminGroup))
+  const shared = l.layer === "group_pool" && t("overview.members.shared_by", poolName(l, groupName))
   return [{ text: [word, t(periodNow[l.period]), shared].filter(Boolean).join(" · "), tone }]
 }
 
@@ -244,7 +249,8 @@ export function MembersCard({
   const shown = showAll ? rows : rows.slice(0, TOP_MEMBERS_SHOWN)
   const directory = people && groups ? new Map(people.map((person) => [person.user, person])) : null
   const limits = people && groups ? memberMonthlyLimits(people, groups) : null
-  const adminGroup = t("overview.flow.admin_group")
+  const groupName = overviewGroupNames(groups, t("overview.flow.admin_group"), t("people.defaultGroup"),
+    [t("overview.flow.other"), t("overview.flow.no_group"), t("overview.flow.group_unknown")])
   const zone = namedZone(monthZone)
   return (
     <section className="space-y-3">
@@ -299,8 +305,8 @@ export function MembersCard({
                   const refusing = applied.filter((l) => l.state === "reached")
                   const told = (refusing.length ? refusing : applied.slice(0, 1)).filter((l) => l !== own)
                   const quiet = refusing.length > 0 && own?.state !== "reached"
-                  const ownNote = own && !quiet ? limitNote(t, own, adminGroup) : []
-                  const others = told.flatMap((l) => limitNote(t, l, adminGroup))
+                  const ownNote = own && !quiet ? limitNote(t, own, groupName) : []
+                  const others = told.flatMap((l) => limitNote(t, l, groupName))
                     .filter((n, i, all) => n.text !== ownNote[0]?.text && all.findIndex((m) => m.text === n.text) === i)
                   const notes: Note[] = unread ? [{ text: t("people.limitUnknown"), tone: "text-warning" }]
                     : paused ? [{ text: t("people.pausedSpend"), tone: "font-semibold text-destructive" }] : [...ownNote, ...others]
@@ -318,8 +324,8 @@ export function MembersCard({
                         {entry?.groups_unknown ? (
                           <div className="truncate text-xs text-warning">{t("people.groupsUnknown")}</div>
                         ) : directory && groupNames.length > 0 && (
-                          <div className="truncate text-xs text-muted-foreground" title={groupNames.map((name) => groupLabel(name, adminGroup)).join(" · ")}>
-                            {groupLabel(groupNames[0], adminGroup)}
+                          <div className="truncate text-xs text-muted-foreground" title={groupNames.map((id) => groupName(id)).join(" · ")}>
+                            {groupName(groupNames[0])}
                             {groupNames.length > 1 && <span> +{groupNames.length - 1}</span>}
                           </div>
                         )}
@@ -346,7 +352,7 @@ export function MembersCard({
                               {ofIt !== null ? t("people.ofItNotCounted", money(ofIt, limitCurrency)) : t("people.notCounted", moneySum(own.not_counted))}
                             </span>}
                           </div> : shared && !(others.length && told.includes(shared)) ? (
-                            <span className="wrap-anywhere text-muted-foreground">{t("overview.members.shared_by", shared.label || groupLabel(shared.group ?? "", adminGroup))}</span>
+                            <span className="wrap-anywhere text-muted-foreground">{t("overview.members.shared_by", poolName(shared, groupName))}</span>
                           ) : !others.length && <span className="text-muted-foreground">—</span>)}
                           {(unread || paused ? notes : others).map(({ text, tone }) => <span key={text} className={cn("break-keep wrap-anywhere", tone)}>{text}</span>)}
                         </div>

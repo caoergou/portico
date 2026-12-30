@@ -206,7 +206,7 @@ export function FlowSankey({ model, measure, outside, tests, period }: { model: 
       </thead>
       <tbody>
         {model.rows.map((row) => (
-          <tr key={`${row.source}>${row.model}>${row.target}`}>
+          <tr key={row.key}>
             <td>{row.source}</td>
             <td>{row.model}</td>
             <td>{row.target}</td>
@@ -235,7 +235,7 @@ export function FlowSankey({ model, measure, outside, tests, period }: { model: 
         <div className="flex flex-col divide-y">
           {/* One line per route, so the list follows the requester the way the map does. */}
           {model.rows.map((row) => (
-            <div key={`${row.source}>${row.model}>${row.target}`} className="py-2">
+            <div key={row.key} className="py-2">
               <div className="flex justify-between gap-3 text-sm">
                 <span className="min-w-0 font-semibold wrap-anywhere">{row.source}</span>
                 <span className="shrink-0 whitespace-nowrap tabular-nums">{value(row.value)}</span>
@@ -376,8 +376,8 @@ export function FlowSankey({ model, measure, outside, tests, period }: { model: 
                   {activeNode.parts.length > 0 && (
                     <>
                       <div className="text-muted-foreground mt-1">{t("overview.flow.includes")}</div>
-                      {activeNode.parts.map((part) => (
-                        <div key={part.label} className="flex justify-between gap-4 tabular-nums">
+                      {activeNode.parts.map((part, i) => (
+                        <div key={i} className="flex justify-between gap-4 tabular-nums">
                           <span className="text-muted-foreground">{part.label}</span>
                           <span>{value(part.value)}</span>
                         </div>

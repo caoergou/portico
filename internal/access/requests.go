@@ -13,6 +13,7 @@ import (
 	"slices"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/caoergou/portico/internal/config"
@@ -805,6 +806,8 @@ type GroupInfo struct {
 	JoinedBy []string `json:"joined_by,omitempty"`
 	// MembersUnknown counts people whose groups could not be read, so Members may be incomplete.
 	MembersUnknown int `json:"members_unknown,omitempty"`
+	// DisplayName is the optional stored label. Name remains the group ID.
+	DisplayName string `json:"-"`
 }
 
 // GroupList returns every configured group with its members.
@@ -812,6 +815,13 @@ func (s *Service) GroupList() []GroupInfo { return s.GroupListOf(s.People()) }
 
 // GroupListOf is GroupList for a people list the caller already read.
 func (s *Service) GroupListOf(people []Person) []GroupInfo {
+	groups, _ := s.GroupListWithNames(context.Background(), people)
+	return groups
+}
+
+// GroupListWithNames returns the configured groups even if the stored groups
+// and their display names could not be read. The error reports that failure.
+func (s *Service) GroupListWithNames(ctx context.Context, people []Person) ([]GroupInfo, error) {
 	members, unknown := map[string][]string{}, 0
 	for _, p := range people {
 		if p.GroupsUnknown {
@@ -823,9 +833,9 @@ func (s *Service) GroupListOf(people []Person) []GroupInfo {
 	}
 	var out []GroupInfo
 	added := s.groupAllowList()
-	seen := make(map[string]bool, len(s.cfg.Groups))
+	byID := make(map[string]int, len(s.cfg.Groups))
 	for name, g := range s.cfg.Groups {
-		seen[name] = true
+		byID[name] = len(out)
 		m := members[name]
 		if m == nil {
 			m = []string{}
@@ -834,25 +844,33 @@ func (s *Service) GroupListOf(people []Person) []GroupInfo {
 			Source: "config", JoinedBy: s.claimsForGroup(name), MembersUnknown: unknown})
 	}
 	// 同时合并数据库 groups 表中的持久化组织分组，避免未写进 YAML 时界面和权限失灵。
-	if pools, err := s.ListGroupSharedPools(context.Background()); err == nil {
+	pools, err := s.ListGroupSharedPools(ctx)
+	if errors.Is(err, ErrNoStore) {
+		// A configuration-only service has no stored groups.
+		err = nil
+	}
+	if err == nil {
 		for _, pool := range pools {
-			if seen[pool.GroupID] {
+			displayName := strings.TrimSpace(pool.Name)
+			if i, ok := byID[pool.GroupID]; ok {
+				out[i].DisplayName = displayName
 				continue
 			}
-			seen[pool.GroupID] = true
+			byID[pool.GroupID] = len(out)
 			m := members[pool.GroupID]
 			if m == nil {
 				m = []string{}
 			}
 			out = append(out, GroupInfo{
-				Name:    pool.GroupID,
-				Admin:   false,
-				Allow:   append([]string(nil), added[pool.GroupID]...),
-				Members: m,
-				Source:  "console", MembersUnknown: unknown,
+				Name:        pool.GroupID,
+				DisplayName: displayName,
+				Admin:       false,
+				Allow:       append([]string(nil), added[pool.GroupID]...),
+				Members:     m,
+				Source:      "console", MembersUnknown: unknown,
 			})
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
-	return out
+	return out, err
 }
