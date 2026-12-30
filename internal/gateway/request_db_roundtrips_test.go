@@ -335,6 +335,13 @@ func TestModelRequestDBRoundTrips(t *testing.T) {
 			t.Fatalf("warmup got %d", resp.StatusCode)
 		}
 		f.env.g.Bus.Wait()
+		if err := f.env.g.Access.FlushKeyUse(context.Background()); err != nil {
+			t.Fatalf("warmup FlushKeyUse: %v", err)
+		}
+		var beforeLastUsed string
+		if err := f.env.g.Access.SQLiteStore().DB().QueryRow(`SELECT COALESCE(last_used_at, '') FROM api_keys WHERE user_id = 'eve'`).Scan(&beforeLastUsed); err != nil {
+			t.Fatal(err)
+		}
 		f.hits.Store(0)
 		f.snap.Store(nil)
 		f.counter.Reset()
@@ -346,17 +353,26 @@ func TestModelRequestDBRoundTrips(t *testing.T) {
 		if resp.StatusCode != http.StatusOK || f.hits.Load() != 1 || before == nil {
 			t.Fatalf("status=%d hits=%d before=%v", resp.StatusCode, f.hits.Load(), before)
 		}
+		if err := f.env.g.Access.FlushKeyUse(context.Background()); err != nil {
+			t.Fatalf("post-request FlushKeyUse: %v", err)
+		}
+		var afterLastUsed string
+		if err := f.env.g.Access.SQLiteStore().DB().QueryRow(`SELECT COALESCE(last_used_at, '') FROM api_keys WHERE user_id = 'eve'`).Scan(&afterLastUsed); err != nil {
+			t.Fatal(err)
+		}
+		if afterLastUsed == "" || afterLastUsed == beforeLastUsed {
+			t.Fatalf("expected deferred key telemetry to advance after FlushKeyUse: before=%q after=%q", beforeLastUsed, afterLastUsed)
+		}
 		t.Logf("chat_monthly before=%+v after=%+v", *before, after)
 		// model_group_policies/capability_grants=2 come from LEFT JOINs inside the 2 live modelPrincipal queries (0 extra round trips).
 		// quota_settings=3: 1 batched quota/exemption read + 2 subscription_only boundary reads (channelCandidates + checkSubscription).
-		// Selects=20 reflects SQLite's AuthSelect AST callbacks on reserveTx's coalesced EXISTS/_probe query (+1 vs separate
-		// queries) alongside reserveTotals' single UNION ALL; real statement count before provider dropped via folded
-		// reservation+intent (Commits 3->2, Transactions 6->4), coalesced release+hold lookup, and UNION ALL reserveTotals.
-		// Settlement adds 0 Selects and 2 Deletes (down from 3 Selects, 4 Deletes).
-		assertBounds(t, "before-provider", *before, 3, 1, 4, 4, 3, 2, 2, 20, 41, 2)
-		assertBounds(t, "after-reply", after, 3, 1, 4, 4, 3, 2, 2, 20, 79, 3)
-		assertTxBounds(t, "before-provider", *before, 4, 2)
-		assertTxBounds(t, "after-reply", after, 6, 3)
+		// reserveTotals' UNION ALL compound select emits +1 SQLite AuthSelect AST callback vs separate queries, while
+		// reserveTx's coalesced EXISTS/_probe query emits 0 extra callbacks. Key last_used telemetry is buffered off the
+		// request path (Part 2), leaving a single commit before the provider and two commits total.
+		assertBounds(t, "before-provider", *before, 3, 1, 3, 3, 3, 2, 2, 19, 31, 1)
+		assertBounds(t, "after-reply", after, 3, 1, 3, 3, 3, 2, 2, 19, 69, 2)
+		assertTxBounds(t, "before-provider", *before, 2, 1)
+		assertTxBounds(t, "after-reply", after, 4, 2)
 		assertSettleDelta(t, "chat_monthly", *before, after, 0, 2)
 	})
 
@@ -367,6 +383,9 @@ func TestModelRequestDBRoundTrips(t *testing.T) {
 			t.Fatalf("warmup got %d", resp.StatusCode)
 		}
 		f.env.g.Bus.Wait()
+		if err := f.env.g.Access.FlushKeyUse(context.Background()); err != nil {
+			t.Fatalf("warmup FlushKeyUse: %v", err)
+		}
 		f.hits.Store(0)
 		f.snap.Store(nil)
 		f.counter.Reset()
@@ -379,10 +398,10 @@ func TestModelRequestDBRoundTrips(t *testing.T) {
 			t.Fatalf("status=%d hits=%d before=%v", resp.StatusCode, f.hits.Load(), before)
 		}
 		t.Logf("messages_monthly before=%+v after=%+v", *before, after)
-		assertBounds(t, "before-provider", *before, 3, 1, 4, 4, 3, 2, 2, 20, 41, 2)
-		assertBounds(t, "after-reply", after, 3, 1, 4, 4, 3, 2, 2, 20, 79, 3)
-		assertTxBounds(t, "before-provider", *before, 4, 2)
-		assertTxBounds(t, "after-reply", after, 6, 3)
+		assertBounds(t, "before-provider", *before, 3, 1, 3, 3, 3, 2, 2, 19, 31, 1)
+		assertBounds(t, "after-reply", after, 3, 1, 3, 3, 3, 2, 2, 19, 69, 2)
+		assertTxBounds(t, "before-provider", *before, 2, 1)
+		assertTxBounds(t, "after-reply", after, 4, 2)
 		assertSettleDelta(t, "messages_monthly", *before, after, 0, 2)
 	})
 
@@ -392,6 +411,9 @@ func TestModelRequestDBRoundTrips(t *testing.T) {
 			t.Fatalf("warmup got %d", resp.StatusCode)
 		}
 		f.env.g.Bus.Wait()
+		if err := f.env.g.Access.FlushKeyUse(context.Background()); err != nil {
+			t.Fatalf("warmup FlushKeyUse: %v", err)
+		}
 		f.hits.Store(0)
 		f.snap.Store(nil)
 		f.counter.Reset()
@@ -404,10 +426,10 @@ func TestModelRequestDBRoundTrips(t *testing.T) {
 			t.Fatalf("status=%d hits=%d before=%v", resp.StatusCode, f.hits.Load(), before)
 		}
 		t.Logf("chat_no_limit before=%+v after=%+v", *before, after)
-		assertBounds(t, "before-provider", *before, 3, 1, 4, 4, 3, 2, 2, 14, 29, 2)
-		assertBounds(t, "after-reply", after, 3, 1, 4, 4, 3, 2, 2, 14, 67, 3)
-		assertTxBounds(t, "before-provider", *before, 4, 2)
-		assertTxBounds(t, "after-reply", after, 6, 3)
+		assertBounds(t, "before-provider", *before, 3, 1, 3, 3, 3, 2, 2, 13, 19, 1)
+		assertBounds(t, "after-reply", after, 3, 1, 3, 3, 3, 2, 2, 13, 57, 2)
+		assertTxBounds(t, "before-provider", *before, 2, 1)
+		assertTxBounds(t, "after-reply", after, 4, 2)
 		assertSettleDelta(t, "chat_no_limit", *before, after, 0, 2)
 	})
 
@@ -419,6 +441,9 @@ func TestModelRequestDBRoundTrips(t *testing.T) {
 			t.Fatalf("warmup 402 got %d", resp.StatusCode)
 		}
 		f.env.g.Bus.Wait()
+		if err := f.env.g.Access.FlushKeyUse(context.Background()); err != nil {
+			t.Fatalf("warmup FlushKeyUse: %v", err)
+		}
 		f.hits.Store(0)
 		f.snap.Store(nil)
 		f.counter.Reset()
@@ -430,11 +455,11 @@ func TestModelRequestDBRoundTrips(t *testing.T) {
 			t.Fatalf("status=%d hits=%d, want 402 and 0 hits", resp.StatusCode, f.hits.Load())
 		}
 		t.Logf("chat_402 after=%+v", after)
-		// Selects=16 / TotalOps=34 (+1 each vs prior baseline) because TotalOps sums SQLite AuthSelect AST callbacks;
-		// reserveTotals' UNION ALL compound select plus reserveTx's coalesced EXISTS/_probe query execute fewer wire
-		// round trips despite emitting one extra AuthSelect callback.
-		assertBounds(t, "402", after, 2, 1, 3, 3, 2, 1, 1, 16, 34, 2)
-		assertTxBounds(t, "402", after, 6, 2)
+		// reserveTotals' UNION ALL compound select emits +1 SQLite AuthSelect AST callback vs separate queries,
+		// while reserveTx's coalesced EXISTS/_probe query emits 0 extra callbacks. Key last_used telemetry is
+		// buffered off the request path (Part 2).
+		assertBounds(t, "402", after, 2, 1, 2, 2, 2, 1, 1, 15, 24, 1)
+		assertTxBounds(t, "402", after, 4, 1)
 	})
 
 	t.Run("chat_completions_portal_group_grant", func(t *testing.T) {
@@ -462,6 +487,9 @@ func TestModelRequestDBRoundTrips(t *testing.T) {
 			t.Fatalf("warmup got %d", resp.StatusCode)
 		}
 		f.env.g.Bus.Wait()
+		if err := f.env.g.Access.FlushKeyUse(context.Background()); err != nil {
+			t.Fatalf("warmup FlushKeyUse: %v", err)
+		}
 		f.hits.Store(0)
 		f.snap.Store(nil)
 		f.counter.Reset()
@@ -476,10 +504,10 @@ func TestModelRequestDBRoundTrips(t *testing.T) {
 		t.Logf("chat_portal_group before=%+v after=%+v", *before, after)
 		// AuthSelect counts each UNION ALL branch inside BaseEntitled and reserveTotals.
 		// groups=5 is 1 shared-pool batch + 2 UNION ALL group branches + 2 persisted-group checks in modelPrincipal.
-		assertBounds(t, "before-provider", *before, 3, 5, 4, 4, 3, 4, 4, 34, 55, 2)
-		assertBounds(t, "after-reply", after, 3, 5, 4, 4, 3, 4, 4, 34, 93, 3)
-		assertTxBounds(t, "before-provider", *before, 4, 2)
-		assertTxBounds(t, "after-reply", after, 6, 3)
+		assertBounds(t, "before-provider", *before, 3, 5, 3, 3, 3, 4, 4, 33, 45, 1)
+		assertBounds(t, "after-reply", after, 3, 5, 3, 3, 3, 4, 4, 33, 83, 2)
+		assertTxBounds(t, "before-provider", *before, 2, 1)
+		assertTxBounds(t, "after-reply", after, 4, 2)
 		assertSettleDelta(t, "chat_portal_group", *before, after, 0, 2)
 	})
 
@@ -522,6 +550,9 @@ func TestModelRequestDBRoundTrips(t *testing.T) {
 			t.Fatalf("warmup got %d", resp.StatusCode)
 		}
 		f.env.g.Bus.Wait()
+		if err := f.env.g.Access.FlushKeyUse(context.Background()); err != nil {
+			t.Fatalf("warmup FlushKeyUse: %v", err)
+		}
 		f.hits.Store(0)
 		f.snap.Store(nil)
 		f.counter.Reset()
@@ -535,10 +566,10 @@ func TestModelRequestDBRoundTrips(t *testing.T) {
 		}
 		t.Logf("chat_personal_grant before=%+v after=%+v", *before, after)
 		// groups=3 is 1 shared-pool batch + 2 UNION ALL branches inside the 2 BaseEntitled reads (0 extra round trips).
-		assertBounds(t, "before-provider", *before, 3, 3, 4, 4, 3, 4, 4, 30, 51, 2)
-		assertBounds(t, "after-reply", after, 3, 3, 4, 4, 3, 4, 4, 30, 89, 3)
-		assertTxBounds(t, "before-provider", *before, 4, 2)
-		assertTxBounds(t, "after-reply", after, 6, 3)
+		assertBounds(t, "before-provider", *before, 3, 3, 3, 3, 3, 4, 4, 29, 41, 1)
+		assertBounds(t, "after-reply", after, 3, 3, 3, 3, 3, 4, 4, 29, 79, 2)
+		assertTxBounds(t, "before-provider", *before, 2, 1)
+		assertTxBounds(t, "after-reply", after, 4, 2)
 		assertSettleDelta(t, "chat_personal_grant", *before, after, 0, 2)
 	})
 

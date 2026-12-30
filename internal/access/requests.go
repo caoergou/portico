@@ -458,6 +458,7 @@ func (s *Service) Offboard(ctx context.Context, user string, ev AuditEvent) (int
 	s.mu.RUnlock()
 	sort.Strings(accounts)
 
+	_ = s.flushAllKeyUse(ctx)
 	st.mu.Lock()
 	var deletedKeys int
 	err := st.sql.WithTx(ctx, func(tx *sql.Tx) error {
@@ -704,6 +705,9 @@ func (s *Service) People() []Person {
 						k.Created, _ = parseTimeFlexible(createdRaw)
 						if t, _ := parseNullTime(lastRaw); t != nil {
 							k.LastUse = *t
+						}
+						if u, ok := st.keyUses.lookup(k.ID); ok && !u.usedAt.Before(k.LastUse) {
+							k.LastUse = u.usedAt
 						}
 						p.Keys = append(p.Keys, k)
 					}

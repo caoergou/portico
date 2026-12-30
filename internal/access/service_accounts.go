@@ -336,6 +336,7 @@ func (s *Service) SetServiceAccountDisabled(ctx context.Context, id string, rev 
 	ev.Action, ev.ChangedFields = "service_account.enable", []string{"disabled_at", "revision"}
 	if disabled {
 		ev.Action = "service_account.disable"
+		_ = s.flushAllKeyUse(ctx)
 	}
 	return s.changeServiceAccount(ctx, id, rev, ev, nil, func(_ *SQLiteStore, tx *sql.Tx, id, now string) error {
 		var at any

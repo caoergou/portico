@@ -283,6 +283,9 @@ func TestAddressesAreForgottenAfterTheRetention(t *testing.T) {
 		week := 7
 		e.g.Cfg.IPRetentionDays = &week
 		id = callFrom(t, e, "203.0.113.8", "", key, "/v1/chat/completions", echoChat, 200)
+		if got := keyIP(); got != "203.0.113.8" {
+			t.Errorf("key address after earlier sweep = %q, want 203.0.113.8", got)
+		}
 		forget(8 * day)
 		if got := sourceOf(t, e, id); got[0] != "" || got[1] != "none" {
 			t.Errorf("a shorter retention: %v", got)
@@ -503,6 +506,9 @@ func TestKeyAddressAgesFromWhenItWasSeen(t *testing.T) {
 
 		// A database from before the time was recorded.
 		callFrom(t, e, "203.0.113.8", "", key, "/v1/chat/completions", echoChat, 200)
+		if err := e.g.Access.FlushKeyUse(t.Context()); err != nil {
+			t.Fatal(err)
+		}
 		exec(`DROP TABLE api_key_ip_times`)
 		e = reopen()
 		if address() != "203.0.113.8" {

@@ -56,8 +56,9 @@ type Pin struct {
 
 // store persists self-service keys, provisioned users, pins, grants, and policies in SQLite WAL.
 type store struct {
-	mu  sync.Mutex
-	sql *SQLiteStore
+	mu      sync.Mutex
+	sql     *SQLiteStore
+	keyUses *keyUseBatcher
 }
 
 func openStore(path string, upgrade UpgradeOptions) (*store, error) {
@@ -68,7 +69,9 @@ func openStore(path string, upgrade UpgradeOptions) (*store, error) {
 		if err != nil {
 			return nil, err
 		}
-		return &store{sql: pgStore}, nil
+		st := &store{sql: pgStore}
+		st.keyUses = newKeyUseBatcher(st)
+		return st, nil
 	}
 	if strings.HasPrefix(lower, "sqlite://") {
 		parsed, err := db.ParseDatabaseURL(trimmed)
@@ -93,10 +96,16 @@ func openStore(path string, upgrade UpgradeOptions) (*store, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &store{sql: sqlStore}, nil
+	st := &store{sql: sqlStore}
+	st.keyUses = newKeyUseBatcher(st)
+	return st, nil
 }
 
 func (s *store) close() error {
+	// Drain buffered key telemetry before acquiring s.mu so worker flushes on SQLite cannot deadlock.
+	if s.keyUses != nil {
+		s.keyUses.close()
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.sql == nil {
@@ -454,6 +463,7 @@ func (s *Service) ListKeys(user string) []StoredKey {
 			k.LastUse = *t
 		}
 		k.LimitsUnreadable = k.setLimits(limits) != nil
+		st.keyUses.applyToStoredKey(&k)
 		out = append(out, k)
 	}
 	return out
@@ -921,65 +931,48 @@ func (s *Service) lookupStored(key string) (StoredKey, error) {
 }
 
 // recordStoredKeyUse 仅在密钥与关联主体均校验通过后更新 last_used_at 与归类后的 last_client。
+// Telemetry is sanitized synchronously (INV-07) and buffered for batched background persistence.
 func (s *Service) recordStoredKeyUse(keyID, clientIP, userAgent string, recordClient bool) {
 	st := s.activeStore()
-	if st == nil {
+	if st == nil || st.keyUses == nil {
 		return
 	}
-	nowStr := formatTimeRFC3339Nano(time.Now().UTC())
-	ctx := context.Background()
-
-	var ipArg, uaArg any
+	now := time.Now().UTC()
+	entry := keyUsePending{
+		keyID:     keyID,
+		usedAt:    now,
+		hasClient: recordClient,
+	}
 	if recordClient {
 		if addr, ok := parseClientAddr(clientIP); ok {
-			ipArg = addr.String()
+			entry.ip = addr.String()
+			entry.ipSeenAt = now
 		}
 		if ua := sanitizeKeyTelemetryUA(userAgent); ua != "" {
-			uaArg = ua
+			entry.ua = ua
+			entry.uaAt = now
 		}
+		entry.client, _ = IdentifyClient(userAgent)
 	}
+	st.keyUses.record(entry)
+}
 
-	if st.sql.Dialect().IsSingleWriter() {
-		st.mu.Lock()
-		defer st.mu.Unlock()
+// FlushKeyUse waits for any active background key-telemetry flush and writes
+// all currently buffered updates using the active store.
+func (s *Service) FlushKeyUse(ctx context.Context) error {
+	st := s.activeStore()
+	if st == nil || st.keyUses == nil {
+		return nil
 	}
-	// Uses of one key wait for each other at its row, which comes first below.
-	_ = st.sql.WithUnorderedTx(ctx, func(ctx context.Context, tx *sql.Tx) error {
-		var res sql.Result
-		var err error
-		if recordClient {
-			res, err = tx.ExecContext(ctx, st.sql.rebind(`
-				UPDATE api_keys
-				SET last_used_at = ?,
-				    last_used_ip = COALESCE(?, last_used_ip),
-				    last_used_ua = COALESCE(?, last_used_ua)
-				WHERE id = ? AND revoked_at IS NULL
-				  AND NOT EXISTS (SELECT 1 FROM principals p WHERE p.id = api_keys.user_id AND p.disabled_at IS NOT NULL)
-			`), nowStr, ipArg, uaArg, keyID)
-		} else {
-			res, err = tx.ExecContext(ctx, st.sql.rebind(`
-				UPDATE api_keys
-				SET last_used_at = ?
-				WHERE id = ? AND revoked_at IS NULL
-				  AND NOT EXISTS (SELECT 1 FROM principals p WHERE p.id = api_keys.user_id AND p.disabled_at IS NOT NULL)
-			`), nowStr, keyID)
-		}
-		if err != nil {
-			return err
-		}
-		n, err := res.RowsAffected()
-		if err != nil || n == 0 || !recordClient {
-			return err
-		}
-		if ipArg != nil {
-			if _, err := tx.ExecContext(ctx, st.sql.rebind(`INSERT INTO api_key_ip_times(key_id, seen_at) VALUES (?, ?) ON CONFLICT(key_id) DO UPDATE SET seen_at = excluded.seen_at`), keyID, nowStr); err != nil {
-				return err
-			}
-		}
-		client, _ := IdentifyClient(userAgent)
-		_, err = tx.ExecContext(ctx, st.sql.rebind(`INSERT INTO api_key_clients(key_id, last_client) VALUES (?, ?) ON CONFLICT(key_id) DO UPDATE SET last_client = excluded.last_client`), keyID, client)
-		return err
-	})
+	return st.keyUses.flush(ctx, false)
+}
+
+func (s *Service) flushAllKeyUse(ctx context.Context) error {
+	st := s.activeStore()
+	if st == nil || st.keyUses == nil {
+		return nil
+	}
+	return st.keyUses.flush(ctx, true)
 }
 
 // ForgetKeyIPs removes the last-used addresses seen before the given time. An
@@ -989,6 +982,15 @@ func (s *Service) ForgetKeyIPs(ctx context.Context, before time.Time) error {
 	st := s.activeStore()
 	if st == nil {
 		return nil
+	}
+	if st.keyUses != nil {
+		// Scope the retention cutoff to this sweep so no pre-cutoff IP survives flush
+		// and future-dated cutoffs never suppress subsequent requests after return.
+		sweepID := st.keyUses.beginForgetIPs(before)
+		defer st.keyUses.endForgetIPs(sweepID)
+		if err := st.keyUses.flush(ctx, true); err != nil {
+			return err
+		}
 	}
 	st.mu.Lock()
 	defer st.mu.Unlock()
