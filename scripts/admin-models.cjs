@@ -624,11 +624,23 @@ test('the list tells the first choice and a namesake apart by model, then by hos
   assert.doesNotMatch(unnamed, /team&lt;1&gt;|peer/)
 })
 
-for (const { rows, note, locale, expectedNote, labels } of [
+for (const { rows, note, locale, expectedNote, labels, scenario } of [
   {
     rows: [['Lab', 'live-v1', 'working'], ['Lab', 'standby-v2', 'disabled'], ['Lab (standby-v2)', 'standby-v3', 'disabled']],
     locale: 'en', expectedNote: '',
     labels: ['Lab +2 Model live-v1', 'Disabled · Lab Model standby-v2', 'Disabled · Lab (standby-v2) Model standby-v3'],
+  },
+  {
+    rows: [['Café', 'live-v1', 'working'], ['Café', 'standby-v2', 'disabled'], ['Cafe\u0301 (standby-v2)', 'standby-v3', 'disabled']],
+    locale: 'en', expectedNote: '',
+    labels: ['Café +2 Model live-v1', 'Disabled · Café Model standby-v2', 'Disabled · Cafe\u0301 (standby-v2) Model standby-v3'],
+    scenario: 'equivalent Unicode spellings',
+  },
+  {
+    rows: [['Lab', 'live-v1', 'working'], ['Lab', 'standby-v2', 'disabled'], ['Lab\u200b  (standby-v2)', 'standby-v3', 'disabled']],
+    locale: 'en', expectedNote: '',
+    labels: ['Lab +2 Model live-v1', 'Disabled · Lab Model standby-v2', 'Disabled · Lab\u200b  (standby-v2) Model standby-v3'],
+    scenario: 'invisible and repeated spaces',
   },
   {
     rows: [['Lab (standby-v2)', 'live-v1', 'working'], ['Reserve', 'fallback', 'failing'],
@@ -642,7 +654,7 @@ for (const { rows, note, locale, expectedNote, labels } of [
     note: 'backup_working', locale: 'en', expectedNote: 'First choice failing, backup working',
     labels: ['Lab +3 Model shared · east.test', 'Disabled · Lab Model shared · west.test', 'Disabled · Lab (shared · east.test) Model standby-v3'],
   },
-]) test('the list separates a literal name from another provider’s model details: ' + (note ?? 'no note'), async () => {
+]) test('the list separates a literal name from another provider’s model details: ' + (scenario ?? note ?? 'no note'), async () => {
   const ModelRow = await modelRowWithTooltip()
   const { catalog, validAccounts, validDirectory } = await load('pages/models/data.ts')
   const channels = rows.map(([, upstream_model, state], i) => ({

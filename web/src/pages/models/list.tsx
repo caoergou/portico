@@ -66,7 +66,8 @@ export function ModelRow({ model, d, accounts, refresh, open }: RowProps) {
   const first = firstSupplier(model, suppliers)
   // A literal account name can look exactly like another name with its model in parentheses.
   // In that row, give every model its own labelled line, including the first choice.
-  const visible = (text: string) => text.trim().replace(/\s+/g, " ")
+  // Compare the text as it appears, but keep the original spelling in the label.
+  const visible = (text: string) => text.replace(/\p{Default_Ignorable_Code_Point}/gu, "").normalize("NFC").trim().replace(/\s+/g, " ")
   const names = new Set(suppliers.map(s => visible(s.name)))
   const separate = suppliers.some(s => s.detail && names.has(visible(rowName(s))))
   function label(supplier: Supplier, suffix = "") {
