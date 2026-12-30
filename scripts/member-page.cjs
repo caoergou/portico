@@ -502,6 +502,64 @@ test('the menu offers what fits the member and asks before it acts', async t => 
   assert.equal(ui.find('code').textContent, 'https://portal.invalid/invite/reset#once');
   await ui.click('Close');
   assert.equal(ui.el.tags('code').length, 0);
+  assert.match(ui.text(), /Close without copying\?.*password reset link/);
+  await ui.click('Cancel');
+  assert.equal(ui.find('code').textContent, 'https://portal.invalid/invite/reset#once');
+  assert.equal(ui.calls.filter(r => r.url.endsWith('/password-reset')).length, 1);
+  await ui.click('Close');
+  await ui.click('Close anyway');
+  assert.doesNotMatch(ui.text(), /Close without copying|#once/);
+  await ui.find('button', n => n.getAttribute('data-act') === 'reset').click();
+  assert.equal(ui.el.tags('code').length, 0);
+  await ui.click('Reset password');
+  const write = navigator.clipboard.writeText;
+  navigator.clipboard.writeText = async () => { throw new Error('denied'); };
+  await ui.click('Copy link');
+  await ui.click('Close');
+  assert.match(ui.text(), /Close without copying/);
+  await ui.click('Cancel');
+  navigator.clipboard.writeText = write;
+  await ui.el.by('data-copy-link', 'true').click();
+  assert.deepEqual(ui.copies, ['https://portal.invalid/invite/reset#once']);
+  await ui.click('Close');
+  assert.doesNotMatch(ui.text(), /Close without copying|#once/);
+  await ui.find('button', n => n.getAttribute('data-act') === 'reset').click();
+  await ui.click('Reset password');
+  await ui.click('Close');
+  await act(async () => { ui.win.dispatchEvent(new Event('pagehide')); });
+  assert.doesNotMatch(ui.text(), /Close without copying|#once/);
+  assert.doesNotMatch(JSON.stringify(ui.writes), /#once/);
+});
+
+test('leaving a member protects both the unsaved billing choice and an uncopied reset link', async t => {
+  const { api } = gateway({
+    'POST /admin/api/people/bob/password-reset': () => Response.json({ url: 'https://portal.invalid/invite/reset#once', expires_at: '2030-01-01T00:00:00Z' }),
+  });
+  const ui = await open(t, '/people/bob', api);
+  const select = ui.el.by('data-testid', 'billing-group-select-bob');
+  select.value = 'design';
+  await select.emit('change');
+  await ui.find('button', n => n.getAttribute('data-act') === 'reset').click();
+  await ui.click('Reset password');
+  const go = t.mock.fn();
+  const leave = to => act(async () => {
+    const event = new CustomEvent('tollarch:before-navigate', { cancelable: true, detail: { to, go } });
+    assert.equal(ui.win.dispatchEvent(event), false);
+  });
+  ui.win.confirm = t.mock.fn(() => true);
+  await leave('/people/bob?panel=groups');
+  assert.equal(ui.win.confirm.mock.callCount(), 0);
+  await ui.click('Cancel');
+  await leave('/people');
+  assert.equal(go.mock.callCount(), 0);
+  assert.match(ui.text(), /Close without copying/);
+  await ui.click('Cancel');
+  assert.equal(ui.find('code').textContent, 'https://portal.invalid/invite/reset#once');
+  assert.ok(ui.el.by('data-testid', 'billing-group-save-bob'));
+  await leave('/people');
+  await ui.click('Close anyway');
+  assert.equal(go.mock.callCount(), 1);
+  assert.equal(ui.win.confirm.mock.callCount(), 2);
 });
 
 test('the menu keeps administrators from locking themselves out', async t => {

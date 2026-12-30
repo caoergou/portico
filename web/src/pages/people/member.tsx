@@ -25,7 +25,7 @@ import {
   type BudgetPool, type Entitlements, type Group, type Key, type MemberAccess, type MemberLimit, type People, type Person, type Service,
 } from "./data"
 import { laterModels } from "./group-models"
-import { MemberMenu, PauseAction, RestoreAction } from "./member-menu"
+import { MemberMenu, PauseAction, RestoreAction, type ResetGuard } from "./member-menu"
 import { MemberModels } from "./member-models"
 import { CallerSources } from "./caller-sources"
 import { limitVerdict, MemberUsage, MissingCosts, spentText, TestCost } from "./meter"
@@ -215,17 +215,23 @@ function Page({ person: p, everyone, back, monthStart, period, peopleError, relo
   const signIns = useSignIns(p.user)
   const pageRef = React.useRef<HTMLDivElement>(null)
   const triggers = React.useRef<Record<string, HTMLButtonElement | null>>({})
-  const { search } = useAddress()
+  const { pathname, search } = useAddress()
   const [savingGroups, setSavingGroups] = React.useState(false)
   const [billing, setBilling] = React.useState<BillingGroupWork>()
+  const [reset, setReset] = React.useState<ResetGuard>()
   // The panels of this page open over the field and keep its choice.
   const leavesMember = React.useCallback((url: URL | Location) => memberIn(url.pathname) !== p.user, [p.user])
   const askSaving = savingGroups ? (go: () => void) => { if (window.confirm(t("people.leaveSaving"))) go() } : undefined
-  const askBilling = billing?.busy || billing?.dirty
-    ? (go: () => void) => { if (window.confirm(t(billing.busy ? "people.leaveSaving" : "people.leaveTitle"))) go() }
-    : undefined
+  // Only one guard can hold a navigation. Leaving the member can lose both
+  // the billing choice and a reset link. Switching panels loses only the link.
+  const askBilling = billing?.busy || billing?.dirty ? (go: () => void) => {
+    if (!window.confirm(t(billing.busy ? "people.leaveSaving" : "people.leaveTitle"))) return
+    if (reset) reset.ask(go)
+    else go()
+  } : undefined
   usePageLeave("people", askSaving, "panel")
   usePageLeave("people", askBilling, leavesMember)
+  usePageLeave("people", reset?.ask, askBilling ? url => !leavesMember(url) && (url.pathname !== pathname || url.search !== search) : "dialog")
   const discard = useLimitDiscard()
   const memberPanel = usePanelAddress("panel", { search, scroller: pageRef, ready: !access.loading && !read.loading && !keys.loading, ask: askSaving ?? discard.ask })
   const panel = memberPanel.id === "limit" || memberPanel.id === "groups" ? memberPanel.id : undefined
@@ -250,6 +256,7 @@ function Page({ person: p, everyone, back, monthStart, period, peopleError, relo
         policy={policy}
         self={self.data?.principal.user}
         password={auth.data?.password === true}
+        onResetGuard={setReset}
         ownedServices={services.data ? ownedServices : undefined}
         servicesLoading={services.loading}
         servicesError={services.error}

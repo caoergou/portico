@@ -749,6 +749,7 @@ export function CreateGroupForm({
 type LinkResult = { url: string; expires_at: string }
 export function AccountLink({
   onDirtyChange,
+  confirming,
   groups = [],
   groupNames,
   reset,
@@ -758,6 +759,8 @@ export function AccountLink({
   groupNames?: ReadonlyMap<string, string>
   /** Creates a password reset link at this address instead of an invitation. */
   reset?: string
+  /** Keep the link in memory, out of the dialog, until the user decides. */
+  confirming?: boolean
   onDirtyChange?: (dirty: boolean | "link" | "saving") => void
   close?: () => void
 }) {
@@ -814,6 +817,7 @@ export function AccountLink({
     } catch (err) { if (!controller.signal.aborted) setError(err) }
     finally { lock(false) }
   }
+  if (reset && confirming) return null
   if (link) return <div className="space-y-3" role="status">
     {link.recipient && <p className="font-medium wrap-anywhere">{link.recipient}</p>}
     {link.recipient && <p>{t("people.inviteOnce")}</p>}
