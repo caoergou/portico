@@ -273,7 +273,9 @@ export default function ToolsPage({ hash }: PageProps) {
   if (newcomer === undefined && listing) setNewcomer(!listing.keys.length)
   const user = mcpProfile.data?.principal.user
   const issued = useIssuedKeys({ user })
-  usePageLeave("member-connect", issued.unsaved ? go => { if (window.confirm(t("tools.leaveKey"))) go() } : undefined)
+  const [editingTool, setEditingTool] = useState(false)
+  // With a draft open the panel asks about both losses, in either order of arrival.
+  usePageLeave("member-connect", issued.unsaved && !editingTool ? go => { if (window.confirm(t("tools.leaveKey"))) go() } : undefined)
   return (
     <PortalPage ref={scroller} title={t("nav.member-connect")} testId="tools-page"
       actions={newcomer && <Button asChild variant="link" className="px-0"><a href="/connect">{t("tools.modelsFirst")}</a></Button>}>
@@ -299,6 +301,7 @@ export default function ToolsPage({ hash }: PageProps) {
             scroller={scroller}
             profile={mcpProfile.data}
             refresh={mcpProfile.reload}
+            wizard={{ count: issued.unsavedCount, pending: issued.pending, onDraft: setEditingTool }}
             showEmpty
           />
         )

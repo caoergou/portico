@@ -21,7 +21,9 @@ export function useLeaveQuestion(unsaved: readonly string[], page: PageId = "set
   return { leave, setLeave, ask, unsaved }
 }
 
-export function LeaveQuestion({ leave, setLeave, unsaved }: ReturnType<typeof useLeaveQuestion>) {
+export function LeaveQuestion({ leave, setLeave, unsaved, message }: ReturnType<typeof useLeaveQuestion> & {
+  message?: { title: string; description: string; discard?: string }
+}) {
   const { t } = useI18n()
   const stay = () => setLeave((now) => now && { ...now, open: false })
   const keep = React.useRef<HTMLButtonElement>(null)
@@ -44,11 +46,11 @@ export function LeaveQuestion({ leave, setLeave, unsaved }: ReturnType<typeof us
           else if (!document.activeElement || document.activeElement === document.body) document.getElementById("main")?.focus()
         }}>
         <DialogHeader>
-          <DialogTitle>{t("settings.leaveTitle")}</DialogTitle>
-          <DialogDescription>{t("settings.leaveText", (leave?.lost ?? unsaved).join(t("guardrail.separator")))}</DialogDescription>
+          <DialogTitle>{message?.title ?? t("settings.leaveTitle")}</DialogTitle>
+          <DialogDescription>{message?.description ?? t("settings.leaveText", (leave?.lost ?? unsaved).join(t("guardrail.separator")))}</DialogDescription>
         </DialogHeader>
         <DialogFooter>
-          <Button type="button" variant="outline" onClick={() => { stay(); leave?.go() }}>{t("settings.guardDiscard")}</Button>
+          <Button type="button" variant="outline" onClick={() => { stay(); leave?.go() }}>{message?.discard ?? t("settings.guardDiscard")}</Button>
           <Button ref={keep} type="button" onClick={stay}>{t("settings.leaveStay")}</Button>
         </DialogFooter>
       </DialogContent>

@@ -1475,6 +1475,327 @@ test('a reason typed for a tool is not lost without a question', async t => {
   assert.equal(address(ui), '/connect/tools?tab=api');
 });
 
+test('a tool trial keeps search terms and image prompts until a member discards or clears them', async t => {
+  const { default: Tools } = await load('pages/tools.tsx');
+  const { default: Keys } = await load('pages/keys.tsx');
+  const capabilities = ['web-search', 'image-generation'].map(name => ({ id: 'tool:' + name, kind: 'tool', name, plugin: name, available: true, entitled: true }));
+  for (const [Page, page, start] of [[Tools, 'member-connect', '/connect/tools?tab=mcp'], [Keys, 'member-tools', '/keys?open=']]) {
+    await t.test(page, async t => {
+      const ui = await mount(t, null, { api: memberApi([], capabilities) });
+      keySheetHost(t, ui);
+      panelHistory(ui.win, start);
+      const show = () => ui.render(h(Page, { hash: '#' + page + ui.win.location.search }));
+      const field = () => openPanel(ui).tags('input')[0];
+      const next = () => openPanel(ui).by('aria-label', 'Next item').click();
+      const answer = text => ui.doc.body.button(text).click();
+      await show();
+      await ui.el.by('data-tool', 'tool:web-search').click();
+      await show();
+      await field().input('release dates');
+      await next();
+      assert.match(ui.doc.body.textContent, /Discard your input\?You will lose the search terms you entered\./);
+      await answer('Keep editing');
+      assert.equal(field().value, 'release dates');
+      await next();
+      await answer('Discard changes');
+      await show();
+      assert.equal(field().value, '');
+      await field().input('a blue bird');
+      await goBack(ui);
+      assert.match(ui.doc.body.textContent, /Discard your input\?You will lose the image description you entered\./);
+      await answer('Keep editing');
+      assert.equal(field().value, 'a blue bird');
+      await field().input('  ');
+      await openPanel(ui).by('aria-label', 'Close').click();
+      await later(5);
+      await show();
+      assert.equal(address(ui), start);
+      assert.ok(!openPanel(ui));
+      assert.ok(!JSON.stringify(ui.writes).includes('a blue bird'));
+    });
+  }
+});
+
+test('a tool trial and a personal token have independent drafts', async t => {
+  const { default: Tools } = await load('pages/tools.tsx');
+  const tool = { id: 'tool:web-search', kind: 'tool', name: 'web-search', plugin: 'search', available: true, entitled: true, credential: 'per_user_oauth', connected: false };
+  const read = memberApi([], [tool]);
+  const reply = Promise.withResolvers();
+  const ui = await mount(t, null, { api: path => path === '/portal/api/try/search' ? reply.promise : read(path) });
+  keySheetHost(t, ui);
+  panelHistory(ui.win, '/connect/tools?tab=mcp&open=search');
+  await ui.render(h(Tools, { hash: '#member-connect' + ui.win.location.search }));
+  const panel = openPanel(ui);
+  const token = panel.by('type', 'password');
+  const trial = panel.by('aria-label', 'Search terms');
+  const keep = async expected => {
+    await panel.by('aria-label', 'Close').click();
+    await later(5);
+    const question = ui.doc.body.by('data-dialog', '');
+    assert.ok(question, address(ui));
+    assert.match(question.textContent, expected);
+    assert.doesNotMatch(question.textContent, /private|revised|draft/);
+    await question.button('Keep editing').click();
+  };
+  await token.input('private');
+  assert.equal(panel.button('Save token').disabled, false);
+  await trial.input('draft');
+  await keep(/You will lose your search terms and the unsaved personal access token\. Saved tokens will not change\./);
+  await trial.input('');
+  await keep(/Leave without saving\?These changes will be lost: Web search/);
+  assert.equal(token.value, 'private');
+  await trial.input('first');
+  await trial.closest('form').emit('submit');
+  await trial.input('revised');
+  await act(async () => reply.resolve(json({ results: [] })));
+  assert.ok(panel.by('data-state', 'empty'));
+  await token.input('');
+  await keep(/You will lose the search terms you entered\./);
+  assert.equal(trial.value, 'revised');
+});
+
+async function refreshToolProfile(t, { personal, name = 'web-search', legacy, service, access } = {}) {
+  const { default: Keys } = await load('pages/keys.tsx');
+  const { SessionContext, useSessionReads } = await load('lib/portal.ts');
+  const { leavePage } = await load('lib/use-page-leave.ts');
+  const tool = { id: 'tool:' + name, kind: 'tool', name, plugin: personal || legacy ? 'search' : 'first, second', available: true, entitled: !access,
+    credential: personal ? 'per_user_oauth' : 'org', connected: false };
+  const other = { ...tool, id: 'tool:image-generation', name: 'image-generation' };
+  const profile = { ...me, capabilities: service ? [tool, other] : [tool] };
+  const pending = Promise.withResolvers(), post = Promise.withResolvers();
+  let answer = () => pending.promise;
+  const ui = await mount(t, null, { api(path, options) {
+    if (path === '/portal/api/me') return answer();
+    if (path === '/portal/api/service-accounts' && options.method === 'POST') {
+      post.signal = options.signal;
+      return post.promise;
+    }
+    if (path === '/portal/api/vault/search' && options.method === 'PUT') return json({ plugin: 'search', connected: true });
+    if (path === '/portal/api/keys') return json({ keys: [] });
+    return json({ service_accounts: [], requests: [] });
+  } });
+  keySheetHost(t, ui);
+  panelHistory(ui.win, '/keys?open=');
+  function Shell({ owner }) {
+    return h(SessionContext.Provider, { value: useSessionReads(owner) }, h(Keys, { hash: '#keys' + ui.win.location.search }));
+  }
+  const show = (owner = profile) => ui.render(h(Shell, { owner }));
+  const field = () => openPanel(ui)?.by('aria-label', name === 'web-search' ? 'Search terms' : 'Describe an image');
+  const get = id => ui.el.by('data-testid', id);
+  const purpose = () => get('service-request-name');
+  await show();
+  if (service) {
+    const details = get('managed-services');
+    details.open = true;
+    await details.emit('toggle');
+    await purpose().input('weekly report');
+    if (service === 'pending') await get('service-request-form').emit('submit');
+    ui.win.confirm = t.mock.fn(() => false);
+  }
+  // A refresh keeps the prior listing while in flight. The member can open a trial then.
+  if (!personal) await ui.click('Refresh');
+  if (legacy) panelHistory(ui.win, '/keys?open=' + encodeURIComponent(tool.plugin));
+  else await ui.el.by('data-tool', tool.id).click();
+  await show();
+  if (access) await openPanel(ui).tags('input')[0].input('research');
+  else await field().input('release dates');
+  if (personal) {
+    // Also cover the two fields together if the profile ever supplies both.
+    const token = openPanel(ui).by('type', 'password');
+    await token.input('local sample');
+    await token.closest('form').emit('submit');
+    assert.equal(token.value, '');
+  }
+  assert.ok(ui.calls.some(c => c.url.endsWith('/portal/api/me')));
+  const finish = (status, changes = {}) => act(async () => pending.resolve(json(
+    status === 200 ? { ...profile, capabilities: [{ ...tool, ...changes }] } : {}, status, 'profile-down')));
+  const leave = () => act(async () => leavePage('/usage', () => ui.win.history.pushState(null, '', '/usage')));
+  const retry = async (changes = {}) => {
+    answer = () => json({ ...profile, capabilities: [{ ...tool, connected: personal, ...changes }] });
+    await ui.click('Try again');
+  };
+  return { ui, field, finish, leave, retry, show, profile, purpose, post };
+}
+
+for (const personal of [false, true]) test('a tool trial survives a failed profile read after ' + (personal ? 'saving a token' : 'Refresh'), async t => {
+  const { ui, field, finish, leave, retry } = await refreshToolProfile(t, { personal });
+  await finish(500);
+  assert.match(ui.el.textContent, /profile-down/);
+  assert.ok(!openPanel(ui));
+  await leave();
+  assert.equal(address(ui), '/keys?open=tool%3Aweb-search');
+  const question = ui.doc.body.by('data-dialog', '');
+  assert.match(question?.textContent ?? '', /If you leave, you will lose your search terms\./);
+  assert.match(question.textContent, /Choose “Keep editing” to stay on this page, then “Try again” to reload your tools\./);
+  assert.doesNotMatch(question.textContent, /release dates|personal access token|local sample/);
+  await question.button('Keep editing').click();
+  await retry();
+  assert.equal(field().value, 'release dates');
+  assert.ok(!openPanel(ui).by('type', 'password'));
+  await field().input('');
+  await leave();
+  assert.equal(address(ui), '/usage');
+  assert.ok(!JSON.stringify(ui.writes).includes('release dates'));
+});
+
+test('a tool trial does not mistake a former access request for a token', async t => {
+  const { ui, field, finish, leave } = await refreshToolProfile(t, { access: true });
+  await finish(200, { entitled: true });
+  await field().input('release dates');
+  await leave();
+  const question = ui.doc.body.by('data-dialog', '');
+  assert.match(question?.textContent ?? '', /You will lose the search terms you entered/);
+  assert.doesNotMatch(question.textContent, /token|research/);
+  await question.button('Keep editing').click();
+  await field().input('');
+  await leave();
+  assert.equal(address(ui), '/usage');
+});
+
+test('a tool trial survives hiding the provider list', async t => {
+  const { field, finish } = await refreshToolProfile(t);
+  await finish(200, { plugin: 'managed' });
+  assert.equal(field().value, 'release dates');
+});
+
+for (const failed of [false, true]) test('a tool trial survives a change to the order of vendors on ' + (failed ? 'retry' : 'refresh'), async t => {
+  const { field, finish, retry } = await refreshToolProfile(t);
+  const reorder = { plugin: 'second, first' };
+  if (failed) {
+    await finish(500);
+    await retry(reorder);
+  } else await finish(200, reorder);
+  assert.equal(field().value, 'release dates');
+});
+
+test('a tool trial cannot follow an old plugin link to a different tool', async t => {
+  const { ui, finish, leave } = await refreshToolProfile(t, { legacy: true });
+  await finish(200, { id: 'tool:image-generation', name: 'image-generation' });
+  assert.equal(openPanel(ui).by('aria-label', 'Describe an image').value, '');
+  await leave();
+  assert.equal(address(ui), '/usage');
+});
+
+for (const service of ['draft', 'pending']) test('a tool trial and a service request share a page leave question: ' + service, async t => {
+  const { ui, field, leave, purpose, post, finish, retry } = await refreshToolProfile(t, { service });
+  const question = () => ui.doc.body.by('data-dialog', '');
+  await leave();
+  assert.equal(ui.win.confirm.mock.calls.length, 0);
+  assert.match(question().textContent, /search terms/);
+  assert.match(question().textContent, service === 'pending' ? /service account request is still being submitted/ : /purpose.*service account request/);
+  assert.doesNotMatch(question().textContent, /release dates|weekly report/);
+  await question().button('Keep editing').click();
+  assert.equal(field().value, 'release dates');
+  assert.equal(purpose().value, 'weekly report');
+  assert.equal(ui.win.dispatchEvent(new Event('beforeunload', { cancelable: true })), false);
+  await finish(500);
+  await leave();
+  assert.match(question().textContent, /Try again/);
+  assert.match(question().textContent, /service account request/);
+  await question().button('Keep editing').click();
+  await retry();
+  assert.equal(field().value, 'release dates');
+  assert.equal(purpose().value, 'weekly report');
+  await leave();
+  if (service === 'pending') {
+    assert.equal(post.signal.aborted, false);
+    await act(async () => post.resolve(json({ id: 'proposal', name: 'weekly report', status: 'pending', revision: 1 }, 201)));
+    assert.doesNotMatch(question().textContent, /service account request/);
+    assert.match(question().textContent, /search terms/);
+  }
+  await question().button('Discard changes').click();
+  assert.equal(address(ui), '/usage');
+  assert.ok(!JSON.stringify(ui.writes).includes('weekly report'));
+});
+
+for (const step of ['Back', 'Close', 'Next item']) test('a tool trial leaves a service request alone on ' + step, async t => {
+  const { ui, field, purpose, show, leave } = await refreshToolProfile(t, { service: 'draft' });
+  const go = () => step === 'Back' ? goBack(ui) : openPanel(ui).by('aria-label', step).click();
+  await go();
+  const question = ui.doc.body.by('data-dialog', '');
+  assert.match(question?.textContent ?? '', /search terms/);
+  assert.doesNotMatch(question.textContent, /service account request|weekly report/);
+  await question.button('Keep editing').click();
+  assert.equal(field().value, 'release dates');
+  await go();
+  await ui.doc.body.button('Discard changes').click();
+  await later(5);
+  await show();
+  assert.equal(ui.win.confirm.mock.calls.length, 0);
+  assert.equal(purpose().value, 'weekly report');
+  if (step === 'Next item') assert.equal(openPanel(ui).by('aria-label', 'Describe an image').value, '');
+  else assert.ok(!openPanel(ui));
+  await leave();
+  assert.equal(ui.win.confirm.mock.calls.length, 1);
+  assert.equal(purpose().value, 'weekly report');
+});
+
+test('a tool trial and a pending service request can be discarded together during a failed refresh', async t => {
+  const { ui, finish, leave, post } = await refreshToolProfile(t, { service: 'pending' });
+  await finish(500);
+  await leave();
+  const question = ui.doc.body.by('data-dialog', '');
+  assert.match(question?.textContent ?? '', /search terms.*Try again.*service account request is still being submitted/);
+  assert.equal(post.signal.aborted, false);
+  await question.button('Discard changes').click();
+  assert.equal(address(ui), '/usage');
+  await ui.render(null);
+  assert.equal(post.signal.aborted, true);
+});
+
+test('a tool trial and a pending service request cannot pass to another member', async t => {
+  const { ui, field, finish, leave, post, show, profile, purpose } = await refreshToolProfile(t, { service: 'pending' });
+  await finish(500);
+  await show({ ...profile, principal: { user: 'another' } });
+  assert.equal(post.signal.aborted, true);
+  assert.equal(field().value, '');
+  const services = ui.el.by('data-testid', 'managed-services');
+  services.open = true;
+  await services.emit('toggle');
+  assert.equal(purpose().value, '');
+  await leave();
+  assert.equal(address(ui), '/usage');
+  assert.equal(ui.win.confirm.mock.calls.length, 0);
+});
+
+test('a tool trial cannot outlive permission to use the tool', async t => {
+  const { ui, field, finish, leave, retry } = await refreshToolProfile(t);
+  await finish(500);
+  await retry({ entitled: false });
+  assert.ok(!field());
+  assert.ok(openPanel(ui).button('Request access'));
+  await leave();
+  assert.equal(address(ui), '/usage');
+});
+
+test('a tool trial can be discarded while a profile is unavailable', async t => {
+  const { ui, finish, leave } = await refreshToolProfile(t, { name: 'image-generation' });
+  await finish(500);
+  await leave();
+  const question = ui.doc.body.by('data-dialog', '');
+  assert.match(question?.textContent ?? '', /If you leave, you will lose your image description\./);
+  assert.match(question.textContent, /Choose “Keep editing” to stay on this page, then “Try again” to reload your tools\./);
+  await ui.doc.body.button('Discard changes').click();
+  assert.equal(address(ui), '/usage');
+});
+
+for (const status of [401, 403]) test('a tool trial cannot block leaving after a profile refusal ' + status, async t => {
+  const { ui, finish, leave } = await refreshToolProfile(t);
+  await finish(status);
+  assert.ok(!openPanel(ui));
+  await leave();
+  assert.equal(address(ui), '/usage');
+});
+
+test('a tool trial cannot pass to another member on retry', async t => {
+  const { ui, field, finish, leave, show, profile } = await refreshToolProfile(t);
+  await finish(500);
+  await show({ ...profile, principal: { user: 'another' } });
+  assert.equal(field().value, '');
+  await leave();
+  assert.equal(address(ui), '/usage');
+});
+
 async function changesPage(t, path, answer) {
   const { default: Changes } = await load('pages/changes.tsx');
   const ui = await mount(t, null, { api: answer });
@@ -1751,17 +2072,18 @@ test('creating a key and copying its configuration keeps the client that was cop
 });
 
 // The dialog of a new key, Client setup and the shell between them, with one clipboard.
-async function keyJourney(t, { cli = false, existing = false } = {}) {
+async function keyJourney(t, { cli = false, existing = false, tools, receipt, catalog } = {}) {
   const { default: Keys } = await load('pages/keys.tsx');
   const { default: Tools } = await load('pages/tools.tsx');
   const { SessionContext, useSessionReads } = await load('lib/portal.ts');
   const { leavePage } = await load('lib/use-page-leave.ts');
-  const models = ['anthropic', 'openai-responses'].map(protocol => ({ id: protocol + '-model', availability: 'ready', client_protocols: [protocol] }));
+  const models = catalog ?? ['anthropic', 'openai-responses'].map(protocol => ({ id: protocol + '-model', availability: 'ready', client_protocols: [protocol] }));
+  const profile = tools ? { ...me, capability_hub: true, capabilities: tools } : me;
   const listed = existing ? [{ ...issued.meta, id: 'older' }] : [];
   const usage = { recent: [] };
   const ui = await mount(t, null, { api: (path, { method }) => {
-    if (path === '/portal/api/me') return json(me);
-    if (path === '/portal/api/keys' && method === 'POST') { listed.push(issued.meta); return json(issued, 201); }
+    if (path === '/portal/api/me') return json(profile);
+    if (path === '/portal/api/keys' && method === 'POST') { if (receipt) return receipt.promise; listed.push(issued.meta); return json(issued, 201); }
     if (path === '/portal/api/keys') return json({ keys: listed, cli_computers: 1 });
     if (path === '/portal/api/models') return json({ models });
     if (path.includes('manifest.json')) return json({ available: cli, targets: cli ? [{ os: 'linux', arch: 'amd64', filename: 'tollarch-linux-amd64', url: '/connect/bin/linux/amd64' }] : [] });
@@ -1772,7 +2094,7 @@ async function keyJourney(t, { cli = false, existing = false } = {}) {
   function Shell({ at }) {
     const url = new URL(at, 'https://portal.invalid');
     const search = url.search || '';
-    return h(SessionContext.Provider, { value: useSessionReads(me) },
+    return h(SessionContext.Provider, { value: useSessionReads(profile) },
       url.pathname === '/keys' ? h(Keys, { hash: '#keys' + search }) : url.pathname === '/connect/tools' ? h(Tools, { hash: '#member-connect' + search }) : h('p', null, 'another page'));
   }
   const show = () => ui.render(h(Shell, { at: ui.win.location.pathname + ui.win.location.search }));
@@ -1782,8 +2104,185 @@ async function keyJourney(t, { cli = false, existing = false } = {}) {
   };
   await show();
   const stored = () => JSON.stringify([ui.writes, ui.prefs, ui.win.location.href, ui.calls]);
-  return { ui, usage, go, show, stored, dialog: () => ui.doc.body.by('data-slot', 'dialog-content'), clipboard: () => ui.copies.at(-1) };
+  const leave = () => act(async () => leavePage('/usage', () => ui.win.history.pushState(null, '', '/usage')));
+  return { ui, usage, go, show, stored, leave, dialog: () => ui.doc.body.by('data-slot', 'dialog-content'), clipboard: () => ui.copies.at(-1) };
 }
+
+async function wizardDraft(t, source, form = 'search') {
+  const search = { id: 'tool:web-search', kind: 'tool', name: 'web-search', plugin: 'search', available: true, entitled: true, credential: 'org' };
+  const image = { ...search, id: 'tool:image-generation', name: 'image-generation', plugin: 'images' };
+  const service = { id: 'mcp:docs', kind: 'mcp', name: 'Docs', plugin: 'docs', available: true, entitled: form !== 'reason',
+    credential: 'per_user_oauth', connected: false };
+  const receipt = source === 'handoff' ? undefined : Promise.withResolvers();
+  const journey = await keyJourney(t, { tools: [search, image, service], receipt });
+  const { ui, go, show, dialog } = journey;
+  if (receipt) {
+    await go('/connect/tools?client=claude&path=manual');
+    const create = ui.el.by('data-testid', 'tools-one-click-setup');
+    await create.click();
+    assert.equal(create.disabled, true);
+  } else {
+    await createKey(ui);
+    await dialog().button('Copy and set up a client').click();
+    await show();
+    assert.ok(ui.el.textContent.includes(key));
+  }
+  const tab = async name => { await ui.click(name); await show(); };
+  await tab('MCP & skills');
+  const item = form === 'search' ? search : form === 'image' ? image : service;
+  await ui.el.by('data-tool', item.id).click();
+  await show();
+  const field = () => openPanel(ui).tags('input')[0];
+  await field().input('field contents');
+  ui.win.confirm = t.mock.fn(() => false);
+  const finish = (status = 201) => act(async () => receipt.resolve(status === 201 ? json(issued, 201) : json({}, status)));
+  return { ...journey, tab, field, finish, dialog: () => ui.doc.body.by('data-dialog', '') };
+}
+
+for (const source of ['handoff', 'late receipt', 'while asking']) test('a wizard key and a tool trial share one page leave question: ' + source, async t => {
+  const form = source === 'late receipt' ? 'image' : 'search';
+  const { ui, show, field, finish, leave, stored, dialog } = await wizardDraft(t, source, form);
+  if (source === 'late receipt') await finish();
+  await leave();
+  assert.equal(ui.win.confirm.mock.calls.length, 0);
+  assert.equal(ui.win.location.pathname, '/connect/tools');
+  if (source === 'while asking') {
+    assert.match(dialog().textContent, /new key is still being created/);
+    assert.match(dialog().textContent, /search terms/);
+    assert.ok(dialog().button('Discard input and leave'));
+    await finish();
+  }
+  assert.match(dialog().textContent, form === 'image' ? /image description/ : /search terms/);
+  assert.match(dialog().textContent, /new key is shown only once/);
+  assert.doesNotMatch(dialog().textContent, /still being created|field contents/);
+  assert.ok(!ui.doc.body.textContent.includes(key));
+  assert.equal(ui.win.dispatchEvent(new Event('beforeunload', { cancelable: true })), false);
+  await dialog().button('Keep editing').click();
+  assert.equal(field().value, 'field contents');
+  await leave();
+  await dialog().button('I saved the key. Leave').click();
+  await show();
+  assert.equal(address(ui), '/usage');
+  assert.equal(ui.win.dispatchEvent(new Event('beforeunload', { cancelable: true })), true);
+  assert.ok(!stored().includes(key) && !stored().includes('field contents'));
+});
+
+for (const state of ['two', 'failed', 'three', 'hidden', 'used']) test('a wizard key warning counts the keys still at risk: ' + state, async t => {
+  const search = { id: 'tool:web-search', kind: 'tool', name: 'web-search', plugin: 'search', available: true, entitled: true, credential: 'org' };
+  const catalog = [{ id: 'shared', availability: 'ready', client_protocols: ['anthropic', 'openai-responses'] }];
+  const receipt = {};
+  const { ui, go, show, leave, stored, usage } = await keyJourney(t, { tools: [search], receipt, catalog });
+  const dialog = () => ui.doc.body.by('data-dialog', '');
+  const issue = async client => {
+    await ui.el.by('data-client-pick', client).click();
+    const next = Promise.withResolvers();
+    receipt.promise = next.promise;
+    const create = ui.el.by('data-testid', 'tools-one-click-setup');
+    await create.click();
+    assert.equal(create.disabled, true);
+    const result = { key: key + client, meta: { ...issued.meta, id: 'new-' + client } };
+    return (status = 201) => act(async () => next.resolve(json(status === 201 ? result : {}, status)));
+  };
+  await go('/connect/tools?client=claude&path=manual');
+  const timers = new Map();
+  if (state === 'used') {
+    ui.win.setTimeout = (fn, ms) => { timers.set(ms, fn); return ms; };
+    ui.win.clearTimeout = ms => timers.delete(ms);
+  }
+  const first = await issue('claude');
+  await first();
+  assert.ok(ui.el.textContent.includes(key + 'claude'));
+  if (state === 'hidden') await ui.click('I saved it, hide the key');
+  if (state === 'used') {
+    usage.recent = [{ time: new Date().toISOString(), request_id: 'first', key_id: 'new-claude', client: 'claude-code', status: 'ok', capability: 'model:shared' }];
+    await act(timers.get(4000));
+    assert.ok(ui.el.tags('a').some(a => a.getAttribute('href') === '/usage?record=first&key=new-claude'));
+  }
+  let last = await issue('codex');
+  if (state === 'three') {
+    await last();
+    last = await issue('pi');
+  }
+  const copies = ui.copies.length;
+  await ui.click('MCP & skills');
+  await show();
+  await ui.el.by('data-tool', search.id).click();
+  await show();
+  const field = () => openPanel(ui).tags('input')[0];
+  await field().input('field contents');
+  ui.win.confirm = t.mock.fn(() => false);
+  await leave();
+  assert.equal(ui.win.confirm.mock.calls.length, 0);
+  assert.match(dialog().textContent, /search terms/);
+  const held = state === 'three' ? 2 : state === 'hidden' || state === 'used' ? 0 : 1;
+  if (held) assert.match(dialog().textContent, /Another key is being created/);
+  else assert.match(dialog().textContent, /new key is still being created/);
+  if (held === 2) assert.match(dialog().textContent, /2 new keys are shown only once/);
+  await last(state === 'failed' ? 500 : 201);
+  assert.equal(ui.copies.length, copies, 'the issuing client is no longer mounted');
+  const count = state === 'failed' ? held : held + 1;
+  assert.ok(![key, 'new-claude', 'new-codex', 'new-pi', 'field contents'].some(value => dialog().textContent.includes(value)));
+  assert.doesNotMatch(dialog().textContent, /being created/);
+  assert.match(dialog().textContent, /search terms/);
+  if (count === 1) assert.match(dialog().textContent, /new key is shown only once/);
+  else assert.ok(dialog().textContent.includes(count + ' new keys are shown only once'));
+  const confirm = count === 1 ? 'I saved the key. Leave' : 'I saved all keys. Leave';
+  assert.ok(dialog().button(confirm));
+  await dialog().button('Keep editing').click();
+  assert.equal(field().value, 'field contents');
+  await leave();
+  await dialog().button(confirm).click();
+  await show();
+  assert.equal(address(ui), '/usage');
+  assert.ok(!stored().includes(key) && !stored().includes('field contents'));
+});
+
+for (const step of ['Back', 'Close', 'Next item', 'API reference']) test('a wizard key stays on the page when discarding only a trial: ' + step, async t => {
+  const { ui, show, tab, dialog } = await wizardDraft(t, 'handoff');
+  if (step === 'Back') await goBack(ui);
+  else if (step === 'API reference') await ui.click(step);
+  else await openPanel(ui).by('aria-label', step).click();
+  assert.match(dialog().textContent, /search terms/);
+  assert.doesNotMatch(dialog().textContent, /new key/);
+  await dialog().button('Discard changes').click();
+  await later(5);
+  await show();
+  if (step === 'Next item') {
+    assert.equal(openPanel(ui).tags('input')[0].value, '');
+    await openPanel(ui).by('aria-label', 'Close').click();
+    await later(5);
+    await show();
+  }
+  assert.ok(!openPanel(ui));
+  assert.equal(ui.win.confirm.mock.calls.length, 0);
+  await tab('Client wizard');
+  assert.ok(ui.el.textContent.includes(key));
+  await ui.click('I saved it, hide the key');
+  assert.equal(ui.win.dispatchEvent(new Event('beforeunload', { cancelable: true })), true);
+});
+
+test('a wizard key failure drops only the warning about key creation', async t => {
+  const { leave, dialog, finish, field } = await wizardDraft(t, 'pending');
+  await leave();
+  assert.match(dialog().textContent, /new key is still being created/);
+  await finish(500);
+  assert.match(dialog().textContent, /search terms/);
+  assert.doesNotMatch(dialog().textContent, /new key/);
+  await dialog().button('Keep editing').click();
+  assert.equal(field().value, 'field contents');
+});
+
+for (const form of ['reason', 'token']) test('a wizard key does not hide a tool access draft: ' + form, async t => {
+  const { ui, field, leave, dialog } = await wizardDraft(t, 'handoff', form);
+  await leave();
+  assert.equal(ui.win.confirm.mock.calls.length, 0);
+  assert.match(dialog().textContent, /new key is shown only once/);
+  assert.match(dialog().textContent, form === 'reason' ? /reason for requesting access/ : /unsaved personal access token/);
+  assert.ok(!dialog().textContent.includes(key) && !dialog().textContent.includes('field contents'));
+  await dialog().button('Keep editing').click();
+  assert.equal(field().value, 'field contents');
+});
+
 const settingsButton = 'Copy ~/.claude/settings.json';
 const tokenOf = text => JSON.parse(text).env.ANTHROPIC_AUTH_TOKEN;
 
