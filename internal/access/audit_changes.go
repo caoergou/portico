@@ -170,6 +170,9 @@ func encodeAuditSummary(ev AuditEvent) (string, error) {
 
 func decodeAuditSummary(ev *AuditEvent) {
 	raw, ok := strings.CutPrefix(ev.Summary, auditDetailPrefix)
+	if !ok {
+		raw, ok = strings.CutPrefix(ev.Summary, "portico-audit/1 ")
+	}
 	var d auditDetail
 	if !ok || json.Unmarshal([]byte(raw), &d) != nil {
 		return

@@ -340,6 +340,11 @@ func openSQLiteDB(dataDir, dbPath string, upgrade UpgradeOptions) (*SQLiteStore,
 			return nil, err
 		}
 		lockPath = filepath.Join(dataDir, ".tollarch.lock")
+		// Pre-rename servers use a directory-wide lock, even for a custom database.
+		oldLock := filepath.Join(dataDir, ".portico.lock")
+		if _, err := os.Lstat(oldLock); err == nil || !errors.Is(err, os.ErrNotExist) {
+			lockPath = oldLock
+		}
 		lf, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR, 0o600)
 		if err != nil {
 			return nil, err

@@ -115,5 +115,5 @@ class DemoTest(unittest.TestCase):
                 host, path, method, _, _ = request.call_args.args
                 self.assertEqual(host, "api.github.com")
                 self.assertEqual(method, "PATCH")
-                self.assertEqual(path, "/repos/caoergou/tollarch/git/refs/heads/demo-verified")
+                self.assertEqual(path, f"/repos/{demo.REPO}/git/refs/heads/demo-verified")
                 self.assertNotIn("fixture", str(error.exception))

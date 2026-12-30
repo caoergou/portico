@@ -595,6 +595,9 @@ func applyDomainSchema(ctx context.Context, d db.Dialect, exec db.TxExecer) erro
 }
 
 func createDomainTables(ctx context.Context, d db.Dialect, exec db.TxExecer) error {
+	if err := renameLegacyMetadata(ctx, d, exec); err != nil {
+		return fmt.Errorf("upgrade metadata (%s): %w", d, err)
+	}
 	for _, stmt := range schemaDomainDDL(d) {
 		sqlStmt := db.Rebind(d, stmt)
 		if _, err := exec.ExecContext(ctx, sqlStmt); err != nil {

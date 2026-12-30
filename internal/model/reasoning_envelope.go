@@ -23,7 +23,7 @@ const (
 	// ReasoningEnvelopePrefix prefixes all Tollarch authenticated reasoning envelopes.
 	ReasoningEnvelopePrefix = "tollarch:rs1:"
 	// ReasoningEnvelopeDomainInfo is the HKDF-SHA256 domain separation string.
-	ReasoningEnvelopeDomainInfo = "tollarch-reasoning-envelope-v1"
+	ReasoningEnvelopeDomainInfo = "portico-reasoning-envelope-v1"
 	// WarnStrippedForeignReasoningEnvelope is emitted when foreign or mismatched
 	// reasoning ciphertext/signatures are stripped before forwarding upstream.
 	WarnStrippedForeignReasoningEnvelope = "stripped_foreign_reasoning_envelope"
@@ -197,7 +197,7 @@ func deriveReasoningMACKey(masterKey []byte) ([]byte, error) {
 
 // IsReasoningEnvelope reports whether s has the tollarch:rs1: envelope prefix.
 func IsReasoningEnvelope(s string) bool {
-	return strings.HasPrefix(s, ReasoningEnvelopePrefix)
+	return strings.HasPrefix(s, ReasoningEnvelopePrefix) || strings.HasPrefix(s, "portico:rs1:")
 }
 
 // SealReasoningEnvelope seals p using the active 32-byte reasoning envelope key.
@@ -280,7 +280,10 @@ func OpenReasoningEnvelopeWithKeyAndScope(key []byte, token, targetProviderFamil
 	if err != nil {
 		return nil, EnvelopeActionStripped, err
 	}
-	encoded := strings.TrimPrefix(token, ReasoningEnvelopePrefix)
+	encoded, current := strings.CutPrefix(token, ReasoningEnvelopePrefix)
+	if !current {
+		encoded = strings.TrimPrefix(token, "portico:rs1:")
+	}
 	combined, err := base64.RawURLEncoding.DecodeString(encoded)
 	if err != nil {
 		combined, err = base64.URLEncoding.DecodeString(encoded)

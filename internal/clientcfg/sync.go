@@ -1059,7 +1059,7 @@ func maskAPIKey(apiKey string) string {
 		return "<TOLLARCH_API_KEY>"
 	}
 	switch {
-	case strings.HasPrefix(trimmed, "tla_"):
+	case strings.HasPrefix(trimmed, "tla_"), strings.HasPrefix(trimmed, "ptc_"):
 		return "tla_****"
 	case strings.HasPrefix(trimmed, "sk-"):
 		return "sk-****"

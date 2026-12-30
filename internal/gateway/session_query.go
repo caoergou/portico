@@ -182,7 +182,7 @@ func (k traceKey) windowID(windows map[taskScope]taskWindow, ev meter.LedgerEven
 	w := windows[scope]
 	if w.id == "" || ev.CreatedAt.Sub(w.last) >= 15*time.Minute {
 		mac := hmac.New(sha256.New, k[:])
-		mac.Write([]byte("tollarch/inferred-window/v1"))
+		mac.Write([]byte("portico/inferred-window/v1"))
 		enc := json.NewEncoder(mac)
 		_ = enc.Encode(scope)
 		_ = enc.Encode(ev.RequestID)

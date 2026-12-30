@@ -789,7 +789,7 @@ func formatMicrodollarsUSD(v int64) string {
 }
 
 func sanitizeExportKeyID(keyID string) string {
-	if strings.HasPrefix(keyID, "tla_") || strings.HasPrefix(keyID, "pk-") {
+	if access.HasPersonalKeyPrefix(keyID) || strings.HasPrefix(keyID, "pk-") {
 		return maskKeyPrefix(keyID)
 	}
 	return keyID

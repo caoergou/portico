@@ -125,7 +125,7 @@ func ValidateIntegrationTokenFormat(raw string) bool {
 }
 
 func hashIntegrationToken(raw string) string {
-	sum := sha256.Sum256([]byte("tollarch/integration-token/v1\x00" + raw))
+	sum := sha256.Sum256([]byte("portico/integration-token/v1\x00" + raw))
 	return hex.EncodeToString(sum[:])
 }
 

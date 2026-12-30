@@ -56,9 +56,9 @@ func GenerateNamedDemoKey(tag string) (plain string, displayPrefix string, err e
 	return plain, plain[:prefixLen] + "…", nil
 }
 
-// HasPersonalKeyPrefix reports whether key carries the tla_ personal key prefix.
+// HasPersonalKeyPrefix reports whether key carries a current or pre-rename personal key prefix.
 func HasPersonalKeyPrefix(key string) bool {
-	return strings.HasPrefix(key, KeyPrefix)
+	return strings.HasPrefix(key, KeyPrefix) || strings.HasPrefix(key, "ptc_")
 }
 
 // ValidateKeyFormat performs an offline zero-DB check on tla_ keys by verifying
@@ -88,7 +88,7 @@ func ValidateKeyFormat(key string) bool {
 	if err != nil {
 		return false
 	}
-	got := crc32.ChecksumIEEE([]byte(KeyPrefix + body))
+	got := crc32.ChecksumIEEE([]byte(key[:len(key)-personalKeyChecksumLen]))
 	return uint32(want) == got
 }
 

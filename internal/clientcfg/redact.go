@@ -7,7 +7,7 @@ import (
 
 var (
 	// Matches Tollarch API keys (tla_*) and common provider keys (sk-*).
-	tlaKeyPattern    = regexp.MustCompile(`\btla_[A-Za-z0-9._-]+`)
+	tlaKeyPattern    = regexp.MustCompile(`\b(?:ptc|tla)_[A-Za-z0-9._-]+`)
 	skKeyPattern     = regexp.MustCompile(`\bsk-[A-Za-z0-9._-]{8,}`)
 	bearerPattern    = regexp.MustCompile(`(?i)(\bBearer\s+)([A-Za-z0-9._~+/=-]{4,})`)
 	jsonSecretKVRe   = regexp.MustCompile(`(?i)("(?:[^"]*(?:api_?key|auth_?token|access_?token|refresh_?token|client_?secret|secret_?key|password)[^"]*)"\s*:\s*")([^"]*)(")`)

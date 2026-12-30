@@ -2,6 +2,7 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"net"
@@ -117,7 +118,22 @@ func Builtin() (*Config, error) {
 	if data == "" {
 		data = "/data"
 	}
-	c := Config{Profile: "selfhost", Listen: os.Getenv("TOLLARCH_LISTEN"), PublicURL: os.Getenv("TOLLARCH_PUBLIC_URL"), Database: filepath.Join(data, "tollarch.db"), CatalogURL: os.Getenv("TOLLARCH_CATALOG_URL"), OIDC: &OIDC{Issuer: os.Getenv("TOLLARCH_OIDC_ISSUER"), ClientID: os.Getenv("TOLLARCH_OIDC_CLIENT_ID"), ClientSecret: os.Getenv("TOLLARCH_OIDC_CLIENT_SECRET"), AdminSubject: os.Getenv("TOLLARCH_ADMIN_SUB"), SessionSecret: os.Getenv("TOLLARCH_SESSION_SECRET"), UserClaim: "sub", DefaultGroups: []string{"selfhost"}}, Groups: map[string]Group{"selfhost": {Allow: []string{"model:upstream/*"}}}}
+	database := filepath.Join(data, "tollarch.db")
+	if os.Getenv("TOLLARCH_DATABASE_URL") == "" && os.Getenv("DATABASE_URL") == "" && os.Getenv("TOLLARCH_DATABASE") == "" {
+		// A reused data volume must not silently start a second, empty ledger.
+		legacy := filepath.Join(data, "portico.db")
+		if _, err := os.Lstat(legacy); err == nil {
+			if _, err := os.Lstat(database); err == nil {
+				return nil, errors.New("both portico.db and tollarch.db exist: select the database explicitly")
+			} else if !errors.Is(err, os.ErrNotExist) {
+				return nil, err
+			}
+			database = legacy
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return nil, err
+		}
+	}
+	c := Config{Profile: "selfhost", Listen: os.Getenv("TOLLARCH_LISTEN"), PublicURL: os.Getenv("TOLLARCH_PUBLIC_URL"), Database: database, CatalogURL: os.Getenv("TOLLARCH_CATALOG_URL"), OIDC: &OIDC{Issuer: os.Getenv("TOLLARCH_OIDC_ISSUER"), ClientID: os.Getenv("TOLLARCH_OIDC_CLIENT_ID"), ClientSecret: os.Getenv("TOLLARCH_OIDC_CLIENT_SECRET"), AdminSubject: os.Getenv("TOLLARCH_ADMIN_SUB"), SessionSecret: os.Getenv("TOLLARCH_SESSION_SECRET"), UserClaim: "sub", DefaultGroups: []string{"selfhost"}}, Groups: map[string]Group{"selfhost": {Allow: []string{"model:upstream/*"}}}}
 	c.PublicURLConfigured = c.PublicURL != ""
 	if c.Listen == "" {
 		c.Listen = ":8080"

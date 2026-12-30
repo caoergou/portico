@@ -20,6 +20,7 @@ func TestSecretActions(t *testing.T) {
 		{"GOOGLE_KEY", "AIza" + strings.Repeat("f", 35)},
 		{"SLACK_TOKEN", "xoxb-" + strings.Repeat("m3", 14)},
 		{"STRIPE_KEY", "sk_live_" + strings.Repeat("k4", 12)},
+		{"TOLLARCH_KEY", "ptc_" + strings.Repeat("p5", 16) + "00000000"},
 		{"TOLLARCH_KEY", "tla_" + strings.Repeat("p5", 16) + "00000000"},
 		{"DATABASE_URL", "postgres://" + "demo:fixture@example.invalid/db"},
 		{"DATABASE_URL", "mysql://" + "demo:fi%40xture@example.invalid/db"},

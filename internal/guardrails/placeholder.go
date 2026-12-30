@@ -14,8 +14,8 @@ const (
 	PlaceholderPrefix = "<<TOLLARCH_SECRET_"
 	PlaceholderSuffix = ">>"
 
-	guardrailHKDFSalt = "tollarch:guardrails:v1"
-	guardrailHKDFInfo = "tollarch:guardrails:placeholder-hmac-key:v1"
+	guardrailHKDFSalt = "portico:guardrails:v1"
+	guardrailHKDFInfo = "portico:guardrails:placeholder-hmac-key:v1"
 
 	maxPlaceholderTypeLen = 64
 )

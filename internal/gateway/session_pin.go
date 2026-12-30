@@ -51,7 +51,7 @@ func deriveSessionPinKeyFromSecret(secret string) (key [sha256.Size]byte, ok boo
 		return key, false
 	}
 	mac := hmac.New(sha256.New, []byte(secret))
-	mac.Write([]byte("tollarch/session-pin/v1"))
+	mac.Write([]byte("portico/session-pin/v1"))
 	copy(key[:], mac.Sum(nil))
 	return key, true
 }

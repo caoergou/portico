@@ -42,7 +42,7 @@ var Version = "dev"
 
 var (
 	codePattern  = regexp.MustCompile(`^[A-Za-z0-9_-]{43}$`)
-	keyPattern   = regexp.MustCompile(`^tla_[A-Za-z0-9_-]+$`)
+	keyPattern   = regexp.MustCompile(`^(?:tla|ptc)_[A-Za-z0-9_-]+$`)
 	modelPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/-]{0,254}$`)
 	hostCleanRe  = regexp.MustCompile(`[^A-Za-z0-9.-]`)
 	backupRe     = regexp.MustCompile(`^\.tollarch-backup-\d+$`)
@@ -448,6 +448,31 @@ func settingsError(err error) error {
 	return setupError{msg: err.Error()}
 }
 
+// Do not treat a previous client's managed settings as the user's original.
+// Check all selected clients before obtaining a key or writing the first file.
+func checkPreviousSetup(home, client string) error {
+	opts := harnessOptions(home)
+	opts.BackupRoot = filepath.Join(opts.XDGConfigHome, "portico", "backups")
+	for _, p := range clientPrograms {
+		if client != "all" && client != p.client {
+			continue
+		}
+		id := p.client
+		if id == "claude" {
+			id = "claude-code"
+		}
+		managed := clientcfg.HasBackup(opts, id)
+		if p.client == "codex" || p.client == "claude" {
+			_, err := os.Lstat(filepath.Join(home, "."+p.client, ".portico-connect.json"))
+			managed = managed || !errors.Is(err, os.ErrNotExist)
+		}
+		if managed {
+			return setupError{msg: "Portico still manages " + p.name + ". Back up your settings and run portico reset " + p.client + " before tollarch setup."}
+		}
+	}
+	return nil
+}
+
 func executeSetupOrRestore(
 	base, client, mode string,
 	force, allowHTTP bool,
@@ -458,6 +483,11 @@ func executeSetupOrRestore(
 	stdin io.Reader,
 	stdout, stderr io.Writer,
 ) error {
+	if mode == "apply" {
+		if err := checkPreviousSetup(homeDir, client); err != nil {
+			return err
+		}
+	}
 	// Sign in first when this computer has no key for the gateway. A piped code
 	// or TOLLARCH_CONNECT_CODE still works for scripts.
 	if mode == "apply" && envCode == "" && !hasKeyFor(cred, base) && isTerminal(stdin) {
@@ -1542,7 +1572,7 @@ var codexKeysSinceRepair = map[string]bool{
 var codexOtherAuthRe = regexp.MustCompile(`^(?:auth\s*[.=]|experimental_bearer_token\s*=|requires_openai_auth\s*=\s*true)`)
 
 // tollarchKeyFileRe matches ~/.codex/tollarch.env as tollarch and the Client setup page write it.
-var tollarchKeyFileRe = regexp.MustCompile(`^(?:# tollarch:[^\n]*\n)?(?:export TOLLARCH_API_KEY=)?tla_[A-Za-z0-9_-]+\s*$`)
+var tollarchKeyFileRe = regexp.MustCompile(`^(?:# tollarch:[^\n]*\n)?(?:export TOLLARCH_API_KEY=)?(?:tla|ptc)_[A-Za-z0-9_-]+\s*$`)
 
 func splitLinesPreserveEnd(s string) []string {
 	if s == "" {

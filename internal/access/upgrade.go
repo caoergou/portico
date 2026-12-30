@@ -250,7 +250,54 @@ func prepareSQLiteUpgrade(dataDir, dbPath string, o UpgradeOptions) (sqliteUpgra
 	return startup, err
 }
 
-func readUpgradeMetadata(db *sql.DB, name string) (string, error) {
+// Inspect both spellings before backup or DDL. Never combine histories
+// after two server versions have independently initialized the database.
+func legacyMetadata(ctx context.Context, q db.RowQuerier, d db.Dialect) (bool, error) {
+	query := `SELECT EXISTS (SELECT 1 FROM sqlite_schema WHERE type='table' AND name='portico_upgrade_metadata'),
+                  EXISTS (SELECT 1 FROM sqlite_schema WHERE type='table' AND name='tollarch_upgrade_metadata')`
+	if d == db.DialectPostgres {
+		query = "SELECT to_regclass('portico_upgrade_metadata') IS NOT NULL, to_regclass('tollarch_upgrade_metadata') IS NOT NULL"
+	}
+	var old, current bool
+	if err := q.QueryRowContext(ctx, query).Scan(&old, &current); err != nil {
+		return false, err
+	}
+	if old && current {
+		return false, errors.New("conflicting upgrade metadata tables: restore a single consistent database backup")
+	}
+	return old, nil
+}
+
+func renameLegacyMetadata(ctx context.Context, d db.Dialect, exec db.TxExecer) error {
+	q, ok := exec.(db.RowQuerier)
+	if !ok {
+		return errors.New("cannot inspect upgrade metadata")
+	}
+	old, err := legacyMetadata(ctx, q, d)
+	if err != nil || !old {
+		return err
+	}
+	_, err = exec.ExecContext(ctx, "ALTER TABLE portico_upgrade_metadata RENAME TO tollarch_upgrade_metadata")
+	return err
+}
+
+func readUpgradeMetadata(conn *sql.DB, name string) (string, error) {
+	old, err := legacyMetadata(context.Background(), conn, db.DialectSQLite)
+	if err != nil {
+		return "", err
+	}
+	if old {
+		var value string
+		err = conn.QueryRow("SELECT value FROM portico_upgrade_metadata WHERE name = ?", name).Scan(&value)
+		if errors.Is(err, sql.ErrNoRows) {
+			return "", nil
+		}
+		return value, err
+	}
+	return readCurrentMetadata(conn, name)
+}
+
+func readCurrentMetadata(db *sql.DB, name string) (string, error) {
 	var exists bool
 	if err := db.QueryRow(`SELECT EXISTS (SELECT 1 FROM sqlite_schema WHERE type='table' AND name='tollarch_upgrade_metadata')`).Scan(&exists); err != nil || !exists {
 		return "", err
@@ -270,6 +317,9 @@ func (s *SQLiteStore) recordUpgradeBackup() error {
 	// 待启动记录要先于任何迁移提交，失败重启才能找到原始快照。
 	if _, err := s.db.Exec(`PRAGMA synchronous=FULL`); err != nil {
 		return upgradeError("enable durable SQLite upgrade log", err)
+	}
+	if err := renameLegacyMetadata(context.Background(), db.DialectSQLite, s.db); err != nil {
+		return upgradeError("rename SQLite upgrade metadata", err)
 	}
 	if _, err := s.db.Exec(upgradeMetadataDDL); err != nil {
 		return upgradeError("initialize SQLite upgrade metadata", err)

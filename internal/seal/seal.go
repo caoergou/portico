@@ -97,7 +97,7 @@ func decodeRawKey(b64 string) ([]byte, error) {
 }
 
 func deriveKeyID(raw []byte) string {
-	fp, err := hkdf.Key(sha256.New, raw, []byte("tollarch-seal-key-id-v2"), "key-id", 4)
+	fp, err := hkdf.Key(sha256.New, raw, []byte("portico-seal-key-id-v2"), "key-id", 4)
 	if err != nil {
 		sum := sha256.Sum256(raw)
 		return "k_" + hex.EncodeToString(sum[:4])
@@ -109,7 +109,7 @@ func deriveSubkeys(master []byte, purpose, keyID string) (encKey, macKey []byte,
 	if purpose == "" {
 		purpose = PurposeDefault
 	}
-	salt := []byte("tollarch-seal-subkey-v2")
+	salt := []byte("portico-seal-subkey-v2")
 	encKey, err = hkdf.Key(sha256.New, master, salt, "enc\x00"+purpose+"\x00"+keyID, 32)
 	if err != nil {
 		return nil, nil, err
@@ -530,7 +530,7 @@ func OriginScope(kind, objectID, rawURL string) ([]byte, error) {
 	if strings.Contains(host, ":") {
 		host = "[" + host + "]"
 	}
-	return []byte("tollarch:v2:" + kind + ":" + objectID + ":" + scheme + "://" + host + ":" + port), nil
+	return []byte("portico:v2:" + kind + ":" + objectID + ":" + scheme + "://" + host + ":" + port), nil
 }
 
 // MaskSecret returns a safe redacted hint for UI display without exposing full or middle bytes.

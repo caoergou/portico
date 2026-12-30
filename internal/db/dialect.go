@@ -567,7 +567,7 @@ func isIdentChar(c byte) bool {
 		(c >= '0' && c <= '9') || c == '_' || c == '$'
 }
 
-const advisoryLockDomain = "tollarch:advisory_lock:v1"
+const advisoryLockDomain = "portico:advisory_lock:v1"
 
 // AdvisoryLockKey derives a deterministic signed 64-bit integer key from
 // namespace and id using domain-separated SHA-256, suitable for PostgreSQL's

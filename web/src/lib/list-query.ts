@@ -22,7 +22,7 @@ export const pageValue = (index: number) => index > 0 ? String(index + 1) : ""
 
 // A whole key pasted into a search box stays in the page. An address is kept
 // in the browser's history and sent with a reload. The start of a key is fine.
-const holdsKey = (text: string | null) => /(tla_|sk-)[\w-]{20,}/.test(text ?? "")
+const holdsKey = (text: string | null) => /(tla_|ptc_|sk-)[\w-]{20,}/.test(text ?? "")
 
 export function useListQuery(path: "/connect" | "/changes" | "/traces",
   address = typeof window === "undefined" ? "" : window.location.search.slice(1)) {

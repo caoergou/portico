@@ -226,7 +226,7 @@ func TestAuth1InviteFlow(t *testing.T) {
 	const path = "/admin/api/invites"
 	const input = `{"email":"invitee@example.test","group":"test-members"}`
 	expectSetupStatus(t, setupRequest(h, "POST", path, setupOrigin, input, nil), 401)
-	expectSetupStatus(t, setupRequest(h, "POST", path, setupOrigin, `{"email":"invitee@example.test","group":"tollarch-local-admin"}`, admin), 400)
+	expectSetupStatus(t, setupRequest(h, "POST", path, setupOrigin, `{"email":"invitee@example.test","group":"portico-local-admin"}`, admin), 400)
 	expired := issueLink(t, h, admin, path, input)
 	db := g.Access.SQLiteStore().DB()
 	if _, err := db.Exec(`UPDATE account_tokens SET expires=0 WHERE digest=?`, accountDigest(expired)); err != nil {

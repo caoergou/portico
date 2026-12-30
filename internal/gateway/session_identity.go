@@ -34,7 +34,7 @@ func deriveTraceKey(secret string) (key traceKey) {
 		return key
 	}
 	mac := hmac.New(sha256.New, []byte(secret))
-	mac.Write([]byte("tollarch/task-correlation/v1"))
+	mac.Write([]byte("portico/task-correlation/v1"))
 	copy(key[:], mac.Sum(nil))
 	return key
 }

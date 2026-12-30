@@ -322,7 +322,11 @@ func (s *SQLiteStore) cliComputersTx(ctx context.Context, tx rowsQuerier, user s
 		if c.LastUsedAt, err = parseNullTime(used); err != nil {
 			return nil, err
 		}
-		c.Name = strings.TrimSuffix(c.Name, cliKeySuffix)
+		if name, ok := strings.CutSuffix(c.Name, cliKeySuffix); ok {
+			c.Name = name
+		} else {
+			c.Name = strings.TrimSuffix(c.Name, "-portico")
+		}
 		decodeAuditSummary(&ev)
 		for _, change := range ev.Changes {
 			if change.Field == "system" {

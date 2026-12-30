@@ -41,7 +41,36 @@ import (
 	"github.com/caoergou/tollarch/internal/skills"
 )
 
+// Import only supported settings. An explicit new value (even an empty
+// one) wins. Keep the original names available to mounted YAML files.
+func importLegacySettings() error {
+	for _, suffix := range []string{
+		"CONFIG", "ROLE", "LISTEN", "PUBLIC_URL", "DATA_DIR", "KEYS_DIR", "OPERATOR_SOCKET",
+		"DATABASE", "DATABASE_URL", "DB_CONN_MAX_LIFETIME", "DB_MAX_IDLE_CONNS", "DB_MAX_OPEN_CONNS",
+		"CREDENTIAL_SEAL_KEY", "CREDENTIAL_SEAL_KEYS", "PREVIOUS_CREDENTIAL_SEAL_KEY",
+		"BACKUP_DIR", "BACKUP_RETENTION", "SESSION_SECRET", "ADMIN_SUB", "OIDC_CLIENT_ID",
+		"OIDC_CLIENT_SECRET", "OIDC_ISSUER", "TRUSTED_PROXIES", "IP_RETENTION_DAYS", "CATALOG_URL",
+		"DEMO_PUBLIC_URL", "DEMO_CLIENT_ADDRESS_HEADER", "DEMO_COMMIT", "UPSTREAM_BASE_URL",
+		"UPSTREAM_MODEL", "SECRET_MODEL_UPSTREAM_API_KEY",
+	} {
+		name := "TOLLARCH_" + suffix
+		if _, ok := os.LookupEnv(name); ok {
+			continue
+		}
+		if value, ok := os.LookupEnv("PORTICO_" + suffix); ok {
+			if err := os.Setenv(name, value); err != nil {
+				return fmt.Errorf("import legacy setting %s: %w", name, err)
+			}
+		}
+	}
+	return nil
+}
+
 func main() {
+	if err := importLegacySettings(); err != nil {
+		slog.Error(err.Error())
+		os.Exit(1)
+	}
 	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo})))
 	if err := dispatchOperatorCommand(os.Args[1:]); err != nil {
 		slog.Error(err.Error())
@@ -116,7 +145,10 @@ func load(args []string, name string) (*config.Config, []*manifest.Manifest, err
 	explicit := os.Getenv("TOLLARCH_CONFIG") != ""
 	fs.Visit(func(f *flag.Flag) { explicit = explicit || f.Name == "config" })
 	if errors.Is(err, os.ErrNotExist) && !explicit {
-		cfg, err = config.Builtin()
+		cfg, err = config.Load("portico.yaml")
+		if errors.Is(err, os.ErrNotExist) {
+			cfg, err = config.Builtin()
+		}
 	}
 	if err != nil {
 		return nil, nil, err

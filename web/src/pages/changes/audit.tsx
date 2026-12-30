@@ -212,7 +212,7 @@ export function looksLikeInternalId(raw: string): boolean {
 // Defensive redaction so no full API key or bearer secret can ever reach screen.
 function redactSecret(raw: string): string {
   return raw
-    .replace(/\b(tla_[a-zA-Z0-9_-]{8})[a-zA-Z0-9_-]{8,}\b/g, "$1…")
+    .replace(/\b((?:tla|ptc)_[a-zA-Z0-9_-]{8})[a-zA-Z0-9_-]{8,}\b/g, "$1…")
     .replace(/\b(sk-(?:[a-zA-Z0-9_-]{6}))[a-zA-Z0-9_-]{10,}\b/g, "$1…")
 }
 

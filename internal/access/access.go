@@ -77,7 +77,7 @@ func maskConfiguredKeyPrefix(raw string) string {
 		return "…"
 	case n <= 10:
 		return raw[:2] + "…"
-	case strings.HasPrefix(raw, "tla_") && n > 12:
+	case HasPersonalKeyPrefix(raw) && n > 12:
 		return raw[:12] + "…"
 	default:
 		return raw[:min(8, n/2)] + "…"
