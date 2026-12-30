@@ -815,13 +815,14 @@ func TestRecordedRoutesAnswerWithTheirRecordID(t *testing.T) {
 // set X-Tollarch-Request-Id (or return per-item probe IDs in a batch response).
 func TestEveryCallRecordingSiteBindsRequestID(t *testing.T) {
 	allowedCallConstructors := map[string]bool{
-		"beginCall":              true, // binds X-Tollarch-Request-Id synchronously via bindRecordedRequestID
-		"newProbeCall":           true, // probeChannel/handleFeatureProbes set X-Tollarch-Request-Id; batch publish/testSupplier return per-route request_id
-		"failBody":               true, // sets w.Header().Set("X-Tollarch-Request-Id", call.RequestID)
-		"recordChannelRejection": true, // sets w.Header().Set("X-Tollarch-Request-Id", call.RequestID)
-		"rejectPausedSession":    true, // sets w.Header().Set("X-Tollarch-Request-Id", call.RequestID)
-		"checkBudget":            true, // read-only policy check; never emits MeterRecord
-		"prepareSlotFallback":    true, // read-only policy check carrying existing call.RequestID; never emits MeterRecord
+		"beginCall":                true, // binds X-Tollarch-Request-Id synchronously via bindRecordedRequestID
+		"rejectMissingSearchQuery": true, // binds the same ID for HTTP and MCP before recording
+		"newProbeCall":             true, // probeChannel/handleFeatureProbes set X-Tollarch-Request-Id; batch publish/testSupplier return per-route request_id
+		"failBody":                 true, // sets w.Header().Set("X-Tollarch-Request-Id", call.RequestID)
+		"recordChannelRejection":   true, // sets w.Header().Set("X-Tollarch-Request-Id", call.RequestID)
+		"rejectPausedSession":      true, // sets w.Header().Set("X-Tollarch-Request-Id", call.RequestID)
+		"checkBudget":              true, // read-only policy check; never emits MeterRecord
+		"prepareSlotFallback":      true, // read-only policy check carrying existing call.RequestID; never emits MeterRecord
 	}
 	allowedProbeCallers := map[string]bool{
 		"probeChannel":            true,
@@ -836,6 +837,7 @@ func TestEveryCallRecordingSiteBindsRequestID(t *testing.T) {
 		t.Fatal(err)
 	}
 	foundBeginBind := false
+	foundSearchBind := false
 	for _, entry := range entries {
 		name := entry.Name()
 		if entry.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
@@ -865,6 +867,9 @@ func TestEveryCallRecordingSiteBindsRequestID(t *testing.T) {
 						if fnName == "beginCall" && id.Name == "bindRecordedRequestID" {
 							foundBeginBind = true
 						}
+						if fnName == "rejectMissingSearchQuery" && id.Name == "bindRecordedRequestID" {
+							foundSearchBind = true
+						}
 						if id.Name == "newProbeCall" && !allowedProbeCallers[fnName] {
 							pos := fset.Position(node.Pos())
 							t.Errorf("%s:%d: unexpected newProbeCall in %s; verify X-Tollarch-Request-Id binding", pos.Filename, pos.Line, fnName)
@@ -877,5 +882,8 @@ func TestEveryCallRecordingSiteBindsRequestID(t *testing.T) {
 	}
 	if !foundBeginBind {
 		t.Errorf("beginCall must invoke bindRecordedRequestID synchronously so every recorded route carries X-Tollarch-Request-Id")
+	}
+	if !foundSearchBind {
+		t.Errorf("rejectMissingSearchQuery must invoke bindRecordedRequestID so the MCP error and HTTP header match the record")
 	}
 }
