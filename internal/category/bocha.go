@@ -26,31 +26,25 @@ func (bocha) Search(ctx context.Context, m *manifest.Manifest, req SearchRequest
 		return SearchResponse{}, nil, errors.New("invalid Bocha search configuration")
 	}
 	// Web Search can include page summaries but has no deeper retrieval mode.
-	freshness := map[string]string{"": "noLimit", "day": "oneDay", "week": "oneWeek", "month": "oneMonth", "year": "oneYear"}[req.TimeRange]
-	if strings.TrimSpace(req.Query) == "" || freshness == "" || (req.Depth != "" && req.Depth != "basic") ||
-		req.MaxResults < 0 || req.MaxResults > 20 || len(req.IncludeDomains) > 100 {
-		return SearchResponse{}, nil, errSearchInput
+	if err := validateSearchInput(m, req); err != nil {
+		return SearchResponse{}, nil, err
 	}
+	freshness := map[string]string{"": "noLimit", "day": "oneDay", "week": "oneWeek", "month": "oneMonth", "year": "oneYear"}[req.TimeRange]
 	if req.MaxResults == 0 {
 		req.MaxResults = 10
 	}
 	body := map[string]any{"query": req.Query, "count": req.MaxResults, "summary": true, "freshness": freshness}
 	if len(req.IncludeDomains) > 0 {
 		// Bocha accepts a single delimited string. Each input must be one domain.
-		for _, domain := range req.IncludeDomains {
-			if !bochaDomain(domain) {
-				return SearchResponse{}, nil, errSearchInput
-			}
-		}
 		body["include"] = strings.Join(req.IncludeDomains, ",")
 	}
 	data, err := json.Marshal(body)
 	if err != nil {
-		return SearchResponse{}, nil, errSearchInput
+		return SearchResponse{}, nil, ErrSearchInput
 	}
 	post, err := http.NewRequestWithContext(ctx, http.MethodPost, m.Upstream.URL, bytes.NewReader(data))
 	if err != nil {
-		return SearchResponse{}, nil, errSearchInput
+		return SearchResponse{}, nil, ErrSearchInput
 	}
 	post.Header.Set("Authorization", "Bearer "+key)
 	post.Header.Set("Content-Type", "application/json")

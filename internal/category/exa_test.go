@@ -113,11 +113,21 @@ func TestExaRejectsInvalidInputBeforeEgress(t *testing.T) {
 	r := NewRouter()
 	for _, req := range []SearchRequest{
 		{Query: "q", MaxResults: 21}, {Query: "q", MaxResults: -1}, {Query: "q", Depth: "deep"}, {Query: "q", TimeRange: "all"}, {Query: " "},
+		{Query: "q", IncludeDomains: make([]string, 1201)},
 	} {
-		if _, _, err := r.Search(t.Context(), []*manifest.Manifest{m}, req); err == nil || errors.Is(err, ErrNoVendor) {
-			t.Errorf("did not validate %v", req)
+		if _, _, err := r.Search(t.Context(), []*manifest.Manifest{m}, req); !errors.Is(err, ErrSearchInput) || !errors.Is(err, model.ErrProviderNotReached) {
+			t.Errorf("did not validate %v: %v", req, err)
 		}
 	}
+	if hits.Load() != 0 {
+		t.Errorf("unexpected egress for invalid input: %d requests", hits.Load())
+	}
+	reply, at, err := r.Search(t.Context(), []*manifest.Manifest{m}, SearchRequest{Query: "valid"})
+	checkVendor(t, m.ID, reply.Vendor, at, err)
+	if hits.Load() != 1 {
+		t.Errorf("valid follow-up after invalid Exa input: hits=%d, want 1", hits.Load())
+	}
+	hits.Store(0)
 	m.Upstream.URL = "https://api.exa.ai.example.invalid/search"
 	if _, _, err := r.Search(t.Context(), []*manifest.Manifest{m}, SearchRequest{Query: "q"}); err == nil {
 		t.Error("accepted foreign origin")

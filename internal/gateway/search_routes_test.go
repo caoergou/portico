@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -14,7 +15,9 @@ import (
 	"github.com/caoergou/tollarch/internal/access"
 	"github.com/caoergou/tollarch/internal/category"
 	"github.com/caoergou/tollarch/internal/hooks"
+	"github.com/caoergou/tollarch/internal/manifest"
 	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/model"
 	"github.com/caoergou/tollarch/internal/pricing"
 	"github.com/caoergou/tollarch/internal/quota"
 )
@@ -38,6 +41,9 @@ func TestMissingSearchQueryIsRecorded(t *testing.T) {
 	}{
 		{"missing", "/v1/search", "bob", "kb", `{}`},
 		{"empty", "/v1/search", "bob", "kb", `{"query":""}`},
+		{"whitespace", "/v1/search", "bob", "kb", `{"query":"   \t\n"}`},
+		{"whitespace trial", "/portal/api/try/search", "bob", "", `{"query":"   "}`},
+		{"whitespace MCP", "/mcp", "bob", "kb", `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"web_search","arguments":{"query":"   "}}}`},
 		{"no search grant", "/v1/search", "dan", "kd", `{}`},
 		{"service", "/v1/search", service, key, body},
 		{"trial", "/portal/api/try/search", "bob", "", body},
@@ -311,4 +317,225 @@ func TestSearchGuards(t *testing.T) {
 		t.Errorf("pause must precede missing price: %v", err)
 	}
 	e.g.Bus.Wait()
+}
+
+func bochaServer(t *testing.T, m *manifest.Manifest, handler http.HandlerFunc) {
+	t.Helper()
+	bocha, err := manifest.LoadFile("../../plugins/tool/bocha.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.Adapter, m.Upstream.URL, m.Meter, m.ProxyProfile = bocha.Adapter, bocha.Upstream.URL, bocha.Meter, "direct"
+	m.SecretFunc = func(string) string { return "test" }
+	server := httptest.NewTLSServer(handler)
+	t.Cleanup(server.Close)
+	cfg := server.Client().Transport.(*http.Transport).TLSClientConfig.Clone()
+	cfg.ServerName = "example.com"
+	t.Cleanup(model.RedirectDirectEgressForTest(server.Listener.Addr().String(), cfg))
+}
+
+func TestSearchInvalidInputReturns400(t *testing.T) {
+	send := func(e *env, path, user, key, lang, body string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+		r.Header.Set("Origin", e.g.Cfg.PublicURL)
+		r.Header.Set("Content-Type", "application/json")
+		if lang != "" {
+			r.Header.Set("Accept-Language", lang)
+		}
+		if user != "" {
+			c := httptest.NewRecorder()
+			setSession(e.g, c, user, time.Hour)
+			for _, cookie := range c.Result().Cookies() {
+				r.AddCookie(cookie)
+			}
+		} else {
+			r.Header.Set("Authorization", "Bearer "+key)
+		}
+		w := httptest.NewRecorder()
+		e.g.Handler().ServeHTTP(w, r)
+		e.g.Bus.Wait()
+		return w
+	}
+
+	const wantEN = "The search options are not valid for the configured search provider."
+	const wantZH = "搜索选项无效，或当前配置的搜索服务不支持这些选项。"
+
+	cases := []struct {
+		vendor   string
+		path     string
+		user     string
+		key      string
+		lang     string
+		body     string
+		wantText string
+	}{
+		{"exa", "/v1/search", "", "kb", "", `{"query":"q","max_results":21,"include_domains":["private-domain.invalid"]}`, wantEN},
+		{"exa", "/v1/search", "", "kb", "zh-CN", `{"query":"q","depth":"deep"}`, wantZH},
+		{"exa", "/portal/api/try/search", "bob", "", "", `{"query":"q","time_range":"all"}`, wantEN},
+		{"exa", "/mcp", "", "kb", "", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"web_search","arguments":{"query":"q","max_results":-1}}}`, wantEN},
+		{"bocha", "/v1/search", "", "kb", "", `{"query":"q","depth":"advanced"}`, wantEN},
+		{"bocha", "/v1/search", "", "kb", "zh-CN", `{"query":"q","include_domains":["bad,domain.invalid"]}`, wantZH},
+		{"tavily", "/v1/search", "", "kb", "", `{"query":"q","max_results":21,"include_domains":["private-domain.invalid"]}`, wantEN},
+		{"tavily", "/v1/search", "", "kb", "", `{"query":"q","max_results":-1}`, wantEN},
+		{"tavily", "/v1/search", "", "kb", "", `{"query":"q","depth":"deep"}`, wantEN},
+		{"tavily", "/v1/search", "", "kb", "", `{"query":"q","time_range":"century"}`, wantEN},
+		{"tavily", "/mcp", "", "kb", "zh-CN", `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"web_search","arguments":{"query":"q","max_results":21}}}`, wantZH},
+	}
+
+	for _, vendor := range []string{"exa", "bocha", "tavily"} {
+		t.Run(vendor, func(t *testing.T) {
+			e := limitsFixture(t)
+			var hits atomic.Int32
+			var fail502 atomic.Bool
+			handler := func(w http.ResponseWriter, _ *http.Request) {
+				hits.Add(1)
+				if fail502.Load() {
+					w.WriteHeader(http.StatusBadGateway)
+					return
+				}
+				w.Header().Set("Content-Type", "application/json")
+				if vendor == "bocha" {
+					w.Write([]byte(`{"code":200,"log_id":"l1","msg":null,"data":{"webPages":{"value":[]}}}`))
+					return
+				}
+				w.Write([]byte(`{"results":[],"usage":{"credits":1}}`))
+			}
+			m := searchServer(t, e, handler)
+			switch vendor {
+			case "exa":
+				exaServer(t, m, handler)
+			case "bocha":
+				bochaServer(t, m, handler)
+			}
+			// Give Bob a tight budget covering one search so quota hold release is verified.
+			key := "kb"
+			if vendor == "tavily" {
+				key, _ = cappedKey(t, e, "bob", "search-cap", 8000)
+			}
+
+			for _, tc := range cases {
+				if tc.vendor != vendor {
+					continue
+				}
+				useKey := tc.key
+				if useKey != "" && vendor == "tavily" {
+					useKey = key
+				}
+				w := send(e, tc.path, tc.user, useKey, tc.lang, tc.body)
+				id := w.Header().Get("X-Tollarch-Request-Id")
+				if id == "" {
+					t.Fatalf("%s %s missing X-Tollarch-Request-Id", tc.path, tc.body)
+				}
+				if tc.path == "/mcp" {
+					msg := mcpErrorTextAndHasID(t, w.Body.String(), id)
+					if w.Code != http.StatusOK || !strings.Contains(msg, tc.wantText) || strings.Contains(msg, "cannot be reached") || strings.Contains(msg, "连不上工具服务器") {
+						t.Fatalf("MCP %s: code=%d body=%s", tc.body, w.Code, w.Body.String())
+					}
+				} else {
+					if w.Header().Get("X-Should-Retry") != "false" {
+						t.Errorf("%s %s: X-Should-Retry=%q, want false", tc.path, tc.body, w.Header().Get("X-Should-Retry"))
+					}
+					got := readActionable(t, w, http.StatusBadRequest, "invalid_request")
+					msg, _ := got["message"].(string)
+					if !strings.Contains(msg, tc.wantText) || strings.Contains(msg, "Models & limits") || strings.Contains(msg, "模型与额度") {
+						t.Fatalf("%s %s: got message %q, want substring %q", tc.path, tc.body, msg, tc.wantText)
+					}
+				}
+				if strings.Contains(w.Body.String(), "private-domain") || strings.Contains(w.Body.String(), "bad,domain") {
+					t.Errorf("%s %s leaked input in response: %s", tc.path, tc.body, w.Body.String())
+				}
+				if vendor == "tavily" && heldEverywhere(t, e, "bob", time.Now()) != 0 {
+					t.Errorf("%s %s left an active quota hold", tc.path, tc.body)
+				}
+				event := limitsLedgerEvent(t, e, w)
+				if event.PriceSource != priceNoEgress || event.Microdollars == nil || *event.Microdollars != 0 || event.CostPending {
+					t.Errorf("%s %s: want known zero no_egress event, got %+v", tc.path, tc.body, event)
+				}
+				if raw, err := json.Marshal(event); err != nil || strings.Contains(string(raw), "private-domain") || strings.Contains(string(raw), "bad,domain") {
+					t.Errorf("%s %s leaked input in ledger: %s", tc.path, tc.body, raw)
+				}
+				row := auditRowOf(t, e, id)
+				if row.Cause != causeUnknown || row.Charge != chargeNotBilled || row.Observed.Kind != observedNotSent || len(row.Attempts) != 0 {
+					t.Errorf("%s %s: audit row got cause=%q charge=%q observed=%q attempts=%+v, want unknown/not_billed/not_sent/0", tc.path, tc.body, row.Cause, row.Charge, row.Observed.Kind, row.Attempts)
+				}
+				usageResp := limitsRequest(t, e, http.MethodGet, "/portal/api/usage?request_id="+id, "bob", "", "", http.StatusOK)
+				var usage struct{ Recent []memberUsageRow }
+				if err := json.Unmarshal(usageResp.Body.Bytes(), &usage); err != nil || len(usage.Recent) != 1 || usage.Recent[0].Sent || usage.Recent[0].Charge != chargeNotBilled || usage.Recent[0].Reason != "" {
+					t.Errorf("%s %s: usage err=%v body=%s, want sent=false charge=not_billed reason=\"\"", tc.path, tc.body, err, usageResp.Body.String())
+				}
+			}
+			if hits.Load() != 0 {
+				t.Fatalf("%s invalid input reached upstream %d times, want 0", vendor, hits.Load())
+			}
+
+			// Positive control: vendor was NOT rested and Tavily's quota hold was released.
+			okResp := send(e, "/v1/search", "", key, "", `{"query":"valid","max_results":5,"depth":"basic","time_range":"week"}`)
+			if okResp.Code != http.StatusOK || hits.Load() != 1 {
+				t.Fatalf("%s valid follow-up: code=%d hits=%d body=%s", vendor, okResp.Code, hits.Load(), okResp.Body.String())
+			}
+
+			// Negative control: genuine upstream 502 still answers 502 upstream_outcome_unknown.
+			if vendor == "exa" {
+				fail502.Store(true)
+				bad := send(e, "/v1/search", "", key, "", `{"query":"upstream-down"}`)
+				readActionable(t, bad, http.StatusBadGateway, "upstream_outcome_unknown")
+			}
+		})
+	}
+
+	t.Run("backup_incompatible_after_primary_outage", func(t *testing.T) {
+		e := limitsFixture(t)
+		exa, err := manifest.LoadFile("../../plugins/tool/exa.yaml")
+		if err != nil {
+			t.Fatal(err)
+		}
+		bocha, err := manifest.LoadFile("../../plugins/tool/bocha.yaml")
+		if err != nil {
+			t.Fatal(err)
+		}
+		exa.Priority, exa.ProxyProfile, exa.SecretFunc = 1, "direct", func(string) string { return "test" }
+		bocha.Priority, bocha.ProxyProfile, bocha.SecretFunc = 2, "direct", func(string) string { return "test" }
+		t.Setenv("TOLLARCH_ALLOW_LOOPBACK_EGRESS", "1")
+		var exaHits, bochaHits atomic.Int32
+		srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.Host {
+			case "api.exa.ai":
+				exaHits.Add(1)
+				exaOverloaded(w, r)
+			case "api.bocha.cn":
+				bochaHits.Add(1)
+				fmt.Fprint(w, `{"code":200,"log_id":"l1","msg":null,"data":{"webPages":{"value":[]}}}`)
+			default:
+				t.Errorf("unexpected host %s", r.Host)
+			}
+		}))
+		t.Cleanup(srv.Close)
+		cfg := srv.Client().Transport.(*http.Transport).TLSClientConfig.Clone()
+		cfg.ServerName = "example.com"
+		t.Cleanup(model.RedirectDirectEgressForTest(srv.Listener.Addr().String(), cfg))
+		e.g.SetPlugins([]*manifest.Manifest{exa, bocha})
+
+		w := send(e, "/v1/search", "", "kb", "", `{"query":"q","depth":"advanced"}`)
+		id := w.Header().Get("X-Tollarch-Request-Id")
+		if w.Code != http.StatusBadGateway || w.Header().Get("X-Should-Retry") == "false" {
+			t.Fatalf("backup incompatible after primary 503: code=%d retry=%q body=%s", w.Code, w.Header().Get("X-Should-Retry"), w.Body.String())
+		}
+		if exaHits.Load() != 1 || bochaHits.Load() != 0 {
+			t.Fatalf("hits exa=%d bocha=%d, want 1/0", exaHits.Load(), bochaHits.Load())
+		}
+		row := auditRowOf(t, e, id)
+		if row.Cause != causeOverloaded || row.Observed.Kind != observedHTTPError || len(row.Attempts) != 1 {
+			t.Fatalf("audit row got cause=%q observed=%q attempts=%+v, want overloaded/http_error/1", row.Cause, row.Observed.Kind, row.Attempts)
+		}
+		usageResp := limitsRequest(t, e, http.MethodGet, "/portal/api/usage?request_id="+id, "bob", "", "", http.StatusOK)
+		var usage struct{ Recent []memberUsageRow }
+		if err := json.Unmarshal(usageResp.Body.Bytes(), &usage); err != nil || len(usage.Recent) != 1 || usage.Recent[0].Reason != "provider_failed" {
+			t.Fatalf("usage err=%v body=%s, want provider_failed", err, usageResp.Body.String())
+		}
+		// Bocha was skipped without resting, so a compatible basic query succeeds on Bocha.
+		okResp := send(e, "/v1/search", "", "kb", "", `{"query":"q","depth":"basic"}`)
+		if okResp.Code != http.StatusOK || bochaHits.Load() != 1 {
+			t.Fatalf("follow-up basic search on Bocha: code=%d bochaHits=%d body=%s", okResp.Code, bochaHits.Load(), okResp.Body.String())
+		}
+	})
 }

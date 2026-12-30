@@ -110,6 +110,7 @@ func TestServerErrorCopyHasEveryLocale(t *testing.T) {
 	}
 	for name, translations := range map[string]errorTranslations{
 		"toolUnreachable": toolUnreachable, "toolNotOpened": toolNotOpened, "toolUnanswered": toolUnanswered, "toolRefused": toolRefused, "toolNotCompleted": toolNotCompleted,
+		"searchInvalidInput": searchInvalidInput, "searchUnpriced": searchUnpriced,
 	} {
 		checkServerLocaleKeys(t, name, translations)
 	}

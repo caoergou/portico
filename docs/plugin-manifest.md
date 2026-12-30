@@ -74,17 +74,17 @@ All three adapters forward `query` unchanged.
 
 | `web-search@1` | [Tavily](../plugins/tool/tavily.yaml) | [Exa](../plugins/tool/exa.yaml) | [Bocha](../plugins/tool/bocha.yaml) |
 | --- | --- | --- | --- |
-| `max_results` | Forwards positive values | `numResults` 1–20 | `count` 1–20 |
+| `max_results` | 1–20 | `numResults` 1–20 | `count` 1–20 |
 | `max_results` absent or 0 | Omitted | 10 | 10 |
-| `depth` | `search_depth` | `basic` or omitted → Lite, `advanced` → Auto | `basic` or omitted only |
-| `time_range` | Forwards value | `startPublishedDate`, UTC cutoff | `freshness`, e.g. `oneWeek` |
+| `depth` | `search_depth` (`basic`, `advanced`, or omitted) | `basic` or omitted → Lite, `advanced` → Auto | `basic` or omitted only |
+| `time_range` | `day`, `week`, `month`, `year` | `startPublishedDate`, UTC cutoff | `freshness`, e.g. `oneWeek` |
 | `include_domains` | Array | `includeDomains` array, up to 1,200 | `include` string, up to 100 comma-separated domains |
 | `results[].content` | `content` | Joined highlights or text | Summary or snippet |
 | `answer` | If present | Omitted | Omitted |
 | List price | USD 0.008 per credit | USD 0.004 Lite or 0.007 Auto, plus 0.001 per returned result beyond 10 | CNY 0.036 per completed call, even with zero hits |
 
-- **Dates** · Exa and Bocha accept `day`, `week`, `month`, `year` (Exa looks back 1, 7, 30, 365 days). No end date or domain exclusions.
-- **Invalid options** · With Bocha first, `advanced` stops the [router](../internal/category/category.go) before it sends the query. HTTP **502**.
+- **Dates** · Tavily, Exa and Bocha accept `day`, `week`, `month`, `year` (Exa looks back 1, 7, 30, 365 days). No end date or domain exclusions.
+- **Invalid options** · The [router](../internal/category/category.go) checks vendor options before reserving quota or sending the query. When the first vendor rejects them (for example Bocha first with `advanced`), it returns HTTP **400** (`invalid_request`) without resting the vendor. After an earlier vendor fails, an incompatible backup is skipped without resting it or replacing the earlier error.
 - **Fallback** · Under a limit, Tollarch skips a vendor if it cannot price the maximum charge. After a complete Tavily refusal without usage or results (for example 429), a backup can try. A lost reply, 500, 432 or 433 keeps the hold and stops fallback. The [Tavily reference](https://docs.tavily.com/documentation/api-reference/endpoint/search) gives no guarantee that 432 or 433 is free (checked 2026-12-27).
 
 Load a manifest and set its server key. Check the system proxy before using Exa or Bocha.

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/category"
 	"github.com/caoergou/tollarch/internal/quota"
 )
 
@@ -905,6 +906,8 @@ func searchAdvice(err error, lang string) (errorCopy, bool) {
 		return errorCopy{}, false
 	}
 	switch {
+	case errors.Is(err, category.ErrSearchInput):
+		return localized(searchInvalidInput, lang), true
 	case errors.Is(err, quota.ErrNoBound):
 		return localized(searchUnpriced, lang), true
 	case errors.As(err, &b) && !b.Paused:
@@ -917,6 +920,10 @@ func searchAdvice(err error, lang string) (errorCopy, bool) {
 	return errorCopy{}, false
 }
 
+var searchInvalidInput = errorTranslations{
+	"en":    {"The search options are not valid for the configured search provider.", "Check max_results, depth, time_range, and include_domains, then try again."},
+	"zh-CN": {"搜索选项无效，或当前配置的搜索服务不支持这些选项。", "请检查 max_results、depth、time_range 和 include_domains 后重试。"},
+}
 var searchUnpriced = errorTranslations{
 	"en":    {"The maximum search cost is unknown.", "Ask your administrator to check the search price and supported options."},
 	"zh-CN": {"无法确定这次搜索的最高费用。", "请联系管理员核对搜索价格和支持的选项。"},
