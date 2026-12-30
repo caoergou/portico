@@ -8,7 +8,7 @@
 
 Connect each provider once and keep its key on the gateway. Teammates use their own Portico keys in tools like Claude Code and Codex CLI. A scheduled job uses a service account with an owner.
 
-**What if a job hits its budget on step nine?** [Follow the Weekly report example](docs/demo.md) while the demo wakes up. The first eight requests count against the shared limit. Portico refuses the ninth before sending it, so that request costs nothing. The demo uses simulated providers.
+[See how separate keys share one team budget (15 seconds)](https://eric.run.place/portico/media/team-keys-en.mp4) · Silent MP4 with simulated data.
 
 ## What it does
 
@@ -46,7 +46,7 @@ The screenshots show the demo with invented people and simulated providers.
 
 ## Try Portico
 
-The [hosted demo](https://portico-demo-1jbz.onrender.com) needs no sign-up. It may take a minute to wake up.
+The [hosted demo](https://portico-demo-1jbz.onrender.com) needs no sign-up. It may take a minute to wake up. While you wait, [follow a weekly report and check its charges](docs/demo.md).
 
 To run the demo on your own computer, you need Docker. One line builds it from this repository and starts it. The first build takes a few minutes. Providers are simulated, so you need no API key.
 
