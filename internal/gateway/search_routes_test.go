@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -12,10 +13,86 @@ import (
 
 	"github.com/caoergou/tollarch/internal/access"
 	"github.com/caoergou/tollarch/internal/category"
+	"github.com/caoergou/tollarch/internal/hooks"
 	"github.com/caoergou/tollarch/internal/meter"
 	"github.com/caoergou/tollarch/internal/pricing"
 	"github.com/caoergou/tollarch/internal/quota"
 )
+
+func TestMissingSearchQueryIsRecorded(t *testing.T) {
+	e := limitsFixture(t)
+	assignTestBillingGroup(t, e, "bob", "eng")
+	service, key := serviceAccountIn(t, e, "search job", "eng")
+	var hits, checks atomic.Int32
+	searchServer(t, e, func(http.ResponseWriter, *http.Request) { hits.Add(1) })
+	e.g.Bus.On(hooks.Entitle, "test/search", 1000, func(_ context.Context, v any) (any, error) {
+		if v.(*Call).Capability == access.WebSearch {
+			checks.Add(1)
+		}
+		return nil, nil
+	})
+	const body = `{"include_domains":["private-search.invalid"]}`
+	const run = "private-search-task"
+	for _, tc := range []struct {
+		name, path, user, key, body string
+	}{
+		{"missing", "/v1/search", "bob", "kb", `{}`},
+		{"empty", "/v1/search", "bob", "kb", `{"query":""}`},
+		{"no search grant", "/v1/search", "dan", "kd", `{}`},
+		{"service", "/v1/search", service, key, body},
+		{"trial", "/portal/api/try/search", "bob", "", body},
+		{"MCP", "/mcp", "bob", "kb", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"web_search","arguments":` + body + `}}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var w *httptest.ResponseRecorder
+			if tc.key == "" {
+				w = limitsResponse(e, http.MethodPost, tc.path, tc.user, "", tc.body)
+			} else {
+				w = pinCall(e, tc.key, tc.path, tc.body, map[string]string{"Content-Type": "application/json", "X-Tollarch-Run-Id": run})
+			}
+			id := w.Header().Get("X-Tollarch-Request-Id")
+			if tc.path == "/mcp" {
+				if w.Code != http.StatusOK || id == "" || !strings.Contains(mcpErrorTextAndHasID(t, w.Body.String(), id), "Query is required.") {
+					t.Fatalf("MCP missing query: %d %s", w.Code, w.Body)
+				}
+			} else {
+				got := readActionable(t, w, http.StatusBadRequest, "invalid_request")
+				want := "Query is required."
+				if tc.path == "/v1/search" {
+					text := errorCatalog["invalid_request"]["en"]
+					want = text.message + " " + text.next
+				}
+				if got["message"] != want {
+					t.Fatalf("missing query: %v", got)
+				}
+			}
+			row := auditRowOf(t, e, id)
+			if row.RequestID != id || row.User != tc.user || row.Capability != access.WebSearch || row.Status != "error" ||
+				row.Observed.Kind != observedNotSent || row.Charge != "not_billed" || row.Hold != nil || len(row.Attempts)+len(row.Dims) != 0 {
+				t.Errorf("expected one unsent, unbilled search: %+v", row)
+			}
+			event := limitsLedgerEvent(t, e, w)
+			if event.PriceSource != priceNoEgress || event.Microdollars == nil || *event.Microdollars != 0 || event.CostPending {
+				t.Errorf("expected a known zero: %+v", event)
+			}
+			if tc.key != "" && (event.SessionSource != "header" || event.SessionKeyHash == "" || derefString(event.RunID) != event.SessionKeyHash) {
+				t.Error("missing task attribution")
+			}
+			if tc.user == "bob" && derefString(event.TeamID) != "eng" {
+				t.Error("missing billing group")
+			}
+			if raw, err := json.Marshal(event); err != nil || strings.Contains(string(raw), "private-search") || strings.Contains(w.Body.String(), "private-search") {
+				t.Error("request fields must stay out of the ledger and response")
+			}
+		})
+	}
+	if checks.Load() != 0 || hits.Load() != 0 {
+		t.Fatalf("missing query reached %d policy checks and %d provider calls", checks.Load(), hits.Load())
+	}
+	if _, id, err := e.g.search(t.Context(), nil, category.SearchRequest{}, nil); id != "" || !errors.Is(err, errBadRequest) {
+		t.Errorf("no caller: got request ID %q and error %v", id, err)
+	}
+}
 
 func TestSearchAutomaticRoutes(t *testing.T) {
 	for _, tc := range []struct {
