@@ -33,7 +33,7 @@ var (
 	browseSnapshotTrailRe = regexp.MustCompile(`-(?:20\d{2}-\d{2}-\d{2}|20\d{6}|(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01]))(?:-v\d+(?::\d+)?)?$`)
 	browseParamTokenRe    = regexp.MustCompile(`(?i)\b(?:\d+(?:\.\d+)?b|a\d+b|\d+k)\b`)
 	browseGenVersionRe    = regexp.MustCompile(`(?i)(?:^|[-_/.a-z])(\d{1,2})(?:[.-](\d{1,2}))?`)
-	browseRegionalPfx     = [...]string{"us.", "eu.", "apac.", "global.", "au.", "ca.", "in.", "jp."}
+	browseRegionalPfx     = [...]string{"us-gov.", "us.", "eu.", "apac.", "global.", "au.", "ca.", "in.", "jp."}
 	firstPartyStems       = map[string][]string{
 		"alibaba": {"qwen", "qwq"}, "alibaba-cn": {"qwen", "qwq"}, "qwen": {"qwen", "qwq"},
 		"openai": {"gpt", "o1", "o3", "o4", "codex"}, "azure": {"gpt", "o1", "o3", "o4", "codex"},
@@ -238,12 +238,8 @@ func chineseSearchModelKey(raw string) string {
 	if cut := strings.IndexByte(s, ':'); cut >= 0 {
 		s = s[:cut]
 	}
-	for _, prefix := range browseRegionalPfx {
-		s = strings.TrimPrefix(s, prefix)
-	}
-	for _, vendor := range []string{"anthropic.", "amazon.", "meta.", "mistral.", "cohere.", "ai21."} {
-		s = strings.TrimPrefix(s, vendor)
-	}
+	s = stripCloudPrefixes(s)
+	s = normalizePDecimal(s, '-')
 	return officialKeyDashes.Replace(s)
 }
 

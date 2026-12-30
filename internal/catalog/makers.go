@@ -114,7 +114,52 @@ func (c *Catalog) PriceListFor(id, model string) PriceList {
 var (
 	freeVariantRe     = regexp.MustCompile(`(?:^|[^a-z])free(?:[^a-z]|$)|免费`)
 	officialKeyDashes = strings.NewReplacer(".", "-", "_", "-")
+	bedrockVendorPfx  = [...]string{
+		"anthropic.", "amazon.", "meta.", "mistral.", "cohere.", "ai21.",
+		"deepseek.", "google.", "minimax.", "moonshot.", "moonshotai.",
+		"nvidia.", "openai.", "qwen.", "writer.", "xai.", "zai.",
+	}
 )
+
+// stripCloudPrefixes removes at most one regional inference-profile prefix and
+// one Bedrock vendor dot prefix from an already lowercased model name. Bedrock
+// DeepSeek IDs omit "deepseek-" after the dot (e.g. "deepseek.v3.2"), so the
+// stem is preserved when missing to match canonical and maker names.
+func stripCloudPrefixes(s string) string {
+	for _, prefix := range browseRegionalPfx {
+		if rest, ok := strings.CutPrefix(s, prefix); ok {
+			s = rest
+			break
+		}
+	}
+	for _, vendor := range bedrockVendorPfx {
+		if rest, ok := strings.CutPrefix(s, vendor); ok {
+			if vendor == "deepseek." && rest != "" && !strings.HasPrefix(rest, "deepseek") {
+				return "deepseek-" + rest
+			}
+			return rest
+		}
+	}
+	return s
+}
+
+// normalizePDecimal converts digit-p-digit version markers (such as "qwen3p8")
+// into digit-sep-digit. When no pattern is present it returns s without allocating.
+func normalizePDecimal(s string, sep byte) string {
+	var buf []byte
+	for i := 1; i+1 < len(s); i++ {
+		if s[i] == 'p' && s[i-1] >= '0' && s[i-1] <= '9' && s[i+1] >= '0' && s[i+1] <= '9' {
+			if buf == nil {
+				buf = []byte(s)
+			}
+			buf[i] = sep
+		}
+	}
+	if buf == nil {
+		return s
+	}
+	return string(buf)
+}
 
 // officialKey is a model name without what a reseller writes around it. It keeps
 // a date, which can have a price of its own. It is empty when the name says that
@@ -126,12 +171,8 @@ func officialKey(raw string) string {
 	}
 	s = strings.ToLower(CleanRelayModelSlug(s))
 	s = s[strings.LastIndexByte(s, '/')+1:]
-	for _, prefix := range browseRegionalPfx {
-		s = strings.TrimPrefix(s, prefix)
-	}
-	for _, vendor := range []string{"anthropic.", "amazon.", "meta.", "mistral.", "cohere.", "ai21."} {
-		s = strings.TrimPrefix(s, vendor)
-	}
+	s = stripCloudPrefixes(s)
+	s = normalizePDecimal(s, '-')
 	return officialKeyDashes.Replace(s)
 }
 

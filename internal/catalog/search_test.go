@@ -3,6 +3,7 @@ package catalog
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -331,4 +332,111 @@ func TestSearchChineseMakerInsideResellerAndCloud(t *testing.T) {
 			t.Errorf("search mutated index entry %d", i)
 		}
 	}
+}
+
+func TestCatalogJoiningBedrockPDecimalAndVertexCase(t *testing.T) {
+	t.Run("bundled catalog SearchNewest joins Bedrock and Fireworks entries", func(t *testing.T) {
+		c := NewEmbedded()
+		m25 := c.SearchNewest("minimax-m2.5").Models
+		if !slices.ContainsFunc(m25, func(e SearchEntry) bool {
+			return (e.ProviderID == "minimax" || e.ProviderID == "minimax-cn") && strings.EqualFold(e.Model.ID, "MiniMax-M2.5") && e.Model.Retired
+		}) {
+			t.Fatalf("SearchNewest(minimax-m2.5): missing joined minimax/MiniMax-M2.5 entry: %+v", m25)
+		}
+		for _, e := range m25 {
+			if e.ProviderID == "amazon-bedrock" && e.Model.ID == "minimax.minimax-m2.5" {
+				t.Errorf("SearchNewest(minimax-m2.5) left amazon-bedrock/minimax.minimax-m2.5 unjoined")
+			}
+		}
+
+		qwen := c.SearchNewest("qwen3.8-max").Models
+		if len(qwen) == 0 || (qwen[0].ProviderID != "alibaba" && qwen[0].ProviderID != "alibaba-cn") {
+			t.Fatalf("SearchNewest(qwen3.8-max): got %+v, want alibaba maker first", qwen)
+		}
+		for _, e := range qwen {
+			if e.ProviderID == "fireworks-ai" && e.Model.ID == "accounts/fireworks/models/qwen3p8-max" {
+				t.Errorf("SearchNewest(qwen3.8-max) left fireworks-ai/accounts/fireworks/models/qwen3p8-max unjoined")
+			}
+		}
+
+		// Bedrock DeepSeek entries do not repeat "deepseek-" after the dot, so
+		// normalization must retain the stem for Chinese search and canonical joins.
+		dsBedrock := c.Search("深度求索", "amazon-bedrock").Models
+		if len(dsBedrock) != 4 {
+			t.Errorf("Search(深度求索, amazon-bedrock): got %d results, want 4", len(dsBedrock))
+		}
+		for in, want := range map[string]string{
+			"minimax.minimax-m2.5":                  "minimax-m2-5",
+			"zai.glm-5.3":                           "glm-5-3",
+			"moonshotai.kimi-k3.1":                  "kimi-k3-1",
+			"deepseek.r1-v1:0":                      "deepseek-r1-v1",
+			"deepseek.v3.2":                         "deepseek-v3-2",
+			"us.deepseek.r1-v1:0":                   "deepseek-r1-v1",
+			"accounts/fireworks/models/qwen3p8-max": "qwen3-8-max",
+		} {
+			if key := chineseSearchModelKey(in); key != want {
+				t.Errorf("chineseSearchModelKey(%q) = %q, want %q", in, key, want)
+			}
+		}
+	})
+
+	t.Run("unit catalog joins and propagates maker retirement", func(t *testing.T) {
+		c := New()
+		c.SetModels("minimax", Model{ID: "MiniMax-M2.5", Status: "deprecated", ReleaseDate: "2025-01-01"})
+		c.SetModels("amazon-bedrock", Model{ID: "minimax.minimax-m2.5", ReleaseDate: "2026-01-01"}, Model{ID: "deepseek.v3.2", ReleaseDate: "2026-01-01"})
+		c.SetModels("deepseek", Model{ID: "deepseek-v3.2", Status: "deprecated", ReleaseDate: "2025-01-01"})
+		c.SetModels("alibaba", Model{ID: "qwen3.8-max", Status: "deprecated", ReleaseDate: "2025-01-01"})
+		c.SetModels("fireworks-ai", Model{ID: "accounts/fireworks/models/qwen3p8-max", ReleaseDate: "2026-01-01"})
+		c.SetModels("google", Model{ID: "gemini-3.5-flash", Status: "deprecated", ReleaseDate: "2025-01-01"})
+		c.SetModels("google-vertex", Model{ID: "gemini-3.5-flash", Name: "Gemini 3.5 Flash Vertex"})
+		c.SetModels("llmgateway-providers", Model{ID: "Google-Vertex/gemini-3.5-flash", ReleaseDate: "2026-01-01"})
+
+		if rows := c.SearchNewest("minimax.minimax-m2.5").Models; len(rows) != 1 || rows[0].ProviderID != "amazon-bedrock" || !rows[0].Model.Retired {
+			t.Errorf("minimax.minimax-m2.5 retirement not joined: %+v", rows)
+		}
+		if rows := c.SearchNewest("deepseek.v3.2").Models; len(rows) != 1 || rows[0].ProviderID != "amazon-bedrock" || !rows[0].Model.Retired {
+			t.Errorf("deepseek.v3.2 retirement not joined: %+v", rows)
+		}
+		if rows := c.SearchNewest("qwen3p8").Models; len(rows) != 1 || rows[0].ProviderID != "fireworks-ai" || !rows[0].Model.Retired {
+			t.Errorf("qwen3p8 retirement not joined: %+v", rows)
+		}
+		if rows := c.SearchNewest("gemini-3.5-flash").Models; len(rows) != 1 || rows[0].ProviderID != "google" || !rows[0].Model.Retired {
+			t.Errorf("Google-Vertex/gemini-3.5-flash not joined with google: %+v", rows)
+		}
+		if rows := c.SearchNewest("Google-Vertex/gemini-3.5-flash").Models; len(rows) != 1 || !rows[0].Model.Retired {
+			t.Errorf("exact mixed-case Google-Vertex lookup lost maker retirement: %+v", rows)
+		}
+
+		lowerCard, lowerOK := c.LookupCard("", "google-vertex/gemini-3.5-flash")
+		mixedCard, mixedOK := c.LookupCard("", "Google-Vertex/gemini-3.5-flash")
+		trimmedCard, trimmedOK := c.LookupCard("", "Google-Vertex /gemini-3.5-flash")
+		if !lowerOK || !mixedOK || !trimmedOK || mixedCard.ProviderID != "google-vertex" || mixedCard.DisplayName != lowerCard.DisplayName || trimmedCard.ProviderID != "google-vertex" || trimmedCard.DisplayName != lowerCard.DisplayName {
+			t.Errorf("LookupCard mixed-case google-vertex = (%+v, %v), trimmed = (%+v, %v), want match with (%+v, %v)", mixedCard, mixedOK, trimmedCard, trimmedOK, lowerCard, lowerOK)
+		}
+	})
+
+	t.Run("CanonicalModelKey normalizes Bedrock, p-decimal, and mixed-case paths", func(t *testing.T) {
+		for in, want := range map[string]string{
+			"minimax.minimax-m2.5":                        "minimax-m2.5",
+			"deepseek.r1-v1:0":                            "deepseek-r1",
+			"deepseek.v3.2":                               "deepseek-v3.2",
+			"us.deepseek.r1-v1:0":                         "deepseek-r1",
+			"deepseek.deepseek-v4":                        "deepseek-v4",
+			"us-gov.us.openai.gpt-5.4":                    "us.openai.gpt-5.4",
+			"ca.anthropic.claude-sonnet-5-5":              "claude-sonnet-5-5",
+			"us-gov.openai.gpt-oss-120b-1:0":              "gpt-oss-120b-1",
+			"us-gov.openai.gpt-5.4":                       "gpt-5.4",
+			"accounts/fireworks/models/qwen3p8-max":       "qwen3.8-max",
+			"accounts/fireworks/models/qwen3p8-2p4t-a95b": "qwen3.8-2.4t-a95b",
+			"Google-Vertex/gemini-3.5-flash":              "gemini-3.5-flash",
+			"fp8":                                         "fp8",
+			"1080p":                                       "1080p",
+			"gpt-4p-mini":                                 "gpt-4p-mini",
+			"1p2p3":                                       "1.2.3",
+		} {
+			if got := CanonicalModelKey(in); got != want {
+				t.Errorf("CanonicalModelKey(%q) = %q, want %q", in, got, want)
+			}
+		}
+	})
 }
