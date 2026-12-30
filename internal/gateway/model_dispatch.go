@@ -1309,8 +1309,24 @@ func (g *Gateway) resolveAttemptRates(c candidate, catalogID string) (r attemptR
 
 var errMixedModelExemption = errors.New("spend exemption differs from prior attempt")
 
+type foldedIntentError struct {
+	err    error
+	exempt bool
+	held   bool
+}
+
+func (e *foldedIntentError) Error() string { return e.err.Error() }
+func (e *foldedIntentError) Unwrap() error { return e.err }
+func (e *foldedIntentError) mustFail(selfhost bool, slotRevision int64) bool {
+	return selfhost || e.exempt || e.held || slotRevision != 0
+}
+
 func (g *Gateway) reserveModelAttempt(ctx context.Context, q *modelRequest, c candidate, call *Call, rates attemptRates, destination channelDestination, priorUncharged bool) error {
-	return g.tryModelReservation(ctx, q, c, call, rates, destination, priorUncharged, true)
+	return g.tryModelReservation(ctx, q, c, call, rates, destination, priorUncharged, true, nil)
+}
+
+func (g *Gateway) reserveModelAttemptWithIntent(ctx context.Context, q *modelRequest, c candidate, call *Call, rates attemptRates, destination channelDestination, priorUncharged bool, intent *meter.AttemptIntent) error {
+	return g.tryModelReservation(ctx, q, c, call, rates, destination, priorUncharged, true, intent)
 }
 
 var errNotKept = errors.New("reservation not kept")
@@ -1320,13 +1336,18 @@ var errNotKept = errors.New("reservation not kept")
 func (g *Gateway) couldReserve(ctx context.Context, q *modelRequest, c candidate, call *Call) bool {
 	destination := g.describeDestination(c.m.Upstream.URL, c.upstream)
 	rates := g.ratesForRequest(q, c, destination.CatalogID)
-	return errors.Is(g.tryModelReservation(ctx, q, c, call, rates, destination, true, false), errNotKept)
+	return errors.Is(g.tryModelReservation(ctx, q, c, call, rates, destination, true, false, nil), errNotKept)
 }
 
-func (g *Gateway) tryModelReservation(ctx context.Context, q *modelRequest, c candidate, call *Call, rates attemptRates, destination channelDestination, priorUncharged, keep bool) error {
-	var exempt bool
-	held := call.quotaHeld
-	var exchangeRates map[string]float64
+func (g *Gateway) tryModelReservation(ctx context.Context, q *modelRequest, c candidate, call *Call, rates attemptRates, destination channelDestination, priorUncharged, keep bool, intent *meter.AttemptIntent) error {
+	var (
+		exempt          bool
+		held            = call.quotaHeld
+		exchangeRates   map[string]float64
+		intentID        string
+		writtenIntent   meter.AttemptIntent
+		attemptedIntent bool
+	)
 	// Sizing a request reads its whole body, and the transaction below holds locks
 	// that others wait for. The result, an error included, only matters where
 	// a limit applies: without one, a request with no known maximum goes out.
@@ -1337,7 +1358,9 @@ func (g *Gateway) tryModelReservation(ctx context.Context, q *modelRequest, c ca
 		hasClip = !q.retrieval && model.HasClip(q.body)
 	}
 	bound := func() (int64, error) { return boundVal, boundErr }
-	err := g.withReservationPolicyForModel(ctx, call.Principal, c.id, func(ctx context.Context, tx access.QuotaTx, policy quotaPolicy) error {
+	err := g.withOptionalReservationPolicyForModel(ctx, call.Principal, c.id, func(ctx context.Context, tx access.QuotaTx, policy quotaPolicy) error {
+		// Reset per-attempt locals in case errNeedsStoreLock retries the callback.
+		exempt, held, exchangeRates, intentID, writtenIntent, attemptedIntent = false, call.quotaHeld, nil, "", meter.AttemptIntent{}, false
 		var err error
 		exempt, _, err = readModelQuotaExemption(ctx, tx, c.id)
 		if err != nil {
@@ -1350,6 +1373,11 @@ func (g *Gateway) tryModelReservation(ctx context.Context, q *modelRequest, c ca
 			if !priorUncharged {
 				return errMixedModelExemption
 			}
+			if tx != nil {
+				if err := tx.LockMembers(ctx, call.Principal); err != nil {
+					return err
+				}
+			}
 			if err := quota.ReleaseInTx(ctx, tx, call.RequestID); err != nil {
 				return errLedgerUnavailable
 			}
@@ -1359,25 +1387,39 @@ func (g *Gateway) tryModelReservation(ctx context.Context, q *modelRequest, c ca
 			if err := quota.CheckPaused(policy.limits); err != nil {
 				return err
 			}
-			refusal := func(err error) error {
-				if !hasClip {
-					return err
-				}
-				return g.clipRefusal(ctx, tx, q, c, call, policy, boundVal, rates.currency, err)
+			amounts, err := readSpendAmountsTx(ctx, tx, call.Principal)
+			if err != nil {
+				return err
 			}
-			reserved, reserveErr := g.reserveSpend(ctx, tx, call, rates.currency, bound, policy)
-			if reserveErr != nil {
-				if errors.Is(reserveErr, errLedgerUnavailable) {
-					return reserveErr
+			if len(policy.limits) > 0 || amounts.any() {
+				if tx != nil {
+					if err := tx.LockMembers(ctx, call.Principal); err != nil {
+						return err
+					}
 				}
-				return refusal(reserveErr)
+				refusal := func(err error) error {
+					if !hasClip {
+						return err
+					}
+					return g.clipRefusal(ctx, tx, q, c, call, policy, boundVal, rates.currency, err)
+				}
+				reserved, reserveErr := g.reserveSpend(ctx, tx, call, rates.currency, bound, policy)
+				if reserveErr != nil {
+					if errors.Is(reserveErr, errLedgerUnavailable) {
+						return reserveErr
+					}
+					return refusal(reserveErr)
+				}
+				held = held || reserved
+				exchangeRates = holdRates(reserved, policy.rates)
 			}
-			held = held || reserved
-			exchangeRates = holdRates(reserved, policy.rates)
 		}
 		if call.ledgerIntentID != "" && call.quotaExempt != exempt {
 			if tx == nil {
 				return errLedgerUnavailable
+			}
+			if err := tx.LockMembers(ctx, call.Principal); err != nil {
+				return err
 			}
 			if err := tx.SetPendingQuotaExemption(ctx, call.ledgerIntentID, exempt); err != nil {
 				return errLedgerUnavailable
@@ -1386,11 +1428,34 @@ func (g *Gateway) tryModelReservation(ctx context.Context, q *modelRequest, c ca
 		if !keep {
 			return errNotKept
 		}
+		if intent != nil && call.ledgerIntentID == "" && tx != nil && g.canFoldIntent() {
+			writtenIntent = *intent
+			writtenIntent.QuotaExempt = exempt
+			attemptedIntent = true
+			id, ierr := g.Ledger.BeginAttemptTx(ctx, tx.SQLTx(), writtenIntent)
+			if ierr != nil {
+				return &foldedIntentError{err: ierr, exempt: exempt, held: held}
+			}
+			intentID = id
+		}
 		return nil
 	})
 	if err == nil {
 		call.quotaExempt, call.quotaHeld = exempt, held
 		call.holdRates = exchangeRates
+		if intentID != "" {
+			g.recordFoldedIntent(call, intentID, writtenIntent)
+		}
+		return nil
+	}
+	var fie *foldedIntentError
+	if errors.As(err, &fie) {
+		g.noteFoldedIntentErr(call, fie.err)
+		return fie
+	}
+	if attemptedIntent && !errors.Is(err, errNotKept) {
+		g.noteFoldedIntentErr(call, err)
+		return &foldedIntentError{err: err, exempt: exempt, held: held}
 	}
 	return err
 }
@@ -1765,31 +1830,79 @@ func (g *Gateway) dispatchModel(w http.ResponseWriter, r *http.Request, q *model
 			}
 			destination := g.describeDestination(c.m.Upstream.URL, c.upstream)
 			rates := g.ratesForRequest(qAttempt, c, destination.CatalogID)
-			reserveErr := g.reserveModelAttempt(ctx, qAttempt, c, call, rates, destination, noChargeAttempt(status, err))
+			var intent *meter.AttemptIntent
+			var foldedAttempted bool
+			if g.canFoldIntent() && call.ledgerIntentID == "" {
+				intent = &meter.AttemptIntent{
+					SessionKeyHash: task.hash, SessionSource: task.source,
+					RequestID:      call.RequestID,
+					UserID:         p.User,
+					KeyID:          p.KeyID,
+					KeyName:        p.KeyName,
+					Client:         call.Client,
+					PrincipalKind:  p.LedgerKind(),
+					Capability:     call.Capability,
+					Plugin:         c.m.ID,
+					ChannelID:      c.connectionID,
+					DeploymentID:   c.deploymentID,
+					RequestedModel: asked,
+					SlotRevision:   call.slotRevision,
+					UpstreamModel:  c.upstream,
+					Protocol:       c.m.Upstream.Protocol,
+					CreatedAt:      call.Started,
+				}
+				foldedAttempted = true
+			}
+			reserveErr := g.reserveModelAttemptWithIntent(ctx, qAttempt, c, call, rates, destination, noChargeAttempt(status, err), intent)
 			if reserveErr != nil {
-				releaseBulkhead()
-				ClearRestoreMap(&restoreMap)
-				finishAttempt(0, nil, attemptHeaders{}, true)
-				if errors.Is(reserveErr, errMixedModelExemption) {
-					call.Skipped = append(call.Skipped, g.skippedChannelFor(c, reserveErr.Error()))
-					continue
+				var fie *foldedIntentError
+				if errors.As(reserveErr, &fie) {
+					if fie.mustFail(selfhost, call.slotRevision) {
+						releaseBulkhead()
+						ClearRestoreMap(&restoreMap)
+						finishAttempt(0, nil, attemptHeaders{}, true)
+						if g.rejectSlotConflict(ctx, call, fie.err, w, fail) {
+							return
+						}
+						if !fie.held && !call.quotaHeld && len(call.Attempts) == 0 {
+							if fie.exempt {
+								// Let hooks and traces see the refusal; nothing went upstream.
+								call.Status, call.Err = "denied", errLedgerUnavailable.Error()
+								g.Bus.Emit(ctx, hooks.MeterRecord, call)
+							}
+							refuse(errLedgerUnavailable)
+							return
+						}
+						// Release any hold from an earlier attempt; the finish path below records attempts that already went out.
+						g.releaseModelReservation(ctx, call)
+						reservationErr, stop = errLedgerUnavailable, true
+						break
+					}
+				} else {
+					releaseBulkhead()
+					ClearRestoreMap(&restoreMap)
+					finishAttempt(0, nil, attemptHeaders{}, true)
+					if errors.Is(reserveErr, errMixedModelExemption) {
+						call.Skipped = append(call.Skipped, g.skippedChannelFor(c, reserveErr.Error()))
+						continue
+					}
+					// Skip a search model only when the request itself is portable to
+					// an ordinary model. An explicit search still fails before egress.
+					routeSearch := errors.Is(reserveErr, errAutomaticSearch) && q.searchKind() == ""
+					if managed && (routeSearch || errors.Is(reserveErr, quota.ErrUnpriced) || errors.Is(reserveErr, quota.ErrMissingExchangeRate) || errors.Is(reserveErr, errClipUnbounded) ||
+						errors.Is(reserveErr, access.ErrBudget) && model.HasClip(q.body)) {
+						// Prices belong to a deployment. One without a price, without a rate
+						// for its currency, without a known limit for a clip, or with a clip
+						// that costs more than is left is skipped like any route that cannot
+						// take the request, so the outcome does not depend on which protocol's
+						// route was ordered first.
+						unpricedErr = clearerRefusal(unpricedErr, reserveErr)
+						call.Skipped = append(call.Skipped, g.skippedChannelFor(c, reserveErr.Error()))
+						continue
+					}
+					reservationErr, stop = reserveErr, true
+					break
 				}
-				// Skip a search model only when the request itself is portable to
-				// an ordinary model. An explicit search still fails before egress.
-				routeSearch := errors.Is(reserveErr, errAutomaticSearch) && q.searchKind() == ""
-				if managed && (routeSearch || errors.Is(reserveErr, quota.ErrUnpriced) || errors.Is(reserveErr, quota.ErrMissingExchangeRate) || errors.Is(reserveErr, errClipUnbounded) ||
-					errors.Is(reserveErr, access.ErrBudget) && model.HasClip(q.body)) {
-					// Prices belong to a deployment. One without a price, without a rate
-					// for its currency, without a known limit for a clip, or with a clip
-					// that costs more than is left is skipped like any route that cannot
-					// take the request, so the outcome does not depend on which protocol's
-					// route was ordered first.
-					unpricedErr = clearerRefusal(unpricedErr, reserveErr)
-					call.Skipped = append(call.Skipped, g.skippedChannelFor(c, reserveErr.Error()))
-					continue
-				}
-				reservationErr, stop = reserveErr, true
-				break
 			}
 			// Static attempts share a ledger row once this request has a reservation.
 			oneCall = oneCall || call.quotaHeld
@@ -1797,7 +1910,7 @@ func (g *Gateway) dispatchModel(w http.ResponseWriter, r *http.Request, q *model
 				keepingHold = true
 				defer g.keepQuotaHold(call.RequestID, defaultHoldRenewal)()
 			}
-			if g.Ledger != nil && g.Ledger.HasStore() && call.ledgerIntentID == "" {
+			if !foldedAttempted && g.Ledger != nil && g.Ledger.HasStore() && call.ledgerIntentID == "" {
 				intentErr := g.beginIntent(ctx, call, meter.AttemptIntent{
 					SessionKeyHash: task.hash, SessionSource: task.source,
 					RequestID:      call.RequestID,
@@ -2490,6 +2603,9 @@ func (g *Gateway) settleCallAttempt(ctx context.Context, p *access.Principal, ca
 		Dims:               call.Dims,
 		Attempts:           call.Attempts,
 		Skipped:            call.Skipped,
+	}
+	if p != nil {
+		settlement.UserID = p.User
 	}
 	if microPtr != nil {
 		settlement.NativeCurrency, settlement.NativeCostMicros, settlement.FXRateBps = call.native.currency, call.native.micros, call.native.bps

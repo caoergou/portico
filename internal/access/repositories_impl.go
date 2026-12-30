@@ -13,6 +13,7 @@ import (
 
 	"github.com/caoergou/tollarch/internal/config"
 	"github.com/caoergou/tollarch/internal/db"
+	"github.com/caoergou/tollarch/internal/quota/hold"
 )
 
 // ConfigRepo returns the active ConfigRepository or nil when no persistent store is attached.
@@ -76,6 +77,10 @@ func (c *serviceQuotaCoordinator) DeductReservation(ctx context.Context, tx *sql
 	return c.st.DeductReservation(ctx, tx, attemptID)
 }
 
+func (c *serviceQuotaCoordinator) DeductSettledReservation(ctx context.Context, tx *sql.Tx, o hold.SettledOutcome) error {
+	return c.st.DeductSettledReservation(ctx, tx, o)
+}
+
 var (
 	errGroupsUnreadable   = errors.New("the groups of a member cannot be read")
 	errReadOnlyQuotaTx    = errors.New("quota transaction is read-only")
@@ -119,11 +124,13 @@ type sqliteQuotaTx struct {
 	// PostgreSQL other reservations run at the same time. locked then has the members
 	// whose spending may be added up, and lockedPools the shared amounts of the
 	// caller's groups. locked is nil while the store lock is exclusive.
-	reservation  bool
-	member       string // who reserves
-	locked       map[string]bool
-	lockedGroups []string
-	lockedPools  []GroupSharedPool
+	reservation        bool
+	needsMemberLock    bool
+	exclusiveStoreLock bool
+	member             string // who reserves
+	locked             map[string]bool
+	lockedGroups       []string
+	lockedPools        []GroupSharedPool
 
 	hasCachedPools bool
 	cachedGroups   []string
@@ -143,6 +150,8 @@ func (q *sqliteQuotaTx) refuseSettings() error {
 }
 
 func (q *sqliteQuotaTx) LocksOneMember() bool { return q.locked != nil }
+
+func (q *sqliteQuotaTx) NeedsMemberLock() bool { return q.needsMemberLock }
 
 func (q *sqliteQuotaTx) SQLTx() *sql.Tx { return q.tx }
 
@@ -381,9 +390,35 @@ func (q *sqliteQuotaTx) memberships(ctx context.Context) (map[string]membership,
 	return resolved, nil
 }
 
+// LockMembers acquires PostgreSQL member locks lazily inside WithOptionalReservationTx.
+func (q *sqliteQuotaTx) LockMembers(ctx context.Context, p *Principal) error {
+	if q.readOnly {
+		return errReadOnlyQuotaTx
+	}
+	if q.st == nil || q.st.Dialect() != db.DialectPostgres || q.exclusiveStoreLock || q.locked != nil {
+		q.needsMemberLock = false
+		return nil
+	}
+	if p == nil {
+		return errNeedsStoreLock
+	}
+	if err := q.lockMembers(ctx, p); err != nil {
+		return err
+	}
+	q.needsMemberLock = false
+	return nil
+}
+
 // ResolveGroupMemberIDs lists whose spending counts toward the shared limit of a
 // group: its people and its service accounts.
 func (q *sqliteQuotaTx) ResolveGroupMemberIDs(ctx context.Context, groupID, callerUser string) ([]string, error) {
+	if q.needsMemberLock {
+		return nil, errOutsideLocks
+	}
+	return q.resolveGroupMemberIDs(ctx, groupID, callerUser)
+}
+
+func (q *sqliteQuotaTx) resolveGroupMemberIDs(ctx context.Context, groupID, callerUser string) ([]string, error) {
 	memberSet := map[string]bool{}
 	if callerUser != "" {
 		memberSet[callerUser] = true
@@ -416,6 +451,9 @@ func (q *sqliteQuotaTx) ResolveGroupMemberIDs(ctx context.Context, groupID, call
 func (q *sqliteQuotaTx) SetPendingQuotaExemption(ctx context.Context, attemptID string, exempt bool) error {
 	if q.readOnly {
 		return errReadOnlyQuotaTx
+	}
+	if q.needsMemberLock {
+		return errOutsideLocks
 	}
 	val := 0
 	if exempt {

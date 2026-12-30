@@ -102,6 +102,9 @@ type AttemptSettlement struct {
 	SettledCostMicros    int64
 	OrgShareBps          int
 	ExplicitZeroOrgShare bool
+	// UserID is an optional member-lock hint for PostgreSQL SettleAttempt; when
+	// empty, SettleAttempt falls back to WithAttemptTx to look up user_id first.
+	UserID string
 }
 
 // LedgerEvent represents a persisted row in ledger_events.
@@ -376,13 +379,47 @@ func BillingAttribution(ctx context.Context, taskHash string) (teamID, runID *st
 	return teamID, runID
 }
 
-// BeginAttempt records a pre-egress attempt intent with status "pending" and NULL microdollars.
-func (l *Ledger) BeginAttempt(ctx context.Context, intent AttemptIntent) (string, error) {
-	if ctx == nil {
-		ctx = context.Background()
+var errAttemptUserMismatch = errors.New("ledger attempt belongs to another user")
+
+type memberAttemptStore interface {
+	WithMemberAttemptTx(ctx context.Context, userID string, fn func(context.Context, *sql.Tx) error) error
+}
+
+type settledReservationDeductor interface {
+	DeductSettledReservation(ctx context.Context, tx *sql.Tx, o hold.SettledOutcome) error
+}
+
+// SharesStore reports whether l is attached to the exact same underlying store
+// instance as st, so callers can safely fold BeginAttemptTx into an open tx.
+// Wrapped stores (such as test counters or error injectors) return false.
+func (l *Ledger) SharesStore(st LedgerStore) bool {
+	if l == nil || isNilStore(st) {
+		return false
 	}
+	attached := l.attachedStore()
+	if isNilStore(attached) {
+		return false
+	}
+	rt := reflect.TypeOf(st)
+	if reflect.TypeOf(attached) != rt || !rt.Comparable() {
+		return false
+	}
+	return attached == st
+}
+
+func sanitizeTokenInput(next *int64) (has int, val int64, bad bool) {
+	if next == nil {
+		return 0, 0, false
+	}
+	if *next < 0 {
+		return 0, 0, true
+	}
+	return 1, *next, false
+}
+
+func prepareAttemptEvent(ctx context.Context, intent AttemptIntent) (LedgerEvent, error) {
 	if strings.TrimSpace(intent.RequestID) == "" {
-		return "", errors.New("request_id is required for attempt intent")
+		return LedgerEvent{}, errors.New("request_id is required for attempt intent")
 	}
 	if intent.ID == "" {
 		intent.ID = "att_" + randomHexID(8)
@@ -401,7 +438,7 @@ func (l *Ledger) BeginAttempt(ctx context.Context, intent AttemptIntent) (string
 		intent.RunID = runID
 	}
 
-	ev := LedgerEvent{
+	return LedgerEvent{
 		ID:             intent.ID,
 		RequestID:      intent.RequestID,
 		UserID:         intent.UserID,
@@ -429,42 +466,112 @@ func (l *Ledger) BeginAttempt(ctx context.Context, intent AttemptIntent) (string
 		TeamID:         copyStringPtr(intent.TeamID),
 		RunID:          copyStringPtr(intent.RunID),
 		CreatedAt:      intent.CreatedAt,
-	}
+	}, nil
+}
 
-	upload, source := UploadFrom(ctx), SourceFrom(ctx)
-	if st := l.attachedStore(); st != nil {
-		d := storeDialect(st)
-		err := beginTx(ctx, st, func(ctx context.Context, tx *sql.Tx) error {
-			if ev.SlotRevision != 0 {
-				slots, ok := st.(interface {
-					CheckSlotRevisionTx(context.Context, *sql.Tx, string, int64) error
-				})
-				if !ok {
-					return errors.New("cannot verify model slot revision")
-				}
-				if err := slots.CheckSlotRevisionTx(ctx, tx, ev.RequestedModel, ev.SlotRevision); err != nil {
-					return err
-				}
-			}
-			_, err := tx.ExecContext(ctx, db.Rebind(d, `
+func beginAttemptInTx(ctx context.Context, st LedgerStore, tx *sql.Tx, ev LedgerEvent, upload *Upload, source Source) error {
+	if ev.SlotRevision != 0 {
+		slots, ok := st.(interface {
+			CheckSlotRevisionTx(context.Context, *sql.Tx, string, int64) error
+		})
+		if !ok {
+			return errors.New("cannot verify model slot revision")
+		}
+		if err := slots.CheckSlotRevisionTx(ctx, tx, ev.RequestedModel, ev.SlotRevision); err != nil {
+			return err
+		}
+	}
+	d := storeDialect(st)
+	at := formatTimeRFC3339Nano(ev.CreatedAt)
+	if d == db.DialectPostgres {
+		var uploadBytes, uploadMS int64
+		hasUpload := upload != nil
+		if hasUpload {
+			uploadBytes, uploadMS = upload.Bytes, upload.MS
+		}
+		_, err := tx.ExecContext(ctx, `
+			WITH ev AS (
 				INSERT INTO ledger_events (
 					id, request_id, user_id, key_id, key_name, client, capability, plugin,
 					channel_id, deployment_id, requested_model, slot_revision, session_key_hash, session_source, upstream_model, protocol,
 					status, microdollars, price_source, cost_pending,
 					principal_kind, team_id, run_id, created_at, quota_exempt
-				) VALUES (?, ?, ?, ?, ?, NULLIF(?, ''), ?, ?, ?, ?, ?, ?, NULLIF(?, ''), NULLIF(?, ''), ?, ?, 'pending', NULL, 'unknown', 1, ?, ?, ?, ?, ?)
-			`),
-				ev.ID, ev.RequestID, ev.UserID, ev.KeyID, ev.KeyName, ev.Client, ev.Capability, ev.Plugin,
-				ev.ChannelID, ev.DeploymentID, ev.RequestedModel, ev.SlotRevision, ev.SessionKeyHash, ev.SessionSource, ev.UpstreamModel, ev.Protocol,
-				ev.PrincipalKind, ev.TeamID, ev.RunID, formatTimeRFC3339Nano(ev.CreatedAt), boolToInt(ev.QuotaExempt),
+				) VALUES ($1, $2, $3, $4, $5, NULLIF($6, ''), $7, $8, $9, $10, $11, $12, NULLIF($13, ''), NULLIF($14, ''), $15, $16, 'pending', NULL, 'unknown', 1, $17, $18, $19, $20, $21)
+			), org AS (
+				INSERT INTO request_origins (request_id, origin, tested, created_at)
+				SELECT $2, $22, '', $20 WHERE $22 <> ''
+				ON CONFLICT(request_id) DO NOTHING
+			), src AS (
+				INSERT INTO request_sources (request_id, client_ip, client_version, created_at)
+				SELECT $2, NULLIF($23, ''), $24, $20 WHERE $23 <> '' OR $24 <> ''
+				ON CONFLICT(request_id) DO NOTHING
 			)
-			if err != nil {
-				return err
-			}
-			if err := insertSourceTx(ctx, d, tx, ev, source, ""); err != nil {
-				return err
-			}
-			return insertUploadTx(ctx, d, tx, ev, upload)
+			INSERT INTO request_uploads (request_id, body_bytes, body_ms, created_at)
+			SELECT $2, $25, $26, $20 WHERE $27
+			ON CONFLICT(request_id) DO NOTHING
+		`,
+			ev.ID, ev.RequestID, ev.UserID, ev.KeyID, ev.KeyName, ev.Client, ev.Capability, ev.Plugin,
+			ev.ChannelID, ev.DeploymentID, ev.RequestedModel, ev.SlotRevision, ev.SessionKeyHash, ev.SessionSource, ev.UpstreamModel, ev.Protocol,
+			ev.PrincipalKind, ev.TeamID, ev.RunID, at, boolToInt(ev.QuotaExempt),
+			source.Origin, source.IP, source.Version, uploadBytes, uploadMS, hasUpload,
+		)
+		return err
+	}
+	_, err := tx.ExecContext(ctx, db.Rebind(d, `
+		INSERT INTO ledger_events (
+			id, request_id, user_id, key_id, key_name, client, capability, plugin,
+			channel_id, deployment_id, requested_model, slot_revision, session_key_hash, session_source, upstream_model, protocol,
+			status, microdollars, price_source, cost_pending,
+			principal_kind, team_id, run_id, created_at, quota_exempt
+		) VALUES (?, ?, ?, ?, ?, NULLIF(?, ''), ?, ?, ?, ?, ?, ?, NULLIF(?, ''), NULLIF(?, ''), ?, ?, 'pending', NULL, 'unknown', 1, ?, ?, ?, ?, ?)
+	`),
+		ev.ID, ev.RequestID, ev.UserID, ev.KeyID, ev.KeyName, ev.Client, ev.Capability, ev.Plugin,
+		ev.ChannelID, ev.DeploymentID, ev.RequestedModel, ev.SlotRevision, ev.SessionKeyHash, ev.SessionSource, ev.UpstreamModel, ev.Protocol,
+		ev.PrincipalKind, ev.TeamID, ev.RunID, at, boolToInt(ev.QuotaExempt),
+	)
+	if err != nil {
+		return err
+	}
+	if err := insertSourceTx(ctx, d, tx, ev, source, ""); err != nil {
+		return err
+	}
+	return insertUploadTx(ctx, d, tx, ev, upload)
+}
+
+// BeginAttemptTx records a pre-egress attempt intent inside the caller's open
+// database transaction on the same store attached to l.
+func (l *Ledger) BeginAttemptTx(ctx context.Context, tx *sql.Tx, intent AttemptIntent) (string, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	st := l.attachedStore()
+	if st == nil || tx == nil {
+		return "", errors.New("ledger store transaction is required")
+	}
+	ev, err := prepareAttemptEvent(ctx, intent)
+	if err != nil {
+		return "", err
+	}
+	if err := beginAttemptInTx(ctx, st, tx, ev, UploadFrom(ctx), SourceFrom(ctx)); err != nil {
+		return "", err
+	}
+	return ev.ID, nil
+}
+
+// BeginAttempt records a pre-egress attempt intent with status "pending" and NULL microdollars.
+func (l *Ledger) BeginAttempt(ctx context.Context, intent AttemptIntent) (string, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	ev, err := prepareAttemptEvent(ctx, intent)
+	if err != nil {
+		return "", err
+	}
+
+	upload, source := UploadFrom(ctx), SourceFrom(ctx)
+	if st := l.attachedStore(); st != nil {
+		err := beginTx(ctx, st, func(ctx context.Context, tx *sql.Tx) error {
+			return beginAttemptInTx(ctx, st, tx, ev, upload, source)
 		})
 		if err != nil {
 			return "", err
@@ -540,82 +647,81 @@ func (l *Ledger) SettleAttempt(ctx context.Context, s AttemptSettlement) error {
 
 	if st := l.attachedStore(); st != nil {
 		d := storeDialect(st)
+		hasIn, inVal, inBad := sanitizeTokenInput(s.InputTokens)
+		hasOut, outVal, outBad := sanitizeTokenInput(s.OutputTokens)
+		hasCR, crVal, crBad := sanitizeTokenInput(s.CacheReadTokens)
+		hasCW, cwVal, cwBad := sanitizeTokenInput(s.CacheWriteTokens)
+		hasInvalidToken := inBad || outBad || crBad || cwBad
+
+		microPtr, currency, priceSource, costPending := resolveSettlementCost(s, hasInvalidToken)
+		snap := (FinancialSnapshot{
+			PricingVersion:       s.PricingVersion,
+			BilledServiceTier:    s.BilledServiceTier,
+			ContextTierApplied:   s.ContextTierApplied,
+			NativeCurrency:       s.NativeCurrency,
+			NativeCostMicros:     s.NativeCostMicros,
+			FXRateBps:            s.FXRateBps,
+			SettledCostMicros:    s.SettledCostMicros,
+			OrgShareBps:          s.OrgShareBps,
+			ExplicitZeroOrgShare: s.ExplicitZeroOrgShare,
+		}).Normalized(currency, microPtr, costPending)
+
+		hasHTTP, httpVal := 0, 0
+		if s.HTTPStatus != nil {
+			hasHTTP, httpVal = 1, *s.HTTPStatus
+		}
+		settledAtStr := formatTimeRFC3339Nano(s.SettledAt)
+		refusalEnc := encodeRefusal(s.Refusal)
+
 		requestID := ""
-		if err := settleTx(ctx, st, s.ID, func(ctx context.Context, tx *sql.Tx) error {
+		settleInTx := func(ctx context.Context, tx *sql.Tx, expectedUserID string) error {
+			where := `WHERE id = ? AND status = 'pending'`
+			args := []any{
+				s.Capability, s.Capability,
+				s.Plugin, s.Plugin,
+				s.ChannelID, s.ChannelID, s.DeploymentID, s.DeploymentID,
+				s.DeploymentID, s.DeploymentID,
+				s.UpstreamModel, s.UpstreamModel,
+				s.Protocol, s.Protocol,
+				s.Status,
+				hasHTTP, httpVal,
+				hasIn, inVal, inVal,
+				hasOut, outVal, outVal,
+				hasCR, crVal, crVal,
+				hasCW, cwVal, cwVal,
+				microPtr, currency, priceSource, boolToInt(costPending),
+				s.LatencyMS, s.ErrorCode,
+				string(dimsJSON), string(attemptsJSON), string(skippedJSON),
+				refusalEnc,
+				settledAtStr,
+				snap.PricingVersion, snap.BilledServiceTier, snap.ContextTierApplied,
+				snap.NativeCurrency, snap.NativeCostMicros, snap.FXRateBps, snap.SettledCostMicros, snap.OrgShareBps,
+				s.ID,
+			}
+			if expectedUserID != "" {
+				where += ` AND user_id = ?`
+				args = append(args, expectedUserID)
+			}
 			var (
-				cur                                        LedgerEvent
-				curCreatedRaw                              string
-				curQuotaExemptInt                          int
-				httpStatus                                 sql.NullInt64
-				curIn, curOut, curCacheRead, curCacheWrite sql.NullInt64
+				cur               LedgerEvent
+				curCreatedRaw     string
+				curQuotaExemptInt int
+				finalIn, finalOut sql.NullInt64
 			)
 			err := tx.QueryRowContext(ctx, db.Rebind(d, `
-				SELECT request_id, user_id, created_at, quota_exempt, capability, plugin, channel_id, deployment_id, upstream_model, protocol,
-				       status, http_status, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens
-				FROM ledger_events WHERE id = ?
-			`), s.ID).Scan(
-				&cur.RequestID, &cur.UserID, &curCreatedRaw, &curQuotaExemptInt, &cur.Capability, &cur.Plugin, &cur.ChannelID, &cur.DeploymentID, &cur.UpstreamModel, &cur.Protocol,
-				&cur.Status, &httpStatus, &curIn, &curOut, &curCacheRead, &curCacheWrite,
-			)
-			if err == nil {
-				cur.QuotaExempt = curQuotaExemptInt != 0
-				if parsed, perr := parseTimeFlexible(curCreatedRaw); perr == nil {
-					cur.CreatedAt = parsed
-				}
-			}
-			if errors.Is(err, sql.ErrNoRows) {
-				return ErrAttemptNotFound
-			}
-			if err != nil {
-				return err
-			}
-			if cur.Status != "pending" {
-				return ErrAttemptAlreadySettled
-			}
-
-			inTok, inBad := monotonicTokenCount(curIn, s.InputTokens)
-			outTok, outBad := monotonicTokenCount(curOut, s.OutputTokens)
-			crTok, crBad := monotonicTokenCount(curCacheRead, s.CacheReadTokens)
-			cwTok, cwBad := monotonicTokenCount(curCacheWrite, s.CacheWriteTokens)
-			hasInvalidToken := inBad || outBad || crBad || cwBad
-
-			microPtr, currency, priceSource, costPending := resolveSettlementCost(s, hasInvalidToken)
-			snap := (FinancialSnapshot{
-				PricingVersion:       s.PricingVersion,
-				BilledServiceTier:    s.BilledServiceTier,
-				ContextTierApplied:   s.ContextTierApplied,
-				NativeCurrency:       s.NativeCurrency,
-				NativeCostMicros:     s.NativeCostMicros,
-				FXRateBps:            s.FXRateBps,
-				SettledCostMicros:    s.SettledCostMicros,
-				OrgShareBps:          s.OrgShareBps,
-				ExplicitZeroOrgShare: s.ExplicitZeroOrgShare,
-			}).Normalized(currency, microPtr, costPending)
-			applySettlementAttribution(&cur, s)
-
-			var settledHTTP *int
-			if s.HTTPStatus != nil {
-				v := *s.HTTPStatus
-				settledHTTP = &v
-			} else if httpStatus.Valid {
-				v := int(httpStatus.Int64)
-				settledHTTP = &v
-			}
-
-			res, err := tx.ExecContext(ctx, db.Rebind(d, `
 				UPDATE ledger_events
-				SET capability = ?,
-				    plugin = ?,
-				    channel_id = ?,
-				    deployment_id = ?,
-				    upstream_model = ?,
-				    protocol = ?,
+				SET capability = CASE WHEN ? <> '' THEN ? ELSE capability END,
+				    plugin = CASE WHEN ? <> '' THEN ? ELSE plugin END,
+				    channel_id = CASE WHEN ? <> '' THEN ? WHEN ? <> '' AND ? <> COALESCE(deployment_id, '') THEN '' ELSE channel_id END,
+				    deployment_id = CASE WHEN ? <> '' THEN ? ELSE deployment_id END,
+				    upstream_model = CASE WHEN ? <> '' THEN ? ELSE upstream_model END,
+				    protocol = CASE WHEN ? <> '' THEN ? ELSE protocol END,
 				    status = ?,
-				    http_status = ?,
-				    input_tokens = ?,
-				    output_tokens = ?,
-				    cache_read_tokens = ?,
-				    cache_write_tokens = ?,
+				    http_status = CASE WHEN ? = 1 THEN ? ELSE http_status END,
+				    input_tokens = CASE WHEN ? = 1 THEN CASE WHEN input_tokens IS NULL OR ? > input_tokens THEN ? ELSE input_tokens END ELSE input_tokens END,
+				    output_tokens = CASE WHEN ? = 1 THEN CASE WHEN output_tokens IS NULL OR ? > output_tokens THEN ? ELSE output_tokens END ELSE output_tokens END,
+				    cache_read_tokens = CASE WHEN ? = 1 THEN CASE WHEN cache_read_tokens IS NULL OR ? > cache_read_tokens THEN ? ELSE cache_read_tokens END ELSE cache_read_tokens END,
+				    cache_write_tokens = CASE WHEN ? = 1 THEN CASE WHEN cache_write_tokens IS NULL OR ? > cache_write_tokens THEN ? ELSE cache_write_tokens END ELSE cache_write_tokens END,
 				    microdollars = ?,
 				    currency = ?,
 				    price_source = ?,
@@ -635,46 +741,116 @@ func (l *Ledger) SettleAttempt(ctx context.Context, s AttemptSettlement) error {
 				    fx_rate_bps = ?,
 				    settled_cost_micros = ?,
 				    org_share_bps = ?
-				WHERE id = ? AND status = 'pending'
-			`),
-				cur.Capability, cur.Plugin, cur.ChannelID, cur.DeploymentID, cur.UpstreamModel, cur.Protocol,
-				s.Status, settledHTTP,
-				inTok, outTok, crTok, cwTok,
-				microPtr, currency, priceSource, boolToInt(costPending),
-				s.LatencyMS, s.ErrorCode,
-				string(dimsJSON), string(attemptsJSON), string(skippedJSON),
-				encodeRefusal(s.Refusal),
-				formatTimeRFC3339Nano(s.SettledAt),
-				snap.PricingVersion, snap.BilledServiceTier, snap.ContextTierApplied,
-				snap.NativeCurrency, snap.NativeCostMicros, snap.FXRateBps, snap.SettledCostMicros, snap.OrgShareBps,
-				s.ID,
-			)
+				`+where+`
+				RETURNING request_id, user_id, created_at, quota_exempt, capability, input_tokens, output_tokens
+			`), args...).Scan(&cur.RequestID, &cur.UserID, &curCreatedRaw, &curQuotaExemptInt, &cur.Capability, &finalIn, &finalOut)
+			if errors.Is(err, sql.ErrNoRows) {
+				var actualUserID, actualStatus string
+				qerr := tx.QueryRowContext(ctx, db.Rebind(d, `SELECT user_id, status FROM ledger_events WHERE id = ?`), s.ID).Scan(&actualUserID, &actualStatus)
+				if errors.Is(qerr, sql.ErrNoRows) {
+					return ErrAttemptNotFound
+				}
+				if qerr != nil {
+					return qerr
+				}
+				if actualStatus != "pending" {
+					return ErrAttemptAlreadySettled
+				}
+				if expectedUserID != "" && actualUserID != expectedUserID {
+					return errAttemptUserMismatch
+				}
+				return ErrAttemptAlreadySettled
+			}
 			if err != nil {
 				return err
 			}
-			if rowsAff, affErr := res.RowsAffected(); affErr == nil && rowsAff == 0 {
-				return ErrAttemptAlreadySettled
+			cur.QuotaExempt = curQuotaExemptInt != 0
+			if parsed, perr := parseTimeFlexible(curCreatedRaw); perr == nil {
+				cur.CreatedAt = parsed
 			}
-			if shouldRollupSettlement(cur.UserID, cur.Capability, s.Status, priceSource, costPending, cur.QuotaExempt, microPtr) {
-				rollupCur, rollupMicros := currency, *microPtr
-				if snap.NativeCurrency != "" && snap.NativeCostMicros > 0 {
-					rollupCur, rollupMicros = snap.NativeCurrency, snap.NativeCostMicros
-				}
-				if err := upsertUsageRollupTx(ctx, d, tx, "user", cur.UserID, cur.CreatedAt, rollupCur, rollupMicros); err != nil {
+
+			outcome := hold.SettledOutcome{
+				RequestID:       cur.RequestID,
+				UserID:          cur.UserID,
+				Status:          s.Status,
+				PriceSource:     priceSource,
+				HasMicros:       microPtr != nil,
+				CostPending:     costPending,
+				HasInputTokens:  finalIn.Valid,
+				HasOutputTokens: finalOut.Valid,
+				HasDims:         len(dims) > 0,
+				SettledAt:       s.SettledAt,
+			}
+			shouldRollup := shouldRollupSettlement(cur.UserID, cur.Capability, s.Status, priceSource, costPending, cur.QuotaExempt, microPtr)
+			rollupCur, rollupMicros := currency, int64(0)
+			if microPtr != nil {
+				rollupMicros = *microPtr
+			}
+			if snap.NativeCurrency != "" && snap.NativeCostMicros > 0 {
+				rollupCur, rollupMicros = snap.NativeCurrency, snap.NativeCostMicros
+			}
+			settledDeductor, hasSettledDeductor := st.(settledReservationDeductor)
+			if d == db.DialectPostgres && hasSettledDeductor && shouldRollup && rollupCur != "" && !cur.CreatedAt.IsZero() && outcome.ClearsHold() && outcome.RequestID != "" {
+				if _, err := tx.ExecContext(ctx, `
+					WITH rollup AS (
+						INSERT INTO usage_window_rollups (scope_kind, scope_id, bucket_start, currency, settled_micros, request_count)
+						VALUES ($1, $2, $3, $4, $5, 1)
+						ON CONFLICT (scope_kind, scope_id, bucket_start, currency) DO UPDATE SET
+							settled_micros = CASE WHEN usage_window_rollups.settled_micros < 0 OR usage_window_rollups.settled_micros <> CAST(usage_window_rollups.settled_micros AS BIGINT)
+								THEN usage_window_rollups.settled_micros -- a damaged total must stay visible
+								ELSE usage_window_rollups.settled_micros + excluded.settled_micros END,
+							request_count = usage_window_rollups.request_count + 1
+					)
+					DELETE FROM quota_reservations
+					WHERE request_id = $6 OR (expires_at <= $7 AND user_id = $8)
+				`, "user", cur.UserID, RollupBucketStart(cur.CreatedAt), rollupCur, rollupMicros, outcome.RequestID, hold.Timestamp(time.Now()), outcome.UserID); err != nil {
 					return err
 				}
-			}
-			if reservations, ok := st.(interface {
-				DeductReservation(context.Context, *sql.Tx, string) error
-			}); ok {
-				if err := reservations.DeductReservation(ctx, tx, s.ID); err != nil {
-					return err
+			} else {
+				if shouldRollup {
+					if err := upsertUsageRollupTx(ctx, d, tx, "user", cur.UserID, cur.CreatedAt, rollupCur, rollupMicros); err != nil {
+						return err
+					}
+				}
+				if hasSettledDeductor {
+					if err := settledDeductor.DeductSettledReservation(ctx, tx, outcome); err != nil {
+						return err
+					}
+				} else if reservations, ok := st.(interface {
+					DeductReservation(context.Context, *sql.Tx, string) error
+				}); ok {
+					if err := reservations.DeductReservation(ctx, tx, s.ID); err != nil {
+						return err
+					}
 				}
 			}
 			requestID = cur.RequestID
 			return nil
-		}); err != nil {
-			return err
+		}
+
+		var txErr error
+		if s.UserID != "" && d == db.DialectPostgres {
+			if ms, ok := st.(memberAttemptStore); ok {
+				txErr = ms.WithMemberAttemptTx(ctx, s.UserID, func(ctx context.Context, tx *sql.Tx) error {
+					return settleInTx(ctx, tx, s.UserID)
+				})
+				if errors.Is(txErr, errAttemptUserMismatch) {
+					txErr = settleTx(ctx, st, s.ID, func(ctx context.Context, tx *sql.Tx) error {
+						return settleInTx(ctx, tx, "")
+					})
+				}
+			} else {
+				txErr = settleTx(ctx, st, s.ID, func(ctx context.Context, tx *sql.Tx) error {
+					return settleInTx(ctx, tx, "")
+				})
+			}
+		} else {
+			txErr = settleTx(ctx, st, s.ID, func(ctx context.Context, tx *sql.Tx) error {
+				return settleInTx(ctx, tx, "")
+			})
+		}
+		if txErr != nil {
+			return txErr
 		}
 		l.storeExchanges(st, s.ID, requestID, s.Attempts)
 		return nil

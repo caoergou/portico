@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/caoergou/tollarch/internal/access"
 	"github.com/caoergou/tollarch/internal/config"
+	"github.com/caoergou/tollarch/internal/meter"
 	"github.com/caoergou/tollarch/internal/pricing"
 	"github.com/caoergou/tollarch/internal/quota"
 	"modernc.org/sqlite"
@@ -306,6 +308,26 @@ func TestModelRequestDBRoundTrips(t *testing.T) {
 		}
 	}
 
+	assertSettleDelta := func(t *testing.T, label string, before, after sqlOpSnapshot, maxSelects, maxDeletes int) {
+		t.Helper()
+		if d := after.Selects - before.Selects; d > maxSelects {
+			t.Errorf("%s settle Selects delta=%d, want <= %d", label, d, maxSelects)
+		}
+		if d := after.Deletes - before.Deletes; d > maxDeletes {
+			t.Errorf("%s settle Deletes delta=%d, want <= %d", label, d, maxDeletes)
+		}
+	}
+
+	assertTxBounds := func(t *testing.T, label string, s sqlOpSnapshot, maxTx, maxCommits int) {
+		t.Helper()
+		if s.Transactions > maxTx {
+			t.Errorf("%s Transactions=%d, want <= %d", label, s.Transactions, maxTx)
+		}
+		if s.Commits > maxCommits {
+			t.Errorf("%s Commits=%d, want <= %d", label, s.Commits, maxCommits)
+		}
+	}
+
 	t.Run("chat_completions_monthly_limit", func(t *testing.T) {
 		f := newRoundTripFixture(t, chatAPI)
 		limitsRequest(t, f.env, "PUT", limitsGroup+"eng", "alice", "", `{"revision":0,"limits":[{"period":"monthly","currency":"USD","amount":100000000}]}`, 200)
@@ -327,8 +349,14 @@ func TestModelRequestDBRoundTrips(t *testing.T) {
 		t.Logf("chat_monthly before=%+v after=%+v", *before, after)
 		// model_group_policies/capability_grants=2 come from LEFT JOINs inside the 2 live modelPrincipal queries (0 extra round trips).
 		// quota_settings=3: 1 batched quota/exemption read + 2 subscription_only boundary reads (channelCandidates + checkSubscription).
-		assertBounds(t, "before-provider", *before, 3, 1, 4, 4, 3, 2, 2, 19, 42, 3)
-		assertBounds(t, "after-reply", after, 3, 1, 4, 4, 3, 2, 2, 22, 85, 4)
+		// Selects=20 reflects SQLite's compound AuthSelect AST node on reserveTotals' single UNION ALL query (+1 vs separate queries);
+		// real statement count before provider dropped via folded reservation+intent (Commits 3->2, Transactions 6->4), coalesced
+		// release+hold lookup, and UNION ALL reserveTotals. Settlement adds 0 Selects and 2 Deletes (down from 3 Selects, 4 Deletes).
+		assertBounds(t, "before-provider", *before, 3, 1, 4, 4, 3, 2, 2, 20, 41, 2)
+		assertBounds(t, "after-reply", after, 3, 1, 4, 4, 3, 2, 2, 20, 79, 3)
+		assertTxBounds(t, "before-provider", *before, 4, 2)
+		assertTxBounds(t, "after-reply", after, 6, 3)
+		assertSettleDelta(t, "chat_monthly", *before, after, 0, 2)
 	})
 
 	t.Run("messages_monthly_limit", func(t *testing.T) {
@@ -350,8 +378,11 @@ func TestModelRequestDBRoundTrips(t *testing.T) {
 			t.Fatalf("status=%d hits=%d before=%v", resp.StatusCode, f.hits.Load(), before)
 		}
 		t.Logf("messages_monthly before=%+v after=%+v", *before, after)
-		assertBounds(t, "before-provider", *before, 3, 1, 4, 4, 3, 2, 2, 19, 42, 3)
-		assertBounds(t, "after-reply", after, 3, 1, 4, 4, 3, 2, 2, 22, 85, 4)
+		assertBounds(t, "before-provider", *before, 3, 1, 4, 4, 3, 2, 2, 20, 41, 2)
+		assertBounds(t, "after-reply", after, 3, 1, 4, 4, 3, 2, 2, 20, 79, 3)
+		assertTxBounds(t, "before-provider", *before, 4, 2)
+		assertTxBounds(t, "after-reply", after, 6, 3)
+		assertSettleDelta(t, "messages_monthly", *before, after, 0, 2)
 	})
 
 	t.Run("chat_completions_no_limit", func(t *testing.T) {
@@ -372,8 +403,11 @@ func TestModelRequestDBRoundTrips(t *testing.T) {
 			t.Fatalf("status=%d hits=%d before=%v", resp.StatusCode, f.hits.Load(), before)
 		}
 		t.Logf("chat_no_limit before=%+v after=%+v", *before, after)
-		assertBounds(t, "before-provider", *before, 3, 1, 4, 4, 3, 2, 2, 14, 31, 2)
-		assertBounds(t, "after-reply", after, 3, 1, 4, 4, 3, 2, 2, 17, 74, 3)
+		assertBounds(t, "before-provider", *before, 3, 1, 4, 4, 3, 2, 2, 14, 29, 2)
+		assertBounds(t, "after-reply", after, 3, 1, 4, 4, 3, 2, 2, 14, 67, 3)
+		assertTxBounds(t, "before-provider", *before, 4, 2)
+		assertTxBounds(t, "after-reply", after, 6, 3)
+		assertSettleDelta(t, "chat_no_limit", *before, after, 0, 2)
 	})
 
 	t.Run("chat_completions_refused_402", func(t *testing.T) {
@@ -395,7 +429,11 @@ func TestModelRequestDBRoundTrips(t *testing.T) {
 			t.Fatalf("status=%d hits=%d, want 402 and 0 hits", resp.StatusCode, f.hits.Load())
 		}
 		t.Logf("chat_402 after=%+v", after)
-		assertBounds(t, "402", after, 2, 1, 3, 3, 2, 1, 1, 15, 33, 2)
+		// Selects=16 / TotalOps=34 (+1 each vs prior baseline) because TotalOps sums SQLite AuthSelect AST callbacks;
+		// reserveTotals' UNION ALL compound select plus reserveTx's coalesced EXISTS/_probe query execute fewer wire
+		// round trips despite emitting one extra AuthSelect callback.
+		assertBounds(t, "402", after, 2, 1, 3, 3, 2, 1, 1, 16, 34, 2)
+		assertTxBounds(t, "402", after, 6, 2)
 	})
 
 	t.Run("chat_completions_portal_group_grant", func(t *testing.T) {
@@ -435,10 +473,13 @@ func TestModelRequestDBRoundTrips(t *testing.T) {
 			t.Fatalf("status=%d hits=%d before=%v", resp.StatusCode, f.hits.Load(), before)
 		}
 		t.Logf("chat_portal_group before=%+v after=%+v", *before, after)
-		// AuthSelect counts each UNION ALL branch inside the 2 BaseEntitled reads (channelCandidates + beginModel);
+		// AuthSelect counts each UNION ALL branch inside BaseEntitled and reserveTotals.
 		// groups=5 is 1 shared-pool batch + 2 UNION ALL group branches + 2 persisted-group checks in modelPrincipal.
-		assertBounds(t, "before-provider", *before, 3, 5, 4, 4, 3, 4, 4, 33, 56, 3)
-		assertBounds(t, "after-reply", after, 3, 5, 4, 4, 3, 4, 4, 36, 99, 4)
+		assertBounds(t, "before-provider", *before, 3, 5, 4, 4, 3, 4, 4, 34, 55, 2)
+		assertBounds(t, "after-reply", after, 3, 5, 4, 4, 3, 4, 4, 34, 93, 3)
+		assertTxBounds(t, "before-provider", *before, 4, 2)
+		assertTxBounds(t, "after-reply", after, 6, 3)
+		assertSettleDelta(t, "chat_portal_group", *before, after, 0, 2)
 	})
 
 	t.Run("chat_completions_personal_grant", func(t *testing.T) {
@@ -493,8 +534,58 @@ func TestModelRequestDBRoundTrips(t *testing.T) {
 		}
 		t.Logf("chat_personal_grant before=%+v after=%+v", *before, after)
 		// groups=3 is 1 shared-pool batch + 2 UNION ALL branches inside the 2 BaseEntitled reads (0 extra round trips).
-		assertBounds(t, "before-provider", *before, 3, 3, 4, 4, 3, 4, 4, 29, 52, 3)
-		assertBounds(t, "after-reply", after, 3, 3, 4, 4, 3, 4, 4, 32, 95, 4)
+		assertBounds(t, "before-provider", *before, 3, 3, 4, 4, 3, 4, 4, 30, 51, 2)
+		assertBounds(t, "after-reply", after, 3, 3, 4, 4, 3, 4, 4, 30, 89, 3)
+		assertTxBounds(t, "before-provider", *before, 4, 2)
+		assertTxBounds(t, "after-reply", after, 6, 3)
+		assertSettleDelta(t, "chat_personal_grant", *before, after, 0, 2)
+	})
+
+	t.Run("slot_conflict_rolls_back_reservation_atomically", func(t *testing.T) {
+		f := newRoundTripFixture(t, chatAPI)
+		limitsRequest(t, f.env, "PUT", limitsGroup+"eng", "alice", "", `{"revision":0,"limits":[{"period":"monthly","currency":"USD","amount":100000000}]}`, 200)
+		limitsRequest(t, f.env, "PUT", "/admin/api/slots", "alice", "", `{"name":"tollarch/rt-slot","primary_model":"rt-model","revision":0}`, 200)
+		limitsRequest(t, f.env, "DELETE", "/admin/api/slots", "alice", "", `{"name":"tollarch/rt-slot","revision":1}`, 200)
+
+		p, err := f.env.g.Access.PrincipalFor("eve")
+		if err != nil {
+			t.Fatal(err)
+		}
+		c := reserveCandidate(f.env, "USD")
+		c.slotRevision = 1
+		q := &modelRequest{g: f.env.g, api: chatAPI, asked: "tollarch/rt-slot", body: sizedBody(nil)}
+		call := &Call{RequestID: "req-slot-rb", Principal: p, Capability: "model:" + c.id, slotRevision: 1, Started: f.env.g.router().nowTime()}
+		dest := f.env.g.describeDestination(c.m.Upstream.URL, c.upstream)
+		intent := &meter.AttemptIntent{
+			RequestID:      call.RequestID,
+			UserID:         p.User,
+			Capability:     call.Capability,
+			RequestedModel: "tollarch/rt-slot",
+			SlotRevision:   1,
+			CreatedAt:      call.Started,
+		}
+		err = f.env.g.reserveModelAttemptWithIntent(context.Background(), q, c, call, f.env.g.ratesForRequest(q, c, dest.CatalogID), dest, true, intent)
+		var fie *foldedIntentError
+		if !errors.As(err, &fie) || !errors.Is(fie.err, access.ErrSlotConflict) {
+			t.Fatalf("reserveModelAttemptWithIntent err = %v, want foldedIntentError wrapping ErrSlotConflict", err)
+		}
+		if !fie.held {
+			t.Fatalf("expected reservation hold to have been placed before slot conflict rollback")
+		}
+		if call.quotaHeld || call.ledgerIntentID != "" {
+			t.Fatalf("expected call untouched on rollback: held=%v intentID=%q", call.quotaHeld, call.ledgerIntentID)
+		}
+		rec := httptest.NewRecorder()
+		if !f.env.g.rejectSlotConflict(context.Background(), call, fie.err, rec, writeErr) || rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "changed before Tollarch sent") {
+			t.Fatalf("rejectSlotConflict code=%d body=%s, want 503 binding-changed", rec.Code, rec.Body.String())
+		}
+		var holds, pending int
+		if err := f.env.g.Access.SQLiteStore().DB().QueryRow(`SELECT (SELECT COUNT(*) FROM quota_reservations WHERE request_id='req-slot-rb'), (SELECT COUNT(*) FROM ledger_events WHERE request_id='req-slot-rb' AND status='pending')`).Scan(&holds, &pending); err != nil {
+			t.Fatal(err)
+		}
+		if holds != 0 || pending != 0 {
+			t.Fatalf("expected atomic rollback (holds=0, pending=0), got holds=%d pending=%d", holds, pending)
+		}
 	})
 
 	t.Run("quota_policy_batch_delegation_and_invalidation", func(t *testing.T) {

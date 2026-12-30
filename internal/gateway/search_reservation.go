@@ -28,23 +28,79 @@ func (g *Gateway) reserveSearch(ctx context.Context, c *Call, m *manifest.Manife
 		}
 		return amount, nil
 	}
-	var held bool
-	var exchangeRates map[string]float64
-	err := g.withReservationPolicy(ctx, c.Principal, func(ctx context.Context, tx access.QuotaTx, policy quotaPolicy) error {
+	var (
+		held            bool
+		exchangeRates   map[string]float64
+		intentID        string
+		writtenIntent   meter.AttemptIntent
+		attemptedIntent bool
+		foldedAttempted bool
+	)
+	fold := g.canFoldIntent() && c.ledgerIntentID == ""
+	if fold {
+		p, task := c.Principal, taskFromContext(ctx)
+		writtenIntent = meter.AttemptIntent{
+			RequestID: c.RequestID, CreatedAt: c.Started, Capability: c.Capability, Plugin: m.ID, Client: c.Client,
+			UserID: p.User, PrincipalKind: p.LedgerKind(), KeyID: p.KeyID, KeyName: p.KeyName,
+			SessionKeyHash: task.hash, SessionSource: task.source,
+		}
+		foldedAttempted = true
+	}
+	err := g.withOptionalReservationPolicyForModel(ctx, c.Principal, "", func(ctx context.Context, tx access.QuotaTx, policy quotaPolicy) error {
+		held, exchangeRates, intentID, attemptedIntent = false, nil, "", false
 		if err := quota.CheckPaused(policy.limits); err != nil {
 			return err
 		}
-		var err error
-		held, err = g.reserveSpend(ctx, tx, c, currency, bound, policy)
-		exchangeRates = holdRates(held, policy.rates)
-		return err
+		amounts, err := readSpendAmountsTx(ctx, tx, c.Principal)
+		if err != nil {
+			return err
+		}
+		if len(policy.limits) > 0 || amounts.any() {
+			if tx != nil {
+				if err := tx.LockMembers(ctx, c.Principal); err != nil {
+					return err
+				}
+			}
+			held, err = g.reserveSpend(ctx, tx, c, currency, bound, policy)
+			if err != nil {
+				return err
+			}
+			exchangeRates = holdRates(held, policy.rates)
+		}
+		if fold && tx != nil {
+			attemptedIntent = true
+			id, ierr := g.Ledger.BeginAttemptTx(ctx, tx.SQLTx(), writtenIntent)
+			if ierr != nil {
+				return &foldedIntentError{err: ierr, held: held}
+			}
+			intentID = id
+		}
+		return nil
 	})
 	if err != nil {
+		var fie *foldedIntentError
+		if errors.As(err, &fie) {
+			g.noteFoldedIntentErr(c, fie.err)
+			if c.quotaHeld {
+				g.releaseModelReservation(ctx, c)
+			}
+			return errLedgerUnavailable
+		}
+		if attemptedIntent {
+			g.noteFoldedIntentErr(c, err)
+			if c.quotaHeld {
+				g.releaseModelReservation(ctx, c)
+			}
+			return errLedgerUnavailable
+		}
 		return err
 	}
 	c.quotaHeld = c.quotaHeld || held
 	c.holdRates = exchangeRates
-	if g.Ledger.HasStore() && c.ledgerIntentID == "" {
+	if intentID != "" {
+		g.recordFoldedIntent(c, intentID, writtenIntent)
+	}
+	if !foldedAttempted && g.Ledger.HasStore() && c.ledgerIntentID == "" {
 		p, task := c.Principal, taskFromContext(ctx)
 		err = g.beginIntent(ctx, c, meter.AttemptIntent{
 			RequestID: c.RequestID, CreatedAt: c.Started, Capability: c.Capability, Plugin: m.ID, Client: c.Client,
