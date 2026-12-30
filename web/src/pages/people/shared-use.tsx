@@ -28,15 +28,18 @@ function roundingNote(t: ReturnType<typeof useI18n>["t"], l: SharedUse) {
     if (row.spent === null || row.held === null || row.unpriced_requests) return
     spent += row.spent
     held += row.held
-    const [, amount] = toDisplay((row.spent + row.held) / 1e6, l.currency)
+    const micros = row.spent + row.held
+    const [, amount] = toDisplay(micros / 1e6, l.currency)
+    if (micros > 0 && amount === 0) return
     if (amount > 0 && amount < 0.01) small = true
     shown += cents(amount)
   }
   // Compare the display figures only if both unrounded parts reconcile.
   if (spent !== l.spent || held !== l.held || !Number.isSafeInteger(spent + held)) return
-  if (small) return t(currency === l.currency ? "people.usedBelowCent" : "people.usedConvertedBelowCent", formatMoney(0.01, currency))
   const rounded = cents(total)
-  if (shown === rounded || !Number.isSafeInteger(shown) || !Number.isSafeInteger(rounded)) return
+  if (!Number.isSafeInteger(shown) || !Number.isSafeInteger(rounded)) return
+  if (small) return t(currency === l.currency ? "people.usedBelowCent" : "people.usedConvertedBelowCent", formatMoney(0.01, currency))
+  if (shown === rounded) return
   const gap = formatMoney(Math.abs(shown - rounded) / 100, currency)
   if (currency !== l.currency) return t(shown < rounded ? "people.usedConvertedDown" : "people.usedConvertedUp", gap)
   return t(shown < rounded ? "people.usedRoundedDown" : "people.usedRoundedUp", gap)

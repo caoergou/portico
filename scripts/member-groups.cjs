@@ -254,7 +254,7 @@ test('the shared limit reconciles separately rounded shares without moving a cen
   const { setDisplayCurrency } = await load('lib/currency.ts');
   const pool = { group_id: 'staff', name: 'Staff', shared_pool_enabled: true, shared_pool_currency: 'USD', shared_pool_daily_micros: 0, shared_pool_weekly_micros: 0, shared_pool_monthly_micros: 10e6 };
   const row = (spent, held = 0) => ({ spent, held, unpriced_requests: 0 });
-  async function show(t, rows, { currency, lang, ...change } = {}) {
+  async function show(t, rows, { currency, lang, source = 'USD', ...change } = {}) {
     if (currency) {
       setDisplayCurrency(currency);
       t.after(() => setDisplayCurrency(undefined));
@@ -262,7 +262,7 @@ test('the shared limit reconciles separately rounded shares without moving a cen
     const callers = rows.map((r, i) => ({ ...r, user: 'user-' + i }));
     const spent = rows.reduce((sum, r) => sum + r.spent, 0);
     const held = rows.reduce((sum, r) => sum + r.held, 0);
-    const month = { layer: 'group_pool', label: 'Staff', group: 'staff', period: 'monthly', currency: 'USD', limit: 10e6,
+    const month = { layer: 'group_pool', label: 'Staff', group: 'staff', period: 'monthly', currency: source, limit: 10e6,
       spent, held, used_percent: Math.floor((spent + held) / 1e5), state: 'ok', unpriced_requests: 0, callers, ...change };
     const ui = await list(t, { pools: [pool], lang, hash: '#people?groups&budget=staff&mode=pool', api: path =>
       path === '/admin/api/budget-pools/staff/use' ? Response.json({ limits: [month] }) : undefined });
@@ -307,6 +307,15 @@ test('the shared limit reconciles separately rounded shares without moving a cen
     assert.match(text(use.tags('li')[4]), /< 0\.01 CNY/);
     assert.match(text(use), /total includes amounts below 0\.01 CNY.*converted and rounded separately/);
     assert.doesNotMatch(text(use), /more than the total|less than the total/);
+  });
+  for (const [name, rates] of [
+    ['the converted total overflows', { JPY: 1e308, CNY: 1e308 }],
+    ['a positive share converts to zero', { JPY: 1e-320, CNY: 1e-315 }],
+  ]) await t.test(name, async t => {
+    const use = await show(t, [row(2000000), row(1)], { source: 'JPY', currency: { display: 'CNY', rates } });
+    assert.equal(use.tags('li').length, 2);
+    assert.match(text(use), /< 0\.01 CNY/);
+    assert.doesNotMatch(text(use), /rounded separately|total includes amounts below/);
   });
   await t.test('wait for all seven rows', async t => {
     const use = await show(t, Array.from({ length: 7 }, () => row(1004000)));
