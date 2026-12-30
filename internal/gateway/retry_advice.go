@@ -213,10 +213,10 @@ type countRetry struct {
 	private attemptRetry
 }
 
-func (d *countRetry) failed(g *Gateway, c candidate, status int, err error, usage pricing.Usage, h http.Header) {
+func (d *countRetry) failed(c candidate, status int, err error, usage pricing.Usage, h http.Header) {
 	next, after := adviseAfterAttempt(computes, status, err, usage), model.RetryAfter(h)
 	d.consider(next, after)
-	if next == retryLater && g.isPrivateDeployment(c) {
+	if next == retryLater && isPrivateDeployment(c) {
 		d.private.consider(next, after)
 	}
 }

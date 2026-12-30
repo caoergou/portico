@@ -256,14 +256,11 @@ func (g *Gateway) slotCallerAccess(ctx context.Context, traffic slotTraffic, row
 	all := g.channels.snapshot()
 	reach := newRouteReach(channelRoutes(all), g.routerHealth(all, true), nil).restrictedTo(rows)
 	var usable []Channel
-	policy := g.CompliancePolicy()
 	for i, c := range rows {
 		if c.PublicModel != target || !reach.serves(reach.routes[i]) || reach.health[c.ID].HalfOpenInFlight || g.slotRouteRetired(c) {
 			continue
 		}
-		if allowed, err := g.filterCompliantCandidates([]candidate{c.candidate("managed/" + target)}, policy); err == nil && len(allowed) > 0 {
-			usable = append(usable, c)
-		}
+		usable = append(usable, c)
 	}
 	if len(usable) == 0 {
 		return "incompatible", nil

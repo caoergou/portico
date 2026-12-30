@@ -967,13 +967,13 @@ func (g *Gateway) runModelRequest(w http.ResponseWriter, r *http.Request, q *mod
 		aff = g.extractRequestAffinity(principalFrom(r.Context()), firstPub, r, q.body, recognizedClient(recordedClient(r.Context())))
 		r = withAffinityContext(r, aff)
 	}
-	compPol, compErr := g.effectiveRequestCompliancePolicy(r)
+	compPol, compErr := effectiveRequestCompliancePolicy(r)
 	if compErr != nil {
 		fail(w, compErr)
 		return
 	}
 	if compliancePolicyActive(compPol) {
-		zdrCands, zdrErr := g.filterCompliantCandidates(cands, compPol)
+		zdrCands, zdrErr := filterCompliantCandidates(cands, compPol)
 		if zdrErr != nil || len(zdrCands) == 0 {
 			call, err := g.beginModel(w, r, first.id, asked, first.slotRevision, first.revision != 0)
 			if err != nil {
@@ -1585,8 +1585,8 @@ func (g *Gateway) prepareSlotFallback(r *http.Request, q *modelRequest, call *Ca
 	if err := g.checkCallPolicy(r.Context(), check); err != nil {
 		return nil, err
 	}
-	if compPol, compErr := g.effectiveRequestCompliancePolicy(r); compErr == nil && compliancePolicyActive(compPol) {
-		filteredRows, zdrErr := g.filterCompliantCandidates(rows, compPol)
+	if compPol, compErr := effectiveRequestCompliancePolicy(r); compErr == nil && compliancePolicyActive(compPol) {
+		filteredRows, zdrErr := filterCompliantCandidates(rows, compPol)
 		if zdrErr != nil || len(filteredRows) == 0 {
 			return nil, errZDRPolicyBlocked
 		}

@@ -77,7 +77,6 @@ type Gateway struct {
 	guardrails       guardrailPolicyState
 	affinity         affinityRuntime
 	traffic          trafficRuntime
-	compliance       complianceRuntime
 	hasKeyring       bool
 	probeKey         [32]byte
 	pinKey           [32]byte
@@ -203,7 +202,6 @@ func NewWithRuntime(cfg *config.Config, accessSvc *access.Service, plugins []*ma
 	g.ApplyRuntimeKeys(kr, sessionSecret)
 	g.initAffinity()
 	g.initTraffic()
-	g.initCompliance()
 	g.initArchive()
 	g.memberVisibility.show = true // 无存储时的默认值；挂库后以持久化值为准，读取失败按隐藏处理
 	g.SetPlugins(plugins)
