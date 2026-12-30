@@ -98,6 +98,9 @@ type QuotaTx interface {
 	ReadEnabledGroupSharedPools(ctx context.Context, groups []string) ([]GroupSharedPool, error)
 	ResolveGroupMemberIDs(ctx context.Context, groupID, callerUser string) ([]string, error)
 	SetPendingQuotaExemption(ctx context.Context, attemptID string, exempt bool) error
+	// LockMembers acquires member locks lazily inside WithOptionalReservationTx
+	// before reading shared group spending or writing holds/attempt exemptions.
+	LockMembers(ctx context.Context, p *Principal) error
 	// LocksOneMember reports that only one member's rows may be written: other
 	// members reserve at the same time.
 	LocksOneMember() bool
@@ -114,6 +117,9 @@ type QuotaCoordinator interface {
 	// runs beside those of members who share no amount with p. fn must use the
 	// context that it gets and cannot change settings.
 	WithReservationTx(ctx context.Context, p *Principal, fn func(context.Context, QuotaTx) error) error
+	// WithOptionalReservationTx runs with the shared store lock and defers
+	// PostgreSQL member locks until fn calls QuotaTx.LockMembers.
+	WithOptionalReservationTx(ctx context.Context, p *Principal, fn func(context.Context, QuotaTx) error) error
 	// WithQuotaRead runs fn inside a read-only snapshot transaction without
 	// holding st.mu or the PostgreSQL advisory write lock. SQLTx() is always
 	// rolled back even on in-memory SQLite, so mutations never persist.

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -155,6 +156,23 @@ func (g *Gateway) withReservationPolicyForModel(ctx context.Context, p *access.P
 	}, func(tx access.QuotaTx, policy quotaPolicy) error { return use(inside, tx, policy) })
 }
 
+// withOptionalReservationPolicyForModel is like withReservationPolicyForModel
+// except PostgreSQL member locks are acquired lazily via QuotaTx.LockMembers
+// only when limits, key sub-budgets, shared pools, or hold/exemption updates apply.
+func (g *Gateway) withOptionalReservationPolicyForModel(ctx context.Context, p *access.Principal, modelID string, use func(context.Context, access.QuotaTx, quotaPolicy) error) error {
+	inside := ctx
+	var extra []access.QuotaSettingKey
+	if modelID != "" {
+		extra = []access.QuotaSettingKey{{Kind: quotaModel, Target: modelID}}
+	}
+	return g.runQuotaPolicyWithKeys(ctx, p, extra, func(store access.QuotaCoordinator, ctx context.Context, fn func(access.QuotaTx) error) error {
+		return store.WithOptionalReservationTx(ctx, p, func(ctx context.Context, tx access.QuotaTx) error {
+			inside = ctx
+			return fn(tx)
+		})
+	}, func(tx access.QuotaTx, policy quotaPolicy) error { return use(inside, tx, policy) })
+}
+
 // withQuotaPolicyRead 在只读快照事务内读取生效配额策略，用于展示与只读检查路径。
 func (g *Gateway) withQuotaPolicyRead(ctx context.Context, p *access.Principal, use func(access.QuotaTx, quotaPolicy) error) error {
 	return g.runQuotaPolicy(ctx, p, access.QuotaCoordinator.WithQuotaRead, use)
@@ -180,15 +198,28 @@ func (g *Gateway) runQuotaPolicyWithKeys(ctx context.Context, p *access.Principa
 	}
 	if store := g.quotaRepo(); store != nil {
 		var policyErr error
+		var ran bool
 		if err := run(store, ctx, func(qtx access.QuotaTx) error {
+			ran = true
 			policyErr = read(qtx)
 			return policyErr
-		}); err != nil && policyErr == nil {
-			return errLedgerUnavailable
+		}); err != nil {
+			if !ran || policyErr == nil || !sameError(err, policyErr) {
+				return errLedgerUnavailable
+			}
+			return policyErr
 		}
-		return policyErr
+		return nil
 	}
 	return read(nil)
+}
+
+func sameError(a, b error) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	ta := reflect.TypeOf(a)
+	return ta == reflect.TypeOf(b) && ta.Comparable() && a == b
 }
 
 func quotaLayerKeys(p *access.Principal, extra ...access.QuotaSettingKey) []access.QuotaSettingKey {

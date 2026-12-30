@@ -64,6 +64,76 @@ func End(ctx context.Context, tx *sql.Tx, rebind func(string) string, attemptID 
 	return err
 }
 
+// SettledOutcome describes the final state of a ledger row that just settled,
+// allowing callers that already obtained these fields via UPDATE ... RETURNING
+// to finalize quota holds without re-reading ledger_events.
+type SettledOutcome struct {
+	RequestID       string
+	UserID          string
+	Status          string
+	PriceSource     string
+	HasMicros       bool
+	CostPending     bool
+	HasInputTokens  bool
+	HasOutputTokens bool
+	HasDims         bool
+	SettledAt       time.Time
+}
+
+// ClearsHold reports whether the settled outcome establishes a known final
+// charge so the pre-egress hold can be deleted immediately.
+func (o SettledOutcome) ClearsHold() bool {
+	return o.HasMicros && !o.CostPending && o.PriceSource != "unknown" && o.Status != "unknown" && o.Status != "pending"
+}
+
+// ShortensHold reports whether a client cancellation left no reported usage,
+// shortening the hold to CanceledDuration past SettledAt.
+func (o SettledOutcome) ShortensHold() bool {
+	return o.Status == "aborted" && o.CostPending && !o.SettledAt.IsZero() && !o.HasInputTokens && !o.HasOutputTokens && !o.HasDims
+}
+
+// EndSettled prunes expired holds and applies o in 1-2 SQL statements using
+// predicates matching End. When memberScoped is true (PostgreSQL concurrent
+// member-lock mode), expiration cleanup is restricted to o.UserID.
+func EndSettled(ctx context.Context, tx *sql.Tx, rebind func(string) string, memberScoped bool, now time.Time, o SettledOutcome) error {
+	exp := Timestamp(now)
+	switch {
+	case o.ClearsHold() && o.RequestID != "":
+		if memberScoped {
+			_, err := tx.ExecContext(ctx, rebind(`DELETE FROM quota_reservations WHERE request_id = ? OR (expires_at <= ? AND user_id = ?)`),
+				o.RequestID, exp, o.UserID)
+			return err
+		}
+		_, err := tx.ExecContext(ctx, rebind(`DELETE FROM quota_reservations WHERE request_id = ? OR expires_at <= ?`),
+			o.RequestID, exp)
+		return err
+	case o.ShortensHold() && o.RequestID != "":
+		until := Timestamp(o.SettledAt.Add(CanceledDuration))
+		if memberScoped {
+			_, err := tx.ExecContext(ctx, rebind(`
+				WITH expired AS (
+					DELETE FROM quota_reservations WHERE expires_at <= ? AND user_id = ?
+				)
+				UPDATE quota_reservations SET expires_at = ? WHERE request_id = ? AND expires_at > ?
+			`), exp, o.UserID, until, o.RequestID, exp)
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, rebind(DeleteExpired), exp); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, rebind(`UPDATE quota_reservations SET expires_at = ? WHERE request_id = ?`),
+			until, o.RequestID)
+		return err
+	default:
+		if memberScoped {
+			_, err := tx.ExecContext(ctx, rebind(DeleteExpired+` AND user_id = ?`), exp, o.UserID)
+			return err
+		}
+		_, err := tx.ExecContext(ctx, rebind(DeleteExpired), exp)
+		return err
+	}
+}
+
 // Renew keeps the hold of a request that is still running at now.
 func Renew(ctx context.Context, tx *sql.Tx, rebind func(string) string, requestID string, now time.Time) error {
 	until := Timestamp(now.Add(RenewFor))

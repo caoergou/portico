@@ -263,27 +263,63 @@ func (g *Gateway) dispatchRetrievalRequest(
 		destination := g.describeDestination(c.m.Upstream.URL, c.upstream)
 		rates := g.resolveAttemptRates(c, destination.CatalogID)
 		q := &modelRequest{body: payload, retrieval: true}
-		err = g.reserveModelAttempt(ctx, q, c, call, rates, destination, noChargeAttempt(lastStatus, lastErr))
+		var intent *meter.AttemptIntent
+		var foldedAttempted bool
+		if g.canFoldIntent() && call.ledgerIntentID == "" {
+			task := taskFromContext(ctx)
+			intent = &meter.AttemptIntent{
+				SessionKeyHash: task.hash,
+				SessionSource:  task.source,
+				RequestID:      call.RequestID,
+				UserID:         p.User,
+				KeyID:          p.KeyID,
+				KeyName:        p.KeyName,
+				Client:         call.Client,
+				PrincipalKind:  p.LedgerKind(),
+				Capability:     "model:" + strings.TrimPrefix(c.id, "model:"),
+				Plugin:         c.m.ID,
+				ChannelID:      c.connectionID,
+				DeploymentID:   c.deploymentID,
+				RequestedModel: asked,
+				SlotRevision:   call.slotRevision,
+				UpstreamModel:  c.upstream,
+				Protocol:       c.m.Upstream.Protocol,
+				CreatedAt:      call.Started,
+			}
+			foldedAttempted = true
+		}
+		err = g.reserveModelAttemptWithIntent(ctx, q, c, call, rates, destination, noChargeAttempt(lastStatus, lastErr), intent)
 		if err != nil {
-			if errors.Is(err, errMixedModelExemption) {
-				call.Skipped = append(call.Skipped, g.skippedChannelFor(c, err.Error()))
-				continue
+			var fie *foldedIntentError
+			if errors.As(err, &fie) {
+				if fie.mustFail(selfhost, call.slotRevision) {
+					if g.rejectSlotConflict(ctx, call, fie.err, w, writeErr) {
+						return
+					}
+					deny(errLedgerUnavailable)
+					return
+				}
+			} else {
+				if errors.Is(err, errMixedModelExemption) {
+					call.Skipped = append(call.Skipped, g.skippedChannelFor(c, err.Error()))
+					continue
+				}
+				if i+1 < len(cands) && (errors.Is(err, quota.ErrUnpriced) || errors.Is(err, quota.ErrMissingExchangeRate)) {
+					call.Skipped = append(call.Skipped, g.skippedChannelFor(c, err.Error()))
+					lastErr = err
+					continue
+				}
+				deny(err)
+				return
 			}
-			if i+1 < len(cands) && (errors.Is(err, quota.ErrUnpriced) || errors.Is(err, quota.ErrMissingExchangeRate)) {
-				call.Skipped = append(call.Skipped, g.skippedChannelFor(c, err.Error()))
-				lastErr = err
-				continue
-			}
-			deny(err)
-			return
 		}
 		if call.quotaHeld && !keepingHold {
 			keepingHold = true
 			defer g.keepQuotaHold(call.RequestID, defaultHoldRenewal)()
 		}
 
-		// Begin durable ledger intent once on the first eligible candidate.
-		if g.Ledger != nil && g.Ledger.HasStore() && call.ledgerIntentID == "" {
+		// Begin durable ledger intent once on the first eligible candidate when not folded.
+		if !foldedAttempted && g.Ledger != nil && g.Ledger.HasStore() && call.ledgerIntentID == "" {
 			task := taskFromContext(ctx)
 			intentErr := g.beginIntent(ctx, call, meter.AttemptIntent{
 				SessionKeyHash: task.hash,

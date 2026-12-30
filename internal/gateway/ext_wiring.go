@@ -161,6 +161,24 @@ func (g *Gateway) beginIntent(ctx context.Context, c *Call, intent meter.Attempt
 	return err
 }
 
+func (g *Gateway) canFoldIntent() bool {
+	return g != nil && g.Ledger != nil && g.Access != nil && g.Ledger.HasStore() && g.Ledger.SharesStore(g.Access.Store())
+}
+
+func (g *Gateway) recordFoldedIntent(c *Call, id string, intent meter.AttemptIntent) {
+	c.ledgerIntentID = id
+	if g.MeterOut.HasSinks() {
+		kept := intent
+		c.intent = &kept
+	}
+}
+
+func (g *Gateway) noteFoldedIntentErr(c *Call, err error) {
+	if g.MeterOut.HasSinks() && !errors.Is(err, access.ErrSlotConflict) {
+		meterEventLeftOut(c, "unacknowledged")
+	}
+}
+
 // meterEventLeftOut logs a record that has no event, or can have none. The reason
 // is a fixed word: an error of the store can repeat a stored value.
 func meterEventLeftOut(c *Call, reason string) {

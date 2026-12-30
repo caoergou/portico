@@ -627,6 +627,35 @@ func (s *SQLiteStore) runTx(ctx context.Context, lockSQL string, fn func(*sql.Tx
 	return tx.Commit()
 }
 
+func (s *SQLiteStore) runTxWithLocks(ctx context.Context, ids []int64, exclusive []bool, fn func(*sql.Tx) error) error {
+	if s.closed.Load() {
+		return errors.New("sqlite store is closed")
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	var opts *sql.TxOptions
+	if s.Dialect() == db.DialectPostgres {
+		opts = &sql.TxOptions{Isolation: sql.LevelReadCommitted}
+	}
+	tx, err := s.db.BeginTx(ctx, opts)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if s.Dialect() == db.DialectPostgres && len(ids) > 0 {
+		// Preserve caller-supplied order: store lock first, member lock second.
+		if _, err := tx.ExecContext(ctx, `SELECT CASE WHEN k.exclusive THEN pg_advisory_xact_lock(k.id) ELSE pg_advisory_xact_lock_shared(k.id) END
+			FROM unnest($1::bigint[], $2::boolean[]) AS k(id, exclusive)`, ids, exclusive); err != nil {
+			return err
+		}
+	}
+	if err := fn(tx); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
 func randomHexID(numBytes int) string {
 	b := make([]byte, numBytes)
 	_, _ = rand.Read(b)
@@ -886,6 +915,12 @@ func (s *SQLiteStore) DeductReservation(ctx context.Context, tx *sql.Tx, attempt
 		return err
 	}
 	return hold.End(ctx, tx, s.rebind, attemptID)
+}
+
+// DeductSettledReservation prunes expired holds and applies an already-returned
+// settlement outcome without re-reading ledger_events.
+func (s *SQLiteStore) DeductSettledReservation(ctx context.Context, tx *sql.Tx, o hold.SettledOutcome) error {
+	return hold.EndSettled(ctx, tx, s.rebind, s.Dialect() == db.DialectPostgres, time.Now(), o)
 }
 
 func monotonicTokenCount(cur sql.NullInt64, next *int64) *int64 {

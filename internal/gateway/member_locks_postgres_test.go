@@ -793,3 +793,129 @@ func TestPostgresSharedAmountsHoldUnderLoad(t *testing.T) {
 		t.Error("no shared amount was used up, so the test proves nothing")
 	}
 }
+
+func TestPostgresSettleAttemptWrongUserHintFallsBack(t *testing.T) {
+	a, _ := lockReplicas(t)
+	id := beginFor(t, a, "bob")
+	micro := int64(25)
+	if err := a.g.Ledger.SettleAttempt(t.Context(), meter.AttemptSettlement{
+		ID:           id,
+		UserID:       "fred", // wrong hint must fall back to WithAttemptTx("bob")
+		Status:       "ok",
+		Currency:     "USD",
+		Microdollars: &micro,
+		PriceSource:  "rate_card",
+	}); err != nil {
+		t.Fatalf("SettleAttempt wrong hint: %v", err)
+	}
+	var status string
+	var gotMicro int64
+	if err := a.g.Access.SQLiteStore().DB().QueryRow(`SELECT status, microdollars FROM ledger_events WHERE id = $1`, id).Scan(&status, &gotMicro); err != nil {
+		t.Fatal(err)
+	}
+	if status != "ok" || gotMicro != 25 {
+		t.Errorf("got (%q, %d), want (ok, 25)", status, gotMicro)
+	}
+	if err := a.g.Ledger.SettleAttempt(t.Context(), meter.AttemptSettlement{ID: id, UserID: "fred", Status: "ok"}); !errors.Is(err, meter.ErrAttemptAlreadySettled) {
+		t.Errorf("repeat settle wrong hint = %v, want ErrAttemptAlreadySettled", err)
+	}
+}
+
+func TestPostgresSettleAttemptAbortedCleanCTE(t *testing.T) {
+	a, _ := lockReplicas(t)
+	now := time.Now().UTC().Truncate(time.Second)
+	settledAt := now.Add(5 * time.Second)
+	if err := takeAs(t.Context(), a, "pg-abort-clean", person(t, a, "bob"), 50, nil); err != nil {
+		t.Fatal(err)
+	}
+	seedExpired(t, a, "bob", "fred")
+	id, err := a.g.Ledger.BeginAttempt(t.Context(), meter.AttemptIntent{
+		RequestID:  "pg-abort-clean",
+		UserID:     "bob",
+		Capability: "model:managed/sized",
+		CreatedAt:  now,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.g.Ledger.SettleAttempt(t.Context(), meter.AttemptSettlement{
+		ID:          id,
+		UserID:      "bob",
+		Status:      "aborted",
+		CostPending: true,
+		SettledAt:   settledAt,
+	}); err != nil {
+		t.Fatalf("SettleAttempt aborted clean: %v", err)
+	}
+	var exp string
+	if err := a.g.Access.SQLiteStore().DB().QueryRow(`SELECT expires_at FROM quota_reservations WHERE request_id = 'pg-abort-clean'`).Scan(&exp); err != nil {
+		t.Fatal(err)
+	}
+	want := hold.Timestamp(settledAt.Add(hold.CanceledDuration))
+	if exp != want {
+		t.Errorf("shortened expires_at = %q, want %q", exp, want)
+	}
+	var bobOld, fredOld int
+	if err := a.g.Access.SQLiteStore().DB().QueryRow(`SELECT (SELECT COUNT(*) FROM quota_reservations WHERE user_id='bob' AND request_id LIKE 'old-%'),
+		(SELECT COUNT(*) FROM quota_reservations WHERE user_id='fred' AND request_id LIKE 'old-%')`).Scan(&bobOld, &fredOld); err != nil {
+		t.Fatal(err)
+	}
+	if bobOld != 0 || fredOld != 1 {
+		t.Errorf("expired cleanup bob=%d fred=%d, want 0/1", bobOld, fredOld)
+	}
+}
+
+func TestPostgresBeginAttemptInTxSideTables(t *testing.T) {
+	a, _ := lockReplicas(t)
+	now := time.Now().UTC().Truncate(time.Second)
+	um := meter.NewUploadMeter(now)
+	um.Add(42, now.Add(15*time.Millisecond))
+	ctx := meter.WithSource(meter.WithUploadMeter(t.Context(), um), meter.Source{
+		IP:      "203.0.113.7",
+		Version: "1.2.3",
+		Origin:  meter.OriginClient,
+	})
+	if err := a.g.Access.SQLiteStore().WithTx(ctx, func(tx *sql.Tx) error {
+		_, err := a.g.Ledger.BeginAttemptTx(ctx, tx, meter.AttemptIntent{
+			RequestID:  "pg-side-tables",
+			UserID:     "bob",
+			Capability: "model:managed/sized",
+			CreatedAt:  now,
+		})
+		return err
+	}); err != nil {
+		t.Fatalf("BeginAttemptTx side tables: %v", err)
+	}
+	var origin, ip, ver string
+	var bytes, ms int64
+	if err := a.g.Access.SQLiteStore().DB().QueryRow(`SELECT
+		(SELECT origin FROM request_origins WHERE request_id = 'pg-side-tables'),
+		(SELECT client_ip FROM request_sources WHERE request_id = 'pg-side-tables'),
+		(SELECT client_version FROM request_sources WHERE request_id = 'pg-side-tables'),
+		(SELECT body_bytes FROM request_uploads WHERE request_id = 'pg-side-tables'),
+		(SELECT body_ms FROM request_uploads WHERE request_id = 'pg-side-tables')`).Scan(&origin, &ip, &ver, &bytes, &ms); err != nil {
+		t.Fatal(err)
+	}
+	if origin != meter.OriginClient || ip != "203.0.113.7" || ver != "1.2.3" || bytes != 42 || ms != 15 {
+		t.Errorf("got (%q,%q,%q,%d,%d), want (%q,203.0.113.7,1.2.3,42,15)", origin, ip, ver, bytes, ms, meter.OriginClient)
+	}
+}
+
+func TestPostgresOptionalReservationSharedPoolRequest(t *testing.T) {
+	a, _ := lockReplicas(t)
+	up := httptest.NewServer(poolReply(chatAPI))
+	t.Cleanup(up.Close)
+	postgresChannel(t, a, up.URL)
+	setShared(t, a, "eng", 1_000_000)
+	plain, _, err := a.g.Access.CreateKey("bob", "shared-pool-key")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w := limitsResponse(a, "POST", "/v1/chat/completions", "", plain, pgChat); w.Code != 200 {
+		t.Fatalf("shared-pool request got %d: %s", w.Code, w.Body.String())
+	}
+	var settled int
+	if err := a.g.Access.SQLiteStore().DB().QueryRow(`SELECT COUNT(*) FROM ledger_events WHERE user_id = 'bob' AND status = 'ok' AND microdollars > 0`).Scan(&settled); err != nil || settled != 1 {
+		t.Errorf("settled = %d, err = %v; want 1, nil", settled, err)
+	}
+}
