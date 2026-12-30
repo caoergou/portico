@@ -440,3 +440,219 @@ func TestCatalogJoiningBedrockPDecimalAndVertexCase(t *testing.T) {
 		}
 	})
 }
+
+func TestSearchNewestMidWordProviderRanking(t *testing.T) {
+	t.Run("bundled catalog llama ranks Llama models ahead of ollama-cloud", func(t *testing.T) {
+		c := NewEmbedded()
+		res := c.SearchNewest("llama")
+		if len(res.Models) == 0 {
+			t.Fatal("SearchNewest(llama): got 0 results")
+		}
+		for i, e := range res.Models {
+			m := e.Model
+			hasLlama := strings.Contains(strings.ToLower(m.ID), "llama") ||
+				strings.Contains(strings.ToLower(m.Name), "llama") ||
+				strings.Contains(strings.ToLower(m.Family), "llama")
+			if !hasLlama {
+				t.Fatalf("SearchNewest(llama)[%d] = %s/%s (name=%q, family=%q), want real llama model ahead of mid-word provider match", i, e.ProviderID, m.ID, m.Name, m.Family)
+			}
+		}
+	})
+
+	t.Run("unit catalog preserves word-start and model-field priority", func(t *testing.T) {
+		c := New()
+		c.SetModels("ollama-cloud", Model{ID: "ergo", Name: "Ergo", ReleaseDate: "2026-12-01"})
+		c.SetModels("meta", Model{ID: "llama-3.3-70b", Name: "Llama 3.3 70B", ReleaseDate: "2024-12-06"})
+		c.SetModels("ollama-llama", Model{ID: "hosted-x", Name: "Hosted X", ReleaseDate: "2026-10-01"})
+		c.SetModels("openrouter", Model{ID: "other-model", Name: "Other Model", ReleaseDate: "2026-11-01"})
+
+		gotLlama := c.SearchNewest("llama").Models
+		if len(gotLlama) != 3 {
+			t.Fatalf("SearchNewest(llama): got %d results (%+v), want 3", len(gotLlama), gotLlama)
+		}
+		if gotLlama[0].ProviderID != "meta" ||
+			gotLlama[1].ProviderID != "ollama-llama" ||
+			gotLlama[2].ProviderID != "ollama-cloud" {
+			t.Fatalf("SearchNewest(llama): got %s/%s, %s/%s, %s/%s; want meta, ollama-llama, ollama-cloud",
+				gotLlama[0].ProviderID, gotLlama[0].Model.ID,
+				gotLlama[1].ProviderID, gotLlama[1].Model.ID,
+				gotLlama[2].ProviderID, gotLlama[2].Model.ID)
+		}
+
+		for _, q := range []string{"ollama", "ollama-cloud", "cloud"} {
+			rows := c.SearchNewest(q).Models
+			if len(rows) == 0 || rows[0].ProviderID != "ollama-cloud" || rows[0].Model.ID != "ergo" {
+				t.Errorf("SearchNewest(%q): got %+v, want ollama-cloud/ergo first", q, rows)
+			}
+		}
+
+		// Mid-word provider match still appears when nothing better matches.
+		if rows := c.SearchNewest("router").Models; len(rows) != 1 || rows[0].ProviderID != "openrouter" {
+			t.Errorf("SearchNewest(router): got %+v, want openrouter/other-model", rows)
+		}
+
+		// Once a model's own field matches "router", it ranks ahead of openrouter's mid-word match.
+		c.SetModels("acme", Model{ID: "router-1", Name: "Router 1", ReleaseDate: "2024-01-01"})
+		if rows := c.SearchNewest("router").Models; len(rows) != 2 || rows[0].ProviderID != "acme" || rows[1].ProviderID != "openrouter" {
+			t.Errorf("SearchNewest(router) with model match: got %+v, want acme/router-1 before openrouter/other-model", rows)
+		}
+	})
+
+	t.Run("matchesWordStart boundary cases", func(t *testing.T) {
+		for _, tc := range []struct {
+			text, needle string
+			want         bool
+		}{
+			{"ollama-cloud", "llama", false},
+			{"ollama-llama", "llama", true},
+			{"llama-cloud", "llama", true},
+			{"ollama cloud", "cloud", true},
+			{"ollama_cloud", "cloud", true},
+			{"ollama.cloud", "cloud", true},
+			{"ollama/cloud", "cloud", true},
+			{"ollama2llama", "llama", false},
+			{"ollama-cloud", "-cloud", true},
+			{"ollama-cloud", "a-cloud", false},
+			{"ollama-cloud", "llama-c", false},
+			{"ollama-cloud", "", false},
+		} {
+			if got := matchesWordStart(tc.text, tc.needle); got != tc.want {
+				t.Errorf("matchesWordStart(%q, %q) = %v, want %v", tc.text, tc.needle, got, tc.want)
+			}
+		}
+	})
+
+	t.Run("CanonicalID-only match is not demoted as mid-word provider", func(t *testing.T) {
+		c := New()
+		c.SetModels("acme", Model{ID: "alias", Name: "Alias", CanonicalID: "llama", ReleaseDate: "2024-01-01"})
+		c.SetModels("ollama-cloud", Model{ID: "ergo", Name: "Ergo", ReleaseDate: "2026-12-01"})
+
+		got := c.SearchNewest("llama").Models
+		if len(got) != 2 {
+			t.Fatalf("SearchNewest(llama): got %d results (%+v), want 2", len(got), got)
+		}
+		if got[0].ProviderID != "acme" || got[1].ProviderID != "ollama-cloud" {
+			t.Fatalf("SearchNewest(llama): got %s/%s then %s/%s, want acme/alias ahead of ollama-cloud/ergo",
+				got[0].ProviderID, got[0].Model.ID, got[1].ProviderID, got[1].Model.ID)
+		}
+
+		// Bundled snapshot regression: empiriolabs/ernie-light-dt-1-0 (2026-11-12)
+		// matches only via CanonicalID and must stay ahead of 2026-11-11 substring hits.
+		bundled := NewEmbedded()
+		ernie := bundled.SearchNewest("baidu/ernie-light-dt-1.0").Models
+		if len(ernie) == 0 {
+			t.Fatal("SearchNewest(baidu/ernie-light-dt-1.0): got 0 results")
+		}
+		if ernie[0].ProviderID != "empiriolabs" || ernie[0].Model.ID != "ernie-light-dt-1-0" {
+			t.Fatalf("SearchNewest(baidu/ernie-light-dt-1.0)[0] = %s/%s, want empiriolabs/ernie-light-dt-1-0",
+				ernie[0].ProviderID, ernie[0].Model.ID)
+		}
+	})
+
+	t.Run("field branches, retired precedence, and chinese hit", func(t *testing.T) {
+		c := New()
+		c.Set("test", map[string]apiProvider{
+			"zeta": {
+				Name: "Llama Host",
+				Models: map[string]apiModel{
+					"m3": {Name: "Plain", ReleaseDate: "2024-02-01"},
+				},
+			},
+			"ollama-cloud": {
+				Models: map[string]apiModel{
+					"active-mid": {Name: "Active Mid", ReleaseDate: "2026-12-01"},
+				},
+			},
+			"acme": {
+				Models: map[string]apiModel{
+					"old-llama": {Name: "Old", Status: "deprecated", ReleaseDate: "2026-12-10"},
+				},
+			},
+			"beta": {
+				Models: map[string]apiModel{
+					"m1": {Name: "Plain", Family: "llama-fam", ReleaseDate: "2024-01-01"},
+				},
+			},
+			"gamma": {
+				Models: map[string]apiModel{
+					"m2": {Name: "Plain", ReleaseDate: "2025-05-01"},
+				},
+			},
+		})
+
+		got := c.SearchNewest("llama").Models
+		if len(got) != 4 {
+			t.Fatalf("SearchNewest(llama): got %d results (%+v), want 4", len(got), got)
+		}
+		// zeta (ProviderName word-start, 2024-02-01), beta (Family, 2024-01-01),
+		// ollama-cloud (mid-word active), acme (retired).
+		want := []string{"zeta", "beta", "ollama-cloud", "acme"}
+		for i, w := range want {
+			if got[i].ProviderID != w {
+				t.Fatalf("SearchNewest(llama)[%d] = %s/%s, want provider %s (full: %+v)",
+					i, got[i].ProviderID, got[i].Model.ID, w, got)
+			}
+		}
+
+		// ReleaseDate substring match ranks ahead of a newer mid-word provider match.
+		c.SetModels("x2025-05host", Model{ID: "mid", Name: "Plain", ReleaseDate: "2026-12-01"})
+		c.SetModels("delta", Model{ID: "m4", Name: "Plain", ReleaseDate: "2025-05-01"})
+		dateRes := c.SearchNewest("2025-05").Models
+		if len(dateRes) != 3 {
+			t.Fatalf("SearchNewest(2025-05): got %d results (%+v), want 3", len(dateRes), dateRes)
+		}
+		if dateRes[2].ProviderID != "x2025-05host" {
+			t.Fatalf("SearchNewest(2025-05): got %s/%s, %s/%s, %s/%s; want x2025-05host last",
+				dateRes[0].ProviderID, dateRes[0].Model.ID,
+				dateRes[1].ProviderID, dateRes[1].Model.ID,
+				dateRes[2].ProviderID, dateRes[2].Model.ID)
+		}
+
+		entry := SearchEntry{ProviderID: "mydeepseek", ProviderName: "MyDeepSeek", Model: Model{ID: "chat"}}
+		if entry.isMidWordProviderOnly("深度求索", "深度求索", true) {
+			t.Fatal("isMidWordProviderOnly returned true for chineseHit=true")
+		}
+	})
+
+	t.Run("maker wins dedup even when query matches maker mid-word", func(t *testing.T) {
+		cEta := New()
+		cEta.SetModels("meta", Model{ID: "muse-ember-1.1", Name: "Muse Ember 1.1", ReleaseDate: "2026-01-01"})
+		cEta.SetModels("cloudflare-ai-gateway", Model{ID: "meta/muse-ember-1.1", Name: "Muse Ember 1.1", ReleaseDate: "2026-12-01"})
+		gotEta := cEta.SearchNewest("eta").Models
+		if len(gotEta) != 1 || gotEta[0].ProviderID != "meta" {
+			t.Fatalf("SearchNewest(eta): got %+v, want single meta/muse-ember-1.1 entry", gotEta)
+		}
+
+		cAI := New()
+		cAI.Set("test", map[string]apiProvider{
+			"openai": {
+				Name:   "OpenAI",
+				Models: map[string]apiModel{"gpt-6": {Name: "GPT-6", ReleaseDate: "2026-01-01"}},
+			},
+			"302ai": {
+				Name:   "302.AI",
+				Models: map[string]apiModel{"gpt-6": {Name: "GPT-6", ReleaseDate: "2026-12-01"}},
+			},
+		})
+		gotAI := cAI.SearchNewest("ai").Models
+		if len(gotAI) != 1 || gotAI[0].ProviderID != "openai" {
+			t.Fatalf("SearchNewest(ai): got %+v, want single openai/gpt-6 entry", gotAI)
+		}
+
+		bundled := NewEmbedded()
+		eta := bundled.SearchNewest("eta").Models
+		foundMeta := false
+		wantKey := officialKey("muse-ember-1.1")
+		for _, e := range eta {
+			if officialKey(e.Model.ID) == wantKey {
+				if e.ProviderID != "meta" {
+					t.Fatalf("SearchNewest(eta): muse-ember-1.1 represented by %s/%s, want maker meta", e.ProviderID, e.Model.ID)
+				}
+				foundMeta = true
+			}
+		}
+		if !foundMeta {
+			t.Fatalf("SearchNewest(eta): meta/muse-ember-1.1 missing from top %d results", len(eta))
+		}
+	})
+}
