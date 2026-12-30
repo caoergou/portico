@@ -299,6 +299,7 @@ func (g *Gateway) readPortalSharedPoolLimits(ctx context.Context, p *access.Prin
 // it. For all members of the group that is the total, for one of them their part.
 func sharedLimitRows(ctx context.Context, tx access.QuotaTx, pool access.GroupSharedPool, members []string, cal quota.Calendar, now time.Time, rates map[string]float64) ([]portalSpendLimit, error) {
 	var out []portalSpendLimit
+	label := groupLabel(pool.GroupID, pool.Name)
 	for _, spec := range []struct {
 		period quota.Period
 		amount int64
@@ -313,7 +314,7 @@ func sharedLimitRows(ctx context.Context, tx access.QuotaTx, pool access.GroupSh
 		start, end := cal.Window(now, spec.period)
 		row := portalSpendLimit{
 			Layer: "group_pool", Period: spec.period, Currency: pool.Currency(), Limit: spec.amount, ResetsAt: end,
-			Label: firstNonEmptyStr(pool.Name, pool.GroupID), group: pool.GroupID, StartsAt: start, members: members,
+			Label: label.text, defaultGroup: label.defaultGroup, group: pool.GroupID, StartsAt: start, members: members,
 		}
 		spent, held, err := sumMembersWindowSpendAndHolds(ctx, tx, members, "", start, end, now, row.Currency, rates)
 		if err != nil && !errors.Is(err, quota.ErrMissingExchangeRate) {

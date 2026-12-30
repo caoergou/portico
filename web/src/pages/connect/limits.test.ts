@@ -15,6 +15,28 @@ function limits(limits: Limit[], keyOnly = false) {
   }) }))
 }
 
+it("translates only a confirmed unnamed group and preserves the saved name and key", () => {
+  const group: Limit = { ...daily, layer: "group", label: "selfhost", default_group: true }
+  expect(validLimits({ limits: [group] })).toBe(true)
+  expect(limits([group])).toContain("Limit per member · Default group")
+  expect(limits([{ ...group, layer: "group_pool" }])).toContain("Shared group limit · Default group")
+  for (const layer of ["group", "group_pool", "key"] as const) {
+    const html = limits([{ ...daily, layer, label: "selfhost" }])
+    expect(html).toContain("selfhost")
+    expect(html).not.toContain("Default group")
+  }
+  expect(validLimits({ limits: [{ ...group, default_group: "true" as never }] })).toBe(false)
+  expect(validLimits({ limits: [{ ...group, layer: "key" }] })).toBe(false)
+})
+
+it("keeps a paused default group separate from a group named selfhost", () => {
+  const paused: Limit = { ...daily, layer: "group", limit: 0, spent: 0, held: 0, label: "selfhost" }
+  const html = limits([paused, { ...paused, default_group: true }, { ...paused, default_group: true, period: "monthly" }])
+  expect(html.match(/Spending paused/g)).toHaveLength(2)
+  expect(html).toContain("Default group")
+  expect(html).toContain("selfhost")
+})
+
 it("offers the jump to the models only when several cards stand above them", () => {
   expect(limits([daily])).not.toContain("Jump to models")
   expect(limits([daily, { ...daily, period: "monthly" }])).toContain("Jump to models")
