@@ -82,7 +82,7 @@ export const en = {
   "tools.runLabel": "Setup command",
   "tools.notInstalled": "tollarch not installed yet?",
   "tools.installFirst": "Install it first",
-  "tools.afterInstall": "To use the model chosen here, or if you skipped {0} during the installation, run this afterwards:",
+  "tools.afterInstall": "After installation, run this if you skipped {0} or want to use the selected model.",
   "tools.toolUnsupported": "tollarch does not write {0} settings automatically. Use manual setup.",
   "tools.toolMissing": "This gateway does not offer tollarch for this system. Use manual setup.",
   "tools.agentIntro": "Paste this prompt into your coding assistant. It follows the setup guide on this gateway and never asks for a key in chat.",
