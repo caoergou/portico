@@ -19,7 +19,7 @@ concurrency:
 
 jobs:
   prune:
-    if: github.repository == 'caoergou/portico'
+    if: github.repository == 'caoergou/portico' || github.repository == 'caoergou/tollarch'
     runs-on: ubuntu-latest
     permissions:
       contents: read

@@ -14,7 +14,7 @@ concurrency:
 jobs:
   update:
     if: >-
-      github.repository == 'caoergou/portico' && github.ref == 'refs/heads/main' &&
+      (github.repository == 'caoergou/portico' || github.repository == 'caoergou/tollarch') && github.ref == 'refs/heads/main' &&
       github.event_name == 'schedule' && github.run_attempt == '1'
     runs-on: ubuntu-latest
     timeout-minutes: 15
