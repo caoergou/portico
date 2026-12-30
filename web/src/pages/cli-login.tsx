@@ -104,10 +104,15 @@ function Confirm({ me, code, login, close }: {
   const decide = (allow: boolean) => run(async (signal) => {
     try {
       const response = await portalFetch("/portal/api/cli-login/" + (allow ? "allow" : "deny"), {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code }), signal,
+        method: "POST", headers: { Accept: "application/json", "Content-Type": "application/json" },
+        body: JSON.stringify({ code }), signal,
       })
+      if (response.status !== 204) {
+        // A previous gateway could return the decision as JSON. A proxy's sign-in page is not a decision.
+        const decision = response.status === 200 ? await response.json().catch(() => null) : null
+        if (decision?.status !== (allow ? "approved" : "denied")) throw responseError(response)
+      }
       if (signal.aborted) return
-      if (!response.ok) throw responseError(response)
       if (!allow) return close({ status: "denied" })
       // Older gateways and proxies may omit the ID. Never infer it from the device name.
       const keyId = response.headers.get("X-Tollarch-Cli-Key-Id")

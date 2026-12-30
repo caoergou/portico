@@ -652,6 +652,16 @@ test('a closed code never discloses the decision to a later lookup', async t => 
     assert.doesNotMatch(ui.el.textContent, /private detail/);
     retryLinks(ui);
   });
+  for (const [action, reply] of [
+    ['Allow', new Response('<html>Sign in</html>', { status: 200 })],
+    ['Deny', json({ status: 'approved' })],
+  ]) await t.test(action + ' ignores an unexpected success response', async t => {
+    const ui = await cliLogin(t, path => path.endsWith('/lookup') ? json(waiting) : reply);
+    await ui.click(action);
+    assert.match(ui.el.textContent, /Could not save your choice/);
+    assert.doesNotMatch(ui.el.textContent, /Sign-in allowed|Sign-in denied/);
+    assert.equal(ui.find('button', n => n.textContent === action).disabled, false);
+  });
   await t.test('a failed write keeps the choice and shows the request ID', async t => {
     const answers = [json(waiting), json({ error: 'private detail' }, 500, 'req-store')];
     const ui = await cliLogin(t, () => answers.shift());
