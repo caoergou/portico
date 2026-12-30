@@ -710,3 +710,100 @@ func TestPortalLimitsIncludesPersonalKeySubBudget(t *testing.T) {
 		t.Fatalf("expected browser session to omit key sub-budget row, got %s", wSession.Body.String())
 	}
 }
+
+func TestPortalLimitsDefaultGroup(t *testing.T) {
+	for _, tc := range []struct {
+		id, name, label string
+		wantDefault     bool
+	}{
+		{"selfhost", "  ", "selfhost", true},
+		{"selfhost", "selfhost", "selfhost", false},
+		{"selfhost", "Platform", "Platform", false},
+		{"eng", "selfhost", "selfhost", false},
+		{"Selfhost", "  ", "Selfhost", false},
+	} {
+		t.Run(tc.id+"/"+tc.name, func(t *testing.T) {
+			e := limitsFixture(t)
+			e.g.Cfg.Users["bob"] = config.User{Groups: []string{tc.id}}
+			e.g.Cfg.Groups[tc.id] = config.Group{Budget: map[string]float64{"USD": 1}}
+			err := e.g.Access.UpsertGroupSharedPool(t.Context(), access.GroupSharedPool{
+				GroupID: tc.id, Name: tc.name, SharedPoolEnabled: true, SharedPoolDailyMicros: 200,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			w := limitsRequest(t, e, "GET", portalLimitsPath, "bob", "", "", 200)
+			var body struct{ Limits []map[string]any }
+			if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil || len(body.Limits) != 2 {
+				t.Fatalf("portal limits: %v %s", err, w.Body)
+			}
+			for i, layer := range []string{"group", "group_pool"} {
+				row := body.Limits[i]
+				flag, present := row["default_group"]
+				if row["layer"] != layer || row["label"] != tc.label || present != tc.wantDefault || present && flag != true {
+					t.Errorf("unexpected %s label or default flag: %v", layer, row)
+				}
+				for _, field := range []string{"source", "group", "group_id", "members"} {
+					if _, ok := row[field]; ok {
+						t.Errorf("portal exposed %s", field)
+					}
+				}
+			}
+			for _, w := range []*httptest.ResponseRecorder{
+				limitsRequest(t, e, "GET", "/v1/me/limits", "", "kb", "", 200),
+				limitsRequest(t, e, "GET", "/admin/api/people", "alice", "", "", 200),
+			} {
+				if strings.Contains(w.Body.String(), `"default_group"`) {
+					t.Error("portal-only field appeared outside the portal")
+				}
+			}
+		})
+	}
+}
+
+func TestPortalLimitsDefaultGroupPause(t *testing.T) {
+	e := limitsFixture(t)
+	e.g.Cfg.Users["bob"] = config.User{Groups: []string{"selfhost", "eng"}}
+	e.g.Cfg.Groups["selfhost"] = config.Group{}
+	limitsRequest(t, e, "PUT", limitsGroup+"selfhost", "alice", "", monthly(0, 0), 200)
+	limitsRequest(t, e, "PUT", "/admin/api/budget-pools/eng", "alice", "", `{"shared_pool_enabled":true,"shared_pool_daily_micros":100}`, 200)
+
+	// The shared amount is unreadable, but the group pause is certain.
+	id, _ := serviceAccountIn(t, e, "Job", "eng")
+	execOverviewSQL(t, e, `UPDATE principals SET groups_json='{' WHERE id=?`, id)
+	check := func(wantDefault bool) {
+		t.Helper()
+		w := limitsRequest(t, e, "GET", portalLimitsPath, "bob", "", "", 200)
+		var body struct {
+			Unknown bool `json:"shared_limits_unknown"`
+			Limits  []map[string]any
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil || !body.Unknown || len(body.Limits) != 1 {
+			t.Fatalf("pause: %v %s", err, w.Body)
+		}
+		row := body.Limits[0]
+		flag, present := row["default_group"]
+		if row["layer"] != "group" || row["label"] != "selfhost" || row["limit"] != float64(0) || present != wantDefault || present && flag != true {
+			t.Errorf("unexpected paused group: %v", row)
+		}
+	}
+	check(true) // The group has a limit but no saved name.
+	execOverviewSQL(t, e, `ALTER TABLE groups RENAME TO unavailable_groups`)
+	check(false) // An unreadable name must not be treated as absent.
+}
+
+func TestPortalLimitsDefaultGroupFromConfig(t *testing.T) {
+	e := setup(t)
+	statsSession(t, e)
+	if err := e.g.Access.Close(); err != nil {
+		t.Fatal(err)
+	}
+	e.g.Cfg.Users["bob"] = config.User{Groups: []string{"selfhost"}}
+	e.g.Cfg.Groups["selfhost"] = config.Group{Budget: map[string]float64{"USD": 1}}
+	w := limitsRequest(t, e, "GET", portalLimitsPath, "bob", "", "", 200)
+	var body struct{ Limits []map[string]any }
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil || len(body.Limits) != 1 ||
+		body.Limits[0]["default_group"] != true || body.Limits[0]["label"] != "selfhost" {
+		t.Fatalf("configuration-only group: %v %s", err, w.Body)
+	}
+}

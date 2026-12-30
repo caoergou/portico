@@ -11,7 +11,7 @@ import { useTime } from "@/lib/time-zone"
 import { formatMoney, hasAmount, money, moneySum, toDisplay } from "@/lib/currency"
 import { cn } from "@/lib/utils"
 import { LINK } from "../overview/overview-data"
-import { firstLimit, limitHelp, sortedLimits, type Limit } from "./data"
+import { firstLimit, limitHelp, limitSource, sortedLimits, type Limit } from "./data"
 
 const usedMicros = (row: Limit) => {
   const total = row.spent != null && row.held != null ? row.spent + row.held : null
@@ -33,12 +33,13 @@ export function Balance({ row, first }: { row: Limit; first?: boolean }) {
   const time = useTime()
   const help = limitHelp(row)
   const reset = row.period !== "total" && row.resets_at && !row.resets_at.startsWith("0001-") ? row.resets_at : null
-  const name = row.group_name?.trim() || row.label?.trim()
+  const name = row.default_group ? t("people.defaultGroup") : row.group_name?.trim() || row.label?.trim()
   const source = row.layer === "group_pool"
     ? (name ? t("connect.group_pool", name) : t("connect.group_pool_plain"))
     : row.layer === "key"
       ? (name ? t("connect.key_named", name) : t("connect.key"))
-      : row.layer === "group" && name ? t("connect.group_named", name) : t(`connect.${row.layer}`)
+      : row.default_group ? [t("connect.group"), name].join(" · ")
+        : row.layer === "group" && name ? t("connect.group_named", name) : t(`connect.${row.layer}`)
   if (help === "paused") return (
     <article className="space-y-2.5 rounded-lg border p-3.5" data-period={row.period} data-layer={row.layer}>
       <Heading level={3}><span className="text-destructive">{t(row.layer === "everyone" ? "connect.zeroDefaultTitle" : "connect.pausedTitle")}</span></Heading>
@@ -125,7 +126,7 @@ export function Limits({ keyOnly, data, error, loading, reload, summary, monthSt
           : data?.limits.length ? (
             <div className={cn("grid grid-cols-1 gap-3", data.limits.length === 1 ? "max-w-2xl" : "md:grid-cols-2",
               data.limits.length >= 3 && "xl:grid-cols-3")}>
-              {cards.map(r => <Balance key={[r.period, r.layer, r.label ?? "", r.currency].join("-")}
+              {cards.map(r => <Balance key={[r.period, limitSource(r), r.currency].join("-")}
                 row={r} first={r === first && r.remaining !== 0} />)}
             </div>
           ) : <p className="text-muted-foreground" data-state="empty">{t("connect.empty")}</p>}
