@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -302,4 +303,36 @@ func TestBaseModelSearchBeforeLimit(t *testing.T) {
 	check("item-A", "item-A")
 	check("zulu", "item-A-new")
 	check("2026-09", "item-A-new")
+}
+
+func TestAdminSearchesModelCatalogByChineseMaker(t *testing.T) {
+	e := setup(t)
+	e.g.Catalog = catalog.NewEmbedded()
+	fetch := func(query string) catalog.SearchResult {
+		t.Helper()
+		code, _, raw := e.do("GET", "/admin/api/model-catalog?"+query, "ka", nil)
+		if code != http.StatusOK {
+			t.Fatalf("GET ?%s: HTTP %d: %.200s", query, code, raw)
+		}
+		var result catalog.SearchResult
+		if err := json.Unmarshal([]byte(raw), &result); err != nil {
+			t.Fatalf("GET ?%s: invalid JSON: %v", query, err)
+		}
+		return result
+	}
+	newest := fetch("sort=newest&q=" + url.QueryEscape("深度求索"))
+	if len(newest.Models) < 15 || newest.Models[0].ProviderID != "deepseek" {
+		t.Fatalf("newest 深度求索: got %d entries (first=%+v)", len(newest.Models), newest.Models[:min(1, len(newest.Models))])
+	}
+	openRouterDS := fetch("provider=openrouter&q=" + url.QueryEscape("深度求索"))
+	if len(openRouterDS.Models) < 15 {
+		t.Fatalf("openrouter 深度求索: got %d entries, expected reseller-only DeepSeek models", len(openRouterDS.Models))
+	}
+	aliTruncated := fetch("sort=newest&q=" + url.QueryEscape("阿里云"))
+	if !aliTruncated.Truncated || len(aliTruncated.Models) != 40 {
+		t.Fatalf("newest 阿里云: got %d (truncated=%v), want 40 truncated", len(aliTruncated.Models), aliTruncated.Truncated)
+	}
+	if empty := fetch("sort=newest&q=" + url.QueryEscape("不存在的厂商")); len(empty.Models) != 0 || empty.Truncated {
+		t.Fatalf("unknown maker: got %d (truncated=%v), want 0", len(empty.Models), empty.Truncated)
+	}
 }
