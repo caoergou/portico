@@ -126,7 +126,7 @@ function Editor({ missing, fullPage, account: current, accounts, directory, grou
   )
   const [billingTouched, setBillingTouched] = React.useState(false)
   const [prices, setPrices] = React.useState(new Map<string, Rate>())
-  // A manual edit replaces the price object. Undo can restore the reviewed one.
+  // Keep reviewed prices with their draft, including a draft restored by Undo.
   const reviewedPrices = React.useRef(new WeakSet<Rate>())
   const billing = React.useMemo(() => ({ ...account, billing_mode: billingMode }), [account, billingMode])
   const [baseModels, setBaseModels] = React.useState(new Map<string, string>())
@@ -197,6 +197,12 @@ function Editor({ missing, fullPage, account: current, accounts, directory, grou
   }
   function updatePrices(next: Map<string, Rate>, reviewed: Rate[] = []) {
     for (const rate of reviewed) reviewedPrices.current.add(rate)
+    // Editing a reviewed price replaces its object. Keep checking the new cache
+    // amounts against account defaults until the model price is removed.
+    for (const [id, rate] of next) {
+      const previous = prices.get(id)
+      if (previous && previous !== rate && reviewedPrices.current.has(previous)) reviewedPrices.current.add(rate)
+    }
     if (feedback === "suggestionConflict") clearFieldError()
     setPrices(next)
   }

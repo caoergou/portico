@@ -391,7 +391,7 @@ test('#28 later defaults cannot silently change missing or zero cache prices', a
     await field('input').input('2')
     await block() // would remove the explicit zero on a
     if (repair === 'clear') await field('input').input('')
-    if (repair === 'edit') await setDraftRate(page, 'a')
+    if (repair === 'edit') await setDraftRate(page, 'a', '') // explicitly remove the cache price
     if (repair === 'uncheck') await pick(page, 'a')
     assert.doesNotMatch(page.textContent, /would change.*cache prices/i)
     await submit()
@@ -401,6 +401,58 @@ test('#28 later defaults cannot silently change missing or zero cache prices', a
     assert.deepEqual(prices.manual, { currency: 'USD', input_microdollars_per_1m: 1e6, output_microdollars_per_1m: 3e6 })
     assert.deepEqual(prices.b, cards[1].suggested_rate_card)
     assert.deepEqual(prices.a, repair === 'clear' ? cards[0].suggested_rate_card : repair === 'edit' ? prices.manual : undefined)
+  })
+})
+
+test('#28 editing a reviewed price still protects the cache amounts at save', async t => {
+  for (const edit of ['change cache read', 'keep zero', 'enter zero for cache write']) await t.test(edit, async st => {
+    const cards = [detected('a', { cache_read_microdollars_per_1m: 0 }), detected('b')]
+    const { page, action, submit, writes } = await offerEditor(st, cards)
+    await action('select-filtered').click()
+    await action('review-suggestions').click()
+    await action('apply-suggestions').click()
+    const defaults = () => page.tags('input').find(n => n.name === 'input_microdollars_per_1m')
+    const blocked = async () => {
+      await submit()
+      assert.equal(writes().length, 1, 'no writes after discovery')
+      assert.match(page.textContent, /Nothing was saved or tested\./)
+    }
+    await defaults().input('2')
+    await blocked()
+    const row = page.by('data-model-id', 'a')
+    await row.by('data-testid', 'vendor-price').click()
+    const field = name => row.all(n => n.name === name)[0]
+    assert.equal(field('cacheRead').value, '0')
+    const expected = { ...cards[0].suggested_rate_card }
+    if (edit === 'change cache read') {
+      await field('cacheRead').input('0.25')
+      expected.cache_read_microdollars_per_1m = 250000
+    } else if (edit === 'keep zero') {
+      await field('input').input('4')
+      expected.input_microdollars_per_1m = 4e6
+    } else {
+      await field('cacheRead').input('')
+      await field('cacheWrite').input('0')
+      delete expected.cache_read_microdollars_per_1m
+      expected.cache_write_microdollars_per_1m = 0
+    }
+    await row.by('data-testid', 'vendor-save-price').click()
+    await blocked()
+    await pick(page, 'a')
+    await pick(page, 'a')
+    await blocked()
+    const key = () => page.by('id', 'provider-key')
+    await key().emit('paste', { clipboardData: { getData: () => 'OPENAI_API_KEY=local-demo-only\nOPENAI_BASE_URL=https://other.invalid/v1' } })
+    await page.button('Undo').click()
+    await key().input('DRAFT_MARKER')
+    await defaults().input('2')
+    await blocked()
+    await defaults().input('')
+    await submit()
+    assert.equal(writes().length, 5)
+    const put = writes().find(w => w.method === 'PUT')
+    const prices = Object.fromEntries(put.body.deployments.map(d => [d.upstream_model, d.rate_card]))
+    assert.deepEqual(prices, { a: expected, b: cards[1].suggested_rate_card })
   })
 })
 
@@ -2306,11 +2358,12 @@ async function addBound(page, id, base) {
   await page.button('Add').click()
 }
 
-async function setDraftRate(page, id) {
+async function setDraftRate(page, id, cacheRead) {
   const row = page.by('data-model-id', id)
   await row.by('data-testid', 'vendor-price').click()
   await row.all(n => n.name === 'input')[0].input('1')
   await row.all(n => n.name === 'output')[0].input('3')
+  if (cacheRead !== undefined) await row.all(n => n.name === 'cacheRead')[0].input(cacheRead)
   await row.by('data-testid', 'vendor-save-price').click()
 }
 
