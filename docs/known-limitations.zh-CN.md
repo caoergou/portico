@@ -18,11 +18,11 @@
 
 只要本次请求受花费上限约束，网关就会拒绝供应商托管的搜索，返回 `400 request_cost_unbounded`。即使指定了 `max_uses`，供应商也可能在后续轮次重复计算搜索结果的输入费用，单次上下文窗口无法限定总费用。请在分组获授权后改用 `POST /v1/search`。没有花费上限的调用方或豁免上限的模型仍可使用供应商托管的搜索。要求供应商调用 MCP 服务的请求按同样规则处理。允许使用时，Tollarch 只记录 token 费用，供应商收取的工具费请核对供应商账单。[核对额度规则](guide/limits-and-billing.zh-CN.md)
 
-请求受花费上限约束时，网关也会拒绝 `gpt-5-search-api` 和 `sonar`（含 `sonar-*`）等搜索模型。网关能识别 OpenRouter 的 `web` 插件、`openrouter:web_search` 工具和 `:online` 后缀。单次请求停用插件后，`:online` 仍会启用搜索。
+请求受花费上限约束时，网关也会拒绝 `gpt-5-search-api`、`sonar`（含 `sonar-*`）以及 `openrouter/fusion`、`openrouter/fusion-*` 等搜索模型。网关能识别 OpenRouter 的 `web` 插件、`openrouter:web_search` 和 `openrouter:fusion` 工具，以及 `:online` 后缀。单独传入 `fusion` 插件不会启动 Fusion。单次请求停用 `web` 插件后，`:online` 和 `openrouter/fusion` 仍会启用搜索。
 
 有花费上限时，普通请求会跳过自动联网搜索的模型，继续尝试其他可用线路。没有花费上限时，普通模型拒绝请求且未收费时，网关仍可切换到备用搜索模型。搜索模型收到请求后，即使返回 429 且没有报告用量，网关也无法确认搜索是否已执行。为避免重复收费，网关不会再切换模型。
 
-网关无法识别 `openrouter:fusion` 内部的搜索。请求参数和模型名都没有标明搜索时，网关可能无法事先拦截或标出缺失的费用。
+请求参数和模型名都没有标明搜索时，网关可能无法事先拦截或标出缺失的费用。
 
 直连并以美元计费时，网关支持为 Anthropic 的 `web_search_20250305`、`web_search_20260209` 和 OpenAI Responses 的 `web_search` 计价。其他版本（包括 `web_search_20260318` 和 `web_search_preview`）暂未定价。标准搜索费和 token 费用使用同一个账号倍率。订阅和免费池账号不另计单次搜索费。暂不支持单独设置搜索价格。
 
