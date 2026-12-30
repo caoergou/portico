@@ -4,6 +4,7 @@ import { ChevronRightIcon, PencilIcon, PlusIcon } from "lucide-react"
 import { CAPABILITY_COLUMNS, CapabilityMatrix } from "@/components/capability-matrix"
 import { PortalEmpty, PortalErrorView, PortalLoading, SearchBox } from "@/components/portal"
 import { Button } from "@/components/ui/button"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Toggle } from "@/components/ui/toggle"
@@ -11,13 +12,13 @@ import { localizedCopy, useI18n } from "@/i18n"
 import { usePortal } from "@/lib/portal"
 import { cn } from "@/lib/utils"
 import { FamilySection, ModelRow, PriceHead, priceText, PriceText, toggled } from "../models/model-list"
-import { editableRate } from "../models/validation"
+import { editableRate, microInput } from "../models/validation"
 import { BaseModel } from "./base-model"
 import { ContractPrice } from "../models/facts"
 import type { Otherwise } from "../models/price-form"
 import { PriceWhenAdded } from "./official-pricing"
-import { PriceEditor } from "./price"
-import { canPick, catalogQuery, catalogRate, contractOf, formatRatePair, normalizeModel, priceBeforeSaving, suggested, suggestedRate, validModel, type Billing } from "./account"
+import { PriceEditor, type PriceEdit } from "./price"
+import { canPick, catalogQuery, catalogRate, contractOf, formatRatePair, normalizeModel, priceBeforeSaving, rateFields, suggested, suggestedRate, validModel, type Billing } from "./account"
 import { validCard } from "./actions"
 import { SORTS, modelFamilies, partitionCatalog, releaseDate, shownPrice, sortModels, type Sort } from "./catalog-list"
 import { MAX_SELECTION, type Account, type Catalog, type Model, type Preset, type Rate } from "./contract"
@@ -32,7 +33,7 @@ type PickerProps = {
   selected: string[]
   change: (selected: string[]) => void
   prices: Map<string, Rate>
-  setPrices: (prices: Map<string, Rate>) => void
+  setPrices: (prices: Map<string, Rate>, reviewed?: Rate[]) => void
   baseModels?: Map<string, string>
   setBaseModels?: (baseModels: Map<string, string>) => void
   configured?: Set<string>
@@ -41,6 +42,7 @@ type PickerProps = {
   account?: Account
   /** The billing settings can still change on the same page. */
   draft?: boolean
+  hasDefaultPrice?: boolean
   hideLocalNotice?: boolean
   /** Display names of the loaded directory, for the selection bar. */
   onNames?: (names: ReadonlyMap<string, string>) => void
@@ -102,9 +104,63 @@ export function ModelFacts({ model, catalog, words, children }: { model: Model; 
 const Unread = ({ label }: { label: string }) =>
   <span className="text-muted-foreground"><span className="text-xs sm:hidden">{label} </span>—</span>
 
-type RowActions = { toggle: (id: string) => void; setPrice: (id: string, rate?: Rate) => void }
+type Suggestion = { model: Model; rate: Rate }
+
+function ReviewSuggestions({ offers, selected, apply, applied }: {
+  offers: Suggestion[]; selected: number; apply: () => void; applied: React.RefObject<HTMLParagraphElement | null>
+}) {
+  const { t } = useI18n()
+  const [open, setOpen] = React.useState(false)
+  const trigger = React.useRef<HTMLButtonElement>(null)
+  const title = t("vendors.reviewSuggestions", offers.length)
+  const missingCache = offers.some(({ rate }) => rate.cache_read_microdollars_per_1m == null || rate.cache_write_microdollars_per_1m == null)
+  return <>
+    <Button type="button" variant="outline" ref={trigger} aria-haspopup="dialog" aria-expanded={open}
+      data-testid="vendor-review-suggestions" onClick={() => setOpen(true)}>{title}</Button>
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogContent data-testid="vendor-suggestions" showCloseButton={false} className="flex flex-col sm:max-w-2xl"
+        onCloseAutoFocus={e => {
+          e.preventDefault()
+          // Applying removes the trigger. Keep focus with the prices that changed.
+          ;(trigger.current ?? applied.current)?.focus()
+        }}>
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>{t("vendors.suggestionEffect", offers.length, selected, t("vendors.submit"))}</DialogDescription>
+          {missingCache && <p className="text-xs text-warning">{t("vendors.suggestionCache")}</p>}
+        </DialogHeader>
+        <ul tabIndex={0} aria-label={title} className="min-h-0 divide-y overflow-y-auto overscroll-contain border-y tabular-nums focus-visible:-outline-offset-2!">
+          {offers.map(({ model, rate }) => <li key={model.id} data-suggestion={model.id} className="space-y-1 py-2 wrap-anywhere">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+              <span className="min-w-0">
+                <span className="font-semibold">{model.name || model.id}</span>
+                {model.name && model.name !== model.id && <code className="ms-2 text-xs text-muted-foreground">{model.id}</code>}
+              </span>
+              <span className="text-xs text-muted-foreground">{t("vendors.priceUnit", rate.currency)}</span>
+            </div>
+            <dl className="grid grid-cols-2 gap-x-4 sm:grid-cols-4">
+              {rateFields.map(([key, label]) => rate[key] != null && <div key={key} className="flex flex-wrap items-baseline gap-x-1.5">
+                <dt className="text-xs text-muted-foreground">{t(label)}</dt>
+                <dd>{microInput(rate[key])}</dd>
+              </div>)}
+            </dl>
+          </li>)}
+        </ul>
+        <DialogFooter>
+          <Button type="button" variant="outline" data-testid="vendor-cancel-suggestions" onClick={() => setOpen(false)}>{t("vendors.cancel")}</Button>
+          <Button type="button" data-testid="vendor-apply-suggestions" onClick={apply}>{t("vendors.applySuggestions")}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  </>
+}
+
+type RowActions = { toggle: (id: string) => void; setPrice: (id: string, rate?: Rate) => void; edit: (id: string, open: boolean, pending?: PriceEdit) => void }
 type RowProps = {
   model: CatalogModel; checked: boolean; full: boolean; role?: Role; override?: Rate; baseModel?: string; actions: RowActions
+  editingDraft: boolean
+  pending?: PriceEdit
+  detected?: Rate
   /** The directory has not answered, so nothing is known about the model. */
   unread: boolean
   billing?: Billing
@@ -113,14 +169,15 @@ type RowProps = {
   draft?: boolean
 }
 
-const CatalogRow = React.memo(function CatalogRow({ model: m, checked, full, role, override, baseModel, actions, unread, billing, charging, draft }: RowProps) {
+const CatalogRow = React.memo(function CatalogRow({ model: m, checked, full, role, override, baseModel, actions, unread, billing, charging, draft, editingDraft, pending, detected }: RowProps) {
   const { t, locale } = useI18n()
-  const [editing, setEditing] = React.useState(false)
+  const [editingSaved, setEditingSaved] = React.useState(false)
+  const editing = draft ? editingDraft : editingSaved
+  const setEditing = (value: boolean) => draft ? actions.edit(m.id, value) : setEditingSaved(value)
   const pickable = canPick(m)
   const added = m.status === "configured"
   const contract = contractOf(charging)
   const official = contract ? { currency: contract.currency } : catalogRate(m)
-  const detected = charging ? undefined : suggestedRate(m)
   const rate = override ?? official
   const type = m.model_type // the saved row has no other source
   const shown = shownPrice(rate, !!contract)
@@ -138,6 +195,7 @@ const CatalogRow = React.memo(function CatalogRow({ model: m, checked, full, rol
     note: draft ? t("vendors.beforeBilling") : preferred && preferred !== rate.currency ? t("vendors.preferredFirst", preferred) : undefined }
   const amount = contract && override ? <ContractPrice price={{ source: "rate_card", currency: shown.currency, input: shown.input ?? null, output: shown.output ?? null }} type={type} /> : charging && !price ? <span className="text-xs whitespace-normal">{unpriced}</span> : unknown && !price ? <Unread label={t("vendors.price")} /> : <span><PriceText price={shown} type={type} /></span>
   const editor = (otherwise?: Otherwise) => <PriceEditor close={() => setEditing(false)} rate={rate} contract={contract} type={type} otherwise={otherwise}
+    pending={pending} remember={draft ? edit => actions.edit(m.id, true, edit) : undefined}
     save={value => actions.setPrice(m.id, value)} remove={override ? () => actions.setPrice(m.id) : undefined} />
   return <ModelRow id={m.id} name={m.name} title={localizedCopy(locale, m.description, m.description_zh) || undefined} muted={!pickable && !checked}
     pick={{ checked: checked || added, tickable: pickable, highlight: checked, disabled: !checked && (!pickable || full), toggle: () => actions.toggle(m.id) }}
@@ -161,7 +219,7 @@ const CatalogRow = React.memo(function CatalogRow({ model: m, checked, full, rol
         {amount}
       </button> : amount}
       {override && <span className="text-xs text-muted-foreground">{t("vendors.customPriceTag")}</span>}
-      {pickable && !override && !price && detected && <Button type="button" size="sm" variant="link" className="h-auto px-0 whitespace-normal"
+      {detected && <Button type="button" size="sm" variant="link" className="h-auto px-0 whitespace-normal"
         data-testid="vendor-adopt-suggested-rate" onClick={() => actions.setPrice(m.id, detected)}>
         {t("vendors.useDetectedPrice", formatRatePair(t, detected, type))}
       </Button>}
@@ -171,7 +229,7 @@ const CatalogRow = React.memo(function CatalogRow({ model: m, checked, full, rol
 })
 
 export function CatalogPicker({
-  initialQuery, preset, base, billing, account, draft, snapshot, truncated, selected, change, prices, setPrices, baseModels, setBaseModels, configured, hideLocalNotice, onNames,
+  initialQuery, preset, base, billing, account, draft, hasDefaultPrice, snapshot, truncated, selected, change, prices, setPrices, baseModels, setBaseModels, configured, hideLocalNotice, onNames,
 }: PickerProps) {
   const { t } = useI18n()
   const [query, setQuery] = React.useState(initialQuery ?? "")
@@ -215,6 +273,38 @@ export function CatalogPicker({
   const families = React.useMemo(() => modelFamilies(pool, preset), [pool, preset])
   const sorted = React.useMemo(() => sortModels(models, sort), [models, sort])
   const marked = React.useMemo(() => new Set(selected), [selected])
+  // Filtering and collapsing unmount rows. Keep open drafts by provider model ID.
+  const [editing, setEditing] = React.useState<ReadonlyMap<string, PriceEdit | undefined>>(new Map())
+  const applied = React.useRef<HTMLParagraphElement>(null)
+  // The row and the review use the same offers, before filtering or folding the list.
+  const suggestions = React.useMemo(() => {
+    const offers = new Map<string, Suggestion>()
+    if (contractOf(account)) return offers
+    for (const model of models) {
+      if (!model.suggested_rate_card || !canPick(model) || prices.has(model.id)) continue
+      const listed = catalogRate(model)
+      if (listed.input_microdollars_per_1m != null || listed.output_microdollars_per_1m != null) continue
+      const rate = suggestedRate(model)
+      if (rate) offers.set(model.id, { model, rate })
+    }
+    return offers
+  }, [models, prices, account])
+  const batch: Suggestion[] = []
+  if (draft && snapshot && !account && !hasDefaultPrice && !billing?.rate_card && (billing?.billing_mode ?? "paygo") === "paygo") {
+    for (const id of marked) {
+      const offer = suggestions.get(id)
+      if (!offer || editing.has(id) || baseModels?.has(id)) continue
+      // A partial catalog price can include a cache amount even without a pair.
+      const listed = catalogRate(offer.model)
+      if (listed.cache_read_microdollars_per_1m == null && listed.cache_write_microdollars_per_1m == null) batch.push(offer)
+    }
+  }
+  function applySuggestions() {
+    const next = new Map(prices)
+    for (const { model, rate } of batch) next.set(model.id, rate)
+    setPrices(next, batch.map(offer => offer.rate))
+  }
+
   const extras = React.useMemo(
     // Before a live read, the preset's own models stay on offer even when the directory lacks them.
     () => [...new Set([...(local ? suggested(preset).filter(id => !configured?.has(id)) : []), ...entered, ...selected])]
@@ -259,13 +349,19 @@ export function CatalogPicker({
   function renderRow(m: CatalogModel) {
     return <CatalogRow key={m.id} model={m} checked={marked.has(m.id)} full={full}
       role={recommended.get(m.id)} override={prices.get(m.id)} baseModel={baseModels?.get(m.id)} actions={actions} unread={unread && !known.has(m.id)} billing={billing} draft={draft}
-      charging={contractOf(account) && account} />
+      charging={contractOf(account) && account} editingDraft={editing.has(m.id)} pending={editing.get(m.id)} detected={suggestions.get(m.id)?.rate} />
   }
 
   // Rows get one stable object, so ticking a model redraws that row only.
   const current = React.useRef<RowActions>(null)
   React.useEffect(() => {
     current.current = {
+      edit: (id, open, pending) => setEditing(prev => {
+        const next = new Map(prev)
+        if (open) next.set(id, pending)
+        else next.delete(id)
+        return next
+      }),
       toggle(id) {
         if (!known.has(id)) setEntered(ids => ids.includes(id) ? ids : [...ids, id])
         change(marked.has(id) ? selected.filter(item => item !== id) : [...selected, id])
@@ -279,6 +375,7 @@ export function CatalogPicker({
     }
   })
   const [actions] = React.useState<RowActions>(() => ({
+    edit: (id, open, pending) => current.current?.edit(id, open, pending),
     toggle: id => current.current?.toggle(id),
     setPrice: (id, rate) => current.current?.setPrice(id, rate),
   }))
@@ -382,7 +479,8 @@ export function CatalogPicker({
       {loaded?.refresh_failed && <p role="status">{t("vendors.syncError")}</p>}
       {local && !hideLocalNotice && <p className="text-xs text-muted-foreground">{t("vendors.local")}</p>}
       {(truncated || loaded?.truncated) && <p className="text-xs text-warning">{t("vendors.cut")}</p>}
-      {selected.some(id => prices.has(id)) && <p className="text-xs text-muted-foreground">{t("vendors.reviewHint")}</p>}
+      {batch.length > 1 && <ReviewSuggestions offers={batch} selected={marked.size} apply={applySuggestions} applied={applied} />}
+      {selected.some(id => prices.has(id)) && <p ref={applied} tabIndex={-1} className="text-xs text-muted-foreground">{t("vendors.reviewHint")}</p>}
       {catalog.loading && <PortalLoading />}
       {total > 0 ? <div>
         {/* Reserve the same scrollbar space so the date and its heading wrap together. */}

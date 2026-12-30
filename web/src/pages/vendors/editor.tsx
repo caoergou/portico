@@ -13,7 +13,7 @@ import { useHeldDraft, useKept } from "@/lib/drafts"
 import { demoMessage, originMismatch, usePortal } from "@/lib/portal"
 import { groupLabel, isCredentialErrorState } from "../overview/overview-data"
 import {
-  addressConflict, credentialAllowed, defaultBillingModeForEndpoint, defaultPresetPattern, endpoint, expandEndpoint,
+  accountRates, addressConflict, credentialAllowed, defaultBillingModeForEndpoint, defaultPresetPattern, endpoint, expandEndpoint,
   iamAddress, knownCredential, matchingPreset, matchingPresetRegion, parseBillingPolicy, parsePaste, protocolAddress,
   rateFields, rateInDisplay, rates, regionChoiceValue, sameTerms, serviceAccountAddress, shouldInterceptSmartPaste, priceRequest, validKey, OfficialPricingError, type Draft,
 } from "./account"
@@ -35,7 +35,7 @@ type Live = { model_cards: Model[]; truncated: boolean }
 type FeedbackKey =
   | "resetOrigin" | "reject" | "pasted" | "invalid" | "imported" | "ambiguous"
   | "refreshKey" | "vertexOnly" | "replacement" | "selectAtLeastOne"
-  | "invalidAddress" | "missingKey" | "invalidKey" | "invalidSlug" | "invalidRates"
+  | "invalidAddress" | "missingKey" | "invalidKey" | "invalidSlug" | "invalidRates" | "suggestionConflict"
   | "invalidCostFactor" | OfficialPricingError["key"] | "officialWait" | "trimmedSuffix" | "priceCurrencyChanged"
 
 const validEntitlements = (e: Entitlements) => Array.isArray(e.groups) && Array.isArray(e.default_groups)
@@ -126,11 +126,14 @@ function Editor({ missing, fullPage, account: current, accounts, directory, grou
   )
   const [billingTouched, setBillingTouched] = React.useState(false)
   const [prices, setPrices] = React.useState(new Map<string, Rate>())
+  // Keep reviewed prices with their draft, including a draft restored by Undo.
+  const reviewedPrices = React.useRef(new WeakSet<Rate>())
   const billing = React.useMemo(() => ({ ...account, billing_mode: billingMode }), [account, billingMode])
   const [baseModels, setBaseModels] = React.useState(new Map<string, string>())
   const [selected, setSelected] = React.useState<string[]>([])
   const [names, setNames] = React.useState<ReadonlyMap<string, string>>()
   const [live, setLive] = React.useState<Live>()
+  const [hasDefaultPrice, setHasDefaultPrice] = React.useState(false)
   const [feedback, setFeedback] = React.useState<FeedbackKey>()
   const [invalidField, setInvalidField] = React.useState<InvalidVendorField>()
   const [error, setError] = React.useState<unknown>()
@@ -192,7 +195,19 @@ function Editor({ missing, fullPage, account: current, accounts, directory, grou
     setNarrowestGroups(prev => (prev ?? defaultGroups).filter(item => nextSet.has(item)))
     setConfirm(false)
   }
+  function updatePrices(next: Map<string, Rate>, reviewed: Rate[] = []) {
+    for (const rate of reviewed) reviewedPrices.current.add(rate)
+    // Editing a reviewed price replaces its object. Keep checking the new cache
+    // amounts against account defaults until the model price is removed.
+    for (const [id, rate] of next) {
+      const previous = prices.get(id)
+      if (previous && previous !== rate && reviewedPrices.current.has(previous)) reviewedPrices.current.add(rate)
+    }
+    if (feedback === "suggestionConflict") clearFieldError()
+    setPrices(next)
+  }
   function pick(next: string[]) {
+    if (feedback === "suggestionConflict") clearFieldError()
     setSelected(next)
     if (feedback === "selectAtLeastOne" && next.length) setFeedback(undefined)
   }
@@ -374,6 +389,14 @@ function Editor({ missing, fullPage, account: current, accounts, directory, grou
     return () => scope?.removeEventListener("paste", read, true)
   }, [])
 
+  // Default prices are uncontrolled and remount when the provider changes.
+  // Re-read them on discovery as well as when a price is typed or cleared.
+  function readDefaultPrice() {
+    if (!editor.current) return
+    const data = new FormData(editor.current)
+    setHasDefaultPrice(rateFields.some(([key]) => !!String(data.get(key) ?? "").trim()))
+  }
+
   async function discover() {
     if (unread || conflict || planAddress) return
     const key = password.current?.value.trim()
@@ -403,6 +426,7 @@ function Editor({ missing, fullPage, account: current, accounts, directory, grou
         validate: r => Array.isArray(r.model_cards) && r.model_cards.every(validCard),
       })
       if (controller.signal.aborted) return
+      readDefaultPrice()
       setLive(list)
       const retired = new Set(list.model_cards.filter(m => m.retired).map(m => m.id))
       setSelected(current => current.filter(id => !retired.has(id)))
@@ -424,6 +448,14 @@ function Editor({ missing, fullPage, account: current, accounts, directory, grou
       if (form.has("rate_currency")) card = rates(form, account?.rate_card)
     } catch {
       throw new InvalidField("rates", "invalidRates")
+    }
+    if (!account && card) {
+      // Defaults entered after review can replace or remove cache prices at save time.
+      const reviewed = new Map([...prices].filter(([id, rate]) => selected.includes(id) && reviewedPrices.current.has(rate)))
+      for (const [id, effective] of accountRates(reviewed, card)) {
+        const price = reviewed.get(id)
+        if (rateFields.some(([key]) => price?.[key] !== effective[key])) throw new InvalidField("rates", "suggestionConflict")
+      }
     }
     let policy
     try {
@@ -732,7 +764,11 @@ function Editor({ missing, fullPage, account: current, accounts, directory, grou
   return <form ref={editor} tabIndex={-1} onSubmit={submit} className={fullPage ? "space-y-6 py-4" : "flex min-h-0 flex-1 flex-col"} autoComplete="off"
     // What was confirmed is what is sent, so any edit asks again.
     // A search only looks for something: it changes nothing that is sent.
-    onInput={e => { if (confirm && !isSearch(e.target as HTMLElement)) setConfirm(false) }}
+    onInput={e => {
+      const field = e.target as HTMLInputElement
+      if (confirm && !isSearch(field)) setConfirm(false)
+      if (live && rateFields.some(([key]) => key === field.name)) readDefaultPrice()
+    }}
     onKeyDown={e => { if (e.key === "Enter" && e.target instanceof HTMLInputElement) e.preventDefault() }}
     onInvalidCapture={e => { const target = e.target as HTMLElement; const d = target.closest("details"); if (d) { setMoreOpen(true); d.open = true } }}>
     {!missing && refused && current && account && <div className={fullPage ? undefined : "px-4 md:px-6"}>
@@ -760,7 +796,7 @@ function Editor({ missing, fullPage, account: current, accounts, directory, grou
                 data-testid="vendor-discover" onClick={discover}><DownloadIcon />{reading ? t("shell.loading") : t("vendors.fetch")}</Button>}
               </div>
               {preset?.model_catalog !== false && !endpoint(base) && <p className="text-xs text-muted-foreground">{t("vendors.fetchAddress")}</p>}
-              <CatalogPicker billing={billing} draft prices={prices} setPrices={setPrices} baseModels={baseModels} setBaseModels={setBaseModels} key={pid + ":" + (draftOrigin(base) ?? "")} preset={preset} base={base} snapshot={live?.model_cards} truncated={live?.truncated} selected={selected} change={pick} onNames={setNames} />
+              <CatalogPicker billing={billing} draft hasDefaultPrice={hasDefaultPrice} prices={prices} setPrices={updatePrices} baseModels={baseModels} setBaseModels={setBaseModels} key={pid + ":" + (draftOrigin(base) ?? "")} preset={preset} base={base} snapshot={live?.model_cards} truncated={live?.truncated} selected={selected} change={pick} onNames={setNames} />
             </section>}
           </div>
         </div>

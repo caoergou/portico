@@ -6,6 +6,8 @@ const sealEnvKey = fs.readFileSync(nodePath.join(__dirname, '..', 'internal', 's
 const { h, load, mount, network, markup, failure, settle, act, plainPages } = require('./portal-react.cjs')
 plainPages.sheet = new RegExp(plainPages.sheet.source + '|pages/vendors\\.tsx$')
 
+plainPages.dialog = new RegExp(plainPages.dialog.source + '|pages/vendors/catalog\\.tsx$')
+
 const presets = Array.from({ length: 24 }, (_, i) => ({
   id: 'lab' + i, name: 'Lab ' + i, model_catalog: true,
   group: ['other', 'cloud', 'aggregator'][i % 3],
@@ -302,6 +304,275 @@ test('custom addresses precede the key, never query a preset and redact blocked 
   const pattern = new RegExp('^(?:' + slug.getAttribute('pattern') + ')$', 'v')
   assert.ok(pattern.test('relay-team'))
   for (const invalid of ['x', 'Upper', 'vendor/name', 'a'.repeat(33)]) assert.ok(!pattern.test(invalid))
+})
+
+const detected = (id, rate = {}) => ({ id, suggested_rate_card: { currency: 'USD',
+  input_microdollars_per_1m: 0, output_microdollars_per_1m: 2500001, ...rate } })
+
+async function offerEditor(t, cards) {
+  let saved
+  const { page, key, writes, submit, reports } = await editor(t, {}, ({ path, method, body }) => {
+    if (path.endsWith('/lab0')) return { model_cards: cards, truncated: false }
+    if (path.endsWith('/connections')) return saved = { ...body, revision: 1, auto_sync: false }
+    if (method === 'PUT') return saved = { ...body, revision: body.revision + 1 }
+    const deployments = body.models.map(id => ({ ...route, id, upstream_model: id, enabled: body.probe }))
+    saved = { ...saved, deployments, revision: saved.revision + 1 }
+    return { connection: saved, results: body.models.map(id => ({ upstream_model: id, groups_status: 'unchanged',
+      deployments: [{ status: body.probe ? 'reenabled' : 'staged' }] })) }
+  })
+  const action = name => page.by('data-testid', 'vendor-' + name)
+  await key.input('DRAFT_MARKER')
+  await action('discover').click()
+  return { page, action, writes, submit, reports }
+}
+
+test('#28 ten selected models, one price review across filters, one ordinary save and test', async t => {
+  const cards = Array.from('abcdefghij', c => detected('orbit-' + c))
+  cards[0] = detected(cards[0].id, { currency: 'CNY', cache_read_microdollars_per_1m: 0, cache_write_microdollars_per_1m: 312500 })
+  const { page, action, writes, submit, reports } = await offerEditor(t, cards)
+  assert.ok(!action('review-suggestions'))
+  await action('select-filtered').click()
+  const search = page.by('aria-label', 'Find a model')
+  await search.input('orbit-b')
+  assert.equal(page.all(n => n.attrs.has('data-model-id')).length, 1)
+  assert.ok(action('review-suggestions'), 'expected review for all ten eligible picks despite the filter')
+  await action('review-suggestions').click()
+  const reviewed = () => page.all(n => n.attrs.has('data-suggestion'))
+  assert.deepEqual(reviewed().map(n => n.getAttribute('data-suggestion')).sort(), cards.map(m => m.id))
+  const first = page.by('data-suggestion', 'orbit-a').textContent
+  assert.match(first, /CNY/)
+  assert.match(first, /Input\s*0.*Output\s*2\.500001.*Cache read\s*0.*Cache write\s*0\.3125/)
+  assert.doesNotMatch(page.by('data-suggestion', 'orbit-b').textContent, /Cache/)
+  assert.match(page.by('data-dialog', '').textContent, /custom prices.*group access/i)
+  await action('cancel-suggestions').click()
+  assert.equal(reviewed().length, 0)
+  assert.ok(action('adopt-suggested-rate'))
+  await action('review-suggestions').click()
+  await action('apply-suggestions').click()
+  assert.equal(writes().length, 1)
+  assert.equal(search.value, 'orbit-b')
+  assert.ok(!action('review-suggestions'))
+  await search.input('')
+  assert.equal(action('model-list').tags('input').filter(n => n.checked).length, 10)
+  assert.ok(!action('adopt-suggested-rate'))
+  await submit()
+  const [, create, stage, edit, publish] = writes()
+  assert.equal(writes().length, 5)
+  assert.deepEqual(create.body.deployments, [])
+  assert.deepEqual(stage.body, { models: cards.map(m => m.id), groups: 'inherit', revision: 1, probe: false })
+  assert.equal(edit.method, 'PUT')
+  assert.deepEqual(edit.body.deployments.map(d => [d.upstream_model, d.rate_card]), cards.map(m => [m.id, m.suggested_rate_card]))
+  assert.deepEqual(publish.body, { ...stage.body, revision: 3, probe: true })
+  assert.equal(reports[0].results.filter(r => r.groups_status === 'review').length, 10)
+})
+
+test('#28 later defaults cannot silently change missing or zero cache prices', async t => {
+  for (const repair of ['clear', 'edit', 'uncheck']) await t.test(repair, async st => {
+    const cards = [detected('a', { cache_read_microdollars_per_1m: 0 }), detected('b'), detected('manual')]
+    const { page, action, submit, writes } = await offerEditor(st, cards)
+    await action('select-filtered').click()
+    await setDraftRate(page, 'manual')
+    await action('review-suggestions').click()
+    await action('apply-suggestions').click()
+    const field = name => page.tags('input').find(n => n.name === name + '_microdollars_per_1m')
+    const block = async () => {
+      await submit()
+      assert.equal(writes().length, 1, 'stop before creating an account or testing any model')
+      assert.match(page.textContent, /would change.*cache prices/i)
+      assert.match(page.textContent, /Nothing was saved or tested\./)
+    }
+    if (repair === 'clear') {
+      await field('cache_read').input('0.5')
+      await block()
+      await field('cache_read').input('0')
+      await block() // changes only the missing cache price on b
+      await field('cache_read').input('')
+    }
+    await field('input').input('2')
+    await block() // would remove the explicit zero on a
+    if (repair === 'clear') await field('input').input('')
+    if (repair === 'edit') await setDraftRate(page, 'a', '') // explicitly remove the cache price
+    if (repair === 'uncheck') await pick(page, 'a')
+    assert.doesNotMatch(page.textContent, /would change.*cache prices/i)
+    await submit()
+    assert.equal(writes().length, 5)
+    const put = writes().find(w => w.method === 'PUT')
+    const prices = Object.fromEntries(put.body.deployments.map(d => [d.upstream_model, d.rate_card]))
+    assert.deepEqual(prices.manual, { currency: 'USD', input_microdollars_per_1m: 1e6, output_microdollars_per_1m: 3e6 })
+    assert.deepEqual(prices.b, cards[1].suggested_rate_card)
+    assert.deepEqual(prices.a, repair === 'clear' ? cards[0].suggested_rate_card : repair === 'edit' ? prices.manual : undefined)
+  })
+})
+
+test('#28 editing a reviewed price still protects the cache amounts at save', async t => {
+  for (const edit of ['change cache read', 'keep zero', 'enter zero for cache write']) await t.test(edit, async st => {
+    const cards = [detected('a', { cache_read_microdollars_per_1m: 0 }), detected('b')]
+    const { page, action, submit, writes } = await offerEditor(st, cards)
+    await action('select-filtered').click()
+    await action('review-suggestions').click()
+    await action('apply-suggestions').click()
+    const defaults = () => page.tags('input').find(n => n.name === 'input_microdollars_per_1m')
+    const blocked = async () => {
+      await submit()
+      assert.equal(writes().length, 1, 'no writes after discovery')
+      assert.match(page.textContent, /Nothing was saved or tested\./)
+    }
+    await defaults().input('2')
+    await blocked()
+    const row = page.by('data-model-id', 'a')
+    await row.by('data-testid', 'vendor-price').click()
+    const field = name => row.all(n => n.name === name)[0]
+    assert.equal(field('cacheRead').value, '0')
+    const expected = { ...cards[0].suggested_rate_card }
+    if (edit === 'change cache read') {
+      await field('cacheRead').input('0.25')
+      expected.cache_read_microdollars_per_1m = 250000
+    } else if (edit === 'keep zero') {
+      await field('input').input('4')
+      expected.input_microdollars_per_1m = 4e6
+    } else {
+      await field('cacheRead').input('')
+      await field('cacheWrite').input('0')
+      delete expected.cache_read_microdollars_per_1m
+      expected.cache_write_microdollars_per_1m = 0
+    }
+    await row.by('data-testid', 'vendor-save-price').click()
+    await blocked()
+    await pick(page, 'a')
+    await pick(page, 'a')
+    await blocked()
+    const key = () => page.by('id', 'provider-key')
+    await key().emit('paste', { clipboardData: { getData: () => 'OPENAI_API_KEY=local-demo-only\nOPENAI_BASE_URL=https://other.invalid/v1' } })
+    await page.button('Undo').click()
+    await key().input('DRAFT_MARKER')
+    await defaults().input('2')
+    await blocked()
+    await defaults().input('')
+    await submit()
+    assert.equal(writes().length, 5)
+    const put = writes().find(w => w.method === 'PUT')
+    const prices = Object.fromEntries(put.body.deployments.map(d => [d.upstream_model, d.rate_card]))
+    assert.deepEqual(prices, { a: expected, b: cards[1].suggested_rate_card })
+  })
+})
+
+test('#28 a catalog model binding rules out batch adoption for that provider ID', async t => {
+  const { page, action } = await offerEditor(t, ['a', 'b', 'c'].map(id => detected(id)))
+  await addBound(page, 'a', 'gpt-5.4')
+  await action('select-filtered').click()
+  await action('review-suggestions').click()
+  assert.deepEqual(page.all(n => n.attrs.has('data-suggestion')).map(n => n.getAttribute('data-suggestion')).sort(), ['b', 'c'])
+  await action('apply-suggestions').click()
+  const bound = page.by('data-model-id', 'a')
+  assert.match(bound.textContent, /gpt-5\.4/)
+  assert.ok(bound.by('data-testid', 'vendor-adopt-suggested-rate'))
+})
+
+test('#28 filtering and folding preserve unsaved edits through a batch, cancel discards them', async t => {
+  const { page, action, writes } = await offerEditor(t, ['a', 'b', 'c', 'd'].map(id => detected('orbit-' + id)))
+  await action('select-filtered').click()
+  const row = id => page.by('data-model-id', 'orbit-' + id)
+  const toggle = id => row(id).by('data-testid', 'vendor-price').click()
+  const field = (id, name) => row(id).all(n => n.name === name)[0]
+  await toggle('a')
+  await field('a', 'input').input('7.25')
+  await field('a', 'cacheRead').input('0')
+  await toggle('d')
+  await field('d', 'output').input('13.')
+  const fold = () => action('model-list').tags('button').find(b => b.textContent.startsWith('Orbit')).click()
+  await fold()
+  assert.ok(!row('a'))
+  await fold()
+  assert.equal(field('d', 'output').value, '13.')
+  const search = page.by('aria-label', 'Find a model')
+  await search.input('orbit-b')
+  assert.ok(!row('a'))
+  await action('review-suggestions').click()
+  assert.deepEqual(page.all(n => n.attrs.has('data-suggestion')).map(n => n.getAttribute('data-suggestion')).sort(), ['orbit-b', 'orbit-c'])
+  await action('apply-suggestions').click()
+  await search.input('')
+  assert.equal(field('a', 'input').value, '7.25')
+  assert.equal(field('a', 'cacheRead').value, '0')
+  assert.equal(field('d', 'output').value, '13.')
+  await toggle('a')
+  await toggle('a')
+  assert.equal(field('a', 'input').value, '')
+  assert.equal(field('d', 'output').value, '13.')
+  assert.equal(writes().length, 1)
+})
+
+test('#28 review explains row prices, currency, missing cache prices and group access', async t => {
+  const { CatalogPicker } = await load('pages/vendors/catalog.tsx')
+  const complete = id => detected(id, { cache_read_microdollars_per_1m: 0, cache_write_microdollars_per_1m: 0 })
+  const props = { draft: true, base: '', prices: new Map(), selected: ['a', 'b'], change() {}, setPrices() {},
+    snapshot: [complete('a'), detected('b', { cache_read_microdollars_per_1m: 0 })] }
+  const page = await mount(t, CatalogPicker, props)
+  await page.by('data-testid', 'vendor-review-suggestions').click()
+  const message = () => page.by('data-dialog', '').textContent
+  assert.match(message(), /row.*detected prices.*custom prices.*currencies/i)
+  assert.match(message(), /group access after .*Save and test/i)
+  assert.match(message(), /missing cache prices.*omitted.*cost.*unknown/i)
+  await page.render(CatalogPicker, { ...props, snapshot: props.selected.map(complete) })
+  assert.doesNotMatch(message(), /missing cache prices/i)
+})
+
+test('#28 review preserves overrides and live edits, skips unavailable or priced models and follows changes while open', async t => {
+  const { CatalogPicker } = await load('pages/vendors/catalog.tsx')
+  const snapshot = [detected('a'), detected('b'), detected('c'), detected('custom'), detected('editing'), detected('other'),
+    detected('configured'), { ...detected('unsupported'), gateway_supported: false }, { ...detected('retired'), retired: true },
+    { ...detected('listed'), input_per_mtok: 0 }, { ...detected('partial'), output_per_mtok: 1 },
+    { id: 'missing' }, detected('incomplete', { output_microdollars_per_1m: null }), detected('bad', { currency: 'US' }),
+    detected('negative', { cache_read_microdollars_per_1m: -1 }), detected('unsafe', { input_microdollars_per_1m: 2 ** 53 })]
+  const selected = snapshot.map(m => m.id).filter(id => id !== 'other')
+  const own = { currency: 'USD', input_microdollars_per_1m: 9e6, output_microdollars_per_1m: 9e6 }
+  const prices = new Map([['custom', own]])
+  const updates = []
+  const props = { draft: true, base: '', snapshot, selected, configured: new Set(['configured']), prices,
+    change() { assert.fail('changed picks') }, setPrices(next) { updates.push(next) } }
+  const page = await mount(t, CatalogPicker, props)
+  const editing = page.by('data-model-id', 'editing')
+  await editing.by('data-testid', 'vendor-price').click()
+  const input = editing.all(n => n.name === 'input')[0]
+  await input.input('7')
+  const review = page.by('data-testid', 'vendor-review-suggestions')
+  assert.ok(review, 'expected only the eligible rows to be offered')
+  await review.click()
+  const reviewed = () => page.all(n => n.attrs.has('data-suggestion')).map(n => n.getAttribute('data-suggestion')).sort()
+  assert.deepEqual(reviewed(), ['a', 'b', 'c'])
+  const fresh = detected('a', { output_microdollars_per_1m: 3e6 })
+  await page.render(CatalogPicker, { ...props, selected: selected.filter(id => id !== 'b'), snapshot: [fresh, ...snapshot.slice(1)] })
+  assert.deepEqual(reviewed(), ['a', 'c'])
+  await page.by('data-testid', 'vendor-apply-suggestions').click()
+  assert.deepEqual(updates, [new Map([['custom', own], ['a', fresh.suggested_rate_card], ['c', snapshot[2].suggested_rate_card]])])
+  assert.equal(prices.size, 1)
+  assert.equal(input.value, '7')
+  for (const change of [{ draft: false }, { selected: ['a'] }, { billing: { billing_mode: 'free_pool' } },
+    { account: { ...account, official_pricing: { currency: 'USD', rate_micros: 1e6 } } }]) {
+    await page.render(CatalogPicker, { ...props, ...change })
+    assert.ok(!page.by('data-testid', 'vendor-review-suggestions'))
+  }
+})
+
+test('#28 a provider default blocks batch adoption until cleared or a different provider is chosen', async t => {
+  const { page, key, writes } = await editor(t, {}, () => ({ model_cards: [detected('a'), detected('b')] }))
+  const action = name => page.by('data-testid', 'vendor-' + name)
+  async function discover() {
+    await key.input('DRAFT_MARKER')
+    await action('discover').click()
+    await action('select-filtered').click()
+  }
+  await discover()
+  assert.ok(action('review-suggestions'))
+  const field = page.tags('input').find(n => n.name === 'cache_write_microdollars_per_1m')
+  await field.input('0')
+  assert.ok(!action('review-suggestions'))
+  await field.input('')
+  assert.ok(action('review-suggestions'))
+  await field.input('1')
+  await page.tags('input').find(n => n.value === 'lab1').click()
+  await discover()
+  assert.ok(action('review-suggestions'))
+  assert.equal(writes().length, 2)
 })
 
 test('native publish applies inline output edits to staged protocols, preserves cache rates and syncs once', async t => {
@@ -2087,11 +2358,12 @@ async function addBound(page, id, base) {
   await page.button('Add').click()
 }
 
-async function setDraftRate(page, id) {
+async function setDraftRate(page, id, cacheRead) {
   const row = page.by('data-model-id', id)
   await row.by('data-testid', 'vendor-price').click()
   await row.all(n => n.name === 'input')[0].input('1')
   await row.all(n => n.name === 'output')[0].input('3')
+  if (cacheRead !== undefined) await row.all(n => n.name === 'cacheRead')[0].input(cacheRead)
   await row.by('data-testid', 'vendor-save-price').click()
 }
 

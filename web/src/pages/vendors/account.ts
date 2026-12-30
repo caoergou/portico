@@ -169,6 +169,7 @@ export function catalogRate(model: Model): Rate {
 export function suggestedRate(model: Model): Rate | undefined {
   const src = model.suggested_rate_card
   if (!src || src.input_microdollars_per_1m == null || src.output_microdollars_per_1m == null) return undefined
+  if (src.currency != null && typeof src.currency !== "string") return undefined
   const cur = src.currency?.trim().toUpperCase() || "USD"
   if (!/^[A-Z]{3}$/.test(cur)) return undefined
   const rate: Rate = {
