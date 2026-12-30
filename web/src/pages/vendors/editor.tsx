@@ -13,7 +13,7 @@ import { useHeldDraft, useKept } from "@/lib/drafts"
 import { demoMessage, originMismatch, usePortal } from "@/lib/portal"
 import { groupLabel, isCredentialErrorState } from "../overview/overview-data"
 import {
-  addressConflict, credentialAllowed, defaultBillingModeForEndpoint, defaultPresetPattern, endpoint, expandEndpoint,
+  accountRates, addressConflict, credentialAllowed, defaultBillingModeForEndpoint, defaultPresetPattern, endpoint, expandEndpoint,
   iamAddress, knownCredential, matchingPreset, matchingPresetRegion, parseBillingPolicy, parsePaste, protocolAddress,
   rateFields, rateInDisplay, rates, regionChoiceValue, sameTerms, serviceAccountAddress, shouldInterceptSmartPaste, priceRequest, validKey, OfficialPricingError, type Draft,
 } from "./account"
@@ -35,7 +35,7 @@ type Live = { model_cards: Model[]; truncated: boolean }
 type FeedbackKey =
   | "resetOrigin" | "reject" | "pasted" | "invalid" | "imported" | "ambiguous"
   | "refreshKey" | "vertexOnly" | "replacement" | "selectAtLeastOne"
-  | "invalidAddress" | "missingKey" | "invalidKey" | "invalidSlug" | "invalidRates"
+  | "invalidAddress" | "missingKey" | "invalidKey" | "invalidSlug" | "invalidRates" | "suggestionConflict"
   | "invalidCostFactor" | OfficialPricingError["key"] | "officialWait" | "trimmedSuffix" | "priceCurrencyChanged"
 
 const validEntitlements = (e: Entitlements) => Array.isArray(e.groups) && Array.isArray(e.default_groups)
@@ -126,6 +126,8 @@ function Editor({ missing, fullPage, account: current, accounts, directory, grou
   )
   const [billingTouched, setBillingTouched] = React.useState(false)
   const [prices, setPrices] = React.useState(new Map<string, Rate>())
+  // A manual edit replaces the price object. Undo can restore the reviewed one.
+  const reviewedPrices = React.useRef(new WeakSet<Rate>())
   const billing = React.useMemo(() => ({ ...account, billing_mode: billingMode }), [account, billingMode])
   const [baseModels, setBaseModels] = React.useState(new Map<string, string>())
   const [selected, setSelected] = React.useState<string[]>([])
@@ -193,7 +195,13 @@ function Editor({ missing, fullPage, account: current, accounts, directory, grou
     setNarrowestGroups(prev => (prev ?? defaultGroups).filter(item => nextSet.has(item)))
     setConfirm(false)
   }
+  function updatePrices(next: Map<string, Rate>, reviewed: Rate[] = []) {
+    for (const rate of reviewed) reviewedPrices.current.add(rate)
+    if (feedback === "suggestionConflict") clearFieldError()
+    setPrices(next)
+  }
   function pick(next: string[]) {
+    if (feedback === "suggestionConflict") clearFieldError()
     setSelected(next)
     if (feedback === "selectAtLeastOne" && next.length) setFeedback(undefined)
   }
@@ -434,6 +442,14 @@ function Editor({ missing, fullPage, account: current, accounts, directory, grou
       if (form.has("rate_currency")) card = rates(form, account?.rate_card)
     } catch {
       throw new InvalidField("rates", "invalidRates")
+    }
+    if (!account && card) {
+      // Defaults entered after review can replace or remove cache prices at save time.
+      const reviewed = new Map([...prices].filter(([id, rate]) => selected.includes(id) && reviewedPrices.current.has(rate)))
+      for (const [id, effective] of accountRates(reviewed, card)) {
+        const price = reviewed.get(id)
+        if (rateFields.some(([key]) => price?.[key] !== effective[key])) throw new InvalidField("rates", "suggestionConflict")
+      }
     }
     let policy
     try {
@@ -774,7 +790,7 @@ function Editor({ missing, fullPage, account: current, accounts, directory, grou
                 data-testid="vendor-discover" onClick={discover}><DownloadIcon />{reading ? t("shell.loading") : t("vendors.fetch")}</Button>}
               </div>
               {preset?.model_catalog !== false && !endpoint(base) && <p className="text-xs text-muted-foreground">{t("vendors.fetchAddress")}</p>}
-              <CatalogPicker billing={billing} draft hasDefaultPrice={hasDefaultPrice} prices={prices} setPrices={setPrices} baseModels={baseModels} setBaseModels={setBaseModels} key={pid + ":" + (draftOrigin(base) ?? "")} preset={preset} base={base} snapshot={live?.model_cards} truncated={live?.truncated} selected={selected} change={pick} onNames={setNames} />
+              <CatalogPicker billing={billing} draft hasDefaultPrice={hasDefaultPrice} prices={prices} setPrices={updatePrices} baseModels={baseModels} setBaseModels={setBaseModels} key={pid + ":" + (draftOrigin(base) ?? "")} preset={preset} base={base} snapshot={live?.model_cards} truncated={live?.truncated} selected={selected} change={pick} onNames={setNames} />
             </section>}
           </div>
         </div>

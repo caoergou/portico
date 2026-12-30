@@ -17,7 +17,7 @@ import { BaseModel } from "./base-model"
 import { ContractPrice } from "../models/facts"
 import type { Otherwise } from "../models/price-form"
 import { PriceWhenAdded } from "./official-pricing"
-import { PriceEditor } from "./price"
+import { PriceEditor, type PriceEdit } from "./price"
 import { canPick, catalogQuery, catalogRate, contractOf, formatRatePair, normalizeModel, priceBeforeSaving, rateFields, suggested, suggestedRate, validModel, type Billing } from "./account"
 import { validCard } from "./actions"
 import { SORTS, modelFamilies, partitionCatalog, releaseDate, shownPrice, sortModels, type Sort } from "./catalog-list"
@@ -33,7 +33,7 @@ type PickerProps = {
   selected: string[]
   change: (selected: string[]) => void
   prices: Map<string, Rate>
-  setPrices: (prices: Map<string, Rate>) => void
+  setPrices: (prices: Map<string, Rate>, reviewed?: Rate[]) => void
   baseModels?: Map<string, string>
   setBaseModels?: (baseModels: Map<string, string>) => void
   configured?: Set<string>
@@ -155,10 +155,11 @@ function ReviewSuggestions({ offers, selected, apply, applied }: {
   </>
 }
 
-type RowActions = { toggle: (id: string) => void; setPrice: (id: string, rate?: Rate) => void; edit: (id: string, open: boolean) => void }
+type RowActions = { toggle: (id: string) => void; setPrice: (id: string, rate?: Rate) => void; edit: (id: string, open: boolean, pending?: PriceEdit) => void }
 type RowProps = {
   model: CatalogModel; checked: boolean; full: boolean; role?: Role; override?: Rate; baseModel?: string; actions: RowActions
   editingDraft: boolean
+  pending?: PriceEdit
   detected?: Rate
   /** The directory has not answered, so nothing is known about the model. */
   unread: boolean
@@ -168,7 +169,7 @@ type RowProps = {
   draft?: boolean
 }
 
-const CatalogRow = React.memo(function CatalogRow({ model: m, checked, full, role, override, baseModel, actions, unread, billing, charging, draft, editingDraft, detected }: RowProps) {
+const CatalogRow = React.memo(function CatalogRow({ model: m, checked, full, role, override, baseModel, actions, unread, billing, charging, draft, editingDraft, pending, detected }: RowProps) {
   const { t, locale } = useI18n()
   const [editingSaved, setEditingSaved] = React.useState(false)
   const editing = draft ? editingDraft : editingSaved
@@ -194,6 +195,7 @@ const CatalogRow = React.memo(function CatalogRow({ model: m, checked, full, rol
     note: draft ? t("vendors.beforeBilling") : preferred && preferred !== rate.currency ? t("vendors.preferredFirst", preferred) : undefined }
   const amount = contract && override ? <ContractPrice price={{ source: "rate_card", currency: shown.currency, input: shown.input ?? null, output: shown.output ?? null }} type={type} /> : charging && !price ? <span className="text-xs whitespace-normal">{unpriced}</span> : unknown && !price ? <Unread label={t("vendors.price")} /> : <span><PriceText price={shown} type={type} /></span>
   const editor = (otherwise?: Otherwise) => <PriceEditor close={() => setEditing(false)} rate={rate} contract={contract} type={type} otherwise={otherwise}
+    pending={pending} remember={draft ? edit => actions.edit(m.id, true, edit) : undefined}
     save={value => actions.setPrice(m.id, value)} remove={override ? () => actions.setPrice(m.id) : undefined} />
   return <ModelRow id={m.id} name={m.name} title={localizedCopy(locale, m.description, m.description_zh) || undefined} muted={!pickable && !checked}
     pick={{ checked: checked || added, tickable: pickable, highlight: checked, disabled: !checked && (!pickable || full), toggle: () => actions.toggle(m.id) }}
@@ -271,7 +273,8 @@ export function CatalogPicker({
   const families = React.useMemo(() => modelFamilies(pool, preset), [pool, preset])
   const sorted = React.useMemo(() => sortModels(models, sort), [models, sort])
   const marked = React.useMemo(() => new Set(selected), [selected])
-  const [editing, setEditing] = React.useState<ReadonlySet<string>>(new Set())
+  // Filtering and collapsing unmount rows. Keep open drafts by provider model ID.
+  const [editing, setEditing] = React.useState<ReadonlyMap<string, PriceEdit | undefined>>(new Map())
   const applied = React.useRef<HTMLParagraphElement>(null)
   // The row and the review use the same offers, before filtering or folding the list.
   const suggestions = React.useMemo(() => {
@@ -290,7 +293,7 @@ export function CatalogPicker({
   if (draft && snapshot && !account && !hasDefaultPrice && !billing?.rate_card && (billing?.billing_mode ?? "paygo") === "paygo") {
     for (const id of marked) {
       const offer = suggestions.get(id)
-      if (!offer || editing.has(id)) continue
+      if (!offer || editing.has(id) || baseModels?.has(id)) continue
       // A partial catalog price can include a cache amount even without a pair.
       const listed = catalogRate(offer.model)
       if (listed.cache_read_microdollars_per_1m == null && listed.cache_write_microdollars_per_1m == null) batch.push(offer)
@@ -299,7 +302,7 @@ export function CatalogPicker({
   function applySuggestions() {
     const next = new Map(prices)
     for (const { model, rate } of batch) next.set(model.id, rate)
-    setPrices(next)
+    setPrices(next, batch.map(offer => offer.rate))
   }
 
   const extras = React.useMemo(
@@ -346,14 +349,19 @@ export function CatalogPicker({
   function renderRow(m: CatalogModel) {
     return <CatalogRow key={m.id} model={m} checked={marked.has(m.id)} full={full}
       role={recommended.get(m.id)} override={prices.get(m.id)} baseModel={baseModels?.get(m.id)} actions={actions} unread={unread && !known.has(m.id)} billing={billing} draft={draft}
-      charging={contractOf(account) && account} editingDraft={editing.has(m.id)} detected={suggestions.get(m.id)?.rate} />
+      charging={contractOf(account) && account} editingDraft={editing.has(m.id)} pending={editing.get(m.id)} detected={suggestions.get(m.id)?.rate} />
   }
 
   // Rows get one stable object, so ticking a model redraws that row only.
   const current = React.useRef<RowActions>(null)
   React.useEffect(() => {
     current.current = {
-      edit: (id, open) => setEditing(prev => prev.has(id) === open ? prev : toggled(prev, id)),
+      edit: (id, open, pending) => setEditing(prev => {
+        const next = new Map(prev)
+        if (open) next.set(id, pending)
+        else next.delete(id)
+        return next
+      }),
       toggle(id) {
         if (!known.has(id)) setEntered(ids => ids.includes(id) ? ids : [...ids, id])
         change(marked.has(id) ? selected.filter(item => item !== id) : [...selected, id])
@@ -367,7 +375,7 @@ export function CatalogPicker({
     }
   })
   const [actions] = React.useState<RowActions>(() => ({
-    edit: (id, open) => current.current?.edit(id, open),
+    edit: (id, open, pending) => current.current?.edit(id, open, pending),
     toggle: id => current.current?.toggle(id),
     setPrice: (id, rate) => current.current?.setPrice(id, rate),
   }))

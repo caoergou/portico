@@ -2,15 +2,19 @@ import * as React from "react"
 import { PortalErrorView } from "@/components/portal"
 import { Button } from "@/components/ui/button"
 import { useI18n } from "@/i18n"
-import { draftOf, PriceForm, priceSettings, type Otherwise, type PriceProblem } from "../models/price-form"
+import { draftOf, PriceForm, priceSettings, type Otherwise, type PriceDraft, type PriceProblem } from "../models/price-form"
 import { editableRate } from "../models/validation"
 import { rateToEdit } from "./account"
 import type { OfficialTerms, Rate } from "./contract"
 
 /** False when nothing was written, so that the form stays open. */
 type Written = void | boolean | Promise<void | boolean>
+/** Keep typed amounts in the currency in which the edit began. */
+export type PriceEdit = { rate: Rate; draft: PriceDraft }
 type Props = {
   rate: Rate
+  pending?: PriceEdit
+  remember?: (edit: PriceEdit) => void
   save: (value: Rate) => Written
   /** Removes the administrator's own price. Absent when there is none. */
   remove?: () => Written
@@ -24,11 +28,12 @@ type Props = {
 
 /** Draft-only price editor for catalog selection before a model is saved.
  * Saved bindings on /vendors/:id use the shared SupplierSettings editor. */
-export function PriceEditor({ rate: saved, save, remove, otherwise, contract, type, disabled, close }: Props) {
+export function PriceEditor({ rate: saved, pending, remember, save, remove, otherwise, contract, type, disabled, close }: Props) {
   const { t } = useI18n()
-  const rate = rateToEdit({ ...saved, currency: saved.currency?.trim().toUpperCase() || "USD" }, !!remove, contract)
+  const rate = pending?.rate ?? rateToEdit({ ...saved, currency: saved.currency?.trim().toUpperCase() || "USD" }, !!remove, contract)
   const before = draftOf(rate)
-  const [draft, setDraft] = React.useState(before)
+  const [local, setLocal] = React.useState(before)
+  const draft = pending?.draft ?? (remember ? before : local)
   const [saving, setSaving] = React.useState(false)
   const [error, setError] = React.useState<unknown>()
   const [problem, setProblem] = React.useState<PriceProblem>()
@@ -52,7 +57,9 @@ export function PriceEditor({ rate: saved, save, remove, otherwise, contract, ty
     close()
   }
   function edit(next: Partial<typeof draft>) {
-    setDraft({ ...draft, ...next })
+    const amounts = { ...draft, ...next }
+    if (remember) remember({ rate, draft: amounts })
+    else setLocal(amounts)
     setProblem(undefined)
   }
   if (!editableRate(rate)) return <p className="text-xs text-warning">{t("models.readOnlyRate")}</p>
