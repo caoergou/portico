@@ -15,21 +15,33 @@ import { clientPart } from "@/lib/client-name"
 import { formatDuration } from "@/lib/time"
 import { useTime } from "@/lib/time-zone"
 import { cn } from "@/lib/utils"
-import { formatMoney, inDisplay, money } from "@/lib/currency"
+import { formatMoney, formatUnitMoney, inDisplay, toDisplay, unitMoney } from "@/lib/currency"
 import { formatPercent } from "../overview/overview-data"
-import { bars, indexSteps, peak, ranked, runs, type IndexedStep, type Metric, type Order } from "./steps"
+import { bars, indexSteps, normalizedCost, peak, ranked, runs, type IndexedStep, type Metric, type Order } from "./steps"
 import { Outcome, statusText } from "../traces/detail"
 import { shownStatus } from "../traces/data"
 import { amount, charge, ratio, size, type Amounts, type ContextCliff, type Detail, type Step, type Summary } from "./data"
 
+// Division can move a fractional converted amount across a rounding boundary.
+// Use the same precision as the ranking for both the step and its small total.
+function costLabel(micro: number, code: string, format = formatUnitMoney) {
+  const value = normalizedCost(micro) / 1e6
+  // At the limit of floating-point range only the less-than label is reliable.
+  if (micro > 0 && value === 0) return formatMoney(Number.MIN_VALUE, code)
+  return format(normalizedCost(value), code)
+}
+
 export function Amount({ values, pending }: { values: Amounts; pending: number }) {
   const { t } = useI18n()
   // Micro-units convert like whole units; amounts without a rate keep their currency.
-  const items = Object.entries(inDisplay(values ?? {})).map(([code, value]) => [code, Math.round(value)] as const)
+  const items = Object.entries(inDisplay(values ?? {}))
   return <>
     {items.length ? items.map(([code, value]) => {
-      const exact = amount(value, code)
-      const shown = formatMoney(value / 1_000_000, code)
+      // Keep at least the precision of the step label for tiny totals.
+      const tiny = value > 0 && value < 1000
+      const micro = tiny ? value : Math.round(value)
+      const exact = tiny ? costLabel(micro, code) : amount(micro, code)
+      const shown = tiny ? costLabel(micro, code, formatMoney) : formatMoney(micro / 1e6, code)
       return <div key={code} title={exact !== shown ? exact : undefined}>{shown}</div>
     }) : "—"}
     {pending > 0 && <div className="text-xs text-warning">{t("sessions.pending", pending)}</div>}
@@ -127,7 +139,15 @@ function Totals({ row: r, failed }: { row: Summary; failed: number }) {
   </>
 }
 
-const price = (step: Step, t: T) => charge(step, t, (micro, code) => money(micro / 1e6, code))
+function price(step: Step, t: T) {
+  return charge(step, t, (micro, code) => {
+    // Convert before dividing so tied steps also agree at a rounding boundary.
+    const [shown, converted] = toDisplay(micro, code)
+    // Keep the usual two-decimal conversion above one whole unit.
+    if (converted >= 1e6) return unitMoney(micro / 1e6, code)
+    return costLabel(converted, shown)
+  })
+}
 
 function Chart({ rows, session, metric, change, select }: {
   rows: IndexedStep[]; session: Summary; metric: Metric; change: (mode: Metric) => void; select: (row: IndexedStep) => void
@@ -140,7 +160,8 @@ function Chart({ rows, session, metric, change, select }: {
   // Confirmed totals can include partial charges for steps not in the ranking.
   const total = cost ? rows.reduce((sum, row) => sum + (row.cost ?? 0), 0) : session.latency_ms
   const value = (r: IndexedStep) => t("timeline.step", r.number, cost ? price(r.step, t) : formatDuration(r.time, locale, t))
-  const share = total > 0 && high <= total ? t(omitted ? "timeline.comparable" : "timeline.total", formatPercent(high / total, locale)) : ""
+  const basis = omitted ? "timeline.comparable" : cost ? "timeline.totalCost" : "timeline.total"
+  const share = total > 0 && high <= total ? t(basis, formatPercent(high / total, locale)) : ""
   return <div className="my-2 space-y-1 text-xs">
     <div className="flex items-center justify-between gap-2">
       <Heading level={3}>{t("timeline.chart")}</Heading>
@@ -265,7 +286,7 @@ export function Timeline({ data, start, open, hidden = false }: TimelineProps) {
               <Facts row={row} session={data.session} />
               {grouped ? <span className="text-primary">{t("timeline.expand", number, last)}</span> : <>
                 <span className="text-muted-foreground">{formatDuration(s.latency_ms, locale, t)}</span>
-                <span className="font-semibold md:w-24 md:text-right">{price(s, t)}</span>
+                <span className="font-semibold md:min-w-24 md:text-right">{price(s, t)}</span>
               </>}
               <ChevronRight />
             </Button>
