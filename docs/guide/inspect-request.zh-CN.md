@@ -69,7 +69,7 @@
 
 #### 客户端和网关跨地区部署
 
-以 20 KiB/s 上传 2 MiB 约需 102 秒。Tollarch 的 HTTP/1.1 服务默认在 10 秒内读完请求头，读取请求头和正文合计限时 60 秒。长对话每一轮都可能超时。
+以 20 KiB/s 上传 2 MiB 约需 102 秒。Tollarch 默认在 10 秒内读完请求头，随后只要上传持续达到每秒 4096 字节就会保持连接（默认初始宽限 15 秒，总时长上限 15 分钟），可通过 `upload.min_bytes_per_sec` / `TOLLARCH_UPLOAD_MIN_BYTES_PER_SEC` 和 `upload.max_duration` / `TOLLARCH_UPLOAD_MAX_DURATION` 调整。模型 POST 请求也接受 `Content-Encoding: gzip`，明文 HTTP/2（`h2c`）可复用单条连接并发多路传输。默认进度规则下 20 KiB/s 上传 2 MiB 可以完成；在高丢包链路或客户端/代理超时较紧时，附近的请求缓冲代理仍能改善稳定性。
 
 可以在靠近团队的地区部署可信的 HTTPS 反向代理，开启**请求缓冲**。代理先收齐正文，再通过更快的线路发给网关。这有助于避免网关读取超时。客户端仍需上传整个请求。
 
