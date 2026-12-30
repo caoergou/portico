@@ -36,6 +36,52 @@ it("keeps the reach and decision in the row, with grants, usage and cost in deta
   expect(row({ ...item, effective: { ...item.effective, other: null, third: null } })).toContain("+2")
 })
 
+const tier = (above_tokens: number, input: number) => ({
+  above_tokens, input_microdollars_per_1m: input * 1e6, output_microdollars_per_1m: 8e6,
+})
+const base = quote(1, 4)
+const tierChange = {
+  ...item,
+  before: { ...base, tiers: [tier(64_000, 2), tier(32_000, 1.75)] },
+  after: { ...base, tiers: [tier(32_000, 1.75), tier(64_000, 2.5)] },
+}
+
+it("shows the changed tier rather than two identical base prices in the inbox", () => {
+  const html = row(tierChange)
+  expect(html).toContain("Above 64,000 tokens")
+  expect(html).toContain("Input $2.00 → $2.50")
+  for (const text of ["$1.00 → $1.00", "$4.00 → $4.00", "$8.00 → $8.00", "32,000", "Price up"]) expect(html).not.toContain(text)
+  expect(html).toContain("per 1M tokens")
+  expect(html).toContain("Tollarch still uses $1.00 / $2.00")
+})
+
+it("reads each tier in its own provider quote currency in details", () => {
+  const details = view(h(ReviewDetails, { item: { ...tierChange, after: { ...tierChange.after, currency: "EUR" } } }))
+  const upper = details.split(/Above 64,?000 tokens/)[1]
+  expect(upper).toContain("$2.00")
+  expect(upper).toContain("2.50 EUR")
+  expect(upper).not.toContain("$2.50")
+})
+
+it("names added and removed thresholds without substituting a base rate", () => {
+  const html = row({ ...tierChange, after: { ...base, tiers: [tier(128_000, 2.5), tier(32_000, 1.75)] } })
+  expect(html).toContain("Tier removed above 64,000 tokens")
+  expect(html).toContain("Tier added above 128,000 tokens")
+  expect(html).not.toContain(" → ")
+  expect(row({ ...item, before: base, after: tierChange.after })).toContain("Tier added above 32,000 tokens")
+  expect(row({ ...item, before: tierChange.before, after: base })).toContain("Tier removed above 32,000 tokens")
+})
+
+it("keeps a zero cache rate and avoids a false equal arrow for a rounded tier price", () => {
+  const before = { ...base, tiers: [{ ...tier(8_000, 1.001), cache_read_microdollars_per_1m: 200_000 }] }
+  const after = { ...base, tiers: [{ ...tier(8_000, 1.002), cache_read_microdollars_per_1m: 0 }] }
+  const html = row({ ...item, before, after })
+  expect(html).toContain("Above 8,000 tokens")
+  expect(html).toContain("Cache read $0.20 → $0.00")
+  expect(html).not.toContain("$1.00 → $1.00")
+  expect(html).toContain("Input price changed")
+})
+
 it("reports a percentage only for matching, comparable changes", () => {
   expect(row({ ...item, after: quote(1, 8) })).toContain("Price down 20%")
   for (const after of [quote(1, 10), quote(1.5, 12, "EUR"), quote(1.5, 11.999999)]) {
