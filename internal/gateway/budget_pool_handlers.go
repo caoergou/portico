@@ -654,7 +654,7 @@ func (g *Gateway) handleBillingGroup(w http.ResponseWriter, r *http.Request) {
 		actor := g.auditActor(w, r)
 		state, err = g.Access.SavePrimaryBilling(r.Context(), id, access.BillingGroup{
 			GroupID: *in.GroupID, Revision: *in.Revision,
-		}, access.AuditEvent{Actor: actor.actor, AuthMethod: actor.authMethod, RequestID: actor.requestID})
+		}, access.AuditEvent{Actor: actor.actor, AuthMethod: actor.authMethod, RequestID: actor.requestID, CreatedAt: actor.eventTime()})
 	default:
 		w.Header().Set("Allow", "GET, HEAD, PUT")
 		w.WriteHeader(http.StatusMethodNotAllowed)
