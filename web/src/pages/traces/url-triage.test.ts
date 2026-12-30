@@ -140,6 +140,15 @@ describe("Cross-page pre-filtered triage deep-links and URL state hydration", ()
         return html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ")
       }
       const shown = chips("status=provider_failure&provider_model=lab%2Fopus")
+      const scope = language === "en"
+        ? "A backup can answer after a provider fails. Totals count each request once."
+        : "每笔请求只计一次。供应商调用失败后，备用供应商仍可能成功响应。"
+      expect(shown).toContain(scope)
+      expect(chips("status=provider_failure&account=lab")).toContain(scope)
+      expect(chips("status=failure")).not.toContain(scope)
+      const account = chips("status=provider_failure&attempt_account=lab")
+      expect(account).not.toContain(scope)
+      expect(account).toContain(language === "en" ? "once per request. Records show the full request." : "每笔请求计一次。记录显示完整请求。")
       expect(shown).toContain(failed)
       expect(shown).toContain(model)
       expect(shown).toContain("lab/opus")

@@ -80,6 +80,8 @@ export function FilterBar({ query, names, services = [], choices, search, ip, ma
     { id: "ip", kind: "text", label: t("request.ip"), value: get("ip"), placeholder: t("traces.ipExample"), error: ip.refused ? t("traces.ipInvalid") : undefined, checking: ip.checking, retry: ip.retry, shown: ip.shown },
     { id: "multiple", kind: "flag", label: t("traces.multiple"), value: get("multiple") === "1" ? "1" : "", on: t("traces.multipleOn") },
   ]
+  const scope = get("attempt_account") ? t("models.activityScope")
+    : get("status") === "provider_failure" ? t("traces.providerFailureScope") : ""
   // Search and period have their own way back, so they stay.
   const shared = {
     fields,
@@ -88,7 +90,7 @@ export function FilterBar({ query, names, services = [], choices, search, ip, ma
   }
   return (
     <div className="space-y-2.5">
-      {get("attempt_account") && <p className="text-xs text-muted-foreground">{t("models.activityScope")}</p>}
+      {scope && <p className="text-xs text-muted-foreground">{scope}</p>}
       <ListFilters {...shared} period={<QueryPeriod query={query} update={update} options={periods} standard={DEFAULT_TRACES_RANGE} />}
         search={<form onSubmit={(e) => {
           e.preventDefault()
