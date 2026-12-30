@@ -108,7 +108,6 @@ type routerState struct {
 	now              func() time.Time
 	health           map[string]*healthEntry
 	accountPauses    map[string]*accountPauseEntry
-	weights          map[string]int
 	persistedWeights map[string]int
 	wrr              map[string]*wrrBucket
 	headroom         map[string]*UpstreamHeadroomSnapshot
@@ -120,7 +119,6 @@ func (g *Gateway) router() *routerState {
 			now:              time.Now,
 			health:           make(map[string]*healthEntry),
 			accountPauses:    make(map[string]*accountPauseEntry),
-			weights:          make(map[string]int),
 			persistedWeights: make(map[string]int),
 			wrr:              make(map[string]*wrrBucket),
 			headroom:         make(map[string]*UpstreamHeadroomSnapshot),
@@ -140,20 +138,6 @@ func (g *Gateway) SetRouterClock(now func() time.Time) {
 		return
 	}
 	rs.now = now
-}
-
-// SetDeploymentWeight sets the Smooth WRR weight for a deployment ID. Values <= 0
-// reset to DefaultDeploymentWeight (1).
-func (g *Gateway) SetDeploymentWeight(id string, weight int) {
-	rs := g.router()
-	rs.mu.Lock()
-	defer rs.mu.Unlock()
-	if weight <= 0 {
-		delete(rs.weights, id)
-	} else {
-		rs.weights[id] = weight
-	}
-	clear(rs.wrr)
 }
 
 // DeploymentWeight returns the configured Smooth WRR weight for id (default 1).
@@ -180,9 +164,6 @@ func (rs *routerState) syncChannelWeightsLocked(rows []Channel) {
 }
 
 func (rs *routerState) deploymentWeightLocked(id string) int {
-	if w := rs.weights[id]; w > 0 {
-		return w
-	}
 	if w := rs.persistedWeights[id]; w > 0 {
 		return w
 	}
