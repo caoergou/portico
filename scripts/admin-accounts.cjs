@@ -727,7 +727,7 @@ test('an account charges official prices only after the effect on each model was
     await field('official_pricing').click()
     // The gateway does not use the default prices then, and keeps them because the save leaves them out.
     assert.equal(field('input_microdollars_per_1m'), undefined)
-    assert.match(page.by('data-default-rates-off', '').textContent, /default prices of the provider are not used.*saved ones stay, and apply again/)
+    assert.match(page.by('data-default-rates-off', '').textContent, /default prices of the provider are not used.*Your saved default prices apply again when you turn this setting off/)
     await field('cost_factor').input('0.9')
     await choose(page, 'Charged in', 'CNY')
     await field('official_rate').input('7.2')
