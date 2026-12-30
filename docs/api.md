@@ -702,6 +702,8 @@ All four wire protocols share one authorization check, resilient candidate route
 | `POST /v1beta/models/{model}:countTokens` | Google Gemini Token Counting | `x-goog-api-key: <key>` or `Authorization: Bearer <key>` | Forwards native token counting for authorized Gemini models |
 | `GET /v1beta/models` | Google Gemini Model List | `x-goog-api-key: <key>` or `Authorization: Bearer <key>` | Lists only authorized, routable models that support the native `gemini` protocol |
 
+`POST /v1/chat/completions`, `POST /v1/responses`, `POST /v1/messages`, `POST /v1/messages/count_tokens`, `POST /v1/embeddings`, `POST /v1/rerank`, `POST /v1/decisions`, and `POST /v1beta/models/*` accept a single `Content-Encoding: gzip` (or `x-gzip`) or `identity` header. Wire bytes stay metered in `body_bytes`. Both wire and decoded bodies enforce the endpoint limit (16 MiB, 1 MiB for `/v1/decisions`, or 256 KiB in the public demo), and decoded bodies enforce a 100:1 expansion ratio bound above 64 KiB (`413 request_too_large`). Corrupt or truncated `gzip` payloads return `400 invalid_request`; unsupported, empty, malformed, or stacked encodings return `415 unsupported_content_encoding` with `Accept-Encoding: gzip`.
+
 ### Native Gemini request rules
 
 - Send your personal key in the `x-goog-api-key` or `Authorization: Bearer` header. Any `/v1beta/*` request carrying a `?key=` query parameter (including an empty `?key=`) is rejected with `400` and an `X-Tollarch-Request-Id` before authentication so personal keys never appear in URLs or logs.
@@ -866,6 +868,7 @@ For embeddings and reranking, Tollarch uses the price it read before sending the
 | 409 | `conflict` | — | The limits settings revision is stale. Reload the settings before reapplying the change. |
 | 413 | `request_too_large` | — | The request body exceeds the size limit. |
 | 413 | `video_too_large` | — | The clip is larger than 8 MiB. |
+| 415 | `unsupported_content_encoding` | — | The `Content-Encoding` header is not supported on this endpoint. Send the body uncompressed or compressed with `gzip`. |
 | 429 | `quota_exhausted` | Yes | The daily usage limit has been reached. `true` in the last five minutes before the reset. |
 | 429 | `session_paused` | Yes | This task is paused and no request was sent to the provider. `true` in the last five minutes of the pause. |
 | 502 | `upstream_outcome_unknown` | — | A provider may have accepted the request, but its answer broke off or was unclear. It may have run and been charged. |

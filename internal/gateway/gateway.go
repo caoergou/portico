@@ -1080,10 +1080,12 @@ func bodyLimitForRequest(r *http.Request) int64 {
 		return maxAudioUploadBytes
 	case path == "/v1/audio/speech":
 		return maxAudioSpeechBytes
+	case path == "/v1/decisions":
+		return maxDecisionRequestBytes
 	case path == "/v1/chat/completions", path == "/v1/messages", path == "/v1/messages/count_tokens", path == "/v1/responses", path == "/v1/embeddings", path == "/v1/rerank",
 		strings.HasPrefix(path, "/v1beta/models/"),
 		path == "/portal/api/try/chat/completions", path == "/portal/api/try/messages", path == "/portal/api/try/responses":
-		return 16 << 20
+		return modelRequestBodyBytes
 	case path == "/mcp", strings.HasPrefix(path, "/mcp/"):
 		return 4 << 20
 	case path == "/admin/api/connections", strings.HasPrefix(path, "/admin/api/connections/"):
@@ -1174,20 +1176,20 @@ func (g *Gateway) routes(mux gatewayMux) http.Handler {
 
 		mux.HandleFunc("GET /v1/models", g.dataPlaneAuth(g.handleModels))
 		mux.HandleFunc("GET /v1/me/limits", g.dataPlaneMethodAuth(false, "Authorization, X-API-Key, Cookie", g.handleMeLimits))
-		mux.HandleFunc("POST /v1/chat/completions", g.dataPlaneAuth(g.modelHandler(chatAPI)))
-		mux.HandleFunc("POST /v1/responses", g.dataPlaneAuth(g.modelHandler(responsesAPI)))
-		mux.HandleFunc("POST /v1/embeddings", g.dataPlaneAuth(g.handleEmbeddings))
-		mux.HandleFunc("POST /v1/rerank", g.dataPlaneAuth(g.handleRerank))
-		mux.HandleFunc("POST /v1/decisions", g.dataPlaneAuth(g.handleDecisions))
-		mux.HandleFunc("POST /v1/messages", g.dataPlaneAuthWith(writeAnthropicErr, g.modelHandler(messagesAPI)))
-		mux.HandleFunc("POST /v1/messages/count_tokens", g.dataPlaneAuthWith(writeAnthropicErr, g.handleCountTokens))
+		mux.HandleFunc("POST /v1/chat/completions", g.dataPlaneAuth(g.withModelGzip(modelRequestBodyBytes, false, g.modelHandler(chatAPI))))
+		mux.HandleFunc("POST /v1/responses", g.dataPlaneAuth(g.withModelGzip(modelRequestBodyBytes, false, g.modelHandler(responsesAPI))))
+		mux.HandleFunc("POST /v1/embeddings", g.dataPlaneAuth(g.withModelGzip(modelRequestBodyBytes, false, g.handleEmbeddings)))
+		mux.HandleFunc("POST /v1/rerank", g.dataPlaneAuth(g.withModelGzip(modelRequestBodyBytes, false, g.handleRerank)))
+		mux.HandleFunc("POST /v1/decisions", g.dataPlaneAuth(g.withModelGzip(maxDecisionRequestBytes, false, g.handleDecisions)))
+		mux.HandleFunc("POST /v1/messages", g.dataPlaneAuthWith(writeAnthropicErr, g.withModelGzip(modelRequestBodyBytes, true, g.modelHandler(messagesAPI))))
+		mux.HandleFunc("POST /v1/messages/count_tokens", g.dataPlaneAuthWith(writeAnthropicErr, g.withModelGzip(modelRequestBodyBytes, true, g.handleCountTokens)))
 		mux.HandleFunc("POST /v1/audio/transcriptions", g.dataPlaneAuth(g.handleAudioTranscriptions))
 		mux.HandleFunc("POST /v1/audio/translations", g.dataPlaneAuth(g.handleAudioTranslations))
 		mux.HandleFunc("POST /v1/audio/speech", g.dataPlaneAuth(g.handleAudioSpeech))
 		// 原生 Gemini 数据面路由；?key= 拦截已在 ServeMux 前置中间件统一执行。
 		for _, m := range []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"} {
 			mux.HandleFunc(m+" /v1beta/models", g.dataPlaneAuth(g.handleGeminiModels))
-			mux.HandleFunc(m+" /v1beta/models/", g.dataPlaneAuth(g.handleGeminiModelAction))
+			mux.HandleFunc(m+" /v1beta/models/", g.dataPlaneAuth(g.withModelGzip(modelRequestBodyBytes, false, g.handleGeminiModelAction)))
 			mux.HandleFunc(m+" /v1beta", g.dataPlaneAuth(g.handleGeminiNotFound))
 			mux.HandleFunc(m+" /v1beta/", g.dataPlaneAuth(g.handleGeminiNotFound))
 		}

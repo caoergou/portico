@@ -904,6 +904,7 @@ Concurrent changes return a conflict. Refresh the list and review it again.</p>
 </tr>
 </tbody>
 </table>
+<p><code>POST /v1/chat/completions</code>, <code>POST /v1/responses</code>, <code>POST /v1/messages</code>, <code>POST /v1/messages/count_tokens</code>, <code>POST /v1/embeddings</code>, <code>POST /v1/rerank</code>, <code>POST /v1/decisions</code>, and <code>POST /v1beta/models/*</code> accept a single <code>Content-Encoding: gzip</code> (or <code>x-gzip</code>) or <code>identity</code> header. Wire bytes stay metered in <code>body_bytes</code>. Both wire and decoded bodies enforce the endpoint limit (16 MiB, 1 MiB for <code>/v1/decisions</code>, or 256 KiB in the public demo), and decoded bodies enforce a 100:1 expansion ratio bound above 64 KiB (<code>413 request_too_large</code>). Corrupt or truncated <code>gzip</code> payloads return <code>400 invalid_request</code>; unsupported, empty, malformed, or stacked encodings return <code>415 unsupported_content_encoding</code> with <code>Accept-Encoding: gzip</code>.</p>
 <h3 id="native-gemini-request-rules">Native Gemini request rules</h3>
 <ul>
 <li>Send your personal key in the <code>x-goog-api-key</code> or <code>Authorization: Bearer</code> header. Any <code>/v1beta/*</code> request carrying a <code>?key=</code> query parameter (including an empty <code>?key=</code>) is rejected with <code>400</code> and an <code>X-Tollarch-Request-Id</code> before authentication so personal keys never appear in URLs or logs.</li>
@@ -1332,6 +1333,12 @@ The two supplier response headers now return supplier IDs.</p>
 <td><code>video_too_large</code></td>
 <td>—</td>
 <td>The clip is larger than 8 MiB.</td>
+</tr>
+<tr>
+<td>415</td>
+<td><code>unsupported_content_encoding</code></td>
+<td>—</td>
+<td>The <code>Content-Encoding</code> header is not supported on this endpoint. Send the body uncompressed or compressed with <code>gzip</code>.</td>
 </tr>
 <tr>
 <td>429</td>
