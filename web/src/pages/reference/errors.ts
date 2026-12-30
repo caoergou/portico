@@ -41,6 +41,7 @@ export const ERROR_CODES: readonly ErrorCodeEntry[] = [
   { code: "not_entitled", status: 403, retry: "false", link: { href: "/connect", labelKey: "reference.link_models" } },
   { code: "invalid_request", status: 400, retry: "false", link: { href: "/connect", labelKey: "reference.link_models" } },
   { code: "request_too_large", status: 413, retry: "false" },
+  { code: "unsupported_content_encoding", status: 415, retry: "false" },
   { code: "request_cost_unbounded", status: 400, retry: "false" },
   { code: "unsupported_request_format", status: 400, retry: "false" },
   { code: "invalid_session_pin", status: 400, retry: "false" },

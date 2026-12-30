@@ -367,6 +367,7 @@ var modelErrorCodes = map[string]modelErrorCode{
 	"experimental_capability_hub_disabled": {404, retryUseless},
 	"conflict":                             {409, retryUseless},
 	"request_too_large":                    {413, retryUseless},
+	"unsupported_content_encoding":         {415, retryUseless},
 	"unpriced_model":                       {503, retryUseless},
 	"missing_exchange_rate":                {503, retryUseless},
 	"setup_required":                       {503, retryUseless},

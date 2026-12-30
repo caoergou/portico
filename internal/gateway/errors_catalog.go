@@ -173,6 +173,10 @@ var errorCatalog = map[string]errorTranslations{
 		"en":    {"The request is too large.", "Shorten the input or remove attachments and try again."},
 		"zh-CN": {"请求过大。", "请缩短输入或移除附件后再试。"},
 	},
+	"unsupported_content_encoding": {
+		"en":    {"This request uses a Content-Encoding that Tollarch does not support.", "Send the body uncompressed or compressed with gzip."},
+		"zh-CN": {"此请求使用了 Tollarch 不支持的 Content-Encoding 编码。", "请改为不压缩发送，或改用 gzip 压缩后再试。"},
+	},
 	"upload_incomplete": {
 		"en":    {"The request did not arrive completely.", "Check the network between your client and Tollarch, or send a shorter request, and try again."},
 		"zh-CN": {"请求没有完整传到。", "请检查客户端到 Tollarch 的网络，或缩短请求后重试。"},
