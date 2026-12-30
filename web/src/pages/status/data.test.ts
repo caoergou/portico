@@ -373,9 +373,20 @@ describe("the line about all providers", () => {
   })
 
   it("does not guess from a few requests or without a verdict", () => {
-    expect(draw({ state: "insufficient_samples", provider_requests: 3, provider_failures: 0 })).toContain("Too few requests in the last 24 hours to judge the providers (3)")
+    for (const n of [0, 1, 3]) {
+      const line = draw({ state: "insufficient_samples", provider_requests: n, provider_failures: 0, failure_rate: 0 })
+      expect(line).toContain(`Too few requests to assess provider health · Model requests used for this check in the last 24 hours (${n})`)
+      expect(translate("zh-CN", "health.few", n)).toBe(`近 24 小时有 ${n} 次模型请求计入供应商状态评估，样本不足`)
+    }
     expect(draw({ state: "unknown" })).toContain("the state of the providers is not known")
     expect(renderToStaticMarkup(h(I18nProvider, null, h(HealthLine, { healthy: "GREEN" })))).toContain("the state of the providers is not known")
+  })
+
+  it("counts a failed model request even when the provider did not reply", () => {
+    const line = draw({ state: "insufficient_samples", provider_requests: 1, provider_failures: 1, failure_rate: 1, top_cause: "unreachable" })
+    expect(line).toContain("Too few requests to assess provider health · Model requests used for this check in the last 24 hours (1)")
+    expect(line).toContain("1 of 1 requests to all providers failed in the last 24 hours (100%)")
+    expect(line).toContain('href="/traces?status=provider_failure&amp;type=model&amp;from=')
   })
 
   it("accepts a verdict only when it is complete", () => {
