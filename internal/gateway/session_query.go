@@ -86,6 +86,14 @@ func (g *Gateway) sessionStepLabel(ev meter.LedgerEvent, show bool, lang string)
 	if ev.SessionKeyHash == "" {
 		return "", false
 	}
+	// An interrupted image upload has a receipt and a task marker, but
+	// generation never started. Keep it in billing, like a model upload.
+	if ev.Capability == "tool:image-generation" && ev.Status == "error" {
+		row := meter.EventRow(ev)
+		if !row.AttemptsUnknown && len(row.Attempts) == 0 && rowCause(row) == causeUpload {
+			return "", false
+		}
+	}
 	if name := sessionToolName(ev.Capability); name != nil {
 		return localized(name, lang), true
 	}
@@ -518,6 +526,22 @@ func (g *Gateway) taskView(admin, live bool) http.HandlerFunc {
 				return
 			}
 			s.Active = &active
+			// Dates limit the displayed steps and charges. Pause applies to
+			// the whole marker, even when only a recent skill is visible.
+			if active && !s.hasPausableStep && !live && s.Source != "inferred" {
+				scope := access.UsageFilter{UserID: f.UserID}
+				err := g.visitSessionRows(r.Context(), scope, id, false, func(ev meter.LedgerEvent) error {
+					if ev.SessionKeyHash == id && ev.SessionSource == s.Source && ev.RequestID != "" &&
+						ev.UserID == s.User && ownerKind(ev.PrincipalKind) == s.owner && sessionCapability(ev.Capability) {
+						s.hasPausableStep = true
+					}
+					return nil
+				})
+				if err != nil {
+					writeErr(w, errLedgerUnavailable)
+					return
+				}
+			}
 			if !finish(s) {
 				return
 			}
