@@ -34,6 +34,7 @@ import (
 	"github.com/caoergou/portico/internal/meter"
 	"github.com/caoergou/portico/internal/model"
 	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/portico/internal/quota"
 )
 
 func TestServiceAccountAdminUsageAndCSV(t *testing.T) {
@@ -851,6 +852,31 @@ func TestBillingGroupRequestSnapshot(t *testing.T) {
 	}
 }
 
+// Each call gets a fresh wall-clock start. Choose one zone for the entire
+// fixture, keeping its daily pool at least four hours from either midnight.
+func reconciliationTimezone(at time.Time) string {
+	if hour := at.UTC().Hour(); hour < 4 || hour >= 20 {
+		return "Asia/Shanghai"
+	}
+	return "UTC"
+}
+
+func TestReconciliationTimezone(t *testing.T) {
+	for hour := range 24 {
+		first := time.Date(2026, time.December, 31, hour, 0, 0, 0, time.UTC)
+		for _, at := range []time.Time{first, first.Add(time.Hour - time.Nanosecond)} {
+			loc, err := config.BudgetLocation(reconciliationTimezone(at))
+			if err != nil {
+				t.Fatal(err)
+			}
+			start, end := quota.Window(at, loc, quota.Daily)
+			if at.Sub(start) < 4*time.Hour || end.Sub(at) < 4*time.Hour {
+				t.Fatalf("start %s too close to a daily reset in %s: %s to %s", at, loc, start, end)
+			}
+		}
+	}
+}
+
 func TestBillingGroupReconcilesGatewayAndFOCUS(t *testing.T) {
 	e := limitsFixture(t)
 	ctx := t.Context()
@@ -860,7 +886,8 @@ func TestBillingGroupReconcilesGatewayAndFOCUS(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	setRates(t, e, 0, `{"CNY":0.125}`, "USD")
+	e.g.Cfg.Timezone = reconciliationTimezone(time.Now())
+	setRatesInZone(t, e, 0, `{"CNY":0.125}`, "USD", e.g.Cfg.Timezone)
 	agent, key := serviceAccountIn(t, e, "Runner", "eng", "design")
 	for group, cap := range map[string]int64{"eng": 100_000_000, "design": 200_000_000} {
 		if err := e.g.Access.UpsertGroupSharedPool(ctx, access.GroupSharedPool{

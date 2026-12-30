@@ -43,7 +43,12 @@ func currencyChat(model string) string {
 
 func setRates(t *testing.T, e *env, revision int, rates, display string) {
 	t.Helper()
-	limitsRequest(t, e, "PUT", limitsSettings, "alice", "", fmt.Sprintf(`{"revision":%d,"settings":{"timezone":"UTC","exchange_rates":%s,"display_currency":%q}}`, revision, rates, display), 200)
+	setRatesInZone(t, e, revision, rates, display, "UTC")
+}
+
+func setRatesInZone(t *testing.T, e *env, revision int, rates, display, zone string) {
+	t.Helper()
+	limitsRequest(t, e, "PUT", limitsSettings, "alice", "", fmt.Sprintf(`{"revision":%d,"settings":{"timezone":%q,"exchange_rates":%s,"display_currency":%q}}`, revision, zone, rates, display), 200)
 }
 
 func checkSettled(t *testing.T, ev meter.LedgerEvent, currency string, micros int64, native string, nativeMicros, bps int64) {
