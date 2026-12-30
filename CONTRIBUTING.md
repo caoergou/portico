@@ -87,7 +87,7 @@ Until step 3 sends your branch to GitHub, your changes are in your clone only. W
 
    This reads models.dev again, so your list can differ from the one in the issue. Go by your list: it compares your snapshot with the `main` that your branch starts from. Check the prices in it that are not in the issue. For a second try on the same day, give the branch another name: the commands stop when it is taken.
 
-   **If the last line is `changed=false`, stop here.** The list then says `No differences.`: only the day and the digests are new. Do not commit them, and do not go on to step 3. Nothing has left your clone. What remains there is the new branch, without a new commit, and the changed snapshot file.
+   **If the last line is `changed=false`, stop here.** The list then says `No differences.` The snapshot is identical or differs only in the day or digests. Do not commit it or go on to step 3. The new branch stays local, with no new commit. The snapshot file may be unchanged.
 
 3. **Commit the snapshot and open the pull request:**
 
@@ -101,7 +101,7 @@ Until step 3 sends your branch to GitHub, your changes are in your clone only. W
    - Title: the subject of the commit. First line: `Closes #` with the number of the issue.
    - What changed for the user: the date of the new snapshot, and how many prices, models and providers changed. Your list starts with these numbers.
    - Invariants touched: `none`, only data changes. Card type: behavior.
-   - Verification: the CI run, and how you checked the prices.
+   - Verification: give the final commit, the link to its CI run, the commands and their results, any skipped checks, and how you checked the prices.
    - Counter-examples: one row for each test that you corrected, or `N/A` when there is none.
    - Visual Evidence and Design check: `N/A — no frontend or site visual changes`. Docs synced: not needed, only data changes.
 4. **If the gate fails in a test that states a price,** check the new price on the price page of the provider, and correct the test. Then run the tests of the gate on your machine, commit and send the correction:
@@ -112,7 +112,7 @@ Until step 3 sends your branch to GitHub, your changes are in your clone only. W
    git push
    ```
 
-5. **Squash and merge** after [two rounds of review](AGENTS.md#commits-and-pull-requests), as for any pull request. `Closes #` tells GitHub to close the issue with the merge.
+5. **Squash and merge** only when `check-main` passes on the final commit and [two rounds of review](AGENTS.md#commits-and-pull-requests) have passed. `Closes #` tells GitHub to close the issue with the merge.
 
 To compare again before Tuesday, start a run under **Actions** → **catalog-sync** → **Run workflow**, or with `gh workflow run catalog-sync.yml`. This is what a run sends to GitHub:
 

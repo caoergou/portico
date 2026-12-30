@@ -362,8 +362,8 @@ func TestSnapshotDiffShowsTheMarkForASyncBesideAnAnnouncedPrice(t *testing.T) {
 	}
 }
 
-// Eleven spans of peak hours are longer than any cut, and differ only at the end.
-func TestSnapshotDiffComparesHoursBeforeItCutsThem(t *testing.T) {
+// The spans differ only at the end. Both complete prices fit in the issue.
+func TestSnapshotDiffShowsWholeHoursThatFit(t *testing.T) {
 	hours := func(spans, last int) string {
 		var all []string
 		for i := range spans {
@@ -383,8 +383,8 @@ func TestSnapshotDiffComparesHoursBeforeItCutsThem(t *testing.T) {
 		if strings.Count(full, "19:30-19:31") != 1 || strings.Count(full, "19:31-19:32") != 1 || strings.Contains(full, "cut here") {
 			t.Errorf("%d spans: the full report does not show both hours:\n%s", spans, full)
 		}
-		if spans == 100 && !strings.Contains(summary, " [cut here: ") {
-			t.Errorf("the summary cuts without a mark:\n%s", summary)
+		if strings.Count(summary, "19:30-19:31") != 1 || strings.Count(summary, "19:31-19:32") != 1 || strings.Contains(summary, "cut here") {
+			t.Errorf("%d spans: summary hides the change in the last span (%d bytes)", spans, len(summary))
 		}
 	}
 }
@@ -491,8 +491,29 @@ func TestSnapshotDiffKeepsNamesInsideCode(t *testing.T) {
 	if !strings.Contains(full, `EVIL\u000a`+"```"+`\u000a@someone`) {
 		t.Error("a name with a line break is not recognizable")
 	}
-	if strings.Contains(summary, long) || !strings.Contains(summary, " more characters]") || !strings.Contains(full, long) || strings.Contains(full, "cut here") {
-		t.Error("a long name must be cut in the summary, with a mark, and whole in the full report")
+	if strings.Contains(summary, long) || !strings.Contains(summary, "not shown here") || !strings.Contains(full, long) || strings.Contains(full, "cut here") {
+		t.Error("an oversized name must be counted as omitted in the summary and whole in the full report")
+	}
+}
+
+func TestSnapshotDiffKeepsDistinctIDs(t *testing.T) {
+	providers := func(price int) string {
+		return fmt.Sprintf(`{"lab\nx":{"m":{"a\nb":{"p":{"i":%d}}}},"lab\\u000ax":{"m":{"a\\u000ab":{"p":{"i":%d}}}}}`, price, price+1)
+	}
+	_, summary, full := diffSnapshots(t, writeSnapshot(t, "2026-12-22", providers(1)), writeSnapshot(t, "2026-12-29", providers(2)))
+	for _, report := range []string{summary, full} {
+		contains(t, report, "lab\\u000ax\n  a\\u000ab\n    input: 1 → 2", "lab\\\\u000ax\n  a\\\\u000ab\n    input: 2 → 3")
+	}
+}
+
+func TestSnapshotDiffCountsAnOversizedPriceAsOmitted(t *testing.T) {
+	providers := func(price int) string {
+		return fmt.Sprintf(`{"lab":{"m":{"a":{"op":{"label":"%s%d"}},"b":{"p":{"i":%d}}}}}`, strings.Repeat("large", 14000), price, price)
+	}
+	_, summary, full := diffSnapshots(t, writeSnapshot(t, "2026-12-22", providers(1)), writeSnapshot(t, "2026-12-29", providers(2)))
+	contains(t, summary, "- Changed prices: 2 models, **1 not shown here**", "  b\n    input: 1 → 2")
+	if len(summary) > 60_000 || strings.Contains(summary, "large") || !strings.Contains(full, "large1\" → \"large") || !strings.Contains(full, "large2\"") {
+		t.Error("oversized price must be omitted as a unit only from the summary")
 	}
 }
 

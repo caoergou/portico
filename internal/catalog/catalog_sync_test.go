@@ -68,7 +68,7 @@ esac
 exec "$PYTHON" "$@"
 `
 	snapshotFile  = "internal/catalog/models_dev_snapshot.json"
-	stopCondition = "**If the last line is `changed=false`, stop here.** The list then says `No differences.`: only the day and the digests are new. Do not commit them, and do not go on to step 3. Nothing has left your clone. What remains there is the new branch, without a new commit, and the changed snapshot file."
+	stopCondition = "**If the last line is `changed=false`, stop here.** The list then says `No differences.` The snapshot is identical or differs only in the day or digests. Do not commit it or go on to step 3. The new branch stays local, with no new commit. The snapshot file may be unchanged."
 	onFailure     = "Until step 3 sends your branch to GitHub, your changes are in your clone only. When a command of step 2 or 3 fails, find the cause and start again from step 2."
 	secondTry     = "For a second try on the same day, give the branch another name: the commands stop when it is taken."
 )
@@ -451,7 +451,7 @@ func TestCatalogSyncDoesNotFailForItsLog(t *testing.T) {
 		s.write("issues", "["+tc.issues+"]")
 		s.upstream(tc.price)
 		s.steps = append([]syncStep{}, s.steps...)
-		s.steps[1].Run += " >/dev/full"
+		s.steps[1].Run += " >&-" // A write to the log fails even on hosts without /dev/full.
 		if logs, err := s.try(); err != nil || s.read("writes") != tc.writes {
 			t.Errorf("%s: error %v, writes %q\n%s", name, err, s.read("writes"), logs)
 		}
@@ -637,6 +637,19 @@ func TestCatalogSyncLogGivesNoCommands(t *testing.T) {
 			t.Errorf("%s: commands are not off for the whole log:\n%s", name, log)
 		}
 	}
+}
+
+func TestCatalogSyncGuideWithIdenticalSnapshot(t *testing.T) {
+	t.Parallel()
+	s := newCatalogSync(t)
+	s.write("day", "2026-12-24")
+	clone := s.fake + "/identical"
+	s.run(s.fake, "git", "clone", "-q", "file://"+s.remote, clone)
+	out := s.run(clone, "bash", "-c", guideCommands(t)[0])
+	if !strings.HasSuffix(out, "\nchanged=false") || s.run(clone, "git", "status", "--porcelain") != "" {
+		t.Fatalf("expected an unchanged snapshot, got %s", out)
+	}
+	contains(t, guideSection(t), stopCondition)
 }
 
 // The commands of CONTRIBUTING.md, letter by letter, in both kinds of clone. Only

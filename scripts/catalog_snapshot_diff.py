@@ -24,10 +24,8 @@ import sys
 # GitHub refuses the body of an issue above 65,536 characters. The limit here counts
 # bytes, which are never fewer, and leaves room for the text around the summary.
 DEFAULT_LIMIT = 60_000
-# Only the summary is cut: a line to this many characters, and the models that came or
-# went to this many. It counts fields other than the price. A changed price is left out
-# only when it does not fit.
-LONGEST_LINE = 1_000
+# The summary keeps each entry whole so a listed price always shows both values.
+# Prioritize changes to existing prices over additions and removals.
 LISTED_MODELS = 150
 
 OF_THE_RUN = ("captured_at", "input_sha256", "prices_sha256", "generator_sha256")
@@ -56,6 +54,11 @@ def unique(pairs):
 def clean(text):
     """One printable line: no line break, control, invisible or direction character."""
     return "".join(c if c.isprintable() else re.sub("(....)", r"\\u\1", c.encode("utf-16-be", "surrogatepass").hex()) for c in str(text))
+
+
+def identifier(text):
+    """Keep literal backslashes distinct from the escapes added by clean()."""
+    return clean(text.replace("\\", "\\\\"))
 
 
 def refuse(name):
@@ -199,7 +202,7 @@ def compare(old, new):
     if top:
         facts.append(("the snapshot itself", as_lines(top, {})))
     for provider in sorted(before.keys() | after.keys()):
-        name, was, now = clean(provider), before.get(provider, {"m": {}}), after.get(provider, {"m": {}})
+        name, was, now = identifier(provider), before.get(provider, {"m": {}}), after.get(provider, {"m": {}})
         about = {"n": "name", "a": "address", "p": "package"}
         if provider not in before:
             providers.append((name, [f"    models: {len(now['m'])}", *as_lines(differences({}, now, ("m",)), about)]))
@@ -210,7 +213,7 @@ def compare(old, new):
             if changes:
                 facts.append((name, as_lines(changes, about)))
         for model in sorted(was["m"].keys() | now["m"].keys()):
-            entry = f"  {clean(model)}"
+            entry = f"  {identifier(model)}"
             if model not in was["m"]:
                 price = ", ".join(f"{label} {reading or compact(value)}" for label, (reading, value) in price_facts(now["m"][model]).items() if reading != "")
                 came.append((name, [f"{entry}: {price or 'no price'}"]))
@@ -263,7 +266,6 @@ def render(old, new, sections, limit=None):
                 if limit is not None:
                     if most is not None and shown == most:
                         break
-                    lines = [line if len(line) <= LONGEST_LINE else f"{line[:LONGEST_LINE]} [cut here: {len(line) - LONGEST_LINE} more characters]" for line in lines]
                     size = len("\n".join(lines).encode()) + 1
                     if size > room:
                         continue

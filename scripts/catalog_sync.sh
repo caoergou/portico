@@ -89,7 +89,7 @@ $make_snapshot
 
    This reads models.dev again, so your list can differ from the one in this issue. Go by your list: it compares your snapshot with the \`main\` that your branch starts from. Check the prices in it that are not in this issue. For a second try on the same day, give the branch another name: the commands stop when it is taken.
 
-   **If the last line is \`changed=false\`, stop here.** The list then says \`No differences.\`: only the day and the digests are new. Do not commit them, and do not go on to step 3. Nothing has left your clone. What remains there is the new branch, without a new commit, and the changed snapshot file.
+   **If the last line is \`changed=false\`, stop here.** The list then says \`No differences.\` The snapshot is identical or differs only in the day or digests. Do not commit it or go on to step 3. The new branch stays local, with no new commit. The snapshot file may be unchanged.
 3. **Commit the snapshot and open the pull request:**
 
 $open_pull_request
@@ -99,7 +99,7 @@ $open_pull_request
 
 $correct_a_test
 
-5. **Squash and merge** after [two rounds of review]($site/blob/main/AGENTS.md#commits-and-pull-requests). \`Closes #\` tells GitHub to close this issue with the merge.
+5. **Squash and merge** only when \`check-main\` passes on the final commit and [two rounds of review]($site/blob/main/AGENTS.md#commits-and-pull-requests) have passed. \`Closes #\` tells GitHub to close this issue with the merge.
 
 A later run that finds a difference replaces this text with its own list. One that finds none closes this issue. To start a run now, open [**Actions** → **catalog-sync**]($site/actions/workflows/catalog-sync.yml) and press **Run workflow**.
 
