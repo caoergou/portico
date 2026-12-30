@@ -6,7 +6,7 @@ import { GuardrailAlert } from "@/components/guardrail-alert"
 import { Heading } from "@/components/heading"
 import { usePageLeave } from "@/lib/use-page-leave"
 import { focusWriteError, PortalEmpty, PortalErrorView, PortalLoading, PortalPage } from "@/components/portal"
-import { SidePanel, usePanelAddress } from "@/components/side-panel"
+import { panelId, SidePanel, usePanelAddress } from "@/components/side-panel"
 import { StatusDot } from "@/components/status-dot"
 import { UserPicker } from "@/components/user-picker"
 import { Button } from "@/components/ui/button"
@@ -114,7 +114,17 @@ export default function InboxPage() {
   const pendingRead = usePortal<Pending>(PENDING_URL, 0, validPending)
   const pending = pendingRead.data
   const watching = pending?.watch.some(i => i.kind === "provider_change")
-  const linkedChange = typeof window !== "undefined" && new URLSearchParams(window.location.search).has("providerChange")
+  const search = typeof window === "undefined" ? "" : window.location.search
+  const linkedChange = panelId(search, "providerChange")
+  // A specific notice wins, even while it loads. Remove the other field
+  // before either panel creates the list entry for Back.
+  React.useLayoutEffect(() => {
+    const params = new URLSearchParams(search)
+    if (!params.has("history") || !params.has("providerChange")) return
+    const url = new URL(window.location.href)
+    url.searchParams.delete(linkedChange ? "history" : "providerChange")
+    window.history.replaceState(window.history.state, "", url)
+  }, [search, linkedChange])
   const reviews = useProviderChanges(undefined, !!(linkedChange || watching ||
     pending?.actionable.some(i => i.kind === "provider_change") || pending?.unknown.includes("provider_change")))
   const [notice, say] = React.useState<{ text: string; approved?: AccessRequest; decided?: boolean; unchanged?: boolean } | null>(null)
@@ -127,7 +137,7 @@ export default function InboxPage() {
   const historyTrigger = React.useRef<HTMLButtonElement>(null)
   const driftTrigger = React.useRef<HTMLButtonElement | null>(null)
   const historyPanel = usePanelAddress("history", { scroller: page, ready: !pendingRead.loading && !requests.loading && !drift.loading })
-  const showHistory = historyPanel.id === "1"
+  const showHistory = !reviewInbox.panel.id && historyPanel.id === "1"
   const [historyLoaded, setHistoryLoaded] = React.useState(showHistory)
   if (showHistory && !historyLoaded) setHistoryLoaded(true)
   const history = usePortal<InboxRequests>(showHistory || historyLoaded ? "/admin/api/requests" : null)

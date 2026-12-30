@@ -430,6 +430,40 @@ describe("empty queues and lists", () => {
 })
 
 describe("inbox workbench", () => {
+  it.each([
+    ["history=1&providerChange=notice%201", "providerChange=notice+1", "Atlas Pro"],
+    ["providerChange=gone&history=1", "providerChange=gone", "This notice is no longer in the Inbox."],
+    ["providerChange=%20&history=1", "history=1", "Processed request history"],
+    ["history=1&providerChange=a&providerChange=b", "history=1", "Processed request history"],
+  ])("opens one panel and returns straight to the list for %s", async (query, panel, title) => {
+    const data = {
+      ...populated,
+      "/admin/api/provider-changes": {
+        items: [{ id: "notice 1", model: "Atlas Pro", account: "Atlas", kind: "addition", deferred: false,
+          source: "list", observed: "2026-12-01T00:00:00Z", effective: {} }],
+        unchecked: [],
+      },
+    } as Record<string, unknown>
+    const reads = vi.spyOn(portal, "usePortal").mockImplementation(path => ({
+      data: path ? data[path] : undefined, error: null, loading: false, refreshing: false, reload: vi.fn(),
+    }) as never)
+    const list = "https://portal.invalid/inbox?tag=Ops%2BQA&tag=two"
+    const { container, win, unmount } = await mountHost(createElement(InboxPage), "en", `${list}&${query}#queue`)
+    try {
+      const sheets = container.all().filter(n => n.getAttribute("data-testid") === "mock-sheet-open")
+      expect(sheets).toHaveLength(1)
+      expect(sheets[0].textContent).toContain(title)
+      expect(reads.mock.calls.map(([path]) => path)).not.toContain(panel === "history=1" ? "/admin/api/provider-changes" : "/admin/api/requests")
+      expect(win.location.href).toBe(`${list}&${panel}#queue`)
+      expect(win.history.length).toBe(2)
+      await act(async () => { win.history.back() })
+      expect(win.location.href).toBe(`${list}#queue`)
+      expect(container.byTestId("mock-sheet-open")).toBeUndefined()
+    } finally {
+      await unmount()
+    }
+  })
+
   it("renders count-free idle history label, decisions in words with explicit personal scope, searchable owner picker, and deep-linked budget member URL", () => {
     vi.spyOn(portal, "usePortal").mockImplementation((path) => ({
       data: path ? populated[path] : undefined,
