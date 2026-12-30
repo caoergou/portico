@@ -176,6 +176,7 @@ Start with the costliest request to check latency, cache usage and failures.
 - For models added in the console, provider attempts for one call share a request ID. A statically configured model without a hold can have a different request ID for each attempt.
 - **Before pausing**, check for a distinct run or session ID. A shared prompt cache key cannot identify a job. Time-window estimates cannot be paused or used for exact cost allocation.
 - A pause blocks later matching requests. Calls already sent may still incur charges. Tollarch cannot stop an external job. Check the system running it for completion and output quality.
+- A paused task cannot read authorized skill files or download an archive containing them with the same run or session ID. HTTP returns `429 session_paused`. The MCP tool `get_skill` returns an error with a request ID. The refused read costs nothing. Resume the task or wait for the pause to expire before trying again.
 
 </details>
 
