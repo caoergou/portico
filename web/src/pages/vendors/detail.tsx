@@ -443,15 +443,15 @@ export function AccountDetail({ edited, fullPage, back, refreshAction, stats, ac
       refresh()
     } catch (e) { setError(e) } finally { setBusy(undefined) }
   }
-  // The gateway saves the routes of one public model at a time, so each public model has its own row.
-  const rows = providerRows(account.deployments, d => d.public_model)
-    .sort((a, b) => a.routes[0].public_model.localeCompare(b.routes[0].public_model) || a.upstream.localeCompare(b.upstream))
   // Only the gateway knows whether a disabled format counts against the supplier.
   // Use its verdict for both the total and the explanation on each row.
   const supplierByRoute = new Map<string, SupplierStatus>()
   for (const s of directory.suppliers ?? []) {
     for (const f of s.formats) supplierByRoute.set(f.route_id, s)
   }
+  // The gateway saves the routes of one public model at a time, so each public model has its own row.
+  const rows = providerRows(account.deployments, d => d.public_model)
+    .sort((a, b) => a.routes[0].public_model.localeCompare(b.routes[0].public_model) || a.upstream.localeCompare(b.upstream))
   const unpricedRows = rows.filter(row => supplierByRoute.get(row.routes[0].id)?.unpriced).length
   const activeRow = bindingEditor.active ? rows.find(r => rowEditorKey(r) === bindingEditor.active!.key) : undefined
   const labelOf = ({ public_model, upstream_model }: Route) => public_model === upstream_model ? public_model : `${public_model} (${upstream_model})`
