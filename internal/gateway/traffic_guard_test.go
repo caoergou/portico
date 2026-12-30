@@ -13,9 +13,41 @@ import (
 	"github.com/caoergou/tollarch/internal/meter"
 )
 
+func TestBulkheadDefaultAdmission(t *testing.T) {
+	e := limitsFixture(t)
+	_, hits := addPoolDeployment(t, e, "a", chatAPI, 10, poolReply(chatAPI))
+	// Fill Bob's default allowance without opening 64 simultaneous HTTP requests.
+	var releaseOne func()
+	for range 64 {
+		release, err := e.g.Bulkhead().Acquire(t.Context(), "", "bob")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(release)
+		releaseOne = release
+	}
+	w := limitsRequest(t, e, "POST", "/v1/chat/completions", "", "kb", pinChat, http.StatusTooManyRequests)
+	readActionable(t, w, http.StatusTooManyRequests, "principal_rate_limited")
+	if got := w.Header().Get("Retry-After"); got != "1" || hits.Load() != 0 {
+		t.Fatalf("Retry-After = %q, provider calls = %d", got, hits.Load())
+	}
+	releaseOne()
+	limitsRequest(t, e, "POST", "/v1/chat/completions", "", "kb", pinChat, http.StatusOK)
+	if hits.Load() != 1 {
+		t.Fatalf("provider calls after release = %d, want 1", hits.Load())
+	}
+}
+
+func setTestBulkhead(g *Gateway, cfg BulkheadConfig) {
+	b := NewBulkhead(cfg)
+	g.traffic.mu.Lock()
+	g.traffic.bulkhead = b
+	g.traffic.mu.Unlock()
+}
+
 func TestBulkheadLiveAdmissionAndZeroUpstreamHealthBlame(t *testing.T) {
 	e := limitsFixture(t)
-	e.g.SetBulkheadConfig(BulkheadConfig{
+	setTestBulkhead(e.g, BulkheadConfig{
 		MaxGlobal:      4,
 		MaxPerProvider: 2,
 		MaxPerTenant:   1,

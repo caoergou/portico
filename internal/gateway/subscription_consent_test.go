@@ -1267,7 +1267,7 @@ func TestSubscriptionProtectedStaticNameHiddenAfterWithdrawal(t *testing.T) {
 func (e *consentEnv) queueModelRequest() func() (int, []byte) {
 	t := e.t
 	t.Helper()
-	e.g.SetBulkheadConfig(BulkheadConfig{MaxGlobal: 1, AcquireTimeout: time.Minute})
+	setTestBulkhead(e.g, BulkheadConfig{MaxGlobal: 1, AcquireTimeout: time.Minute})
 	release, err := e.g.Bulkhead().Acquire(context.Background(), "", "")
 	if err != nil {
 		t.Fatal(err)
