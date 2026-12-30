@@ -3207,3 +3207,98 @@ func TestBillingStateFilterAndCSVAgreement(t *testing.T) {
 		})
 	}
 }
+
+func TestUsageExportCSVUsesRouterClock(t *testing.T) {
+	e := limitsFixture(t)
+	// 2025-03-14 22:30:00 UTC-5 == 2025-03-15 03:30:00 UTC.
+	fixed := time.Date(2025, 3, 14, 22, 30, 0, 0, time.FixedZone("UTC-5", -5*3600))
+	e.g.SetRouterClock(func() time.Time { return fixed })
+	wantDisposition := `attachment; filename="tollarch-focus-usage-20250315.csv"`
+
+	t.Run("empty export", func(t *testing.T) {
+		w := limitsRequest(t, e, http.MethodGet, "/admin/api/usage/export.csv?month=2025-03", "alice", "", "", http.StatusOK)
+		if got := w.Header().Get("Content-Disposition"); got != wantDisposition {
+			t.Fatalf("Content-Disposition = %q, want %q", got, wantDisposition)
+		}
+	})
+
+	t.Run("populated export", func(t *testing.T) {
+		if err := e.g.Ledger.Record(meter.Row{
+			Time:       time.Date(2025, 3, 15, 1, 0, 0, 0, time.UTC),
+			RequestID:  "req-focus-clock",
+			User:       "bob",
+			Key:        "k-bob",
+			Capability: "model:chat",
+			Status:     "ok",
+			Dims:       []meter.Dim{{Dim: "input_tokens", Quantity: 10, Currency: "USD", Cost: 0.01}},
+		}); err != nil {
+			t.Fatal(err)
+		}
+		w := limitsRequest(t, e, http.MethodGet, "/admin/api/usage/export.csv?month=2025-03", "alice", "", "", http.StatusOK)
+		if got := w.Header().Get("Content-Disposition"); got != wantDisposition {
+			t.Fatalf("Content-Disposition = %q, want %q", got, wantDisposition)
+		}
+		records, err := csv.NewReader(w.Body).ReadAll()
+		if err != nil {
+			t.Fatal(err)
+		}
+		cols := indexCSVColumns(records[0])
+		if len(records) != 2 || records[1][cols["x_tollarch_request_id"]] != "req-focus-clock" {
+			t.Fatalf("expected req-focus-clock row, got %v", records)
+		}
+		if got := records[1][cols["ChargePeriodStart"]]; got != "2025-03-15T01:00:00Z" {
+			t.Fatalf("non-zero CreatedAt altered: ChargePeriodStart = %q, want 2025-03-15T01:00:00Z", got)
+		}
+	})
+
+	t.Run("zero CreatedAt fallback uses router clock over HTTP and preserves formatFOCUSRow", func(t *testing.T) {
+		if _, err := e.g.Access.SQLiteStore().DB().Exec(
+			`INSERT INTO ledger_events (id, request_id, status, microdollars, currency, price_source, created_at, settled_at) VALUES ('ev-zero-created', 'r-zero-http', 'succeeded', 0, 'USD', 'rate_card', '', NULL)`,
+		); err != nil {
+			t.Fatal(err)
+		}
+		w := limitsRequest(t, e, http.MethodGet, "/admin/api/usage/export.csv", "alice", "", "", http.StatusOK)
+		if got := w.Header().Get("Content-Disposition"); got != wantDisposition {
+			t.Fatalf("Content-Disposition = %q, want %q", got, wantDisposition)
+		}
+		records, err := csv.NewReader(w.Body).ReadAll()
+		if err != nil {
+			t.Fatal(err)
+		}
+		cols := indexCSVColumns(records[0])
+		var found []string
+		for _, rec := range records[1:] {
+			if rec[cols["x_tollarch_request_id"]] == "r-zero-http" {
+				found = rec
+				break
+			}
+		}
+		if found == nil {
+			t.Fatalf("zero-CreatedAt row r-zero-http missing from CSV: %v", records)
+		}
+		if got := found[cols["BillingPeriodStart"]]; got != "2025-03-01T00:00:00Z" {
+			t.Fatalf("BillingPeriodStart = %q, want 2025-03-01T00:00:00Z", got)
+		}
+		if got := found[cols["BillingPeriodEnd"]]; got != "2025-04-01T00:00:00Z" {
+			t.Fatalf("BillingPeriodEnd = %q, want 2025-04-01T00:00:00Z", got)
+		}
+		if got := found[cols["ChargePeriodStart"]]; got != "2025-03-15T03:30:00Z" {
+			t.Fatalf("ChargePeriodStart = %q, want 2025-03-15T03:30:00Z", got)
+		}
+		if got := found[cols["ChargePeriodEnd"]]; got != "2025-03-15T03:30:00Z" {
+			t.Fatalf("ChargePeriodEnd = %q, want 2025-03-15T03:30:00Z", got)
+		}
+
+		// formatFOCUSRow stays compatible with wall-clock fallback when no clock is supplied.
+		before := time.Now().UTC().Add(-time.Second)
+		row := formatFOCUSRow(meter.LedgerEvent{RequestID: "r-zero", Status: "ok"})
+		after := time.Now().UTC().Add(time.Second)
+		ts, err := time.Parse(time.RFC3339Nano, row[cols["ChargePeriodStart"]])
+		if err != nil {
+			t.Fatalf("parse ChargePeriodStart %q: %v", row[cols["ChargePeriodStart"]], err)
+		}
+		if ts.Before(before) || ts.After(after) {
+			t.Fatalf("formatFOCUSRow fallback timestamp %s outside [%s, %s]", ts, before, after)
+		}
+	})
+}
