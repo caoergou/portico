@@ -10,11 +10,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/guardrails"
-	"github.com/caoergou/portico/internal/hooks"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/model"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/guardrails"
+	"github.com/caoergou/tollarch/internal/hooks"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/model"
 )
 
 const maxProbeResultBytes = 512 << 10

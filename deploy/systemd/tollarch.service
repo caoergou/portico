@@ -1,0 +1,62 @@
+# Hardened systemd unit for running Tollarch as a standalone static binary.
+#
+# Least-privilege host preparation:
+#   1. Create a dedicated system user and group:
+#        sudo useradd --system --no-create-home --shell /usr/sbin/nologin tollarch
+#   2. Install the Tollarch binary:
+#        sudo install -o root -g root -m 0755 ./tollarch-server /usr/local/bin/tollarch-server
+#   3. Create the writable data directory (mode 0700, owned by tollarch):
+#        sudo install -d -o tollarch -g tollarch -m 0700 /var/lib/tollarch
+#   4. Create the configuration directory and optional environment file:
+#        sudo install -d -o root -g tollarch -m 0750 /etc/tollarch
+#        sudo touch /etc/tollarch/tollarch.env
+#        sudo chown root:tollarch /etc/tollarch/tollarch.env
+#        sudo chmod 0640 /etc/tollarch/tollarch.env
+#      Store TOLLARCH_PUBLIC_URL, TOLLARCH_TRUSTED_PROXIES, TOLLARCH_CREDENTIAL_SEAL_KEY,
+#      and TOLLARCH_SESSION_SECRET in /etc/tollarch/tollarch.env.
+#      (If you store generated keys in a separate directory outside /var/lib/tollarch,
+#       set TOLLARCH_KEYS_DIR in tollarch.env and add that path to ReadWritePaths below.)
+#   5. Install this unit and start the service:
+#        sudo install -o root -g root -m 0644 ./tollarch.service /etc/systemd/system/tollarch.service
+#        sudo systemctl daemon-reload
+#        sudo systemctl enable --now tollarch
+#   6. Read the first-run setup code (when not using OIDC):
+#        sudo -u tollarch TOLLARCH_KEYS_DIR=/var/lib/tollarch/keys /usr/local/bin/tollarch-server setup-token
+
+[Unit]
+Description=Tollarch AI Capability Control Plane
+Documentation=https://github.com/caoergou/tollarch
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=tollarch
+Group=tollarch
+WorkingDirectory=/var/lib/tollarch
+Environment=TOLLARCH_LISTEN=127.0.0.1:8080
+Environment=TOLLARCH_DATA_DIR=/var/lib/tollarch/data
+Environment=TOLLARCH_KEYS_DIR=/var/lib/tollarch/keys
+EnvironmentFile=-/etc/tollarch/tollarch.env
+ExecStart=/usr/local/bin/tollarch-server serve
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=30s
+
+# Filesystem and privilege hardening
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+ReadWritePaths=/var/lib/tollarch
+UMask=0077
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

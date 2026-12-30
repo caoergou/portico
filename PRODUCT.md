@@ -1,6 +1,6 @@
 # Product scope
 
-**Portico is an open-source, self-hosted AI gateway for managing model access across an organization.** One administrator connects providers once, decides who may call which model and how much each caller may spend, and can explain any call afterwards.
+**Tollarch is an open-source, self-hosted AI gateway for managing model access across an organization.** One administrator connects providers once, decides who may call which model and how much each caller may spend, and can explain any call afterwards.
 
 ## Who chooses it
 
@@ -8,7 +8,7 @@ The first adopter is technical and runs the gateway part-time. Typically this is
 
 Three groups meet at the gateway.
 
-| Group | What they do | What Portico gives them today |
+| Group | What they do | What Tollarch gives them today |
 | --- | --- | --- |
 | Administrator | Deploys the gateway, connects providers, grants access, sets limits and investigates | Creates and approves service accounts, sets their access and transfers or disables them. Group limits, billing export and request records also require an administrator session. |
 | Callers | A person uses a personal key in their own client. An unattended job such as an agent uses a service account with an accountable owner. | Self-service setup, effective limits, their own usage and a request ID to share. Members can request service accounts and manage keys for the accounts assigned to them. |
@@ -18,11 +18,11 @@ Three groups meet at the gateway.
 
 A team with one provider and no shared access or cost problem may be better served by that provider's own console.
 
-## What Portico manages and what it leaves alone
+## What Tollarch manages and what it leaves alone
 
-Portico manages calls that pass through it. It does not run, schedule or observe an agent. It cannot tell when a job starts, whether it succeeded or how to stop its process.
+Tollarch manages calls that pass through it. It does not run, schedule or observe an agent. It cannot tell when a job starts, whether it succeeded or how to stop its process.
 
-**The test for scope:** a resource the organization holds a credential for and receives a bill for belongs in Portico. How a task executes belongs to the runtime that executes it.
+**The test for scope:** a resource the organization holds a credential for and receives a bill for belongs in Tollarch. How a task executes belongs to the runtime that executes it.
 
 | Area | Decision |
 | --- | --- |
@@ -74,9 +74,9 @@ Release prerequisites:
 
 The launch pages for the README and the site are written close to release. Every sentence on their first screen must be reproducible in the demo.
 
-## How we describe Portico
+## How we describe Tollarch
 
-The README and site may compare Portico with named alternatives under four rules. Compare only facts that can be checked today, such as license, presence of a feature or deployment shape. Give each claim a source and the date it was checked. Check every claim again before a release. Never use another project's security incident as a selling point.
+The README and site may compare Tollarch with named alternatives under four rules. Compare only facts that can be checked today, such as license, presence of a feature or deployment shape. Give each claim a source and the date it was checked. Check every claim again before a release. Never use another project's security incident as a selling point.
 
 ## How to choose the next iteration
 

@@ -12,16 +12,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/auth"
-	"github.com/caoergou/portico/internal/pricing"
-	"github.com/caoergou/portico/internal/seal"
+	"github.com/caoergou/tollarch/internal/auth"
+	"github.com/caoergou/tollarch/internal/pricing"
+	"github.com/caoergou/tollarch/internal/seal"
 )
 
 func TestProbeStagedChannelWithAdminSession(t *testing.T) {
 	for _, protocol := range []string{"openai-chat", "anthropic", "openai-responses"} {
 		t.Run(protocol, func(t *testing.T) {
 			const secret = "test-probe-upstream-only"
-			t.Setenv("PORTICO_CHANNEL_KEY_EAST", secret)
+			t.Setenv("TOLLARCH_CHANNEL_KEY_EAST", secret)
 			var calls atomic.Int32
 			up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				calls.Add(1)
@@ -261,7 +261,7 @@ func TestChannelDirectoryCredentialEncryptionAndEgressBlockedProbe(t *testing.T)
 	}
 
 	// Private intranet address blocked by default SSRF rules must report egress_address_blocked on probe.
-	t.Setenv("PORTICO_ALLOW_LOOPBACK_EGRESS", "")
+	t.Setenv("TOLLARCH_ALLOW_LOOPBACK_EGRESS", "")
 	c := testChannel("http://127.0.0.1:19999/v1")
 	c.Enabled, c.CredentialEnv = false, ""
 	if _, err := e.g.saveChannel(c, true); err != nil {

@@ -17,12 +17,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/auth"
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/config"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/pricing"
-	"github.com/caoergou/portico/internal/provider"
+	"github.com/caoergou/tollarch/internal/auth"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/config"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/pricing"
+	"github.com/caoergou/tollarch/internal/provider"
 )
 
 // newGeminiTestChannel 构造用于测试的原生 Gemini 托管通道。
@@ -77,7 +77,7 @@ func doGeminiReq(t *testing.T, h http.Handler, method, target string, headers ma
 
 func TestGeminiGenerateStreamCountTokensAndModels(t *testing.T) {
 	const upstreamKey = "test-gemini-upstream-key-marker"
-	t.Setenv("PORTICO_CHANNEL_KEY_GEMINI_PRIMARY", upstreamKey)
+	t.Setenv("TOLLARCH_CHANNEL_KEY_GEMINI_PRIMARY", upstreamKey)
 
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.RawQuery != "" && r.URL.RawQuery != "alt=sse" {
@@ -118,7 +118,7 @@ func TestGeminiGenerateStreamCountTokensAndModels(t *testing.T) {
 
 	e := setup(t)
 	ch := newGeminiTestChannel("gem-primary", "team-gemini", "gemini-2.5-flash", up.URL, 10)
-	ch.CredentialEnv = "PORTICO_CHANNEL_KEY_GEMINI_PRIMARY"
+	ch.CredentialEnv = "TOLLARCH_CHANNEL_KEY_GEMINI_PRIMARY"
 	ch.InputModalities = []string{"text", "image"}
 	savedCh, err := e.g.saveChannel(ch, true)
 	if err != nil {
@@ -161,14 +161,14 @@ func TestGeminiGenerateStreamCountTokensAndModels(t *testing.T) {
 			"tools": []any{map[string]any{"functionDeclarations": []any{map[string]any{"name": "lookup"}}}},
 		},
 	)
-	if rec.Code != http.StatusOK || rec.Header().Get("X-Portico-Request-Id") == "" || rec.Header().Get(sessionPinHeader) == "" {
-		t.Fatalf("generateContent: code=%d reqID=%q pin=%q body=%s", rec.Code, rec.Header().Get("X-Portico-Request-Id"), rec.Header().Get(sessionPinHeader), rec.Body)
+	if rec.Code != http.StatusOK || rec.Header().Get("X-Tollarch-Request-Id") == "" || rec.Header().Get(sessionPinHeader) == "" {
+		t.Fatalf("generateContent: code=%d reqID=%q pin=%q body=%s", rec.Code, rec.Header().Get("X-Tollarch-Request-Id"), rec.Header().Get(sessionPinHeader), rec.Body)
 	}
 	if !strings.Contains(rec.Body.String(), "hello native gemini") {
 		t.Fatalf("unexpected body: %s", rec.Body)
 	}
 	e.g.Bus.Wait()
-	reqID := rec.Header().Get("X-Portico-Request-Id")
+	reqID := rec.Header().Get("X-Tollarch-Request-Id")
 	row := waitForAuditRow(t, e, reqID)
 	dims := map[string]float64{}
 	for _, d := range row.Dims {
@@ -186,7 +186,7 @@ func TestGeminiGenerateStreamCountTokensAndModels(t *testing.T) {
 		t.Fatalf("qualified model status=%d body=%s", qualRec.Code, qualRec.Body)
 	}
 	e.g.Bus.Wait()
-	qualRow := waitForAuditRow(t, e, qualRec.Header().Get("X-Portico-Request-Id"))
+	qualRow := waitForAuditRow(t, e, qualRec.Header().Get("X-Tollarch-Request-Id"))
 	if qualRow.RequestedModel != "gem-relay/team-gemini" {
 		t.Fatalf("requested_model = %q, want gem-relay/team-gemini", qualRow.RequestedModel)
 	}
@@ -199,7 +199,7 @@ func TestGeminiGenerateStreamCountTokensAndModels(t *testing.T) {
 		t.Fatalf("stream failed: code=%d ct=%q body=%s", streamRec.Code, streamRec.Header().Get("Content-Type"), streamRec.Body)
 	}
 	e.g.Bus.Wait()
-	streamRow := waitForAuditRow(t, e, streamRec.Header().Get("X-Portico-Request-Id"))
+	streamRow := waitForAuditRow(t, e, streamRec.Header().Get("X-Tollarch-Request-Id"))
 	if streamRow.Status != "ok" {
 		t.Fatalf("stream row status = %q", streamRow.Status)
 	}
@@ -207,13 +207,13 @@ func TestGeminiGenerateStreamCountTokensAndModels(t *testing.T) {
 	// 4. countTokens。
 	countRec := doGeminiReq(t, h, http.MethodPost, "/v1beta/models/team-gemini:countTokens",
 		map[string]string{"X-Goog-Api-Key": "kb"}, basicBody)
-	if countRec.Code != http.StatusOK || countRec.Header().Get("X-Portico-Request-Id") == "" || !strings.Contains(countRec.Body.String(), `"totalTokens":42`) {
+	if countRec.Code != http.StatusOK || countRec.Header().Get("X-Tollarch-Request-Id") == "" || !strings.Contains(countRec.Body.String(), `"totalTokens":42`) {
 		t.Fatalf("countTokens failed: code=%d body=%s", countRec.Code, countRec.Body)
 	}
 
 	// 5. GET /v1beta/models 列出已授权且 Gemini 客户端可达的模型（含经翻译的 Chat 模型）且不泄露上游地址。
 	listRec := doGeminiReq(t, h, http.MethodGet, "/v1beta/models", map[string]string{"X-Goog-Api-Key": "kb"}, nil)
-	if listRec.Code != http.StatusOK || listRec.Header().Get("X-Portico-Request-Id") == "" {
+	if listRec.Code != http.StatusOK || listRec.Header().Get("X-Tollarch-Request-Id") == "" {
 		t.Fatalf("list models failed: code=%d body=%s", listRec.Code, listRec.Body)
 	}
 	if !strings.Contains(listRec.Body.String(), `"models/team-gemini"`) ||
@@ -234,7 +234,7 @@ func TestGeminiGenerateStreamCountTokensAndModels(t *testing.T) {
 
 	// 7. text-only 通道拒绝 inlineData 图片输入（image_input_disabled）且零出站。
 	textOnlyCh := newGeminiTestChannel("gem-text-only", "gemini-text-only", "gemini-2.5-flash", up.URL, 10)
-	textOnlyCh.CredentialEnv = "PORTICO_CHANNEL_KEY_GEMINI_PRIMARY"
+	textOnlyCh.CredentialEnv = "TOLLARCH_CHANNEL_KEY_GEMINI_PRIMARY"
 	textOnlyCh.InputModalities = []string{"text"}
 	if _, err := e.g.saveChannel(textOnlyCh, true); err != nil {
 		t.Fatal(err)
@@ -248,7 +248,7 @@ func TestGeminiGenerateStreamCountTokensAndModels(t *testing.T) {
 			}},
 		},
 	)
-	if imgBlocked.Code != http.StatusBadRequest || !strings.Contains(imgBlocked.Body.String(), "image_input_disabled") || imgBlocked.Header().Get("X-Portico-Request-Id") == "" {
+	if imgBlocked.Code != http.StatusBadRequest || !strings.Contains(imgBlocked.Body.String(), "image_input_disabled") || imgBlocked.Header().Get("X-Tollarch-Request-Id") == "" {
 		t.Fatalf("expected image_input_disabled, got code=%d body=%s", imgBlocked.Code, imgBlocked.Body)
 	}
 
@@ -262,7 +262,7 @@ func TestGeminiGenerateStreamCountTokensAndModels(t *testing.T) {
 		t.Fatalf("portal try gemini failed: code=%d raw=%s", tryCode, tryRaw)
 	}
 
-	// 9. 非法路径、错误方法、未知 action、非法 alt 参数均明确拒绝并携带 X-Portico-Request-Id。
+	// 9. 非法路径、错误方法、未知 action、非法 alt 参数均明确拒绝并携带 X-Tollarch-Request-Id。
 	for _, tc := range []struct {
 		method, target string
 		wantStatus     int
@@ -277,8 +277,8 @@ func TestGeminiGenerateStreamCountTokensAndModels(t *testing.T) {
 		{http.MethodGet, "/v1beta", http.StatusNotFound},
 	} {
 		r := doGeminiReq(t, h, tc.method, tc.target, map[string]string{"X-Goog-Api-Key": "kb"}, basicBody)
-		if r.Code != tc.wantStatus || r.Header().Get("X-Portico-Request-Id") == "" {
-			t.Fatalf("%s %s: code=%d want=%d reqID=%q body=%s", tc.method, tc.target, r.Code, tc.wantStatus, r.Header().Get("X-Portico-Request-Id"), r.Body)
+		if r.Code != tc.wantStatus || r.Header().Get("X-Tollarch-Request-Id") == "" {
+			t.Fatalf("%s %s: code=%d want=%d reqID=%q body=%s", tc.method, tc.target, r.Code, tc.wantStatus, r.Header().Get("X-Tollarch-Request-Id"), r.Body)
 		}
 	}
 }
@@ -296,7 +296,7 @@ func TestGeminiPreAuthQueryKeyRejected(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := e.g.Handler()
-	const leaked = "ptc_secret_query_key_marker"
+	const leaked = "tla_secret_query_key_marker"
 
 	cases := []struct {
 		name    string
@@ -319,8 +319,8 @@ func TestGeminiPreAuthQueryKeyRejected(t *testing.T) {
 			if rec.Code != http.StatusBadRequest {
 				t.Fatalf("status = %d, want 400; body=%s", rec.Code, rec.Body)
 			}
-			if rec.Header().Get("X-Portico-Request-Id") == "" {
-				t.Fatalf("missing X-Portico-Request-Id")
+			if rec.Header().Get("X-Tollarch-Request-Id") == "" {
+				t.Fatalf("missing X-Tollarch-Request-Id")
 			}
 			if strings.Contains(rec.Body.String(), leaked) {
 				t.Fatalf("response leaked query key: %s", rec.Body)
@@ -402,8 +402,8 @@ func TestGeminiSharedResourcesRejectedBeforeEgress(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			rec := doGeminiReq(t, h, http.MethodPost, tc.target, authHdr, tc.body)
-			if rec.Code != http.StatusBadRequest || rec.Header().Get("X-Portico-Request-Id") == "" {
-				t.Fatalf("status=%d reqID=%q body=%s", rec.Code, rec.Header().Get("X-Portico-Request-Id"), rec.Body)
+			if rec.Code != http.StatusBadRequest || rec.Header().Get("X-Tollarch-Request-Id") == "" {
+				t.Fatalf("status=%d reqID=%q body=%s", rec.Code, rec.Header().Get("X-Tollarch-Request-Id"), rec.Body)
 			}
 		})
 	}
@@ -455,8 +455,8 @@ func TestGeminiFailoverAndNoReplayInvariants(t *testing.T) {
 			_, _ = w.Write([]byte(`{"error":{"code":429,"message":"UPSTREAM_RATE_LIMIT_MARKER"}}`))
 		}, okReply)
 		rec := doGeminiReq(t, e.g.Handler(), http.MethodPost, "/v1beta/models/team-gemini:generateContent", hdr, basicBody)
-		if rec.Code != http.StatusOK || pHits.Load() != 1 || sHits.Load() != 1 || rec.Header().Get("X-Portico-Fallback-From") == "" {
-			t.Fatalf("code=%d pHits=%d sHits=%d fb=%q body=%s", rec.Code, pHits.Load(), sHits.Load(), rec.Header().Get("X-Portico-Fallback-From"), rec.Body)
+		if rec.Code != http.StatusOK || pHits.Load() != 1 || sHits.Load() != 1 || rec.Header().Get("X-Tollarch-Fallback-From") == "" {
+			t.Fatalf("code=%d pHits=%d sHits=%d fb=%q body=%s", rec.Code, pHits.Load(), sHits.Load(), rec.Header().Get("X-Tollarch-Fallback-From"), rec.Body)
 		}
 	})
 
@@ -474,7 +474,7 @@ func TestGeminiFailoverAndNoReplayInvariants(t *testing.T) {
 			t.Fatalf("headers=%v body=%s", rec.Header(), rec.Body)
 		}
 		e.g.Bus.Wait()
-		row := waitForAuditRow(t, e, rec.Header().Get("X-Portico-Request-Id"))
+		row := waitForAuditRow(t, e, rec.Header().Get("X-Tollarch-Request-Id"))
 		dims := map[string]float64{}
 		for _, d := range row.Dims {
 			dims[d.Dim] = d.Quantity
@@ -502,7 +502,7 @@ func TestGeminiFailoverAndNoReplayInvariants(t *testing.T) {
 			t.Fatalf("expected partial frame plus error frame, got %s", rec.Body)
 		}
 		e.g.Bus.Wait()
-		row := waitForAuditRow(t, e, rec.Header().Get("X-Portico-Request-Id"))
+		row := waitForAuditRow(t, e, rec.Header().Get("X-Tollarch-Request-Id"))
 		if row.Status != "error" {
 			t.Fatalf("expected error status for interrupted stream, got %q", row.Status)
 		}
@@ -568,8 +568,8 @@ func TestGeminiQuotaReservationAndDailyLimits(t *testing.T) {
 
 	dir := t.TempDir()
 	cfg := &config.Config{
-		PublicURL: "http://portico.test",
-		Database:  filepath.Join(dir, "portico.db"),
+		PublicURL: "http://tollarch.test",
+		Database:  filepath.Join(dir, "tollarch.db"),
 		Users: map[string]config.User{
 			"budget_user": {Groups: []string{"tight_budget"}},
 			"quota_user":  {Groups: []string{"tight_quota"}},
@@ -609,7 +609,7 @@ func TestGeminiQuotaReservationAndDailyLimits(t *testing.T) {
 		},
 	)
 	if rec.Code != http.StatusPaymentRequired || !strings.Contains(rec.Body.String(), "budget_exhausted") ||
-		rec.Header().Get("X-Portico-Request-Id") == "" || hits.Load() != 0 {
+		rec.Header().Get("X-Tollarch-Request-Id") == "" || hits.Load() != 0 {
 		t.Fatalf("candidateCount budget check: code=%d hits=%d body=%s", rec.Code, hits.Load(), rec.Body)
 	}
 
@@ -637,12 +637,12 @@ func TestGeminiQuotaReservationAndDailyLimits(t *testing.T) {
 			"tools":            []any{map[string]any{"googleSearch": map[string]any{}}},
 		},
 	)
-	if rec.Code != http.StatusBadRequest || hits.Load() != 0 || rec.Header().Get("X-Portico-Request-Id") == "" {
+	if rec.Code != http.StatusBadRequest || hits.Load() != 0 || rec.Header().Get("X-Tollarch-Request-Id") == "" {
 		t.Fatalf("hosted tool fail-closed check: code=%d hits=%d body=%s", rec.Code, hits.Load(), rec.Body)
 	}
 	readActionable(t, rec, http.StatusBadRequest, "request_cost_unbounded")
 
-	// 4. 每日配额用尽后返回 429 quota_exhausted + Retry-After + X-Portico-Request-Id，零出站。
+	// 4. 每日配额用尽后返回 429 quota_exhausted + Retry-After + X-Tollarch-Request-Id，零出站。
 	okRec := doGeminiReq(t, h, http.MethodPost, "/v1beta/models/team-gemini:generateContent",
 		map[string]string{"X-Goog-Api-Key": "k-quota"},
 		map[string]any{
@@ -662,13 +662,13 @@ func TestGeminiQuotaReservationAndDailyLimits(t *testing.T) {
 		},
 	)
 	if quotaRec.Code != http.StatusTooManyRequests || !strings.Contains(quotaRec.Body.String(), "quota_exhausted") ||
-		quotaRec.Header().Get("Retry-After") == "" || quotaRec.Header().Get("X-Portico-Request-Id") == "" || hits.Load() != 1 {
+		quotaRec.Header().Get("Retry-After") == "" || quotaRec.Header().Get("X-Tollarch-Request-Id") == "" || hits.Load() != 1 {
 		t.Fatalf("quota exhausted check: code=%d hits=%d retry=%q body=%s", quotaRec.Code, hits.Load(), quotaRec.Header().Get("Retry-After"), quotaRec.Body)
 	}
 }
 
 func TestGeminiSetupGateAndAdminSurfaceIsolation(t *testing.T) {
-	// 1. 初始化完成前 /v1beta/* 一律返回 503 setup_required + X-Portico-Request-Id。
+	// 1. 初始化完成前 /v1beta/* 一律返回 503 setup_required + X-Tollarch-Request-Id。
 	_, setupH, _, _ := setupFixture(t)
 	for _, tc := range []struct{ method, path string }{
 		{http.MethodGet, "/v1beta/models"},
@@ -677,8 +677,8 @@ func TestGeminiSetupGateAndAdminSurfaceIsolation(t *testing.T) {
 		{http.MethodGet, "/v1beta"},
 	} {
 		w := setupRequest(setupH, tc.method, tc.path, "", "", nil)
-		if w.Code != http.StatusServiceUnavailable || !strings.Contains(w.Body.String(), "setup_required") || w.Header().Get("X-Portico-Request-Id") == "" {
-			t.Fatalf("setupGate %s %s: code=%d reqID=%q body=%s", tc.method, tc.path, w.Code, w.Header().Get("X-Portico-Request-Id"), w.Body)
+		if w.Code != http.StatusServiceUnavailable || !strings.Contains(w.Body.String(), "setup_required") || w.Header().Get("X-Tollarch-Request-Id") == "" {
+			t.Fatalf("setupGate %s %s: code=%d reqID=%q body=%s", tc.method, tc.path, w.Code, w.Header().Get("X-Tollarch-Request-Id"), w.Body)
 		}
 	}
 
@@ -761,7 +761,7 @@ func TestGeminiProtocolMetadataProbeAndFeatureProbe(t *testing.T) {
 
 	// 4. 管理员通道探测（POST /admin/api/channels/{id}/probe）支持原生 Gemini 且不泄露密钥与回复正文。
 	const probeSecret = "test-gemini-probe-secret-marker"
-	t.Setenv("PORTICO_CHANNEL_KEY_GEM_PROBE", probeSecret)
+	t.Setenv("TOLLARCH_CHANNEL_KEY_GEM_PROBE", probeSecret)
 	var probeHits atomic.Int32
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		probeHits.Add(1)
@@ -776,7 +776,7 @@ func TestGeminiProtocolMetadataProbeAndFeatureProbe(t *testing.T) {
 	e := setup(t)
 	staged := newGeminiTestChannel("gem-probe", "team-gemini", "gemini-2.5-flash", up.URL, 10)
 	staged.Enabled = false
-	staged.CredentialEnv = "PORTICO_CHANNEL_KEY_GEM_PROBE"
+	staged.CredentialEnv = "TOLLARCH_CHANNEL_KEY_GEM_PROBE"
 	staged.InputModalities = []string{"text"}
 	savedGem, err := e.g.saveChannel(staged, true)
 	if err != nil {
@@ -862,16 +862,16 @@ func TestGeminiUnauthorizedMemberAndEntitlementOrder(t *testing.T) {
 		"cachedContent": "cachedContents/org-shared",
 		"contents":      []any{map[string]any{"role": "user", "parts": []any{map[string]any{"text": "hi"}}}},
 	})
-	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "not_entitled") || rec.Header().Get("X-Portico-Request-Id") == "" {
-		t.Fatalf("unentitled generateContent: code=%d reqID=%q body=%s", rec.Code, rec.Header().Get("X-Portico-Request-Id"), rec.Body)
+	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "not_entitled") || rec.Header().Get("X-Tollarch-Request-Id") == "" {
+		t.Fatalf("unentitled generateContent: code=%d reqID=%q body=%s", rec.Code, rec.Header().Get("X-Tollarch-Request-Id"), rec.Body)
 	}
 
 	// 2. 未授权成员调用 :countTokens 也须返回 403 not_entitled。
 	cntRec := doGeminiReq(t, h, http.MethodPost, "/v1beta/models/team-gemini:countTokens", kcHdr, map[string]any{
 		"contents": []any{map[string]any{"role": "user", "parts": []any{map[string]any{"text": "hi"}}}},
 	})
-	if cntRec.Code != http.StatusForbidden || !strings.Contains(cntRec.Body.String(), "not_entitled") || cntRec.Header().Get("X-Portico-Request-Id") == "" {
-		t.Fatalf("unentitled countTokens: code=%d reqID=%q body=%s", cntRec.Code, cntRec.Header().Get("X-Portico-Request-Id"), cntRec.Body)
+	if cntRec.Code != http.StatusForbidden || !strings.Contains(cntRec.Body.String(), "not_entitled") || cntRec.Header().Get("X-Tollarch-Request-Id") == "" {
+		t.Fatalf("unentitled countTokens: code=%d reqID=%q body=%s", cntRec.Code, cntRec.Header().Get("X-Tollarch-Request-Id"), cntRec.Body)
 	}
 
 	// 3. GET /v1beta/models 对未授权成员隐藏该模型。
@@ -914,8 +914,8 @@ func TestGeminiDuplicateJSONKeysSmugglingRejected(t *testing.T) {
 	for _, tc := range payloads {
 		t.Run(tc.name, func(t *testing.T) {
 			rec := doGeminiReq(t, h, http.MethodPost, "/v1beta/models/team-gemini:generateContent", hdr, tc.raw)
-			if rec.Code != http.StatusBadRequest || rec.Header().Get("X-Portico-Request-Id") == "" {
-				t.Fatalf("code=%d reqID=%q body=%s", rec.Code, rec.Header().Get("X-Portico-Request-Id"), rec.Body)
+			if rec.Code != http.StatusBadRequest || rec.Header().Get("X-Tollarch-Request-Id") == "" {
+				t.Fatalf("code=%d reqID=%q body=%s", rec.Code, rec.Header().Get("X-Tollarch-Request-Id"), rec.Body)
 			}
 		})
 	}
@@ -961,11 +961,11 @@ func TestGeminiDeepS7ToolsModalitiesAndTraceability(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			rec := doGeminiReq(t, h, http.MethodPost, "/v1beta/models/team-gemini:generateContent", hdr, tc.body)
-			reqID := rec.Header().Get("X-Portico-Request-Id")
+			reqID := rec.Header().Get("X-Tollarch-Request-Id")
 			if rec.Code != http.StatusBadRequest || reqID == "" || !strings.Contains(rec.Body.String(), tc.wantCode) {
 				t.Fatalf("code=%d reqID=%q wantCode=%q body=%s", rec.Code, reqID, tc.wantCode, rec.Body)
 			}
-			// 确认 S7/模态拒绝经共享流水线写入账本，可通过 X-Portico-Request-Id 追溯（INV-01 / INV-05）。
+			// 确认 S7/模态拒绝经共享流水线写入账本，可通过 X-Tollarch-Request-Id 追溯（INV-01 / INV-05）。
 			e.g.Bus.Wait()
 			row := waitForAuditRow(t, e, reqID)
 			if row.RequestID != reqID || row.Status != "error" {
@@ -1028,7 +1028,7 @@ func TestGeminiSnakeCaseNoReplayAndSessionPinRoundtrip(t *testing.T) {
 		})
 	}
 
-	// 2. 重置路由冷却状态后先完成第 1 轮拿到 X-Portico-Session-Pin，再用 snake_case thought_signature 携带 pin 复盘成功。
+	// 2. 重置路由冷却状态后先完成第 1 轮拿到 X-Tollarch-Session-Pin，再用 snake_case thought_signature 携带 pin 复盘成功。
 	e.g.router().mu.Lock()
 	clear(e.g.router().health)
 	e.g.router().mu.Unlock()
@@ -1059,7 +1059,7 @@ func TestGeminiSnakeCaseNoReplayAndSessionPinRoundtrip(t *testing.T) {
 		}
 	}
 
-	// 携带 X-Portico-Session-Pin 进行第 2 轮含 thought_signature 请求 -> 精准路由至原部署并成功。
+	// 携带 X-Tollarch-Session-Pin 进行第 2 轮含 thought_signature 请求 -> 精准路由至原部署并成功。
 	beforeP, beforeS := pHits.Load(), sHits.Load()
 	turn2 := doGeminiReq(t, h, http.MethodPost, "/v1beta/models/team-gemini:generateContent",
 		map[string]string{"X-Goog-Api-Key": "kb", sessionPinHeader: pin},
@@ -1083,7 +1083,7 @@ func TestGeminiQueryKeyMiddlewareStrictAltAndNoLogLeak(t *testing.T) {
 
 	e := setup(t)
 	h := e.g.Handler()
-	const secret = "ptc_never_log_or_redirect_secret"
+	const secret = "tla_never_log_or_redirect_secret"
 
 	// 1. OPTIONS、// 路径规范化及 .. 归一化带 ?key= 均在 ServeMux 重定向前返回 400 + 请求 ID，且无 Location 与日志泄露。
 	for _, tc := range []struct{ method, target string }{
@@ -1094,8 +1094,8 @@ func TestGeminiQueryKeyMiddlewareStrictAltAndNoLogLeak(t *testing.T) {
 		{"TRACE", "/v1beta/models?key=" + secret},
 	} {
 		rec := doGeminiReq(t, h, tc.method, tc.target, nil, nil)
-		if rec.Code != http.StatusBadRequest || rec.Header().Get("X-Portico-Request-Id") == "" || rec.Header().Get("Location") != "" {
-			t.Fatalf("%s %s: code=%d reqID=%q location=%q body=%s", tc.method, tc.target, rec.Code, rec.Header().Get("X-Portico-Request-Id"), rec.Header().Get("Location"), rec.Body)
+		if rec.Code != http.StatusBadRequest || rec.Header().Get("X-Tollarch-Request-Id") == "" || rec.Header().Get("Location") != "" {
+			t.Fatalf("%s %s: code=%d reqID=%q location=%q body=%s", tc.method, tc.target, rec.Code, rec.Header().Get("X-Tollarch-Request-Id"), rec.Header().Get("Location"), rec.Body)
 		}
 		if strings.Contains(rec.Body.String(), secret) {
 			t.Fatalf("response body leaked secret for %s %s", tc.method, tc.target)
@@ -1105,14 +1105,14 @@ func TestGeminiQueryKeyMiddlewareStrictAltAndNoLogLeak(t *testing.T) {
 		t.Fatalf("slog output leaked query secret: %s", logBuf.String())
 	}
 
-	// 2. 不带 ?key= 的 OPTIONS / 未枚举方法同样返回明确状态与 X-Portico-Request-Id。
+	// 2. 不带 ?key= 的 OPTIONS / 未枚举方法同样返回明确状态与 X-Tollarch-Request-Id。
 	optRec := doGeminiReq(t, h, http.MethodOptions, "/v1beta/models", map[string]string{"X-Goog-Api-Key": "kb"}, nil)
-	if optRec.Code != http.StatusMethodNotAllowed || optRec.Header().Get("X-Portico-Request-Id") == "" {
-		t.Fatalf("OPTIONS /v1beta/models: code=%d reqID=%q", optRec.Code, optRec.Header().Get("X-Portico-Request-Id"))
+	if optRec.Code != http.StatusMethodNotAllowed || optRec.Header().Get("X-Tollarch-Request-Id") == "" {
+		t.Fatalf("OPTIONS /v1beta/models: code=%d reqID=%q", optRec.Code, optRec.Header().Get("X-Tollarch-Request-Id"))
 	}
 	traceRec := doGeminiReq(t, h, "TRACE", "/v1beta/models", nil, nil)
-	if traceRec.Code != http.StatusMethodNotAllowed || traceRec.Header().Get("X-Portico-Request-Id") == "" {
-		t.Fatalf("TRACE /v1beta/models: code=%d reqID=%q", traceRec.Code, traceRec.Header().Get("X-Portico-Request-Id"))
+	if traceRec.Code != http.StatusMethodNotAllowed || traceRec.Header().Get("X-Tollarch-Request-Id") == "" {
+		t.Fatalf("TRACE /v1beta/models: code=%d reqID=%q", traceRec.Code, traceRec.Header().Get("X-Tollarch-Request-Id"))
 	}
 
 	// 3. :streamGenerateContent 严格要求唯一 alt=sse，:generateContent/:countTokens 仅允许省略或唯一 alt=json。
@@ -1127,8 +1127,8 @@ func TestGeminiQueryKeyMiddlewareStrictAltAndNoLogLeak(t *testing.T) {
 		"/v1beta/models/team-gemini:countTokens?alt=sse",
 	} {
 		rec := doGeminiReq(t, h, http.MethodPost, target, hdr, map[string]any{"contents": []any{}})
-		if rec.Code != http.StatusBadRequest || rec.Header().Get("X-Portico-Request-Id") == "" {
-			t.Fatalf("strict alt %s: code=%d reqID=%q body=%s", target, rec.Code, rec.Header().Get("X-Portico-Request-Id"), rec.Body)
+		if rec.Code != http.StatusBadRequest || rec.Header().Get("X-Tollarch-Request-Id") == "" {
+			t.Fatalf("strict alt %s: code=%d reqID=%q body=%s", target, rec.Code, rec.Header().Get("X-Tollarch-Request-Id"), rec.Body)
 		}
 	}
 }
@@ -1171,8 +1171,8 @@ func TestGeminiUpstreamRedactionAndBodyLimit(t *testing.T) {
 				upstreamStatus.Store(int32(tc.status))
 				rec := doGeminiReq(t, h, http.MethodPost, "/v1beta/models/team-gemini:"+action, hdr, basic)
 				if rec.Code != http.StatusBadGateway || !strings.Contains(rec.Body.String(), tc.wantCode) ||
-					strings.Contains(rec.Body.String(), upstreamLeak) || rec.Header().Get("X-Portico-Request-Id") == "" {
-					t.Fatalf("code=%d reqID=%q body=%s", rec.Code, rec.Header().Get("X-Portico-Request-Id"), rec.Body)
+					strings.Contains(rec.Body.String(), upstreamLeak) || rec.Header().Get("X-Tollarch-Request-Id") == "" {
+					t.Fatalf("code=%d reqID=%q body=%s", rec.Code, rec.Header().Get("X-Tollarch-Request-Id"), rec.Body)
 				}
 			})
 		}
@@ -1183,7 +1183,7 @@ func TestGeminiUpstreamRedactionAndBodyLimit(t *testing.T) {
 	oversized := `{"contents":[{"role":"user","parts":[{"text":"` + strings.Repeat("a", 16<<20) + `"}]}]}`
 	rec := doGeminiReq(t, h, http.MethodPost, "/v1beta/models/team-gemini:generateContent", hdr, oversized)
 	if rec.Code != http.StatusRequestEntityTooLarge || !strings.Contains(rec.Body.String(), "request_too_large") ||
-		rec.Header().Get("X-Portico-Request-Id") == "" || hits.Load() != before {
+		rec.Header().Get("X-Tollarch-Request-Id") == "" || hits.Load() != before {
 		t.Fatalf("oversized body: code=%d hitsDelta=%d body=%s", rec.Code, hits.Load()-before, rec.Body)
 	}
 }
@@ -1222,8 +1222,8 @@ func TestGeminiCountTokensNoLedgerPollutionAndModelRewrite(t *testing.T) {
 			},
 		},
 	)
-	if rec.Code != http.StatusOK || rec.Header().Get("X-Portico-Request-Id") == "" || !strings.Contains(rec.Body.String(), `"totalTokens":19`) {
-		t.Fatalf("countTokens failed: code=%d reqID=%q body=%s", rec.Code, rec.Header().Get("X-Portico-Request-Id"), rec.Body)
+	if rec.Code != http.StatusOK || rec.Header().Get("X-Tollarch-Request-Id") == "" || !strings.Contains(rec.Body.String(), `"totalTokens":19`) {
+		t.Fatalf("countTokens failed: code=%d reqID=%q body=%s", rec.Code, rec.Header().Get("X-Tollarch-Request-Id"), rec.Body)
 	}
 	// 确认嵌套 generateContentRequest.model 已重写对齐为上游模型名。
 	if observedModel != "models/gemini-2.5-pro-exp" {

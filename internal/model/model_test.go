@@ -12,8 +12,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/provider"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/provider"
 )
 
 func TestRelayAccountsForIncompleteStream(t *testing.T) {
@@ -279,7 +279,7 @@ func TestProxyUsesAPIKeyHeaderForAzureEndpoints(t *testing.T) {
 }
 
 func TestDoChannelRequestRejectsSharedAzureEnvBeforeEgress(t *testing.T) {
-	const sharedEnv = "PORTICO_CHANNEL_KEY_AZURE"
+	const sharedEnv = "TOLLARCH_CHANNEL_KEY_AZURE"
 	t.Setenv(sharedEnv, "forbidden-shared-azure-key")
 
 	var hits atomic.Int32

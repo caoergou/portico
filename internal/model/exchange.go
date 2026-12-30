@@ -13,7 +13,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/caoergou/portico/internal/manifest"
+	"github.com/caoergou/tollarch/internal/manifest"
 )
 
 // Where an outbound call stopped before a complete reply arrived.
@@ -56,6 +56,8 @@ type Exchange struct {
 	contentType string
 	bytes       int64
 	body        []byte
+
+	onRateLimits func(http.Header)
 }
 
 type exchangeKey struct{}
@@ -189,10 +191,70 @@ func (ex *Exchange) reply(resp *http.Response) {
 	ex.contentType = strings.ToLower(resp.Header.Get("Content-Type"))
 	ex.proto, ex.header = resp.Proto, resp.Header
 	ex.mark(&ex.replied)
+	observe := ex.onRateLimits
+	var signals http.Header
+	if !ex.providerReplyLocked() {
+		observe = nil
+	}
+	if observe != nil {
+		signals = ex.rateLimitHeadersLocked("")
+	}
 	ex.mu.Unlock()
+	// Timestamp even a bare error. The protocol still decides whether to
+	// forward Retry-After, which is never passed to the listener.
+	if observe != nil && (len(signals) != 0 || resp.StatusCode >= 400) {
+		observe(signals)
+	}
 	if resp.Body != nil {
 		resp.Body = &exchangeBody{ReadCloser: resp.Body, ex: ex}
 	}
+}
+
+// OnRateLimits registers a listener before the call starts. A response can
+// take minutes to stream, so notify the router before returning its body.
+func (ex *Exchange) OnRateLimits(observe func(http.Header)) {
+	ex.mu.Lock()
+	ex.onRateLimits = observe
+	ex.mu.Unlock()
+}
+
+// IsPrivateRateLimitHeader identifies provider quota signals used by the
+// router. Retry-After has separate rules for forwarding to callers.
+func IsPrivateRateLimitHeader(name string) bool {
+	name = strings.ToLower(name)
+	return name == "retry-after-ms" || strings.HasPrefix(name, "anthropic-ratelimit-") ||
+		strings.HasPrefix(name, "x-ratelimit-")
+}
+
+// RateLimitHeaders gives routing the quota signals of this attempt only.
+// Keep the protocol handler's Retry-After decision and leave its response alone.
+func (ex *Exchange) RateLimitHeaders(retryAfter string) http.Header {
+	ex.mu.Lock()
+	defer ex.mu.Unlock()
+	return ex.rateLimitHeadersLocked(retryAfter)
+}
+
+func (ex *Exchange) providerReplyLocked() bool {
+	return !ex.outbound.signIn && (ex.status < 300 || ex.status >= 400)
+}
+
+func (ex *Exchange) rateLimitHeadersLocked(retryAfter string) http.Header {
+	var h http.Header
+	if retryAfter != "" {
+		h = http.Header{"Retry-After": {retryAfter}}
+	}
+	if !ex.providerReplyLocked() {
+		return h
+	}
+	for name := range ex.header {
+		if IsPrivateRateLimitHeader(name) {
+			if h == nil {
+				h = make(http.Header)
+			}
+			h.Set(name, ex.header.Get(name))
+		}
+	}
+	return h
 }
 
 type exchangeBody struct {

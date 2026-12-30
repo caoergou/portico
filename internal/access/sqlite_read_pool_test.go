@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/config"
+	"github.com/caoergou/tollarch/internal/config"
 	"modernc.org/sqlite"
 )
 

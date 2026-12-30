@@ -7,6 +7,8 @@ import * as portal from "@/lib/portal"
 import { usePageLeave } from "@/lib/use-page-leave"
 import { TimeZoneProvider } from "@/lib/time-zone"
 import InboxPage from "../inbox"
+import PluginsPage from "../plugins"
+import UsagePage from "../usage"
 import { AddRoute } from "../models/add"
 import type { Changes } from "../models/changes"
 import type { Account, Directory } from "../models/data"
@@ -19,6 +21,12 @@ import { grantPath } from "../people/data"
 import { Action } from "../people/actions"
 import { MemberGroups, Services } from "../people/access"
 import { ServiceApprovals } from "../people/service-approvals"
+
+// Radix checks for a DOM at module load, before mountHost installs the test window.
+vi.hoisted(() => {
+  vi.stubGlobal("window", { document: { createElement: () => {} } })
+})
+vi.unstubAllGlobals()
 
 const PopoverCtx = createContext<{ open: boolean; onOpenChange: (v: boolean) => void }>({
   open: false,
@@ -167,6 +175,7 @@ const clean: Record<string, unknown> = {
 }
 
 class HostNode {
+  static readonly DOCUMENT_NODE = 9
   nodeType: number
   nodeName: string
   tagName: string
@@ -240,8 +249,8 @@ class HostNode {
     const key = type + !!capture
     this.listeners.set(key, (this.listeners.get(key) ?? []).filter((f) => f !== fn))
   }
-  async emit(type: string) {
-    const ev = { type, target: this, currentTarget: this, preventDefault() {} }
+  async emit(type: string, detail?: number) {
+    const ev = { type, detail, target: this, currentTarget: this, preventDefault() {} }
     const chain: HostNode[] = [this]
     for (let n: HostNode | null = this.parentNode; n; n = n.parentNode) chain.push(n)
     await act(async () => {
@@ -317,17 +326,26 @@ async function mountHost(element: ReactElement, locale = "en", initialUrl = "htt
         if (entries.length <= 1) return
         entries.pop()
         win.location = entries.at(-1)!.url
-        if (win.dispatchEvent(new Event("portico:before-popstate", { cancelable: true }))) win.dispatchEvent(new Event("popstate"))
+        if (win.dispatchEvent(new Event("tollarch:before-popstate", { cancelable: true }))) win.dispatchEvent(new Event("popstate"))
       },
     },
     navigator: { languages: [locale] },
     HTMLIFrameElement: class {},
     HTMLSelectElement: HostNode,
+    getComputedStyle: () => ({ animationName: "none" }),
     matchMedia: () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }),
     setTimeout,
     clearTimeout,
   })
   Object.assign(doc, { defaultView: win, oninput: null })
+  vi.stubGlobal("Node", HostNode)
+  vi.stubGlobal("DocumentFragment", class extends HostNode {
+    constructor() { super("#document-fragment", 11) }
+  })
+  // The host has no fieldsets. Radix still creates and disconnects an observer.
+  vi.stubGlobal("MutationObserver", class {
+    disconnect() {}
+  })
   vi.stubGlobal("Element", HostNode)
   vi.stubGlobal("HTMLElement", HostNode)
   vi.stubGlobal("window", win)
@@ -344,6 +362,72 @@ async function mountHost(element: ReactElement, locale = "en", initialUrl = "htt
     },
   }
 }
+
+describe("empty queues and lists", () => {
+  function emptyLists() {
+    const reads: Record<string, unknown> = {
+      "/admin/api/extensions": { revision: 1, installed: {}, bindings: {}, managed: [], catalog: { configured: true, offers: [] } },
+      "/portal/api/models": { models: [] },
+      "/portal/api/keys": { keys: [] },
+      "/portal/api/me/limits": { limits: [] },
+    }
+    vi.spyOn(portal, "usePortal").mockImplementation(path => ({
+      data: path ? reads[path] : undefined, error: null, loading: false, refreshing: false, reload: vi.fn(),
+    }))
+    vi.spyOn(portal, "portalJSON").mockResolvedValue({ recent: [], matched: 0, summary: { calls: 0, cost: {} } })
+  }
+
+  it("only offers to clear a plugin search when one is active", () => {
+    emptyLists()
+    const show = (hash: string) => renderToStaticMarkup(createElement(I18nProvider, null, createElement(PluginsPage, { hash, title: "Plugins" })))
+    const empty = show("#plugins")
+    expect(empty).toContain("No signed packages")
+    expect(empty).not.toContain("No matching plugins")
+    expect(empty).not.toContain("Clear filters")
+    for (const params of ["plugin=removed", "kind=provider", "kind=provider&subtype=subscription"]) {
+      const filtered = show("#plugins?" + params)
+      expect(filtered).toContain("No matching plugins")
+      expect(filtered).toContain("Clear filters")
+    }
+  })
+
+  it.each(["plugins", "usage"])("returns keyboard focus after clearing an empty %s search", async page => {
+    emptyLists()
+    const target = page === "plugins" ? "plugins?plugin=missing" : "usage?range=month"
+    const element = page === "plugins"
+      ? createElement(PluginsPage, { hash: "#" + target, title: "Plugins" })
+      : createElement(UsagePage, { hash: "#" + target })
+    const { container, unmount } = await mountHost(element, "en", "https://portal.invalid/" + target)
+    try {
+      const reset = container.buttonsByText("Clear filters")[0]
+      reset.focus()
+      await reset.emit("click", 0)
+      expect(document.activeElement?.getAttribute("type")).toBe("search")
+      expect(container.buttonsByText("Clear filters")).toHaveLength(0)
+    } finally {
+      await unmount()
+    }
+  })
+
+  it("distinguishes ordering an empty usage list from narrowing the period or the requests", async () => {
+    emptyLists()
+    for (const params of ["", "sort=duration", "q=++", "range=month", "failed=1", "q=missing", "client=pi", "key=lost", "model=x", "cost=uncounted&from=2026-01-01&to=2026-01-02"]) {
+      const { container, unmount } = await mountHost(createElement(UsagePage, { hash: "#usage?" + params }), "en", "https://portal.invalid/usage?" + params)
+      try {
+        expect(container.textContent).toContain("No requests in this view")
+        const empty = container.all().find(n => n.tagName === "DIV" && n.getAttribute("data-state") === "empty")
+        const showReset = !["", "sort=duration", "q=++"].includes(params) && !params.startsWith("cost=")
+        expect(empty?.buttonsByText("Clear filters"), params).toHaveLength(showReset ? 1 : 0)
+        if (params.startsWith("cost=")) {
+          expect(container.byTestId("usage-uncounted")?.buttonsByText("Clear filters")).toHaveLength(1)
+          expect(empty?.textContent).toContain("Try another date range or clear your filters.")
+        }
+      } finally {
+        await unmount()
+      }
+    }
+  })
+})
 
 describe("inbox workbench", () => {
   it("renders count-free idle history label, decisions in words with explicit personal scope, searchable owner picker, and deep-linked budget member URL", () => {
@@ -417,6 +501,7 @@ describe("inbox workbench", () => {
     expect(html).toContain('data-testid="inbox-zero"')
     expect(html).toContain('data-state="empty"')
     expect(html).toContain("All clear")
+    expect(html).toContain("No access requests, tool changes or provider checks need your attention.")
     expect(html).toContain("flex-col items-center")
     expect(html).not.toMatch(/data-testid="inbox-zero"[^>]*border-y/)
   })
@@ -450,7 +535,7 @@ describe("inbox workbench", () => {
     vi.spyOn(portal, "portalFetch").mockImplementation(async (path, init) => {
       sent.push([path, JSON.parse(String(init?.body))])
       waiting = { pending: "v3", description: "" } // an empty new description is not in the answer
-      return new Response("{}", { status: 409, headers: { "X-Portico-Request-Id": "req-409" } })
+      return new Response("{}", { status: 409, headers: { "X-Tollarch-Request-Id": "req-409" } })
     })
     const { container, unmount } = await mountHost(createElement(InboxPage))
     const allow = () => container.buttonsByText("Allow new version")[0]
@@ -626,6 +711,25 @@ describe("inbox workbench", () => {
     expect(html3).not.toContain('data-testid="inbox-zero"')
   })
 
+  it("names every missing currency once, including when the same model also needs a price", () => {
+    const both = { public_model: "chat", price: null, unpriced_effect: "skipped",
+      missing_rate: "EUR", missing_rates: ["EUR", "CNY", "EUR"] }
+    const html = inbox({ chat: both })
+    expect(html.match(/data-unpriced-model="chat"/g)).toHaveLength(1)
+    expect(html).not.toContain('data-testid="inbox-rates"')
+    expect(html).toContain("Requests from members with a spending limit skip providers without a price.")
+    expect(html).toContain("Exchange rates are missing for EUR and CNY. A price needs an exchange rate when a spending limit uses a different currency.")
+    expect(html.match(/href="\/settings\?from=%2Finbox"/g)).toHaveLength(1)
+    const rates = inbox({ chat: { public_model: "chat", missing_rates: ["EUR", "CNY"] } })
+    expect(rates.match(/data-rateless-model="chat"/g)).toHaveLength(1)
+    expect(rates).toContain("Exchange rates are missing for EUR and CNY.")
+    expect(rates).not.toContain('data-testid="inbox-unpriced"')
+    const fallback = inbox({ chat: { ...both, missing_rates: [] } })
+    expect(fallback).toContain("There is no exchange rate for EUR.")
+    vi.stubGlobal("localStorage", { getItem: () => "zh-CN" })
+    expect(inbox({ chat: both })).toContain("EUR和CNY")
+  })
+
   it("lists the models whose price has no exchange rate, with the way to set one (#550)", () => {
     const summaries = { "lab/max": { public_model: "lab/max", missing_rate: "CNY" }, priced: { public_model: "priced" } }
     const data: Record<string, unknown> = { ...clean, "/admin/api/channels": { ...(clean["/admin/api/channels"] as object), model_summaries: summaries } }
@@ -664,18 +768,18 @@ describe("inbox workbench", () => {
       if (shouldFail) {
         return new Response(JSON.stringify({ error: "boom" }), {
           status: 500,
-          headers: { "Content-Type": "application/json", "X-Portico-Request-Id": "req-fail" },
+          headers: { "Content-Type": "application/json", "X-Tollarch-Request-Id": "req-fail" },
         })
       }
       return new Response(JSON.stringify(decided(path, init)), {
         status: 200,
-        headers: { "Content-Type": "application/json", "X-Portico-Request-Id": "req-test" },
+        headers: { "Content-Type": "application/json", "X-Tollarch-Request-Id": "req-test" },
       })
     })
 
     const { container, win, unmount } = await mountHost(createElement(InboxPage), "zh-CN")
     let pendingEvents = 0
-    win.addEventListener("portico:pending-changed", () => { pendingEvents += 1 })
+    win.addEventListener("tollarch:pending-changed", () => { pendingEvents += 1 })
 
     expect(container.textContent).toContain("批准后仅向该成员个人开通。")
     expect(container.buttonsByText("附言")).toHaveLength(0)
@@ -756,7 +860,7 @@ describe("inbox workbench", () => {
     const answers: ((path: string, init?: RequestInit) => Response)[] = []
     vi.spyOn(portal, "portalFetch").mockImplementation(async (path, init) => answers.shift()!(path, init))
     const lost = () => { throw new TypeError("network") }
-    const proxy = () => new Response("", { status: 502, headers: { "X-Portico-Request-Id": "req-proxy" } })
+    const proxy = () => new Response("", { status: 502, headers: { "X-Tollarch-Request-Id": "req-proxy" } })
     const { container, unmount } = await mountHost(createElement(InboxPage), "en")
     const unclear = "No clear answer came back, so the change may have been made."
     const text = () => container.textContent
@@ -866,7 +970,7 @@ describe("inbox workbench", () => {
       })
       return new Response(JSON.stringify({ id: "sa-ci", revision: 4, owner: "alice" }), {
         status: 200,
-        headers: { "Content-Type": "application/json", "X-Portico-Request-Id": "req-sa" },
+        headers: { "Content-Type": "application/json", "X-Tollarch-Request-Id": "req-sa" },
       })
     })
 
@@ -1140,7 +1244,7 @@ describe("inbox workbench", () => {
     }
     const { container, win, unmount } = await mountHost(createElement(Guard), "en", "https://portal.invalid/people")
     win.history.replaceState(null, "", "/inbox")
-    win.dispatchEvent(new Event("portico:before-popstate", { cancelable: true }))
+    win.dispatchEvent(new Event("tollarch:before-popstate", { cancelable: true }))
     vi.spyOn(win.history, "back").mockImplementationOnce(() => {})
     ask.mock.calls[0][0]()
     await container.buttonsByText("Toggle")[0].click()
@@ -1315,7 +1419,7 @@ describe("inbox workbench", () => {
     await container.byTestId("sa-issue-toggle-job")!.click()
     await container.byTestId("sa-issue-form-job")!.emit("submit")
     await act(async () => {
-      win.dispatchEvent(new CustomEvent("portico:before-navigate", { cancelable: true, detail: { to: "/inbox", go: vi.fn() } }))
+      win.dispatchEvent(new CustomEvent("tollarch:before-navigate", { cancelable: true, detail: { to: "/inbox", go: vi.fn() } }))
     })
     expect(!!container.byTestId("sa-issue-dialog")).toBe(false)
     reload.mockClear()
@@ -1438,7 +1542,7 @@ describe("inbox workbench", () => {
     expect(picked()).toBe(true)
     const go = vi.fn()
     const leave = (to: string) => act(async () => {
-      win.dispatchEvent(new CustomEvent("portico:before-navigate", { cancelable: true, detail: { to, go } }))
+      win.dispatchEvent(new CustomEvent("tollarch:before-navigate", { cancelable: true, detail: { to, go } }))
     })
     ask.mockClear()
     await leave("/people?services=&panel=new-service")
@@ -1488,7 +1592,7 @@ describe("inbox workbench", () => {
     await container.buttonsByText("Revoke")[0].click()
     await container.byTestId("action-confirm-submit")!.click()
     const go = vi.fn()
-    win.dispatchEvent(new CustomEvent("portico:before-navigate", { cancelable: true, detail: { to: "/inbox", go } }))
+    win.dispatchEvent(new CustomEvent("tollarch:before-navigate", { cancelable: true, detail: { to: "/inbox", go } }))
     expect(ask).toHaveBeenCalledWith("Leave while saving?")
     expect(go).not.toHaveBeenCalled()
     await act(async () => pending.resolve({}))
@@ -1727,7 +1831,7 @@ describe("inbox workbench", () => {
     expect(field.value).toBe("draft")
     const go = vi.fn()
     await act(async () => {
-      ui.win.dispatchEvent(new CustomEvent("portico:before-navigate", { cancelable: true, detail: { to: "/inbox", go } }))
+      ui.win.dispatchEvent(new CustomEvent("tollarch:before-navigate", { cancelable: true, detail: { to: "/inbox", go } }))
     })
     expect(ui.container.byTestId("sa-create-discard-dialog")).toBeDefined()
     await ui.container.buttonsByText("Keep editing")[0].click()
@@ -1792,7 +1896,7 @@ describe("inbox workbench", () => {
     const calls: { url: string; method: string; body: unknown }[] = []
     vi.spyOn(portal, "portalFetch").mockImplementation(async (path, init) => {
       calls.push({ url: path, method: (init?.method ?? "GET").toUpperCase(), body: init?.body ? JSON.parse(String(init.body)) : undefined })
-      return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "Content-Type": "application/json", "X-Portico-Request-Id": "req-drift" } })
+      return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "Content-Type": "application/json", "X-Tollarch-Request-Id": "req-drift" } })
     })
     const { container, unmount } = await mountHost(createElement(InboxPage), "en")
     const allow = container.byTestId("inbox-drift-allow-mcp-docs/search")!
@@ -1847,7 +1951,7 @@ it("keeps a manager's key label across conflict and asks before hiding the secre
     expect(code.textContent).toBe("example")
     expect(code.getAttribute("hidden") != null).toBe(hidden)
   }
-  const leave = new CustomEvent("portico:before-navigate", { cancelable: true, detail: { to: "/inbox", go: vi.fn() } })
+  const leave = new CustomEvent("tollarch:before-navigate", { cancelable: true, detail: { to: "/inbox", go: vi.fn() } })
   win.dispatchEvent(leave)
   expect(leave.defaultPrevented).toBe(true)
   expect(confirm).toHaveBeenCalledOnce()

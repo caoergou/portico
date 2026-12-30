@@ -12,11 +12,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/provider"
-	"github.com/caoergou/portico/internal/seal"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/provider"
+	"github.com/caoergou/tollarch/internal/seal"
 )
 
 func credentialEncryptionReady() bool {
@@ -244,7 +244,8 @@ type adminModelSummary struct {
 	// UnpricedEffect is set while the model is on and a provider that is on has
 	// no price: refused, skipped or unknown_cost.
 	UnpricedEffect     string             `json:"unpriced_effect,omitempty"`
-	MissingRate        string             `json:"missing_rate,omitempty"` // see supplierView; unset outside the limits
+	MissingRate        string             `json:"missing_rate,omitempty"`  // first in MissingRates, for older clients
+	MissingRates       []string           `json:"missing_rates,omitempty"` // distinct currencies in routing order
 	Groups             []string           `json:"groups"`
 	MemberGroups       []string           `json:"member_groups"`
 	InheritedGroups    []string           `json:"inherited_groups,omitempty"`
@@ -1052,7 +1053,7 @@ func (g *Gateway) handleSaveConnection(w http.ResponseWriter, r *http.Request) {
 func writeChannelSaveResult(w http.ResponseWriter, create bool, saved any, err error) {
 	errObj := func(typ, msg string) map[string]string {
 		e := map[string]string{"type": typ, "message": msg}
-		if id := w.Header().Get("X-Portico-Request-Id"); id != "" {
+		if id := w.Header().Get("X-Tollarch-Request-Id"); id != "" {
 			e["request_id"] = id
 		}
 		return e

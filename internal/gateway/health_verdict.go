@@ -10,8 +10,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 // The gateway judges every provider account here, once for all pages: the
@@ -41,21 +42,51 @@ const (
 	callFailed
 )
 
-// resultOf reads one call. canceled says that the client ended the request
-// during this call.
+// resultOf reads one call. canceled means the client ended the request
+// and this was its last recorded call. The client can leave after a
+// rejection, before a backup goes out.
 func resultOf(a meter.Attempt, canceled bool) callResult {
 	switch {
 	case a.Status == "ok":
 		return callAnswered
-	case canceled, a.EndedBy == meter.EndedByClient, !providerSideFailure(a):
+	case a.EndedBy == meter.EndedByClient, !providerSideFailure(a):
 		return callSilent
+	case !canceled, a.EndedBy == meter.EndedByProvider, a.EndedBy == meter.EndedByGateway:
+		return callFailed
+	case stageCause(a) == causeUnreachable, a.TimedOut:
+		return callFailed
+	case a.FailureStage != "":
+		return callSilent
+	case a.HTTPStatus >= 400, a.FailureClass != "":
+		return callFailed
+	case a.RequestLine != "" && a.RepliedMS != nil && (a.Status == "error" || a.Stream != nil):
+		// Model handlers record the stream flag even on buffered calls.
+		// describeAttempt records an interruption before settlement, so
+		// a later cancellation cannot erase this failed exchange.
+		return callFailed
 	}
-	return callFailed
+	// An older record may only name the caller on the request. Timing
+	// alone shows that headers arrived, not how the reply ended.
+	return callSilent
 }
 
-// canceledRequest reports whether the client ended the request, and so its last call.
+// canceledRequest reports whether the client ended the request.
 func canceledRequest(status, recorded string, attempts []meter.Attempt) bool {
 	return rowCause(meter.Row{Status: status, Error: recorded, Attempts: attempts}) == causeCanceled
+}
+
+// lastCallCanceled supplies the request-level fallback for stats and request filters.
+// Search records interrupted reads in FailureStage, without the timing and
+// stream fields of a model call. A search reply read without interruption
+// can still be unusable before the caller leaves.
+func lastCallCanceled(capability, status, recorded string, attempts []meter.Attempt) bool {
+	if capability == access.WebSearch && len(attempts) > 0 {
+		last := attempts[len(attempts)-1]
+		if last.HTTPStatus > 0 && last.FailureStage == "" {
+			return false
+		}
+	}
+	return canceledRequest(status, recorded, attempts)
 }
 
 // callCause names why a call failed at the provider.
@@ -67,10 +98,17 @@ func callCause(a meter.Attempt) string {
 // calls, such as the calls to one account. The last call of a group that says
 // something decides; a group without one is not visited.
 func eachResult[K comparable](row meter.Row, group func(meter.Attempt) K, visit func(K, meter.Attempt, callResult)) {
+	canceled := canceledRequest(row.Status, row.Error, row.Attempts)
+	eachGroupResult(row, canceled, group, visit)
+}
+
+// The provider filter can judge an already completed search reply even
+// when the request as a whole was canceled.
+func eachGroupResult[K comparable](row meter.Row, canceled bool, group func(meter.Attempt) K, visit func(K, meter.Attempt, callResult)) {
 	if auditOutcome(row.Status) == "pending" {
 		return
 	}
-	canceled, last := canceledRequest(row.Status, row.Error, row.Attempts), len(row.Attempts)-1
+	last := len(row.Attempts) - 1
 	seen := make(map[K]bool, 1)
 	for i, a := range slices.Backward(row.Attempts) {
 		k := group(a)

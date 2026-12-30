@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/guardrails"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/guardrails"
 )
 
 func getGuardrails(t *testing.T, e *env) guardrailPolicyResponse {
@@ -150,7 +150,7 @@ func TestGuardrailUpgradePreservesPartialOffKinds(t *testing.T) {
 	if code := sendChatText(e, "alice@example.com"); code != http.StatusOK {
 		t.Fatalf("HTTP %d", code)
 	}
-	if body := sent(); strings.Contains(body, "alice@example.com") || !strings.Contains(body, "PORTICO_SECRET_EMAIL") {
+	if body := sent(); strings.Contains(body, "alice@example.com") || !strings.Contains(body, "TOLLARCH_SECRET_EMAIL") {
 		t.Fatalf("EMAIL should still be redacted: %s", body)
 	}
 	putOut := putGuardrails(t, e, "alice", `{"action":"redact_only"}`, http.StatusOK)
@@ -188,7 +188,7 @@ func TestGuardrailUpgradeWithPIIOffTurnsNewKindsOnLater(t *testing.T) {
 	}
 	body := sent()
 	if strings.Contains(body, "123-45-6789") || strings.Contains(body, "DE89 3704 0044 0532 0130 00") ||
-		!strings.Contains(body, "PORTICO_SECRET_US_SSN") || !strings.Contains(body, "PORTICO_SECRET_IBAN") {
+		!strings.Contains(body, "TOLLARCH_SECRET_US_SSN") || !strings.Contains(body, "TOLLARCH_SECRET_IBAN") {
 		t.Fatalf("new kinds not redacted after enabling PII: %s", body)
 	}
 }

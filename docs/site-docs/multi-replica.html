@@ -2,25 +2,71 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <script id="site-language">
+(() => {
+  const key = 'tollarch.site.language';
+  const directory = location.pathname.endsWith('/');
+  if (directory && document.documentElement.lang === 'en') {
+    let choice;
+    try {
+      choice = localStorage.getItem(key);
+    } catch { /* Storage is optional. */ }
+    const languages = navigator.languages?.length ? navigator.languages : [navigator.language];
+    if (choice !== 'en' && choice !== 'zh-CN') {
+      choice = languages.find(tag => /^(en|zh)(-|$)/i.test(tag));
+    }
+    if (/^zh(-|$)/i.test(choice)) {
+      location.replace('zh/' + location.search + location.hash);
+      return;
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    const link = document.querySelector('a.lang-pill');
+    // Guides can link to their translation in the article as well as the header.
+    for (const anchor of document.links) {
+      if (anchor.href !== link.href) continue;
+      anchor.addEventListener('click', () => {
+        try {
+          localStorage.setItem(key, link.getAttribute('hreflang'));
+        } catch { /* The explicit link still works. */ }
+      });
+    }
+    // Homepage sections share IDs across languages. Guide headings can differ.
+    if (directory || location.pathname.endsWith('/index.html')) {
+      const target = new URL(link.href);
+      const sync = () => {
+        target.search = location.search;
+        target.hash = location.hash;
+        link.href = target.href;
+      };
+      sync();
+      window.addEventListener('hashchange', sync);
+    }
+  });
+})();
+</script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Review the 3-replica acceptance bounds, limits and Helm values.">
-  <title>Multiple replicas on PostgreSQL — Portico Docs</title>
-  <link rel="canonical" href="https://caoergou.github.io/portico/site-docs/multi-replica.html">
+  <title>Multiple replicas on PostgreSQL — Tollarch Docs</title>
+  <link rel="canonical" href="https://eric.run.place/tollarch/site-docs/multi-replica.html">
+  <link rel="sitemap" type="application/xml" href="https://eric.run.place/tollarch/sitemap.xml">
+  <link rel="alternate" hreflang="en" href="https://eric.run.place/tollarch/site-docs/multi-replica.html">
+  <link rel="alternate" hreflang="zh-CN" href="https://eric.run.place/tollarch/zh/site-docs/multi-replica.html">
   <link rel="describedby" href="../llms.txt">
   <link rel="alternate" type="text/markdown" href="../guide/multi-replica.md">
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%7Bfill%3A%2326262b%3Bstroke%3A%2374747d%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%23111113%22%2F%3E%3Cpath%20d%3D%22M8%2019v-6a5%205%200%200%201%2010%200v6m-5%200v-5%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%3Afirst-of-type%7Bfill%3A%23231f42%3Bstroke%3A%236d64b8%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%231b1833%22%2F%3E%3Cpath%20fill%3D%22%23fff%22%20d%3D%22M5.5%2020.4V12.6a7.5%207.5%200%200%201%2015%200h-3.75a3.75%203.75%200%200%200-7.5%200v7.8H5.5Z%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2214.1%22%20width%3D%223.75%22%20height%3D%222.4%22%20rx%3D%220.55%22%20fill%3D%22%23b6adff%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2217.9%22%20width%3D%223.75%22%20height%3D%222.5%22%20rx%3D%220.55%22%20fill%3D%22%23fff%22%2F%3E%3C%2Fsvg%3E">
   <link rel="stylesheet" href="../assets/landing.css">
 </head>
 <body>
   <header class="site-header">
     <div class="bar">
-      <a class="mark" href="../index.html"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%7Bfill%3A%2326262b%3Bstroke%3A%2374747d%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%23111113%22%2F%3E%3Cpath%20d%3D%22M8%2019v-6a5%205%200%200%201%2010%200v6m-5%200v-5%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E" alt="">Portico</a>
+      <a class="mark" href="../index.html"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%3Afirst-of-type%7Bfill%3A%23231f42%3Bstroke%3A%236d64b8%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%231b1833%22%2F%3E%3Cpath%20fill%3D%22%23fff%22%20d%3D%22M5.5%2020.4V12.6a7.5%207.5%200%200%201%2015%200h-3.75a3.75%203.75%200%200%200-7.5%200v7.8H5.5Z%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2214.1%22%20width%3D%223.75%22%20height%3D%222.4%22%20rx%3D%220.55%22%20fill%3D%22%23b6adff%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2217.9%22%20width%3D%223.75%22%20height%3D%222.5%22%20rx%3D%220.55%22%20fill%3D%22%23fff%22%2F%3E%3C%2Fsvg%3E" alt="">Tollarch</a>
       <nav>
         <a class="wide-nav" href="../index.html#quickstart">Quick Start</a>
-        <a class="wide-nav" href="../index.html#why-portico">Why Portico</a>
+        <a class="wide-nav" href="../index.html#why-tollarch">What it does</a>
         <a href="../index.html#docs" class="active">Docs</a>
-        <a class="wide-nav" href="../site-docs/changelog.html">Changelog</a>
-        <a href="https://github.com/caoergou/portico">GitHub</a>
+        <a href="https://github.com/caoergou/tollarch">GitHub</a>
         <a class="lang-pill" href="../zh/site-docs/multi-replica.html" hreflang="zh-CN" lang="zh-CN">中文</a>
       </nav>
     </div>
@@ -31,9 +77,10 @@
       <div class="nav-group">
         <p class="nav-group-title">Get started</p>
         <ul class="nav-list">
-          <li><a href="install.html">Install Portico</a></li>
+          <li><a href="install.html">Install Tollarch</a></li>
           <li><a href="connect-provider.html">Connect a provider</a></li>
           <li><a href="member-setup.html">Connect people and service accounts</a></li>
+          <li><a href="shared-budget.html">Check a shared budget</a></li>
         </ul>
       </div>
       <div class="nav-group">
@@ -60,23 +107,22 @@
           <li><a href="api.html">HTTP API reference</a></li>
           <li><a href="architecture.html">Architecture</a></li>
           <li><a href="invariants.html">Engineering invariants</a></li>
-          <li><a href="changelog.html">Changelog</a></li>
         </ul>
       </div>
     </aside>
     <article class="docs-article">
-      <div class="docs-breadcrumb">Operations · <a href="https://github.com/caoergou/portico/blob/main/docs/guide/multi-replica.md">docs/guide/multi-replica.md</a></div>
+      <div class="docs-breadcrumb">Operations · <a href="https://github.com/caoergou/tollarch/blob/main/docs/guide/multi-replica.md">docs/guide/multi-replica.md</a></div>
       <p>Day-to-day operations · <a href="../zh/site-docs/multi-replica.html">简体中文</a></p>
 <h1 id="multiple-replicas-on-postgresql">Multiple replicas on PostgreSQL</h1>
 <blockquote>
 <p>This guide describes the source tree. "Verified bounds" lists what the repository acceptance suite asserts unless a line says otherwise; the other sections describe the code and the chart.</p>
 </blockquote>
-<p>Portico defaults to one replica on SQLite. When you need more than one gateway replica, run all replicas against one shared PostgreSQL database. This page records the acceptance run, the exact bounds its tests assert, and how to deploy three replicas with Helm.</p>
+<p>Tollarch defaults to one replica on SQLite. When you need more than one gateway replica, run all replicas against one shared PostgreSQL database. This page records the acceptance run, the exact bounds its tests assert, and how to deploy three replicas with Helm.</p>
 <h2 id="acceptance-run-setup">Acceptance run setup</h2>
 <p>The repository includes an acceptance suite for three replicas sharing one PostgreSQL database:</p>
 <ul>
-<li><strong>Script:</strong> <a href="https://github.com/caoergou/portico/blob/main/scripts/multi-replica-acceptance.sh"><code>scripts/multi-replica-acceptance.sh</code></a></li>
-<li><strong>Tests:</strong> <a href="https://github.com/caoergou/portico/blob/main/internal/gateway/multi_replica_postgres_test.go"><code>internal/gateway/multi_replica_postgres_test.go</code></a> and <a href="https://github.com/caoergou/portico/blob/main/internal/gateway/multi_replica_crash_postgres_test.go"><code>internal/gateway/multi_replica_crash_postgres_test.go</code></a></li>
+<li><strong>Script:</strong> <a href="https://github.com/caoergou/tollarch/blob/main/scripts/multi-replica-acceptance.sh"><code>scripts/multi-replica-acceptance.sh</code></a></li>
+<li><strong>Tests:</strong> <a href="https://github.com/caoergou/tollarch/blob/main/internal/gateway/multi_replica_postgres_test.go"><code>internal/gateway/multi_replica_postgres_test.go</code></a> and <a href="https://github.com/caoergou/tollarch/blob/main/internal/gateway/multi_replica_crash_postgres_test.go"><code>internal/gateway/multi_replica_crash_postgres_test.go</code></a></li>
 <li><strong>Number of replicas:</strong> 3 gateway instances sharing one database in <code>TestPostgresReplicaAcceptance</code> (running in one Go test process), plus a separate child OS process killed with <code>SIGKILL</code> and replaced alongside a sibling gateway in <code>TestPostgresReplicaCrashAcceptance</code>. The suite does not deploy a Kubernetes cluster.</li>
 <li><strong>PostgreSQL version:</strong> <code>postgres:16-alpine</code> (PostgreSQL 16). The script prints the exact server version with <code>SHOW server_version</code> before running Go tests.</li>
 <li><strong>Load balancer behavior:</strong> An in-test HTTP reverse proxy (<code>httputil.NewSingleHostReverseProxy</code>) spreads requests strictly round-robin across the 3 replicas and tags each reply with <code>X-Acceptance-Replica</code>.</li>
@@ -103,7 +149,7 @@
 <p><strong>Basis:</strong> On PostgreSQL, each request checks keys, service account status, and model grants directly against the database, without waiting for the 1.5-second revision poller.</p>
 <h3 id="guardrail-policy-changes-and-read-failures">Guardrail policy changes and read failures</h3>
 <p>After tightening a guardrail policy (or turning a key kind back on for token counting), <strong>every replica applies the stricter policy on the next request</strong> (and before each retry attempt in token counting), refusing matching requests with <code>400</code> (<code>400 secret_detected</code> for secret blocks) and 0 provider calls.</p>
-<p><strong>Basis:</strong> On PostgreSQL, Portico confirms the stored guardrail policy from PostgreSQL before every guarded model attempt, native token count (<code>/v1/messages/count_tokens</code> and Gemini <code>:countTokens</code>), local token estimate, and administrator provider test. Requests that wait at the same time share a read, and no request gets the result of a read that began before it asked. Each request waits for at most <strong>1 second</strong>, which includes waiting for a database connection and for a read already in progress:</p>
+<p><strong>Basis:</strong> On PostgreSQL, Tollarch confirms the stored guardrail policy from PostgreSQL before every guarded model attempt, native token count (<code>/v1/messages/count_tokens</code> and Gemini <code>:countTokens</code>), local token estimate, and administrator provider test. Requests that wait at the same time share a read, and no request gets the result of a read that began before it asked. Each request waits for at most <strong>1 second</strong>, which includes waiting for a database connection and for a read already in progress:</p>
 <ul>
 <li>If the read fails or the second ends, the saved policy is damaged, a policy this replica had already read is gone, or 3 consecutive reads overlap policy activations, the replica refuses the request with <code>503 guardrail_policy_unavailable</code> and makes no provider call. If PostgreSQL cannot be reached at all, the key check fails first with <code>503 ledger_unavailable</code> (covered by a separate repository test, <code>TestPostgresAwayDoesNotEndKeysOrSessions</code>, not by this suite). With no saved policy in the database, a replica that has not read one before uses the default policy (read from the code; this suite does not assert it).</li>
 <li>Healthy replicas continue serving (<code>200</code>) while one replica fails its policy read (<code>503</code>).</li>
@@ -136,37 +182,37 @@
 <h2 id="limits-not-covered-by-this-run">Limits not covered by this run</h2>
 <ul>
 <li><strong>1.5-second poll.</strong> Provider routes, fixed names, session pauses and member visibility refresh through <code>RevisionPoller</code>. If a poll fails, the replica keeps its last snapshot. A new name can take until the next successful poll to appear.</li>
-<li><strong>Existing fixed name.</strong> On PostgreSQL a request also checks the cached binding’s revision. A mismatch triggers a refresh before route selection. If the binding changes again before dispatch, the request stops. Retry only when Portico says it is safe.</li>
+<li><strong>Existing fixed name.</strong> On PostgreSQL a request also checks the cached binding’s revision. A mismatch triggers a refresh before route selection. If the binding changes again before dispatch, the request stops. Retry only when Tollarch says it is safe.</li>
 <li><strong>Guardrail reads need a fast database.</strong> A request can wait for two policy reads in a row within its 1 second. Requests can be refused when the database takes more than half a second for this read, or more than a third of a second while a policy change is being saved on the same replica, because a read that overlaps the change runs again. Check PostgreSQL latency and connection capacity before running busy multi-replica workloads.</li>
 <li><strong>Guardrail alert of two blocked replicas.</strong> They do not report each other in <code>other_process</code>, because the request records do not name the process that refused. The same goes for a replica that refuses a request at least every three seconds because its reads are slow; it still shows its own alert.</li>
 <li><strong>Out of scope:</strong> Multi-region deployment, automatic failover of PostgreSQL itself, cross-replica shared cache affinity, and live Kubernetes cluster soak testing.</li>
 </ul>
 <p>See <a href="known-limitations.html#deployment-and-operations">Known limitations</a> for the full list.</p>
 <h2 id="deploy-three-replicas-with-helm">Deploy three replicas with Helm</h2>
-<p>The chart defaults to 1 replica on SQLite (<code>values.yaml</code>). To deploy three replicas sharing one PostgreSQL database, create the release namespace first and put both the PostgreSQL Secret (<code>database.existingSecret</code>) and your site Secret (<code>existingSecret</code>) in that same namespace, then pass <a href="https://github.com/caoergou/portico/blob/main/deploy/helm/portico/values-postgres-replicas.yaml"><code>deploy/helm/portico/values-postgres-replicas.yaml</code></a> alongside your site values file (<code>publicURL</code>, <code>existingSecret</code>, <code>image.tag</code>, <code>ingress</code> or <code>httpRoute</code>):</p>
-<pre><code class="language-sh">kubectl create namespace portico --dry-run=client -o yaml | kubectl apply -f -
-kubectl -n portico create secret generic portico-postgres \
-  --from-literal=PORTICO_DATABASE_URL=&quot;postgres://portico:&lt;password&gt;@db.internal:5432/portico?sslmode=require&quot;
+<p>The chart defaults to 1 replica on SQLite (<code>values.yaml</code>). To deploy three replicas sharing one PostgreSQL database, create the release namespace first and put both the PostgreSQL Secret (<code>database.existingSecret</code>) and your site Secret (<code>existingSecret</code>) in that same namespace, then pass <a href="https://github.com/caoergou/tollarch/blob/main/deploy/helm/tollarch/values-postgres-replicas.yaml"><code>deploy/helm/tollarch/values-postgres-replicas.yaml</code></a> alongside your site values file (<code>publicURL</code>, <code>existingSecret</code>, <code>image.tag</code>, <code>ingress</code> or <code>httpRoute</code>):</p>
+<pre><code class="language-sh">kubectl create namespace tollarch --dry-run=client -o yaml | kubectl apply -f -
+kubectl -n tollarch create secret generic tollarch-postgres \
+  --from-literal=TOLLARCH_DATABASE_URL=&quot;postgres://tollarch:&lt;password&gt;@db.internal:5432/tollarch?sslmode=require&quot;
 
-helm upgrade --install portico deploy/helm/portico \
-  -n portico --create-namespace \
-  -f deploy/helm/portico/values-postgres-replicas.yaml \
+helm upgrade --install tollarch deploy/helm/tollarch \
+  -n tollarch --create-namespace \
+  -f deploy/helm/tollarch/values-postgres-replicas.yaml \
   -f values-site.yaml
 </code></pre>
 <p><code>values-postgres-replicas.yaml</code> sets the replica count and the shared database used in the acceptance suite. The Kubernetes settings below are checked only by rendering the chart:</p>
 <ul>
 <li><code>replicaCount: 3</code> with <code>RollingUpdate</code> strategy</li>
-<li><code>database.type: postgresql</code> with <code>database.existingSecret: portico-postgres</code> (<code>PORTICO_DATABASE_URL</code>)</li>
+<li><code>database.type: postgresql</code> with <code>database.existingSecret: tollarch-postgres</code> (<code>TOLLARCH_DATABASE_URL</code>)</li>
 <li><code>persistence.enabled: false</code> (no SQLite <code>PersistentVolumeClaim</code> is created or mounted)</li>
 <li><code>podDisruptionBudget</code>: <code>enabled: true</code>, <code>maxUnavailable: 1</code></li>
-<li><code>extraEnv.PORTICO_OPERATOR_SOCKET: /keys/operator.sock</code> for <code>portico-server keys</code> and <code>portico-server requests</code></li>
+<li><code>extraEnv.TOLLARCH_OPERATOR_SOCKET: /keys/operator.sock</code> for <code>tollarch-server keys</code> and <code>tollarch-server requests</code></li>
 <li>Readiness probe <code>GET /readyz</code> (every 5s) and liveness probe <code>GET /healthz</code> (every 15s) from <code>templates/deployment.yaml</code></li>
 </ul>
 <p>On Kubernetes 1.30+, <code>values-postgres-replicas.yaml</code> also includes a commented <code>lifecycle.preStop.sleep.seconds: 10</code> option so load balancers stop sending new requests before shutdown begins. The gateway in default <code>all</code> role then waits up to <code>drainTimeoutSeconds</code> (default 15 s) for running requests and cancels the rest.</p>
-<p>Do not combine this values file with <code>database.type=sqlite</code> or a single-writer volume: SQLite supports at most one gateway replica, and the chart rejects <code>replicaCount &gt; 1</code> or <code>autoscaling.enabled=true</code> in SQLite mode. See the <a href="https://github.com/caoergou/portico/blob/main/deploy/helm/portico/README.md">Helm chart README</a>.</p>
+<p>Do not combine this values file with <code>database.type=sqlite</code> or a single-writer volume: SQLite supports at most one gateway replica, and the chart rejects <code>replicaCount &gt; 1</code> or <code>autoscaling.enabled=true</code> in SQLite mode. See the <a href="https://github.com/caoergou/tollarch/blob/main/deploy/helm/tollarch/README.md">Helm chart README</a>.</p>
 <hr />
 <p><a href="upgrade-and-backup.html">← Upgrade and backup</a></p>
-<p><strong>Reference:</strong> <a href="known-limitations.html">Known limitations</a> · <a href="api.html">API reference</a> · <a href="https://github.com/caoergou/portico/blob/main/deploy/helm/portico/README.md">Helm chart</a></p>
+<p><strong>Reference:</strong> <a href="known-limitations.html">Known limitations</a> · <a href="api.html">API reference</a> · <a href="https://github.com/caoergou/tollarch/blob/main/deploy/helm/tollarch/README.md">Helm chart</a></p>
       <nav class="docs-pager" aria-label="Page navigation">
       <a class="pager-link" href="upgrade-and-backup.html"><small>Previous</small><strong>← Upgrade and backup</strong></a>
       <a class="pager-link pager-next" href="providers-and-clients.html"><small>Next</small><strong>Providers and clients →</strong></a>
@@ -196,14 +242,15 @@ helm upgrade --install portico deploy/helm/portico \
     </aside>
   </div>
   <footer class="site-footer">
-    <div>Portico · A self-hosted AI gateway for your organization</div>
+    <div>Tollarch · A self-hosted AI gateway for your organization</div>
     <div class="footer-links">
       <a href="../index.html#docs">Docs</a>
       <a href="../site-docs/invariants.html">Invariants</a>
       <a href="../site-docs/known-limitations.html">Known Limitations</a>
-      <a href="https://github.com/caoergou/portico/releases">Releases</a>
-      <a href="https://github.com/caoergou/portico/blob/main/SECURITY.md">Security</a>
-      <a href="https://github.com/caoergou/portico/blob/main/LICENSE">Apache-2.0</a>
+      <a href="../sitemap.xml">Sitemap</a>
+      <a href="https://github.com/caoergou/tollarch/releases">Releases</a>
+      <a href="https://github.com/caoergou/tollarch/blob/main/SECURITY.md">Security</a>
+      <a href="https://github.com/caoergou/tollarch/blob/main/LICENSE">Apache-2.0</a>
     </div>
   </footer>
 <script>
@@ -225,13 +272,6 @@ document.querySelectorAll('pre > code').forEach(code => {
   });
   code.parentElement.appendChild(btn);
 });
-const views = document.querySelectorAll('.switcher button');
-views.forEach(button => button.addEventListener('click', () => {
-  views.forEach(view => {
-    view.setAttribute('aria-pressed', String(view === button));
-    document.getElementById(view.getAttribute('aria-controls')).hidden = view !== button;
-  });
-}));
 </script>
 </body>
 </html>

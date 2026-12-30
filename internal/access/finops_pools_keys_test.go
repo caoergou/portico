@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/config"
-	"github.com/caoergou/portico/internal/db"
+	"github.com/caoergou/tollarch/internal/config"
+	"github.com/caoergou/tollarch/internal/db"
 )
 
 func TestFinOpsGroupSharedPoolsAndBatchMembership(t *testing.T) {
@@ -27,7 +27,7 @@ func TestFinOpsGroupSharedPoolsAndBatchMembership(t *testing.T) {
 		},
 	}
 	svc := New(cfg)
-	if err := svc.UseStore(filepath.Join(dir, "portico.db")); err != nil {
+	if err := svc.UseStore(filepath.Join(dir, "tollarch.db")); err != nil {
 		t.Fatalf("UseStore: %v", err)
 	}
 	t.Cleanup(func() { _ = svc.Close() })
@@ -119,7 +119,7 @@ func TestSavePrimaryBillingDoesNotReacquireServiceLock(t *testing.T) {
 	t.Parallel()
 
 	svc := New(&config.Config{Users: map[string]config.User{"bob": {Name: "Bob"}}})
-	if err := svc.UseStore(filepath.Join(t.TempDir(), "portico.db")); err != nil {
+	if err := svc.UseStore(filepath.Join(t.TempDir(), "tollarch.db")); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = svc.Close() })
@@ -182,7 +182,7 @@ func TestPrimaryBillingKeepsUserIDExact(t *testing.T) {
 	t.Parallel()
 
 	svc := New(&config.Config{Users: map[string]config.User{"bob": {Name: "Bob"}, "bob ": {Name: "Other Bob"}}})
-	if err := svc.UseStore(filepath.Join(t.TempDir(), "portico.db")); err != nil {
+	if err := svc.UseStore(filepath.Join(t.TempDir(), "tollarch.db")); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = svc.Close() })
@@ -223,7 +223,7 @@ func TestScopedAPIKeyColumnsValidationAndAuthEnforcement(t *testing.T) {
 	if unrestricted.IsExpired(now) {
 		t.Fatal("unrestricted key reported expired")
 	}
-	if !unrestricted.AllowsModel("portico/coding") || !unrestricted.AllowsModel("anthropic/claude-sonnet-4-5") {
+	if !unrestricted.AllowsModel("tollarch/coding") || !unrestricted.AllowsModel("anthropic/claude-sonnet-4-5") {
 		t.Fatal("unrestricted key rejected model")
 	}
 	if !unrestricted.AllowsIP("203.0.113.42") || !unrestricted.AllowsIP("2001:db8::1") {
@@ -233,7 +233,7 @@ func TestScopedAPIKeyColumnsValidationAndAuthEnforcement(t *testing.T) {
 	scoped := StoredKey{
 		ID:              "k_scoped",
 		ExpiresAt:       &future,
-		AllowedModels:   []string{"portico/coding", "claude-*"},
+		AllowedModels:   []string{"tollarch/coding", "claude-*"},
 		IPAllowlistCIDR: "10.20.0.0/16, 203.0.113.9, 2001:db8:abcd::/48",
 	}
 	if scoped.IsExpired(now) {
@@ -248,7 +248,7 @@ func TestScopedAPIKeyColumnsValidationAndAuthEnforcement(t *testing.T) {
 		t.Fatal("past-expiring key did not report expired")
 	}
 
-	if !scoped.AllowsModel("portico/coding") || !scoped.AllowsModel("model:claude-sonnet-4-5") {
+	if !scoped.AllowsModel("tollarch/coding") || !scoped.AllowsModel("model:claude-sonnet-4-5") {
 		t.Fatal("scoped key rejected allowed model")
 	}
 	if scoped.AllowsModel("openai/gpt-5") || scoped.AllowsModel("") {
@@ -269,7 +269,7 @@ func TestScopedAPIKeyColumnsValidationAndAuthEnforcement(t *testing.T) {
 		Groups: map[string]config.Group{"eng": {Allow: []string{"model:*"}}},
 	}
 	svc := New(cfg)
-	if err := svc.UseStore(filepath.Join(dir, "portico.db")); err != nil {
+	if err := svc.UseStore(filepath.Join(dir, "tollarch.db")); err != nil {
 		t.Fatalf("UseStore: %v", err)
 	}
 	t.Cleanup(func() { _ = svc.Close() })
@@ -279,7 +279,7 @@ func TestScopedAPIKeyColumnsValidationAndAuthEnforcement(t *testing.T) {
 	exp := time.Now().UTC().Add(time.Hour)
 	plain, created, err := svc.CreateScopedKey(ctx, "alice", "ci-runner", ScopedKeyOptions{
 		ExpiresAt:       &exp,
-		AllowedModels:   []string{"portico/coding", "portico/fast"},
+		AllowedModels:   []string{"tollarch/coding", "tollarch/fast"},
 		SubBudgetMicros: &subBudget,
 		IPAllowlistCIDR: "10.88.0.0/16",
 	})
@@ -338,7 +338,7 @@ func TestMigrationV2LimitCurrencies_PreservesExistingUSDAndStoresNativeCurrency(
 	t.Parallel()
 
 	dir := t.TempDir()
-	dbPath := filepath.Join(dir, "portico.db")
+	dbPath := filepath.Join(dir, "tollarch.db")
 
 	// 1. Seed a Schema v1 SQLite database (migrations disabled via empty non-nil slice) with an existing group pool and key limit.
 	v1Svc := New(&config.Config{
@@ -360,7 +360,7 @@ func TestMigrationV2LimitCurrencies_PreservesExistingUSDAndStoresNativeCurrency(
 	}
 	if _, err := v1Svc.SQLiteStore().DB().Exec(`
 		INSERT INTO api_keys (id, user_id, name, prefix, key_hash, crc32_valid, scopes_json, principal_kind, created_at, sub_budget_micros)
-		VALUES ('k-v1', 'alice', 'legacy-usd-key', 'ptc_legacy…', 'hash-legacy-v1', 1, '[]', 'human', ?, 50000000)
+		VALUES ('k-v1', 'alice', 'legacy-usd-key', 'tla_legacy…', 'hash-legacy-v1', 1, '[]', 'human', ?, 50000000)
 	`, now); err != nil {
 		t.Fatalf("insert v1 key: %v", err)
 	}

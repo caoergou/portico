@@ -2,9 +2,9 @@ package gateway
 
 import (
 	"context"
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/model"
-	"github.com/caoergou/portico/internal/provider"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/model"
+	"github.com/caoergou/tollarch/internal/provider"
 	"mime"
 	"net/http"
 )

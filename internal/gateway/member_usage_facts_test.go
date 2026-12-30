@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/quota/cost"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/quota/cost"
 )
 
 func TestUsageFactsOnlyStateWhatWasMeasured(t *testing.T) {
@@ -180,7 +180,7 @@ func TestBudgetRefusalViews(t *testing.T) {
 		}
 		call := func() (string, map[string]any) {
 			w := limitsRequest(t, e, "POST", "/v1/chat/completions", "", "kb", limitsChat, 402)
-			return w.Header().Get("X-Portico-Request-Id"), readActionable(t, w, 402, "budget_exhausted")
+			return w.Header().Get("X-Tollarch-Request-Id"), readActionable(t, w, 402, "budget_exhausted")
 		}
 		setShared(t, e, "eng", 1)
 		id, caller := call()

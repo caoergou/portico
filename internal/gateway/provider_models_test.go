@@ -11,13 +11,13 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/seal"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/seal"
 )
 
 func TestAdminProviderModelsNeedsConfiguredAccount(t *testing.T) {
 	e := setup(t)
-	t.Setenv("PORTICO_CHANNEL_KEY_DEEPSEEK", "")
+	t.Setenv("TOLLARCH_CHANNEL_KEY_DEEPSEEK", "")
 	path := "/admin/api/provider-models/deepseek"
 	for _, tt := range []struct {
 		key     string
@@ -26,10 +26,10 @@ func TestAdminProviderModelsNeedsConfiguredAccount(t *testing.T) {
 		message string
 	}{
 		{"kb", map[string]any{}, 403, ""},
-		{"ka", map[string]any{}, 400, "PORTICO_CHANNEL_KEY_DEEPSEEK"},
-		{"ka", map[string]any{"proxy": "direct"}, 400, "PORTICO_CHANNEL_KEY_DEEPSEEK"},
+		{"ka", map[string]any{}, 400, "TOLLARCH_CHANNEL_KEY_DEEPSEEK"},
+		{"ka", map[string]any{"proxy": "direct"}, 400, "TOLLARCH_CHANNEL_KEY_DEEPSEEK"},
 		{"ka", map[string]any{"proxy": "MISSING_CATALOG_TEST"}, 400, "connection profile"},
-		{"ka", map[string]any{"base_url": "https://example.invalid"}, 400, "PORTICO_CHANNEL_KEY_DEEPSEEK"},
+		{"ka", map[string]any{"base_url": "https://example.invalid"}, 400, "TOLLARCH_CHANNEL_KEY_DEEPSEEK"},
 		{"ka", map[string]any{"credential_env": "OTHER_KEY"}, 400, "JSON object"},
 		{"ka", nil, 400, "JSON object"},
 	} {
@@ -97,7 +97,7 @@ func TestAdminSearchesLocalModelCatalog(t *testing.T) {
 func TestAdminProviderModelsTransientAPIKeyProbeAndEnrichment(t *testing.T) {
 	e := setup(t)
 	e.g.Catalog = catalog.NewEmbedded()
-	t.Setenv("PORTICO_CHANNEL_KEY_DEEPSEEK", "")
+	t.Setenv("TOLLARCH_CHANNEL_KEY_DEEPSEEK", "")
 
 	const probeKey = "test-w3a-probe-key-0001"
 	var gotAuth string
@@ -236,7 +236,7 @@ func TestAdminProviderModelsCatalogFallbackWhenNoLiveEndpoint(t *testing.T) {
 
 func TestProviderModelsPrivateEgressCategory(t *testing.T) {
 	e := setup(t)
-	t.Setenv("PORTICO_EGRESS_ALLOW_CIDRS", "")
+	t.Setenv("TOLLARCH_EGRESS_ALLOW_CIDRS", "")
 	const address = "http://10.20.30.40:8123/v1"
 	const key = "catalog-fixture-secret"
 	code, data, raw := e.do("POST", "/admin/api/provider-models/custom", "ka", map[string]string{"proxy": "direct", "base_url": address, "api_key": key})

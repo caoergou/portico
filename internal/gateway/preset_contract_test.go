@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/caoergou/portico/internal/provider"
+	"github.com/caoergou/tollarch/internal/provider"
 )
 
 // Every option in the portal must produce a valid channel when given a region's workspace.

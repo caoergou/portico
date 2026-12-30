@@ -3,14 +3,15 @@ package gateway
 import (
 	"context"
 	"log/slog"
+	"maps"
 	"math"
 	"slices"
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/quota"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/quota"
 )
 
 // nativeCost is the supplier's own amount and the rate that settled it.
@@ -37,7 +38,18 @@ func (g *Gateway) currentQuotaSettings(ctx context.Context) (settings quotaSetti
 	return settings, read(nil)
 }
 
-// settleCurrency converts a priced attempt to USD at the rate in force now and
+// A hold without a rate is different from an attempt without a hold.
+// Keep an empty snapshot in the first case, even if settings change later.
+func holdRates(held bool, rates map[string]float64) map[string]float64 {
+	if !held {
+		return nil
+	}
+	snapshot := make(map[string]float64, len(rates))
+	maps.Copy(snapshot, rates)
+	return snapshot
+}
+
+// settleCurrency converts a priced attempt to USD at the hold's rate and
 // keeps the supplier's amount on the call. Every ledger total is then in one
 // currency and a later rate cannot change it. Without a rate the amount stays in
 // its own currency, where totals keep it apart.
@@ -50,16 +62,20 @@ func (g *Gateway) settleCurrency(ctx context.Context, call *Call, dims []meter.D
 	if !slices.ContainsFunc(dims, foreign) {
 		return dims, micros, currency
 	}
-	// The client may already be gone; its request still has to settle.
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-	defer cancel()
-	settings, err := g.currentQuotaSettings(ctx)
-	if err != nil {
-		slog.Error("exchange rate read failed", "request_id", call.RequestID)
-		return dims, micros, currency
+	rates := call.holdRates
+	if rates == nil {
+		// Without a hold, use the rate at settlement even if the client is gone.
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		settings, err := g.currentQuotaSettings(ctx)
+		if err != nil {
+			slog.Error("exchange rate read failed", "request_id", call.RequestID)
+			return dims, micros, currency
+		}
+		rates = settings.ExchangeRates
 	}
 	if micros != nil {
-		usd, bps, err := quota.Settle(*micros, currency, settings.ExchangeRates)
+		usd, bps, err := quota.Settle(*micros, currency, rates)
 		if err != nil {
 			return dims, micros, currency
 		}
@@ -68,7 +84,7 @@ func (g *Gateway) settleCurrency(ctx context.Context, call *Call, dims []meter.D
 	}
 	dims = slices.Clone(dims)
 	for i, d := range dims {
-		if rate := settings.ExchangeRates[d.Currency]; foreign(d) && rate > 0 {
+		if rate := rates[d.Currency]; foreign(d) && rate > 0 {
 			dims[i].Currency, dims[i].UnitPrice, dims[i].Cost = "USD", d.UnitPrice*rate, d.Cost*rate
 		}
 	}

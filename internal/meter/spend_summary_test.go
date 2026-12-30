@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
+	"github.com/caoergou/tollarch/internal/access"
 )
 
 func openSpendLedger(t testing.TB) (*Ledger, *access.SQLiteStore) {
@@ -194,6 +194,8 @@ func TestSoftBudgetSumsInTheDatabase(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	var rows []string
+	var args []any
 	n := 0
 	for _, status := range []string{"ok", "error", "denied", "unknown", "pending"} {
 		for _, source := range []string{"rate_card", "dims", "unknown"} {
@@ -201,13 +203,15 @@ func TestSoftBudgetSumsInTheDatabase(t *testing.T) {
 				for _, micros := range []any{nil, -5, 0, 7, int64(5<<32 + 9)} {
 					for _, pending := range []int{0, 1} {
 						n++
-						exec(`INSERT INTO ledger_events (id, request_id, user_id, capability, deployment_id, status, microdollars, currency, price_source, cost_pending, created_at)
-							VALUES (?, ?, 'bob', ?, ?, ?, ?, ?, ?, ?, '2026-12-05T00:00:00.000000000Z')`, n, n, []string{"model:m", "model:m", ProbeCapability + "d"}[n%3], fmt.Sprint("d", n%2), status, micros, currency, source, pending)
+						rows = append(rows, `(?, ?, 'bob', ?, ?, ?, ?, ?, ?, ?, '2026-12-05T00:00:00.000000000Z')`)
+						args = append(args, n, n, []string{"model:m", "model:m", ProbeCapability + "d"}[n%3], fmt.Sprint("d", n%2), status, micros, currency, source, pending)
 					}
 				}
 			}
 		}
 	}
+	exec(`INSERT INTO ledger_events (id, request_id, user_id, capability, deployment_id, status, microdollars, currency, price_source, cost_pending, created_at)
+		VALUES `+strings.Join(rows, ","), args...)
 	for _, scope := range []SpendScope{{Month: "2026-12"}, {Month: "2026-12", UserID: "bob"}, {Month: "2026-12", DeploymentID: "d1"}, {Month: "2026-12", UserID: "nobody"}} {
 		want := MicrodollarSpend{Month: "2026-12", Currency: "USD"}
 		events, err := l.QueryHistory(t.Context(), UsageFilter{UserID: scope.UserID, DeploymentID: scope.DeploymentID})
@@ -261,8 +265,8 @@ func TestLastRequestsOfManyUsers(t *testing.T) {
 		record(l, "u1", "test", ProbeCapability+"d", at)
 		got, err := l.LastRequests(t.Context(), users)
 		want := map[string]LastRequest{
-			"u0":   {at, "new", "u0new", "denied", "quota exceeded", false},
-			"u500": {at, "new", "u500new", "denied", "quota exceeded", false},
+			"u0":   {Time: at, Client: "new", RequestID: "u0new", Status: "denied", Error: "quota exceeded"},
+			"u500": {Time: at, Client: "new", RequestID: "u500new", Status: "denied", Error: "quota exceeded"},
 		}
 		if err != nil || !reflect.DeepEqual(got, want) {
 			t.Errorf("%s: %+v, %v", name, got, err)
@@ -278,6 +282,30 @@ func TestLastRequestsOfManyUsers(t *testing.T) {
 	}
 	if got, err := stored.LastRequests(t.Context(), []string{"u2"}); err != nil || got["u2"].Client != "first" {
 		t.Errorf("two requests at one time: %+v, %v", got, err)
+	}
+}
+
+func TestLastRequestDistinguishesUnreadableAttempts(t *testing.T) {
+	l, st := openSpendLedger(t)
+	for _, user := range []string{"bad", "called", "empty"} {
+		if err := l.Record(Row{Time: time.Now().UTC(), User: user, RequestID: user, Capability: "model:m", Status: "error"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for user, raw := range map[string]string{"bad": `[{"status":"error"},false]`, "called": `[{"status":"error"}]`, "empty": " [ ] "} {
+		if _, err := st.DB().Exec("UPDATE ledger_events SET attempts_json=? WHERE user_id=?", raw, user); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := l.LastRequests(t.Context(), []string{"bad", "called", "empty"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, user := range []string{"bad", "called", "empty"} {
+		last := got[user]
+		if last.RequestID != user || last.AttemptsUnknown != (user == "bad") || last.Called != (user == "called") {
+			t.Errorf("%s: %+v", user, last)
+		}
 	}
 }
 

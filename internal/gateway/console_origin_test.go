@@ -35,7 +35,7 @@ func TestConsoleOriginMismatch(t *testing.T) {
 				r.Header.Set("Accept-Language", lang)
 				r.Header.Set("Sec-Fetch-Site", "same-origin")
 				if tc.method == "GET" {
-					r.Header.Set("X-Portico-Console-Origin", alias)
+					r.Header.Set("X-Tollarch-Console-Origin", alias)
 				} else {
 					r.Header.Set("Origin", alias)
 				}
@@ -86,7 +86,7 @@ func TestConsoleOriginNeverAuthorizes(t *testing.T) {
 			r := httptest.NewRequest("POST", alias+"/portal/api/keys", strings.NewReader("{}"))
 			r.AddCookie(member)
 			r.Header.Set("Content-Type", "application/json")
-			r.Header.Set("X-Portico-Console-Origin", expected)
+			r.Header.Set("X-Tollarch-Console-Origin", expected)
 			r.Header["Origin"] = tc.origin
 			r.Header["Sec-Fetch-Site"] = tc.site
 			w := httptest.NewRecorder()
@@ -132,7 +132,7 @@ func TestConsoleOriginInfo(t *testing.T) {
 				r.Header.Set("Sec-Fetch-Site", tc.site)
 			}
 			for _, hint := range tc.hints {
-				r.Header.Add("X-Portico-Console-Origin", hint)
+				r.Header.Add("X-Tollarch-Console-Origin", hint)
 			}
 			w := httptest.NewRecorder()
 			h.ServeHTTP(w, r)

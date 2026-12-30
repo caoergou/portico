@@ -1,26 +1,26 @@
-# Portico deployment template for Fly.io (single-instance SQLite WAL).
+# Tollarch deployment template for Fly.io (single-instance SQLite WAL).
 #
-# IMPORTANT: Portico's built-in SQLite WAL database requires exactly one running
+# IMPORTANT: Tollarch's built-in SQLite WAL database requires exactly one running
 # machine attached to a single persistent volume. Do not scale above 1 machine
 # with SQLite; several replicas require PostgreSQL mode (see docs/guide/multi-replica.md).
 #
 # Replace `app`, `primary_region`, and the pinned image tag before deploying.
 # See deploy/paas/README.md for volume creation and required Fly secrets.
 
-app = 'portico-example'
+app = 'tollarch-example'
 primary_region = 'nrt'
 
 [build]
-  image = 'ghcr.io/caoergou/portico:v0.1.0'
+  image = 'ghcr.io/caoergou/tollarch:v0.1.0'
 
 [env]
-  PORTICO_DATA_DIR = '/var/lib/portico/data'
-  PORTICO_KEYS_DIR = '/var/lib/portico/keys'
-  PORTICO_LISTEN = ':8080'
+  TOLLARCH_DATA_DIR = '/var/lib/tollarch/data'
+  TOLLARCH_KEYS_DIR = '/var/lib/tollarch/keys'
+  TOLLARCH_LISTEN = ':8080'
 
 [mounts]
-  source = 'portico_data'
-  destination = '/var/lib/portico'
+  source = 'tollarch_data'
+  destination = '/var/lib/tollarch'
 
 [http_service]
   internal_port = 8080

@@ -18,9 +18,9 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/hooks"
-	"github.com/caoergou/portico/internal/provider"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/hooks"
+	"github.com/caoergou/tollarch/internal/provider"
 )
 
 // publishProbeConcurrency bounds parallel paid probes during one batch publish.
@@ -558,6 +558,7 @@ func (g *Gateway) probePublishDeployments(ctx context.Context, w http.ResponseWr
 }
 
 func (g *Gateway) handleConnectionPublish(w http.ResponseWriter, r *http.Request) {
+	ensureRequestID(w)
 	w.Header().Set("Cache-Control", "no-store")
 	if media, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); media != "application/json" {
 		writeSyncError(w, http.StatusUnsupportedMediaType, "invalid_request", "Send the publish request as application/json.")
@@ -571,6 +572,10 @@ func (g *Gateway) handleConnectionPublish(w http.ResponseWriter, r *http.Request
 	}
 	if err := decodeChannelJSON(http.MaxBytesReader(w, r.Body, 1<<20), &body); err != nil {
 		writeSyncError(w, http.StatusBadRequest, "invalid_request", "Invalid publish JSON or unknown field.")
+		return
+	}
+	if body.Revision == nil {
+		writeSyncError(w, http.StatusBadRequest, "invalid_request", "Include the connection revision when publishing models.")
 		return
 	}
 	selections, err := parsePublishSelections(body.Models)
@@ -589,7 +594,7 @@ func (g *Gateway) handleConnectionPublish(w http.ResponseWriter, r *http.Request
 		writeSyncError(w, http.StatusNotFound, "not_found", "The selected connection was not found.")
 		return
 	}
-	if body.Revision != nil && *body.Revision != conn.Revision {
+	if *body.Revision != conn.Revision {
 		writeSyncError(w, http.StatusConflict, "conflict", "Connection revision changed; reload before publishing.")
 		return
 	}

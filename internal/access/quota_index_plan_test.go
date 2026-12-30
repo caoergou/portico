@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/caoergou/portico/internal/quota/hold"
+	"github.com/caoergou/tollarch/internal/quota/hold"
 )
 
 var quotaIndexes = []string{"idx_api_keys_service_user", "idx_ledger_events_key_created", "idx_quota_reservations_expires", "idx_quota_released_released"}
@@ -36,7 +36,7 @@ func queryPlan(t *testing.T, st *SQLiteStore, query string, args ...any) string 
 
 // Every reservation runs these while it holds the write lock.
 func TestReservationQueriesUseIndexes(t *testing.T) {
-	st, err := OpenSQLiteStore(filepath.Join(t.TempDir(), "portico.db"))
+	st, err := OpenSQLiteStore(filepath.Join(t.TempDir(), "tollarch.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,7 +110,7 @@ func TestReservationQueriesUseIndexes(t *testing.T) {
 
 // A database from before these indexes gets them at the next start.
 func TestExistingDatabaseGetsQuotaIndexes(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "portico.db")
+	path := filepath.Join(t.TempDir(), "tollarch.db")
 	for start := range 3 {
 		st, err := OpenSQLiteStore(path)
 		if err != nil {
@@ -136,7 +136,7 @@ func TestExistingDatabaseGetsQuotaIndexes(t *testing.T) {
 // Several shared limits read the people once, and the next request reads them again.
 func TestSharedLimitMembersAreReadOncePerTransaction(t *testing.T) {
 	ctx := context.Background()
-	s := openIdentityTestStore(t, identitySyncConfig(), filepath.Join(t.TempDir(), "portico.db"))
+	s := openIdentityTestStore(t, identitySyncConfig(), filepath.Join(t.TempDir(), "tollarch.db"))
 	if _, err := s.SyncOIDCIdentity(ctx, "erin", "", "", nil, []string{"employee", "project"}, "r"); err != nil {
 		t.Fatal(err)
 	}

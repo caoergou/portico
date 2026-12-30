@@ -1,14 +1,14 @@
 {
-  "about": "The settings each client was tried with, against the demo gateway, in a temporary home. cmd/portico/client_settings_test.go compares them with what 'portico setup' writes, web/src/pages/tools/client-settings.test.ts with what Client setup shows. Before you change an entry, start the real client with the new settings and run its 'try' command.",
+  "about": "The settings each client was tried with, against the demo gateway, in a temporary home. cmd/tollarch/client_settings_test.go compares them with what 'tollarch setup' writes, web/src/pages/tools/client-settings.test.ts with what Client setup shows. Before you change an entry, start the real client with the new settings and run its 'try' command.",
   "base": "https://ai.example.com",
-  "key": "ptc_example",
-  "model": "portico/coding",
+  "key": "tla_example",
+  "model": "tollarch/coding",
   "models": [
     { "id": "claude-opus-4-5", "client_protocols": ["anthropic"], "claude_code": true },
     { "id": "claude-sonnet-4-5", "client_protocols": ["anthropic"], "claude_code": true },
     { "id": "claude-haiku-4-5", "client_protocols": ["anthropic"], "claude_code": true },
     { "id": "gpt-5", "client_protocols": ["gemini", "openai-chat", "openai-responses"] },
-    { "id": "portico/coding", "client_protocols": ["anthropic", "gemini", "openai-chat", "openai-responses"], "claude_code": true, "fixed_name": true }
+    { "id": "tollarch/coding", "client_protocols": ["anthropic", "gemini", "openai-chat", "openai-responses"], "claude_code": true, "fixed_name": true }
   ],
   "clients": {
     "claude": {
@@ -19,8 +19,8 @@
         "~/.claude/settings.json": {
           "env": {
             "ANTHROPIC_BASE_URL": "https://ai.example.com",
-            "ANTHROPIC_AUTH_TOKEN": "ptc_example",
-            "ANTHROPIC_MODEL": "portico/coding",
+            "ANTHROPIC_AUTH_TOKEN": "tla_example",
+            "ANTHROPIC_MODEL": "tollarch/coding",
             "ANTHROPIC_DEFAULT_OPUS_MODEL": "claude-opus-4-5",
             "ANTHROPIC_DEFAULT_SONNET_MODEL": "claude-sonnet-4-5",
             "ANTHROPIC_DEFAULT_HAIKU_MODEL": "claude-haiku-4-5",
@@ -32,27 +32,27 @@
     "codex": {
       "version": "0.180.0",
       "docs": "https://developers.openai.com/codex/config-advanced#custom-model-providers",
-      "notes": "A provider without a name is refused. auth needs Codex 0.118 and excludes env_key. The page shows the same settings as a profile file, which needs Codex 0.134; --profile is refused while config.toml has [profiles.portico]. Web search is off, because the gateway refuses it under a spending limit; Claude models refuse it always. Tried with a spending limit, with a GPT and a Claude model.",
+      "notes": "A provider without a name is refused. auth needs Codex 0.118 and excludes env_key. The page shows the same settings as a profile file, which needs Codex 0.134; --profile is refused while config.toml has [profiles.tollarch]. Web search is off, because the gateway refuses it under a spending limit; Claude models refuse it always. Tried with a spending limit, with a GPT and a Claude model.",
       "try": "codex exec --skip-git-repo-check \"hi\"",
-      "page": { "~/.codex/config.toml": "~/.codex/portico.config.toml" },
+      "page": { "~/.codex/config.toml": "~/.codex/tollarch.config.toml" },
       "files": {
         "~/.codex/config.toml": {
-          "model": "portico/coding",
-          "model_provider": "portico",
+          "model": "tollarch/coding",
+          "model_provider": "tollarch",
           "web_search": "disabled",
           "model_providers": {
-            "portico": {
-              "name": "Portico",
+            "tollarch": {
+              "name": "Tollarch",
               "base_url": "https://ai.example.com/v1",
               "wire_api": "responses",
               "auth": {
                 "command": "sh",
-                "args": ["-c", ". \"$HOME/.codex/portico.env\" && printf %s \"$PORTICO_API_KEY\""]
+                "args": ["-c", ". \"$HOME/.codex/tollarch.env\" && printf %s \"$TOLLARCH_API_KEY\""]
               }
             }
           }
         },
-        "~/.codex/portico.env": { "PORTICO_API_KEY": "ptc_example" }
+        "~/.codex/tollarch.env": { "TOLLARCH_API_KEY": "tla_example" }
       }
     },
     "opencode": {
@@ -62,13 +62,13 @@
       "files": {
         "~/.config/opencode/opencode.json": {
           "$schema": "https://opencode.ai/config.json",
-          "model": "portico/portico/coding",
+          "model": "tollarch/tollarch/coding",
           "provider": {
-            "portico": {
+            "tollarch": {
               "npm": "@ai-sdk/openai-compatible",
-              "name": "Portico",
-              "options": { "baseURL": "https://ai.example.com/v1", "apiKey": "ptc_example" },
-              "models": { "portico/coding": { "name": "portico/coding" }, "gpt-5": { "name": "gpt-5" } }
+              "name": "Tollarch",
+              "options": { "baseURL": "https://ai.example.com/v1", "apiKey": "tla_example" },
+              "models": { "tollarch/coding": { "name": "tollarch/coding" }, "gpt-5": { "name": "gpt-5" } }
             }
           }
         }
@@ -78,15 +78,15 @@
       "version": "1.10.0",
       "docs": "https://pi.dev/docs/models-configuration",
       "notes": "The API is called openai-responses. A key without $ is taken literally, $NAME reads a variable.",
-      "try": "pi -p --model portico/portico/coding \"hi\"",
+      "try": "pi -p --model tollarch/tollarch/coding \"hi\"",
       "files": {
         "~/.pi/agent/models.json": {
           "providers": {
-            "portico": {
+            "tollarch": {
               "baseUrl": "https://ai.example.com/v1",
               "api": "openai-responses",
-              "apiKey": "ptc_example",
-              "models": [{ "id": "portico/coding", "name": "portico/coding" }, { "id": "gpt-5", "name": "gpt-5" }]
+              "apiKey": "tla_example",
+              "models": [{ "id": "tollarch/coding", "name": "tollarch/coding" }, { "id": "gpt-5", "name": "gpt-5" }]
             }
           }
         }
@@ -100,14 +100,14 @@
       "files": {
         "~/.gemini/settings.json": {
           "security": { "auth": { "selectedType": "gemini-api-key" } },
-          "model": { "name": "portico/coding" },
+          "model": { "name": "tollarch/coding" },
           "modelConfigs": {
             "customAliases": {
               "chat-base": { "extends": "base", "modelConfig": { "generateContentConfig": { "temperature": 1, "topP": 0.95 } } }
             }
           }
         },
-        "~/.gemini/.env": { "GEMINI_API_KEY": "ptc_example", "GOOGLE_GEMINI_BASE_URL": "https://ai.example.com" }
+        "~/.gemini/.env": { "GEMINI_API_KEY": "tla_example", "GOOGLE_GEMINI_BASE_URL": "https://ai.example.com" }
       }
     },
     "dsh": {
@@ -120,22 +120,22 @@
           {
             "insert": [
               {
-                "id": "llm-pi-ai-portico",
+                "id": "llm-pi-ai-tollarch",
                 "name": "@deepseek-ai/dsh-llm-pi-ai/provider",
                 "config": {
-                  "provider": "portico",
-                  "displayName": "Portico",
-                  "apiKeyEnv": "PORTICO_API_KEY",
+                  "provider": "tollarch",
+                  "displayName": "Tollarch",
+                  "apiKeyEnv": "TOLLARCH_API_KEY",
                   "api": "openai-completions",
                   "baseURL": "https://ai.example.com/v1",
-                  "models": [{ "id": "portico/coding" }, { "id": "gpt-5" }]
+                  "models": [{ "id": "tollarch/coding" }, { "id": "gpt-5" }]
                 }
               }
             ]
           },
-          { "id": "agent-default-model", "config": { "provider": "portico", "model": "portico/coding" } }
+          { "id": "agent-default-model", "config": { "provider": "tollarch", "model": "tollarch/coding" } }
         ],
-        "~/.dsh/.env": { "PORTICO_API_KEY": "ptc_example" }
+        "~/.dsh/.env": { "TOLLARCH_API_KEY": "tla_example" }
       }
     }
   }

@@ -10,8 +10,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/quota"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/quota"
 )
 
 // What the gateway decides about a limit, or about a member as a whole.
@@ -162,10 +162,10 @@ func (g *Gateway) readMembersSpend(ctx context.Context, people []access.Person, 
 			limits[person.User], shared = mine.policy.limits, mine.policy
 		}
 	}
-	names := map[string]string{}
-	groupName := func(group string) string {
+	names := map[string]limitLabel{}
+	groupName := func(group string) limitLabel {
 		if _, ok := names[group]; !ok {
-			names[group] = g.groupDisplayName(ctx, group)
+			names[group] = g.groupLimitLabel(ctx, group)
 		}
 		return names[group]
 	}

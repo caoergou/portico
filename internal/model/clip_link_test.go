@@ -53,8 +53,8 @@ func TestLinksOfClipsArePublic(t *testing.T) {
 		"https://content-generativelanguage.googleapis.com/v1beta/files/1",
 	}
 	for _, setting := range []struct{ ranges, loopback string }{{"", ""}, {"10.0.0.0/8,192.168.0.0/16,127.0.0.0/8,fc00::/7", "1"}} {
-		t.Setenv("PORTICO_EGRESS_ALLOW_CIDRS", setting.ranges)
-		t.Setenv("PORTICO_ALLOW_LOOPBACK_EGRESS", setting.loopback)
+		t.Setenv("TOLLARCH_EGRESS_ALLOW_CIDRS", setting.ranges)
+		t.Setenv("TOLLARCH_ALLOW_LOOPBACK_EGRESS", setting.loopback)
 		for _, link := range public {
 			if !isPublicLink(link) {
 				t.Errorf("allowed ranges %q: %q is refused", setting.ranges, link)

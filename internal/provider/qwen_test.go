@@ -14,17 +14,17 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/config"
-	"github.com/caoergou/portico/internal/gateway"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/provider"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/config"
+	"github.com/caoergou/tollarch/internal/gateway"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/provider"
 )
 
 const (
 	qwenBeijing   = "https://{workspace}.cn-beijing.maas.aliyuncs.com"
 	qwenSingapore = "https://{workspace}.ap-southeast-1.maas.aliyuncs.com"
-	qwenKeyEnv    = "PORTICO_CHANNEL_KEY_QWEN"
+	qwenKeyEnv    = "TOLLARCH_CHANNEL_KEY_QWEN"
 )
 
 func qwenMessagesDeployment(t *testing.T, base string) provider.Deployment {
@@ -155,8 +155,8 @@ func TestQwenMessagesPassthrough(t *testing.T) {
 		t.Fatal(err)
 	}
 	const upstreamKey = "FAKE-TEST-MARKER-upstream"
-	t.Setenv("PORTICO_CHANNEL_KEY_QWEN_MOCK", upstreamKey)
-	t.Setenv("PORTICO_ALLOW_LOOPBACK_EGRESS", "1")
+	t.Setenv("TOLLARCH_CHANNEL_KEY_QWEN_MOCK", upstreamKey)
+	t.Setenv("TOLLARCH_ALLOW_LOOPBACK_EGRESS", "1")
 	const body = `{"model":"qwen-fixture","stream":true,"max_tokens":4096,"thinking":{"type":"enabled","budget_tokens":1024},"tools":[{"name":"lookup","input_schema":{"type":"object"}}],"messages":[{"role":"user","content":[{"type":"text","text":"look up a fixture"}]}]}`
 	var expected map[string]any
 	if err := json.Unmarshal([]byte(body), &expected); err != nil {
@@ -185,7 +185,7 @@ func TestQwenMessagesPassthrough(t *testing.T) {
 	t.Cleanup(upstream.Close)
 
 	g := gateway.New(qwenTestConfig(), nil, nil, catalog.New())
-	if err := g.Access.UseStore(filepath.Join(t.TempDir(), "portico.db")); err != nil {
+	if err := g.Access.UseStore(filepath.Join(t.TempDir(), "tollarch.db")); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = g.Access.Close() })
@@ -197,7 +197,7 @@ func TestQwenMessagesPassthrough(t *testing.T) {
 	h := g.Handler()
 	data, err := json.Marshal(gateway.Channel{
 		ID: d.ChannelID, Name: d.Name, BaseURL: upstream.URL + base.Path, Protocol: d.Protocol, Proxy: "direct",
-		UpstreamModel: d.Model, PublicModel: "qwen-fixture", Enabled: true, CredentialEnv: "PORTICO_CHANNEL_KEY_QWEN_MOCK",
+		UpstreamModel: d.Model, PublicModel: "qwen-fixture", Enabled: true, CredentialEnv: "TOLLARCH_CHANNEL_KEY_QWEN_MOCK",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -207,7 +207,7 @@ func TestQwenMessagesPassthrough(t *testing.T) {
 	}
 	w := qwenRequest(h, http.MethodPost, "/v1/messages", "Bearer FAKE-TEST-MARKER-member", body)
 	g.Bus.Wait()
-	requestID := w.Header().Get("X-Portico-Request-Id")
+	requestID := w.Header().Get("X-Tollarch-Request-Id")
 	if w.Code != http.StatusOK || w.Header().Get("Content-Type") != "text/event-stream" || !bytes.Equal(w.Body.Bytes(), []byte(stream)) || requestID == "" {
 		t.Fatalf("unexpected Messages response: HTTP %d, content type=%q, stream preserved=%t, request ID present=%t", w.Code, w.Header().Get("Content-Type"), w.Body.String() == stream, requestID != "")
 	}

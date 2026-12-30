@@ -225,7 +225,7 @@ func TestMessagesToChat_ThinkingEnvelopeVsBoundRefusal(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Portable portico:rs1 thinking + redacted_thinking in prior assistant turn are stripped with warning.
+	// Portable tollarch:rs1 thinking + redacted_thinking in prior assistant turn are stripped with warning.
 	portableReq := map[string]any{
 		"messages": []any{
 			map[string]any{"role": "user", "content": "check repo"},

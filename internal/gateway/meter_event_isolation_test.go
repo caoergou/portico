@@ -19,11 +19,11 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/config"
-	"github.com/caoergou/portico/internal/ext"
-	"github.com/caoergou/portico/internal/hooks"
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/config"
+	"github.com/caoergou/tollarch/internal/ext"
+	"github.com/caoergou/tollarch/internal/hooks"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 // meterProbe serves one priced model and tells what a request left behind.
@@ -103,7 +103,7 @@ func TestCallKeepsNothingWithoutMeterSink(t *testing.T) {
 		req, _ := http.NewRequest("POST", p.srv.URL+path, strings.NewReader(`{"model":"pool","messages":[{"role":"user","content":"hi"}]}`))
 		req.Header.Set("Authorization", "Bearer "+key)
 		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("X-Portico-Session-Id", "task")
+		req.Header.Set("X-Tollarch-Session-Id", "task")
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
 			t.Fatal(err)

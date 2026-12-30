@@ -10,11 +10,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/model"
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/model"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
 // Exercise the preflight itself, then read the refusal back through SQLite and both portals.
@@ -44,7 +44,7 @@ func TestRequestFormatGuidance(t *testing.T) {
 		if calls.Load() != 0 || !strings.Contains(w.Body.String(), "unsupported_request_format") {
 			t.Fatalf("calls %d, refusal %s", calls.Load(), w.Body)
 		}
-		return w.Header().Get("X-Portico-Request-Id")
+		return w.Header().Get("X-Tollarch-Request-Id")
 	}
 	read := func(id, want string) {
 		t.Helper()
@@ -209,7 +209,7 @@ func TestRequestFormatResponsesRefusal(t *testing.T) {
 	_, calls := addPoolDeployment(t, e, "private-claude", messagesAPI, 20, poolReply(messagesAPI))
 	w := limitsRequest(t, e, "POST", "/v1/responses", "", "kb",
 		`{"model":"pool","input":"private-query","tools":[{"type":"web_search"}],"max_output_tokens":256,"store":false}`, 400)
-	id := w.Header().Get("X-Portico-Request-Id")
+	id := w.Header().Get("X-Tollarch-Request-Id")
 	raw := limitsResponse(e, "GET", "/admin/api/audit?request_id="+id, "alice", "", "").Body.String()
 	var result struct {
 		Rows []struct {

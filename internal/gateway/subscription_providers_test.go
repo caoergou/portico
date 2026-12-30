@@ -1,12 +1,14 @@
 package gateway
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -15,8 +17,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/extension"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/extension"
 )
 
 const providersPath = "/admin/api/subscription-providers"
@@ -29,8 +31,8 @@ func TestSubscriptionProviderInstallAndRefresh(t *testing.T) {
 		t.Fatal(err)
 	}
 	der, _ := x509.MarshalPKIXPublicKey(pub)
-	t.Setenv("PORTICO_EXTENSION_DIR", dir)
-	t.Setenv("PORTICO_EXTENSION_PUBLIC_KEY", base64.StdEncoding.EncodeToString(der))
+	t.Setenv("TOLLARCH_EXTENSION_DIR", dir)
+	t.Setenv("TOLLARCH_EXTENSION_PUBLIC_KEY", base64.StdEncoding.EncodeToString(der))
 	if err := os.Mkdir(filepath.Join(dir, "reports"), 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -45,7 +47,7 @@ func TestSubscriptionProviderInstallAndRefresh(t *testing.T) {
 		}
 	}
 	data := []byte(`{"schema":2,"id":"plan","publisher":"Test","version":"1.0.0","entries":[{"id":"usage","kind":"provider","subtype":"subscription","contract":1,"name":"Example","vendor":"minimax","product":"m-plan","regions":["global"],"aliases":["demo"],"terms":"https://example.org/legal","reviewed":"2026-12-01","capabilities":{"usage.read":{"driver":"local-report-v1","source":"export"}}}]}`)
-	write("plan.portico.json", object{"payload": data, "signature": ed25519.Sign(priv, data)})
+	write("plan.tollarch.json", object{"payload": data, "signature": ed25519.Sign(priv, data)})
 	const extensionsPath = "/admin/api/extensions"
 	for _, providersPath := range []string{extensionsPath, providersPath} {
 		for _, method := range []string{"GET", "PUT"} {
@@ -172,7 +174,7 @@ func TestSubscriptionProviderInstallAndRefresh(t *testing.T) {
 	if usage()["state"] != "unavailable" {
 		t.Fatal("accepted changed resource")
 	}
-	write("plan.portico.json", object{"payload": data, "signature": []byte("invalid")})
+	write("plan.tollarch.json", object{"payload": data, "signature": []byte("invalid")})
 	if usage()["state"] != "paused" {
 		t.Fatal("invalid plugin still active")
 	}
@@ -187,8 +189,8 @@ func TestSubscriptionProviderInstallAndRefresh(t *testing.T) {
 // A public demo has no operator-managed catalog. The two visible pages must
 // be readable by the demo administrator, even on a host with a private feed.
 func TestPublicDemoExtensionPages(t *testing.T) {
-	t.Setenv("PORTICO_EXTENSION_DIR", t.TempDir())
-	t.Setenv("PORTICO_EXTENSION_PUBLIC_KEY", "not-a-host-key")
+	t.Setenv("TOLLARCH_EXTENSION_DIR", t.TempDir())
+	t.Setenv("TOLLARCH_EXTENSION_PUBLIC_KEY", "not-a-host-key")
 	e, admin, member := newVaultTestEnv(t, t.TempDir(), true)
 	e.g.PublicDemo = &PublicDemo{}
 	h := e.g.Handler()
@@ -298,5 +300,128 @@ func TestUnavailablePluginCleanup(t *testing.T) {
 	}
 	if err := remove.apply(&state, catalog, audit); err != nil || len(state.Installed) != 0 || len(state.Links) != 0 {
 		t.Fatal("cannot clean up an unavailable installation")
+	}
+}
+
+func TestExtensionLoadReasonsLoggingAndUnreadableReport(t *testing.T) {
+	var logBuf bytes.Buffer
+	prevLogger := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logBuf, &slog.HandlerOptions{Level: slog.LevelWarn})))
+	t.Cleanup(func() {
+		slog.SetDefault(prevLogger)
+		resetExtensionLoadLog()
+	})
+	resetExtensionLoadLog()
+
+	secretDir := filepath.Join(t.TempDir(), "secret-ext-folder-name")
+	if err := os.MkdirAll(filepath.Join(secretDir, "reports"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	// 1. Bad public key logs once without leaking path or key bytes.
+	badKey := "not-a-valid-key-secret-material"
+	t.Setenv("TOLLARCH_EXTENSION_DIR", secretDir)
+	t.Setenv("TOLLARCH_EXTENSION_PUBLIC_KEY", badKey)
+	_, cat1, _ := extensionDirectory()
+	_, _, _ = extensionDirectory()
+	if cat1.LoadError != extension.LoadErrorInvalidKey {
+		t.Fatalf("want invalid_public_key, got %+v", cat1)
+	}
+	logs1 := logBuf.String()
+	if strings.Count(logs1, "reason=invalid_public_key") != 1 || strings.Contains(logs1, secretDir) || strings.Contains(logs1, badKey) {
+		t.Fatalf("unexpected or leaky bad-key logs:\n%s", logs1)
+	}
+
+	// 2. Empty configured directory with valid key logs no_packages_found once.
+	logBuf.Reset()
+	resetExtensionLoadLog()
+	pub, priv, err := ed25519.GenerateKey(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	der, err := x509.MarshalPKIXPublicKey(pub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pubB64 := base64.StdEncoding.EncodeToString(der)
+	t.Setenv("TOLLARCH_EXTENSION_PUBLIC_KEY", pubB64)
+	_, catEmpty, err := extensionDirectory()
+	_, _, _ = extensionDirectory()
+	if err != nil || catEmpty.LoadError != "" || len(catEmpty.Offers) != 0 {
+		t.Fatalf("empty dir: err=%v cat=%+v", err, catEmpty)
+	}
+	if strings.Count(logBuf.String(), "reason=no_packages_found") != 1 || strings.Contains(logBuf.String(), secretDir) {
+		t.Fatalf("empty dir log mismatch:\n%s", logBuf.String())
+	}
+
+	// 3. Install a valid subscription usage reader and test unreadable vs invalid report on connect.
+	payload := []byte(`{"schema":2,"id":"plan","publisher":"Example","version":"1.0.0","entries":[{"id":"usage","kind":"provider","subtype":"subscription","contract":1,"name":"Plan Reader","vendor":"minimax","product":"m-plan","regions":["global"],"aliases":["demo"],"terms":"https://example.org/terms","reviewed":"2026-12-01","capabilities":{"usage.read":{"driver":"local-report-v1","source":"export"}}}]}`)
+	sig := ed25519.Sign(priv, payload)
+	pkgJSON, _ := json.Marshal(map[string]string{
+		"payload":   base64.StdEncoding.EncodeToString(payload),
+		"signature": base64.StdEncoding.EncodeToString(sig),
+	})
+	if err := os.WriteFile(filepath.Join(secretDir, "plan.tollarch.json"), pkgJSON, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	e := limitsFixture(t)
+	extGet := limitsResponse(e, http.MethodGet, "/admin/api/extensions", "alice", "", "")
+	if extGet.Code != http.StatusOK {
+		t.Fatalf("GET extensions: %d %s", extGet.Code, extGet.Body.String())
+	}
+	var extDoc struct {
+		Revision int `json:"revision"`
+		Catalog  struct {
+			Offers []extension.Offer `json:"offers"`
+		} `json:"catalog"`
+	}
+	if err := json.Unmarshal(extGet.Body.Bytes(), &extDoc); err != nil || len(extDoc.Catalog.Offers) != 1 {
+		t.Fatalf("decode extensions: %v %+v", err, extDoc)
+	}
+	offer := extDoc.Catalog.Offers[0]
+	installBody, _ := json.Marshal(map[string]any{
+		"revision":         extDoc.Revision,
+		"action":           "install",
+		"plugin":           offer.ID,
+		"digest":           offer.Digest,
+		"origin":           offer.Origin,
+		"acknowledge_risk": true,
+	})
+	limitsRequest(t, e, http.MethodPut, "/admin/api/extensions", "alice", "", string(installBody), http.StatusOK)
+
+	spGet := limitsResponse(e, http.MethodGet, "/admin/api/subscription-providers", "alice", "", "")
+	var spDoc struct {
+		Revision int `json:"revision"`
+	}
+	if err := json.Unmarshal(spGet.Body.Bytes(), &spDoc); err != nil {
+		t.Fatal(err)
+	}
+
+	unreadableConnect, _ := json.Marshal(map[string]any{
+		"revision": spDoc.Revision,
+		"action":   "connect",
+		"plugin":   offer.ID,
+		"source":   "missing-source",
+	})
+	wUnread := limitsResponse(e, http.MethodPut, "/admin/api/subscription-providers", "alice", "", string(unreadableConnect))
+	if wUnread.Code != http.StatusBadRequest || !strings.Contains(wUnread.Body.String(), `"report_unreadable"`) || strings.Contains(wUnread.Body.String(), secretDir) {
+		t.Fatalf("unreadable report response: %d %s", wUnread.Code, wUnread.Body.String())
+	}
+
+	secretContent := "SUPER_SECRET_INVALID_REPORT_CONTENT_991"
+	if err := os.WriteFile(filepath.Join(secretDir, "reports", "broken.usage.json"), []byte(secretContent), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	invalidConnect, _ := json.Marshal(map[string]any{
+		"revision": spDoc.Revision,
+		"action":   "connect",
+		"plugin":   offer.ID,
+		"source":   "broken",
+	})
+	wInvalid := limitsResponse(e, http.MethodPut, "/admin/api/subscription-providers", "alice", "", string(invalidConnect))
+	if wInvalid.Code != http.StatusBadRequest || !strings.Contains(wInvalid.Body.String(), `"report_invalid"`) ||
+		strings.Contains(wInvalid.Body.String(), secretDir) || strings.Contains(wInvalid.Body.String(), secretContent) {
+		t.Fatalf("invalid report response: %d %s", wInvalid.Code, wInvalid.Body.String())
 	}
 }

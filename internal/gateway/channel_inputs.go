@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"slices"
 
-	"github.com/caoergou/portico/internal/model"
+	"github.com/caoergou/tollarch/internal/model"
 )
 
 var errImageInputDisabled = errors.New("image input is disabled")

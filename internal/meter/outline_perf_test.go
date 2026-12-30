@@ -10,12 +10,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
+	"github.com/caoergou/tollarch/internal/access"
 )
 
 func openTestSQLiteLedger(t testing.TB) (*Ledger, *access.SQLiteStore) {
 	t.Helper()
-	st, err := access.OpenSQLiteStore(filepath.Join(t.TempDir(), "portico.db"))
+	st, err := access.OpenSQLiteStore(filepath.Join(t.TempDir(), "tollarch.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

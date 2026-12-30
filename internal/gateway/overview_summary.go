@@ -6,7 +6,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
+	"github.com/caoergou/tollarch/internal/access"
 )
 
 // overviewChannel 为概览页提供的轻量路由投影，仅包含故障判定、状态行、启动引导与实时条所需字段。
@@ -58,9 +58,10 @@ type overviewPerson struct {
 
 // overviewGroup 为概览页成员消费卡片提供的轻量组限额映射。
 type overviewGroup struct {
-	Name   string             `json:"name"`
-	Admin  bool               `json:"admin,omitempty"`
-	Budget map[string]float64 `json:"budget,omitempty"`
+	Name        string             `json:"name"`
+	DisplayName string             `json:"display_name,omitempty"`
+	Admin       bool               `json:"admin,omitempty"`
+	Budget      map[string]float64 `json:"budget,omitempty"`
 }
 
 // overviewStatusResponse 聚合概览首屏所需的轻量状态与目录投影，替代 6 个全量目录请求。
@@ -147,7 +148,11 @@ func (g *Gateway) handleOverviewStatus(w http.ResponseWriter, r *http.Request) {
 	}
 
 	directory := g.Access.People()
-	groupList := g.Access.GroupListOf(directory)
+	groupList, err := g.Access.GroupListWithNames(r.Context(), directory)
+	if err != nil {
+		writeErr(w, errLedgerUnavailable)
+		return
+	}
 	monthlyByUser, budgetUnknown, err := g.overviewMonthlyBudgets(r.Context(), directory)
 	if err != nil {
 		writeErr(w, errLedgerUnavailable)
@@ -169,9 +174,10 @@ func (g *Gateway) handleOverviewStatus(w http.ResponseWriter, r *http.Request) {
 	groups := make([]overviewGroup, 0, len(groupList))
 	for _, grp := range groupList {
 		groups = append(groups, overviewGroup{
-			Name:   grp.Name,
-			Admin:  grp.Admin,
-			Budget: grp.Budget,
+			Name:        grp.Name,
+			DisplayName: grp.DisplayName,
+			Admin:       grp.Admin,
+			Budget:      grp.Budget,
 		})
 	}
 

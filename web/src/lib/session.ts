@@ -14,7 +14,7 @@ export function canAdminister(me: Me): boolean {
 export async function loadMe(signal?: AbortSignal): Promise<Me | null> {
   const res = await portalFetch("/portal/api/me", { signal, headers: { Accept: "application/json" } })
   if (res.status === 401) return null
-  const id = res.headers.get("X-Portico-Request-Id") ?? ""
+  const id = res.headers.get("X-Tollarch-Request-Id") ?? ""
   if (!res.ok) throw responseError(res)
   const me = await res.json().catch(() => undefined) as Me | undefined
   if (typeof me?.principal?.user !== "string" || !me.principal.user) throw new PortalError(res.status, id)
@@ -22,7 +22,7 @@ export async function loadMe(signal?: AbortSignal): Promise<Me | null> {
   return me
 }
 
-const returnKey = "portico-sign-in-return"
+const returnKey = "tollarch-sign-in-return"
 
 // Accept only registered pages. Never carry an account link, fragments,
 // secrets or an external URL through the sign-in form or OIDC round trip.

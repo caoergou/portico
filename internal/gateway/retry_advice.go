@@ -7,12 +7,12 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/category"
-	"github.com/caoergou/portico/internal/model"
-	"github.com/caoergou/portico/internal/pricing"
-	"github.com/caoergou/portico/internal/provider"
-	"github.com/caoergou/portico/internal/quota"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/category"
+	"github.com/caoergou/tollarch/internal/model"
+	"github.com/caoergou/tollarch/internal/pricing"
+	"github.com/caoergou/tollarch/internal/provider"
+	"github.com/caoergou/tollarch/internal/quota"
 )
 
 const retryHeader = "X-Should-Retry"
@@ -48,7 +48,7 @@ const (
 	generates callEffect = iota
 	// computes: embeddings, rerank, audio and token counts leave nothing behind,
 	// so the client may choose while no provider has accepted the request.
-	// Portico also answers 502 for whatever a provider says about embeddings and
+	// Tollarch also answers 502 for whatever a provider says about embeddings and
 	// rerank, which hides the reason from the client.
 	computes
 )
@@ -287,15 +287,30 @@ func allSkippedError(asked string, last *attemptSkip) error {
 
 // writeOutcomeUnknown answers a request that a provider may have accepted. It is
 // never sent again, neither by the gateway nor by a client that reads the header.
+var outcomeUnknownNextSteps = map[string]string{
+	"en":    "Check this request ID in Request records or with your administrator before sending the request again.",
+	"zh-CN": "请先在「请求记录」核对此请求 ID，或联系管理员确认结果，避免重复发送。",
+}
+
 func writeOutcomeUnknown(w http.ResponseWriter, status int, anthropic bool) {
 	if status < 400 {
 		status = http.StatusBadGateway
 	}
+	lang := serverFallbackLocale
+	if sw, ok := w.(*statusWriter); ok && sw.errorLang != "" {
+		lang = sw.errorLang
+	}
+	w.Header().Add("Vary", "Accept-Language")
 	w.Header().Del(retryHeader)
 	setRetryAdvice(w.Header(), modelErrorCodes["upstream_outcome_unknown"].retry)
-	detail := map[string]string{"type": "upstream_outcome_unknown", "code": "upstream_outcome_unknown", "message": model.ErrAcceptanceUnknown.Error()}
+	detail := map[string]string{
+		"type":      "upstream_outcome_unknown",
+		"code":      "upstream_outcome_unknown",
+		"message":   model.ErrAcceptanceUnknown.Error(),
+		"next_step": localized(outcomeUnknownNextSteps, lang),
+	}
 	response := map[string]any{"error": detail}
-	if id := w.Header().Get("X-Portico-Request-Id"); id != "" {
+	if id := w.Header().Get("X-Tollarch-Request-Id"); id != "" {
 		response["request_id"], detail["request_id"] = id, id
 	}
 	if anthropic {

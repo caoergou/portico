@@ -49,7 +49,7 @@ Terms: **usage** is what an upstream reported (`pricing.Usage`); a **dim** is on
 
 - A client-supplied number that multiplies cost is range-checked before the reserve step: `max_tokens`, `n`, image count and size, request body size. Out of range is a 400 before egress. The limits are set in the card that adds the check.
 - Arithmetic saturates. A quantity never wraps, goes negative or becomes NaN.
-- Portico has no top-ups, payment gateways, or public resale redemption codes. However, real enterprise and team accounts frequently operate under negotiated cloud discounts, 3rd-party relay group multipliers, flat-rate Coding Plan subscriptions, or self-hosted GPU pools: provider accounts MAY configure an integer `cost_factor_bps` (default `10000` = `1.00x`, range `[0, 1000000]`) and `billing_mode` (`paygo` | `subscription_quota` | `free_pool`), plus catalog UTC off-peak discount schedules, applied via saturating integer basis-point math.
+- Tollarch has no top-ups, payment gateways, or public resale redemption codes. However, real enterprise and team accounts frequently operate under negotiated cloud discounts, 3rd-party relay group multipliers, flat-rate Coding Plan subscriptions, or self-hosted GPU pools: provider accounts MAY configure an integer `cost_factor_bps` (default `10000` = `1.00x`, range `[0, 1000000]`) and `billing_mode` (`paygo` | `subscription_quota` | `free_pool`), plus catalog UTC off-peak discount schedules, applied via saturating integer basis-point math.
 
 ## B8 Pre-egress reserve-and-settle budgets
 

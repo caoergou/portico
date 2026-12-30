@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 const minimumModelSamples = 20

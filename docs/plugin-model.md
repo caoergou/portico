@@ -1,6 +1,6 @@
 # Plugin model (v2)
 
-Portico has two in-process mechanisms with different jobs:
+Tollarch has two in-process mechanisms with different jobs:
 
 - **`internal/hooks` runs the core policy.** Entitlement, quota and the ledger are listeners on its bus, and so is the optional conversation archive. New plugins do not register there. Its `request/authenticate`, `request/transform`, `vendor/select` and `response/transform` events are declared, but nothing sends or handles them.
 - **`internal/ext` is the interface for plugins**: typed stages with a declared failure policy. An extension can only narrow what core allowed (`INV-16`).
@@ -9,7 +9,7 @@ Portico has two in-process mechanisms with different jobs:
 
 ## Trust Rings (Zero-CGO Single Binary Preserved)
 
-Go `.so` plugins (`plugin.Open`) break `CGO_ENABLED=0`, Windows support, and cross-compilation, and `yaegi` retains long-lived VM heaps. Portico organizes extensions into three rings instead. Rings 1 and 3 exist as code and cannot be configured yet:
+Go `.so` plugins (`plugin.Open`) break `CGO_ENABLED=0`, Windows support, and cross-compilation, and `yaegi` retains long-lived VM heaps. Tollarch organizes extensions into three rings instead. Rings 1 and 3 exist as code and cannot be configured yet:
 
 | Ring | Form | Where it runs | Failure domain | Use cases |
 | --- | --- | --- | --- | --- |
@@ -27,7 +27,7 @@ Core owns the `INV-01` spine. Extensions plug into typed slots and **cannot reor
 | --- | --- | --- | --- |
 | 1. `AuthzNarrow` | Defined, not connected | `fail_closed` | Runs after the core `INV-09` decision and can only turn an allow into a deny. |
 | 2. `InputGuard` | Defined, not connected | `fail_closed` | When the request is allowed and no guard modifies the body, the runner returns the same byte slice. |
-| 3. Quota and reservation | Core, no extension slot | Cannot be bypassed | The daily quota is checked before a route is chosen. The candidate routes of a model can be looked up earlier, and a request without one ends there. A generation call then reserves against the applicable spending limits before each attempt. Embeddings, rerank and audio check the budget and reserve nothing. |
+| 3. Quota and reservation | Core, no extension slot | Cannot be bypassed | The daily quota is checked before a route is chosen. The candidate routes of a model can be looked up earlier, and a request without one ends there. Generation, embeddings and rerank calls reserve against applicable spending limits before each attempt. Audio calls check the budget once without placing a hold. |
 | 4. `RouteNarrow` | Defined, not connected | `fail_closed` | Gets the entitled candidates. The runner drops every candidate ID that was not in that list. |
 | 5. `AttemptPrepare` | Defined, not connected | `fail_closed` | For each upstream attempt, before the credential is added or the request signed. |
 | 6. `ResponseHeadersHook`, `StreamObserver`, `StreamTransformer` | Defined, not connected | `fail_open`; `fail_closed` for the transformer | Headers before the reply is committed; stream frames read-only, or rewritten when a transformer is registered. |

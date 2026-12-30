@@ -1,0 +1,29 @@
+name: Update public demo
+on:
+  schedule:
+    - cron: '23 7 * * *'
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: public-demo
+  cancel-in-progress: false
+
+jobs:
+  update:
+    if: >-
+      (github.repository == 'caoergou/portico' || github.repository == 'caoergou/tollarch') && github.ref == 'refs/heads/main' &&
+      github.event_name == 'schedule' && github.run_attempt == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: python3 -B -m unittest discover -s scripts -p test_deploy_demo.py
+      - name: Fast-forward the demo branch and verify the public service
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 -B scripts/deploy_demo.py

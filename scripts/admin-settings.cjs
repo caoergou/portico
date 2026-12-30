@@ -106,7 +106,7 @@ test('member visibility hides unread values, rolls back failed writes and reload
 test('proxy paste keeps credentials out of the page, including invalid input and a failed save', async t => {
   const row = { id: 'east', name: 'Team', scheme: 'https', address: 'office.test:8443', revision: 5, has_auth: true }
   const secret = 'http://marker%40test:private%2Fvalue@proxy.test:443'
-  const { page, writes } = await proxyPanel(t, row, () => Response.json({ message: secret }, { status: 409, headers: { 'X-Portico-Request-Id': 'conflict-id' } }))
+  const { page, writes } = await proxyPanel(t, row, () => Response.json({ message: secret }, { status: 409, headers: { 'X-Tollarch-Request-Id': 'conflict-id' } }))
   const form = page.tags('form')[0]
   const address = page.tags('input').find(n => n.name === 'address')
   const paste = async text => {
@@ -257,7 +257,7 @@ test('the date of the model catalog and the state of its updates are shown', asy
   const status = more => ({ providers: 112, models: 4610, source: 'embedded:models.dev', embedded: true, loaded_at: '2026-12-24T01:00:00Z', snapshot_captured_at: '2026-12-18', ...more })
   for (const [more, updates, date] of [
     [{ sync_enabled: true }, /Updates by itself every 6 hours/, /Built-in snapshot · Snapshot 2026-12-18$/],
-    [{ sync_enabled: false }, /Automatic updates are off.*Set PORTICO_CATALOG_URL/, /2026-12-18/],
+    [{ sync_enabled: false }, /Automatic updates are off.*Set TOLLARCH_CATALOG_URL/, /2026-12-18/],
     [{ sync_enabled: true, sync_failed_at: '2026-12-24T02:00:00Z' }, /The update on 2026-12-24 .* failed/, /2026-12-18/],
     [{ sync_enabled: true, embedded: false, source: 'https://models.invalid' }, /every 6 hours/, /Synced from remote · Snapshot 2026-12-24/],
   ]) await t.test(String(updates), async t => {
@@ -284,7 +284,7 @@ test('the state of the updates stays after Sync now', async t => {
 const kind = (category, on = true, more = {}) => ({ category, checked: on, selected: on, can_turn_off: true, ...more })
 const guardrailPolicy = (revision, off = []) => ({
   action: 'redact_restore', enable_secrets: true, enable_pii: false, exempt_private_channel: true, off_kinds: off, revision,
-  rules: [...['AI_KEY', 'STRIPE_KEY'].map(k => kind(k, !off.includes(k))), kind('PORTICO_KEY', true, { can_turn_off: false }), kind('EMAIL', false, { personal: true })],
+  rules: [...['AI_KEY', 'STRIPE_KEY'].map(k => kind(k, !off.includes(k))), kind('TOLLARCH_KEY', true, { can_turn_off: false }), kind('EMAIL', false, { personal: true })],
 })
 
 async function guardrails(t, handle) {
@@ -309,7 +309,7 @@ test('guardrail kinds are tried and saved together, after the page names what is
   })
   const save = () => page.button('Save guardrail policy')
   assert.ok(save().disabled)
-  assert.ok(toggle('PORTICO_KEY').disabled)
+  assert.ok(toggle('TOLLARCH_KEY').disabled)
   const live = find('role', 'status')
   assert.equal(live.textContent, '')
   await toggle('STRIPE_KEY').click()
@@ -424,7 +424,7 @@ test('grouped personal data switch keeps partly-off kinds until toggled and cycl
     off_kinds: ['INTL_PHONE', 'US_PHONE'], revision: 3,
     rules: [
       kind('STRIPE_KEY', true),
-      kind('PORTICO_KEY', true, { can_turn_off: false }),
+      kind('TOLLARCH_KEY', true, { can_turn_off: false }),
       kind('CN_PHONE', true, { personal: true, group: 'phone' }),
       kind('INTL_PHONE', false, { personal: true, group: 'phone' }),
       kind('US_PHONE', false, { personal: true, group: 'phone' }),
@@ -603,7 +603,7 @@ async function settingsPage(t, handle, search = '') {
   const go = async to => {
     let left = false
     await act(async () => {
-      const event = new CustomEvent('portico:before-navigate', { cancelable: true, detail: { to, go: () => { left = true } } })
+      const event = new CustomEvent('tollarch:before-navigate', { cancelable: true, detail: { to, go: () => { left = true } } })
       if (win.dispatchEvent(event)) left = true
     })
     return () => left
@@ -618,7 +618,7 @@ test('the instance tab has a heading and a note for each domain, with its settin
   const sections = page.tags('section').map(s => [s.tags('h2')[0].textContent, s])
   assert.deepEqual(sections.map(([name]) => name), ['Installation', 'Provider visibility', 'Currency and exchange rates', 'Model catalog', 'Export CSV'])
   const text = Object.fromEntries(sections.map(([name, s]) => [name, s.textContent]))
-  assert.match(text.Installation, /can only be read here.*Public URL.*PORTICO_PUBLIC_URL.*Sign-in methods.*PORTICO_OIDC_ISSUER/)
+  assert.match(text.Installation, /can only be read here.*Public URL.*TOLLARCH_PUBLIC_URL.*Sign-in methods.*TOLLARCH_OIDC_ISSUER/)
   assert.match(text['Provider visibility'], /take effect immediately.*Show providers to members/)
   assert.match(text['Currency and exchange rates'], /not what is charged.*never changes settled requests.*1 USD in CNY.*1 CNY ≈ 0\.125 USD/)
   assert.match(text['Model catalog'], /1 providers · 2 models.*Sync now/)
@@ -658,7 +658,7 @@ test('a change of tab keeps the drafts of every section and never asks', async t
   assert.equal(rate('CNY').value, '7.5')
   assert.ok((await go('/settings?tab=proxies'))())
   win.location.search = '?tab=proxies'
-  assert.ok(win.dispatchEvent(new Event('portico:before-popstate', { cancelable: true })), 'Back to another tab')
+  assert.ok(win.dispatchEvent(new Event('tollarch:before-popstate', { cancelable: true })), 'Back to another tab')
   assert.equal(asks(), undefined)
 })
 
@@ -697,7 +697,7 @@ test('a retired tab of the settings leads away, so it asks too', async t => {
   assert.equal((await go('/settings?tab=audit'))(), false)
   await asks().button('Keep editing').click()
   win.location.href = 'https://portal.invalid/settings?tab=audit'
-  await act(async () => { assert.equal(win.dispatchEvent(new Event('portico:before-popstate', { cancelable: true })), false) })
+  await act(async () => { assert.equal(win.dispatchEvent(new Event('tollarch:before-popstate', { cancelable: true })), false) })
   assert.ok(asks())
   assert.equal(win.location.href, 'https://portal.invalid/settings')
 })
@@ -784,7 +784,7 @@ for (const to of ['/models', '/settings', '/settings/', '/settings?tab=guardrail
   await page.by('data-proxy-id', 'a').click()
   await page.tags('input').find(i => i.name === 'address').input('b.test:8080')
   win.location = new URL(to, win.location) // over several entries
-  await act(async () => { win.dispatchEvent(new Event('portico:before-popstate', { cancelable: true })) })
+  await act(async () => { win.dispatchEvent(new Event('tollarch:before-popstate', { cancelable: true })) })
   await asks().button('Keep editing').click()
   assert.equal(win.location.search, '?tab=proxies&proxy=a')
   // The entry before is not the list any more. Close leads there all the same.
@@ -934,7 +934,7 @@ test('the shell asks the page before every step of the user, and never before on
   const navigate = source.slice(source.indexOf('const navigate ='), source.indexOf('React.useEffect(() => {\n    const onPop'))
   assert.match(navigate, /if \(replace\) go\(\)\s+else leavePage\(to, go\)/)
   assert.match(source, /import \{ leavePage \} from "@\/lib\/use-page-leave"/)
-  assert.match(read('lib/use-page-leave.ts'), /export function leavePage\(to: string, go: \(\) => void\) \{\s+if \(window\.dispatchEvent\(new CustomEvent\("portico:before-navigate".*\)\)\) go\(\)\s+\}/)
+  assert.match(read('lib/use-page-leave.ts'), /export function leavePage\(to: string, go: \(\) => void\) \{\s+if \(window\.dispatchEvent\(new CustomEvent\("tollarch:before-navigate".*\)\)\) go\(\)\s+\}/)
   assert.equal(source.split('pushState').length, 2, 'no other way out of a page')
 })
 

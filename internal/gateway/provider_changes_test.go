@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/provider"
+	"github.com/caoergou/tollarch/internal/provider"
 )
 
 func TestProviderChangeObservations(t *testing.T) {

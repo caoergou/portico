@@ -12,9 +12,9 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/model"
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/model"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
 // Exa Search uses one retrieval mode per request. Mapping depth to these two
@@ -52,10 +52,11 @@ func exaSearchError(status int, raw []byte) error {
 		return model.ErrAcceptanceUnknown
 	}
 	switch {
-	case status == http.StatusTooManyRequests && tag == "RATE_LIMIT_EXCEEDED",
+	case status == http.StatusUnauthorized,
+		status == http.StatusTooManyRequests && tag == "RATE_LIMIT_EXCEEDED",
 		status == http.StatusServiceUnavailable && tag == "SERVICE_OVERLOADED":
 		return ErrSearchRefused
-	case status >= 400 && status <= 403:
+	case status == http.StatusBadRequest, status == http.StatusPaymentRequired, status == http.StatusForbidden:
 		return errors.New("search request rejected")
 	default:
 		return model.ErrAcceptanceUnknown

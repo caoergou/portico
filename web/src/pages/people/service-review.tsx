@@ -56,6 +56,7 @@ export function ServiceSummary({ review, now }: Pick<Service, "review"> & { now?
   const usage = [
     t("people.serviceMonth", formatCount(calls, locale)), total,
     unknown_costs && t("people.unpricedMore", formatCount(unknown_costs, locale)),
+    calls > 0 && t("people.serviceScope"),
   ].filter(Boolean).join(" · ")
   return <>
     <span className="tabular-nums">{usage}</span>

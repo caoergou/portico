@@ -1,10 +1,14 @@
 package catalog
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -50,6 +54,8 @@ func checkPeakHours(t *testing.T, id string, s *OffPeakSchedule) {
 }
 
 // https://api-docs.deepseek.com/quick_start/pricing (read 2026-12-24)
+// This checks the shipping catalog. Update the expected prices and hours
+// only when the provider changes its published terms.
 func TestDeepSeekHasThePublishedPeakPriceAndHours(t *testing.T) {
 	c := NewEmbedded()
 	for id, want := range map[string][3]int64{
@@ -105,7 +111,11 @@ func TestDeepSeekOnAlibabaHasThePublishedPeakHours(t *testing.T) {
 // says that the discount does not apply to it.
 func TestCurrencyPricesFitTheDiscount(t *testing.T) {
 	c := NewEmbedded()
-	for key, override := range builtinOverlays().CurrencyPriceOverrides {
+	var written OverlayRules // builtinOverlays has the names in lower case
+	if err := json.Unmarshal(embeddedOverlaysJSON, &written); err != nil {
+		t.Fatal(err)
+	}
+	for key, override := range written.CurrencyPriceOverrides {
 		provider, id, _ := strings.Cut(key, "/")
 		card, ok := c.LookupCard(provider, id)
 		if !ok || card.InputMicrodollarsPer1M == nil {
@@ -116,6 +126,79 @@ func TestCurrencyPricesFitTheDiscount(t *testing.T) {
 		}
 		if ratio := float64(*override.InputMicrosPer1M) / float64(*card.InputMicrodollarsPer1M); ratio < 6.3 || ratio > 7.7 {
 			t.Errorf("%s: %s %d is not the peak price %d in USD", key, override.Currency, *override.InputMicrosPer1M, *card.InputMicrodollarsPer1M)
+		}
+	}
+}
+
+// Bills are computed from these prices. Each one belongs to a model of the catalog
+// under exactly this name, is read as it is written, and names its source.
+func TestCurrencyPricesAreCompleteAndNameTheirSource(t *testing.T) {
+	var file map[string]json.RawMessage
+	if err := json.Unmarshal(embeddedOverlaysJSON, &file); err != nil {
+		t.Fatal(err)
+	}
+	var overrides map[string]struct {
+		SourceURL string `json:"source_url"`
+		ReadOn    string `json:"read_on"`
+		CardCurrencyPrice
+	}
+	strict := json.NewDecoder(bytes.NewReader(file["currency_price_overrides"]))
+	strict.DisallowUnknownFields() // a misspelled price would be left out in silence
+	if err := strict.Decode(&overrides); err != nil {
+		t.Fatal(err)
+	}
+	// Added before the table kept its sources. Do not add to this list.
+	unsourced := []string{"alibaba-cn/deepseek-v4.1-flash", "alibaba-cn/deepseek-v4.1-flash-1214", "alibaba-cn/deepseek-v4-pro"}
+	c := NewEmbedded()
+	for key, p := range overrides {
+		provider, id, _ := strings.Cut(key, "/")
+		card, ok := c.LookupCard(provider, id)
+		if !ok || card.ID != id {
+			t.Errorf("%s is not in the catalog", key)
+			continue
+		}
+		if got := card.Prices[p.Currency]; p.Currency != "CNY" || !reflect.DeepEqual(got, p.CardCurrencyPrice) {
+			t.Errorf("%s: the catalog has %+v, want %+v", key, got, p.CardCurrencyPrice)
+		}
+		source, err := url.Parse(p.SourceURL)
+		named := err == nil && source.Scheme == "https" && source.Hostname() != ""
+		if _, err := time.Parse(time.DateOnly, p.ReadOn); (err != nil || !named) && !slices.Contains(unsourced, key) {
+			t.Errorf("%s: source %q, read on %q", key, p.SourceURL, p.ReadOn)
+		}
+		// An amount is zero only where the one in USD is zero too. A zero
+		// elsewhere is a price that was not read.
+		usd := card.Prices["USD"]
+		check := func(name string, amount, inUSD *int64, required bool) {
+			switch {
+			case amount == nil:
+				if required {
+					t.Errorf("%s: %s is missing", key, name)
+				}
+			case *amount < 0, *amount == 0 && (inUSD == nil || *inUSD != 0):
+				t.Errorf("%s: %s is %d, and the price in USD is not zero", key, name, *amount)
+			}
+		}
+		check("input", p.InputMicrosPer1M, usd.InputMicrosPer1M, true)
+		check("output", p.OutputMicrosPer1M, usd.OutputMicrosPer1M, true)
+		check("cache read", p.CacheReadMicrosPer1M, usd.CacheReadMicrosPer1M, false)
+		check("cache write", p.CacheWriteMicrosPer1M, usd.CacheWriteMicrosPer1M, false)
+		check("cache write 5m", p.CacheWrite5mMicrosPer1M, usd.CacheWrite5mMicrosPer1M, false)
+		check("cache write 1h", p.CacheWrite1hMicrosPer1M, usd.CacheWrite1hMicrosPer1M, false)
+		check("explicit cache read", p.ExplicitCacheReadMicrosPer1M, usd.ExplicitCacheReadMicrosPer1M, false)
+		above := int64(0)
+		for _, tier := range p.Tiers {
+			if tier.AboveTokens <= above {
+				t.Errorf("%s: the tier above %d does not follow %d", key, tier.AboveTokens, above)
+			}
+			above = tier.AboveTokens
+			var same CardPriceTier
+			if i := slices.IndexFunc(usd.Tiers, func(u CardPriceTier) bool { return u.AboveTokens == above }); i >= 0 {
+				same = usd.Tiers[i]
+			}
+			check("input of a tier", tier.InputMicrodollarsPer1M, same.InputMicrodollarsPer1M, true)
+			check("output of a tier", tier.OutputMicrodollarsPer1M, same.OutputMicrodollarsPer1M, true)
+			check("cache read of a tier", tier.CacheReadMicrodollarsPer1M, same.CacheReadMicrodollarsPer1M, p.CacheReadMicrosPer1M != nil)
+			check("cache write of a tier", tier.CacheWriteMicrodollarsPer1M, same.CacheWriteMicrodollarsPer1M, p.CacheWriteMicrosPer1M != nil)
 		}
 	}
 }
@@ -132,6 +215,8 @@ func TestScheduleWithoutHoursOrDiscountNeverApplies(t *testing.T) {
 }
 
 // https://help.aliyun.com/zh/model-studio/qwen3-8-max
+// Keep these numbers tied to the published price. Recheck them against
+// the source when the provider or the catalog's USD conversion changes.
 func TestBundledDatedModelHasThePublishedPrice(t *testing.T) {
 	c := NewEmbedded()
 	for provider, want := range map[string][5]int64{
@@ -187,7 +272,7 @@ func TestQwenMaxHasThePublishedPriceInCNY(t *testing.T) {
 
 // An announced price applies from its date on, in every view of the catalog.
 func TestAnnouncedPriceAppliesFromItsDate(t *testing.T) {
-	c := NewEmbedded()
+	c := modelCardsCatalog(t)
 	for day, want := range map[string]float64{"2026-12-31 23:59": 0.75, "2027-01-01 00:00": 1.5} {
 		c.clock = func() time.Time { return utc(day) }
 		model, _ := c.Lookup("google", "gemini-3.8-flash")
@@ -204,6 +289,20 @@ func TestAnnouncedPriceAppliesFromItsDate(t *testing.T) {
 // The catalog that an instance reads by itself has one price per context size:
 // the lower one for DeepSeek, and none for some models.
 func TestSyncKeepsPricesTheSyncedCatalogCannotState(t *testing.T) {
+	// Sync always reads the process-wide, once-loaded embedded template.
+	// Isolate this fixture so no other test or background sync can observe it.
+	if os.Getenv("TOLLARCH_TEST_CATALOG_FIXTURE") != "1" {
+		cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^"+t.Name()+"$")
+		cmd.Env = append(os.Environ(), "TOLLARCH_TEST_CATALOG_FIXTURE=1")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("sync with fixture: %v\n%s", err, out)
+		}
+		return
+	}
+	embeddedSnapshotJSON = modelCardsFixture
+	if template := loadEmbeddedTemplate(); template.err != nil || template.sourceURL != "https://catalog.example.test/fixture" {
+		t.Fatalf("expected the fixture as the embedded catalog, got %q (%v)", template.sourceURL, template.err)
+	}
 	c := New()
 	synced := `{
 		"deepseek":{"models":{"deepseek-v4-pro":{"name":"New name","cost":{"input":0.66,"output":1.98,"cache_read":0.022},"limit":{"context":7}}}},
@@ -226,6 +325,10 @@ func TestSyncKeepsPricesTheSyncedCatalogCannotState(t *testing.T) {
 	checkPeakHours(t, "deepseek-v4-pro after a sync", pro.OffPeak)
 	if flash, _ := c.LookupCard("google", "gemini-3.8-flash"); *flash.InputMicrodollarsPer1M != 750_000 {
 		t.Errorf("price before the announced date: %d", *flash.InputMicrodollarsPer1M)
+	}
+	c.clock = func() time.Time { return utc("2027-01-01 00:00") }
+	if flash, _ := c.LookupCard("google", "gemini-3.8-flash"); *flash.InputMicrodollarsPer1M != 1_500_000 {
+		t.Errorf("price on the announced date: %d", *flash.InputMicrodollarsPer1M)
 	}
 	for _, id := range []string{"qwen3.8-max-0902", "qwen3.8-max-2026-09-02"} {
 		if card, ok := c.LookupCard("alibaba-cn", id); !ok || *card.InputMicrodollarsPer1M != 1_650_000 {
@@ -294,7 +397,11 @@ func generate(t *testing.T, provider string, costs map[string]string) (map[strin
 	if err := json.Unmarshal(raw, &snapshot); err != nil {
 		t.Fatal(err)
 	}
-	if snapshot.PricesURL == "" || len(snapshot.PricesSHA256) != 64 {
+	pricesInput, err := os.ReadFile(filepath.Join(dir, "second.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if snapshot.PricesURL == "" || snapshot.PricesSHA256 != fmt.Sprintf("%x", sha256.Sum256(pricesInput)) {
 		t.Fatalf("source of the prices: %+v", snapshot.PricesURL)
 	}
 	return snapshot.Providers[provider].Models, string(log)
@@ -311,6 +418,7 @@ func TestGeneratorEvaluatesConditionsForAStandardRequest(t *testing.T) {
 		cost    string
 		in, out float64
 	}{
+		"image threshold":   {priceJSON("1", "2", `{"when":{"context":{"gt":2.0}},"factor":{"image":2}}`), 1, 2},
 		"plain":             {priceJSON("1", "2", ""), 1, 2},
 		"service tier":      {priceJSON("1", "2", `{"when":{"service_tier":{"equals":"priority"}},"factor":2}`), 1, 2},
 		"batch":             {priceJSON("1", "2", `{"when":{"batch":{"equals":true}},"factor":0.5}`), 1, 2},
@@ -324,6 +432,7 @@ func TestGeneratorEvaluatesConditionsForAStandardRequest(t *testing.T) {
 		"embedding":         {priceJSON("1", "0", ""), 1, 0},
 	}
 	unknown := map[string]string{
+		"unrecognized context":  priceJSON("1", "2", `{"when":{"context":{"future_operator":"large"}},"factor":2}`),
 		"unknown condition":     priceJSON("1", "2", `{"when":{"moon":{"equals":"full"}},"factor":3}`),
 		"unknown operator":      priceJSON("1", "2", `{"when":{"region":{"near":"eu"}},"factor":3}`),
 		"unknown in override":   `{"text":{"input":{"price":1,"overrides":[{"when":{"moon":{"equals":"full"}},"price":9}]},"output":{"price":2}}}`,
@@ -332,6 +441,8 @@ func TestGeneratorEvaluatesConditionsForAStandardRequest(t *testing.T) {
 		"free input only":       priceJSON("0", "2", ""),
 		"free text, paid video": `{"text":{"input":{"price":0},"output":{"price":0}},"video":{"input":{"price":1}}}`,
 		"free answers":          priceJSON("1", "0", ""),
+		"discarded rate":        priceJSON("1"+strings.Repeat("0", 308), "2", `{"when":{"utc_days":{"equals":"sat"}},"factor":2},{"when":{"utc_days":{"equals":"sun"}},"factor":3}`),
+		"discarded threshold":   priceJSON("1", "2", `{"when":{"context":{"gt":2.0}},"factor":2},{"when":{"utc_days":{"equals":"sat"}},"factor":2},{"when":{"utc_days":{"equals":"sun"}},"factor":3}`),
 		"three prices a week":   priceJSON("1", "2", `{"when":{"utc_days":{"in":["mon"]}},"factor":2},{"when":{"utc_days":{"in":["tue"]}},"factor":3}`),
 		"uneven discount":       `{"text":{"input":{"price":1,"cache":{"read":0.1}},"output":{"price":2}},"multipliers":[{"when":{` + weekdayPeak + `},"factor":{"text":{"input":{"price":2}}}}]}`,
 	}

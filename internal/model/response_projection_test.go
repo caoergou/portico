@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
 func TestProjectResponseJSONAndSSEFrames(t *testing.T) {

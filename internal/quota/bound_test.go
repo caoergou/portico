@@ -5,7 +5,8 @@ import (
 	"math"
 	"testing"
 
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
 func TestGeminiOutputBounds(t *testing.T) {
@@ -441,5 +442,20 @@ func TestInputBoundsImagesWithPerImageCeiling(t *testing.T) {
 	}
 	if got := saturatingMul(math.MaxInt64/2, 3); got != math.MaxInt64 {
 		t.Fatalf("image ceiling product wrapped: %d", got)
+	}
+}
+
+func TestAnthropicCacheWriteHold(t *testing.T) {
+	r := pricing.CatalogReferenceRates(catalog.NewEmbedded(), "anthropic", "claude-sonnet-4-6")
+	for _, hasMarker := range []bool{false, true} {
+		selected := r.WithExplicitCache(true, hasMarker)
+		bound, err := ManagedAmount(selected, 100000, 0, 1)
+		if err != nil || bound != 600000 {
+			t.Fatalf("marker=%v hold=%d err=%v", hasMarker, bound, err)
+		}
+		cost, _, pending := pricing.ComputeMicrodollars(selected, pricing.Usage{"input_tokens": 0, "output_tokens": 0, "cache_write_tokens": 100000, pricing.Write1h: 100000})
+		if pending || cost == nil || *cost != bound {
+			t.Fatal("hour charge must fit the hold")
+		}
 	}
 }

@@ -3,7 +3,7 @@ package pricing
 import (
 	"testing"
 
-	"github.com/caoergou/portico/internal/catalog"
+	"github.com/caoergou/tollarch/internal/catalog"
 )
 
 // Prices: https://help.aliyun.com/zh/model-studio/context-cache (read 2026-12-23).

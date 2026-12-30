@@ -1,0 +1,74 @@
+# Tollarch demo configuration.
+# Every value can come from the environment: ${VAR} or ${VAR:-default}.
+
+listen: "${TOLLARCH_LISTEN:-:8080}"
+public_url: ${TOLLARCH_PUBLIC_URL:-http://localhost:8080}
+
+# Plugins: the community catalog plus demo-only mock plugins.
+# Real vendors (Tavily, Seedream, DeepSeek, Feishu) stay "not configured"
+# until you set the TOLLARCH_SECRET_* variable the admin page names.
+plugin_dirs:
+  - ${TOLLARCH_PLUGINS:-plugins}
+  - ${TOLLARCH_DEMO_PLUGINS:-examples/demo/plugins}
+
+# Optional SQLite WAL path (e.g. data/tollarch.db) or PostgreSQL DSN to persist keys, channels, vault, and usage ledger across restarts.
+database: ${TOLLARCH_DATABASE:-}
+catalog_url: ${TOLLARCH_CATALOG_URL:-https://models.dev/api.json}   # "off" for air-gapped demos
+
+# Clients that send bare model names (Claude Code sends claude-*) are mapped here.
+# With separately configured vendors, current snapshot examples are
+# TOLLARCH_CLAUDE_MODEL=anthropic/claude-sonnet-5-5 and TOLLARCH_GPT_MODEL=openai/gpt-5.4.
+model_aliases:
+  "claude-*": ${TOLLARCH_CLAUDE_MODEL:-mock/echo}
+  "gpt-*": ${TOLLARCH_GPT_MODEL:-mock/echo}
+
+# Portal sign-in. "mock" serves a built-in demo identity provider at /mock-idp.
+# For a real provider set issuer, client_id and client_secret (redirect URI: <public_url>/auth/callback).
+oidc:
+  issuer: ${TOLLARCH_OIDC_ISSUER:-mock}
+  client_id: ${TOLLARCH_OIDC_CLIENT_ID:-}
+  client_secret: ${TOLLARCH_OIDC_CLIENT_SECRET:-}
+  user_claim: preferred_username
+  default_groups: [engineering]      # people signing in for the first time (try "Dave Newhire")
+  session_secret: ${TOLLARCH_SESSION_SECRET:-}
+
+users:
+  alice: { name: Alice Admin, email: alice@example.com, groups: [admins, engineering] }
+  bob:   { name: Bob Builder, email: bob@example.com,   groups: [engineering] }
+  carol: { name: Carol Design, email: carol@example.com, groups: [design] }
+
+keys:
+  - { key: "${TOLLARCH_KEY_ALICE:-pk-alice-demo}", user: alice, name: alice-laptop }
+  - { key: "${TOLLARCH_KEY_BOB:-pk-bob-demo}",     user: bob,   name: bob-laptop }
+  - { key: "${TOLLARCH_KEY_CAROL:-pk-carol-demo}", user: carol, name: carol-laptop }
+
+groups:
+  admins:
+    admin: true
+    allow: ["*"]
+    tools:
+      mcp-demo-docs: [read, write]
+      mcp-feishu-docs: [read, write]
+
+  engineering:
+    allow: ["model:*", "tool:web-search", "mcp:*", "skill:*"]
+    tools:
+      mcp-demo-docs: [read]
+      mcp-feishu-docs: [read]
+    quota:
+      "tool:web-search": { calls: 20 }
+      "model:*":         { tokens: 200000 }
+    budget: { USD: 5 }                 # per person per month; 402 when used up
+
+  design:
+    allow: ["model:mock/*", "tool:image-generation", "tool:web-search", "skill:skill-tollarch-connect"]
+    quota:
+      "tool:image-generation": { output_image: 5 }
+      "tool:web-search":       { calls: 5 }
+    budget: { CNY: 0.5 }               # four mock images at 0.13 CNY, then 402
+
+# Demo vault: per-user tokens for plugins with credential: per_user_oauth.
+# Users can also connect from the portal (stored in memory only).
+vault:
+  mcp-demo-docs:
+    alice: alice-token-123

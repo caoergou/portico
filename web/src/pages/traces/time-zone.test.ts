@@ -24,7 +24,7 @@ const trace = (at: number): Trace => ({
   request_id: "r" + at, time: new Date(at).toISOString(), user: "sam", capability: "model:m", requested_model: "m", status: "ok", latency_ms: 5,
 })
 function draw(node: ReactNode, local: string, locale = "en", utc = false) {
-  vi.stubGlobal("localStorage", { getItem: (key: string) => key === "portico-time-zone" ? (utc ? "utc" : "") : locale })
+  vi.stubGlobal("localStorage", { getItem: (key: string) => key === "tollarch-time-zone" ? (utc ? "utc" : "") : locale })
   return renderToStaticMarkup(createElement(I18nProvider, null,
     createElement(TimeZoneProvider, { local, children: createElement(TooltipProvider, null, node) })))
 }

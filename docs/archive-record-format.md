@@ -1,12 +1,12 @@
 # Archive Record Format (`ARC0`)
 
-> **Deployment boundary (INV-08)**: Archiving is **disabled by default** (`archive.enabled: false`). When opted in by an operator, `archive.dir` must point to a dedicated volume strictly separate from Portico's `data` (`state`/`ledger`) and `keys` directories, and `Reader.Query`/`Reader.Get` require an explicit non-empty `Principal` scope.
+> **Deployment boundary (INV-08)**: Archiving is **disabled by default** (`archive.enabled: false`). When opted in by an operator, `archive.dir` must point to a dedicated volume strictly separate from Tollarch's `data` (`state`/`ledger`) and `keys` directories, and `Reader.Query`/`Reader.Get` require an explicit non-empty `Principal` scope.
 
 Status: Draft specification (`arc0/v1`), tracking card `ARC0` (`Refs #30`).
 
 ## Purpose and Invariant Scope
 
-Portico's core invariant `INV-08 NO-CONTENT-AT-REST` states that request and reply bodies are not written to disk and do not enter logs. The official request/response archive plugin (`plugins/archive`) is the sole, explicit, **off-by-default** opt-in exception to `INV-08`.
+Tollarch's core invariant `INV-08 NO-CONTENT-AT-REST` states that request and reply bodies are not written to disk and do not enter logs. The official request/response archive plugin (`plugins/archive`) is the sole, explicit, **off-by-default** opt-in exception to `INV-08`.
 
 When the archive plugin is disabled (the default), no archive routes are exposed, no archive sink is opened, and no request or response body touches disk or logs. When an administrator explicitly enables archiving for a group or key, only matching calls enter the plugin pipeline.
 

@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/iplocation"
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/iplocation"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 // The place of an address is worked out when a record is read: administrators
@@ -267,14 +267,14 @@ func (f svcFixture) sendAs(key string) string {
 	r := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(echoChat))
 	r.Header.Set("Content-Type", "application/json")
 	r.Header.Set("Authorization", "Bearer "+key)
-	r.Header.Set("X-Portico-Session-Id", fmt.Sprintf("nightly-%x", sha256.Sum256([]byte(key))))
+	r.Header.Set("X-Tollarch-Session-Id", fmt.Sprintf("nightly-%x", sha256.Sum256([]byte(key))))
 	w := httptest.NewRecorder()
 	f.g.Handler().ServeHTTP(w, r)
 	f.g.Bus.Wait()
 	if w.Code != 200 {
 		f.t.Fatalf("%d %s", w.Code, w.Body)
 	}
-	return w.Header().Get("X-Portico-Request-Id")
+	return w.Header().Get("X-Tollarch-Request-Id")
 }
 
 // The search knows a service account by the name that the list shows. Names that

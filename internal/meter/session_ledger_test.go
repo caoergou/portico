@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
+	"github.com/caoergou/tollarch/internal/access"
 )
 
 func TestTaskLedgerUpgradeAndRefusalImport(t *testing.T) {
@@ -80,8 +80,8 @@ func TestTaskLedgerPendingSettlementAndRecovery(t *testing.T) {
 		t.Fatal(err)
 	}
 	hash := strings.Repeat("b", 64)
-	seedMeterSlot(t, st, "portico/coding", "alpha", 0, 3)
-	id, err := ledger.BeginAttempt(ctx, AttemptIntent{RequestID: "started", UserID: "alice", Capability: "model:managed/alpha", RequestedModel: "portico/coding", SlotRevision: 3, SessionSource: "header", SessionKeyHash: hash})
+	seedMeterSlot(t, st, "tollarch/coding", "alpha", 0, 3)
+	id, err := ledger.BeginAttempt(ctx, AttemptIntent{RequestID: "started", UserID: "alice", Capability: "model:managed/alpha", RequestedModel: "tollarch/coding", SlotRevision: 3, SessionSource: "header", SessionKeyHash: hash})
 	if err != nil {
 		t.Fatal(err)
 	}

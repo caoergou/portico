@@ -8,14 +8,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/iplocation"
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/iplocation"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 func ensureRequestID(w http.ResponseWriter) {
-	if strings.TrimSpace(w.Header().Get("X-Portico-Request-Id")) == "" {
-		w.Header().Set("X-Portico-Request-Id", newID())
+	if strings.TrimSpace(w.Header().Get("X-Tollarch-Request-Id")) == "" {
+		w.Header().Set("X-Tollarch-Request-Id", newID())
 	}
 }
 
@@ -49,7 +49,7 @@ func (g *Gateway) portalSessionOnly(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-// memberReadAuth allows browser sessions and stored personal member keys (ptc_...)
+// memberReadAuth allows browser sessions and stored personal member keys (tla_...)
 // on read-only member status/limits/models/usage endpoints while rejecting mixed
 // cookie+key requests, service-account keys, and static data-plane keys.
 func (g *Gateway) memberReadAuth(strictPersonalOnly bool, next http.HandlerFunc) http.HandlerFunc {

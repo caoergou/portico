@@ -7,7 +7,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/caoergou/portico/internal/config"
+	"github.com/caoergou/tollarch/internal/config"
 )
 
 func groupMembers(t *testing.T, s *Service, group string) []string {
@@ -32,7 +32,7 @@ func sharedLimitMembers(s *Service, group string) (members []string, err error) 
 // Requests, the member list, group counts and shared limits must name the same people.
 func TestGroupMembershipHasOneAnswer(t *testing.T) {
 	cfg := identitySyncConfig()
-	s := openIdentityTestStore(t, cfg, filepath.Join(t.TempDir(), "portico.db"))
+	s := openIdentityTestStore(t, cfg, filepath.Join(t.TempDir(), "tollarch.db"))
 	ctx := context.Background()
 	sync := func(user string, claims ...string) {
 		t.Helper()
@@ -90,7 +90,7 @@ func TestGroupMembershipHasOneAnswer(t *testing.T) {
 
 func TestGroupEditKeepsSignInMembershipsOutOfManualOnes(t *testing.T) {
 	cfg := identitySyncConfig()
-	s := openIdentityTestStore(t, cfg, filepath.Join(t.TempDir(), "portico.db"))
+	s := openIdentityTestStore(t, cfg, filepath.Join(t.TempDir(), "tollarch.db"))
 	ctx := context.Background()
 	if _, err := s.SyncOIDCIdentity(ctx, "erin", "", "", nil, []string{"employee"}, "r"); err != nil {
 		t.Fatal(err)
@@ -114,7 +114,7 @@ func TestGroupEditKeepsSignInMembershipsOutOfManualOnes(t *testing.T) {
 }
 
 func TestUnreadableClaimsAreReported(t *testing.T) {
-	s := openIdentityTestStore(t, identitySyncConfig(), filepath.Join(t.TempDir(), "portico.db"))
+	s := openIdentityTestStore(t, identitySyncConfig(), filepath.Join(t.TempDir(), "tollarch.db"))
 	ctx := context.Background()
 	if _, err := s.SyncOIDCIdentity(ctx, "erin", "", "", nil, []string{"employee"}, "r"); err != nil {
 		t.Fatal(err)

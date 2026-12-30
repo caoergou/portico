@@ -108,14 +108,21 @@ export const hasAmount = (cost?: Record<string, number>): cost is Record<string,
 // below it, so a small price stays readable and never rounds to zero.
 export function unitAmount(value: number) {
   const small = value > 0 && value < 1
-  const digits = small ? Math.min(20, Math.max(2, 2 - Math.floor(Math.log10(value)))) : 2
+  // Fixed-point formatting past 20 places is unavailable on some browsers.
+  if (small && value < 1e-18) return value.toExponential(2)
+  const digits = small ? Math.max(2, 2 - Math.floor(Math.log10(value))) : 2
   return value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: digits })
+}
+
+// A unit price already in the currency we will show.
+export function formatUnitMoney(value: number, code: string) {
+  return sign(unitAmount(value), code)
 }
 
 // A unit price converted like money(). Editors, stored prices and settlement keep the exact value.
 export function unitMoney(value: number, code = "USD") {
   const [shown, amount] = toDisplay(value, code)
-  return sign(unitAmount(amount), shown)
+  return formatUnitMoney(amount, shown)
 }
 
 // An input and an output price. The currency code is written once.

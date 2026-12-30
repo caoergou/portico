@@ -14,8 +14,8 @@ type RuleInfo struct {
 	CanTurnOff bool `json:"can_turn_off"`
 }
 
-// porticoKey is always checked: no provider has a use for a gateway key.
-const porticoKey = "PORTICO_KEY"
+// tollarchKey is always checked: no provider has a use for a gateway key.
+const tollarchKey = "TOLLARCH_KEY"
 
 // 个人信息在控制台按数据类型归为四个分组，由后端下发，避免前端维护独立映射（INV-13）。
 const (
@@ -95,7 +95,7 @@ func (p Policy) off() offKinds {
 
 // CanTurnOff reports whether category is a built-in kind that may be off.
 func CanTurnOff(category string) bool {
-	return category != porticoKey && (slices.Contains(personalCategories, category) ||
+	return category != tollarchKey && (slices.Contains(personalCategories, category) ||
 		slices.ContainsFunc(secrets, func(r rule) bool { return r.category == category }))
 }
 

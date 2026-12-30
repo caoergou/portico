@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/model"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/model"
 )
 
 func captureLogs(t *testing.T) *bytes.Buffer {
@@ -107,7 +107,7 @@ func TestFailedTestKeepsWhatHappened(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			logs := captureLogs(t)
-			t.Setenv("PORTICO_CHANNEL_KEY_EAST", key)
+			t.Setenv("TOLLARCH_CHANNEL_KEY_EAST", key)
 			url := tc.url
 			if url == "" {
 				up := httptest.NewServer(tc.handler)

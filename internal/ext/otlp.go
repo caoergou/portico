@@ -7,7 +7,7 @@ import (
 )
 
 // OTLPMeterSink exports content-free MeterEvents over standard OTLP/HTTP JSON
-// (POST /v1/logs) through Portico's injected INV-12 egress *http.Client.
+// (POST /v1/logs) through Tollarch's injected INV-12 egress *http.Client.
 //
 // It intentionally uses stdlib JSON encoding with the official OTLP/HTTP v1
 // Logs JSON schema so there are zero ambient OTEL_* env probes, zero extra
@@ -20,7 +20,7 @@ type OTLPMeterSink struct {
 // NewOTLPMeterSink creates an OTLP/HTTP JSON MeterSink.
 func NewOTLPMeterSink(serviceName string, cfg WebhookConfig) (*OTLPMeterSink, error) {
 	if serviceName == "" {
-		serviceName = "portico"
+		serviceName = "tollarch"
 	}
 	cfg.Policy = FailOpen
 	wc, err := newWebhookClient(cfg, FailOpen)
@@ -85,50 +85,50 @@ func otlpInt(k string, v int64) otlpKeyValue {
 // Logs JSON wire format. An unknown count or cost has no attribute.
 func (s *OTLPMeterSink) Emit(ctx context.Context, ev MeterEvent) error {
 	attrs := []otlpKeyValue{
-		otlpStr("portico.request_id", ev.RequestID),
-		otlpStr("portico.user_id", ev.UserID),
-		otlpStr("portico.capability", ev.Capability),
-		otlpStr("portico.status", ev.Status),
-		otlpInt("portico.latency_ms", ev.LatencyMS),
+		otlpStr("tollarch.request_id", ev.RequestID),
+		otlpStr("tollarch.user_id", ev.UserID),
+		otlpStr("tollarch.capability", ev.Capability),
+		otlpStr("tollarch.status", ev.Status),
+		otlpInt("tollarch.latency_ms", ev.LatencyMS),
 	}
 	for _, known := range []struct {
 		key   string
 		value *int64
 	}{
-		{"portico.input_tokens", ev.InputTokens},
-		{"portico.output_tokens", ev.OutputTokens},
-		{"portico.cache_read_tokens", ev.CacheRead},
-		{"portico.cache_write_tokens", ev.CacheWrite},
-		{"portico.cost_micros", ev.CostMicros},
+		{"tollarch.input_tokens", ev.InputTokens},
+		{"tollarch.output_tokens", ev.OutputTokens},
+		{"tollarch.cache_read_tokens", ev.CacheRead},
+		{"tollarch.cache_write_tokens", ev.CacheWrite},
+		{"tollarch.cost_micros", ev.CostMicros},
 	} {
 		if known.value != nil {
 			attrs = append(attrs, otlpInt(known.key, *known.value))
 		}
 	}
 	if ev.CostIncomplete {
-		attrs = append(attrs, otlpStr("portico.cost_incomplete", "true"))
+		attrs = append(attrs, otlpStr("tollarch.cost_incomplete", "true"))
 	}
 	if ev.KeyID != "" {
-		attrs = append(attrs, otlpStr("portico.key_id", ev.KeyID))
+		attrs = append(attrs, otlpStr("tollarch.key_id", ev.KeyID))
 	}
 	if ev.Model != "" {
 		attrs = append(attrs, otlpStr("gen_ai.request.model", ev.Model))
 	}
 	if ev.ChannelID != "" {
-		attrs = append(attrs, otlpStr("portico.channel_id", ev.ChannelID))
+		attrs = append(attrs, otlpStr("tollarch.channel_id", ev.ChannelID))
 	}
 	if ev.Currency != "" {
-		attrs = append(attrs, otlpStr("portico.currency", ev.Currency))
+		attrs = append(attrs, otlpStr("tollarch.currency", ev.Currency))
 	}
 	if ev.HTTPStatus > 0 {
 		attrs = append(attrs, otlpInt("http.response.status_code", int64(ev.HTTPStatus)))
 	}
 	for k, v := range ev.Attributes {
-		attrs = append(attrs, otlpStr("portico.attr."+k, v))
+		attrs = append(attrs, otlpStr("tollarch.attr."+k, v))
 	}
 
 	ts := strconv.FormatInt(ev.OccurredAt.UTC().UnixNano(), 10)
-	body := fmt.Sprintf("portico.meter.%s", ev.Status)
+	body := fmt.Sprintf("tollarch.meter.%s", ev.Status)
 	payload := otlpLogsRequest{
 		ResourceLogs: []otlpResourceLogs{
 			{
@@ -139,7 +139,7 @@ func (s *OTLPMeterSink) Emit(ctx context.Context, ev MeterEvent) error {
 				},
 				ScopeLogs: []otlpScopeLogs{
 					{
-						Scope: otlpScope{Name: "github.com/caoergou/portico/internal/ext"},
+						Scope: otlpScope{Name: "github.com/caoergou/tollarch/internal/ext"},
 						LogRecords: []otlpLogRecord{
 							{
 								TimeUnixNano: ts,

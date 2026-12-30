@@ -304,9 +304,9 @@ export function Requests({ rows, pending = 0, admin, sort = "time", dir = "desc"
               </span>
               {/* A date leaves no room beside it, except in a wide table. */}
               {!groupByDay && from.length > 0 && <span className="max-w-full truncate text-xs text-muted-foreground @4xl:hidden">{from.join(" · ")}</span>}
-              <span className={`flex max-w-full flex-wrap gap-x-2 text-xs ${sort === "duration" ? "lg:hidden" : "md:hidden"}`}>
+              <span className="flex max-w-full flex-wrap gap-x-2 text-xs lg:hidden">
                 <span className="contents md:hidden"><Result row={r} /></span>
-                {sort === "duration" && <span className="text-muted-foreground">{duration}</span>}
+                <span className="text-muted-foreground">{duration}</span>
               </span>
             </div>
           </TableCell>

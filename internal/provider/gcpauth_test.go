@@ -24,7 +24,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/manifest"
+	"github.com/caoergou/tollarch/internal/manifest"
 )
 
 type gcpTestFixture struct {
@@ -34,17 +34,34 @@ type gcpTestFixture struct {
 	keyID       string
 }
 
-func newGCPTestFixture(t *testing.T, email string) gcpTestFixture {
-	t.Helper()
+// Share only the immutable encoding. Each fixture gets its own verification key.
+var sharedGCPTestKey = sync.OnceValues(generateGCPTestKey)
+
+func generateGCPTestKey() (string, error) {
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
-		t.Fatal(err)
+		return "", err
 	}
 	der, err := x509.MarshalPKCS8PrivateKey(key)
+	return string(der), err
+}
+
+func newGCPTestFixture(t *testing.T, email string) gcpTestFixture {
+	t.Helper()
+	der, err := sharedGCPTestKey()
 	if err != nil {
 		t.Fatal(err)
 	}
-	pemKey := string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))
+	return gcpFixtureWithKey(t, email, der)
+}
+
+func gcpFixtureWithKey(t *testing.T, email, der string) gcpTestFixture {
+	t.Helper()
+	key, err := x509.ParsePKCS8PrivateKey([]byte(der))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pemKey := string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: []byte(der)}))
 	sa := map[string]string{
 		"type":           "service_account",
 		"project_id":     "test-project-123456",
@@ -57,7 +74,7 @@ func newGCPTestFixture(t *testing.T, email string) gcpTestFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return gcpTestFixture{saJSON: string(raw), publicKey: &key.PublicKey, clientEmail: email, keyID: sa["private_key_id"]}
+	return gcpTestFixture{saJSON: string(raw), publicKey: &key.(*rsa.PrivateKey).PublicKey, clientEmail: email, keyID: sa["private_key_id"]}
 }
 
 func resetGCPTokenState(t *testing.T) {
@@ -325,7 +342,14 @@ func TestServiceAccountTokenPinsOfficialOriginDespiteTokenURI(t *testing.T) {
 func TestServiceAccountTokenCacheIsolatedPerKey(t *testing.T) {
 	resetGCPTokenState(t)
 	first := newGCPTestFixture(t, "first@test-project.iam.gserviceaccount.com")
-	second := newGCPTestFixture(t, "second@test-project.iam.gserviceaccount.com")
+	secondKey, err := generateGCPTestKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	second := gcpFixtureWithKey(t, "second@test-project.iam.gserviceaccount.com", secondKey)
+	if first.publicKey.Equal(second.publicKey) {
+		t.Fatal("cache isolation requires two distinct signing keys")
+	}
 	var firstHits, secondHits atomic.Int32
 	firstSrv := gcpTokenServer(t, first, http.StatusOK, `{"access_token":"first-token","token_type":"Bearer","expires_in":3600}`, 0)
 	secondSrv := gcpTokenServer(t, second, http.StatusOK, `{"access_token":"second-token","token_type":"Bearer","expires_in":3600}`, 0)

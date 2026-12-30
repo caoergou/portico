@@ -11,7 +11,7 @@ var writeGolden = flag.Bool("write-golden", false, "write testdata/settings agai
 
 // The Client setup page shows the same text; its test reads these files too.
 func TestSettingsText(t *testing.T) {
-	const base, model = "https://ai.example.com", "portico/coding"
+	const base, model = "https://ai.example.com", "tollarch/coding"
 	for name, got := range map[string]string{
 		"codex.toml":         CodexTOML(base, model, false),
 		"codex.windows.toml": CodexTOML(base, model, true),

@@ -48,7 +48,7 @@ Rules for this file:
 
 ## INV-05 REQUEST-ID
 
-- **Statement:** Every response, refusals included, carries a request ID (`X-Portico-Request-Id`) that the trace page can look up.
+- **Statement:** Every response, refusals included, carries a request ID (`X-Tollarch-Request-Id`) that the trace page can look up.
 - **Guard:** `TestManagedDeniedModelIsTraceable` (`internal/gateway/model_failover_test.go`), `TestSelfhostModelFailuresUseGatewayDiagnostics` (`internal/gateway/model_failure_test.go`), `TestManagedChannelAuditBeforeSelectingUpstream` (`internal/gateway/channels_test.go`). known gap — K2b (every registered route, including 401, 403, portal and admin responses).
 - **Applies to:** every HTTP handler and error writer.
 - **Why:** Refusals and admin probes could not be traced.
@@ -87,7 +87,7 @@ Rules for this file:
 - **Guard:** `TestSelfhostKeysRequireOIDCSession` (`internal/gateway/auth_test.go`), `TestChannelConfigurationBoundaries` (`internal/gateway/channels_test.go`), `TestPlaneSplitCredentialMatrix`, `TestCookieCSRFAndJSONEnforcement` (`internal/gateway/security_test.go`), `TestSetupGate` and `TestSetupINV10AfterSetup` (`internal/gateway/setup_test.go`). known gap — H2c (matrix of today's behavior).
 - **Applies to:** `internal/gateway/gateway.go` (`admin`), `channel_handlers.go` (`channelAdmin`), `auth_handlers.go` (`keyManagement`).
 - **Why:** A leaked personal key of an admin-group member must not be an admin credential.
-- **Operator socket:** `portico-server keys` reaches key create, list and revoke through a 0600 Unix socket inside the container, not through `/admin/api`. Opening it already requires running as the server's user, which can read the data volume; it accepts no network connection, and every write is audited as `operator-cli`. `portico-server requests` reads request records through the same socket; they never hold what a member sent or received. Guard: `TestOperatorSocketCreatesUsableAuditedKey`, `TestOperatorSocketPathHandling` (`internal/gateway/operator_socket_test.go`), `TestOperatorRequests` (`internal/gateway/upload_test.go`).
+- **Operator socket:** `tollarch-server keys` reaches key create, list and revoke through a 0600 Unix socket inside the container, not through `/admin/api`. Opening it already requires running as the server's user, which can read the data volume; it accepts no network connection, and every write is audited as `operator-cli`. `tollarch-server requests` reads request records through the same socket; they never hold what a member sent or received. Guard: `TestOperatorSocketCreatesUsableAuditedKey`, `TestOperatorSocketPathHandling` (`internal/gateway/operator_socket_test.go`), `TestOperatorRequests` (`internal/gateway/upload_test.go`).
 
 ## INV-11 MEMBER-DTO
 
@@ -150,11 +150,11 @@ Rules for this file:
 - **Statement:** A create form has at most 3 required fields and at most 7 fields visible by default. The interface shows no internal concept.
 - **Guard:** `admin_3field_minimal_surface` in `scripts/admin-accounts.cjs` runs through `scripts/test_admin_onboarding.cjs`. `single token source enforces DESIGN.md tokens without duplicate overrides` in `scripts/member-design.cjs` runs through `scripts/test_portal_onboarding.cjs`. `web/src/test/guards.test.ts` checks visible copy. known gap — DS1 (automated screenshot baseline).
 - **Applies to:** `web/`, every admin create form.
-- **Why:** Configuration that needs explaining is the product failure Portico exists to avoid.
+- **Why:** Configuration that needs explaining is the product failure Tollarch exists to avoid.
 
 ## INV-20 CLEAN-ROOM
 
-- **Statement:** New API is AGPL. Portico borrows its design only and never copies or line-by-line adapts its code.
+- **Statement:** New API is AGPL. Tollarch borrows its design only and never copies or line-by-line adapts its code.
 - **Guard:** known gap — H1 (review only: the pull request checklist; no automated guard).
 - **Applies to:** the whole repository, including tests, fixtures and comments.
-- **Why:** Portico is Apache-2.0; copied AGPL code would change the license obligations of everyone who ships it.
+- **Why:** Tollarch is Apache-2.0; copied AGPL code would change the license obligations of everyone who ships it.

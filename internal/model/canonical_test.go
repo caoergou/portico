@@ -16,7 +16,7 @@ import (
 const fiveLevelPayloadJSON = `{
 	"z_meta": {
 		"unicode": "日本語 🚀 café",
-		"placeholder": "__PORTICO_REDACTED_<API_KEY>_&>__",
+		"placeholder": "__TOLLARCH_REDACTED_<API_KEY>_&>__",
 		"empty_obj": {},
 		"empty_arr": [],
 		"flag_true": true,
@@ -117,7 +117,7 @@ func TestCanonicalMarshal_FiveLevelNestedSchemaAndPreservation(t *testing.T) {
 		t.Fatalf("unexpected HTML escape sequence in output: %s", s)
 	}
 	for _, wantSubstr := range []string{
-		`"__PORTICO_REDACTED_<API_KEY>_&>__"`,
+		`"__TOLLARCH_REDACTED_<API_KEY>_&>__"`,
 		`"Compare a < b && c > d"`,
 		`"<x> & <y>"`,
 		`"日本語 🚀 café"`,

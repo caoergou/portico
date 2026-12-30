@@ -22,9 +22,13 @@
 
 ## Visual Evidence (Before & After)
 <!-- Run OUT=shots BASE=origin/main PAGES=people,traces node scripts/console-shots.mjs with the affected routes, or omit PAGES for all. See docs/demo.md. -->
-<!-- Mandatory whenever `web/` (excluding test-only files), `internal/gateway/portal.go`, or `docs/` site visuals change.
+<!-- Mandatory whenever `web/` (excluding test-only files), `internal/gateway/portal.go`, or site visuals change
+     (`scripts/gen_site.py`, `docs/index.html`, `docs/zh/index.html`, `docs/assets/`, `docs/media/`, and guide pages in more than their
+     prose; see "What counts as a site visual" in .agents/rules/frontend.md).
      Push PNGs to `assets/ux-pr-screenshots` under `pr-<number-or-slug>/` (never onto `main`) and embed matching Before & After views below.
-     For backend-only, Markdown-only, test-only, or strictly move-only PRs, write: `N/A — no frontend or site visual changes`. -->
+     For backend-only, test-only or strictly move-only PRs, and for new wording in guides, no screenshots are needed. Tell the reader why,
+     for example `N/A — no frontend or site visual changes`. The check does not read that line; for a move-only PR it needs
+     this heading and the checked box above. -->
 | View / Viewport / Theme / Locale | Before (`main`) | After (this PR) |
 | --- | --- | --- |
 | | | |
@@ -45,5 +49,5 @@
 ## Checklist
 - [ ] No code, test data or comments copied or adapted line by line from AGPL or GPL projects (INV-20)
 - [ ] No keys, tokens, internal URLs or internal names
-- [ ] Frontend (`web/`) or site (`docs/`) visual changes include matching Before & After screenshots hosted on `assets/ux-pr-screenshots` (or marked `N/A` above for non-UI PRs)
+- [ ] Frontend (`web/`) and site visual changes include matching Before & After screenshots hosted on `assets/ux-pr-screenshots` (or marked `N/A` with a reason above when nothing visual changed)
 - [ ] Plugin manifests only: links to the vendor's public endpoint and pricing docs with the date read; anything the format could not express is described above

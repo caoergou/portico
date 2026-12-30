@@ -4,14 +4,14 @@ Day-to-day operations · [简体中文](multi-replica.zh-CN.md)
 
 > This guide describes the source tree. "Verified bounds" lists what the repository acceptance suite asserts unless a line says otherwise; the other sections describe the code and the chart.
 
-Portico defaults to one replica on SQLite. When you need more than one gateway replica, run all replicas against one shared PostgreSQL database. This page records the acceptance run, the exact bounds its tests assert, and how to deploy three replicas with Helm.
+Tollarch defaults to one replica on SQLite. When you need more than one gateway replica, run all replicas against one shared PostgreSQL database. This page records the acceptance run, the exact bounds its tests assert, and how to deploy three replicas with Helm.
 
 ## Acceptance run setup
 
 The repository includes an acceptance suite for three replicas sharing one PostgreSQL database:
 
-- **Script:** [`scripts/multi-replica-acceptance.sh`](https://github.com/caoergou/portico/blob/main/scripts/multi-replica-acceptance.sh)
-- **Tests:** [`internal/gateway/multi_replica_postgres_test.go`](https://github.com/caoergou/portico/blob/main/internal/gateway/multi_replica_postgres_test.go) and [`internal/gateway/multi_replica_crash_postgres_test.go`](https://github.com/caoergou/portico/blob/main/internal/gateway/multi_replica_crash_postgres_test.go)
+- **Script:** [`scripts/multi-replica-acceptance.sh`](https://github.com/caoergou/tollarch/blob/main/scripts/multi-replica-acceptance.sh)
+- **Tests:** [`internal/gateway/multi_replica_postgres_test.go`](https://github.com/caoergou/tollarch/blob/main/internal/gateway/multi_replica_postgres_test.go) and [`internal/gateway/multi_replica_crash_postgres_test.go`](https://github.com/caoergou/tollarch/blob/main/internal/gateway/multi_replica_crash_postgres_test.go)
 - **Number of replicas:** 3 gateway instances sharing one database in `TestPostgresReplicaAcceptance` (running in one Go test process), plus a separate child OS process killed with `SIGKILL` and replaced alongside a sibling gateway in `TestPostgresReplicaCrashAcceptance`. The suite does not deploy a Kubernetes cluster.
 - **PostgreSQL version:** `postgres:16-alpine` (PostgreSQL 16). The script prints the exact server version with `SHOW server_version` before running Go tests.
 - **Load balancer behavior:** An in-test HTTP reverse proxy (`httputil.NewSingleHostReverseProxy`) spreads requests strictly round-robin across the 3 replicas and tags each reply with `X-Acceptance-Replica`.
@@ -51,7 +51,7 @@ After one write on one replica that withdraws a model grant, disables a service 
 
 After tightening a guardrail policy (or turning a key kind back on for token counting), **every replica applies the stricter policy on the next request** (and before each retry attempt in token counting), refusing matching requests with `400` (`400 secret_detected` for secret blocks) and 0 provider calls.
 
-**Basis:** On PostgreSQL, Portico confirms the stored guardrail policy from PostgreSQL before every guarded model attempt, native token count (`/v1/messages/count_tokens` and Gemini `:countTokens`), local token estimate, and administrator provider test. Requests that wait at the same time share a read, and no request gets the result of a read that began before it asked. Each request waits for at most **1 second**, which includes waiting for a database connection and for a read already in progress:
+**Basis:** On PostgreSQL, Tollarch confirms the stored guardrail policy from PostgreSQL before every guarded model attempt, native token count (`/v1/messages/count_tokens` and Gemini `:countTokens`), local token estimate, and administrator provider test. Requests that wait at the same time share a read, and no request gets the result of a read that began before it asked. Each request waits for at most **1 second**, which includes waiting for a database connection and for a read already in progress:
 
 - If the read fails or the second ends, the saved policy is damaged, a policy this replica had already read is gone, or 3 consecutive reads overlap policy activations, the replica refuses the request with `503 guardrail_policy_unavailable` and makes no provider call. If PostgreSQL cannot be reached at all, the key check fails first with `503 ledger_unavailable` (covered by a separate repository test, `TestPostgresAwayDoesNotEndKeysOrSessions`, not by this suite). With no saved policy in the database, a replica that has not read one before uses the default policy (read from the code; this suite does not assert it).
 - Healthy replicas continue serving (`200`) while one replica fails its policy read (`503`).
@@ -88,7 +88,7 @@ Sticky prompt-cache affinity lives in each replica's process memory (`internal/a
 ## Limits not covered by this run
 
 - **1.5-second poll.** Provider routes, fixed names, session pauses and member visibility refresh through `RevisionPoller`. If a poll fails, the replica keeps its last snapshot. A new name can take until the next successful poll to appear.
-- **Existing fixed name.** On PostgreSQL a request also checks the cached binding’s revision. A mismatch triggers a refresh before route selection. If the binding changes again before dispatch, the request stops. Retry only when Portico says it is safe.
+- **Existing fixed name.** On PostgreSQL a request also checks the cached binding’s revision. A mismatch triggers a refresh before route selection. If the binding changes again before dispatch, the request stops. Retry only when Tollarch says it is safe.
 - **Guardrail reads need a fast database.** A request can wait for two policy reads in a row within its 1 second. Requests can be refused when the database takes more than half a second for this read, or more than a third of a second while a policy change is being saved on the same replica, because a read that overlaps the change runs again. Check PostgreSQL latency and connection capacity before running busy multi-replica workloads.
 - **Guardrail alert of two blocked replicas.** They do not report each other in `other_process`, because the request records do not name the process that refused. The same goes for a replica that refuses a request at least every three seconds because its reads are slow; it still shows its own alert.
 - **Out of scope:** Multi-region deployment, automatic failover of PostgreSQL itself, cross-replica shared cache affinity, and live Kubernetes cluster soak testing.
@@ -97,34 +97,34 @@ See [Known limitations](../known-limitations.md#deployment-and-operations) for t
 
 ## Deploy three replicas with Helm
 
-The chart defaults to 1 replica on SQLite (`values.yaml`). To deploy three replicas sharing one PostgreSQL database, create the release namespace first and put both the PostgreSQL Secret (`database.existingSecret`) and your site Secret (`existingSecret`) in that same namespace, then pass [`deploy/helm/portico/values-postgres-replicas.yaml`](https://github.com/caoergou/portico/blob/main/deploy/helm/portico/values-postgres-replicas.yaml) alongside your site values file (`publicURL`, `existingSecret`, `image.tag`, `ingress` or `httpRoute`):
+The chart defaults to 1 replica on SQLite (`values.yaml`). To deploy three replicas sharing one PostgreSQL database, create the release namespace first and put both the PostgreSQL Secret (`database.existingSecret`) and your site Secret (`existingSecret`) in that same namespace, then pass [`deploy/helm/tollarch/values-postgres-replicas.yaml`](https://github.com/caoergou/tollarch/blob/main/deploy/helm/tollarch/values-postgres-replicas.yaml) alongside your site values file (`publicURL`, `existingSecret`, `image.tag`, `ingress` or `httpRoute`):
 
 ```sh
-kubectl create namespace portico --dry-run=client -o yaml | kubectl apply -f -
-kubectl -n portico create secret generic portico-postgres \
-  --from-literal=PORTICO_DATABASE_URL="postgres://portico:<password>@db.internal:5432/portico?sslmode=require"
+kubectl create namespace tollarch --dry-run=client -o yaml | kubectl apply -f -
+kubectl -n tollarch create secret generic tollarch-postgres \
+  --from-literal=TOLLARCH_DATABASE_URL="postgres://tollarch:<password>@db.internal:5432/tollarch?sslmode=require"
 
-helm upgrade --install portico deploy/helm/portico \
-  -n portico --create-namespace \
-  -f deploy/helm/portico/values-postgres-replicas.yaml \
+helm upgrade --install tollarch deploy/helm/tollarch \
+  -n tollarch --create-namespace \
+  -f deploy/helm/tollarch/values-postgres-replicas.yaml \
   -f values-site.yaml
 ```
 
 `values-postgres-replicas.yaml` sets the replica count and the shared database used in the acceptance suite. The Kubernetes settings below are checked only by rendering the chart:
 
 - `replicaCount: 3` with `RollingUpdate` strategy
-- `database.type: postgresql` with `database.existingSecret: portico-postgres` (`PORTICO_DATABASE_URL`)
+- `database.type: postgresql` with `database.existingSecret: tollarch-postgres` (`TOLLARCH_DATABASE_URL`)
 - `persistence.enabled: false` (no SQLite `PersistentVolumeClaim` is created or mounted)
 - `podDisruptionBudget`: `enabled: true`, `maxUnavailable: 1`
-- `extraEnv.PORTICO_OPERATOR_SOCKET: /keys/operator.sock` for `portico-server keys` and `portico-server requests`
+- `extraEnv.TOLLARCH_OPERATOR_SOCKET: /keys/operator.sock` for `tollarch-server keys` and `tollarch-server requests`
 - Readiness probe `GET /readyz` (every 5s) and liveness probe `GET /healthz` (every 15s) from `templates/deployment.yaml`
 
 On Kubernetes 1.30+, `values-postgres-replicas.yaml` also includes a commented `lifecycle.preStop.sleep.seconds: 10` option so load balancers stop sending new requests before shutdown begins. The gateway in default `all` role then waits up to `drainTimeoutSeconds` (default 15 s) for running requests and cancels the rest.
 
-Do not combine this values file with `database.type=sqlite` or a single-writer volume: SQLite supports at most one gateway replica, and the chart rejects `replicaCount > 1` or `autoscaling.enabled=true` in SQLite mode. See the [Helm chart README](https://github.com/caoergou/portico/blob/main/deploy/helm/portico/README.md).
+Do not combine this values file with `database.type=sqlite` or a single-writer volume: SQLite supports at most one gateway replica, and the chart rejects `replicaCount > 1` or `autoscaling.enabled=true` in SQLite mode. See the [Helm chart README](https://github.com/caoergou/tollarch/blob/main/deploy/helm/tollarch/README.md).
 
 ---
 
 [← Upgrade and backup](upgrade-and-backup.md)
 
-**Reference:** [Known limitations](../known-limitations.md) · [API reference](../api.md) · [Helm chart](https://github.com/caoergou/portico/blob/main/deploy/helm/portico/README.md)
+**Reference:** [Known limitations](../known-limitations.md) · [API reference](../api.md) · [Helm chart](https://github.com/caoergou/tollarch/blob/main/deploy/helm/tollarch/README.md)

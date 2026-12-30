@@ -14,7 +14,7 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/caoergou/portico/internal/manifest"
+	"github.com/caoergou/tollarch/internal/manifest"
 )
 
 // directory is how one supplier publishes its model list. compatibleDirectory

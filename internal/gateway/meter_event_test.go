@@ -18,13 +18,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/config"
-	"github.com/caoergou/portico/internal/ext"
-	"github.com/caoergou/portico/internal/hooks"
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/config"
+	"github.com/caoergou/tollarch/internal/ext"
+	"github.com/caoergou/tollarch/internal/hooks"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
 // meterLog is a sink that keeps what it gets.
@@ -215,7 +215,7 @@ func TestMeterEventForEmbeddings(t *testing.T) {
 	defer down.Close()
 	up := httptest.NewServer(answer(200, `{"object":"list","data":[{"object":"embedding","index":0,"embedding":[1,2]}],"usage":{"prompt_tokens":5,"total_tokens":5}}`))
 	defer up.Close()
-	key := "PORTICO_TEST_EMBED_KEY"
+	key := "TOLLARCH_TEST_EMBED_KEY"
 	plugin := func(id, url string, priority int) *manifest.Manifest {
 		return &manifest.Manifest{ID: id, Kind: "model", Catalog: &manifest.Catalog{Provider: "embed-primary"}, Models: []string{"text-embed-3"}, Priority: priority, APIKeyEnv: &key,
 			Upstream: manifest.Upstream{URL: url + "/v1", Protocol: "openai-chat"}}
@@ -267,8 +267,8 @@ func TestMeterEventOfAToolNamesNoModel(t *testing.T) {
 				path string
 				body map[string]any
 			}{
-				{"/v1/images/generations", map[string]any{"prompt": "a portico", "size": "1K"}},
-				{"/v1/search", map[string]any{"query": "portico"}},
+				{"/v1/images/generations", map[string]any{"prompt": "an arch", "size": "1K"}},
+				{"/v1/search", map[string]any{"query": "tollarch"}},
 				{"/mcp", map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": map[string]any{"name": "mcp-demo-docs__whoami", "arguments": map[string]any{}}}},
 			} {
 				if code, _, raw := e.do("POST", call.path, "ka", call.body); code != 200 {
@@ -306,7 +306,7 @@ func TestMeterEventMarksExcludedFee(t *testing.T) {
 // The record stays open when its settlement fails, and there is none when the
 // first write fails.
 func TestMeterEventFollowsFailedLedgerWrites(t *testing.T) {
-	t.Setenv("PORTICO_ALLOW_LOOPBACK_EGRESS", "1")
+	t.Setenv("TOLLARCH_ALLOW_LOOPBACK_EGRESS", "1")
 	upstream := httptest.NewServer(chatReply("completion"))
 	defer upstream.Close()
 	fault := &ledgerTestStore{}
@@ -355,7 +355,7 @@ func TestMeterEventOfAStaticProviderNamedManaged(t *testing.T) {
 		req, _ := http.NewRequest("POST", e.srv.URL+path, bytes.NewReader(body))
 		req.Header.Set("Authorization", "Bearer "+key)
 		req.Header.Set("Content-Type", contentType)
-		req.Header.Set("X-Portico-Session-Id", "task-"+strings.ReplaceAll(model, "/", "-"))
+		req.Header.Set("X-Tollarch-Session-Id", "task-"+strings.ReplaceAll(model, "/", "-"))
 		for i := 0; i < len(header); i += 2 {
 			req.Header.Set(header[i], header[i+1])
 		}
@@ -364,7 +364,7 @@ func TestMeterEventOfAStaticProviderNamedManaged(t *testing.T) {
 			t.Fatal(err)
 		}
 		resp.Body.Close()
-		id := resp.Header.Get("X-Portico-Request-Id")
+		id := resp.Header.Get("X-Tollarch-Request-Id")
 		if id == "" {
 			t.Fatalf("%s: HTTP %d without a request ID", name, resp.StatusCode)
 		}
@@ -536,7 +536,7 @@ func TestMeterEventAfterAnUncertainSettlement(t *testing.T) {
 		}, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			t.Setenv("PORTICO_ALLOW_LOOPBACK_EGRESS", "1")
+			t.Setenv("TOLLARCH_ALLOW_LOOPBACK_EGRESS", "1")
 			upstream := httptest.NewServer(chatReply("completion"))
 			defer upstream.Close()
 			store := &ledgerTestStore{}
@@ -618,7 +618,7 @@ func TestMeterEventNeedsAnAcknowledgedRecord(t *testing.T) {
 		{"open record refused", false, access.ErrSlotConflict, 0, 200, []string{"ok"}, []string{"ok"}, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			t.Setenv("PORTICO_ALLOW_LOOPBACK_EGRESS", "1")
+			t.Setenv("TOLLARCH_ALLOW_LOOPBACK_EGRESS", "1")
 			upstream := httptest.NewServer(chatReply("completion"))
 			defer upstream.Close()
 			store := &ledgerTestStore{}
@@ -661,7 +661,7 @@ func TestMeterEventNeedsAnAcknowledgedRecord(t *testing.T) {
 			}
 			want := map[string][]string{}
 			if tc.leftOut != nil {
-				want[rec.Header().Get("X-Portico-Request-Id")] = tc.leftOut
+				want[rec.Header().Get("X-Tollarch-Request-Id")] = tc.leftOut
 			}
 			if got := leftOut(); !reflect.DeepEqual(got, want) {
 				t.Errorf("left out %v, want %v", got, want)
@@ -697,7 +697,7 @@ func TestMeterEventLogKeepsTheStoreErrorOut(t *testing.T) {
 		},
 	} {
 		t.Run(reason, func(t *testing.T) {
-			t.Setenv("PORTICO_ALLOW_LOOPBACK_EGRESS", "1")
+			t.Setenv("TOLLARCH_ALLOW_LOOPBACK_EGRESS", "1")
 			upstream := httptest.NewServer(chatReply("completion"))
 			defer upstream.Close()
 			store := &ledgerTestStore{}
@@ -712,7 +712,7 @@ func TestMeterEventLogKeepsTheStoreErrorOut(t *testing.T) {
 			rec := ledgerTestRequest(g)
 			g.MeterOut.Close()
 			reason, _, _ := strings.Cut(reason, " ")
-			want := map[string][]string{rec.Header().Get("X-Portico-Request-Id"): {reason}}
+			want := map[string][]string{rec.Header().Get("X-Tollarch-Request-Id"): {reason}}
 			if got := leftOut(); rec.Code != 200 || len(events.events) != 0 || !reflect.DeepEqual(got, want) {
 				t.Errorf("HTTP %d, %d events, left out %v; want 200, none and %v", rec.Code, len(events.events), got, want)
 			}
@@ -738,7 +738,7 @@ func TestMeterEventHoldsNoContent(t *testing.T) {
 		for key, denied := range map[string]bool{"kb": false, "kc": true} {
 			body, _ := json.Marshal(map[string]any{"model": asked, "messages": []any{map[string]any{"role": "user", "content": marker}}})
 			req, _ := http.NewRequest("POST", e.srv.URL+"/v1/chat/completions", bytes.NewReader(body))
-			for name, value := range map[string]string{"Authorization": "Bearer " + key, "Content-Type": "application/json", "X-Portico-Session-Id": marker, "User-Agent": marker} {
+			for name, value := range map[string]string{"Authorization": "Bearer " + key, "Content-Type": "application/json", "X-Tollarch-Session-Id": marker, "User-Agent": marker} {
 				req.Header.Set(name, value)
 			}
 			resp, err := http.DefaultClient.Do(req)

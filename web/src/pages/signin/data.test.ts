@@ -58,7 +58,7 @@ describe("portal sign-in", () => {
   })
 
   it("clears rejected keys and reports a request ID even for malformed profile data", async () => {
-    const fetch = mockGateway().mockResolvedValue(Response.json({}, { headers: { "X-Portico-Request-Id": "test-id" } }))
+    const fetch = mockGateway().mockResolvedValue(Response.json({}, { headers: { "X-Tollarch-Request-Id": "test-id" } }))
     await expect(authenticate({ key: "  " }, signal)).rejects.toMatchObject({ status: 401 })
     expect(fetch).not.toHaveBeenCalled()
     await expect(authenticate({ key: "test-key" }, signal)).rejects.toMatchObject({ requestId: "test-id" })

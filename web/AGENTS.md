@@ -1,6 +1,6 @@
 # web/ Rules
 
-Portico uses React, TypeScript, Vite, Tailwind v4 and shadcn/ui on Radix. Run `make web` before building the gateway. Vite copies `public/` and writes the production bundle to `internal/gateway/webui/dist`. Go embeds this directory in the binary. A Go-only checkout keeps `dist/.gitkeep` and serves build instructions until the bundle is built.
+Tollarch uses React, TypeScript, Vite, Tailwind v4 and shadcn/ui on Radix. Run `make web` before building the gateway. Vite copies `public/` and writes the production bundle to `internal/gateway/webui/dist`. Go embeds this directory in the binary. A Go-only checkout keeps `dist/.gitkeep` and serves build instructions until the bundle is built.
 
 Read `.agents/rules/frontend.md`, `PRODUCT.md` and `DESIGN.md` first. The rules below add to them.
 
@@ -46,7 +46,7 @@ Keep bookmark aliases, language preferences, retired message names and both vali
 ```
 OUT=shots node scripts/console-shots.mjs # optional, from the root; BASE=HEAD PAGES=people,traces for a comparison
 make web-check                        # npm ci, build, eslint, tsc, vitest
-sh scripts/check_pr_visual_evidence.sh # verifies Before & After screenshots on UI/site PRs
+sh scripts/check_pr_visual_evidence.sh # verifies Before & After screenshots on PRs that change the UI or site visuals
 make check-fast                       # the gate for most changes, which includes web-check
 ```
 

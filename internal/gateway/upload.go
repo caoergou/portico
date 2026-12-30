@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/hooks"
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/hooks"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 // The client did not deliver the whole request body, so no model was called.
@@ -84,7 +84,7 @@ func (g *Gateway) failBody(w http.ResponseWriter, r *http.Request, capability st
 	}
 	if p := principalFrom(r.Context()); why != nil && p != nil && capability != "" {
 		call := &Call{RequestID: newID(), Principal: p, Started: time.Now(), Capability: capability, Client: recordedClient(r.Context()), Status: "error", Err: why.Error()}
-		w.Header().Set("X-Portico-Request-Id", call.RequestID)
+		w.Header().Set("X-Tollarch-Request-Id", call.RequestID)
 		// The connection is gone in one of the cases; the record must stay.
 		g.Bus.Emit(context.WithoutCancel(r.Context()), hooks.MeterRecord, call)
 	}

@@ -196,17 +196,17 @@ describe("issue #507: human names, non-empty changes, and paging", async () => {
   })
 
   it("formats key, member status, and grant changes clearly without leaking secrets", () => {
-    expect(auditChangeText(en, { field: "key_created", to: "laptop (ptc_1a2b…)" })).toBe("Key created: laptop (ptc_1a2b…)")
-    expect(auditChangeText(zh, { field: "key_revoked", to: "laptop (ptc_1a2b…)" })).toBe("已撤销密钥：laptop (ptc_1a2b…)")
+    expect(auditChangeText(en, { field: "key_created", to: "laptop (tla_1a2b…)" })).toBe("Key created: laptop (tla_1a2b…)")
+    expect(auditChangeText(zh, { field: "key_revoked", to: "laptop (tla_1a2b…)" })).toBe("已撤销密钥：laptop (tla_1a2b…)")
     expect(auditChangeText(en, { field: "status", from: "active", to: "suspended" })).toBe("Status: active → suspended")
     expect(auditChangeText(zh, { field: "status", from: "suspended", to: "active" })).toBe("状态：已停用 → 正常")
     expect(auditChangeText(en, { field: "keys_revoked", to: "2" })).toBe("Keys revoked: 2")
     expect(auditChangeText(en, { field: "grant_revoked", to: "model:managed/gpt-5" })).toBe("Access revoked: gpt-5")
     // Defensive secret redaction
-    const leaked = "ptc_12345678abcdefghijklmnop"
+    const leaked = "tla_12345678abcdefghijklmnop"
     const rendered = auditChangeText(en, { field: "key_created", to: leaked })
     expect(rendered).not.toContain("abcdefghijklmnop")
-    expect(rendered).toContain("ptc_12345678…")
+    expect(rendered).toContain("tla_12345678…")
   })
 
   it("builds gateway-backed pagination and period filter query URLs", () => {

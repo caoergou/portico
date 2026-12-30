@@ -19,8 +19,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/auth"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/auth"
 )
 
 const signOutOthers = "/portal/api/session/sign-out-others"
@@ -210,7 +210,7 @@ func TestEndingSessionsNeedsTheRecord(t *testing.T) {
 		slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
 		w := browse(e, "POST", path, asks)
 		slog.SetDefault(old)
-		request, status, message, logged := w.Header().Get("X-Portico-Request-Id"), 500, "session could not be ended", "end a session"
+		request, status, message, logged := w.Header().Get("X-Tollarch-Request-Id"), 500, "session could not be ended", "end a session"
 		if path == "/auth/logout" { // the browser forgets the cookie all the same
 			status, message, logged = 503, "session_not_ended", "without ending its session"
 		}

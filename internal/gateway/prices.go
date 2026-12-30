@@ -8,11 +8,11 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/pricing"
-	"github.com/caoergou/portico/internal/provider"
-	"github.com/caoergou/portico/internal/quota"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/pricing"
+	"github.com/caoergou/tollarch/internal/provider"
+	"github.com/caoergou/tollarch/internal/quota"
 )
 
 // Every price in the gateway comes from pricing.Resolve through this file: the
@@ -235,7 +235,11 @@ func (g *Gateway) addPrices(ctx context.Context, views []supplierView, rows []Ch
 		}
 	}
 	for name, summary := range summaries {
-		summary.UnpricedEffect, summary.MissingRate = prices.effect[name], prices.missingRate[name]
+		summary.UnpricedEffect, summary.MissingRates = prices.effect[name], prices.missingRates[name]
+		summary.MissingRate = ""
+		if len(summary.MissingRates) > 0 {
+			summary.MissingRate = summary.MissingRates[0]
+		}
 		summaries[name] = summary
 	}
 	return ratesErr
@@ -244,16 +248,16 @@ func (g *Gateway) addPrices(ctx context.Context, views []supplierView, rows []Ch
 // modelPrices is what a missing price or exchange rate means for the models that
 // are on. A model without such a problem has no entry.
 type modelPrices struct {
-	exempt      map[string]bool   // models that no spending limit covers
-	routeRate   map[string]string // by route: the currency of its price, which has no exchange rate
-	effect      map[string]string // by model: unpricedRefused, unpricedSkipped or unpricedUnknown
-	missingRate map[string]string // by model: a currency without an exchange rate
+	exempt       map[string]bool     // models that no spending limit covers
+	routeRate    map[string]string   // by route: the currency of its price, which has no exchange rate
+	effect       map[string]string   // by model: unpricedRefused, unpricedSkipped or unpricedUnknown
+	missingRates map[string][]string // by model: distinct currencies in routing order
 }
 
 // judgePrices is the one place that decides which models need a price or a rate:
 // for the lists of models and for the work that waits. It reads no request records.
 func (g *Gateway) judgePrices(ctx context.Context, rows []Channel, catalogID func(Channel) string) (out modelPrices, ratesErr error) {
-	out = modelPrices{routeRate: map[string]string{}, effect: map[string]string{}, missingRate: map[string]string{}}
+	out = modelPrices{routeRate: map[string]string{}, effect: map[string]string{}, missingRates: map[string][]string{}}
 	type enabledRoutes struct{ priced, unpriced, usable, usablePriced int }
 	models := map[string]enabledRoutes{}
 	limited := map[string]bool{} // models for which the limits decide something
@@ -275,7 +279,10 @@ func (g *Gateway) judgePrices(ctx context.Context, rows []Channel, catalogID fun
 			if currency != "" {
 				limited[c.PublicModel] = true
 				out.routeRate[c.ID] = currency
-				out.missingRate[c.PublicModel] = cmp.Or(out.missingRate[c.PublicModel], currency)
+				rates := out.missingRates[c.PublicModel]
+				if !slices.Contains(rates, currency) {
+					out.missingRates[c.PublicModel] = append(rates, currency)
+				}
 			}
 		} else {
 			n.unpriced++
@@ -290,10 +297,10 @@ func (g *Gateway) judgePrices(ctx context.Context, rows []Channel, catalogID fun
 	}
 	exempt, unread := g.exemptModels(ctx, limited)
 	out.exempt = exempt
-	for name := range out.missingRate {
+	for name := range out.missingRates {
 		ratesErr = cmp.Or(ratesErr, unread[name])
 		if exempt[name] {
-			delete(out.missingRate, name)
+			delete(out.missingRates, name)
 		}
 	}
 	for name, n := range models {

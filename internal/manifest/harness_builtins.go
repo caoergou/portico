@@ -40,12 +40,12 @@ var builtinHarnesses = []HarnessManifest{
 		ConfigFormat: ConfigFormatTOML,
 		ConfigPath:   "~/.codex/config.toml",
 		EnvVars: map[string]string{
-			"PORTICO_API_KEY": "{{api_key}}",
+			"TOLLARCH_API_KEY": "{{api_key}}",
 		},
 		TOMLBlock: &TOMLBlock{
-			StartMarker: "# BEGIN PORTICO MANAGED BLOCK",
-			EndMarker:   "# END PORTICO MANAGED BLOCK",
-			Section:     "model_providers.portico",
+			StartMarker: "# BEGIN TOLLARCH MANAGED BLOCK",
+			EndMarker:   "# END TOLLARCH MANAGED BLOCK",
+			Section:     "model_providers.tollarch",
 		},
 		Detect: HarnessDetect{
 			Bins:        []string{"codex"},
@@ -62,11 +62,11 @@ var builtinHarnesses = []HarnessManifest{
 		ConfigFormat: ConfigFormatJSON,
 		ConfigPath:   "$XDG_CONFIG_HOME/opencode/opencode.json",
 		EnvVars: map[string]string{
-			"PORTICO_API_KEY": "{{api_key}}",
+			"TOLLARCH_API_KEY": "{{api_key}}",
 		},
 		ManagedKeys: []string{
 			"model",
-			"provider.portico",
+			"provider.tollarch",
 		},
 		Detect: HarnessDetect{
 			Bins:        []string{"opencode"},
@@ -83,10 +83,10 @@ var builtinHarnesses = []HarnessManifest{
 		ConfigFormat: ConfigFormatJSON,
 		ConfigPath:   "~/.pi/agent/models.json",
 		EnvVars: map[string]string{
-			"PORTICO_API_KEY": "{{api_key}}",
+			"TOLLARCH_API_KEY": "{{api_key}}",
 		},
 		ManagedKeys: []string{
-			"providers.portico",
+			"providers.tollarch",
 		},
 		Detect: HarnessDetect{
 			Bins:        []string{"pi"},
@@ -128,7 +128,7 @@ var builtinHarnesses = []HarnessManifest{
 		ConfigPath:   "$DSH_HOME/cordis.patch.yml",
 		KeyFile:      "$DSH_HOME/.env",
 		EnvVars: map[string]string{
-			"PORTICO_API_KEY": "{{api_key}}",
+			"TOLLARCH_API_KEY": "{{api_key}}",
 		},
 		Detect: HarnessDetect{
 			Bins:        []string{"dsh"},
@@ -145,7 +145,7 @@ var builtinHarnesses = []HarnessManifest{
 	},
 }
 
-// Builtins returns deep copies of all built-in Portico harness manifests.
+// Builtins returns deep copies of all built-in Tollarch harness manifests.
 func Builtins() []HarnessManifest {
 	out := make([]HarnessManifest, len(builtinHarnesses))
 	for i, m := range builtinHarnesses {

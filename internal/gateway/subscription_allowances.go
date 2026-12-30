@@ -6,8 +6,8 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/subscription"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/subscription"
 )
 
 // An operator may attach a report to any compatible connection for reference.

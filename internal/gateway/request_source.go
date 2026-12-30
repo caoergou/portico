@@ -7,8 +7,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 // recordSource notes who sent a request, once, for every record written while

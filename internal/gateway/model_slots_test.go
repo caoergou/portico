@@ -9,13 +9,13 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/caoergou/portico/internal/access"
+	"github.com/caoergou/tollarch/internal/access"
 )
 
 const (
 	adminSlotsPath = "/admin/api/slots"
-	createCoding   = `{"name":"portico/coding","primary_model":"alpha","revision":0}`
-	updateCoding   = `{"name":"portico/coding","primary_model":"beta","revision":1}`
+	createCoding   = `{"name":"tollarch/coding","primary_model":"alpha","revision":0}`
+	updateCoding   = `{"name":"tollarch/coding","primary_model":"beta","revision":1}`
 )
 
 func TestAdminModelSlotBoundaries(t *testing.T) {
@@ -36,23 +36,23 @@ func TestAdminModelSlotBoundaries(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, body := range []string{
-		`{"name":"portico/coding","primary_model":"alpha"}`,
-		`{"name":"portico/coding","primary_model":"unknown","revision":0}`,
-		`{"name":"portico/coding","primary_model":"mock/echo","revision":0}`,
-		`{"name":"portico/coding","primary_model":"alpha","revision":0,"allow_member_override":true}`,
+		`{"name":"tollarch/coding","primary_model":"alpha"}`,
+		`{"name":"tollarch/coding","primary_model":"unknown","revision":0}`,
+		`{"name":"tollarch/coding","primary_model":"mock/echo","revision":0}`,
+		`{"name":"tollarch/coding","primary_model":"alpha","revision":0,"allow_member_override":true}`,
 		createCoding + "{}",
 	} {
 		limitsRequest(t, e, "PUT", adminSlotsPath, "alice", "", body, 400)
 	}
 	other := slotChannel("fast")
-	other.Name, other.Enabled = "portico", false
+	other.Name, other.Enabled = "tollarch", false
 	if _, err := e.g.saveChannel(other, true); err != nil {
 		t.Fatal(err)
 	}
-	e.g.Cfg.ModelAliases = map[string]string{"dev-*": "mock/echo", "portico/plan": "mock/echo", "echo": "mock/echo"}
+	e.g.Cfg.ModelAliases = map[string]string{"dev-*": "mock/echo", "tollarch/plan": "mock/echo", "echo": "mock/echo"}
 	for name, want := range map[string][]string{
-		"dev-code": {"alias"}, "portico/plan": {"alias"}, "echo": {"alias", "static"},
-		"mock/echo": {"static"}, "alpha": {"managed"}, "portico/fast": {"qualified"},
+		"dev-code": {"alias"}, "tollarch/plan": {"alias"}, "echo": {"alias", "static"},
+		"mock/echo": {"static"}, "alpha": {"managed"}, "tollarch/fast": {"qualified"},
 	} {
 		body := fmt.Sprintf(`{"name":%q,"primary_model":"alpha","revision":0}`, name)
 		w := limitsRequest(t, e, "PUT", adminSlotsPath, "alice", "", body, 409)
@@ -67,8 +67,8 @@ func TestAdminModelSlotBoundaries(t *testing.T) {
 		}
 	}
 	limitsRequest(t, e, "PUT", adminSlotsPath, "alice", "", createCoding, 200)
-	limitsRequest(t, e, "PUT", adminSlotsPath, "alice", "", `{"name":"portico/coding","revision":1}`, 400)
-	limitsRequest(t, e, "DELETE", adminSlotsPath, "alice", "", `{"name":"portico/coding"}`, 400)
+	limitsRequest(t, e, "PUT", adminSlotsPath, "alice", "", `{"name":"tollarch/coding","revision":1}`, 400)
+	limitsRequest(t, e, "DELETE", adminSlotsPath, "alice", "", `{"name":"tollarch/coding"}`, 400)
 }
 
 func slotChannel(id string) Channel {
@@ -85,24 +85,24 @@ func TestAdminModelSlotCASAuditAndRestart(t *testing.T) {
 	}
 	checkWrite := func(w *httptest.ResponseRecorder, revision int64, action string) {
 		t.Helper()
-		id := w.Header().Get("X-Portico-Request-Id")
+		id := w.Header().Get("X-Tollarch-Request-Id")
 		events, err := e.g.Access.QueryAuditEvents(t.Context(), access.AuditQuery{RequestID: id})
 		if id == "" || err != nil || len(events) != 1 || events[0].Actor != "alice" || events[0].AuthMethod != "oidc_session" ||
-			events[0].TargetID != "portico/coding" || events[0].Action != action || !slices.Contains(events[0].ChangedFields, "primary_model") {
+			events[0].TargetID != "tollarch/coding" || events[0].Action != action || !slices.Contains(events[0].ChangedFields, "primary_model") {
 			t.Fatalf("audit %q: %+v, %v", id, events, err)
 		}
 		var slot modelSlot
-		if json.Unmarshal(w.Body.Bytes(), &slot) != nil || slot.Name != "portico/coding" || slot.Revision != revision {
+		if json.Unmarshal(w.Body.Bytes(), &slot) != nil || slot.Name != "tollarch/coding" || slot.Revision != revision {
 			t.Fatalf("expected slot revision %d, got %s", revision, w.Body)
 		}
 	}
 	checkWrite(limitsRequest(t, e, "PUT", adminSlotsPath, "alice", "", createCoding, 200), 1, "model_slot.create")
 	other := slotChannel("coding")
-	other.Name, other.Enabled = "portico", false
+	other.Name, other.Enabled = "tollarch", false
 	if _, err := e.g.saveChannel(other, true); !errors.Is(err, channelConflict) {
 		t.Fatalf("disabled provider-qualified route overlaps a slot: %v", err)
 	}
-	e.g.Cfg.ModelAliases = map[string]string{"portico/coding": "managed/alpha"}
+	e.g.Cfg.ModelAliases = map[string]string{"tollarch/coding": "managed/alpha"}
 	limitsRequest(t, e, "PUT", adminSlotsPath, "alice", "", updateCoding, 409)
 	if err := e.g.LoadChannels(); err == nil {
 		t.Fatal("accepted a persisted slot shadowing a configured alias")
@@ -121,14 +121,14 @@ func TestAdminModelSlotCASAuditAndRestart(t *testing.T) {
 		t.Fatalf("concurrent writes: %d and %d", saved.Code, stale.Code)
 	}
 	checkWrite(saved, 2, "model_slot.update")
-	const remove = `{"name":"portico/coding","revision":2}`
+	const remove = `{"name":"tollarch/coding","revision":2}`
 	db := e.g.Access.SQLiteStore().DB()
 	if _, err := db.Exec(`CREATE TEMP TRIGGER reject_slot BEFORE INSERT ON audit_events
 		BEGIN SELECT RAISE(ABORT,'audit failure'); END`); err != nil {
 		t.Fatal(err)
 	}
 	limitsRequest(t, e, "DELETE", adminSlotsPath, "alice", "", remove, 503)
-	want := modelSlot{Name: "portico/coding", PrimaryModel: "beta", Revision: 2}
+	want := modelSlot{Name: "tollarch/coding", PrimaryModel: "beta", Revision: 2}
 	if got, ok := e.g.lookupSlot(want.Name); !ok || !reflect.DeepEqual(got, want) {
 		t.Fatalf("failed audit changed snapshot: %+v", got)
 	}

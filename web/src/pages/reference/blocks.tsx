@@ -114,7 +114,7 @@ export function CopyValue({ value, label, syntax, primary, onCopy, iconOnly, cop
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span>{label}</span>{warning}{copyButton ?? button}
       </div>
-      <pre tabIndex={0} className={"bg-muted rounded-lg p-3 font-mono text-xs leading-5 " + (syntax ? "overflow-x-auto whitespace-pre" : "wrap-anywhere whitespace-pre-wrap")}><code ref={target}>
+      <pre tabIndex={0} className="bg-muted rounded-lg p-3 font-mono text-xs leading-5 wrap-anywhere whitespace-pre-wrap"><code ref={target}>
         {syntax ? tokenize(value, syntax).map(({ text, kind }, index) => <span key={index} className={tokenColor[kind]}>{text}</span>) : value}
       </code></pre>
     </div>
@@ -135,7 +135,7 @@ export function Example({ base, models, query }: ReferenceProps) {
   const { t } = useI18n()
   const [modelId, setModel] = useState(query?.get("model") || models[0].id)
   const [chosen, setProtocol] = useState(query?.get("protocol"))
-  const [format, setFormat] = useState<Format>(readPref("portico-example") === "python" ? "python" : "curl")
+  const [format, setFormat] = useState<Format>(readPref("tollarch-example") === "python" ? "python" : "curl")
   const model = models.find((m) => m.id === modelId)
   const protocol = model?.protocols.find((p) => p === chosen) ?? model?.protocols[0]
   useSetupChoice(model?.id, protocol)

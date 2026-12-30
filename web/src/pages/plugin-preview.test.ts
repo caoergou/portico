@@ -19,7 +19,7 @@ it("accepts only the demo's local states, including after a reload with storage 
   for (const value of ["linked", "enabled", "disabled", "paused"]) {
     getItem.mockReturnValue(value)
     expect(readPreview()).toBe(value)
-    expect(getItem).toHaveBeenCalledWith("portico.demo.reader.v1")
+    expect(getItem).toHaveBeenCalledWith("tollarch.demo.reader.v1")
   }
   for (const value of ["", "installed", '{"access":"inference"}', null]) {
     getItem.mockReturnValue(value)

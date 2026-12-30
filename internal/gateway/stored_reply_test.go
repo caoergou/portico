@@ -15,10 +15,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/model"
-	"github.com/caoergou/portico/internal/quota"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/model"
+	"github.com/caoergou/tollarch/internal/quota"
 )
 
 // storedEnv keeps its ledger in a SQLite file and returns a reader of every
@@ -27,7 +27,7 @@ func storedEnv(t *testing.T) (*env, func() string) {
 	t.Helper()
 	e := setup(t)
 	dir := t.TempDir()
-	path := filepath.Join(dir, "portico.db")
+	path := filepath.Join(dir, "tollarch.db")
 	e.g.Cfg.Database = path
 	if err := e.g.Access.UseStore(path); err != nil {
 		t.Fatal(err)
@@ -119,7 +119,7 @@ func TestMemberInputIsRemovedFromStoredReplies(t *testing.T) {
 				if received == "" {
 					t.Fatalf("nothing was sent: %d %s", w.Code, w.Body)
 				}
-				id := w.Header().Get("X-Portico-Request-Id")
+				id := w.Header().Get("X-Tollarch-Request-Id")
 				row, record := auditRecord(t, e, id)
 				a := row.Attempts[len(row.Attempts)-1]
 				text := row.Exchanges[a.ID]
@@ -172,7 +172,7 @@ func TestStoredReplyKeepsTheProvidersReason(t *testing.T) {
 		fmt.Fprint(w, reply)
 	})
 	w := pinCall(e, "kb", "/v1/chat/completions", markedRequests["openai-chat"].body, nil)
-	row, _ := auditRecord(t, e, w.Header().Get("X-Portico-Request-Id"))
+	row, _ := auditRecord(t, e, w.Header().Get("X-Tollarch-Request-Id"))
 	text := row.Exchanges[row.Attempts[0].ID].Reply
 	if text == nil || text.Body != reply || strings.Join(text.Headers, "|") != "content-type: application/json|retry-after: 7" || row.Attempts[0].ErrorCode != "InvalidParameter" {
 		t.Fatalf("reply = %+v, attempt %+v", text, row.Attempts[0])
@@ -207,7 +207,7 @@ func TestReplyBodyIsLeftOutWhenItMayHoldContent(t *testing.T) {
 			e, disk := storedEnv(t)
 			upstreamAt(t, e, "east", "openai-chat", 0, tc.handler)
 			w := pinCall(e, "kb", "/v1/chat/completions", fmt.Sprintf(`{"model":"team-code","stream":%v,"messages":[{"role":"user","content":"hi"}]}`, tc.stream), nil)
-			row, _ := auditRecord(t, e, w.Header().Get("X-Portico-Request-Id"))
+			row, _ := auditRecord(t, e, w.Header().Get("X-Tollarch-Request-Id"))
 			text := row.Exchanges[row.Attempts[0].ID].Reply
 			if text == nil || text.Omitted != tc.want || (tc.want == "") != (text.Body != "") || text.Bytes == 0 {
 				t.Fatalf("reply = %+v", text)
@@ -275,7 +275,7 @@ func TestPostgresStoresTheTextOfFailedCalls(t *testing.T) {
 		fmt.Fprint(w, `{"error":{"message":"refused \u0000 `+markerPrompt+`"}}`)
 	})
 	w := pinCall(e, "kb", "/v1/chat/completions", markedRequests["openai-chat"].body, nil)
-	id := w.Header().Get("X-Portico-Request-Id")
+	id := w.Header().Get("X-Tollarch-Request-Id")
 	got, err := e.g.Ledger.AttemptExchanges(t.Context(), id)
 	if err != nil || len(got) != 1 {
 		t.Fatalf("%v %v: %d %s", got, err, w.Code, w.Body)
@@ -361,7 +361,7 @@ func TestTheRecordSaysWhoEndedTheRequest(t *testing.T) {
 			w := httptest.NewRecorder()
 			e.g.Handler().ServeHTTP(w, r)
 			e.g.Bus.Wait()
-			row, record := auditRecord(t, e, w.Header().Get("X-Portico-Request-Id"))
+			row, record := auditRecord(t, e, w.Header().Get("X-Tollarch-Request-Id"))
 			if len(row.Attempts) != 1 {
 				t.Fatalf("got %d attempts, want one: %s", len(row.Attempts), record)
 			}
@@ -456,7 +456,7 @@ func TestTheRecordExplainsProviderSwitches(t *testing.T) {
 			upstreamAt(t, e, "first", "openai-chat", 10, tc.first)
 			upstreamAt(t, e, "second", "openai-chat", 0, ok)
 			w := pinCall(e, "kb", "/v1/chat/completions", `{"model":"team-code","messages":[{"role":"user","content":"hi"}]}`, nil)
-			row, record := auditRecord(t, e, w.Header().Get("X-Portico-Request-Id"))
+			row, record := auditRecord(t, e, w.Header().Get("X-Tollarch-Request-Id"))
 			if len(row.Attempts) != tc.attempts || row.Attempts[0].AccountName != "Provider first" || row.Attempts[0].NotSwitched != tc.reason {
 				t.Fatalf("%d attempts, reason %q: %s", len(row.Attempts), row.Attempts[0].NotSwitched, record)
 			}

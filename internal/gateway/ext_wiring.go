@@ -7,9 +7,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/ext"
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/ext"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 // narrowAuthz runs Stage 1 AuthzNarrow hooks after core INV-09 authorization.

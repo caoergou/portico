@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/quota/hold"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/quota/hold"
 )
 
 type txOnly struct {
@@ -26,7 +26,7 @@ func (q txOnly) SQLTx() *sql.Tx { return q.tx }
 
 func boundStore(t testing.TB) (*access.SQLiteStore, *meter.Ledger) {
 	t.Helper()
-	st, err := access.OpenSQLiteStore(filepath.Join(t.TempDir(), "portico.db"))
+	st, err := access.OpenSQLiteStore(filepath.Join(t.TempDir(), "tollarch.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -355,6 +355,7 @@ func TestReservationsAndSettlementsInterleave(t *testing.T) {
 }
 
 func TestSpendSumsUseIndexes(t *testing.T) {
+	const snapshot = "; SEARCH quota_reservation_usd USING INDEX sqlite_autoindex_quota_reservation_usd_1 (hold_id=?) LEFT-JOIN"
 	st, _ := boundStore(t)
 	key, pool := `key_id=? AND capability NOT LIKE 'channel:probe/%'`, `user_id IN (?,?) AND `+periodSQL(time.Now(), time.Now())+` AND capability NOT LIKE 'channel:probe/%'`
 	byKey := "SEARCH ledger_events USING INDEX idx_ledger_events_key_created (key_id=?)"
@@ -365,9 +366,9 @@ func TestSpendSumsUseIndexes(t *testing.T) {
 		{"key, others", otherCurrencySQL + key, byKey},
 		{"pool, same currency", sameCurrencySQL + pool + ") counted", byUser},
 		{"pool, others", otherCurrencySQL + pool, byUser},
-		{"holds", holdsSQL + `user_id=? AND request_id<>? AND ` + hold.Live, "SEARCH quota_reservations USING INDEX idx_quota_reservations_user (user_id=?)"},
+		{"holds", holdsSQL + `user_id=? AND request_id<>? AND ` + hold.Live, "SEARCH quota_reservations USING INDEX idx_quota_reservations_user (user_id=?)" + snapshot},
 		{"holds of a key", holdsSQL + keyHoldsSQL, "SEARCH quota_reservations USING INDEX idx_quota_reservations_user (user_id=?); " +
-			"CORRELATED SCALAR SUBQUERY 1; SEARCH l USING INDEX idx_ledger_events_request_id (request_id=?)"},
+			"CORRELATED SCALAR SUBQUERY 1; SEARCH l USING INDEX idx_ledger_events_request_id (request_id=?)" + snapshot},
 	} {
 		rows, err := st.DB().Query("EXPLAIN QUERY PLAN "+tc.query, make([]any, strings.Count(tc.query, "?"))...)
 		if err != nil {

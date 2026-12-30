@@ -18,5 +18,5 @@ export async function postJSON<T>(path: string, body: unknown = {}, valid?: (val
     body: JSON.stringify(body),
   })
   if (!res.ok) throw responseError(res)
-  if (valid && !valid(await res.json().catch(() => null) as T | null)) throw new PortalError(res.status, res.headers.get("X-Portico-Request-Id") ?? "")
+  if (valid && !valid(await res.json().catch(() => null) as T | null)) throw new PortalError(res.status, res.headers.get("X-Tollarch-Request-Id") ?? "")
 }

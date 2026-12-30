@@ -113,9 +113,12 @@ before(async () => {
     optimizeDeps: { noDiscovery: true, include: [] },
   })
   // Radix checks once, when it loads, whether there is a document.
-  globalThis.document = {}
-  await load('components/ui/popover.tsx')
-  delete globalThis.document
+  globalThis.window = { document: { createElement() {} } }
+  try {
+    await load('components/ui/popover.tsx')
+  } finally {
+    delete globalThis.window
+  }
   ;({ I18nProvider } = await load('i18n/index.ts'))
 })
 after(async () => server?.close())
@@ -134,17 +137,34 @@ function markup(Component, props, locale = 'en') {
 // Small host for React DOM. React installs its own event listeners, updates the
 // controls and runs effects. This host only models nodes, attributes and inputs.
 // Browser behavior such as native validation, arrow keys and layout needs a browser.
-class Host {
+class Host extends EventTarget {
+  static ELEMENT_NODE = 1
+  static DOCUMENT_NODE = 9
+  static DOCUMENT_FRAGMENT_NODE = 11
   children = []
   attrs = new Map()
   listeners = new Map()
   classList = { toggle() {} }
   style = { setProperty(name, value) { this[name] = value } }
   constructor(tag, type = 1) {
-    this.nodeType = type
+    super()
+    this.typeNumber = type
     this.nodeName = this.tagName = tag.toUpperCase()
     this.ownerDocument = globalThis.document
   }
+  // Radix reads the prototype getters when hiding siblings of an open dialog.
+  get nodeType() { return this.typeNumber }
+  get parentNode() { return this.parent ?? null }
+  set parentNode(node) { this.parent = node }
+  get parentElement() { return this.parentNode?.nodeType === 1 ? this.parentNode : null }
+  get localName() { return this.tagName.toLowerCase() }
+  get firstElementChild() { return this.children.find(n => n.nodeType === 1) ?? null }
+  get nextElementSibling() {
+    const siblings = this.parentNode?.children
+    return siblings?.slice(siblings.indexOf(this) + 1).find(n => n.nodeType === 1) ?? null
+  }
+  getRootNode() { return this.ownerDocument ?? this }
+  getElementsByTagName(name) { return this.tags(name) }
   get firstChild() { return this.children[0] ?? null }
   get lastChild() { return this.children.at(-1) ?? null }
   get options() { return this.children }
@@ -154,6 +174,7 @@ class Host {
     if (text !== '') this.appendChild(document.createTextNode(text))
   }
   get isConnected() { return this === document.body || !!this.parentNode?.isConnected }
+  get dataset() { return { requestId: this.attrs.get('data-request-id') } }
   get disabled() { return this.attrs.has('disabled') }
   get value() { return this._value ?? this.attrs.get('value') ?? '' }
   set value(text) { this._value = String(text) }
@@ -165,6 +186,7 @@ class Host {
   contains(node) { return this.all(n => n === node).length > 0 }
   scrollTo({ top }) { this.scrollTop = top }
   scrollIntoView() {} // nothing is laid out here
+  getBoundingClientRect() { return { top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0, x: 0, y: 0 } }
   getClientRects() { return [] } // nothing is laid out here
   appendChild(node) { this.insertBefore(node, null) }
   insertBefore(node, next) {
@@ -181,7 +203,6 @@ class Host {
   setAttributeNS(_ns, k, v) { this.setAttribute(k, v) }
   removeAttribute(k) { this.attrs.delete(k) }
   getAttribute(k) { return this.attrs.get(k) ?? null }
-  dispatchEvent() { return true }
   addEventListener(type, listener, capture) {
     const key = type + !!capture
     this.listeners.set(key, [...this.listeners.get(key) ?? [], listener])
@@ -215,6 +236,11 @@ class Host {
     return this.emit('click')
   }
   querySelectorAll(selector) {
+    if (selector === '[data-request-id]') return this.all(n => n.attrs.has('data-request-id'))
+    if (selector === 'header') return this.tags('header')
+    if (selector === '[aria-live], [data-radix-aria-hidden-exclude]') {
+      return this.all(n => n.attrs.has('aria-live') || n.attrs.has('data-radix-aria-hidden-exclude'))
+    }
     if (selector === 'button[aria-haspopup=dialog]') return this.tags('button').filter(n => n.getAttribute('aria-haspopup') === 'dialog')
     if (selector === 'input[type="password"]') return this.tags('input').filter(n => n.type === 'password')
     const radio = selector.match(/^input\[name="([^"]+)"\]\[type="radio"\]$/)
@@ -271,7 +297,7 @@ for (const [name, same] of [['equal', true], ['strictEqual', true], ['notEqual',
   }
 }
 
-const failure = (status, id) => Response.json({ message: 'private detail' }, { status, headers: { 'X-Portico-Request-Id': id } })
+const failure = (status, id) => Response.json({ message: 'private detail' }, { status, headers: { 'X-Tollarch-Request-Id': id } })
 
 /** Lets a delayed read start and answer. */
 const settle = () => act(() => new Promise(done => setTimeout(done, 10)))
@@ -287,10 +313,13 @@ async function mount(t, Component, props = {}) {
   class HTMLSelectElement extends Host { get value() { return super.value } set value(text) { super.value = text } }
   class HTMLFormElement extends Host {}
   class DocumentFragment extends Host { constructor() { super('#fragment', 11) } }
-  Object.assign(win, { HTMLSelectElement, HTMLFormElement })
+  const getComputedStyle = () => ({ animationName: 'none', display: 'block' })
+  class MutationObserver { observe() {} disconnect() {} }
+  Object.assign(win, { HTMLSelectElement, HTMLFormElement, getComputedStyle, Node: Host, MutationObserver })
   const globals = { window: win, document: doc, IS_REACT_ACT_ENVIRONMENT: true, Element: Host, HTMLElement: Host, HTMLSelectElement, HTMLFormElement, DocumentFragment,
-    getComputedStyle: () => ({ animationName: 'none', display: 'block' }) }
+    Node: Host, getComputedStyle, MutationObserver }
   let root
+  const previous = Object.getOwnPropertyDescriptors(globalThis)
   const original = globalThis.FormData
   Object.assign(globalThis, globals)
   globalThis.FormData = class extends original {
@@ -308,7 +337,10 @@ async function mount(t, Component, props = {}) {
   t.after(async () => {
     if (root) await act(async () => root.unmount())
     globalThis.FormData = original
-    for (const key of Object.keys(globals)) delete globalThis[key]
+    for (const key of Object.keys(globals)) {
+      if (previous[key]) Object.defineProperty(globalThis, key, previous[key])
+      else delete globalThis[key]
+    }
   })
   Object.assign(doc, {
     defaultView: win, oninput: null, body: new Host('body'), documentElement: new Host('html'),
@@ -338,7 +370,7 @@ function panelHistory(win, path) {
       assert.ok(entries.length > 1)
       entries.pop()
       win.location = entries.at(-1).url
-      if (win.dispatchEvent(new Event('portico:before-popstate', { cancelable: true }))) win.dispatchEvent(new Event('popstate'))
+      if (win.dispatchEvent(new Event('tollarch:before-popstate', { cancelable: true }))) win.dispatchEvent(new Event('popstate'))
     },
   }
 }

@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 // The two servers exercise both HTTP hops. Each scripted provider speaks only
@@ -185,7 +185,7 @@ func protocolRequest(t *testing.T, e *env, client, model, key string, stream boo
 	}
 	// 等待本次请求的异步事件总线完成，避免流式响应刚读到 EOF 时账本尚未落盘。
 	e.g.Bus.Wait()
-	id := res.Header.Get("X-Portico-Request-Id")
+	id := res.Header.Get("X-Tollarch-Request-Id")
 	if id == "" || res.StatusCode != 200 {
 		t.Fatalf("missing request ID or HTTP error: %d %s", res.StatusCode, raw)
 	}

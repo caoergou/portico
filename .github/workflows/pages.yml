@@ -5,7 +5,6 @@ on:
     paths:
       - 'docs/**'
       - 'scripts/gen_site.py'
-      - 'CHANGELOG.md'
       - '.github/workflows/pages.yml'
   workflow_dispatch:
 
@@ -20,7 +19,7 @@ concurrency:
 
 jobs:
   deploy:
-    if: github.repository == 'caoergou/portico'
+    if: github.repository == 'caoergou/portico' || github.repository == 'caoergou/tollarch'
     runs-on: ubuntu-latest
     environment:
       name: github-pages

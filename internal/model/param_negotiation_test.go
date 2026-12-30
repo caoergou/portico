@@ -276,3 +276,28 @@ func parseAnthropicSSE(t *testing.T, raw string) []parsedSSEEvent {
 	}
 	return events
 }
+
+func TestExtractCompatWarningsAllLines(t *testing.T) {
+	const key = "X-Tollarch-Compat-Warnings"
+	hdr := http.Header{key: {"", " alpha , ,Beta, alpha ", "beta, Beta ,gamma"}}
+	if got := ExtractCompatWarnings(hdr); !slices.Equal(got, []string{"alpha", "Beta", "beta", "gamma"}) {
+		t.Errorf("warnings = %q", got)
+	}
+	if ExtractCompatWarnings(nil) != nil || ExtractCompatWarnings(http.Header{key: {" , ", ""}}) != nil {
+		t.Error("expected no warnings for missing or empty tokens")
+	}
+}
+
+func TestAddCompatWarnings(t *testing.T) {
+	AddCompatWarnings(nil, "ignored")
+	hdr := http.Header{}
+	AddCompatWarnings(hdr, " , ", "")
+	if len(hdr) != 0 {
+		t.Errorf("empty tokens created a header: %v", hdr)
+	}
+	AddCompatWarnings(hdr, " one, Two ", "one,two")
+	AddCompatWarnings(hdr, "Two,three")
+	if got := hdr.Values("X-Tollarch-Compat-Warnings"); !slices.Equal(got, []string{"one,Two,two,three"}) {
+		t.Errorf("merged warnings = %q", got)
+	}
+}

@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
+	"github.com/caoergou/tollarch/internal/access"
 )
 
 const reviewSlotURL = adminSlotsPath + "/review"
@@ -102,14 +102,14 @@ func TestSlotReviewScopeAndCompatibility(t *testing.T) {
 		status    int
 	}{{"", "", 401}, {"bob", "", 403}, {"", "kb", 403}, {"alice", "ka", 403}} {
 		w := limitsRequest(t, e, "POST", reviewSlotURL, who.user, who.key, updateCoding, who.status)
-		if w.Header().Get("Cache-Control") != "no-store" || w.Header().Get("X-Portico-Request-Id") == "" {
+		if w.Header().Get("Cache-Control") != "no-store" || w.Header().Get("X-Tollarch-Request-Id") == "" {
 			t.Fatal("missing review boundary")
 		}
 	}
 	limitsRequest(t, e, "GET", adminSlotsPath, "alice", "", "", 200)
 	limitsRequest(t, e, "POST", "/v1/chat/completions", "", "kb", `{"tools":[{"type":"function","function":{"name":"private_tool","parameters":{"type":"object"}}}],`+slotChat[1:], 200)
 	// A healthy text call does not establish support for an agent's tools.
-	limitsRequest(t, e, "POST", "/v1/chat/completions", "", "kb", strings.Replace(slotChat, "portico/coding", "beta", 1), 200)
+	limitsRequest(t, e, "POST", "/v1/chat/completions", "", "kb", strings.Replace(slotChat, "tollarch/coding", "beta", 1), 200)
 	first := requireSlotConfirmation(t, e, updateCoding, "tools")
 	if first.Traffic.Members != 1 {
 		t.Fatalf("unverified tools: %+v", first)
@@ -132,7 +132,7 @@ func TestSlotReviewScopeAndCompatibility(t *testing.T) {
 	if a.Load() != 1 || b.Load() != 1 {
 		t.Fatalf("review sent a billable call %d/%d", a.Load(), b.Load())
 	}
-	events, err := e.g.Access.QueryAuditEvents(t.Context(), access.AuditQuery{TargetKind: "model_slot", TargetID: "portico/coding"})
+	events, err := e.g.Access.QueryAuditEvents(t.Context(), access.AuditQuery{TargetKind: "model_slot", TargetID: "tollarch/coding"})
 	if err != nil || len(events) != 2 {
 		t.Fatalf("expected one creation and one change: %v %v", events, err)
 	}

@@ -60,7 +60,7 @@ it("shows two unattended jobs with separate review and handover actions", () => 
   expect(html).toContain('data-testid="inbox-sa-assign-svc-digest"')
   expect(html).toContain("Select a new owner")
   expect(html).not.toContain("Lisa")
-  expect(html).toContain("Requests this month: 6 · $15.00")
+  expect(html).toContain("Requests this month: 6 · $15.00 · Includes recorded tool calls and refusals. Excludes administrator tests.")
   expect(html).toContain("Last request 2026-11-06 08:15 UTC")
   expect(html).toContain("No spending limit applies")
   expect(html).toContain("No billing group assigned")
@@ -76,11 +76,15 @@ it("says in the row which limit is close, what a limit refused, and that an acco
   }
   const html = row({}, [shared], { last_refusal: { request_id: "r1", cause: "limit" } })
   expect(html).toMatch(/<a class="[^"]*z-10[^"]*" href="\/people\?groups&amp;budget=[^"]+&amp;mode=pool">Shared limit of Operations<\/a> · 99% Near limit/)
-  expect(html).toMatch(/href="\/traces\?id=r1"[^>]*>Refused: over the limit</)
+  expect(html).toMatch(/href="\/traces\?id=r1"[^>]*>Limit blocked last request</)
+  const uncertain = row({}, [shared], { last_refusal: { request_id: "r2", cause: "unknown" } })
+  expect(uncertain).toContain('href="/traces?id=r2"')
+  expect(uncertain).toContain("Last request · unclear if a limit blocked it")
+  expect(uncertain).not.toContain("Limit blocked last request")
   expect(html).not.toContain("In no group")
   expect(row({}, [{ ...perMember, state: "reached", used_percent: 100 }])).toMatch(/> ?100% Limit reached/)
   const plain = row({}, [perMember])
-  expect(plain).not.toMatch(/Near limit|Limit reached|Refused/)
+  expect(plain).not.toMatch(/Near limit|Limit reached|Refused|Limit blocked last request|Last request refused/)
   expect(plain).toContain("Billing group: Finance · It only says where the cost is reported.")
   expect(row({ groups: [] }, [])).toContain("In no group, so no models")
   expect(row({ groups: [], disabled: true }, [])).not.toContain("In no group, so no models")
@@ -145,7 +149,7 @@ it("keeps activity and warnings in the list, with a single manage action per acc
   expect(html).not.toContain("<details open")
   const summary = html.split('<div id="sa-details-')[0]
   expect(summary).toContain("Owner · former")
-  expect(summary).toContain("Requests this month: 6 · $15.00")
+  expect(summary).toContain("Requests this month: 6 · $15.00 · Includes recorded tool calls and refusals. Excludes administrator tests.")
   expect(summary).toContain("Needs a new owner")
   expect(summary.match(/<button/g)).toHaveLength(2) // New service account, Manage
   expect(summary).toContain('aria-controls="sa-details-svc%26brief" aria-expanded="false"')
@@ -157,7 +161,7 @@ it("keeps activity and warnings in the list, with a single manage action per acc
 })
 
 it("opens keys only for a link to a key on this account", () => {
-  mockReads([{ ...report, keys: [{ id: "own", name: "Backup", prefix: "ptc_a" }] }, digest])
+  mockReads([{ ...report, keys: [{ id: "own", name: "Backup", prefix: "tla_a" }] }, digest])
   vi.stubGlobal("window", { location: { search: "?budget_key=own" } })
   const own = render(h(Services, { linked: report.id }))
   expect(own).toMatch(/<details open=""><summary data-testid="sa-keys-svc&amp;brief"/)

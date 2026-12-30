@@ -7,16 +7,17 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/iplocation"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/quota"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/iplocation"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/quota"
 )
 
 // --- access requests ---
@@ -120,8 +121,14 @@ func (g *Gateway) handleDecideRequest(w http.ResponseWriter, r *http.Request) {
 func (g *Gateway) handleRevokeGrant(w http.ResponseWriter, r *http.Request) {
 	user, capName := r.PathValue("user"), r.PathValue("cap")
 	actor := g.auditActor(w, r)
-	// The inbox takes back its own approval and names it, so that access from elsewhere stays.
-	revoked, err := g.Access.RevokeGrantWithAudit(r.Context(), user, capName, r.URL.Query().Get("request"), func(personName string) access.AuditEvent {
+	// The inbox names one approval. People sends the revision it displayed.
+	query, err := url.ParseQuery(r.URL.RawQuery)
+	request, revision := query.Get("request"), query.Get("revision")
+	if err != nil || len(query["request"])+len(query["revision"]) != 1 || strings.TrimSpace(request+revision) == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": map[string]string{"type": "invalid_request_error", "message": "Specify the grant revision or the request ID to undo."}})
+		return
+	}
+	revoked, err := g.Access.RevokeGrantWithAudit(r.Context(), user, capName, request, revision, func(personName string) access.AuditEvent {
 		capLabel := access.CleanCapabilityLabel(capName)
 		return access.AuditEvent{
 			RequestID:     actor.requestID,
@@ -136,6 +143,10 @@ func (g *Gateway) handleRevokeGrant(w http.ResponseWriter, r *http.Request) {
 			Summary:       fmt.Sprintf("revoked grant %s for %s", capName, user),
 		}
 	})
+	if errors.Is(err, access.ErrGrantConflict) {
+		writeJSON(w, http.StatusConflict, map[string]any{"error": map[string]string{"type": "access_changed", "message": "This permission changed. Reload and review it before removing access."}})
+		return
+	}
 	if err != nil {
 		writeAccessStoreError(w, err)
 		return
@@ -301,8 +312,8 @@ func (g *Gateway) handleMyDaily(w http.ResponseWriter, r *http.Request) {
 const overviewMembersShown = 50
 
 func (g *Gateway) handleOverview(w http.ResponseWriter, r *http.Request) {
-	if w.Header().Get("X-Portico-Request-Id") == "" {
-		w.Header().Set("X-Portico-Request-Id", newID())
+	if w.Header().Get("X-Tollarch-Request-Id") == "" {
+		w.Header().Set("X-Tollarch-Request-Id", newID())
 	}
 	pendingOwners, err := g.Access.ServiceAccountsWithOffboardedOwners(r.Context())
 	if err != nil {
@@ -854,7 +865,7 @@ func (g *Gateway) handleAuditCSV(w http.ResponseWriter, r *http.Request) {
 	}
 	sort.Strings(curs)
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
-	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="portico-calls-%s.csv"`, time.Now().UTC().Format("20060102")))
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="tollarch-calls-%s.csv"`, time.Now().UTC().Format("20060102")))
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	cw := csv.NewWriter(w)
 	head := []string{"time_utc", "request_id", "user", "key", "capability", "plugin", "status", "error", "latency_ms", "quantities"}
@@ -912,8 +923,8 @@ func (g *Gateway) handleAuditCSV(w http.ResponseWriter, r *http.Request) {
 // --- people ---
 
 func (g *Gateway) handlePeople(w http.ResponseWriter, r *http.Request) {
-	if w.Header().Get("X-Portico-Request-Id") == "" {
-		w.Header().Set("X-Portico-Request-Id", newID())
+	if w.Header().Get("X-Tollarch-Request-Id") == "" {
+		w.Header().Set("X-Tollarch-Request-Id", newID())
 	}
 	type row struct {
 		access.Person
@@ -926,7 +937,7 @@ func (g *Gateway) handlePeople(w http.ResponseWriter, r *http.Request) {
 		MonthlyBudgetUnknown bool       `json:"monthly_budget_unknown,omitempty"`
 		LastSeen             *time.Time `json:"last_seen,omitempty"`
 		LastClient           string     `json:"last_client,omitempty"` // of the request at LastSeen
-		// LastRefusal is that request when a limit refused it.
+		// LastRefusal links that request for a known or unverifiable limit refusal.
 		LastRefusal     *lastRefusal `json:"last_refusal,omitempty"`
 		PendingCostRows int          `json:"pending_cost_rows"`
 		// Limits lists every limit that applies, the closest to being reached first.
@@ -1064,12 +1075,12 @@ func (g *Gateway) defaultAuditActor() auditActorContext {
 func (g *Gateway) auditActor(w http.ResponseWriter, r *http.Request) auditActorContext {
 	reqID := ""
 	if w != nil {
-		reqID = strings.TrimSpace(w.Header().Get("X-Portico-Request-Id"))
+		reqID = strings.TrimSpace(w.Header().Get("X-Tollarch-Request-Id"))
 	}
 	if reqID == "" {
 		reqID = newID()
 		if w != nil {
-			w.Header().Set("X-Portico-Request-Id", reqID)
+			w.Header().Set("X-Tollarch-Request-Id", reqID)
 		}
 	}
 	actor := "system"

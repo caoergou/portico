@@ -23,7 +23,7 @@ export async function createAdmin(fields: FormData, signal: AbortSignal) {
     email: fields.get("email"), password: fields.get("password"), name: fields.get("name") || "",
   }, signal)
   const body = await response.json().catch(() => null)
-  const id = response.headers.get("X-Portico-Request-Id") ?? ""
+  const id = response.headers.get("X-Tollarch-Request-Id") ?? ""
   if (!response.ok || typeof body?.backup_available !== "boolean") {
     throw new SetupError(response.status, id, body?.error?.type === "invalid_origin")
   }
@@ -32,7 +32,7 @@ export async function createAdmin(fields: FormData, signal: AbortSignal) {
 
 export async function backupFile(signal: AbortSignal) {
   const response = await post("/setup/backup", {}, signal)
-  const id = response.headers.get("X-Portico-Request-Id") ?? ""
+  const id = response.headers.get("X-Tollarch-Request-Id") ?? ""
   if (!response.ok || response.headers.get("Content-Type") !== "application/octet-stream") throw responseError(response)
   const blob = await response.blob().catch(() => null)
   if (!blob?.size) throw new PortalError(response.status, id)
@@ -51,9 +51,9 @@ export function setupMessage(error: Error) {
 }
 
 export const setupCommands = {
-  docker: "docker exec portico portico-server setup-token",
-  compose: "docker compose exec portico portico-server setup-token",
-  binary: "portico-server setup-token",
+  docker: "docker exec tollarch tollarch-server setup-token",
+  compose: "docker compose exec tollarch tollarch-server setup-token",
+  binary: "tollarch-server setup-token",
 } as const
 
 // The metadata is absent on an unlocked instance. An invalid locked setting
@@ -163,7 +163,7 @@ function requestStep(first?: FirstRequest): Step {
 }
 
 // A navigation hint for the return from Add provider. It never opens the guide.
-const startupKey = "portico-first-request"
+const startupKey = "tollarch-first-request"
 export function markStartup(active: boolean) {
   writePref(startupKey, active ? "active" : "")
 }

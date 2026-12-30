@@ -6,7 +6,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 type modelActivity struct {
