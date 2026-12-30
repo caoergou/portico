@@ -66,8 +66,12 @@ function priceTiers(i: Item) {
 function tierChanges(i: Item, t: T, locale: string) {
   return priceTiers(i).flatMap(({ threshold, before, after }) => {
     const count = threshold.toLocaleString(locale)
-    if (!before) return [t("change.tierAdded", count)]
-    if (!after) return [t("change.tierRemoved", count)]
+    if (!before || !after) {
+      const label = t(after ? "change.tierAdded" : "change.tierRemoved", count)
+      const quote = after ?? before
+      const rates = dimensions.filter(k => raw(quote, k) != null).map(k => t(`change.${k}`) + " " + amount(quote, k))
+      return [rates.length ? [label, ...rates].join(" · ") + " " + t("change.unit") : label]
+    }
     const changes = dimensions.filter(k => raw(before, k) !== raw(after, k)).map(k => {
       const from = amount(before, k), to = amount(after, k)
       const name = t(`change.${k}`)
@@ -114,6 +118,7 @@ export function PriceFact({ item: i }: { item: Item }) {
       <p className="tabular-nums max-sm:text-xs">{keys.map(k => t(`change.${k}`) + " " + delta(i, k)).join(" · ")} <span className="whitespace-nowrap">{t("change.unit")}</span></p>}
     {rates.length > 0 && <p className="text-xs text-muted-foreground">
       {i.applies ? t("change.applies") : same && p.input != null && p.output != null ? <>
+        {!!tiers.length && t("change.baseRates") + " · "}
         {t("change.current", unitPair(p.input, p.output, p.currency))}{rates.length === 1 && <> · <PriceSource price={p} /></>} ·
       </> : !!i.behind?.length && t("change.behind", i.behind.join(", ")) + " ·"}
       {" "}<span className="text-warning">{t("change.bill")}</span>
@@ -121,14 +126,14 @@ export function PriceFact({ item: i }: { item: Item }) {
   </>
 }
 
-function Rates({ before, after, current }: { before?: Quote; after?: Quote; current?: Price | null }) {
+function Rates({ before, after, current, providerOnly }: { before?: Quote; after?: Quote; current?: Price | null; providerOnly?: boolean }) {
   const { t } = useI18n()
   return <Table className="max-sm:text-xs">
     <TableHeader><TableRow>
       <TableHead className="whitespace-normal">{t("change.unit")}</TableHead>
       <TableHead className="text-right whitespace-normal">{t("change.before")}</TableHead>
       <TableHead className="text-right whitespace-normal">{t("change.now")}</TableHead>
-      <TableHead className="text-right whitespace-normal">{t("change.here")}</TableHead>
+      {!providerOnly && <TableHead className="text-right whitespace-normal">{t("change.here")}</TableHead>}
     </TableRow></TableHeader>
     <TableBody>{dimensions.map(k => {
       const value = k === "cache_write_1h" || k === "explicit_cache_read" ? null : current?.[k]
@@ -137,7 +142,7 @@ function Rates({ before, after, current }: { before?: Quote; after?: Quote; curr
         <TableCell className="whitespace-normal">{t(`change.${k}`)}</TableCell>
         <TableCell className="text-right">{amount(before, k)}</TableCell>
         <TableCell className="text-right">{amount(after, k)}</TableCell>
-        <TableCell className="text-right">{value == null ? "—" : unitMoney(value, current?.currency)}</TableCell>
+        {!providerOnly && <TableCell className="text-right">{value == null ? "—" : unitMoney(value, current?.currency)}</TableCell>}
       </TableRow>
     })}</TableBody>
   </Table>
@@ -153,7 +158,7 @@ export function PriceDetails({ item: i }: { item: Item }) {
     <Rates before={i.before} after={i.after} current={i.effective[modelNames(i)[0]]} />
     {priceTiers(i).map(({ threshold, before, after }) => <div key={threshold}>
       <p>{t("change.tier", threshold.toLocaleString(locale))}</p>
-      <Rates before={before} after={after} />
+      <Rates before={before} after={after} providerOnly />
     </div>)}
     <Heading level={3}>{t("change.cost")}</Heading>
     <p>{estimate ? t("change.estimate", cost(estimate.before), cost(estimate.after), change) : t(i.cache_unknown ? "change.cacheUnknown" : i.estimate_reason ? `change.reason.${i.estimate_reason}` : "change.unknown")}</p>

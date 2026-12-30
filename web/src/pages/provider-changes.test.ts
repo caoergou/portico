@@ -82,6 +82,28 @@ it("keeps a zero cache rate and avoids a false equal arrow for a rounded tier pr
   expect(html).toContain("Input price changed")
 })
 
+it("quotes a new tier and identifies the old rate on removal", () => {
+  const rates = { ...base, tiers: [tier(64_000, 2.5)] }
+  for (const html of [row({ ...item, before: base, after: rates }), row({ ...item, before: rates, after: base })]) {
+    expect(html).toContain("Input $2.50 · Output $8.00 per 1M tokens")
+    expect(html).toContain("Base rates")
+    expect(html).not.toContain("$1.00 → $1.00")
+  }
+})
+
+it("keeps the saved price column on the base table only", () => {
+  const tables = view(h(ReviewDetails, { item: tierChange })).match(/<table\b.*?<\/table>/g) ?? []
+  expect(tables).toHaveLength(3)
+  expect(tables[0]).toContain(">Tollarch<")
+  for (const table of tables.slice(1)) {
+    expect(table).not.toContain(">Tollarch<")
+    expect(table.match(/<th\b/g)).toHaveLength(3)
+    expect(table.match(/<td\b/g)).toHaveLength(6)
+    expect(table).toContain("Provider before")
+    expect(table).toContain("Provider now")
+  }
+})
+
 it("reports a percentage only for matching, comparable changes", () => {
   expect(row({ ...item, after: quote(1, 8) })).toContain("Price down 20%")
   for (const after of [quote(1, 10), quote(1.5, 12, "EUR"), quote(1.5, 11.999999)]) {
