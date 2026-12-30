@@ -133,6 +133,9 @@ func realGateway(configFile string) string {
 			continue
 		}
 		if name == "TOLLARCH_DATA_DIR" {
+			if _, err := os.Lstat(filepath.Join(value, "portico.db")); !errors.Is(err, os.ErrNotExist) {
+				return name
+			}
 			value = filepath.Join(value, "tollarch.db")
 		}
 		path := config.LocalDatabasePath(value)

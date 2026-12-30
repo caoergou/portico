@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -107,7 +108,11 @@ func runKeys(args []string, stdout, stderr io.Writer) error {
 
 func operatorSocket(path string) (string, error) {
 	if path == "" {
-		path = gateway.OperatorSocketPath(&config.Config{Database: envOr("TOLLARCH_DATABASE", "")})
+		database := os.Getenv("TOLLARCH_DATABASE")
+		if dir := os.Getenv("TOLLARCH_DATA_DIR"); database == "" && dir != "" {
+			database = filepath.Join(dir, "tollarch.db")
+		}
+		path = gateway.OperatorSocketPath(&config.Config{Database: database})
 	}
 	if path == "" {
 		return "", errors.New("no operator socket: set TOLLARCH_OPERATOR_SOCKET or -socket")

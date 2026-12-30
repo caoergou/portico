@@ -51,7 +51,9 @@ func importLegacySettings() error {
 		"BACKUP_DIR", "BACKUP_RETENTION", "SESSION_SECRET", "ADMIN_SUB", "OIDC_CLIENT_ID",
 		"OIDC_CLIENT_SECRET", "OIDC_ISSUER", "TRUSTED_PROXIES", "IP_RETENTION_DAYS", "CATALOG_URL",
 		"DEMO_PUBLIC_URL", "DEMO_CLIENT_ADDRESS_HEADER", "DEMO_COMMIT", "UPSTREAM_BASE_URL",
-		"UPSTREAM_MODEL", "SECRET_MODEL_UPSTREAM_API_KEY",
+		"UPSTREAM_MODEL", "SECRET_MODEL_UPSTREAM_API_KEY", "METRICS_TOKEN", "PLUGINS",
+		"CONNECT_BIN_DIR", "DEMO_PLUGINS", "EXTENSION_DIR", "EXTENSION_PUBLIC_KEY", "SUBSCRIPTION_DIR",
+		"EGRESS_ALLOW_CIDRS", "ALLOW_LOOPBACK_EGRESS", "EXPERIMENTAL_CAPABILITY_HUB",
 	} {
 		name := "TOLLARCH_" + suffix
 		if _, ok := os.LookupEnv(name); ok {
@@ -62,6 +64,16 @@ func importLegacySettings() error {
 				return fmt.Errorf("import legacy setting %s: %w", name, err)
 			}
 		}
+	}
+	// The image provides a fallback directory, never a database override.
+	// Map it only after importing the operator's choice of database or volume.
+	if dir := os.Getenv("TOLLARCH_IMAGE_DATA_DIR"); dir != "" && os.Getenv("TOLLARCH_DATA_DIR") == "" {
+		if os.Getenv("TOLLARCH_DATABASE") == "" && os.Getenv("TOLLARCH_DATABASE_URL") == "" && os.Getenv("DATABASE_URL") == "" {
+			if _, err := os.Lstat("/var/lib/portico/portico.db"); !errors.Is(err, os.ErrNotExist) {
+				return errors.New("found a previous database mount: set TOLLARCH_DATABASE to the file you intend to upgrade")
+			}
+		}
+		return os.Setenv("TOLLARCH_DATA_DIR", dir)
 	}
 	return nil
 }

@@ -46,7 +46,7 @@ COPY --from=build --chown=65532:65532 /out/data /data
 COPY --from=build --chown=65532:65532 /out/keys /keys
 ENV TOLLARCH_PLUGINS=/etc/tollarch/plugins \
     TOLLARCH_DEMO_PLUGINS=/etc/tollarch/demo-plugins \
-    TOLLARCH_DATABASE=/var/lib/tollarch/tollarch.db \
+    TOLLARCH_IMAGE_DATA_DIR=/var/lib/tollarch \
     TOLLARCH_CONNECT_BIN_DIR=/etc/tollarch/connect-bin
 VOLUME /keys
 EXPOSE 8080
