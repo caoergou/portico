@@ -951,6 +951,27 @@ const priceList = (shown, extra, effect) => ({
 const cny = { currency: 'CNY', input: 12, output: 36, cache_read: 1.5, cache_write: 15, source: 'catalog' }
 const peerRef = [{ id: 'b-chat', revision: 1 }]
 
+test('a converted official price distinguishes the contract from the display currency', async t => {
+  const { setDisplayCurrency } = await load('lib/currency.ts')
+  t.after(() => setDisplayCurrency(undefined))
+  const price = { currency: 'CNY', input: 19.44, output: 97.2, source: 'official', cost_factor_bps: 9000,
+    list: { id: 'anthropic', name: 'Anthropic', official: true }, official_pricing: { currency: 'CNY', from: 'USD', rate_micros: 7200000, list_price: { input: 3, output: 15 } } }
+  for (const [name, display, rates] of [['converted', 'USD', { CNY: 0.14 }], ['native', 'CNY', { CNY: 0.14 }], ['no rate', 'USD', {}]]) {
+    await t.test(name, async t => {
+      setDisplayCurrency({ display, rates })
+      const { row } = await supplierList(t, () => ({}), priceList(price))
+      const line = row(other.id).by('data-price-source', 'official').textContent
+      assert.match(line, /3\.00 \/ 15\.00 USD\) × 0\.9 × 7\.2/)
+      if (name === 'converted') {
+        assert.match(row(other.id).textContent, /\$2\.72.*\$13\.61/)
+        assert.match(line, /= 19\.44 \/ 97\.20 CNY · Displayed in USD/)
+      } else {
+        assert.doesNotMatch(line, /=|Displayed in/)
+      }
+    })
+  }
+})
+
 test('a price names its source and its cache prices, and an unknown one is left out', async t => {
   for (const [source, extra, label] of [
     ['rate_card', {}, 'Custom'], ['provider', { read_at: '2026-12-24T01:00:00Z' }, 'From the provider · December 2'], ['catalog', {}, 'Public catalog'],

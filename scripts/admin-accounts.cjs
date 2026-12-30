@@ -802,6 +802,20 @@ test('an account charges official prices only after the effect on each model was
     assert.doesNotMatch(page.textContent, /0\.19|15\.9|\$/)
   })
   // The gateway stores and charges a typed price in the currency that the write names.
+  await t.test('changing an input type leaves the four prefilled official prices automatic', async t => {
+    const { SupplierSettings } = await load('pages/models/supplier-settings.tsx')
+    const calls = network(t, () => ({ ok: true }))
+    const status = { model: route.public_model, connection_id: 'lab', upstream_model: route.upstream_model, status: 'untested', test_requests: 1, formats: [] }
+    const quote = price(19.44, { cache_read: 1.944, cache_write: 24.3 })
+    const page = await mount(t, SupplierSettings, { d: { ...directory, channels: [route], route_stats: { saved: { price: quote } }, channel_status: {}, model_summaries: {} }, close() {}, refresh() {},
+      supplier: { key: 'k', name: 'Lab', place: 0, status, account: { ...on, deployments: [route] }, row: { key: 'k', connection: 'lab', upstream: route.upstream_model, priority: 0, enabled: 'all', routes: [route] } },
+      changes: { busy: false, save: action => action() } })
+    const field = key => page.tags('input').find(i => i.name === key)
+    assert.deepEqual(['input', 'output', 'cacheRead', 'cacheWrite'].map(key => field(key).value), ['19.44', '77.76', '1.944', '24.3'])
+    await field('image').click()
+    await page.tags('form')[0].emit('submit')
+    assert.deepEqual(calls.at(-1).body.settings, { inputs: { image: false } })
+  })
   await t.test('a typed price is saved in the currency beside its fields, the one of the contract', async t => {
     const { CatalogPicker } = await load('pages/vendors/catalog.tsx')
     const answer = () => ({ models: [{ ...effect.models[0], model: 'house', upstream_model: 'house', result: 'unmatched', price: null }] })

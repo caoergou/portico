@@ -6,7 +6,7 @@ import { CopyName } from "@/components/copy-id"
 import { StatusDot } from "@/components/status-dot"
 import { localizedCopy, localizedList, useI18n } from "@/i18n"
 import { keepInboxReturn } from "@/lib/inbox-return"
-import { unitAmount } from "@/lib/currency"
+import { toDisplay, unitAmount } from "@/lib/currency"
 import { inputOnly, listPrice, pricePair } from "@/lib/model-price"
 import { usePortal } from "@/lib/portal"
 import { dayName, dayOf, formatDuration, UTC } from "@/lib/time"
@@ -73,11 +73,23 @@ export function ContractPrice({ price: p, type, cache }: { price: Price; type?: 
 export const AccountPrice = ({ price, type, contract }: { price: Price | null; type?: string; contract?: boolean }) =>
   completePrice(price) && (contract || price.official_pricing) ? <ContractPrice price={price} type={type} cache /> : <Rates price={price} type={type} />
 
+/** Finish the contract calculation in the charged currency when the model
+ * page shows prices in a different currency for comparison. */
+export function DisplayPriceSource({ price, type }: { price: Price; type?: string }) {
+  const { t } = useI18n()
+  const source = <PriceSource price={price} />
+  if (!price.official_pricing || !completePrice(price)) return source
+  const [shown] = toDisplay(price.input, price.currency)
+  if (shown === price.currency) return source
+  const charge = inputOnly(type, price.output) ? unitAmount(price.input) : unitAmount(price.input) + " / " + unitAmount(price.output)
+  return <>{source} = {charge} {price.currency} · {t("models.displayedIn", shown)}</>
+}
+
 /** A saved price on one line: the amounts, the source and the cache prices. */
 export function SavedPrice({ price, type }: { price: Price | null; type?: string }) {
   const { t } = useI18n()
   const cache = price && cacheText(t, price)
-  return <><Rates price={price} type={type} />{price && <> · <PriceSource price={price} /></>}{cache && <> · {cache}</>}</>
+  return <><Rates price={price} type={type} />{price && <> · <DisplayPriceSource price={price} type={type} /></>}{cache && <> · {cache}</>}</>
 }
 
 const sources = { rate_card: "models.source_rate_card", plan: "models.source_plan" } as const
