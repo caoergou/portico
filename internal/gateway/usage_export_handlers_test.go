@@ -3088,6 +3088,13 @@ func TestBillingStateFilterAndCSVAgreement(t *testing.T) {
 		return rec
 	}
 
+	// The usage summary shares the period filters, but has no billing state.
+	for _, query := range []string{"billing_state=bogus", "subscription_zeros=exclude"} {
+		if got := doGet("/admin/api/usage?month=2026-12&" + query); got.Code != http.StatusOK {
+			t.Errorf("billing-only query %q changed usage summary status to %d", query, got.Code)
+		}
+	}
+
 	// Invalid billing_state returns 400 on both report and CSV.
 	for _, endpoint := range []string{"billing", "export.csv"} {
 		for _, bad := range []string{"bogus", "SETTLED", "zero&billing_state=bogus", "zero&subscription_zeros=bogus", "pending&subscription_zeros=exclude"} {
@@ -3160,6 +3167,16 @@ func TestBillingStateFilterAndCSVAgreement(t *testing.T) {
 			wantCounts := map[string]int64{state: 1}
 			if allReport.Totals.Requests[state] != 1 || !maps.Equal(report.Totals.Requests, wantCounts) || len(report.Groups) != 1 || !maps.Equal(report.Groups[""].Requests, wantCounts) {
 				t.Fatalf("totals for %s: all=%v report=%+v groups=%+v", state, allReport.Totals.Requests, report.Totals, report.Groups)
+			}
+			// An offset skips matching rows only, without changing their totals.
+			page := doGet("/admin/api/usage/billing?month=2026-12&offset=1&billing_state=" + url.QueryEscape(state))
+			var paged struct {
+				Count    int               `json:"count"`
+				Requests []json.RawMessage `json:"requests"`
+				Totals   billingTotals     `json:"totals"`
+			}
+			if page.Code != http.StatusOK || json.Unmarshal(page.Body.Bytes(), &paged) != nil || paged.Count != 1 || len(paged.Requests) != 0 || !maps.Equal(paged.Totals.Requests, wantCounts) {
+				t.Errorf("offset for %s: HTTP %d, count %d, page size %d, totals %v", state, page.Code, paged.Count, len(paged.Requests), paged.Totals.Requests)
 			}
 			wantAmount := map[string]map[string]int64{
 				"settled": {"USD": paidMicro}, "zero": {"USD": 0}, "unpriced_search_fee": {"USD": searchMicro},

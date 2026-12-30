@@ -74,19 +74,15 @@ type focusQuery struct {
 	to                           time.Time
 }
 
-func parseFOCUSQuery(r *http.Request) (focusQuery, error) {
-	const maxLegacyLimit = 1_000_000
-	q := r.URL.Query()
-	out := focusQuery{
-		funding: q.Get("funding"), subscription: q.Get("subscription"), model: q.Get("model"),
-		user:         q.Get("user"),
-		capability:   q.Get("capability"),
-		status:       q.Get("status"),
-		billingState: q.Get("billing_state"),
-		requestID:    q.Get("request_id"),
-		teamID:       q.Get("team_id"),
-		runID:        q.Get("run_id"),
+// Only the bill and its CSV export classify rows by billing state. The
+// general usage summary also calls parseFOCUSQuery and ignores these fields.
+func parseBillingQuery(r *http.Request) (focusQuery, error) {
+	out, err := parseFOCUSQuery(r)
+	if err != nil {
+		return focusQuery{}, err
 	}
+	q := r.URL.Query()
+	out.billingState = q.Get("billing_state")
 	if len(q["billing_state"]) > 1 {
 		return focusQuery{}, badRequestHint("Choose one billing_state.")
 	}
@@ -100,6 +96,21 @@ func parseFOCUSQuery(r *http.Request) (focusQuery, error) {
 			return focusQuery{}, badRequestHint("Use subscription_zeros=exclude only with billing_state=zero.")
 		}
 		out.excludeSubscriptionZeros = true
+	}
+	return out, nil
+}
+
+func parseFOCUSQuery(r *http.Request) (focusQuery, error) {
+	const maxLegacyLimit = 1_000_000
+	q := r.URL.Query()
+	out := focusQuery{
+		funding: q.Get("funding"), subscription: q.Get("subscription"), model: q.Get("model"),
+		user:       q.Get("user"),
+		capability: q.Get("capability"),
+		status:     q.Get("status"),
+		requestID:  q.Get("request_id"),
+		teamID:     q.Get("team_id"),
+		runID:      q.Get("run_id"),
 	}
 	switch q.Get("unallocated") {
 	case "", "false":
@@ -223,7 +234,7 @@ func (g *Gateway) handleUsageExportFOCUS(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	filter, err := parseFOCUSQuery(r)
+	filter, err := parseBillingQuery(r)
 	if err != nil {
 		writeErr(w, err)
 		return
@@ -332,7 +343,7 @@ func (g *Gateway) handleBillingReconciliation(w http.ResponseWriter, r *http.Req
 		writeErr(w, errLedgerUnavailable)
 		return
 	}
-	filter, err := parseFOCUSQuery(r)
+	filter, err := parseBillingQuery(r)
 	if err != nil {
 		writeErr(w, err)
 		return
