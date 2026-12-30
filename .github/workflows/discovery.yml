@@ -1,0 +1,46 @@
+name: Check published guides and search visibility
+on:
+  schedule:
+    - cron: '27 6 * * 2'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Public files only, or an opt-in billed Exa sample
+        type: choice
+        options: [public, search, answer]
+        default: public
+
+permissions:
+  contents: read
+
+jobs:
+  sample:
+    if: github.repository == 'caoergou/tollarch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: python3 -B scripts/geo/test_measure.py
+      - name: Check published site
+        if: github.event_name == 'schedule' || inputs.mode == 'public'
+        run: |
+          mkdir -p reports
+          python3 -B scripts/geo/check_public.py | tee reports/public.md
+        shell: bash
+      - name: Sample Exa on explicit request only
+        if: github.event_name == 'workflow_dispatch' && (inputs.mode == 'search' || inputs.mode == 'answer')
+        env:
+          EXA_API_KEY: ${{ secrets.EXA_API_KEY }}
+          MODE: ${{ inputs.mode }}
+        run: python3 -B scripts/geo/measure.py --live "$MODE" --out reports
+      - name: Summarize
+        if: always() && hashFiles('reports/*.md') != ''
+        run: cat reports/*.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: discovery-${{ github.run_id }}-${{ github.run_attempt }}
+          path: reports/
+          retention-days: 90
