@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net/http"
 	"slices"
 	"strings"
 	"time"
@@ -12,6 +13,61 @@ import (
 	"github.com/caoergou/tollarch/internal/ext"
 	"github.com/caoergou/tollarch/internal/meter"
 )
+
+type extSnapshotCtxKey struct{}
+
+// extSnapshotBinding ties a pinned Snapshot to the Pipeline it came from so a
+// context passed between two Gateway instances cannot borrow the wrong snapshot.
+type extSnapshotBinding struct {
+	pipe *ext.Pipeline
+	snap *ext.Snapshot
+}
+
+func contextWithExtSnapshot(ctx context.Context, pipe *ext.Pipeline, snap *ext.Snapshot) context.Context {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return context.WithValue(ctx, extSnapshotCtxKey{}, extSnapshotBinding{pipe: pipe, snap: snap})
+}
+
+func extSnapshotFrom(ctx context.Context, pipe *ext.Pipeline) *ext.Snapshot {
+	if ctx == nil || pipe == nil {
+		return nil
+	}
+	b, ok := ctx.Value(extSnapshotCtxKey{}).(extSnapshotBinding)
+	if !ok || b.pipe != pipe {
+		return nil
+	}
+	return b.snap
+}
+
+// withExtSnapshot acquires one ext.Snapshot reference for the lifetime of an
+// HTTP request (including streaming responses) so Pipeline.Swap waits until the
+// request finishes before calling Module.Cleanup on the previous snapshot.
+func (g *Gateway) withExtSnapshot(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if g == nil || g.Ext == nil || extSnapshotFrom(r.Context(), g.Ext) != nil {
+			next.ServeHTTP(w, r)
+			return
+		}
+		snap, release := g.Ext.Acquire()
+		defer release()
+		if snap != nil {
+			r = r.WithContext(contextWithExtSnapshot(r.Context(), g.Ext, snap))
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (g *Gateway) acquireExtSnapshot(ctx context.Context) (*ext.Snapshot, func()) {
+	if g == nil || g.Ext == nil {
+		return nil, func() {}
+	}
+	if snap := extSnapshotFrom(ctx, g.Ext); snap != nil {
+		return snap, func() {}
+	}
+	return g.Ext.Acquire()
+}
 
 // narrowAuthz runs Stage 1 AuthzNarrow hooks after core INV-09 authorization.
 // When coreAllowed is false, extensions are never allowed to elevate access
@@ -23,7 +79,7 @@ func (g *Gateway) narrowAuthz(ctx context.Context, reqID string, p *access.Princ
 	if g == nil || g.Ext == nil {
 		return ext.AuthzDecision{Allowed: true}, nil
 	}
-	snap, release := g.Ext.Acquire()
+	snap, release := g.acquireExtSnapshot(ctx)
 	defer release()
 	var userID, keyID string
 	var groups []string
@@ -49,7 +105,7 @@ func (g *Gateway) inspectInputBody(ctx context.Context, reqID string, p *access.
 	if g == nil || g.Ext == nil {
 		return raw, nil, nil
 	}
-	snap, release := g.Ext.Acquire()
+	snap, release := g.acquireExtSnapshot(ctx)
 	defer release()
 	var userID string
 	if p != nil {
@@ -68,10 +124,13 @@ func (g *Gateway) inspectInputBody(ctx context.Context, reqID string, p *access.
 // candidates. Any injected unknown candidate ID is dropped by internal/ext.
 func (g *Gateway) narrowRouteCandidates(ctx context.Context, reqID string, p *access.Principal, capability, model string, candidates []ext.Candidate) ([]ext.Candidate, []*ext.HookError) {
 	if g == nil || g.Ext == nil {
-		return candidates, nil
+		return slices.Clone(candidates), nil
 	}
-	snap, release := g.Ext.Acquire()
+	snap, release := g.acquireExtSnapshot(ctx)
 	defer release()
+	if snap == nil {
+		return slices.Clone(candidates), nil
+	}
 	var userID string
 	if p != nil {
 		userID = p.User
