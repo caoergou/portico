@@ -38,8 +38,9 @@ export function Peek({ label, details, className, children }: {
           onBlur={(e) => { if (!content.current?.contains(e.relatedTarget)) leave() }}
           onClick={(e) => {
             // The details stay open instead of toggling: hover has already opened them.
+            // Rows already ignore buttons. Radix needs the click at the document
+            // to dismiss the previous details after a pointer press elsewhere.
             e.preventDefault()
-            e.stopPropagation()
             entered.current = true
             show()
             enter()
@@ -60,8 +61,10 @@ export function Peek({ label, details, className, children }: {
         onPointerEnter={() => window.clearTimeout(timer.current)}
         onPointerLeave={(e) => { if (e.pointerType === "mouse") leave() }}
         onOpenAutoFocus={(e) => { e.preventDefault(); if (entered.current) enter() }}
-        onCloseAutoFocus={(e) => {
-          e.preventDefault()
+        // Restore focus on Escape before another closing popover can take it.
+        // A click outside should leave focus with the new target.
+        onCloseAutoFocus={(e) => e.preventDefault()}
+        onEscapeKeyDown={() => {
           if (!content.current?.contains(document.activeElement) && document.activeElement !== document.body) return
           returning.current = true
           trigger.current?.focus()
