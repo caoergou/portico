@@ -2,7 +2,7 @@
 
 Status: v1, 2026-12-02.
 
-Twenty rules that hold in every package. A task card names the ones it touches by ID; a pull request lists them under "Invariants touched".
+Contributors use these twenty rules to review changes in every package. A task card names the affected rules by ID. A pull request lists them under "Invariants touched".
 
 Each entry has four fields:
 

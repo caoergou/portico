@@ -1063,6 +1063,7 @@ func (g *Gateway) decideSubscription(ctx context.Context, id string, revision ui
 		return Connection{}, fmt.Errorf("%w: subscription consent: %w", access.ErrStoreUnreadable, err)
 	}
 	next := access.SubscriptionConsent{OperationID: in.OperationID, State: state, Revision: in.Revision, Plan: plan, Automation: in.Automation, Authorized: in.Authorized, HardStop: in.HardStop}
+	now := g.clockUTC()
 	if state == access.SubscriptionApproved {
 		if !in.AcknowledgeRisk || in.NoticeSHA256 != subscriptionNoticeSHA256() {
 			return Connection{}, badRequestHint("Read the current risk notice and send acknowledge_risk: true with its notice_sha256.")
@@ -1083,7 +1084,6 @@ func (g *Gateway) decideSubscription(ctx context.Context, id string, revision ui
 		if !review.CanApprove || review.Automation != in.Automation {
 			return Connection{}, badRequestHint("Check model access and whether the provider permits service accounts.")
 		}
-		now := time.Now().UTC()
 		next.NoticeSHA256, next.ApprovedBy, next.ApprovedAt = in.NoticeSHA256, actor.actor, &now
 	}
 	// Withdrawal ends access but does not turn a plugin account into a direct account.
@@ -1105,7 +1105,7 @@ func (g *Gateway) decideSubscription(ctx context.Context, id string, revision ui
 	ev := access.AuditEvent{
 		RequestID: actor.requestID, Actor: actor.actor, AuthMethod: actor.authMethod, Action: "connection.update",
 		Summary: fmt.Sprintf("subscription %s for %s (revision=%d, provider=%s, plan=%s, notice_sha256=%s, terms_url=%s, model permissions, automation=%t, provider_authorized=%t, stops_at_limit=%t)",
-			in.Action, id, recorded.Revision, plan.Provider, plan.Name, recorded.NoticeSHA256, recorded.TermsURL, recorded.Automation, recorded.Authorized, recorded.HardStop), CreatedAt: time.Now().UTC(),
+			in.Action, id, recorded.Revision, plan.Provider, plan.Name, recorded.NoticeSHA256, recorded.TermsURL, recorded.Automation, recorded.Authorized, recorded.HardStop), CreatedAt: now,
 	}
 	err = access.WriteSubscriptionConsent(ctx, repo, id, revision, next, withAuditChanges(ev, c.Name, auditSubscription(previous, recorded)))
 	if errors.Is(err, access.ErrQuotaSettingsConflict) {
@@ -1248,9 +1248,10 @@ func (g *Gateway) commitRoutingRename(conns []Connection, proxies map[string]sav
 		}
 	}
 	// A new account gets its creation time before its routes take it.
+	now := g.clockUTC()
 	for i := range conns {
 		if conns[i].createdAt.IsZero() {
-			conns[i].createdAt = time.Now().UTC()
+			conns[i].createdAt = now
 		}
 	}
 	rows, err := projectChannels(conns, proxies)
@@ -1290,7 +1291,7 @@ func (g *Gateway) commitRoutingRename(conns []Connection, proxies map[string]sav
 		for id, p := range g.channels.proxies {
 			expected.Proxies[id] = p.Revision
 		}
-		switch err := commitRenameRepo(context.Background(), repo, expected, conns, g.channels.probeHistory, proxies, auditEv, rename); {
+		switch err := commitRenameRepo(context.Background(), repo, expected, conns, g.channels.probeHistory, proxies, auditEv, rename, now); {
 		case errors.Is(err, access.ErrRoutingChanged):
 			return fmt.Errorf("%w: provider settings changed, reload before saving", channelConflict)
 		case errors.Is(err, access.ErrSubscriptionDraftName):
@@ -1328,11 +1329,19 @@ func (g *Gateway) commitRoutingRename(conns []Connection, proxies map[string]sav
 }
 
 func commitRoutingRepo(ctx context.Context, repo access.ConfigRepository, conns []Connection, history map[string][]savedFeatureProbe, proxies map[string]savedProxy, auditEv *access.AuditEvent) error {
-	return commitRenameRepo(ctx, repo, nil, conns, history, proxies, auditEv, nil)
+	var now time.Time
+	if auditEv != nil && !auditEv.CreatedAt.IsZero() {
+		now = auditEv.CreatedAt.UTC()
+	}
+	return commitRenameRepo(ctx, repo, nil, conns, history, proxies, auditEv, nil, now)
 }
 
-func commitRenameRepo(ctx context.Context, repo access.ConfigRepository, expected *access.RoutingRevisions, conns []Connection, history map[string][]savedFeatureProbe, proxies map[string]savedProxy, auditEv *access.AuditEvent, rename *access.ModelRename) error {
-	now := time.Now().UTC()
+func commitRenameRepo(ctx context.Context, repo access.ConfigRepository, expected *access.RoutingRevisions, conns []Connection, history map[string][]savedFeatureProbe, proxies map[string]savedProxy, auditEv *access.AuditEvent, rename *access.ModelRename, now time.Time) error {
+	if now.IsZero() {
+		now = time.Now().UTC()
+	} else {
+		now = now.UTC()
+	}
 	proxyRecs := make([]access.ProxyRecord, 0, len(proxies))
 	for id, p := range proxies {
 		created := p.createdAt
@@ -2275,7 +2284,7 @@ func (g *Gateway) ResealAllCredentials(ctx context.Context, actor auditActorCont
 		conns[i] = g.channels.connections[i].clone()
 	}
 	proxies := maps.Clone(g.channels.proxies)
-	now := time.Now().UTC()
+	now := g.clockUTC()
 	resealed := 0
 	var targets []string
 

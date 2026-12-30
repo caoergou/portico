@@ -1,6 +1,6 @@
 # Plugin model (v2)
 
-Tollarch has two in-process mechanisms with different jobs:
+This guide helps contributors distinguish core policy hooks from plugin extension points. Tollarch has two in-process mechanisms with different jobs:
 
 - **`internal/hooks` runs the core policy.** Entitlement, quota and the ledger are listeners on its bus, and so is the optional conversation archive. New plugins do not register there. Its `request/authenticate`, `request/transform`, `vendor/select` and `response/transform` events are declared, but nothing sends or handles them.
 - **`internal/ext` is the interface for plugins**: typed stages with a declared failure policy. An extension can only narrow what core allowed (`INV-16`).

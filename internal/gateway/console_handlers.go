@@ -1058,10 +1058,26 @@ func (g *Gateway) handleRestore(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"restored": true})
 }
 
+func (g *Gateway) clockUTC() time.Time {
+	if g == nil {
+		return time.Now().UTC()
+	}
+	clock := g.router().attemptClock()
+	return clock().UTC()
+}
+
 type auditActorContext struct {
 	requestID  string
 	actor      string
 	authMethod string
+	now        time.Time
+}
+
+func (a auditActorContext) eventTime() time.Time {
+	if !a.now.IsZero() {
+		return a.now.UTC()
+	}
+	return time.Now().UTC()
 }
 
 func (g *Gateway) defaultAuditActor() auditActorContext {
@@ -1069,6 +1085,7 @@ func (g *Gateway) defaultAuditActor() auditActorContext {
 		requestID:  newID(),
 		actor:      "system",
 		authMethod: "internal",
+		now:        g.clockUTC(),
 	}
 }
 
@@ -1100,6 +1117,7 @@ func (g *Gateway) auditActor(w http.ResponseWriter, r *http.Request) auditActorC
 		requestID:  reqID,
 		actor:      actor,
 		authMethod: authMethod,
+		now:        g.clockUTC(),
 	}
 }
 
@@ -1127,7 +1145,7 @@ func buildConnectionAuditEvent(actor auditActorContext, c Connection, prev Conne
 		TargetKind: "connection",
 		TargetID:   c.ID,
 		Summary:    summary,
-		CreatedAt:  time.Now().UTC(),
+		CreatedAt:  actor.eventTime(),
 	}, c.Name, changes)
 }
 
@@ -1164,7 +1182,7 @@ func buildChannelAuditEvent(actor auditActorContext, c Channel, conn, prev Conne
 		TargetKind: "channel",
 		TargetID:   c.ID,
 		Summary:    summary,
-		CreatedAt:  time.Now().UTC(),
+		CreatedAt:  actor.eventTime(),
 	}, name, changes)
 }
 
@@ -1174,7 +1192,7 @@ func (g *Gateway) recordConsoleEvent(w http.ResponseWriter, r *http.Request, ev 
 		return nil
 	}
 	actor := g.auditActor(w, r)
-	ev.RequestID, ev.Actor, ev.AuthMethod, ev.CreatedAt = actor.requestID, actor.actor, actor.authMethod, time.Now().UTC()
+	ev.RequestID, ev.Actor, ev.AuthMethod, ev.CreatedAt = actor.requestID, actor.actor, actor.authMethod, g.clockUTC()
 	_, err := g.Access.InsertAuditEvent(r.Context(), ev)
 	return err
 }
