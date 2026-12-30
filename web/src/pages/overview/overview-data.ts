@@ -401,7 +401,7 @@ const MAX_PARTS = 5
 export const groupLabel = (group: string, adminLabel: string) => {
   const name = group.trim()
   if (!name) return ""
-  if (name === "portico-local-admin") return adminLabel
+  if (name === "tollarch-local-admin") return adminLabel
   return name.replace(/[-_]+/g, " ").replace(/\b[a-z]/g, (c) => c.toUpperCase())
 }
 

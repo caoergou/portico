@@ -11,10 +11,10 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/pricing"
-	"github.com/caoergou/portico/internal/quota"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/pricing"
+	"github.com/caoergou/tollarch/internal/quota"
 )
 
 // Standard Messages prices from https://platform.claude.com/docs/en/about-claude/pricing
@@ -88,7 +88,7 @@ func TestAnthropicCacheWriteSettlement(t *testing.T) {
 			w := httptest.NewRecorder()
 			e.g.Handler().ServeHTTP(w, req)
 			e.g.Bus.Wait()
-			id := w.Header().Get("X-Portico-Request-Id")
+			id := w.Header().Get("X-Tollarch-Request-Id")
 			if w.Code != 200 || id == "" || hits.Load() != 1 || !strings.Contains(w.Body.String(), "ok") {
 				t.Fatalf("status=%d hits=%d", w.Code, hits.Load())
 			}
@@ -119,7 +119,7 @@ func TestAnthropicCacheWriteSettlement(t *testing.T) {
 				}
 				return table[1][i]
 			}
-			if field("x_portico_request_id") != id || field("x_portico_cost_pending") != "false" || field("BillingCurrency") != "USD" || field("x_portico_price_source") != "catalog" || field("BilledCost") != fmt.Sprintf("0.%06d", tc.want) || *row.Microdollars != tc.want {
+			if field("x_tollarch_request_id") != id || field("x_tollarch_cost_pending") != "false" || field("BillingCurrency") != "USD" || field("x_tollarch_price_source") != "catalog" || field("BilledCost") != fmt.Sprintf("0.%06d", tc.want) || *row.Microdollars != tc.want {
 				t.Errorf("stored %d micro-USD, CSV %s, want %d micro-USD", *row.Microdollars, field("BilledCost"), tc.want)
 			}
 			idx := slices.IndexFunc(first.Dims, func(d meter.Dim) bool { return d.Dim == "cache_write_tokens" })

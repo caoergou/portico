@@ -12,13 +12,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/config"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/config"
 )
 
 func modelsFixture(t *testing.T, e *env, names ...string) {
 	t.Helper()
-	t.Setenv("PORTICO_CHANNEL_KEY_EAST", "test-upstream-only")
+	t.Setenv("TOLLARCH_CHANNEL_KEY_EAST", "test-upstream-only")
 	for _, name := range names {
 		c := testChannel("http://127.0.0.1:1")
 		c.ID, c.PublicModel = name, name
@@ -131,7 +131,7 @@ func TestGroupModelsWriteRefusals(t *testing.T) {
 			if name == "stale" && out.Error.Message != "Access for this group changed. Read it again before saving." {
 				t.Error(out.Error.Message)
 			}
-			if w.Code != tc.status || out.Error.Type != tc.kind || out.Error.Message == "" || w.Header().Get("X-Portico-Request-Id") == "" {
+			if w.Code != tc.status || out.Error.Type != tc.kind || out.Error.Message == "" || w.Header().Get("X-Tollarch-Request-Id") == "" {
 				t.Errorf("%s: %d %s", name, w.Code, w.Body)
 			}
 		}

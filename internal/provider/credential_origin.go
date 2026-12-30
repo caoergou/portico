@@ -81,7 +81,7 @@ var hostTemplatePatterns = func() map[string]*regexp.Regexp {
 
 // reservedCredentialEnvName 是无共享环境变量云预设的保留变量名，防止用全局环境变量向任意资源发凭。
 func reservedCredentialEnvName(id string) string {
-	return "PORTICO_CHANNEL_KEY_" + strings.ToUpper(strings.ReplaceAll(id, "-", "_"))
+	return "TOLLARCH_CHANNEL_KEY_" + strings.ToUpper(strings.ReplaceAll(id, "-", "_"))
 }
 
 // IdentifyEndpoint recognizes a registered supplier by the configured origin.

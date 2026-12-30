@@ -1,5 +1,5 @@
 // Layer 4: 3-Tier Parameter Negotiation for cross-protocol, vendor-specific,
-// and declarative model wire-constraint normalization (X-Portico-Compat-Warnings).
+// and declarative model wire-constraint normalization (X-Tollarch-Compat-Warnings).
 package model
 
 import (
@@ -120,7 +120,7 @@ func NegotiateOutbound(body map[string]any, spec NegotiationSpec) (warnings []st
 	return warnings
 }
 
-const CompatWarningsHeader = "X-Portico-Compat-Warnings"
+const CompatWarningsHeader = "X-Tollarch-Compat-Warnings"
 
 func appendCompatWarnings(tokens, lines []string) []string {
 	for _, line := range lines {

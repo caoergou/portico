@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-const defaultConnectBinDir = "/etc/portico/connect-bin"
+const defaultConnectBinDir = "/etc/tollarch/connect-bin"
 
 type connectBinSpec struct {
 	OS       string `json:"os"`
@@ -23,12 +23,12 @@ type connectBinSpec struct {
 
 // connectBinSpecs 定义允许对外分发的静态白名单目标平台，防止路径穿越或越权读取。
 var connectBinSpecs = []connectBinSpec{
-	{OS: "darwin", Arch: "arm64", Filename: "portico-darwin-arm64"},
-	{OS: "darwin", Arch: "amd64", Filename: "portico-darwin-amd64"},
-	{OS: "linux", Arch: "amd64", Filename: "portico-linux-amd64"},
-	{OS: "linux", Arch: "arm64", Filename: "portico-linux-arm64"},
-	{OS: "windows", Arch: "amd64", Filename: "portico-windows-amd64.exe"},
-	{OS: "windows", Arch: "arm64", Filename: "portico-windows-arm64.exe"},
+	{OS: "darwin", Arch: "arm64", Filename: "tollarch-darwin-arm64"},
+	{OS: "darwin", Arch: "amd64", Filename: "tollarch-darwin-amd64"},
+	{OS: "linux", Arch: "amd64", Filename: "tollarch-linux-amd64"},
+	{OS: "linux", Arch: "arm64", Filename: "tollarch-linux-arm64"},
+	{OS: "windows", Arch: "amd64", Filename: "tollarch-windows-amd64.exe"},
+	{OS: "windows", Arch: "arm64", Filename: "tollarch-windows-arm64.exe"},
 }
 
 type connectBinTarget struct {
@@ -53,7 +53,7 @@ func (g *Gateway) connectBinDir() string {
 	if g != nil && strings.TrimSpace(g.ConnectBinDir) != "" {
 		return strings.TrimSpace(g.ConnectBinDir)
 	}
-	if env := strings.TrimSpace(os.Getenv("PORTICO_CONNECT_BIN_DIR")); env != "" {
+	if env := strings.TrimSpace(os.Getenv("TOLLARCH_CONNECT_BIN_DIR")); env != "" {
 		return env
 	}
 	return defaultConnectBinDir
@@ -170,7 +170,7 @@ func (g *Gateway) handleConnectBinDownload(w http.ResponseWriter, r *http.Reques
 
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename=%q`, target.Filename))
-	w.Header().Set("X-Portico-Sha256", target.SHA256)
+	w.Header().Set("X-Tollarch-Sha256", target.SHA256)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Cache-Control", "public, max-age=300")
 	http.ServeContent(w, r, target.Filename, target.modTime, f)

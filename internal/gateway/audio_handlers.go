@@ -15,14 +15,14 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/category"
-	"github.com/caoergou/portico/internal/hooks"
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/model"
-	"github.com/caoergou/portico/internal/pricing"
-	"github.com/caoergou/portico/internal/provider"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/category"
+	"github.com/caoergou/tollarch/internal/hooks"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/model"
+	"github.com/caoergou/tollarch/internal/pricing"
+	"github.com/caoergou/tollarch/internal/provider"
 )
 
 const (
@@ -851,7 +851,7 @@ func writeAudioUpstreamError(w http.ResponseWriter, status int, requestID string
 	if status > 0 && writeMappedUpstreamError(w, status, requestID, false) {
 		return
 	}
-	w.Header().Set("X-Portico-Request-Id", requestID)
+	w.Header().Set("X-Tollarch-Request-Id", requestID)
 	w.Header().Del("X-Request-Id")
 
 	outStatus := http.StatusBadGateway

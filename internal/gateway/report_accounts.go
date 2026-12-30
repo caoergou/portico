@@ -1,10 +1,10 @@
 package gateway
 
 import (
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/extension"
-	"github.com/caoergou/portico/internal/pricing"
-	"github.com/caoergou/portico/internal/provider"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/extension"
+	"github.com/caoergou/tollarch/internal/pricing"
+	"github.com/caoergou/tollarch/internal/provider"
 )
 
 // A package cannot choose which API accounts its report can describe.

@@ -6,13 +6,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
+	"github.com/caoergou/tollarch/internal/access"
 )
 
 // A request that is recorded before it is sent keeps its origin when it is
 // settled, with and without a database.
 func TestSettledAttemptKeepsItsOrigin(t *testing.T) {
-	st, err := access.OpenSQLiteStore(filepath.Join(t.TempDir(), "portico.db"))
+	st, err := access.OpenSQLiteStore(filepath.Join(t.TempDir(), "tollarch.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

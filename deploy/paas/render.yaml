@@ -1,21 +1,21 @@
-# For caoergou/portico only. Set up demo-verified first (see README.md).
+# For caoergou/tollarch only. Set up demo-verified first (see README.md).
 # GitHub advances this branch daily after CI. Do not watch every push to main.
 # Shared changes reset after 24 hours or a restart. Use only simulated data.
 # Enter the HTTPS address Render shows after creation, including any suffix.
 services:
   - type: web
-    name: portico-demo
+    name: tollarch-demo
     runtime: docker
     plan: free
     branch: demo-verified
     autoDeployTrigger: commit
     healthCheckPath: /readyz
     envVars:
-      - key: PORTICO_DEMO_PUBLIC_URL
+      - key: TOLLARCH_DEMO_PUBLIC_URL
         sync: false
       # After the first deployment, the owner must verify that a visitor's
       # supplied header never reaches the demo, including at the origin.
-      - key: PORTICO_DEMO_CLIENT_ADDRESS_HEADER
+      - key: TOLLARCH_DEMO_CLIENT_ADDRESS_HEADER
         value: CF-Connecting-IP
       - key: PORT
         value: "8080"

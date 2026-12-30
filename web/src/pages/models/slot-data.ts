@@ -47,7 +47,7 @@ export async function saveSlot(name: string, revision: number, target: string | 
     body: JSON.stringify({ name, revision, primary_model: target ?? undefined, fallback_models,
       review_token: proof?.token, rollback: proof?.rollback, acknowledged_checks: proof?.acknowledged }),
   })
-  const id = response.headers.get("X-Portico-Request-Id") ?? ""
+  const id = response.headers.get("X-Tollarch-Request-Id") ?? ""
   const result = await response.json().catch(() => null)
   if (response.status === 409 && result?.error?.code === "slot_name_conflict") {
     throw new NameConflict(id, result.error.conflicts)

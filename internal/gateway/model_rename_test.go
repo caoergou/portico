@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/caoergou/portico/internal/access"
+	"github.com/caoergou/tollarch/internal/access"
 )
 
 func saveTestSlot(t *testing.T, e *env, slot modelSlot) {

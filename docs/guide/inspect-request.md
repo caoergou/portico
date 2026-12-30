@@ -19,7 +19,7 @@ Send your admin the **full request ID and error code** privately. Omit chats, co
 
 </summary>
 
-- Copy `X-Portico-Request-Id` from the gateway response headers or `request_id` from a JSON error. For an agent, use the response from the failed step.
+- Copy `X-Tollarch-Request-Id` from the gateway response headers or `request_id` from a JSON error. For an agent, use the response from the failed step.
 - **My usage** (`/usage`) also lets you copy the ID from a request. The message for an administrator includes the model, time, result and record link. It omits request content and keys. Send it yourself after copying.
 - **An ID but no record?** Check the account, date range and filters. Early refusals can have an ID without a usage entry or request record. These include authentication failures (`401`), incomplete setup (`503`), unknown model names and malformed JSON rejected before recording.
 
@@ -36,7 +36,7 @@ Send your admin the **full request ID and error code** privately. Omit chats, co
 
 <a id="402-which-limit-blocked-the-request"></a>
 
-**Check all attempts for the request.** The blocked attempt never left Portico. Check the results and costs of any earlier attempts before trying again.
+**Check all attempts for the request.** The blocked attempt never left Tollarch. Check the results and costs of any earlier attempts before trying again.
 
 1. Administrators compare **Limit at the time**, **Spent**, **Already reserved** and **This request needed**. For example, $100 minus $90 spent and $8 reserved leaves $2. A $3 reservation fails.
 2. Follow **View current limit** or **View key** when available. The settings may have changed. Today’s balance cannot tell you how much was available if an older record lacks details.
@@ -61,15 +61,15 @@ Members can check their balance and reset time in **Models & limits**. A **Share
 
 </summary>
 
-**Portico’s `upload_incomplete` means this attempt never reached a provider.** Check your connection and the client’s timeout before retrying. A proxy can also return a timeout. If you only saw a disconnect or a proxy error, check the request record before sending the same work again.
+**Tollarch’s `upload_incomplete` means this attempt never reached a provider.** Check your connection and the client’s timeout before retrying. A proxy can also return a timeout. If you only saw a disconnect or a proxy error, check the request record before sending the same work again.
 
-**Administrator** · If the request appears in **Request records**, open it and check **Upload from client**. This shows the bytes Portico read and how long that took. If a proxy collected the body first, the client may have waited much longer.
+**Administrator** · If the request appears in **Request records**, open it and check **Upload from client**. This shows the bytes Tollarch read and how long that took. If a proxy collected the body first, the client may have waited much longer.
 
 **No record?** Token counts, for example, can return this error without a request record. Look for `body_bytes` and `upload_ms` in the gateway log by request ID or by time and path. If there is a proxy, check its status and timing too.
 
 #### Clients in another region
 
-At 20 KiB/s, uploading 2 MiB takes about 102 seconds. Portico’s default HTTP/1.1 server allows 10 seconds for headers and 60 seconds for headers and body together. A long conversation may cross that limit on every turn.
+At 20 KiB/s, uploading 2 MiB takes about 102 seconds. Tollarch’s default HTTP/1.1 server allows 10 seconds for headers and 60 seconds for headers and body together. A long conversation may cross that limit on every turn.
 
 For a team far from the gateway, a trusted HTTPS reverse proxy near the team can **buffer the request** before forwarding it over a faster link. This can prevent the timeout. The client still has to upload the whole request.
 
@@ -77,7 +77,7 @@ For a team far from the gateway, a trusted HTTPS reverse proxy near the team can
 - Use HTTPS from the client to the proxy and from the proxy to the gateway’s HTTPS endpoint. Preserve the method, path, query, credentials and [gateway’s `Host` header](install.md#public-url-https-reverse-proxy-and-trusted-proxies). Keep credentials and request content out of logs. Restrict access to temporary files if the proxy buffers to disk.
 - Check the client and proxy timeouts and body size limits. Disable automatic retries of model calls. Turn **response buffering off** so streamed tokens arrive as they are generated.
 
-Use a simulated provider to compare a small request with a larger one on the same route. Compare the time the client waited with the upload time Portico recorded.
+Use a simulated provider to compare a small request with a larger one on the same route. Compare the time the client waited with the upload time Tollarch recorded.
 
 </details>
 
@@ -110,7 +110,7 @@ Check the [gateway error code](../api.md#gateway-error-codes). For model calls, 
 
 **Yes.** Check whether the provider received the request, then look at the charge.
 
-- **Not billed** · Portico stopped the request before sending it, or the provider refused it without reporting usage, for example with HTTP `429`. These refusals stay out of the unknown cost counts on **Providers** and **Models**.
+- **Not billed** · Tollarch stopped the request before sending it, or the provider refused it without reporting usage, for example with HTTP `429`. These refusals stay out of the unknown cost counts on **Providers** and **Models**.
 - **An amount** · Review the usage and cost breakdown. For a model added in the console, a backup provider’s charge appears in the same record.
 - **Pending** · Check the amount still held and when it will be released. Releasing a hold restores available budget. Check the provider invoice for the actual charge.
 
@@ -136,7 +136,7 @@ The last three show **Pending** for cost. A finished request explains why.
 
 <a id="trace-one-run-of-a-job"></a>
 
-The client picks a new ID for each run. For one weekly report, the agent adds the `X-Portico-Run-Id: report-42` header to both requests. Portico returns a distinct `X-Portico-Request-Id` for each one.
+The client picks a new ID for each run. For one weekly report, the agent adds the `X-Tollarch-Run-Id: report-42` header to both requests. Tollarch returns a distinct `X-Tollarch-Request-Id` for each one.
 
 | Run ID | Step | Example request ID |
 | --- | --- | --- |
@@ -171,11 +171,11 @@ Start with the costliest request to check latency, cache usage and failures.
 
 </summary>
 
-- Use a fresh opaque ID per run. It applies only to the member or service account sending it. Portico stores a hash of the marker. Keep the request ID for looking up a single call.
-- Send the run header once per request and omit `X-Portico-Session-Id`. Use up to 4096 bytes without spaces, commas or control characters. Keep names, keys and prompts out of IDs. See the [API reference](../api.md).
+- Use a fresh opaque ID per run. It applies only to the member or service account sending it. Tollarch stores a hash of the marker. Keep the request ID for looking up a single call.
+- Send the run header once per request and omit `X-Tollarch-Session-Id`. Use up to 4096 bytes without spaces, commas or control characters. Keep names, keys and prompts out of IDs. See the [API reference](../api.md).
 - For models added in the console, provider attempts for one call share a request ID. A statically configured model without a hold can have a different request ID for each attempt.
 - **Before pausing**, check for a distinct run or session ID. A shared prompt cache key cannot identify a job. Time-window estimates cannot be paused or used for exact cost allocation.
-- A pause blocks later matching requests. Calls already sent may still incur charges. Portico cannot stop an external job. Check the system running it for completion and output quality.
+- A pause blocks later matching requests. Calls already sent may still incur charges. Tollarch cannot stop an external job. Check the system running it for completion and output quality.
 
 </details>
 
@@ -190,7 +190,7 @@ Start with the costliest request to check latency, cache usage and failures.
 
 </summary>
 
-In **Request records** (`/traces`), search by ID, member, model or service account name. If Portico cannot read service account names, matches may be missing and the CSV for that search is unavailable.
+In **Request records** (`/traces`), search by ID, member, model or service account name. If Tollarch cannot read service account names, matches may be missing and the CSV for that search is unavailable.
 
 - Select a period. Filter by result, cost, type, member, model, provider, client, origin, IP address or **Several attempts**. On a phone, select **Filters**. Use × to remove one filter. **Clear filters** preserves the search and dates.
 - Search and filters cover all pages, including tool calls. Select a chart bar to narrow the period. **Export CSV** includes all matching records.
@@ -221,7 +221,7 @@ Open a row. The headline shows the provider’s HTTP status or who ended the req
 - **Adjusted for this provider** · A conversion from Anthropic to OpenAI format can affect cost, the answer or neither. Changes are grouped by impact. Copy **Technical codes** for a bug report.
 - **What happened** · Review providers tried in order, status codes, timing, reasons and skipped providers. For an interruption, check the time of each step.
 - **Original reply from the provider** · Review the status line, headers and redacted error body. See “Privacy boundary” below for what is kept. An administrator test also shows the test request with its key removed.
-- **Usage** and **Other information** · Review tokens, cost breakdown, request IDs, provider account, network path and why Portico stayed with one provider. Older records flag missing data.
+- **Usage** and **Other information** · Review tokens, cost breakdown, request IDs, provider account, network path and why Tollarch stayed with one provider. Older records flag missing data.
 
 Use the button beside the request ID to copy it. **Copy link** at the top shares the record with another administrator.
 
@@ -251,7 +251,7 @@ Use the button beside the request ID to copy it. **Copy link** at the top shares
 **Secret protection** in the record shows what happened at the time. For example, a Stripe key listed as unchecked means that check was off then. Later settings leave the record unchanged.
 
 1. Open **Settings** → **Safety guardrails** (`/settings?tab=guardrails`). Pick the action for all kinds, such as reversible redaction, blocking, recording only or turning checks off.
-2. Toggle individual key kinds and personal data groups. By default Portico checks all key types and leaves personal data checks off. It always checks Portico keys while the guardrail is on.
+2. Toggle individual key kinds and personal data groups. By default Tollarch checks all key types and leaves personal data checks off. It always checks Tollarch keys while the guardrail is on.
     - **Email address** (`EMAIL`).
     - **Phone number**: mainland China mobile numbers (`CN_PHONE`), international numbers with `+` and a country code (`INTL_PHONE`), and North American numbers with brackets or hyphens (`US_PHONE`). In a text that contains a diff (a line that starts with `@@ -`, `diff --git` or a fenced block opened with ```` ```diff ````), a `+` at the start of a line directly followed by four or more digits is read as an added line, so `INTL_PHONE` does not match it; a mainland China mobile number written this way still matches `CN_PHONE`. In text without such a marker the same line matches `INTL_PHONE` when it has 8 to 15 digits (exactly 11 for `+1` and `+7`; in a `+1` number the area code and the exchange code must each start with 2 to 9 and not end in `11`). A short number that follows an international phone number after a space can be covered with it.
     - **ID number**: mainland China resident IDs (`CN_ID`) and US Social Security numbers with hyphens (`US_SSN`).
@@ -282,7 +282,7 @@ Use an administrator session for these [API calls](../api.md).
 
 CSV date filters select whole UTC days. RFC 3339 timestamps select exact times and exclude the `to` instant.
 
-After an outbound model attempt, `X-Portico-Provider` identifies the provider that responded or produced the final error. `X-Portico-Fallback-From` lists earlier failed provider IDs in order without duplicates. Hiding providers omits both headers and keeps the request ID.
+After an outbound model attempt, `X-Tollarch-Provider` identifies the provider that responded or produced the final error. `X-Tollarch-Fallback-From` lists earlier failed provider IDs in order without duplicates. Hiding providers omits both headers and keeps the request ID.
 
 </details>
 
@@ -293,7 +293,7 @@ After an outbound model attempt, `X-Portico-Provider` identifies the provider th
 
 </summary>
 
-Portico keeps conversations, tool arguments and model replies out of usage records, CSV exports and server logs. Members see sanitized errors. Personal keys, provider keys and proxy credentials stay out of logs, request records and errors.
+Tollarch keeps conversations, tool arguments and model replies out of usage records, CSV exports and server logs. Members see sanitized errors. Personal keys, provider keys and proxy credentials stay out of logs, request records and errors.
 
 <details markdown="1">
 <summary markdown="block">
@@ -303,7 +303,7 @@ Portico keeps conversations, tool arguments and model replies out of usage recor
 </summary>
 
 - Only administrators can read a stored error reply. Its body is limited to 64 KiB and deleted with the record. Server logs get only the status and error code.
-- Before storage, Portico replaces keys with **Key removed**. It compares the reply with the member’s request and replaces matching text with **Member input removed**. It can detect shortened, escaped and partial quotes.
+- Before storage, Tollarch replaces keys with **Key removed**. It compares the reply with the member’s request and replaces matching text with **Member input removed**. It can detect shortened, escaped and partial quotes.
 - When comparison is unsafe for audio uploads, large requests, non-text replies or possible model output, the body is omitted. The record says why. A failed write leaves settlement intact.
 - Translations, summaries, rewording, Base64 and altered letters can escape detection. Without quotes, the comparison can miss words under 12 letters, phrases under about 12 letters containing a common word, fewer than 4 Chinese characters or numbers under 6 digits.
 - A provider can also embed model output in an HTTP error of 400 or higher. That text can remain. Limit administrator access to people allowed to read it.
@@ -318,9 +318,9 @@ Portico keeps conversations, tool arguments and model replies out of usage recor
 </summary>
 
 - Records include the client’s name from a fixed list, its version using digits and dots, and its source IP. The raw `User-Agent` is never stored, logged or displayed.
-- Only administrators see other people’s addresses in request records, the request CSV and member keys. The server command `portico-server requests` also shows them. Members see the last address of each key they own. Member lists and metrics contain no addresses.
+- Only administrators see other people’s addresses in request records, the request CSV and member keys. The server command `tollarch-server requests` also shows them. Members see the last address of each key they own. Member lists and metrics contain no addresses.
 - Behind a reverse proxy, list it in [`trusted_proxies`](install.md) or the address shown is the proxy’s. Select a public IPv4 address for the estimated country, region, city and network operator. VPNs, proxies and cloud servers show the exit location.
-- Private networks show **Internal address**. Missing results, including IPv6, show **No location data**. Portico uses local data on demand, stores no location and sends the address to no third party.
+- Private networks show **Internal address**. Missing results, including IPv6, show **No location data**. Tollarch uses local data on demand, stores no location and sends the address to no third party.
 
 </details>
 
@@ -331,11 +331,11 @@ Portico keeps conversations, tool arguments and model replies out of usage recor
 
 </summary>
 
-- By default Portico removes the IP after 90 days and keeps the request. **Not recorded** can also mean an older version did not collect it. A key’s last address expires 90 days after it was last seen, even for active keys.
+- By default Tollarch removes the IP after 90 days and keeps the request. **Not recorded** can also mean an older version did not collect it. A key’s last address expires 90 days after it was last seen, even for active keys.
 - Browser records include browser, system, sign-in method and time, last activity (updated at most every 5 minutes) and last known IP. A possible proxy address is ignored.
 - Members can review and end sessions in **Account**. Administrators use the member’s page. Sign-out is immediate. Records and addresses remain for the same period after last activity.
-- Computers using `portico login` show their name, system and key’s last address. **Change history** records who ended a session, its browser and system, and the key name and system on CLI sign-in (`cli_login.collect`). These entries contain no IP and stay indefinitely.
-- Set `ip_retention_days` in `portico.yaml` or `PORTICO_IP_RETENTION_DAYS` to 1–3650 days. Portico checks at startup and hourly. Database backups keep the data they held.
+- Computers using `tollarch login` show their name, system and key’s last address. **Change history** records who ended a session, its browser and system, and the key name and system on CLI sign-in (`cli_login.collect`). These entries contain no IP and stay indefinitely.
+- Set `ip_retention_days` in `tollarch.yaml` or `TOLLARCH_IP_RETENTION_DAYS` to 1–3650 days. Tollarch checks at startup and hourly. Database backups keep the data they held.
 
 </details>
 

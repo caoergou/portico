@@ -30,7 +30,7 @@ func TestFailedAttemptLogsStatusWithoutContent(t *testing.T) {
 		t.Fatal(err)
 	}
 	w := pinCall(e, "kb", "/v1/chat/completions", `{"model":"pool","messages":[{"role":"user","content":"private-prompt-text"}]}`, nil)
-	id := w.Header().Get("X-Portico-Request-Id")
+	id := w.Header().Get("X-Tollarch-Request-Id")
 	if w.Code == http.StatusOK || id == "" {
 		t.Fatalf("want a failed request with an ID: %d %q", w.Code, id)
 	}

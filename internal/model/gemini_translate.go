@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
 type geminiBlob struct {
@@ -99,7 +99,7 @@ func geminiResponseObject(content string) map[string]any {
 	return map[string]any{"result": content}
 }
 
-func geminiCallID(n int) string { return fmt.Sprintf("call_portico_%d", n) }
+func geminiCallID(n int) string { return fmt.Sprintf("call_tollarch_%d", n) }
 
 // normalizeGeminiBody renders a translated request as JSON-native maps so it is
 // structurally identical to a decoded native body. Downstream map-based checks

@@ -41,7 +41,7 @@ export function Trial({ model, missing, capabilities, onRun }: { model: Model; /
       const refusal = originRefusal(response)
       if (refusal) return setResult(refusal)
       const body: Reply | null = await response.json().catch(() => null)
-      const id = response.headers.get("X-Portico-Request-Id") || (typeof body?.request_id === "string" ? body.request_id : "")
+      const id = response.headers.get("X-Tollarch-Request-Id") || (typeof body?.request_id === "string" ? body.request_id : "")
       const latency = Number.isFinite(body?.latency_ms) ? body?.latency_ms : undefined
       if (response.ok && body?.ok === true && typeof body.reply === "string") {
         setResult({ ok: true, text: body.reply, latency, id })

@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/config"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/quota"
+	"github.com/caoergou/tollarch/internal/config"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/quota"
 )
 
 type listedMember struct {

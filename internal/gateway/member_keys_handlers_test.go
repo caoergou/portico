@@ -13,10 +13,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/auth"
-	"github.com/caoergou/portico/internal/config"
-	"github.com/caoergou/portico/internal/manifest"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/auth"
+	"github.com/caoergou/tollarch/internal/config"
+	"github.com/caoergou/tollarch/internal/manifest"
 )
 
 func newMemberKeysTestEnv(t *testing.T, profile string) (*Gateway, http.Handler, string) {
@@ -25,7 +25,7 @@ func newMemberKeysTestEnv(t *testing.T, profile string) (*Gateway, http.Handler,
 	g := newOIDCTestGateway(t, oidcTestGatewayOpts{
 		Profile:      profile,
 		PublicURL:    "https://portal.example.test",
-		DatabasePath: filepath.Join(dir, "portico.db"),
+		DatabasePath: filepath.Join(dir, "tollarch.db"),
 		Users: map[string]config.User{
 			"alice": {Name: "Alice", Groups: []string{"admins", "eng"}},
 			"bob":   {Name: "Bob", Groups: []string{"eng"}},
@@ -184,7 +184,7 @@ func TestLastClientTrackedAcrossDataPlaneRoutesAndNeverStoresRawUA(t *testing.T)
 	if adminW.Code != http.StatusOK {
 		t.Fatalf("GET /admin/api/people/bob/keys = %d: %s", adminW.Code, adminW.Body.String())
 	}
-	if adminW.Header().Get("Cache-Control") != "no-store" || adminW.Header().Get("X-Portico-Request-Id") == "" {
+	if adminW.Header().Get("Cache-Control") != "no-store" || adminW.Header().Get("X-Tollarch-Request-Id") == "" {
 		t.Fatalf("响应头缺少 no-store 或请求 ID: %v", adminW.Header())
 	}
 	var rawAdmin struct {
@@ -219,7 +219,7 @@ func TestLastClientTrackedAcrossDataPlaneRoutesAndNeverStoresRawUA(t *testing.T)
 
 	// 3. 确认 SQLite 数据库文件与日志状态中彻底不存在原始 User-Agent。
 	_, _ = g.Access.SQLiteStore().DB().Exec(`PRAGMA wal_checkpoint(TRUNCATE)`)
-	for _, file := range []string{filepath.Join(dir, "portico.db"), filepath.Join(dir, "portico.db-wal"), filepath.Join(dir, "state.json")} {
+	for _, file := range []string{filepath.Join(dir, "tollarch.db"), filepath.Join(dir, "tollarch.db-wal"), filepath.Join(dir, "state.json")} {
 		data, readErr := os.ReadFile(file)
 		if readErr != nil {
 			continue
@@ -301,8 +301,8 @@ func TestAdminMemberKeysServiceAccountAndRevoke(t *testing.T) {
 	ghostReq.AddCookie(aliceCookie)
 	ghostW := httptest.NewRecorder()
 	h.ServeHTTP(ghostW, ghostReq)
-	if ghostW.Code != http.StatusNotFound || ghostW.Header().Get("X-Portico-Request-Id") == "" {
-		t.Fatalf("未知用户查询 = %d reqID=%q, want 404", ghostW.Code, ghostW.Header().Get("X-Portico-Request-Id"))
+	if ghostW.Code != http.StatusNotFound || ghostW.Header().Get("X-Tollarch-Request-Id") == "" {
+		t.Fatalf("未知用户查询 = %d reqID=%q, want 404", ghostW.Code, ghostW.Header().Get("X-Tollarch-Request-Id"))
 	}
 
 	postAdmin := func(path string) *httptest.ResponseRecorder {
@@ -317,7 +317,7 @@ func TestAdminMemberKeysServiceAccountAndRevoke(t *testing.T) {
 
 	// 3. 管理员吊销 bob 的第一把个人 key：该 key 立即 401，第二把仍 200，恰好 1 条审计。
 	revW := postAdmin("/admin/api/people/bob/keys/" + bobMeta1.ID + "/revoke")
-	if revW.Code != http.StatusOK || revW.Header().Get("X-Portico-Request-Id") == "" {
+	if revW.Code != http.StatusOK || revW.Header().Get("X-Tollarch-Request-Id") == "" {
 		t.Fatalf("吊销 bob key 失败: %d %s", revW.Code, revW.Body.String())
 	}
 	checkKey := func(plain string, want int) {
@@ -393,7 +393,7 @@ func TestAdminSignOutUserInvalidatesSessionsWithoutTouchingKeys(t *testing.T) {
 	req.AddCookie(aliceCookie)
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, req)
-	if w.Code != http.StatusOK || w.Header().Get("Cache-Control") != "no-store" || w.Header().Get("X-Portico-Request-Id") == "" {
+	if w.Code != http.StatusOK || w.Header().Get("Cache-Control") != "no-store" || w.Header().Get("X-Tollarch-Request-Id") == "" {
 		t.Fatalf("POST /admin/api/people/bob/sign-out = %d headers=%v body=%s", w.Code, w.Header(), w.Body.String())
 	}
 
@@ -470,7 +470,7 @@ func TestPortalSignOutOthersReissuesCurrentCookieWithoutExtendingTTL(t *testing.
 	req.AddCookie(currentCookie)
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, req)
-	if w.Code != http.StatusOK || w.Header().Get("Cache-Control") != "no-store" || w.Header().Get("X-Portico-Request-Id") == "" {
+	if w.Code != http.StatusOK || w.Header().Get("Cache-Control") != "no-store" || w.Header().Get("X-Tollarch-Request-Id") == "" {
 		t.Fatalf("POST /portal/api/session/sign-out-others = %d headers=%v body=%s", w.Code, w.Header(), w.Body.String())
 	}
 	cookies := w.Result().Cookies()
@@ -524,15 +524,15 @@ func TestPortalSignOutOthersReissuesCurrentCookieWithoutExtendingTTL(t *testing.
 	apiKeyReq.Header.Set("Content-Type", "application/json")
 	apiKeyW := httptest.NewRecorder()
 	hDemo.ServeHTTP(apiKeyW, apiKeyReq)
-	if apiKeyW.Code != http.StatusForbidden || apiKeyW.Header().Get("X-Portico-Request-Id") == "" {
-		t.Fatalf("demo 模式 API key 调用 sign-out-others = %d reqID=%q, want 403", apiKeyW.Code, apiKeyW.Header().Get("X-Portico-Request-Id"))
+	if apiKeyW.Code != http.StatusForbidden || apiKeyW.Header().Get("X-Tollarch-Request-Id") == "" {
+		t.Fatalf("demo 模式 API key 调用 sign-out-others = %d reqID=%q, want 403", apiKeyW.Code, apiKeyW.Header().Get("X-Tollarch-Request-Id"))
 	}
 	anonReq := httptest.NewRequest("POST", "/portal/api/session/sign-out-others", strings.NewReader(`{}`))
 	anonReq.Header.Set("Content-Type", "application/json")
 	anonW := httptest.NewRecorder()
 	hDemo.ServeHTTP(anonW, anonReq)
-	if anonW.Code != http.StatusUnauthorized || anonW.Header().Get("X-Portico-Request-Id") == "" {
-		t.Fatalf("demo 模式匿名调用 sign-out-others = %d reqID=%q, want 401", anonW.Code, anonW.Header().Get("X-Portico-Request-Id"))
+	if anonW.Code != http.StatusUnauthorized || anonW.Header().Get("X-Tollarch-Request-Id") == "" {
+		t.Fatalf("demo 模式匿名调用 sign-out-others = %d reqID=%q, want 401", anonW.Code, anonW.Header().Get("X-Tollarch-Request-Id"))
 	}
 }
 
@@ -581,8 +581,8 @@ func TestMemberKeysRoutesRejectAPIKeysInDemoProfileAndPreserveNoStore(t *testing
 			req.Header.Set("User-Agent", "claude-code/1.9.0")
 			w := httptest.NewRecorder()
 			h.ServeHTTP(w, req)
-			if w.Code != http.StatusForbidden || w.Header().Get("Cache-Control") != "no-store" || w.Header().Get("X-Portico-Request-Id") == "" {
-				t.Fatalf("demo %s %s (%s) = %d cc=%q reqID=%q, want 403+no-store", rt.method, rt.path, tc.name, w.Code, w.Header().Get("Cache-Control"), w.Header().Get("X-Portico-Request-Id"))
+			if w.Code != http.StatusForbidden || w.Header().Get("Cache-Control") != "no-store" || w.Header().Get("X-Tollarch-Request-Id") == "" {
+				t.Fatalf("demo %s %s (%s) = %d cc=%q reqID=%q, want 403+no-store", rt.method, rt.path, tc.name, w.Code, w.Header().Get("Cache-Control"), w.Header().Get("X-Tollarch-Request-Id"))
 			}
 		}
 
@@ -593,8 +593,8 @@ func TestMemberKeysRoutesRejectAPIKeysInDemoProfileAndPreserveNoStore(t *testing
 		}
 		anonW := httptest.NewRecorder()
 		h.ServeHTTP(anonW, anonReq)
-		if anonW.Code != http.StatusUnauthorized || anonW.Header().Get("Cache-Control") != "no-store" || anonW.Header().Get("X-Portico-Request-Id") == "" {
-			t.Fatalf("demo anon %s %s = %d cc=%q reqID=%q, want 401+no-store", rt.method, rt.path, anonW.Code, anonW.Header().Get("Cache-Control"), anonW.Header().Get("X-Portico-Request-Id"))
+		if anonW.Code != http.StatusUnauthorized || anonW.Header().Get("Cache-Control") != "no-store" || anonW.Header().Get("X-Tollarch-Request-Id") == "" {
+			t.Fatalf("demo anon %s %s = %d cc=%q reqID=%q, want 401+no-store", rt.method, rt.path, anonW.Code, anonW.Header().Get("Cache-Control"), anonW.Header().Get("X-Tollarch-Request-Id"))
 		}
 
 		// 3. 成员 Cookie 访问管理员路由返回 403 且带 no-store 与请求 ID。
@@ -607,8 +607,8 @@ func TestMemberKeysRoutesRejectAPIKeysInDemoProfileAndPreserveNoStore(t *testing
 			memReq.AddCookie(bobCookie)
 			memW := httptest.NewRecorder()
 			h.ServeHTTP(memW, memReq)
-			if memW.Code != http.StatusForbidden || memW.Header().Get("Cache-Control") != "no-store" || memW.Header().Get("X-Portico-Request-Id") == "" {
-				t.Fatalf("demo member cookie %s %s = %d cc=%q reqID=%q, want 403+no-store", rt.method, rt.path, memW.Code, memW.Header().Get("Cache-Control"), memW.Header().Get("X-Portico-Request-Id"))
+			if memW.Code != http.StatusForbidden || memW.Header().Get("Cache-Control") != "no-store" || memW.Header().Get("X-Tollarch-Request-Id") == "" {
+				t.Fatalf("demo member cookie %s %s = %d cc=%q reqID=%q, want 403+no-store", rt.method, rt.path, memW.Code, memW.Header().Get("Cache-Control"), memW.Header().Get("X-Tollarch-Request-Id"))
 			}
 		}
 	}
@@ -638,7 +638,7 @@ func TestDataPlaneReadOnlyRoutesTrackLastClientAndPreserveContracts(t *testing.T
 	anonLimits := httptest.NewRequest("GET", "/v1/me/limits", nil)
 	anonLimitsW := httptest.NewRecorder()
 	h.ServeHTTP(anonLimitsW, anonLimits)
-	if anonLimitsW.Code != http.StatusUnauthorized || anonLimitsW.Header().Get("X-Portico-Request-Id") == "" ||
+	if anonLimitsW.Code != http.StatusUnauthorized || anonLimitsW.Header().Get("X-Tollarch-Request-Id") == "" ||
 		anonLimitsW.Header().Get("Cache-Control") != "no-store" || anonLimitsW.Header().Get("Vary") != "Authorization, X-API-Key, Cookie" {
 		t.Fatalf("匿名 GET /v1/me/limits 契约异常: %d %v", anonLimitsW.Code, anonLimitsW.Header())
 	}
@@ -646,7 +646,7 @@ func TestDataPlaneReadOnlyRoutesTrackLastClientAndPreserveContracts(t *testing.T
 	headLimits := httptest.NewRequest("HEAD", "/v1/me/limits", nil)
 	headLimitsW := httptest.NewRecorder()
 	h.ServeHTTP(headLimitsW, headLimits)
-	if headLimitsW.Code != http.StatusMethodNotAllowed || headLimitsW.Header().Get("Allow") != "GET" || headLimitsW.Header().Get("X-Portico-Request-Id") == "" {
+	if headLimitsW.Code != http.StatusMethodNotAllowed || headLimitsW.Header().Get("Allow") != "GET" || headLimitsW.Header().Get("X-Tollarch-Request-Id") == "" {
 		t.Fatalf("HEAD /v1/me/limits 应透传原 handler 返回 405+Allow: %d %v", headLimitsW.Code, headLimitsW.Header())
 	}
 
@@ -666,7 +666,7 @@ func TestDataPlaneReadOnlyRoutesTrackLastClientAndPreserveContracts(t *testing.T
 	anonSkills := httptest.NewRequest("GET", "/.well-known/agent-skills/index.json", nil)
 	anonSkillsW := httptest.NewRecorder()
 	h.ServeHTTP(anonSkillsW, anonSkills)
-	if anonSkillsW.Code != http.StatusUnauthorized || anonSkillsW.Header().Get("X-Portico-Request-Id") == "" ||
+	if anonSkillsW.Code != http.StatusUnauthorized || anonSkillsW.Header().Get("X-Tollarch-Request-Id") == "" ||
 		anonSkillsW.Header().Get("Cache-Control") != "no-store" || anonSkillsW.Header().Get("Vary") != "Authorization, X-API-Key" {
 		t.Fatalf("匿名 GET /.well-known/agent-skills/index.json 契约异常: %d %v", anonSkillsW.Code, anonSkillsW.Header())
 	}

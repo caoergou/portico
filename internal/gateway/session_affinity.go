@@ -4,7 +4,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/caoergou/portico/internal/affinity"
+	"github.com/caoergou/tollarch/internal/affinity"
 )
 
 const maxSessionAffinityEvents = 512

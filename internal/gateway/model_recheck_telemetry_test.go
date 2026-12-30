@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/hooks"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/hooks"
 )
 
 func TestManagedModelRecheckWritesKeyTelemetryOnce(t *testing.T) {

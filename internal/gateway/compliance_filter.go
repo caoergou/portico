@@ -8,10 +8,10 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/caoergou/portico/internal/catalog"
+	"github.com/caoergou/tollarch/internal/catalog"
 )
 
-const RequireZDRHeader = "X-Portico-Require-ZDR"
+const RequireZDRHeader = "X-Tollarch-Require-ZDR"
 
 var errZDRPolicyBlocked = errors.New("zdr_policy_blocked")
 
@@ -118,7 +118,7 @@ func (g *Gateway) effectiveRequestCompliancePolicy(r *http.Request) (catalog.Com
 		pol.RequireZDR = true
 	case "false", "0":
 	default:
-		return catalog.CompliancePolicy{}, badRequestHint("Set X-Portico-Require-ZDR to true or false.")
+		return catalog.CompliancePolicy{}, badRequestHint("Set X-Tollarch-Require-ZDR to true or false.")
 	}
 	return pol, nil
 }

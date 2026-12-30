@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/caoergou/portico/internal/access"
+	"github.com/caoergou/tollarch/internal/access"
 )
 
 func seedMeterSlot(t *testing.T, st *access.SQLiteStore, name, target string, from, to int64) {
@@ -29,7 +29,7 @@ func TestSlotIntentRechecksBinding(t *testing.T) {
 	}
 	defer l.Close()
 
-	const name = "portico/code"
+	const name = "tollarch/code"
 	seedMeterSlot(t, st, name, "a", 0, 1)
 	seedMeterSlot(t, st, name, "b", 1, 2)
 	refuse := func(intent AttemptIntent) {
@@ -39,7 +39,7 @@ func TestSlotIntentRechecksBinding(t *testing.T) {
 		}
 	}
 	refuse(AttemptIntent{RequestID: "replaced", RequestedModel: name, SlotRevision: 1})
-	refuse(AttemptIntent{RequestID: "different", RequestedModel: "portico/Code", SlotRevision: 2})
+	refuse(AttemptIntent{RequestID: "different", RequestedModel: "tollarch/Code", SlotRevision: 2})
 	id, err := l.BeginAttempt(ctx, AttemptIntent{RequestID: "current", RequestedModel: name, SlotRevision: 2})
 	if err != nil {
 		t.Fatal(err)

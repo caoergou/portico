@@ -8,12 +8,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/config"
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/mcp"
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/config"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/mcp"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 func TestMCPAccountInstructions(t *testing.T) {
@@ -53,7 +53,7 @@ func TestMCPAccountInstructions(t *testing.T) {
 			}
 			body := `{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"mcp-demo-docs__` + tc.tool + `","arguments":{}}}`
 			w := pinCall(f.env, tc.key, "/mcp", body, map[string]string{"Content-Type": "application/json", "Accept-Language": tc.language})
-			id := w.Header().Get("X-Portico-Request-Id")
+			id := w.Header().Get("X-Tollarch-Request-Id")
 			var reply struct {
 				ID     int
 				Result mcp.Result

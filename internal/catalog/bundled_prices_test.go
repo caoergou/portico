@@ -291,9 +291,9 @@ func TestAnnouncedPriceAppliesFromItsDate(t *testing.T) {
 func TestSyncKeepsPricesTheSyncedCatalogCannotState(t *testing.T) {
 	// Sync always reads the process-wide, once-loaded embedded template.
 	// Isolate this fixture so no other test or background sync can observe it.
-	if os.Getenv("PORTICO_TEST_CATALOG_FIXTURE") != "1" {
+	if os.Getenv("TOLLARCH_TEST_CATALOG_FIXTURE") != "1" {
 		cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^"+t.Name()+"$")
-		cmd.Env = append(os.Environ(), "PORTICO_TEST_CATALOG_FIXTURE=1")
+		cmd.Env = append(os.Environ(), "TOLLARCH_TEST_CATALOG_FIXTURE=1")
 		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("sync with fixture: %v\n%s", err, out)
 		}

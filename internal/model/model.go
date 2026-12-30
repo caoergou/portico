@@ -16,9 +16,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/pricing"
-	"github.com/caoergou/portico/internal/provider"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/pricing"
+	"github.com/caoergou/tollarch/internal/provider"
 )
 
 // channelRequest 指向统一出站函数，仅允许包内单测替换以断言对官方外部地址构造的请求头。

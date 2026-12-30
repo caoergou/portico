@@ -5,8 +5,8 @@ import (
 	"math"
 	"testing"
 
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
 func TestGeminiOutputBounds(t *testing.T) {

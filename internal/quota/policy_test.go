@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/quota"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/quota"
 )
 
 func TestForeignCurrencyQuotaRoundsUpAtBoundary(t *testing.T) {
@@ -124,7 +124,7 @@ func TestRemovedExchangeRateRefusesWithoutEchoingLedgerDetails(t *testing.T) {
 	// A new request whose own price needs the removed rate is refused before it is sent.
 	p.Meter[0].Price.Currency = "CNY"
 	next := send(h, request, ctx)
-	if seed := first.Header().Get("X-Portico-Request-Id"); seed == "" || strings.Contains(next.Body.String(), seed) {
+	if seed := first.Header().Get("X-Tollarch-Request-Id"); seed == "" || strings.Contains(next.Body.String(), seed) {
 		t.Fatalf("refusal echoed ledger details: %s", next.Body)
 	}
 	var body struct {
@@ -138,7 +138,7 @@ func TestRemovedExchangeRateRefusesWithoutEchoingLedgerDetails(t *testing.T) {
 	if err := json.Unmarshal(next.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
 	}
-	if next.Code != 503 || hits.Load() != 2 || body.Error.Code != "missing_exchange_rate" || body.Error.Next != "Ask your administrator to add the rate in Settings." || !strings.HasPrefix(body.Error.Message, "The exchange rate for CNY is missing.") || body.RequestID == "" || body.RequestID != body.Error.RequestID || body.RequestID != next.Header().Get("X-Portico-Request-Id") {
+	if next.Code != 503 || hits.Load() != 2 || body.Error.Code != "missing_exchange_rate" || body.Error.Next != "Ask your administrator to add the rate in Settings." || !strings.HasPrefix(body.Error.Message, "The exchange rate for CNY is missing.") || body.RequestID == "" || body.RequestID != body.Error.RequestID || body.RequestID != next.Header().Get("X-Tollarch-Request-Id") {
 		t.Fatalf("unexpected refusal: %d hits=%d %s", next.Code, hits.Load(), next.Body)
 	}
 }

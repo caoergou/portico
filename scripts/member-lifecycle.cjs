@@ -7,7 +7,7 @@ const { panelHistory } = require('./portal-react.cjs');
 const me = { public_url: 'https://gateway.test', principal: { user: 'member' }, capabilities: [] };
 const key = 'transient-marker-<private>';
 const issued = { key, meta: { id: 'issued', name: 'Browser', prefix: 'new-device' } };
-const json = (value, status = 200, id = 'req-test') => Response.json(value, { status, headers: { 'X-Portico-Request-Id': id } });
+const json = (value, status = 200, id = 'req-test') => Response.json(value, { status, headers: { 'X-Tollarch-Request-Id': id } });
 
 async function signedIn(t, child, api) {
   const { SessionContext, useSessionReads } = await load('lib/portal.ts');
@@ -385,11 +385,11 @@ test('stacked personal key rows visibly label last use, monthly usage and limits
 
 test('a link can open the key list with a search that can be cleared', async t => {
   const { default: Keys } = await load('pages/keys.tsx');
-  const keys = ['laptop-portico', 'ci'].map((name, i) => ({ id: 'k' + i, name, prefix: 'ptc_' + i }));
-  const ui = await mount(t, h(Keys, { hash: '#keys?q=-portico' }), { api: path => json(path === '/portal/api/me' ? me : { keys }) });
-  assert.match(ui.el.textContent, /laptop-portico/);
+  const keys = ['laptop-tollarch', 'ci'].map((name, i) => ({ id: 'k' + i, name, prefix: 'tla_' + i }));
+  const ui = await mount(t, h(Keys, { hash: '#keys?q=-tollarch' }), { api: path => json(path === '/portal/api/me' ? me : { keys }) });
+  assert.match(ui.el.textContent, /laptop-tollarch/);
   assert.equal(ui.el.all(n => n.getAttribute('data-testid') === 'personal-key').length, 1);
-  assert.equal(ui.el.tags('input').find(n => n.getAttribute('aria-label') === 'Search keys').value, '-portico');
+  assert.equal(ui.el.tags('input').find(n => n.getAttribute('aria-label') === 'Search keys').value, '-tollarch');
   await ui.render(h(Keys, { hash: '#keys', key: 'plain' }));
   assert.equal(ui.el.all(n => n.getAttribute('data-testid') === 'personal-key').length, 2);
 });
@@ -409,7 +409,7 @@ for (const replace of [false, true]) test(`pending key ${replace ? 'replacement'
   ui.win.history = { pushState: t.mock.fn() };
   ui.win.confirm = t.mock.fn(() => false);
   const dispatch = name => ui.win.dispatchEvent(new Event(name, { cancelable: true }));
-  assert.equal(dispatch('portico:before-popstate'), false);
+  assert.equal(dispatch('tollarch:before-popstate'), false);
   assert.match(ui.win.confirm.mock.calls[0].arguments[0], /lose the new key/);
   assert.deepEqual(ui.win.history.pushState.mock.calls[0].arguments, [null, '', original]);
   assert.equal(dispatch('beforeunload'), false);
@@ -423,7 +423,7 @@ for (const replace of [false, true]) test(`pending key ${replace ? 'replacement'
   assert.equal(dispatch('beforeunload'), false);
   await ui.doc.body.button('Copy key').click();
   assert.equal(dispatch('beforeunload'), true);
-  assert.equal(dispatch('portico:before-popstate'), true);
+  assert.equal(dispatch('tollarch:before-popstate'), true);
 });
 
 test('new keys make copying primary, require an explicit discard and select the text on clipboard failure', async t => {
@@ -440,7 +440,7 @@ test('new keys make copying primary, require an explicit discard and select the 
   ui.win.location.pathname = '/other';
   ui.win.history = { pushState: t.mock.fn() };
   ui.win.confirm = () => false;
-  const back = () => ui.win.dispatchEvent(new Event('portico:before-popstate', { cancelable: true }));
+  const back = () => ui.win.dispatchEvent(new Event('tollarch:before-popstate', { cancelable: true }));
   assert.equal(back(), false);
   assert.deepEqual(ui.win.history.pushState.mock.calls[0].arguments, [null, '', original]);
   ui.win.confirm = () => true;
@@ -595,7 +595,7 @@ test('typed and pasted codes use the same confirmation as a link, without making
 test('a sign-in link shows who, where and when, and sends nothing until a button is pressed', async t => {
   let decided = Promise.withResolvers();
   const ui = await cliLogin(t, path => path.endsWith('/lookup') ? json(waiting) : decided.promise);
-  assert.match(ui.el.textContent, /As erin@example\.com.*K7QF-29XM.*erin-dev.*Ubuntu 24\.04.*Started.*Expires.*Deny this if you did not run portico login/s);
+  assert.match(ui.el.textContent, /As erin@example\.com.*K7QF-29XM.*erin-dev.*Ubuntu 24\.04.*Started.*Expires.*Deny this if you did not run tollarch login/s);
   assert.deepEqual(actions(ui), ['POST lookup']);
   await ui.click('Allow');
   // A second press while the first is on its way sends nothing.
@@ -638,7 +638,7 @@ test('a closed code never discloses the decision to a later lookup', async t => 
     assert.ok(ui.find('button', n => n.textContent === 'Allow'));
     await act(async () => expire());
     assert.deepEqual(actions(ui), ['POST lookup']);
-    assert.match(ui.el.textContent, /not valid.*portico login again/s);
+    assert.match(ui.el.textContent, /not valid.*tollarch login again/s);
     retryLinks(ui);
   });
   for (const status of [404, 409]) await t.test('answered elsewhere ' + status, async t => {
@@ -646,7 +646,7 @@ test('a closed code never discloses the decision to a later lookup', async t => 
     const ui = await cliLogin(t, () => answers.shift());
     await ui.click('Allow');
     assert.deepEqual(actions(ui), ['POST lookup', 'POST allow']);
-    assert.match(ui.el.textContent, /not valid.*portico login again.*req-closed/s);
+    assert.match(ui.el.textContent, /not valid.*tollarch login again.*req-closed/s);
     assert.doesNotMatch(ui.el.textContent, /private detail/);
     retryLinks(ui);
   });
@@ -659,7 +659,7 @@ test('a closed code never discloses the decision to a later lookup', async t => 
     assert.equal(ui.find('button', n => n.textContent === 'Allow').disabled, false);
   });
   for (const [reply, text] of [
-    [json({ error: 'x' }, 404), /not valid.*portico login again.*Enter another code.*Back to console/s],
+    [json({ error: 'x' }, 404), /not valid.*tollarch login again.*Enter another code.*Back to console/s],
     [json({ error: 'x' }, 429, 'req-limit'), /Too many attempts.*req-limit/s], [json({ status: 'pending', name: 1 }), /req-test|request/i],
   ]) {
     await t.test(String(text), async t => {
@@ -671,7 +671,7 @@ test('a closed code never discloses the decision to a later lookup', async t => 
   for (const status of ['approved', 'denied', 'cancelled', 'used', 'expired']) {
     await t.test('previous gateway replies ' + status, async t => {
       const ui = await cliLogin(t, () => json({ status }));
-      assert.match(ui.el.textContent, /not valid.*portico login again/s);
+      assert.match(ui.el.textContent, /not valid.*tollarch login again/s);
       retryLinks(ui);
       assert.equal(ui.el.tags('button').some(n => n.textContent === 'Allow'), false);
     });
@@ -734,7 +734,7 @@ test('trial reports only the final reply or a safe failure with its request ID',
     json({ ok: true, reply: 'Final text', reasoning: 'not public', latency_ms: 0 }),
     json({ error: { type: 'quota_exceeded', message: 'not public' } }, 402, 'refused'),
     json({ error: { type: 'budget_exhausted', reason: 'paused', message: 'not public' } }, 402, 'stopped'),
-    new Response('not public', { status: 502, headers: { 'X-Portico-Request-Id': 'invalid-json' } }),
+    new Response('not public', { status: 502, headers: { 'X-Tollarch-Request-Id': 'invalid-json' } }),
   ];
   const ui = await mount(t, h(Trial, { model, onRun }), { api: () => replies.shift() });
   const submit = () => ui.emit(ui.find('form'), 'submit');
@@ -781,12 +781,12 @@ test('directory delays setup until a validated retry and copies only granted end
   assert.deepEqual(options(ui, 'API format').map(n => n.textContent), ['Anthropic Messages', 'OpenAI Responses']);
   await ui.click('Copy Anthropic Messages Endpoint');
   assert.equal(ui.el.tags('pre').length, 1);
-  assert.match(ui.el.textContent, /x-api-key: \$PORTICO_API_KEY/);
+  assert.match(ui.el.textContent, /x-api-key: \$TOLLARCH_API_KEY/);
   await choose(ui, 'API format', 'openai-responses');
   await ui.click('Copy OpenAI Responses Endpoint');
   assert.deepEqual(ui.copies, ['https://gateway.test/v1/messages', 'https://gateway.test/v1/responses']);
   assert.equal(ui.el.tags('pre').length, 1);
-  assert.match(ui.el.textContent, /Authorization: Bearer \$PORTICO_API_KEY/);
+  assert.match(ui.el.textContent, /Authorization: Bearer \$TOLLARCH_API_KEY/);
   assert.doesNotMatch(ui.el.textContent, /future|Gemini|chat\/completions/);
 });
 
@@ -863,13 +863,13 @@ test('welcome uses the member verdict, keeps failures silent and shows only the 
     await ui.render(page(user = id));
     hidden();
   }
-  assert.equal(ui.prefs['portico-member-welcome:successful'], 'verified');
+  assert.equal(ui.prefs['tollarch-member-welcome:successful'], 'verified');
   assert.equal(ui.calls.some(c => c.url.includes('/usage?n=')), false);
   await ui.render(page(user = 'first'));
   // Setting up a tool creates the key, so nobody has to start with one.
   next('Set up', '/connect/tools', ['Connect a tool', 'Send your first request']);
   await ui.click('Skip setup');
-  assert.equal(ui.prefs['portico-member-welcome:first'], 'usage');
+  assert.equal(ui.prefs['tollarch-member-welcome:first'], 'usage');
   hidden();
   keys = [
     { id: 'expired', name: 'Expired', prefix: 'old', expires_at: '2020-01-01T00:00:00Z' },
@@ -1028,26 +1028,26 @@ test('a key that expires on a chosen day names the zone and the moment', async t
 test('a fixed name served by a backup verifies only its own client and original model', async t => {
   const { default: Tools } = await load('pages/tools.tsx');
   const row = { time: new Date().toISOString(), request_id: 'fixed/one&two', client: 'codex', key_id: 'active', status: 'ok',
-    capability: 'model:portico/fast', requested_model: 'portico/fast', is_slot: true, tries: 2 };
+    capability: 'model:tollarch/fast', requested_model: 'tollarch/fast', is_slot: true, tries: 2 };
   const recent = [{ ...row, client: 'curl', request_id: 'script' }, row];
-  const models = ['backup', 'portico/fast'].map(id => ({ id, availability: 'ready', client_protocols: ['openai-responses', 'anthropic'] }));
+  const models = ['backup', 'tollarch/fast'].map(id => ({ id, availability: 'ready', client_protocols: ['openai-responses', 'anthropic'] }));
   const replies = {
     '/portal/api/me': me, '/portal/api/keys': { keys: [{ id: 'active', name: 'Laptop' }] }, '/portal/api/models': { models },
     '/portal/api/usage?n=50': { recent }, '/portal/api/usage?n=20&key=active': { recent },
     '/connect/bin/manifest.json': { available: false, targets: [] },
   };
-  const ui = await mount(t, h(Tools, { hash: '#connect-tools?client=codex&model=portico%2Ffast' }), { api: path => json(replies[path]) });
+  const ui = await mount(t, h(Tools, { hash: '#connect-tools?client=codex&model=tollarch%2Ffast' }), { api: path => json(replies[path]) });
   await ui.click('Start checking');
-  assert.match(ui.el.textContent, /Verified Codex with portico\/fast\./);
+  assert.match(ui.el.textContent, /Verified Codex with tollarch\/fast\./);
   assert.equal(ui.find('time').getAttribute('datetime') ?? ui.find('time').getAttribute('dateTime'), row.time);
   const links = () => ui.el.tags('a').filter(n => n.getAttribute('href').includes('?record='));
   assert.deepEqual(links().map(n => n.getAttribute('href')), ['/usage?record=fixed%2Fone%26two&key=active']);
   await choose(ui, 'Default model', 'backup');
   assert.equal(links().length, 0);
   await ui.click('Start checking');
-  assert.match(ui.el.textContent, /Gateway received.*curl.*portico\/fast.*Checking for up to 10 minutes/);
+  assert.match(ui.el.textContent, /Gateway received.*curl.*tollarch\/fast.*Checking for up to 10 minutes/);
   assert.doesNotMatch(ui.el.textContent, /Verified|hidden-fixture/);
-  await choose(ui, 'Default model', 'portico/fast');
+  await choose(ui, 'Default model', 'tollarch/fast');
   await ui.click('Start checking');
   assert.equal(links().length, 1);
   await ui.el.by('data-client-pick', 'claude').click();
@@ -1060,14 +1060,14 @@ test('clients without a distinct gateway identity use My usage instead of starti
   const { names } = await load('pages/reference/clients.tsx');
   const ui = await mount(t, null, { api: () => json({ recent: [] }) });
   const onSuccess = t.mock.fn();
-  const props = { model: 'portico/fast', models: [{ id: 'portico/fast' }], onSuccess };
+  const props = { model: 'tollarch/fast', models: [{ id: 'tollarch/fast' }], onSuccess };
   for (const client of ['gemini-cli', 'opencode', 'pi', 'dsh']) {
     for (const active of [false, true]) {
       await ui.render(h(Verification, { ...props, client, active }));
       assert.ok(ui.el.textContent.includes('cannot automatically verify ' + names[client]));
-      assert.match(ui.el.textContent, /portico\/fast.*My usage/);
+      assert.match(ui.el.textContent, /tollarch\/fast.*My usage/);
       assert.doesNotMatch(ui.el.textContent, /Start checking|Checking for|Try again|Verified/);
-      assert.equal(ui.find('a').getAttribute('href'), '/usage?model=portico%2Ffast');
+      assert.equal(ui.find('a').getAttribute('href'), '/usage?model=tollarch%2Ffast');
     }
   }
   assert.equal(ui.calls.length, 0);
@@ -1424,7 +1424,7 @@ test('a personal token names the server that it is for, also when the server has
     await ui.el.by('data-tool', id).click();
     await show();
     assert.ok(openPanel(ui).textContent.startsWith(name));
-    assert.ok(openPanel(ui).textContent.includes(`Enter a token of your own account at ${name}. You create it there, not in Portico`));
+    assert.ok(openPanel(ui).textContent.includes(`Enter a token of your own account at ${name}. You create it there, not in Tollarch`));
     assert.equal(openPanel(ui).tags('button').find(n => n.textContent === 'Save token').getAttribute('disabled'), '');
     await openPanel(ui).by('aria-label', 'Close').click();
     await later(5);
@@ -1688,7 +1688,7 @@ test('ClientSetup saves chosen client and restores it after code-only /cli/login
     prefs,
     api: path => {
       if (path.includes('manifest.json')) return json({ available: true, targets: ['linux', 'windows', 'darwin'].map(os =>
-        ({ os, arch: 'amd64', filename: 'portico-' + os + '-amd64', url: '/connect/bin/' + os + '/amd64' })) });
+        ({ os, arch: 'amd64', filename: 'tollarch-' + os + '-amd64', url: '/connect/bin/' + os + '/amd64' })) });
       if (path.endsWith('/lookup')) return json({ status: 'pending', name: 'laptop', system: 'linux/amd64', started_at: '2026-12-20T00:00:00Z', expires_at: '2026-12-20T00:10:00Z', expires_in: 600 });
       if (path.endsWith('/allow')) return json({ status: 'approved' });
       return json({ recent: [] });
@@ -1746,7 +1746,7 @@ test('ClientSetup handoff=copied strips query param via replaceState and shows p
       if (path === '/portal/api/me') return json(me);
       if (path === '/portal/api/keys') return json({ keys: [] });
       if (path === '/portal/api/models') return json({ models });
-      if (path.includes('manifest.json')) return json({ available: true, targets: [{ os: 'linux', arch: 'amd64', filename: 'portico-linux-amd64', url: '/connect/bin/linux/amd64' }] });
+      if (path.includes('manifest.json')) return json({ available: true, targets: [{ os: 'linux', arch: 'amd64', filename: 'tollarch-linux-amd64', url: '/connect/bin/linux/amd64' }] });
       return json({ recent: [] });
     },
   });
@@ -1774,7 +1774,7 @@ test('cli selection copies default command and cli login approval restores it fr
     prefs,
     api: path => {
       if (path === '/portal/api/me') return json({ ...me, public_url: 'https://portal.invalid' });
-      if (path === '/connect/bin/manifest.json') return json({ available: true, targets: [{ os: 'linux', arch: 'amd64', filename: 'portico-linux-amd64', url: '/connect/bin/linux/amd64' }] });
+      if (path === '/connect/bin/manifest.json') return json({ available: true, targets: [{ os: 'linux', arch: 'amd64', filename: 'tollarch-linux-amd64', url: '/connect/bin/linux/amd64' }] });
       if (path.endsWith('/lookup')) return json({ status: 'pending', name: 'laptop', system: 'linux/amd64', started_at: '2026-12-20T00:00:00Z', expires_at: '2026-12-20T00:10:00Z', expires_in: 600 });
       if (path.endsWith('/allow')) return json({ status: 'approved' });
       return json({ cli_computers: 0 });
@@ -1804,7 +1804,7 @@ test('opening /cli without query params does not overwrite saved setup context, 
     prefs,
     api: path => {
       if (path === '/portal/api/me') return json({ ...me, public_url: 'https://portal.invalid' });
-      if (path === '/connect/bin/manifest.json') return json({ available: true, targets: [{ os: 'linux', arch: 'amd64', filename: 'portico-linux-amd64', url: '/connect/bin/linux/amd64' }] });
+      if (path === '/connect/bin/manifest.json') return json({ available: true, targets: [{ os: 'linux', arch: 'amd64', filename: 'tollarch-linux-amd64', url: '/connect/bin/linux/amd64' }] });
       return json({ cli_computers: 0 });
     },
   });
@@ -1850,7 +1850,7 @@ const baseReply624 = {
   '/portal/api/me': me,
   '/portal/api/me/limits': { limits: [] },
   '/portal/api/models': { models: [] },
-  '/portal/api/keys': { keys: [{ id: 'k1', name: 'Other', prefix: 'ptc_1111' }, { id: 'k2', name: 'Exhausted', prefix: 'ptc_2222' }] },
+  '/portal/api/keys': { keys: [{ id: 'k1', name: 'Other', prefix: 'tla_1111' }, { id: 'k2', name: 'Exhausted', prefix: 'tla_2222' }] },
   '/portal/api/usage/daily': { daily: [], by_capability: [] },
   '/portal/api/sessions/live?limit=50&offset=0': { sessions: [liveSessionFixture624], total: 1 },
 };
@@ -1932,7 +1932,7 @@ test('connect displays admin_paused sessions read-only without session link (#62
 
 test('keys highlights the target key across pages with aria-current and notes missing keys (#624)', async t => {
   const { default: Keys } = await load('pages/keys.tsx');
-  const manyKeys = Array.from({ length: 51 }, (_, i) => ({ id: 'k' + i, name: 'Key ' + i, prefix: 'ptc_' + String(i).padStart(4, '0') }));
+  const manyKeys = Array.from({ length: 51 }, (_, i) => ({ id: 'k' + i, name: 'Key ' + i, prefix: 'tla_' + String(i).padStart(4, '0') }));
   const ui = await signedIn(t, h(Keys, { hash: '#keys?key=k50' }), path =>
     path === '/portal/api/keys' ? json({ keys: manyKeys }) : json(baseReply624[path] ?? { keys: [] }));
   const targetRow = ui.el.by('data-key-id', 'k50');

@@ -10,7 +10,7 @@ afterEach(() => { vi.unstubAllGlobals() })
 
 const value = "2026-12-22T18:41:07Z", now = Date.parse("2026-12-23T02:21:10Z")
 function draw(node: ReactNode, local = "Asia/Shanghai", utc = false, locale = "en") {
-  vi.stubGlobal("localStorage", { getItem: (key: string) => key === "portico-time-zone" ? (utc ? "utc" : "") : locale })
+  vi.stubGlobal("localStorage", { getItem: (key: string) => key === "tollarch-time-zone" ? (utc ? "utc" : "") : locale })
   return renderToStaticMarkup(createElement(I18nProvider, null, createElement(TimeZoneProvider, { local, children: node })))
 }
 const text = (html: string) => html.replace(/<[^>]+>/g, "|").replace(/\|+/g, "|")

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/caoergou/portico/internal/guardrails"
+	"github.com/caoergou/tollarch/internal/guardrails"
 )
 
 func simulateRestart(g *Gateway) {

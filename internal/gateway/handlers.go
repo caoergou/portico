@@ -12,12 +12,12 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/category"
-	"github.com/caoergou/portico/internal/hooks"
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/model"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/category"
+	"github.com/caoergou/tollarch/internal/hooks"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/model"
 )
 
 func (g *Gateway) handleModels(w http.ResponseWriter, r *http.Request) {
@@ -99,7 +99,7 @@ func (g *Gateway) recordChannelRejection(w http.ResponseWriter, r *http.Request,
 	// A deferred attribution failure must leave the routing refusal intact.
 	ctx, _ := withDeferredBillingGroup(r.Context())
 	g.Bus.Emit(ctx, hooks.MeterRecord, call)
-	w.Header().Set("X-Portico-Request-Id", call.RequestID)
+	w.Header().Set("X-Tollarch-Request-Id", call.RequestID)
 }
 
 // No supplier call or billable usage exists for a request rejected by an adapter.
@@ -121,9 +121,9 @@ func (g *Gateway) rejectModelTranslation(w http.ResponseWriter, r *http.Request,
 		}
 	}
 	g.finish(r.Context(), call, nil, "", nil, recorded)
-	w.Header().Set("X-Portico-Request-Id", call.RequestID)
-	w.Header().Del("X-Portico-Provider")
-	w.Header().Del("X-Portico-Fallback-From")
+	w.Header().Set("X-Tollarch-Request-Id", call.RequestID)
+	w.Header().Del("X-Tollarch-Provider")
+	w.Header().Del("X-Tollarch-Fallback-From")
 	if errors.Is(err, errSessionPinRequired) {
 		code = "session_pin_required"
 	}
@@ -180,8 +180,8 @@ func copyBody(b map[string]any) map[string]any {
 }
 
 const (
-	tokenCountSourceHeader = "X-Portico-Token-Count-Source"
-	tokenCountWarningValue = `299 portico "token count is an estimate"`
+	tokenCountSourceHeader = "X-Tollarch-Token-Count-Source"
+	tokenCountWarningValue = `299 tollarch "token count is an estimate"`
 )
 
 func (g *Gateway) hasAnyEntitledModel(p *access.Principal) bool {
@@ -210,7 +210,7 @@ func (g *Gateway) hasAnyEntitledModel(p *access.Principal) bool {
 }
 
 // handleCountTokens forwards /v1/messages/count_tokens to an eligible native
-// Anthropic upstream through Portico's credentialed egress choke point when one
+// Anthropic upstream through Tollarch's credentialed egress choke point when one
 // exists, and otherwise returns a deterministic content-based estimate clearly
 // marked with response headers.
 func (g *Gateway) handleCountTokens(w http.ResponseWriter, r *http.Request) {
@@ -308,7 +308,7 @@ func (g *Gateway) dispatchAnthropicCountTokens(w http.ResponseWriter, r *http.Re
 	ctx := r.Context()
 	managed := cands[0].revision != 0
 	reqID := newID()
-	w.Header().Set("X-Portico-Request-Id", reqID)
+	w.Header().Set("X-Tollarch-Request-Id", reqID)
 
 	var tiers []managedTier
 	if managed {
@@ -482,8 +482,8 @@ func (g *Gateway) dispatchAnthropicCountTokens(w http.ResponseWriter, r *http.Re
 }
 
 func writeCountTokensEstimate(w http.ResponseWriter, reqID string, body map[string]any) {
-	if reqID != "" && w.Header().Get("X-Portico-Request-Id") == "" {
-		w.Header().Set("X-Portico-Request-Id", reqID)
+	if reqID != "" && w.Header().Get("X-Tollarch-Request-Id") == "" {
+		w.Header().Set("X-Tollarch-Request-Id", reqID)
 	}
 	w.Header().Set(tokenCountSourceHeader, "estimate")
 	w.Header().Set("Warning", tokenCountWarningValue)
@@ -595,7 +595,7 @@ func (g *Gateway) handleSearch(w http.ResponseWriter, r *http.Request) {
 	}
 	resp, id, err := g.search(r.Context(), principalFrom(r.Context()), req, r)
 	if id != "" {
-		w.Header().Set("X-Portico-Request-Id", id)
+		w.Header().Set("X-Tollarch-Request-Id", id)
 	}
 	if errors.Is(err, model.ErrAcceptanceUnknown) {
 		writeOutcomeUnknown(w, http.StatusBadGateway, false)
@@ -648,7 +648,7 @@ func (g *Gateway) handleImages(w http.ResponseWriter, r *http.Request) {
 	}
 	resp, id, err := g.generate(r.Context(), principalFrom(r.Context()), req)
 	if id != "" {
-		w.Header().Set("X-Portico-Request-Id", id)
+		w.Header().Set("X-Tollarch-Request-Id", id)
 	}
 	if err != nil {
 		writeErr(w, err)
@@ -829,7 +829,7 @@ func (g *Gateway) handleMyUsage(w http.ResponseWriter, r *http.Request) {
 	}
 	// Mark the start of the read on the ledger clock. HTTP Date is rounded
 	// to seconds and can be written long after the first request arrived.
-	w.Header().Set("X-Portico-Usage-Started", time.Now().UTC().Format(time.RFC3339Nano))
+	w.Header().Set("X-Tollarch-Usage-Started", time.Now().UTC().Format(time.RFC3339Nano))
 	n, _ := strconv.Atoi(r.URL.Query().Get("n"))
 	if n <= 0 || n > 500 {
 		n = 50

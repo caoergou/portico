@@ -10,11 +10,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/category"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/model"
-	"github.com/caoergou/portico/internal/quota"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/category"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/model"
+	"github.com/caoergou/tollarch/internal/quota"
 )
 
 func TestFailureCauseNamesTheRealReason(t *testing.T) {
@@ -120,7 +120,7 @@ func TestSearchRefusalAfterOverload(t *testing.T) {
 			e.g.SetPlugins(append(slices.Clone(e.g.Plugins()), &tavily))
 
 			w := limitsResponse(e, http.MethodPost, "/v1/search", "", key, searchBody)
-			id := w.Header().Get("X-Portico-Request-Id")
+			id := w.Header().Get("X-Tollarch-Request-Id")
 			if w.Code < 400 || id == "" {
 				t.Fatalf("expected a search failure with a request ID, got HTTP %d, ID %q", w.Code, id)
 			}

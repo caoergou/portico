@@ -1,12 +1,12 @@
-model = "portico/coding"
-model_provider = "portico"
+model = "tollarch/coding"
+model_provider = "tollarch"
 web_search = "disabled"
 
-[model_providers.portico]
-name = "Portico"
+[model_providers.tollarch]
+name = "Tollarch"
 base_url = "https://ai.example.com/v1"
 wire_api = "responses"
 
-[model_providers.portico.auth]
+[model_providers.tollarch.auth]
 command = "sh"
-args = ["-c", ". \"$HOME/.codex/portico.env\" && printf %s \"$PORTICO_API_KEY\""]
+args = ["-c", ". \"$HOME/.codex/tollarch.env\" && printf %s \"$TOLLARCH_API_KEY\""]

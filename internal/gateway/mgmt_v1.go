@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/caoergou/portico/internal/access"
+	"github.com/caoergou/tollarch/internal/access"
 )
 
 type integrationTokenCtxKey struct{}
@@ -119,7 +119,7 @@ func (g *Gateway) mgmtAuditEvent(w http.ResponseWriter, r *http.Request) access.
 		return access.AuditEvent{
 			Actor:      integrationActor(tok.ID),
 			AuthMethod: "integration_token",
-			RequestID:  strings.TrimSpace(w.Header().Get("X-Portico-Request-Id")),
+			RequestID:  strings.TrimSpace(w.Header().Get("X-Tollarch-Request-Id")),
 		}
 	}
 	actor := g.auditActor(w, r)
@@ -136,7 +136,7 @@ func writeMgmtV1Error(w http.ResponseWriter, status int, code, message string) {
 		"error": map[string]string{
 			"type":       code,
 			"message":    message,
-			"request_id": w.Header().Get("X-Portico-Request-Id"),
+			"request_id": w.Header().Get("X-Tollarch-Request-Id"),
 		},
 	})
 }

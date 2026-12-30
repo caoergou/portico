@@ -18,15 +18,15 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/category"
-	"github.com/caoergou/portico/internal/egress"
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/model"
-	"github.com/caoergou/portico/internal/pricing"
-	"github.com/caoergou/portico/internal/provider"
-	"github.com/caoergou/portico/internal/seal"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/category"
+	"github.com/caoergou/tollarch/internal/egress"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/model"
+	"github.com/caoergou/tollarch/internal/pricing"
+	"github.com/caoergou/tollarch/internal/provider"
+	"github.com/caoergou/tollarch/internal/seal"
 )
 
 // Channel maps a client-facing model name to one upstream deployment.
@@ -71,7 +71,7 @@ type Channel struct {
 var (
 	channelID               = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
 	channelModel            = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$`)
-	channelEnv              = regexp.MustCompile(`^PORTICO_CHANNEL_KEY_[A-Z0-9_]+$`)
+	channelEnv              = regexp.MustCompile(`^TOLLARCH_CHANNEL_KEY_[A-Z0-9_]+$`)
 	channelConflict         = errors.New("channel conflict")
 	channelNotFound         = errors.New("channel not found")
 	errChannelModelConflict = errors.New("public_model conflicts with a configured model")
@@ -86,7 +86,7 @@ func connectionFields(id, name, base, credential, proxy string) (*url.URL, error
 	case !model.ValidProxyProfile(proxy):
 		return nil, errors.New("proxy must be system, direct, or an operator-defined profile name")
 	case credential != "" && (len(credential) > 128 || !channelEnv.MatchString(credential)):
-		return nil, errors.New("credential_env must name a PORTICO_CHANNEL_KEY_* environment variable")
+		return nil, errors.New("credential_env must name a TOLLARCH_CHANNEL_KEY_* environment variable")
 	}
 	u, err := url.Parse(base)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || u.User != nil || u.ForceQuery || u.RawQuery != "" || strings.Contains(base, "#") || len(base) > 2048 {

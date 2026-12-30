@@ -10,7 +10,7 @@ import (
 
 const (
 	// KeyPrefix identifies self-service personal keys with an offline CRC32 checksum.
-	KeyPrefix = "ptc_"
+	KeyPrefix = "tla_"
 
 	personalKeyBodyLen     = 32
 	personalKeyChecksumLen = 8
@@ -20,7 +20,7 @@ const (
 )
 
 // GeneratePersonalKey issues a new personal API key formatted as
-// ptc_<32-char base62><8-char lowercase hex CRC32> along with its masked display prefix.
+// tla_<32-char base62><8-char lowercase hex CRC32> along with its masked display prefix.
 func GeneratePersonalKey() (plain string, displayPrefix string, err error) {
 	body, err := randomBase62(personalKeyBodyLen)
 	if err != nil {
@@ -33,7 +33,7 @@ func GeneratePersonalKey() (plain string, displayPrefix string, err error) {
 }
 
 // GenerateNamedDemoKey issues an offline-verifiable CRC32 personal API key for
-// ephemeral demo sandboxes formatted as ptc_demo_<tag>_<base62><8-hex-crc32>.
+// ephemeral demo sandboxes formatted as tla_demo_<tag>_<base62><8-hex-crc32>.
 func GenerateNamedDemoKey(tag string) (plain string, displayPrefix string, err error) {
 	clean := strings.TrimSpace(strings.ToLower(tag))
 	for i := 0; i < len(clean); i++ {
@@ -56,12 +56,12 @@ func GenerateNamedDemoKey(tag string) (plain string, displayPrefix string, err e
 	return plain, plain[:prefixLen] + "…", nil
 }
 
-// HasPersonalKeyPrefix reports whether key carries the ptc_ personal key prefix.
+// HasPersonalKeyPrefix reports whether key carries a current or pre-rename personal key prefix.
 func HasPersonalKeyPrefix(key string) bool {
-	return strings.HasPrefix(key, KeyPrefix)
+	return strings.HasPrefix(key, KeyPrefix) || strings.HasPrefix(key, "ptc_")
 }
 
-// ValidateKeyFormat performs an offline zero-DB check on ptc_ keys by verifying
+// ValidateKeyFormat performs an offline zero-DB check on tla_ keys by verifying
 // prefix, character set, length bounds, and the trailing 8-hex IEEE CRC32 checksum.
 func ValidateKeyFormat(key string) bool {
 	if !HasPersonalKeyPrefix(key) {
@@ -88,7 +88,7 @@ func ValidateKeyFormat(key string) bool {
 	if err != nil {
 		return false
 	}
-	got := crc32.ChecksumIEEE([]byte(KeyPrefix + body))
+	got := crc32.ChecksumIEEE([]byte(key[:len(key)-personalKeyChecksumLen]))
 	return uint32(want) == got
 }
 

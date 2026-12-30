@@ -8,8 +8,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/guardrails"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/guardrails"
 )
 
 type guardrailPolicyResponse struct {
@@ -130,7 +130,7 @@ func (g *Gateway) handleGetGuardrails(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		if alert := g.GuardrailAlert(r.Context()); alert != nil && alert.State == "unusable" {
 			ensureRequestID(w)
-			id := w.Header().Get("X-Portico-Request-Id")
+			id := w.Header().Get("X-Tollarch-Request-Id")
 			lang := negotiateServerLocale(r.Header.Get("Accept-Language"))
 			w.Header().Add("Vary", "Accept-Language")
 			msg := localized(errorCatalog["guardrail_policy_unusable"], lang)
@@ -158,9 +158,9 @@ func (g *Gateway) handleGetGuardrails(w http.ResponseWriter, r *http.Request) {
 func guardrailKindError(err error) error {
 	switch {
 	case errors.Is(err, guardrails.ErrInvalidKind):
-		return badRequestHint("List only kinds in off_kinds that GET /admin/api/guardrails returns with can_turn_off. The Portico key is always checked.")
+		return badRequestHint("List only kinds in off_kinds that GET /admin/api/guardrails returns with can_turn_off. The Tollarch key is always checked.")
 	case errors.Is(err, guardrails.ErrRequiredKind):
-		return badRequestHint("Portico keys are always checked while the guardrail is on. Keep enable_secrets true and list the kinds to turn off in off_kinds.")
+		return badRequestHint("Tollarch keys are always checked while the guardrail is on. Keep enable_secrets true and list the kinds to turn off in off_kinds.")
 	}
 	return nil
 }

@@ -30,7 +30,7 @@ import { Trend } from "./usage/trend"
 
 type Snapshot = { usage: Usage; at: Date; queryKey: string }
 type State = { snapshot?: Snapshot; error?: unknown; attempt: number; queryKey?: string }
-const AUTO = "portico-mr-auto", SIZE = 50
+const AUTO = "tollarch-mr-auto", SIZE = 50
 const initial: Filter = { range: "week", model: "", client: "", key: "", failed: false, query: "", sort: "time", dir: "desc", uncounted: undefined }
 // The names that the address has used since before the shared periods.
 const periods = { today: "today", week: "7d", days30: "30d", month: "month" } as const satisfies Record<Range, PeriodId>

@@ -7,7 +7,7 @@
 //     call encodes from CanonicalRequest via the target ProtocolCodec.
 //  2. First-class union nodes represent all shared and superset capabilities
 //     (text, images/audio/PDF documents, tool calls & results, reasoning blocks
-//     with portico:rs1 HMAC envelopes, cache_control breakpoints, structured
+//     with tollarch:rs1 HMAC envelopes, cache_control breakpoints, structured
 //     JSON schemas, and calibrated decision contracts).
 //  3. DialectExt preserves dialect-specific tail attributes losslessly when
 //     target_protocol == origin_protocol, and enforces strict allowlist /
@@ -23,7 +23,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
 // Protocol identifies a canonical wire dialect handled by internal/model.
@@ -34,7 +34,7 @@ const (
 	ProtocolResponses Protocol = "openai-responses"
 	ProtocolMessages  Protocol = "anthropic"
 	ProtocolGemini    Protocol = "gemini"
-	ProtocolDecision  Protocol = "portico-decision"
+	ProtocolDecision  Protocol = "tollarch-decision"
 	ProtocolMock      Protocol = "mock"
 )
 
@@ -49,7 +49,7 @@ func NormalizeProtocol(raw string) Protocol {
 		return ProtocolMessages
 	case "gemini", "google-gemini":
 		return ProtocolGemini
-	case "portico-decision", "decision", "decisions":
+	case "tollarch-decision", "decision", "decisions":
 		return ProtocolDecision
 	case "mock":
 		return ProtocolMock
@@ -70,7 +70,7 @@ func ProtocolDisplayName(p Protocol) string {
 	case ProtocolGemini:
 		return "Google Gemini"
 	case ProtocolDecision:
-		return "Portico Decisions"
+		return "Tollarch Decisions"
 	default:
 		return string(p)
 	}

@@ -14,8 +14,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/caoergou/portico/internal/guardrails"
-	"github.com/caoergou/portico/internal/hooks"
+	"github.com/caoergou/tollarch/internal/guardrails"
+	"github.com/caoergou/tollarch/internal/hooks"
 )
 
 func TestEgressGuardProtocols(t *testing.T) {
@@ -154,15 +154,15 @@ func TestEgressGuardAdmission(t *testing.T) {
 	for _, tc := range []struct{ path, body string }{
 		{path, body},
 		// The translation to Chat joins consecutive assistant messages.
-		{"/v1/responses", fmt.Sprintf(`{"model":"portico/coding","input":[{"role":"assistant","content":"AK"},{"role":"assistant","content":%q}]}`, key[2:])},
-		{"/v1/messages", fmt.Sprintf(`{"model":"portico/coding","max_tokens":10,"messages":[{"role":"user","content":[{"type":"text","text":"AK"},{"type":"text","text":%q}]}]}`, key[2:])},
+		{"/v1/responses", fmt.Sprintf(`{"model":"tollarch/coding","input":[{"role":"assistant","content":"AK"},{"role":"assistant","content":%q}]}`, key[2:])},
+		{"/v1/messages", fmt.Sprintf(`{"model":"tollarch/coding","max_tokens":10,"messages":[{"role":"user","content":[{"type":"text","text":"AK"},{"type":"text","text":%q}]}]}`, key[2:])},
 		{path, strings.Replace(slotChat, `"messages"`, `"tools":[{"type":"function","function":{"name":"f","parameters":{"description":"`+key+`"}}}],"messages"`, 1)},
-		{path, fmt.Sprintf(`{"model":"portico/coding","messages":[{"role":"assistant","tool_calls":[{"type":"function","function":{"name":"f","arguments":"{\"x\":\"\\u0041%s\"}"}}]}]}`, key[1:])},
+		{path, fmt.Sprintf(`{"model":"tollarch/coding","messages":[{"role":"assistant","tool_calls":[{"type":"function","function":{"name":"f","arguments":"{\"x\":\"\\u0041%s\"}"}}]}]}`, key[1:])},
 	} {
 		w := limitsResponse(e, "POST", tc.path, "", "kb", tc.body)
 		readActionable(t, w, 400, "secret_detected")
 		row := limitsLedgerEvent(t, e, w)
-		if row.SlotRevision != 1 || row.RequestedModel != "portico/coding" || row.AttemptsJSON != "[]" || row.CostPending {
+		if row.SlotRevision != 1 || row.RequestedModel != "tollarch/coding" || row.AttemptsJSON != "[]" || row.CostPending {
 			t.Fatal("slot refusal lost its original target or charged usage")
 		}
 	}
@@ -283,7 +283,7 @@ func TestEgressGuardModelAlias(t *testing.T) {
 			}
 		})
 	}
-	h := map[string]string{"X-Portico-Run-Id": "guard-replay"}
+	h := map[string]string{"X-Tollarch-Run-Id": "guard-replay"}
 	first := pinCall(e, "kb", "/v1/chat/completions", chat, h)
 	row := limitsLedgerEvent(t, e, first)
 	limitsRequest(t, e, "POST", "/portal/api/sessions/"+row.SessionKeyHash+"/pause", "bob", "", `{"revision":0,"minutes":15}`, 200)

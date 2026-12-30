@@ -22,7 +22,7 @@ export const RULE_SHAPE: Record<string, string> = {
   GOOGLE_KEY: "AIza…",
   SLACK_TOKEN: "xoxb-…  xoxp-…",
   STRIPE_KEY: "sk_live_…  rk_live_…  sk_test_…",
-  PORTICO_KEY: "ptc_…",
+  TOLLARCH_KEY: "tla_…",
   DATABASE_URL: "postgres://user:password@…",
   EMAIL: "name@example.com",
   CN_PHONE: "139…  +86139…",

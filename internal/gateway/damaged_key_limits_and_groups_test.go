@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
 // A limit that cannot be read is unknown. The key must not work without it, and

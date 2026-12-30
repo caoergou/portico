@@ -161,7 +161,7 @@ it("keeps activity and warnings in the list, with a single manage action per acc
 })
 
 it("opens keys only for a link to a key on this account", () => {
-  mockReads([{ ...report, keys: [{ id: "own", name: "Backup", prefix: "ptc_a" }] }, digest])
+  mockReads([{ ...report, keys: [{ id: "own", name: "Backup", prefix: "tla_a" }] }, digest])
   vi.stubGlobal("window", { location: { search: "?budget_key=own" } })
   const own = render(h(Services, { linked: report.id }))
   expect(own).toMatch(/<details open=""><summary data-testid="sa-keys-svc&amp;brief"/)

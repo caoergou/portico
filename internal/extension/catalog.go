@@ -20,10 +20,10 @@ import (
 )
 
 const (
-	// LoadErrorInvalidKey indicates PORTICO_EXTENSION_PUBLIC_KEY is missing,
+	// LoadErrorInvalidKey indicates TOLLARCH_EXTENSION_PUBLIC_KEY is missing,
 	// malformed, not base64 PKIX DER (e.g. base64 of a PEM file), or not Ed25519.
 	LoadErrorInvalidKey = "invalid_public_key"
-	// LoadErrorUnreadableDir indicates PORTICO_EXTENSION_DIR could not be opened or listed.
+	// LoadErrorUnreadableDir indicates TOLLARCH_EXTENSION_DIR could not be opened or listed.
 	LoadErrorUnreadableDir = "directory_unreadable"
 )
 
@@ -142,7 +142,7 @@ func Load(path, publicKey string) (Catalog, error) {
 	slices.Sort(names)
 	origin := fmt.Sprintf("%x", sha256.Sum256(der))
 	for _, name := range names {
-		id, ok := strings.CutSuffix(name, ".portico.json")
+		id, ok := strings.CutSuffix(name, ".tollarch.json")
 		if !ok {
 			continue
 		}

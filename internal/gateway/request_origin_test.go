@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 func originOfRecord(t *testing.T, e *env, id string) string {
@@ -101,7 +101,7 @@ func TestProxyReplicaRecordsTheSource(t *testing.T) {
 	}
 	e.g.Bus.Wait()
 	e.g.SetRole(RoleAll) // the console reads the records of the replica
-	row := auditRowOf(t, e, w.Header().Get("X-Portico-Request-Id"))
+	row := auditRowOf(t, e, w.Header().Get("X-Tollarch-Request-Id"))
 	if row.Origin != meter.OriginClient || row.ClientIP != "203.0.113.7" || row.Client != "codex" {
 		t.Fatalf("recorded %q from %q, %q", row.Origin, row.ClientIP, row.Client)
 	}
@@ -114,7 +114,7 @@ func TestClientCannotChooseTheOrigin(t *testing.T) {
 	for _, origin := range []string{"test", "trial", "all"} {
 		r := httptest.NewRequest(http.MethodPost, "/v1/chat/completions?origin="+origin,
 			strings.NewReader(`{"model":"mock/echo","origin":"`+origin+`","tested":"route","metadata":{"origin":"`+origin+`"},"messages":[{"role":"user","content":"hi"}]}`))
-		for _, name := range []string{"Origin", "X-Origin", "X-Portico-Origin", "X-Portico-Client", "X-Portico-Tested", "Referer"} {
+		for _, name := range []string{"Origin", "X-Origin", "X-Tollarch-Origin", "X-Tollarch-Client", "X-Tollarch-Tested", "Referer"} {
 			r.Header.Set(name, origin)
 		}
 		r.Header.Set("User-Agent", origin+"/1.0")
@@ -125,7 +125,7 @@ func TestClientCannotChooseTheOrigin(t *testing.T) {
 		if w.Code != http.StatusOK {
 			t.Fatalf("%d %s", w.Code, w.Body)
 		}
-		if got := originOfRecord(t, e, w.Header().Get("X-Portico-Request-Id")); got != "client" {
+		if got := originOfRecord(t, e, w.Header().Get("X-Tollarch-Request-Id")); got != "client" {
 			t.Errorf("claiming %s: recorded %q", origin, got)
 		}
 	}

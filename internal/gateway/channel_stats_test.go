@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 func TestAdminChannelsProxyProfilesAndCachePairing(t *testing.T) {
@@ -19,7 +19,7 @@ func TestAdminChannelsProxyProfilesAndCachePairing(t *testing.T) {
 	if code, _, _ := e.do("GET", "/admin/api/channels", "kb", nil); code != 403 {
 		t.Fatalf("member saw admin channels: %d", code)
 	}
-	t.Setenv("PORTICO_CHANNEL_PROXY_PILOT", "https://private-proxy-address.example")
+	t.Setenv("TOLLARCH_CHANNEL_PROXY_PILOT", "https://private-proxy-address.example")
 	code, body, raw := e.do("GET", "/admin/api/channels", "ka", nil)
 	if code != 200 || strings.Contains(raw, "private-proxy-address") {
 		t.Fatalf("unexpected admin status or proxy address disclosure: %d", code)

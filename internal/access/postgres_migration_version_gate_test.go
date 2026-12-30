@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/caoergou/portico/internal/db"
+	"github.com/caoergou/tollarch/internal/db"
 )
 
 func TestPostgresMigrationsDDLRecordsMinimumProgramAndGatesAlter792(t *testing.T) {
@@ -35,7 +35,7 @@ func TestUpgradeMinimumProgramParityAcrossSQLiteAndPostgres792(t *testing.T) {
 	mustUpgrade(t, s.Close())
 
 	// Same ProgramVersion ("v0.1.0", e.g. the withdrawn pre-release that supported only v1)
-	// must NOT tell the operator it "requires Portico v0.1.0".
+	// must NOT tell the operator it "requires Tollarch v0.1.0".
 	refusedSame, err := openSQLiteDB(dir, "", UpgradeOptions{ProgramVersion: "v0.1.0", migrations: []sqliteMigration{}})
 	if refusedSame != nil {
 		mustUpgrade(t, refusedSame.Close())
@@ -43,17 +43,17 @@ func TestUpgradeMinimumProgramParityAcrossSQLiteAndPostgres792(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected schema version 2 refusal on a version-1 SQLite binary")
 	}
-	if strings.Contains(err.Error(), "requires Portico v0.1.0") {
-		t.Fatalf("SQLite refusal must not tell a binary already named v0.1.0 that it requires Portico v0.1.0: %v", err)
+	if strings.Contains(err.Error(), "requires Tollarch v0.1.0") {
+		t.Fatalf("SQLite refusal must not tell a binary already named v0.1.0 that it requires Tollarch v0.1.0: %v", err)
 	}
 
-	// Older ProgramVersion ("v0.0.9") MUST name minimum_program_2 ("requires Portico v0.1.0").
+	// Older ProgramVersion ("v0.0.9") MUST name minimum_program_2 ("requires Tollarch v0.1.0").
 	refusedOlder, err := openSQLiteDB(dir, "", UpgradeOptions{ProgramVersion: "v0.0.9", migrations: []sqliteMigration{}})
 	if refusedOlder != nil {
 		mustUpgrade(t, refusedOlder.Close())
 	}
-	if err == nil || !strings.Contains(err.Error(), "requires Portico v0.1.0") {
-		t.Fatalf("SQLite refusal for older binary v0.0.9 must name minimum Portico v0.1.0, got: %v", err)
+	if err == nil || !strings.Contains(err.Error(), "requires Tollarch v0.1.0") {
+		t.Fatalf("SQLite refusal for older binary v0.0.9 must name minimum Tollarch v0.1.0, got: %v", err)
 	}
 
 	// 2. PostgreSQL sibling path (INV-13): verifyTargetSchemaVersionForProgram honors the exact same rule.
@@ -64,8 +64,8 @@ func TestUpgradeMinimumProgramParityAcrossSQLiteAndPostgres792(t *testing.T) {
 	_, err = raw.Exec(`
 		CREATE TABLE schema_migrations (id INTEGER PRIMARY KEY CHECK (id = 1), version INTEGER NOT NULL CHECK (version > 0));
 		INSERT INTO schema_migrations (id, version) VALUES (1, 3);
-		CREATE TABLE portico_upgrade_metadata (name TEXT PRIMARY KEY, value TEXT NOT NULL);
-		INSERT INTO portico_upgrade_metadata (name, value) VALUES ('minimum_program_3', 'v0.1.0');
+		CREATE TABLE tollarch_upgrade_metadata (name TEXT PRIMARY KEY, value TEXT NOT NULL);
+		INSERT INTO tollarch_upgrade_metadata (name, value) VALUES ('minimum_program_3', 'v0.1.0');
 	`)
 	mustUpgrade(t, err)
 
@@ -73,12 +73,12 @@ func TestUpgradeMinimumProgramParityAcrossSQLiteAndPostgres792(t *testing.T) {
 	if pgSameErr == nil {
 		t.Fatal("expected target schema version 3 refusal")
 	}
-	if strings.Contains(pgSameErr.Error(), "requires Portico v0.1.0") {
-		t.Fatalf("target schema refusal must not tell a binary already named v0.1.0 that it requires Portico v0.1.0: %v", pgSameErr)
+	if strings.Contains(pgSameErr.Error(), "requires Tollarch v0.1.0") {
+		t.Fatalf("target schema refusal must not tell a binary already named v0.1.0 that it requires Tollarch v0.1.0: %v", pgSameErr)
 	}
 
 	pgOlderErr := verifyTargetSchemaVersionForProgram(ctx, db.DialectSQLite, raw, "v0.0.9")
-	if pgOlderErr == nil || !strings.Contains(pgOlderErr.Error(), "requires Portico v0.1.0") {
-		t.Fatalf("target schema refusal for older binary v0.0.9 must name minimum Portico v0.1.0, got: %v", pgOlderErr)
+	if pgOlderErr == nil || !strings.Contains(pgOlderErr.Error(), "requires Tollarch v0.1.0") {
+		t.Fatalf("target schema refusal for older binary v0.0.9 must name minimum Tollarch v0.1.0, got: %v", pgOlderErr)
 	}
 }

@@ -8,7 +8,7 @@ import (
 	"log/slog"
 	"slices"
 
-	"github.com/caoergou/portico/internal/config"
+	"github.com/caoergou/tollarch/internal/config"
 )
 
 // SyncOIDCIdentity 更新 OIDC 声明授权，保留原有的手工组和默认组。

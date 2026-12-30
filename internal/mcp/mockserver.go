@@ -47,7 +47,7 @@ func (m *MockUpstream) ListTools(context.Context) ([]Tool, error) {
 		{Name: "whoami", Description: "Show which user token reached this server.", InputSchema: obj(map[string]any{}), Annotations: map[string]any{"readOnlyHint": true}},
 		{Name: "search-doc", Description: search, InputSchema: obj(map[string]any{"query": str}, "query"), Annotations: map[string]any{"readOnlyHint": true}},
 		{Name: "create-doc", Description: "Create a document (mock, kept in memory).", InputSchema: obj(map[string]any{"title": str}, "title"), Annotations: map[string]any{"destructiveHint": false}},
-		{Name: "delete-doc", Description: "Delete a document (mock). Not in any tool group, so Portico never exposes it.", InputSchema: obj(map[string]any{"title": str}, "title"), Annotations: map[string]any{"destructiveHint": true}},
+		{Name: "delete-doc", Description: "Delete a document (mock). Not in any tool group, so Tollarch never exposes it.", InputSchema: obj(map[string]any{"title": str}, "title"), Annotations: map[string]any{"destructiveHint": true}},
 	}, nil
 }
 

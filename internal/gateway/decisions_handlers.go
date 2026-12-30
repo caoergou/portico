@@ -5,8 +5,8 @@ import (
 	"io"
 	"net/http"
 
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/model"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/model"
 )
 
 const (
@@ -17,8 +17,8 @@ const (
 // boolean yes/no, bounded choice routing, and multi-criteria rubric scoring).
 //
 // Dual-mode execution:
-//  1. Native pass-through when every resolved route declares protocol == "portico-decision".
-//  2. Direct Canonical IR projection (OriginProtocol: ProtocolDecision) onto Portico's
+//  1. Native pass-through when every resolved route declares protocol == "tollarch-decision".
+//  2. Direct Canonical IR projection (OriginProtocol: ProtocolDecision) onto Tollarch's
 //     universal multi-protocol model dispatcher (Chat / Responses / Anthropic Messages / Gemini),
 //     automatically inheriting entitlements, ReserveTx quota holds, B7 billing policies,
 //     GUARD1b text redaction/restoration, failover, and ledger audit traces with zero
@@ -63,13 +63,13 @@ func (g *Gateway) handleDecisions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Mode 1: Native portico-decision upstream passthrough.
+	// Mode 1: Native tollarch-decision upstream passthrough.
 	if nativeCands := g.peekNativeDecisionCandidates(r, ir.PublicModel, pp, show); len(nativeCands) > 0 {
 		r = g.withTask(r, nil)
 		asked := recordedModelName(ir.PublicModel)
 		first := nativeCands[0]
 		if first.slotRevision != 0 && asked != "" {
-			w.Header().Set("X-Portico-Slot", asked)
+			w.Header().Set("X-Tollarch-Slot", asked)
 		}
 		if g.rejectPausedSession(w, r, first, asked, decisionAPI, writeErr) {
 			return

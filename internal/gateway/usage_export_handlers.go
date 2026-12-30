@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 var focusCSVColumns = []string{
@@ -37,25 +37,25 @@ var focusCSVColumns = []string{
 	"BilledCost",
 	"EffectiveCost",
 	"BillingCurrency",
-	"x_portico_request_id",
-	"x_portico_user_id",
-	"x_portico_key_id",
-	"x_portico_deployment_id",
-	"x_portico_status",
-	"x_portico_price_source",
-	"x_portico_cost_pending",
-	"x_portico_principal_kind",
-	"x_portico_team_id",
-	"x_portico_run_id",
-	"x_portico_native_cost",
-	"x_portico_native_currency",
-	"x_portico_fx_rate",
-	"x_portico_funding_mode", "x_portico_subscription_id", "x_portico_subscription_label",
-	"x_portico_subscription_estimate", "x_portico_subscription_estimate_currency",
-	"x_portico_subscription_ids", "x_portico_selected_subscription_id", "x_portico_selected_deployment_ids",
-	"x_portico_charge",
-	"x_portico_admin_test",
-	"x_portico_quota_exempt",
+	"x_tollarch_request_id",
+	"x_tollarch_user_id",
+	"x_tollarch_key_id",
+	"x_tollarch_deployment_id",
+	"x_tollarch_status",
+	"x_tollarch_price_source",
+	"x_tollarch_cost_pending",
+	"x_tollarch_principal_kind",
+	"x_tollarch_team_id",
+	"x_tollarch_run_id",
+	"x_tollarch_native_cost",
+	"x_tollarch_native_currency",
+	"x_tollarch_fx_rate",
+	"x_tollarch_funding_mode", "x_tollarch_subscription_id", "x_tollarch_subscription_label",
+	"x_tollarch_subscription_estimate", "x_tollarch_subscription_estimate_currency",
+	"x_tollarch_subscription_ids", "x_tollarch_selected_subscription_id", "x_tollarch_selected_deployment_ids",
+	"x_tollarch_charge",
+	"x_tollarch_admin_test",
+	"x_tollarch_quota_exempt",
 }
 
 type focusQuery struct {
@@ -163,8 +163,8 @@ func parseQueryEnd(raw string) (time.Time, error) {
 // Route mounting in gateway.go occurs during integration/Wave 3; this handler enforces admin-only auth (INV-10),
 // unknown-cost truthiness (INV-03/INV-14), and CSV formula injection neutralization.
 func (g *Gateway) handleUsageExportFOCUS(w http.ResponseWriter, r *http.Request) {
-	if w.Header().Get("X-Portico-Request-Id") == "" {
-		w.Header().Set("X-Portico-Request-Id", newID())
+	if w.Header().Get("X-Tollarch-Request-Id") == "" {
+		w.Header().Set("X-Tollarch-Request-Id", newID())
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Vary", "Authorization, X-API-Key, Cookie")
@@ -216,7 +216,7 @@ func (g *Gateway) handleUsageExportFOCUS(w http.ResponseWriter, r *http.Request)
 	var writeErr error
 	startCSV := func() error {
 		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
-		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="portico-focus-usage-%s.csv"`, time.Now().UTC().Format("20060102")))
+		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="tollarch-focus-usage-%s.csv"`, time.Now().UTC().Format("20060102")))
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		cw = csv.NewWriter(w)
 		if err := cw.Write(focusCSVColumns); err != nil {
@@ -456,12 +456,12 @@ func isUsageClientDisconnect(ctx context.Context, err error, responseWrite bool)
 
 func logUsageClientDisconnect(w http.ResponseWriter, message string, err error) {
 	reason, _ := usageErrorReason(err)
-	slog.Info(message, "request_id", w.Header().Get("X-Portico-Request-Id"), "error", reason)
+	slog.Info(message, "request_id", w.Header().Get("X-Tollarch-Request-Id"), "error", reason)
 }
 
 func logUsageReadError(w http.ResponseWriter, message string, err error) {
 	reason, _ := usageErrorReason(err)
-	slog.Error(message, "request_id", w.Header().Get("X-Portico-Request-Id"), "error", reason)
+	slog.Error(message, "request_id", w.Header().Get("X-Tollarch-Request-Id"), "error", reason)
 }
 
 // usageErrorReason is the text of err for the log. database/sql can include the
@@ -533,7 +533,7 @@ func formatFOCUSSelection(ev meter.LedgerEvent, subscription string) []string {
 		chargeEnd = created.Add(time.Duration(ev.LatencyMS) * time.Millisecond).UTC().Format(time.RFC3339Nano)
 	}
 
-	serviceName := "Portico AI Gateway"
+	serviceName := "Tollarch AI Gateway"
 	if strings.HasPrefix(ev.Capability, "model:") {
 		serviceName = "AI Model Inference"
 	} else if strings.HasPrefix(ev.Capability, "tool:") {
@@ -588,7 +588,7 @@ func formatFOCUSSelection(ev meter.LedgerEvent, subscription string) []string {
 		"AI and Machine Learning",
 		sanitizeCSVCell(serviceName),
 		sanitizeCSVCell(providerName),
-		"Portico",
+		"Tollarch",
 		sanitizeCSVCell(resourceID),
 		sanitizeCSVCell(resourceName),
 		qtyStr,
@@ -737,7 +737,7 @@ func deriveFOCUSProviderName(ev meter.LedgerEvent) string {
 	if ev.ChannelID != "" {
 		return ev.ChannelID
 	}
-	return "portico"
+	return "tollarch"
 }
 
 func deriveFOCUSQuantity(ev meter.LedgerEvent) (string, string) {
@@ -789,7 +789,7 @@ func formatMicrodollarsUSD(v int64) string {
 }
 
 func sanitizeExportKeyID(keyID string) string {
-	if strings.HasPrefix(keyID, "ptc_") || strings.HasPrefix(keyID, "pk-") {
+	if access.HasPersonalKeyPrefix(keyID) || strings.HasPrefix(keyID, "pk-") {
 		return maskKeyPrefix(keyID)
 	}
 	return keyID

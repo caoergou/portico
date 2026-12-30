@@ -195,7 +195,7 @@ func TestEmbeddedModelsDevSnapshotOffline(t *testing.T) {
 	// digest) and the validator together until the next snapshot refresh.
 	wantGenerator := snapshot.GeneratorSHA256
 	if fmt.Sprintf("%x", sha256.Sum256(embeddedSnapshotJSON)) == "7759c2daeeb018de35baaaf4e2dadfa0678132bfbb273abd078b3ca02302d59b" {
-		wantGenerator = "89b4290ea62d8e354f4dc9e52274ddb4162d13f0514968c0903fd917b30afa26"
+		wantGenerator = "288ae462906caa4b54919a64034dc7cad56dafbce3e638d972d80dad40a60095"
 	}
 	if currentSHA := fmt.Sprintf("%x", sha256.Sum256(generator)); currentSHA != wantGenerator {
 		t.Fatalf("embedded snapshot generator_sha256 mismatch: got %q, want %q", currentSHA, wantGenerator)
@@ -467,7 +467,7 @@ func TestCatalogSnapshotGeneratorReproducible(t *testing.T) {
 		t.Fatalf("unexpected generator metadata: %+v", snapshot)
 	}
 	if bytes.Contains(first, []byte("release_date")) || bytes.Contains(first, []byte("unused")) || bytes.Contains(first, []byte("extra")) || bytes.Contains(first, []byte("ignored")) {
-		t.Fatal("generator retained fields Portico does not consume")
+		t.Fatal("generator retained fields Tollarch does not consume")
 	}
 	model := snapshot.Providers["example"].Models["current"]
 	if model.ToolCall == nil || !*model.ToolCall || model.Reasoning == nil || *model.Reasoning || model.StructuredOutput != nil {
@@ -553,9 +553,9 @@ func TestCatalogMirrorLoadsFixtureWithoutPublicNetwork(t *testing.T) {
 		CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse },
 	}
 	t.Cleanup(func() { syncClient = previousClient })
-	t.Setenv("PORTICO_CATALOG_URL", mirror.URL)
+	t.Setenv("TOLLARCH_CATALOG_URL", mirror.URL)
 	c := NewEmbedded()
-	if err := c.Load(context.Background(), os.Getenv("PORTICO_CATALOG_URL")); err != nil {
+	if err := c.Load(context.Background(), os.Getenv("TOLLARCH_CATALOG_URL")); err != nil {
 		t.Fatal(err)
 	}
 	model, ok := c.Lookup("mirror", "current")
@@ -699,9 +699,9 @@ func containsSecretFold(text, secret string) bool {
 
 func TestSelfhostCatalogSyncDefaultsOn(t *testing.T) {
 	for path, expected := range map[string]string{
-		"../../deploy/selfhost/portico.yaml": `catalog_url: "${PORTICO_CATALOG_URL:-https://models.dev/api.json}"`,
-		"../../deploy/selfhost/compose.yaml": `PORTICO_CATALOG_URL: ${PORTICO_CATALOG_URL:-https://models.dev/api.json}`,
-		"../../deploy/selfhost/.env.example": `PORTICO_CATALOG_URL=https://models.dev/api.json`,
+		"../../deploy/selfhost/tollarch.yaml": `catalog_url: "${TOLLARCH_CATALOG_URL:-https://models.dev/api.json}"`,
+		"../../deploy/selfhost/compose.yaml":  `TOLLARCH_CATALOG_URL: ${TOLLARCH_CATALOG_URL:-https://models.dev/api.json}`,
+		"../../deploy/selfhost/.env.example":  `TOLLARCH_CATALOG_URL=https://models.dev/api.json`,
 	} {
 		body, err := os.ReadFile(path)
 		if err != nil {

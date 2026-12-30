@@ -5,9 +5,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/quota"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/quota"
 )
 
 // managedProvider stands for every model of the connected accounts in a capability ID.

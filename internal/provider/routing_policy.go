@@ -51,7 +51,7 @@ func ExtractRoutingPolicy(body map[string]any) (RoutingPolicy, bool, error) {
 	if !ok {
 		return RoutingPolicy{}, false, nil
 	}
-	delete(body, "provider") // Portico control field; never forward upstream.
+	delete(body, "provider") // Tollarch control field; never forward upstream.
 	raw, err := json.Marshal(rawVal)
 	if err != nil {
 		return RoutingPolicy{}, true, &RoutingPolicyError{
@@ -285,7 +285,7 @@ func (p RoutingPolicy) OrderRank(id string) int {
 func (p RoutingPolicy) CheckPinnedProvider(id string) error {
 	if !p.Allows(id) {
 		return &RoutingPolicyError{
-			Code: "conflicting_provider_filters", Field: "X-Portico-Channel", Message: "the pinned deployment conflicts with the provider routing filter",
+			Code: "conflicting_provider_filters", Field: "X-Tollarch-Channel", Message: "the pinned deployment conflicts with the provider routing filter",
 		}
 	}
 	return nil

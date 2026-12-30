@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/model"
-	"github.com/caoergou/portico/internal/quota/hold"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/model"
+	"github.com/caoergou/tollarch/internal/quota/hold"
 )
 
 // costRows has a request for every verdict, named after it.

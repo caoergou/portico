@@ -12,11 +12,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/db"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/quota"
-	"github.com/caoergou/portico/internal/quota/hold"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/db"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/quota"
+	"github.com/caoergou/tollarch/internal/quota/hold"
 )
 
 func onBothStores(t *testing.T, run func(*testing.T, *env)) {
@@ -244,7 +244,7 @@ func TestCanceledRequestHoldByCause(t *testing.T) {
 				if hits.Load() != 1 {
 					t.Fatalf("hits=%d status=%d %s", hits.Load(), rec.Code, rec.Body)
 				}
-				id := rec.Header().Get("X-Portico-Request-Id")
+				id := rec.Header().Get("X-Tollarch-Request-Id")
 				var status, created, settled string
 				var pending int
 				if err := e.g.Access.SQLiteStore().DB().QueryRow(rebindFor(e, `SELECT status,cost_pending,created_at,settled_at FROM ledger_events WHERE request_id=?`), id).Scan(&status, &pending, &created, &settled); err != nil {

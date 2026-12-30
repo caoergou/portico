@@ -12,12 +12,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/config"
+	"github.com/caoergou/tollarch/internal/config"
 )
 
 func TestUseStoreRejectsInvalidState(t *testing.T) {
 	dir := t.TempDir()
-	dbPath := filepath.Join(dir, "portico.db")
+	dbPath := filepath.Join(dir, "tollarch.db")
 	path := filepath.Join(dir, "state.json")
 	svc := New(&config.Config{})
 	for _, contents := range []string{`{"users":{},`, "null"} {
@@ -439,7 +439,7 @@ func TestClassifyKeyClientAndStorage(t *testing.T) {
 	}
 	// 强制 checkpoint 后扫描整个 SQLite 文件和 state.json，确保原始 User-Agent 零落盘。
 	_, _ = svc.SQLiteStore().DB().Exec(`PRAGMA wal_checkpoint(TRUNCATE)`)
-	for _, file := range []string{filepath.Join(dir, "portico.db"), filepath.Join(dir, "portico.db-wal"), statePath} {
+	for _, file := range []string{filepath.Join(dir, "tollarch.db"), filepath.Join(dir, "tollarch.db-wal"), statePath} {
 		data, readErr := os.ReadFile(file)
 		if readErr != nil {
 			continue

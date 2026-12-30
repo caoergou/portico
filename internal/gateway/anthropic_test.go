@@ -12,7 +12,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/caoergou/portico/internal/model"
+	"github.com/caoergou/tollarch/internal/model"
 )
 
 func (e *env) anthropic(key string, body map[string]any) (int, string) {
@@ -108,7 +108,7 @@ func TestManagedChannelRejectsUnsupportedTranslationBeforeCallingSupplier(t *tes
 		{"malformed base64 image without media_type", "anthropic", "image", `"messages":[{"role":"user","content":[{"type":"text","text":"describe"},{"type":"image","source":{"type":"base64","data":"image-only-for-test"}}]}]`},
 		{"image in tool result", "anthropic", "image", `"stream":true,"messages":[{"role":"user","content":[{"type":"tool_result","tool_use_id":"call-1","content":[{"type":"image","source":{"type":"base64","media_type":"image/png","data":"iVBORw0KGgo="}}]}]}]`},
 		{"document block", "anthropic", "document", `"messages":[{"role":"user","content":[{"type":"document","source":{"type":"base64","media_type":"application/pdf","data":"JVBERi0="}}]}]`},
-		{"server tool use block", "anthropic", "server_tool_use", `"messages":[{"role":"assistant","content":[{"type":"server_tool_use","id":"srvtoolu_1","name":"web_search","input":{"query":"portico"}}]},{"role":"user","content":"next"}]`},
+		{"server tool use block", "anthropic", "server_tool_use", `"messages":[{"role":"assistant","content":[{"type":"server_tool_use","id":"srvtoolu_1","name":"web_search","input":{"query":"tollarch"}}]},{"role":"user","content":"next"}]`},
 		{"hosted search alongside custom tool", "anthropic", "web_search", `"tools":[{"name":"local","input_schema":{"type":"object"}},{"type":"web_search_20250305","name":"web_search"}],"messages":[{"role":"user","content":"search"}]`},
 		{"strict output format", "anthropic", "output_config", `"output_config":{"format":{"type":"json_schema"}},"messages":[{"role":"user","content":"data"}]`},
 		{"top_k sampling parameter", "anthropic", "top_k", `"top_k":40,"messages":[{"role":"user","content":"data"}]`},
@@ -146,9 +146,9 @@ func TestManagedChannelRejectsUnsupportedTranslationBeforeCallingSupplier(t *tes
 				t.Fatalf("rejected request reached supplier: %d calls", calls)
 			}
 			row := mustLedgerRecent(t, e.g.Ledger, "bob", 1)[0]
-			if w.Header().Get("X-Portico-Request-Id") == "" || row.RequestID != w.Header().Get("X-Portico-Request-Id") ||
+			if w.Header().Get("X-Tollarch-Request-Id") == "" || row.RequestID != w.Header().Get("X-Tollarch-Request-Id") ||
 				row.Status != "error" || row.RequestedModel != target || row.Plugin != "" || row.UpstreamModel != "" ||
-				len(row.Dims) != 0 || w.Header().Get("X-Portico-Provider") != "" {
+				len(row.Dims) != 0 || w.Header().Get("X-Tollarch-Provider") != "" {
 				t.Fatalf("audit does not describe a local rejection: %+v", row)
 			}
 		})
@@ -293,16 +293,16 @@ func TestMessagesToChatCodingSessionFailedToolImagesAndCacheControl(t *testing.T
 			if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "Fixed the failing test.") {
 				t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
 			}
-			compatWarns := w.Header().Get("X-Portico-Compat-Warnings")
+			compatWarns := w.Header().Get("X-Tollarch-Compat-Warnings")
 			if !strings.Contains(compatWarns, model.WarnStrippedUnsupportedCacheControl) {
-				t.Fatalf("expected %s in X-Portico-Compat-Warnings, got %q", model.WarnStrippedUnsupportedCacheControl, compatWarns)
+				t.Fatalf("expected %s in X-Tollarch-Compat-Warnings, got %q", model.WarnStrippedUnsupportedCacheControl, compatWarns)
 			}
 			if !strings.Contains(compatWarns, model.WarnStrippedForeignReasoningEnvelope) {
-				t.Fatalf("expected %s in X-Portico-Compat-Warnings, got %q", model.WarnStrippedForeignReasoningEnvelope, compatWarns)
+				t.Fatalf("expected %s in X-Tollarch-Compat-Warnings, got %q", model.WarnStrippedForeignReasoningEnvelope, compatWarns)
 			}
 			for _, k := range []string{"anthropic-beta", "context_management"} {
 				if !strings.Contains(compatWarns, model.WarnAutoStrippedVendorParamPrefix+k) {
-					t.Fatalf("expected stripped %s in X-Portico-Compat-Warnings, got %q", k, compatWarns)
+					t.Fatalf("expected stripped %s in X-Tollarch-Compat-Warnings, got %q", k, compatWarns)
 				}
 			}
 			if len(seenBeta) != 1 || seenBeta[0] != "" || seenBodies[0]["context_management"] != nil {
@@ -399,7 +399,7 @@ func TestChatViaMessagesWithDefaultThinking(t *testing.T) {
 					t.Fatalf("protected state or unusable tool escaped: %s", result)
 				}
 				row := mustLedgerRecent(t, e.g.Ledger, "bob", 1)[0]
-				if row.Plugin != "channel-thinking" || row.RequestID == "" || row.RequestID != w.Header().Get("X-Portico-Request-Id") {
+				if row.Plugin != "channel-thinking" || row.RequestID == "" || row.RequestID != w.Header().Get("X-Tollarch-Request-Id") {
 					t.Fatalf("missing actual supplier attribution: %+v", row)
 				}
 				if tool {

@@ -102,7 +102,7 @@ var (
 )
 
 // HarnessManifest is a declarative, zero-code-execution specification for integrating
-// a coding or agent harness with Portico.
+// a coding or agent harness with Tollarch.
 type HarnessManifest struct {
 	ID           string       `yaml:"id" json:"id"`
 	DisplayName  string       `yaml:"display_name" json:"display_name"`

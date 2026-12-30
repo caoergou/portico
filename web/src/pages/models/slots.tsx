@@ -217,7 +217,7 @@ export function SlotsPanel({
   function startAdd() {
     reset()
     setAdding({
-      name: slots?.length ? "" : "portico/coding",
+      name: slots?.length ? "" : "tollarch/coding",
       target: pickDefaultTarget(models, slotNames),
       fallbacks: [],
     })
@@ -316,7 +316,7 @@ export function SlotsPanel({
                 aria-label={t("models.slotName")}
                 autoFocus
                 className="font-mono md:max-w-56"
-                placeholder="portico/coding"
+                placeholder="tollarch/coding"
                 value={adding.name}
                 onChange={e => { setAdding({ ...adding, name: e.target.value }); setFeedback(undefined) }}
               />

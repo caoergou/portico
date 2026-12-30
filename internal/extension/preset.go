@@ -3,7 +3,7 @@ package extension
 import (
 	"slices"
 
-	"github.com/caoergou/portico/internal/provider"
+	"github.com/caoergou/tollarch/internal/provider"
 )
 
 // A host preset has one reviewed provider, region, protocol and billing

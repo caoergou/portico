@@ -41,7 +41,7 @@ func TestSlotReviewSubscription(t *testing.T) {
 			// Use the administrator session for review and save, then verify the
 			// actual member request still reaches the approved destination.
 			admin := &env{g: e.g}
-			e.g.Cfg.PublicURL = "http://portico.test"
+			e.g.Cfg.PublicURL = "http://tollarch.test"
 			statsSession(t, admin)
 			body := fmt.Sprintf(`{"name":%q,"revision":%d,"primary_model":%q,"fallback_models":[]`, slot.Name, slot.Revision, tc.to+"-m")
 			w := limitsRequest(t, admin, "POST", reviewSlotURL, "admin", "", body+"}", 200)
@@ -82,7 +82,7 @@ func TestSlotUnchangedWriteKeepsSubscriptionApproval(t *testing.T) {
 	e.call(consentBob, slot.Name, "plan", 200, 1)
 	e.g.Bus.Wait()
 	admin := &env{g: e.g}
-	e.g.Cfg.PublicURL = "http://portico.test"
+	e.g.Cfg.PublicURL = "http://tollarch.test"
 	statsSession(t, admin)
 	body := fmt.Sprintf(`{"name":%q,"revision":%d,"primary_model":%q}`, slot.Name, slot.Revision, slot.PrimaryModel)
 	w := limitsRequest(t, admin, "PUT", adminSlotsPath, "admin", "", body, 200)
@@ -96,13 +96,13 @@ func TestSlotUnchangedWriteKeepsSubscriptionApproval(t *testing.T) {
 func TestSlotReviewedNoopKeepsLastChange(t *testing.T) {
 	e := replacementFixture(t)
 	saveReviewedSlot(t, e, updateCoding, getSlotDecision(t, e, updateCoding), 200)
-	const same = `{"name":"portico/coding","primary_model":"beta","fallback_models":[],"revision":2}`
+	const same = `{"name":"tollarch/coding","primary_model":"beta","fallback_models":[],"revision":2}`
 	review := getSlotDecision(t, e, same)
 	tampered := review
 	tampered.Token = "different-review"
 	saveReviewedSlot(t, e, same, tampered, 409)
 	saveReviewedSlot(t, e, same, review, 200)
-	current, ok := e.g.lookupSlot("portico/coding")
+	current, ok := e.g.lookupSlot("tollarch/coding")
 	previous, err := e.g.Access.PreviousSlotBindings(t.Context(), []modelSlot{current})
 	if err != nil || !ok || current.Revision != 2 || previous[current.Name].PrimaryModel != "alpha" {
 		t.Fatalf("unchanged save lost the last replacement: rev=%d, previous=%v, err=%v", current.Revision, previous, err)

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/caoergou/portico/internal/access"
+	"github.com/caoergou/tollarch/internal/access"
 )
 
 func TestUnknownModelSuggestionZeroLeakage(t *testing.T) {

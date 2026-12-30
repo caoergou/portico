@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/config"
+	"github.com/caoergou/tollarch/internal/config"
 )
 
 func seedReadOnlyFixture(t *testing.T, svc *Service) (plainKey string, keyMeta StoredKey) {
@@ -347,7 +347,7 @@ func TestReadOnlyAccessAndQuotaPathsDoNotBlockBehindWriteLock(t *testing.T) {
 	defer cancel()
 
 	svc := New(readOnlyTestConfig())
-	if err := svc.UseStore(filepath.Join(t.TempDir(), "portico.db")); err != nil {
+	if err := svc.UseStore(filepath.Join(t.TempDir(), "tollarch.db")); err != nil {
 		t.Fatalf("UseStore: %v", err)
 	}
 	t.Cleanup(func() { _ = svc.Close() })
@@ -414,7 +414,7 @@ var (
 
 func TestQuotaRepoImplementsWithReadTx(t *testing.T) {
 	svc := New(readOnlyTestConfig())
-	if err := svc.UseStore(filepath.Join(t.TempDir(), "portico.db")); err != nil {
+	if err := svc.UseStore(filepath.Join(t.TempDir(), "tollarch.db")); err != nil {
 		t.Fatalf("UseStore: %v", err)
 	}
 	t.Cleanup(func() { _ = svc.Close() })
@@ -438,7 +438,7 @@ func TestQuotaRepoImplementsWithReadTx(t *testing.T) {
 // TestKeyAmountCurrenciesFailsClosedWhenStoreClosed 验证底层存储关闭后 KeyAmountCurrencies fail-closed 返回错误，不得返回空切片（INV-03）。
 func TestKeyAmountCurrenciesFailsClosedWhenStoreClosed(t *testing.T) {
 	svc := New(readOnlyTestConfig())
-	if err := svc.UseStore(filepath.Join(t.TempDir(), "portico.db")); err != nil {
+	if err := svc.UseStore(filepath.Join(t.TempDir(), "tollarch.db")); err != nil {
 		t.Fatalf("UseStore: %v", err)
 	}
 	capMicros := int64(100_000)
@@ -463,7 +463,7 @@ func TestWithQuotaReadRejectsMutations(t *testing.T) {
 		name string
 		path string
 	}{
-		{name: "file", path: filepath.Join(t.TempDir(), "portico.db")},
+		{name: "file", path: filepath.Join(t.TempDir(), "tollarch.db")},
 		{name: "memory", path: ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

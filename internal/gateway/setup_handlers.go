@@ -18,10 +18,10 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/auth"
-	"github.com/caoergou/portico/internal/config"
-	setupfiles "github.com/caoergou/portico/internal/setup"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/auth"
+	"github.com/caoergou/tollarch/internal/config"
+	setupfiles "github.com/caoergou/tollarch/internal/setup"
 )
 
 type setupState struct {
@@ -38,7 +38,7 @@ type setupState struct {
 // The web build bundles all locales with the page scripts. Allow new chunks
 // automatically, but never expose a directory, source maps or unrelated files.
 func setupAssets(fsys fs.FS) map[string]bool {
-	paths := map[string]bool{"/favicon.png": true, "/portico-light.svg": true, "/portico-dark.svg": true}
+	paths := map[string]bool{"/favicon.png": true, "/tollarch-light.svg": true, "/tollarch-dark.svg": true}
 	entries, _ := fs.ReadDir(fsys, "webui/dist/assets")
 	for _, entry := range entries {
 		if name := entry.Name(); entry.Type().IsRegular() && bundleFile(name) {
@@ -114,7 +114,7 @@ func (g *Gateway) PrepareSetup(ctx context.Context, dir, secret, backup string) 
 		}
 	})
 	context.AfterFunc(ctx, func() { s.expiryTimer.Stop() })
-	slog.Info("setup required: run docker compose exec portico portico-server setup-token (Compose) or docker exec <container> portico-server setup-token (Docker); the setup code expires in one hour")
+	slog.Info("setup required: run docker compose exec tollarch tollarch-server setup-token (Compose) or docker exec <container> tollarch-server setup-token (Docker); the setup code expires in one hour")
 	return nil
 }
 
@@ -140,8 +140,8 @@ func (s *setupState) clearToken() {
 }
 
 func setupNotFound(w http.ResponseWriter, r *http.Request) {
-	if w.Header().Get("X-Portico-Request-Id") == "" {
-		w.Header().Set("X-Portico-Request-Id", newID())
+	if w.Header().Get("X-Tollarch-Request-Id") == "" {
+		w.Header().Set("X-Tollarch-Request-Id", newID())
 	}
 	http.NotFound(w, r)
 }
@@ -163,7 +163,7 @@ func (g *Gateway) setupGate(next http.Handler) http.Handler {
 			return
 		}
 		w.Header().Set("Cache-Control", "no-store")
-		w.Header().Set("X-Portico-Request-Id", newID())
+		w.Header().Set("X-Tollarch-Request-Id", newID())
 		// 初始化完成前阻断所有 API 前缀（含原生 Gemini /v1beta）并返回 503 setup_required。
 		for _, prefix := range []string{"/admin/api", "/portal/api", "/api/v1", "/v1", "/v1beta", "/mcp", "/auth"} {
 			if p == prefix || strings.HasPrefix(p, prefix+"/") {
@@ -209,12 +209,12 @@ func serveAccountPage(w http.ResponseWriter, r *http.Request, setup *setupState,
 		content := strings.Replace(string(page), "<script>", `<script nonce="`+nonce+`">`, 1)
 		// 已完成初始化后注入关闭元标签，提示用户前往登录页而不是暴露裸 404。
 		if closed {
-			content = strings.Replace(content, "</head>", `<meta name="portico-setup-closed" content="1">`+"</head>", 1)
+			content = strings.Replace(content, "</head>", `<meta name="tollarch-setup-closed" content="1">`+"</head>", 1)
 		}
 		// No extra request before first sign-in. An empty meta means a locked,
 		// invalid configuration. Never reflect the raw setting or setup token.
 		if setup != nil && setup.configuredURL != "" {
-			meta := `<meta name="portico-public-url" content="` + html.EscapeString(setup.publicOrigin("")) + `">`
+			meta := `<meta name="tollarch-public-url" content="` + html.EscapeString(setup.publicOrigin("")) + `">`
 			content = strings.Replace(content, "</head>", meta+"</head>", 1)
 		}
 		_, _ = w.Write([]byte(content))
@@ -223,7 +223,7 @@ func serveAccountPage(w http.ResponseWriter, r *http.Request, setup *setupState,
 
 func (g *Gateway) handleSetup(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("X-Portico-Request-Id", newID())
+	w.Header().Set("X-Tollarch-Request-Id", newID())
 	if g.setup == nil {
 		http.NotFound(w, r)
 		return
@@ -267,7 +267,7 @@ func (g *Gateway) handleSetup(w http.ResponseWriter, r *http.Request) {
 	if in.Name == "" {
 		in.Name = strings.SplitN(in.Email, "@", 2)[0]
 	}
-	id := w.Header().Get("X-Portico-Request-Id")
+	id := w.Header().Get("X-Tollarch-Request-Id")
 	in.Token = strings.TrimSpace(in.Token)
 	status, code, message, user, backup := g.finishSetup(r.Context(), in.Token, publicURL, in.Name, in.Email, in.Password, id, g.clientPeer(r))
 	if status != 200 {
@@ -289,7 +289,7 @@ func (g *Gateway) finishSetup(ctx context.Context, token, publicURL, name, email
 	now := time.Now()
 	if !now.Before(s.expires) || s.token == "" {
 		s.clearToken()
-		return 410, "token_expired", "Restart Portico to get a new setup code.", "", false
+		return 410, "token_expired", "Restart Tollarch to get a new setup code.", "", false
 	}
 	if now.Before(s.attempts[source]) {
 		return 429, "try_later", "Wait and try again.", "", false
@@ -324,7 +324,7 @@ func (g *Gateway) finishSetup(ctx context.Context, token, publicURL, name, email
 
 func (g *Gateway) handleSetupBackup(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("X-Portico-Request-Id", newID())
+	w.Header().Set("X-Tollarch-Request-Id", newID())
 	s := g.setup
 	if s == nil || s.active.Load() || g.Auth == nil {
 		http.NotFound(w, r)
@@ -354,6 +354,6 @@ func (g *Gateway) handleSetupBackup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/octet-stream")
-	w.Header().Set("Content-Disposition", `attachment; filename="portico-credential-key.txt"`)
+	w.Header().Set("Content-Disposition", `attachment; filename="tollarch-credential-key.txt"`)
 	_, _ = w.Write([]byte(value + "\n"))
 }

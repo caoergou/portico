@@ -125,7 +125,7 @@ func (m Model) at(now time.Time) Model {
 	return m
 }
 
-// Model is what Portico uses from a models.dev entry.
+// Model is what Tollarch uses from a models.dev entry.
 type Model struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
@@ -469,7 +469,7 @@ func (c *Catalog) loadWithClient(ctx context.Context, rawURL string, client *htt
 	if err != nil {
 		return c.setErr(err)
 	}
-	req.Header.Set("User-Agent", "portico/0 (+https://github.com/caoergou/portico)")
+	req.Header.Set("User-Agent", "tollarch/0 (+https://github.com/caoergou/tollarch)")
 	req.Header.Set("Accept", "application/json")
 	if client == nil {
 		client = c.httpClient()

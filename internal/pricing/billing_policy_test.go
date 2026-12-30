@@ -3,8 +3,8 @@ package pricing
 import (
 	"testing"
 
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/manifest"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/manifest"
 )
 
 func TestResolve_CNYDiscountAndCodingPlan(t *testing.T) {

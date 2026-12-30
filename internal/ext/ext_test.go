@@ -284,7 +284,7 @@ func TestOTLPMeterSinkExportsContentFreeJSON(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	sink, err := NewOTLPMeterSink("portico-test", WebhookConfig{
+	sink, err := NewOTLPMeterSink("tollarch-test", WebhookConfig{
 		ID:       "otlp-1",
 		Endpoint: srv.URL + "/v1/logs",
 		Client:   srv.Client(),

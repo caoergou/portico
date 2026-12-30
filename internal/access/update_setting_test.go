@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/caoergou/portico/internal/config"
+	"github.com/caoergou/tollarch/internal/config"
 )
 
 func TestUpdateSettingRejectsMismatchedAuditTarget(t *testing.T) {

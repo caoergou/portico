@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/manifest"
+	"github.com/caoergou/tollarch/internal/manifest"
 )
 
 // 官方文档，核实于 2026-12-18：

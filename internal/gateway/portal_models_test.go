@@ -12,15 +12,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/auth"
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/auth"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
 func TestPortalsUseRoutableModelProtocols(t *testing.T) {
 	e := setup(t)
-	t.Setenv("PORTICO_CHANNEL_KEY_EAST", "example")
+	t.Setenv("TOLLARCH_CHANNEL_KEY_EAST", "example")
 	r := testChannel("https://deployment.example")
 	r.ID, r.Protocol, r.CredentialEnv = "responses", "openai-responses", ""
 	if _, err := e.g.saveChannel(r, true); err != nil {
@@ -48,7 +48,7 @@ func TestPortalsUseRoutableModelProtocols(t *testing.T) {
 		}
 	}
 	check([]any{"anthropic", "openai-chat", "openai-responses", "gemini"}, true)
-	t.Setenv("PORTICO_CHANNEL_KEY_EAST", "")
+	t.Setenv("TOLLARCH_CHANNEL_KEY_EAST", "")
 	check([]any{"openai-responses", "openai-chat", "anthropic", "gemini"}, false)
 	_, admin, _ := e.do("GET", "/admin/api/channels", "ka", nil)
 	state := admin["channel_status"].(map[string]any)["messages"].(map[string]any)
@@ -64,13 +64,13 @@ func TestPortalsUseRoutableModelProtocols(t *testing.T) {
 
 func TestAdminModelFormatsUseOnlyRoutableProviders(t *testing.T) {
 	e := setup(t)
-	t.Setenv("PORTICO_CHANNEL_KEY_EAST", "example")
+	t.Setenv("TOLLARCH_CHANNEL_KEY_EAST", "example")
 	for _, protocol := range []string{"openai-chat", "anthropic", "openai-responses", "gemini"} {
 		c := testChannel("https://" + protocol + ".example")
 		c.ID, c.Protocol, c.CredentialEnv = protocol, protocol, ""
 		switch protocol {
 		case "anthropic":
-			c.BaseURL, c.CredentialEnv = "https://messages.example", "PORTICO_CHANNEL_KEY_EAST"
+			c.BaseURL, c.CredentialEnv = "https://messages.example", "TOLLARCH_CHANNEL_KEY_EAST"
 		case "openai-responses":
 			c.Enabled = false
 		case "gemini":
@@ -100,7 +100,7 @@ func TestAdminModelFormatsUseOnlyRoutableProviders(t *testing.T) {
 		}
 	}
 	check([]string{"openai-chat", "anthropic"}, []string{"openai-responses", "gemini"}, true)
-	t.Setenv("PORTICO_CHANNEL_KEY_EAST", "")
+	t.Setenv("TOLLARCH_CHANNEL_KEY_EAST", "")
 	check([]string{"openai-chat"}, []string{"anthropic", "openai-responses", "gemini"}, false)
 }
 
@@ -164,15 +164,15 @@ func TestPortalWithoutConfiguredCapabilities(t *testing.T) {
 
 func TestAdminSeesOnlyPresetCredentialReadiness(t *testing.T) {
 	e := setup(t)
-	t.Setenv("PORTICO_CHANNEL_KEY_DEEPSEEK", "example-credential")
-	t.Setenv("PORTICO_CHANNEL_KEY_OPENAI", "")
-	t.Setenv("PORTICO_CHANNEL_KEY_PRIVATE", "private-value")
+	t.Setenv("TOLLARCH_CHANNEL_KEY_DEEPSEEK", "example-credential")
+	t.Setenv("TOLLARCH_CHANNEL_KEY_OPENAI", "")
+	t.Setenv("TOLLARCH_CHANNEL_KEY_PRIVATE", "private-value")
 	code, data, raw := e.do("GET", "/admin/api/channels", "ka", nil)
 	flags, ok := data["preset_credentials"].(map[string]any)
-	if code != 200 || !ok || flags["PORTICO_CHANNEL_KEY_DEEPSEEK"] != true || flags["PORTICO_CHANNEL_KEY_OPENAI"] != false {
+	if code != 200 || !ok || flags["TOLLARCH_CHANNEL_KEY_DEEPSEEK"] != true || flags["TOLLARCH_CHANNEL_KEY_OPENAI"] != false {
 		t.Fatal("expected boolean readiness for configured and missing preset credentials")
 	}
-	if _, found := flags["PORTICO_CHANNEL_KEY_PRIVATE"]; found || strings.Contains(raw, "example-credential") || strings.Contains(raw, "private-value") {
+	if _, found := flags["TOLLARCH_CHANNEL_KEY_PRIVATE"]; found || strings.Contains(raw, "example-credential") || strings.Contains(raw, "private-value") {
 		t.Fatal("credential summary included a secret value or an unrelated environment name")
 	}
 	if code, _, _ := e.do("GET", "/admin/api/channels", "kb", nil); code != 403 {
@@ -431,7 +431,7 @@ func TestPortalModelsDirectoryAndRedaction(t *testing.T) {
 
 func TestPortalModelPricesFollowManagedPriority(t *testing.T) {
 	e := setup(t)
-	const primaryKey, standbyKey = "PORTICO_CHANNEL_KEY_TEST_PRIMARY", "PORTICO_CHANNEL_KEY_TEST_STANDBY"
+	const primaryKey, standbyKey = "TOLLARCH_CHANNEL_KEY_TEST_PRIMARY", "TOLLARCH_CHANNEL_KEY_TEST_STANDBY"
 	t.Setenv(primaryKey, "example")
 	t.Setenv(standbyKey, "example")
 	int64Ptr := func(n int64) *int64 { return &n }
@@ -642,19 +642,19 @@ func TestPortalTryEndpoint(t *testing.T) {
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
 	e.g.Handler().ServeHTTP(rec, req)
-	if rec.Code != http.StatusBadRequest || rec.Header().Get("X-Portico-Request-Id") == "" {
-		t.Fatalf("expected 400 + X-Portico-Request-Id, got %d", rec.Code)
+	if rec.Code != http.StatusBadRequest || rec.Header().Get("X-Tollarch-Request-Id") == "" {
+		t.Fatalf("expected 400 + X-Tollarch-Request-Id, got %d", rec.Code)
 	}
 
-	// Oversized prompt (>4096 bytes) returns 400 with X-Portico-Request-Id.
+	// Oversized prompt (>4096 bytes) returns 400 with X-Tollarch-Request-Id.
 	bigPayload := fmt.Sprintf(`{"model":"mock/echo","prompt":%q}`, strings.Repeat("a", 4097))
 	bigReq := httptest.NewRequest(http.MethodPost, "/portal/api/try", strings.NewReader(bigPayload))
 	bigReq.Header.Set("Authorization", "Bearer kb")
 	bigReq.Header.Set("Content-Type", "application/json")
 	bigRec := httptest.NewRecorder()
 	e.g.Handler().ServeHTTP(bigRec, bigReq)
-	if bigRec.Code != http.StatusBadRequest || bigRec.Header().Get("X-Portico-Request-Id") == "" {
-		t.Fatalf("expected 400 + X-Portico-Request-Id for oversized prompt, got %d: %s", bigRec.Code, bigRec.Body.String())
+	if bigRec.Code != http.StatusBadRequest || bigRec.Header().Get("X-Tollarch-Request-Id") == "" {
+		t.Fatalf("expected 400 + X-Tollarch-Request-Id for oversized prompt, got %d: %s", bigRec.Code, bigRec.Body.String())
 	}
 
 	// Unentitled model returns 403 redacted error.
@@ -673,7 +673,7 @@ func TestPortalTryEndpoint(t *testing.T) {
 
 func TestOpenStandardRoutesMountedInHandler(t *testing.T) {
 	e := setup(t)
-	mgr, err := auth.New(context.Background(), auth.Config{Issuer: "mock", PublicURL: "http://portico.test"})
+	mgr, err := auth.New(context.Background(), auth.Config{Issuer: "mock", PublicURL: "http://tollarch.test"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -714,7 +714,7 @@ func TestOpenStandardRoutesMountedInHandler(t *testing.T) {
 		t.Fatalf("expected 200 empty body for HEAD /.well-known/agent-skills/index.json, got %d len=%d", headRec.Code, headRec.Body.Len())
 	}
 
-	// 2. /v1/me/limits rejects OIDC cookie with 401 + X-Portico-Request-Id, allows Bearer key.
+	// 2. /v1/me/limits rejects OIDC cookie with 401 + X-Tollarch-Request-Id, allows Bearer key.
 	cookieRec := httptest.NewRecorder()
 	setSession(e.g, cookieRec, "alice", time.Hour)
 	cookieReq := httptest.NewRequest(http.MethodGet, "/v1/me/limits", nil)
@@ -723,8 +723,8 @@ func TestOpenStandardRoutesMountedInHandler(t *testing.T) {
 	}
 	limCookieRec := httptest.NewRecorder()
 	h.ServeHTTP(limCookieRec, cookieReq)
-	if limCookieRec.Code != http.StatusUnauthorized || limCookieRec.Header().Get("X-Portico-Request-Id") == "" {
-		t.Fatalf("expected 401 + X-Portico-Request-Id for cookie on /v1/me/limits, got %d", limCookieRec.Code)
+	if limCookieRec.Code != http.StatusUnauthorized || limCookieRec.Header().Get("X-Tollarch-Request-Id") == "" {
+		t.Fatalf("expected 401 + X-Tollarch-Request-Id for cookie on /v1/me/limits, got %d", limCookieRec.Code)
 	}
 
 	limKeyReq := httptest.NewRequest(http.MethodGet, "/v1/me/limits", nil)

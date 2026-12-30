@@ -118,24 +118,24 @@ func Archive(list []*Skill) ([]byte, error) {
 // ~/.claude/skills and ~/.agents/skills. It replaces only folders it installed.
 func PullScript(base string) string {
 	return `#!/bin/sh
-# Install the skills Portico grants you. Usage: PORTICO_API_KEY=pk-... sh pull.sh
+# Install the skills Tollarch grants you. Usage: TOLLARCH_API_KEY=pk-... sh pull.sh
 set -eu
 # Accept the old variable for existing callers.
-PORTICO_API_KEY=${PORTICO_API_KEY:-${PORTICO_KEY:-}}
-: "${PORTICO_API_KEY:?set PORTICO_API_KEY to your gateway key}"
+TOLLARCH_API_KEY=${TOLLARCH_API_KEY:-${TOLLARCH_KEY:-}}
+: "${TOLLARCH_API_KEY:?set TOLLARCH_API_KEY to your gateway key}"
 BASE='` + base + `'
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
-curl -fsSL -H "Authorization: Bearer $PORTICO_API_KEY" "$BASE/v1/skills.tar.gz" -o "$TMP/skills.tgz"
+curl -fsSL -H "Authorization: Bearer $TOLLARCH_API_KEY" "$BASE/v1/skills.tar.gz" -o "$TMP/skills.tgz"
 mkdir "$TMP/x" && tar -xzf "$TMP/skills.tgz" -C "$TMP/x"
 for DEST in "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills" "$HOME/.agents/skills"; do
   mkdir -p "$DEST"
   for d in "$TMP/x"/*/; do
     n=$(basename "$d")
-    if [ -e "$DEST/$n" ] && [ ! -f "$DEST/$n/.portico" ]; then
-      echo "skip $DEST/$n (not installed by Portico)"; continue
+    if [ -e "$DEST/$n" ] && [ ! -f "$DEST/$n/.tollarch" ]; then
+      echo "skip $DEST/$n (not installed by Tollarch)"; continue
     fi
-    rm -rf "$DEST/$n" && cp -R "$d" "$DEST/$n" && echo "$BASE" > "$DEST/$n/.portico"
+    rm -rf "$DEST/$n" && cp -R "$d" "$DEST/$n" && echo "$BASE" > "$DEST/$n/.tollarch"
     echo "installed $DEST/$n"
   done
 done

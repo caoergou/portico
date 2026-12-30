@@ -8,7 +8,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/caoergou/portico/internal/extension"
+	"github.com/caoergou/tollarch/internal/extension"
 )
 
 var (

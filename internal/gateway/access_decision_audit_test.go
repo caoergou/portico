@@ -7,7 +7,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/caoergou/portico/internal/access"
+	"github.com/caoergou/tollarch/internal/access"
 )
 
 // decideAccess and revokeGrant change access as the console does, with a record of it.
@@ -122,7 +122,7 @@ func checkAccessDecisionAuditAtomicity(t *testing.T, fixture func(*testing.T) *e
 				t.Fatalf("unexpected grants after success: %+v", grants)
 			}
 			ev := checkAudit(1)[0]
-			if ev.Action != tc.action || ev.RequestID != ok.Header().Get("X-Portico-Request-Id") ||
+			if ev.Action != tc.action || ev.RequestID != ok.Header().Get("X-Tollarch-Request-Id") ||
 				ev.Actor != "alice" || ev.AuthMethod != "oidc_session" || ev.CreatedAt.IsZero() ||
 				ev.TargetName != "Carol Demo · mock/echo" {
 				t.Fatalf("unexpected audit event: %+v", ev)

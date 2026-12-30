@@ -1,9 +1,9 @@
 model = "granted-gpt"
-model_provider = "portico"
+model_provider = "tollarch"
 web_search = "disabled"
 
-[model_providers.portico]
-name = "Portico"
+[model_providers.tollarch]
+name = "Tollarch"
 base_url = "https://gateway.example/v1"
-env_key = "PORTICO_API_KEY"
+env_key = "TOLLARCH_API_KEY"
 wire_api = "responses"

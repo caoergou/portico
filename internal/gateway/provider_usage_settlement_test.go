@@ -12,9 +12,9 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
 func TestProviderUsageAndCacheSettlement(t *testing.T) {
@@ -119,7 +119,7 @@ func TestProviderUsageAndCacheSettlement(t *testing.T) {
 			if w.Code != http.StatusOK {
 				t.Fatalf("%s status=%d body=%s", clientPath.name, w.Code, w.Body.String())
 			}
-			reqID := w.Header().Get("X-Portico-Request-Id")
+			reqID := w.Header().Get("X-Tollarch-Request-Id")
 			var micro sql.NullInt64
 			var pending int
 			var inTok, outTok sql.NullInt64
@@ -145,7 +145,7 @@ func TestProviderUsageAndCacheSettlement(t *testing.T) {
 		if w.Code != http.StatusOK {
 			t.Fatalf("moonshot cached completion status=%d body=%s", w.Code, w.Body.String())
 		}
-		row := waitForAuditRow(t, e, w.Header().Get("X-Portico-Request-Id"))
+		row := waitForAuditRow(t, e, w.Header().Get("X-Tollarch-Request-Id"))
 		gotQuantities := map[string]float64{}
 		for _, d := range row.Dims {
 			gotQuantities[d.Dim] = d.Quantity
@@ -241,7 +241,7 @@ func TestProviderUsageAndCacheSettlement(t *testing.T) {
 		if w.Code != http.StatusOK {
 			t.Fatalf("alibaba status=%d body=%s", w.Code, w.Body.String())
 		}
-		reqID := w.Header().Get("X-Portico-Request-Id")
+		reqID := w.Header().Get("X-Tollarch-Request-Id")
 		var micro sql.NullInt64
 		var pending int
 		var priceSrc string
@@ -269,7 +269,7 @@ func TestProviderUsageAndCacheSettlement(t *testing.T) {
 		}
 		if err := e.g.Access.SQLiteStore().DB().QueryRow(
 			`SELECT microdollars, cost_pending, price_source, input_tokens, output_tokens FROM ledger_events WHERE request_id = ?`,
-			w3.Header().Get("X-Portico-Request-Id"),
+			w3.Header().Get("X-Tollarch-Request-Id"),
 		).Scan(&micro, &pending, &priceSrc, &inTok, &outTok); err != nil {
 			t.Fatal(err)
 		}
@@ -313,7 +313,7 @@ func TestProviderUsageAndCacheSettlement(t *testing.T) {
 		}
 		if err := e.g.Access.SQLiteStore().DB().QueryRow(
 			`SELECT microdollars, cost_pending, cache_write_tokens FROM ledger_events WHERE request_id = ?`,
-			w2.Header().Get("X-Portico-Request-Id"),
+			w2.Header().Get("X-Tollarch-Request-Id"),
 		).Scan(&micro, &pending, &cwTok); err != nil {
 			t.Fatal(err)
 		}
@@ -396,7 +396,7 @@ data: {"type":"message_stop"}
 			if hits.Load() != 1 || (!upstreamError && !success) || (upstreamError && w.Code != http.StatusServiceUnavailable) {
 				t.Fatalf("hits=%d status=%d, body=%s", hits.Load(), w.Code, w.Body)
 			}
-			id := w.Header().Get("X-Portico-Request-Id")
+			id := w.Header().Get("X-Tollarch-Request-Id")
 			if id == "" {
 				t.Fatal("missing request ID")
 			}
@@ -444,8 +444,8 @@ data: {"type":"message_stop"}
 				t.Error("retain only the known read quantity")
 			}
 			export := limitsRequest(t, e, "GET", "/admin/api/usage/export.csv?request_id="+id, "alice", "", "", 200)
-			byID, cols := failureReconciliationCSVRows(t, export, "x_portico_request_id")
-			if line := byID[id]; len(byID) != 1 || line == nil || line[cols["x_portico_cost_pending"]] != "true" || line[cols["BilledCost"]] != "" || line[cols["EffectiveCost"]] != "" {
+			byID, cols := failureReconciliationCSVRows(t, export, "x_tollarch_request_id")
+			if line := byID[id]; len(byID) != 1 || line == nil || line[cols["x_tollarch_cost_pending"]] != "true" || line[cols["BilledCost"]] != "" || line[cols["EffectiveCost"]] != "" {
 				t.Error("expected one matching CSV row with pending cost and no amount")
 			}
 		})

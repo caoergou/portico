@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/caoergou/portico/internal/guardrails"
+	"github.com/caoergou/tollarch/internal/guardrails"
 )
 
 // damagePolicy stores raw as the policy and starts the gateway again.

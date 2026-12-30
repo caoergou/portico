@@ -6,7 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
-	"github.com/caoergou/portico/internal/access"
+	"github.com/caoergou/tollarch/internal/access"
 	"net/http"
 	"net/mail"
 	"strings"
@@ -15,7 +15,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/caoergou/portico/internal/auth"
+	"github.com/caoergou/tollarch/internal/auth"
 )
 
 const maxSourceLogins = 60
@@ -152,7 +152,7 @@ func (l *loginLimit) writeLimited(w http.ResponseWriter, pair loginPair) {
 
 func (g *Gateway) handlePasswordLogin(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("X-Portico-Request-Id", newID())
+	w.Header().Set("X-Tollarch-Request-Id", newID())
 	if g.setup == nil || g.setup.active.Load() || g.Auth == nil {
 		setupNotFound(w, r)
 		return
@@ -245,7 +245,7 @@ func accountDigest(token string) string {
 
 func accountResponse(w http.ResponseWriter) {
 	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("X-Portico-Request-Id", newID())
+	w.Header().Set("X-Tollarch-Request-Id", newID())
 }
 
 func (g *Gateway) accountLinksEnabled() bool { return g.setup != nil && !g.setup.active.Load() }
@@ -373,7 +373,7 @@ func (g *Gateway) redeemAccountLink(kind string) http.HandlerFunc {
 		}
 		defer release()
 		hash := auth.HashPassword(password)
-		user, version, err := store.RedeemAccountTokenWithSession(r.Context(), digest, kind, hash, name, w.Header().Get("X-Portico-Request-Id"), time.Now())
+		user, version, err := store.RedeemAccountTokenWithSession(r.Context(), digest, kind, hash, name, w.Header().Get("X-Tollarch-Request-Id"), time.Now())
 		if err != nil {
 			writeAccountLinkError(w, err)
 			return

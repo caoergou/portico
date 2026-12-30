@@ -65,7 +65,7 @@ export const PAGES: readonly PageDef[] = [
   { id: "changes", path: "/changes", admin: true, nav: true, icon: HistoryIcon },
 ]
 
-// The page a "portico login" link opens. It has no sidebar and is not a destination.
+// The page a "tollarch login" link opens. It has no sidebar and is not a destination.
 export const CLI_LOGIN_PATH = "/cli/login"
 export const cliCodePattern = /^[2-9A-Z]{4}-[2-9A-Z]{4}$/
 

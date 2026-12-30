@@ -10,15 +10,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/subscription"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/subscription"
 )
 
 func verifiedSubscriptions(t *testing.T) (*consentEnv, string) {
 	t.Helper()
 	e := newConsentEnv(t)
 	dir := t.TempDir()
-	t.Setenv("PORTICO_SUBSCRIPTION_DIR", dir)
+	t.Setenv("TOLLARCH_SUBSCRIPTION_DIR", dir)
 	e.g.agreements = nil
 	return e, dir
 }

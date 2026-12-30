@@ -33,8 +33,8 @@ func TestUnknownNamesWithASlash(t *testing.T) {
 	e.g.Cfg.ModelAliases = map[string]string{"fast": "mock/gone"}
 
 	for name, better := range map[string]string{
-		"portico/codin": "portico/coding", "mock/ech0": "mock/echo", "named-relay/pol": "named-relay/pool",
-		"nosuch/model": "", "portico/": "", "/coding": "", "fast": "",
+		"tollarch/codin": "tollarch/coding", "mock/ech0": "mock/echo", "named-relay/pol": "named-relay/pool",
+		"nosuch/model": "", "tollarch/": "", "/coding": "", "fast": "",
 	} {
 		want := `There is no model "` + name + `".`
 		if better != "" {

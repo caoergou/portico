@@ -11,7 +11,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
 type geminiProtocolCodec struct{}

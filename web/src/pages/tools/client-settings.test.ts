@@ -7,7 +7,7 @@ import { clients, type SetupClient } from "../reference/clients"
 import { availableModels } from "../reference/examples"
 import { configPath, keyCommand, keyPath, manual, settings, setupOptions, toolClients } from "./presets"
 
-// The settings that each real client was tried with, and the text that `portico setup` writes.
+// The settings that each real client was tried with, and the text that `tollarch setup` writes.
 const testdata = join(__dirname, "../../../../internal/clientcfg/testdata")
 const recorded = JSON.parse(readFileSync(join(testdata, "client-settings.json"), "utf8"))
 const written = (name: string) => readFileSync(join(testdata, "settings", name), "utf8")
@@ -17,7 +17,7 @@ const config = (client: SetupClient, platform: "unix" | "windows" = "unix") =>
   settings(client, models, { model: recorded.model }, platform, recorded.base)!.config
 
 describe("manual settings", () => {
-  it("covers every client that portico sets up", () => {
+  it("covers every client that tollarch sets up", () => {
     expect(Object.keys(recorded.clients).sort()).toEqual([...toolClients].sort())
   })
 
@@ -38,12 +38,12 @@ describe("manual settings", () => {
   })
 
   it.each(toolClients.filter((client) => keyPath(config(client))))("saves the key where %s reads it", (client) => {
-    const home = mkdtempSync(join(tmpdir(), "portico-key-"))
+    const home = mkdtempSync(join(tmpdir(), "tollarch-key-"))
     try {
       const file = join(home, keyPath(config(client)).slice(2))
       // Nobody else can read the file at the moment when the key goes into it, also when the file is there already.
       const watched = `umask 022; printf() { ls -l "${file}" >> "$HOME/modes"; command printf "$@"; }\n`
-      for (const key of ["ptc_old", recorded.key]) {
+      for (const key of ["tla_old", recorded.key]) {
         const run = spawnSync("sh", ["-c", watched + keyCommand(config(client), key)], { env: { HOME: home, PATH: process.env.PATH }, encoding: "utf8" })
         expect(run.status, run.stderr).toBe(0)
         chmodSync(file, 0o644)
@@ -64,7 +64,7 @@ describe("manual settings", () => {
   it("shows a placeholder until there is a key", () => {
     for (const client of clients) {
       const shown = config(client)
-      expect(manual(shown) + keyCommand(shown), client).toContain("YOUR_PORTICO_API_KEY")
+      expect(manual(shown) + keyCommand(shown), client).toContain("YOUR_TOLLARCH_API_KEY")
     }
   })
 })
@@ -75,7 +75,7 @@ describe("the recommended model", () => {
     const all = availableModels(models.map((m) => ({ ...m, availability: "ready", client_protocols: ["anthropic", "gemini", "openai-chat", "openai-responses"] })))!
     const shown = settings(client, all, { claudeTiers: chosen }, "unix", recorded.base)!.config
     expect(shown.model).toBe(model)
-    // Every version of portico writes what the command and the instructions name.
+    // Every version of tollarch writes what the command and the instructions name.
     expect(setupOptions(shown).map(([, name]) => name)).toEqual([model, ...(tiers ?? Object.values(shown.claudeTiers ?? {}))])
   })
 })

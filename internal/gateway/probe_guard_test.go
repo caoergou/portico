@@ -9,14 +9,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/guardrails"
+	"github.com/caoergou/tollarch/internal/guardrails"
 )
 
 func checkProbeDenied(t *testing.T, e *env, w *httptest.ResponseRecorder, status int, code string) {
 	t.Helper()
 	readActionable(t, w, status, code)
 	rows := mustLedgerRecent(t, e.g.Ledger, "", 1)
-	if len(rows) != 1 || rows[0].RequestID != w.Header().Get("X-Portico-Request-Id") ||
+	if len(rows) != 1 || rows[0].RequestID != w.Header().Get("X-Tollarch-Request-Id") ||
 		rows[0].Status != "denied" || len(rows[0].Attempts) != 0 || rows[0].CostPending ||
 		rows[0].Microdollars == nil || *rows[0].Microdollars != 0 {
 		t.Fatalf("a local refusal needs a trace without a provider attempt or a charge: %+v", rows)
@@ -40,7 +40,7 @@ func TestAdminProbesGuardTheFixedPrompt(t *testing.T) {
 				}
 				redact := action == guardrails.ActionRedactRestore
 				if w.Code != http.StatusOK || strings.Contains(body, "Reply with just") == redact ||
-					strings.Contains(body, "PORTICO_SECRET_CUSTOM") != redact || !strings.Contains(body, " OK.") {
+					strings.Contains(body, "TOLLARCH_SECRET_CUSTOM") != redact || !strings.Contains(body, " OK.") {
 					t.Fatalf("the provider did not receive the guarded prompt, HTTP %d", w.Code)
 				}
 				rows := mustLedgerRecent(t, e.g.Ledger, "", 1)
@@ -68,7 +68,7 @@ func TestAdminProbesKeepDecisionRouteChatFormat(t *testing.T) {
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var body struct{ Messages []struct{ Content string } }
 		if r.URL.Path != "/v1/chat/completions" || json.NewDecoder(r.Body).Decode(&body) != nil || len(body.Messages) != 1 ||
-			!strings.Contains(body.Messages[0].Content, "PORTICO_SECRET_CUSTOM") || strings.Contains(body.Messages[0].Content, "Reply") {
+			!strings.Contains(body.Messages[0].Content, "TOLLARCH_SECRET_CUSTOM") || strings.Contains(body.Messages[0].Content, "Reply") {
 			t.Error("expected the guarded Chat prompt on the decision route")
 		}
 		replyProbeChat(w, map[string]any{"content": "OK"})
@@ -163,7 +163,7 @@ func TestAdminProbesRestoreToolResultBeforeVerification(t *testing.T) {
 						replyProbeChat(w, map[string]any{"tool_calls": []any{map[string]any{"id": "probe-call", "type": "function", "function": map[string]any{"name": probeToolName, "arguments": "{}"}}}})
 						return
 					}
-					if len(body.Messages) != 3 || body.Messages[2].Role != "tool" || strings.Contains(body.Messages[2].Content, "PORTICO_SECRET_CUSTOM") != tc.redacted {
+					if len(body.Messages) != 3 || body.Messages[2].Role != "tool" || strings.Contains(body.Messages[2].Content, "TOLLARCH_SECRET_CUSTOM") != tc.redacted {
 						t.Error("the tool result did not follow the configured policy")
 						return
 					}
@@ -183,7 +183,7 @@ func TestAdminProbesRestoreToolResultBeforeVerification(t *testing.T) {
 					status, detail = "failed", "tool_result_mismatch"
 				}
 				if code != http.StatusOK || len(history) != 1 || history[0].Status != status || history[0].Detail != detail ||
-					len(history[0].RequestIDs) != 2 || strings.Contains(raw, "PORTICO_SECRET") {
+					len(history[0].RequestIDs) != 2 || strings.Contains(raw, "TOLLARCH_SECRET") {
 					t.Fatalf("expected %s, HTTP %d, saved %+v", detail, code, history)
 				}
 			})
@@ -238,7 +238,7 @@ func TestRetrievalProbeRedactsWithoutApplyingTheCountScan(t *testing.T) {
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var body struct{ Model, Input string }
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || r.URL.Path != "/v1/embeddings" ||
-			body.Model != "deployment-v1" || !strings.Contains(body.Input, "PORTICO_SECRET") || strings.Contains(body.Input, kindOn) {
+			body.Model != "deployment-v1" || !strings.Contains(body.Input, "TOLLARCH_SECRET") || strings.Contains(body.Input, kindOn) {
 			t.Error("the embedding probe did not send its redacted native body")
 		}
 		_, _ = w.Write([]byte(`{"data":[{"embedding":[0.1]}]}`))

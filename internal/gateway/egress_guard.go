@@ -8,8 +8,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/caoergou/portico/internal/guardrails"
-	"github.com/caoergou/portico/internal/model"
+	"github.com/caoergou/tollarch/internal/guardrails"
+	"github.com/caoergou/tollarch/internal/model"
 )
 
 const (
@@ -17,12 +17,12 @@ const (
 
 	// GuardrailActionHeader reports the enforced GUARD1b action when a request
 	// matches at least one guardrail rule (zero plaintext).
-	GuardrailActionHeader = "X-Portico-Guardrail-Action"
+	GuardrailActionHeader = "X-Tollarch-Guardrail-Action"
 	// GuardrailRedactedCountHeader reports the number of matched spans in the
 	// request (zero plaintext).
-	GuardrailRedactedCountHeader = "X-Portico-Redacted-Count"
+	GuardrailRedactedCountHeader = "X-Tollarch-Redacted-Count"
 
-	dryRunSandboxSeed = "portico:guardrails:dry-run-sandbox:v1"
+	dryRunSandboxSeed = "tollarch:guardrails:dry-run-sandbox:v1"
 )
 
 // Only a built-in category can reach the caller, meter or hooks.

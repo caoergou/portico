@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/subscription"
+	"github.com/caoergou/tollarch/internal/subscription"
 )
 
 func TestAllowanceAcrossReaders(t *testing.T) {
@@ -110,7 +110,7 @@ func TestAllowanceEvidencePrecedence(t *testing.T) {
 func TestApprovedAllowanceOwnership(t *testing.T) {
 	e := newConsentEnv(t)
 	dir := t.TempDir()
-	t.Setenv("PORTICO_SUBSCRIPTION_DIR", dir)
+	t.Setenv("TOLLARCH_SUBSCRIPTION_DIR", dir)
 	e.g.agreements = nil
 	var ref string
 	for i, id := range []string{"first", "second"} {

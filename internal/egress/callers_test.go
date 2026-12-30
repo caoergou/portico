@@ -29,9 +29,9 @@ var dialers = map[string][]string{
 	"internal/catalog/catalog.go": {"http.Client"},
 	"internal/auth/session.go":    {"oidc.NewProvider"},
 	// Commands of their own: they run beside the server, not in it.
-	"cmd/portico-server/main.go":        {"http.Client"},                                              // healthcheck
-	"cmd/portico-server/keys_cmd.go":    {"http.Client", "http.Transport", "net.Dialer", "open dial"}, // the operator socket
-	"cmd/portico-server/migrate_cmd.go": {"sql.Open"},
+	"cmd/tollarch-server/main.go":        {"http.Client"},                                              // healthcheck
+	"cmd/tollarch-server/keys_cmd.go":    {"http.Client", "http.Transport", "net.Dialer", "open dial"}, // the operator socket
+	"cmd/tollarch-server/migrate_cmd.go": {"sql.Open"},
 	// SQLite files. PostgreSQL has its address from the configuration, and a demo never reads one.
 	"internal/access/sqlite_store.go": {"sql.Open"},
 	"internal/access/upgrade.go":      {"sql.Open"},
@@ -57,7 +57,7 @@ var opens = map[string][]string{
 func TestEveryDialerIsKnown(t *testing.T) {
 	found := map[string]map[string]bool{}
 	fset := token.NewFileSet()
-	for _, root := range []string{"internal", "plugins", "cmd/portico-server"} {
+	for _, root := range []string{"internal", "plugins", "cmd/tollarch-server"} {
 		err := filepath.WalkDir(filepath.Join("../..", root), func(path string, d fs.DirEntry, err error) error {
 			if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") || strings.Contains(path, "internal/egress/") {
 				return err

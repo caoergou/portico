@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// Role controls which HTTP surface and background tasks a portico-server
+// Role controls which HTTP surface and background tasks a tollarch-server
 // process mounts. The exact same single binary supports all-in-one, stateless
 // data-plane (proxy), and control-plane (admin) deployments.
 type Role string

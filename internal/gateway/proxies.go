@@ -16,10 +16,10 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/egress"
-	"github.com/caoergou/portico/internal/model"
-	"github.com/caoergou/portico/internal/seal"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/egress"
+	"github.com/caoergou/tollarch/internal/model"
+	"github.com/caoergou/tollarch/internal/seal"
 )
 
 const proxySealKey = seal.EnvSealKey

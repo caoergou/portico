@@ -15,9 +15,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/db"
-	"github.com/caoergou/portico/internal/quota/cost"
-	"github.com/caoergou/portico/internal/quota/hold"
+	"github.com/caoergou/tollarch/internal/db"
+	"github.com/caoergou/tollarch/internal/quota/cost"
+	"github.com/caoergou/tollarch/internal/quota/hold"
 )
 
 const (
@@ -172,7 +172,7 @@ func refusalFor(status string, r *cost.Refusal) *cost.Refusal {
 
 // Only a budget refusal uses raw_json now. Select this envelope alone so
 // old copies of entire rows stay out of memory.
-const refusalPrefix = `{"portico_budget_refusal_v1":`
+const refusalPrefix = `{"tollarch_budget_refusal_v1":`
 
 func encodeRefusal(r *cost.Refusal) string {
 	if !r.Valid() {

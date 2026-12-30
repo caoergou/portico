@@ -12,10 +12,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/config"
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/config"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 // checkRetryHeaders compares the header and finds contradictions: "false" with
@@ -454,7 +454,7 @@ func TestModelFailureKeepsItsEnvelope(t *testing.T) {
 	for _, anthropic := range []bool{false, true} {
 		for _, lang := range []string{"en", "zh-CN"} {
 			rec := httptest.NewRecorder()
-			rec.Header().Set("X-Portico-Request-Id", "req")
+			rec.Header().Set("X-Tollarch-Request-Id", "req")
 			w := &statusWriter{ResponseWriter: rec, errorLang: lang, modelAPI: true}
 			writeOutcomeUnknown(w, 200, anthropic)
 			var v struct {

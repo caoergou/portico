@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/config"
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/config"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 func TestRequestEventsAccess(t *testing.T) {
@@ -81,8 +81,8 @@ func TestRequestEventsRefused(t *testing.T) {
 	for _, event := range got.Events {
 		byID[event.RequestID] = event
 	}
-	denied := byID[blocked.Header().Get("X-Portico-Request-Id")]
-	failed := byID[probe.Header().Get("X-Portico-Request-Id")]
+	denied := byID[blocked.Header().Get("X-Tollarch-Request-Id")]
+	failed := byID[probe.Header().Get("X-Tollarch-Request-Id")]
 	if hits.Load() != 0 || !denied.Unbilled || denied.Pending || !failed.Unbilled || failed.Pending || denied.Kind != "quota" || denied.Status != "denied" || denied.Attempts == nil || len(denied.Attempts) != 0 ||
 		probes.Load() != 1 || failed.Kind != "probe" || failed.Status != "error" || failed.Model != "pool" {
 		t.Fatalf("refusal or probe misclassified: %+v", got)

@@ -22,7 +22,7 @@ import (
 func TestValuesOfALaterReleaseDoNotStopTheGateway(t *testing.T) {
 	for _, store := range []string{"sqlite", "postgres"} {
 		t.Run(store, func(t *testing.T) {
-			dsn := filepath.Join(t.TempDir(), "portico.db")
+			dsn := filepath.Join(t.TempDir(), "tollarch.db")
 			if store == "postgres" {
 				dsn = postgresTestDSN(t)
 			}
@@ -183,7 +183,7 @@ func TestRollbackStatementsOfTheGuide(t *testing.T) {
 	}
 	for _, store := range []string{"sqlite", "postgres"} {
 		t.Run(store, func(t *testing.T) {
-			dsn := filepath.Join(t.TempDir(), "portico.db")
+			dsn := filepath.Join(t.TempDir(), "tollarch.db")
 			if store == "postgres" {
 				dsn = postgresTestDSN(t)
 			}

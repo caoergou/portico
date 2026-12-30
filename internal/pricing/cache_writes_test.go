@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/manifest"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/manifest"
 )
 
 // https://platform.claude.com/docs/en/about-claude/pricing (2026-12-29).

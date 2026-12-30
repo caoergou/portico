@@ -36,7 +36,7 @@ var gemini = Definition{
 	directory:       geminiDirectory{},
 	priceLists:      []priceList{{catalogID: "google"}},
 	ID:              "gemini", Name: "Google Gemini",
-	CredentialEnv: "PORTICO_CHANNEL_KEY_GEMINI",
+	CredentialEnv: "TOLLARCH_CHANNEL_KEY_GEMINI",
 	ModelCatalog:  true, CatalogURL: geminiBase + "/models", CatalogAuth: "bearer",
 	endpoints: map[string]string{
 		"openai-chat": geminiBase,

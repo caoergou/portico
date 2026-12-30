@@ -9,11 +9,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
+	"github.com/caoergou/tollarch/internal/access"
 )
 
 const (
-	TrafficClassHeader        = "X-Portico-Traffic-Class"
+	TrafficClassHeader        = "X-Tollarch-Traffic-Class"
 	ShortCooldownThreshold    = 5 * time.Second
 	BatchHeadroomReserveRatio = 0.20
 	DefaultHeadroomWindow     = 60 * time.Second
@@ -28,7 +28,7 @@ const (
 )
 
 // ClassifyTrafficClass classifies traffic as batch when caller is a Service Account
-// or sends X-Portico-Traffic-Class: batch, else interactive.
+// or sends X-Tollarch-Traffic-Class: batch, else interactive.
 func ClassifyTrafficClass(p *access.Principal, h http.Header) TrafficClass {
 	if p != nil && p.Kind == access.PrincipalKindService {
 		return TrafficClassBatch

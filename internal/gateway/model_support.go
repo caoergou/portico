@@ -1,6 +1,6 @@
 package gateway
 
-import "github.com/caoergou/portico/internal/catalog"
+import "github.com/caoergou/tollarch/internal/catalog"
 
 // routedEndpointKinds are the kinds of provider endpoint that managed routes can
 // call. /v1/images/generations is served by tool vendors, never by a route.

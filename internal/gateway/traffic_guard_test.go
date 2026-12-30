@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 func TestBulkheadLiveAdmissionAndZeroUpstreamHealthBlame(t *testing.T) {
@@ -46,14 +46,14 @@ func TestBulkheadLiveAdmissionAndZeroUpstreamHealthBlame(t *testing.T) {
 	}()
 	<-inFlight
 
-	// Second concurrent request from same tenant (bob / kb) hits MaxPerTenant=1 -> 429 + Retry-After: 3 + X-Portico-Request-Id!
+	// Second concurrent request from same tenant (bob / kb) hits MaxPerTenant=1 -> 429 + Retry-After: 3 + X-Tollarch-Request-Id!
 	w429 := limitsResponse(e, "POST", "/v1/chat/completions", "", "kb", `{"model":"bh-model","messages":[{"role":"user","content":"second"}]}`)
 	readActionable(t, w429, http.StatusTooManyRequests, "principal_rate_limited")
 	if gotRA := w429.Header().Get("Retry-After"); gotRA != "3" {
 		t.Fatalf("Bulkhead 429 Retry-After = %q, want 3", gotRA)
 	}
-	if w429.Header().Get("X-Portico-Request-Id") == "" {
-		t.Fatal("Bulkhead 429 missing X-Portico-Request-Id")
+	if w429.Header().Get("X-Tollarch-Request-Id") == "" {
+		t.Fatal("Bulkhead 429 missing X-Tollarch-Request-Id")
 	}
 
 	// Verify ZERO upstream health blame (deployment stays healthy with 0 consecutive fails).
@@ -195,7 +195,7 @@ func TestBatchHeadroomFromProviderReplies(t *testing.T) {
 	wBatchSA := pinCall(e, keyDoc.Key, "/v1/chat/completions", pinChat, nil)
 	for _, rejected := range []*httptest.ResponseRecorder{wBatchHdr, wBatchSA} {
 		readActionable(t, rejected, http.StatusTooManyRequests, "batch_throttled")
-		if rejected.Header().Get("Retry-After") != "25" || rejected.Header().Get("X-Portico-Request-Id") == "" {
+		if rejected.Header().Get("Retry-After") != "25" || rejected.Header().Get("X-Tollarch-Request-Id") == "" {
 			t.Fatal("expected 25s retry advice and a request ID")
 		}
 		row := meter.EventRow(limitsLedgerEvent(t, e, rejected))

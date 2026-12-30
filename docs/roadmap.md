@@ -2,11 +2,11 @@
 
 [简体中文](roadmap.zh-CN.md)
 
-Portico helps an organization manage model access: who may call, how much they may spend and what happened. Two kinds of work come first. One reduces what an administrator has to repeat. The other shortens the time one person needs from install to a first request.
+Tollarch helps an organization manage model access: who may call, how much they may spend and what happened. Two kinds of work come first. One reduces what an administrator has to repeat. The other shortens the time one person needs from install to a first request.
 
 ## Available in the current source
 
-[Run the local demo](https://github.com/caoergou/portico/blob/main/README.md#try-portico) with simulated providers or [start a self-hosted instance](guide/install.md). Inspect the same call from two roles. Try personal keys, service accounts with an owner, shared group limits, task sessions, billing reconciliation by billing group, the billing CSV and fixed model names. Read the [current limitations](known-limitations.md) before connecting real users.
+[Run the local demo](https://github.com/caoergou/tollarch/blob/main/README.md#try-tollarch) with simulated providers or [start a self-hosted instance](guide/install.md). Inspect the same call from two roles. Try personal keys, service accounts with an owner, shared group limits, task sessions, billing reconciliation by billing group, the billing CSV and fixed model names. Read the [current limitations](known-limitations.md) before connecting real users.
 
 - [Review provider changes](guide/connect-provider.md#when-the-provider-changes-a-model-or-price) in Inbox. See who used a model before acting on a new price or retirement date.
 - [Replace a model behind a fixed name](guide/connect-provider.md#replace-a-model-behind-a-fixed-name). Check client needs, access and fallback order before you confirm.
@@ -27,7 +27,7 @@ All **8 checks** must pass before release. Expand a check for the steps.
 
 - A **first-time user** works without help. Record elapsed time and any step that needed help.
 - Docker → connect a **real provider** → send a request.
-- Run `portico setup` → send a client request → check both costs in **My usage**.
+- Run `tollarch setup` → send a client request → check both costs in **My usage**.
 - Repeat the client test end to end for all six one-command clients.
 
 </details>
@@ -105,7 +105,7 @@ All **8 checks** must pass before release. Expand a check for the steps.
 </summary>
 
 - Run the demo to verify each claim on the first screen of the **README** and website.
-- Check comparisons against the [four product rules](https://github.com/caoergou/portico/blob/main/PRODUCT.md#how-we-describe-portico).
+- Check comparisons against the [four product rules](https://github.com/caoergou/tollarch/blob/main/PRODUCT.md#how-we-describe-tollarch).
 
 </details>
 
@@ -134,19 +134,19 @@ After the first release, finish one of these every few weeks.
 2. **New models usable on the day they launch.** Keep the model catalog and the provider presets current.
 3. **Providers in China and Coding Plans.** Complete presets and prices. Compare one day of peak and off-peak DeepSeek charges with the Alibaba Cloud bill at the same exchange rate. Target a difference of at most 2%.
 4. **Moving in from another gateway.** Import existing providers, members and keys.
-5. **Contributing a provider preset.** One manifest is enough for a pull request. See the [contributing guide](https://github.com/caoergou/portico/blob/main/CONTRIBUTING.md).
+5. **Contributing a provider preset.** One manifest is enough for a pull request. See the [contributing guide](https://github.com/caoergou/tollarch/blob/main/CONTRIBUTING.md).
 
 ## Next version
 
-- **Remote tool servers and image generation.** They are behind `PORTICO_EXPERIMENTAL_CAPABILITY_HUB`, which is off by default.
+- **Remote tool servers and image generation.** They are behind `TOLLARCH_EXPERIMENTAL_CAPABILITY_HUB`, which is off by default.
 - **A role limited to one billing group.** Let a budget owner see their billing group's spend without becoming a gateway administrator.
 
 ## Out of scope
 
-Portico does not run, schedule or observe an agent. Sandboxes, local tools, loop detection and tool servers that need each person's own sign-in belong to the layer that runs the agent. Chat interfaces, prepaid credits, payment processing and quota resale are also out of scope.
+Tollarch does not run, schedule or observe an agent. Sandboxes, local tools, loop detection and tool servers that need each person's own sign-in belong to the layer that runs the agent. Chat interfaces, prepaid credits, payment processing and quota resale are also out of scope.
 
 ## When the order changes
 
 If a first-time user still needs help to send a first request, simplify that step first. If a team cannot reconcile a real bill, solve attribution before offering savings advice. Invest more in directory sync and experimental tools only after several teams repeatedly meet a specific need.
 
-[Describe your use case](https://github.com/caoergou/portico/issues/new?template=use-case.yml) with the role, the recurring task, the step that blocked you and the expected outcome. Do not include credentials or conversation content.
+[Describe your use case](https://github.com/caoergou/tollarch/issues/new?template=use-case.yml) with the role, the recurring task, the step that blocked you and the expected outcome. Do not include credentials or conversation content.

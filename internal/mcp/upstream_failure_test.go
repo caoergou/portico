@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/model"
+	"github.com/caoergou/tollarch/internal/model"
 )
 
 // Whether a failed call can have run decides what it costs, so each failure is

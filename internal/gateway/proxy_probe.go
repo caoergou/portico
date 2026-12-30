@@ -10,7 +10,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/caoergou/portico/internal/egress"
+	"github.com/caoergou/tollarch/internal/egress"
 )
 
 type proxyDiagnostic struct {

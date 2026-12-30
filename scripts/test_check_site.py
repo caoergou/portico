@@ -68,7 +68,7 @@ class CheckSite(unittest.TestCase):
         for script in ("gen_site.py", "check_site.py"):
             shutil.copy(REPO / "scripts" / script, cls.base / "scripts" / script)
         (cls.base / "web/public").mkdir(parents=True)
-        shutil.copy(REPO / "web/public/portico.svg", cls.base / "web/public/portico.svg")
+        shutil.copy(REPO / "web/public/tollarch.svg", cls.base / "web/public/tollarch.svg")
         built = run("gen_site.py", cls.base)
         assert built.returncode == 0, built.stderr
 

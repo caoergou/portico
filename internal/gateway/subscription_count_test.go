@@ -132,7 +132,7 @@ func TestTokenCountingRespectsSubscriptionScope(t *testing.T) {
 				req.Header.Set("Content-Type", "application/json")
 				w := httptest.NewRecorder()
 				e.g.Handler().ServeHTTP(w, req)
-				if name == "team/subscription_quota" && (w.Header().Get("X-Portico-Request-Id") == "" || w.Header().Get("X-Request-Id") != "" || strings.Contains(w.Body.String(), "private-count")) {
+				if name == "team/subscription_quota" && (w.Header().Get("X-Tollarch-Request-Id") == "" || w.Header().Get("X-Request-Id") != "" || strings.Contains(w.Body.String(), "private-count")) {
 					t.Error("missing gateway ID or exposed upstream count metadata")
 				}
 				return w.Code, w.Body.String()

@@ -102,7 +102,7 @@ export function formatExactMicros(micros: number, currency: string): string {
   return `${whole}.${frac} ${currency}`
 }
 
-/** Exact integer basis points formatted to 4 decimals, matching CSV x_portico_fx_rate. */
+/** Exact integer basis points formatted to 4 decimals, matching CSV x_tollarch_fx_rate. */
 export function formatFxRate(bps: number): string {
   const safe = Math.max(0, Math.trunc(bps))
   const whole = Math.floor(safe / 10000)

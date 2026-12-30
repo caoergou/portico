@@ -19,20 +19,20 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/config"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/config"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
 func TestWave2_EndToEndVaultCooldownSettlementFOCUSAndMetrics(t *testing.T) {
-	t.Setenv("PORTICO_ALLOW_LOOPBACK_EGRESS", "1")
-	t.Setenv("PORTICO_CREDENTIAL_SEAL_KEYS", "k2:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=,k1:AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=")
+	t.Setenv("TOLLARCH_ALLOW_LOOPBACK_EGRESS", "1")
+	t.Setenv("TOLLARCH_CREDENTIAL_SEAL_KEYS", "k2:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=,k1:AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=")
 
 	var primaryHits, standbyHits atomic.Int32
-	const primaryKey = "ptc_w2_integ_primary_secret_001"
-	const standbyKey = "ptc_w2_integ_standby_secret_002"
+	const primaryKey = "tla_w2_integ_primary_secret_001"
+	const standbyKey = "tla_w2_integ_standby_secret_002"
 
 	primarySrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer "+primaryKey {
@@ -67,7 +67,7 @@ func TestWave2_EndToEndVaultCooldownSettlementFOCUSAndMetrics(t *testing.T) {
 	dir := t.TempDir()
 	g := newOIDCTestGateway(t, oidcTestGatewayOpts{
 		Profile: "selfhost", PublicURL: "https://portal.example.test",
-		DatabasePath:  filepath.Join(dir, "portico.db"),
+		DatabasePath:  filepath.Join(dir, "tollarch.db"),
 		Users:         map[string]config.User{"alice": {Name: "Alice", Groups: []string{"admins"}}},
 		Groups:        map[string]config.Group{"admins": {Admin: true, Allow: []string{"*"}, Budget: map[string]float64{"USD": 0.01}}},
 		DefaultGroups: []string{"admins"}, SessionSecret: strings.Repeat("w", 32), AttachLedger: true,
@@ -170,9 +170,9 @@ func TestWave2_EndToEndVaultCooldownSettlementFOCUSAndMetrics(t *testing.T) {
 	if modelRec.Code != http.StatusOK {
 		t.Fatalf("model call status=%d body=%s", modelRec.Code, modelRec.Body.String())
 	}
-	reqID := modelRec.Header().Get("X-Portico-Request-Id")
+	reqID := modelRec.Header().Get("X-Tollarch-Request-Id")
 	if reqID == "" {
-		t.Fatalf("missing X-Portico-Request-Id header")
+		t.Fatalf("missing X-Tollarch-Request-Id header")
 	}
 
 	// 3. Second call must skip cooled primary cleanly.
@@ -231,7 +231,7 @@ func TestWave2_EndToEndVaultCooldownSettlementFOCUSAndMetrics(t *testing.T) {
 	}
 	metricsBody := mRec.Body.String()
 	for _, wantMetric := range []string{
-		"portico_channel_cooldowns_total",
+		"tollarch_channel_cooldowns_total",
 		"gen_ai_client_token_usage",
 		"gen_ai_client_operation_duration_seconds",
 	} {
@@ -245,7 +245,7 @@ func TestWave2_EndToEndVaultCooldownSettlementFOCUSAndMetrics(t *testing.T) {
 }
 
 func TestPricedFailureReconcilesAcrossUsageViews(t *testing.T) {
-	t.Setenv("PORTICO_ALLOW_LOOPBACK_EGRESS", "1")
+	t.Setenv("TOLLARCH_ALLOW_LOOPBACK_EGRESS", "1")
 	var primaryHits, backupHits atomic.Int32
 	primary := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		primaryHits.Add(1)
@@ -375,10 +375,10 @@ func callFailureReconciliationModel(t *testing.T, g *Gateway, key, model string,
 	t.Helper()
 	body := fmt.Sprintf(`{"model":%q,"max_tokens":64,"messages":[{"role":"user","content":"hello"}]}`, model)
 	rec := failureReconciliationRequest(t, g, http.MethodPost, "/v1/chat/completions", nil, key, body)
-	if rec.Code != wantStatus || rec.Header().Get("X-Portico-Request-Id") == "" {
+	if rec.Code != wantStatus || rec.Header().Get("X-Tollarch-Request-Id") == "" {
 		t.Fatalf("%s: status=%d body=%s", model, rec.Code, rec.Body.String())
 	}
-	return rec.Header().Get("X-Portico-Request-Id")
+	return rec.Header().Get("X-Tollarch-Request-Id")
 }
 
 func assertFullPricedFailureViews(t *testing.T, g *Gateway, key, requestID string) {
@@ -427,7 +427,7 @@ func assertFullPricedFailureViews(t *testing.T, g *Gateway, key, requestID strin
 	}
 	focusRows, focusCols := failureReconciliationFOCUSCSV(t, g, month)
 	focus := focusRows[requestID]
-	if len(focusRows) != 1 || focus[focusCols["x_portico_status"]] != "error" || focus[focusCols["x_portico_cost_pending"]] != "false" {
+	if len(focusRows) != 1 || focus[focusCols["x_tollarch_status"]] != "error" || focus[focusCols["x_tollarch_cost_pending"]] != "false" {
 		t.Fatalf("priced failure FOCUS status: %v", focus)
 	}
 	for _, column := range []string{"ListCost", "BilledCost", "EffectiveCost"} {
@@ -512,7 +512,7 @@ func assertPartialFailureViews(t *testing.T, g *Gateway, key, fullID, partialID,
 	}
 	for _, id := range []string{partialID, unknownID} {
 		row := focusRows[id]
-		if row[focusCols["x_portico_cost_pending"]] != "true" || row[focusCols["x_portico_price_source"]] != "unknown" || row[focusCols["BillingCurrency"]] != "" {
+		if row[focusCols["x_tollarch_cost_pending"]] != "true" || row[focusCols["x_tollarch_price_source"]] != "unknown" || row[focusCols["BillingCurrency"]] != "" {
 			t.Fatalf("unknown final FOCUS amount: %v", row)
 		}
 	}
@@ -527,7 +527,7 @@ func failureReconciliationAuditCSV(t *testing.T, g *Gateway) (map[string][]strin
 func failureReconciliationFOCUSCSV(t *testing.T, g *Gateway, month string) (map[string][]string, map[string]int) {
 	t.Helper()
 	rec := failureReconciliationRequest(t, g, http.MethodGet, "/admin/api/usage/export.csv?month="+month, failureReconciliationCookie(t, g), "", "")
-	return failureReconciliationCSVRows(t, rec, "x_portico_request_id")
+	return failureReconciliationCSVRows(t, rec, "x_tollarch_request_id")
 }
 
 func failureReconciliationCSVRows(t *testing.T, rec *httptest.ResponseRecorder, requestColumn string) (map[string][]string, map[string]int) {
@@ -551,9 +551,9 @@ func failureReconciliationCSVRows(t *testing.T, rec *httptest.ResponseRecorder, 
 }
 
 const (
-	ledgerCrashPhase = "PORTICO_TEST_LEDGER_CRASH_PHASE"
-	ledgerCrashState = "PORTICO_TEST_LEDGER_CRASH_STATE"
-	ledgerCrashURL   = "PORTICO_TEST_LEDGER_CRASH_URL"
+	ledgerCrashPhase = "TOLLARCH_TEST_LEDGER_CRASH_PHASE"
+	ledgerCrashState = "TOLLARCH_TEST_LEDGER_CRASH_STATE"
+	ledgerCrashURL   = "TOLLARCH_TEST_LEDGER_CRASH_URL"
 	ledgerTestCost   = 25 // 11 × 1 + 7 × 2 µ$
 )
 
@@ -688,7 +688,7 @@ func TestLedgerCrashRecovery(t *testing.T) {
 			defer cancel()
 			cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestLedgerCrashRecovery$")
 			cmd.Env = append(os.Environ(), ledgerCrashPhase+"="+tc.phase, ledgerCrashState+"="+state,
-				ledgerCrashURL+"="+upstream.URL, "PORTICO_ALLOW_LOOPBACK_EGRESS=1")
+				ledgerCrashURL+"="+upstream.URL, "TOLLARCH_ALLOW_LOOPBACK_EGRESS=1")
 			output, err := cmd.CombinedOutput()
 			var exit *exec.ExitError
 			marker := strings.Fields(string(output))
@@ -726,7 +726,7 @@ func TestLedgerCrashRecovery(t *testing.T) {
 }
 
 func TestLedgerSettlementRetryKeepsOriginalRow(t *testing.T) {
-	t.Setenv("PORTICO_ALLOW_LOOPBACK_EGRESS", "1")
+	t.Setenv("TOLLARCH_ALLOW_LOOPBACK_EGRESS", "1")
 	for _, failures := range []int{1, 2} {
 		t.Run(fmt.Sprintf("%d_write_failures", failures), func(t *testing.T) {
 			var hits atomic.Int32
@@ -764,7 +764,7 @@ func TestLedgerSettlementRetryKeepsOriginalRow(t *testing.T) {
 				return nil
 			}
 			rec := ledgerTestRequest(g)
-			if rec.Code != http.StatusOK || hits.Load() != 1 || original.RequestID == "" || original.RequestID != rec.Header().Get("X-Portico-Request-Id") {
+			if rec.Code != http.StatusOK || hits.Load() != 1 || original.RequestID == "" || original.RequestID != rec.Header().Get("X-Tollarch-Request-Id") {
 				t.Fatalf("request did not reach the upstream once: status=%d hits=%d body=%s", rec.Code, hits.Load(), rec.Body.String())
 			}
 			rows, err := g.Access.QueryUsageHistory(context.Background(), access.UsageFilter{RequestID: original.RequestID})
@@ -784,8 +784,8 @@ func TestLedgerSettlementRetryKeepsOriginalRow(t *testing.T) {
 }
 
 func TestWave2_ManagedFailoverCostAttributionAndRestart(t *testing.T) {
-	t.Setenv("PORTICO_ALLOW_LOOPBACK_EGRESS", "1")
-	t.Setenv("PORTICO_CREDENTIAL_SEAL_KEYS", "k2:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=,k1:AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=")
+	t.Setenv("TOLLARCH_ALLOW_LOOPBACK_EGRESS", "1")
+	t.Setenv("TOLLARCH_CREDENTIAL_SEAL_KEYS", "k2:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=,k1:AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=")
 
 	for _, tc := range []struct {
 		name, wantStatus        string
@@ -796,8 +796,8 @@ func TestWave2_ManagedFailoverCostAttributionAndRestart(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var primaryHits, standbyHits atomic.Int32
-			const primaryKey = "ptc_w2_attr_primary_test_only_001"
-			const standbyKey = "ptc_w2_attr_standby_test_only_002"
+			const primaryKey = "tla_w2_attr_primary_test_only_001"
+			const standbyKey = "tla_w2_attr_standby_test_only_002"
 
 			// 首选部署 A：OpenAI Chat 供应商，返回无用量的 429。
 			primarySrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -939,9 +939,9 @@ func TestWave2_ManagedFailoverCostAttributionAndRestart(t *testing.T) {
 				frow, ok := frows[reqID]
 				if !ok || len(frows) != 1 ||
 					frow[cols["ProviderName"]] != "channel-dep-anthropic-b" || frow[cols["ResourceId"]] != "dep-anthropic-b" ||
-					frow[cols["x_portico_deployment_id"]] != "dep-anthropic-b" || frow[cols["ConsumedQuantity"]] != "150" ||
+					frow[cols["x_tollarch_deployment_id"]] != "dep-anthropic-b" || frow[cols["ConsumedQuantity"]] != "150" ||
 					frow[cols["ListCost"]] != wantUSD || frow[cols["BilledCost"]] != wantUSD || frow[cols["EffectiveCost"]] != wantUSD ||
-					frow[cols["BillingCurrency"]] != "USD" || frow[cols["x_portico_status"]] != tc.wantStatus || frow[cols["x_portico_cost_pending"]] != "false" {
+					frow[cols["BillingCurrency"]] != "USD" || frow[cols["x_tollarch_status"]] != tc.wantStatus || frow[cols["x_tollarch_cost_pending"]] != "false" {
 					t.Fatalf("%s: FOCUS row mismatch: %v", stage, frows)
 				}
 

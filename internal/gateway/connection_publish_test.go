@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/catalog"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/catalog"
 )
 
 func publishTestUpstream(t *testing.T, failModels map[string]bool) (*httptest.Server, *atomic.Int32, *atomic.Int32) {
@@ -276,7 +276,7 @@ func TestPublishRequiresCurrentRevision(t *testing.T) {
 				t.Fatal(err)
 			}
 			resp := limitsResponse(e, http.MethodPost, "/admin/api/connections/pub-revision/publish", "alice", "", string(body))
-			if resp.Header().Get("X-Portico-Request-Id") == "" {
+			if resp.Header().Get("X-Tollarch-Request-Id") == "" {
 				t.Error("publish rejection has no request ID")
 			}
 			var data map[string]any

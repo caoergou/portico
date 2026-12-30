@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/caoergou/portico/internal/config"
+	"github.com/caoergou/tollarch/internal/config"
 )
 
 // A key is only "no longer valid" when the store says so. While the store cannot be
@@ -24,7 +24,7 @@ func TestUnreadableStoreIsNotAnInvalidKey(t *testing.T) {
 		Groups: map[string]config.Group{"admins": {Admin: true}, "staff": {Allow: []string{"model:*"}}},
 	}
 	s := New(cfg)
-	if err := s.UseStore(filepath.Join(t.TempDir(), "portico.db")); err != nil {
+	if err := s.UseStore(filepath.Join(t.TempDir(), "tollarch.db")); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = s.Close() })

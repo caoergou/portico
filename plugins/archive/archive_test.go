@@ -531,21 +531,21 @@ func TestReaderRejectsEmptyPrincipalAndCorruptJSON(t *testing.T) {
 	}
 }
 
-func TestRedactionCoversPorticoKeysAndJSONToolArguments(t *testing.T) {
+func TestRedactionCoversTollarchKeysAndJSONToolArguments(t *testing.T) {
 	rec := Record{
 		RequestID: "req-redact-1",
 		Principal: "alice",
 		KeyID:     "key-1",
 		Messages: []Message{
-			{Role: "user", Content: "Here is my key ptc_AbCdEfGh12345678 and sk-ant-api03-secretkey999"},
+			{Role: "user", Content: "Here is my key tla_AbCdEfGh12345678 and sk-ant-api03-secretkey999"},
 		},
 		ToolCalls: []ToolCall{
 			{ID: "tc1", Name: "configure", Arguments: `{"api_key":"super-secret-val","nested":{"auth_token":"tok-123"},"safe":"hello"}`},
 		},
 	}
 	clean := RedactRecord(rec)
-	if strings.Contains(clean.Messages[0].Content, "ptc_") || strings.Contains(clean.Messages[0].Content, "sk-ant-") {
-		t.Fatalf("expected ptc_ and sk-ant- tokens redacted, got %q", clean.Messages[0].Content)
+	if strings.Contains(clean.Messages[0].Content, "tla_") || strings.Contains(clean.Messages[0].Content, "sk-ant-") {
+		t.Fatalf("expected tla_ and sk-ant- tokens redacted, got %q", clean.Messages[0].Content)
 	}
 	if strings.Contains(clean.ToolCalls[0].Arguments, "super-secret-val") || strings.Contains(clean.ToolCalls[0].Arguments, "tok-123") {
 		t.Fatalf("expected JSON tool arguments redacted, got %q", clean.ToolCalls[0].Arguments)

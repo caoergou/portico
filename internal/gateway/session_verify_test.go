@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
+	"github.com/caoergou/tollarch/internal/access"
 )
 
 func TestSessionVerifyAuthGateParityWithMe(t *testing.T) {
@@ -164,8 +164,8 @@ func TestSessionVerifyAuthGateParityWithMe(t *testing.T) {
 			if cc := wSession.Header().Get("Cache-Control"); cc != "no-store" {
 				t.Fatalf("Cache-Control = %q, want %q", cc, "no-store")
 			}
-			if reqID := wSession.Header().Get("X-Portico-Request-Id"); reqID == "" {
-				t.Fatalf("missing X-Portico-Request-Id header")
+			if reqID := wSession.Header().Get("X-Tollarch-Request-Id"); reqID == "" {
+				t.Fatalf("missing X-Tollarch-Request-Id header")
 			}
 			if tc.secretToRedact != "" && strings.Contains(wSession.Body.String(), tc.secretToRedact) {
 				t.Fatalf("response leaked secret credential")
@@ -349,8 +349,8 @@ func TestSessionVerifyFailsClosedOnUnreadableStore(t *testing.T) {
 	} {
 		w := fn()
 		unreadableAnswer(t, w)
-		if w.Header().Get("X-Portico-Request-Id") == "" {
-			t.Fatalf("%s: missing X-Portico-Request-Id", name)
+		if w.Header().Get("X-Tollarch-Request-Id") == "" {
+			t.Fatalf("%s: missing X-Tollarch-Request-Id", name)
 		}
 		if w.Header().Get("Cache-Control") != "no-store" {
 			t.Fatalf("%s: Cache-Control = %q, want no-store", name, w.Header().Get("Cache-Control"))

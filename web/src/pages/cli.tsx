@@ -167,7 +167,7 @@ export default function CliPage({ hash, title }: PageProps) {
             ? <Section title={t("cli.commands")}>
               <p className="flex flex-wrap items-center gap-x-3">
                 <StatusDot tone="ok" label={computers === 1 ? t("cli.signedInOne") : t("cli.signedIn", computers.toLocaleString(locale))} />
-                <a className={link} href="/keys?q=-portico">{t("cli.signedInKeys")}</a>
+                <a className={link} href="/keys?q=-tollarch">{t("cli.signedInKeys")}</a>
               </p>
               {commands}
             </Section>
@@ -215,7 +215,7 @@ export default function CliPage({ hash, title }: PageProps) {
               <p className="text-muted-foreground">
                 {t("cli.removeHint")} {os === "windows" ? t("cli.removePathWindows") : t("cli.removePath", os === "macos" ? "~/.zshrc" : t("cli.profilesLinux"))}
               </p>
-              <a className={link} href="/keys?q=-portico">{t("cli.revoke")}</a>
+              <a className={link} href="/keys?q=-tollarch">{t("cli.revoke")}</a>
             </dd>
           </div>
         </dl>

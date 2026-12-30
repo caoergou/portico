@@ -31,7 +31,7 @@ it("keeps the reach and decision in the row, with grants, usage and cost in deta
     "$1.00 / $2.00 · Custom · ", "may already charge", "Change the price", "Close notice", "Custom", "Remind me in 24 hours", 'aria-haspopup="dialog"']) expect(html).toContain(text)
   for (const text of ["opaque", "Builder", "Engineering", "Accept", "<table"]) expect(html).not.toContain(text)
   const details = view(h(ReviewDetails, { item }))
-  for (const text of ["Engineering", "coding", "Builder", "Service account", "100", "$480.00", "$528.00", "$48.00", "Provider before", "Provider now", "Portico", "Cost at the new price", "$48.00 more"]) expect(details).toContain(text)
+  for (const text of ["Engineering", "coding", "Builder", "Service account", "100", "$480.00", "$528.00", "$48.00", "Provider before", "Provider now", "Tollarch", "Cost at the new price", "$48.00 more"]) expect(details).toContain(text)
   expect(row(item, true)).toBe("")
   expect(row({ ...item, effective: { ...item.effective, other: null, third: null } })).toContain("+2")
 })
@@ -80,7 +80,7 @@ it("links to the provider route, fixed name or filtered catalog", () => {
 })
 
 it("links every affected fixed name back to its own review from a retirement", () => {
-  const entry = { ...item, kind: "retirement" as const, fixed: ["coding", "portico/coding"] }
+  const entry = { ...item, kind: "retirement" as const, fixed: ["coding", "tollarch/coding"] }
   const html = view(h(ReviewDetails, { item: entry }))
   expect(row(entry)).toContain("Review coding")
   for (const name of entry.fixed) expect(html).toContain("/models?tab=aliases&amp;slot=" + encodeURIComponent(name) + "&amp;from=%2Finbox")
@@ -90,7 +90,7 @@ it("leads to the model that still needs the new price", () => {
   const price = (input: number) => ({ currency: "USD", source: "rate_card", input, output: 2 })
   const mixed: Item = { ...item, applies: false, behind: ["beta"], effective: { alpha: price(1.5), beta: price(1) } }
   expect(nextStep(mixed)).toBe("/models/beta")
-  expect(row(mixed)).toContain("Portico still uses another price for beta")
+  expect(row(mixed)).toContain("Tollarch still uses another price for beta")
   expect(row(mixed)).toContain("Change the price")
   const both = row({ ...mixed, applies: true, behind: undefined })
   expect(both).toContain("already uses the new price")
@@ -103,10 +103,10 @@ it("leads to the model that still needs the new price", () => {
 it("names the model with another cache price, and marks only the rows that take the changed price", () => {
   const price = (cache_read: number) => ({ currency: "USD", source: "base_model", base_model: "large", input: 1.5, output: 2, cache_read })
   const cache: Item = { ...item, applies: false, behind: ["beta"], effective: { alpha: price(0.1), beta: price(0.2) } }
-  expect(row(cache)).toContain("Portico still uses another price for beta")
+  expect(row(cache)).toContain("Tollarch still uses another price for beta")
   // Another price for long requests does not show in these four.
-  expect(row({ ...cache, effective: { alpha: price(0.1), beta: price(0.1) } })).toContain("Portico still uses another price for beta")
-  expect(row({ ...cache, behind: ["alpha", "beta"] })).toContain("Portico still uses another price for alpha, beta")
+  expect(row({ ...cache, effective: { alpha: price(0.1), beta: price(0.1) } })).toContain("Tollarch still uses another price for beta")
+  expect(row({ ...cache, behind: ["alpha", "beta"] })).toContain("Tollarch still uses another price for alpha, beta")
   const notice = (upstream: string, own?: Price) => view(h(ProviderNotice, { read: read(cache), account: "Example", upstream, model: "beta", prices: [undefined, own] }))
   expect(notice("custom", price(0.2))).toContain("Price up 20%")
   expect(notice("unrelated", { ...price(0.2), base_model: "small" })).toBe("")
@@ -118,7 +118,7 @@ it("offers no step for a model that has no route any more", () => {
   for (const kind of ["price", "retirement"] as const) {
     const gone: Item = { ...item, kind, date: "2027-02-01", effective: {}, fixed: [] }
     const html = row(gone)
-    expect(html).toContain("Portico has no route for this model any more")
+    expect(html).toContain("Tollarch has no route for this model any more")
     expect(html).toContain("Close notice")
     for (const text of ["Change the price", "Check the price", "Choose another model", "may already charge"]) expect(html).not.toContain(text)
     expect(view(h(ReviewDetails, { item: gone }))).toContain("no route for this model")

@@ -62,9 +62,9 @@
     --radius-4xl: calc(var(--radius) * 2.6);
 }
 
-/* shadcn's --accent is the hover wash; the Portico accent (the call to action) is --primary. */
+/* shadcn's --accent is the hover wash; the Tollarch accent (the call to action) is --primary. */
 :root {
-    /* Portico DESIGN.md tokens mapped onto shadcn variables */
+    /* Tollarch DESIGN.md tokens mapped onto shadcn variables */
     --background: #fcfcfa;
     --foreground: #252421;
     --card: #ffffff;

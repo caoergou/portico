@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/quota"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/quota"
 )
 
 type meLimitKey struct {
@@ -238,8 +238,8 @@ func (g *Gateway) groupLimitLabel(ctx context.Context, id string) limitLabel {
 // handleMeLimits serves GET /v1/me/limits for Data-plane API key callers only.
 // It returns allowlisted caller spend, key prefix, allowed models, and soft budget status (INV-03, INV-11).
 func (g *Gateway) handleMeLimits(w http.ResponseWriter, r *http.Request) {
-	if w.Header().Get("X-Portico-Request-Id") == "" {
-		w.Header().Set("X-Portico-Request-Id", newID())
+	if w.Header().Get("X-Tollarch-Request-Id") == "" {
+		w.Header().Set("X-Tollarch-Request-Id", newID())
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Vary", "Authorization, X-API-Key, Cookie")
@@ -349,7 +349,7 @@ func maskKeyPrefix(raw string) string {
 		return "…"
 	case n <= 10:
 		return raw[:2] + "…"
-	case strings.HasPrefix(raw, "ptc_") && n > 12:
+	case access.HasPersonalKeyPrefix(raw) && n > 12:
 		return raw[:12] + "…"
 	default:
 		return raw[:min(8, n/2)] + "…"

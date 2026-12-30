@@ -18,9 +18,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/guardrails"
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/guardrails"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
 const acceptanceBound = 2 * time.Second
@@ -53,7 +53,7 @@ func acceptanceCall(t *testing.T, client *http.Client, base, key, body, session 
 	if err != nil {
 		t.Error(err)
 	}
-	return acceptanceResponse{resp.StatusCode, string(b), resp.Header.Get("X-Portico-Request-Id"), resp.Header.Get("X-Acceptance-Replica")}
+	return acceptanceResponse{resp.StatusCode, string(b), resp.Header.Get("X-Tollarch-Request-Id"), resp.Header.Get("X-Acceptance-Replica")}
 }
 
 func acceptanceBalancer(t *testing.T, replicas []*env) *httptest.Server {
@@ -192,7 +192,7 @@ func TestPostgresReplicaAcceptance(t *testing.T) {
 		})
 		requireAll(callAll("kb", pgChat), 200, "")
 		// Keep every other setting readable, including for the affected replica.
-		if _, err := db.Exec("ALTER TABLE quota_settings RENAME TO acceptance_settings; CREATE VIEW quota_settings AS SELECT kind, target, revision, CASE WHEN kind='guardrails_policy' AND current_setting('application_name')='acceptance-fault' THEN current_setting('portico.acceptance_missing') ELSE value END AS value FROM acceptance_settings"); err != nil {
+		if _, err := db.Exec("ALTER TABLE quota_settings RENAME TO acceptance_settings; CREATE VIEW quota_settings AS SELECT kind, target, revision, CASE WHEN kind='guardrails_policy' AND current_setting('application_name')='acceptance-fault' THEN current_setting('tollarch.acceptance_missing') ELSE value END AS value FROM acceptance_settings"); err != nil {
 			t.Fatal(err)
 		}
 		defer func() {

@@ -13,14 +13,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/category"
-	"github.com/caoergou/portico/internal/guardrails"
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/model"
-	"github.com/caoergou/portico/internal/pricing"
-	"github.com/caoergou/portico/internal/provider"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/category"
+	"github.com/caoergou/tollarch/internal/guardrails"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/model"
+	"github.com/caoergou/tollarch/internal/pricing"
+	"github.com/caoergou/tollarch/internal/provider"
 )
 
 // ProviderPrefs aliases provider.RoutingPolicy for the OpenRouter-compatible
@@ -45,7 +45,7 @@ type candidate struct {
 	slotPlan        *slotRoutePlan
 	slotRevision    int64 // Captured with the target, independently of deployment revisions.
 	m               *manifest.Manifest
-	id              string // provider/model, the capability Portico meters
+	id              string // provider/model, the capability Tollarch meters
 	upstream        string // model name sent upstream
 	baseModel       string // optional canonical base model for capabilities, wire hygiene & host rate fallback
 	revision        uint64 // nonzero for managed deployments
@@ -427,7 +427,7 @@ func (g *Gateway) candidatesForRef(p *access.Principal, asked string, pp Provide
 		return nil, &channelRejection{publicModel: public, requestedModel: asked, cause: cause}
 	}
 	if pin != "" {
-		return nil, badRequestHint("Select a managed model when specifying X-Portico-Channel.")
+		return nil, badRequestHint("Select a managed model when specifying X-Tollarch-Channel.")
 	}
 	if err := g.staticSpending(context.Background(), asked); err != nil {
 		return nil, err
@@ -540,7 +540,7 @@ func (a *attemptWriter) commit() {
 		if willRestore && strings.EqualFold(k, "Content-Length") {
 			continue
 		}
-		if a.hideProviders && (strings.EqualFold(k, model.PorticoWarningHeader) || strings.EqualFold(k, "Warning")) {
+		if a.hideProviders && (strings.EqualFold(k, model.TollarchWarningHeader) || strings.EqualFold(k, "Warning")) {
 			continue
 		}
 		a.w.Header()[k] = v
@@ -549,8 +549,8 @@ func (a *attemptWriter) commit() {
 		if supWarns := neutralizeHiddenSupplierWarnings(model.ExtractSupplierWarnings(a.hdr)); len(supWarns) > 0 {
 			model.AddSupplierWarnings(a.w.Header(), supWarns...)
 		}
-		a.w.Header().Del("X-Portico-Provider")
-		a.w.Header().Del("X-Portico-Fallback-From")
+		a.w.Header().Del("X-Tollarch-Provider")
+		a.w.Header().Del("X-Tollarch-Fallback-From")
 	}
 	if willRestore {
 		a.w.Header().Del("Content-Length")

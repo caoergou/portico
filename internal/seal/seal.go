@@ -27,11 +27,11 @@ import (
 const (
 	// EnvSealKeys configures a comma-separated keyring of "<key_id>:<base64-32B>".
 	// The first entry is the active primary key used to seal new credentials.
-	EnvSealKeys = "PORTICO_CREDENTIAL_SEAL_KEYS"
+	EnvSealKeys = "TOLLARCH_CREDENTIAL_SEAL_KEYS"
 	// EnvSealKey configures a single primary 32-byte base64 sealing key.
-	EnvSealKey = "PORTICO_CREDENTIAL_SEAL_KEY"
+	EnvSealKey = "TOLLARCH_CREDENTIAL_SEAL_KEY"
 	// EnvPreviousSealKey configures a retired 32-byte base64 sealing key accepted for decryption.
-	EnvPreviousSealKey = "PORTICO_PREVIOUS_CREDENTIAL_SEAL_KEY"
+	EnvPreviousSealKey = "TOLLARCH_PREVIOUS_CREDENTIAL_SEAL_KEY"
 
 	PurposeChannel = "channel"
 	PurposeProxy   = "proxy"
@@ -271,8 +271,8 @@ func EnvFingerprint() [sha256.Size]byte {
 	return fingerprintEffectiveEnvKeyring(useMulti, keys, primary, prev)
 }
 
-// NewKeyringFromEnv loads the configured sealing keyring from PORTICO_CREDENTIAL_SEAL_KEYS
-// or falls back to PORTICO_CREDENTIAL_SEAL_KEY (+ optional PORTICO_PREVIOUS_CREDENTIAL_SEAL_KEY).
+// NewKeyringFromEnv loads the configured sealing keyring from TOLLARCH_CREDENTIAL_SEAL_KEYS
+// or falls back to TOLLARCH_CREDENTIAL_SEAL_KEY (+ optional TOLLARCH_PREVIOUS_CREDENTIAL_SEAL_KEY).
 func NewKeyringFromEnv() (*Keyring, error) {
 	useMulti, keys, primary, prev := readEffectiveEnvKeyring()
 	return keyringFromEffectiveEnv(useMulti, keys, primary, prev)

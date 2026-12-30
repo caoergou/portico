@@ -18,11 +18,11 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/auth"
-	"github.com/caoergou/portico/internal/config"
-	"github.com/caoergou/portico/internal/meter"
-	setupfiles "github.com/caoergou/portico/internal/setup"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/auth"
+	"github.com/caoergou/tollarch/internal/config"
+	"github.com/caoergou/tollarch/internal/meter"
+	setupfiles "github.com/caoergou/tollarch/internal/setup"
 )
 
 const setupOrigin = "http://localhost:8080"
@@ -90,7 +90,7 @@ func TestSetupGate(t *testing.T) {
 	for _, path := range []string{"/admin/api/people", "/portal/api/me", "/v1/models", "/mcp"} {
 		w := setupRequest(h, "GET", path, "", "", nil)
 		expectSetupStatus(t, w, 503)
-		if !strings.Contains(w.Body.String(), "setup_required") || w.Header().Get("X-Portico-Request-Id") == "" {
+		if !strings.Contains(w.Body.String(), "setup_required") || w.Header().Get("X-Tollarch-Request-Id") == "" {
 			t.Fatalf("missing setup diagnostic at %s", path)
 		}
 	}
@@ -106,13 +106,13 @@ func TestSetupGate(t *testing.T) {
 
 func TestSetupPageLockedOrigin(t *testing.T) {
 	g, h, _, token := setupFixture(t)
-	const meta = `<meta name="portico-public-url" content="`
+	const meta = `<meta name="tollarch-public-url" content="`
 	check := func(want string) {
 		t.Helper()
 		w := setupRequest(h, "GET", "/setup", "", "", nil)
 		expectSetupStatus(t, w, http.StatusOK)
 		if !strings.HasPrefix(w.Header().Get("Content-Type"), "text/html") || w.Header().Get("Cache-Control") != "no-store" ||
-			w.Header().Get("X-Portico-Request-Id") == "" || w.Header().Get("Set-Cookie") != "" {
+			w.Header().Get("X-Tollarch-Request-Id") == "" || w.Header().Get("Set-Cookie") != "" {
 			t.Fatal("invalid setup page headers")
 		}
 		body := w.Body.String()
@@ -139,7 +139,7 @@ func TestSetupPageLockedOrigin(t *testing.T) {
 	expectSetupStatus(t, setupSubmit(h, token, setupOrigin), http.StatusOK)
 	closed := setupRequest(h, "GET", "/setup", "", "", nil)
 	expectSetupStatus(t, closed, http.StatusOK)
-	if !strings.Contains(closed.Body.String(), `<meta name="portico-setup-closed" content="1">`) ||
+	if !strings.Contains(closed.Body.String(), `<meta name="tollarch-setup-closed" content="1">`) ||
 		strings.Contains(closed.Body.String(), token) || strings.Contains(closed.Body.String(), "private-marker") {
 		t.Fatal("completed GET /setup must render closed notice without leaking setup secrets")
 	}
@@ -187,7 +187,7 @@ func TestSetupLocaleScriptsMatchTheRegistry(t *testing.T) {
 		got = append(got, path)
 	}
 	slices.Sort(got)
-	want := append(registeredSetupAssets(t), "/favicon.png", "/portico-light.svg", "/portico-dark.svg")
+	want := append(registeredSetupAssets(t), "/favicon.png", "/tollarch-light.svg", "/tollarch-dark.svg")
 	slices.Sort(want)
 	if !slices.Equal(got, want) {
 		t.Fatalf("public assets = %q, want %q", got, want)
@@ -348,7 +348,7 @@ func TestSetupToken(t *testing.T) {
 	}
 	closed := setupRequest(h, "GET", "/setup", "", "", nil)
 	expectSetupStatus(t, closed, 200)
-	if !strings.Contains(closed.Body.String(), `<meta name="portico-setup-closed" content="1">`) ||
+	if !strings.Contains(closed.Body.String(), `<meta name="tollarch-setup-closed" content="1">`) ||
 		closed.Header().Get("Cache-Control") != "no-store" || closed.Header().Get("Referrer-Policy") != "no-referrer" {
 		t.Fatal("completed GET /setup must include closed meta and strict headers")
 	}
@@ -356,7 +356,7 @@ func TestSetupToken(t *testing.T) {
 	for _, p := range []string{"/setup.html", "/auth/login", "/auth/callback"} {
 		result := setupRequest(h, "GET", p, "", "", nil)
 		expectSetupStatus(t, result, 404)
-		if result.Header().Get("X-Portico-Request-Id") == "" {
+		if result.Header().Get("X-Tollarch-Request-Id") == "" {
 			t.Fatalf("missing request ID on %s", p)
 		}
 	}
@@ -393,7 +393,7 @@ func TestSetupTokenNotPersisted(t *testing.T) {
 	if value, err := setupfiles.ReadToken(filepath.Dir(path), time.Now()); value != "" || err == nil || !strings.HasPrefix(err.Error(), "setup is complete") {
 		t.Fatal("the setup command must report completed setup")
 	}
-	if strings.Contains(log.String(), token) || !strings.Contains(log.String(), "portico-server setup-token") {
+	if strings.Contains(log.String(), token) || !strings.Contains(log.String(), "tollarch-server setup-token") {
 		t.Fatal("unexpected setup log contents")
 	}
 	entries, err := os.ReadDir(filepath.Join(dir, "data"))

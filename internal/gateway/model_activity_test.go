@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/config"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/model"
+	"github.com/caoergou/tollarch/internal/config"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/model"
 )
 
 func TestModelRecordSelection(t *testing.T) {
@@ -25,7 +25,7 @@ func TestModelRecordSelection(t *testing.T) {
 			at = at.Add(time.Minute)
 		}
 		call := meter.Attempt{Status: "ok", ConnectionID: "west", LatencyMS: 1300, Stream: new(true), FirstByteMS: new(int64(300)), Dims: []meter.Dim{{Dim: "output_tokens", Quantity: 10}}}
-		record("stream", "model:managed/gpt-6", "portico/coding", "ok", call)
+		record("stream", "model:managed/gpt-6", "tollarch/coding", "ok", call)
 		record("similar", "model:managed/gpt-6-luna", "gpt-6-luna", "ok", call)
 		record("test", meter.ProbeCapability+"d", "gpt-6", "ok", meter.Attempt{Status: "ok", Test: true})
 		record("failed", "model:managed/gpt-6", "", "error", meter.Attempt{Status: "error", HTTPStatus: 429, FailureClass: "rate_limited", ConnectionID: "west"})
@@ -67,7 +67,7 @@ func TestModelRecordSelection(t *testing.T) {
 				t.Errorf("%s: exported %d, want %v", query, len(exported), want)
 			}
 		}
-		if got := listRequests(t, e, "model=portico%2Fcoding"); !slices.Equal(requestIDs(got.Rows), []string{"stream"}) {
+		if got := listRequests(t, e, "model=tollarch%2Fcoding"); !slices.Equal(requestIDs(got.Rows), []string{"stream"}) {
 			t.Error("requested name lost")
 		}
 	})
@@ -94,7 +94,7 @@ func TestModelActivityCounts(t *testing.T) {
 	statsSession(t, e)
 	now := time.Now().UTC()
 	for i := range 1011 {
-		row := meter.Row{Time: now.Add(-time.Duration(1011-i) * time.Minute), RequestID: fmt.Sprintf("call-%d", i), User: "alice", Capability: "model:managed/gpt-6", RequestedModel: "portico/coding", Status: "ok"}
+		row := meter.Row{Time: now.Add(-time.Duration(1011-i) * time.Minute), RequestID: fmt.Sprintf("call-%d", i), User: "alice", Capability: "model:managed/gpt-6", RequestedModel: "tollarch/coding", Status: "ok"}
 		a := meter.Attempt{Status: "ok", ConnectionID: "west", LatencyMS: 3100, Stream: new(i < 14), FirstByteMS: new(int64(220)), ProviderRequestID: "PRIVATE_STATS_MARKER", Dims: []meter.Dim{{Dim: "output_tokens", Quantity: 48}}}
 		if i >= 919 {
 			row.Status = "error"
@@ -144,7 +144,7 @@ func TestResolvedModelIdentity(t *testing.T) {
 	eachLedger(t, func(t *testing.T, e *env) {
 		start := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
 		for i, c := range []struct{ cap, asked, account, protocol string }{
-			{"model:managed/team/old", "portico/coding", "west", "anthropic"},
+			{"model:managed/team/old", "tollarch/coding", "west", "anthropic"},
 			{"model:managed/team/old", "provider/team/old", "east", "openai-responses"},
 			{"model:managed/team/old", "team/old", "east", "openai-chat"},
 			{"model:managed/team/new", "team/old", "east", "openai-embeddings"},
@@ -179,7 +179,7 @@ func TestModelActivityProviderFallback(t *testing.T) {
 		dims := []meter.Dim{{Dim: "input_tokens", Quantity: 50, Currency: "USD", PriceStatus: "known", Cost: 0.002}, {Dim: "output_tokens", Quantity: 10, Currency: "USD", PriceStatus: "known", Cost: 0.003}}
 		first := meter.Attempt{ConnectionID: "west", AccountName: "Same name", Status: "error", HTTPStatus: 429, FailureClass: "rate_limited", LatencyMS: 120}
 		second := meter.Attempt{ConnectionID: "east", AccountName: "Same name", Status: "ok", HTTPStatus: 200, LatencyMS: 1200, Stream: new(true), FirstByteMS: new(int64(200)), Dims: dims}
-		recordRequests(t, e, meter.Row{Time: time.Now().Add(-time.Hour), RequestID: "switched", User: "alice", Status: "ok", Capability: "model:managed/gpt-6", RequestedModel: "portico/coding", LatencyMS: 1500,
+		recordRequests(t, e, meter.Row{Time: time.Now().Add(-time.Hour), RequestID: "switched", User: "alice", Status: "ok", Capability: "model:managed/gpt-6", RequestedModel: "tollarch/coding", LatencyMS: 1500,
 			Currency: "USD", PriceSource: "rate_card", Microdollars: new(int64(5000)), Dims: dims, Attempts: []meter.Attempt{first, second}})
 		for extra, want := range map[string]int{
 			"attempt_account=west&status=provider_failure": 1,
@@ -267,7 +267,7 @@ func TestModelActivityEvidence(t *testing.T) {
 	eachLedger(t, func(t *testing.T, e *env) {
 		now := time.Now().UTC()
 		for i := range 22 {
-			row := meter.Row{Time: now.Add(-time.Duration(22-i) * time.Minute), RequestID: fmt.Sprint(i), User: "alice", Status: "ok", Capability: "model:managed/team/old", RequestedModel: "portico/coding"}
+			row := meter.Row{Time: now.Add(-time.Duration(22-i) * time.Minute), RequestID: fmt.Sprint(i), User: "alice", Status: "ok", Capability: "model:managed/team/old", RequestedModel: "tollarch/coding"}
 			row.Dims = []meter.Dim{{Dim: "input_tokens", Quantity: 30}, {Dim: "output_tokens", Quantity: 20}, {Dim: "cache_read_tokens", Quantity: 10}}
 			if i < 20 {
 				row.Microdollars = new(int64(10 + i))
