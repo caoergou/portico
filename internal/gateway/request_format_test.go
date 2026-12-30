@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/caoergou/tollarch/internal/access"
-	"github.com/caoergou/tollarch/internal/catalog"
 	"github.com/caoergou/tollarch/internal/meter"
 	"github.com/caoergou/tollarch/internal/model"
 	"github.com/caoergou/tollarch/internal/pricing"
@@ -145,9 +144,11 @@ func TestRequestFormatGuidance(t *testing.T) {
 		t.Fatal(err)
 	}
 	read(carol, "")
-	e.g.SetCompliancePolicy(catalog.CompliancePolicy{RequireZDR: true})
-	read(id, "")
-	e.g.SetCompliancePolicy(catalog.CompliancePolicy{})
+	wZDRRefuse := pinCall(e, "kb", "/v1/messages", request, map[string]string{RequireZDRHeader: "false"})
+	if calls.Load() != 0 || wZDRRefuse.Code != http.StatusBadRequest || !strings.Contains(wZDRRefuse.Body.String(), "unsupported_request_format") {
+		t.Fatalf("calls %d, refusal %d %s", calls.Load(), wZDRRefuse.Code, wZDRRefuse.Body)
+	}
+	read(wZDRRefuse.Header().Get("X-Tollarch-Request-Id"), "")
 	e.g.router().finishAttempt(e.g, good.ConnectionID, good.ID, good.Revision, e.g.channelRuntimeTag(good), false, http.StatusTooManyRequests, nil, "60", false)
 	read(id, "")
 	if calls.Load() != 0 {

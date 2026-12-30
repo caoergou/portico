@@ -254,13 +254,13 @@ func (g *Gateway) handleCountTokens(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	compPol, compErr := g.effectiveRequestCompliancePolicy(r)
+	compPol, compErr := effectiveRequestCompliancePolicy(r)
 	if compErr != nil {
 		writeAnthropicErr(w, compErr)
 		return
 	}
 	if compliancePolicyActive(compPol) {
-		zdrCands, zdrErr := g.filterCompliantCandidates(cands, compPol)
+		zdrCands, zdrErr := filterCompliantCandidates(cands, compPol)
 		if zdrErr != nil || len(zdrCands) == 0 {
 			if accessErr := g.recheckModelAccess(r, cands[0].id, asked); accessErr != nil {
 				writeAnthropicErr(w, accessErr)
@@ -391,7 +391,7 @@ func (g *Gateway) dispatchAnthropicCountTokens(w http.ResponseWriter, r *http.Re
 				continue
 			}
 			if errors.Is(err, model.ErrCountTokensMissing) {
-				advice.failed(g, c, status, err, usage, respHdr)
+				advice.failed(c, status, err, usage, respHdr)
 				hasEstimateFallback = true
 				stop = true
 				break
@@ -424,7 +424,7 @@ func (g *Gateway) dispatchAnthropicCountTokens(w http.ResponseWriter, r *http.Re
 				lastErr = model.ErrAcceptanceUnknown
 			}
 			if lastErr != nil {
-				advice.failed(g, c, status, lastErr, usage, respHdr)
+				advice.failed(c, status, lastErr, usage, respHdr)
 			}
 			if !c.maySwitchAccount() || !mayFailoverAttempt(allowFallback, managed, false, false, false, usage, status, lastErr, ctx.Err()) {
 				stop = true

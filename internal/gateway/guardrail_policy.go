@@ -912,12 +912,10 @@ func (g *Gateway) updateGuardrailPolicy(ctx context.Context, change func(guardra
 	return next, rev, err
 }
 
-func (g *Gateway) isPrivateDeployment(c candidate) bool {
-	if c.deploymentID != "" {
-		comp := g.DeploymentCompliance(c.deploymentID)
-		if comp.RetentionPolicy == catalog.RetentionInHouse || comp.DataRegion == catalog.RegionInHouse {
-			return true
-		}
+func isPrivateDeployment(c candidate) bool {
+	comp := candidateComplianceProfile(c)
+	if comp.RetentionPolicy == catalog.RetentionInHouse || comp.DataRegion == catalog.RegionInHouse {
+		return true
 	}
 	if c.m != nil {
 		if strings.EqualFold(c.m.SupplyString("egress"), "intranet") {
@@ -1006,7 +1004,7 @@ func (g *Gateway) guardModelAttempt(ctx context.Context, p *access.Principal, q 
 			return nil, nil, guardrails.RedactResult{}, hit
 		}
 	}
-	isPrivate := g.isPrivateDeployment(c)
+	isPrivate := isPrivateDeployment(c)
 	if !pol.Checks() {
 		return q, nil, guardrails.RedactResult{Action: guardrails.ActionOff}, nil
 	}

@@ -316,13 +316,13 @@ func (g *Gateway) handleGeminiCountTokens(w http.ResponseWriter, r *http.Request
 	if !ok {
 		return
 	}
-	compPol, compErr := g.effectiveRequestCompliancePolicy(r)
+	compPol, compErr := effectiveRequestCompliancePolicy(r)
 	if compErr != nil {
 		writeErr(w, compErr)
 		return
 	}
 	if compliancePolicyActive(compPol) {
-		zdrCands, zdrErr := g.filterCompliantCandidates(cands, compPol)
+		zdrCands, zdrErr := filterCompliantCandidates(cands, compPol)
 		if zdrErr != nil || len(zdrCands) == 0 {
 			if accessErr := g.recheckModelAccess(r, cands[0].id, asked); accessErr != nil {
 				writeErr(w, accessErr)
@@ -482,7 +482,7 @@ func (g *Gateway) dispatchGeminiCountTokens(w http.ResponseWriter, r *http.Reque
 				err = model.ErrAcceptanceUnknown
 			}
 			if err != nil {
-				advice.failed(g, c, status, err, usage, a.Header())
+				advice.failed(c, status, err, usage, a.Header())
 			}
 			if !c.maySwitchAccount() || !mayFailoverAttempt(allowFallback, managed, false, a.committed, a.firstByteMS != nil, usage, status, err, ctx.Err()) {
 				stop = true

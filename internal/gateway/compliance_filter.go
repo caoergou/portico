@@ -4,9 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"slices"
 	"strings"
-	"sync"
 
 	"github.com/caoergou/tollarch/internal/catalog"
 )
@@ -15,97 +13,31 @@ const RequireZDRHeader = "X-Tollarch-Require-ZDR"
 
 var errZDRPolicyBlocked = errors.New("zdr_policy_blocked")
 
-type complianceRuntime struct {
-	mu          sync.RWMutex
-	policy      catalog.CompliancePolicy
-	deployments map[string]catalog.ComplianceProfile
-}
-
-func (g *Gateway) initCompliance() {
-	g.compliance.deployments = make(map[string]catalog.ComplianceProfile)
-}
-
-func (g *Gateway) CompliancePolicy() catalog.CompliancePolicy {
-	g.compliance.mu.RLock()
-	defer g.compliance.mu.RUnlock()
-	pol := g.compliance.policy
-	if len(pol.AllowedRegions) > 0 {
-		pol.AllowedRegions = slices.Clone(pol.AllowedRegions)
+func candidateComplianceProfile(c candidate) catalog.ComplianceProfile {
+	if c.m == nil {
+		return catalog.DefaultComplianceProfile()
 	}
-	return pol
-}
-
-func (g *Gateway) SetCompliancePolicy(policy catalog.CompliancePolicy) {
-	if len(policy.AllowedRegions) > 0 {
-		policy.AllowedRegions = slices.Clone(policy.AllowedRegions)
+	out := catalog.DefaultComplianceProfile()
+	if ret, ok := c.m.Supply["retention_policy"].(string); ok && strings.TrimSpace(ret) != "" {
+		out.RetentionPolicy = catalog.RetentionPolicy(strings.TrimSpace(ret))
+	} else if zdr, ok := c.m.Supply["zdr_verified"].(bool); ok && zdr {
+		out.RetentionPolicy = catalog.RetentionZDRVerified
 	}
-	g.compliance.mu.Lock()
-	g.compliance.policy = policy
-	g.compliance.mu.Unlock()
-}
-
-func (g *Gateway) SetDeploymentCompliance(deploymentID string, profile catalog.ComplianceProfile) {
-	id := strings.TrimSpace(deploymentID)
-	if id == "" {
-		return
+	if tp, ok := c.m.Supply["training_policy"].(string); ok && strings.TrimSpace(tp) != "" {
+		out.TrainingPolicy = catalog.TrainingPolicy(strings.TrimSpace(tp))
 	}
-	g.compliance.mu.Lock()
-	if g.compliance.deployments == nil {
-		g.compliance.deployments = make(map[string]catalog.ComplianceProfile)
+	if reg, ok := c.m.Supply["data_region"].(string); ok && strings.TrimSpace(reg) != "" {
+		out.DataRegion = catalog.DataRegion(strings.TrimSpace(reg))
 	}
-	g.compliance.deployments[id] = profile
-	g.compliance.mu.Unlock()
-}
-
-func (g *Gateway) DeploymentCompliance(deploymentID string) catalog.ComplianceProfile {
-	g.compliance.mu.RLock()
-	prof, ok := g.compliance.deployments[strings.TrimSpace(deploymentID)]
-	g.compliance.mu.RUnlock()
-	if ok {
-		return prof
-	}
-	return catalog.DefaultComplianceProfile()
-}
-
-func (g *Gateway) candidateComplianceProfile(c candidate) catalog.ComplianceProfile {
-	if c.deploymentID != "" {
-		g.compliance.mu.RLock()
-		prof, ok := g.compliance.deployments[c.deploymentID]
-		g.compliance.mu.RUnlock()
-		if ok {
-			return prof
-		}
-	}
-	if c.m != nil {
-		g.compliance.mu.RLock()
-		prof, ok := g.compliance.deployments[c.m.ID]
-		g.compliance.mu.RUnlock()
-		if ok {
-			return prof
-		}
-		out := catalog.DefaultComplianceProfile()
-		if ret, ok := c.m.Supply["retention_policy"].(string); ok && ret != "" {
-			out.RetentionPolicy = catalog.RetentionPolicy(strings.TrimSpace(ret))
-		} else if zdr, ok := c.m.Supply["zdr_verified"].(bool); ok && zdr {
-			out.RetentionPolicy = catalog.RetentionZDRVerified
-		}
-		if tp, ok := c.m.Supply["training_policy"].(string); ok && tp != "" {
-			out.TrainingPolicy = catalog.TrainingPolicy(strings.TrimSpace(tp))
-		}
-		if reg, ok := c.m.Supply["data_region"].(string); ok && reg != "" {
-			out.DataRegion = catalog.DataRegion(strings.TrimSpace(reg))
-		}
-		return out
-	}
-	return catalog.DefaultComplianceProfile()
+	return out
 }
 
 func compliancePolicyActive(p catalog.CompliancePolicy) bool {
 	return p.RequireZDR || p.RequireNoTraining || len(p.AllowedRegions) > 0
 }
 
-func (g *Gateway) effectiveRequestCompliancePolicy(r *http.Request) (catalog.CompliancePolicy, error) {
-	pol := g.CompliancePolicy()
+func effectiveRequestCompliancePolicy(r *http.Request) (catalog.CompliancePolicy, error) {
+	var pol catalog.CompliancePolicy
 	if r == nil {
 		return pol, nil
 	}
@@ -123,7 +55,7 @@ func (g *Gateway) effectiveRequestCompliancePolicy(r *http.Request) (catalog.Com
 	return pol, nil
 }
 
-func (g *Gateway) filterCompliantCandidates(cands []candidate, pol catalog.CompliancePolicy) ([]candidate, error) {
+func filterCompliantCandidates(cands []candidate, pol catalog.CompliancePolicy) ([]candidate, error) {
 	if !compliancePolicyActive(pol) {
 		return cands, nil
 	}
@@ -140,7 +72,7 @@ func (g *Gateway) filterCompliantCandidates(cands []candidate, pol catalog.Compl
 			DeploymentID: depKey,
 			Provider:     c.routingProviderID(),
 			ModelID:      c.id,
-			Compliance:   g.candidateComplianceProfile(c),
+			Compliance:   candidateComplianceProfile(c),
 		}
 	}
 	allowed, err := catalog.FilterCompliantDeployments(deps, pol)
