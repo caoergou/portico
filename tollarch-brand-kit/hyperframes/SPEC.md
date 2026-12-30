@@ -1,0 +1,14 @@
+GOAL:    Convince a technical lead or coding-CLI developer to run the one-line Tollarch demo by showing how personal keys and a scheduled job share one hard spending limit and refuse step 9 before sending at $0.00 upstream cost.
+OUTPUT:  HyperFrames, 1920 x 1080, 30 fps
+TIME:    22.0 seconds x 30 fps = 660 frames
+LOOK:    Warm stone paper ground (#fcfcfa) and obsidian terminal/endcard (#101013 / #1b1833), primary ink (#252421 / #f4f4f6), single slate-indigo accent (#534aa6 light / #b6adff dark), settled emerald (#1f6b42 on #e9f5ee), pre-send refusal crimson (#b0302f on #fdeeee), 1px solid hairline borders (#e3e0d9 / #2a2a32). Display & UI face: Inter 700/400 (64px–76px headlines, 28px–34px UI rows, tracking -0.025em). Code & ledger face: JetBrains Mono 700/400 (26px–32px). Minimum on-screen text: 26px.
+OBJECTS: 1) Locked Tollarch Metered-Arch mark (#1b1833 squircle, white Roman arch + #b6adff & #ffffff metered right-pier slabs). 2) Shared group card (engineering, $100.00/mo) linking Bob (Claude Code / Codex CLI) and svc/weekly-report (owner: Alice). 3) Terminal running `tollarch setup`. 4) Real-time budget bar ($90 settled + $8 held -> step 9 needing $3 refused locally at $0.00). 5) Request record drawer for `X-Tollarch-Request-Id: req_01JGE89K2M`.
+MOTION:  Enter: power4.out (10–14 frames). Seam handoff: continuous horizontal vector push (-72px exit -> +72px entry, 7 frames overlap) for Scenes 1->2->3->4; calm Z-settle (scale 1.03 -> 1.0, 12 frames) into Scene 5 end card. Stillness window: 11 frames freeze at $98/$100 before Step 9 refusal strike. Zero idle wobble.
+SHOTS:
+  000–126 (0.0–4.2s)  s1-problem: Hook headline + two callers (Bob + svc/weekly-report) converging on one $100.00 group gate. SFX: pop on caller badges.
+  120–258 (4.0–8.6s)  s2-setup:   1.7x terminal executes `tollarch setup`, binding Claude Code, Codex CLI & Gemini CLI to `tla_live_...` while provider keys stay on gateway. SFX: typing + soft click.
+  252–426 (8.4–14.2s) s3-step9:   Magnified group budget ledger fills $90 settled + $8 held (steps 1–8), pauses 0.36s, then intercepts Step 9 ($3 needed) with HTTP 402 Refused Before Sending ($0.00 upstream cost). SFX: soft clicks -> error gate stop.
+  420–546 (14.0–18.2s) s4-audit:  Admin console Request Record inspects `req_01JGE89K2M`: exact balance math, owner Alice, zero prompt content stored (INV-08), unknown cost never shown as $0. SFX: whoosh-short + click-soft.
+  540–660 (18.0–22.0s) s5-endcard: Obsidian-indigo (#101013) brand lockup with Tollarch Metered-Arch mark, one-line `docker run ... ghcr.io/caoergou/tollarch:edge --demo`, Apache-2.0 (OIDC included), `tollarch.dev`. SFX: chime.
+BANNED:  AI voiceover, glowing neon gradients, 3D tilted fake dashboards, sub-26px unreadable chrome, idle floating/breathing loops.
+QA:      Check frames at 2.0s, 6.2s, 12.2s, 16.0s, 20.0s, plus seam midpoints 4.1s, 8.5s, 14.1s, 18.1s.

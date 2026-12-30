@@ -1,0 +1,100 @@
+<template>
+  <style>
+    
+    @font-face { font-family: 'Inter'; src: url('assets/fonts/Inter-400.woff2') format('woff2'); font-weight: 400; font-style: normal; }
+    @font-face { font-family: 'Inter'; src: url('assets/fonts/Inter-700.woff2') format('woff2'); font-weight: 700; font-style: normal; }
+    @font-face { font-family: 'JetBrains Mono'; src: url('assets/fonts/JetBrainsMono-400.woff2') format('woff2'); font-weight: 400; font-style: normal; }
+    @font-face { font-family: 'JetBrains Mono'; src: url('assets/fonts/JetBrainsMono-700.woff2') format('woff2'); font-weight: 700; font-style: normal; }
+
+    #s4-audit {
+      position: absolute;
+      inset: 0;
+      background: #fcfcfa;
+      padding: 80px 112px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      font-family: 'Inter', sans-serif;
+    }
+    .s4-tag {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 28px;
+      font-weight: 700;
+      color: #534aa6;
+      background: #efedf8;
+      padding: 10px 22px;
+      border-radius: 10px;
+      display: inline-block;
+    }
+    .s4-h2 {
+      font-size: 56px;
+      font-weight: 700;
+      letter-spacing: -0.028em;
+      color: #252421;
+      margin-top: 16px;
+    }
+    .s4-drawer {
+      background: #f5f4f0;
+      border: 2px solid #c9c5bc;
+      border-radius: 22px;
+      padding: 36px 46px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 24px 44px;
+    }
+    .s4-item {
+      background: #ffffff;
+      border: 1.5px solid #e3e0d9;
+      border-radius: 14px;
+      padding: 24px 28px;
+    }
+    .s4-lbl {
+      font-size: 28px;
+      font-weight: 700;
+      color: #67635b;
+      margin-bottom: 8px;
+    }
+    .s4-val {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 29px;
+      font-weight: 700;
+      color: #252421;
+    }
+  </style>
+  <div id="s4-audit" data-composition-id="s4-audit" data-width="1920" data-height="1080">
+    <div id="s4-wrap" style="display:flex;flex-direction:column;justify-content:space-between;height:100%;">
+      <div>
+        <span class="s4-tag">03 · EXPLAIN EVERY CHARGE BY ID</span>
+        <h2 class="s4-h2">Search one request ID. Honest ledger, zero stored prompts.</h2>
+      </div>
+      <div class="s4-drawer">
+        <div id="s4-c1" class="s4-item">
+          <div class="s4-lbl">Request ID &amp; Responsible Owner</div>
+          <div class="s4-val" style="color:#534aa6;">req_01JGE89K2M · owner: Alice</div>
+        </div>
+        <div id="s4-c2" class="s4-item">
+          <div class="s4-lbl">Outcome Classification</div>
+          <div class="s4-val" style="color:#b0302f;">Gateway limit refusal (not provider 5xx)</div>
+        </div>
+        <div id="s4-c3" class="s4-item">
+          <div class="s4-lbl">Unconfirmed / Tool Charges</div>
+          <div class="s4-val">Marked "unknown" — never shown as $0</div>
+        </div>
+        <div id="s4-c4" class="s4-item">
+          <div class="s4-lbl">Member Conversation Privacy (INV-08)</div>
+          <div class="s4-val" style="color:#1f6b42;">0 prompt or reply bodies stored at rest</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#s4-wrap", { opacity: 0, x: 76 }, { opacity: 1, x: 0, duration: 0.26, ease: "power4.out" }, 0);
+    tl.fromTo("#s4-c1", { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: 0.26, ease: "power3.out" }, 0.35);
+    tl.fromTo("#s4-c2", { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: 0.26, ease: "power3.out" }, 0.55);
+    tl.fromTo("#s4-c3", { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: 0.26, ease: "power3.out" }, 0.75);
+    tl.fromTo("#s4-c4", { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: 0.26, ease: "power3.out" }, 0.95);
+    tl.fromTo("#s4-wrap", { opacity: 1 }, { opacity: 0, duration: 0.22, ease: "power2.in", immediateRender: false }, 3.96);
+    window.__timelines["s4-audit"] = tl;
+  </script>
+</template>

@@ -1,0 +1,1946 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tollarch · 品牌视觉系统、Logo 实验室与全仓迁移工作台</title>
+  <style>
+    :root {
+      --paper: #fcfcfa;
+      --wash: #f5f4f0;
+      --hover: #eeede8;
+      --active: #e6e4de;
+      --line: #e3e0d9;
+      --line2: #c9c5bc;
+      --control: #8a867d;
+      --mute: #67635b;
+      --text: #403e39;
+      --code-ink: #2e2c29;
+      --ink: #252421;
+      --accent: #534aa6;
+      --accent-hover: #3f338f;
+      --on-accent: #ffffff;
+      --accent-soft: #efedf8;
+      --ok: #1f6b42;
+      --ok-soft: #e9f5ee;
+      --warn: #8a5a00;
+      --warn-soft: #fdf3dc;
+      --bad: #b0302f;
+      --bad-soft: #fdeeee;
+      --sans: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", sans-serif;
+      --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    }
+
+    html.dark {
+      --paper: #101013;
+      --wash: #18181d;
+      --hover: #1f1f25;
+      --active: #27272e;
+      --line: #2a2a32;
+      --line2: #3c3c46;
+      --control: #72727e;
+      --mute: #9898a3;
+      --text: #d0d0d7;
+      --code-ink: #e4e4e9;
+      --ink: #f4f4f6;
+      --accent: #b6adff;
+      --accent-hover: #cbc5ff;
+      --on-accent: #15122b;
+      --accent-soft: #2a2646;
+      --ok: #7fcb9d;
+      --ok-soft: #16281f;
+      --warn: #eec06d;
+      --warn-soft: #2c2415;
+      --bad: #ff9a98;
+      --bad-soft: #321c1e;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--paper);
+      color: var(--text);
+      font: 400 14.5px/1.62 var(--sans);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button, input, select {
+      font-family: inherit;
+      font-size: inherit;
+      color: inherit;
+    }
+
+    code, pre {
+      font-family: var(--mono);
+    }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: var(--paper);
+      border-bottom: 1px solid var(--line);
+    }
+
+    .topbar-inner {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 12px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .brand-lockup {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-name {
+      font-size: 17px;
+      font-weight: 680;
+      letter-spacing: -0.02em;
+      color: var(--ink);
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 12px;
+      white-space: nowrap;
+      flex-shrink: 0;
+      font-weight: 500;
+      border: 1px solid var(--line2);
+      background: var(--wash);
+      color: var(--mute);
+    }
+
+    .pill-ok {
+      background: var(--ok-soft);
+      color: var(--ok);
+      border-color: transparent;
+    }
+
+    .pill-accent {
+      background: var(--accent-soft);
+      color: var(--accent);
+      border-color: transparent;
+    }
+
+    .pill-warn {
+      background: var(--warn-soft);
+      color: var(--warn);
+      border-color: transparent;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 7px 13px;
+      border-radius: 7px;
+      border: 1px solid var(--line2);
+      background: var(--paper);
+      color: var(--ink);
+      font-size: 13px;
+      font-weight: 550;
+      cursor: pointer;
+      transition: background 0.14s ease, border-color 0.14s ease;
+    }
+
+    .btn:hover {
+      background: var(--hover);
+      border-color: var(--control);
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: var(--on-accent);
+      border-color: var(--accent);
+    }
+
+    .btn-primary:hover {
+      background: var(--accent-hover);
+      border-color: var(--accent-hover);
+    }
+
+    .btn-sm {
+      padding: 4px 10px;
+      font-size: 12px;
+      border-radius: 6px;
+    }
+
+    .nav-strip {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 0 20px;
+      display: flex;
+      gap: 4px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+
+    .nav-strip::-webkit-scrollbar {
+      display: none;
+    }
+
+    .tab-btn {
+      padding: 10px 14px;
+      border: none;
+      border-bottom: 2px solid transparent;
+      background: transparent;
+      color: var(--mute);
+      font-size: 13.5px;
+      font-weight: 550;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: color 0.14s ease, border-color 0.14s ease;
+    }
+
+    .tab-btn:hover {
+      color: var(--ink);
+    }
+
+    .tab-btn.active {
+      color: var(--ink);
+      border-bottom-color: var(--accent);
+    }
+
+    .container {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 24px 20px 64px;
+    }
+
+    .hero-summary {
+      padding: 18px 20px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: var(--wash);
+      margin-bottom: 22px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .hero-summary h1 {
+      margin: 0 0 4px;
+      font-size: 20px;
+      font-weight: 680;
+      letter-spacing: -0.02em;
+      color: var(--ink);
+    }
+
+    .hero-summary p {
+      margin: 0;
+      font-size: 13.5px;
+      color: var(--mute);
+    }
+
+    .kpi-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .section-view {
+      display: none;
+    }
+
+    .section-view.active {
+      display: block;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+      gap: 14px;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+      gap: 16px;
+    }
+
+    .card {
+      border: 1px solid var(--line);
+      border-radius: 11px;
+      background: var(--paper);
+      padding: 16px 18px;
+    }
+
+    .card-selectable {
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+
+    .card-selectable:hover {
+      border-color: var(--control);
+    }
+
+    .card-selectable.selected {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+
+    .card-title {
+      margin: 0 0 6px;
+      font-size: 15px;
+      font-weight: 650;
+      color: var(--ink);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .card-sub {
+      margin: 0;
+      font-size: 13px;
+      color: var(--mute);
+    }
+
+    .logo-stage {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      margin: 12px 0;
+    }
+
+    .logo-box {
+      width: 68px;
+      height: 68px;
+      border-radius: 14px;
+      background: var(--wash);
+      border: 1px solid var(--line);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .card-selectable.selected .logo-box {
+      background: var(--paper);
+    }
+
+    .preview-bench {
+      margin-top: 18px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+      gap: 16px;
+    }
+
+    .mockup-frame {
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: var(--wash);
+      padding: 14px;
+    }
+
+    .mockup-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--mute);
+      margin-bottom: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .browser-tab-mock {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 14px;
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: 8px 8px 0 0;
+      font-size: 12.5px;
+      color: var(--ink);
+      max-width: 100%;
+    }
+
+    .navbar-mock {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 14px;
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+    }
+
+    .navbar-links {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 12.5px;
+      color: var(--mute);
+    }
+
+    .scale-strip {
+      display: flex;
+      align-items: flex-end;
+      gap: 18px;
+      flex-wrap: wrap;
+      padding: 10px 4px 4px;
+    }
+
+    .scale-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      font-size: 11.5px;
+      color: var(--mute);
+      font-family: var(--mono);
+    }
+
+    .pixel-grid-wrap {
+      position: relative;
+      width: 130px;
+      height: 130px;
+      border-radius: 10px;
+      background: var(--paper);
+      border: 1px solid var(--line);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    .pixel-grid-overlay {
+      position: absolute;
+      inset: 0;
+      background-image:
+        linear-gradient(to right, rgba(128,128,140,0.16) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(128,128,140,0.16) 1px, transparent 1px);
+      background-size: 5px 5px;
+      pointer-events: none;
+      display: none;
+    }
+
+    .pixel-grid-overlay.visible {
+      display: block;
+    }
+
+    .terminal-mock {
+      background: #131317;
+      color: #e4e4e9;
+      border: 1px solid #2a2a32;
+      border-radius: 9px;
+      padding: 13px 15px;
+      font-family: var(--mono);
+      font-size: 12.2px;
+      line-height: 1.6;
+      overflow-x: auto;
+    }
+
+    .term-muted { color: #8c8c98; }
+    .term-acc { color: #b6adff; }
+    .term-ok { color: #7fcb9d; }
+    .term-bad { color: #ff9a98; }
+
+    .code-panel {
+      margin-top: 16px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: var(--wash);
+      overflow: hidden;
+    }
+
+    .code-toolbar {
+      padding: 9px 14px;
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: var(--paper);
+    }
+
+    .seg-group {
+      display: inline-flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      background: var(--wash);
+      padding: 3px;
+      border-radius: 7px;
+      border: 1px solid var(--line);
+    }
+
+    .seg-btn {
+      border: none;
+      background: transparent;
+      padding: 4px 10px;
+      border-radius: 5px;
+      font-size: 12px;
+      font-weight: 550;
+      color: var(--mute);
+      cursor: pointer;
+    }
+
+    .seg-btn.active {
+      background: var(--paper);
+      color: var(--ink);
+      box-shadow: 0 1px 2px rgba(0,0,0,0.06);
+    }
+
+    pre.code-box {
+      margin: 0;
+      padding: 13px 15px;
+      font-size: 12.3px;
+      line-height: 1.62;
+      color: var(--code-ink);
+      overflow-x: auto;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+
+    .og-canvas-wrap {
+      margin-top: 14px;
+      border: 1px solid var(--line2);
+      border-radius: 12px;
+      overflow: hidden;
+      background: var(--wash);
+      display: flex;
+      justify-content: center;
+      padding: 14px;
+    }
+
+    #ogCanvas {
+      width: 100%;
+      max-width: 860px;
+      height: auto;
+      border-radius: 8px;
+      border: 1px solid var(--line);
+      display: block;
+    }
+
+    .filter-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .search-input {
+      padding: 7px 12px;
+      border-radius: 7px;
+      border: 1px solid var(--control);
+      background: var(--paper);
+      color: var(--ink);
+      min-width: 230px;
+      font-size: 13px;
+    }
+
+    .checklist-list {
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .check-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      padding: 12px 15px;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      background: var(--paper);
+      cursor: pointer;
+      transition: background 0.12s ease;
+    }
+
+    .check-row:hover {
+      background: var(--wash);
+    }
+
+    .check-row.done {
+      opacity: 0.68;
+      background: var(--wash);
+    }
+
+    .check-row input[type="checkbox"] {
+      margin-top: 3px;
+      width: 16px;
+      height: 16px;
+      accent-color: var(--accent);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .check-main {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .check-title {
+      font-weight: 620;
+      color: var(--ink);
+      font-size: 14px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .check-row.done .check-title span.lbl {
+      text-decoration: line-through;
+    }
+
+    .check-meta {
+      margin-top: 3px;
+      font-size: 12.8px;
+      color: var(--mute);
+    }
+
+    .path-chip {
+      font-family: var(--mono);
+      font-size: 11.8px;
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: var(--wash);
+      border: 1px solid var(--line);
+      color: var(--code-ink);
+    }
+
+    .table-wrap {
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      overflow-x: auto;
+      background: var(--paper);
+    }
+
+    table.data-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+
+    table.data-table th,
+    table.data-table td {
+      padding: 10px 13px;
+      text-align: left;
+      border-bottom: 1px solid var(--line);
+      vertical-align: top;
+    }
+
+    table.data-table th {
+      background: var(--wash);
+      color: var(--ink);
+      font-weight: 620;
+      font-size: 12.3px;
+      white-space: nowrap;
+    }
+
+    table.data-table tr:last-child td {
+      border-bottom: none;
+    }
+
+    .swatch-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+      gap: 10px;
+      margin-top: 10px;
+    }
+
+    .swatch {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 10px;
+      background: var(--paper);
+      cursor: pointer;
+    }
+
+    .swatch-bar {
+      height: 28px;
+      border-radius: 5px;
+      border: 1px solid var(--line);
+      margin-bottom: 7px;
+    }
+
+    .step-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-top: 14px;
+    }
+
+    .step-card {
+      padding: 13px 16px;
+      border-radius: 9px;
+      border: 1px solid var(--line);
+      background: var(--paper);
+      display: flex;
+      gap: 12px;
+      align-items: flex-start;
+    }
+
+    .step-num {
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-weight: 700;
+      font-size: 12.5px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      z-index: 90;
+      background: var(--ink);
+      color: var(--paper);
+      padding: 9px 15px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 550;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.18);
+      opacity: 0;
+      transform: translateY(8px);
+      pointer-events: none;
+      transition: opacity 0.18s ease, transform 0.18s ease;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    @media (max-width: 640px) {
+      .topbar-inner { padding: 10px 14px; }
+      .container { padding: 16px 14px 48px; }
+      .hero-summary { padding: 14px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand-lockup">
+        <span id="headerLogoSlot" style="display:inline-flex;width:26px;height:26px;"></span>
+        <span class="brand-name">Tollarch</span>
+        <span class="pill pill-ok">tollarch.dev 未注册可买</span>
+        <span class="pill pill-accent">GitHub 0 撞名 · Google 0 纠错</span>
+      </div>
+      <div class="header-actions">
+        <button type="button" class="btn btn-sm" id="compareOldBtn">对比原版 Portico 图标</button>
+        <button type="button" class="btn btn-sm" id="themeToggleBtn">切换深色 / 浅色</button>
+      </div>
+    </div>
+    <nav class="nav-strip" aria-label="Tollarch 品牌工作台导航">
+      <button type="button" class="tab-btn active" data-tab="logo">1. Logo 实验室与 SVG 导出</button>
+      <button type="button" class="tab-btn" data-tab="social">2. 1280×640 社交卡片 (OG) 生成器</button>
+      <button type="button" class="tab-btn" data-tab="visuals">3. 视觉资产全量清单 (<span id="navCheckProgress">0/15</span>)</button>
+      <button type="button" class="tab-btn" data-tab="brand">4. 品牌文案与 SEO / GEO 语料包</button>
+      <button type="button" class="tab-btn" data-tab="migration">5. 全仓标识符映射与 7 步迁移</button>
+    </nav>
+  </header>
+
+  <main class="container">
+    <section class="hero-summary">
+      <div>
+        <h1>Tollarch 品牌视觉与工程迁移总控台</h1>
+        <p>完全沿用仓库现有 <code>DESIGN.md</code> 暖纸张（<code>#fcfcfa</code>）+ 墨黑（<code>#252421</code>）+ 克制靛紫（<code>#534aa6</code>）设计令牌，零 CSS 返工成本。</p>
+      </div>
+      <div class="kpi-row">
+        <span class="pill">CLI: <code>tollarch setup</code></span>
+        <span class="pill">密钥前缀: <code>tla_...</code></span>
+        <span class="pill">追踪头: <code>X-Tollarch-Request-Id</code></span>
+      </div>
+    </section>
+
+    <!-- TAB 1: LOGO LAB -->
+    <section class="section-view active" id="view-logo">
+      <div class="filter-bar" style="margin-bottom:12px;">
+        <div style="font-size:13px;color:var(--mute);">彻底摒弃细线火柴人描边，全部采用<strong>实心建筑块面、平底落柱与正负形切割</strong>（16px 依然棱角分明）：</div>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <span style="font-size:12.5px;color:var(--mute);font-weight:550;">图标底色：</span>
+          <div class="seg-group" id="bgStyleGroup">
+            <button type="button" class="seg-btn active" data-bgstyle="indigo">品牌靛紫 (#534aa6)</button>
+            <button type="button" class="seg-btn" data-bgstyle="obsidian">曜石深靛 (#1b1833)</button>
+            <button type="button" class="seg-btn" data-bgstyle="ink">极简墨黑 (#111113)</button>
+          </div>
+        </div>
+      </div>
+      <div class="grid-3" id="logoCardsContainer"></div>
+
+      <div id="oldComparisonBanner" class="card" style="margin-top:14px;display:none;">
+        <div class="card-title">
+          <span>原版 Portico 图标 vs 当前选中 Tollarch 图标（小尺寸辨识度对比）</span>
+          <span class="pill">26×26 相同圆角容器 rx="7"</span>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:28px;align-items:center;margin-top:10px;">
+          <div style="display:flex;align-items:center;gap:12px;">
+            <span id="oldLogo26"></span>
+            <span id="oldLogo48"></span>
+            <div>
+              <div style="font-weight:620;color:var(--ink);font-size:13.5px;">旧版 <code>portico.svg</code></div>
+              <div style="font-size:12.5px;color:var(--mute);">底部单短竖线在 16px/24px 下容易看成小写字母 <code>n</code> 或 <code>m</code></div>
+            </div>
+          </div>
+          <div style="display:flex;align-items:center;gap:12px;">
+            <span id="newLogo26Compare"></span>
+            <span id="newLogo48Compare"></span>
+            <div>
+              <div style="font-weight:620;color:var(--ink);font-size:13.5px;">新版 <code>tollarch.svg</code>（当前选中方案）</div>
+              <div style="font-size:12.5px;color:var(--mute);">把 <code>Toll</code>（横梁闸杆 / T 字）嵌进 <code>Arch</code>（拱门），16px 标签页依然一眼可辨</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="preview-bench">
+        <div class="mockup-frame">
+          <div class="mockup-label">
+            <span>实景 1 · 浏览器标签页 (16px) 与官网/控制台顶栏 (24px)</span>
+            <span class="pill">零样式表改动</span>
+          </div>
+          <div style="margin-bottom:12px;">
+            <div class="browser-tab-mock">
+              <span id="mockFavicon16" style="display:inline-flex;width:16px;height:16px;"></span>
+              <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Tollarch · Team AI Budget Gateway</span>
+              <span style="color:var(--mute);margin-left:4px;">×</span>
+            </div>
+          </div>
+          <div class="navbar-mock">
+            <div style="display:inline-flex;align-items:center;gap:9px;font-weight:660;color:var(--ink);font-size:15px;">
+              <span id="mockNav24" style="display:inline-flex;width:24px;height:24px;"></span>
+              <span>Tollarch</span>
+            </div>
+            <div class="navbar-links">
+              <span>Quick Start</span>
+              <span>What it does</span>
+              <span>Docs</span>
+              <span style="padding:2px 8px;border:1px solid var(--control);border-radius:5px;color:var(--ink);font-size:11.5px;">中文</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="mockup-frame">
+          <div class="mockup-label">
+            <span>实景 2 · 多尺寸缩放与 26×26 像素网格对齐检验</span>
+            <button type="button" class="btn btn-sm" id="toggleGridBtn">显示 26×26 网格</button>
+          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;">
+            <div class="scale-strip">
+              <div class="scale-item"><span id="scale16"></span><span>16px</span></div>
+              <div class="scale-item"><span id="scale26"></span><span>26px</span></div>
+              <div class="scale-item"><span id="scale44"></span><span>44px</span></div>
+              <div class="scale-item"><span id="scale64"></span><span>64px</span></div>
+            </div>
+            <div class="pixel-grid-wrap" title="26×26 矢量坐标放大 5 倍检视">
+              <span id="scale130" style="display:inline-flex;width:130px;height:130px;"></span>
+              <div class="pixel-grid-overlay" id="pixelGridOverlay"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="mockup-frame" style="margin-top:16px;">
+        <div class="mockup-label">
+          <span>实景 3 · CLI 终端交互与第 9 步发前预算拦截品牌呈现</span>
+          <span class="pill"><code>tollarch setup</code></span>
+        </div>
+        <div class="terminal-mock">
+          <div><span class="term-muted">$</span> tollarch setup --gateway https://ai.internal.example --client claude-code</div>
+          <div><span class="term-ok">✓</span> Configured Claude Code with personal key <span class="term-acc">tla_live_9f3a...c81e</span> (group: <span class="term-acc">platform-eng</span>, shared cap: $120.00/mo)</div>
+          <div style="margin-top:6px;"><span class="term-muted">$</span> curl -i https://ai.internal.example/v1/responses -H "Authorization: Bearer tla_svc_weekly_report" ...</div>
+          <div><span class="term-bad">HTTP/2 402 Payment Required</span></div>
+          <div>X-Tollarch-Request-Id: <span class="term-acc">req_01JGE89K2M7V4Q</span></div>
+          <div class="term-muted">{"error":{"code":"budget_exceeded","message":"Refused before sending on step 9: group spent $118.40 + $0.80 held, request needs $1.50. Upstream cost: $0.00."}}</div>
+        </div>
+      </div>
+
+      <div class="code-panel">
+        <div class="code-toolbar">
+          <div class="seg-group" id="svgFileTabs">
+            <button type="button" class="seg-btn active" data-svgfile="adaptive">web/public/tollarch.svg (自适应)</button>
+            <button type="button" class="seg-btn" data-svgfile="light">tollarch-light.svg</button>
+            <button type="button" class="seg-btn" data-svgfile="dark">tollarch-dark.svg</button>
+            <button type="button" class="seg-btn" data-svgfile="datauri">gen_site.py 内联 Data-URI</button>
+          </div>
+          <div style="display:flex;gap:8px;">
+            <button type="button" class="btn btn-sm" id="copySvgBtn">复制代码</button>
+            <button type="button" class="btn btn-sm btn-primary" id="downloadSvgBtn">下载当前 .svg 文件</button>
+          </div>
+        </div>
+        <pre class="code-box" id="svgCodeOutput"></pre>
+      </div>
+
+      <div class="card" style="margin-top:16px;">
+        <div class="card-title">
+          <span>色彩系统继承说明（直接沿用 <code>DESIGN.md</code> 单一事实源，点击色块复制 Hex）</span>
+          <span class="pill">WCAG AA 4.5:1 已核验</span>
+        </div>
+        <p class="card-sub">不需要为改名重做调色板——现有的暖石纸色与克制靛紫在同类炫技暗黑霓虹风 AI 网关中辨识度极高，只需把前端本地存储键 <code>portico-theme</code> 改为 <code>tollarch-theme</code>。</p>
+        <div class="swatch-grid" id="swatchGrid"></div>
+      </div>
+    </section>
+
+    <!-- TAB 2: OG SOCIAL CARD GENERATOR -->
+    <section class="section-view" id="view-social">
+      <div class="card">
+        <div class="filter-bar" style="margin-bottom:8px;">
+          <div>
+            <h2 style="margin:0 0 3px;font-size:16px;color:var(--ink);">1280×640 高对比度社交分享卡生成器（替代旧版网页小字截图）</h2>
+            <p class="card-sub">旧版 <code>og-card.png</code> 直接截了官网首屏，在 X / Reddit / 微信 / Slack 缩略卡片里 14px 正文几乎无法辨认。下方画布实时绑定你在第 1 页选中的 Logo，可一键导出高清 PNG 直接覆盖 <code>docs/media/og-card.png</code> 并上传至 GitHub Social Preview。</p>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+            <div class="seg-group" id="ogLangGroup">
+              <button type="button" class="seg-btn active" data-oglang="en">English (GitHub / HN)</button>
+              <button type="button" class="seg-btn" data-oglang="zh">简体中文 (公众号 / 社区)</button>
+            </div>
+            <div class="seg-group" id="ogThemeGroup">
+              <button type="button" class="seg-btn active" data-ogtheme="light">暖纸浅色</button>
+              <button type="button" class="seg-btn" data-ogtheme="dark">深墨暗色</button>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm" id="downloadOgPngBtn">下载 og-card.png (1280×640)</button>
+          </div>
+        </div>
+
+        <div class="og-canvas-wrap">
+          <canvas id="ogCanvas" width="1280" height="640"></canvas>
+        </div>
+      </div>
+
+      <div class="grid-2" style="margin-top:16px;">
+        <div class="card">
+          <div class="card-title"><span>README 首屏 15 秒核心动图分镜脚本</span><span class="pill">docs/media/hero-refusal.gif</span></div>
+          <p class="card-sub" style="margin-bottom:10px;">遵循 <code>PRODUCT.md</code> “首屏每一句话都必须在 Demo 中可复现”的原则，建议重截完 UI 后用 15 秒录屏直观展示核心卖点：</p>
+          <ol style="margin:0;padding-left:18px;font-size:13px;line-height:1.75;color:var(--text);">
+            <li><strong>0–4s（共用预算面板）</strong>：展示 <code>Engineering</code> 分组下成员 <strong>Bob</strong>（个人密钥）与定时任务 <strong>Weekly report</strong>（服务账号，负责人 Alice）共用 <code>$10.00</code> 限额。</li>
+            <li><strong>4–9s（第 9 步发前拦截）</strong>：前 8 次请求已结算入账，第 9 次请求触发 <code>Refused before sending</code>，本次上游花费明确显示 <code>$0.00</code>。</li>
+            <li><strong>9–15s（凭 Request ID 对账）</strong>：复制 <code>req_...</code> 到管理员「请求记录」，一眼看清当时的限额、已花金额、拦截原因，且无任何对话正文落盘。</li>
+          </ol>
+        </div>
+        <div class="card">
+          <div class="card-title"><span>小红书 / 公众号“去 AI 味”实拍配图清单</span><span class="pill">拒绝精修 AI 配音宣传片</span></div>
+          <p class="card-sub" style="margin-bottom:10px;">延续你实测过的高收藏率真人工位叙事，用 3 张实拍/原生图替代软件营销海报：</p>
+          <ul style="margin:0;padding-left:18px;font-size:13px;line-height:1.75;color:var(--text);">
+            <li><strong>首图（工位实拍）</strong>：晚间台灯下笔记本分屏——左边黑色终端刚跑完一行 <code>tollarch setup</code> 配好 Claude Code，右边浏览器停在那条红色/琥珀色被拒账单详情页。</li>
+            <li><strong>图 2（账单机制特写）</strong>：高清原生截出「已确认花费 vs 未知费用绝不记为 0」的账单明细行，手写圈出 Request ID。</li>
+            <li><strong>图 3（选型取舍小卡片）</strong>：一页极简表格讲清楚“卖额度中转站（充值/兑换码）vs 团队内部预算网关（个人 Key + 服务账号 + 免费 OIDC）”。</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: VISUAL ASSET CHECKLIST -->
+    <section class="section-view" id="view-visuals">
+      <div class="filter-bar">
+        <div class="seg-group" id="visualCatTabs">
+          <button type="button" class="seg-btn active" data-vcat="all">全部资产 (15)</button>
+          <button type="button" class="seg-btn" data-vcat="svg">SVG 与图标 (4)</button>
+          <button type="button" class="seg-btn" data-vcat="social">社交与首屏视觉 (3)</button>
+          <button type="button" class="seg-btn" data-vcat="screenshots">控制台双语截图 (6)</button>
+          <button type="button" class="seg-btn" data-vcat="media">动效与前端主题 (2)</button>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px;">
+          <span class="pill pill-accent" id="visualProgressBadge">已完成 0 / 15</span>
+          <button type="button" class="btn btn-sm" id="resetVisualChecksBtn">重置勾选</button>
+        </div>
+      </div>
+      <div class="checklist-list" id="visualChecklistContainer"></div>
+    </section>
+
+    <!-- TAB 4: BRAND, SEO & GEO KIT -->
+    <section class="section-view" id="view-brand">
+      <div class="grid-2" id="brandCopyGrid"></div>
+    </section>
+
+    <!-- TAB 5: TECHNICAL MIGRATION & RUNBOOK -->
+    <section class="section-view" id="view-migration">
+      <div class="card" style="margin-bottom:16px;border-color:var(--warn);background:var(--warn-soft);">
+        <div class="card-title" style="color:var(--warn);">
+          <span>关键 CI 陷阱提醒：改 GitHub 仓库名前必须先改这两行门禁！</span>
+          <span class="pill pill-warn">防止镜像与官网停摆</span>
+        </div>
+        <p style="margin:0;font-size:13px;color:var(--text);">
+          实测在 <code>.github/workflows/publish-image.yml</code>（第 18 行）和 <code>.github/workflows/pages.yml</code>（第 20 行）中，均硬编码了 <code>if: github.repository == 'caoergou/portico'</code>。迁移 PR 中务必先改为 <code>in ('caoergou/portico', 'caoergou/tollarch')</code> 或直接更新为 <code>'caoergou/tollarch'</code> 后合入，再去 GitHub Settings 执行仓库重命名，否则重命名后 GHCR 镜像推送与 Pages 部署会静默跳过。
+        </p>
+      </div>
+
+      <div class="filter-bar">
+        <div class="seg-group" id="migCatTabs">
+          <button type="button" class="seg-btn active" data-mcat="all">全部映射 (18)</button>
+          <button type="button" class="seg-btn" data-mcat="repo">仓库与域名</button>
+          <button type="button" class="seg-btn" data-mcat="cli">CLI 与协议头</button>
+          <button type="button" class="seg-btn" data-mcat="env">环境变量与存储</button>
+          <button type="button" class="seg-btn" data-mcat="deploy">CI / Helm / 插件</button>
+        </div>
+        <input type="search" class="search-input" id="migSearchInput" placeholder="搜索标识符（如 ptc_、X-Portico、helm）..." />
+      </div>
+
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>类别</th>
+              <th>原 Portico 标识符 / 路径</th>
+              <th>新 Tollarch 标准命名</th>
+              <th>代码影响位置与注意事项</th>
+            </tr>
+          </thead>
+          <tbody id="migTableBody"></tbody>
+        </table>
+      </div>
+
+      <div class="card" style="margin-top:18px;">
+        <div class="card-title">
+          <span>零故障 7 步原子迁移顺序（保障 CI 绿灯与 GitHub 301 自动重定向）</span>
+          <button type="button" class="btn btn-sm" id="copyAuditCmdBtn">复制全仓残留扫描命令</button>
+        </div>
+        <div class="step-list" id="runbookSteps"></div>
+      </div>
+    </section>
+  </main>
+
+  <div class="toast" id="toastBox" role="status" aria-live="polite"></div>
+
+  <script>
+    (function () {
+      const BG_PALETTES = {
+        indigo: { lightFill: '#534aa6', darkFill: '#534aa6', darkStroke: '#857cd1', accentSub: '#dcd7ff' },
+        obsidian: { lightFill: '#1b1833', darkFill: '#231f42', darkStroke: '#6d64b8', accentSub: '#b6adff' },
+        ink: { lightFill: '#111113', darkFill: '#26262b', darkStroke: '#74747d', accentSub: '#b6adff' }
+      };
+
+      const LOGOS = {
+        louver: {
+          id: 'louver',
+          name: '方案 A · 光栅计量拱 (Metered Arch)',
+          badge: '主推 · Linear 极客风',
+          desc: '3.7px 等厚实心圆拱一气呵成，左柱完整落地，右柱被水平切分为两道精密“额度切片”——零字母拼凑，一眼传达“流量经拱门被逐笔计量与截断”。',
+          getInnerSvg: function (subHex) {
+            return '<path fill="#fff" d="M5.5 20.4V12.6a7.5 7.5 0 0 1 15 0h-3.75a3.75 3.75 0 0 0-7.5 0v7.8H5.5Z"/><rect x="16.75" y="14.1" width="3.75" height="2.4" rx="0.55" fill="' + subHex + '"/><rect x="16.75" y="17.9" width="3.75" height="2.5" rx="0.55" fill="#fff"/>';
+          },
+          drawCanvas: function (ctx, x, y, size, bgHex, strokeHex, borderHex, subHex) {
+            const s = size / 26;
+            drawSquircle(ctx, x + 0.5 * s, y + 0.5 * s, 25 * s, 7 * s, bgHex, borderHex, s);
+            ctx.save();
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.moveTo(x + 5.5 * s, y + 20.4 * s);
+            ctx.lineTo(x + 5.5 * s, y + 12.6 * s);
+            ctx.arc(x + 13 * s, y + 12.6 * s, 7.5 * s, Math.PI, 0, false);
+            ctx.lineTo(x + 16.75 * s, y + 12.6 * s);
+            ctx.arc(x + 13 * s, y + 12.6 * s, 3.75 * s, 0, Math.PI, true);
+            ctx.lineTo(x + 9.25 * s, y + 20.4 * s);
+            ctx.closePath();
+            ctx.fill();
+            drawRoundRect(ctx, x + 16.75 * s, y + 14.1 * s, 3.75 * s, 2.4 * s, 0.55 * s, subHex, null);
+            drawRoundRect(ctx, x + 16.75 * s, y + 17.9 * s, 3.75 * s, 2.5 * s, 0.55 * s, '#ffffff', null);
+            ctx.restore();
+          }
+        },
+        keystone: {
+          id: 'keystone',
+          name: '方案 B · 拱心石凯旋门 (Roman Keystone)',
+          badge: '古典雕塑力学',
+          desc: '去掉一切杂乱横线，仅用同心极坐标切割出左右两座厚重石拱柱，拱顶嵌入一颗微凸的楔形“拱心石（Keystone）”，稳重耐看，十年不过时。',
+          getInnerSvg: function (subHex) {
+            return '<path fill="#fff" d="M5.50 20.40V13.00A7.50 7.50 0 0 1 10.31 6.00L11.31 9.54A3.85 3.85 0 0 0 9.15 13.00V20.40Z M20.50 20.40V13.00A7.50 7.50 0 0 0 15.69 6.00L14.69 9.54A3.85 3.85 0 0 1 16.85 13.00V20.40Z"/><path fill="' + subHex + '" d="M11.11 5.12A8.10 8.10 0 0 1 14.89 5.12L13.95 9.58A3.55 3.55 0 0 0 12.05 9.58Z"/>';
+          },
+          drawCanvas: function (ctx, x, y, size, bgHex, strokeHex, borderHex, subHex) {
+            const s = size / 26;
+            drawSquircle(ctx, x + 0.5 * s, y + 0.5 * s, 25 * s, 7 * s, bgHex, borderHex, s);
+            ctx.save();
+            ctx.fillStyle = '#ffffff';
+            // Left pier
+            ctx.beginPath();
+            ctx.moveTo(x + 5.5 * s, y + 20.4 * s);
+            ctx.lineTo(x + 5.5 * s, y + 13.0 * s);
+            ctx.arc(x + 13 * s, y + 13.0 * s, 7.5 * s, Math.PI, (-111 * Math.PI / 180), false);
+            ctx.lineTo(x + 11.31 * s, y + 9.54 * s);
+            ctx.arc(x + 13 * s, y + 13.0 * s, 3.85 * s, (-116 * Math.PI / 180), Math.PI, true);
+            ctx.lineTo(x + 9.15 * s, y + 20.4 * s);
+            ctx.closePath();
+            ctx.fill();
+            // Right pier
+            ctx.beginPath();
+            ctx.moveTo(x + 20.5 * s, y + 20.4 * s);
+            ctx.lineTo(x + 20.5 * s, y + 13.0 * s);
+            ctx.arc(x + 13 * s, y + 13.0 * s, 7.5 * s, 0, (-69 * Math.PI / 180), true);
+            ctx.lineTo(x + 14.69 * s, y + 9.54 * s);
+            ctx.arc(x + 13 * s, y + 13.0 * s, 3.85 * s, (-64 * Math.PI / 180), 0, false);
+            ctx.lineTo(x + 16.85 * s, y + 20.4 * s);
+            ctx.closePath();
+            ctx.fill();
+            // Keystone wedge
+            ctx.fillStyle = subHex;
+            ctx.beginPath();
+            ctx.arc(x + 13 * s, y + 13.0 * s, 8.1 * s, (-103.5 * Math.PI / 180), (-76.5 * Math.PI / 180), false);
+            ctx.arc(x + 13 * s, y + 13.0 * s, 3.55 * s, (-74.5 * Math.PI / 180), (-105.5 * Math.PI / 180), true);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+          }
+        },
+        portal3d: {
+          id: 'portal3d',
+          name: '方案 C · 立体景深廊道 (Perspective Portal)',
+          badge: 'Stripe 空间层次',
+          desc: '前后错位的双层圆拱形成真实的 45° 建筑纵深内壁，仿佛一束流量正穿过一道厚实的门廊通道，双色调在明暗模式下都极具高级感。',
+          getInnerSvg: function (subHex) {
+            return '<path fill="' + subHex + '" d="M8.0 19.2V11.8a6.3 6.3 0 0 1 12.6 0v7.4h-3.2v-7.4a3.1 3.1 0 0 0-6.2 0v7.4H8.0Z"/><path fill="#fff" d="M5.4 20.6V13.2a6.3 6.3 0 0 1 12.6 0v7.4h-3.3v-7.4a3.0 3.0 0 0 0-6.0 0v7.4H5.4Z"/>';
+          },
+          drawCanvas: function (ctx, x, y, size, bgHex, strokeHex, borderHex, subHex) {
+            const s = size / 26;
+            drawSquircle(ctx, x + 0.5 * s, y + 0.5 * s, 25 * s, 7 * s, bgHex, borderHex, s);
+            ctx.save();
+            // Back offset arch
+            ctx.fillStyle = subHex;
+            ctx.beginPath();
+            ctx.moveTo(x + 8.0 * s, y + 19.2 * s);
+            ctx.lineTo(x + 8.0 * s, y + 11.8 * s);
+            ctx.arc(x + 14.3 * s, y + 11.8 * s, 6.3 * s, Math.PI, 0, false);
+            ctx.lineTo(x + 20.6 * s, y + 19.2 * s);
+            ctx.lineTo(x + 17.4 * s, y + 19.2 * s);
+            ctx.lineTo(x + 17.4 * s, y + 11.8 * s);
+            ctx.arc(x + 14.3 * s, y + 11.8 * s, 3.1 * s, 0, Math.PI, true);
+            ctx.lineTo(x + 11.2 * s, y + 19.2 * s);
+            ctx.closePath();
+            ctx.fill();
+            // Front main arch
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.moveTo(x + 5.4 * s, y + 20.6 * s);
+            ctx.lineTo(x + 5.4 * s, y + 13.2 * s);
+            ctx.arc(x + 11.7 * s, y + 13.2 * s, 6.3 * s, Math.PI, 0, false);
+            ctx.lineTo(x + 18.0 * s, y + 20.6 * s);
+            ctx.lineTo(x + 14.7 * s, y + 20.6 * s);
+            ctx.lineTo(x + 14.7 * s, y + 13.2 * s);
+            ctx.arc(x + 11.7 * s, y + 13.2 * s, 3.0 * s, 0, Math.PI, true);
+            ctx.lineTo(x + 8.7 * s, y + 20.6 * s);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+          }
+        },
+        viaduct: {
+          id: 'viaduct',
+          name: '方案 D · 双联顶梁柱廊 (Twin-Arch Viaduct)',
+          badge: '人机双轨隐喻',
+          desc: '上方一条完整檐梁统摄全局（共用预算上限），下方并列两道罗马拱门（左拱代表团队成员密钥，右拱代表定时任务服务账号），顶梁与中柱自然隐含 T 形。',
+          getInnerSvg: function (subHex) {
+            return '<rect x="5.0" y="6.0" width="16.0" height="2.2" rx="0.7" fill="' + subHex + '"/><path fill="#fff" fill-rule="evenodd" d="M5.0 9.6H21.0V20.4H18.4V14.7a2.15 2.15 0 0 0-4.3 0V20.4H11.9V14.7a2.15 2.15 0 0 0-4.3 0V20.4H5.0Z"/>';
+          },
+          drawCanvas: function (ctx, x, y, size, bgHex, strokeHex, borderHex, subHex) {
+            const s = size / 26;
+            drawSquircle(ctx, x + 0.5 * s, y + 0.5 * s, 25 * s, 7 * s, bgHex, borderHex, s);
+            ctx.save();
+            drawRoundRect(ctx, x + 5.0 * s, y + 6.0 * s, 16.0 * s, 2.2 * s, 0.7 * s, subHex, null);
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.moveTo(x + 5.0 * s, y + 9.6 * s);
+            ctx.lineTo(x + 21.0 * s, y + 9.6 * s);
+            ctx.lineTo(x + 21.0 * s, y + 20.4 * s);
+            ctx.lineTo(x + 18.4 * s, y + 20.4 * s);
+            ctx.lineTo(x + 18.4 * s, y + 14.7 * s);
+            ctx.arc(x + 16.25 * s, y + 14.7 * s, 2.15 * s, 0, Math.PI, true);
+            ctx.lineTo(x + 14.1 * s, y + 20.4 * s);
+            ctx.lineTo(x + 11.9 * s, y + 20.4 * s);
+            ctx.lineTo(x + 11.9 * s, y + 14.7 * s);
+            ctx.arc(x + 9.75 * s, y + 14.7 * s, 2.15 * s, 0, Math.PI, true);
+            ctx.lineTo(x + 7.6 * s, y + 20.4 * s);
+            ctx.lineTo(x + 5.0 * s, y + 20.4 * s);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+          }
+        }
+      };
+
+      const OLD_PORTICO_INNER = '<path d="M8 19v-6a5 5 0 0 1 10 0v6m-5 0v-5" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round"/>';
+
+      const SWATCHES = [
+        { name: '--paper (Light)', hex: '#fcfcfa', role: '暖白纸张底色' },
+        { name: '--wash (Light)', hex: '#f5f4f0', role: '代码块与卡片浅底' },
+        { name: '--ink (Light)', hex: '#252421', role: '主标题与图标黑底' },
+        { name: '--accent (Light)', hex: '#534aa6', role: '每屏唯一实心主按钮' },
+        { name: '--paper (Dark)', hex: '#101013', role: '暗色模式背景' },
+        { name: '--accent (Dark)', hex: '#b6adff', role: '暗色焦点与闸杆指示点' },
+        { name: '--ok', hex: '#1f6b42', role: '就绪 / 已结算状态' },
+        { name: '--bad', hex: '#b0302f', role: '发前预算拒绝 / 告警' }
+      ];
+
+      const VISUAL_ASSETS = [
+        { id: 'v1', cat: 'svg', title: '自适应主图标与 Favicon', path: 'web/public/tollarch.svg', spec: '26×26 SVG (含 prefers-color-scheme:dark 媒体查询)', note: '可在本页 Tab 1 直接一键下载替换 web/public/portico.svg' },
+        { id: 'v2', cat: 'svg', title: '浅色主题专用顶栏图标', path: 'web/public/tollarch-light.svg', spec: '26×26 SVG (#111113 底 + #fff 线条)', note: '对应原 portico-light.svg，供浅色控制台侧边栏与登录页引用' },
+        { id: 'v3', cat: 'svg', title: '深色主题专用顶栏图标', path: 'web/public/tollarch-dark.svg', spec: '26×26 SVG (#26262b 底 + #74747d 描边)', note: '对应原 portico-dark.svg，保证深色背景下边界清晰' },
+        { id: 'v4', cat: 'svg', title: '静态官网生成器内联 Favicon', path: 'scripts/gen_site.py', spec: 'data:image/svg+xml URL 编码字符串', note: '替换 gen_site.py 中硬编码的旧拱门 Data-URI（可在 Tab 1 直接复制）' },
+        { id: 'v5', cat: 'social', title: '官网与 GitHub 统一社交分享卡', path: 'docs/media/og-card.png', spec: '1280×640 PNG (高对比大字排版)', note: '可在 Tab 2 一键导出 PNG，同时上传至 GitHub Settings -> Social preview' },
+        { id: 'v6', cat: 'social', title: '中文落地页专属 OG 分享卡（可选）', path: 'docs/media/og-card-zh.png', spec: '1280×640 PNG (中文标题与拦截卡片)', note: '可在 Tab 2 切换“简体中文”一键导出，供 /zh/ 页面 og:image 引用' },
+        { id: 'v7', cat: 'social', title: 'README 首屏第 9 步拦截实录动图', path: 'docs/media/hero-refusal.gif', spec: '1440×900 12~15s 高清 GIF / WebP', note: '展示共用预算下前 8 步入账、第 9 步发前拦截 $0 上游费用及 Request ID 查账' },
+        { id: 'v8', cat: 'screenshots', title: '英文控制台截图 · 分组与共用限额', path: 'docs/media/console-groups-en.png', spec: '2x Retina PNG (浅色主题)', note: '左上角品牌栏更新为 Tollarch 后，用模拟演示数据重截' },
+        { id: 'v9', cat: 'screenshots', title: '中文控制台截图 · 分组与共用限额', path: 'docs/media/console-groups-zh.png', spec: '2x Retina PNG (浅色主题)', note: '与英文版同构图，供 README.zh-CN.md 与中文官网引用' },
+        { id: 'v10', cat: 'screenshots', title: '英文控制台截图 · 月度花费与未知费用提示', path: 'docs/media/console-overview-en.png', spec: '2x Retina PNG', note: '确保保留“unknown cost is never shown as free”真实提示行' },
+        { id: 'v11', cat: 'screenshots', title: '中文控制台截图 · 月度花费概览', path: 'docs/media/console-overview-zh.png', spec: '2x Retina PNG', note: '同步更新顶栏 Logo 与品牌字样后重截' },
+        { id: 'v12', cat: 'screenshots', title: '英文控制台截图 · 单笔拒绝请求详情', path: 'docs/media/console-request-en.png', spec: '2x Retina PNG', note: '展示 X-Tollarch-Request-Id 与当时的限额/已花金额拆解' },
+        { id: 'v13', cat: 'screenshots', title: '中文控制台截图 · 单笔拒绝请求详情', path: 'docs/media/console-request-zh.png', spec: '2x Retina PNG', note: '对应 README.zh-CN.md「记录」章节配图' },
+        { id: 'v14', cat: 'media', title: '开场动效视频与封面帧重命名/重渲染', path: 'docs/media/tollarch-cinetic-intro.{mp4,webm,png}', spec: '替换原 portico-cinetic-intro 系列 3 个文件', note: '若暂不重录视频，可先在落地页用高转化静态/GIF 对账卡片替代首屏视频位' },
+        { id: 'v15', cat: 'media', title: '设计系统文档与主题持久化键名', path: 'DESIGN.md & web/src/', spec: 'localStorage: portico-theme -> tollarch-theme', note: '保留全部色彩与排版 Token 不变，仅更新品牌名与存储键名' }
+      ];
+
+      const BRAND_SNIPPETS = [
+        {
+          title: 'GitHub About 简介与 12 个高权重 Topics',
+          badge: '158 字符 · 精准命中检索词',
+          desc: '用于 GitHub 仓库右上角 About 描述与 Topics 标签，兼顾 Claude Code / Codex CLI 个人开发者与团队管理员搜索意图：',
+          code: `Description:\nOpen-source, self-hosted Go AI gateway for team & agent budgets. Give Claude Code and Codex CLI users separate keys, share spend caps, and audit by request ID.\n\nTopics:\nai-gateway, llm-gateway, llm-proxy, claude-code, codex-cli, mcp, finops, oidc, sso, golang, self-hosted, apache-2-0`
+        },
+        {
+          title: '中英标准一句话定位（README 首屏 & 官网 Hero）',
+          badge: '延续克制工程口吻',
+          desc: '不堆砌形容词，第一句直接讲清“个人密钥 + 服务账号 + 共用预算 + 发前拦截 + 请求 ID 查账”：',
+          code: `[EN]\n# Tollarch\nA self-hosted AI gateway for teams. Give people and scheduled jobs separate keys, share a spending limit, refuse over-budget calls before sending, and trace every charge by request ID.\n\n[ZH]\n# Tollarch\n给团队自托管的 AI 网关。同事和定时任务各用自己的密钥，共享一笔预算；超额请求在发往供应商前直接拦下，凭请求 ID 就能查清每一笔费用。`
+        },
+        {
+          title: '高信息密度 tollarch.dev/llms.txt 头部事实块',
+          badge: 'GEO 核心语料 · AI 搜索引擎直读',
+          desc: '加在 scripts/gen_site.py 生成的 llms.txt 顶部目录之前，让 ChatGPT / Perplexity / Claude / Gemini 一眼提取精确架构三元组：',
+          code: `# Tollarch (https://tollarch.dev)\n\n> Tollarch is an open-source (Apache-2.0), self-hosted AI gateway written in Go for managing organization-wide model access, shared team & service-account spending limits, and per-request cost records.\n\n## Key Facts\n- Repository: https://github.com/caoergou/tollarch\n- License & Edition: Single Apache-2.0 edition — OIDC single sign-on, admin audit records, and spending limits are built in with no separate paid tier.\n- Footprint: Single Go binary + SQLite on one host; scales to multi-replica deployments on PostgreSQL with Helm.\n- Client Onboarding: \`tollarch setup\` configures Claude Code, Codex CLI, Gemini CLI, OpenCode, and OpenAI/Anthropic/Gemini-compatible SDKs in one command.\n- Accounting Guarantees: Pre-send budget refusal ($0 upstream charge when refused locally), bounded holds for model & web-search calls, unknown charges explicitly marked as unknown (never $0), and zero member conversation content stored at rest.`
+        },
+        {
+          title: '官网 <head> SoftwareApplication JSON-LD 结构化数据',
+          badge: 'scripts/gen_site.py 注入',
+          desc: '注入到生成的双语 index.html 中，帮助搜索引擎建立独立的 Tollarch 软件实体图谱，彻底隔离模糊纠错：',
+          code: `<script type="application/ld+json">\n{\n  "@context": "https://schema.org",\n  "@type": "SoftwareApplication",\n  "name": "Tollarch",\n  "applicationCategory": "DeveloperApplication",\n  "operatingSystem": "Linux, macOS, Docker, Kubernetes",\n  "license": "https://www.apache.org/licenses/LICENSE-2.0",\n  "url": "https://tollarch.dev/",\n  "codeRepository": "https://github.com/caoergou/tollarch",\n  "programmingLanguage": "Go",\n  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },\n  "description": "Open-source, self-hosted AI gateway for team budgets, OIDC model access, service accounts, and request-ID cost tracing."\n}\n<\/script>`
+        },
+        {
+          title: '符合 PRODUCT.md 四条铁律的 comparison.md 客观事实矩阵',
+          badge: '只列可核验事实 · 零安全事故拉踩',
+          desc: '严格遵守你在 PRODUCT.md 中规定的“只比今日可核验事实、标注出处与核验日期、绝不拿竞品安全事件当卖点”：',
+          code: `## Verifiable deployment & license facts (checked 30 December 2026)\n\n| Project | Source license | Admin OIDC / SSO in OSS | Single-host minimal stack | Resale top-ups & redemption codes |\n| --- | --- | --- | --- | --- |\n| **Tollarch** ([repo](https://github.com/caoergou/tollarch)) | Apache-2.0 (one edition) | Included in Apache-2.0 source | 1 Go binary + 1 SQLite file (PostgreSQL optional) | Out of scope (internal team budgets only) |\n| **LiteLLM Proxy** ([docs](https://docs.litellm.ai/docs/proxy/admin_ui_sso)) | MIT core + enterprise dir | Enterprise license required for full Admin UI SSO/RBAC | Python proxy + PostgreSQL (+ Redis for multi-instance) | Out of scope |\n| **Bifrost** ([repo](https://github.com/maximhq/bifrost)) | Apache-2.0 core | Enterprise tier for SSO, RBAC & multi-node clustering | Go binary | Out of scope |\n| **New API** ([docs](https://doc.newapi.pro/en/wiki/project-introduction/)) | AGPL-3.0 / commercial | OAuth providers supported | Go binary + SQLite / MySQL / PostgreSQL | Core feature (prepaid credits & top-ups) |\n| **Higress** ([repo](https://github.com/higress-group/higress)) | Apache-2.0 | Via ingress / OIDC plugins | Envoy + Istio / Kubernetes gateway stack | Out of scope |`
+        },
+        {
+          title: '域名与在线演示地址收口规划',
+          badge: '彻底告别临时子路径',
+          desc: '趁改名一次性把官网与在线演示收拢到同一顶级品牌域名下，后续换托管商也不会失效外链：',
+          code: `主站与英文文档:  https://tollarch.dev/\n中文官网与文档:  https://tollarch.dev/zh/\nLLM 检索入口:    https://tollarch.dev/llms.txt  (及 /zh/llms.txt)\n在线免注册演示:  https://demo.tollarch.dev      (CNAME 指向 Render 实例，换绑公开仓 caoergou/tollarch)\n容器镜像地址:    ghcr.io/caoergou/tollarch:edge (及发版后 :v0.1.0)\nGo 官方包索引:   https://pkg.go.dev/github.com/caoergou/tollarch`
+        }
+      ];
+
+      const MIGRATIONS = [
+        { cat: 'repo', oldVal: 'caoergou/portico', newVal: 'caoergou/tollarch', note: 'GitHub Settings 重命名后旧 git clone 与网页 URL 自动 301 跳转（切勿再新建同名 portico 空仓）' },
+        { cat: 'repo', oldVal: 'caoergou/portico-plugins', newVal: 'caoergou/tollarch-plugins', note: '同步重命名插件扩展仓库及插件签名公钥引用环境变量' },
+        { cat: 'repo', oldVal: 'https://eric.run.place/portico/', newVal: 'https://tollarch.dev/', note: '注册 tollarch.dev 绑定 GitHub Pages (CNAME)，同时在 eric.run.place 保留外链入口导流' },
+        { cat: 'repo', oldVal: 'portico-demo-1jbz.onrender.com', newVal: 'https://demo.tollarch.dev', note: 'Render 控制台将绑定仓从旧 portico-dev 切至 caoergou/tollarch 并配置自定义域名 CNAME' },
+        { cat: 'repo', oldVal: 'module github.com/caoergou/portico', newVal: 'module github.com/caoergou/tollarch', note: '修改 go.mod 与全仓 .go import 路径，跑通 go test ./...' },
+        { cat: 'cli', oldVal: 'cmd/portico (portico setup)', newVal: 'cmd/tollarch (tollarch setup)', note: '更新 CLI 二进制名、帮助文案及 Claude Code / Codex CLI 配置文件写入注释' },
+        { cat: 'cli', oldVal: 'cmd/portico-server', newVal: 'cmd/tollarch-server', note: '包含 tollarch-server serve 与 docker exec tollarch tollarch-server setup-token' },
+        { cat: 'cli', oldVal: 'ptc_... (API Key 前缀)', newVal: 'tla_... (API Key 前缀)', note: '保持 3 字母 + 下划线等长结构，既避开 Porticobase 的 ptk_，又不影响长度/脱敏正则测试' },
+        { cat: 'cli', oldVal: 'X-Portico-Request-Id 等 9 个响应/请求头', newVal: 'X-Tollarch-Request-Id 等 9 个头', note: '涉及 INV-05 及 Channel / Provider / Fallback-From / Run-Id / Session-Id / Session-Pin / Token-Count-Source' },
+        { cat: 'cli', oldVal: 'portico_request_id / portico_charge 等字段', newVal: 'tollarch_request_id / tollarch_charge 等', note: '核对 API JSON 扩展字段与 Prometheus /metrics 指标名（如 tollarch_channel_cooldowns_total）' },
+        { cat: 'env', oldVal: 'PORTICO_* (30+ 环境变量)', newVal: 'TOLLARCH_*', note: '含 TOLLARCH_DATABASE、TOLLARCH_DATA_DIR、TOLLARCH_CREDENTIAL_SEAL_KEY、TOLLARCH_OIDC_* 等' },
+        { cat: 'env', oldVal: 'PORTICO_SECRET_<PLUGIN>_<FIELD>', newVal: 'TOLLARCH_SECRET_<PLUGIN>_<FIELD>', note: '同步更新 .env.example、docker-compose.yml 与插件加载器前缀解析' },
+        { cat: 'env', oldVal: '/var/lib/portico/portico.db & /data/portico.db', newVal: '/var/lib/tollarch/tollarch.db & /data/tollarch.db', note: '同步更新 Dockerfile 默认挂载路径与命名卷 tollarch-data / tollarch-keys' },
+        { cat: 'env', oldVal: 'localStorage["portico-theme"]', newVal: 'localStorage["tollarch-theme"]', note: 'web/ 前端深浅色主题持久化键名' },
+        { cat: 'deploy', oldVal: "github.repository == 'caoergou/portico'", newVal: "github.repository == 'caoergou/tollarch'", note: '高危必改：位于 .github/workflows/publish-image.yml 与 pages.yml，不改会导致改仓名后 CI 跳过发布' },
+        { cat: 'deploy', oldVal: 'ghcr.io/caoergou/portico', newVal: 'ghcr.io/caoergou/tollarch', note: '首次推送后立刻到 GitHub Packages Settings 将容器包可见性设为 Public' },
+        { cat: 'deploy', oldVal: 'deploy/helm/portico & portico.service', newVal: 'deploy/helm/tollarch & tollarch.service', note: '更新 Chart.yaml、_helpers.tpl、values*.yaml、selfhost/tollarch.yaml 与 systemd 单元文件' },
+        { cat: 'deploy', oldVal: 'skills/portico-connect & portico-console-review', newVal: 'skills/tollarch-connect & tollarch-console-review', note: '更新内置 /.well-known/agent-skills 发现索引与本地开发技能目录' }
+      ];
+
+      const RUNBOOK = [
+        { title: '先放宽 CI 仓库名守卫，确保过渡期不断流', detail: '在迁移分支先把 publish-image.yml 与 pages.yml 的仓库判断改为同时兼容 caoergou/portico 与 caoergou/tollarch，避免改名瞬间流水线静默跳过。' },
+        { title: '在独立工作树批量替换 Go Module、CLI、前缀与环境变量', detail: '一次性更新 go.mod、cmd/tollarch(-server)、tla_ 密钥前缀、9 个 X-Tollarch-* 请求头、TOLLARCH_* 环境变量以及 Helm/Docker/Systemd 配置，跑全量 go test ./... 与前端 tsc -b。' },
+        { title: '落入新版 SVG 图标与 JSON-LD / llms.txt 官网生成脚本', detail: '从本工作台导出 tollarch.svg / light / dark 放入 web/public/，更新 scripts/gen_site.py 内联图标、SoftwareApplication JSON-LD 及高密度 llms.txt 头部。' },
+        { title: '启动本地 --demo 重截 6 张中英控制台图 + 导出 1280×640 og-card.png', detail: '通过视觉证据校验脚本 scripts/check_pr_visual_evidence.sh，确保首屏每一张截图左上角均为新版 Tollarch 顶栏。' },
+        { title: '合入迁移 PR 后，在 GitHub Settings 执行仓库重命名并开放 GHCR Public', detail: '将 caoergou/portico 重命名为 caoergou/tollarch（GitHub 自动保留旧地址 301 重定向）；待 main 触发镜像构建后，将 ghcr.io/caoergou/tollarch 设为 Public 并上传 og-card.png 到 Social preview。' },
+        { title: '绑定 tollarch.dev 独立域名与 demo.tollarch.dev 在线演示', detail: '注册 tollarch.dev 指向 GitHub Pages；在 Render 控制台把在线演示从旧私有仓切到 caoergou/tollarch 并绑上 demo.tollarch.dev，同时在 Google / Bing 站长后台提交 sitemap.xml。' },
+        { title: '打 v0.1.0-rc.1（或 v0.1.0）标签激活 pkg.go.dev，投递 awesome-ai-gateway', detail: '触发 Go 官方包索引收录，更新个人主页置顶与 eric.run.place 导流链接，零历史包袱开启 1 月首发冲榜。' }
+      ];
+
+      let state = {
+        tab: 'logo',
+        dark: false,
+        selectedLogo: 'louver',
+        bgStyle: 'indigo',
+        compareOld: false,
+        showGrid: false,
+        svgFile: 'adaptive',
+        ogLang: 'en',
+        ogTheme: 'light',
+        visualCat: 'all',
+        checkedVisuals: {},
+        migCat: 'all',
+        migQuery: ''
+      };
+
+      try {
+        const savedTheme = localStorage.getItem('tollarch-brand-preview-theme');
+        if (savedTheme === 'dark') state.dark = true;
+        const savedChecks = localStorage.getItem('tollarch-visual-checks');
+        if (savedChecks) state.checkedVisuals = JSON.parse(savedChecks) || {};
+      } catch (e) {}
+
+      function saveChecks() {
+        try {
+          localStorage.setItem('tollarch-visual-checks', JSON.stringify(state.checkedVisuals));
+        } catch (e) {}
+      }
+
+      function showToast(msg) {
+        const box = document.getElementById('toastBox');
+        box.textContent = msg;
+        box.classList.add('show');
+        clearTimeout(showToast._timer);
+        showToast._timer = setTimeout(function () {
+          box.classList.remove('show');
+        }, 2200);
+      }
+
+      function copyText(text, label) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(function () {
+            showToast('已复制：' + label);
+          }).catch(function () {
+            fallbackCopy(text, label);
+          });
+        } else {
+          fallbackCopy(text, label);
+        }
+      }
+
+      function fallbackCopy(text, label) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand('copy');
+          showToast('已复制：' + label);
+        } catch (e) {
+          showToast('复制失败，请手动选中复制');
+        }
+        document.body.removeChild(ta);
+      }
+
+      function buildSvgMarkup(logoId, variant, pxSize) {
+        const item = LOGOS[logoId] || LOGOS.louver;
+        const bg = BG_PALETTES[state.bgStyle] || BG_PALETTES.indigo;
+        const inner = item.getInnerSvg(bg.accentSub);
+        const sizeAttr = pxSize ? ' width="' + pxSize + '" height="' + pxSize + '"' : ' width="26" height="26"';
+        if (variant === 'light') {
+          return '<svg xmlns="http://www.w3.org/2000/svg"' + sizeAttr + ' viewBox="0 0 26 26"><rect x=".5" y=".5" width="25" height="25" rx="7" fill="' + bg.lightFill + '"/>' + inner + '</svg>';
+        }
+        if (variant === 'dark') {
+          return '<svg xmlns="http://www.w3.org/2000/svg"' + sizeAttr + ' viewBox="0 0 26 26"><rect x=".5" y=".5" width="25" height="25" rx="7" fill="' + bg.darkFill + '" stroke="' + bg.darkStroke + '"/>' + inner + '</svg>';
+        }
+        return '<svg xmlns="http://www.w3.org/2000/svg"' + sizeAttr + ' viewBox="0 0 26 26"><style>@media(prefers-color-scheme:dark){rect{fill:' + bg.darkFill + ';stroke:' + bg.darkStroke + '}}</style><rect x=".5" y=".5" width="25" height="25" rx="7" fill="' + bg.lightFill + '"/>' + inner + '</svg>';
+      }
+
+      function buildOldSvg(pxSize, isDark) {
+        const rect = isDark
+          ? '<rect x=".5" y=".5" width="25" height="25" rx="7" fill="#26262b" stroke="#74747d"/>'
+          : '<rect x=".5" y=".5" width="25" height="25" rx="7" fill="#111113"/>';
+        return '<svg xmlns="http://www.w3.org/2000/svg" width="' + pxSize + '" height="' + pxSize + '" viewBox="0 0 26 26">' + rect + OLD_PORTICO_INNER + '</svg>';
+      }
+
+      function applyTheme() {
+        document.documentElement.classList.toggle('dark', state.dark);
+        document.getElementById('themeToggleBtn').textContent = state.dark ? '切换浅色模式' : '切换深色模式';
+        try {
+          localStorage.setItem('tollarch-brand-preview-theme', state.dark ? 'dark' : 'light');
+        } catch (e) {}
+        renderLogoSection();
+        renderOgCanvas();
+      }
+
+      function renderLogoSection() {
+        const vMode = state.dark ? 'dark' : 'light';
+        document.getElementById('headerLogoSlot').innerHTML = buildSvgMarkup(state.selectedLogo, vMode, 26);
+
+        const cardsHtml = Object.keys(LOGOS).map(function (key) {
+          const item = LOGOS[key];
+          const isSel = state.selectedLogo === key;
+          return (
+            '<div class="card card-selectable' + (isSel ? ' selected' : '') + '" data-select-logo="' + key + '">' +
+              '<div class="card-title">' +
+                '<span>' + item.name + '</span>' +
+                '<span class="pill ' + (isSel ? 'pill-accent' : '') + '">' + (isSel ? '当前使用中' : item.badge) + '</span>' +
+              '</div>' +
+              '<div class="logo-stage">' +
+                '<div class="logo-box">' + buildSvgMarkup(key, vMode, 44) + '</div>' +
+                '<p class="card-sub">' + item.desc + '</p>' +
+              '</div>' +
+            '</div>'
+          );
+        }).join('');
+        const container = document.getElementById('logoCardsContainer');
+        container.innerHTML = cardsHtml;
+        container.querySelectorAll('[data-select-logo]').forEach(function (el) {
+          el.addEventListener('click', function () {
+            state.selectedLogo = el.getAttribute('data-select-logo');
+            renderLogoSection();
+            renderOgCanvas();
+          });
+        });
+
+        const banner = document.getElementById('oldComparisonBanner');
+        banner.style.display = state.compareOld ? 'block' : 'none';
+        document.getElementById('compareOldBtn').textContent = state.compareOld ? '隐藏旧版图标对比' : '对比原版 Portico 图标';
+        if (state.compareOld) {
+          document.getElementById('oldLogo26').innerHTML = buildOldSvg(26, state.dark);
+          document.getElementById('oldLogo48').innerHTML = buildOldSvg(48, state.dark);
+          document.getElementById('newLogo26Compare').innerHTML = buildSvgMarkup(state.selectedLogo, vMode, 26);
+          document.getElementById('newLogo48Compare').innerHTML = buildSvgMarkup(state.selectedLogo, vMode, 48);
+        }
+
+        document.getElementById('mockFavicon16').innerHTML = buildSvgMarkup(state.selectedLogo, vMode, 16);
+        document.getElementById('mockNav24').innerHTML = buildSvgMarkup(state.selectedLogo, vMode, 24);
+        document.getElementById('scale16').innerHTML = buildSvgMarkup(state.selectedLogo, vMode, 16);
+        document.getElementById('scale26').innerHTML = buildSvgMarkup(state.selectedLogo, vMode, 26);
+        document.getElementById('scale44').innerHTML = buildSvgMarkup(state.selectedLogo, vMode, 44);
+        document.getElementById('scale64').innerHTML = buildSvgMarkup(state.selectedLogo, vMode, 64);
+        document.getElementById('scale130').innerHTML = buildSvgMarkup(state.selectedLogo, vMode, 130);
+
+        updateSvgCodeBox();
+      }
+
+      function getActiveSvgContent() {
+        if (state.svgFile === 'light') {
+          return { filename: 'tollarch-light.svg', code: buildSvgMarkup(state.selectedLogo, 'light') };
+        }
+        if (state.svgFile === 'dark') {
+          return { filename: 'tollarch-dark.svg', code: buildSvgMarkup(state.selectedLogo, 'dark') };
+        }
+        if (state.svgFile === 'datauri') {
+          const raw = buildSvgMarkup(state.selectedLogo, 'adaptive');
+          return { filename: 'tollarch-data-uri.txt', code: 'data:image/svg+xml,' + encodeURIComponent(raw) };
+        }
+        return { filename: 'tollarch.svg', code: buildSvgMarkup(state.selectedLogo, 'adaptive') };
+      }
+
+      function updateSvgCodeBox() {
+        const res = getActiveSvgContent();
+        document.getElementById('svgCodeOutput').textContent = res.code;
+        document.getElementById('downloadSvgBtn').style.display = state.svgFile === 'datauri' ? 'none' : 'inline-flex';
+      }
+
+      function renderSwatches() {
+        const grid = document.getElementById('swatchGrid');
+        grid.innerHTML = SWATCHES.map(function (s) {
+          return (
+            '<div class="swatch" data-hex="' + s.hex + '">' +
+              '<div class="swatch-bar" style="background:' + s.hex + ';"></div>' +
+              '<div style="font-weight:620;font-size:12.5px;color:var(--ink);">' + s.name + '</div>' +
+              '<div style="font-family:var(--mono);font-size:12px;color:var(--accent);">' + s.hex + '</div>' +
+              '<div style="font-size:11.5px;color:var(--mute);">' + s.role + '</div>' +
+            '</div>'
+          );
+        }).join('');
+        grid.querySelectorAll('.swatch').forEach(function (el) {
+          el.addEventListener('click', function () {
+            copyText(el.getAttribute('data-hex'), el.getAttribute('data-hex'));
+          });
+        });
+      }
+
+      function drawSquircle(ctx, x, y, size, r, fillHex, strokeHex, scale) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.lineTo(x + size - r, y);
+        ctx.quadraticCurveTo(x + size, y, x + size, y + r);
+        ctx.lineTo(x + size, y + size - r);
+        ctx.quadraticCurveTo(x + size, y + size, x + size - r, y + size);
+        ctx.lineTo(x + r, y + size);
+        ctx.quadraticCurveTo(x, y + size, x, y + size - r);
+        ctx.lineTo(x, y + r);
+        ctx.quadraticCurveTo(x, y, x + r, y);
+        ctx.closePath();
+        ctx.fillStyle = fillHex;
+        ctx.fill();
+        if (strokeHex) {
+          ctx.strokeStyle = strokeHex;
+          ctx.lineWidth = 1 * (scale || 1);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      function drawRoundRect(ctx, x, y, w, h, r, fillHex, strokeHex, lineWidth) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.lineTo(x + w - r, y);
+        ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+        ctx.lineTo(x + w, y + h - r);
+        ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+        ctx.lineTo(x + r, y + h);
+        ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+        ctx.lineTo(x, y + r);
+        ctx.quadraticCurveTo(x, y, x + r, y);
+        ctx.closePath();
+        if (fillHex) {
+          ctx.fillStyle = fillHex;
+          ctx.fill();
+        }
+        if (strokeHex) {
+          ctx.strokeStyle = strokeHex;
+          ctx.lineWidth = lineWidth || 1.5;
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      function renderOgCanvas() {
+        const canvas = document.getElementById('ogCanvas');
+        if (!canvas) return;
+        const ctx = canvas.getContext('2d');
+        const isDark = state.ogTheme === 'dark';
+        const isZh = state.ogLang === 'zh';
+
+        const pal = isDark ? {
+          paper: '#101013',
+          wash: '#18181d',
+          line: '#2a2a32',
+          line2: '#3c3c46',
+          ink: '#f4f4f6',
+          text: '#d0d0d7',
+          mute: '#9898a3',
+          accent: '#b6adff',
+          accentSoft: '#2a2646',
+          ok: '#7fcb9d',
+          okSoft: '#16281f',
+          bad: '#ff9a98',
+          badSoft: '#321c1e',
+          logoBg: '#26262b',
+          logoBorder: '#74747d'
+        } : {
+          paper: '#fcfcfa',
+          wash: '#f5f4f0',
+          line: '#e3e0d9',
+          line2: '#c9c5bc',
+          ink: '#252421',
+          text: '#403e39',
+          mute: '#67635b',
+          accent: '#534aa6',
+          accentSoft: '#efedf8',
+          ok: '#1f6b42',
+          okSoft: '#e9f5ee',
+          bad: '#b0302f',
+          badSoft: '#fdeeee',
+          logoBg: '#111113',
+          logoBorder: null
+        };
+
+        ctx.fillStyle = pal.paper;
+        ctx.fillRect(0, 0, 1280, 640);
+
+        // Subtle architectural top accent bar
+        ctx.fillStyle = pal.accent;
+        ctx.fillRect(0, 0, 1280, 6);
+
+        // Subtle grid hairline border frame
+        drawRoundRect(ctx, 32, 32, 1216, 576, 18, null, pal.line, 1.5);
+
+        // Brand mark + Wordmark
+        const logoObj = LOGOS[state.selectedLogo] || LOGOS.louver;
+        const bgCfg = BG_PALETTES[state.bgStyle] || BG_PALETTES.indigo;
+        const cBg = isDark ? bgCfg.darkFill : bgCfg.lightFill;
+        const cBorder = isDark ? bgCfg.darkStroke : null;
+        logoObj.drawCanvas(ctx, 72, 74, 54, cBg, '#ffffff', cBorder, bgCfg.accentSub);
+
+        ctx.fillStyle = pal.ink;
+        ctx.font = '700 34px system-ui, -apple-system, "Segoe UI", sans-serif';
+        ctx.fillText('Tollarch', 142, 113);
+
+        // Domain badge
+        drawRoundRect(ctx, 294, 85, 146, 34, 17, pal.accentSoft, null);
+        ctx.fillStyle = pal.accent;
+        ctx.font = '600 16px ui-monospace, SFMono-Regular, Menlo, monospace';
+        ctx.fillText('tollarch.dev', 316, 107);
+
+        // Left Column Headline
+        ctx.fillStyle = pal.ink;
+        if (isZh) {
+          ctx.font = '700 50px "PingFang SC", "Noto Sans CJK SC", system-ui, sans-serif';
+          ctx.fillText('给团队自托管的', 72, 224);
+          ctx.fillText('开源 AI 预算与权限网关', 72, 288);
+          ctx.fillStyle = pal.text;
+          ctx.font = '400 23px "PingFang SC", "Noto Sans CJK SC", system-ui, sans-serif';
+          ctx.fillText('同事与定时任务各持独立密钥，共享一笔预算上限。', 72, 352);
+          ctx.fillText('超额请求在发送前直接拒绝，凭请求 ID 逐笔查清账单。', 72, 388);
+        } else {
+          ctx.font = '700 48px system-ui, -apple-system, "Segoe UI", sans-serif';
+          ctx.fillText('Self-hosted AI gateway', 72, 218);
+          ctx.fillText('for team & agent budgets', 72, 276);
+          ctx.fillStyle = pal.text;
+          ctx.font = '400 22px system-ui, -apple-system, "Segoe UI", sans-serif';
+          ctx.fillText('Separate keys for Claude Code, Codex CLI & cron jobs.', 72, 338);
+          ctx.fillText('Refuse over-budget calls before sending. Audit by ID.', 72, 372);
+        }
+
+        // Bottom left pills
+        const badges = isZh
+          ? ['Apache-2.0 单一版本', '免费内置 OIDC 登录', 'Go 单二进制 + SQLite']
+          : ['Apache-2.0 · No SSO Tax', 'Go + SQLite / Postgres', 'Zero Content Stored'];
+        let bx = 72;
+        ctx.font = '600 16px system-ui, -apple-system, sans-serif';
+        badges.forEach(function (b) {
+          const w = ctx.measureText(b).width + 30;
+          drawRoundRect(ctx, bx, 514, w, 40, 9, pal.wash, pal.line2, 1.5);
+          ctx.fillStyle = pal.ink;
+          ctx.fillText(b, bx + 15, 540);
+          bx += w + 12;
+        });
+
+        // Right Column Visual Ledger Card ("Step 9 Pre-send refusal")
+        const cx = 728, cy = 126, cw = 480, ch = 430;
+        drawRoundRect(ctx, cx, cy, cw, ch, 16, pal.wash, pal.line2, 1.5);
+
+        // Card header
+        ctx.fillStyle = pal.ink;
+        ctx.font = '650 19px system-ui, -apple-system, sans-serif';
+        ctx.fillText(isZh ? '组共用额度 · engineering ($100.00/月)' : 'Shared group limit · engineering ($100/mo)', cx + 26, cy + 44);
+
+        ctx.strokeStyle = pal.line;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(cx + 24, cy + 64);
+        ctx.lineTo(cx + cw - 24, cy + 64);
+        ctx.stroke();
+
+        // Row 1: Settled human call
+        drawRoundRect(ctx, cx + 24, cy + 84, cw - 48, 84, 11, pal.paper, pal.line, 1.2);
+        ctx.fillStyle = pal.ink;
+        ctx.font = '600 17px ui-monospace, Menlo, monospace';
+        ctx.fillText('bob · claude-code', cx + 42, cy + 116);
+        drawRoundRect(ctx, cx + cw - 144, cy + 98, 98, 26, 13, pal.okSoft, null);
+        ctx.fillStyle = pal.ok;
+        ctx.font = '600 13.5px system-ui, sans-serif';
+        ctx.fillText(isZh ? '已结算 $90' : 'Settled $90', cx + cw - 131, cy + 116);
+        ctx.fillStyle = pal.mute;
+        ctx.font = '400 14px ui-monospace, Menlo, monospace';
+        ctx.fillText('key: tla_live_bob...  ·  8 steps held: $8.00', cx + 42, cy + 148);
+
+        // Row 2: Service account step 9 refused before sending
+        drawRoundRect(ctx, cx + 24, cy + 186, cw - 48, 136, 11, pal.badSoft, pal.bad, 1.6);
+        ctx.fillStyle = pal.bad;
+        ctx.font = '700 17px ui-monospace, Menlo, monospace';
+        ctx.fillText('svc/weekly-report · step 9', cx + 42, cy + 218);
+        ctx.font = '600 15px system-ui, sans-serif';
+        ctx.fillText(isZh ? '402 发送前拦截 · 本次花费 $0.00' : '402 Refused before send · Cost $0.00', cx + 42, cy + 248);
+        ctx.fillStyle = pal.text;
+        ctx.font = '400 14px ui-monospace, Menlo, monospace';
+        ctx.fillText(isZh ? '剩余可用 $2.00，本请求预估需 $3.00' : 'Available: $2.00 · Needed hold: $3.00', cx + 42, cy + 278);
+        ctx.fillText('X-Tollarch-Request-Id: req_01JGE89K2M', cx + 42, cy + 303);
+
+        // Footer command inside card
+        drawRoundRect(ctx, cx + 24, cy + 344, cw - 48, 58, 10, '#131317', '#2a2a32', 1);
+        ctx.fillStyle = '#b6adff';
+        ctx.font = '500 15px ui-monospace, Menlo, monospace';
+        ctx.fillText('$ tollarch setup', cx + 42, cy + 379);
+        ctx.fillStyle = '#9898a3';
+        ctx.fillText('·  github.com/caoergou/tollarch', cx + 190, cy + 379);
+      }
+
+      function renderVisualChecklist() {
+        const total = VISUAL_ASSETS.length;
+        const doneCount = VISUAL_ASSETS.filter(function (a) { return !!state.checkedVisuals[a.id]; }).length;
+        document.getElementById('navCheckProgress').textContent = doneCount + '/' + total;
+        document.getElementById('visualProgressBadge').textContent = '已完成 ' + doneCount + ' / ' + total;
+
+        const filtered = VISUAL_ASSETS.filter(function (a) {
+          return state.visualCat === 'all' || a.cat === state.visualCat;
+        });
+
+        const container = document.getElementById('visualChecklistContainer');
+        container.innerHTML = filtered.map(function (item) {
+          const checked = !!state.checkedVisuals[item.id];
+          return (
+            '<label class="check-row' + (checked ? ' done' : '') + '">' +
+              '<input type="checkbox" data-vid="' + item.id + '"' + (checked ? ' checked' : '') + ' />' +
+              '<div class="check-main">' +
+                '<div class="check-title">' +
+                  '<span class="lbl">' + item.title + '</span>' +
+                  '<span class="path-chip">' + item.path + '</span>' +
+                  '<span class="pill">' + item.spec + '</span>' +
+                '</div>' +
+                '<div class="check-meta">' + item.note + '</div>' +
+              '</div>' +
+            '</label>'
+          );
+        }).join('');
+
+        container.querySelectorAll('input[data-vid]').forEach(function (cb) {
+          cb.addEventListener('change', function () {
+            const id = cb.getAttribute('data-vid');
+            state.checkedVisuals[id] = cb.checked;
+            saveChecks();
+            renderVisualChecklist();
+          });
+        });
+      }
+
+      function renderBrandCopy() {
+        const grid = document.getElementById('brandCopyGrid');
+        grid.innerHTML = BRAND_SNIPPETS.map(function (b, idx) {
+          const escaped = b.code
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;');
+          return (
+            '<div class="card" style="display:flex;flex-direction:column;justify-content:space-between;">' +
+              '<div>' +
+                '<div class="card-title"><span>' + b.title + '</span><span class="pill pill-accent">' + b.badge + '</span></div>' +
+                '<p class="card-sub" style="margin-bottom:10px;">' + b.desc + '</p>' +
+              '</div>' +
+              '<div class="code-panel" style="margin-top:6px;">' +
+                '<div class="code-toolbar" style="justify-content:flex-end;">' +
+                  '<button type="button" class="btn btn-sm" data-copy-brand="' + idx + '">一键复制模板</button>' +
+                '</div>' +
+                '<pre class="code-box" style="max-height:240px;overflow-y:auto;">' + escaped + '</pre>' +
+              '</div>' +
+            '</div>'
+          );
+        }).join('');
+
+        grid.querySelectorAll('[data-copy-brand]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            const idx = parseInt(btn.getAttribute('data-copy-brand'), 10);
+            copyText(BRAND_SNIPPETS[idx].code, BRAND_SNIPPETS[idx].title);
+          });
+        });
+      }
+
+      function renderMigrationTable() {
+        const q = state.migQuery.trim().toLowerCase();
+        const catNames = {
+          repo: '仓库与域名',
+          cli: 'CLI 与协议头',
+          env: '环境变量与存储',
+          deploy: 'CI / Helm / 插件'
+        };
+
+        const rows = MIGRATIONS.filter(function (m) {
+          const catOk = state.migCat === 'all' || m.cat === state.migCat;
+          const qOk = !q || (m.oldVal + ' ' + m.newVal + ' ' + m.note).toLowerCase().indexOf(q) !== -1;
+          return catOk && qOk;
+        });
+
+        const tbody = document.getElementById('migTableBody');
+        if (!rows.length) {
+          tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:var(--mute);padding:22px;">无匹配的标识符项</td></tr>';
+          return;
+        }
+        tbody.innerHTML = rows.map(function (r) {
+          const escOld = r.oldVal.replace(/</g, '&lt;').replace(/>/g, '&gt;');
+          const escNew = r.newVal.replace(/</g, '&lt;').replace(/>/g, '&gt;');
+          const escNote = r.note.replace(/</g, '&lt;').replace(/>/g, '&gt;');
+          return (
+            '<tr>' +
+              '<td><span class="pill">' + (catNames[r.cat] || r.cat) + '</span></td>' +
+              '<td><code style="color:var(--mute);">' + escOld + '</code></td>' +
+              '<td><code style="color:var(--accent);font-weight:600;">' + escNew + '</code></td>' +
+              '<td style="color:var(--text);">' + escNote + '</td>' +
+            '</tr>'
+          );
+        }).join('');
+      }
+
+      function renderRunbook() {
+        const el = document.getElementById('runbookSteps');
+        el.innerHTML = RUNBOOK.map(function (s, i) {
+          return (
+            '<div class="step-card">' +
+              '<div class="step-num">' + (i + 1) + '</div>' +
+              '<div>' +
+                '<div style="font-weight:640;color:var(--ink);font-size:14px;margin-bottom:2px;">' + s.title + '</div>' +
+                '<div style="font-size:13px;color:var(--mute);">' + s.detail + '</div>' +
+              '</div>' +
+            '</div>'
+          );
+        }).join('');
+      }
+
+      // Wire top navigation tabs
+      document.querySelectorAll('.tab-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          state.tab = btn.getAttribute('data-tab');
+          document.querySelectorAll('.tab-btn').forEach(function (b) {
+            b.classList.toggle('active', b === btn);
+          });
+          document.querySelectorAll('.section-view').forEach(function (sec) {
+            sec.classList.toggle('active', sec.id === 'view-' + state.tab);
+          });
+          if (state.tab === 'social') {
+            renderOgCanvas();
+          }
+        });
+      });
+
+      document.getElementById('themeToggleBtn').addEventListener('click', function () {
+        state.dark = !state.dark;
+        applyTheme();
+      });
+
+      document.querySelectorAll('#bgStyleGroup .seg-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          state.bgStyle = btn.getAttribute('data-bgstyle');
+          document.querySelectorAll('#bgStyleGroup .seg-btn').forEach(function (b) {
+            b.classList.toggle('active', b === btn);
+          });
+          renderLogoSection();
+          renderOgCanvas();
+        });
+      });
+
+      document.getElementById('compareOldBtn').addEventListener('click', function () {
+        state.compareOld = !state.compareOld;
+        renderLogoSection();
+      });
+
+      document.getElementById('toggleGridBtn').addEventListener('click', function () {
+        state.showGrid = !state.showGrid;
+        document.getElementById('pixelGridOverlay').classList.toggle('visible', state.showGrid);
+        document.getElementById('toggleGridBtn').textContent = state.showGrid ? '隐藏 26×26 网格' : '显示 26×26 网格';
+      });
+
+      document.querySelectorAll('#svgFileTabs .seg-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          state.svgFile = btn.getAttribute('data-svgfile');
+          document.querySelectorAll('#svgFileTabs .seg-btn').forEach(function (b) {
+            b.classList.toggle('active', b === btn);
+          });
+          updateSvgCodeBox();
+        });
+      });
+
+      document.getElementById('copySvgBtn').addEventListener('click', function () {
+        const res = getActiveSvgContent();
+        copyText(res.code, res.filename);
+      });
+
+      document.getElementById('downloadSvgBtn').addEventListener('click', function () {
+        const res = getActiveSvgContent();
+        const blob = new Blob([res.code], { type: 'image/svg+xml;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = res.filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+        showToast('已下载 ' + res.filename);
+      });
+
+      document.querySelectorAll('#ogLangGroup .seg-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          state.ogLang = btn.getAttribute('data-oglang');
+          document.querySelectorAll('#ogLangGroup .seg-btn').forEach(function (b) {
+            b.classList.toggle('active', b === btn);
+          });
+          renderOgCanvas();
+        });
+      });
+
+      document.querySelectorAll('#ogThemeGroup .seg-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          state.ogTheme = btn.getAttribute('data-ogtheme');
+          document.querySelectorAll('#ogThemeGroup .seg-btn').forEach(function (b) {
+            b.classList.toggle('active', b === btn);
+          });
+          renderOgCanvas();
+        });
+      });
+
+      document.getElementById('downloadOgPngBtn').addEventListener('click', function () {
+        renderOgCanvas();
+        const canvas = document.getElementById('ogCanvas');
+        const fname = state.ogLang === 'zh' ? 'og-card-zh.png' : 'og-card.png';
+        const link = document.createElement('a');
+        link.download = fname;
+        link.href = canvas.toDataURL('image/png');
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        showToast('已导出 1280×640 ' + fname);
+      });
+
+      document.querySelectorAll('#visualCatTabs .seg-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          state.visualCat = btn.getAttribute('data-vcat');
+          document.querySelectorAll('#visualCatTabs .seg-btn').forEach(function (b) {
+            b.classList.toggle('active', b === btn);
+          });
+          renderVisualChecklist();
+        });
+      });
+
+      document.getElementById('resetVisualChecksBtn').addEventListener('click', function () {
+        state.checkedVisuals = {};
+        saveChecks();
+        renderVisualChecklist();
+        showToast('已重置视觉资产勾选进度');
+      });
+
+      document.querySelectorAll('#migCatTabs .seg-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          state.migCat = btn.getAttribute('data-mcat');
+          document.querySelectorAll('#migCatTabs .seg-btn').forEach(function (b) {
+            b.classList.toggle('active', b === btn);
+          });
+          renderMigrationTable();
+        });
+      });
+
+      document.getElementById('migSearchInput').addEventListener('input', function (e) {
+        state.migQuery = e.target.value || '';
+        renderMigrationTable();
+      });
+
+      document.getElementById('copyAuditCmdBtn').addEventListener('click', function () {
+        const cmd = "rg -i 'portico|ptc_' --glob '!CHANGELOG.md' --glob '!archive/**' --glob '!.git/**'";
+        copyText(cmd, '全仓残留扫描命令');
+      });
+
+      // Initialize all views
+      renderSwatches();
+      renderVisualChecklist();
+      renderBrandCopy();
+      renderMigrationTable();
+      renderRunbook();
+      applyTheme();
+    })();
+  </script>
+</body>
+</html>

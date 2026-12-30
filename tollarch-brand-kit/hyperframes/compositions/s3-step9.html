@@ -1,0 +1,138 @@
+<template>
+  <style>
+    
+    @font-face { font-family: 'Inter'; src: url('assets/fonts/Inter-400.woff2') format('woff2'); font-weight: 400; font-style: normal; }
+    @font-face { font-family: 'Inter'; src: url('assets/fonts/Inter-700.woff2') format('woff2'); font-weight: 700; font-style: normal; }
+    @font-face { font-family: 'JetBrains Mono'; src: url('assets/fonts/JetBrainsMono-400.woff2') format('woff2'); font-weight: 400; font-style: normal; }
+    @font-face { font-family: 'JetBrains Mono'; src: url('assets/fonts/JetBrainsMono-700.woff2') format('woff2'); font-weight: 700; font-style: normal; }
+
+    #s3-step9 {
+      position: absolute;
+      inset: 0;
+      background: #fcfcfa;
+      padding: 80px 112px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      font-family: 'Inter', sans-serif;
+    }
+    .s3-tag {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 28px;
+      font-weight: 700;
+      color: #534aa6;
+      background: #efedf8;
+      padding: 10px 22px;
+      border-radius: 10px;
+      display: inline-block;
+    }
+    .s3-h2 {
+      font-size: 56px;
+      font-weight: 700;
+      letter-spacing: -0.028em;
+      color: #252421;
+      margin-top: 16px;
+    }
+    .s3-console {
+      background: #ffffff;
+      border: 2px solid #c9c5bc;
+      border-radius: 22px;
+      padding: 38px 46px;
+    }
+    .s3-meter-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 18px;
+    }
+    .s3-meter-track {
+      width: 100%;
+      height: 46px;
+      background: #f5f4f0;
+      border: 1.5px solid #c9c5bc;
+      border-radius: 12px;
+      overflow: hidden;
+      display: flex;
+    }
+    .s3-bar-settled {
+      width: 90%;
+      height: 100%;
+      background: #534aa6;
+    }
+    .s3-bar-held {
+      width: 8%;
+      height: 100%;
+      background: #8a5a00;
+      transform-origin: left center;
+    }
+    .s3-legend {
+      display: flex;
+      gap: 36px;
+      margin-top: 16px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 28px;
+      color: #252421;
+    }
+    .s3-refusal-card {
+      margin-top: 28px;
+      background: #fdeeee;
+      border: 2.5px solid #b0302f;
+      border-radius: 18px;
+      padding: 28px 34px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 24px;
+    }
+    .s3-zero-badge {
+      background: #b0302f;
+      color: #ffffff;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 30px;
+      font-weight: 700;
+      padding: 16px 26px;
+      border-radius: 12px;
+      white-space: nowrap;
+    }
+  </style>
+  <div id="s3-step9" data-composition-id="s3-step9" data-width="1920" data-height="1080">
+    <div id="s3-wrap" style="display:flex;flex-direction:column;justify-content:space-between;height:100%;">
+      <div>
+        <span class="s3-tag">02 · PRE-SEND BUDGET HOLD</span>
+        <h2 class="s3-h2">What happens when a job hits the limit on step 9?</h2>
+      </div>
+      <div class="s3-console">
+        <div class="s3-meter-head">
+          <div style="font-size:34px;font-weight:700;color:#252421;">Group: engineering · Monthly shared cap</div>
+          <div style="font-family:'JetBrains Mono',monospace;font-size:34px;font-weight:700;color:#252421;">$98.00 / $100.00 used</div>
+        </div>
+        <div class="s3-meter-track">
+          <div id="s3-settled" class="s3-bar-settled"></div>
+          <div id="s3-held" class="s3-bar-held"></div>
+        </div>
+        <div class="s3-legend">
+          <span>■ Settled: <strong>$90.00</strong> (Bob)</span>
+          <span id="s3-held-lbl">■ Steps 1–8 held: <strong>$8.00</strong></span>
+          <span>□ Available: <strong>$2.00</strong></span>
+        </div>
+        <div id="s3-refusal" class="s3-refusal-card">
+          <div>
+            <div style="font-size:32px;font-weight:700;color:#b0302f;margin-bottom:8px;">Step 9 · svc/weekly-report — HTTP 402 Refused before sending</div>
+            <div style="font-family:'JetBrains Mono',monospace;font-size:28px;color:#252421;">Needed $3.00 hold (&gt; $2.00 available) · X-Tollarch-Request-Id: req_01JGE89K2M</div>
+          </div>
+          <div class="s3-zero-badge">Provider charge: $0.00</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#s3-wrap", { opacity: 0, x: 76 }, { opacity: 1, x: 0, duration: 0.26, ease: "power4.out" }, 0);
+    tl.fromTo("#s3-held", { scaleX: 0 }, { scaleX: 1, duration: 0.55, ease: "power3.out" }, 0.85);
+    tl.fromTo("#s3-held-lbl", { opacity: 0.35 }, { opacity: 1, duration: 0.3 }, 0.95);
+    // 0.4s stillness window [2.35..2.78] before Step 9 refusal strikes at 2.8s (global 11.2s)
+    tl.fromTo("#s3-refusal", { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.30, ease: "power4.out" }, 2.10);
+    tl.fromTo("#s3-wrap", { opacity: 1, x: 0 }, { opacity: 0, x: -76, duration: 0.22, ease: "power3.in", immediateRender: false }, 5.56);
+    window.__timelines["s3-step9"] = tl;
+  </script>
+</template>

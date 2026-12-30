@@ -1,0 +1,104 @@
+<template>
+  <style>
+    
+    @font-face { font-family: 'Inter'; src: url('assets/fonts/Inter-400.woff2') format('woff2'); font-weight: 400; font-style: normal; }
+    @font-face { font-family: 'Inter'; src: url('assets/fonts/Inter-700.woff2') format('woff2'); font-weight: 700; font-style: normal; }
+    @font-face { font-family: 'JetBrains Mono'; src: url('assets/fonts/JetBrainsMono-400.woff2') format('woff2'); font-weight: 400; font-style: normal; }
+    @font-face { font-family: 'JetBrains Mono'; src: url('assets/fonts/JetBrainsMono-700.woff2') format('woff2'); font-weight: 700; font-style: normal; }
+
+    #s2-setup {
+      position: absolute;
+      inset: 0;
+      background: #fcfcfa;
+      padding: 84px 112px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      font-family: 'Inter', sans-serif;
+    }
+    .s2-head-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .s2-step-tag {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 28px;
+      font-weight: 700;
+      color: #534aa6;
+      background: #efedf8;
+      padding: 10px 22px;
+      border-radius: 10px;
+    }
+    .s2-title {
+      font-size: 58px;
+      font-weight: 700;
+      letter-spacing: -0.028em;
+      color: #252421;
+      margin-top: 18px;
+    }
+    .s2-term {
+      background: #131318;
+      border: 2px solid #2a2a32;
+      border-radius: 22px;
+      padding: 42px 52px;
+      color: #f4f4f6;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 30px;
+      line-height: 1.72;
+    }
+    .s2-bar {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 26px;
+      padding-bottom: 18px;
+      border-bottom: 1px solid #2a2a32;
+      font-size: 28px;
+      color: #bdbdc7;
+    }
+    .s2-dot { width: 14px; height: 14px; border-radius: 50%; background: #3c3c46; }
+    .s2-ok { color: #7fcb9d; font-weight: 700; }
+    .s2-acc { color: #b6adff; font-weight: 700; }
+    .s2-note {
+      margin-top: 22px;
+      padding-top: 18px;
+      border-top: 1px solid #2a2a32;
+      color: #d0d0d7;
+      font-size: 28px;
+    }
+  </style>
+  <div id="s2-setup" data-composition-id="s2-setup" data-width="1920" data-height="1080">
+    <div id="s2-wrap" style="display:flex;flex-direction:column;justify-content:space-between;height:100%;">
+      <div>
+        <div class="s2-head-row">
+          <span class="s2-step-tag">01 · CLIENT ONBOARDING</span>
+          <span style="font-family:'JetBrains Mono',monospace;font-size:28px;color:#403e39;">Provider keys never leave the gateway</span>
+        </div>
+        <h2 id="s2-title" class="s2-title">Configure every coding CLI in one command.</h2>
+      </div>
+      <div id="s2-terminal" class="s2-term">
+        <div class="s2-bar">
+          <span class="s2-dot"></span><span class="s2-dot"></span><span class="s2-dot"></span>
+          <span style="margin-left:10px;">bob@workstation — zsh</span>
+        </div>
+        <div id="s2-cmd"><span style="color:#9898a3;">$</span> tollarch setup</div>
+        <div id="s2-l1"><span class="s2-ok">✓</span> Claude Code  → gateway/v1       <span class="s2-acc">tla_live_bob_8f2c</span></div>
+        <div id="s2-l2"><span class="s2-ok">✓</span> Codex CLI    → gateway/v1       <span class="s2-acc">tla_live_bob_8f2c</span></div>
+        <div id="s2-l3"><span class="s2-ok">✓</span> Gemini CLI   → gateway/v1beta   <span class="s2-acc">tla_live_bob_8f2c</span></div>
+        <div id="s2-l4" class="s2-note">Revoke one key without touching teammates.</div>
+      </div>
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#s2-wrap", { opacity: 0, x: 76 }, { opacity: 1, x: 0, duration: 0.26, ease: "power4.out" }, 0);
+    tl.fromTo("#s2-cmd", { opacity: 0, x: -16 }, { opacity: 1, x: 0, duration: 0.25, ease: "power3.out" }, 0.42);
+    tl.fromTo("#s2-l1", { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.24, ease: "power3.out" }, 1.10);
+    tl.fromTo("#s2-l2", { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.24, ease: "power3.out" }, 1.48);
+    tl.fromTo("#s2-l3", { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.24, ease: "power3.out" }, 1.86);
+    tl.fromTo("#s2-l4", { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.30, ease: "power3.out" }, 1.85);
+    tl.fromTo("#s2-wrap", { opacity: 1, x: 0 }, { opacity: 0, x: -76, duration: 0.22, ease: "power3.in", immediateRender: false }, 4.36);
+    window.__timelines["s2-setup"] = tl;
+  </script>
+</template>

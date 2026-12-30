@@ -1,0 +1,79 @@
+<template>
+  <style>
+    
+    @font-face { font-family: 'Inter'; src: url('assets/fonts/Inter-400.woff2') format('woff2'); font-weight: 400; font-style: normal; }
+    @font-face { font-family: 'Inter'; src: url('assets/fonts/Inter-700.woff2') format('woff2'); font-weight: 700; font-style: normal; }
+    @font-face { font-family: 'JetBrains Mono'; src: url('assets/fonts/JetBrainsMono-400.woff2') format('woff2'); font-weight: 400; font-style: normal; }
+    @font-face { font-family: 'JetBrains Mono'; src: url('assets/fonts/JetBrainsMono-700.woff2') format('woff2'); font-weight: 700; font-style: normal; }
+
+    #s5-endcard {
+      position: absolute;
+      inset: 0;
+      background: #101013;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 80px 112px;
+      font-family: 'Inter', sans-serif;
+    }
+    .s5-brand {
+      display: flex;
+      align-items: center;
+      gap: 28px;
+      margin-bottom: 24px;
+    }
+    .s5-name {
+      font-size: 86px;
+      font-weight: 700;
+      letter-spacing: -0.035em;
+      color: #f4f4f6;
+    }
+    .s5-sub {
+      font-size: 38px;
+      color: #d0d0d7;
+      margin-bottom: 44px;
+    }
+    .s5-cmd {
+      background: #18181d;
+      border: 2px solid #6d64b8;
+      border-radius: 16px;
+      padding: 26px 42px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 30px;
+      color: #b6adff;
+      margin-bottom: 38px;
+    }
+    .s5-meta {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 28px;
+      color: #9898a3;
+      display: flex;
+      gap: 28px;
+    }
+  </style>
+  <div id="s5-endcard" data-composition-id="s5-endcard" data-width="1920" data-height="1080">
+    <div id="s5-inner" style="display:flex;flex-direction:column;align-items:center;">
+      <div class="s5-brand">
+        <svg xmlns="http://www.w3.org/2000/svg" width="112" height="112" viewBox="0 0 26 26"><rect x=".5" y=".5" width="25" height="25" rx="7" fill="#1b1833" stroke="#6d64b8" stroke-width="0.8"/><path fill="#fff" d="M5.5 20.4V12.6a7.5 7.5 0 0 1 15 0h-3.75a3.75 3.75 0 0 0-7.5 0v7.8H5.5Z"/><rect x="16.75" y="14.1" width="3.75" height="2.4" rx="0.55" fill="#b6adff"/><rect x="16.75" y="17.9" width="3.75" height="2.5" rx="0.55" fill="#fff"/></svg>
+        <span class="s5-name">Tollarch</span>
+      </div>
+      <div class="s5-sub">Self-hosted AI gateway for team &amp; service-account budgets.</div>
+      <div id="s5-docker" class="s5-cmd">docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/caoergou/tollarch:edge --demo</div>
+      <div class="s5-meta">
+        <span>One Go Binary + SQLite</span>
+        <span>·</span>
+        <span>Apache-2.0 (OIDC Included)</span>
+        <span>·</span>
+        <span style="color:#f4f4f6;font-weight:700;" data-var-text="domain">tollarch.dev</span>
+      </div>
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#s5-inner", { opacity: 0, scale: 1.03 }, { opacity: 1, scale: 1.0, duration: 0.36, ease: "power3.out" }, 0);
+    tl.fromTo("#s5-docker", { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.32, ease: "power3.out" }, 0.25);
+    window.__timelines["s5-endcard"] = tl;
+  </script>
+</template>

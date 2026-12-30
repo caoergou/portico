@@ -1,0 +1,136 @@
+<template>
+  <style>
+    
+    @font-face { font-family: 'Inter'; src: url('assets/fonts/Inter-400.woff2') format('woff2'); font-weight: 400; font-style: normal; }
+    @font-face { font-family: 'Inter'; src: url('assets/fonts/Inter-700.woff2') format('woff2'); font-weight: 700; font-style: normal; }
+    @font-face { font-family: 'JetBrains Mono'; src: url('assets/fonts/JetBrainsMono-400.woff2') format('woff2'); font-weight: 400; font-style: normal; }
+    @font-face { font-family: 'JetBrains Mono'; src: url('assets/fonts/JetBrainsMono-700.woff2') format('woff2'); font-weight: 700; font-style: normal; }
+
+    #s1-problem {
+      position: absolute;
+      inset: 0;
+      background: #fcfcfa;
+      padding: 88px 112px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      font-family: 'Inter', sans-serif;
+    }
+    .s1-kicker {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 28px;
+      font-weight: 700;
+      color: #534aa6;
+      letter-spacing: 0.08em;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+    .s1-h1 {
+      font-size: 68px;
+      font-weight: 700;
+      line-height: 1.12;
+      letter-spacing: -0.03em;
+      color: #252421;
+      margin-top: 22px;
+      max-width: 1480px;
+    }
+    .s1-diagram {
+      display: grid;
+      grid-template-columns: 1fr 120px 1fr;
+      align-items: center;
+      gap: 28px;
+      margin-bottom: 18px;
+    }
+    .s1-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+    .s1-card {
+      background: #f5f4f0;
+      border: 2px solid #c9c5bc;
+      border-radius: 18px;
+      padding: 28px 34px;
+    }
+    .s1-card-title {
+      font-size: 32px;
+      font-weight: 700;
+      color: #252421;
+      margin-bottom: 10px;
+    }
+    .s1-mono {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 28px;
+      color: #403e39;
+    }
+    .s1-gate {
+      background: #efedf8;
+      border: 2.5px solid #534aa6;
+      border-radius: 22px;
+      padding: 40px 44px;
+    }
+    .s1-arrow {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 44px;
+      font-weight: 700;
+      color: #534aa6;
+      text-align: center;
+    }
+    .s1-pill {
+      display: inline-block;
+      margin-top: 16px;
+      padding: 10px 20px;
+      border-radius: 10px;
+      background: #ffffff;
+      border: 1.5px solid #534aa6;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 28px;
+      font-weight: 700;
+      color: #534aa6;
+    }
+  </style>
+  <div id="s1-problem" data-composition-id="s1-problem" data-width="1920" data-height="1080">
+    <div id="s1-wrap" style="display:flex;flex-direction:column;justify-content:space-between;height:100%;">
+      <div>
+        <div id="s1-top" class="s1-kicker"><svg xmlns="http://www.w3.org/2000/svg" width="44" height="44" viewBox="0 0 26 26"><rect x=".5" y=".5" width="25" height="25" rx="7" fill="#1b1833" stroke="#6d64b8" stroke-width="0.8"/><path fill="#fff" d="M5.5 20.4V12.6a7.5 7.5 0 0 1 15 0h-3.75a3.75 3.75 0 0 0-7.5 0v7.8H5.5Z"/><rect x="16.75" y="14.1" width="3.75" height="2.4" rx="0.55" fill="#b6adff"/><rect x="16.75" y="17.9" width="3.75" height="2.5" rx="0.55" fill="#fff"/></svg><span>TOLLARCH · SELF-HOSTED AI GATEWAY</span></div>
+        <h1 id="s1-headline" class="s1-h1">One pasted provider key on five laptops is not a spending limit.</h1>
+      </div>
+      <div class="s1-diagram">
+        <div class="s1-stack">
+          <div id="s1-caller-bob" class="s1-card">
+            <div class="s1-card-title">Bob · Claude Code &amp; Codex CLI</div>
+            <div class="s1-mono">Personal key: tla_live_bob_8f2c</div>
+          </div>
+          <div id="s1-caller-job" class="s1-card">
+            <div class="s1-card-title">svc/weekly-report · Cron 02:00</div>
+            <div class="s1-mono">Service account · Owner: Alice</div>
+          </div>
+        </div>
+        <div id="s1-mid-arrow" class="s1-arrow">──▶</div>
+        <div id="s1-gate-box" class="s1-gate">
+          <div style="display:flex;align-items:center;gap:18px;margin-bottom:14px;">
+            <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 26 26"><rect x=".5" y=".5" width="25" height="25" rx="7" fill="#1b1833" stroke="#6d64b8" stroke-width="0.8"/><path fill="#fff" d="M5.5 20.4V12.6a7.5 7.5 0 0 1 15 0h-3.75a3.75 3.75 0 0 0-7.5 0v7.8H5.5Z"/><rect x="16.75" y="14.1" width="3.75" height="2.4" rx="0.55" fill="#b6adff"/><rect x="16.75" y="17.9" width="3.75" height="2.5" rx="0.55" fill="#fff"/></svg>
+            <div>
+              <div style="font-size:36px;font-weight:700;color:#252421;">Tollarch Group Limit</div>
+              <div class="s1-mono">Group: engineering</div>
+            </div>
+          </div>
+          <div class="s1-pill">Shared cap: $100.00 / month</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#s1-wrap", { opacity: 1, x: 0 }, { opacity: 1, x: 0, duration: 0.01 }, 0);
+    tl.fromTo("#s1-top", { opacity: 1, y: 0 }, { opacity: 1, y: 0, duration: 0.01 }, 0);
+    tl.fromTo("#s1-headline", { opacity: 1, y: 0 }, { opacity: 1, y: 0, duration: 0.01 }, 0);
+    tl.fromTo("#s1-caller-bob", { opacity: 0, x: -40 }, { opacity: 1, x: 0, duration: 0.36, ease: "power3.out" }, 0.85);
+    tl.fromTo("#s1-caller-job", { opacity: 0, x: -40 }, { opacity: 1, x: 0, duration: 0.36, ease: "power3.out" }, 1.35);
+    tl.fromTo("#s1-mid-arrow", { opacity: 0, x: -18 }, { opacity: 1, x: 0, duration: 0.28, ease: "power2.out" }, 1.65);
+    tl.fromTo("#s1-gate-box", { opacity: 0, x: 36 }, { opacity: 1, x: 0, duration: 0.40, ease: "power3.out" }, 1.75);
+    tl.fromTo("#s1-wrap", { opacity: 1, x: 0 }, { opacity: 0, x: -76, duration: 0.22, ease: "power3.in", immediateRender: false }, 3.96);
+    window.__timelines["s1-problem"] = tl;
+  </script>
+</template>
