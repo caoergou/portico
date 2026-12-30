@@ -96,6 +96,18 @@ const unread = (model: string, row: Row<Route>): SupplierStatus => ({
   formats: row.routes.map((r) => ({ route_id: r.id, protocol: r.protocol, enabled: r.enabled, status: "unknown" })),
 })
 
+// Compare the text as it appears, but keep the original spelling in the label.
+export const supplierLabelKey = (text: string) => text.replace(/\p{Default_Ignorable_Code_Point}/gu, "").normalize("NFC").trim().replace(/\s+/g, " ")
+
+function supplierHost(address?: string) {
+  if (!address) return ""
+  try {
+    return new URL(address).host
+  } catch {
+    return ""
+  }
+}
+
 export function suppliersOf(model: Pick<Model, "key" | "routes">, d: Directory, accounts: Account[]): Supplier[] {
   const rows = providerRows(model.routes, (r) => d.channel_status[r.id]?.connection_id)
   const order = places(rows)
@@ -104,10 +116,13 @@ export function suppliersOf(model: Pick<Model, "key" | "routes">, d: Directory, 
     const account = accounts.find((a) => a.id === row.connection)
     return { key: row.key, row, status, account, place: order[i], name: account?.name || d.channel_status[row.routes[0].id]?.supplier_name || row.connection }
   })
-  const twice = (id: (s: Supplier) => string, s: Supplier) => list.filter((x) => id(x) === id(s)).length > 1
-  return list.map((s) => {
-    if (!twice((x) => x.name, s)) return s
-    const address = twice((x) => x.name + "\u0000" + x.row.upstream, s) ? URL.parse(s.account?.base_url ?? "")?.host : ""
+  const labels = list.map(s => ({ name: supplierLabelKey(s.name), model: supplierLabelKey(s.row.upstream) }))
+  return list.map((s, i) => {
+    const { name, model: upstream } = labels[i]
+    const namesakes = labels.filter(label => label.name === name)
+    if (namesakes.length === 1) return s
+    const shared = namesakes.filter(label => label.model === upstream).length > 1
+    const address = shared ? supplierHost(s.account?.base_url) : ""
     return { ...s, detail: [s.row.upstream, address].filter(Boolean).join(" · ") }
   })
 }

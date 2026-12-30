@@ -570,6 +570,147 @@ test('the list names a provider that is off or in trouble beside one that works'
   assert.deepEqual(named(row('disabled', { supplier_status: 'disabled' })), [])
 })
 
+test('the list names each disabled provider beside either backup note, once per provider', async () => {
+  const ModelRow = await modelRowWithTooltip()
+  const { catalog, validDirectory } = await load('pages/models/data.ts')
+  const backup = { ...twoFormats[2], id: 'backup', priority: 8 }
+  const second = { ...twoFormats[0], id: 'second', enabled: false }
+  const channels = [...twoFormats.map(r => r.id === 'b-chat' ? r : { ...r, enabled: false }), backup, second]
+  const providers = [fullAccount(owner, channels.slice(0, 2)), accounts[1], fullAccount({ id: 'reserve', name: 'Reserve' }, [backup]),
+    fullAccount({ id: 'twin', name: owner.name }, [second])]
+  providers[0].base_url = 'https://login:private@models.invalid/hidden?token=secret'
+  for (const [first, next, note, locale, expected, disabled] of [
+    ['working', 'failing', 'backup_failing', 'en', 'First choice working, backup failing', 'Disabled'],
+    ['failing', 'working', 'backup_working', 'zh-CN', '首选异常，备用正常', '已停用'],
+  ]) {
+    const directory = { ...rowDirectory, channels,
+      model_summaries: { alias: { ...rowModel.s, supplier_status: first, supplier_note: note } },
+      channel_status: Object.fromEntries(providers.flatMap(a => a.deployments.map(r =>
+        [r.id, { state: r.enabled ? 'ready' : 'disabled', connection_id: a.id }]))),
+      route_stats: Object.fromEntries(channels.map(r => [r.id, { requests: 0, price }])),
+      suppliers: [
+        status('alias', other.id, 'other/model', first, [format('b-chat', 'anthropic', first)]),
+        status('alias', 'reserve', 'other/model', next, [format('backup', 'anthropic', next)]),
+        status('alias', owner.id, 'lab/model', 'disabled', [format('a-chat', 'anthropic', 'disabled'), format('a-resp', 'openai-responses', 'disabled')]),
+        status('alias', 'twin', 'lab/model', 'disabled', [format('second', 'anthropic', 'disabled')]),
+      ] }
+    assert.ok(validDirectory(directory))
+    const [item] = catalog(directory, providers)
+    const html = markup(ModelRow, { d: directory, model: item, accounts: providers }, locale)
+    assert.ok(html.includes(expected))
+    assert.equal(html.match(/data-other-state=/g)?.length, 2)
+    assert.equal(html.split(disabled + ' · R&amp;D &lt;Lab&gt; (lab/model · models.invalid)').length - 1, 2)
+    assert.doesNotMatch(html, /login|private|\/hidden|token=|secret|team&lt;1&gt;|twin/)
+  }
+})
+
+test('the list tells the first choice and a namesake apart by model, then by host', async () => {
+  const ModelRow = await modelRowWithTooltip()
+  const providers = accounts.map((a, i) => ({ ...a, name: 'Lab', base_url: 'https://' + (i ? 'east' : 'west') + '.example.com/v1' }))
+  const render = (upstream_model, accounts = providers) => {
+    const routes = twoFormats.map(r => r.id === 'b-chat' ? r : { ...r, upstream_model, enabled: false })
+    const off = status('alias', owner.id, upstream_model, 'disabled', routes.slice(0, 2).map(r => format(r.id, r.protocol, 'disabled')))
+    return markup(ModelRow, { d: { ...rowDirectory, channels: routes, suppliers: [suppliers[0], off] }, accounts,
+      model: { ...rowModel, owners: 2, routes, s: { ...rowModel.s, supplier_note: undefined } } })
+  }
+  const distinct = render('lab/model')
+  assert.match(distinct, /Lab \(other\/model\) \+1/)
+  assert.match(distinct, /Disabled · Lab \(lab\/model\)/)
+  const same = render('other/model')
+  assert.match(same, /Lab \(other\/model · east\.example\.com\) \+1/)
+  assert.match(same, /Disabled · Lab \(other\/model · west\.example\.com\)/)
+  // Older browsers have the URL constructor but no static URL.parse.
+  const parse = Object.getOwnPropertyDescriptor(URL, 'parse')
+  try {
+    delete URL.parse
+    const twins = providers.map((p, i) => i ? p : { ...p, name: 'L\u200bab' })
+    const older = render('other/model', twins)
+    assert.match(older, /Lab \(other\/model · east\.example\.com\) \+1/)
+    assert.match(older, /Disabled · L\u200bab \(other\/model · west\.example\.com\)/)
+    const invalid = render('other/model', [{ ...twins[0], base_url: 'invalid-supplier-address' }, twins[1]])
+    assert.match(invalid, /Disabled · L\u200bab \(other\/model\)/)
+    assert.doesNotMatch(invalid.replace(/<[^>]+>/g, ''), /invalid|\/v1/)
+    assert.doesNotMatch(invalid, /invalid-supplier-address|\/v1/)
+  } finally {
+    if (parse) Object.defineProperty(URL, 'parse', parse)
+  }
+  const unnamed = render('lab/model', [])
+  assert.match(unnamed, /Disabled/)
+  assert.doesNotMatch(unnamed, /team&lt;1&gt;|peer/)
+})
+
+for (const { rows, note, locale, expectedNote, labels, scenario } of [
+  {
+    rows: [['Lab', 'live-v1', 'working'], ['Lab', 'standby-v2', 'disabled'], ['Lab (standby-v2)', 'standby-v3', 'disabled']],
+    locale: 'en', expectedNote: '',
+    labels: ['Lab +2 Model live-v1', 'Disabled · Lab Model standby-v2', 'Disabled · Lab (standby-v2) Model standby-v3'],
+  },
+  {
+    rows: [['Primary', 'live-v1', 'working'], ['Reserve', 'fallback', 'failing'],
+      ['Café', 'standby-v2', 'disabled'], ['Cafe\u0301', 'standby-v3', 'disabled']],
+    note: 'backup_failing', locale: 'en', expectedNote: 'First choice working, backup failing',
+    labels: ['Primary +3', 'Disabled · Café (standby-v2)', 'Disabled · Cafe\u0301 (standby-v3)'],
+    scenario: 'visually identical disabled names',
+  },
+  {
+    rows: [['Lab', 'sharéd', 'failing'], ['Reserve', 'fallback', 'working'], ['L\u200bab', 'share\u0301d', 'disabled']],
+    note: 'backup_working', locale: 'en', expectedNote: 'First choice failing, backup working',
+    labels: ['Lab (sharéd · east.test) +2', 'Disabled · L\u200bab (share\u0301d · west.test)'],
+    scenario: 'visually identical names and upstreams',
+  },
+  {
+    rows: [['Café', 'live-v1', 'working'], ['Café', 'standby-v2', 'disabled'], ['Cafe\u0301 (standby-v2)', 'standby-v3', 'disabled']],
+    locale: 'en', expectedNote: '',
+    labels: ['Café +2 Model live-v1', 'Disabled · Café Model standby-v2', 'Disabled · Cafe\u0301 (standby-v2) Model standby-v3'],
+    scenario: 'equivalent Unicode spellings',
+  },
+  {
+    rows: [['Lab', 'live-v1', 'working'], ['Lab', 'standby-v2', 'disabled'], ['Lab\u200b  (standby-v2)', 'standby-v3', 'disabled']],
+    locale: 'en', expectedNote: '',
+    labels: ['Lab +2 Model live-v1', 'Disabled · Lab Model standby-v2', 'Disabled · Lab\u200b  (standby-v2) Model standby-v3'],
+    scenario: 'invisible and repeated spaces',
+  },
+  {
+    rows: [['Lab (standby-v2)', 'live-v1', 'working'], ['Reserve', 'fallback', 'failing'],
+      ['Lab', 'standby-v2', 'disabled'], ['Lab', 'standby-v3', 'disabled']],
+    note: 'backup_failing', locale: 'zh-CN', expectedNote: '首选正常，备用异常',
+    labels: ['Lab (standby-v2) +3 模型 live-v1', '已停用 · Lab 模型 standby-v2', '已停用 · Lab 模型 standby-v3'],
+  },
+  {
+    rows: [['Lab', 'shared', 'failing'], ['Reserve', 'fallback', 'working'],
+      ['Lab', 'shared', 'disabled'], ['Lab (shared · east.test)', 'standby-v3', 'disabled']],
+    note: 'backup_working', locale: 'en', expectedNote: 'First choice failing, backup working',
+    labels: ['Lab +3 Model shared · east.test', 'Disabled · Lab Model shared · west.test', 'Disabled · Lab (shared · east.test) Model standby-v3'],
+  },
+]) test('the list separates a literal name from another provider’s model details: ' + (scenario ?? note ?? 'no note'), async () => {
+  const ModelRow = await modelRowWithTooltip()
+  const { catalog, validAccounts, validDirectory } = await load('pages/models/data.ts')
+  const channels = rows.map(([, upstream_model, state], i) => ({
+    ...routes[0], id: 'route-' + i, priority: 10 - i, upstream_model, enabled: state !== 'disabled',
+    base_url: 'https://' + (i ? 'west' : 'east') + '.test/private',
+  }))
+  const providers = rows.map(([name], i) => ({
+    ...fullAccount({ id: 'account-' + i, name }, [channels[i]]), base_url: channels[i].base_url,
+  }))
+  const summary = { ...model.s, first_supplier: { connection_id: providers[0].id, upstream_model: rows[0][1] },
+    supplier_status: rows[0][2], supplier_note: note }
+  const directory = { ...d, channels, model_summaries: { alias: summary },
+    channel_status: Object.fromEntries(channels.map((r, i) =>
+      [r.id, { state: r.enabled ? 'ready' : 'disabled', connection_id: providers[i].id, supplier_name: providers[i].name }])),
+    route_stats: Object.fromEntries(channels.map(r => [r.id, { requests: 0, price }])),
+    suppliers: rows.map(([, upstream, state], i) => status('alias', providers[i].id, upstream, state,
+      [format(channels[i].id, channels[i].protocol, state)])) }
+  assert.ok(validDirectory(directory))
+  assert.ok(validAccounts({ connections: providers }))
+  const [item] = catalog(directory, providers)
+  const html = markup(ModelRow, { d: directory, accounts: providers, model: item }, locale)
+  const first = html.match(/data-row-main=.*?<p\b[^>]*>(.*?)<\/p>/)[1]
+  const disabled = [...html.matchAll(/data-other-state="disabled"[^>]*>(.*?)<\/div>/g)].map(m => m[1])
+  assert.deepEqual([first, ...disabled].map(value => value.replace(/<[^>]+>/g, '')), labels)
+  assert.equal(html.match(/data-row-result=""[^>]*>(.*?)<\/p>/)[1], expectedNote)
+  assert.doesNotMatch(html, /private|account-\d|route-\d/)
+})
+
 test('an old address opens the model at the provider that holds the route', async t => {
   const { default: Models } = await load('pages/models.tsx')
   network(t, ({ path }) => path.endsWith('/channels') ? { ...rowDirectory, model_summaries: { alias: rowModel.s } }
