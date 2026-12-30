@@ -285,6 +285,20 @@ test('the shared limit reconciles separately rounded shares without moving a cen
     assert.match(text(use), /2\.01 \/ 80\.00 CNY/);
     assert.match(text(use), /四舍五入.*少 0\.01 CNY/);
   });
+  await t.test('the displayed sum can also differ after conversion at half a cent', async t => {
+    const use = await show(t, [row(4200), row(2100)], { currency: { display: 'CNY', rates: { CNY: 0.14 } } });
+    assert.match(text(use), /0\.05 \/ 71\.43 CNY/);
+    assert.deepEqual(use.tags('li').map(text), ['user-00.03 CNY', 'user-10.01 CNY']);
+    assert.match(text(use), /0\.01 CNY less than the total.*converted and rounded separately/);
+    assert.doesNotMatch(text(use), /because each amount is rounded/);
+  });
+  await t.test('a tiny amount and two rows rounded up can coexist', async t => {
+    const use = await show(t, [row(1005000), row(1000000, 5000), row(1)]);
+    assert.match(text(use), /\$2\.01 \/ \$10\.00/);
+    assert.deepEqual(use.tags('li').map(text), ['user-0$1.01', 'user-1$1.01', 'user-2< $0.01']);
+    assert.match(text(use), /total includes amounts below \$0\.01.*[Rr]ounding.*rows/);
+    assert.doesNotMatch(text(use), /more than the total|less than the total/);
+  });
   await t.test('wait for all seven rows', async t => {
     const use = await show(t, Array.from({ length: 7 }, () => row(1004000)));
     assert.equal(use.tags('li').length, 5);

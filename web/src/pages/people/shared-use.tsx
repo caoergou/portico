@@ -32,12 +32,14 @@ function roundingNote(t: ReturnType<typeof useI18n>["t"], l: SharedUse) {
     if (amount > 0 && amount < 0.01) small = true
     shown += cents(amount)
   }
-  // Only attribute a difference to rounding if both unrounded parts reconcile.
+  // Compare the display figures only if both unrounded parts reconcile.
   if (spent !== l.spent || held !== l.held || !Number.isSafeInteger(spent + held)) return
   if (small) return t("people.usedBelowCent", formatMoney(0.01, currency))
   const rounded = cents(total)
   if (shown === rounded || !Number.isSafeInteger(shown) || !Number.isSafeInteger(rounded)) return
-  return t(shown < rounded ? "people.usedRoundedDown" : "people.usedRoundedUp", formatMoney(Math.abs(shown - rounded) / 100, currency))
+  const gap = formatMoney(Math.abs(shown - rounded) / 100, currency)
+  if (currency !== l.currency) return t(shown < rounded ? "people.usedConvertedDown" : "people.usedConvertedUp", gap)
+  return t(shown < rounded ? "people.usedRoundedDown" : "people.usedRoundedUp", gap)
 }
 
 function Amount({ limit: l, people, accounts }: { limit: SharedUse; people: readonly Person[]; accounts?: readonly NamedAccount[] }) {
