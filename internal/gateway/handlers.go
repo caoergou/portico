@@ -631,7 +631,7 @@ func (g *Gateway) rejectMissingSearchQuery(ctx context.Context, p *access.Princi
 }
 
 func (g *Gateway) search(ctx context.Context, p *access.Principal, req category.SearchRequest, r *http.Request) (category.SearchResponse, string, error) {
-	if req.Query == "" {
+	if strings.TrimSpace(req.Query) == "" {
 		return g.rejectMissingSearchQuery(ctx, p)
 	}
 	ctx, err := withMCPBillingGroup(ctx)

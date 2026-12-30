@@ -110,10 +110,16 @@ func TestBochaValidationAndEgress(t *testing.T) {
 		{Query: " "}, {Query: "q", MaxResults: -1}, {Query: "q", MaxResults: 21}, {Query: "q", Depth: "advanced"}, {Query: "q", TimeRange: "anything"},
 		{Query: "q", IncludeDomains: []string{"foo.cn|bar.cn"}}, {Query: "q", IncludeDomains: []string{"foo.cn,bar.cn"}}, {Query: "q", IncludeDomains: make([]string, 101)},
 	} {
-		if _, _, err := r.Search(t.Context(), chain, req); !errors.Is(err, errSearchInput) {
+		if _, _, err := r.Search(t.Context(), chain, req); !errors.Is(err, ErrSearchInput) || !errors.Is(err, model.ErrProviderNotReached) {
 			t.Errorf("invalid options: %v", err)
 		}
 	}
+	reply, at, err := r.Search(t.Context(), chain, SearchRequest{Query: "valid"})
+	checkVendor(t, m.ID, reply.Vendor, at, err)
+	if hits.Load() != 1 {
+		t.Errorf("valid follow-up after invalid Bocha input: hits=%d, want 1", hits.Load())
+	}
+	hits.Store(0)
 	t.Setenv("TOLLARCH_CHANNEL_PROXY_BOCHA_OFFLINE", "bad-proxy")
 	m.ProxyProfile = "BOCHA_OFFLINE"
 	if _, _, err := r.Search(t.Context(), chain, SearchRequest{Query: "q"}); err == nil {

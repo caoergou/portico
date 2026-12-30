@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -143,8 +144,40 @@ func (r *Router) Search(ctx context.Context, plugins []*manifest.Manifest, req S
 // ErrSkipVendor means the local policy cannot price or afford this vendor.
 var ErrSkipVendor = errors.New("vendor not eligible for this search")
 
-// SearchWithAdmission checks the maximum usage before each vendor, including
-// a backup after a confirmed refusal. A local refusal never rests the vendor.
+// validateSearchOptions enforces the shared web-search@1 option bounds.
+func validateSearchOptions(req SearchRequest) error {
+	if strings.TrimSpace(req.Query) == "" || req.MaxResults < 0 || req.MaxResults > 20 ||
+		(req.Depth != "" && req.Depth != "basic" && req.Depth != "advanced") ||
+		(req.TimeRange != "" && req.TimeRange != "day" && req.TimeRange != "week" && req.TimeRange != "month" && req.TimeRange != "year") {
+		return ErrSearchInput
+	}
+	return nil
+}
+
+func validateSearchInput(m *manifest.Manifest, req SearchRequest) error {
+	switch m.Adapter {
+	case "exa":
+		if err := validateSearchOptions(req); err != nil || len(req.IncludeDomains) > 1200 {
+			return ErrSearchInput
+		}
+	case "bocha":
+		if err := validateSearchOptions(req); err != nil || req.Depth == "advanced" || len(req.IncludeDomains) > 100 {
+			return ErrSearchInput
+		}
+		for _, domain := range req.IncludeDomains {
+			if !bochaDomain(domain) {
+				return ErrSearchInput
+			}
+		}
+	case "tavily":
+		return validateSearchOptions(req)
+	}
+	return nil
+}
+
+// SearchWithAdmission checks vendor options and maximum usage before each
+// vendor, including a backup after a confirmed refusal. A local refusal or
+// incompatible backup never rests the vendor.
 func (r *Router) SearchWithAdmission(ctx context.Context, plugins []*manifest.Manifest, req SearchRequest, admit func(*manifest.Manifest, pricing.Usage) (context.Context, error)) (SearchResponse, Attempt, error) {
 	var last error = ErrNoVendor
 	vendors := r.Vendors(plugins, "web-search")
@@ -153,6 +186,12 @@ func (r *Router) SearchWithAdmission(ctx context.Context, plugins []*manifest.Ma
 		if !ok {
 			last = fmt.Errorf("%s: unknown adapter %q", m.ID, m.Adapter)
 			continue
+		}
+		if err := validateSearchInput(m, req); err != nil {
+			if !errors.Is(last, ErrNoVendor) {
+				continue
+			}
+			return SearchResponse{}, Attempt{}, fmt.Errorf("%w: %w", err, model.ErrProviderNotReached)
 		}
 		attemptCtx := ctx
 		if admit != nil {
@@ -171,8 +210,11 @@ func (r *Router) SearchWithAdmission(ctx context.Context, plugins []*manifest.Ma
 			resp.Vendor = m.ID
 			return resp, Attempt{Plugin: m, Usage: u}, nil
 		}
-		if errors.Is(err, errSearchInput) {
-			return SearchResponse{}, Attempt{}, errors.Join(err, model.ErrProviderNotReached)
+		if errors.Is(err, ErrSearchInput) {
+			if !errors.Is(last, ErrNoVendor) {
+				continue
+			}
+			return SearchResponse{}, Attempt{}, fmt.Errorf("%w: %w", err, model.ErrProviderNotReached)
 		}
 		r.rest(m.ID)
 		safe := errors.Is(err, model.ErrProviderNotReached) || errors.Is(err, ErrSearchRefused) || m.Adapter == "mock-search"

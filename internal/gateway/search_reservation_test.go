@@ -303,7 +303,7 @@ func TestGatewaySearchRecheck(t *testing.T) {
 // Every search that no provider ran or accepted reads "Not billed" on each page
 // and in each export, and adds no amount to its task.
 func TestFailedSearchIsNotBilled(t *testing.T) {
-	for scenario, want := range map[string]int{"refused": 502, "unreachable": 502, "no provider": 503, "input": 502, "refused, then over the limit": 402, "overloaded": 502, "overloaded, then over the limit": 402} {
+	for scenario, want := range map[string]int{"refused": 502, "unreachable": 502, "no provider": 503, "input": 400, "refused, then over the limit": 402, "overloaded": 502, "overloaded, then over the limit": 402} {
 		t.Run(scenario, func(t *testing.T) {
 			onBothStores(t, func(t *testing.T, e *env) {
 				key, _ := cappedKey(t, e, "bob", "search", 20000)

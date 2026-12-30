@@ -61,6 +61,9 @@ func truncate(s string, n int) string {
 type tavily struct{}
 
 func (tavily) Search(ctx context.Context, m *manifest.Manifest, req SearchRequest) (SearchResponse, pricing.Usage, error) {
+	if err := validateSearchInput(m, req); err != nil {
+		return SearchResponse{}, nil, err
+	}
 	body := map[string]any{"query": req.Query, "include_usage": true}
 	if req.MaxResults > 0 {
 		body["max_results"] = req.MaxResults

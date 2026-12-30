@@ -1024,7 +1024,7 @@ func errStatus(h http.Header, err error) (int, string) {
 		status, typ = http.StatusServiceUnavailable, "missing_exchange_rate"
 	case errors.Is(err, quota.ErrNoBound):
 		status, typ = http.StatusBadRequest, "request_cost_unbounded"
-	case errors.Is(err, errBadRequest):
+	case errors.Is(err, errBadRequest), errors.Is(err, category.ErrSearchInput):
 		status, typ = http.StatusBadRequest, "invalid_request"
 	case errors.Is(err, errLedgerUnavailable), errors.Is(err, access.ErrStoreUnreadable):
 		status, typ = http.StatusServiceUnavailable, "ledger_unavailable"
