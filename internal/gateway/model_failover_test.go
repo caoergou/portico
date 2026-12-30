@@ -128,7 +128,7 @@ func TestManagedFailoverHonorsErrorUsageAcrossProtocols(t *testing.T) {
 			request := httptest.NewRequest("POST", path, strings.NewReader(body))
 			request.Header.Set("Authorization", "Bearer kb")
 			response := httptest.NewRecorder()
-			e.g.Handler().ServeHTTP(response, request)
+			e.requestHandler().ServeHTTP(response, request)
 			e.g.Bus.Wait()
 			if response.Code != 429 || response.Header().Get("X-Should-Retry") != "false" || strings.Contains(response.Body.String(), "private supply detail") || primary.Load() != 1 || backup.Load() != 0 {
 				t.Fatalf("failed to preserve metered rejection: HTTP %d %v, calls %d/%d", response.Code, response.Header(), primary.Load(), backup.Load())
@@ -217,7 +217,7 @@ func TestManagedEligibilityBeforeCooldown(t *testing.T) {
 					r.Header.Set("X-Tollarch-Channel", memberPin(t, e, "kb", "pool", pin))
 				}
 				w := httptest.NewRecorder()
-				e.g.Handler().ServeHTTP(w, r)
+				e.requestHandler().ServeHTTP(w, r)
 				e.g.Bus.Wait()
 				return w
 			}
@@ -309,7 +309,7 @@ func TestManagedLateRevocationDoesNotConsumeWRRTurn(t *testing.T) {
 		r := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"model":"pool","messages":[{"role":"user","content":"hi"}]}`))
 		r.Header.Set("Authorization", "Bearer "+key)
 		w := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, r)
+		e.requestHandler().ServeHTTP(w, r)
 		e.g.Bus.Wait()
 		return w
 	}
@@ -376,7 +376,7 @@ func TestManagedReservePriorityChangeKeepsSnapshotOrder(t *testing.T) {
 			req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"model":"pool","messages":[{"role":"user","content":"hi"}],"provider":{"allow_fallbacks":false}}`))
 			req.Header.Set("Authorization", "Bearer kb")
 			rec := httptest.NewRecorder()
-			e.g.Handler().ServeHTTP(rec, req)
+			e.requestHandler().ServeHTTP(rec, req)
 			e.g.Bus.Wait()
 
 			if rec.Code != http.StatusOK || rec.Header().Get("X-Tollarch-Provider") != "provider-b" || bHits.Load() != 1 || aHits.Load() != 0 {
@@ -405,7 +405,7 @@ func TestManagedStalePrimaryDoesNotMaskActiveCooldown(t *testing.T) {
 	seed.Header.Set("Authorization", "Bearer kb")
 	seed.Header.Set("X-Tollarch-Channel", memberPin(t, e, "kb", "pool", "b"))
 	seedRec := httptest.NewRecorder()
-	e.g.Handler().ServeHTTP(seedRec, seed)
+	e.requestHandler().ServeHTTP(seedRec, seed)
 	e.g.Bus.Wait()
 	if seedRec.Code != http.StatusTooManyRequests || bHits.Load() != 1 || aHits.Load() != 0 {
 		t.Fatalf("seed cooldown on b failed: status=%d hits=%d/%d", seedRec.Code, aHits.Load(), bHits.Load())
@@ -422,7 +422,7 @@ func TestManagedStalePrimaryDoesNotMaskActiveCooldown(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"model":"pool","messages":[{"role":"user","content":"hi"}],"provider":{"allow_fallbacks":false}}`))
 	req.Header.Set("Authorization", "Bearer kb")
 	rec := httptest.NewRecorder()
-	e.g.Handler().ServeHTTP(rec, req)
+	e.requestHandler().ServeHTTP(rec, req)
 	e.g.Bus.Wait()
 
 	id := rec.Header().Get("X-Tollarch-Request-Id")
@@ -562,7 +562,7 @@ func TestManagedFailoverRoutesBoundAndPortableMessagesHistory(t *testing.T) {
 	pinned.Header.Set("Authorization", "Bearer kb")
 	pinned.Header.Set("X-Tollarch-Channel", memberPin(t, e, "kb", "pool", "b"))
 	w := httptest.NewRecorder()
-	e.g.Handler().ServeHTTP(w, pinned)
+	e.requestHandler().ServeHTTP(w, pinned)
 	if w.Code != 200 || a.Load() != 0 || b.Load() != 1 {
 		t.Fatalf("history pinned to b: status %d, calls %d/%d", w.Code, a.Load(), b.Load())
 	}
@@ -643,7 +643,7 @@ func TestManagedDeniedModelIsTraceable(t *testing.T) {
 			req := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(`{"model":"pool","messages":[{"role":"user","content":"hello"}]}`))
 			req.Header.Set("Authorization", "Bearer kb")
 			rec := httptest.NewRecorder()
-			e.g.Handler().ServeHTTP(rec, req)
+			e.requestHandler().ServeHTTP(rec, req)
 			e.g.Bus.Wait()
 			id := rec.Header().Get("X-Tollarch-Request-Id")
 			rows := mustLedgerRecent(t, e.g.Ledger, "bob", 1)
@@ -750,7 +750,7 @@ func TestSSENoReplayAfterFirstTokenAcrossProtocols(t *testing.T) {
 				req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
 				req.Header.Set("Authorization", "Bearer kb")
 				w := httptest.NewRecorder()
-				e.g.Handler().ServeHTTP(w, req)
+				e.requestHandler().ServeHTTP(w, req)
 				e.g.Bus.Wait()
 
 				raw := w.Body.String()
@@ -806,7 +806,7 @@ func TestManagedRevocationBetweenTiersKeepsWRRTurn(t *testing.T) {
 		r := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"model":"pool","messages":[{"role":"user","content":"hi"}]}`))
 		r.Header.Set("Authorization", "Bearer "+key)
 		w := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, r)
+		e.requestHandler().ServeHTTP(w, r)
 		e.g.Bus.Wait()
 		return w
 	}

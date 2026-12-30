@@ -33,7 +33,7 @@ func (g *Gateway) handleModelAccess(w http.ResponseWriter, r *http.Request) {
 	var event access.AuditEvent
 	if selection != nil {
 		actor := g.auditActor(w, r)
-		event = access.AuditEvent{RequestID: actor.requestID, Actor: actor.actor, AuthMethod: actor.authMethod}
+		event = access.AuditEvent{RequestID: actor.requestID, Actor: actor.actor, AuthMethod: actor.authMethod, CreatedAt: actor.eventTime()}
 	}
 	stopGroups, err := g.subscriptionStopGroups(r.Context(), name)
 	if err != nil {
