@@ -33,7 +33,7 @@ import { OfficialPrices } from "./official-prices"
 import { sentences, whyUnpriced } from "./official-pricing"
 import type { Account as ModelAccount, Directory as ModelsDirectory, Price, Route as ModelRoute } from "../models/data"
 import { pricePair } from "@/lib/model-price"
-import { catalogRate, contractOf, defaultRate, formatRatePair, lacksPrice, modelRef, resolvedRate } from "./account"
+import { catalogRate, contractOf, defaultRate, formatRatePair, modelRef, resolvedRate } from "./account"
 import { AlreadyAdded, AccountSaveError, BlockedAddress, RateLimited, publish, retryRoute, setPaused, sync } from "./actions"
 import { CatalogPicker, ModelFacts } from "./catalog"
 import { PAGE_SIZE, type Account, type Directory, type Model, type Outcome, type Rate, type Route } from "./contract"
@@ -75,11 +75,11 @@ function toModelsDirectory(directory: Directory): ModelsDirectory {
 // One row is one provider model on this account. Its API formats share one
 // state, price and place in the provider order, and change together.
 function SavedRoute({
-  routes, card, account, directory, modelsDirectory, changes, disabled, retry, remove, refresh, credBlocked,
+  routes, card, account, directory, supplier, modelsDirectory, changes, disabled, retry, remove, refresh, credBlocked,
   hidden, label, editing, focusEditorOnMount, onRequestEdit, onCloseEdit, onDirtyChange,
   pendingSwitchFrom, pendingAction, hasPendingSwitch, onConfirmSwitch, onCancelSwitch, unsaved,
 }: {
-  routes: Route[]; card?: Model; account: Account; directory: Directory; modelsDirectory: ModelsDirectory; changes: Changes
+  routes: Route[]; card?: Model; account: Account; directory: Directory; supplier?: SupplierStatus; modelsDirectory: ModelsDirectory; changes: Changes
   disabled: boolean; credBlocked: boolean
   refresh: () => void; retry: () => void; remove: () => void
   hidden: boolean; label: string; editing: boolean; focusEditorOnMount?: boolean
@@ -127,7 +127,6 @@ function SavedRoute({
   const params = new URLSearchParams({ model: route.public_model })
   const ref = modelRef(account, routes.find(r => r.enabled) ?? route, directory)
   // The same verdict as on the page of the model. Without one it is unknown, never working.
-  const supplier = directory.suppliers?.find(s => s.formats.some(f => f.route_id === route.id))
   const states = routes.map((r): SupplierState => r.enabled ? supplier?.formats.find(f => f.route_id === r.id)?.status ?? "unknown" : "disabled")
   // Right after the provider was resumed, the directory still calls the model off.
   const verdict = supplier && supplier.status !== "disabled" ? supplier.status : "unknown"
@@ -170,8 +169,7 @@ function SavedRoute({
   const isUnpriced = priceText === "—"
   // At an account that charges official prices, the row says why one does not apply.
   const contract = contractOf(account)
-  const missing = lacksPrice(routes, directory)
-  const why = contract && stat && missing ? sentences(t, whyUnpriced(t, supplier?.published_in), t("vendors.officialSetHere")) : ""
+  const why = contract && supplier?.unpriced ? sentences(t, whyUnpriced(t, supplier.published_in), t("vendors.officialSetHere")) : ""
   const fallbackStatus: SupplierStatus = {
     model: route.public_model,
     connection_id: account.id,
@@ -448,8 +446,13 @@ export function AccountDetail({ edited, fullPage, back, refreshAction, stats, ac
   // The gateway saves the routes of one public model at a time, so each public model has its own row.
   const rows = providerRows(account.deployments, d => d.public_model)
     .sort((a, b) => a.routes[0].public_model.localeCompare(b.routes[0].public_model) || a.upstream.localeCompare(b.upstream))
-  // Count a model only once, as in the price preview.
-  const unpricedRows = rows.filter(row => lacksPrice(row.routes, directory)).length
+  // Only the gateway knows whether a disabled format counts against the supplier.
+  // Use its verdict for both the total and the explanation on each row.
+  const supplierByRoute = new Map<string, SupplierStatus>()
+  for (const s of directory.suppliers ?? []) {
+    for (const f of s.formats) supplierByRoute.set(f.route_id, s)
+  }
+  const unpricedRows = rows.filter(row => supplierByRoute.get(row.routes[0].id)?.unpriced).length
   const activeRow = bindingEditor.active ? rows.find(r => rowEditorKey(r) === bindingEditor.active!.key) : undefined
   const labelOf = ({ public_model, upstream_model }: Route) => public_model === upstream_model ? public_model : `${public_model} (${upstream_model})`
   const unsaved = [
@@ -631,7 +634,7 @@ export function AccountDetail({ edited, fullPage, back, refreshAction, stats, ac
                   const isActive = bindingEditor.active?.key === rowKey
                   const isPending = bindingEditor.pendingSwitch?.key === rowKey
                   return <SavedRoute key={rowKey} refresh={refresh} account={account} routes={routes} directory={directory}
-                    modelsDirectory={modelsDirectory} changes={changes}
+                    supplier={supplierByRoute.get(routes[0].id)} modelsDirectory={modelsDirectory} changes={changes}
                     card={snapshot?.upstream.find(m => m.id === routes[0].upstream_model)} credBlocked={hasCredErr}
                     disabled={blocked || confirm}
                     hidden={!here} label={labelOf(routes[0])}

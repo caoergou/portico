@@ -773,6 +773,18 @@ test('an account charges official prices only after the effect on each model was
     assert.match(page.textContent, /This provider charges official prices\./)
     assert.match(page.by('data-testid', 'vendor-price').textContent, /^Input 19\.44 CNY · Output 77\.76 CNY · per million tokens · Official price of OpenAI \(3\.00 \/ 12\.00 USD\) × 0\.9 × 7\.2/)
   })
+  await t.test('a preview without a price does not predict what a spending limit will do', async t => {
+    const { CatalogPicker } = await load('pages/vendors/catalog.tsx')
+    const card = { id: 'house', status: 'new' }
+    network(t, () => ({ models: [{ protocol: 'openai-chat', model: card.id, upstream_model: card.id, result: 'unmatched', price: null }] }))
+    const page = await mount(t, CatalogPicker, { base: on.base_url, snapshot: [card], selected: [], change() {}, prices: new Map(), setPrices() {}, billing: on, account: on })
+    await page.by('data-model-id', card.id).by('data-testid', 'vendor-price').click()
+    for (let i = 0; i < 100 && !page.by('data-price-empty', ''); i++) { await new Promise(done => setTimeout(done, 20)); await settle() }
+    const empty = page.by('data-price-empty', '').textContent
+    assert.match(empty, /has no price at this provider/)
+    assert.match(empty, /public catalog has no official price/)
+    assert.doesNotMatch(empty, /spending limit|skip providers|cannot see or call|unknown cost/)
+  })
   await t.test('before a model is added, only the gateway states its price', async t => {
     const { CatalogPicker } = await load('pages/vendors/catalog.tsx')
     const card = { id: 'moonshotai/kimi-k3', status: 'new', input_per_mtok: 0.19, output_per_mtok: 15.9 }
@@ -853,6 +865,19 @@ test('an account charges official prices only after the effect on each model was
       const page = await mount(t, AccountDetail, props())
       return { calls, page, again: () => page.render(AccountDetail, props()) }
     }
+    await t.test('a disabled format alone cannot mark an active priced model as unpriced', async t => {
+      network(t, () => ({}))
+      const active = { ...routes(['matched'])[0], protocol: 'openai-chat', enabled: true }
+      const inactive = { ...active, id: 'disabled', protocol: 'anthropic', enabled: false }
+      const deployments = [active, inactive]
+      const supplier = { model: 'matched', connection_id: 'lab', upstream_model: 'matched', status: 'untested',
+        formats: deployments.map(d => ({ route_id: d.id, protocol: d.protocol, enabled: d.enabled, status: d.enabled ? 'untested' : 'disabled' })) }
+      const page = await mount(t, AccountDetail, { account: { ...on, deployments }, changed() {}, saved() {}, refresh() {},
+        directory: { ...directory, channel_status: { matched: { state: 'ready' }, disabled: { state: 'disabled' } },
+          route_stats: { matched: { price: charged.matched }, disabled: { price: null } }, suppliers: [supplier] } })
+      assert.equal(page.all(n => n.attrs?.has('data-official-why')).length, 0)
+      assert.doesNotMatch(page.textContent, /Models without a price/)
+    })
     await t.test('at an account that charges official prices', async t => {
       const { page, calls } = await open(t, on)
       const row = name => page.all(n => n.attrs?.get?.('data-testid') === 'vendor-row' || n.dataset?.testid === 'vendor-row').find(n => n.textContent.startsWith(name))

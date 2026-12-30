@@ -153,5 +153,5 @@ export function PriceWhenAdded({ account, model, baseModel, children }: {
   if (error) return <><PortalErrorView error={error} retry={retry} />{children()}</>
   if (!preview) return <PortalLoading />
   const m = preview.models.find(m => !m.price) ?? preview.models[0] // a format without a price needs one
-  return children(m && { price: m.price, effect: "skipped", note: !m.price ? whyUnpriced(t, m.published_in) : undefined })
+  return children(m && { price: m.price, note: !m.price ? whyUnpriced(t, m.published_in) : undefined })
 }
