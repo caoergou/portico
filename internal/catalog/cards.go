@@ -347,6 +347,11 @@ func (c *Catalog) LookupCard(providerID, modelID string) (ModelInfoCard, bool) {
 	if m, ok := c.providers[pid][mid]; ok {
 		return buildCardWithRules(pid, m.at(c.now()), c.npms[pid], c.activeOverlaysLocked()), true
 	}
+	if lp := strings.ToLower(pid); lp != pid {
+		if m, ok := c.providers[lp][mid]; ok {
+			return buildCardWithRules(lp, m.at(c.now()), c.npms[lp], c.activeOverlaysLocked()), true
+		}
+	}
 	return unknownCard(pid, mid), false
 }
 

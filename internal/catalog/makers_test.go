@@ -282,3 +282,55 @@ func TestOfficialPricesOnTheBundledCatalog(t *testing.T) {
 		}
 	}
 }
+
+func TestOfficialPricesJoinBedrockAndPDecimalNames(t *testing.T) {
+	c := NewEmbedded()
+	for name, wantMaker := range map[string]string{
+		"minimax.minimax-m2.5":                         "MiniMax",
+		"us-gov.openai.gpt-5.4":                        "OpenAI",
+		"ca.anthropic.claude-sonnet-5-5":               "Anthropic",
+		"accounts/fireworks/models/qwen3p8-max":        "Alibaba Cloud",
+		"qwen3p8-max":                                  "Alibaba Cloud",
+		"accounts/fireworks/models/qwen3p8-2p4t-a95b":  "Alibaba Cloud",
+		"accounts/fireworks/models/glm-5p3":            "Zhipu AI",
+		"accounts/fireworks/models/kimi-k3p1-pro":      "Moonshot AI",
+		"accounts/fireworks/models/minimax-m3p1-flash": "MiniMax",
+		"Google-Vertex/gemini-3.5-flash":               "Google",
+	} {
+		offers := c.OfficialPrices(name, "")
+		if len(offers) == 0 {
+			t.Errorf("%q: got no official offers, want %s", name, wantMaker)
+			continue
+		}
+		if offers[0].List.maker != wantMaker {
+			t.Errorf("%q: got maker %q (%+v), want %q", name, offers[0].List.maker, offers, wantMaker)
+		}
+	}
+
+	// Automatic contract pricing (OfficialMatch) must stay strict for Bedrock dot
+	// prefixes, Fireworks p-decimal IDs, and google-vertex reseller prefixes.
+	for _, name := range []string{
+		"minimax.minimax-m2.5",
+		"qwen3p8-max",
+		"accounts/fireworks/models/qwen3p8-max",
+		"Google-Vertex/gemini-3.5-flash",
+		"google-vertex/gemini-3.5-flash",
+	} {
+		if p, ok := c.OfficialMatch(name, "USD"); ok {
+			t.Errorf("OfficialMatch(%q, USD) unexpectedly matched %+v", name, p)
+		}
+	}
+
+	// Negative controls: p-decimal normalization must leave non-decimal 'p' intact.
+	for in, want := range map[string]string{
+		"fp8":         "fp8",
+		"1080p":       "1080p",
+		"gpt-4p-mini": "gpt-4p-mini",
+		"1p2p3":       "1-2-3",
+		"qwen3p8-max": "qwen3-8-max",
+	} {
+		if got := officialKey(in); got != want {
+			t.Errorf("officialKey(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

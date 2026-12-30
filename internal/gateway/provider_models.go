@@ -441,10 +441,18 @@ func (g *Gateway) enrichProviderModelCard(providerID, baseURL, modelID string) p
 		}
 		if strings.Contains(modelID, "/") {
 			if p, m, ok := strings.Cut(modelID, "/"); ok {
-				if cm, found := g.Catalog.Lookup(p, m); found {
-					card := g.buildProviderModelCard(providerID, p, cm)
+				lookupProvider := p
+				cm, found := g.Catalog.Lookup(lookupProvider, m)
+				if !found {
+					if lp := strings.ToLower(strings.TrimSpace(p)); lp != lookupProvider {
+						lookupProvider = lp
+						cm, found = g.Catalog.Lookup(lookupProvider, m)
+					}
+				}
+				if found {
+					card := g.buildProviderModelCard(providerID, lookupProvider, cm)
 					card.ID = modelID
-					g.dropForeignPrice(&card, p, baseURL)
+					g.dropForeignPrice(&card, lookupProvider, baseURL)
 					return card
 				}
 			}

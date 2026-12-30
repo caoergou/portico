@@ -142,3 +142,25 @@ func TestCatalogSearchAndFallbackUseTheListOfTheAddress(t *testing.T) {
 		}
 	}
 }
+
+func TestEnrichProviderModelCardMixedCaseVertexPrefix(t *testing.T) {
+	e := setup(t)
+	e.g.Catalog.SetModels("google-vertex", priced("gemini-3.5-flash", 0.5, 1.5))
+
+	const vertexURL = "https://us-central1-aiplatform.googleapis.com/v1/projects/demo/locations/us-central1/endpoints/openapi"
+	lower := e.g.enrichProviderModelCard("google-vertex", vertexURL, "google-vertex/gemini-3.5-flash")
+	mixed := e.g.enrichProviderModelCard("google-vertex", vertexURL, "Google-Vertex/gemini-3.5-flash")
+	if mixed.ProviderID != "google-vertex" || mixed.ProviderID != lower.ProviderID ||
+		mixed.CatalogRateCard == nil || mixed.CatalogRateCard.InputMicrodollarsPer1M == nil ||
+		*mixed.CatalogRateCard.InputMicrodollarsPer1M != 500_000 {
+		t.Fatalf("mixed-case vertex card = %+v (rate=%+v), want google-vertex price matching %+v", mixed, mixed.CatalogRateCard, lower.CatalogRateCard)
+	}
+
+	// Non-Vertex custom endpoint must still drop the foreign google-vertex price.
+	custom := e.g.enrichProviderModelCard("", "https://relay.example/v1", "Google-Vertex/gemini-3.5-flash")
+	if custom.ProviderID != "google-vertex" || custom.CatalogRateCard == nil ||
+		custom.CatalogRateCard.Source != string(pricing.SourceUnknown) ||
+		custom.CatalogRateCard.InputMicrodollarsPer1M != nil {
+		t.Fatalf("custom endpoint leaked foreign vertex price: %+v (rate=%+v)", custom, custom.CatalogRateCard)
+	}
+}

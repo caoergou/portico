@@ -762,15 +762,11 @@ func CanonicalModelKey(raw string) string {
 	if s == "" {
 		return ""
 	}
-	if _, rest, ok := strings.Cut(s, "/"); ok && rest != "" {
-		s = rest
+	if idx := strings.LastIndexByte(s, '/'); idx >= 0 && idx+1 < len(s) {
+		s = s[idx+1:]
 	}
-	for _, pfx := range []string{"us.", "eu.", "apac.", "global.", "au.", "in.", "jp."} {
-		s = strings.TrimPrefix(s, pfx)
-	}
-	for _, vendor := range []string{"anthropic.", "amazon.", "meta.", "mistral.", "cohere.", "ai21."} {
-		s = strings.TrimPrefix(s, vendor)
-	}
+	s = stripCloudPrefixes(s)
+	s = normalizePDecimal(s, '.')
 	s = bedrockVersionSuffixRe.ReplaceAllString(s, "")
 	s = dateSnapshotSuffixRe.ReplaceAllString(s, "")
 	return s
