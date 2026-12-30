@@ -517,6 +517,22 @@ func TestSnapshotDiffCountsAnOversizedPriceAsOmitted(t *testing.T) {
 	}
 }
 
+// An added model with a very long fence must not displace a changed price.
+func TestSnapshotDiffBudgetsBothFences(t *testing.T) {
+	old := writeSnapshot(t, "2026-12-22", oneModel(`"p":{"i":1}`))
+	for _, n := range []int{10_000, 41_000} {
+		name := strings.Repeat("`", n)
+		providers := fmt.Sprintf(`{"lab":{"n":"Lab","m":{"model-1":{"p":{"i":2}},%q:{"p":{"i":3}}}}}`, name)
+		_, summary, full := diffSnapshots(t, old, writeSnapshot(t, "2026-12-29", providers))
+		if len(summary) > 60_000 || !strings.Contains(summary, "input: 1 → 2") || !strings.Contains(full, name+": input 3") {
+			t.Errorf("fence of %d: changed price lost or report invalid (%d bytes)", n, len(summary))
+		}
+		if strings.Contains(summary, name+": input 3") != (n == 10_000) || strings.Contains(summary, "1 not shown here") != (n == 41_000) {
+			t.Errorf("fence of %d: wrong inclusion or omission count", n)
+		}
+	}
+}
+
 // The ID of a provider stands on a line of its own, like the end of a code block.
 func TestSnapshotDiffKeepsAProviderNamedLikeAFence(t *testing.T) {
 	for ticks := 3; ticks <= 12; ticks++ {

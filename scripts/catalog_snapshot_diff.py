@@ -259,17 +259,23 @@ def render(old, new, sections, limit=None):
     def text(room):
         """The report with the entries that fit into this many bytes of the block."""
         block, listed = [], []
+        fence_length = 3
         for title, unit, most, entries in sections:
             shown, group, body = 0, None, []
             for name, lines in entries:
                 lines = ([name] if name != group else []) + lines
+                if limit is not None and most is not None and shown == most:
+                    break
+                # Both fences must be longer than any run of backticks in a listed entry.
+                # Charge their growth to this entry so omitting it frees the whole cost.
+                entry = "\n".join(lines)
+                needed = max(fence_length, 1 + max(map(len, re.findall("`+", entry)), default=0))
                 if limit is not None:
-                    if most is not None and shown == most:
-                        break
-                    size = len("\n".join(lines).encode()) + 1
+                    size = len(entry.encode()) + 1 + 2 * (needed - fence_length)
                     if size > room:
                         continue
                     room -= size
+                fence_length = needed
                 body += lines
                 group = name
                 shown += 1
@@ -277,8 +283,7 @@ def render(old, new, sections, limit=None):
             listed.append(f"- {title}: {count(len(entries), unit)}" + (f", **{left} not shown here**" if left else ""))
             block += [f"== {title}: {count(len(entries), unit)}", *body, *([f"[not shown here: {left} of {len(entries)}]"] if left else []), ""]
         code = "\n".join(block)
-        # A block ends only at a fence at least as long as the one that opened it.
-        fence = "`" * max(3, 1 + max(map(len, re.findall("`+", code)), default=0))
+        fence = "`" * fence_length
         return (
             f"Snapshot of {old['captured_at']} compared with {new['captured_at']}. "
             "Prices are in USD per million tokens, old → new.\n\n"
@@ -289,7 +294,7 @@ def render(old, new, sections, limit=None):
 
     if limit is None:
         return text(0)
-    # The frame around the entries grows with the fence and the notes: measure it, then give the rest.
+    # Reserve space for the headings and omission counts after measuring them.
     room = limit
     while True:
         out = text(room)
