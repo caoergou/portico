@@ -865,7 +865,7 @@ func (g *Gateway) handleAuditCSV(w http.ResponseWriter, r *http.Request) {
 	}
 	sort.Strings(curs)
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
-	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="tollarch-calls-%s.csv"`, time.Now().UTC().Format("20060102")))
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="tollarch-calls-%s.csv"`, g.router().nowTime().UTC().Format("20060102")))
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	cw := csv.NewWriter(w)
 	head := []string{"time_utc", "request_id", "user", "key", "capability", "plugin", "status", "error", "latency_ms", "quantities"}

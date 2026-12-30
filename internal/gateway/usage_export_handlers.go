@@ -240,11 +240,12 @@ func (g *Gateway) handleUsageExportFOCUS(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
+	now := g.router().nowTime().UTC()
 	var cw *csv.Writer
 	var writeErr error
 	startCSV := func() error {
 		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
-		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="tollarch-focus-usage-%s.csv"`, time.Now().UTC().Format("20060102")))
+		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="tollarch-focus-usage-%s.csv"`, now.Format("20060102")))
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		cw = csv.NewWriter(w)
 		if err := cw.Write(focusCSVColumns); err != nil {
@@ -262,7 +263,7 @@ func (g *Gateway) handleUsageExportFOCUS(w http.ResponseWriter, r *http.Request)
 				return err
 			}
 		}
-		if err := cw.Write(formatFOCUSSelection(ev, bill, filter.subscription)); err != nil {
+		if err := cw.Write(formatFOCUSSelection(ev, bill, filter.subscription, now)); err != nil {
 			writeErr = err
 			return err
 		}
@@ -548,13 +549,17 @@ func (g *Gateway) visitUsageEventsForExport(r *http.Request, f focusQuery, visit
 }
 
 func formatFOCUSRow(ev meter.LedgerEvent) []string {
-	return formatFOCUSSelection(ev, billingRowState(ev), "")
+	return formatFOCUSSelection(ev, billingRowState(ev), "", time.Time{})
 }
 
-func formatFOCUSSelection(ev meter.LedgerEvent, bill billingResult, subscription string) []string {
+func formatFOCUSSelection(ev meter.LedgerEvent, bill billingResult, subscription string, now time.Time) []string {
 	created := ev.CreatedAt.UTC()
 	if created.IsZero() {
-		created = time.Now().UTC()
+		if !now.IsZero() {
+			created = now.UTC()
+		} else {
+			created = time.Now().UTC()
+		}
 	}
 	billStart := time.Date(created.Year(), created.Month(), 1, 0, 0, 0, 0, time.UTC)
 	billEnd := billStart.AddDate(0, 1, 0)
