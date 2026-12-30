@@ -38,7 +38,7 @@ func TestManagedEligibilityBeforeSmoothWRR(t *testing.T) {
 		r := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(body))
 		r.Header.Set("Authorization", "Bearer kb")
 		w := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, r)
+		e.requestHandler().ServeHTTP(w, r)
 		if w.Code != http.StatusOK {
 			t.Fatalf("expected successful image route: status=%d body=%s", w.Code, w.Body.String())
 		}
@@ -65,7 +65,7 @@ func wrrProvider(t *testing.T, e *env, content, prefs string) string {
 	r := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(body))
 	r.Header.Set("Authorization", "Bearer kb")
 	w := httptest.NewRecorder()
-	e.g.Handler().ServeHTTP(w, r)
+	e.requestHandler().ServeHTTP(w, r)
 	if w.Code != http.StatusOK {
 		t.Fatalf("expected successful route: status=%d body=%s", w.Code, w.Body.String())
 	}
@@ -200,7 +200,7 @@ func TestManagedWRRFallbackTierAllSkippedDoesNotAdvanceBucket(t *testing.T) {
 		r.Header.Set("Authorization", "Bearer kb")
 		r.Header.Set("X-Tollarch-Channel", memberPin(t, e, "kb", "pool", ch))
 		w := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, r)
+		e.requestHandler().ServeHTTP(w, r)
 		if w.Code != http.StatusTooManyRequests {
 			t.Fatalf("seed cooldown on %s: status=%d", ch, w.Code)
 		}
@@ -225,7 +225,7 @@ func TestManagedWRRFallbackTierAllSkippedDoesNotAdvanceBucket(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"model":"pool","messages":[{"role":"user","content":"hi"}],"provider":{"order":["provider-c"]}}`))
 	req.Header.Set("Authorization", "Bearer kb")
 	rec := httptest.NewRecorder()
-	e.g.Handler().ServeHTTP(rec, req)
+	e.requestHandler().ServeHTTP(rec, req)
 	e.g.Bus.Wait()
 	if rec.Code != http.StatusTooManyRequests || cHits.Load() != 1 || aHits.Load() != 2 || bHits.Load() != 1 {
 		t.Fatalf("failover with all-cooled backup tier want 429 and zero extra backup hits: status=%d hits=%d/%d/%d",
@@ -350,7 +350,7 @@ func TestCooldown429RetryAfterAndSingleFlightHalfOpen(t *testing.T) {
 		req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"model":"pool","messages":[{"role":"user","content":"ping"}]}`))
 		req.Header.Set("Authorization", "Bearer kb")
 		w := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, req)
+		e.requestHandler().ServeHTTP(w, req)
 		e.g.Bus.Wait()
 		return w.Code, w.Header()
 	}
@@ -563,7 +563,7 @@ func TestHalfOpenDispatchCompletion(t *testing.T) {
 				}
 			})
 			e.g.Cfg.Profile = "selfhost"
-			handler := e.g.Handler()
+			handler := e.requestHandler()
 			call := func(ctx context.Context, stream bool) *httptest.ResponseRecorder {
 				body := fmt.Sprintf(`{"model":"pool","messages":[{"role":"user","content":"ping"}],"stream":%t}`, stream)
 				req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(body)).WithContext(ctx)
@@ -680,7 +680,7 @@ func TestCooldown5xxExponentialBackoffAndHalfOpenProbeFailure(t *testing.T) {
 			req.Header.Set("X-Tollarch-Channel", memberPin(t, e, "kb", "pool", "a"))
 		}
 		w := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, req)
+		e.requestHandler().ServeHTTP(w, req)
 		e.g.Bus.Wait()
 		return w.Code
 	}
@@ -813,7 +813,7 @@ func TestSmoothWRR2To1DistributionAndCooldownTakeover(t *testing.T) {
 		req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"model":"pool","messages":[{"role":"user","content":"wrr"}]}`))
 		req.Header.Set("Authorization", "Bearer kb")
 		w := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, req)
+		e.requestHandler().ServeHTTP(w, req)
 		if waitBus {
 			e.g.Bus.Wait()
 		}
