@@ -111,6 +111,26 @@ class PublishedDocs(unittest.TestCase):
                 self.assertIn(fact, (DOCS / f"facts{suffix}.md").read_text(encoding="utf-8"))
             self.assertIn("402 budget_exhausted", (DOCS / f"faq{suffix}.md").read_text(encoding="utf-8"))
 
+    def test_bundle_section_links(self):
+        site = Page(DOCS / "index.html").urls("canonical")[0]
+        ids = {}
+        for folder, section in (("", "optional-oidc-sign-in"), ("zh/", "可选-oidc-登录")):
+            bundle = (DOCS / folder / "llms-full.txt").read_text(encoding="utf-8")
+            links = set(re.findall(r"\]\(([^)\s]+#[^)\s]+)\)", bundle))
+            self.assertIn(f"{site}{folder}site-docs/install.html#{section}", links)
+            self.assertIn("https://github.com/caoergou/tollarch/blob/main/docs/demo.md#public-demo", links)
+            for link in links:
+                if not link.startswith(site):
+                    continue
+                ref = urlsplit(link.removeprefix(site))
+                page = DOCS / unquote(ref.path)
+                if page.is_dir():
+                    page /= "index.html"
+                self.assertEqual(page.suffix, ".html", link)
+                if page not in ids:
+                    ids[page] = Page(page).ids
+                self.assertIn(unquote(ref.fragment), ids[page], link)
+
     def test_home_language(self):
         # Run the inline program with each published page's own language switch.
         pages = {}

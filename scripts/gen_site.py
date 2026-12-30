@@ -377,8 +377,20 @@ def render_full_guides(lang: Lang) -> str:
         src = entry.src_zh if lang == "zh-CN" else entry.src_en
         url = SITE + published_markdown(src)
         body = (REPO / src).read_text(encoding="utf-8").strip()
-        # Resolve links against each original file, including in-page links.
-        body = re.sub(r"\]\(([^)\s]+)\)", lambda m: f"]({urljoin(url, m[1])})", body)
+        # The raw Markdown served by Pages has no element IDs. Link to rendered
+        # sections while keeping whole-document references in Markdown.
+        urls = page_urls(entry)
+        page_lang = lang if lang in urls else "en"
+
+        def link(match: re.Match[str]) -> str:
+            href = match[1]
+            if "#" in href:
+                target = urljoin(urls[page_lang], rendered_href(href, src, page_lang))
+            else:
+                target = urljoin(url, href)
+            return f"]({target})"
+
+        body = re.sub(r"\]\(([^)\s]+)\)", link, body)
         parts.append(f"---\n\nSource: {url}\n\n{body}")
     return "\n\n".join(parts) + "\n"
 
@@ -510,27 +522,29 @@ def preprocess_list_fences(md_text: str) -> str:
     return "\n".join(out)
 
 
-def rewrite_md_links(html_body: str, src: str, lang: Lang) -> str:
-    """Rewrite relative .md links inside compiled documentation HTML to rendered .html slugs."""
+def rendered_href(href: str, src: str, lang: Lang) -> str:
+    """Resolve a source link relative to the rendered guide."""
+    if href.startswith("#"):
+        # GitHub keeps the two hyphens around an ampersand. Python-Markdown collapses them.
+        return re.sub("-{2,}", "-", href)
+    if href.startswith(("http://", "https://", "mailto:")):
+        return href
+    path_part, sep, frag = href.partition("#")
+    path = posixpath.normpath(posixpath.join(posixpath.dirname(src), path_part))
+    if path in DOC_LINKS:
+        slug, language = DOC_LINKS[path]
+        prefix = ""
+        if language != lang and (path.endswith(".zh-CN.md") or path.replace(".md", ".zh-CN.md") in DOC_LINKS):
+            prefix = "../../site-docs/" if language == "en" else "../zh/site-docs/"
+        target = f"{prefix}{slug}.html"
+    else:
+        target = f"{SOURCE}/{path}"
+    return f"{target}{sep}{frag}"
 
+
+def rewrite_md_links(html_body: str, src: str, lang: Lang) -> str:
     def repl(match: re.Match[str]) -> str:
-        href = match.group(1)
-        if href.startswith("#"):
-            # GitHub keeps the two hyphens around an ampersand. Python-Markdown collapses them.
-            return f'href="{re.sub("-{2,}", "-", href)}"'
-        if href.startswith(("http://", "https://", "mailto:")):
-            return match.group(0)
-        path_part, sep, frag = href.partition("#")
-        path = posixpath.normpath(posixpath.join(posixpath.dirname(src), path_part))
-        if path in DOC_LINKS:
-            slug, language = DOC_LINKS[path]
-            prefix = ""
-            if language != lang and (path.endswith(".zh-CN.md") or path.replace(".md", ".zh-CN.md") in DOC_LINKS):
-                prefix = "../../site-docs/" if language == "en" else "../zh/site-docs/"
-            target = f"{prefix}{slug}.html"
-        else:
-            target = f"{SOURCE}/{path}"
-        return f'href="{target}{sep}{frag}"'
+        return f'href="{rendered_href(match[1], src, lang)}"'
 
     return re.sub(r'href="([^"]+)"', repl, html_body)
 
