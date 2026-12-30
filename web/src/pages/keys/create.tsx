@@ -30,7 +30,7 @@ type Props = {
   user: string
   replacement?: Key
   onReplace?: (hours: number) => void
-  // The "Create key" button on screen, which gets focus back when the dialog closes.
+  // Restore focus to the row menu on replacement, otherwise to Create key.
   returnFocus: RefObject<HTMLButtonElement | null>
   onClose: () => void
   onCreate: (body: KeyCreatePayload) => void
@@ -42,6 +42,11 @@ export function CreateKeyDialog({ open, suggestedName, pending, error, issued, u
   const { t } = useI18n()
   const [copied, setCopied] = useState(false)
   const [confirming, setConfirming] = useState(false)
+  // Radix restores focus after the parent has cleared the replacement.
+  const trigger = useRef(returnFocus)
+  useLayoutEffect(() => {
+    if (open) trigger.current = returnFocus
+  }, [open, returnFocus])
   const guarded = pending || (!!issued && !copied)
   if (!issued && (copied || confirming)) {
     setCopied(false)
@@ -90,13 +95,13 @@ export function CreateKeyDialog({ open, suggestedName, pending, error, issued, u
         }}
         onInteractOutside={(e) => { if (pending || issued) e.preventDefault() }}
         onCloseAutoFocus={(e) => {
-          const opener = returnFocus.current
+          const opener = trigger.current.current?.isConnected ? trigger.current.current : returnFocus.current
           if (opener?.isConnected) {
             e.preventDefault()
             opener.focus()
           }
         }}>
-        {issued ? <Reveal value={issued.text} setUp={() => handOverKey({ ...issued, user })} lastClient={replacement?.last_client} copied={copied} onCopy={() => { setCopied(true); setConfirming(false) }}
+        {issued ? <Reveal value={issued.text} setUp={() => handOverKey({ ...issued, user, replacement: !!replacement })} lastClient={replacement?.last_client} copied={copied} onCopy={() => { setCopied(true); setConfirming(false) }}
           close={close} confirming={confirming} cancel={() => setConfirming(false)} onDone={onClose} />
           : open && (replacement && onReplace
             ? <ReplaceForm item={replacement} pending={pending} error={error} submit={onReplace} cancel={onClose} />

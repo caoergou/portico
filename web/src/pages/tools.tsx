@@ -7,7 +7,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { PortalErrorView, PortalLoading, PortalPage, PortalTabs } from "@/components/portal"
 import { useI18n } from "@/i18n"
-import { dropHandedKey, peekHandedKey } from "@/lib/key-handoff"
 import { hasPortalKey, useLastGood, usePortal } from "@/lib/portal"
 import { selectOnArrow } from "@/lib/select-on-arrow"
 import { saveSetupContext } from "@/lib/setup-context"
@@ -273,9 +272,7 @@ export default function ToolsPage({ hash }: PageProps) {
   const [newcomer, setNewcomer] = useState<boolean>()
   if (newcomer === undefined && listing) setNewcomer(!listing.keys.length)
   const user = mcpProfile.data?.principal.user
-  const [handed] = useState(peekHandedKey)
-  useEffect(dropHandedKey, [])
-  const issued = useIssuedKeys(handed?.user === user ? handed : undefined)
+  const issued = useIssuedKeys({ user })
   usePageLeave("member-connect", issued.unsaved ? go => { if (window.confirm(t("tools.leaveKey"))) go() } : undefined)
   return (
     <PortalPage ref={scroller} title={t("nav.member-connect")} testId="tools-page"

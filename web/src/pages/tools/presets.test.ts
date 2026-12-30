@@ -43,10 +43,10 @@ describe("client presets", () => {
     const source = readFileSync(join(__dirname, "../../../../internal/access/cli_logins.go"), "utf8")
     expect(computerKeyName("laptop")).toBe("laptop" + source.match(/const cliKeySuffix = "([^"]+)"/)![1])
     const now = Date.parse("2026-12-18T09:00:00Z")
-    const row = { time: "2026-12-18T08:59:50Z", request_id: "a", status: "ok", capability: "model:any", client: "opencode", key: "laptop-tollarch" }
-    const seen = (change: object) => verificationEvidence([{ ...row, ...change }], undefined, "", [], new Set(), now, undefined, computerKeyName("laptop")).match
+    const row = { time: "2026-12-18T08:59:50Z", request_id: "a", status: "ok", capability: "model:any", client: "opencode", key: "laptop-tollarch", key_id: "new" }
+    const seen = (change: object) => verificationEvidence([{ ...row, ...change }], undefined, "", [], new Set(), now, "new", computerKeyName("laptop")).match
     expect(seen({})?.request_id).toBe("a")
-    for (const change of [{ key: "desktop-tollarch" }, { key: undefined }, { status: "error" }, { capability: "search:web" }]) expect(seen(change)).toBeUndefined()
+    for (const change of [{ key_id: "previous" }, { key_id: undefined }, { key: "desktop-tollarch" }, { key: undefined }, { status: "error" }, { capability: "search:web" }]) expect(seen(change)).toBeUndefined()
     // Without a client and without a name nothing is confirmed.
     expect(verificationEvidence([row], undefined, "", [], new Set(), now).match).toBeUndefined()
   })

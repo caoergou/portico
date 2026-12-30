@@ -18,6 +18,7 @@ import type { OS } from "../reference/os-icons"
 import {
   buildsFor,
   canVerifyClient,
+  computerKeyName,
   verificationEvidence,
   setupCommand,
   setupQuery,
@@ -73,9 +74,24 @@ export function SetupTool({ config, os, prefs, watch, onCopyContext, manifest: s
 
 type Result = { match?: { time: string; request_id: string }; recent?: boolean; timeout?: boolean; error?: unknown }
 
+export type ComputerLogin = { name: string; system: string; started_at: string; expires_at: string }
+
+// The terminal collects its key after Allow. A name alone can also belong to a
+// personal key or a previous login. Only the gateway knows which keys came from login.
+async function computerKey(login: ComputerLogin, signal: AbortSignal) {
+  type Computer = { name: string; system?: string; key_id: string; signed_in_at: string }
+  const { computers } = await portalJSON<{ computers: Computer[] }>("/portal/api/sign-ins", {
+    signal,
+    validate: data => Array.isArray(data?.computers) && data.computers.every(c =>
+      typeof c?.name === "string" && typeof c.key_id === "string" && !!c.key_id && Number.isFinite(Date.parse(c.signed_in_at))),
+  })
+  const matches = computers.filter(c => c.name === login.name && c.system === login.system &&
+    Date.parse(c.signed_in_at) >= Date.parse(login.started_at) && Date.parse(c.signed_in_at) < Date.parse(login.expires_at))
+  return matches.length === 1 ? matches[0].key_id : undefined
+}
+
 type VerificationProps = {
-  /** Without a client, the first request with the key called `keyName` ends the check. */
-  client?: SetupClient; model?: string; keyName?: string
+  client?: SetupClient; model?: string; computer?: ComputerLogin
   models: Model[]; keyId?: string; observeOnly?: boolean; onSuccess?: () => void
 }
 
@@ -85,7 +101,7 @@ function usageQuery(keyId?: string, filters?: Record<string, string>) {
   return params.size ? "?" + params : ""
 }
 
-function Watch({ client, model = "", keyName, models, keyId, observeOnly, onSuccess, stop, retry, freshOnly, ignoredRef }: VerificationProps & {
+function Watch({ client, model = "", computer, models, keyId, observeOnly, onSuccess, stop, retry, freshOnly, ignoredRef }: VerificationProps & {
   stop: () => void; retry: () => void; freshOnly: boolean; ignoredRef: RefObject<Set<string>>
 }) {
   const { t } = useI18n()
@@ -93,7 +109,8 @@ function Watch({ client, model = "", keyName, models, keyId, observeOnly, onSucc
   const [activity, setActivity] = useState<Usage>()
   const [startedChecking, setStartedChecking] = useState(false)
   const [earlier, setEarlier] = useState<Result["match"]>()
-  const evidence = useEffectEvent((recent: Usage[], now: number) => verificationEvidence(recent, client, model, models, ignoredRef.current, now, keyId, keyName))
+  const evidence = useEffectEvent((recent: Usage[], now: number, id?: string) =>
+    verificationEvidence(recent, client, model, models, ignoredRef.current, now, id, computer && computerKeyName(computer.name)))
   const verified = useEffectEvent(() => onSuccess?.())
   const name = client ? names[client] : ""
   useEffect(() => {
@@ -106,7 +123,7 @@ function Watch({ client, model = "", keyName, models, keyId, observeOnly, onSucc
     const controller = new AbortController()
     const { signal } = controller
     const ignored = ignoredRef.current
-    const path = "/portal/api/usage" + usageQuery(keyId, { n: "20" })
+    let id = keyId
     let first = true
     let timer: number | undefined
     const timeout = window.setTimeout(() => { controller.abort(); setResult({ timeout: true }) }, 600000)
@@ -114,6 +131,16 @@ function Watch({ client, model = "", keyName, models, keyId, observeOnly, onSucc
       if (signal.aborted) return
       if (!document.hidden) {
         try {
+          if (computer && !id) {
+            id = await computerKey(computer, signal)
+            if (signal.aborted) return
+            if (!id) {
+              setStartedChecking(true)
+              timer = window.setTimeout(check, 4000)
+              return
+            }
+          }
+          const path = "/portal/api/usage" + usageQuery(id, { n: "20" })
           const { recent } = await portalJSON<{ recent: Usage[] }>(path, {
             onReadBoundary: (boundary) => { if (first) gatewayStart = boundary },
             signal, validate: (data) => validUsage(data) && data.recent.every((row) => typeof row.request_id === "string" && !!row.request_id),
@@ -134,13 +161,13 @@ function Watch({ client, model = "", keyName, models, keyId, observeOnly, onSucc
             if (gatewayStart === undefined) return first
             return !row.time || Date.parse(row.time) < since
           }
-          const { match, activity } = evidence(recent.filter((row) => !before(row)), now)
+          const { match, activity } = evidence(recent.filter((row) => !before(row)), now, id)
           if (needsNew && !match) {
-            const prior = evidence(recent.filter(before), now).match
+            const prior = evidence(recent.filter(before), now, id).match
             if (prior) setEarlier(prior)
           }
           for (const row of recent) {
-            if (!row.request_id || (keyId && row.key_id !== keyId)) continue
+            if (!row.request_id || (id && row.key_id !== id)) continue
             if (row.status !== "pending") ignored.add(row.request_id)
             else if ((first && gatewayStart === undefined) || before(row)) pendingBefore.add(row.request_id)
           }
@@ -166,7 +193,7 @@ function Watch({ client, model = "", keyName, models, keyId, observeOnly, onSucc
     }
     check()
     return () => { controller.abort(); window.clearTimeout(timer); window.clearTimeout(timeout) }
-  }, [freshOnly, ignoredRef, keyId, observeOnly])
+  }, [computer, freshOnly, ignoredRef, keyId, observeOnly])
   const source = activity?.client && !unknownClient(activity.client) && clientName(activity.client, t)
   const received = activity && verifiedModel(activity, models)
   const buttonLabel = !result ? "tools.stop"
@@ -205,7 +232,7 @@ function Watch({ client, model = "", keyName, models, keyId, observeOnly, onSucc
   )
 }
 
-export function Verification({ client, model = "", keyName, models, keyId: issuedId, choices, observeOnly, active, setActive, onSuccess }: VerificationProps & {
+export function Verification({ client, model = "", computer, models, keyId: issuedId, choices, observeOnly, active, setActive, onSuccess }: VerificationProps & {
   choices?: KeyOptionItem[]
   active: boolean; setActive: (active: boolean) => void
 }) {
@@ -248,7 +275,7 @@ export function Verification({ client, model = "", keyName, models, keyId: issue
           key={JSON.stringify([client, model, keyId, attempt])}
           keyId={keyId}
           model={model}
-          keyName={keyName}
+          computer={computer}
           models={models}
           freshOnly={freshOnly}
           observeOnly={observeOnly}

@@ -1,5 +1,6 @@
 import { useLayoutEffect, useState } from "react"
 import { flushSync } from "react-dom"
+import { dropHandedKey, peekHandedKey } from "@/lib/key-handoff"
 import type { SetupClient } from "../reference/clients"
 import { useWrite } from "./use-write"
 
@@ -11,23 +12,27 @@ type Held = { text: string; id?: string }
 // parts that start afresh for another client, system, model or tab, so none of
 // these can put a template without the key in its place. A key goes when the page
 // does, or when the person says that it is saved.
-export function useIssuedKeys(handed?: Held) {
+export function useIssuedKeys(recipient?: { user?: string }) {
   const request = useWrite<Issued>()
   const [asked, setAsked] = useState<SetupClient>()
   const [keys, setKeys] = useState<Partial<Record<SetupClient, Held>>>({})
-  const [dropped, setDropped] = useState(false)
+  const receiving = recipient !== undefined
+  const [handed, setHanded] = useState(() => receiving ? peekHandedKey() : undefined)
   const [used, setUsed] = useState<readonly string[]>([])
-  const brought = dropped ? undefined : handed
+  const user = recipient?.user
+  if (handed && user && handed.user !== user) setHanded(undefined)
+  const brought = user && handed?.user === user ? handed : undefined
   const keyFor = (client: SetupClient) => keys[client] ?? brought
   useLayoutEffect(() => {
-    const hide = () => flushSync(() => { setKeys({}); setDropped(true) })
+    if (receiving) dropHandedKey()
+    const hide = () => flushSync(() => { setKeys({}); setHanded(undefined) })
     window.addEventListener("pagehide", hide)
     return () => window.removeEventListener("pagehide", hide)
-  }, [])
+  }, [receiving])
   return {
     keyFor,
     // Whether leaving would lose a key that no request has used yet.
-    unsaved: [...Object.values(keys), brought].some((key) => !!key && !used.includes(key.text)),
+    unsaved: [...Object.values(keys), brought].some((key) => !!key && (!key.id || !used.includes(key.id))),
     // One request at a time, and what comes of it belongs to the client that asked.
     pending: !!request.pending,
     error: request.error,
@@ -36,20 +41,21 @@ export function useIssuedKeys(handed?: Held) {
       if (keyFor(client) || request.pending) return
       setAsked(client)
       request.run(write, ({ key, meta }) => {
+        request.clear() // The receipt must not keep a second copy after Hide.
         // Clear the filter together with the text when returning to a saved key.
         const id = typeof meta?.id === "string" && meta.id !== key ? meta.id : undefined
         setKeys((old) => ({ ...old, [client]: { text: key, id } }))
         onSuccess(key)
       })
     },
-    // A request with this key arrived, so the client has it.
+    // Replacements share an ID with the old key, which may still be in use.
     markUsed(client: SetupClient) {
-      const key = keyFor(client)
-      if (key) setUsed((old) => [...old, key.text])
+      const id = keyFor(client)?.id
+      if (id && !brought?.replacement) setUsed((old) => [...old, id])
     },
     forget(client: SetupClient) {
       if (keys[client]) setKeys((old) => ({ ...old, [client]: undefined }))
-      else setDropped(true)
+      else setHanded(undefined)
     },
   }
 }

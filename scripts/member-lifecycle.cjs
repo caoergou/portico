@@ -596,7 +596,7 @@ test('typed and pasted codes use the same confirmation as a link, without making
 
 test('a sign-in link shows who, where and when, and sends nothing until a button is pressed', async t => {
   let decided = Promise.withResolvers();
-  const ui = await cliLogin(t, path => path.endsWith('/lookup') ? json(waiting) : path.endsWith('/allow') ? decided.promise : json({ recent: [] }));
+  const ui = await cliLogin(t, path => path.endsWith('/lookup') ? json(waiting) : path.endsWith('/allow') ? decided.promise : json({ computers: [] }));
   assert.match(ui.el.textContent, /As erin@example\.com.*K7QF-29XM.*erin-dev.*Ubuntu 24\.04.*Started.*Expires.*Deny this if you were not just installing, setting up or signing in to tollarch in a terminal/s);
   assert.deepEqual(actions(ui), ['POST lookup']);
   await ui.click('Allow');
@@ -1791,6 +1791,8 @@ test('a key copied on the way to Client setup is already in the settings there',
   assert.equal(ui.copies.length, before + 1);
   assert.equal(tokenOf(clipboard()), key);
   assert.ok(ui.calls.some(c => c.url.endsWith('/usage?n=20&key=issued')), 'the check waits for this key');
+  assert.equal(ui.calls.filter(c => c.method === 'POST').length, 1);
+  assert.ok(!JSON.stringify(ui.doc.body.all(() => true).map(n => [...n.attrs])).includes(key));
   assert.ok(!stored().includes(key), 'never in the address, storage or a request');
   // Leaving asks until a request with the key arrived.
   ui.win.confirm = t.mock.fn(() => false);
@@ -1834,6 +1836,11 @@ test('no change on Client setup puts a template without the key in its place', a
   await ui.click('I saved it, hide the key');
   assert.ok(!ui.el.textContent.includes(key));
   assert.equal(ui.win.dispatchEvent(new Event('beforeunload', { cancelable: true })), true);
+  await ui.click('API reference');
+  await show();
+  await ui.click('Client wizard');
+  await show();
+  assert.ok(!ui.el.textContent.includes(key), 'hidden keys stay hidden');
 });
 
 test('a key that is only on the clipboard cannot be left behind without saying that it is saved', async t => {
@@ -1865,6 +1872,8 @@ test('the note in the dialog that replaces a key follows the choice', async t =>
   keySheetHost(t, ui);
   await ui.click('Replace');
   const dialog = () => ui.doc.body.by('data-slot', 'dialog-content');
+  const opener = ui.el.tags('button').find(button => button.attrs.has('data-revoke-opener'));
+  assert.ok(opener);
   const now = /old key stops working as soon as you replace it/, grace = /Both keys work until the old key is revoked/;
   assert.match(dialog().textContent, now);
   assert.doesNotMatch(dialog().textContent, grace);
@@ -1880,12 +1889,23 @@ test('the note in the dialog that replaces a key follows the choice', async t =>
   }
   await choose(0);
   assert.match(dialog().textContent, now);
+  await dialog().button('Cancel').click();
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 5)); });
+  assert.ok(ui.doc.activeElement === opener, 'return focus to the menu of the key being replaced');
 });
 
 test('the page that allowed a sign-in waits for a request from that computer', async t => {
-  const row = { status: 'ok', capability: 'model:any', client: 'codex', key: 'erin-dev-tollarch' };
+  const row = { status: 'ok', capability: 'model:any', client: 'codex', key: 'erin-dev-tollarch', key_id: 'new-device' };
   const usage = { recent: [] };
-  const ui = await cliLogin(t, path => path.endsWith('/lookup') ? json(waiting) : path.endsWith('/allow') ? new Response(null, { status: 204 }) : json(usage));
+  const device = { name: waiting.name, system: waiting.system, signed_in_at: new Date().toISOString(), key_id: row.key_id };
+  const computers = [{ ...device, key_id: 'old-device', signed_in_at: new Date(Date.parse(waiting.started_at) - 1000).toISOString() }];
+  const ui = await cliLogin(t, path => {
+    if (path.endsWith('/lookup')) return json(waiting);
+    if (path.endsWith('/allow')) return new Response(null, { status: 204 });
+    if (path.endsWith('/sign-ins')) return json({ computers });
+    assert.equal(path, '/portal/api/usage?n=20&key=new-device');
+    return json(usage);
+  });
   const timers = new Map();
   ui.win.setTimeout = (fn, ms) => { timers.set(ms, fn); return ms; };
   // The timer that ends the confirmation was set before and is a real one.
@@ -1895,7 +1915,11 @@ test('the page that allowed a sign-in waits for a request from that computer', a
   assert.match(ui.el.textContent, /Return to the terminal.*send a message.*First request.*Waiting for a request from this computer/s);
   assert.equal(ui.el.all(n => n.getAttribute('data-variant') === 'default').length, 0, 'nothing here looks like the next step but the steps');
   const at = () => new Date(Date.now() + 1000).toISOString();
-  usage.recent = [{ ...row, time: at(), request_id: 'elsewhere', key: 'other-pc-tollarch' }, { ...row, time: at(), request_id: 'refused', status: 'denied' }];
+  assert.ok(!ui.calls.some(c => c.url.includes('/usage?')), 'the previous sign-in cannot prove setup');
+  computers.push(device);
+  usage.recent = [{ ...row, time: at(), request_id: 'previous', key_id: 'old-device' },
+    { ...row, time: at(), request_id: 'elsewhere', key: 'other-pc-tollarch' },
+    { ...row, time: at(), request_id: 'refused', status: 'denied' }];
   await poll();
   assert.doesNotMatch(ui.el.textContent, /Setup is complete/);
   usage.recent = [{ ...row, time: at(), request_id: 'first' }, ...usage.recent];

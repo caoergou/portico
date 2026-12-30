@@ -118,8 +118,7 @@ export const RECENT_VERIFY_WINDOW_MS = 5 * 60 * 1000
 // The gateway names the key of a signed-in computer after it.
 export const computerKeyName = (computer: string) => computer + "-tollarch"
 
-// Without a client, any successful call with the named key counts: the page that allows a
-// sign-in knows the computer, and the member chooses the client in the terminal.
+// The terminal chooses the client. Check the new computer key ID and name instead.
 export function verificationEvidence(
   recent: Usage[], client: SetupClient | undefined, model: string | undefined, models: Model[],
   ignored: ReadonlySet<string>, now: number, keyId?: string, keyName?: string,
@@ -134,7 +133,7 @@ export function verificationEvidence(
     // A backup's capability is not the requested fixed name. Only legacy
     // direct calls without a requested name can use the public capability.
     const requested = row.requested_model ?? (row.is_slot ? undefined : verifiedModel(row, models))
-    if (client ? success(row, client) && requested === model : keyName) {
+    if (client ? success(row, client) && requested === model : keyId && keyName) {
       return { match: { time: row.time, request_id: row.request_id } }
     }
     activity ??= row
