@@ -75,7 +75,7 @@ func referenceFunding(source *meter.FundingSource, rates *pricing.ResolvedRates,
 func requestFunding(row meter.Row) meter.FundingSource {
 	src := row.Funding()
 	if src.Mode == "unknown" && row.Status == "denied" && row.Microdollars == nil &&
-		len(row.Attempts) == 0 && len(row.Dims) == 0 && unsentCauses[rowCause(row)] {
+		len(row.Attempts) == 0 && len(row.Dims) == 0 && unsentForCost(row) {
 		return meter.FundingSource{Mode: "unsent"}
 	}
 	return src
