@@ -1,0 +1,353 @@
+﻿文件,实际路径,标题,语言,内容宽度,控制台错误数,SHA256
+before-index-375-light-zh.png,zh/index.html,Tollarch｜管理团队模型权限的开源自托管 AI 网关,zh-CN,375,0,1bc72812fff27b90bdbb0f2e8df7e940445421bc875671827e9f30875fc0efe5
+after-index-375-light-zh.png,zh/index.html,Tollarch｜管理团队模型权限的开源自托管 AI 网关,zh-CN,375,0,3095308a09b303e63b55457e55ac68588108168f3f622a37781626a5dbe05972
+before-agent-budget-375-light-zh.png,zh/site-docs/shared-budget.html,核对共用额度下的周报费用 — Tollarch 文档,zh-CN,375,0,ca6957ba3b5952eff3a616d7b87cf0fcb8893188f91228e5ca32aec3c79161d2
+after-agent-budget-375-light-zh.png,zh/site-docs/agent-budget.html,排查 Agent 持续扣费 — Tollarch 文档,zh-CN,375,0,669a04b24c5ee2c322dcd61bb7921d3815875ec6bed3b8c1df93f7d9b9670bda
+before-api-375-light-zh.png,zh/site-docs/api.html,HTTP 接口参考（英文） — Tollarch 文档,zh-CN,375,0,74bc5eddecd1edaa22563366bcfb60e802514ac212bd8ee19895c1907876a7da
+after-api-375-light-zh.png,zh/site-docs/api.html,HTTP 接口参考（英文） — Tollarch 文档,zh-CN,375,0,74bc5eddecd1edaa22563366bcfb60e802514ac212bd8ee19895c1907876a7da
+before-architecture-375-light-zh.png,zh/site-docs/architecture.html,系统架构（英文） — Tollarch 文档,zh-CN,375,0,8b3d28b25f501204cb44ce63f7dbf01747b179f894f706067b3738d88f634030
+after-architecture-375-light-zh.png,zh/site-docs/architecture.html,系统架构（英文） — Tollarch 文档,zh-CN,375,0,8b3d28b25f501204cb44ce63f7dbf01747b179f894f706067b3738d88f634030
+before-coding-budget-375-light-zh.png,zh/site-docs/member-setup.html,接入同事和服务账号 — Tollarch 文档,zh-CN,375,0,1c408b0427750288d7f384550ba3c0c1cbd9805c04375f7d021660a3bfea97b9
+after-coding-budget-375-light-zh.png,zh/site-docs/coding-budget.html,Claude Code 和 Codex 预算 — Tollarch 文档,zh-CN,375,0,3bc179544153d19c3b5f0237746ff10b749b5aa6aaa4d62a1f6bdbd71bf1ae52
+before-comparison-375-light-zh.png,zh/site-docs/comparison.html,网关选型 — Tollarch 文档,zh-CN,375,0,abf393d6498cfc2a937c134257e2615f057939c31f82739288877d155bcf788f
+after-comparison-375-light-zh.png,zh/site-docs/comparison.html,网关选型 — Tollarch 文档,zh-CN,375,0,380f169b28e4a6384431402cd1b6e2c4a63e7162fe1e30e3cba764cb094735a2
+before-connect-provider-375-light-zh.png,zh/site-docs/connect-provider.html,接入供应商 — Tollarch 文档,zh-CN,375,0,b8168cc050289d7d2eb7b24a8cf818deafe3f27bdfd601fac75a614ff2010dfa
+after-connect-provider-375-light-zh.png,zh/site-docs/connect-provider.html,接入供应商 — Tollarch 文档,zh-CN,375,0,b8168cc050289d7d2eb7b24a8cf818deafe3f27bdfd601fac75a614ff2010dfa
+before-facts-375-light-zh.png,zh/site-docs/comparison.html,网关选型 — Tollarch 文档,zh-CN,375,0,abf393d6498cfc2a937c134257e2615f057939c31f82739288877d155bcf788f
+after-facts-375-light-zh.png,zh/site-docs/facts.html,产品概览 — Tollarch 文档,zh-CN,375,0,d63da1705f115dad19cde86b57cc75706b4876e7126449bcb858a643c8423c6c
+before-faq-375-light-zh.png,zh/site-docs/known-limitations.html,已知限制 — Tollarch 文档,zh-CN,375,0,3d91e8337267e5f28629fea5b9e86f7fc88c38142f56df9c34a087faaaff3bba
+after-faq-375-light-zh.png,zh/site-docs/faq.html,常见问题 — Tollarch 文档,zh-CN,375,0,3acd476be55682438652e106e721428ca732520687bfac42e386795017bc2c2c
+before-gateway-trial-375-light-zh.png,zh/site-docs/comparison.html,网关选型 — Tollarch 文档,zh-CN,375,0,abf393d6498cfc2a937c134257e2615f057939c31f82739288877d155bcf788f
+after-gateway-trial-375-light-zh.png,zh/site-docs/gateway-trial.html,四款网关试用指南 — Tollarch 文档,zh-CN,375,0,ee54e49f7add05468ff077c5ef321615c139ba28efc5dfc0b4ec404cf00091ef
+before-inspect-request-375-light-zh.png,zh/site-docs/inspect-request.html,排查请求 — Tollarch 文档,zh-CN,375,0,8715e666c61dde124d3f551c6a66e638a9ff3f96450c7626974e9ce7b5d5a927
+after-inspect-request-375-light-zh.png,zh/site-docs/inspect-request.html,排查请求 — Tollarch 文档,zh-CN,375,0,8715e666c61dde124d3f551c6a66e638a9ff3f96450c7626974e9ce7b5d5a927
+before-install-375-light-zh.png,zh/site-docs/install.html,安装与登录 — Tollarch 文档,zh-CN,375,0,7be852085e5fc069e1c9349e1ee0bbd0ceca2c2ef0852dff02daa69aad60aec1
+after-install-375-light-zh.png,zh/site-docs/install.html,安装与登录 — Tollarch 文档,zh-CN,375,0,7be852085e5fc069e1c9349e1ee0bbd0ceca2c2ef0852dff02daa69aad60aec1
+before-invariants-375-light-zh.png,zh/site-docs/invariants.html,工程约束（英文） — Tollarch 文档,zh-CN,375,0,0d7c75181d2b0b7bed7080312affc8a21b4b308fc8dde7f9b1d580b067010953
+after-invariants-375-light-zh.png,zh/site-docs/invariants.html,工程约束（英文） — Tollarch 文档,zh-CN,375,0,0d7c75181d2b0b7bed7080312affc8a21b4b308fc8dde7f9b1d580b067010953
+before-known-limitations-375-light-zh.png,zh/site-docs/known-limitations.html,已知限制 — Tollarch 文档,zh-CN,375,0,3d91e8337267e5f28629fea5b9e86f7fc88c38142f56df9c34a087faaaff3bba
+after-known-limitations-375-light-zh.png,zh/site-docs/known-limitations.html,已知限制 — Tollarch 文档,zh-CN,375,0,3d91e8337267e5f28629fea5b9e86f7fc88c38142f56df9c34a087faaaff3bba
+before-limits-and-billing-375-light-zh.png,zh/site-docs/limits-and-billing.html,花费上限与费用 — Tollarch 文档,zh-CN,375,0,cb96be7de1e038d5826658da041d13e48a25d97abc36c1548d89f12fcde12321
+after-limits-and-billing-375-light-zh.png,zh/site-docs/limits-and-billing.html,花费上限与费用 — Tollarch 文档,zh-CN,375,0,cb96be7de1e038d5826658da041d13e48a25d97abc36c1548d89f12fcde12321
+before-litellm-alternative-375-light-zh.png,zh/site-docs/comparison.html,网关选型 — Tollarch 文档,zh-CN,375,0,abf393d6498cfc2a937c134257e2615f057939c31f82739288877d155bcf788f
+after-litellm-alternative-375-light-zh.png,zh/site-docs/litellm-alternative.html,试用 LiteLLM 替代方案 — Tollarch 文档,zh-CN,375,0,afa89fd0b84dadde3566210a1f6eb62bae49a9137feb21e10c62004b2b493c07
+before-member-setup-375-light-zh.png,zh/site-docs/member-setup.html,接入同事和服务账号 — Tollarch 文档,zh-CN,375,0,1c408b0427750288d7f384550ba3c0c1cbd9805c04375f7d021660a3bfea97b9
+after-member-setup-375-light-zh.png,zh/site-docs/member-setup.html,接入同事和服务账号 — Tollarch 文档,zh-CN,375,0,1c408b0427750288d7f384550ba3c0c1cbd9805c04375f7d021660a3bfea97b9
+before-multi-replica-375-light-zh.png,zh/site-docs/multi-replica.html,PostgreSQL 多副本部署 — Tollarch 文档,zh-CN,375,0,d02bac7ae2eec8dc29407a78ebb9b11830a1a503bc349d9b75a1d4fef664a628
+after-multi-replica-375-light-zh.png,zh/site-docs/multi-replica.html,PostgreSQL 多副本部署 — Tollarch 文档,zh-CN,375,0,d02bac7ae2eec8dc29407a78ebb9b11830a1a503bc349d9b75a1d4fef664a628
+before-providers-and-clients-375-light-zh.png,zh/site-docs/providers-and-clients.html,供应商与客户端 — Tollarch 文档,zh-CN,375,0,f30ea268e1c655da3dc9a452cfbf6b4ffe965d4d562407cb54a36a964d220457
+after-providers-and-clients-375-light-zh.png,zh/site-docs/providers-and-clients.html,供应商与客户端 — Tollarch 文档,zh-CN,375,0,f30ea268e1c655da3dc9a452cfbf6b4ffe965d4d562407cb54a36a964d220457
+before-roadmap-375-light-zh.png,zh/site-docs/roadmap.html,路线图 — Tollarch 文档,zh-CN,375,0,af22aab78392c31aae91c25e7f43b426417fc049f4aac66a002cd9b332231d9e
+after-roadmap-375-light-zh.png,zh/site-docs/roadmap.html,路线图 — Tollarch 文档,zh-CN,375,0,af22aab78392c31aae91c25e7f43b426417fc049f4aac66a002cd9b332231d9e
+before-shared-budget-375-light-zh.png,zh/site-docs/shared-budget.html,核对共用额度下的周报费用 — Tollarch 文档,zh-CN,375,0,ca6957ba3b5952eff3a616d7b87cf0fcb8893188f91228e5ca32aec3c79161d2
+after-shared-budget-375-light-zh.png,zh/site-docs/shared-budget.html,核对共用额度下的周报费用 — Tollarch 文档,zh-CN,375,0,ca6957ba3b5952eff3a616d7b87cf0fcb8893188f91228e5ca32aec3c79161d2
+before-upgrade-and-backup-375-light-zh.png,zh/site-docs/upgrade-and-backup.html,升级与备份 — Tollarch 文档,zh-CN,375,0,ec07db33ceed2855f6e727bcf70866669d94f6c5557dcc8397eb05c797698724
+after-upgrade-and-backup-375-light-zh.png,zh/site-docs/upgrade-and-backup.html,升级与备份 — Tollarch 文档,zh-CN,375,0,ec07db33ceed2855f6e727bcf70866669d94f6c5557dcc8397eb05c797698724
+before-index-375-dark-zh.png,zh/index.html,Tollarch｜管理团队模型权限的开源自托管 AI 网关,zh-CN,375,0,4b3702588b93e53c86e2777950660a6a96a797e172242fc41aa0c84e9384b1b4
+after-index-375-dark-zh.png,zh/index.html,Tollarch｜管理团队模型权限的开源自托管 AI 网关,zh-CN,375,0,ab7b1a2188f95db7c0ac0d27ccc1bf70f931850bf2bb3f15021b71840c50fe2d
+before-agent-budget-375-dark-zh.png,zh/site-docs/shared-budget.html,核对共用额度下的周报费用 — Tollarch 文档,zh-CN,375,0,8d9b5769e1c22e00f602cf8bdec8d6d7f310e160fa8f30b791465a281c00bd78
+after-agent-budget-375-dark-zh.png,zh/site-docs/agent-budget.html,排查 Agent 持续扣费 — Tollarch 文档,zh-CN,375,0,2bd1689236615f4b4c481738aee7d3b744e63f321766b137503945a2ba48eb4e
+before-api-375-dark-zh.png,zh/site-docs/api.html,HTTP 接口参考（英文） — Tollarch 文档,zh-CN,375,0,29ae35aaeb2c66582d18c0be3b05a88dcc112834842a438b6dc9e32ecf3c916b
+after-api-375-dark-zh.png,zh/site-docs/api.html,HTTP 接口参考（英文） — Tollarch 文档,zh-CN,375,0,29ae35aaeb2c66582d18c0be3b05a88dcc112834842a438b6dc9e32ecf3c916b
+before-architecture-375-dark-zh.png,zh/site-docs/architecture.html,系统架构（英文） — Tollarch 文档,zh-CN,375,0,b013a55b1831264eeab80728f3223540b08700a7d6d50e77074c69efce2f88f3
+after-architecture-375-dark-zh.png,zh/site-docs/architecture.html,系统架构（英文） — Tollarch 文档,zh-CN,375,0,b013a55b1831264eeab80728f3223540b08700a7d6d50e77074c69efce2f88f3
+before-coding-budget-375-dark-zh.png,zh/site-docs/member-setup.html,接入同事和服务账号 — Tollarch 文档,zh-CN,375,0,254ea87186429f369d5484a7e93c639a3480697c2f5a14c2ca8d86cfc67c1120
+after-coding-budget-375-dark-zh.png,zh/site-docs/coding-budget.html,Claude Code 和 Codex 预算 — Tollarch 文档,zh-CN,375,0,e007079786040d48d3eac696d1437063359fd75a1b8ea6b989e0c068592a890e
+before-comparison-375-dark-zh.png,zh/site-docs/comparison.html,网关选型 — Tollarch 文档,zh-CN,375,0,87dc0ba2eaa8a8444273560430a246c29f836605981658f8259ce12d8fbc81f1
+after-comparison-375-dark-zh.png,zh/site-docs/comparison.html,网关选型 — Tollarch 文档,zh-CN,375,0,1a4721785d66c2f4b628d028d0008cf433df8449e04be411d03aff26ff5e20c9
+before-connect-provider-375-dark-zh.png,zh/site-docs/connect-provider.html,接入供应商 — Tollarch 文档,zh-CN,375,0,99477cfedf1f454ad0f73a5100d63af0fad0bd41b1d0c07c733230bd7090a369
+after-connect-provider-375-dark-zh.png,zh/site-docs/connect-provider.html,接入供应商 — Tollarch 文档,zh-CN,375,0,99477cfedf1f454ad0f73a5100d63af0fad0bd41b1d0c07c733230bd7090a369
+before-facts-375-dark-zh.png,zh/site-docs/comparison.html,网关选型 — Tollarch 文档,zh-CN,375,0,87dc0ba2eaa8a8444273560430a246c29f836605981658f8259ce12d8fbc81f1
+after-facts-375-dark-zh.png,zh/site-docs/facts.html,产品概览 — Tollarch 文档,zh-CN,375,0,dc46a8f8c9e888012bb28131990aee403bec44eb553e4e98c3b96458034d7563
+before-faq-375-dark-zh.png,zh/site-docs/known-limitations.html,已知限制 — Tollarch 文档,zh-CN,375,0,f6e0c3777b916a093a6baecbddea5d8c63266f1ec20ff935637529838941e1bd
+after-faq-375-dark-zh.png,zh/site-docs/faq.html,常见问题 — Tollarch 文档,zh-CN,375,0,a00fd01a268286422abca8eae09007806c03b1df539fdac5a83a9b9962180992
+before-gateway-trial-375-dark-zh.png,zh/site-docs/comparison.html,网关选型 — Tollarch 文档,zh-CN,375,0,87dc0ba2eaa8a8444273560430a246c29f836605981658f8259ce12d8fbc81f1
+after-gateway-trial-375-dark-zh.png,zh/site-docs/gateway-trial.html,四款网关试用指南 — Tollarch 文档,zh-CN,375,0,106edc6ef8f28ba8440a8d9a0bfd8c8f65c2f6cb6b3ceecaafe83043896251bb
+before-inspect-request-375-dark-zh.png,zh/site-docs/inspect-request.html,排查请求 — Tollarch 文档,zh-CN,375,0,43cd53101e64ab7af5e67543c4554d59b5d4ff6fb8f7b53dedd34ea7b4ded62c
+after-inspect-request-375-dark-zh.png,zh/site-docs/inspect-request.html,排查请求 — Tollarch 文档,zh-CN,375,0,43cd53101e64ab7af5e67543c4554d59b5d4ff6fb8f7b53dedd34ea7b4ded62c
+before-install-375-dark-zh.png,zh/site-docs/install.html,安装与登录 — Tollarch 文档,zh-CN,375,0,23a45c1fdd0a19d275812acd8f98772abbe861d6d030a8b6be5ed674f8dfdf48
+after-install-375-dark-zh.png,zh/site-docs/install.html,安装与登录 — Tollarch 文档,zh-CN,375,0,23a45c1fdd0a19d275812acd8f98772abbe861d6d030a8b6be5ed674f8dfdf48
+before-invariants-375-dark-zh.png,zh/site-docs/invariants.html,工程约束（英文） — Tollarch 文档,zh-CN,375,0,b30478f1a8c36027223d317c40546d04918b49e1211f4b8ca56f4599fcb9e190
+after-invariants-375-dark-zh.png,zh/site-docs/invariants.html,工程约束（英文） — Tollarch 文档,zh-CN,375,0,b30478f1a8c36027223d317c40546d04918b49e1211f4b8ca56f4599fcb9e190
+before-known-limitations-375-dark-zh.png,zh/site-docs/known-limitations.html,已知限制 — Tollarch 文档,zh-CN,375,0,f6e0c3777b916a093a6baecbddea5d8c63266f1ec20ff935637529838941e1bd
+after-known-limitations-375-dark-zh.png,zh/site-docs/known-limitations.html,已知限制 — Tollarch 文档,zh-CN,375,0,f6e0c3777b916a093a6baecbddea5d8c63266f1ec20ff935637529838941e1bd
+before-limits-and-billing-375-dark-zh.png,zh/site-docs/limits-and-billing.html,花费上限与费用 — Tollarch 文档,zh-CN,375,0,ca892277c3fee983f1c7a9ee3a3b761d5c66b7feab4d3c85f327784d0bf97994
+after-limits-and-billing-375-dark-zh.png,zh/site-docs/limits-and-billing.html,花费上限与费用 — Tollarch 文档,zh-CN,375,0,ca892277c3fee983f1c7a9ee3a3b761d5c66b7feab4d3c85f327784d0bf97994
+before-litellm-alternative-375-dark-zh.png,zh/site-docs/comparison.html,网关选型 — Tollarch 文档,zh-CN,375,0,87dc0ba2eaa8a8444273560430a246c29f836605981658f8259ce12d8fbc81f1
+after-litellm-alternative-375-dark-zh.png,zh/site-docs/litellm-alternative.html,试用 LiteLLM 替代方案 — Tollarch 文档,zh-CN,375,0,40934254cafab0dfb0dfbc96518c60e7bb211dd0868e57e4c667cf75f7f84119
+before-member-setup-375-dark-zh.png,zh/site-docs/member-setup.html,接入同事和服务账号 — Tollarch 文档,zh-CN,375,0,254ea87186429f369d5484a7e93c639a3480697c2f5a14c2ca8d86cfc67c1120
+after-member-setup-375-dark-zh.png,zh/site-docs/member-setup.html,接入同事和服务账号 — Tollarch 文档,zh-CN,375,0,254ea87186429f369d5484a7e93c639a3480697c2f5a14c2ca8d86cfc67c1120
+before-multi-replica-375-dark-zh.png,zh/site-docs/multi-replica.html,PostgreSQL 多副本部署 — Tollarch 文档,zh-CN,375,0,eb1995f443cd36cf09af5e62e4f8033d924de876aa1251f5b02ddaba26bec21e
+after-multi-replica-375-dark-zh.png,zh/site-docs/multi-replica.html,PostgreSQL 多副本部署 — Tollarch 文档,zh-CN,375,0,eb1995f443cd36cf09af5e62e4f8033d924de876aa1251f5b02ddaba26bec21e
+before-providers-and-clients-375-dark-zh.png,zh/site-docs/providers-and-clients.html,供应商与客户端 — Tollarch 文档,zh-CN,375,0,cc41c88869ab9749f3aed532a8c611aef77ce2f72f86a3aa9fcb7510ac8d4b4b
+after-providers-and-clients-375-dark-zh.png,zh/site-docs/providers-and-clients.html,供应商与客户端 — Tollarch 文档,zh-CN,375,0,cc41c88869ab9749f3aed532a8c611aef77ce2f72f86a3aa9fcb7510ac8d4b4b
+before-roadmap-375-dark-zh.png,zh/site-docs/roadmap.html,路线图 — Tollarch 文档,zh-CN,375,0,8ce6dabb78468e968afc1111185013bfcb2962f6ccf8c0f4cb84d8e696e0c75c
+after-roadmap-375-dark-zh.png,zh/site-docs/roadmap.html,路线图 — Tollarch 文档,zh-CN,375,0,8ce6dabb78468e968afc1111185013bfcb2962f6ccf8c0f4cb84d8e696e0c75c
+before-shared-budget-375-dark-zh.png,zh/site-docs/shared-budget.html,核对共用额度下的周报费用 — Tollarch 文档,zh-CN,375,0,8d9b5769e1c22e00f602cf8bdec8d6d7f310e160fa8f30b791465a281c00bd78
+after-shared-budget-375-dark-zh.png,zh/site-docs/shared-budget.html,核对共用额度下的周报费用 — Tollarch 文档,zh-CN,375,0,8d9b5769e1c22e00f602cf8bdec8d6d7f310e160fa8f30b791465a281c00bd78
+before-upgrade-and-backup-375-dark-zh.png,zh/site-docs/upgrade-and-backup.html,升级与备份 — Tollarch 文档,zh-CN,375,0,e5021747da9613844baf5099b3ef1fa4c6159709ae559388eba8d77782b9632e
+after-upgrade-and-backup-375-dark-zh.png,zh/site-docs/upgrade-and-backup.html,升级与备份 — Tollarch 文档,zh-CN,375,0,e5021747da9613844baf5099b3ef1fa4c6159709ae559388eba8d77782b9632e
+before-index-375-light-en.png,index.html,"Tollarch · Open-source, self-hosted AI gateway for organization-wide model access",en,375,0,86fd7a9675a1abebf15713fe7a6a664483b404c066cb7e4214ed3a01ff30c316
+after-index-375-light-en.png,index.html,"Tollarch · Open-source, self-hosted AI gateway for organization-wide model access",en,375,0,e0817d5e5884a5225ee9679b2d8a7e8cd2712e261107ded5ee8e6df53a08b446
+before-agent-budget-375-light-en.png,site-docs/shared-budget.html,Check a shared budget — Tollarch Docs,en,375,0,478b166886c30ed6be1bd0621156311ea76cb2a70fc78585a5874540d62d9a40
+after-agent-budget-375-light-en.png,site-docs/agent-budget.html,Stop repeated charges — Tollarch Docs,en,375,0,2c0206d26e5479887f58c8755a5c72dfcb3170aef5b5683436a932918e6b7600
+before-api-375-light-en.png,site-docs/api.html,HTTP API reference — Tollarch Docs,en,375,0,22b1e11583090704ddbaee0da7ca1c2a09b24193deb62bc8f8abf730fdcb081a
+after-api-375-light-en.png,site-docs/api.html,HTTP API reference — Tollarch Docs,en,375,0,22b1e11583090704ddbaee0da7ca1c2a09b24193deb62bc8f8abf730fdcb081a
+before-architecture-375-light-en.png,site-docs/architecture.html,Architecture — Tollarch Docs,en,375,0,642947c91889d0c0a4ee095465815fbdc159546d800d59a813617ccdc68ae47e
+after-architecture-375-light-en.png,site-docs/architecture.html,Architecture — Tollarch Docs,en,375,0,642947c91889d0c0a4ee095465815fbdc159546d800d59a813617ccdc68ae47e
+before-coding-budget-375-light-en.png,site-docs/member-setup.html,Connect people and service accounts — Tollarch Docs,en,375,0,2c603e81812b4ab9adc79f0882da3130ab28d8fa6bdb60b5f5d41b3acc88091e
+after-coding-budget-375-light-en.png,site-docs/coding-budget.html,Claude Code and Codex budgets — Tollarch Docs,en,375,0,647e2c084b86497259b7dbf0d40bc7acea77e809c5aaffd94c18e401d6a54e0d
+before-comparison-375-light-en.png,site-docs/comparison.html,Choosing a gateway — Tollarch Docs,en,375,0,061129ad94752e74d64405b3252a851cbe312aab1ddc3402f77617d47e772799
+after-comparison-375-light-en.png,site-docs/comparison.html,Choosing a gateway — Tollarch Docs,en,375,0,7614930b18ba342c54b5c6f3d358ba55c674df569fa404715148b9355d3f74fc
+before-connect-provider-375-light-en.png,site-docs/connect-provider.html,Connect a provider — Tollarch Docs,en,375,0,a0bf1ee39234581fe6ddf03b5057077e70f3a22105df7cff6fc4c25fef798f67
+after-connect-provider-375-light-en.png,site-docs/connect-provider.html,Connect a provider — Tollarch Docs,en,375,0,a0bf1ee39234581fe6ddf03b5057077e70f3a22105df7cff6fc4c25fef798f67
+before-facts-375-light-en.png,site-docs/comparison.html,Choosing a gateway — Tollarch Docs,en,375,0,061129ad94752e74d64405b3252a851cbe312aab1ddc3402f77617d47e772799
+after-facts-375-light-en.png,site-docs/facts.html,Tollarch at a glance — Tollarch Docs,en,375,0,84236a8a0b62755e872264b3d97cbf046fd71851c1b5e9efb49f22a1a8d0e03e
+before-faq-375-light-en.png,site-docs/known-limitations.html,Known limitations — Tollarch Docs,en,375,0,964db2b92c6a7176379f331aead682da436a45d5dd927faf9c830e66ca25b517
+after-faq-375-light-en.png,site-docs/faq.html,Frequently asked questions — Tollarch Docs,en,375,0,b1834ee241f2af6c9dac6ff5a18c3ab1ac524494bd40d9aaa2bede5fed2fb7cc
+before-gateway-trial-375-light-en.png,site-docs/comparison.html,Choosing a gateway — Tollarch Docs,en,375,0,061129ad94752e74d64405b3252a851cbe312aab1ddc3402f77617d47e772799
+after-gateway-trial-375-light-en.png,site-docs/gateway-trial.html,Compare four gateways — Tollarch Docs,en,375,0,b831a7fc00200836743561eadd4c099bb3db0895b1ca698e4cea6d716386f05e
+before-inspect-request-375-light-en.png,site-docs/inspect-request.html,Investigate a request — Tollarch Docs,en,375,0,2b89131277094af0973444d8ff5e6a8981afdf2a58bdea02efa749dfa0a615ae
+after-inspect-request-375-light-en.png,site-docs/inspect-request.html,Investigate a request — Tollarch Docs,en,375,0,2b89131277094af0973444d8ff5e6a8981afdf2a58bdea02efa749dfa0a615ae
+before-install-375-light-en.png,site-docs/install.html,Install Tollarch — Tollarch Docs,en,375,0,3419d8672b2af85f686af37c195b5a302e0ea2209db72004461f28ed509b4b17
+after-install-375-light-en.png,site-docs/install.html,Install Tollarch — Tollarch Docs,en,375,0,3419d8672b2af85f686af37c195b5a302e0ea2209db72004461f28ed509b4b17
+before-invariants-375-light-en.png,site-docs/invariants.html,Engineering invariants — Tollarch Docs,en,375,0,dfceefd7b5907bd57803015ba7c99c79e19b4e4d48db26bbfc51f46e52eb5eb7
+after-invariants-375-light-en.png,site-docs/invariants.html,Engineering invariants — Tollarch Docs,en,375,0,dfceefd7b5907bd57803015ba7c99c79e19b4e4d48db26bbfc51f46e52eb5eb7
+before-known-limitations-375-light-en.png,site-docs/known-limitations.html,Known limitations — Tollarch Docs,en,375,0,964db2b92c6a7176379f331aead682da436a45d5dd927faf9c830e66ca25b517
+after-known-limitations-375-light-en.png,site-docs/known-limitations.html,Known limitations — Tollarch Docs,en,375,0,964db2b92c6a7176379f331aead682da436a45d5dd927faf9c830e66ca25b517
+before-limits-and-billing-375-light-en.png,site-docs/limits-and-billing.html,Spending limits and costs — Tollarch Docs,en,375,0,a77c13827cf9920db811514fb9e54effb7c1d8c5ffc1ac056fb9e7b2e636aab3
+after-limits-and-billing-375-light-en.png,site-docs/limits-and-billing.html,Spending limits and costs — Tollarch Docs,en,375,0,a77c13827cf9920db811514fb9e54effb7c1d8c5ffc1ac056fb9e7b2e636aab3
+before-litellm-alternative-375-light-en.png,site-docs/comparison.html,Choosing a gateway — Tollarch Docs,en,375,0,061129ad94752e74d64405b3252a851cbe312aab1ddc3402f77617d47e772799
+after-litellm-alternative-375-light-en.png,site-docs/litellm-alternative.html,A LiteLLM migration trial — Tollarch Docs,en,375,0,553167601a3af244f2a485ceb7a113a8bd8f75e06075106f087f364588d2259a
+before-member-setup-375-light-en.png,site-docs/member-setup.html,Connect people and service accounts — Tollarch Docs,en,375,0,2c603e81812b4ab9adc79f0882da3130ab28d8fa6bdb60b5f5d41b3acc88091e
+after-member-setup-375-light-en.png,site-docs/member-setup.html,Connect people and service accounts — Tollarch Docs,en,375,0,2c603e81812b4ab9adc79f0882da3130ab28d8fa6bdb60b5f5d41b3acc88091e
+before-multi-replica-375-light-en.png,site-docs/multi-replica.html,Multiple replicas on PostgreSQL — Tollarch Docs,en,375,0,fb9b285259a3454365f9f61b027c448cd297c95aaf24f2388ff6e90b981fc271
+after-multi-replica-375-light-en.png,site-docs/multi-replica.html,Multiple replicas on PostgreSQL — Tollarch Docs,en,375,0,fb9b285259a3454365f9f61b027c448cd297c95aaf24f2388ff6e90b981fc271
+before-providers-and-clients-375-light-en.png,site-docs/providers-and-clients.html,Providers and clients — Tollarch Docs,en,375,0,f137a2f34363e657f7941c24ad932d00df5b426379162d313136fdac4408efff
+after-providers-and-clients-375-light-en.png,site-docs/providers-and-clients.html,Providers and clients — Tollarch Docs,en,375,0,f137a2f34363e657f7941c24ad932d00df5b426379162d313136fdac4408efff
+before-roadmap-375-light-en.png,site-docs/roadmap.html,Roadmap — Tollarch Docs,en,375,0,f67aa2d032cf94296012dbdbf57a526e96b0e5b61b9bd11b5a70d5dcf4a40dfc
+after-roadmap-375-light-en.png,site-docs/roadmap.html,Roadmap — Tollarch Docs,en,375,0,f67aa2d032cf94296012dbdbf57a526e96b0e5b61b9bd11b5a70d5dcf4a40dfc
+before-shared-budget-375-light-en.png,site-docs/shared-budget.html,Check a shared budget — Tollarch Docs,en,375,0,478b166886c30ed6be1bd0621156311ea76cb2a70fc78585a5874540d62d9a40
+after-shared-budget-375-light-en.png,site-docs/shared-budget.html,Check a shared budget — Tollarch Docs,en,375,0,478b166886c30ed6be1bd0621156311ea76cb2a70fc78585a5874540d62d9a40
+before-upgrade-and-backup-375-light-en.png,site-docs/upgrade-and-backup.html,Upgrade and backup — Tollarch Docs,en,375,0,5cb4427bf04f528e31b6d5e0ee5a7006bd0a4d488fdf53335c4112bd08a7f034
+after-upgrade-and-backup-375-light-en.png,site-docs/upgrade-and-backup.html,Upgrade and backup — Tollarch Docs,en,375,0,5cb4427bf04f528e31b6d5e0ee5a7006bd0a4d488fdf53335c4112bd08a7f034
+before-index-375-dark-en.png,index.html,"Tollarch · Open-source, self-hosted AI gateway for organization-wide model access",en,375,0,d9474d5702d5a9ba77ae3f44cd8fd3c61a2350d17de5abb354cec39667a408e4
+after-index-375-dark-en.png,index.html,"Tollarch · Open-source, self-hosted AI gateway for organization-wide model access",en,375,0,806176170fd7e767e7f61f61f0d67b33db0acd5967a10804b57f1b0cfa4b0e33
+before-agent-budget-375-dark-en.png,site-docs/shared-budget.html,Check a shared budget — Tollarch Docs,en,375,0,733177f21fd82e651c8fc29230ccf79d3c3fdae5670c4702438a683d892780dd
+after-agent-budget-375-dark-en.png,site-docs/agent-budget.html,Stop repeated charges — Tollarch Docs,en,375,0,0a3ecf93e235ffaceba42b31a832f74b4c75588c96bc6f5cf0f542392d1360b7
+before-api-375-dark-en.png,site-docs/api.html,HTTP API reference — Tollarch Docs,en,375,0,a81cd0ef824b5462768e5f60f65ab48e2181970f601ceb5455652be0fa6a0f9c
+after-api-375-dark-en.png,site-docs/api.html,HTTP API reference — Tollarch Docs,en,375,0,a81cd0ef824b5462768e5f60f65ab48e2181970f601ceb5455652be0fa6a0f9c
+before-architecture-375-dark-en.png,site-docs/architecture.html,Architecture — Tollarch Docs,en,375,0,15578aad0635526a2099b2c2d373242641618a296ba204eb9c2e6543ea54c238
+after-architecture-375-dark-en.png,site-docs/architecture.html,Architecture — Tollarch Docs,en,375,0,15578aad0635526a2099b2c2d373242641618a296ba204eb9c2e6543ea54c238
+before-coding-budget-375-dark-en.png,site-docs/member-setup.html,Connect people and service accounts — Tollarch Docs,en,375,0,df389dd2808907f98733c384a34a94b99fe04e7b8ba7d611bd71ac81bb17e847
+after-coding-budget-375-dark-en.png,site-docs/coding-budget.html,Claude Code and Codex budgets — Tollarch Docs,en,375,0,b7ae5898c3cf5565b5837fb09dc8d2c2d4bed75db5ae1b1afa60f125704fd8bf
+before-comparison-375-dark-en.png,site-docs/comparison.html,Choosing a gateway — Tollarch Docs,en,375,0,860026f5e66641fd66d2d8cd1ca8e2d6682516eee2a320dce5e91e349cc6c73e
+after-comparison-375-dark-en.png,site-docs/comparison.html,Choosing a gateway — Tollarch Docs,en,375,0,c73cfdc16ae316366c1ced31834dfff4f86c7c9431d3fab4d55a2d6e021f1069
+before-connect-provider-375-dark-en.png,site-docs/connect-provider.html,Connect a provider — Tollarch Docs,en,375,0,28dd1115bf539a3184581e6d27a96b0c8d84cdb6f3c6a8e47527e9bb7ff04447
+after-connect-provider-375-dark-en.png,site-docs/connect-provider.html,Connect a provider — Tollarch Docs,en,375,0,28dd1115bf539a3184581e6d27a96b0c8d84cdb6f3c6a8e47527e9bb7ff04447
+before-facts-375-dark-en.png,site-docs/comparison.html,Choosing a gateway — Tollarch Docs,en,375,0,860026f5e66641fd66d2d8cd1ca8e2d6682516eee2a320dce5e91e349cc6c73e
+after-facts-375-dark-en.png,site-docs/facts.html,Tollarch at a glance — Tollarch Docs,en,375,0,eb6cccc9600bccd00eea6c59aa4ac60698a422e61d8ccef63d3211a4abb3dbf8
+before-faq-375-dark-en.png,site-docs/known-limitations.html,Known limitations — Tollarch Docs,en,375,0,44dbd95a4279ce85cd5a292191bd473c3f9c68980926dcd42ceb8030af073306
+after-faq-375-dark-en.png,site-docs/faq.html,Frequently asked questions — Tollarch Docs,en,375,0,be774bc2eee0d0edb0e1fe31478ffded27f0cfedb5db83474e35480f87870ace
+before-gateway-trial-375-dark-en.png,site-docs/comparison.html,Choosing a gateway — Tollarch Docs,en,375,0,860026f5e66641fd66d2d8cd1ca8e2d6682516eee2a320dce5e91e349cc6c73e
+after-gateway-trial-375-dark-en.png,site-docs/gateway-trial.html,Compare four gateways — Tollarch Docs,en,375,0,f681aded825465255f07a3dd77b9c097e4943f7b9aa27558fb655e67599bb282
+before-inspect-request-375-dark-en.png,site-docs/inspect-request.html,Investigate a request — Tollarch Docs,en,375,0,e6321a894e3cae40c5eb40bccde601c289ba00cb9292ce9614a906b4a476f0dd
+after-inspect-request-375-dark-en.png,site-docs/inspect-request.html,Investigate a request — Tollarch Docs,en,375,0,e6321a894e3cae40c5eb40bccde601c289ba00cb9292ce9614a906b4a476f0dd
+before-install-375-dark-en.png,site-docs/install.html,Install Tollarch — Tollarch Docs,en,375,0,ca883f7e7f41fc9b33f0763fee98ecb0b0d4b16bce56aba3481641be3680ffc6
+after-install-375-dark-en.png,site-docs/install.html,Install Tollarch — Tollarch Docs,en,375,0,ca883f7e7f41fc9b33f0763fee98ecb0b0d4b16bce56aba3481641be3680ffc6
+before-invariants-375-dark-en.png,site-docs/invariants.html,Engineering invariants — Tollarch Docs,en,375,0,74a874c96be7cae7794e6c09594e6e82e7d8bf528ab85d397da771cdaa3023e8
+after-invariants-375-dark-en.png,site-docs/invariants.html,Engineering invariants — Tollarch Docs,en,375,0,74a874c96be7cae7794e6c09594e6e82e7d8bf528ab85d397da771cdaa3023e8
+before-known-limitations-375-dark-en.png,site-docs/known-limitations.html,Known limitations — Tollarch Docs,en,375,0,44dbd95a4279ce85cd5a292191bd473c3f9c68980926dcd42ceb8030af073306
+after-known-limitations-375-dark-en.png,site-docs/known-limitations.html,Known limitations — Tollarch Docs,en,375,0,44dbd95a4279ce85cd5a292191bd473c3f9c68980926dcd42ceb8030af073306
+before-limits-and-billing-375-dark-en.png,site-docs/limits-and-billing.html,Spending limits and costs — Tollarch Docs,en,375,0,4db0417e12bd7dd63779ea67a4353f8b23efb0c7e7b24bc039f8110781d34ee0
+after-limits-and-billing-375-dark-en.png,site-docs/limits-and-billing.html,Spending limits and costs — Tollarch Docs,en,375,0,4db0417e12bd7dd63779ea67a4353f8b23efb0c7e7b24bc039f8110781d34ee0
+before-litellm-alternative-375-dark-en.png,site-docs/comparison.html,Choosing a gateway — Tollarch Docs,en,375,0,860026f5e66641fd66d2d8cd1ca8e2d6682516eee2a320dce5e91e349cc6c73e
+after-litellm-alternative-375-dark-en.png,site-docs/litellm-alternative.html,A LiteLLM migration trial — Tollarch Docs,en,375,0,ee586b4b67d075459835d379f91332ad0a2f6270f6c742a0672c3267d22ddb04
+before-member-setup-375-dark-en.png,site-docs/member-setup.html,Connect people and service accounts — Tollarch Docs,en,375,0,df389dd2808907f98733c384a34a94b99fe04e7b8ba7d611bd71ac81bb17e847
+after-member-setup-375-dark-en.png,site-docs/member-setup.html,Connect people and service accounts — Tollarch Docs,en,375,0,df389dd2808907f98733c384a34a94b99fe04e7b8ba7d611bd71ac81bb17e847
+before-multi-replica-375-dark-en.png,site-docs/multi-replica.html,Multiple replicas on PostgreSQL — Tollarch Docs,en,375,0,f5c095ced5f1cb6c7d1024dbb2a89ae88228ba15a6735b720311afd8e8cfd154
+after-multi-replica-375-dark-en.png,site-docs/multi-replica.html,Multiple replicas on PostgreSQL — Tollarch Docs,en,375,0,f5c095ced5f1cb6c7d1024dbb2a89ae88228ba15a6735b720311afd8e8cfd154
+before-providers-and-clients-375-dark-en.png,site-docs/providers-and-clients.html,Providers and clients — Tollarch Docs,en,375,0,28be738bf87c76586e42ab40dc108e8f76e72586d2b6ca26cf03e6cb08a59e13
+after-providers-and-clients-375-dark-en.png,site-docs/providers-and-clients.html,Providers and clients — Tollarch Docs,en,375,0,28be738bf87c76586e42ab40dc108e8f76e72586d2b6ca26cf03e6cb08a59e13
+before-roadmap-375-dark-en.png,site-docs/roadmap.html,Roadmap — Tollarch Docs,en,375,0,a56ae9d91e296c7bb747a24f5a5dbe1a23669939b634626c6b7d092ade838c9f
+after-roadmap-375-dark-en.png,site-docs/roadmap.html,Roadmap — Tollarch Docs,en,375,0,a56ae9d91e296c7bb747a24f5a5dbe1a23669939b634626c6b7d092ade838c9f
+before-shared-budget-375-dark-en.png,site-docs/shared-budget.html,Check a shared budget — Tollarch Docs,en,375,0,733177f21fd82e651c8fc29230ccf79d3c3fdae5670c4702438a683d892780dd
+after-shared-budget-375-dark-en.png,site-docs/shared-budget.html,Check a shared budget — Tollarch Docs,en,375,0,733177f21fd82e651c8fc29230ccf79d3c3fdae5670c4702438a683d892780dd
+before-upgrade-and-backup-375-dark-en.png,site-docs/upgrade-and-backup.html,Upgrade and backup — Tollarch Docs,en,375,0,829cf6b5d75565d4f2804e9ddd8328708f6d114e9a065c7290826d798fdd45ce
+after-upgrade-and-backup-375-dark-en.png,site-docs/upgrade-and-backup.html,Upgrade and backup — Tollarch Docs,en,375,0,829cf6b5d75565d4f2804e9ddd8328708f6d114e9a065c7290826d798fdd45ce
+before-index-1360-light-zh.png,zh/index.html,Tollarch｜管理团队模型权限的开源自托管 AI 网关,zh-CN,1360,0,2b523132a943be5ed6e96b299b9bbc3f242fdb290e9b698968e6f639dce381d7
+after-index-1360-light-zh.png,zh/index.html,Tollarch｜管理团队模型权限的开源自托管 AI 网关,zh-CN,1360,0,f6487d70789fb3e6c0afca7d5822cf94c8124d38bce3d25d792952db76c21258
+before-agent-budget-1360-light-zh.png,zh/site-docs/shared-budget.html,核对共用额度下的周报费用 — Tollarch 文档,zh-CN,1360,0,a220ae2a556aa227b81b2cc35a4dbab6b05dfc8e3005f621fae7d6386f8bfc03
+after-agent-budget-1360-light-zh.png,zh/site-docs/agent-budget.html,排查 Agent 持续扣费 — Tollarch 文档,zh-CN,1360,0,3d119b9626405ce7577ac061d53321183ecb4a03425c6680ccd67f8708586087
+before-api-1360-light-zh.png,zh/site-docs/api.html,HTTP 接口参考（英文） — Tollarch 文档,zh-CN,1360,0,2441a36c8a85349ceaa254fd48ed2e902d6d33398ad4e1218c27ce7d04a32671
+after-api-1360-light-zh.png,zh/site-docs/api.html,HTTP 接口参考（英文） — Tollarch 文档,zh-CN,1360,0,f5d2bd4d39a5252bbe580d1268b85a224e3d5d2c13b7926bfa6b77f7f12072dc
+before-architecture-1360-light-zh.png,zh/site-docs/architecture.html,系统架构（英文） — Tollarch 文档,zh-CN,1360,0,fbb5f7f145aa4aae3f49e5960e44c88c507c03c52bf9d5402f28601258c2b6ff
+after-architecture-1360-light-zh.png,zh/site-docs/architecture.html,系统架构（英文） — Tollarch 文档,zh-CN,1360,0,58e4dc2198f8bf175e221d8dc0859e5b398d9ebc7a47fd64aa0a14a053c9e5f0
+before-coding-budget-1360-light-zh.png,zh/site-docs/member-setup.html,接入同事和服务账号 — Tollarch 文档,zh-CN,1360,0,8cdf463cf4768f47fbe946d2ede250c61ab4a63f67f8155104bf9271cf3dfafe
+after-coding-budget-1360-light-zh.png,zh/site-docs/coding-budget.html,Claude Code 和 Codex 预算 — Tollarch 文档,zh-CN,1360,0,49d8858d0fd2845670d4c8a4fe9a41400453a33ff1ed39e1f7a8320458ca44ff
+before-comparison-1360-light-zh.png,zh/site-docs/comparison.html,网关选型 — Tollarch 文档,zh-CN,1360,0,e08029d060105623804be716a11ea3facc4773a20d2463496ca755de6915e5f9
+after-comparison-1360-light-zh.png,zh/site-docs/comparison.html,网关选型 — Tollarch 文档,zh-CN,1360,0,9c4d43ffb3d06dcf1512437a0b91b5f39c03be2e7456252dbbaff63ffe593fce
+before-connect-provider-1360-light-zh.png,zh/site-docs/connect-provider.html,接入供应商 — Tollarch 文档,zh-CN,1360,0,343a8c99a2bc6224cdb8979ba424aebc3be68f364ef715d527dff48e7dace510
+after-connect-provider-1360-light-zh.png,zh/site-docs/connect-provider.html,接入供应商 — Tollarch 文档,zh-CN,1360,0,0ab306bee1b35b2b2a388a9f18a39ce7c98d7748f2713dd6a4187e95e1615370
+before-facts-1360-light-zh.png,zh/site-docs/comparison.html,网关选型 — Tollarch 文档,zh-CN,1360,0,e08029d060105623804be716a11ea3facc4773a20d2463496ca755de6915e5f9
+after-facts-1360-light-zh.png,zh/site-docs/facts.html,产品概览 — Tollarch 文档,zh-CN,1360,0,8f651a4d3687dec392d74c3ba549e6f302ecfb4cc055d9ecca51a07879aaa5f3
+before-faq-1360-light-zh.png,zh/site-docs/known-limitations.html,已知限制 — Tollarch 文档,zh-CN,1360,0,0bc618541d6ec0271ec3044da9f2dd2f2a0319d10428176094c5f5b32549cf96
+after-faq-1360-light-zh.png,zh/site-docs/faq.html,常见问题 — Tollarch 文档,zh-CN,1360,0,ba789e12db13674e8d706909ce1dc52ecc4fe9031fa3b984f3d1c3f7f6537ee5
+before-gateway-trial-1360-light-zh.png,zh/site-docs/comparison.html,网关选型 — Tollarch 文档,zh-CN,1360,0,e08029d060105623804be716a11ea3facc4773a20d2463496ca755de6915e5f9
+after-gateway-trial-1360-light-zh.png,zh/site-docs/gateway-trial.html,四款网关试用指南 — Tollarch 文档,zh-CN,1360,0,9964fc395c0f0940dc66b733be3ab84f5abc53f96246b3471e680c14b9efea9c
+before-inspect-request-1360-light-zh.png,zh/site-docs/inspect-request.html,排查请求 — Tollarch 文档,zh-CN,1360,0,9f47a75be40808448643a97b01eafa87433e27ef9e57f9a87a02e0084906044c
+after-inspect-request-1360-light-zh.png,zh/site-docs/inspect-request.html,排查请求 — Tollarch 文档,zh-CN,1360,0,8f812b9206ec6bbcf211c41675cb696990f470b23e1db8f4247306618833cb69
+before-install-1360-light-zh.png,zh/site-docs/install.html,安装与登录 — Tollarch 文档,zh-CN,1360,0,fd23161e4dcb0683c60da4eca117e81dfe6651b1a2c8b8a8456c7c5db57a8176
+after-install-1360-light-zh.png,zh/site-docs/install.html,安装与登录 — Tollarch 文档,zh-CN,1360,0,35b79819541cdfcfb5e68f417188cd95176070583a2dec5e05bf45e6d58f55ce
+before-invariants-1360-light-zh.png,zh/site-docs/invariants.html,工程约束（英文） — Tollarch 文档,zh-CN,1360,0,716a7d0b8d522218c2919571789bc9c0d4fe4926808c7799516dff52f31d233b
+after-invariants-1360-light-zh.png,zh/site-docs/invariants.html,工程约束（英文） — Tollarch 文档,zh-CN,1360,0,bd43a15e77705227ce82daf91467c1a09b335a72936f47dfacbde021b68a40e8
+before-known-limitations-1360-light-zh.png,zh/site-docs/known-limitations.html,已知限制 — Tollarch 文档,zh-CN,1360,0,0bc618541d6ec0271ec3044da9f2dd2f2a0319d10428176094c5f5b32549cf96
+after-known-limitations-1360-light-zh.png,zh/site-docs/known-limitations.html,已知限制 — Tollarch 文档,zh-CN,1360,0,ae872100cf6401088e7f3ad9935cd8b428132d57e35447609d91aa1315e921ba
+before-limits-and-billing-1360-light-zh.png,zh/site-docs/limits-and-billing.html,花费上限与费用 — Tollarch 文档,zh-CN,1360,0,ee8b21729511657309c2985aefeb54c2ef7746de8cff4cbc0a688230c99676bd
+after-limits-and-billing-1360-light-zh.png,zh/site-docs/limits-and-billing.html,花费上限与费用 — Tollarch 文档,zh-CN,1360,0,74a11a4be436ecc584d363a259da85dc9b029cd56381e6924d269eb627fc9047
+before-litellm-alternative-1360-light-zh.png,zh/site-docs/comparison.html,网关选型 — Tollarch 文档,zh-CN,1360,0,e08029d060105623804be716a11ea3facc4773a20d2463496ca755de6915e5f9
+after-litellm-alternative-1360-light-zh.png,zh/site-docs/litellm-alternative.html,试用 LiteLLM 替代方案 — Tollarch 文档,zh-CN,1360,0,86b3f03635661ab51b372738c6ea6387b2c74d74659dbd5876ab198091c4112d
+before-member-setup-1360-light-zh.png,zh/site-docs/member-setup.html,接入同事和服务账号 — Tollarch 文档,zh-CN,1360,0,8cdf463cf4768f47fbe946d2ede250c61ab4a63f67f8155104bf9271cf3dfafe
+after-member-setup-1360-light-zh.png,zh/site-docs/member-setup.html,接入同事和服务账号 — Tollarch 文档,zh-CN,1360,0,a4f169c30eae1ca0a4e540b8b59f86909c87d65641d2a3f845c3ebf450752fbd
+before-multi-replica-1360-light-zh.png,zh/site-docs/multi-replica.html,PostgreSQL 多副本部署 — Tollarch 文档,zh-CN,1360,0,007f31ce584f257dabcdb7bc2874d9e3d06b6088d568d868062ed5f1b0ef080a
+after-multi-replica-1360-light-zh.png,zh/site-docs/multi-replica.html,PostgreSQL 多副本部署 — Tollarch 文档,zh-CN,1360,0,fad27ef19faf73a4f0a13325c1c4d62e6e00450ffefbe4037b3121d480811172
+before-providers-and-clients-1360-light-zh.png,zh/site-docs/providers-and-clients.html,供应商与客户端 — Tollarch 文档,zh-CN,1360,0,8da6b7e8e60b7b52c672767665e7704ee610f2845e99802fd72e4a87090f0329
+after-providers-and-clients-1360-light-zh.png,zh/site-docs/providers-and-clients.html,供应商与客户端 — Tollarch 文档,zh-CN,1360,0,450592cc85f4926ddefd8c3efe9af5b7a9fe3869f37288f9bd2c1a93323118f7
+before-roadmap-1360-light-zh.png,zh/site-docs/roadmap.html,路线图 — Tollarch 文档,zh-CN,1360,0,80c6e1369cbe0d3dc2fc7b2be16304483163d4ccbcccc0ece1dd560e0cff305c
+after-roadmap-1360-light-zh.png,zh/site-docs/roadmap.html,路线图 — Tollarch 文档,zh-CN,1360,0,8b7b0c4fc992f1ef9cf21d362efcdc3f25749e58889c464b8ace043ee798d73b
+before-shared-budget-1360-light-zh.png,zh/site-docs/shared-budget.html,核对共用额度下的周报费用 — Tollarch 文档,zh-CN,1360,0,a220ae2a556aa227b81b2cc35a4dbab6b05dfc8e3005f621fae7d6386f8bfc03
+after-shared-budget-1360-light-zh.png,zh/site-docs/shared-budget.html,核对共用额度下的周报费用 — Tollarch 文档,zh-CN,1360,0,43f7914e7805bfa24e2a4877131bcfcc4960dbe1db25d24ec702dbe07d4bf778
+before-upgrade-and-backup-1360-light-zh.png,zh/site-docs/upgrade-and-backup.html,升级与备份 — Tollarch 文档,zh-CN,1360,0,daf0c55f13f91052161645aeb36041cb78eb8dad09ba02790d2819c3ac41e2b3
+after-upgrade-and-backup-1360-light-zh.png,zh/site-docs/upgrade-and-backup.html,升级与备份 — Tollarch 文档,zh-CN,1360,0,a8a3dacf23aeb5850690dba7f926f7be872791e1880c59c60022273a2f924609
+before-index-1360-dark-zh.png,zh/index.html,Tollarch｜管理团队模型权限的开源自托管 AI 网关,zh-CN,1360,0,167f9bea8ef36674b23d6196599b5d37f04f60ee8f0adc0803bf7075543ee75c
+after-index-1360-dark-zh.png,zh/index.html,Tollarch｜管理团队模型权限的开源自托管 AI 网关,zh-CN,1360,0,a0232d9ce6250643996e61c1deb76c78f4f11129c7dc2c7ffa5587c3a6490aef
+before-agent-budget-1360-dark-zh.png,zh/site-docs/shared-budget.html,核对共用额度下的周报费用 — Tollarch 文档,zh-CN,1360,0,c994cb61797a8a88ba36c5949175207d6d4efa197578dc1301658d5827d559d5
+after-agent-budget-1360-dark-zh.png,zh/site-docs/agent-budget.html,排查 Agent 持续扣费 — Tollarch 文档,zh-CN,1360,0,f3f16a698a0139dfe8e3a8a4823765c4af59f49a3d8d9f3ca422dbb1e1273b2d
+before-api-1360-dark-zh.png,zh/site-docs/api.html,HTTP 接口参考（英文） — Tollarch 文档,zh-CN,1360,0,8a1b30bf1165408bf1addde252d763fcd78df3256868f6f1b6de5ae72c91e07a
+after-api-1360-dark-zh.png,zh/site-docs/api.html,HTTP 接口参考（英文） — Tollarch 文档,zh-CN,1360,0,e706bf7b04e7a7b029c2d2aa38e67873110160976d9469150d34b5838d2ec3eb
+before-architecture-1360-dark-zh.png,zh/site-docs/architecture.html,系统架构（英文） — Tollarch 文档,zh-CN,1360,0,918ccba32226eeeac3c397ed6be018dd213380f82c7794be2357d9077f2931a6
+after-architecture-1360-dark-zh.png,zh/site-docs/architecture.html,系统架构（英文） — Tollarch 文档,zh-CN,1360,0,e62495000c35e952b4dae90c3dfc3171841d2de83dfd3a06cc7046619c8b7ae4
+before-coding-budget-1360-dark-zh.png,zh/site-docs/member-setup.html,接入同事和服务账号 — Tollarch 文档,zh-CN,1360,0,c8fcb514af1432622cff3a5aa2c5c40ae5c7f1c9e787c8bccc3028d042337358
+after-coding-budget-1360-dark-zh.png,zh/site-docs/coding-budget.html,Claude Code 和 Codex 预算 — Tollarch 文档,zh-CN,1360,0,87cb6050f0087182b93cca79aa5bf5fd33f931a361b12838b9afd2bd109c2d3a
+before-comparison-1360-dark-zh.png,zh/site-docs/comparison.html,网关选型 — Tollarch 文档,zh-CN,1360,0,967e4c87311c2eff404e279a639bbb8a8b54ce5e0fc4f33342dd302e1149eeec
+after-comparison-1360-dark-zh.png,zh/site-docs/comparison.html,网关选型 — Tollarch 文档,zh-CN,1360,0,7015c2dc5a8fd8fb3eff6a2de014ecf7826bd8af2cf53bd3d890bcd16d4a14d8
+before-connect-provider-1360-dark-zh.png,zh/site-docs/connect-provider.html,接入供应商 — Tollarch 文档,zh-CN,1360,0,d10d9bc8637392aee106eea980900e3e32f26b321199b4eeb117d29f12d6212d
+after-connect-provider-1360-dark-zh.png,zh/site-docs/connect-provider.html,接入供应商 — Tollarch 文档,zh-CN,1360,0,590bae7063993b85dc987b10bc42839170b39154cad33645b04b74f6cf0ee601
+before-facts-1360-dark-zh.png,zh/site-docs/comparison.html,网关选型 — Tollarch 文档,zh-CN,1360,0,967e4c87311c2eff404e279a639bbb8a8b54ce5e0fc4f33342dd302e1149eeec
+after-facts-1360-dark-zh.png,zh/site-docs/facts.html,产品概览 — Tollarch 文档,zh-CN,1360,0,9f8d532e195fb24458e12b8171a450a14a542b7578adb7f546e9be15d100404a
+before-faq-1360-dark-zh.png,zh/site-docs/known-limitations.html,已知限制 — Tollarch 文档,zh-CN,1360,0,21c7b5bc7cf22886083742586a888218137689e7217888e1b63e075162fe13c6
+after-faq-1360-dark-zh.png,zh/site-docs/faq.html,常见问题 — Tollarch 文档,zh-CN,1360,0,3be3dd9bff9f584d13ae67b928288cacc331529e8a69f9b0f56c3eec295ff795
+before-gateway-trial-1360-dark-zh.png,zh/site-docs/comparison.html,网关选型 — Tollarch 文档,zh-CN,1360,0,967e4c87311c2eff404e279a639bbb8a8b54ce5e0fc4f33342dd302e1149eeec
+after-gateway-trial-1360-dark-zh.png,zh/site-docs/gateway-trial.html,四款网关试用指南 — Tollarch 文档,zh-CN,1360,0,11856f5f724437f14eab7dbb6e89491c2cbec99b530565fc03916bc8359bed07
+before-inspect-request-1360-dark-zh.png,zh/site-docs/inspect-request.html,排查请求 — Tollarch 文档,zh-CN,1360,0,81953713a292d6ce8986d4c13408cedfd7cd097043c1cee00b0e499f9670ceb7
+after-inspect-request-1360-dark-zh.png,zh/site-docs/inspect-request.html,排查请求 — Tollarch 文档,zh-CN,1360,0,0e3e727191b52db361c23d9509b97f1632c8d422b8c54a9bfcba4dd9bbb74513
+before-install-1360-dark-zh.png,zh/site-docs/install.html,安装与登录 — Tollarch 文档,zh-CN,1360,0,1ef98a7b2fc3c9069dca98c7ba4e233d6d0689f79530da9fe8a4d8def0b2dd21
+after-install-1360-dark-zh.png,zh/site-docs/install.html,安装与登录 — Tollarch 文档,zh-CN,1360,0,a33da59b412550a44154a357dca9fccb3dc113f420b7676a61543c8be0d68512
+before-invariants-1360-dark-zh.png,zh/site-docs/invariants.html,工程约束（英文） — Tollarch 文档,zh-CN,1360,0,a90ecb7d6d3a53967095597b1c0d1c3bb89774d9a1059052860dad36369b013f
+after-invariants-1360-dark-zh.png,zh/site-docs/invariants.html,工程约束（英文） — Tollarch 文档,zh-CN,1360,0,e12d0023c372d48ffc499bc9cc8808fa4ed8bab13f794a25e127acb034e8f32a
+before-known-limitations-1360-dark-zh.png,zh/site-docs/known-limitations.html,已知限制 — Tollarch 文档,zh-CN,1360,0,21c7b5bc7cf22886083742586a888218137689e7217888e1b63e075162fe13c6
+after-known-limitations-1360-dark-zh.png,zh/site-docs/known-limitations.html,已知限制 — Tollarch 文档,zh-CN,1360,0,9b323c6adaba6e9f48d3fd41f9651e0dadfb02e8dba7c7847d946bf69ef50dae
+before-limits-and-billing-1360-dark-zh.png,zh/site-docs/limits-and-billing.html,花费上限与费用 — Tollarch 文档,zh-CN,1360,0,a1188c173a23986a1e1a91f5692d9b5b97ee06949aafbcec0541c3e9572b2288
+after-limits-and-billing-1360-dark-zh.png,zh/site-docs/limits-and-billing.html,花费上限与费用 — Tollarch 文档,zh-CN,1360,0,6fcddd85cf32db9a0acf3b5b1f88590a2a96322c6a6196d5540449e2b5cb0f41
+before-litellm-alternative-1360-dark-zh.png,zh/site-docs/comparison.html,网关选型 — Tollarch 文档,zh-CN,1360,0,967e4c87311c2eff404e279a639bbb8a8b54ce5e0fc4f33342dd302e1149eeec
+after-litellm-alternative-1360-dark-zh.png,zh/site-docs/litellm-alternative.html,试用 LiteLLM 替代方案 — Tollarch 文档,zh-CN,1360,0,bed1af247c3b295c679c28acd4c5cde59b9deb02f68a00d4e4d9362ed0603f58
+before-member-setup-1360-dark-zh.png,zh/site-docs/member-setup.html,接入同事和服务账号 — Tollarch 文档,zh-CN,1360,0,c8fcb514af1432622cff3a5aa2c5c40ae5c7f1c9e787c8bccc3028d042337358
+after-member-setup-1360-dark-zh.png,zh/site-docs/member-setup.html,接入同事和服务账号 — Tollarch 文档,zh-CN,1360,0,aa1c8e96f7cf877bb9498a2580449e1955a261fdfe41828f155283a3654b75e4
+before-multi-replica-1360-dark-zh.png,zh/site-docs/multi-replica.html,PostgreSQL 多副本部署 — Tollarch 文档,zh-CN,1360,0,b002729a988a28fc5332a43631b71714e555d953ad4279913f089bffacddb069
+after-multi-replica-1360-dark-zh.png,zh/site-docs/multi-replica.html,PostgreSQL 多副本部署 — Tollarch 文档,zh-CN,1360,0,b95398ea708445bde0dc975859ff7d118914c9286f3475d277963b9c1a89d1dc
+before-providers-and-clients-1360-dark-zh.png,zh/site-docs/providers-and-clients.html,供应商与客户端 — Tollarch 文档,zh-CN,1360,0,0d2e1cdb28bdfacc09bb77bf337cb6d6dd9bbb873e22f7539e854caf5da7b77c
+after-providers-and-clients-1360-dark-zh.png,zh/site-docs/providers-and-clients.html,供应商与客户端 — Tollarch 文档,zh-CN,1360,0,8c699a680028fe9d3b69371f6fec77fabcde2bd04270c51f6979739b460b01cf
+before-roadmap-1360-dark-zh.png,zh/site-docs/roadmap.html,路线图 — Tollarch 文档,zh-CN,1360,0,03ece72fe06e47569e07384e5b493dab34c5791c331d47ef7f0b3893a816cd55
+after-roadmap-1360-dark-zh.png,zh/site-docs/roadmap.html,路线图 — Tollarch 文档,zh-CN,1360,0,d0139db981136c3e4a6c68a68c6b2a9997483fc563cb4ccda2dbedf1c6d38365
+before-shared-budget-1360-dark-zh.png,zh/site-docs/shared-budget.html,核对共用额度下的周报费用 — Tollarch 文档,zh-CN,1360,0,c994cb61797a8a88ba36c5949175207d6d4efa197578dc1301658d5827d559d5
+after-shared-budget-1360-dark-zh.png,zh/site-docs/shared-budget.html,核对共用额度下的周报费用 — Tollarch 文档,zh-CN,1360,0,0d086732bdd24ffb01bdc623352bc0afc9eb7df9b67d41e12859ee27c00416ba
+before-upgrade-and-backup-1360-dark-zh.png,zh/site-docs/upgrade-and-backup.html,升级与备份 — Tollarch 文档,zh-CN,1360,0,76bff6c8125eb038c7362bfca38ea64f98c56aecf80bb3b6877464370a0917ee
+after-upgrade-and-backup-1360-dark-zh.png,zh/site-docs/upgrade-and-backup.html,升级与备份 — Tollarch 文档,zh-CN,1360,0,0217acd35f802271a5405107cab3b4172229c15e335ee822dab9cbcadaa7a547
+before-index-1360-light-en.png,index.html,"Tollarch · Open-source, self-hosted AI gateway for organization-wide model access",en,1360,0,e756c42ff0b6ba8e498ddb42d17b5026ce2afbaf4f942adf7f2f8e8f87ff08df
+after-index-1360-light-en.png,index.html,"Tollarch · Open-source, self-hosted AI gateway for organization-wide model access",en,1360,0,4ff5d78c0c35dd4d86db07448225d7465648ff8eb7b19c2b4a233f8fecf03e5c
+before-agent-budget-1360-light-en.png,site-docs/shared-budget.html,Check a shared budget — Tollarch Docs,en,1360,0,86f16d5307728be31380fdbb07e02ecbaaa94b500b8561e9fa61ef715f063d64
+after-agent-budget-1360-light-en.png,site-docs/agent-budget.html,Stop repeated charges — Tollarch Docs,en,1360,0,2cb579144d60bd6d82ba9a8b1a882a7a0a0caa132a4f9139809f5ff559763753
+before-api-1360-light-en.png,site-docs/api.html,HTTP API reference — Tollarch Docs,en,1360,0,175c391b65d391a12ae5da0cfaa483823f8808b8b5b40f2f73b64b5693d1b61f
+after-api-1360-light-en.png,site-docs/api.html,HTTP API reference — Tollarch Docs,en,1360,0,c2617a5c484c3b0a0a8408e13642ee4e0a29ef86877ab2002df05f8101da104c
+before-architecture-1360-light-en.png,site-docs/architecture.html,Architecture — Tollarch Docs,en,1360,0,8c4756d331d78fa0527ac65f4b73271ba9c672a83fdca6e4f995f996148bffa9
+after-architecture-1360-light-en.png,site-docs/architecture.html,Architecture — Tollarch Docs,en,1360,0,afca4b21f50a9d8bd270f625a74944e8afb162652f2562960394b6732ac887e7
+before-coding-budget-1360-light-en.png,site-docs/member-setup.html,Connect people and service accounts — Tollarch Docs,en,1360,0,c53d81c4a6f27b037681ea870adc2a6f59eebfb9e826e96308a4b3700c6249c6
+after-coding-budget-1360-light-en.png,site-docs/coding-budget.html,Claude Code and Codex budgets — Tollarch Docs,en,1360,0,1e88e71daf7329e21d62f66e37aa5671c3e2f32ae4af341cd80f06d94b6b012c
+before-comparison-1360-light-en.png,site-docs/comparison.html,Choosing a gateway — Tollarch Docs,en,1360,0,99cb69afa1efaba65b5720f465e224047e69f0a038d13be83f6fd395a0ad8612
+after-comparison-1360-light-en.png,site-docs/comparison.html,Choosing a gateway — Tollarch Docs,en,1360,0,a8de535567a82aef9e9a01eede8cabfac6ff69148098e7117a62c72258a51a8e
+before-connect-provider-1360-light-en.png,site-docs/connect-provider.html,Connect a provider — Tollarch Docs,en,1360,0,66a7e5e9fa4384023d8e679254c1b61fc5fcedfdedaa76b6de454a808a03feec
+after-connect-provider-1360-light-en.png,site-docs/connect-provider.html,Connect a provider — Tollarch Docs,en,1360,0,613da5136f4940b40751718f8c36962da61c1c26efcb06208c16f290e6df59f0
+before-facts-1360-light-en.png,site-docs/comparison.html,Choosing a gateway — Tollarch Docs,en,1360,0,99cb69afa1efaba65b5720f465e224047e69f0a038d13be83f6fd395a0ad8612
+after-facts-1360-light-en.png,site-docs/facts.html,Tollarch at a glance — Tollarch Docs,en,1360,0,37d834c8e932e1e4d6391bc8b21b1ac6d7e9866a61a5d7d4b3a36afe7f42879c
+before-faq-1360-light-en.png,site-docs/known-limitations.html,Known limitations — Tollarch Docs,en,1360,0,b68d455b44cf1ed2ca3ae0c6a6b57580227ad36dfda8082d5f6c5d533e23b2f7
+after-faq-1360-light-en.png,site-docs/faq.html,Frequently asked questions — Tollarch Docs,en,1360,0,cd70a74c0962351b0a47389c179a443cd67452bd9b3069eae3d9b84e43579727
+before-gateway-trial-1360-light-en.png,site-docs/comparison.html,Choosing a gateway — Tollarch Docs,en,1360,0,99cb69afa1efaba65b5720f465e224047e69f0a038d13be83f6fd395a0ad8612
+after-gateway-trial-1360-light-en.png,site-docs/gateway-trial.html,Compare four gateways — Tollarch Docs,en,1360,0,0e9f1758f03369233c9e396af4eb04d13d91a2094c330134e1219e65421b645a
+before-inspect-request-1360-light-en.png,site-docs/inspect-request.html,Investigate a request — Tollarch Docs,en,1360,0,4ec426fb01f0b3507819fbcb0ade0d3b333dc085fec472fa33b9c6e9ba4cfc65
+after-inspect-request-1360-light-en.png,site-docs/inspect-request.html,Investigate a request — Tollarch Docs,en,1360,0,5f62ddd2cb508590b46d33db14b2042cb3f89442d6b712798811b8e12a644bff
+before-install-1360-light-en.png,site-docs/install.html,Install Tollarch — Tollarch Docs,en,1360,0,101bba34c78a910fef6b6bf2c603bea86af903518eb0ea9e548290ec03ab11c9
+after-install-1360-light-en.png,site-docs/install.html,Install Tollarch — Tollarch Docs,en,1360,0,eeaf78f244c504e733c79002a80c397ac8fc06c5853aaec4f57963d34544ea4d
+before-invariants-1360-light-en.png,site-docs/invariants.html,Engineering invariants — Tollarch Docs,en,1360,0,c126010f43463bd0839ee955e1cc2259df5c04c4fb02651c3e45c678deddc78c
+after-invariants-1360-light-en.png,site-docs/invariants.html,Engineering invariants — Tollarch Docs,en,1360,0,dab5ed4a4c87fca59525dfa6b9bd783b64d84875e2e32178e59ae7599861ffe5
+before-known-limitations-1360-light-en.png,site-docs/known-limitations.html,Known limitations — Tollarch Docs,en,1360,0,b68d455b44cf1ed2ca3ae0c6a6b57580227ad36dfda8082d5f6c5d533e23b2f7
+after-known-limitations-1360-light-en.png,site-docs/known-limitations.html,Known limitations — Tollarch Docs,en,1360,0,315efcd4aa431b1ce7d2ea76c444c31d60346e16d21661140ecba3937d0f8371
+before-limits-and-billing-1360-light-en.png,site-docs/limits-and-billing.html,Spending limits and costs — Tollarch Docs,en,1360,0,0ff90f9d5d04212305af743289ee7229dbbeb0def6d98e86d918ebf6bbda76bb
+after-limits-and-billing-1360-light-en.png,site-docs/limits-and-billing.html,Spending limits and costs — Tollarch Docs,en,1360,0,03ca5f6a7e1065744cba9cecb868d5bdfdc73c779c62a9eb0123c9c58e9dca81
+before-litellm-alternative-1360-light-en.png,site-docs/comparison.html,Choosing a gateway — Tollarch Docs,en,1360,0,99cb69afa1efaba65b5720f465e224047e69f0a038d13be83f6fd395a0ad8612
+after-litellm-alternative-1360-light-en.png,site-docs/litellm-alternative.html,A LiteLLM migration trial — Tollarch Docs,en,1360,0,64ee6b98c22372ab5eabc08206225a5440cf62384318e2671cffa8ac39a6a169
+before-member-setup-1360-light-en.png,site-docs/member-setup.html,Connect people and service accounts — Tollarch Docs,en,1360,0,c53d81c4a6f27b037681ea870adc2a6f59eebfb9e826e96308a4b3700c6249c6
+after-member-setup-1360-light-en.png,site-docs/member-setup.html,Connect people and service accounts — Tollarch Docs,en,1360,0,4b09183276806bd610ed5f43fb4386b759ca4992946fc56143cdb7d51283ddb9
+before-multi-replica-1360-light-en.png,site-docs/multi-replica.html,Multiple replicas on PostgreSQL — Tollarch Docs,en,1360,0,73fb8bf2e645a682bc63876c876a693735d77102f9a9560bf00feeab453211b8
+after-multi-replica-1360-light-en.png,site-docs/multi-replica.html,Multiple replicas on PostgreSQL — Tollarch Docs,en,1360,0,3dd0c830f6829b080242f3831f9f87e03fb367a63a113172d0d65beeac20f4df
+before-providers-and-clients-1360-light-en.png,site-docs/providers-and-clients.html,Providers and clients — Tollarch Docs,en,1360,0,dd0d9dfe0a308c744919e9672bcd562632f74a6e99cc1efe266ae868573fee20
+after-providers-and-clients-1360-light-en.png,site-docs/providers-and-clients.html,Providers and clients — Tollarch Docs,en,1360,0,9fba730005d8d48dbf61731ed8195ff8b28e04f4d0bea3818b9d81bcfd16cc1a
+before-roadmap-1360-light-en.png,site-docs/roadmap.html,Roadmap — Tollarch Docs,en,1360,0,73811277a680874c214fea287dafd6798667e6f2bd3fd371280fad4bf6d12251
+after-roadmap-1360-light-en.png,site-docs/roadmap.html,Roadmap — Tollarch Docs,en,1360,0,35a95359d3b3ed677a7f2e78c23251752b3f98969da678660838f7d5ddf4be58
+before-shared-budget-1360-light-en.png,site-docs/shared-budget.html,Check a shared budget — Tollarch Docs,en,1360,0,86f16d5307728be31380fdbb07e02ecbaaa94b500b8561e9fa61ef715f063d64
+after-shared-budget-1360-light-en.png,site-docs/shared-budget.html,Check a shared budget — Tollarch Docs,en,1360,0,87b92707dad253e9c34ba4cac06621c4eef35bf6ec4954f090751c6396bc97b3
+before-upgrade-and-backup-1360-light-en.png,site-docs/upgrade-and-backup.html,Upgrade and backup — Tollarch Docs,en,1360,0,595a1727ce9c4ee41ad6dc5440b5d2dac16f8e3d8bc4a59d3fca74067093200c
+after-upgrade-and-backup-1360-light-en.png,site-docs/upgrade-and-backup.html,Upgrade and backup — Tollarch Docs,en,1360,0,e46fe2bb54e823af180307b5efdd7c867a6697b37b476c40da077aa7763647d2
+before-index-1360-dark-en.png,index.html,"Tollarch · Open-source, self-hosted AI gateway for organization-wide model access",en,1360,0,f7b77ee1acdbf5e002794d4c19dc843f6a3f0cc9c2eed3d9f88d89a5232bca53
+after-index-1360-dark-en.png,index.html,"Tollarch · Open-source, self-hosted AI gateway for organization-wide model access",en,1360,0,c701786f922b0bedb220f1e1fb018666e0ee695c0fb88adf1e8d5e4a28ee33e2
+before-agent-budget-1360-dark-en.png,site-docs/shared-budget.html,Check a shared budget — Tollarch Docs,en,1360,0,591b096216bde9d4e5a38913d3fb8b1238c4c45272b05cb6bcff3b7d1b100e40
+after-agent-budget-1360-dark-en.png,site-docs/agent-budget.html,Stop repeated charges — Tollarch Docs,en,1360,0,8ac99223d183f7868947b272c185923356bb5c63c9bf6efc2dcbe9dcbf0981e3
+before-api-1360-dark-en.png,site-docs/api.html,HTTP API reference — Tollarch Docs,en,1360,0,ddb02c1cf1dfe5628dfdfcfde67fc8b933f047e29be98360a30d561ff70c5a36
+after-api-1360-dark-en.png,site-docs/api.html,HTTP API reference — Tollarch Docs,en,1360,0,294c5321dbe7241f747beed8b8b463673a37f997268e619a703b7064a492a22e
+before-architecture-1360-dark-en.png,site-docs/architecture.html,Architecture — Tollarch Docs,en,1360,0,ff0a573c03ae6db8610aa23009e33d9ee4d0531744df618908b712489802c54d
+after-architecture-1360-dark-en.png,site-docs/architecture.html,Architecture — Tollarch Docs,en,1360,0,bebb3c7cad56618f1adde432d149b20e15a425d98c181407f1ed570d0155581a
+before-coding-budget-1360-dark-en.png,site-docs/member-setup.html,Connect people and service accounts — Tollarch Docs,en,1360,0,4c30783a0fee7959a6c62fd104cc53b9b2f9315b77c02167e064205b1d98cc33
+after-coding-budget-1360-dark-en.png,site-docs/coding-budget.html,Claude Code and Codex budgets — Tollarch Docs,en,1360,0,b5d45c8f67cd3ee6ccb9033f6773ee961e3e1026bac51ed38a0b5ed607760e28
+before-comparison-1360-dark-en.png,site-docs/comparison.html,Choosing a gateway — Tollarch Docs,en,1360,0,2cefeb5263775236a55313fc4974d577c331cda7d7ce5c6bc82d3436f876aadb
+after-comparison-1360-dark-en.png,site-docs/comparison.html,Choosing a gateway — Tollarch Docs,en,1360,0,2ef95360f435b15b1afa5b64e8ef0f24fb4b93062cf0eb6684821488858b6807
+before-connect-provider-1360-dark-en.png,site-docs/connect-provider.html,Connect a provider — Tollarch Docs,en,1360,0,d0c5f80baa36d351ef2a20cef7e78d0aa4b0813e7a6506976718db32d7a7a041
+after-connect-provider-1360-dark-en.png,site-docs/connect-provider.html,Connect a provider — Tollarch Docs,en,1360,0,fdf734b68bb0934011684dbf9a66e28f0faecaa9b355f2191e35e2588ba0dd98
+before-facts-1360-dark-en.png,site-docs/comparison.html,Choosing a gateway — Tollarch Docs,en,1360,0,2cefeb5263775236a55313fc4974d577c331cda7d7ce5c6bc82d3436f876aadb
+after-facts-1360-dark-en.png,site-docs/facts.html,Tollarch at a glance — Tollarch Docs,en,1360,0,8fbb84dbd2aa39ce5dc8bd1b989758ebd84943229d45da437fdaa4105272a01f
+before-faq-1360-dark-en.png,site-docs/known-limitations.html,Known limitations — Tollarch Docs,en,1360,0,f13db66c9fa195109e11ef202135ce4fbd98fa9bc5972964f027e2c07af9897d
+after-faq-1360-dark-en.png,site-docs/faq.html,Frequently asked questions — Tollarch Docs,en,1360,0,076f8a627fb477b5f7b17c8633a6b505c065a0c30513ac960cf4f9819de08e59
+before-gateway-trial-1360-dark-en.png,site-docs/comparison.html,Choosing a gateway — Tollarch Docs,en,1360,0,2cefeb5263775236a55313fc4974d577c331cda7d7ce5c6bc82d3436f876aadb
+after-gateway-trial-1360-dark-en.png,site-docs/gateway-trial.html,Compare four gateways — Tollarch Docs,en,1360,0,3b7fe3849e42917aba4de4234f51c058195c24d8bc70e3f7720187dcc3024451
+before-inspect-request-1360-dark-en.png,site-docs/inspect-request.html,Investigate a request — Tollarch Docs,en,1360,0,e9f5bc0f4b18a9d3ef8d60a300609e64e912fbc6da28578b6ffb49c6e080150f
+after-inspect-request-1360-dark-en.png,site-docs/inspect-request.html,Investigate a request — Tollarch Docs,en,1360,0,cd5096f8db66dc5a3ae945cb217e9ed41a98cca7a00556a2a88aa4d7b65fb992
+before-install-1360-dark-en.png,site-docs/install.html,Install Tollarch — Tollarch Docs,en,1360,0,72702d1a4c3a4b97e8297b59ea21e4ac15b70ed18daafee00137dde29f0b7954
+after-install-1360-dark-en.png,site-docs/install.html,Install Tollarch — Tollarch Docs,en,1360,0,f5388124c464158e11f78177068ce6276b5ceba0803d31e7c9073ffcee3d7a52
+before-invariants-1360-dark-en.png,site-docs/invariants.html,Engineering invariants — Tollarch Docs,en,1360,0,412d275471474ab84d8f8ce52eb93c50476db466986b476825b5ff98bc76400f
+after-invariants-1360-dark-en.png,site-docs/invariants.html,Engineering invariants — Tollarch Docs,en,1360,0,d2589dcd07c5fa9e95d8179fc35a5792ea59bda6a122f0f6f9baeffcceaf5bb2
+before-known-limitations-1360-dark-en.png,site-docs/known-limitations.html,Known limitations — Tollarch Docs,en,1360,0,f13db66c9fa195109e11ef202135ce4fbd98fa9bc5972964f027e2c07af9897d
+after-known-limitations-1360-dark-en.png,site-docs/known-limitations.html,Known limitations — Tollarch Docs,en,1360,0,6f0f1b3b27a2aec88cda28b6583214763fef7a7f313731117c39b3c6f658f2a8
+before-limits-and-billing-1360-dark-en.png,site-docs/limits-and-billing.html,Spending limits and costs — Tollarch Docs,en,1360,0,e5ef3e2513247ef61d3091dcade2ce6ab81386d812fb8d2dca2363f0103c0008
+after-limits-and-billing-1360-dark-en.png,site-docs/limits-and-billing.html,Spending limits and costs — Tollarch Docs,en,1360,0,7111bb6ad44a36877eb80908a490cb740341b379e6a24f568df9da07653359ca
+before-litellm-alternative-1360-dark-en.png,site-docs/comparison.html,Choosing a gateway — Tollarch Docs,en,1360,0,2cefeb5263775236a55313fc4974d577c331cda7d7ce5c6bc82d3436f876aadb
+after-litellm-alternative-1360-dark-en.png,site-docs/litellm-alternative.html,A LiteLLM migration trial — Tollarch Docs,en,1360,0,c07f0d7c4c62792a1f2f8765c8fecf5d5b50791a3d359ee55ab5470c9b748457
+before-member-setup-1360-dark-en.png,site-docs/member-setup.html,Connect people and service accounts — Tollarch Docs,en,1360,0,4c30783a0fee7959a6c62fd104cc53b9b2f9315b77c02167e064205b1d98cc33
+after-member-setup-1360-dark-en.png,site-docs/member-setup.html,Connect people and service accounts — Tollarch Docs,en,1360,0,66f957a1237ead882b7e2a07c4a7517ef85136e38ef08174974d4c040e75baf9
+before-multi-replica-1360-dark-en.png,site-docs/multi-replica.html,Multiple replicas on PostgreSQL — Tollarch Docs,en,1360,0,f9cf049c6f2614f922bf9111340d5dc2d20fd4fb060f8cb58e54d6b90bf9dc90
+after-multi-replica-1360-dark-en.png,site-docs/multi-replica.html,Multiple replicas on PostgreSQL — Tollarch Docs,en,1360,0,10b2a762b8725f45315f801ab0a122ed92d165ee414d51e91f7ef96b9447115e
+before-providers-and-clients-1360-dark-en.png,site-docs/providers-and-clients.html,Providers and clients — Tollarch Docs,en,1360,0,e7faafce932070e3f771bc26273dae0efd8f9475112a970d3e7d2f6fec0dd0af
+after-providers-and-clients-1360-dark-en.png,site-docs/providers-and-clients.html,Providers and clients — Tollarch Docs,en,1360,0,9d57f273375614c4cdd2dcc934a9578bfc80a1974b95a3a5051947527be73321
+before-roadmap-1360-dark-en.png,site-docs/roadmap.html,Roadmap — Tollarch Docs,en,1360,0,6b00bd575f1f4ef317c05e2cc4e40f5fc17d70e5b6b563e485505e19a33fb721
+after-roadmap-1360-dark-en.png,site-docs/roadmap.html,Roadmap — Tollarch Docs,en,1360,0,af2aef5311ce9a14e15e719417dcfe253e36b9c8acfc19a1d4eea75df0e42d10
+before-shared-budget-1360-dark-en.png,site-docs/shared-budget.html,Check a shared budget — Tollarch Docs,en,1360,0,591b096216bde9d4e5a38913d3fb8b1238c4c45272b05cb6bcff3b7d1b100e40
+after-shared-budget-1360-dark-en.png,site-docs/shared-budget.html,Check a shared budget — Tollarch Docs,en,1360,0,c764330ca17b972382375244f4ff6417fc4eaa1dcc1850570e345c063eb19b51
+before-upgrade-and-backup-1360-dark-en.png,site-docs/upgrade-and-backup.html,Upgrade and backup — Tollarch Docs,en,1360,0,ebe096a1a06e753dbae0ea75dd8d09e6bd7cb865e7c531103d7e8e2ae7b54a5b
+after-upgrade-and-backup-1360-dark-en.png,site-docs/upgrade-and-backup.html,Upgrade and backup — Tollarch Docs,en,1360,0,fa7bda4102b0cac322f00990e9c06fb1e9b1edc340b987a4730a5094e30d5dac
