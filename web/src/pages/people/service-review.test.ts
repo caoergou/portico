@@ -60,7 +60,7 @@ it("shows two unattended jobs with separate review and handover actions", () => 
   expect(html).toContain('data-testid="inbox-sa-assign-svc-digest"')
   expect(html).toContain("Select a new owner")
   expect(html).not.toContain("Lisa")
-  expect(html).toContain("Requests this month: 6 · $15.00")
+  expect(html).toContain("Requests this month: 6 · $15.00 · Includes recorded tool calls and refusals. Excludes administrator tests.")
   expect(html).toContain("Last request 2026-11-06 08:15 UTC")
   expect(html).toContain("No spending limit applies")
   expect(html).toContain("No billing group assigned")
@@ -149,7 +149,7 @@ it("keeps activity and warnings in the list, with a single manage action per acc
   expect(html).not.toContain("<details open")
   const summary = html.split('<div id="sa-details-')[0]
   expect(summary).toContain("Owner · former")
-  expect(summary).toContain("Requests this month: 6 · $15.00")
+  expect(summary).toContain("Requests this month: 6 · $15.00 · Includes recorded tool calls and refusals. Excludes administrator tests.")
   expect(summary).toContain("Needs a new owner")
   expect(summary.match(/<button/g)).toHaveLength(2) // New service account, Manage
   expect(summary).toContain('aria-controls="sa-details-svc%26brief" aria-expanded="false"')
