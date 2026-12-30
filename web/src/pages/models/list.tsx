@@ -15,7 +15,7 @@ import { type Account, type Directory, type Model } from "./data"
 import { count, Mark, unpricedEffect } from "./facts"
 import { PassedRecords, protocolName, resultTitle, SupplierDot } from "./result"
 import { StateDot, stateText } from "../status/verdict"
-import { firstSupplier, suppliersOf, testSupplier, trouble, type Result, type TestOutcome } from "./suppliers"
+import { firstSupplier, rowName, suppliersOf, testSupplier, trouble, type Result, type Supplier, type TestOutcome } from "./suppliers"
 import { completePrice } from "./validation"
 
 function TotalTime({ summary }: { summary: Model["s"] }) {
@@ -64,7 +64,10 @@ export function ModelRow({ model, d, accounts, refresh, open }: RowProps) {
   React.useEffect(() => () => flight.current?.abort(), [])
   const suppliers = suppliersOf(model, d, accounts)
   const first = firstSupplier(model, suppliers)
-  const provider = first && (first.account?.name || d.channel_status[first.row.routes[0].id]?.supplier_name)
+  // Without a name the supplier falls back to an internal ID. Keep it out of the list.
+  const label = (supplier: Supplier) => supplier.account?.name || d.channel_status[supplier.row.routes[0].id]?.supplier_name
+    ? rowName(supplier) : ""
+  const provider = first && label(first)
   const price = listPrice(s)
   const requests = s.requests_30d
   const success = s.success_rate_30d
@@ -91,8 +94,9 @@ export function ModelRow({ model, d, accounts, refresh, open }: RowProps) {
   const mark = unpricedEffect(t, s.unpriced_effect, "mark")
   const failed = outcome?.results.find((r) => !r.ok)
   const note = s.supplier_note && s.supplier_note in notes ? t(notes[s.supplier_note as keyof typeof notes]) : ""
-  // The state above is the one of the first choice. A provider in another state that needs a look, or that is off, is named.
-  const others = note ? [] : suppliers.filter(({ status: { status } }) => status !== s.supplier_status && (status === "disabled" || trouble(status) > 0))
+  // The backup note says which choice works. It never says which providers are off.
+  const others = suppliers.filter(({ status: { status } }) =>
+    status !== s.supplier_status && (status === "disabled" || (!note && trouble(status) > 0)))
   const line = (r: Result) => who + (outcome?.works ? protocolName(d, r.protocol) + " " : "") + resultTitle(t, r) + " · " + exactDuration(r.elapsed_ms, locale, t)
   return (
     <li data-model-row={key} className="grid grid-cols-12 items-center gap-x-4 gap-y-1 py-3"
@@ -141,9 +145,13 @@ export function ModelRow({ model, d, accounts, refresh, open }: RowProps) {
       </p>
       <div role="status" className="col-span-12 min-w-0 text-sm @max-4xl:order-last @4xl:col-span-2">
         <SupplierDot status={s.supplier_status ?? "unknown"} testing={testing} />
-        {others.map(({ key, name, status: { status } }) => <div key={key} data-other-state={status} className="text-xs wrap-anywhere">
-          <StateDot state={status}>{stateText(t, status)} · {name}</StateDot>
-        </div>)}
+        {others.map(other => {
+          const { status } = other.status
+          const name = label(other)
+          return <div key={other.key} data-other-state={status} className="text-xs wrap-anywhere">
+            <StateDot state={status}>{stateText(t, status)}{name && " · " + name}</StateDot>
+          </div>
+        })}
         {failedTest instanceof PortalError ? <PortalErrorView error={failedTest} /> : !testing && (
           <p data-row-result="" className="text-xs wrap-anywhere text-muted-foreground">
             {failedTest ? t(failedTest) : failed ? line(failed)
