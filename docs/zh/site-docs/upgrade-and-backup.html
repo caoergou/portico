@@ -124,6 +124,7 @@
 <li>记录当前镜像摘要、配置和模型名，备份数据库和独立的密钥卷。PostgreSQL 继续使用原库。SQLite 沿用原卷和原文件名，显式把 <code>TOLLARCH_DATABASE</code> 设为容器内实际路径，例如 <code>/var/lib/tollarch/portico.db</code>。在新目录挂载旧卷时要同步改路径。</li>
 <li>把原有设置转为 <code>TOLLARCH_*</code>，保留原值和密钥来源。启动命令改为 <code>tollarch-server</code>。同步更新挂载、探针和监控。若<a href="https://github.com/caoergou/tollarch-plugins/blob/main/docs/upgrade-and-withdrawal.zh-CN.md">已安装插件</a>，将签名包复制到新目录，副本后缀由 <code>*.portico.json</code> 改为 <code>*.tollarch.json</code>。文件内容、公钥和报告挂载保持不变。原有模型名按配置保留，切换示例槽位时同步更新授权和客户端。不要同时更换封存密钥。</li>
 <li>先启动一个副本。新版沿用旧的个人密钥，新增密钥以 <code>tla_</code> 开头。核对管理员登录、模型、余额、未结算记录、旧请求 ID 和一笔测试请求。配置文件中的静态密钥会得到新编号，跨版本查账请使用请求 ID。响应头改为 <code>X-Tollarch-Request-Id</code>。同步更新代理、插件和客户端发出的 <code>X-Portico-*</code> 请求头，包括会话与任务 ID。新版只识别 <code>X-Tollarch-*</code>。</li>
+<li>恢复流量前，检查归档规则和授权插件是否按静态密钥的 <code>cfg_</code> 编号匹配。将规则中的旧编号替换为新编号，核对实际留存级别和授权结果。保留旧编号，用于查询历史归档和账本。</li>
 <li>成员可继续使用仍有效的个人密钥。换命令行工具时先备份客户端文件，用旧版 <code>portico reset --all</code> 还原托管的设置，再用 <code>tollarch login</code> 和 <code>tollarch setup</code> 重新配置。遇到手改冲突先对比备份，保留用户修改。</li>
 <li>验证通过再恢复流量。失败时先停新版，保留故障副本，恢复配套的旧镜像、配置、升级前数据库和密钥。若已恢复流量，先核对新增账目，直接恢复旧快照会丢掉这些记录。</li>
 </ol>
