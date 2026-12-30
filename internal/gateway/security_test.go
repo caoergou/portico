@@ -517,6 +517,9 @@ func TestServerLimitsAndBodyCap(t *testing.T) {
 		srv.IdleTimeout != DefaultIdleTimeout || srv.MaxHeaderBytes != DefaultMaxHeaderBytes || srv.WriteTimeout != 0 {
 		t.Fatalf("unexpected HTTP server timeouts: %+v", srv)
 	}
+	if srv.Protocols == nil || !srv.Protocols.HTTP1() || !srv.Protocols.HTTP2() || !srv.Protocols.UnencryptedHTTP2() {
+		t.Fatalf("unexpected HTTP server protocols: %+v", srv.Protocols)
+	}
 
 	oversized := `{"name":"` + strings.Repeat("x", 80<<10) + `"}`
 	req := httptest.NewRequest("POST", "/portal/api/keys", strings.NewReader(oversized))

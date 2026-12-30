@@ -1059,13 +1059,19 @@ const (
 	DefaultMaxHeaderBytes    = 32 << 10
 )
 
-// NewHTTPServer returns an http.Server with defensive gateway timeouts and limits.
+// NewHTTPServer returns an http.Server with defensive gateway timeouts, limits,
+// and support for HTTP/1.1, TLS HTTP/2, and unencrypted prior-knowledge HTTP/2 (h2c).
 func (g *Gateway) NewHTTPServer(addr string) *http.Server {
 	// 加载持久化设置后才开始接流量；读取失败时后续请求仍按隐藏处理并重试。
 	g.visibility()
+	protocols := new(http.Protocols)
+	protocols.SetHTTP1(true)
+	protocols.SetHTTP2(true)
+	protocols.SetUnencryptedHTTP2(true)
 	return &http.Server{
 		Addr:              addr,
 		Handler:           g.Handler(),
+		Protocols:         protocols,
 		ReadHeaderTimeout: DefaultReadHeaderTimeout,
 		ReadTimeout:       DefaultReadTimeout,
 		IdleTimeout:       DefaultIdleTimeout,
