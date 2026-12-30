@@ -381,7 +381,7 @@ func measureReplicaAffinity(t *testing.T, replicas []*env, lb *httptest.Server, 
 				if reply.Usage.Details.Cached == 80 {
 					reportedCacheHits++
 				}
-				event, ok := replicas[index].g.SessionAffinityEventForRequest(r.id)
+				event, ok := fixtureAffinityDecision(replicas[index].g, r.id)
 				if !ok {
 					t.Fatal("missing affinity verdict")
 				}
