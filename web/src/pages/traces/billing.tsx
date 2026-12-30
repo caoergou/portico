@@ -15,6 +15,7 @@ import { fundingName } from "./funding"
 import { shortSessionId } from "../sessions/data"
 import {
   BILLING_PAGE_SIZE,
+  BILLING_STATES,
   billingQueryPath,
   isAssignableBillingGroup,
   DEFAULT_BILLING_RANGE,
@@ -22,7 +23,7 @@ import {
   type BillingEntry,
   type BillingReport,
 } from "./billing-data"
-import { BillingGroupsTable, BillingRequestsTable, BillingSummary, UNALLOCATED_VALUE } from "./billing-tables"
+import { BillingGroupsTable, BillingRequestsTable, BillingSummary, stateLabelKey, UNALLOCATED_VALUE } from "./billing-tables"
 import { period, queryModelFilter, type DefaultBounds } from "./data"
 import { moveDays, presets } from "./filters"
 import { QueryPeriod } from "./query-period"
@@ -88,6 +89,7 @@ export function BillingView({
   const teamValue = query.get("unallocated") === "true" ? UNALLOCATED_VALUE : (query.get("team_id") ?? "")
   const userValue = query.get("user") ?? ""
   const runValue = query.get("run_id") ?? ""
+  const stateValue = query.get("billing_state") ?? ""
   const testsExcluded = query.get("tests") === "exclude"
   const testsValue = testsExcluded ? "exclude" : ""
 
@@ -126,6 +128,13 @@ export function BillingView({
       options: senderOptions,
     },
     {
+      id: "billing_state",
+      kind: "choice",
+      label: t("billing.colState"),
+      value: stateValue,
+      options: BILLING_STATES.map((value) => ({ value, label: t(stateLabelKey(value)) })),
+    },
+    {
       id: "tests",
       kind: "choice",
       label: t("billing.tests"),
@@ -158,7 +167,7 @@ export function BillingView({
   }
 
   function clearFilters() {
-    update({ team_id: "", unallocated: "", user: "", run_id: "", tests: "", subscription: "", funding: "", model: "", capability: "" })
+    update({ team_id: "", unallocated: "", user: "", run_id: "", billing_state: "", tests: "", subscription: "", funding: "", model: "", capability: "" })
   }
 
   const savedPeriod = period(query)
@@ -193,6 +202,7 @@ export function BillingView({
         />
         <p data-testid="billing-scope" className="text-xs text-muted-foreground">
           {t("billing.scope", zoneLabel, t(testsExcluded ? "billing.scopeTestsOut" : "billing.scopeTestsIn"))}
+          {stateValue && data && !updating && !report.error && <> {t("billing.csvScope")}</>}
         </p>
       </div>
 
@@ -205,7 +215,11 @@ export function BillingView({
       ) : data && (
         <div data-state={data.count > 0 ? "ready" : "empty"} aria-busy={updating} className="relative space-y-6 aria-busy:opacity-60">
           {updating && <PortalRefreshing />}
-          <BillingSummary data={data} />
+          <BillingSummary
+            data={data}
+            billingState={stateValue}
+            onSelectState={(next) => handleFilterChange("billing_state", next)}
+          />
           {data.count === 0 ? (
             <PortalEmpty
               testId="billing-empty"

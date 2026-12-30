@@ -1149,6 +1149,25 @@ test('billing by group reconciles totals per currency, drills into a group, filt
   assert.equal(new URL(csvCall.url).searchParams.get('team_id'), 'eng');
   assert.equal(new URL(csvCall.url).search, new URL(latestBilling.url).search);
 
+  // Summary counts narrow the same selection as the chip, including the export.
+  for (const state of ['not_billed', 'zero', 'unpriced', 'running']) {
+    const count = () => ui.el.by('data-billing-state', state);
+    assert.equal(count().getAttribute('aria-pressed'), 'false');
+    await count().click();
+    assert.equal(count().getAttribute('aria-pressed'), 'true');
+    assert.equal(ui.el.by('data-filter', 'billing_state').getAttribute('data-value'), state);
+    const report = new URL(ui.calls.filter(c => c.url.includes('/admin/api/usage/billing?')).at(-1).url);
+    assert.equal(report.searchParams.get('billing_state'), state);
+    assert.equal(report.searchParams.get('team_id'), 'eng');
+    assert.equal(report.searchParams.get('subscription_zeros'), state === 'zero' ? 'exclude' : null);
+    await ui.click('Export CSV');
+    const csv = new URL(ui.calls.filter(c => c.url.includes('/admin/api/usage/export.csv?')).at(-1).url);
+    assert.equal(csv.search, report.search);
+    await count().click();
+    assert.equal(new URL(ui.win.location.href).searchParams.has('billing_state'), false);
+    assert.equal(count().getAttribute('aria-pressed'), 'false');
+  }
+
   // Clicking a task in Requests shows the removable chip with full hash in title.
   await ui.el.by('aria-label', 'Filter by task #a1b2c3d4').click();
   const taskChip = ui.el.by('data-filter', 'run_id');

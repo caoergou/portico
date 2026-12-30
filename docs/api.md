@@ -1102,6 +1102,10 @@ For manual setup, replace `<TOLLARCH_API_KEY>` in the Claude Code snippet before
 
 `GET /admin/api/usage/billing` returns settled totals in integer micro-units grouped by billing group and billing currency, with up to 100 request records for drilling down. Use `offset` to page through the request records. For an open period, pass the same fixed `to` timestamp on every page to keep newer requests out of the selection. Totals always cover the full selection. Use the same query on `GET /admin/api/usage/export.csv` to download the selection. Both accept UTC `month=YYYY-MM` or `from` and `to` as UTC dates (`YYYY-MM-DD`) or RFC 3339 timestamps with explicit offsets. For all retained history, pass `range=all` with no bounds. For a one-sided selection, pass `range=open` with only `from` or only `to`. Otherwise the billing report requires both bounds, supplied together by `month` or set through `from` and `to`. The CSV can omit the time range. A date includes the whole UTC day. Timestamp bounds include `from` and exclude `to`. Each request belongs to the period in which it started, even when it settles later or other requests in its task fall into another period.
 
+Both endpoints accept one `billing_state` value. Choose `settled`, `zero`, `not_billed`, `unpriced`, `unpriced_search_fee`, `pending` or `running`. For example, `?month=2026-12&billing_state=pending` selects finished requests whose charge is still unknown. Use `running` for requests still in progress. The filter applies to the selected amounts before grouping and pagination. Omit the parameter or leave it empty for all states. Unknown or repeated values return HTTP 400.
+
+`billing_state=zero` includes requests covered by subscriptions. Add `subscription_zeros=exclude` to match **Known zero** on the Billing tab. Both endpoints reject this option with any other state. Refusals recorded as `not_billed` stay separate even when their cost is zero.
+
 On this billing endpoint, `subscription_estimate_micros` on a request,
 a group or the overall totals is a map of currency to integer micro-units.
 It follows the [subscription estimate](#subscription-distribution-consent)
