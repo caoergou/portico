@@ -94,14 +94,15 @@ export function clearSetupContext(): void {
   writePref(SETUP_CONTEXT_KEY, "")
 }
 
+// From the page that allowed a sign-in, so Client setup starts its check at once.
 export function cliLoginSetupPath(user?: string): string {
-  if (!user) return "/connect/tools"
-  const params = readSetupContext(user)
-  return params.size ? "/connect/tools?" + params.toString() : "/connect/tools"
+  const params = user ? readSetupContext(user) : new URLSearchParams()
+  params.set("check", "1")
+  return "/connect/tools?" + params.toString()
 }
 
 export function keyHandoffToolsPath(lastClient?: string): string {
-  const params = new URLSearchParams({ path: "manual", handoff: "copied" })
+  const params = new URLSearchParams({ path: "manual" })
   const mapped = setupClientFromLastClient(lastClient)
   if (mapped) params.set("client", mapped)
   return "/connect/tools?" + params.toString()

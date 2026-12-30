@@ -370,7 +370,7 @@ for (const delayed of [false, true]) test(`shared session preserves key creation
   assert.ok(!JSON.stringify([ui.calls, ui.writes]).includes(key));
   await ui.doc.body.button('Copy key').click();
   assert.deepEqual(ui.copies, [key]);
-  await ui.doc.body.button('Close').click();
+  await ui.doc.body.button('I saved it, close').click();
   assert.ok(!ui.doc.body.textContent.includes(key));
 });
 
@@ -467,7 +467,7 @@ test('new keys make copying primary, require an explicit discard and select the 
   ui.win.history = { pushState: t.mock.fn() };
   await dialog().button('Copy and set up a client').click();
   assert.deepEqual(ui.copies, [key]);
-  assert.deepEqual(ui.win.history.pushState.mock.calls[0].arguments, [null, '', '/connect/tools?path=manual&handoff=copied']);
+  assert.deepEqual(ui.win.history.pushState.mock.calls[0].arguments, [null, '', '/connect/tools?path=manual']);
   assert.ok(!ui.doc.body.textContent.includes(key));
   assert.ok(!JSON.stringify([ui.calls, ui.writes, ui.win.location.href, ui.win.history.pushState.mock.calls[0].arguments]).includes(key));
 });
@@ -493,9 +493,9 @@ test('replace keeps the receipt on refresh failure and never sends editable limi
   assert.ok(dialog().textContent.includes(key));
   await dialog().button('Copy key').click();
   assert.deepEqual(ui.copies, [key]);
-  assert.equal(dialog().button('Close').getAttribute('data-variant'), 'default');
+  assert.equal(dialog().button('I saved it, close').getAttribute('data-variant'), 'default');
   assert.ok(dialog().button('Copied'));
-  await dialog().button('Close').click();
+  await dialog().button('I saved it, close').click();
   assert.ok(!ui.doc.body.textContent.includes(key));
 });
 
@@ -517,7 +517,7 @@ test('new keys are only revealed once, never persisted or forwarded on reload', 
   assert.ok(!JSON.stringify([ui.calls, ui.writes, ui.win.location.href, ui.doc.body.all(() => true).map(n => [...n.attrs])]).includes(key));
   await ui.doc.body.button('Copy key').click();
   assert.deepEqual(ui.copies, [key]);
-  await ui.doc.body.button('Close').click();
+  await ui.doc.body.button('I saved it, close').click();
   assert.ok(!ui.doc.body.textContent.includes(key));
   await createKey(ui);
   assert.ok(ui.doc.body.textContent.includes(key));
@@ -566,7 +566,9 @@ async function cliLogin(t, api, code = 'K7QF-29XM') {
   const user = { principal: { user: 'erin', name: 'Erin', email: 'erin@example.com' } };
   return mount(t, h(ThemeProvider, null, h(CliLogin, { me: user, code })), { api });
 }
-const actions = ui => ui.calls.map(c => c.method + ' ' + new URL(c.url).pathname.replace('/portal/api/cli-login/', ''));
+const decisions = '/portal/api/cli-login/';
+// Everything else that the page sends only reads.
+const actions = ui => ui.calls.filter(c => c.method !== 'GET' || c.url.includes(decisions)).map(c => c.method + ' ' + new URL(c.url).pathname.replace(decisions, ''));
 
 function retryLinks(ui) {
   assert.equal(ui.find('a', n => n.textContent === 'Enter another code').getAttribute('href'), '/cli/login');
@@ -594,8 +596,8 @@ test('typed and pasted codes use the same confirmation as a link, without making
 
 test('a sign-in link shows who, where and when, and sends nothing until a button is pressed', async t => {
   let decided = Promise.withResolvers();
-  const ui = await cliLogin(t, path => path.endsWith('/lookup') ? json(waiting) : decided.promise);
-  assert.match(ui.el.textContent, /As erin@example\.com.*K7QF-29XM.*erin-dev.*Ubuntu 24\.04.*Started.*Expires.*Deny this if you did not run tollarch login/s);
+  const ui = await cliLogin(t, path => path.endsWith('/lookup') ? json(waiting) : path.endsWith('/allow') ? decided.promise : json({ computers: [] }));
+  assert.match(ui.el.textContent, /As erin@example\.com.*K7QF-29XM.*erin-dev.*Ubuntu 24\.04.*Started.*Expires.*Deny this if you were not just installing, setting up or signing in to tollarch in a terminal/s);
   assert.deepEqual(actions(ui), ['POST lookup']);
   await ui.click('Allow');
   // A second press while the first is on its way sends nothing.
@@ -604,8 +606,8 @@ test('a sign-in link shows who, where and when, and sends nothing until a button
   assert.deepEqual(actions(ui), ['POST lookup', 'POST allow']);
   assert.deepEqual(JSON.parse(ui.calls[1].body), { code: 'K7QF-29XM' });
   assert.equal(ui.calls[1].credentials, 'same-origin');
-  assert.match(ui.el.textContent, /Sign-in allowed.*Return to the terminal/s);
-  assert.equal(ui.find('a', n => n.textContent === 'Set up a client').getAttribute('href'), '/connect/tools');
+  assert.match(ui.el.textContent, /Sign-in allowed.*Return to the terminal.*send a message/s);
+  assert.equal(ui.find('a', n => n.textContent === 'Choose another client or model').getAttribute('href'), '/connect/tools?check=1');
   assert.equal(ui.el.tags('button').some(n => n.textContent === 'Allow'), false);
 });
 
@@ -649,6 +651,16 @@ test('a closed code never discloses the decision to a later lookup', async t => 
     assert.match(ui.el.textContent, /not valid.*tollarch login again.*req-closed/s);
     assert.doesNotMatch(ui.el.textContent, /private detail/);
     retryLinks(ui);
+  });
+  for (const [action, reply] of [
+    ['Allow', new Response('<html>Sign in</html>', { status: 200 })],
+    ['Deny', json({ status: 'approved' })],
+  ]) await t.test(action + ' ignores an unexpected success response', async t => {
+    const ui = await cliLogin(t, path => path.endsWith('/lookup') ? json(waiting) : reply);
+    await ui.click(action);
+    assert.match(ui.el.textContent, /Could not save your choice/);
+    assert.doesNotMatch(ui.el.textContent, /Sign-in allowed|Sign-in denied/);
+    assert.equal(ui.find('button', n => n.textContent === action).disabled, false);
   });
   await t.test('a failed write keeps the choice and shows the request ID', async t => {
     const answers = [json(waiting), json({ error: 'private detail' }, 500, 'req-store')];
@@ -1649,7 +1661,7 @@ test('replacing a key hands off last_client to manual setup without leaking the 
   ui.win.history = { pushState: t.mock.fn() };
   await dialog().button('Copy and set up a client').click();
   assert.deepEqual(ui.copies, [issued.key]);
-  assert.deepEqual(ui.win.history.pushState.mock.calls[0].arguments, [null, '', '/connect/tools?path=manual&handoff=copied&client=claude']);
+  assert.deepEqual(ui.win.history.pushState.mock.calls[0].arguments, [null, '', '/connect/tools?path=manual&client=claude']);
   assert.ok(!JSON.stringify(ui.writes).includes(issued.key));
   assert.ok(!JSON.stringify(ui.prefs).includes(issued.key));
   assert.ok(!JSON.stringify([ui.win.location.href, ui.win.history.pushState.mock.calls]).includes(issued.key));
@@ -1714,7 +1726,7 @@ test('ClientSetup saves chosen client and restores it after code-only /cli/login
 
   await ui.render(h(CliLogin, { me, code: 'K7QF-29XM' }));
   await ui.click('Allow');
-  const setupLink = ui.find('a', n => n.textContent === 'Set up a client');
+  const setupLink = ui.find('a', n => n.textContent === 'Choose another client or model');
   assert.match(setupLink.getAttribute('href'), /^\/connect\/tools\?client=codex&model=gpt-5/);
 });
 
@@ -1738,31 +1750,354 @@ test('creating a key and copying its configuration keeps the client that was cop
   assert.ok(!JSON.stringify([ui.writes, ui.prefs, prefs]).includes('synthetic-key'));
 });
 
-test('ClientSetup handoff=copied strips query param via replaceState and shows paste notice with /keys link (#624)', async t => {
+// The dialog of a new key, Client setup and the shell between them, with one clipboard.
+async function keyJourney(t, { cli = false, existing = false } = {}) {
+  const { default: Keys } = await load('pages/keys.tsx');
   const { default: Tools } = await load('pages/tools.tsx');
-  const models = [{ id: 'claude-sonnet-4', availability: 'ready', client_protocols: ['anthropic'] }];
-  const ui = await mount(t, null, {
-    api: path => {
+  const { SessionContext, useSessionReads } = await load('lib/portal.ts');
+  const { leavePage } = await load('lib/use-page-leave.ts');
+  const models = ['anthropic', 'openai-responses'].map(protocol => ({ id: protocol + '-model', availability: 'ready', client_protocols: [protocol] }));
+  const listed = existing ? [{ ...issued.meta, id: 'older' }] : [];
+  const usage = { recent: [] };
+  const ui = await mount(t, null, { api: (path, { method }) => {
+    if (path === '/portal/api/me') return json(me);
+    if (path === '/portal/api/keys' && method === 'POST') { listed.push(issued.meta); return json(issued, 201); }
+    if (path === '/portal/api/keys') return json({ keys: listed, cli_computers: 1 });
+    if (path === '/portal/api/models') return json({ models });
+    if (path.includes('manifest.json')) return json({ available: cli, targets: cli ? [{ os: 'linux', arch: 'amd64', filename: 'tollarch-linux-amd64', url: '/connect/bin/linux/amd64' }] : [] });
+    return json(path.includes('key=') ? usage : { recent: [] });
+  } });
+  keySheetHost(t, ui);
+  panelHistory(ui.win, '/keys');
+  function Shell({ at }) {
+    const url = new URL(at, 'https://portal.invalid');
+    const search = url.search || '';
+    return h(SessionContext.Provider, { value: useSessionReads(me) },
+      url.pathname === '/keys' ? h(Keys, { hash: '#keys' + search }) : url.pathname === '/connect/tools' ? h(Tools, { hash: '#member-connect' + search }) : h('p', null, 'another page'));
+  }
+  const show = () => ui.render(h(Shell, { at: ui.win.location.pathname + ui.win.location.search }));
+  const go = async to => {
+    leavePage(to, () => ui.win.history.pushState(null, '', to));
+    await show();
+  };
+  await show();
+  const stored = () => JSON.stringify([ui.writes, ui.prefs, ui.win.location.href, ui.calls]);
+  return { ui, usage, go, show, stored, dialog: () => ui.doc.body.by('data-slot', 'dialog-content'), clipboard: () => ui.copies.at(-1) };
+}
+const settingsButton = 'Copy ~/.claude/settings.json';
+const tokenOf = text => JSON.parse(text).env.ANTHROPIC_AUTH_TOKEN;
+
+test('a key copied on the way to Client setup is already in the settings there', async t => {
+  const { ui, show, stored, dialog, clipboard, usage, go } = await keyJourney(t);
+  await createKey(ui);
+  await dialog().button('Copy and set up a client').click();
+  assert.equal(clipboard(), key);
+  await show();
+  assert.equal(ui.win.location.pathname + ui.win.location.search.replace(/&(model|protocol|client)=[^&]*/g, ''), '/connect/tools?path=manual');
+  assert.doesNotMatch(ui.el.textContent, /YOUR_TOLLARCH_API_KEY/);
+  assert.match(ui.el.textContent, /shown only this once and is gone when you leave or reload/);
+  const before = ui.copies.length;
+  await ui.click(settingsButton);
+  assert.equal(ui.copies.length, before + 1);
+  assert.equal(tokenOf(clipboard()), key);
+  assert.ok(ui.calls.some(c => c.url.endsWith('/usage?n=20&key=issued')), 'the check waits for this key');
+  assert.equal(ui.calls.filter(c => c.method === 'POST').length, 1);
+  assert.ok(!JSON.stringify(ui.doc.body.all(() => true).map(n => [...n.attrs])).includes(key));
+  assert.ok(!stored().includes(key), 'never in the address, storage or a request');
+  // Leaving asks until a request with the key arrived.
+  ui.win.confirm = t.mock.fn(() => false);
+  await go('/usage');
+  assert.equal(ui.win.confirm.mock.calls[0].arguments[0], 'Your new key is shown only once and is gone when you leave this page. Have you saved it?');
+  assert.equal(ui.win.location.pathname, '/connect/tools');
+  assert.ok(ui.el.textContent.includes(key));
+  assert.equal(ui.win.dispatchEvent(new Event('beforeunload', { cancelable: true })), false);
+  await act(async () => ui.win.dispatchEvent(new Event('pagehide')));
+  assert.ok(!ui.doc.body.textContent.includes(key));
+});
+
+test('no change on Client setup puts a template without the key in its place', async t => {
+  const { ui, show, dialog, clipboard } = await keyJourney(t, { cli: true });
+  await createKey(ui);
+  await dialog().button('Copy and set up a client').click();
+  await show();
+  const intact = (text, step) => {
+    assert.ok(text.includes(key), step);
+    assert.doesNotMatch(ui.el.textContent, /YOUR_TOLLARCH_API_KEY/, step);
+  };
+  await ui.click(settingsButton);
+  intact(clipboard(), 'first copy');
+  await ui.click('Windows');
+  await ui.click('Copy %USERPROFILE%\\.claude\\settings.json');
+  intact(clipboard(), 'another system after a copy');
+  await ui.el.by('data-client-pick', 'codex').click();
+  await ui.click('Manual setup');
+  intact(ui.el.textContent, 'another client');
+  await ui.click('Ask an assistant');
+  assert.match(ui.el.textContent, /Your new key is still under Manual setup\./);
+  await ui.click('Manual setup');
+  intact(ui.el.textContent, 'another way and back');
+  await ui.click('API reference');
+  await show();
+  assert.ok(!ui.el.textContent.includes(key));
+  await ui.click('Client wizard');
+  await show();
+  intact(ui.el.textContent, 'another tab and back');
+  // Only the person can say that the key is no longer needed here.
+  await ui.click('I saved it, hide the key');
+  assert.ok(!ui.el.textContent.includes(key));
+  assert.equal(ui.win.dispatchEvent(new Event('beforeunload', { cancelable: true })), true);
+  await ui.click('API reference');
+  await show();
+  await ui.click('Client wizard');
+  await show();
+  assert.ok(!ui.el.textContent.includes(key), 'hidden keys stay hidden');
+});
+
+test('a key that is only on the clipboard cannot be left behind without saying that it is saved', async t => {
+  const { ui, dialog } = await keyJourney(t);
+  await createKey(ui);
+  await dialog().button('Copy key').click();
+  assert.ok(!dialog().tags('button').some(b => b.textContent.trim() === 'Close' && b.getAttribute('data-variant') !== 'ghost'));
+  await dialog().tags('button').find(b => b.getAttribute('data-variant') === 'ghost').click();
+  assert.match(dialog().textContent, /Have you saved this key\?/);
+  assert.ok(dialog().textContent.includes(key));
+  await dialog().button('Cancel').click();
+  await dialog().button('I saved it, close').click();
+  assert.ok(!ui.doc.body.textContent.includes(key));
+});
+
+test('a key handed over for one person never shows for the next one', async t => {
+  const { handOverKey, peekHandedKey } = await load('lib/key-handoff.ts');
+  handOverKey({ text: key, id: 'issued', user: 'somebody-else' });
+  const { ui, go } = await keyJourney(t, { existing: true });
+  await go('/connect/tools?path=manual');
+  assert.ok(!ui.doc.body.textContent.includes(key));
+  assert.match(ui.el.textContent, /YOUR_TOLLARCH_API_KEY/);
+  assert.equal(peekHandedKey(), undefined);
+});
+
+test('the note in the dialog that replaces a key follows the choice', async t => {
+  const { default: Keys } = await load('pages/keys.tsx');
+  const ui = await signedIn(t, h(Keys, { hash: '#keys' }), () => json({ keys: [issued.meta] }));
+  keySheetHost(t, ui);
+  await ui.click('Replace');
+  const dialog = () => ui.doc.body.by('data-slot', 'dialog-content');
+  const opener = ui.el.tags('button').find(button => button.attrs.has('data-revoke-opener'));
+  assert.ok(opener);
+  const now = /old key stops working as soon as you replace it/, grace = /Both keys work until the old key is revoked/;
+  assert.match(dialog().textContent, now);
+  assert.doesNotMatch(dialog().textContent, grace);
+  const choose = async hours => {
+    const select = dialog().tags('select')[0];
+    select.value = String(hours);
+    await select.emit('change');
+  };
+  for (const hours of [1, 24]) {
+    await choose(hours);
+    assert.match(dialog().textContent, grace);
+    assert.doesNotMatch(dialog().textContent, now);
+  }
+  await choose(0);
+  assert.match(dialog().textContent, now);
+  await dialog().button('Cancel').click();
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 5)); });
+  assert.ok(ui.doc.activeElement === opener, 'return focus to the menu of the key being replaced');
+});
+
+test('the page that allowed a sign-in waits for a request from that computer', async t => {
+  const row = { status: 'ok', capability: 'model:any', client: 'codex', key: 'erin-dev-tollarch', key_id: 'a'.repeat(32) };
+  const usage = { recent: [] };
+  const device = { name: waiting.name, system: waiting.system, signed_in_at: new Date().toISOString(), key_id: row.key_id };
+  const computers = [{ ...device, key_id: 'old-device', signed_in_at: new Date(Date.parse(waiting.started_at) - 1000).toISOString() }];
+  const ui = await cliLogin(t, path => {
+    if (path.endsWith('/lookup')) return json(waiting);
+    if (path.endsWith('/allow')) return new Response(null, { status: 204, headers: { 'X-Tollarch-Cli-Key-Id': row.key_id } });
+    if (path.endsWith('/sign-ins')) return json({ computers });
+    assert.equal(path, '/portal/api/usage?n=20&key=' + row.key_id);
+    return json(usage);
+  });
+  const timers = new Map();
+  ui.win.setTimeout = (fn, ms) => { timers.set(ms, fn); return ms; };
+  // The timer that ends the confirmation was set before and is a real one.
+  ui.win.clearTimeout = id => typeof id === 'number' ? timers.delete(id) : clearTimeout(id);
+  const poll = () => act(async () => { const next = timers.get(4000); timers.delete(4000); await next(); });
+  await ui.click('Allow');
+  assert.match(ui.el.textContent, /Return to the terminal.*send a message.*First request.*Waiting for a request from this computer/s);
+  assert.equal(ui.el.all(n => n.getAttribute('data-variant') === 'default').length, 0, 'nothing here looks like the next step but the steps');
+  const at = () => new Date(Date.parse(waiting.started_at) + 1000).toISOString();
+  assert.ok(ui.calls.some(c => c.url.endsWith('/usage?n=20&key=' + row.key_id)), 'check only the ID assigned by the gateway');
+  computers.push(device);
+  usage.recent = [{ ...row, time: at(), request_id: 'previous', key_id: 'old-device' },
+    { ...row, time: at(), request_id: 'elsewhere', key: 'other-pc-tollarch' },
+    { ...row, time: at(), request_id: 'refused', status: 'denied' }];
+  await poll();
+  assert.doesNotMatch(ui.el.textContent, /Setup is complete/);
+  usage.recent = [{ ...row, time: at(), request_id: 'first' }, ...usage.recent];
+  await poll();
+  assert.match(ui.el.textContent, /This computer sent a request and got a reply\. Setup is complete\./);
+  assert.doesNotMatch(ui.el.textContent, /send a message|may cost money/i, 'success must not ask for a second paid request');
+  assert.ok(ui.el.tags('a').some(a => a.getAttribute('href') === '/usage?record=first'));
+  assert.equal(timers.has(4000), false);
+  assert.ok(!ui.calls.some(c => c.url.includes('/portal/api/cli-login/') && !/lookup|allow/.test(c.url)));
+});
+
+test('overlapping sign-ins with the same name and system never verify one another', async t => {
+  const current = 'a'.repeat(32), other = 'b'.repeat(32);
+  for (const both of [false, true]) await t.test(both ? 'both collected' : 'only the other collected', async t => {
+    const device = { name: waiting.name, system: waiting.system, signed_in_at: waiting.started_at };
+    const computers = [{ ...device, key_id: other }];
+    if (both) computers.push({ ...device, key_id: current });
+    const success = { status: 'ok', capability: 'model:any', client: 'codex', key: 'erin-dev-tollarch', time: waiting.started_at };
+    const recent = [{ ...success, key_id: other, request_id: 'other' }];
+    const ui = await cliLogin(t, path => {
+      if (path.endsWith('/lookup')) return json(waiting);
+      if (path.endsWith('/allow')) return new Response(null, { status: 204, headers: { 'X-Tollarch-Cli-Key-Id': current } });
+      if (path.endsWith('/sign-ins')) return json({ computers });
+      return json({ recent });
+    });
+    const timers = new Map();
+    ui.win.setTimeout = (fn, ms) => { timers.set(ms, fn); return ms; };
+    ui.win.clearTimeout = id => typeof id === 'number' ? timers.delete(id) : clearTimeout(id);
+    await ui.click('Allow');
+    assert.doesNotMatch(ui.el.textContent, /Setup is complete/, 'the other computer cannot confirm this approval');
+    if (!both) computers.push({ ...device, key_id: current });
+    recent.push({ ...success, key_id: current, request_id: 'this-approval' });
+    await act(async () => timers.get(4000)());
+    assert.match(ui.el.textContent, /Setup is complete/);
+    assert.ok(ui.el.tags('a').some(a => a.getAttribute('href') === '/usage?record=this-approval'));
+    assert.ok(!ui.calls.some(c => c.url.endsWith('/sign-ins')));
+    assert.deepEqual(ui.calls.filter(c => c.url.includes('/usage?')).map(c => new URL(c.url).searchParams.get('key')), [current, current]);
+  });
+});
+
+test('a CLI approval checks the full ten minutes even while the tab is hidden', async t => {
+  const minute = 60000;
+  const start = Date.parse('2026-12-18T09:00:00Z');
+  const stamp = offset => new Date(start + offset).toISOString();
+  const keyId = 'a'.repeat(32);
+  const row = { key_id: keyId, key: 'erin-dev-tollarch', status: 'ok', capability: 'model:any', client: 'codex' };
+  for (const mode of ['visible first', 'hidden first', 'no clock headers', 'keep checking', 'unseen at timeout']) await t.test(mode, async t => {
+    let elapsed = 0;
+    t.mock.method(performance, 'now', () => elapsed);
+    // The browser clock is deliberately different from the gateway clock.
+    t.mock.timers.enable({ apis: ['Date'], now: start + 30 * minute });
+    const recent = [];
+    const ui = await cliLogin(t, path => {
+      if (path.endsWith('/lookup')) return json({ ...waiting, started_at: stamp(0), expires_at: stamp(10 * minute) });
+      if (path.endsWith('/allow')) return new Response(null, { status: 204, headers: { 'X-Tollarch-Cli-Key-Id': keyId } });
+      assert.equal(path, '/portal/api/usage?n=20&key=' + keyId);
+      const reply = json({ recent });
+      if (mode !== 'no clock headers') reply.headers.set('X-Tollarch-Usage-Started', stamp(elapsed));
+      return reply;
+    });
+    const timers = new Map();
+    ui.win.setTimeout = (fn, ms) => { timers.set(ms, fn); return ms; };
+    ui.win.clearTimeout = id => typeof id === 'number' ? timers.delete(id) : clearTimeout(id);
+    const poll = () => act(async () => { const fn = timers.get(4000); timers.delete(4000); await fn(); });
+    ui.doc.hidden = mode === 'hidden first';
+    await ui.click('Allow');
+    const reads = ui.calls.length;
+    ui.doc.hidden = true;
+    elapsed = minute;
+    recent.push({ ...row, request_id: 'first', time: stamp(elapsed) });
+    await poll();
+    assert.equal(ui.calls.length, reads, 'the hidden tab must not poll');
+    if (mode === 'keep checking' || mode === 'unseen at timeout') {
+      if (mode === 'unseen at timeout') recent.push({ ...row, request_id: 'last', time: stamp(9 * minute) });
+      elapsed = 10 * minute;
+      await act(async () => timers.get(10 * minute)());
+      assert.match(ui.el.textContent, /No matching request in 10 minutes/);
+      elapsed = 12 * minute;
+      ui.doc.hidden = false;
+      await ui.click('Keep checking');
+      if (mode === 'unseen at timeout') {
+        assert.match(ui.el.textContent, /Setup is complete/);
+        assert.ok(ui.el.tags('a').some(a => a.getAttribute('href') === '/usage?record=last'));
+        return;
+      }
+      assert.doesNotMatch(ui.el.textContent, /Setup is complete/, 'the previous request aged out');
+      ui.doc.hidden = true;
+      recent.push({ ...row, request_id: 'resumed', time: stamp(13 * minute) });
+    }
+    elapsed = (mode === 'keep checking' ? 19 : 7) * minute;
+    ui.doc.hidden = false;
+    recent.unshift({ ...row, request_id: 'future', time: stamp(elapsed + 2 * minute) },
+      { ...row, request_id: 'another', time: stamp(elapsed), key_id: 'b'.repeat(32) });
+    await poll();
+    const id = mode === 'keep checking' ? 'resumed' : 'first';
+    assert.match(ui.el.textContent, /Setup is complete/);
+    assert.ok(ui.el.tags('a').some(a => a.getAttribute('href') === '/usage?record=' + id));
+    assert.doesNotMatch(ui.el.textContent, /send a message/);
+  });
+});
+
+test('approval without a valid key ID cannot attribute another computer’s request', async t => {
+  for (const id of ['', 'invalid']) await t.test(id || 'old gateway', async t => {
+    const ui = await cliLogin(t, path => {
+      if (path.endsWith('/lookup')) return json(waiting);
+      if (path.endsWith('/allow')) return new Response(null, { status: 204, headers: id ? { 'X-Tollarch-Cli-Key-Id': id } : {} });
+      return json({ computers: [], recent: [] });
+    });
+    await ui.click('Allow');
+    assert.match(ui.el.textContent, /Sign-in allowed.*My usage/s);
+    assert.doesNotMatch(ui.el.textContent, /Setup is complete|Waiting for a request/);
+    assert.ok(!ui.calls.some(c => c.url.includes('/usage?') || c.url.endsWith('/sign-ins')));
+  });
+});
+
+test('coming back from a sign-in starts the check, and a timeout offers to go on', async t => {
+  const { default: Tools } = await load('pages/tools.tsx');
+  const manifest = Promise.withResolvers();
+  const timers = new Map();
+  const ui = await mount(t, null, { api: path => {
+    if (path === '/portal/api/me') return json(me);
+    if (path === '/portal/api/keys') return json({ keys: [issued.meta], cli_computers: 1 });
+    if (path === '/portal/api/models') return json({ models: [{ id: 'one', availability: 'ready', client_protocols: ['anthropic'] }] });
+    if (path.includes('manifest.json')) return manifest.promise;
+    return json({ recent: [] });
+  } });
+  ui.win.setTimeout = (fn, ms) => { timers.set(ms, fn); return ms; };
+  ui.win.clearTimeout = ms => timers.delete(ms);
+  panelHistory(ui.win, '/connect/tools?client=claude&check=1');
+  await ui.render(h(Tools, { hash: '#member-connect?client=claude&check=1' }));
+  // The way to set up is known only with the download list.
+  await act(async () => manifest.resolve(json({ available: true, targets: [{ os: 'linux', arch: 'amd64', filename: 'tollarch-linux-amd64', url: '/connect/bin/linux/amd64' }] })));
+  assert.match(ui.el.textContent, /Checking for up to 10 minutes/);
+  assert.equal(ui.el.tags('button').some(b => b.textContent === 'Start checking'), false);
+  assert.ok(!ui.win.location.search.includes('check'), 'a reload does not start it again');
+  await act(async () => timers.get(600000)());
+  assert.match(ui.el.textContent, /No matching request in 10 minutes/);
+  await ui.click('Keep checking');
+  assert.match(ui.el.textContent, /Checking for up to 10 minutes/);
+});
+
+test('Client setup starts with the installation only when no computer is signed in', async t => {
+  const { default: Tools } = await load('pages/tools.tsx');
+  const install = /curl -fsS https:\/\/gateway\.test\/install\.sh \| sh/;
+  for (const [name, answer, first] of [['none', { cli_computers: 0 }, true], ['one', { cli_computers: 1 }, false], ['unknown', {}, false]]) await t.test(name, async t => {
+    const ui = await mount(t, h(Tools, { hash: '#member-connect?client=claude&os=linux' }), { api: path => {
       if (path === '/portal/api/me') return json(me);
-      if (path === '/portal/api/keys') return json({ keys: [] });
-      if (path === '/portal/api/models') return json({ models });
+      if (path === '/portal/api/keys') return json({ keys: [], ...answer });
+      if (path === '/portal/api/models') return json({ models: [{ id: 'one', availability: 'ready', client_protocols: ['anthropic'] }] });
       if (path.includes('manifest.json')) return json({ available: true, targets: [{ os: 'linux', arch: 'amd64', filename: 'tollarch-linux-amd64', url: '/connect/bin/linux/amd64' }] });
       return json({ recent: [] });
-    },
+    } });
+    const primary = ui.el.all(n => n.getAttribute('data-variant') === 'default' && n.getAttribute('data-slot') === 'button');
+    assert.equal(primary.length, 1);
+    await primary[0].click();
+    if (first) assert.match(ui.copies[0], install);
+    else assert.match(ui.copies[0], /^tollarch setup claude/);
+    assert.equal(install.test(ui.el.textContent), first);
+    assert.equal(ui.el.tags('a').some(a => a.textContent === 'Install it first'), !first);
+    assert.match(ui.el.textContent, /tollarch setup claude/);
+    if (first) {
+      const optional = ui.el.tags('details').find(d => d.textContent.includes('tollarch setup claude'));
+      assert.ok(optional && !optional.open, 'the installer works on its own');
+      assert.match(optional.tags('summary')[0].textContent, /Optional/);
+    }
+    // Somebody without a key starts here, so the header leads to the other page.
+    assert.ok(ui.el.tags('a').some(a => a.textContent === 'See models and limits' && a.getAttribute('href') === '/connect'));
   });
-  ui.win.location = new URL('https://portal.invalid/connect/tools?path=manual&handoff=copied&client=claude');
-  const replaceState = t.mock.fn();
-  ui.win.history = { state: null, replaceState };
-  await ui.render(h(Tools, { hash: '#connect-tools?path=manual&handoff=copied&client=claude' }));
-  const notice = ui.el.by('data-testid', 'tools-key-handoff-notice');
-  assert.ok(notice, 'handoff notice must render');
-  assert.ok(notice.tags('a').some(a => a.getAttribute('href') === '/keys'), 'handoff notice links to /keys');
-  assert.equal(ui.el.by('data-testid', 'tools-one-click-setup'), undefined);
-  assert.ok(replaceState.mock.callCount() >= 1);
-  const replacedUrl = String(replaceState.mock.calls.find(c => !String(c.arguments[2]).includes('handoff='))?.arguments[2] ?? '');
-  assert.match(replacedUrl, /path=manual/);
-  assert.match(replacedUrl, /client=claude/);
-  assert.ok(!replacedUrl.includes('handoff='));
 });
 
 test('cli selection copies default command and cli login approval restores it from code-only link (#624)', async t => {
@@ -1791,8 +2126,8 @@ test('cli selection copies default command and cli login approval restores it fr
   // Now open /cli/login with ONLY ?code=, approve, and verify the restored link.
   await ui.render(h(CliLogin, { me, code: 'K7QF-29XM' }));
   await ui.click('Allow');
-  const setupLink = ui.find('a', n => n.textContent === 'Set up a client');
-  assert.equal(setupLink.getAttribute('href'), '/connect/tools?client=codex&model=gpt-5&os=linux');
+  const setupLink = ui.find('a', n => n.textContent === 'Choose another client or model');
+  assert.equal(setupLink.getAttribute('href'), '/connect/tools?client=codex&model=gpt-5&os=linux&check=1');
 });
 
 test('opening /cli without query params does not overwrite saved setup context, and switching OS only merges os (#624)', async t => {
@@ -1829,7 +2164,7 @@ test('cli login approval clears context on signOut and ignores another user (#62
       : json({ status: 'approved' }),
   });
   await ui.click('Allow');
-  assert.equal(ui.find('a', n => n.textContent === 'Set up a client').getAttribute('href'), '/connect/tools');
+  assert.equal(ui.find('a', n => n.textContent === 'Choose another client or model').getAttribute('href'), '/connect/tools?check=1');
   assert.equal(prefs[SETUP_CONTEXT_KEY], undefined);
 
   prefs[SETUP_CONTEXT_KEY] = JSON.stringify({ user: me.principal.user, params: 'client=codex&os=linux' });

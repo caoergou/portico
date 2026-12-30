@@ -14,6 +14,7 @@ import { useI18n } from "@/i18n"
 import { useTime } from "@/lib/time-zone"
 import { displayCurrency } from "@/lib/currency"
 import { PortalError, usePortal } from "@/lib/portal"
+import { handOverKey } from "@/lib/key-handoff"
 import { keyHandoffToolsPath } from "@/lib/setup-context"
 import { availableModels } from "../reference/examples"
 import { isValidIpAllowlist, mergeAllowedModels, parseUsdMicros, resolveExpiry, type ExpiryPreset, type Key, type KeyCreatePayload } from "./data"
@@ -24,10 +25,12 @@ type Props = {
   suggestedName: string
   pending: boolean
   error: unknown
-  issued?: string
+  issued?: { text: string; id: string }
+  /** Who the key is for. */
+  user: string
   replacement?: Key
   onReplace?: (hours: number) => void
-  // The "Create key" button on screen, which gets focus back when the dialog closes.
+  // Restore focus to the row menu on replacement, otherwise to Create key.
   returnFocus: RefObject<HTMLButtonElement | null>
   onClose: () => void
   onCreate: (body: KeyCreatePayload) => void
@@ -35,10 +38,15 @@ type Props = {
 
 // One dialog issues a key and then shows it once. Keep dismissal and navigation
 // behind the same guard until the clipboard has confirmed a successful copy.
-export function CreateKeyDialog({ open, suggestedName, pending, error, issued, returnFocus, onClose, onCreate, replacement, onReplace }: Props) {
+export function CreateKeyDialog({ open, suggestedName, pending, error, issued, user, returnFocus, onClose, onCreate, replacement, onReplace }: Props) {
   const { t } = useI18n()
   const [copied, setCopied] = useState(false)
   const [confirming, setConfirming] = useState(false)
+  // Radix restores focus after the parent has cleared the replacement.
+  const trigger = useRef(returnFocus)
+  useLayoutEffect(() => {
+    if (open) trigger.current = returnFocus
+  }, [open, returnFocus])
   const guarded = pending || (!!issued && !copied)
   if (!issued && (copied || confirming)) {
     setCopied(false)
@@ -74,7 +82,8 @@ export function CreateKeyDialog({ open, suggestedName, pending, error, issued, r
 
   function close() {
     if (pending) return
-    if (guarded) setConfirming(true)
+    // The clipboard is no safe place: the next copy on any page replaces the key.
+    if (issued) setConfirming(true)
     else onClose()
   }
   return (
@@ -86,13 +95,13 @@ export function CreateKeyDialog({ open, suggestedName, pending, error, issued, r
         }}
         onInteractOutside={(e) => { if (pending || issued) e.preventDefault() }}
         onCloseAutoFocus={(e) => {
-          const opener = returnFocus.current
+          const opener = trigger.current.current?.isConnected ? trigger.current.current : returnFocus.current
           if (opener?.isConnected) {
             e.preventDefault()
             opener.focus()
           }
         }}>
-        {issued ? <Reveal value={issued} lastClient={replacement?.last_client} copied={copied} onCopy={() => { setCopied(true); setConfirming(false) }}
+        {issued ? <Reveal value={issued.text} setUp={() => handOverKey({ ...issued, user, replacement: !!replacement })} lastClient={replacement?.last_client} copied={copied} onCopy={() => { setCopied(true); setConfirming(false) }}
           close={close} confirming={confirming} cancel={() => setConfirming(false)} onDone={onClose} />
           : open && (replacement && onReplace
             ? <ReplaceForm item={replacement} pending={pending} error={error} submit={onReplace} cancel={onClose} />
@@ -102,8 +111,8 @@ export function CreateKeyDialog({ open, suggestedName, pending, error, issued, r
   )
 }
 
-function Reveal({ value, lastClient, copied, onCopy, close, confirming, cancel, onDone }: {
-  value: string; lastClient?: string; copied: boolean; onCopy: () => void; close: () => void
+function Reveal({ value, setUp, lastClient, copied, onCopy, close, confirming, cancel, onDone }: {
+  value: string; setUp: () => void; lastClient?: string; copied: boolean; onCopy: () => void; close: () => void
   confirming: boolean; cancel: () => void; onDone: () => void
 }) {
   const { t } = useI18n()
@@ -120,6 +129,7 @@ function Reveal({ value, lastClient, copied, onCopy, close, confirming, cancel, 
     setDenied(false)
     onCopy()
     if (setup) {
+      setUp()
       onDone()
       window.history.pushState(null, "", keyHandoffToolsPath(lastClient))
       window.dispatchEvent(new Event("popstate"))
@@ -138,14 +148,14 @@ function Reveal({ value, lastClient, copied, onCopy, close, confirming, cancel, 
         </Button>
       </div>
       {denied && <p role="alert" className="text-warning">{t("keys.manual")}</p>}
-      {confirming && <p role="alert">{t("keys.discard")}</p>}
+      {confirming && <p role="alert">{t(copied ? "keys.saved_question" : "keys.discard")}</p>}
       <DialogFooter>
         {confirming ? <>
           <Button variant="outline" autoFocus onClick={cancel}>{t("keys.cancel")}</Button>
-          <Button variant="destructive" onClick={onDone}>{t("keys.discard_confirm")}</Button>
+          <Button variant={copied ? "default" : "destructive"} onClick={onDone}>{t(copied ? "keys.saved_close" : "keys.discard_confirm")}</Button>
         </> : <>
           <Button variant="outline" onClick={() => copy(true)}>{t("keys.copy_setup")}</Button>
-          <Button variant={copied ? "default" : "outline"} onClick={close}>{t("keys.close")}</Button>
+          <Button variant={copied ? "default" : "outline"} onClick={copied ? onDone : close}>{t(copied ? "keys.saved_close" : "keys.close")}</Button>
         </>}
       </DialogFooter>
     </>
@@ -161,7 +171,7 @@ function ReplaceForm({ item, pending, error, submit, cancel }: {
     <>
       <DialogHeader>
         <DialogTitle className="wrap-anywhere">{t("keys.replace_title", item.name)}</DialogTitle>
-        <DialogDescription>{t("keys.replace_hint")}</DialogDescription>
+        <DialogDescription>{t("keys.replace_hint")}<span className="block">{t(hours ? "keys.replace_grace" : "keys.replace_now")}</span></DialogDescription>
       </DialogHeader>
       <label className="grid gap-1.5">
         {t("keys.grace")}
@@ -180,7 +190,7 @@ function ReplaceForm({ item, pending, error, submit, cancel }: {
   )
 }
 
-function KeyForm({ suggestedName, pending, error, onCreate }: Omit<Props, "open" | "issued" | "onClose" | "returnFocus" | "onReplace">) {
+function KeyForm({ suggestedName, pending, error, onCreate }: Omit<Props, "open" | "issued" | "user" | "onClose" | "returnFocus" | "onReplace">) {
   const { t } = useI18n()
   const time = useTime()
   const expiryNote = useId()

@@ -28,6 +28,7 @@ export type Usage = {
   time?: string
   request_id?: string
   key_id?: string
+  key?: string // its name
   client?: string
   capability: string
   requested_model?: string
@@ -112,23 +113,30 @@ export function success(row: Usage, client: SetupClient) {
   return row.status === "ok" && row.capability.startsWith("model:") && aliases[client].includes(row.client ?? "")
 }
 
+export const VERIFY_TIMEOUT_MS = 10 * 60 * 1000
 export const RECENT_VERIFY_WINDOW_MS = 5 * 60 * 1000
 
+// The gateway names the key of a signed-in computer after it.
+export const computerKeyName = (computer: string) => computer + "-tollarch"
+
+// The terminal chooses the client. Check the new computer key ID and name instead.
 export function verificationEvidence(
-  recent: Usage[], client: SetupClient, model: string, models: Model[],
-  ignored: ReadonlySet<string>, now: number, keyId?: string,
+  recent: Usage[], client: SetupClient | undefined, model: string | undefined, models: Model[],
+  ignored: ReadonlySet<string>, now: number, keyId?: string, keyName?: string,
 ) {
+  // Only the newly approved computer key identifies a single sign-in.
+  const windowMs = !client && keyId && keyName ? VERIFY_TIMEOUT_MS : RECENT_VERIFY_WINDOW_MS
   let activity: Usage | undefined
   for (const row of recent) {
-    if (keyId && row.key_id !== keyId) continue
+    if ((keyId && row.key_id !== keyId) || (keyName && row.key !== keyName)) continue
     if (!row.request_id || ignored.has(row.request_id) || !row.time) continue
     const ts = Date.parse(row.time)
-    if (!Number.isFinite(ts) || ts < now - RECENT_VERIFY_WINDOW_MS || ts > now + 60_000) continue
+    if (!Number.isFinite(ts) || ts < now - windowMs || ts > now + 60_000) continue
     if (row.status !== "ok" || !row.capability.startsWith("model:")) continue
     // A backup's capability is not the requested fixed name. Only legacy
     // direct calls without a requested name can use the public capability.
     const requested = row.requested_model ?? (row.is_slot ? undefined : verifiedModel(row, models))
-    if (success(row, client) && requested === model) {
+    if (client ? success(row, client) && requested === model : keyId && keyName) {
       return { match: { time: row.time, request_id: row.request_id } }
     }
     activity ??= row
@@ -145,7 +153,7 @@ export function verifiedModel(row: Usage, models: Model[]) {
 export function validUsage(data: { recent: Usage[] }) {
   return Array.isArray(data?.recent) && data.recent.every((r) => typeof r?.status === "string" && validSlotMarker(r) &&
     typeof r.capability === "string" && (r.client == null || typeof r.client === "string") && (r.time === undefined || typeof r.time === "string") &&
-    (r.key_id === undefined || typeof r.key_id === "string") &&
+    (r.key_id === undefined || typeof r.key_id === "string") && (r.key === undefined || typeof r.key === "string") &&
     (r.requested_model === undefined || typeof r.requested_model === "string"))
 }
 

@@ -655,6 +655,7 @@ describe("full-portal CNY display currency acceptance", () => {
           suggestedName: "laptop-2026-12-18",
           pending: false,
           error: null,
+          user: "bob",
           returnFocus: { current: null },
           onClose: () => {},
           onCreate: () => {},

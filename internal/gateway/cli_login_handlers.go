@@ -300,10 +300,13 @@ func (g *Gateway) handleCLILoginLookup(w http.ResponseWriter, r *http.Request, c
 
 func (g *Gateway) handleCLILoginDecision(allow bool) func(http.ResponseWriter, *http.Request, string, string) {
 	return func(w http.ResponseWriter, r *http.Request, code, user string) {
-		err := g.Access.DecideCLILogin(r.Context(), code, user, allow, w.Header().Get("X-Tollarch-Request-Id"))
+		keyID, err := g.Access.DecideCLILoginWithKeyID(r.Context(), code, user, allow, w.Header().Get("X-Tollarch-Request-Id"))
 		if err != nil {
 			writeCLILoginStoreError(w, err)
 			return
+		}
+		if allow {
+			w.Header().Set("X-Tollarch-Cli-Key-Id", keyID)
 		}
 		w.WriteHeader(http.StatusNoContent)
 	}

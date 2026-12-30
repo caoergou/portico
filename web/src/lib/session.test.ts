@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { hasPortalKey, setPortalKey } from "./portal"
-import { canAdminister, consumeSignInReturn, loadMe, loadSession, rememberSignInReturn, safeReturn, signedOutHereOnly, signInURL, signOut } from "./session"
+import { canAdminister, consumeSignInReturn, landing, loadMe, loadSession, rememberSignInReturn, safeReturn, signedOutHereOnly, signInURL, signOut } from "./session"
 
 afterEach(() => {
   setPortalKey("")
@@ -105,6 +105,49 @@ describe("session checks before sign-in", () => {
     expect(send).toHaveBeenCalledTimes(1)
     expect(send).toHaveBeenCalledWith("https://portal.invalid/portal/api/me", expect.objectContaining({ credentials: "same-origin", signal }))
     expect(consumeSignInReturn()).toBe("/")
+  })
+
+  describe("where a member starts", () => {
+    const member = { principal: { user: "bob" }, can_administer: false }
+    const answers = (keys: unknown, recent: unknown) => gateway("/").mockImplementation(async url =>
+      String(url).endsWith("/portal/api/me") ? Response.json(member)
+        : String(url).includes("/keys") ? (keys instanceof Response ? keys : Response.json({ keys }))
+          : Response.json({ recent }))
+
+    it("opens Client setup for a member without a key and without a request", async () => {
+      const send = answers([], [])
+      await expect(loadSession(new AbortController().signal)).resolves.toMatchObject({ replace: "/connect/tools" })
+      expect(send.mock.calls.map(([url]) => String(url))).toEqual(["/portal/api/me", "/portal/api/keys", "/portal/api/usage?n=1"].map(p => "https://portal.invalid" + p))
+      // The same after the sign-in form, whose destination is "/".
+      await expect(landing(member, "/", new AbortController().signal)).resolves.toBe("/connect/tools")
+    })
+
+    it.each([
+      ["a key", [{ id: "a" }], []],
+      ["a request", [], [{ status: "ok" }]],
+      ["an answer that failed", new Response(null, { status: 503 }), []],
+      ["an answer that nobody can read", "none", []],
+    ])("keeps the usual start with %s", async (_, keys, recent) => {
+      answers(keys, recent)
+      await expect(loadSession(new AbortController().signal)).resolves.toMatchObject({ replace: null })
+    })
+
+    it("asks nothing for an administrator, a page that was asked for or a sign-in with a key", async () => {
+      const send = answers([], [])
+      const { signal } = new AbortController()
+      await expect(landing(me, "/", signal)).resolves.toBe("/")
+      await expect(landing(member, "/usage", signal)).resolves.toBe("/usage")
+      setPortalKey("fixture")
+      await expect(landing(member, "/", signal)).resolves.toBe("/")
+      expect(send).not.toHaveBeenCalled()
+    })
+
+    it("does not wait for a gateway that hangs", async () => {
+      vi.spyOn(AbortSignal, "timeout").mockReturnValue(AbortSignal.abort(new DOMException("late", "TimeoutError")))
+      gateway("/").mockImplementation(async (_url, init) => { init?.signal?.throwIfAborted(); return Response.json({}) })
+      await expect(landing(member, "/", new AbortController().signal)).resolves.toBe("/")
+      vi.restoreAllMocks()
+    })
   })
 
   it("only shows a form after a 401 and retains a safe destination without looping", async () => {

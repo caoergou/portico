@@ -386,7 +386,7 @@ function PersonalKeys({ refresh, owner, search, highlightKeyId, creating, setCre
   const list = usePortal<{ keys: Key[] }>(allowed ? keysPath : null, 0, validKeys)
   useRefresh(refresh, list.reload)
   const now = useNow()
-  const create = useWrite<string | undefined>()
+  const create = useWrite<{ text: string; id: string } | undefined>()
   // A list refresh can expose a new row before the POST body arrives. Track
   // successful revocations until we know which ID belongs to this receipt.
   const issuance = useRef<Issuance | null>(null)
@@ -416,7 +416,7 @@ function PersonalKeys({ refresh, owner, search, highlightKeyId, creating, setCre
           (!replacement || value.meta.id === replacement.id),
       })
       receipt.id = issued.meta.id
-      return receipt.revoked.has(receipt.id) ? undefined : issued.key
+      return receipt.revoked.has(receipt.id) ? undefined : { text: issued.key, id: receipt.id }
     }, () => list.reload())
   }
 
@@ -475,6 +475,7 @@ function PersonalKeys({ refresh, owner, search, highlightKeyId, creating, setCre
         pending={Boolean(create.pending)}
         error={create.error}
         issued={create.value}
+        user={owner.user}
         returnFocus={replacement ? opener : createButton}
         onClose={closeDialog}
         onCreate={issue}

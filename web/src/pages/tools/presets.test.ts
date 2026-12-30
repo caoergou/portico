@@ -16,14 +16,14 @@ import type { IssuedKeys } from "./issued-keys"
 import { Verification } from "./installer"
 import { Setup } from "./manual"
 import {
-  buildsFor, chooseClient, configPath, defaultSetupPath, manual, verificationEvidence,
+  buildsFor, chooseClient, computerKeyName, configPath, defaultSetupPath, manual, verificationEvidence,
   preferencesFrom, resolveClaudeTiers, settings, setupCommand, setupQuery, success, validBuilds, validUsage, verifiedModel, type Build,
 } from "./presets"
 
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks() })
 
 const base = "https://fixture.test"
-const issued: IssuedKeys = { keys: {}, pending: false, error: undefined, asked: undefined, issue: () => {}, forget: () => {} }
+const issued: IssuedKeys = { keyFor: () => undefined, unsaved: false, pending: false, error: undefined, asked: undefined, issue: () => {}, markUsed: () => {}, forget: () => {} }
 const models: Model[] = [
   { id: "messages", protocols: ["anthropic"], claude: false },
   { id: "team/native", protocols: ["anthropic", "gemini"], claude: true },
@@ -39,6 +39,33 @@ const config = (c: SetupClient) => settings(c, models, {}, "unix", base)!.config
 const usage = { capability: "model:team/native", status: "ok", client: "claude-code" }
 
 describe("client presets", () => {
+  it("recognizes the key of a computer by the name that the gateway gives it", () => {
+    const source = readFileSync(join(__dirname, "../../../../internal/access/cli_logins.go"), "utf8")
+    expect(computerKeyName("laptop")).toBe("laptop" + source.match(/const cliKeySuffix = "([^"]+)"/)![1])
+    const now = Date.parse("2026-12-18T09:00:00Z")
+    const row = { time: "2026-12-18T08:59:50Z", request_id: "a", status: "ok", capability: "model:any", client: "opencode", key: "laptop-tollarch", key_id: "new" }
+    const seen = (change: object) => verificationEvidence([{ ...row, ...change }], undefined, "", [], new Set(), now, "new", computerKeyName("laptop")).match
+    expect(seen({})?.request_id).toBe("a")
+    for (const change of [{ key_id: "previous" }, { key_id: undefined }, { key: "desktop-tollarch" }, { key: undefined }, { status: "error" }, { capability: "search:web" }]) expect(seen(change)).toBeUndefined()
+    // Without a client and without a name nothing is confirmed.
+    expect(verificationEvidence([row], undefined, "", [], new Set(), now).match).toBeUndefined()
+  })
+
+  it("keeps ten minutes only for the approved computer and five for a selected client", () => {
+    const now = Date.parse("2026-12-18T09:00:00Z")
+    const minute = 60_000
+    const row = { ...usage, key_id: "new", key: "laptop-tollarch", request_id: "request" }
+    const check = (age: number, manual = false) => verificationEvidence(
+      [{ ...row, time: new Date(now - age).toISOString() }], manual ? "claude" : undefined, "team/native",
+      models, new Set(), now, "new", manual ? undefined : row.key,
+    ).match
+    expect(check(10 * minute)?.request_id).toBe(row.request_id)
+    expect(check(10 * minute + 1)).toBeUndefined()
+    expect(check(-minute - 1)).toBeUndefined()
+    expect(check(5 * minute, true)?.request_id).toBe(row.request_id)
+    expect(check(5 * minute + 1, true)).toBeUndefined()
+  })
+
   it("accepts any Anthropic Messages model for Claude Code while preferring native models first", () => {
     expect(compatible("claude", models[0])).toBe(true)
     expect(compatible("claude", { ...models[3], claude: true })).toBe(false)
