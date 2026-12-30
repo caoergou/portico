@@ -162,20 +162,25 @@ func (s *sessionTotals) addProjected(ev meter.LedgerEvent, label string, admin b
 		sample = sessionSample{}
 	}
 	step.sample = sample
-	s.observeSample(model, sample)
-	if admin {
-		label = model.upstream
+	// A tool or skill has its own cost and latency but says nothing
+	// about the most recent model or its cache.
+	if sessionToolName(ev.Capability) == nil {
+		s.observeSample(model, sample)
+		if admin {
+			label = model.upstream
+		}
+		// The list's Model can describe the first entry in the period. Keep
+		// the latest step's role-safe label separate even below the threshold.
+		s.DiagnosticModel = ""
+		if ev.Status != "denied" && ev.Status != "pending" {
+			s.DiagnosticModel = label
+		}
+		if len(raw) > 0 {
+			step.ContextCliff = sample.contextCliff(raw[len(raw)-1].Threshold, label)
+		}
+		s.ContextCliff = step.ContextCliff
 	}
-	// The list's Model can describe the first entry in the period. Keep
-	// the latest step's role-safe label separate even below the threshold.
-	s.DiagnosticModel = ""
-	if ev.Status != "denied" && ev.Status != "pending" {
-		s.DiagnosticModel = label
-	}
-	if len(raw) > 0 {
-		step.ContextCliff = sample.contextCliff(raw[len(raw)-1].Threshold, label)
-	}
-	s.ContextCliff = step.ContextCliff
+
 	for i, a := range attempts {
 		if statsFailoverTo(attempts, i, statsUpstreamID(a)) != "" {
 			step.Failovers++
