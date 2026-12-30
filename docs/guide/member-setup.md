@@ -21,10 +21,10 @@
 
 Open the invitation. If prompted, enter a password → **Set password & enter**. For single sign-on, choose **Continue with your organization**.
 
-Open **Client setup** and choose your client. In step 2, select **Change** to adjust the model, system or setup method.
+Open **Client setup**. It opens automatically after sign-in if you have no keys or requests. Choose your client. In step 2, select **Change** to adjust the model, system or setup method.
 
 - **Cursor** → [Set up Cursor manually](#cursor). You need public HTTPS and three values for Cursor.
-- **Command line** (if available) → check your system → **Copy** → run in a terminal. New to the CLI? Choose **Install it first**. If prompted, verify the device and code → **Allow**.
+- **Command line** (if available) → check your system → **Copy** → run in a terminal. If no computer is signed in, copy the install command first. When the browser opens, verify the device and code → **Allow** → follow the steps on that page.
 - **SDK or curl** → [Create a personal key](#sdk-key).
 
 **Requests may cost money.** Send a short message with the selected model. In **My usage**, look for **Succeeded** at that time.
@@ -207,7 +207,7 @@ printf 'Authorization: Bearer %s\n' "$TOLLARCH_API_KEY" |
 
 <a id="command-line"></a>
 
-Under **Command line**, select **Install it first** → **Copy** on `/cli`. If there’s no download for your system, [use manual setup](#manual-setup).
+In **Client setup**, step 2 starts with the install command while no computer is signed in: select **Copy**. For another computer, select **Install it first** → **Copy** on `/cli`. If there’s no download for your system, [use manual setup](#manual-setup).
 
 Replace `https://ai.example.com` with your gateway URL.
 
@@ -225,7 +225,8 @@ irm https://ai.example.com/install.ps1 | iex
 
 1. Open the one-time link from the terminal within 10 minutes. Over SSH, open it on another computer.
 2. Check the computer and code. Select **Allow** only for a sign-in you started. If unsure, select **Deny**.
-3. Type `y` for each client to configure or select **Back to Client setup** to keep your choices.
+3. Return to the terminal. Type `y` when asked to set up your client. If you skipped the client or want to use the selected model, expand **Optional setup** in **Client setup** and run the `tollarch setup` command.
+4. Keep the approval page open. It checks for a successful model request with the new computer key. If you have not sent one yet, open that client and send a message. **This may cost money.** For other settings, select **Choose another client or model**.
 
 - Your key stays private in your user configuration directory. The terminal never prints it.
 - `tollarch` backs up each client and writes the same key to its files. New terminals need no extra variables.
@@ -261,7 +262,9 @@ Copy **To undo it later** to restore settings. For Cursor or systems without a `
 
 Choose your client in **Client setup**. If needed, select **Change** → **Manual setup**.
 
-**Saved key** → Replace `YOUR_TOLLARCH_API_KEY` on the client computer.
+**New key from Personal keys** → **Copy and set up a client** opens **Client setup** with the new key in the command or configuration.
+
+**Key you saved earlier** → Replace `YOUR_TOLLARCH_API_KEY` on the client computer.
 
 | Client | No key | **Lost your key?** |
 | --- | --- | --- |
@@ -270,13 +273,13 @@ Choose your client in **Client setup**. If needed, select **Change** → **Manua
 
 - **Command** → Run it in your terminal, then save the settings in the file shown.
 - **Config** → Paste it in the client.
-- **The full key appears once.** If copying fails, select **Retry copy** or save the text by hand before hiding it or leaving.
+- **The full key appears once.** Changing clients, models or systems keeps it in memory. Return to the client where you created it to copy it again. Hiding the key, leaving the page or reloading clears it. If copying fails, select **Retry copy** or save the text by hand before hiding it or leaving.
 
 **Personal keys** (`/keys`) → **Create key** suggests this computer’s name. Optionally set expiry, models, spending limit (display currency) or source addresses.
 
 Check last use (time, client, address), monthly requests, spend and limits. Select a key name for its requests in **My usage**.
 
-Open the row menu → **Replace** → choose when to **Revoke the old key** → **Replace key**. Update clients before the old key expires.
+Open the row menu → **Replace** → choose when to **Revoke the old key** → **Replace key**. If you choose **Immediately**, the old key stops working at once. Otherwise, update clients before the grace period ends. Replacing the key again ends the previous grace period.
 
 </details>
 
@@ -289,9 +292,9 @@ Open the row menu → **Replace** → choose when to **Revoke the old key** → 
 
 <a id="check-the-setup"></a>
 
-- **Claude Code, Codex and Cursor** support automatic checks. Select **Start checking** if needed, keep the page visible and send a message within 10 minutes.
+- **Claude Code, Codex and Cursor** support automatic checks. Select **Start checking** if needed, keep the page visible and send a message within 10 minutes. After that, select **Keep checking** to go on.
 - With **Command line** or **Ask an assistant**, open the new request to check which key the client used.
-- In **Manual setup**, test with the key you just created. Select your key under **Verify setup**. If you see a previous success, select **Check a new request**.
+- In **Manual setup**, the check uses the new key automatically. If asked, choose your saved key under **Verify setup**. If you see a previous success, select **Check a new request**.
 - In **My usage**, match the time, client and model. Look for the original fixed model name even if a backup answered. **Used before** marks a past success.
 - Missing a model? Ask an administrator to check group access. See **Models & limits → Your models** (`/connect`) for status, capabilities and context window.
 - Input and output rates are per million tokens. A dash means unknown. Only zero means free.

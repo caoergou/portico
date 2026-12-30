@@ -139,8 +139,10 @@ function ServiceControls({ read, purpose, setPurpose, application, refresh: turn
     return () => document.removeEventListener("visibilitychange", conceal)
   }, [])
 
-  function close() {
-    if (write.pending || (question && !window.confirm(t(question)))) return
+  // Only the button that says so counts as "saved": the clipboard loses the key with the next copy.
+  function close(saved = false) {
+    const ask = value && copiedAt ? !saved && "keys.saved_question" : question
+    if (write.pending || (ask && !window.confirm(t(ask)))) return
     write.clear()
     setTarget(undefined)
     setKeyName("")
@@ -213,7 +215,8 @@ function ServiceControls({ read, purpose, setPurpose, application, refresh: turn
         onInteractOutside={e => { if (write.pending || value) e.preventDefault() }}
         onCloseAutoFocus={e => { e.preventDefault(); (opener.current?.isConnected ? opener.current : fallback.current)?.focus() }}>
         {value ? <ServiceKeyResult name={target?.account.name ?? ""} value={value} hidden={hidden}
-          testId="service-key-secret" copiedAt={copiedAt} onCopied={() => setCopiedAt(Date.now())} close={close} />
+          testId="service-key-secret" copiedAt={copiedAt} onCopied={() => setCopiedAt(Date.now())} close={() => close(!!copiedAt)}
+          closeLabel={copiedAt ? t("keys.saved_close") : undefined} />
         : <form className="space-y-3" onSubmit={e => { e.preventDefault(); manage() }}>
           <DialogHeader>
             <DialogTitle>{t(target?.key ? "keys.service_revoke_title" : "keys.service_issue_title", target?.account.name ?? "")}</DialogTitle>
@@ -223,7 +226,7 @@ function ServiceControls({ read, purpose, setPurpose, application, refresh: turn
             <span>{t("keys.name")}</span><Input data-testid="service-key-name" value={keyName} onChange={e => setKeyName(e.target.value)} required maxLength={128} autoComplete="off" disabled={!!write.pending} />
           </label>}
           {write.error != null && <PortalErrorView ref={focusWriteError} error={list.error ?? write.error} retry={retryKey} />}
-          <DialogFooter><Button variant="outline" type="button" disabled={!!write.pending} onClick={close}>{t("keys.cancel")}</Button>
+          <DialogFooter><Button variant="outline" type="button" disabled={!!write.pending} onClick={() => close()}>{t("keys.cancel")}</Button>
             <Button variant={target?.key ? "destructive" : "default"} data-testid="service-key-confirm" type="submit" disabled={!!write.pending || !!write.error || list.loading || list.refreshing || (!target?.key && !keyName.trim())}>
               {t(write.pending ? "keys.busy" : target?.key ? "keys.revoke" : "keys.service_issue")}
             </Button></DialogFooter>

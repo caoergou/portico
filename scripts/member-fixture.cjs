@@ -5,6 +5,7 @@ const { act, h, load, mount: renderPage, markup } = require('./portal-react.cjs'
 async function mount(t, child, { api, prefs = {}, dark = false } = {}) {
   const { ThemeProvider } = await load('lib/theme.tsx');
   const { setPortalKey } = await load('lib/portal.ts');
+  const { dropHandedKey } = await load('lib/key-handoff.ts');
   const calls = [], writes = [], copies = [];
   const storage = { getItem: key => prefs[key], setItem(key, value) { writes.push([key, value]); prefs[key] = value; }, removeItem(key) { delete prefs[key]; } };
   const globals = {
@@ -16,6 +17,7 @@ async function mount(t, child, { api, prefs = {}, dark = false } = {}) {
   for (const [key, value] of Object.entries(globals)) Object.defineProperty(globalThis, key, { configurable: true, value });
   t.after(() => {
     setPortalKey('');
+    dropHandedKey();
     for (const key of Object.keys(globals)) {
       if (original[key]) Object.defineProperty(globalThis, key, original[key]);
       else delete globalThis[key];

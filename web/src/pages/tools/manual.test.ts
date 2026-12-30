@@ -6,7 +6,7 @@ import { TimeZoneProvider } from "@/lib/time-zone"
 import { Setup } from "./manual"
 import type { ManifestQuery } from "@/lib/cli-manifest"
 import type { IssuedKeys } from "./issued-keys"
-import { preferencesFrom, setupCommand, type Config, type Preferences } from "./presets"
+import { setupCommand, type Config, type Preferences } from "./presets"
 
 let activeLocale: Locale = "en"
 
@@ -33,12 +33,12 @@ const config: Config = {
   os: "macos",
 }
 
-const issued: IssuedKeys = { keys: {}, pending: false, error: undefined, asked: undefined, issue: () => {}, forget: () => {} }
+const issued: IssuedKeys = { keyFor: () => undefined, unsaved: false, pending: false, error: undefined, asked: undefined, issue: () => {}, markUsed: () => {}, forget: () => {} }
 
 const texts = (html: string) => html.replace(/&#x27;/g, "'").replace(/<[^>]+>/g, "\n")
 
 const offeredBuild = { data: { available: true, targets: [{ os: "darwin", arch: "arm64", filename: "tollarch-darwin-arm64", url: "/connect/bin/darwin/arm64" }] }, loading: false, error: null, reload: () => {} } as unknown as ManifestQuery
-function renderSetup(locale: Locale, prefs: Preferences, shown = config, manifest: ManifestQuery = offeredBuild, handoffCopied = false) {
+function renderSetup(locale: Locale, prefs: Preferences, shown = config, manifest: ManifestQuery = offeredBuild, keys = issued) {
   activeLocale = locale
   return renderToStaticMarkup(
     createElement(
@@ -46,7 +46,7 @@ function renderSetup(locale: Locale, prefs: Preferences, shown = config, manifes
       null,
       createElement(
         TimeZoneProvider,
-        { local: "UTC", children: createElement(Setup, { config: shown, manifest, models: [], prefs, update: () => {}, seen: () => {}, handoffCopied, issued }) },
+        { local: "UTC", children: createElement(Setup, { config: shown, manifest, models: [], prefs, update: () => {}, seen: () => {}, issued: keys }) },
       ),
     ),
   )
@@ -121,23 +121,21 @@ describe("Setup assistant tab", () => {
     expect(html).toContain("ANTHROPIC_BASE_URL")
   })
 
-  it("guides pasting the copied key without nudging duplicate creation on handoff", () => {
-    expect(preferencesFrom(new URLSearchParams("client=claude&path=manual&handoff=copied"))).toEqual({
-      model: "",
-      path: "manual",
-    })
-    const enHtml = renderSetup("en", { path: "manual" }, config, undefined, true)
-    expect(enHtml).toContain('data-testid="tools-key-handoff-notice"')
-    expect(enHtml).toContain("Save the key you just copied, then copy the configuration below and paste the key into it.")
-    expect(enHtml).toContain('href="/keys"')
-    expect(enHtml).not.toContain('data-testid="tools-one-click-setup"')
-    expect(enHtml).toContain("ANTHROPIC_BASE_URL")
-
-    const codexConfig: Config = { ...config, client: "codex", protocol: "openai-responses" }
-    const zhCommandHtml = renderSetup("zh-CN", { path: "manual" }, codexConfig, undefined, true)
-    expect(zhCommandHtml).toContain("请先保存好刚复制的密钥，再复制下方命令并填入密钥。")
-    expect(zhCommandHtml).toContain("新建或更换密钥")
-    expect(zhCommandHtml).toContain('href="/keys"')
-    expect(zhCommandHtml).not.toContain('data-testid="tools-one-click-setup"')
+  it("fills in a key that another page handed over, for whichever client is shown", () => {
+    const brought = { ...issued, keyFor: () => ({ text: "handed-over" }), unsaved: true }
+    const claude = renderSetup("en", { path: "manual" }, config, undefined, brought)
+    expect(claude).toContain("&quot;ANTHROPIC_AUTH_TOKEN&quot;: &quot;handed-over&quot;")
+    expect(claude).toContain("The key is shown only this once and is gone when you leave or reload this page.")
+    const codex = renderSetup("zh-CN", { path: "manual" }, { ...config, client: "codex", protocol: "openai-responses" }, undefined, brought)
+    expect(codex).toContain("handed-over")
+    expect(codex).toContain("密钥只显示这一次，离开或刷新本页后就看不到了。")
+    for (const html of [claude, codex]) {
+      expect(html).not.toContain("YOUR_TOLLARCH_API_KEY")
+      expect(html).not.toContain('data-testid="tools-one-click-setup"')
+    }
+    // The other ways never show it, and say where it is.
+    const assistant = renderSetup("en", { path: "agent" }, config, undefined, brought)
+    expect(assistant).not.toContain("handed-over")
+    expect(assistant).toContain("Your new key is still under Manual setup.")
   })
 })
