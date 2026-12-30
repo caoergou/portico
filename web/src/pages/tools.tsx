@@ -301,7 +301,7 @@ export default function ToolsPage({ hash }: PageProps) {
             scroller={scroller}
             profile={mcpProfile.data}
             refresh={mcpProfile.reload}
-            wizard={{ unsaved: issued.unsaved, pending: issued.pending, onDraft: setEditingTool }}
+            wizard={{ count: issued.unsavedCount, pending: issued.pending, onDraft: setEditingTool }}
             showEmpty
           />
         )

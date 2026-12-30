@@ -54,7 +54,7 @@ type Props = {
   showEmpty?: boolean
   request?: ServiceRequestState
   onTrial?: (dirty: boolean) => void
-  wizard?: { unsaved: boolean; pending: boolean; onDraft: (dirty: boolean) => void }
+  wizard?: { count: number; pending: boolean; onDraft: (dirty: boolean) => void }
 }
 export function Resources({ profile, refresh, page: owner, search, scroller, showEmpty = false, request, onTrial, wizard }: Props) {
   const { t } = useI18n()
@@ -109,14 +109,15 @@ export function Resources({ profile, refresh, page: owner, search, scroller, sho
     // Tab switches and panel steps keep the wizard's key and any service request.
     const leavingPage = !question.leave?.lost
     let description = trialName ? trialDescription(trialName === "web-search") : undefined
-    if (leavingPage && unsaved && wizard && (wizard.unsaved || wizard.pending)) {
+    if (leavingPage && unsaved && wizard && (wizard.count || wizard.pending)) {
       description ??= t(draft?.form === "access" ? "tools.loseReason" : "tools.loseToken")
-      if (wizard.pending) description = t(wizard.unsaved ? "tools.anotherKeyPending" : "tools.keyPending", description)
-      if (wizard.unsaved) description = t("tools.loseKey", description)
+      if (wizard.pending) description = t(wizard.count ? "tools.anotherKeyPending" : "tools.keyPending", description)
+      if (wizard.count > 1) description = t("tools.loseKeys", description, wizard.count)
+      else if (wizard.count) description = t("tools.loseKey", description)
       return {
         title: t("tools.leaveSetup"),
         description,
-        discard: t(wizard.unsaved ? "tools.savedLeave" : "tools.discardLeave"),
+        discard: t(wizard.count > 1 ? "tools.savedAllLeave" : wizard.count ? "tools.savedLeave" : "tools.discardLeave"),
       }
     }
     if (!description) return

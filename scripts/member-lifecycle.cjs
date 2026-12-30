@@ -2072,12 +2072,12 @@ test('creating a key and copying its configuration keeps the client that was cop
 });
 
 // The dialog of a new key, Client setup and the shell between them, with one clipboard.
-async function keyJourney(t, { cli = false, existing = false, tools, receipt } = {}) {
+async function keyJourney(t, { cli = false, existing = false, tools, receipt, catalog } = {}) {
   const { default: Keys } = await load('pages/keys.tsx');
   const { default: Tools } = await load('pages/tools.tsx');
   const { SessionContext, useSessionReads } = await load('lib/portal.ts');
   const { leavePage } = await load('lib/use-page-leave.ts');
-  const models = ['anthropic', 'openai-responses'].map(protocol => ({ id: protocol + '-model', availability: 'ready', client_protocols: [protocol] }));
+  const models = catalog ?? ['anthropic', 'openai-responses'].map(protocol => ({ id: protocol + '-model', availability: 'ready', client_protocols: [protocol] }));
   const profile = tools ? { ...me, capability_hub: true, capabilities: tools } : me;
   const listed = existing ? [{ ...issued.meta, id: 'older' }] : [];
   const usage = { recent: [] };
@@ -2164,6 +2164,76 @@ for (const source of ['handoff', 'late receipt', 'while asking']) test('a wizard
   await show();
   assert.equal(address(ui), '/usage');
   assert.equal(ui.win.dispatchEvent(new Event('beforeunload', { cancelable: true })), true);
+  assert.ok(!stored().includes(key) && !stored().includes('field contents'));
+});
+
+for (const state of ['two', 'failed', 'three', 'hidden', 'used']) test('a wizard key warning counts the keys still at risk: ' + state, async t => {
+  const search = { id: 'tool:web-search', kind: 'tool', name: 'web-search', plugin: 'search', available: true, entitled: true, credential: 'org' };
+  const catalog = [{ id: 'shared', availability: 'ready', client_protocols: ['anthropic', 'openai-responses'] }];
+  const receipt = {};
+  const { ui, go, show, leave, stored, usage } = await keyJourney(t, { tools: [search], receipt, catalog });
+  const dialog = () => ui.doc.body.by('data-dialog', '');
+  const issue = async client => {
+    await ui.el.by('data-client-pick', client).click();
+    const next = Promise.withResolvers();
+    receipt.promise = next.promise;
+    const create = ui.el.by('data-testid', 'tools-one-click-setup');
+    await create.click();
+    assert.equal(create.disabled, true);
+    const result = { key: key + client, meta: { ...issued.meta, id: 'new-' + client } };
+    return (status = 201) => act(async () => next.resolve(json(status === 201 ? result : {}, status)));
+  };
+  await go('/connect/tools?client=claude&path=manual');
+  const timers = new Map();
+  if (state === 'used') {
+    ui.win.setTimeout = (fn, ms) => { timers.set(ms, fn); return ms; };
+    ui.win.clearTimeout = ms => timers.delete(ms);
+  }
+  const first = await issue('claude');
+  await first();
+  assert.ok(ui.el.textContent.includes(key + 'claude'));
+  if (state === 'hidden') await ui.click('I saved it, hide the key');
+  if (state === 'used') {
+    usage.recent = [{ time: new Date().toISOString(), request_id: 'first', key_id: 'new-claude', client: 'claude-code', status: 'ok', capability: 'model:shared' }];
+    await act(timers.get(4000));
+    assert.ok(ui.el.tags('a').some(a => a.getAttribute('href') === '/usage?record=first&key=new-claude'));
+  }
+  let last = await issue('codex');
+  if (state === 'three') {
+    await last();
+    last = await issue('pi');
+  }
+  const copies = ui.copies.length;
+  await ui.click('MCP & skills');
+  await show();
+  await ui.el.by('data-tool', search.id).click();
+  await show();
+  const field = () => openPanel(ui).tags('input')[0];
+  await field().input('field contents');
+  ui.win.confirm = t.mock.fn(() => false);
+  await leave();
+  assert.equal(ui.win.confirm.mock.calls.length, 0);
+  assert.match(dialog().textContent, /search terms/);
+  const held = state === 'three' ? 2 : state === 'hidden' || state === 'used' ? 0 : 1;
+  if (held) assert.match(dialog().textContent, /Another key is being created/);
+  else assert.match(dialog().textContent, /new key is still being created/);
+  if (held === 2) assert.match(dialog().textContent, /2 new keys are shown only once/);
+  await last(state === 'failed' ? 500 : 201);
+  assert.equal(ui.copies.length, copies, 'the issuing client is no longer mounted');
+  const count = state === 'failed' ? held : held + 1;
+  assert.ok(![key, 'new-claude', 'new-codex', 'new-pi', 'field contents'].some(value => dialog().textContent.includes(value)));
+  assert.doesNotMatch(dialog().textContent, /being created/);
+  assert.match(dialog().textContent, /search terms/);
+  if (count === 1) assert.match(dialog().textContent, /new key is shown only once/);
+  else assert.ok(dialog().textContent.includes(count + ' new keys are shown only once'));
+  const confirm = count === 1 ? 'I saved the key. Leave' : 'I saved all keys. Leave';
+  assert.ok(dialog().button(confirm));
+  await dialog().button('Keep editing').click();
+  assert.equal(field().value, 'field contents');
+  await leave();
+  await dialog().button(confirm).click();
+  await show();
+  assert.equal(address(ui), '/usage');
   assert.ok(!stored().includes(key) && !stored().includes('field contents'));
 });
 

@@ -29,10 +29,12 @@ export function useIssuedKeys(recipient?: { user?: string }) {
     window.addEventListener("pagehide", hide)
     return () => window.removeEventListener("pagehide", hide)
   }, [receiving])
+  // Count only keys still shown here that no request has used yet.
+  const unsavedCount = [...Object.values(keys), brought].filter((key) => !!key && (!key.id || !used.includes(key.id))).length
   return {
     keyFor,
-    // Whether leaving would lose a key that no request has used yet.
-    unsaved: [...Object.values(keys), brought].some((key) => !!key && (!key.id || !used.includes(key.id))),
+    unsaved: unsavedCount > 0,
+    unsavedCount,
     // One request at a time, and what comes of it belongs to the client that asked.
     pending: !!request.pending,
     error: request.error,
@@ -59,4 +61,5 @@ export function useIssuedKeys(recipient?: { user?: string }) {
     },
   }
 }
-export type IssuedKeys = ReturnType<typeof useIssuedKeys>
+// A single client does not need the total across the page.
+export type IssuedKeys = Omit<ReturnType<typeof useIssuedKeys>, "unsavedCount">
