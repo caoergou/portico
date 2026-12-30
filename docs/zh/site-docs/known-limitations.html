@@ -122,9 +122,9 @@
 <p>网关搜索（<code>POST /v1/search</code>）需要配置搜索供应商并授权。调用方有花费上限时，网关会拒绝无法算出最高费用的搜索。Tavily 没有报告用量时，费用保持待确认。供应商的回复丢失后，网关不会把请求再发给备用供应商。</p>
 <p>直连 Anthropic Messages 和 OpenAI Responses 的标准搜索按报告次数计费，每千次 10 美元。中转服务、缺少用量回执或价格不明时，记录和费用 CSV 会标出未计入的搜索费。已知的 token 费用仍计入额度，实际费用可能更高。流式回复中断前报告的次数仍计费。</p>
 <p>只要本次请求受花费上限约束，网关就会拒绝供应商托管的搜索，返回 <code>400 request_cost_unbounded</code>。即使指定了 <code>max_uses</code>，供应商也可能在后续轮次重复计算搜索结果的输入费用，单次上下文窗口无法限定总费用。请在分组获授权后改用 <code>POST /v1/search</code>。没有花费上限的调用方或豁免上限的模型仍可使用供应商托管的搜索。要求供应商调用 MCP 服务的请求按同样规则处理。允许使用时，Tollarch 只记录 token 费用，供应商收取的工具费请核对供应商账单。<a href="limits-and-billing.html">核对额度规则</a></p>
-<p>请求受花费上限约束时，网关也会拒绝 <code>gpt-5-search-api</code> 和 <code>sonar</code>（含 <code>sonar-*</code>）等搜索模型。网关能识别 OpenRouter 的 <code>web</code> 插件、<code>openrouter:web_search</code> 工具和 <code>:online</code> 后缀。单次请求停用插件后，<code>:online</code> 仍会启用搜索。</p>
+<p>请求受花费上限约束时，网关也会拒绝 <code>gpt-5-search-api</code>、<code>sonar</code>（含 <code>sonar-*</code>）以及 <code>openrouter/fusion</code>、<code>openrouter/fusion-*</code> 等搜索模型。网关能识别 OpenRouter 的 <code>web</code> 插件、<code>openrouter:web_search</code> 和 <code>openrouter:fusion</code> 工具，以及 <code>:online</code> 后缀。单独传入 <code>fusion</code> 插件不会启动 Fusion。单次请求停用 <code>web</code> 插件后，<code>:online</code> 和 <code>openrouter/fusion</code> 仍会启用搜索。</p>
 <p>有花费上限时，普通请求会跳过自动联网搜索的模型，继续尝试其他可用线路。没有花费上限时，普通模型拒绝请求且未收费时，网关仍可切换到备用搜索模型。搜索模型收到请求后，即使返回 429 且没有报告用量，网关也无法确认搜索是否已执行。为避免重复收费，网关不会再切换模型。</p>
-<p>网关无法识别 <code>openrouter:fusion</code> 内部的搜索。请求参数和模型名都没有标明搜索时，网关可能无法事先拦截或标出缺失的费用。</p>
+<p>请求参数和模型名都没有标明搜索时，网关可能无法事先拦截或标出缺失的费用。</p>
 <p>直连并以美元计费时，网关支持为 Anthropic 的 <code>web_search_20250305</code>、<code>web_search_20260209</code> 和 OpenAI Responses 的 <code>web_search</code> 计价。其他版本（包括 <code>web_search_20260318</code> 和 <code>web_search_preview</code>）暂未定价。标准搜索费和 token 费用使用同一个账号倍率。订阅和免费池账号不另计单次搜索费。暂不支持单独设置搜索价格。</p>
 <h2 id="部署与备份">部署与备份</h2>
 <ul>

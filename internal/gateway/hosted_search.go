@@ -19,8 +19,11 @@ type hostedSearch struct {
 
 // An alias may hide the actual search model on a managed deployment.
 func searchModel(name string) bool {
-	name = strings.ToLower(name)
+	name = strings.ToLower(strings.TrimSpace(name))
 	if strings.HasSuffix(name, ":online") {
+		return true
+	}
+	if base, _, _ := strings.Cut(name, ":"); base == "openrouter/fusion" || strings.HasPrefix(base, "openrouter/fusion-") {
 		return true
 	}
 	name = name[strings.LastIndexByte(name, '/')+1:]
@@ -66,7 +69,7 @@ func (q *modelRequest) searchKind() string {
 		}
 		kind, _ := tool["type"].(string)
 		switch kind {
-		case "openrouter:web_search", "live_search", "x_search", "browser_search":
+		case "openrouter:web_search", "openrouter:fusion", "live_search", "x_search", "browser_search":
 			return other
 		case "web_search":
 			options, _ := tool["web_search"].(map[string]any)
@@ -121,7 +124,10 @@ func (s hostedSearch) settleReceipt(dims []meter.Dim, amount *int64, currency st
 }
 
 func (s hostedSearch) settle(dims []meter.Dim, amount *int64, currency string, count int64, reported bool) ([]meter.Dim, *int64) {
-	if reported && count == 0 || !s.requested && !reported {
+	// Only direct priced standard tools prove zero billable searches from an
+	// empty output list or zero counter; automatic/unpriced searches (such as
+	// openrouter/fusion) may run vendor searches hidden from that receipt.
+	if count == 0 && (!s.requested || reported && s.priced) {
 		return dims, amount
 	}
 	if !reported || !s.priced || currency != "" && currency != "USD" {

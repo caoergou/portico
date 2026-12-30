@@ -46,6 +46,7 @@ func TestHostedSearchBound(t *testing.T) {
 		`{"tools":[{"googleSearchRetrieval":{}}]}`, `{"tools":[{"google_search_retrieval":{}}]}`,
 		`{"tools":[{"type":"builtin_function","function":{"name":"$web_search"}}]}`,
 		`{"plugins":[{"id":"web"}]}`, `{"tools":[{"type":"openrouter:web_search"}]}`,
+		`{"tools":[{"type":"openrouter:fusion"}]}`,
 		`{"model":"openai/gpt-4o:online"}`, `{"web_search_options":{}}`,
 		`{"enable_search":"true"}`, `{"enable_search":1}`,
 		`{"tools":[{"type":"live_search"}]}`, `{"tools":[{"type":"x_search"}]}`, `{"tools":[{"type":"browser_search"}]}`,
@@ -219,10 +220,19 @@ func TestSearchAutomaticModel(t *testing.T) {
 	if err := json.Unmarshal([]byte(limitsChat), &q.body); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"gpt-5-search-api", "openai/gpt-4o-mini-search-preview", "openai/gpt-4o:online", "perplexity/sonar-pro-search"} {
+	for _, name := range []string{
+		"gpt-5-search-api", "openai/gpt-4o-mini-search-preview", "openai/gpt-4o:online", "perplexity/sonar-pro-search",
+		"openrouter/fusion", "openrouter/fusion-flash", "openrouter/fusion:free", "openrouter/fusion-flash:free", "OPENROUTER/FUSION-Flash:free",
+	} {
 		c.upstream = name
-		if _, err := modelAttemptBound(&q, c, e.g.resolveAttemptRates(c, ""), channelDestination{}); !errors.Is(err, errProviderTool) || !q.searchTerms(c).requested {
+		if _, err := modelAttemptBound(&q, c, e.g.resolveAttemptRates(c, ""), channelDestination{}); !errors.Is(err, errAutomaticSearch) || !q.searchTerms(c).requested {
 			t.Errorf("%s: %v", name, err)
+		}
+	}
+	for _, name := range []string{"orcarouter/fusion", "openrouter/fusionist", "digitalocean/stable-diffusion-3.5-large", "openai/gpt-4o"} {
+		c.upstream = name
+		if searchModel(name) || q.searchTerms(c).requested {
+			t.Errorf("%s unexpectedly treated as automatic search model", name)
 		}
 	}
 }
@@ -313,4 +323,168 @@ func TestSearchModelFallback(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestOpenRouterFusionSearch(t *testing.T) {
+	t.Run("server tool on chat enforces bounds, marks unpriced search fee, and stops replay on 429", func(t *testing.T) {
+		e := limitsFixture(t)
+		ch, hits := addPoolDeployment(t, e, "a", chatAPI, 20, poolReply(chatAPI))
+		million := int64(1_000_000)
+		ch.RateCard = &pricing.RateCard{InputMicrodollarsPer1M: &million, OutputMicrodollarsPer1M: &million}
+		if code, _, raw := e.do("PUT", "/admin/api/channels/a", "ka", ch); code != 200 {
+			t.Fatalf("price a: %d %s", code, raw)
+		}
+		body := `{"model":"managed/pool","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"openrouter:fusion"}]}`
+
+		// Unlimited call succeeds and flags unpriced search fee.
+		w := limitsRequest(t, e, "POST", "/v1/chat/completions", "", "kb", body, 200)
+		e.g.Bus.Wait()
+		if row := meter.EventRow(limitsLedgerEvent(t, e, w)); !row.HasUnpricedSearch() {
+			t.Fatalf("unlimited chat missing unpriced_search_fee: %+v", row.Dims)
+		}
+
+		// Under spending limit, refused before reaching upstream.
+		limitsRequest(t, e, "PUT", limitsGroup+"eng", "alice", "", `{"revision":0,"limits":[{"period":"daily","currency":"USD","amount":160000}]}`, 200)
+		w = limitsRequest(t, e, "POST", "/v1/chat/completions", "", "kb", body, 400)
+		e.g.Bus.Wait()
+		if ev := limitsLedgerEvent(t, e, w); ev.ErrorCode != quota.ErrNoBound.Error() {
+			t.Fatalf("limited chat error code = %q, want %q", ev.ErrorCode, quota.ErrNoBound.Error())
+		}
+		if hits.Load() != 1 {
+			t.Fatalf("limited chat reached upstream: hits=%d", hits.Load())
+		}
+
+		// Exempt model allows the request and still flags unpriced search fee.
+		limitsRequest(t, e, "PUT", "/admin/api/limits/models/managed/pool", "alice", "", `{"revision":0,"quota_exempt":true}`, 200)
+		w = limitsRequest(t, e, "POST", "/v1/chat/completions", "", "kb", body, 200)
+		e.g.Bus.Wait()
+		if ev := limitsLedgerEvent(t, e, w); !meter.EventRow(ev).HasUnpricedSearch() {
+			t.Fatalf("exempt chat missing unpriced_search_fee: %+v", meter.EventRow(ev).Dims)
+		}
+		if hits.Load() != 2 {
+			t.Fatalf("exempt chat hits=%d, want 2", hits.Load())
+		}
+
+		// HTTP 429 on a separate pool stops fallback (SlotNeeds.Hosted for fixed-name slots is verified in TestSlotDeclaredToolsOnly).
+		e429 := limitsFixture(t)
+		_, first := addPoolDeployment(t, e429, "p", chatAPI, 20, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(429) })
+		_, second := addPoolDeployment(t, e429, "b", chatAPI, 5, poolReply(chatAPI))
+		limitsRequest(t, e429, "POST", "/v1/chat/completions", "", "kb", body, 429)
+		e429.g.Bus.Wait()
+		if first.Load() != 1 || second.Load() != 0 {
+			t.Fatalf("429 chat replayed: first=%d second=%d", first.Load(), second.Load())
+		}
+	})
+
+	t.Run("server tool on responses is refused by shared-state guard without reaching upstream", func(t *testing.T) {
+		e := limitsFixture(t)
+		ch, hits := addPoolDeployment(t, e, "a", responsesAPI, 20, poolReply(responsesAPI))
+		million := int64(1_000_000)
+		ch.RateCard = &pricing.RateCard{InputMicrodollarsPer1M: &million, OutputMicrodollarsPer1M: &million}
+		if code, _, raw := e.do("PUT", "/admin/api/channels/a", "ka", ch); code != 200 {
+			t.Fatalf("price a: %d %s", code, raw)
+		}
+		body := `{"model":"managed/pool","input":"hi","tools":[{"type":"openrouter:fusion"}]}`
+		readActionable(t, limitsResponse(e, "POST", "/v1/responses", "", "kb", body), 400, "unsupported_model_input")
+		if hits.Load() != 0 {
+			t.Fatalf("responses openrouter:fusion reached upstream: hits=%d", hits.Load())
+		}
+	})
+
+	t.Run("managed openrouter/fusion upstream slugs skip under limit, block without backup, and stay pending on 429", func(t *testing.T) {
+		for _, proto := range []struct {
+			name, path, body string
+			api              modelAPI
+		}{
+			{"chat", "/v1/chat/completions", strings.Replace(limitsChat, "mock/echo", "managed/pool", 1), chatAPI},
+			{"responses", "/v1/responses", `{"model":"managed/pool","input":"hi","max_output_tokens":16}`, responsesAPI},
+		} {
+			for _, slug := range []string{"openrouter/fusion", "openrouter/fusion-flash"} {
+				t.Run(proto.name+"/"+slug, func(t *testing.T) {
+					e := limitsFixture(t)
+					ch, fusionHits := addPoolDeployment(t, e, "f", proto.api, 20, poolReply(proto.api))
+					million := int64(1_000_000)
+					ch.UpstreamModel = slug
+					ch.RateCard = &pricing.RateCard{InputMicrodollarsPer1M: &million, OutputMicrodollarsPer1M: &million}
+					if code, _, raw := e.do("PUT", "/admin/api/channels/f", "ka", ch); code != 200 {
+						t.Fatalf("update f: %d %s", code, raw)
+					}
+
+					// Unlimited call runs fusion route and marks unpriced search fee.
+					w := limitsRequest(t, e, "POST", proto.path, "", "kb", proto.body, 200)
+					e.g.Bus.Wait()
+					if ev := limitsLedgerEvent(t, e, w); !meter.EventRow(ev).HasUnpricedSearch() {
+						t.Fatalf("unlimited %s %s missing unpriced_search_fee: %+v", proto.name, slug, meter.EventRow(ev).Dims)
+					}
+					if fusionHits.Load() != 1 {
+						t.Fatalf("unlimited %s %s hits=%d, want 1", proto.name, slug, fusionHits.Load())
+					}
+
+					// Under spending limit with no regular backup -> refused with 400.
+					limitsRequest(t, e, "PUT", limitsGroup+"eng", "alice", "", `{"revision":0,"limits":[{"period":"daily","currency":"USD","amount":160000}]}`, 200)
+					w = limitsRequest(t, e, "POST", proto.path, "", "kb", proto.body, 400)
+					e.g.Bus.Wait()
+					if ev := limitsLedgerEvent(t, e, w); ev.ErrorCode != quota.ErrNoBound.Error() {
+						t.Fatalf("limited %s %s no-backup error = %q, want %q", proto.name, slug, ev.ErrorCode, quota.ErrNoBound.Error())
+					}
+					if fusionHits.Load() != 1 {
+						t.Fatalf("limited %s %s no-backup reached upstream: hits=%d", proto.name, slug, fusionHits.Load())
+					}
+
+					// Adding a regular backup lets limited callers skip the fusion route and succeed.
+					regCh, regHits := addPoolDeployment(t, e, "r", proto.api, 5, poolReply(proto.api))
+					regCh.RateCard = &pricing.RateCard{InputMicrodollarsPer1M: &million, OutputMicrodollarsPer1M: &million}
+					if code, _, raw := e.do("PUT", "/admin/api/channels/r", "ka", regCh); code != 200 {
+						t.Fatalf("price r: %d %s", code, raw)
+					}
+					limitsRequest(t, e, "POST", proto.path, "", "kb", proto.body, 200)
+					e.g.Bus.Wait()
+					if fusionHits.Load() != 1 || regHits.Load() != 1 {
+						t.Fatalf("limited %s %s with backup hits fusion=%d regular=%d, want 1/1", proto.name, slug, fusionHits.Load(), regHits.Load())
+					}
+
+					// HTTP 429 on fusion upstream stops fallback and stays pending.
+					e429 := limitsFixture(t)
+					fc, first := addPoolDeployment(t, e429, "f", proto.api, 20, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(429) })
+					fc.UpstreamModel = slug
+					if code, _, raw := e429.do("PUT", "/admin/api/channels/f", "ka", fc); code != 200 {
+						t.Fatalf("update f 429: %d %s", code, raw)
+					}
+					_, second := addPoolDeployment(t, e429, "b", proto.api, 5, poolReply(proto.api))
+					w = limitsRequest(t, e429, "POST", proto.path, "", "kb", proto.body, 429)
+					e429.g.Bus.Wait()
+					if first.Load() != 1 || second.Load() != 0 {
+						t.Fatalf("429 %s %s replayed: first=%d second=%d", proto.name, slug, first.Load(), second.Load())
+					}
+					if got := memberCharge(meter.EventRow(limitsLedgerEvent(t, e429, w))); got != chargePending {
+						t.Fatalf("429 %s %s memberCharge = %q, want %q", proto.name, slug, got, chargePending)
+					}
+				})
+			}
+		}
+	})
+
+	t.Run("standalone fusion plugin is not search and disabled web plugin does not disable fusion model", func(t *testing.T) {
+		e := limitsFixture(t)
+		hits := pricedPoolDeployment(t, e, "a", 20, poolReply(chatAPI))
+		limitsRequest(t, e, "PUT", limitsGroup+"eng", "alice", "", `{"revision":0,"limits":[{"period":"daily","currency":"USD","amount":160000}]}`, 200)
+		body := strings.TrimSuffix(strings.Replace(limitsChat, "mock/echo", "managed/pool", 1), "}") + `,"plugins":[{"id":"fusion","preset":"general-fast"}]}`
+		w := limitsRequest(t, e, "POST", "/v1/chat/completions", "", "kb", body, 200)
+		e.g.Bus.Wait()
+		row := meter.EventRow(limitsLedgerEvent(t, e, w))
+		if row.HasUnpricedSearch() {
+			t.Fatalf("standalone fusion plugin flagged as unpriced search: %+v", row.Dims)
+		}
+		if hits.Load() != 1 {
+			t.Fatalf("standalone fusion plugin hits=%d, want 1", hits.Load())
+		}
+
+		q := modelRequest{api: chatAPI}
+		if err := json.Unmarshal([]byte(`{"model":"openrouter/fusion","plugins":[{"id":"web","enabled":false}]}`), &q.body); err != nil {
+			t.Fatal(err)
+		}
+		if q.searchKind() != automaticSearchKind {
+			t.Fatalf("openrouter/fusion with disabled web plugin: searchKind() = %q, want %q", q.searchKind(), automaticSearchKind)
+		}
+	})
 }

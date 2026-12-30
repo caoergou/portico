@@ -18,11 +18,11 @@ Direct Anthropic Messages and OpenAI Responses standard searches cost $10 per 1,
 
 When a spending limit applies, Tollarch refuses provider-hosted search with `400 request_cost_unbounded`, even with `max_uses`. The provider can count search results again on later turns, so the context window cannot cap the total input charge. Use `POST /v1/search` with a group grant instead. Callers without a limit and models exempt from limits can use provider-hosted search. The same rule applies to a request that asks the provider to call an MCP server. Where it is allowed, Tollarch records the token cost only, so check the provider’s invoice for tool fees. [Review spending rules](guide/limits-and-billing.md)
 
-A spending limit also blocks search models such as `gpt-5-search-api` and `sonar` (including `sonar-*`). Tollarch recognizes the OpenRouter `web` plugin, `openrouter:web_search` tool and `:online` suffix. Disabling the plugin for one request does not disable `:online`.
+A spending limit also blocks search models such as `gpt-5-search-api` and `sonar` (including `sonar-*`), as well as `openrouter/fusion` and `openrouter/fusion-*`. Tollarch recognizes the OpenRouter `web` plugin, `openrouter:web_search` and `openrouter:fusion` tools, and the `:online` suffix. A `fusion` plugin entry alone does not start Fusion. Disabling the `web` plugin for one request does not disable `:online` or `openrouter/fusion`.
 
 Under a spending limit, a request without search skips automatic search models and tries the next eligible route. Without a limit, a regular model can still fail over to a search model after an uncharged refusal. Once a search model receives a request, even a 429 without usage does not prove that no search ran. Tollarch stops there to avoid a second charge.
 
-Tollarch does not detect searches inside `openrouter:fusion`. When neither the request nor the model name identifies a search, Tollarch may miss both the spending check and the fee warning.
+When neither the request nor the model name identifies a search, Tollarch may miss both the spending check and the fee warning.
 
 Tollarch prices Anthropic `web_search_20250305` and `web_search_20260209` and OpenAI Responses `web_search` on direct USD routes. Other versions, including `web_search_20260318` and `web_search_preview`, have no price in Tollarch. The account’s cost factor applies to the standard fee just as it does to tokens. Subscription and free-pool accounts count no additional per-search charge. There is no separate search price setting.
 

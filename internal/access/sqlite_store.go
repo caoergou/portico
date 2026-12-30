@@ -1013,7 +1013,14 @@ func (s *SQLiteStore) VisitStatsRows(
 	return rows.Err()
 }
 
-// VisitSessionRows streams model traffic in chronological order from one
+// Only a model or a search can make a task pausable. Show other supported
+// calls with an exact task marker, without adding them to inferred windows.
+const sessionStepSQL = "(" + sessionCapabilitySQL + ` OR (session_key_hash IS NOT NULL AND (
+ capability='tool:image-generation' OR
+ substr(capability,1,4)='mcp:' AND length(capability)>4 OR
+ substr(capability,1,6)='skill:' AND length(capability)>6)))`
+
+// VisitSessionRows streams task steps in chronological order from one
 // snapshot. A user filter always means the human member, never their services.
 // Limit applies to groups in the caller, never to the underlying requests.
 func (s *SQLiteStore) VisitSessionRows(ctx context.Context, filter UsageFilter, hash string, unmarked bool, visit func(LedgerEvent) error) error {
@@ -1074,14 +1081,14 @@ func usageHistoryQueryForDialect(d db.Dialect, filter UsageFilter, mode historyR
 	// hold the only proof that nothing was sent, and so that nothing is billed.
 	historyJSON := "attempts_json, skipped_json"
 	if mode.sessions {
-		conds = append(conds, sessionCapabilitySQL)
+		conds = append(conds, sessionStepSQL)
 		if filter.UserID != "" {
 			conds = append(conds, "COALESCE(principal_kind, '') IN ('', 'human')")
 		}
 		if !filter.ActiveSince.IsZero() && filter.UserID != "" {
 			// Separate the recent time range from long-lived pending attempts.
 			// Otherwise SQLite walks this member's entire history twice.
-			const marked = "session_key_hash IS NOT NULL AND " + sessionCapabilitySQL + " AND COALESCE(principal_kind, '') IN ('', 'human') AND user_id = ?"
+			const marked = "session_key_hash IS NOT NULL AND " + sessionStepSQL + " AND COALESCE(principal_kind, '') IN ('', 'human') AND user_id = ?"
 			recent := "SELECT session_key_hash FROM ledger_events WHERE " + marked + " AND created_at >= ?"
 			pendingIdx := " INDEXED BY idx_ledger_events_status"
 			if d == db.DialectPostgres {
@@ -1102,7 +1109,7 @@ func usageHistoryQueryForDialect(d db.Dialect, filter UsageFilter, mode historyR
 		} else if !filter.ActiveSince.IsZero() {
 			// The activity check and the historical rows belong to one snapshot.
 			// A completed call with an unresolved bill is not an open intent.
-			active := "session_key_hash IS NOT NULL AND " + sessionCapabilitySQL + " AND (created_at >= ? OR status = 'pending')"
+			active := "session_key_hash IS NOT NULL AND " + sessionStepSQL + " AND (created_at >= ? OR status = 'pending')"
 			args = append(args, formatTimeRFC3339Nano(filter.ActiveSince))
 			if !filter.To.IsZero() {
 				active += " AND created_at < ?"
