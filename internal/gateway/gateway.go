@@ -1200,7 +1200,7 @@ func (g *Gateway) routes(mux gatewayMux) http.Handler {
 
 	}
 	if !g.servesControlPlane() {
-		return logRequests(g.recordSource(limitRequestBodies(g.rejectGeminiQueryKeyHandler(mux))))
+		return logRequests(g.withExtSnapshot(g.recordSource(limitRequestBodies(g.rejectGeminiQueryKeyHandler(mux)))))
 	}
 	mux.HandleFunc("GET /setup.html", setupNotFound)
 	mux.HandleFunc("GET /setup", g.handleSetup)
@@ -1427,9 +1427,9 @@ func (g *Gateway) routes(mux gatewayMux) http.Handler {
 
 	mux.Handle("GET /", portalHandler())
 	if g.PublicDemo != nil {
-		return g.publicHandler(mux)
+		return g.withExtSnapshot(g.publicHandler(mux))
 	}
-	return logRequests(g.recordSource(limitRequestBodies(g.setupGate(g.rejectGeminiQueryKeyHandler(mux)))))
+	return logRequests(g.withExtSnapshot(g.recordSource(limitRequestBodies(g.setupGate(g.rejectGeminiQueryKeyHandler(mux))))))
 }
 
 func isModelPath(path string) bool { return strings.HasPrefix(path, "/v1/") || isGeminiPath(path) }
