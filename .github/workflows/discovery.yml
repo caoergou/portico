@@ -30,10 +30,12 @@ jobs:
           python3 -B scripts/geo/check_public.py | tee reports/public.md
         shell: bash
       - name: Sample Exa on explicit request only
-        if: github.event_name == 'workflow_dispatch' && (inputs.mode == 'search' || inputs.mode == 'answer')
+        if: >-
+          (github.event_name == 'workflow_dispatch' && (inputs.mode == 'search' || inputs.mode == 'answer')) ||
+          (github.event_name == 'schedule' && (vars.TOLLARCH_WEEKLY_EXA == 'search' || vars.TOLLARCH_WEEKLY_EXA == 'answer'))
         env:
           EXA_API_KEY: ${{ secrets.EXA_API_KEY }}
-          MODE: ${{ inputs.mode }}
+          MODE: ${{ github.event_name == 'schedule' && vars.TOLLARCH_WEEKLY_EXA || inputs.mode }}
         run: python3 -B scripts/geo/measure.py --live "$MODE" --out reports
       - name: Summarize
         if: always() && hashFiles('reports/*.md') != ''

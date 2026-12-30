@@ -1,6 +1,6 @@
 # Measure discovery
 
-Run from the repository root with Python 3.10 or later. The weekly GitHub Actions job checks the published site on Tuesdays at 06:27 UTC after the workflow reaches main. It uses no search API. A file can be accessible without appearing in any index or answer. Run after Pages has deployed the corresponding revision.
+Run from the repository root with Python 3.10 or later. The weekly GitHub Actions job checks the published site on Tuesdays at 06:27 UTC after the workflow reaches main. By default it uses no search API. A file can be accessible without appearing in any index or answer. Run after Pages has deployed the corresponding revision.
 
 ```sh
 python3 -B scripts/geo/test_measure.py
@@ -13,6 +13,8 @@ The last command replays the original Exa audit export without a network connect
 ## Live sampling
 
 Only use the billed modes after approving the cost. Set the repository secret EXA_API_KEY and manually select search or answer on main, or supply it through your local environment and run **one** of these commands. There are no automatic retries.
+
+For an explicitly budgeted weekly sample, set the repository variable TOLLARCH_WEEKLY_EXA to exactly `search` (24 requests) or `answer` (6 requests). This adds one billed sample after a successful public check. A secret alone never enables weekly API calls. Delete the variable to return to weekly public checks only. A manual public run always skips paid sampling.
 
 ```sh
 python3 -B scripts/geo/measure.py --live search --out bin/discovery
