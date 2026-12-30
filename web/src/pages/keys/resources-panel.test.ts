@@ -22,7 +22,7 @@ function render(node: ReactElement) {
   return renderToStaticMarkup(h(I18nProvider, { children: node }))
 }
 function details(changes: Partial<Resource> = {}) {
-  return render(h(Details, { item: { ...docs, ...changes }, refresh: noop, onDraft: noop }))
+  return render(h(Details, { item: { ...docs, ...changes }, refresh: noop, onDraft: noop, trial: { text: "", onChange: noop } }))
 }
 function list(...capabilities: Resource[]) {
   const profile = { principal: { user: "member" }, public_url: "https://gateway.test", capabilities }

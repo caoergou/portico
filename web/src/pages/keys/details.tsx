@@ -12,7 +12,12 @@ import { useWrite } from "../tools/use-write"
 import { validPath } from "./data"
 import { safeLink, status, type Resource, type Tool } from "./resources"
 
-type DetailProps = { item: Resource; refresh: () => void; /** Whether there is text that closing the panel loses. */ onDraft: (draft: boolean) => void }
+type TrialInput = { text: string; onChange: (text: string) => void }
+type DetailProps = {
+  item: Resource
+  refresh: () => void
+  onDraft: (draft: boolean) => void
+}
 
 function Access({ item, refresh, onDraft }: DetailProps) {
   const { t } = useI18n()
@@ -111,9 +116,8 @@ function Skill({ plugin }: { plugin: string }) {
 type Hit = { url: string; title?: string; content?: string }
 type Trial = { data?: Hit[]; results?: Hit[]; answer?: string }
 
-function TrialForm({ search }: { search: boolean }) {
+function TrialForm({ search, text, onChange }: { search: boolean } & TrialInput) {
   const { t } = useI18n()
-  const [text, setText] = useState("")
   const { value, error, pending, run } = useWrite<Trial>()
   const hint = t(search ? "keys.input" : "keys.prompt")
   const results = (search ? value?.results : value?.data) ?? []
@@ -132,7 +136,8 @@ function TrialForm({ search }: { search: boolean }) {
       }))
     }}>
       <p className="text-muted-foreground">{t("keys.limitHint")}</p>
-      <Input required value={text} autoComplete="off" onChange={(e) => setText(e.target.value)} aria-label={hint} placeholder={hint} />
+      <Input required value={text} autoComplete="off" aria-label={hint} placeholder={hint}
+        onChange={(e) => onChange(e.target.value)} />
       <Button variant="outline" disabled={pending || !text.trim()}>{t(search ? "keys.go" : "keys.generate")}</Button>
       {pending && <PortalLoading />}
       {!!error && <PortalErrorView error={error} />}
@@ -168,7 +173,7 @@ function ToolRequest({ server, tool }: { server: string; tool: Tool }) {
   </div>
 }
 
-export function Details({ item, refresh, onDraft }: DetailProps) {
+export function Details({ item, refresh, onDraft, trial }: DetailProps & { trial: TrialInput }) {
   const { t } = useI18n()
   const [page, setPage] = useState(0)
   if (!item.available) return <p>{t("keys.missing")}</p>
@@ -183,7 +188,7 @@ export function Details({ item, refresh, onDraft }: DetailProps) {
       {personal && validPath(item.plugin) && typeof item.connected === "boolean" && <Account item={item} refresh={refresh} onDraft={onDraft} />}
       {item.kind === "skill" && <Skill plugin={item.plugin} />}
       {item.kind === "tool" && ["web-search", "image-generation"].includes(item.name) &&
-        <TrialForm search={item.name === "web-search"} />}
+        <TrialForm search={item.name === "web-search"} {...trial} />}
       {item.kind === "mcp" && tools.length > 0 && <section className="space-y-2">
         <Heading level={2}>{t("keys.tools")}</Heading>
         <ul className="divide-y">

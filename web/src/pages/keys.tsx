@@ -559,7 +559,7 @@ export default function KeysPage({ hash }: PageProps) {
         {draftOwner && !hasPortalKey() && <div hidden={!profile.data}>
           <ManagedServices key={draftOwner} refresh={turn} unavailable={!profile.data} />
         </div>}
-        {showTools && <Resources page="member-tools" search={params.toString()} scroller={scroller} profile={profile.data} refresh={profile.reload} />}
+        {showTools && draftOwner && <Resources key={draftOwner} page="member-tools" search={params.toString()} scroller={scroller} profile={profile.data} refresh={profile.reload} />}
       </div>
     </PortalPage>
   )

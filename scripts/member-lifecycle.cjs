@@ -1475,6 +1475,185 @@ test('a reason typed for a tool is not lost without a question', async t => {
   assert.equal(address(ui), '/connect/tools?tab=api');
 });
 
+test('a tool trial keeps search terms and image prompts until a member discards or clears them', async t => {
+  const { default: Tools } = await load('pages/tools.tsx');
+  const { default: Keys } = await load('pages/keys.tsx');
+  const capabilities = ['web-search', 'image-generation'].map(name => ({ id: 'tool:' + name, kind: 'tool', name, plugin: name, available: true, entitled: true }));
+  for (const [Page, page, start] of [[Tools, 'member-connect', '/connect/tools?tab=mcp'], [Keys, 'member-tools', '/keys?open=']]) {
+    await t.test(page, async t => {
+      const ui = await mount(t, null, { api: memberApi([], capabilities) });
+      keySheetHost(t, ui);
+      panelHistory(ui.win, start);
+      const show = () => ui.render(h(Page, { hash: '#' + page + ui.win.location.search }));
+      const field = () => openPanel(ui).tags('input')[0];
+      const next = () => openPanel(ui).by('aria-label', 'Next item').click();
+      const answer = text => ui.doc.body.button(text).click();
+      await show();
+      await ui.el.by('data-tool', 'tool:web-search').click();
+      await show();
+      await field().input('release dates');
+      await next();
+      assert.match(ui.doc.body.textContent, /Discard your input\?You will lose the search terms you entered\./);
+      await answer('Keep editing');
+      assert.equal(field().value, 'release dates');
+      await next();
+      await answer('Discard changes');
+      await show();
+      assert.equal(field().value, '');
+      await field().input('a blue bird');
+      await goBack(ui);
+      assert.match(ui.doc.body.textContent, /Discard your input\?You will lose the image description you entered\./);
+      await answer('Keep editing');
+      assert.equal(field().value, 'a blue bird');
+      await field().input('  ');
+      await openPanel(ui).by('aria-label', 'Close').click();
+      await later(5);
+      await show();
+      assert.equal(address(ui), start);
+      assert.ok(!openPanel(ui));
+      assert.ok(!JSON.stringify(ui.writes).includes('a blue bird'));
+    });
+  }
+});
+
+test('a tool trial and a personal token have independent drafts', async t => {
+  const { default: Tools } = await load('pages/tools.tsx');
+  const tool = { id: 'tool:web-search', kind: 'tool', name: 'web-search', plugin: 'search', available: true, entitled: true, credential: 'per_user_oauth', connected: false };
+  const read = memberApi([], [tool]);
+  const reply = Promise.withResolvers();
+  const ui = await mount(t, null, { api: path => path === '/portal/api/try/search' ? reply.promise : read(path) });
+  keySheetHost(t, ui);
+  panelHistory(ui.win, '/connect/tools?tab=mcp&open=search');
+  await ui.render(h(Tools, { hash: '#member-connect' + ui.win.location.search }));
+  const panel = openPanel(ui);
+  const token = panel.by('type', 'password');
+  const trial = panel.by('aria-label', 'Search terms');
+  const keep = async expected => {
+    await panel.by('aria-label', 'Close').click();
+    await later(5);
+    const question = ui.doc.body.by('data-dialog', '');
+    assert.ok(question, address(ui));
+    assert.match(question.textContent, expected);
+    assert.doesNotMatch(question.textContent, /private|revised|draft/);
+    await question.button('Keep editing').click();
+  };
+  await token.input('private');
+  assert.equal(panel.button('Save token').disabled, false);
+  await trial.input('draft');
+  await keep(/You will lose the search terms and personal access token you entered\./);
+  await trial.input('');
+  await keep(/Leave without saving\?These changes will be lost: Web search/);
+  assert.equal(token.value, 'private');
+  await trial.input('first');
+  await trial.closest('form').emit('submit');
+  await trial.input('revised');
+  await act(async () => reply.resolve(json({ results: [] })));
+  assert.ok(panel.by('data-state', 'empty'));
+  await token.input('');
+  await keep(/You will lose the search terms you entered\./);
+  assert.equal(trial.value, 'revised');
+});
+
+async function refreshToolProfile(t, personal = false) {
+  const { default: Keys } = await load('pages/keys.tsx');
+  const { SessionContext, useSessionReads } = await load('lib/portal.ts');
+  const { leavePage } = await load('lib/use-page-leave.ts');
+  const tool = { id: 'tool:web-search', kind: 'tool', name: 'web-search', plugin: 'search', available: true, entitled: true,
+    credential: personal ? 'per_user_oauth' : 'org', connected: false };
+  const profile = { ...me, capabilities: [tool] };
+  const pending = Promise.withResolvers();
+  let answer = () => pending.promise;
+  const ui = await mount(t, null, { api(path, options) {
+    if (path === '/portal/api/me') return answer();
+    if (path === '/portal/api/vault/search' && options.method === 'PUT') return json({ plugin: 'search', connected: true });
+    if (path === '/portal/api/keys') return json({ keys: [] });
+    return json({ service_accounts: [], requests: [] });
+  } });
+  keySheetHost(t, ui);
+  panelHistory(ui.win, '/keys?open=');
+  function Shell({ owner }) {
+    return h(SessionContext.Provider, { value: useSessionReads(owner) }, h(Keys, { hash: '#keys' + ui.win.location.search }));
+  }
+  const show = (owner = profile) => ui.render(h(Shell, { owner }));
+  const field = () => openPanel(ui)?.by('aria-label', 'Search terms');
+  await show();
+  // A refresh keeps the prior listing while in flight. The member can open a trial then.
+  if (!personal) await ui.click('Refresh');
+  await ui.el.by('data-tool', tool.id).click();
+  await show();
+  await field().input('release dates');
+  if (personal) {
+    // Also cover the two fields together if the profile ever supplies both.
+    const token = openPanel(ui).by('type', 'password');
+    await token.input('local sample');
+    await token.closest('form').emit('submit');
+    assert.equal(token.value, '');
+  }
+  assert.ok(ui.calls.some(c => c.url.endsWith('/portal/api/me')));
+  const finish = status => act(async () => pending.resolve(json({}, status, 'profile-down')));
+  const leave = () => act(async () => leavePage('/usage', () => ui.win.history.pushState(null, '', '/usage')));
+  const retry = async (changes = {}) => {
+    answer = () => json({ ...profile, capabilities: [{ ...tool, connected: personal, ...changes }] });
+    await ui.click('Try again');
+  };
+  return { ui, field, finish, leave, retry, show, profile };
+}
+
+for (const personal of [false, true]) test('a tool trial survives a failed profile read after ' + (personal ? 'saving a token' : 'Refresh'), async t => {
+  const { ui, field, finish, leave, retry } = await refreshToolProfile(t, personal);
+  await finish(500);
+  assert.match(ui.el.textContent, /profile-down/);
+  assert.ok(!openPanel(ui));
+  await leave();
+  assert.equal(address(ui), '/keys?open=tool%3Aweb-search');
+  const question = ui.doc.body.by('data-dialog', '');
+  assert.match(question?.textContent ?? '', /You will lose the search terms you entered/);
+  assert.doesNotMatch(question.textContent, /release dates|personal access token|local sample/);
+  await question.button('Keep editing').click();
+  await retry();
+  assert.equal(field().value, 'release dates');
+  assert.ok(!openPanel(ui).by('type', 'password'));
+  await field().input('');
+  await leave();
+  assert.equal(address(ui), '/usage');
+  assert.ok(!JSON.stringify(ui.writes).includes('release dates'));
+});
+
+test('a tool trial cannot outlive permission to use the tool', async t => {
+  const { ui, field, finish, leave, retry } = await refreshToolProfile(t);
+  await finish(500);
+  await retry({ entitled: false });
+  assert.ok(!field());
+  assert.ok(openPanel(ui).button('Request access'));
+  await leave();
+  assert.equal(address(ui), '/usage');
+});
+
+test('a tool trial can be discarded while a profile is unavailable', async t => {
+  const { ui, finish, leave } = await refreshToolProfile(t);
+  await finish(500);
+  await leave();
+  await ui.doc.body.button('Discard changes').click();
+  assert.equal(address(ui), '/usage');
+});
+
+for (const status of [401, 403]) test('a tool trial cannot block leaving after a profile refusal ' + status, async t => {
+  const { ui, finish, leave } = await refreshToolProfile(t);
+  await finish(status);
+  assert.ok(!openPanel(ui));
+  await leave();
+  assert.equal(address(ui), '/usage');
+});
+
+test('a tool trial cannot pass to another member on retry', async t => {
+  const { ui, field, finish, leave, show, profile } = await refreshToolProfile(t);
+  await finish(500);
+  await show({ ...profile, principal: { user: 'another' } });
+  assert.equal(field().value, '');
+  await leave();
+  assert.equal(address(ui), '/usage');
+});
+
 async function changesPage(t, path, answer) {
   const { default: Changes } = await load('pages/changes.tsx');
   const ui = await mount(t, null, { api: answer });

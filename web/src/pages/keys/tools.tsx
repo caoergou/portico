@@ -55,13 +55,19 @@ type Props = {
 export function Resources({ profile, refresh, page: owner, search, scroller, showEmpty = false }: Props) {
   const { t } = useI18n()
   const [draft, setDraft] = useState("")
-  const question = useLeaveQuestion(draft ? [draft] : [], owner)
-  const panel = usePanelAddress("open", { search, scroller, ready: !!profile, keepField: !showEmpty, ask: draft ? question.ask : undefined })
+  // A failed profile refresh removes the forms. Keep only the member's trial
+  // input for a retry, never the token, the result or an old permission.
+  const [trial, setTrial] = useState<Pick<Resource, "id" | "name" | "plugin"> & { text: string }>()
+  const trialName = trial?.text.trim() ? trial.name : undefined
+  const unsaved = draft || trialName
+  const question = useLeaveQuestion(unsaved ? [unsaved] : [], owner)
+  const panel = usePanelAddress("open", { search, scroller, ready: !!profile, keepField: !showEmpty, ask: unsaved ? question.ask : undefined })
   const selected = panel.id
   const [drafted, setDrafted] = useState(selected)
   if (drafted !== selected) {
     setDrafted(selected)
     setDraft("")
+    setTrial(undefined)
   }
   const [term, setTerm] = useState("")
   const [page, setPage] = useState(0)
@@ -75,11 +81,21 @@ export function Resources({ profile, refresh, page: owner, search, scroller, sho
   const shown = filtered.slice(index * 50, index * 50 + 50)
   const ids = shown.map((r) => r.id)
   const rows = usePanelRows(ids, panel)
-  if (!profile) return null
+  // An old link names the plugin. It may now point to a different tool.
+  const current = items?.find((r) => r.id === selected) ?? items?.find((r) => r.plugin === selected && selected !== "managed")
+  if (draft && !current) setDraft("")
+  if (profile && trial && (!current?.available || !current.entitled || current.kind !== "tool" ||
+    current.id !== trial.id || current.name !== trial.name || current.plugin !== trial.plugin)) setTrial(undefined)
+
+  const leave = <LeaveQuestion {...question} message={trialName ? {
+    title: t("keys.discardInput"),
+    description: trialName === "web-search"
+      ? t(draft ? "keys.loseSearchToken" : "keys.loseSearch")
+      : t(draft ? "keys.loseImageToken" : "keys.loseImage"),
+  } : undefined} />
+  if (!profile) return leave
   if (!items) return <PortalErrorView error={null} retry={refresh} />
   if (!items.length && !selected && !showEmpty) return null
-  // An old link names the plugin.
-  const current = items.find((r) => r.id === selected) ?? items.find((r) => r.plugin === selected && selected !== "managed")
   const base = gateway(profile.public_url)
   const statusText = (r: Resource, inPanel = false) => {
     const state = status(r)
@@ -122,10 +138,14 @@ export function Resources({ profile, refresh, page: owner, search, scroller, sho
         navigation={neighbors(ids, current?.id ?? "", t("keys.prevTool"), t("keys.nextTool"))}>
         {current ? <div className="space-y-4">
           {statusText(current, true)}
-          <Details key={current.id} item={current} refresh={refresh} onDraft={(on) => setDraft(on ? name(current) : "")} />
+          <Details key={current.id} item={current} refresh={refresh} onDraft={(on) => setDraft(on ? name(current) : "")}
+            trial={{
+              text: trial?.text ?? "",
+              onChange: (text) => setTrial(text ? { id: current.id, name: current.name, plugin: current.plugin, text } : undefined),
+            }} />
         </div> : <p>{t("keys.missing")}</p>}
       </SidePanel>
-      <LeaveQuestion {...question} />
+      {leave}
     </section>
   )
 }
