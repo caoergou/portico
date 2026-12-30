@@ -127,8 +127,8 @@ Rules for this file:
 ## INV-16 EXT-RESTRICT-ONLY
 
 - **Statement:** An extension can only narrow authorization. Every extension point declares what happens when it fails.
-- **Guard:** `TestAuthzNarrowCannotElevateCoreDenial`, `TestFailClosedPanicAndTimeoutContainment`, `TestInputGuardCopyOnWritePreservesExactBytes`, `TestRouteNarrowDropsInjectedUnentitledCandidates`, `TestWebhookRequiresEgressClientAndBlocksSecretsAndRedirects`, `TestOTLPMeterSinkExportsContentFreeJSON` (`internal/ext/ext_test.go`), `TestGatewayExtAuthzAndFailClosedGuards`, `TestGatewayExtInputGuardCopyOnWriteAndRouteNarrow`, `TestGatewayExtMeterDispatcher` (`internal/gateway/ext_wiring_test.go`). (Closes known gap X3.)
-- **Applies to:** `internal/ext`, `internal/gateway/ext_wiring.go`, legacy `internal/hooks`.
+- **Guard:** The runners and adapters, called directly: `TestAuthzNarrowCannotElevateCoreDenial`, `TestFailClosedPanicAndTimeoutContainment`, `TestInputGuardCopyOnWritePreservesExactBytes`, `TestRouteNarrowDropsInjectedUnentitledCandidates`, `TestWebhookRequiresEgressClientAndBlocksSecretsAndRedirects`, `TestOTLPMeterSinkExportsContentFreeJSON` (`internal/ext/ext_test.go`). The meter event, on real requests: `TestMeterSinkFailureStaysOutOfTheRequest` (`internal/gateway/meter_event_isolation_test.go`). known gap — X3 (no request runs `AuthzNarrow`, `InputGuard` or `RouteNarrow` yet; `internal/gateway/ext_wiring_test.go` only calls their wiring functions directly).
+- **Applies to:** `internal/ext`, `internal/gateway/ext_wiring.go`. Of the extension stages, only the meter event is connected ([plugin model](plugin-model.md)). Core authorization and quota run on `internal/hooks`.
 - **Why:** An extension that can grant access, or that fails open on a security check, bypasses the one decision of INV-09.
 
 ## INV-17 CREDENTIAL-BOUND
