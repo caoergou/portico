@@ -55,6 +55,7 @@ type candidate struct {
 	egressName      string
 	inputModalities []string               // nil for static providers and channels without an input policy
 	rateCard        *pricing.RateCard      // deployment-specific override, if configured
+	accountRateCard *pricing.RateCard      // account-level rate card for search fee override inheritance
 	listed          map[string]listedModel // the account's own model list
 	billingPolicy   pricing.AccountBillingPolicy
 	officialPrice   *pricing.OfficialLink

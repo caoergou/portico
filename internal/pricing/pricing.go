@@ -345,6 +345,7 @@ type RateCard struct {
 	OutputMicrodollarsPer1M     *int64      `json:"output_microdollars_per_1m,omitempty"`
 	CacheReadMicrodollarsPer1M  *int64      `json:"cache_read_microdollars_per_1m,omitempty"`
 	CacheWriteMicrodollarsPer1M *int64      `json:"cache_write_microdollars_per_1m,omitempty"`
+	SearchPerCallMicrodollars   *int64      `json:"search_per_call_microdollars,omitempty"`
 	Tiers                       []PriceTier `json:"tiers,omitempty"`
 }
 
