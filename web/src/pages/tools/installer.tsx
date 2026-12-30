@@ -19,6 +19,7 @@ import {
   buildsFor,
   canVerifyClient,
   computerKeyName,
+  VERIFY_TIMEOUT_MS,
   verificationEvidence,
   setupCommand,
   setupQuery,
@@ -76,7 +77,7 @@ export function SetupTool({ config, os, prefs, watch, onCopyContext, manifest: s
 type Result = { match?: { time: string; request_id: string }; recent?: boolean; timeout?: boolean; error?: unknown }
 
 // The member's approval response names the exact key the terminal will collect.
-export type ComputerLogin = { name: string; keyId: string }
+export type ComputerLogin = { name: string; keyId: string; clockOffset: number }
 
 type VerificationProps = {
   client?: SetupClient; model?: string; computer?: ComputerLogin
@@ -107,7 +108,8 @@ function Watch({ client, model = "", computer, models, keyId, observeOnly, onSuc
     const pendingBefore = new Set<string>()
     const started = performance.now()
     const localStart = Date.now()
-    let gatewayStart: number | undefined
+    // An approved login has its own gateway clock even if a proxy strips both usage headers.
+    let gatewayStart = computer && computer.clockOffset + started
     const controller = new AbortController()
     const { signal } = controller
     const ignored = ignoredRef.current
@@ -115,13 +117,17 @@ function Watch({ client, model = "", computer, models, keyId, observeOnly, onSuc
     const path = "/portal/api/usage" + usageQuery(id, { n: "20" })
     let first = true
     let timer: number | undefined
-    const timeout = window.setTimeout(() => { controller.abort(); setResult({ timeout: true }) }, 600000)
+    const timeout = window.setTimeout(() => { controller.abort(); setResult({ timeout: true }) }, VERIFY_TIMEOUT_MS)
     async function check() {
       if (signal.aborted) return
       if (!document.hidden) {
         try {
           const { recent } = await portalJSON<{ recent: Usage[] }>(path, {
-            onReadBoundary: (boundary) => { if (first) gatewayStart = boundary },
+            onReadBoundary: (boundary) => {
+              // The first visible read can be minutes after approval. Count that time only once.
+              if (computer) gatewayStart = boundary - (performance.now() - started)
+              else if (first) gatewayStart = boundary
+            },
             signal, validate: (data) => validUsage(data) && data.recent.every((row) => typeof row.request_id === "string" && !!row.request_id),
           })
           if (signal.aborted) return
@@ -260,7 +266,8 @@ export function Verification({ client, model = "", computer, models, keyId: issu
           observeOnly={observeOnly}
           ignoredRef={ignoredRef}
           retry={() => {
-            setFreshOnly(true)
+            // A new computer key can have unseen activity from just before timeout.
+            setFreshOnly(!computer)
             setAttempt((n) => n + 1)
           }}
           client={client}

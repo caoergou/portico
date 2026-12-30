@@ -51,6 +51,21 @@ describe("client presets", () => {
     expect(verificationEvidence([row], undefined, "", [], new Set(), now).match).toBeUndefined()
   })
 
+  it("keeps ten minutes only for the approved computer and five for a selected client", () => {
+    const now = Date.parse("2026-12-18T09:00:00Z")
+    const minute = 60_000
+    const row = { ...usage, key_id: "new", key: "laptop-tollarch", request_id: "request" }
+    const check = (age: number, manual = false) => verificationEvidence(
+      [{ ...row, time: new Date(now - age).toISOString() }], manual ? "claude" : undefined, "team/native",
+      models, new Set(), now, "new", manual ? undefined : row.key,
+    ).match
+    expect(check(10 * minute)?.request_id).toBe(row.request_id)
+    expect(check(10 * minute + 1)).toBeUndefined()
+    expect(check(-minute - 1)).toBeUndefined()
+    expect(check(5 * minute, true)?.request_id).toBe(row.request_id)
+    expect(check(5 * minute + 1, true)).toBeUndefined()
+  })
+
   it("accepts any Anthropic Messages model for Claude Code while preferring native models first", () => {
     expect(compatible("claude", models[0])).toBe(true)
     expect(compatible("claude", { ...models[3], claude: true })).toBe(false)

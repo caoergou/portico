@@ -20,7 +20,8 @@ type Login = Waiting | { status: (typeof closed)[number] }
 function valid(data: Login) {
   if (data?.status !== "pending") return closed.some((id) => id === data?.status)
   return [data.name, data.system].every((text) => typeof text === "string" && !!text) &&
-    [data.started_at, data.expires_at].every((time) => Number.isFinite(Date.parse(time))) && data.expires_in > 0 &&
+    [data.started_at, data.expires_at].every((time) => Number.isFinite(Date.parse(time))) &&
+    Number.isFinite(data.expires_in) && data.expires_in > 0 &&
     (data.address === undefined || typeof data.address === "string") &&
     validPlace(data.address_location)
 }
@@ -100,6 +101,8 @@ function Confirm({ me, code, login, close }: {
   const { t } = useI18n()
   const { pending, error, run } = useAccountAction()
   const time = useTime().clock
+  // Both expiry fields come from the gateway. Anchor its clock when the confirmation opens.
+  const [clockOffset] = useState(() => Date.parse(login.expires_at) - login.expires_in * 1000 - performance.now())
   // Only these two buttons send a decision. Nothing is sent when the page opens.
   const decide = (allow: boolean) => run(async (signal) => {
     try {
@@ -116,7 +119,7 @@ function Confirm({ me, code, login, close }: {
       if (!allow) return close({ status: "denied" })
       // Older gateways and proxies may omit the ID. Never infer it from the device name.
       const keyId = response.headers.get("X-Tollarch-Cli-Key-Id")
-      const computer = keyId && /^[a-f0-9]{32}$/.test(keyId) ? { keyId, name: login.name } : undefined
+      const computer = keyId && /^[a-f0-9]{32}$/.test(keyId) ? { keyId, name: login.name, clockOffset } : undefined
       close({ status: "approved", computer })
     } catch (error) {
       // Older gateways reported a closed sign-in as 409.

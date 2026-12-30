@@ -1924,7 +1924,7 @@ test('the page that allowed a sign-in waits for a request from that computer', a
   await ui.click('Allow');
   assert.match(ui.el.textContent, /Return to the terminal.*send a message.*First request.*Waiting for a request from this computer/s);
   assert.equal(ui.el.all(n => n.getAttribute('data-variant') === 'default').length, 0, 'nothing here looks like the next step but the steps');
-  const at = () => new Date(Date.now() + 1000).toISOString();
+  const at = () => new Date(Date.parse(waiting.started_at) + 1000).toISOString();
   assert.ok(ui.calls.some(c => c.url.endsWith('/usage?n=20&key=' + row.key_id)), 'check only the ID assigned by the gateway');
   computers.push(device);
   usage.recent = [{ ...row, time: at(), request_id: 'previous', key_id: 'old-device' },
@@ -1947,7 +1947,7 @@ test('overlapping sign-ins with the same name and system never verify one anothe
     const device = { name: waiting.name, system: waiting.system, signed_in_at: waiting.started_at };
     const computers = [{ ...device, key_id: other }];
     if (both) computers.push({ ...device, key_id: current });
-    const success = { status: 'ok', capability: 'model:any', client: 'codex', key: 'erin-dev-tollarch', time: new Date().toISOString() };
+    const success = { status: 'ok', capability: 'model:any', client: 'codex', key: 'erin-dev-tollarch', time: waiting.started_at };
     const recent = [{ ...success, key_id: other, request_id: 'other' }];
     const ui = await cliLogin(t, path => {
       if (path.endsWith('/lookup')) return json(waiting);
@@ -1967,6 +1967,67 @@ test('overlapping sign-ins with the same name and system never verify one anothe
     assert.ok(ui.el.tags('a').some(a => a.getAttribute('href') === '/usage?record=this-approval'));
     assert.ok(!ui.calls.some(c => c.url.endsWith('/sign-ins')));
     assert.deepEqual(ui.calls.filter(c => c.url.includes('/usage?')).map(c => new URL(c.url).searchParams.get('key')), [current, current]);
+  });
+});
+
+test('a CLI approval checks the full ten minutes even while the tab is hidden', async t => {
+  const minute = 60000;
+  const start = Date.parse('2026-12-18T09:00:00Z');
+  const stamp = offset => new Date(start + offset).toISOString();
+  const keyId = 'a'.repeat(32);
+  const row = { key_id: keyId, key: 'erin-dev-tollarch', status: 'ok', capability: 'model:any', client: 'codex' };
+  for (const mode of ['visible first', 'hidden first', 'no clock headers', 'keep checking', 'unseen at timeout']) await t.test(mode, async t => {
+    let elapsed = 0;
+    t.mock.method(performance, 'now', () => elapsed);
+    // The browser clock is deliberately different from the gateway clock.
+    t.mock.timers.enable({ apis: ['Date'], now: start + 30 * minute });
+    const recent = [];
+    const ui = await cliLogin(t, path => {
+      if (path.endsWith('/lookup')) return json({ ...waiting, started_at: stamp(0), expires_at: stamp(10 * minute) });
+      if (path.endsWith('/allow')) return new Response(null, { status: 204, headers: { 'X-Tollarch-Cli-Key-Id': keyId } });
+      assert.equal(path, '/portal/api/usage?n=20&key=' + keyId);
+      const reply = json({ recent });
+      if (mode !== 'no clock headers') reply.headers.set('X-Tollarch-Usage-Started', stamp(elapsed));
+      return reply;
+    });
+    const timers = new Map();
+    ui.win.setTimeout = (fn, ms) => { timers.set(ms, fn); return ms; };
+    ui.win.clearTimeout = id => typeof id === 'number' ? timers.delete(id) : clearTimeout(id);
+    const poll = () => act(async () => { const fn = timers.get(4000); timers.delete(4000); await fn(); });
+    ui.doc.hidden = mode === 'hidden first';
+    await ui.click('Allow');
+    const reads = ui.calls.length;
+    ui.doc.hidden = true;
+    elapsed = minute;
+    recent.push({ ...row, request_id: 'first', time: stamp(elapsed) });
+    await poll();
+    assert.equal(ui.calls.length, reads, 'the hidden tab must not poll');
+    if (mode === 'keep checking' || mode === 'unseen at timeout') {
+      if (mode === 'unseen at timeout') recent.push({ ...row, request_id: 'last', time: stamp(9 * minute) });
+      elapsed = 10 * minute;
+      await act(async () => timers.get(10 * minute)());
+      assert.match(ui.el.textContent, /No matching request in 10 minutes/);
+      elapsed = 12 * minute;
+      ui.doc.hidden = false;
+      await ui.click('Keep checking');
+      if (mode === 'unseen at timeout') {
+        assert.match(ui.el.textContent, /Setup is complete/);
+        assert.ok(ui.el.tags('a').some(a => a.getAttribute('href') === '/usage?record=last'));
+        return;
+      }
+      assert.doesNotMatch(ui.el.textContent, /Setup is complete/, 'the previous request aged out');
+      ui.doc.hidden = true;
+      recent.push({ ...row, request_id: 'resumed', time: stamp(13 * minute) });
+    }
+    elapsed = (mode === 'keep checking' ? 19 : 7) * minute;
+    ui.doc.hidden = false;
+    recent.unshift({ ...row, request_id: 'future', time: stamp(elapsed + 2 * minute) },
+      { ...row, request_id: 'another', time: stamp(elapsed), key_id: 'b'.repeat(32) });
+    await poll();
+    const id = mode === 'keep checking' ? 'resumed' : 'first';
+    assert.match(ui.el.textContent, /Setup is complete/);
+    assert.ok(ui.el.tags('a').some(a => a.getAttribute('href') === '/usage?record=' + id));
+    assert.doesNotMatch(ui.el.textContent, /send a message/);
   });
 });
 

@@ -113,6 +113,7 @@ export function success(row: Usage, client: SetupClient) {
   return row.status === "ok" && row.capability.startsWith("model:") && aliases[client].includes(row.client ?? "")
 }
 
+export const VERIFY_TIMEOUT_MS = 10 * 60 * 1000
 export const RECENT_VERIFY_WINDOW_MS = 5 * 60 * 1000
 
 // The gateway names the key of a signed-in computer after it.
@@ -123,12 +124,14 @@ export function verificationEvidence(
   recent: Usage[], client: SetupClient | undefined, model: string | undefined, models: Model[],
   ignored: ReadonlySet<string>, now: number, keyId?: string, keyName?: string,
 ) {
+  // Only the newly approved computer key identifies a single sign-in.
+  const windowMs = !client && keyId && keyName ? VERIFY_TIMEOUT_MS : RECENT_VERIFY_WINDOW_MS
   let activity: Usage | undefined
   for (const row of recent) {
     if ((keyId && row.key_id !== keyId) || (keyName && row.key !== keyName)) continue
     if (!row.request_id || ignored.has(row.request_id) || !row.time) continue
     const ts = Date.parse(row.time)
-    if (!Number.isFinite(ts) || ts < now - RECENT_VERIFY_WINDOW_MS || ts > now + 60_000) continue
+    if (!Number.isFinite(ts) || ts < now - windowMs || ts > now + 60_000) continue
     if (row.status !== "ok" || !row.capability.startsWith("model:")) continue
     // A backup's capability is not the requested fixed name. Only legacy
     // direct calls without a requested name can use the public capability.
