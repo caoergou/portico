@@ -19,6 +19,7 @@ import (
 	"github.com/caoergou/tollarch/internal/access"
 	"github.com/caoergou/tollarch/internal/auth"
 	"github.com/caoergou/tollarch/internal/egress"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 // PublicDemo is installed only by the public demo command. Keep the traffic
@@ -259,6 +260,10 @@ func (g *Gateway) publicHandler(mux gatewayMux) http.Handler {
 				// Leave two seconds for the final stream event and accounting.
 				ctx, cancel := context.WithTimeout(r.Context(), 18*time.Second)
 				defer cancel()
+				if data {
+					// Record only the route's origin. The shared demo omits visitor IPs and client details.
+					ctx = meter.WithSource(ctx, meter.Source{Origin: meter.OriginClient})
+				}
 				r = r.WithContext(ctx)
 				r.RemoteAddr = net.JoinHostPort(demoAlias(salt[:], visitor).String(), "0")
 				mux.ServeHTTP(w, r)

@@ -131,6 +131,82 @@ func TestClientCannotChooseTheOrigin(t *testing.T) {
 	}
 }
 
+// Exercise the shared demo with Bob's own key, then read both records as
+// Alice. An exact request_id lookup alone cannot test the Client filter.
+func TestPublicDemoClientOrigin(t *testing.T) {
+	e := limitsFixture(t)
+	e.g.PublicDemo = &PublicDemo{}
+	issued := limitsResponse(e, "POST", "/portal/api/keys", "bob", "", `{"name":"demo-laptop"}`)
+	var key struct {
+		Key  string    `json:"key"`
+		Meta listedKey `json:"meta"`
+	}
+	if issued.Code != 201 || json.Unmarshal(issued.Body.Bytes(), &key) != nil || key.Key == "" || key.Meta.ID == "" {
+		t.Fatalf("could not issue a personal key: HTTP %d", issued.Code)
+	}
+
+	const path = "/v1/chat/completions?origin=trial"
+	limitsRequest(t, e, "POST", path, "bob", "", limitsChat, 401) // a cookie alone is not a client key
+	call := func(want int) auditedRow {
+		t.Helper()
+		id := callFrom(t, e, "203.0.113.7", "codex_cli_rs/0.46.0", key.Key, path, limitsChat, want)
+		row := auditRowOf(t, e, id)
+		if row.RequestID != id || row.User != "bob" || row.KeyID != key.Meta.ID || row.Key != "demo-laptop" {
+			t.Errorf("HTTP %d: record does not match Bob's key and request ID", want)
+		}
+		if row.ClientIP != "" || row.Client != "" || row.ClientVersion != "" {
+			t.Errorf("HTTP %d: recorded visitor metadata", want)
+		}
+		if row.Origin != meter.OriginClient || row.Tested != "" {
+			t.Errorf("HTTP %d: origin %q, tested %q, want client only", want, row.Origin, row.Tested)
+		}
+		filtered := limitsRequest(t, e, "GET", "/admin/api/audit?origin=client&q="+id, "alice", "", "", 200)
+		var page struct {
+			listedRequests
+			Unknown int `json:"unknown_origin"`
+		}
+		if err := json.Unmarshal(filtered.Body.Bytes(), &page); err != nil {
+			t.Fatal(err)
+		}
+		if page.Matched != 1 || page.Unknown != 0 || len(page.Rows) != 1 || page.Rows[0].RequestID != id {
+			t.Errorf("HTTP %d: client filter for %s matched %d, unknown %d, listed %v", want, id, page.Matched, page.Unknown, requestIDs(page.Rows))
+		}
+		return row
+	}
+
+	ok := call(200) // mock/echo charges 9 input tokens at 1 and 5 output tokens at 2 microdollars.
+	if ok.Status != "ok" || len(ok.Attempts) != 1 || ok.CostStatus != "known" || ok.Currency != "USD" || ok.Microdollars == nil || *ok.Microdollars != 19 {
+		t.Errorf("unexpected success: %s, %d attempts, cost %s", ok.Status, len(ok.Attempts), ok.CostStatus)
+	}
+	limitsRequest(t, e, "PUT", limitsMember+"bob", "alice", "", `{"revision":0,"limits":[{"period":"monthly","currency":"USD","amount":1}]}`, 200)
+	denied := call(402)
+	if denied.RequestID == ok.RequestID || denied.Status != "denied" || len(denied.Attempts) != 0 || denied.Charge != "not_billed" {
+		t.Errorf("unexpected refusal: %s, %d attempts, charge %q", denied.Status, len(denied.Attempts), denied.Charge)
+	}
+}
+
+func TestPublicDemoRouteOrigins(t *testing.T) {
+	e := limitsFixture(t)
+	addPoolDeployment(t, e, "demo", chatAPI, 1, poolReply(chatAPI))
+	recordRequests(t, e, meter.Row{Time: time.Now(), RequestID: "old", User: "bob", Capability: "model:mock/echo", Status: "ok"})
+	e.g.PublicDemo = &PublicDemo{}
+	for _, tc := range []struct{ method, path, user, key, body, want string }{
+		{"POST", "/portal/api/try/chat/completions?origin=client", "bob", "", limitsChat, "trial"},
+		{"POST", "/admin/api/channels/demo/probe", "alice", "", "", "test/route"},
+		{"POST", "/mcp", "", "kb", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"generate_image","arguments":{"prompt":"x"}}}`, "client"},
+		{"GET", "/v1/skills/demo-skill", "", "ka", "", "client"},
+		{"GET", "/portal/api/skills/demo-skill", "alice", "", "", ""},
+	} {
+		w := limitsRequest(t, e, tc.method, tc.path, tc.user, tc.key, tc.body, 200)
+		if got := originOfRecord(t, e, w.Header().Get("X-Tollarch-Request-Id")); got != tc.want {
+			t.Errorf("%s: recorded %q, want %q", tc.path, got, tc.want)
+		}
+	}
+	if got := originOfRecord(t, e, "old"); got != "" {
+		t.Errorf("historical request acquired origin %q", got)
+	}
+}
+
 // The list leaves tests out by default and says how many, with the same
 // filters. The chart, the totals and the CSV have the same selection.
 func TestTestsAreLeftOutAndCounted(t *testing.T) {
