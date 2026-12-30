@@ -5,6 +5,7 @@ import { Heading } from "@/components/heading"
 import { PortalErrorView, PortalLoading } from "@/components/portal"
 import { Button } from "@/components/ui/button"
 import { useI18n } from "@/i18n"
+import { formatMoney, toDisplay } from "@/lib/currency"
 import { usePortal } from "@/lib/portal"
 import { memberPath } from "@/lib/routes"
 import { cn } from "@/lib/utils"
@@ -14,12 +15,38 @@ import { limitVerdict, MissingCosts, periodNow } from "./meter"
 
 const few = 6
 
+// Match formatMoney at half cents, including values such as 1.005.
+const decimals = new Intl.NumberFormat("en-US", { useGrouping: false, minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const cents = (amount: number) => Number(decimals.format(amount).replace(".", ""))
+
+function roundingNote(t: ReturnType<typeof useI18n>["t"], l: SharedUse) {
+  if (l.callers.length < 2 || l.spent === null || l.held === null || l.unpriced_requests || l.used_is_lower_bound) return
+  const [currency, total] = toDisplay((l.spent + l.held) / 1e6, l.currency)
+  let spent = 0, held = 0, shown = 0
+  let small = false
+  for (const row of l.callers) {
+    if (row.spent === null || row.held === null || row.unpriced_requests) return
+    spent += row.spent
+    held += row.held
+    const [, amount] = toDisplay((row.spent + row.held) / 1e6, l.currency)
+    if (amount > 0 && amount < 0.01) small = true
+    shown += cents(amount)
+  }
+  // Only attribute a difference to rounding if both unrounded parts reconcile.
+  if (spent !== l.spent || held !== l.held || !Number.isSafeInteger(spent + held)) return
+  if (small) return t("people.usedBelowCent", formatMoney(0.01, currency))
+  const rounded = cents(total)
+  if (shown === rounded || !Number.isSafeInteger(shown) || !Number.isSafeInteger(rounded)) return
+  return t(shown < rounded ? "people.usedRoundedDown" : "people.usedRoundedUp", formatMoney(Math.abs(shown - rounded) / 100, currency))
+}
+
 function Amount({ limit: l, people, accounts }: { limit: SharedUse; people: readonly Person[]; accounts?: readonly NamedAccount[] }) {
   const { t } = useI18n()
   const [all, setAll] = React.useState(false)
   const { percent, word, tone, bar } = limitVerdict(t, l)
   const known = l.spent !== null && l.held !== null
   const shown = all || l.callers.length <= few ? l.callers : l.callers.slice(0, few - 1)
+  const note = shown === l.callers ? roundingNote(t, l) : undefined
   return <div className="space-y-1 tabular-nums" data-testid={"shared-use-" + l.period}>
     <p className="flex flex-wrap items-baseline justify-between gap-x-3">
       <span>{t(periodNow[l.period])} · {known ? amountPair(l.spent! + l.held!, l.limit, l.currency) : t("people.limitOf", formatPoolMicros(l.limit, l.currency))}</span>
@@ -42,6 +69,7 @@ function Amount({ limit: l, people, accounts }: { limit: SharedUse; people: read
         </li>
       })}
     </ul>}
+    {note && <p className="text-xs text-muted-foreground">{note}</p>}
     {shown.length < l.callers.length && <Button type="button" variant="link" className="px-0" onClick={() => setAll(true)}>{t("people.usedByAll", l.callers.length)}</Button>}
   </div>
 }
