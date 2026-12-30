@@ -444,6 +444,10 @@ func (g *Gateway) validatePublicName(name, previous string) error {
 }
 
 func (g *Gateway) validateChannelWrite(c Channel) error {
+	return g.validateChannelWriteWithProxies(c, g.channels.proxies)
+}
+
+func (g *Gateway) validateChannelWriteWithProxies(c Channel, proxies map[string]savedProxy) error {
 	if err := g.validateQualifiedNames([]Channel{c}, g.channels.rows); err != nil {
 		return err
 	}
@@ -454,7 +458,7 @@ func (g *Gateway) validateChannelWrite(c Channel) error {
 		return badRequestCause("Use an endpoint that matches the configured credential.", err)
 	}
 	if c.Enabled {
-		c.proxyURL = g.channels.proxies[c.Proxy].url
+		c.proxyURL = proxies[c.Proxy].url
 		if err := c.checkProxy(); err != nil {
 			return badRequestCause("Select a proxy that is ready to use.", err)
 		}

@@ -26,7 +26,7 @@
 1. **SQLite 数据卷**（`tollarch-data`，[安装指南](install.zh-CN.md)中的两种方式都将它挂载到 Docker 镜像的 `/var/lib/tollarch`，直接运行二进制文件时默认使用 `/data`）：存放当前 SQLite 文件（默认是 `tollarch.db`，升级后可能仍是 `portico.db`），包含成员、密钥元数据、已封存的供应商账号、花费上限、实时预留、审计记录与用量账本。
 2. **凭证封存密钥**：
    - 若通过首次 `/setup` 完成初始化，请同时保留 `tollarch-keys` 数据卷（`/keys`）以及初始化完成时下载的一次性密钥备份。
-   - 若通过环境变量提供封存密钥，请备份 `TOLLARCH_CREDENTIAL_SEAL_KEY`（轮转期间同步备份 `TOLLARCH_PREVIOUS_CREDENTIAL_SEAL_KEY`）。默认 `compose.yaml` 已透传这两个变量；如使用 `TOLLARCH_CREDENTIAL_SEAL_KEYS` 进行多密钥环轮转，请在 `compose.yaml` 的 `services.tollarch.environment` 下显式补充映射 `TOLLARCH_CREDENTIAL_SEAL_KEYS`，并同步备份其值。
+   - 若通过环境变量提供封存密钥，请备份 `TOLLARCH_CREDENTIAL_SEAL_KEY`（轮转期间同步备份 `TOLLARCH_PREVIOUS_CREDENTIAL_SEAL_KEY`）。默认 `compose.yaml` 已透传这两个变量；如使用 `TOLLARCH_CREDENTIAL_SEAL_KEYS` 进行多密钥环轮转，请在 `compose.yaml` 的 `services.tollarch.environment` 下显式补充映射 `TOLLARCH_CREDENTIAL_SEAL_KEYS`，并同步备份其值。使用新主密钥与旧密钥启动服务后，请运行 `tollarch-server reseal` 重新封存已保存的供应商与代理凭证，再移除 `TOLLARCH_PREVIOUS_CREDENTIAL_SEAL_KEY`（或 `TOLLARCH_CREDENTIAL_SEAL_KEYS` 中的旧密钥项）。
    - 务必将封存密钥存放在**宿主机与数据卷之外**、受访问控制的密钥库中。缺失该密钥时，Tollarch 无法解密已保存的供应商 API Key 或出站代理密码。
 
 ## 升级前自动快照与防回退保护
