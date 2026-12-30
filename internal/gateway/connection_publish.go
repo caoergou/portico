@@ -381,7 +381,7 @@ func (g *Gateway) stagePublish(connID string, revision uint64, selections []mode
 		ChangedFields: []string{"deployments"},
 		Changes:       changes,
 		Summary:       fmt.Sprintf("connection.publish %s staged %d deployment(s) (rev=%d)", c.ID, len(created), c.Revision),
-		CreatedAt:     time.Now().UTC(),
+		CreatedAt:     g.clockUTC(),
 	}
 	if err := g.commitRoutingWithAudit(conns, g.channels.proxies, &ev); err != nil {
 		return Connection{}, nil, nil, err
@@ -468,7 +468,7 @@ func (g *Gateway) enablePublishDeployments(connID string, revision uint64, ids [
 		ChangedFields: changedFields,
 		Changes:       changes,
 		Summary:       fmt.Sprintf("connection.publish %s enabled %d deployment(s) (rev=%d)", c.ID, enabled, c.Revision),
-		CreatedAt:     time.Now().UTC(),
+		CreatedAt:     g.clockUTC(),
 	}
 	if err := g.commitRoutingWithAudit(conns, g.channels.proxies, &ev); err != nil {
 		return Connection{}, err
@@ -780,7 +780,7 @@ func (g *Gateway) applyPublishGroups(conn Connection, results []publishModelResu
 		capability := "model:managed/" + result.PublicModel
 		revision := g.Access.ModelGroups(capability).Revision
 		selection := &modelGroupSelection{Groups: slices.Clone(groups), Revision: &revision}
-		event := access.AuditEvent{RequestID: actor.requestID, Actor: actor.actor, AuthMethod: actor.authMethod}
+		event := access.AuditEvent{RequestID: actor.requestID, Actor: actor.actor, AuthMethod: actor.authMethod, CreatedAt: g.clockUTC()}
 		policy, err := g.modelGroupPolicy(result.PublicModel, selection, event)
 		if err != nil {
 			result.GroupsStatus = "failed"
