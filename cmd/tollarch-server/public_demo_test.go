@@ -203,11 +203,14 @@ func exerciseSharedDemo(t *testing.T, ctx context.Context, client *http.Client, 
 	_, id := call("POST", "/v1/chat/completions", chat, "Authorization", 200)
 	// Too large is no broken upload: a client must not send the same body again.
 	call("POST", "/v1/chat/completions", strings.Repeat(" ", 256<<10)+chat, "Authorization", 413)
-	// The record of a call must not repeat a long name that the visitor made up.
-	call("POST", "/mcp", `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"mcp-demo-docs__`+strings.Repeat("<", 200_000)+`","arguments":{}}}`, "Authorization", 200)
+	// An oversized tool name is rejected before dispatch and leaves no echoed error or ledger row.
+	oversized, _ := call("POST", "/mcp", `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"mcp-demo-docs__`+strings.Repeat("<", 200_000)+`","arguments":{}}}`, "Authorization", 200)
+	if !strings.Contains(oversized, `"-32602"`) && !strings.Contains(oversized, `-32602`) || strings.Contains(oversized, "<") || strings.Contains(oversized, `\u003c`) {
+		t.Fatalf("unexpected oversized MCP reply (%d bytes): %.200s", len(oversized), oversized)
+	}
 	login("alice")
-	if page, _ := call("GET", "/admin/api/audit?limit=50&include_config=0", "", "", 200); !strings.Contains(page, `tool \u003c`) || len(page) > 400<<10 {
-		t.Fatal("the page of requests has", len(page), "bytes")
+	if page, _ := call("GET", "/admin/api/audit?limit=50&include_config=0", "", "", 200); strings.Contains(page, `tool \u003c`) || len(page) > 400<<10 {
+		t.Fatalf("unexpected audit page (%d bytes): contains oversized tool name=%v", len(page), strings.Contains(page, `tool \u003c`))
 	}
 	audit, _ := call("GET", "/admin/api/audit?request_id="+id, "", "", 200)
 	if id == "" || !strings.Contains(audit, id) || strings.Contains(audit, key) {
