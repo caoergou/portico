@@ -4,7 +4,7 @@
 
 > **早期版本，迭代很快。** 目前还没有安装包，需要从源码构建，不同提交之间行为可能变化。首个正式版本 v0.1.0 会覆盖模型调用和联网搜索。
 
-[English](README.md) · [官网](https://eric.run.place/tollarch/zh/) · [打开演示](https://portico-demo-1jbz.onrender.com) · [用 AI 部署](#用-ai-部署) · [本地体验](#体验-tollarch) · [文档](#文档)
+[English](README.md) · [官网](https://eric.run.place/tollarch/zh/) · [打开演示](https://tollarch-demo.onrender.com) · [用 AI 部署](#用-ai-部署) · [本地体验](#体验-tollarch) · [文档](#文档)
 
 每家供应商只需接入一次，密钥留在网关里。同事在 Claude Code、Codex CLI 等工具里使用自己的 Tollarch 密钥。定时任务使用有负责人的服务账号。
 
@@ -48,7 +48,7 @@
 
 ## 体验 Tollarch
 
-[在线演示](https://portico-demo-1jbz.onrender.com)免注册。服务休眠后，首次打开可能要等一分钟。等待时可以先看[如何核对一份周报的费用](docs/demo.zh-CN.md)。
+[在线演示](https://tollarch-demo.onrender.com)免注册。服务休眠后，首次打开可能要等一分钟。等待时可以先看[如何核对一份周报的费用](docs/demo.zh-CN.md)。
 
 想在自己电脑上跑演示，只需要 Docker。下面一行命令会从本仓库构建并启动，首次构建要几分钟。演示用的是模拟供应商，不需要 API 密钥。
 

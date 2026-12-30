@@ -4,7 +4,7 @@
 
 > **Early and moving fast.** There is no packaged release yet, so you build from source, and behavior can change between commits. The first release, v0.1.0, will cover models and web search.
 
-[简体中文](README.zh-CN.md) · [Website](https://eric.run.place/tollarch/) · [Open the demo](https://portico-demo-1jbz.onrender.com) · [Deploy with AI](#deploy-with-ai) · [Try it locally](#try-tollarch) · [Documentation](#documentation)
+[简体中文](README.zh-CN.md) · [Website](https://eric.run.place/tollarch/) · [Open the demo](https://tollarch-demo.onrender.com) · [Deploy with AI](#deploy-with-ai) · [Try it locally](#try-tollarch) · [Documentation](#documentation)
 
 Connect each provider once and keep its key on the gateway. Teammates use their own Tollarch keys in tools like Claude Code and Codex CLI. A scheduled job uses a service account with an owner.
 
@@ -48,7 +48,7 @@ The screenshots show the demo with invented people and simulated providers.
 
 ## Try Tollarch
 
-The [hosted demo](https://portico-demo-1jbz.onrender.com) needs no sign-up. It may take a minute to wake up. While you wait, [follow a weekly report and check its charges](docs/demo.md).
+The [hosted demo](https://tollarch-demo.onrender.com) needs no sign-up. It may take a minute to wake up. While you wait, [follow a weekly report and check its charges](docs/demo.md).
 
 To run the demo on your own computer, you need Docker. One line builds it from this repository and starts it. The first build takes a few minutes. Providers are simulated, so you need no API key.
 

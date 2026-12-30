@@ -7,7 +7,7 @@ import sys
 import time
 
 REPO = "caoergou/portico" if os.environ.get("GITHUB_REPOSITORY") == "caoergou/portico" else "caoergou/tollarch"
-DEMO = "portico-demo-1jbz.onrender.com"
+DEMO = "tollarch-demo.onrender.com"
 BRANCH = "demo-verified"
 
 
