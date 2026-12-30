@@ -325,6 +325,9 @@ func (pr mcpProvider) accountInstructions(ctx context.Context, m *manifest.Manif
 }
 
 func (pr mcpProvider) CallTool(ctx context.Context, name string, args map[string]any) (mcp.Result, error) {
+	if name == "" || len(name) > mcp.MaxToolNameBytes {
+		return mcp.TextResult("invalid tool name", true), nil
+	}
 	g, p := pr.g, principalFrom(ctx)
 	switch name {
 	case "web_search":

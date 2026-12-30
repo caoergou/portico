@@ -317,7 +317,7 @@ it("pops back instead of leaving two equal requests entries after visiting billi
 
   // Switching back to Requests (even after changing billing-only filters like team_id/page) pops history.back().
   vi.stubGlobal("window", {
-    location: { href: "https://portal.invalid/traces?user=bob&range=7d&view=billing&team_id=eng&page=2" },
+    location: { href: "https://portal.invalid/traces?user=bob&range=7d&view=billing&team_id=eng&billing_state=pending&page=2" },
     dispatchEvent,
   })
   vi.stubGlobal("history", { state: pushedState, pushState, replaceState, back })

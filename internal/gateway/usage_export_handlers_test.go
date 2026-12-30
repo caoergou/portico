@@ -2954,4 +2954,256 @@ func TestSubscriptionRefusalsSettleAtZeroWithoutEnteringSubscriptionEstimate(t *
 	if csvRefusals != 2 {
 		t.Fatalf("expected 2 CSV not_billed rows, got %d", csvRefusals)
 	}
+
+	// The zero state includes the plan. The No charge count below the total excludes it.
+	for _, tc := range []struct {
+		filter       string
+		count, plans int
+	}{
+		{"zero", 1, 1}, {"zero&subscription_zeros=exclude", 0, 0}, {"not_billed", 2, 0},
+	} {
+		q := "?range=all&user=bob&billing_state=" + tc.filter
+		var filtered struct {
+			Count  int           `json:"count"`
+			Totals billingTotals `json:"totals"`
+		}
+		if err := json.Unmarshal(e.admin("GET", "/admin/api/usage/billing"+q, nil, 200), &filtered); err != nil {
+			t.Fatal(err)
+		}
+		raw := e.admin("GET", "/admin/api/usage/export.csv"+q, nil, 200)
+		records, err := csv.NewReader(strings.NewReader(string(raw))).ReadAll()
+		if err != nil || len(records) != tc.count+1 || filtered.Count != tc.count || filtered.Totals.SubscriptionZeroRequests != int64(tc.plans) {
+			t.Errorf("%s: report=%+v CSV rows=%d err=%v", tc.filter, filtered, len(records)-1, err)
+		}
+	}
+}
+
+func TestBillingStateFilterAndCSVAgreement(t *testing.T) {
+	t.Parallel()
+	e := setup(t)
+	e.g.Cfg.Profile = "selfhost"
+	e.g.Access = access.New(e.g.Cfg)
+	attachTempSQLiteStore(t, e, true)
+	statsSession(t, e)
+
+	ctx := context.Background()
+	st := e.g.Access.Store()
+	baseTime := time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)
+	http200, http429 := 200, 429
+	paidMicro, zeroMicro, searchMicro := int64(500_000), int64(0), int64(101)
+	inTok, outTok := int64(100), int64(50)
+
+	insertAttempt := func(reqID string, offset time.Duration) string {
+		t.Helper()
+		id, err := st.InsertAttemptIntent(ctx, access.AttemptIntent{
+			RequestID:      reqID,
+			UserID:         "bob",
+			Capability:     "model:managed/pro",
+			RequestedModel: "gpt-4o",
+			UpstreamModel:  "gpt-4o",
+			Protocol:       "openai-chat",
+			CreatedAt:      baseTime.Add(offset),
+		})
+		if err != nil {
+			t.Fatalf("insert %s: %v", reqID, err)
+		}
+		return id
+	}
+
+	// 1. settled
+	attSettled := insertAttempt("req-state-settled", 1*time.Second)
+	if err := st.SettleAttempt(ctx, access.AttemptSettlement{
+		ID: attSettled, Status: "succeeded", HTTPStatus: &http200,
+		InputTokens: &inTok, OutputTokens: &outTok,
+		Microdollars: &paidMicro, Currency: "USD", PriceSource: "rate_card",
+		LatencyMS: 10, SettledAt: baseTime.Add(1100 * time.Millisecond),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// 2. zero
+	attZero := insertAttempt("req-state-zero", 2*time.Second)
+	if err := st.SettleAttempt(ctx, access.AttemptSettlement{
+		ID: attZero, Status: "succeeded", HTTPStatus: &http200,
+		InputTokens: &inTok, OutputTokens: &outTok,
+		Microdollars: &zeroMicro, Currency: "USD", PriceSource: "rate_card",
+		LatencyMS: 10, SettledAt: baseTime.Add(2100 * time.Millisecond),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// 3. not_billed (denied with no usage)
+	attNotBilled := insertAttempt("req-state-not-billed", 3*time.Second)
+	if err := st.SettleAttempt(ctx, access.AttemptSettlement{
+		ID: attNotBilled, Status: "denied", HTTPStatus: &http429,
+		LatencyMS: 5, SettledAt: baseTime.Add(3050 * time.Millisecond),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// 4. unpriced (succeeded with tokens but no rate card price)
+	attUnpriced := insertAttempt("req-state-unpriced", 4*time.Second)
+	if err := st.SettleAttempt(ctx, access.AttemptSettlement{
+		ID: attUnpriced, Status: "succeeded", HTTPStatus: &http200,
+		InputTokens: &inTok, OutputTokens: &outTok,
+		CostPending: true, PriceSource: "unknown",
+		DimsJSON:  `[{"dim":"input_tokens","quantity":100,"price_status":"unknown"}]`,
+		LatencyMS: 10, SettledAt: baseTime.Add(4100 * time.Millisecond),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// 5. unpriced_search_fee (token cost settled, search fee dim unknown)
+	attSearch := insertAttempt("req-state-search-fee", 5*time.Second)
+	if err := st.SettleAttempt(ctx, access.AttemptSettlement{
+		ID: attSearch, Status: "succeeded", HTTPStatus: &http200,
+		InputTokens: &inTok, OutputTokens: &outTok,
+		Microdollars: &searchMicro, Currency: "USD", PriceSource: "rate_card",
+		DimsJSON:  `[{"dim":"unpriced_search_fee","quantity":1,"price_status":"unknown"}]`,
+		LatencyMS: 10, SettledAt: baseTime.Add(5100 * time.Millisecond),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// 6. pending (settled error / cost pending without tokens or price)
+	attPending := insertAttempt("req-state-pending", 6*time.Second)
+	if err := st.SettleAttempt(ctx, access.AttemptSettlement{
+		ID: attPending, Status: "error",
+		CostPending: true,
+		LatencyMS:   10, SettledAt: baseTime.Add(6100 * time.Millisecond),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// 7. running (still pending in-flight intent)
+	_ = insertAttempt("req-state-running", 7*time.Second)
+
+	aliceCookie := issueSessionCookie(t, e.g, "alice", time.Hour)
+	doGet := func(rawURL string) *httptest.ResponseRecorder {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodGet, rawURL, nil)
+		req.AddCookie(aliceCookie)
+		rec := httptest.NewRecorder()
+		e.g.Handler().ServeHTTP(rec, req)
+		return rec
+	}
+
+	// The usage summary shares the period filters, but has no billing state.
+	for _, query := range []string{"billing_state=bogus", "subscription_zeros=exclude"} {
+		if got := doGet("/admin/api/usage?month=2026-12&" + query); got.Code != http.StatusOK {
+			t.Errorf("billing-only query %q changed usage summary status to %d", query, got.Code)
+		}
+	}
+
+	// Invalid billing_state returns 400 on both report and CSV.
+	for _, endpoint := range []string{"billing", "export.csv"} {
+		for _, bad := range []string{"bogus", "SETTLED", "zero&billing_state=bogus", "zero&subscription_zeros=bogus", "pending&subscription_zeros=exclude"} {
+			path := "/admin/api/usage/" + endpoint + "?month=2026-12&billing_state=" + bad
+			rec := doGet(path)
+			if rec.Code != http.StatusBadRequest || rec.Header().Get("X-Tollarch-Request-Id") == "" {
+				t.Errorf("GET %s = %d, want 400 with a request ID", path, rec.Code)
+			}
+		}
+	}
+
+	// Unfiltered report must contain all 7 states.
+	wantByState := map[string]string{
+		"settled":             "req-state-settled",
+		"zero":                "req-state-zero",
+		"not_billed":          "req-state-not-billed",
+		"unpriced":            "req-state-unpriced",
+		"unpriced_search_fee": "req-state-search-fee",
+		"pending":             "req-state-pending",
+		"running":             "req-state-running",
+	}
+	allRec := doGet("/admin/api/usage/billing?month=2026-12")
+	if allRec.Code != http.StatusOK {
+		t.Fatalf("unfiltered billing = %d (%s)", allRec.Code, allRec.Body.String())
+	}
+	var allReport struct {
+		Count  int `json:"count"`
+		Totals struct {
+			Requests map[string]int64 `json:"requests"`
+		} `json:"totals"`
+	}
+	if err := json.Unmarshal(allRec.Body.Bytes(), &allReport); err != nil {
+		t.Fatal(err)
+	}
+	if allReport.Count != 7 {
+		t.Fatalf("unfiltered count = %d, want 7 (requests=%v)", allReport.Count, allReport.Totals.Requests)
+	}
+
+	// The console excludes subscription zeros only. It must still find this ordinary zero.
+	for _, endpoint := range []string{"billing", "export.csv"} {
+		rec := doGet("/admin/api/usage/" + endpoint + "?month=2026-12&billing_state=zero&subscription_zeros=exclude&user=bob&tests=exclude")
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "req-state-zero") || strings.Count(rec.Body.String(), "req-state-") != 1 {
+			t.Errorf("ordinary zero missing or mixed with other requests in %s: %s", endpoint, rec.Body.String())
+		}
+	}
+
+	// Each billing_state filter returns the exact same single request in both JSON report and CSV.
+	for state, wantID := range wantByState {
+		t.Run(state, func(t *testing.T) {
+			repRec := doGet("/admin/api/usage/billing?month=2026-12&billing_state=" + url.QueryEscape(state))
+			if repRec.Code != http.StatusOK {
+				t.Fatalf("billing?billing_state=%s = %d (%s)", state, repRec.Code, repRec.Body.String())
+			}
+			var report struct {
+				Count    int `json:"count"`
+				Requests []struct {
+					RequestID string `json:"request_id"`
+					State     string `json:"state"`
+				} `json:"requests"`
+				Totals billingTotals            `json:"totals"`
+				Groups map[string]billingTotals `json:"by_group"`
+			}
+			if err := json.Unmarshal(repRec.Body.Bytes(), &report); err != nil {
+				t.Fatal(err)
+			}
+			if report.Count != 1 || len(report.Requests) != 1 || report.Requests[0].RequestID != wantID || report.Requests[0].State != state {
+				t.Fatalf("report for %s = count:%d reqs:%+v totals:%v, want %s", state, report.Count, report.Requests, report.Totals.Requests, wantID)
+			}
+
+			wantCounts := map[string]int64{state: 1}
+			if allReport.Totals.Requests[state] != 1 || !maps.Equal(report.Totals.Requests, wantCounts) || len(report.Groups) != 1 || !maps.Equal(report.Groups[""].Requests, wantCounts) {
+				t.Fatalf("totals for %s: all=%v report=%+v groups=%+v", state, allReport.Totals.Requests, report.Totals, report.Groups)
+			}
+			// An offset skips matching rows only, without changing their totals.
+			page := doGet("/admin/api/usage/billing?month=2026-12&offset=1&billing_state=" + url.QueryEscape(state))
+			var paged struct {
+				Count    int               `json:"count"`
+				Requests []json.RawMessage `json:"requests"`
+				Totals   billingTotals     `json:"totals"`
+			}
+			if page.Code != http.StatusOK || json.Unmarshal(page.Body.Bytes(), &paged) != nil || paged.Count != 1 || len(paged.Requests) != 0 || !maps.Equal(paged.Totals.Requests, wantCounts) {
+				t.Errorf("offset for %s: HTTP %d, count %d, page size %d, totals %v", state, page.Code, paged.Count, len(paged.Requests), paged.Totals.Requests)
+			}
+			wantAmount := map[string]map[string]int64{
+				"settled": {"USD": paidMicro}, "zero": {"USD": 0}, "unpriced_search_fee": {"USD": searchMicro},
+			}[state]
+			if !maps.Equal(report.Totals.SettledMicros, wantAmount) || !maps.Equal(report.Groups[""].SettledMicros, wantAmount) {
+				t.Fatalf("amounts for %s: report=%+v groups=%+v", state, report.Totals, report.Groups)
+			}
+
+			csvRec := doGet("/admin/api/usage/export.csv?month=2026-12&billing_state=" + url.QueryEscape(state))
+			if csvRec.Code != http.StatusOK {
+				t.Fatalf("export.csv?billing_state=%s = %d (%s)", state, csvRec.Code, csvRec.Body.String())
+			}
+			rows, err := csv.NewReader(csvRec.Body).ReadAll()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(rows) != 2 {
+				t.Fatalf("CSV rows for %s = %d, want header + 1 row (%v)", state, len(rows), rows)
+			}
+			cols := indexCSVColumns(rows[0])
+			id, ok := cols["x_tollarch_request_id"]
+			if !ok {
+				t.Fatal("CSV missing x_tollarch_request_id")
+			}
+			if gotID := rows[1][id]; gotID != wantID {
+				t.Fatalf("CSV request_id for %s = %q, want %q", state, gotID, wantID)
+			}
+		})
+	}
 }

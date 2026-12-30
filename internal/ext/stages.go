@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"sync"
 	"sync/atomic"
@@ -168,24 +169,31 @@ type streamTransformEntry struct {
 
 // MeterEvent is the immutable, content-free post-settlement event emitted in
 // Stage 7 (INV-08 NO-CONTENT-AT-REST: never contains prompt/reply text or secrets).
+//
+// A nil token count or cost is unknown and is left out of what a sink sends. A
+// pointer to 0 is a known zero (INV-03). Sinks share the pointers: never write
+// through them. Model is a name from the configuration, never the requested one:
+// with a wildcard alias the caller writes part of that.
 type MeterEvent struct {
-	RequestID    string            `json:"request_id"`
-	UserID       string            `json:"user_id"`
-	KeyID        string            `json:"key_id,omitempty"`
-	Capability   string            `json:"capability"`
-	Model        string            `json:"model,omitempty"`
-	ChannelID    string            `json:"channel_id,omitempty"`
-	Status       string            `json:"status"`
-	HTTPStatus   int               `json:"http_status,omitempty"`
-	InputTokens  int64             `json:"input_tokens,omitempty"`
-	OutputTokens int64             `json:"output_tokens,omitempty"`
-	CacheRead    int64             `json:"cache_read_tokens,omitempty"`
-	CacheWrite   int64             `json:"cache_write_tokens,omitempty"`
-	Currency     string            `json:"currency,omitempty"`
-	CostMicros   int64             `json:"cost_micros,omitempty"`
-	LatencyMS    int64             `json:"latency_ms,omitempty"`
-	OccurredAt   time.Time         `json:"occurred_at"`
-	Attributes   map[string]string `json:"attributes,omitempty"`
+	RequestID    string `json:"request_id"`
+	UserID       string `json:"user_id"`
+	KeyID        string `json:"key_id,omitempty"`
+	Capability   string `json:"capability"`
+	Model        string `json:"model,omitempty"`
+	ChannelID    string `json:"channel_id,omitempty"`
+	Status       string `json:"status"`
+	HTTPStatus   int    `json:"http_status,omitempty"`
+	InputTokens  *int64 `json:"input_tokens,omitempty"`
+	OutputTokens *int64 `json:"output_tokens,omitempty"`
+	CacheRead    *int64 `json:"cache_read_tokens,omitempty"`
+	CacheWrite   *int64 `json:"cache_write_tokens,omitempty"`
+	Currency     string `json:"currency,omitempty"`
+	CostMicros   *int64 `json:"cost_micros,omitempty"` // millionths of Currency
+	// CostIncomplete: CostMicros leaves out a fee whose price is unknown.
+	CostIncomplete bool              `json:"cost_incomplete,omitempty"`
+	LatencyMS      int64             `json:"latency_ms,omitempty"`
+	OccurredAt     time.Time         `json:"occurred_at"`
+	Attributes     map[string]string `json:"attributes,omitempty"`
 }
 
 // MeterSink receives post-settlement MeterEvents in Stage 7 via a bounded
@@ -534,17 +542,31 @@ func (s *Snapshot) TransformStreamFrame(ctx context.Context, frame []byte) ([]by
 	return cur, errs
 }
 
+// MeterCloseTimeout is how long MeterDispatcher.Close waits for the sinks. A sink
+// that honors its context fits three attempts of MaxSyncTimeout into it.
+const MeterCloseTimeout = 10 * time.Second
+
 // MeterDispatcher fans out immutable Stage 7 MeterEvents to registered sinks
 // using a bounded queue and fixed worker pool (never unbounded goroutines).
 type MeterDispatcher struct {
 	sinks   []MeterSink
 	queue   chan MeterEvent
-	wg      sync.WaitGroup
 	dropped atomic.Int64
 	errs    atomic.Int64
-	closed  atomic.Bool
-	closeCh chan struct{}
-	once    sync.Once
+
+	work     context.Context // of every sink call; ends when Close gives up
+	giveUp   context.CancelFunc
+	workers  atomic.Int64  // still running
+	drained  chan struct{} // closed by the last worker
+	accepted atomic.Int64  // events in the queue or in a sink
+
+	once      sync.Once
+	abandoned int64 // by Close
+
+	mu     sync.RWMutex // held for reading while sending: Close must not close the queue then
+	closed bool
+	ended  bool     // no worker is left
+	after  []func() // for the last worker to run
 }
 
 // NewMeterDispatcher starts workers draining a bounded queue to sinks.
@@ -556,59 +578,105 @@ func NewMeterDispatcher(bufferSize, workers int, sinks ...MeterSink) *MeterDispa
 		workers = 2
 	}
 	d := &MeterDispatcher{
-		sinks:   append([]MeterSink(nil), sinks...),
-		queue:   make(chan MeterEvent, bufferSize),
-		closeCh: make(chan struct{}),
+		sinks: append([]MeterSink(nil), sinks...),
+		queue: make(chan MeterEvent, bufferSize), drained: make(chan struct{}),
 	}
+	d.work, d.giveUp = context.WithCancel(context.Background())
+	d.workers.Store(int64(workers))
 	for i := 0; i < workers; i++ {
-		d.wg.Add(1)
 		go d.worker()
 	}
 	return d
 }
 
+// HasSinks reports whether the gateway needs to collect an event. The sink
+// list is fixed at construction, including for an empty dispatcher.
+func (d *MeterDispatcher) HasSinks() bool {
+	return d != nil && len(d.sinks) != 0
+}
+
 func (d *MeterDispatcher) worker() {
-	defer d.wg.Done()
+	defer func() {
+		if d.workers.Add(-1) == 0 {
+			d.mu.Lock()
+			d.ended = true
+			after := d.after
+			d.after = nil
+			d.mu.Unlock()
+			close(d.drained)
+			for _, f := range after {
+				contained(f)
+			}
+		}
+	}()
 	for ev := range d.queue {
 		for _, sink := range d.sinks {
-			if sink == nil {
-				continue
+			if sink != nil && !d.call(sink, ev) {
+				return // Close has counted this event as dropped
 			}
-			func() {
-				defer func() {
-					if recover() != nil {
-						d.errs.Add(1)
-					}
-				}()
-				ctx, cancel := context.WithTimeout(context.Background(), MaxSyncTimeout)
-				defer cancel()
-				if err := sink.Emit(ctx, ev); err != nil {
-					d.errs.Add(1)
-				}
-			}()
 		}
+		d.accepted.Add(-1)
 	}
+}
+
+// call gives ev to sink. It returns false without a call when Close has given up.
+func (d *MeterDispatcher) call(sink MeterSink, ev MeterEvent) (called bool) {
+	defer func() {
+		if recover() != nil {
+			d.errs.Add(1)
+		}
+	}()
+	ctx, cancel := context.WithTimeout(d.work, MaxSyncTimeout)
+	defer cancel()
+	// Nothing may come between this check and the call. A worker that is stopped
+	// right here still calls the sink, with a context that has ended: from outside
+	// it cannot be told from one that is in the sink.
+	if d.work.Err() != nil {
+		return false
+	}
+	called = true
+	if err := sink.Emit(ctx, ev); err != nil {
+		d.errs.Add(1)
+	}
+	return called
+}
+
+// contained runs f and survives its panic. The value of the panic can hold
+// anything, so the log does not repeat it.
+func contained(f func()) {
+	defer func() {
+		if recover() != nil {
+			slog.Error("panic in a function that waited for the meter sinks")
+		}
+	}()
+	f()
 }
 
 // Emit enqueues ev without blocking. If the queue is full or closed, the drop
 // counter increments and the caller returns immediately (FailOpen).
 func (d *MeterDispatcher) Emit(ev MeterEvent) bool {
-	if d == nil || d.closed.Load() {
-		if d != nil {
-			d.dropped.Add(1)
-		}
+	if d == nil {
 		return false
 	}
+	d.mu.RLock()
+	defer d.mu.RUnlock()
+	if d.closed {
+		d.dropped.Add(1)
+		return false
+	}
+	d.accepted.Add(1) // before a worker can take it
 	select {
 	case d.queue <- ev:
 		return true
 	default:
+		d.accepted.Add(-1)
 		d.dropped.Add(1)
 		return false
 	}
 }
 
-// Dropped returns the number of events dropped due to saturation or closure.
+// Dropped returns the number of events dropped due to saturation or closure,
+// with those that Close gave up.
 func (d *MeterDispatcher) Dropped() int64 {
 	if d == nil {
 		return 0
@@ -624,14 +692,52 @@ func (d *MeterDispatcher) Errors() int64 {
 	return d.errs.Load()
 }
 
-// Close drains queued events and waits for all workers to exit.
-func (d *MeterDispatcher) Close() {
+// Close drains queued events and waits for all workers to exit, at most for
+// MeterCloseTimeout. Then it gives up what is left, counts it as dropped and
+// returns that number: a sink that ignores its context cannot hold up the end of
+// the process. The context of every call in progress ends, the queue is emptied,
+// and each worker ends when its sink returns. A worker that was about to call a sink
+// at that moment can still do so once, with a context that has ended. So a dropped
+// event may have reached some of the sinks. What a sink needs has to stay until the
+// last worker has ended: see AfterWorkers. An Emit that runs at the same time is
+// delivered or returns false.
+func (d *MeterDispatcher) Close() int64 {
 	if d == nil {
-		return
+		return 0
 	}
 	d.once.Do(func() {
-		d.closed.Store(true)
+		d.mu.Lock()
+		d.closed = true
 		close(d.queue)
-		d.wg.Wait()
+		d.mu.Unlock() // before the wait: a slow sink must not hold up Emit
+		limit := time.NewTimer(MeterCloseTimeout)
+		defer limit.Stop()
+		select {
+		case <-d.drained:
+			return
+		case <-limit.C:
+		}
+		d.abandoned = d.accepted.Load() // before a sink that is told to stop returns
+		d.dropped.Add(d.abandoned)
+		d.giveUp()
+		for range d.queue { // a stuck worker must not keep what nobody will deliver
+		}
 	})
+	return d.abandoned
+}
+
+// AfterWorkers runs f once Close was called and no sink is at work any more: now
+// if that is so, otherwise in the last worker when it ends. It never waits for a
+// sink, and a stuck one leaves no second goroutine behind. A panic of f is logged.
+func (d *MeterDispatcher) AfterWorkers(f func()) {
+	if d != nil {
+		d.mu.Lock()
+		if !d.ended {
+			d.after = append(d.after, f)
+			d.mu.Unlock()
+			return
+		}
+		d.mu.Unlock()
+	}
+	contained(f)
 }

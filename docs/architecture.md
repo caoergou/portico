@@ -20,8 +20,8 @@ For new integrations, keep provider adaptation, task recognition and export form
 For a model call, follow the request ID from authentication to settlement. An OIDC sign-in establishes a console session. The client uses a gateway key for model requests. The review order comes from [INV-01](invariants.md#inv-01-pipeline-order).
 
 1. Identify the person or service account and authorize the requested model.
-2. Check the applicable limits and reserve funds before contacting a provider.
-3. Select a compatible route and recheck access before each attempt. A request can have multiple attempts only when safe to retry.
+2. Check the daily quota of the caller. The candidate routes can be looked up before this check, and a request without one ends there.
+3. Select a compatible route and recheck access before each attempt. Generation, embeddings and rerank calls reserve against applicable spending limits before each attempt. Audio calls check the budget once without placing a hold. A request can have multiple attempts only when safe to retry.
 4. Settle known usage and record the outcome. Keep missing usage or prices visible. A refusal must also be traceable.
 
 Typical responses include `401` for an unknown caller, `403` for a missing entitlement, `400` for unsupported fields, `402 budget_exhausted` for a spending limit and `429` for rate limiting. Use `X-Tollarch-Request-Id` to distinguish a local refusal from a provider failure.
@@ -63,13 +63,15 @@ Tollarch is an OIDC relying party. A dedicated provider client signs people into
 
 ## Plugins
 
-A plugin is a manifest plus, when needed, an adapter. See [plugin-manifest.md](plugin-manifest.md) for the manifest and [plugin-model.md](plugin-model.md) for trust tiers, hooks and service seams.
+A plugin is a manifest plus, when needed, an adapter. See [plugin-manifest.md](plugin-manifest.md) for the manifest and [plugin-model.md](plugin-model.md) for trust rings, extension stages and which of them are connected.
+
+Of the extension stages only the meter event is connected. The builtin ledger listener sends one event for each request record whose write the ledger acknowledged; the seeded records of the demo have none. When the write that creates a record is not acknowledged, the gateway sends no event and logs the request ID. When only the outcome of the settlement is unknown, it tries to read the record back: when it finds the row, the event describes it, and otherwise the gateway sends no event and logs the request ID. A normal HTTP shutdown tries to deliver the queued events for at most ten seconds and drops the rest. The sinks and the extensions together delay the exit by at most eleven seconds, also when a sink ignores cancellation or an extension does not finish its cleanup. The gateway's own log writes about them come on top.
 
 | Kind of plugin | When | Where it runs |
 |---|---|---|
 | Manifest only | Upstream already speaks a standard protocol: OpenAI-compatible models, remote MCP servers, static skill packs | No new process |
 | Adapter | Upstream is a proprietary API; the adapter implements a category interface as a small MCP or HTTP service | Out of process |
-| Built-in hook | Quota, metering, routing strategy, audit | In process, maintained by the core team |
+| Built-in hook | Entitlement, quota, metering (`internal/hooks`) | In process, maintained by the core team |
 
 ## Categories
 

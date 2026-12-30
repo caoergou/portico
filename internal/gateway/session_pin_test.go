@@ -44,7 +44,7 @@ func pinCall(e *env, key, path, body string, header map[string]string) *httptest
 		r.Header.Set(k, v)
 	}
 	w := httptest.NewRecorder()
-	e.g.Handler().ServeHTTP(w, r)
+	e.requestHandler().ServeHTTP(w, r)
 	e.g.Bus.Wait()
 	return w
 }

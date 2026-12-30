@@ -63,6 +63,8 @@ type focusQuery struct {
 	user                         string
 	capability                   string
 	status                       string
+	billingState                 string
+	excludeSubscriptionZeros     bool
 	requestID                    string
 	teamID                       string
 	runID                        string
@@ -70,6 +72,32 @@ type focusQuery struct {
 	excludeTests                 bool
 	from                         time.Time
 	to                           time.Time
+}
+
+// Only the bill and its CSV export classify rows by billing state. The
+// general usage summary also calls parseFOCUSQuery and ignores these fields.
+func parseBillingQuery(r *http.Request) (focusQuery, error) {
+	out, err := parseFOCUSQuery(r)
+	if err != nil {
+		return focusQuery{}, err
+	}
+	q := r.URL.Query()
+	out.billingState = q.Get("billing_state")
+	if len(q["billing_state"]) > 1 {
+		return focusQuery{}, badRequestHint("Choose one billing_state.")
+	}
+	switch out.billingState {
+	case "", "settled", "zero", chargeNotBilled, chargeUnpriced, chargeSearchFee, chargePending, "running":
+	default:
+		return focusQuery{}, badRequestHint("Choose a valid billing_state.")
+	}
+	if q.Has("subscription_zeros") {
+		if out.billingState != "zero" || len(q["subscription_zeros"]) != 1 || q.Get("subscription_zeros") != "exclude" {
+			return focusQuery{}, badRequestHint("Use subscription_zeros=exclude only with billing_state=zero.")
+		}
+		out.excludeSubscriptionZeros = true
+	}
+	return out, nil
 }
 
 func parseFOCUSQuery(r *http.Request) (focusQuery, error) {
@@ -206,7 +234,7 @@ func (g *Gateway) handleUsageExportFOCUS(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	filter, err := parseFOCUSQuery(r)
+	filter, err := parseBillingQuery(r)
 	if err != nil {
 		writeErr(w, err)
 		return
@@ -225,7 +253,7 @@ func (g *Gateway) handleUsageExportFOCUS(w http.ResponseWriter, r *http.Request)
 		}
 		return nil
 	}
-	err = g.visitUsageEventsForExport(r, filter, func(ev meter.LedgerEvent) error {
+	err = g.visitUsageEventsForExport(r, filter, func(ev meter.LedgerEvent, bill billingResult) error {
 		if err := r.Context().Err(); err != nil {
 			return err
 		}
@@ -234,7 +262,7 @@ func (g *Gateway) handleUsageExportFOCUS(w http.ResponseWriter, r *http.Request)
 				return err
 			}
 		}
-		if err := cw.Write(formatFOCUSSelection(ev, filter.subscription)); err != nil {
+		if err := cw.Write(formatFOCUSSelection(ev, bill, filter.subscription)); err != nil {
 			writeErr = err
 			return err
 		}
@@ -315,7 +343,7 @@ func (g *Gateway) handleBillingReconciliation(w http.ResponseWriter, r *http.Req
 		writeErr(w, errLedgerUnavailable)
 		return
 	}
-	filter, err := parseFOCUSQuery(r)
+	filter, err := parseBillingQuery(r)
 	if err != nil {
 		writeErr(w, err)
 		return
@@ -360,19 +388,9 @@ func (g *Gateway) handleBillingReconciliation(w http.ResponseWriter, r *http.Req
 	}
 	totals, byGroup := newTotals(), map[string]*billingTotals{}
 	entries, count := []entry{}, 0
-	err = g.visitUsageEventsForExport(r, filter, func(ev meter.LedgerEvent) error {
+	err = g.visitUsageEventsForExport(r, filter, func(ev meter.LedgerEvent, bill billingResult) error {
 		team, run := derefString(ev.TeamID), derefString(ev.RunID)
-		amount, currency, known, charge := billingExportAmount(ev)
-		state := charge
-		switch {
-		case ev.Status == "pending":
-			state = "running"
-		case charge != "":
-		case amount == 0:
-			state = "zero"
-		default:
-			state = "settled"
-		}
+		amount, currency, state := bill.amount, bill.currency, bill.state
 		groupTotals := byGroup[team]
 		if groupTotals == nil {
 			groupTotals = newTotals()
@@ -403,7 +421,7 @@ func (g *Gateway) handleBillingReconciliation(w http.ResponseWriter, r *http.Req
 			total.Requests[state]++
 			// A refusal is a known zero of its request, not a settled charge. The
 			// token amount beside a missing search fee is one.
-			if known && charge != chargeNotBilled {
+			if bill.known && bill.charge != chargeNotBilled {
 				if amount > math.MaxInt64-total.SettledMicros[currency] {
 					return fmt.Errorf("billing total overflow")
 				}
@@ -413,7 +431,7 @@ func (g *Gateway) handleBillingReconciliation(w http.ResponseWriter, r *http.Req
 		if count >= offset && len(entries) < 100 {
 			e := entry{Funding: source, SubscriptionEstimate: estimate, RequestID: ev.RequestID, TeamID: team, RunID: run, UserID: ev.UserID, Kind: usagePrincipalKind(ev.PrincipalKind, ev.UserID),
 				Started: ev.CreatedAt, State: state, AdminTest: meter.IsProbe(ev.Capability), QuotaExempt: ev.QuotaExempt}
-			if known {
+			if bill.known {
 				e.Cost, e.Currency = &amount, currency
 				if filter.subscription == "" || source != nil && source.SubscriptionID == filter.subscription {
 					native, code, bps := nativeBillingCost(ev, amount, currency)
@@ -475,15 +493,28 @@ func usageErrorReason(err error) (reason string, scan bool) {
 	return reason, false
 }
 
-func (g *Gateway) visitUsageEventsForExport(r *http.Request, f focusQuery, visit func(meter.LedgerEvent) error) error {
+func (g *Gateway) visitUsageEventsForExport(r *http.Request, f focusQuery, visit func(meter.LedgerEvent, billingResult) error) error {
 	selected := func(ev meter.LedgerEvent) error {
 		if f.unallocated && derefString(ev.TeamID) != "" || f.excludeTests && meter.IsProbe(ev.Capability) {
 			return nil
 		}
-		if projected, ok := f.selectedEvent(ev); ok {
-			return visit(projected)
+		projected, ok := f.selectedEvent(ev)
+		if !ok {
+			return nil
 		}
-		return nil
+		// A subscription selection can change the amount and its state.
+		bill := billingRowState(projected)
+		if f.billingState != "" && bill.state != f.billingState {
+			return nil
+		}
+		// The Known zero count on the No charge line excludes subscription coverage.
+		if f.excludeSubscriptionZeros {
+			row := meter.EventRow(projected)
+			if fundingModel(row) && requestFunding(row).Mode == "subscription_quota" {
+				return nil
+			}
+		}
+		return visit(projected, bill)
 	}
 
 	if g.Access != nil {
@@ -516,9 +547,11 @@ func (g *Gateway) visitUsageEventsForExport(r *http.Request, f focusQuery, visit
 	return nil
 }
 
-func formatFOCUSRow(ev meter.LedgerEvent) []string { return formatFOCUSSelection(ev, "") }
+func formatFOCUSRow(ev meter.LedgerEvent) []string {
+	return formatFOCUSSelection(ev, billingRowState(ev), "")
+}
 
-func formatFOCUSSelection(ev meter.LedgerEvent, subscription string) []string {
+func formatFOCUSSelection(ev meter.LedgerEvent, bill billingResult, subscription string) []string {
 	created := ev.CreatedAt.UTC()
 	if created.IsZero() {
 		created = time.Now().UTC()
@@ -558,7 +591,7 @@ func formatFOCUSSelection(ev meter.LedgerEvent, subscription string) []string {
 	qtyStr, unitStr := deriveFOCUSQuantity(ev)
 
 	priceSource := strings.TrimSpace(ev.PriceSource)
-	amount, currency, settled, charge := billingExportAmount(ev)
+	amount, currency, settled := bill.amount, bill.currency, bill.known
 	record := meter.EventRow(ev)
 	source := requestFunding(record)
 	estimate, estimateCurrency := subscriptionEstimateCSV(record, source)
@@ -614,10 +647,35 @@ func formatFOCUSSelection(ev meter.LedgerEvent, subscription string) []string {
 		fxRate,
 		sanitizeCSVCell(source.Mode), sanitizeCSVCell(source.SubscriptionID), sanitizeCSVCell(source.Label),
 		estimate, estimateCurrency, subscriptionIDs(record), sanitizeCSVCell(subscription), selectedDeployments(record, subscription),
-		charge,
+		bill.charge,
 		strconv.FormatBool(meter.IsProbe(ev.Capability)),
 		strconv.FormatBool(ev.QuotaExempt),
 	}
+}
+
+// The CSV charge reason and the billing state are different for in-flight
+// requests and for settled amounts. Resolve both once, before pagination.
+type billingResult struct {
+	amount        int64
+	currency      string
+	known         bool
+	charge, state string
+}
+
+func billingRowState(ev meter.LedgerEvent) billingResult {
+	var b billingResult
+	b.amount, b.currency, b.known, b.charge = billingExportAmount(ev)
+	switch {
+	case ev.Status == "pending":
+		b.state = "running"
+	case b.charge != "":
+		b.state = b.charge
+	case b.amount == 0:
+		b.state = "zero"
+	default:
+		b.state = "settled"
+	}
+	return b
 }
 
 // billingExportAmount is the known cost of a request, or the reason why it has

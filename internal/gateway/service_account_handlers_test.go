@@ -59,7 +59,7 @@ func (f svcFixture) req(method, path, body, key string, cookie *http.Cookie, wan
 		r.AddCookie(cookie)
 	}
 	w := httptest.NewRecorder()
-	f.g.Handler().ServeHTTP(w, r)
+	f.requestHandler().ServeHTTP(w, r)
 	f.g.Bus.Wait()
 	if w.Code != want {
 		f.t.Fatalf("%s %s: status %d, want %d", method, path, w.Code, want)
