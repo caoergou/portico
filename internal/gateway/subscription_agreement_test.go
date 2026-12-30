@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/config"
-	"github.com/caoergou/portico/internal/subscription"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/config"
+	"github.com/caoergou/tollarch/internal/subscription"
 )
 
 func TestSubscriptionProofRequired(t *testing.T) {
@@ -20,7 +20,7 @@ func TestSubscriptionProofRequired(t *testing.T) {
 	e.mustEnable("source", nil)
 	e.g.agreements = nil
 	dir := t.TempDir()
-	t.Setenv("PORTICO_SUBSCRIPTION_DIR", dir)
+	t.Setenv("TOLLARCH_SUBSCRIPTION_DIR", dir)
 	conn := e.conn("source")
 	binding := conn["subscription"].(map[string]any)["subscription_id"].(string)
 	approved := func(want int) {
@@ -109,10 +109,10 @@ func TestSubscriptionMemberOnlyAgreementBlocksMixedModel(t *testing.T) {
 	e.account("source", "subscription_quota", "studio", 10)
 	e.mustEnable("source", nil)
 	e.g.agreements = nil
-	t.Setenv("PORTICO_SUBSCRIPTION_DIR", t.TempDir())
+	t.Setenv("TOLLARCH_SUBSCRIPTION_DIR", t.TempDir())
 	binding := e.conn("source")["subscription"].(map[string]any)["subscription_id"].(string)
 	raw, _ := json.Marshal(subscription.Agreement{Schema: 1, Scope: subscription.Scope{Binding: binding, Targets: []subscription.Destination{{Endpoint: e.up.URL + "/v1", Protocol: "openai-chat", Upstream: "m"}}}, Terms: subscription.Terms{Product: "Studio", Region: "local", TermsURL: "https://example.org/terms", Reviewed: "2026-01-01", Expires: time.Now().Add(time.Hour), Use: subscription.MemberAPI, Overage: "provider_stop", Purchase: "off", Prepaid: "off"}})
-	if err := os.WriteFile(filepath.Join(os.Getenv("PORTICO_SUBSCRIPTION_DIR"), binding+".json"), raw, 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(os.Getenv("TOLLARCH_SUBSCRIPTION_DIR"), binding+".json"), raw, 0600); err != nil {
 		t.Fatal(err)
 	}
 	e.approve("source")

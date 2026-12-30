@@ -19,16 +19,30 @@ import (
 	"unicode"
 )
 
+const (
+	// LoadErrorInvalidKey indicates TOLLARCH_EXTENSION_PUBLIC_KEY is missing,
+	// malformed, not base64 PKIX DER (e.g. base64 of a PEM file), or not Ed25519.
+	LoadErrorInvalidKey = "invalid_public_key"
+	// LoadErrorUnreadableDir indicates TOLLARCH_EXTENSION_DIR could not be opened or listed.
+	LoadErrorUnreadableDir = "directory_unreadable"
+)
+
 type Catalog struct {
-	Configured bool    `json:"configured"`
-	Rejected   int     `json:"rejected"`
-	Offers     []Offer `json:"offers"`
+	Configured   bool    `json:"configured"`
+	LoadError    string  `json:"load_error,omitempty"`
+	Unreadable   int     `json:"unreadable"`
+	BadSignature int     `json:"bad_signature"`
+	Rejected     int     `json:"rejected"`
+	Offers       []Offer `json:"offers"`
 }
 
 var (
-	slug    = regexp.MustCompile(`^[a-z][a-z0-9-]{0,63}$`)
-	version = regexp.MustCompile(`^[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}$`)
-	invalid = errors.New("invalid extension or input")
+	slug                   = regexp.MustCompile(`^[a-z][a-z0-9-]{0,63}$`)
+	version                = regexp.MustCompile(`^[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}$`)
+	invalid                = errors.New("invalid extension or input")
+	ErrInvalidPublicKey    = errors.New("extension public key is not usable")
+	ErrDirectoryUnreadable = errors.New("extension directory is not readable")
+	errBadSignature        = errors.New("extension signature does not match")
 )
 
 func ValidID(s string) bool { return slug.MatchString(s) }
@@ -70,8 +84,11 @@ func verify(data []byte, key ed25519.PublicKey, origin string) ([]Offer, error) 
 		Payload   []byte `json:"payload"`
 		Signature []byte `json:"signature"`
 	}
-	if !canonicalFields(data) || Decode(data, &envelope) != nil || len(key) != ed25519.PublicKeySize || !ed25519.Verify(key, envelope.Payload, envelope.Signature) {
+	if !canonicalFields(data) || Decode(data, &envelope) != nil || len(key) != ed25519.PublicKeySize {
 		return nil, invalid
+	}
+	if !ed25519.Verify(key, envelope.Payload, envelope.Signature) {
+		return nil, errBadSignature
 	}
 	var spec Manifest
 	if !canonicalFields(envelope.Payload) || Decode(envelope.Payload, &spec) != nil || !spec.valid() {
@@ -96,37 +113,50 @@ func Load(path, publicKey string) (Catalog, error) {
 	}
 	der, err := base64.StdEncoding.DecodeString(publicKey)
 	if err != nil {
-		return c, invalid
+		c.LoadError = LoadErrorInvalidKey
+		return c, ErrInvalidPublicKey
 	}
 	key, err := x509.ParsePKIXPublicKey(der)
 	pub, ok := key.(ed25519.PublicKey)
 	if err != nil || !ok {
-		return c, invalid
+		c.LoadError = LoadErrorInvalidKey
+		return c, ErrInvalidPublicKey
 	}
 	root, err := os.OpenRoot(path)
 	if err != nil {
-		return c, invalid
+		c.LoadError = LoadErrorUnreadableDir
+		return c, ErrDirectoryUnreadable
 	}
 	defer root.Close()
 	dir, err := root.Open(".")
 	if err != nil {
-		return c, invalid
+		c.LoadError = LoadErrorUnreadableDir
+		return c, ErrDirectoryUnreadable
 	}
 	defer dir.Close()
 	names, err := dir.Readdirnames(513)
 	if err != nil && err != io.EOF || len(names) > 512 {
-		return c, invalid
+		c.LoadError = LoadErrorUnreadableDir
+		return c, ErrDirectoryUnreadable
 	}
 	slices.Sort(names)
 	origin := fmt.Sprintf("%x", sha256.Sum256(der))
 	for _, name := range names {
-		id, ok := strings.CutSuffix(name, ".portico.json")
+		id, ok := strings.CutSuffix(name, ".tollarch.json")
 		if !ok {
 			continue
 		}
 		data, err := Read(root, name)
+		if err != nil {
+			c.Unreadable++
+			continue
+		}
 		offers, e := verify(data, pub, origin)
-		if err != nil || e != nil || len(offers) == 0 || id != offers[0].Package || len(c.Offers)+len(offers) > 512 {
+		if errors.Is(e, errBadSignature) {
+			c.BadSignature++
+			continue
+		}
+		if e != nil || len(offers) == 0 || id != offers[0].Package || len(c.Offers)+len(offers) > 512 {
 			c.Rejected++
 			continue
 		}

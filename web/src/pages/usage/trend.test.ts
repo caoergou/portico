@@ -32,6 +32,12 @@ it("preserves unknown, zero and pending costs in the accessible chart without no
   expect(html.split("<table")[1]).toContain("test")
 })
 
+it("explains that a plotted amount can include a partially priced request", () => {
+  const html = render({ cost: { USD: 0.14 }, unpriced_rows: 1 })
+  expect(html).toContain("Includes requests with unknown or partial costs")
+  expect(html).toContain("$0.14 + Unpriced")
+})
+
 it("limits the color key to six models, without double counting the rest", () => {
   const models = new Map(Array.from({ length: 8 }, (_, i) => ["model-" + i, i + 1]))
   const html = render({ models, cost: { USD: 36 } }).split("<table")[1]

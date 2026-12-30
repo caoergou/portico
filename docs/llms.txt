@@ -1,34 +1,34 @@
-# Portico
+# Tollarch
 
-> Portico is a self-hosted AI gateway for managing model access, spending limits and request records.
+> Tollarch is a self-hosted AI gateway for teams, licensed under Apache-2.0. A single Go binary runs with SQLite by default or PostgreSQL. Built-in OIDC sign-in requires no extra license. The gateway reserves estimated spend before dispatch and refuses requests that exceed the available budget. It settles reported usage and returns X-Tollarch-Request-Id for per-request reconciliation.
 
 ## Get started
 
-- [Install Portico](https://caoergou.github.io/portico/guide/install.md) — Choose a release or source build, configure sign-in, and set up HTTPS.
-- [Connect a provider](https://caoergou.github.io/portico/guide/connect-provider.md) — Import a configuration, check subscription pricing, and grant model access.
-- [Connect people and service accounts](https://caoergou.github.io/portico/guide/member-setup.md) — Set up Cursor or a CLI, request a service account and check usage.
+- [Install Tollarch](https://eric.run.place/tollarch/guide/install.md) — Install on one host, configure sign-in, and set up HTTPS.
+- [Connect a provider](https://eric.run.place/tollarch/guide/connect-provider.md) — Import a configuration, check subscription pricing, and grant model access.
+- [Connect people and service accounts](https://eric.run.place/tollarch/guide/member-setup.md) — Set up Cursor or a CLI, request a service account and check usage.
+- [Check a shared budget](https://eric.run.place/tollarch/guide/shared-budget.md) — Follow a weekly report through eight charges and one refusal on a team budget.
 
 ## Operations
 
-- [Spending limits and costs](https://caoergou.github.io/portico/guide/limits-and-billing.md) — Set a shared group limit for a teammate and an agent. Check the bill.
-- [Investigate a request](https://caoergou.github.io/portico/guide/inspect-request.md) — Check when to retry a 402 or look up a request ID and its cost.
-- [Upgrade and backup](https://caoergou.github.io/portico/guide/upgrade-and-backup.md) — Back up your database and sealing key before upgrading.
-- [Multiple replicas on PostgreSQL](https://caoergou.github.io/portico/guide/multi-replica.md) — Review the 3-replica acceptance bounds, limits and Helm values.
+- [Spending limits and costs](https://eric.run.place/tollarch/guide/limits-and-billing.md) — Set a shared group limit for a teammate and an agent. Check the bill.
+- [Investigate a request](https://eric.run.place/tollarch/guide/inspect-request.md) — Check when to retry a 402 or look up a request ID and its cost.
+- [Upgrade and backup](https://eric.run.place/tollarch/guide/upgrade-and-backup.md) — Back up your database and sealing key before upgrading.
+- [Multiple replicas on PostgreSQL](https://eric.run.place/tollarch/guide/multi-replica.md) — Review the 3-replica acceptance bounds, limits and Helm values.
 
 ## Evaluate
 
-- [Providers and clients](https://caoergou.github.io/portico/providers-and-clients.md) — Check provider presets, client setup options, and API formats.
-- [Choosing a gateway](https://caoergou.github.io/portico/comparison.md) — Try the same onboarding and cost checks across gateways.
-- [Roadmap](https://caoergou.github.io/portico/roadmap.md) — Check what you can try, what needs verification and what comes next.
-- [Known limitations](https://caoergou.github.io/portico/known-limitations.md) — Review deployment, billing, and privacy considerations.
+- [Providers and clients](https://eric.run.place/tollarch/providers-and-clients.md) — Check provider presets, client setup options, and API formats.
+- [Choosing a gateway](https://eric.run.place/tollarch/comparison.md) — Try the same onboarding and cost checks across gateways.
+- [Roadmap](https://eric.run.place/tollarch/roadmap.md) — Check what you can try, what needs verification and what comes next.
+- [Known limitations](https://eric.run.place/tollarch/known-limitations.md) — Review deployment, billing, and privacy considerations.
 
 ## Reference
 
-- [HTTP API reference](https://caoergou.github.io/portico/api.md) — Model requests, management APIs, and diagnostics.
-- [Architecture](https://caoergou.github.io/portico/architecture.md) — Request handling, process roles, and storage.
-- [Engineering invariants](https://caoergou.github.io/portico/invariants.md) — Safety and accounting rules tested in the codebase.
-- [Changelog · HTML](https://caoergou.github.io/portico/site-docs/changelog.html) — Release notes and changes on the development branch.
+- [HTTP API reference](https://eric.run.place/tollarch/api.md) — Model requests, management APIs, and diagnostics.
+- [Architecture](https://eric.run.place/tollarch/architecture.md) — Request handling, process roles, and storage.
+- [Engineering invariants](https://eric.run.place/tollarch/invariants.md) — Safety and accounting rules tested in the codebase.
 
 ## Other languages
 
-- [简体中文](https://caoergou.github.io/portico/zh/llms.txt)
+- [简体中文](https://eric.run.place/tollarch/zh/llms.txt)

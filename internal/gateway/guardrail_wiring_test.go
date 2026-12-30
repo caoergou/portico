@@ -17,14 +17,14 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/guardrails"
-	"github.com/caoergou/portico/internal/hooks"
-	"github.com/caoergou/portico/internal/model"
-	"github.com/caoergou/portico/internal/seal"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/guardrails"
+	"github.com/caoergou/tollarch/internal/hooks"
+	"github.com/caoergou/tollarch/internal/model"
+	"github.com/caoergou/tollarch/internal/seal"
 )
 
-var placeholderExtractRe = regexp.MustCompile(`<<PORTICO_SECRET_[A-Z0-9_]+_[0-9a-f]{8,16}>>`)
+var placeholderExtractRe = regexp.MustCompile(`<<TOLLARCH_SECRET_[A-Z0-9_]+_[0-9a-f]{8,16}>>`)
 
 func TestGuardrailDefaultRedactRestoreAllProtocolsAndSSE(t *testing.T) {
 	e := setup(t)
@@ -69,7 +69,7 @@ func TestGuardrailDefaultRedactRestoreAllProtocolsAndSSE(t *testing.T) {
 		normBytes, _ := model.CanonicalMarshal(decoded)
 		phs := placeholderExtractRe.FindAllString(string(rawReq)+" "+string(normBytes), -1)
 		if len(phs) == 0 {
-			t.Errorf("upstream %s did not receive <<PORTICO_SECRET_...>> placeholder in: %s", r.URL.Path, reqStr)
+			t.Errorf("upstream %s did not receive <<TOLLARCH_SECRET_...>> placeholder in: %s", r.URL.Path, reqStr)
 			http.Error(w, "missing placeholder", 500)
 			return
 		}
@@ -214,7 +214,7 @@ func TestGuardrailDefaultRedactRestoreAllProtocolsAndSSE(t *testing.T) {
 				t.Fatalf("%s %s=%q, want >0", tc.name, GuardrailRedactedCountHeader, gotCnt)
 			}
 			outStr := string(outBytes)
-			if strings.Contains(outStr, "PORTICO_SECRET_") {
+			if strings.Contains(outStr, "TOLLARCH_SECRET_") {
 				t.Fatalf("%s leaked un-restored placeholder to client: %s", tc.name, outStr)
 			}
 			if !strings.Contains(outStr, rawGitHub) {
@@ -357,7 +357,7 @@ func TestGuardrailAdminAPIAndDryRunSandbox(t *testing.T) {
 		t.Fatalf("redact_only failed: hdr=%q body=%s", wRO.Header().Get(GuardrailActionHeader), wRO.Body)
 	}
 
-	// 2. audit: upstream gets raw secret, client gets X-Portico-Guardrail-Action: audit.
+	// 2. audit: upstream gets raw secret, client gets X-Tollarch-Guardrail-Action: audit.
 	rev = putMode("audit", rev)
 	wAud := limitsRequest(t, e, "POST", "/v1/chat/completions", "", "kb", reqBody, http.StatusOK)
 	if !strings.Contains(lastUpBody, secret) || wAud.Header().Get(GuardrailActionHeader) != "audit" {

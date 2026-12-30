@@ -143,8 +143,8 @@ func (k StoredKey) IsExpired(now time.Time) bool {
 
 // AllowsModel reports whether the key is permitted to invoke model (or capability "model:<id>").
 // An empty AllowedModels slice inherits the member's full model entitlements.
-// Entries in AllowedModels support exact matches ("portico/coding") and trailing wildcard
-// prefixes ("claude-*", "portico/*").
+// Entries in AllowedModels support exact matches ("tollarch/coding") and trailing wildcard
+// prefixes ("claude-*", "tollarch/*").
 func (k StoredKey) AllowsModel(model string) bool {
 	if len(k.AllowedModels) == 0 {
 		return true
@@ -262,7 +262,7 @@ func sanitizeKeyTelemetryUA(userAgent string) string {
 	return ClassifyKeyClient(userAgent)
 }
 
-// CreateScopedKey issues a personal ptc_ key constrained by optional expiration,
+// CreateScopedKey issues a personal tla_ key constrained by optional expiration,
 // allowed model patterns, sub-budget microdollar cap, and CIDR allowlist. by says
 // who asked, as in recordKeyTx.
 func (s *Service) CreateScopedKey(ctx context.Context, user, name string, opts ScopedKeyOptions, by ...AuditEvent) (string, StoredKey, error) {

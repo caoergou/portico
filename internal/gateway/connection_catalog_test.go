@@ -9,7 +9,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/caoergou/portico/internal/seal"
+	"github.com/caoergou/tollarch/internal/seal"
 )
 
 func catalogTestSealKey(t *testing.T) {

@@ -8,7 +8,7 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/caoergou/portico/internal/config"
+	"github.com/caoergou/tollarch/internal/config"
 )
 
 // AuditChange is one field a write changed. A secret is recorded as replaced,
@@ -149,7 +149,7 @@ func personName(stored, configured config.User) string {
 
 // auditDetailPrefix marks a summary that carries structured detail. Older rows
 // and older binaries treat the column as plain text, so no schema change is needed.
-const auditDetailPrefix = "portico-audit/1 "
+const auditDetailPrefix = "tollarch-audit/1 "
 
 type auditDetail struct {
 	Summary      string                       `json:"summary,omitempty"`
@@ -170,6 +170,9 @@ func encodeAuditSummary(ev AuditEvent) (string, error) {
 
 func decodeAuditSummary(ev *AuditEvent) {
 	raw, ok := strings.CutPrefix(ev.Summary, auditDetailPrefix)
+	if !ok {
+		raw, ok = strings.CutPrefix(ev.Summary, "portico-audit/1 ")
+	}
 	var d auditDetail
 	if !ok || json.Unmarshal([]byte(raw), &d) != nil {
 		return

@@ -8,8 +8,8 @@ import (
 	"math/big"
 	"reflect"
 
-	"github.com/caoergou/portico/internal/model"
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/model"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
 var (
@@ -376,6 +376,7 @@ func ChoicesForProtocol(body map[string]any, protocol string) (int64, error) {
 }
 
 func ManagedAmount(r pricing.ResolvedRates, input, output, copies int64) (int64, error) {
+	r = r.ForWriteHold()
 	if r.Source == pricing.SourceUnknown || r.InputMicrodollarsPer1M == nil || r.OutputMicrodollarsPer1M == nil ||
 		*r.InputMicrodollarsPer1M < 0 || *r.OutputMicrodollarsPer1M < 0 {
 		return 0, ErrUnpriced

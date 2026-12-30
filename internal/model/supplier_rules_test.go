@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/caoergou/portico/internal/manifest"
+	"github.com/caoergou/tollarch/internal/manifest"
 )
 
 func TestResponsesToChatReasoningEnvelopeRoundTripAndTamperFallback(t *testing.T) {
@@ -97,7 +97,7 @@ func TestResponsesToChatReasoningEnvelopeRoundTripAndTamperFallback(t *testing.T
 			}
 			enc, _ := reasoningObj["encrypted_content"].(string)
 			if !IsReasoningEnvelope(enc) {
-				t.Fatalf("expected portico:rs1 encrypted_content on reasoning item, got %q", enc)
+				t.Fatalf("expected tollarch:rs1 encrypted_content on reasoning item, got %q", enc)
 			}
 
 			// Turn 2: valid envelope restores exact reasoning_content on DeepSeek.

@@ -14,6 +14,11 @@ function comparable({ charge, currency, microdollars, cost_pending }: Step): [st
   return microdollars ? toDisplay(microdollars, currency) : ["", 0]
 }
 
+// Ignore conversion noise but keep exact integers and positive fractions.
+export function normalizedCost(value: number) {
+  return Number.isSafeInteger(value) ? value : Number(value.toPrecision(15))
+}
+
 export function indexSteps(steps: Step[]) {
   const amounts = steps.map(comparable)
   // Amounts of one currency compare with each other, also without an exchange rate.
@@ -24,9 +29,7 @@ export function indexSteps(steps: Step[]) {
     const [code, value] = amounts[index] ?? []
     let cost: number | undefined
     if (value !== undefined && Number.isFinite(value) && (!code || code === rankedIn)) {
-      // Drop conversion noise once for sorting, labels and grouped bars.
-      // Preserve exact integers and positive fractions of a micro-unit.
-      cost = Number.isSafeInteger(value) ? value : Number(value.toPrecision(15))
+      cost = normalizedCost(value)
     }
     return { step, number: index + 1, failed, cost, time: step.latency_ms }
   })

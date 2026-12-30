@@ -7,9 +7,9 @@ afterEach(() => vi.unstubAllGlobals())
 
 it("copies a command for each installation without relying on a placeholder", () => {
   expect(setupCommands).toEqual({
-    docker: "docker exec portico portico-server setup-token",
-    compose: "docker compose exec portico portico-server setup-token",
-    binary: "portico-server setup-token",
+    docker: "docker exec tollarch tollarch-server setup-token",
+    compose: "docker compose exec tollarch tollarch-server setup-token",
+    binary: "tollarch-server setup-token",
   })
 })
 

@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
 type geminiBlob struct {
@@ -61,6 +61,9 @@ type geminiReply struct {
 // geminiUsageFromPricing renders client-facing usageMetadata from metered usage.
 // Unknown dimensions stay absent rather than becoming zero (INV-03).
 func geminiUsageFromPricing(u pricing.Usage) map[string]any {
+	if output, invalid := usageWithInvalidCacheRead(u, "candidatesTokenCount"); invalid {
+		return output
+	}
 	if len(u) == 0 {
 		return nil
 	}
@@ -96,7 +99,7 @@ func geminiResponseObject(content string) map[string]any {
 	return map[string]any{"result": content}
 }
 
-func geminiCallID(n int) string { return fmt.Sprintf("call_portico_%d", n) }
+func geminiCallID(n int) string { return fmt.Sprintf("call_tollarch_%d", n) }
 
 // normalizeGeminiBody renders a translated request as JSON-native maps so it is
 // structurally identical to a decoded native body. Downstream map-based checks

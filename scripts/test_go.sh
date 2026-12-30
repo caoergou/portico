@@ -55,14 +55,41 @@ if [ "$part" != others ]; then
 fi
 others=0
 if [ "$part" != gateway ]; then
-  # shellcheck disable=SC2046,SC2086
-  go test $race -timeout 30m $(go list ./... | grep -v "/$pkg\$") || others=1
+  if go list ./... >"$out/pkgs.raw"; then
+    grep_status=0
+    grep -v "/$pkg\$" "$out/pkgs.raw" >"$out/pkgs" || grep_status=$?
+    if [ "$grep_status" -gt 1 ]; then
+      echo "failed to filter package list" >&2
+      others=1
+    elif [ ! -s "$out/pkgs" ]; then
+      echo "go list ./... returned no packages outside $pkg" >&2
+      others=1
+    else
+      # shellcheck disable=SC2046,SC2086
+      go test $race -timeout 30m $(cat "$out/pkgs") || others=1
+    fi
+  else
+    echo "go list ./... failed" >&2
+    others=1
+  fi
 fi
 [ "$part" != others ] || exit "$others"
 wait "$compile"
 
 cd "$pkg"
-"$out/gateway.test" -test.list '.*' | grep -E '^(Test|Example|Fuzz)' >"$out/all"
+if ! "$out/gateway.test" -test.list '.*' >"$out/all.raw"; then
+  echo "$pkg: test discovery failed" >&2
+  exit 1
+fi
+grep_status=0
+grep -E '^(Test|Example|Fuzz)' "$out/all.raw" >"$out/all" || grep_status=$?
+if [ "$grep_status" -gt 1 ]; then
+  echo "$pkg: failed to filter test list" >&2
+  exit 1
+elif [ ! -s "$out/all" ]; then
+  echo "$pkg: test discovery returned no tests" >&2
+  exit 1
+fi
 export out shards
 # xargs and not "&": a shell lets background processes ignore SIGINT, and some
 # tests press Ctrl-C. The flags are those that "go test" passes to a test binary.
@@ -107,7 +134,7 @@ if [ "$failed" = 0 ]; then
   else
     echo "ok  	$pkg	$want tests in $shards processes, $skipped skipped"
   fi
-  [ -n "${PORTICO_TEST_POSTGRES_URL-}" ] || echo "PostgreSQL tests were skipped: PORTICO_TEST_POSTGRES_URL is not set"
+  [ -n "${TOLLARCH_TEST_POSTGRES_URL-}" ] || echo "PostgreSQL tests were skipped: TOLLARCH_TEST_POSTGRES_URL is not set"
 else
   echo "FAIL	$pkg"
 fi

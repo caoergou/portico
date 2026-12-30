@@ -1,7 +1,7 @@
 import { usePortal } from "./portal"
 import { CLI_MANIFEST } from "./portal-reads"
 
-// One downloadable build of the portico CLI, as the gateway lists it.
+// One downloadable build of the tollarch CLI, as the gateway lists it.
 export type Build = { os: string; arch: string; filename: string; url: string }
 
 // Accept only what the gateway's download list is allowed to contain.

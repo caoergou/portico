@@ -10,13 +10,13 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/provider"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/provider"
 )
 
-// PorticoWarningHeader surfaces human-readable, supplier-neutral request rewrite
-// descriptions alongside standard RFC 7234 Warning: 299 portico "..." headers.
-const PorticoWarningHeader = "X-Portico-Warning"
+// TollarchWarningHeader surfaces human-readable, supplier-neutral request rewrite
+// descriptions alongside standard RFC 7234 Warning: 299 tollarch "..." headers.
+const TollarchWarningHeader = "X-Tollarch-Warning"
 
 // ManifestSupplierID resolves the registered supplier ID for m, or "" when m
 // points to an unregistered custom endpoint.
@@ -116,11 +116,11 @@ func sanitizeWarningText(msg string) string {
 }
 
 func formatRFCWarning(msg string) string {
-	return fmt.Sprintf(`299 portico "%s"`, sanitizeWarningText(msg))
+	return fmt.Sprintf(`299 tollarch "%s"`, sanitizeWarningText(msg))
 }
 
 // AddSupplierWarnings appends deduplicated supplier rewrite warnings to hdr using
-// both RFC 7234 Warning (299 portico "...") and X-Portico-Warning.
+// both RFC 7234 Warning (299 tollarch "...") and X-Tollarch-Warning.
 func AddSupplierWarnings(hdr http.Header, warnings ...string) {
 	if hdr == nil || len(warnings) == 0 {
 		return
@@ -138,7 +138,7 @@ func AddSupplierWarnings(hdr http.Header, warnings ...string) {
 	if !changed {
 		return
 	}
-	hdr.Set(PorticoWarningHeader, strings.Join(existing, "; "))
+	hdr.Set(TollarchWarningHeader, strings.Join(existing, "; "))
 	currentRFC := hdr.Values("Warning")
 	for _, w := range existing {
 		rfc := formatRFCWarning(w)
@@ -155,7 +155,7 @@ func ExtractSupplierWarnings(hdr http.Header) []string {
 		return nil
 	}
 	var out []string
-	if joined := strings.TrimSpace(hdr.Get(PorticoWarningHeader)); joined != "" {
+	if joined := strings.TrimSpace(hdr.Get(TollarchWarningHeader)); joined != "" {
 		for _, part := range strings.Split(joined, ";") {
 			if s := sanitizeWarningText(part); s != "" && !slices.Contains(out, s) {
 				out = append(out, s)
@@ -163,7 +163,7 @@ func ExtractSupplierWarnings(hdr http.Header) []string {
 		}
 	}
 	for _, rfc := range hdr.Values("Warning") {
-		const prefix = `299 portico "`
+		const prefix = `299 tollarch "`
 		if after, ok := strings.CutPrefix(strings.TrimSpace(rfc), prefix); ok {
 			if inner, ok := strings.CutSuffix(after, `"`); ok {
 				if s := sanitizeWarningText(inner); s != "" && !slices.Contains(out, s) {
@@ -273,7 +273,7 @@ func supplierRulesApplied(ctx context.Context) bool {
 
 // PrepareResponsesToChat translates an OpenAI Responses request into an OpenAI
 // Chat Completions request for a specific candidate deployment (m, upstreamModel):
-//  1. Unwraps authenticated portico:rs1 reasoning envelopes bound to (supplier, upstreamModel)
+//  1. Unwraps authenticated tollarch:rs1 reasoning envelopes bound to (supplier, upstreamModel)
 //     to restore prior assistant reasoning_content when required by the supplier.
 //  2. Applies the supplier's RewriteRequest rules for reasoning parameters.
 //  3. Enforces the supplier's ReasoningHistory rule when an assistant tool-call turn

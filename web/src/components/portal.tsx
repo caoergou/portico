@@ -51,7 +51,7 @@ export function PortalPage({ title, titleCopy, back, status, refresh, actions, t
                 }) : undefined}><ArrowLeftIcon />{back.label}</a>
               </Button>}
               <div className={cn("min-w-0", back && "max-sm:order-last max-sm:basis-full")}>
-                {titleCopy ? <CopyName key={titleCopy} name={titleCopy}>{heading}</CopyName> : heading}
+                {titleCopy ? <CopyName key={titleCopy} name={titleCopy} size="icon">{heading}</CopyName> : heading}
               </div>
               {status && <div className="text-xs text-muted-foreground">{status}</div>}
             </div>
@@ -83,12 +83,14 @@ export function PortalTabs({
   onChange,
   label,
   className,
+  fitOnPhone,
 }: {
   tabs: readonly PortalTabItem[]
   active: string
   onChange: (id: string) => void
   label: string
   className?: string
+  fitOnPhone?: boolean
 }) {
   const tabRefs = React.useRef<(HTMLButtonElement | null)[]>([])
   // One Tab key press leaves the list from any tab; coming back lands on the open one.
@@ -118,7 +120,7 @@ export function PortalTabs({
         aria-label={label}
         onKeyDown={onKeyDown}
         onBlur={(e) => { if (!tabRefs.current.some((tab) => tab && tab === e.relatedTarget)) setFocused(undefined) }}
-        className="-mb-px flex flex-nowrap items-center gap-x-5 overflow-x-auto"
+        className={cn("-mb-px flex flex-nowrap items-center gap-x-5 overflow-x-auto", fitOnPhone && "max-md:gap-x-3 max-md:items-stretch")}
       >
         {tabs.map((tab, index) => {
           return (
@@ -134,6 +136,7 @@ export function PortalTabs({
               onClick={() => onChange(tab.id)}
               className={cn(
                 "inline-flex min-h-9 shrink-0 whitespace-nowrap cursor-pointer items-center gap-1.5 border-b-2 py-2 text-sm transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden max-md:min-h-11",
+                fitOnPhone && "max-md:min-w-0 max-md:shrink max-md:flex-wrap max-md:content-center max-md:justify-center max-md:gap-y-0.5 max-md:whitespace-normal max-md:text-balance max-md:wrap-anywhere",
                 tab.id === active
                   ? "border-primary font-semibold text-foreground"
                   : "border-transparent text-muted-foreground hover:border-border hover:text-foreground",
@@ -294,9 +297,23 @@ export function PortalEmpty({
   )
 }
 
+/** An empty list's reset button disappears. Keep keyboard users at the filters
+ * without opening the on-screen keyboard after a tap. */
+export function useSearchReset(reset: () => void) {
+  const searchRef = React.useRef<HTMLInputElement>(null)
+  function clear(event: React.MouseEvent<HTMLButtonElement>) {
+    if (event.detail === 0) searchRef.current?.focus()
+    reset()
+  }
+  return { searchRef, clear }
+}
+
 /** `fill` lets the box take the width that its row or grid column leaves. */
-export function SearchBox({ value, onChange, label, fill = false }: { value: string; onChange: (value: string) => void; label: string; fill?: boolean }) {
-  const ref = React.useRef<HTMLInputElement>(null)
+export function SearchBox({ value, onChange, label, fill = false, inputRef }: {
+  value: string; onChange: (value: string) => void; label: string; fill?: boolean; inputRef?: React.RefObject<HTMLInputElement | null>
+}) {
+  const local = React.useRef<HTMLInputElement>(null)
+  const ref = inputRef ?? local
   React.useEffect(() => {
     function focus(e: KeyboardEvent) {
       if (e.key !== "/" || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return
@@ -311,7 +328,7 @@ export function SearchBox({ value, onChange, label, fill = false }: { value: str
     }
     document.addEventListener("keydown", focus)
     return () => document.removeEventListener("keydown", focus)
-  }, [])
+  }, [ref])
   return (
     <label className={cn("relative block min-w-0 grow", !fill && "md:max-w-sm")}>
       <SearchIcon className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />

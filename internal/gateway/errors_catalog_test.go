@@ -17,12 +17,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/category"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/model"
-	"github.com/caoergou/portico/internal/pricing"
-	"github.com/caoergou/portico/internal/quota"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/category"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/model"
+	"github.com/caoergou/tollarch/internal/pricing"
+	"github.com/caoergou/tollarch/internal/quota"
 )
 
 func actionableRequest(h http.Handler, path, key, lang, body string) *httptest.ResponseRecorder {
@@ -41,7 +41,7 @@ func readActionable(t *testing.T, w *httptest.ResponseRecorder, status int, code
 		ID    string `json:"request_id"`
 	}
 	if err := json.Unmarshal(w.Body.Bytes(), &v); err != nil || w.Code != status || v.Error["code"] != code ||
-		v.ID == "" || v.ID != w.Header().Get("X-Portico-Request-Id") || v.Error["request_id"] != v.ID || v.Error["next_step"] == "" || v.Error["next_step"] == nil {
+		v.ID == "" || v.ID != w.Header().Get("X-Tollarch-Request-Id") || v.Error["request_id"] != v.ID || v.Error["next_step"] == "" || v.Error["next_step"] == nil {
 		t.Fatalf("expected HTTP %d, %s and matching request IDs: %d %v %s", status, code, w.Code, w.Header(), w.Body)
 	}
 	return v.Error
@@ -232,7 +232,7 @@ func TestActionableBudgetDetailAndRequestID(t *testing.T) {
 		t.Fatalf("incorrect budget response: %v %s", w.Header(), w.Body)
 	}
 	e.g.Bus.Wait()
-	id := w.Header().Get("X-Portico-Request-Id")
+	id := w.Header().Get("X-Tollarch-Request-Id")
 	for _, endpoint := range []struct{ path, key string }{{"/admin/api/audit?request_id=" + id, "ka"}, {"/portal/api/usage", "kd"}} {
 		if code, _, raw := e.do("GET", endpoint.path, endpoint.key, nil); code != 200 || !strings.Contains(raw, id) {
 			t.Fatalf("request %s not found in %s: %d %s", id, endpoint.path, code, raw)
@@ -326,9 +326,9 @@ func TestActionableSpecializedWriters(t *testing.T) {
 	w = httptest.NewRecorder()
 	w.Header().Set("X-Request-Id", "provider-id")
 	w.Header().Set("Retry-After", "10")
-	writeMappedUpstreamError(&statusWriter{ResponseWriter: w, errorLang: "zh-CN"}, 401, "portico-id", true)
+	writeMappedUpstreamError(&statusWriter{ResponseWriter: w, errorLang: "zh-CN"}, 401, "tollarch-id", true)
 	body = readActionable(t, w, 502, "upstream_credential_rejected")
-	if body["request_id"] != "portico-id" || body["next_step"] != "请联系管理员更新供应商账号。" ||
+	if body["request_id"] != "tollarch-id" || body["next_step"] != "请联系管理员更新供应商账号。" ||
 		w.Header().Get("X-Request-Id") != "" || w.Header().Get("Retry-After") != "" {
 		t.Fatalf("provider account response: %v %s", w.Header(), w.Body)
 	}

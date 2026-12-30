@@ -1,4 +1,4 @@
-// Package ext implements Portico's Three-Ring typed extension pipeline v2.
+// Package ext implements Tollarch's Three-Ring typed extension pipeline v2.
 //
 // Extensions run in compile-time registered Go modules (Ring 1), declarative
 // packs (Ring 2), or egress-governed out-of-process HTTP webhooks / OTLP sinks

@@ -20,6 +20,7 @@ import {
   totalRequests,
   type BillingEntry,
   type BillingReport,
+  type BillingState,
   type BillingTotals,
 } from "./billing-data"
 import { recordPath } from "./detail"
@@ -77,7 +78,7 @@ function PlanEstimate({ totals }: { totals: BillingTotals }) {
   </div>
 }
 
-type StateCountPart = { state: string; text: string }
+type StateCountPart = { state: BillingState; text: string }
 
 /** The requests without a charge, in words: not billed and known zero outside subscription coverage. */
 function noChargeItems({ requests, subscription_zero_requests = 0 }: BillingTotals, t: ReturnType<typeof useI18n>["t"], locale: string): StateCountPart[] {
@@ -87,10 +88,6 @@ function noChargeItems({ requests, subscription_zero_requests = 0 }: BillingTota
     ["zero", "billing.zero", zero - subscription_zero_requests],
   ] as const
   return parts.filter(([, , n]) => n > 0).map(([state, key, n]) => ({ state, text: t(key, n.toLocaleString(locale)) }))
-}
-
-function noChargeParts(totals: BillingTotals, t: ReturnType<typeof useI18n>["t"], locale: string): string[] {
-  return noChargeItems(totals, t, locale).map((p) => p.text)
 }
 
 /** The requests left out of the settled total, in words, one part for each state that has any. */
@@ -104,82 +101,37 @@ function outsideTotalItems({ requests }: BillingTotals, t: ReturnType<typeof use
   return parts.filter(([, , n]) => n > 0).map(([state, key, n]) => ({ state, text: t(key, n.toLocaleString(locale)) }))
 }
 
-function outsideTotalParts(totals: BillingTotals, t: ReturnType<typeof useI18n>["t"], locale: string): string[] {
-  return outsideTotalItems(totals, t, locale).map((p) => p.text)
-}
-
-function SummaryStateToggle({
-  state,
-  active,
-  onSelect,
-  children,
-}: {
-  state: string
-  active: boolean
-  onSelect?: (next: string) => void
-  children: React.ReactNode
-}) {
-  const { t } = useI18n()
-  return (
-    <button
-      type="button"
-      data-billing-state={state}
-      aria-pressed={active}
-      aria-label={t("billing.filterState", t(stateLabelKey(state)))}
-      onClick={() => onSelect?.(active ? "" : state)}
-      className={cn(
-        "cursor-pointer rounded-sm underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-        active && "font-semibold underline",
-      )}
-    >
-      {children}
-    </button>
-  )
-}
-
-function SummaryPartLine({
-  labelKey,
-  items,
-  billingState,
-  onSelectState,
-  testId,
-  className,
-}: {
-  labelKey: "billing.noCharge" | "billing.notInTotal"
-  items: StateCountPart[]
-  billingState: string
-  onSelectState?: (next: string) => void
-  testId: string
-  className: string
-}) {
-  const { t } = useI18n()
-  const [before, after = ""] = t(labelKey, "\0").split("\0")
-  return (
-    <p className={className} data-testid={testId}>
-      {before}
-      {items.map((item, idx) => (
-        <React.Fragment key={item.state}>
-          {idx > 0 && " · "}
-          <SummaryStateToggle state={item.state} active={billingState === item.state} onSelect={onSelectState}>
-            {item.text}
-          </SummaryStateToggle>
-        </React.Fragment>
-      ))}
-      {after}
-    </p>
-  )
-}
-
-export function BillingSummary({
-  data,
-  billingState = "",
-  onSelectState,
-}: {
+export function BillingSummary({ data, billingState, onSelectState }: {
   data: BillingReport
-  billingState?: string
-  onSelectState?: (next: string) => void
+  billingState: string
+  onSelectState: (state: BillingState | "") => void
 }) {
   const { t, locale } = useI18n()
+  function toggle({ state, text }: StateCountPart) {
+    const active = billingState === state
+    return (
+      <Button
+        type="button"
+        variant="link"
+        data-billing-state={state}
+        aria-pressed={active}
+        aria-label={t("billing.filterState", text)}
+        onClick={() => onSelectState(active ? "" : state)}
+        className={cn(
+          "h-auto max-w-full rounded-sm p-0 text-left align-baseline text-xs font-normal whitespace-normal text-inherit underline underline-offset-2 hover:decoration-solid",
+          active ? "font-semibold decoration-2" : "decoration-dotted",
+        )}
+      >
+        {text}
+      </Button>
+    )
+  }
+  function counts(items: StateCountPart[]) {
+    return items.map((item, i) => (
+      <React.Fragment key={item.state}>{i > 0 && " · "}{toggle(item)}</React.Fragment>
+    ))
+  }
+
   const { unpriced_search_fee: searchFee = 0 } = data.totals.requests
   const noCharge = noChargeItems(data.totals, t, locale)
   const outside = outsideTotalItems(data.totals, t, locale)
@@ -194,32 +146,23 @@ export function BillingSummary({
         {data.count === 1 ? t("billing.requestsOne") : t("billing.requestsTotal", data.count.toLocaleString(locale))}
       </p>
       {noCharge.length > 0 && (
-        <SummaryPartLine
-          labelKey="billing.noCharge"
-          items={noCharge}
-          billingState={billingState}
-          onSelectState={onSelectState}
-          testId="billing-no-charge"
-          className="mt-1.5 text-xs text-muted-foreground"
-        />
+        <p className="mt-1.5 text-xs text-muted-foreground" data-testid="billing-no-charge">
+          {t("billing.noCharge")}{counts(noCharge)}
+        </p>
       )}
       {/* Their token amount is settled and in the total. Only the fee is missing. */}
       {searchFee > 0 && (
         <p className="mt-1.5 text-xs text-warning" data-testid="billing-search-fee">
-          <SummaryStateToggle state="unpriced_search_fee" active={billingState === "unpriced_search_fee"} onSelect={onSelectState}>
-            {searchFee === 1 ? t("billing.searchFeeOne") : t("billing.searchFeeTotal", searchFee.toLocaleString(locale))}
-          </SummaryStateToggle>
+          {toggle({
+            state: "unpriced_search_fee",
+            text: searchFee === 1 ? t("billing.searchFeeOne") : t("billing.searchFeeTotal", searchFee.toLocaleString(locale)),
+          })}
         </p>
       )}
       {outside.length > 0 && (
-        <SummaryPartLine
-          labelKey="billing.notInTotal"
-          items={outside}
-          billingState={billingState}
-          onSelectState={onSelectState}
-          testId="billing-not-in-total"
-          className="mt-1.5 text-xs text-warning"
-        />
+        <p className="mt-1.5 text-xs text-warning" data-testid="billing-not-in-total">
+          {t("billing.notInTotal")}{counts(outside)}
+        </p>
       )}
     </section>
   )
@@ -264,7 +207,7 @@ export function BillingGroupsTable({
               const label = displayGroup(groupId)
               const isSelected = groupId === "" ? teamValue === UNALLOCATED_VALUE : teamValue === groupId
               const reqCount = totalRequests(totalsRow)
-              const breakdown = [...noChargeParts(totalsRow, t, locale), ...outsideTotalParts(totalsRow, t, locale)]
+              const breakdown = [...noChargeItems(totalsRow, t, locale), ...outsideTotalItems(totalsRow, t, locale)].map(item => item.text)
               const searchFee = totalsRow.requests.unpriced_search_fee ?? 0
               if (searchFee > 0) breakdown.push(t("billing.searchFee", searchFee.toLocaleString(locale)))
               const toggle = () => onSelectGroup(isSelected ? "" : (groupId || UNALLOCATED_VALUE))

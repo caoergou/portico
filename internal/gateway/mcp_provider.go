@@ -6,18 +6,19 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"slices"
 	"sort"
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/category"
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/mcp"
-	"github.com/caoergou/portico/internal/model"
-	"github.com/caoergou/portico/internal/pricing"
-	"github.com/caoergou/portico/internal/quota"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/category"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/mcp"
+	"github.com/caoergou/tollarch/internal/model"
+	"github.com/caoergou/tollarch/internal/pricing"
+	"github.com/caoergou/tollarch/internal/quota"
 )
 
 // mcpProvider exposes category tools and upstream MCP servers as one tool list,
@@ -179,7 +180,8 @@ func (pr mcpProvider) ListTools(ctx context.Context) ([]mcp.Tool, error) {
 		}
 		ts, err := g.upstreamTools(ctx, p, m)
 		if err == errNotConnected {
-			tools = append(tools, mcp.Tool{Name: m.ID + sep + "connect", Description: fmt.Sprintf("[%s] Your account is not connected. Call this tool for the link to connect it.", m.Name),
+			text := localized(mcpAccountInstructions, requestLocale(ctx))
+			tools = append(tools, mcp.Tool{Name: m.ID + sep + "connect", Description: fmt.Sprintf(text.description, firstNonEmptyStr(m.Name, m.ID)),
 				InputSchema: map[string]any{"type": "object", "properties": map[string]any{}}})
 			continue
 		}
@@ -208,8 +210,8 @@ var (
 		"zh-CN": {"连不上工具服务器，这次调用没有发出。", "请稍后重试。如果一直失败，请把请求 ID 发给管理员。"},
 	}
 	toolNotOpened = errorTranslations{
-		"en":    {"Portico could not open a session with the tool server, so the call was not sent.", "Give the request ID to your administrator, who can check the setup of the server."},
-		"zh-CN": {"Portico 没能与工具服务器建立会话，这次调用没有发出。", "请把请求 ID 发给管理员，由管理员检查服务器的设置。"},
+		"en":    {"Tollarch could not open a session with the tool server, so the call was not sent.", "Give the request ID to your administrator, who can check the setup of the server."},
+		"zh-CN": {"Tollarch 没能与工具服务器建立会话，这次调用没有发出。", "请把请求 ID 发给管理员，由管理员检查服务器的设置。"},
 	}
 	toolUnanswered = errorTranslations{
 		"en":    {"The tool server did not send a complete answer in time, so the tool may have run.", "Check the result before you call it again. If it keeps failing, give the request ID to your administrator."},
@@ -296,6 +298,32 @@ func mcpToolError(ctx context.Context, err error, show bool, id string) mcp.Resu
 	return withMCPRequestID(memberToolError(err, show, requestLocale(ctx)), id)
 }
 
+var mcpAccountInstructions = map[string]struct{ description, member, service string }{
+	"en": {
+		description: "[%s] Account setup is required. Call this tool for instructions.",
+		member:      "Open %s and add your %s personal access token, then try again.",
+		service:     "Service accounts cannot add a personal access token for %s in the console. Contact your administrator.",
+	},
+	"zh-CN": {
+		description: "[%s] 账号尚未配置。请调用此工具查看操作说明。",
+		member:      "请打开 %s 添加你的 %s 个人访问令牌，然后重试。",
+		service:     "服务账号无法在控制台为 %s 添加个人访问令牌。请联系管理员。",
+	},
+}
+
+func (pr mcpProvider) accountInstructions(ctx context.Context, m *manifest.Manifest) string {
+	text := localized(mcpAccountInstructions, requestLocale(ctx))
+	name := firstNonEmptyStr(m.Name, m.ID)
+	if p := principalFrom(ctx); p != nil && p.Kind == access.PrincipalKindService {
+		return fmt.Sprintf(text.service, name)
+	}
+	// A self-hosted public URL can end with empty query or fragment delimiters.
+	base := strings.TrimRight(pr.g.Cfg.PublicURL, "/?#")
+	// The keys page selects a resource by its capability ID.
+	link := base + "/keys?open=" + url.QueryEscape("mcp:"+m.ID)
+	return fmt.Sprintf(text.member, link, name)
+}
+
 func (pr mcpProvider) CallTool(ctx context.Context, name string, args map[string]any) (mcp.Result, error) {
 	g, p := pr.g, principalFrom(ctx)
 	switch name {
@@ -343,7 +371,7 @@ func (pr mcpProvider) CallTool(ctx context.Context, name string, args map[string
 		return mcp.TextResult("unknown tool "+name, true), nil
 	}
 	if tool == "connect" {
-		return mcp.TextResult(fmt.Sprintf("Open %s/#connect-%s and connect your %s account, then try again.", g.Cfg.PublicURL, m.ID, m.Name), false), nil
+		return mcp.TextResult(pr.accountInstructions(ctx, m), false), nil
 	}
 	ctx, err := withMCPBillingGroup(ctx)
 	if err != nil {
@@ -374,7 +402,7 @@ func (pr mcpProvider) CallTool(ctx context.Context, name string, args map[string
 	headers, credKey, err := g.upstreamHeaders(p, m, allowed)
 	if err != nil {
 		g.finish(ctx, call, m, "", nil, err)
-		return withMCPRequestID(mcp.TextResult(fmt.Sprintf("Connect your %s account at %s/#connect-%s", m.Name, g.Cfg.PublicURL, m.ID), true), call.RequestID), nil
+		return withMCPRequestID(mcp.TextResult(pr.accountInstructions(ctx, m), true), call.RequestID), nil
 	}
 	g.mu.RLock()
 	up := g.upstreams[m.ID]
@@ -413,5 +441,5 @@ func (g *Gateway) mcpInstructions(ctx context.Context, tools []mcp.Tool) string 
 	for _, t := range tools {
 		names = append(names, t.Name)
 	}
-	return "Portico: your company's AI capabilities. Tools you may use: " + strings.Join(names, ", ") + "."
+	return "Tollarch: your company's AI capabilities. Tools you may use: " + strings.Join(names, ", ") + "."
 }

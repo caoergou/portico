@@ -14,18 +14,18 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/affinity"
-	"github.com/caoergou/portico/internal/auth"
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/category"
-	"github.com/caoergou/portico/internal/guardrails"
-	"github.com/caoergou/portico/internal/hooks"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/model"
-	"github.com/caoergou/portico/internal/pricing"
-	"github.com/caoergou/portico/internal/provider"
-	"github.com/caoergou/portico/internal/quota"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/affinity"
+	"github.com/caoergou/tollarch/internal/auth"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/category"
+	"github.com/caoergou/tollarch/internal/guardrails"
+	"github.com/caoergou/tollarch/internal/hooks"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/model"
+	"github.com/caoergou/tollarch/internal/pricing"
+	"github.com/caoergou/tollarch/internal/provider"
+	"github.com/caoergou/tollarch/internal/quota"
 )
 
 type modelAPI string
@@ -35,7 +35,7 @@ const (
 	messagesAPI  modelAPI = "anthropic"
 	responsesAPI modelAPI = "openai-responses"
 	geminiAPI    modelAPI = "gemini"
-	decisionAPI  modelAPI = "portico-decision"
+	decisionAPI  modelAPI = "tollarch-decision"
 )
 
 // modelRequest holds the original input and at most one cross-protocol
@@ -58,6 +58,7 @@ type modelRequest struct {
 	generate               bool
 	stream                 bool
 	bodyOnly               bool // a native probe has no generation envelope
+	retrieval              bool // embeddings and rerank have input only
 	countTokens            bool // native counting also scans for secrets before route exemptions
 	body                   map[string]any
 	ir                     *model.CanonicalRequest
@@ -435,7 +436,7 @@ func (q *modelRequest) send(r *http.Request, c candidate, w http.ResponseWriter,
 			}
 		}
 		paramWarns := negotiateOutboundBodyForGateway(q.g, translated, c)
-		mergeCompatWarnings(w.Header(), paramWarns...)
+		model.AddCompatWarnings(w.Header(), paramWarns...)
 		canonResp, usage, st, execErr := model.ExecuteDecisionCanonical(ctx, c.m, c.upstream, translated, w.Header())
 		if execErr != nil {
 			return usage, st, execErr
@@ -444,7 +445,7 @@ func (q *modelRequest) send(r *http.Request, c candidate, w http.ResponseWriter,
 		if q.ir != nil && q.ir.Output != nil {
 			spec = q.ir.Output.Decision
 		}
-		out, projErr := model.ProjectCanonicalToDecision(canonResp, w.Header().Get("X-Portico-Request-Id"), recordedModelName(q.asked), spec, c.exposeUpstreamModel(q.showProviders))
+		out, projErr := model.ProjectCanonicalToDecision(canonResp, w.Header().Get("X-Tollarch-Request-Id"), recordedModelName(q.asked), spec, c.exposeUpstreamModel(q.showProviders))
 		if projErr != nil {
 			return usage, http.StatusOK, projErr
 		}
@@ -459,7 +460,7 @@ func (q *modelRequest) send(r *http.Request, c candidate, w http.ResponseWriter,
 		if !q.translates(protocol) && !errors.Is(decErr, errChannelInput) {
 			inBody, envWarns := prepareInboundEnvelopeForCandidate(copyBody(q.body), q.api, c)
 			paramWarns := negotiateOutboundBodyForGateway(q.g, inBody, c)
-			mergeCompatWarnings(w.Header(), append(envWarns, paramWarns...)...)
+			model.AddCompatWarnings(w.Header(), append(envWarns, paramWarns...)...)
 			switch q.api {
 			case geminiAPI:
 				raw, mErr := model.CanonicalMarshal(inBody)
@@ -699,7 +700,7 @@ func containsBoundHistory(value any) bool {
 		}
 	case map[string]any:
 		// Native deployments can carry provider-specific structured history outside content.
-		// Raw provider tokens bind the turn, while gateway-authenticated portico:rs1 envelopes remain portable.
+		// Raw provider tokens bind the turn, while gateway-authenticated tollarch:rs1 envelopes remain portable.
 		return isRawBoundReasoningMap(v) ||
 			containsBoundHistory(v["content"]) || containsBoundHistory(v["parts"]) ||
 			containsBoundHistory(v["contents"]) ||
@@ -933,7 +934,7 @@ func (g *Gateway) resolveModelCandidates(w http.ResponseWriter, r *http.Request,
 	}
 	asked = recordedModelName(asked)
 	if cands[0].slotRevision != 0 && asked != "" {
-		w.Header().Set("X-Portico-Slot", asked)
+		w.Header().Set("X-Tollarch-Slot", asked)
 	}
 	if g.rejectPausedSession(w, r, cands[0], asked, api, fail) {
 		return nil, "", r, false
@@ -1020,18 +1021,18 @@ func (g *Gateway) runModelRequest(w http.ResponseWriter, r *http.Request, q *mod
 		}
 		if supplierRefusal {
 			g.finish(r.Context(), call, nil, "", nil, sanitizedSupplierRequestAuditErr(reqErr))
-			w.Header().Set("X-Portico-Request-Id", call.RequestID)
-			w.Header().Del("X-Portico-Provider")
-			w.Header().Del("X-Portico-Fallback-From")
+			w.Header().Set("X-Tollarch-Request-Id", call.RequestID)
+			w.Header().Del("X-Tollarch-Provider")
+			w.Header().Del("X-Tollarch-Fallback-From")
 			writeRoutingPolicyError(w, q.api, reqErr)
 			return
 		}
 		var rte *model.ResponsesTranslationError
 		if q.api == responsesAPI && errors.As(why, &rte) {
 			g.finish(r.Context(), call, nil, "", nil, sanitizedResponsesTranslationAuditErr(rte))
-			w.Header().Set("X-Portico-Request-Id", call.RequestID)
-			w.Header().Del("X-Portico-Provider")
-			w.Header().Del("X-Portico-Fallback-From")
+			w.Header().Set("X-Tollarch-Request-Id", call.RequestID)
+			w.Header().Del("X-Tollarch-Provider")
+			w.Header().Del("X-Tollarch-Fallback-From")
 			w.Header().Set("Content-Type", "application/json")
 			status := rte.StatusCode
 			if status == 0 {
@@ -1097,7 +1098,7 @@ func (c Channel) routeGroup() string {
 }
 
 // clientTranslates reports whether a client protocol reaches an upstream
-// protocol through Portico's translators.
+// protocol through Tollarch's translators.
 func clientTranslates(api modelAPI, upstream string) bool {
 	switch api {
 	case responsesAPI:
@@ -1309,6 +1310,7 @@ func (g *Gateway) couldReserve(ctx context.Context, q *modelRequest, c candidate
 func (g *Gateway) tryModelReservation(ctx context.Context, q *modelRequest, c candidate, call *Call, rates attemptRates, destination channelDestination, priorUncharged, keep bool) error {
 	var exempt bool
 	held := call.quotaHeld
+	var exchangeRates map[string]float64
 	// Sizing a request reads its whole body, and the transaction below holds locks
 	// that others wait for. The result, an error included, only matters where
 	// a limit applies: without one, a request with no known maximum goes out.
@@ -1316,7 +1318,7 @@ func (g *Gateway) tryModelReservation(ctx context.Context, q *modelRequest, c ca
 	hasClip := false
 	if g.quotaRepo() != nil && g.Ledger.HasStore() {
 		boundVal, boundErr = modelAttemptBound(q, c, rates, destination)
-		hasClip = model.HasClip(q.body)
+		hasClip = !q.retrieval && model.HasClip(q.body)
 	}
 	bound := func() (int64, error) { return boundVal, boundErr }
 	err := g.withReservationPolicy(ctx, call.Principal, func(ctx context.Context, tx access.QuotaTx, policy quotaPolicy) error {
@@ -1355,6 +1357,7 @@ func (g *Gateway) tryModelReservation(ctx context.Context, q *modelRequest, c ca
 				return refusal(reserveErr)
 			}
 			held = held || reserved
+			exchangeRates = holdRates(reserved, policy.rates)
 		}
 		if call.ledgerIntentID != "" && call.quotaExempt != exempt {
 			if tx == nil {
@@ -1371,6 +1374,7 @@ func (g *Gateway) tryModelReservation(ctx context.Context, q *modelRequest, c ca
 	})
 	if err == nil {
 		call.quotaExempt, call.quotaHeld = exempt, held
+		call.holdRates = exchangeRates
 	}
 	return err
 }
@@ -1397,6 +1401,9 @@ func (g *Gateway) reserveSpend(ctx context.Context, tx access.QuotaTx, call *Cal
 }
 
 func modelAttemptBound(q *modelRequest, c candidate, rates attemptRates, destination channelDestination) (int64, error) {
+	if q.retrieval {
+		return retrievalAttemptBound(q.body, c, rates)
+	}
 	// A provider may bill the search results on multiple turns. Neither
 	// the context window nor max_uses bounds cumulative input.
 	if kind := q.searchKind(); kind == automaticSearchKind {
@@ -1695,7 +1702,7 @@ func (g *Gateway) dispatchModel(w http.ResponseWriter, r *http.Request, q *model
 				break
 			}
 			if trafficClass == TrafficClassBatch && c.deploymentID != "" {
-				if throttled, retrySec := g.shouldThrottleBatchCandidate(c.deploymentID); throttled {
+				if throttled, retrySec := g.shouldThrottleBatchCandidate(c); throttled {
 					ClearRestoreMap(&restoreMap)
 					if batchThrottleRetrySec == 0 || retrySec < batchThrottleRetrySec {
 						batchThrottleRetrySec = retrySec
@@ -1734,7 +1741,7 @@ func (g *Gateway) dispatchModel(w http.ResponseWriter, r *http.Request, q *model
 			if reserveErr != nil {
 				releaseBulkhead()
 				ClearRestoreMap(&restoreMap)
-				finishAttempt(0, nil, nil, true)
+				finishAttempt(0, nil, attemptHeaders{}, true)
 				if errors.Is(reserveErr, errMixedModelExemption) {
 					call.Skipped = append(call.Skipped, g.skippedChannelFor(c, reserveErr.Error()))
 					continue
@@ -1786,7 +1793,7 @@ func (g *Gateway) dispatchModel(w http.ResponseWriter, r *http.Request, q *model
 				if intentErr != nil && (selfhost || call.quotaExempt || call.quotaHeld || call.slotRevision != 0) {
 					releaseBulkhead()
 					ClearRestoreMap(&restoreMap)
-					finishAttempt(0, nil, nil, true)
+					finishAttempt(0, nil, attemptHeaders{}, true)
 					if g.rejectSlotConflict(ctx, call, intentErr, w, fail) {
 						return
 					}
@@ -1809,7 +1816,7 @@ func (g *Gateway) dispatchModel(w http.ResponseWriter, r *http.Request, q *model
 				releaseBulkhead()
 				ClearRestoreMap(&restoreMap)
 				g.releaseModelReservation(ctx, call)
-				finishAttempt(0, nil, nil, true)
+				finishAttempt(0, nil, attemptHeaders{}, true)
 				reservationErr, stop = ctx.Err(), true
 				break
 			}
@@ -1826,7 +1833,7 @@ func (g *Gateway) dispatchModel(w http.ResponseWriter, r *http.Request, q *model
 			if refused != nil {
 				releaseBulkhead()
 				ClearRestoreMap(&restoreMap)
-				finishAttempt(0, nil, nil, true)
+				finishAttempt(0, nil, attemptHeaders{}, true)
 				preflightErr = refused
 				call.Skipped = append(call.Skipped, g.skippedChannelFor(c, refused.Error()))
 				if !accessLost(refused) {
@@ -1852,13 +1859,24 @@ func (g *Gateway) dispatchModel(w http.ResponseWriter, r *http.Request, q *model
 			a.hideProviders = !showProviders
 			a.guardResult = guardRes
 			a.restoreMap = restoreMap
-			a.Header().Set("X-Portico-Request-Id", call.RequestID)
+			a.Header().Set("X-Tollarch-Request-Id", call.RequestID)
 			if c.revision != 0 {
 				a.successHeader = [2]string{sessionPinHeader, g.issueSessionPin(p, strings.TrimPrefix(c.id, "managed/"), c.historyTarget())}
 			}
 			providerID := c.memberProviderID()
 			setSupplierResponseHeaders(a.Header(), showProviders, providerID, tried)
 			attemptCtx, exchange := model.ObserveExchange(r.Context(), false)
+			var headers attemptHeaders
+			if c.revision != 0 && c.deploymentID != "" {
+				rs := g.router()
+				clock := rs.attemptClock()
+				exchange.OnRateLimits(func(h http.Header) {
+					headers.arrival = replyArrival{order: rs.replyOrder.Add(1), at: clock()}
+					if len(h) > 0 {
+						g.observeHeadroom(c, h, headers.arrival)
+					}
+				})
+			}
 			exchange.CompareWith(q.body, c.upstream, asked, c.effectiveModel())
 			var u pricing.Usage
 			func() {
@@ -1866,7 +1884,7 @@ func (g *Gateway) dispatchModel(w http.ResponseWriter, r *http.Request, q *model
 				defer func() {
 					_ = a.closeRestore()
 					if rec := recover(); rec != nil {
-						finishAttempt(http.StatusInternalServerError, model.ErrAcceptanceUnknown, a.Header(), false)
+						finishAttempt(http.StatusInternalServerError, model.ErrAcceptanceUnknown, attemptHeaders{Header: a.Header()}, false)
 						panic(rec)
 					}
 				}()
@@ -1892,7 +1910,11 @@ func (g *Gateway) dispatchModel(w http.ResponseWriter, r *http.Request, q *model
 				err = withFailureClass(err, failureClass)
 			}
 			clientCanceled := ctx.Err() != nil && !errors.Is(err, model.ErrStreamIdleTimeout)
-			finishAttempt(status, err, a.Header(), clientCanceled)
+			headers.Header = a.Header()
+			if status >= 400 {
+				headers.Header = exchange.RateLimitHeaders(headers.Get("Retry-After"))
+			}
+			finishAttempt(status, err, headers, clientCanceled)
 			result, sendErr := "ok", err
 			if err != nil {
 				result = "error"
@@ -1994,7 +2016,7 @@ func (g *Gateway) dispatchModel(w http.ResponseWriter, r *http.Request, q *model
 			}
 			w.Header().Set("Retry-After", strconv.Itoa(retrySec))
 			if call != nil {
-				w.Header().Set("X-Portico-Request-Id", call.RequestID)
+				w.Header().Set("X-Tollarch-Request-Id", call.RequestID)
 				call.Status, call.Err = "denied", "principal_rate_limited"
 				g.releaseModelReservation(ctx, call)
 				g.settleCallAttempt(ctx, call.Principal, call, http.StatusTooManyRequests, nil, "", "", true, ctx.Err() != nil, bulkheadRejectErr)
@@ -2007,7 +2029,7 @@ func (g *Gateway) dispatchModel(w http.ResponseWriter, r *http.Request, q *model
 			g.RecordTrafficAdmission(string(trafficClass), "batch_throttled")
 			w.Header().Set("Retry-After", strconv.Itoa(batchThrottleRetrySec))
 			if call != nil {
-				w.Header().Set("X-Portico-Request-Id", call.RequestID)
+				w.Header().Set("X-Tollarch-Request-Id", call.RequestID)
 				call.Status, call.Err = "denied", "batch_throttled"
 				g.releaseModelReservation(ctx, call)
 				g.settleCallAttempt(ctx, call.Principal, call, http.StatusTooManyRequests, nil, "", "", true, ctx.Err() != nil, category.ErrNoVendor)
@@ -2225,7 +2247,7 @@ func writeMappedUpstreamError(w http.ResponseWriter, status int, requestID strin
 	if !ok {
 		return false
 	}
-	w.Header().Set("X-Portico-Request-Id", requestID)
+	w.Header().Set("X-Tollarch-Request-Id", requestID)
 	w.Header().Del("X-Request-Id")
 	if w.Header().Get(retryHeader) != "true" {
 		w.Header().Del("Retry-After")
@@ -2258,40 +2280,41 @@ func extractMemberRoutingPolicy(show bool, body map[string]any) (ProviderPrefs, 
 	return pp, err
 }
 
-// setSupplierResponseHeaders 按成员供应商可见开关写入或清理供应商路由响应头，不影响 X-Portico-Request-Id。
+// setSupplierResponseHeaders 按成员供应商可见开关写入或清理供应商路由响应头，不影响 X-Tollarch-Request-Id。
 func setSupplierResponseHeaders(hdr http.Header, showProviders bool, providerID string, tried []string) {
 	if !showProviders {
-		hdr.Del("X-Portico-Provider")
-		hdr.Del("X-Portico-Fallback-From")
+		hdr.Del("X-Tollarch-Provider")
+		hdr.Del("X-Tollarch-Fallback-From")
 		return
 	}
 	if providerID != "" {
-		hdr.Set("X-Portico-Provider", providerID)
+		hdr.Set("X-Tollarch-Provider", providerID)
 	}
 	if len(tried) > 0 {
-		hdr.Set("X-Portico-Fallback-From", strings.Join(tried, ","))
+		hdr.Set("X-Tollarch-Fallback-From", strings.Join(tried, ","))
 	}
 }
 
 // copyAttemptResponseHeaders 将尝试层诊断头复制到最终响应，隐藏模式下显式删除供应商头。
 func copyAttemptResponseHeaders(dst, src http.Header, showProviders bool) {
-	if v := src.Get("X-Portico-Request-Id"); v != "" {
-		dst.Set("X-Portico-Request-Id", v)
+	if dst == nil {
+		return
 	}
-	if v := src.Get("X-Portico-Compat-Warnings"); v != "" {
-		mergeCompatWarnings(dst, v)
+	if v := src.Get("X-Tollarch-Request-Id"); v != "" {
+		dst.Set("X-Tollarch-Request-Id", v)
 	}
+	model.AddCompatWarnings(dst, src.Values(model.CompatWarningsHeader)...)
 	supWarns := model.ExtractSupplierWarnings(src)
 	if !showProviders && len(supWarns) > 0 {
 		supWarns = neutralizeHiddenSupplierWarnings(supWarns)
 	}
 	model.AddSupplierWarnings(dst, supWarns...)
 	if !showProviders {
-		dst.Del("X-Portico-Provider")
-		dst.Del("X-Portico-Fallback-From")
+		dst.Del("X-Tollarch-Provider")
+		dst.Del("X-Tollarch-Fallback-From")
 		return
 	}
-	for _, key := range []string{"X-Portico-Provider", "X-Portico-Fallback-From"} {
+	for _, key := range []string{"X-Tollarch-Provider", "X-Tollarch-Fallback-From"} {
 		if v := src.Get(key); v != "" {
 			dst.Set(key, v)
 		}
@@ -2300,7 +2323,7 @@ func copyAttemptResponseHeaders(dst, src http.Header, showProviders bool) {
 
 func writeRoutingPolicyError(w http.ResponseWriter, api modelAPI, err error) {
 	ensureRequestID(w)
-	reqID := w.Header().Get("X-Portico-Request-Id")
+	reqID := w.Header().Get("X-Tollarch-Request-Id")
 	code := "invalid_request_error"
 	param := ""
 	var rpe *provider.RoutingPolicyError

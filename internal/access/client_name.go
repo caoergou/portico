@@ -47,7 +47,7 @@ func IdentifyClient(userAgent string) (name, version string) {
 	return ClientOther, ""
 }
 
-// KnownClient reports whether a recorded name is one of a client Portico knows.
+// KnownClient reports whether a recorded name is one of a client Tollarch knows.
 func KnownClient(name string) bool {
 	for _, c := range knownClients {
 		if c.name == name {

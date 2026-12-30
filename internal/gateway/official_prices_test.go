@@ -11,11 +11,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/pricing"
-	"github.com/caoergou/portico/internal/provider"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/pricing"
+	"github.com/caoergou/tollarch/internal/provider"
 )
 
 const (
@@ -126,7 +126,7 @@ func TestOfficialPriceIsOfferedAndChosen(t *testing.T) {
 	}
 	named := 0
 	for _, line := range table[1:] {
-		if line[slices.Index(table[0], "x_portico_price_source")] == "official:zhipuai" && line[slices.Index(table[0], "EffectiveCost")] != "" {
+		if line[slices.Index(table[0], "x_tollarch_price_source")] == "official:zhipuai" && line[slices.Index(table[0], "EffectiveCost")] != "" {
 			named++
 		}
 	}

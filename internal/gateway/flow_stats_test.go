@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 type flowStatsResult struct {
@@ -404,7 +404,7 @@ func TestPausedProviderAndDisabledModelSurfaceFlowAlertsAndProbeHealth(t *testin
 			},
 		},
 	}
-	slots := []modelSlot{{Name: "portico/coding", PrimaryModel: "demo-sonnet-4-5", FallbackModels: []string{"demo-gpt-5"}}}
+	slots := []modelSlot{{Name: "tollarch/coding", PrimaryModel: "demo-sonnet-4-5", FallbackModels: []string{"demo-gpt-5"}}}
 	alerts := buildFlowAlerts(connReach(conns, nil, slots), connNames(conns), now, nil)
 	if len(alerts) != 2 {
 		t.Fatalf("expected 2 alerts for paused provider models, got %d: %+v", len(alerts), alerts)
@@ -415,7 +415,7 @@ func TestPausedProviderAndDisabledModelSurfaceFlowAlertsAndProbeHealth(t *testin
 	if alerts[1].Connection != "demo-anthropic" || alerts[1].Model != "demo-sonnet-4-5" || alerts[1].State != "disabled" || !alerts[1].DirectFails || !alerts[1].MembersAffected {
 		t.Fatalf("unexpected sonnet paused alert: %+v", alerts[1])
 	}
-	if len(alerts[1].FixedNames) != 1 || alerts[1].FixedNames[0] != (fixedNameReach{Name: "portico/coding", ServedBy: "demo-gpt-5"}) {
+	if len(alerts[1].FixedNames) != 1 || alerts[1].FixedNames[0] != (fixedNameReach{Name: "tollarch/coding", ServedBy: "demo-gpt-5"}) {
 		t.Fatalf("expected fixed name fallback impact on paused alert, got %+v", alerts[1].FixedNames)
 	}
 

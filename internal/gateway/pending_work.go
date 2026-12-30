@@ -96,7 +96,7 @@ func (g *Gateway) handlePending(w http.ResponseWriter, r *http.Request) {
 	for name := range prices.effect {
 		reasons[name] = append(reasons[name], "unpriced")
 	}
-	for name := range prices.missingRate {
+	for name := range prices.missingRates {
 		reasons[name] = append(reasons[name], "missing_rate")
 	}
 	for _, name := range slices.Sorted(maps.Keys(reasons)) {

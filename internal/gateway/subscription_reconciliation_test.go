@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 func TestSubscriptionReconciliation(t *testing.T) {
@@ -85,7 +85,7 @@ func testSubscriptionReconciliation(t *testing.T, e *consentEnv) {
 			if err := json.Unmarshal(e.admin("GET", "/admin/api/usage/billing"+query+"&month="+row.Time.UTC().Format("2006-01"), nil, 200), &billing); err != nil || len(billing.Requests) != 1 || billing.Requests[0].Cost != int64(tc.units*1000) || billing.Requests[0].ID != tc.req {
 				t.Fatalf("billing mismatch %v %+v", err, billing)
 			}
-			for _, exp := range []struct{ path, prefix, amount string }{{"audit.csv", "", "cost_USD"}, {"usage/export.csv", "x_portico_", "BilledCost"}} {
+			for _, exp := range []struct{ path, prefix, amount string }{{"audit.csv", "", "cost_USD"}, {"usage/export.csv", "x_tollarch_", "BilledCost"}} {
 				data := e.admin("GET", "/admin/api/"+exp.path+query, nil, 200)
 				records, err := csv.NewReader(strings.NewReader(string(data))).ReadAll()
 				if err != nil || len(records) != 2 {
@@ -150,7 +150,7 @@ func testSubscriptionReconciliation(t *testing.T, e *consentEnv) {
 				path string
 				hide []string
 			}{
-				{"usage/export.csv", []string{"BilledCost", "x_portico_fx_rate", "x_portico_native_cost"}},
+				{"usage/export.csv", []string{"BilledCost", "x_tollarch_fx_rate", "x_tollarch_native_cost"}},
 				{"audit.csv", []string{"cost_EUR", "cost_USD"}},
 			} {
 				data := e.admin("GET", "/admin/api/"+export.path+filter, nil, 200)

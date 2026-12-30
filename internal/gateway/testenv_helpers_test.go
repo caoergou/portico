@@ -6,11 +6,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/caoergou/portico/internal/auth"
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/config"
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/auth"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/config"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 type oidcTestGatewayOpts struct {
@@ -39,7 +39,7 @@ func newOIDCTestGateway(t *testing.T, opts oidcTestGatewayOpts) *Gateway {
 	}
 	databasePath := opts.DatabasePath
 	if databasePath == "" {
-		databasePath = filepath.Join(dir, "portico.db")
+		databasePath = filepath.Join(dir, "tollarch.db")
 	}
 	secret := opts.SessionSecret
 	if secret == "" {
@@ -65,7 +65,7 @@ func newOIDCTestGateway(t *testing.T, opts oidcTestGatewayOpts) *Gateway {
 		Groups:    opts.Groups,
 		OIDC: &config.OIDC{
 			Issuer:        "mock",
-			ClientID:      "portico",
+			ClientID:      "tollarch",
 			ClientSecret:  "mock",
 			UserClaim:     "sub",
 			AdminSubject:  adminSubject,

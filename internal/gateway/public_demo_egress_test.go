@@ -8,7 +8,7 @@ import (
 	"net/url"
 	"testing"
 
-	"github.com/caoergou/portico/internal/egress"
+	"github.com/caoergou/tollarch/internal/egress"
 )
 
 func TestPublicDemoTestsNoProxy(t *testing.T) {

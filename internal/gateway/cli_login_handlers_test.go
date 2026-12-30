@@ -14,7 +14,7 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
+	"github.com/caoergou/tollarch/internal/access"
 )
 
 func cliLoginCall(h http.Handler, path, peer, body string, edit func(*http.Request)) *httptest.ResponseRecorder {
@@ -38,7 +38,7 @@ type cliLoginReply struct {
 func cliLoginOK(t *testing.T, w *httptest.ResponseRecorder, status int) cliLoginReply {
 	t.Helper()
 	var out cliLoginReply
-	if w.Code != status || w.Header().Get("Cache-Control") != "no-store" || w.Header().Get("X-Portico-Request-Id") == "" {
+	if w.Code != status || w.Header().Get("Cache-Control") != "no-store" || w.Header().Get("X-Tollarch-Request-Id") == "" {
 		t.Fatalf("status = %d headers = %v body = %s, want %d", w.Code, w.Header(), w.Body, status)
 	}
 	if w.Body.Len() > 0 {
@@ -78,7 +78,7 @@ func TestCLILoginNeedsADeliberateSameOriginMemberDecision(t *testing.T) {
 		real := cliLoginCall(h, path, "192.0.2.11", codeBody(login.Code), nil)
 		fake := cliLoginCall(h, path, "192.0.2.11", codeBody("ZZZZ-ZZZZ"), nil)
 		body := func(w *httptest.ResponseRecorder) string {
-			return strings.ReplaceAll(w.Body.String(), w.Header().Get("X-Portico-Request-Id"), "")
+			return strings.ReplaceAll(w.Body.String(), w.Header().Get("X-Tollarch-Request-Id"), "")
 		}
 		if real.Code != 401 || fake.Code != 401 || body(real) != body(fake) {
 			t.Fatalf("%s tells an anonymous caller which codes exist: %d %d", action, real.Code, fake.Code)
@@ -134,7 +134,7 @@ func TestCLILoginDeliversTheKeyOnceAndNeverLogsIt(t *testing.T) {
 		t.Fatalf("second decision = %d, want 404", w.Code)
 	}
 	got := cliLoginOK(t, poll(login.Secret), 201)
-	if !strings.HasPrefix(got.Key, "ptc_") || got.Account != "Bob" {
+	if !strings.HasPrefix(got.Key, "tla_") || got.Account != "Bob" {
 		t.Fatalf("unexpected collection for %q", got.Account)
 	}
 	if again := cliLoginOK(t, poll(login.Secret), 200); again.Status != "used" || again.Key != "" {
@@ -152,7 +152,7 @@ func TestCLILoginDeliversTheKeyOnceAndNeverLogsIt(t *testing.T) {
 			t.Fatal("logs contain a sign-in secret")
 		}
 	}
-	if keys := g.Access.ListKeys("bob"); len(keys) != 1 || keys[0].Name != "erin-dev-portico" {
+	if keys := g.Access.ListKeys("bob"); len(keys) != 1 || keys[0].Name != "erin-dev-tollarch" {
 		t.Fatalf("keys = %+v", keys)
 	}
 }
@@ -188,7 +188,7 @@ func TestKeyListCountsComputersThatSignedIn(t *testing.T) {
 	}
 	want(bob, 0)
 	// 自己起的名字不算登录；同一台电脑登录两次算一台。
-	if _, _, err := g.Access.CreateKey("bob", "fake-portico"); err != nil {
+	if _, _, err := g.Access.CreateKey("bob", "fake-tollarch"); err != nil {
 		t.Fatal(err)
 	}
 	want(bob, 0)
@@ -199,7 +199,7 @@ func TestKeyListCountsComputersThatSignedIn(t *testing.T) {
 	want(bob, 2)
 	want(alice, 0)
 	for _, k := range g.Access.ListKeys("bob") {
-		if k.Name == "desktop-portico" {
+		if k.Name == "desktop-tollarch" {
 			if ok, err := g.Access.RevokeKey("bob", k.ID); err != nil || !ok {
 				t.Fatal(err)
 			}

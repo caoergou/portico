@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/caoergou/portico/internal/access"
+	"github.com/caoergou/tollarch/internal/access"
 )
 
 // The preview is computed from persisted connections, including disabled

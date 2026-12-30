@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
+	"github.com/caoergou/tollarch/internal/access"
 )
 
 const poolsPath = "/admin/api/account-pools"
@@ -34,7 +34,7 @@ func TestAccountPoolAdminOnly(t *testing.T) {
 		req.Header.Set("Authorization", "Bearer ka")
 		w := httptest.NewRecorder()
 		e.srv.Config.Handler.ServeHTTP(w, req)
-		if w.Code != 403 || w.Header().Get("Cache-Control") != "no-store" || w.Header().Get("X-Portico-Request-Id") == "" {
+		if w.Code != 403 || w.Header().Get("Cache-Control") != "no-store" || w.Header().Get("X-Tollarch-Request-Id") == "" {
 			t.Errorf("%s mixed authentication: %d %v", r.method, w.Code, w.Header())
 		}
 	}

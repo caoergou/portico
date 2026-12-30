@@ -7,7 +7,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/caoergou/portico/internal/config"
+	"github.com/caoergou/tollarch/internal/config"
 )
 
 func TestModelGroupPermissionLifecycle(t *testing.T) {

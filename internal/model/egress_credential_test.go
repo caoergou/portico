@@ -18,11 +18,12 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/provider"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/provider"
 )
 
 const (
@@ -39,14 +40,22 @@ func credentialManifest(credential string) *manifest.Manifest {
 	}
 }
 
+var vertexTestKeyPEM = sync.OnceValues(func() (string, error) {
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		return "", err
+	}
+	der, err := x509.MarshalPKCS8PrivateKey(key)
+	if err != nil {
+		return "", err
+	}
+	return string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der})), nil
+})
+
 // vertexServiceAccountFixture 生成测试专用 RSA 服务账号 JSON（非真实凭证）。
 func vertexServiceAccountFixture(t *testing.T, email string) string {
 	t.Helper()
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		t.Fatal(err)
-	}
-	der, err := x509.MarshalPKCS8PrivateKey(key)
+	key, err := vertexTestKeyPEM()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,9 +63,11 @@ func vertexServiceAccountFixture(t *testing.T, email string) string {
 		"type":           "service_account",
 		"project_id":     "test-project-123456",
 		"private_key_id": "test-kid",
-		"private_key":    string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der})),
+		"private_key":    key,
 		"client_email":   email,
 		"token_uri":      "https://oauth2.googleapis.com/token",
+		// The provider caches tokens by the full JSON across runs of go test -count.
+		"client_id": rand.Text(),
 	}
 	raw, err := json.Marshal(sa)
 	if err != nil {

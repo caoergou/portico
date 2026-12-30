@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
 type messagesProtocolCodec struct{}
@@ -1948,7 +1948,7 @@ func (messagesProtocolCodec) EncodeResponse(resp *CanonicalResponse, state *IRCo
 	}
 
 	if resp.OriginProtocol == ProtocolMessages && resp.Ext.SafeFields != nil {
-		// 检查是否有推理签名被封包为 portico:rs1: 需要写回。
+		// 检查是否有推理签名被封包为 tollarch:rs1: 需要写回。
 		sealedList := []IRPart{}
 		for _, p := range resp.Parts {
 			if p.Kind == PartReasoning && IsReasoningEnvelope(p.SealedOrRawData) {
@@ -2024,7 +2024,7 @@ func (messagesProtocolCodec) EncodeResponse(resp *CanonicalResponse, state *IRCo
 			hasToolUse = true
 			callID := p.ID
 			if callID == "" {
-				callID = fmt.Sprintf("toolu_portico_%d", i)
+				callID = fmt.Sprintf("toolu_tollarch_%d", i)
 			}
 			callID = SanitizeToolCallID(callID)
 			name := p.Name
@@ -2075,7 +2075,7 @@ func (messagesProtocolCodec) EncodeResponse(resp *CanonicalResponse, state *IRCo
 	msgID := resp.ID
 	switch {
 	case msgID == "":
-		msgID = fmt.Sprintf("msg_portico_%d", time.Now().UnixNano())
+		msgID = fmt.Sprintf("msg_tollarch_%d", time.Now().UnixNano())
 	case strings.HasPrefix(msgID, "msg_"):
 	case strings.HasPrefix(msgID, "chatcmpl-"):
 		msgID = "msg_" + strings.TrimPrefix(msgID, "chatcmpl-")
@@ -2362,7 +2362,7 @@ func (messagesProtocolCodec) DecodeStream(ctx context.Context, r io.Reader, stat
 					blk.signature.WriteString(e.Delta.Signature)
 				}
 				if sameDialect {
-					// 同协议流：延迟到 content_block_stop 时一次性封包为 portico:rs1: signature_delta 帧写出，防止泄漏裸签名分片。
+					// 同协议流：延迟到 content_block_stop 时一次性封包为 tollarch:rs1: signature_delta 帧写出，防止泄漏裸签名分片。
 					return false, nil
 				}
 				return false, nil
@@ -2488,7 +2488,6 @@ func (messagesProtocolCodec) DecodeStream(ctx context.Context, r io.Reader, stat
 			if !sameDialect && !started {
 				return false, errors.New("missing message_start")
 			}
-			totalUsage.update(e.Usage)
 			if e.Delta.StopReason != "" {
 				hasStopReason = true
 				switch e.Delta.StopReason {
@@ -2511,6 +2510,7 @@ func (messagesProtocolCodec) DecodeStream(ctx context.Context, r io.Reader, stat
 					}
 				}
 			}
+			totalUsage.update(e.Usage)
 			ev := CanonicalStreamEvent{
 				Kind:           StreamEventUsage,
 				Usage:          totalUsage.toUsage(),
@@ -2551,7 +2551,19 @@ func (messagesProtocolCodec) DecodeStream(ctx context.Context, r io.Reader, stat
 			return false, emit(ev)
 		}
 	})
-	return verifier.Finish(err)
+	usage, err := verifier.Finish(err)
+	// The verifier keeps earlier counts when a snapshot omits them. Messages
+	// also omits damaged counts until the provider corrects them.
+	if totalUsage.badInput {
+		delete(usage, "input_tokens")
+	}
+	if totalUsage.badOutput {
+		delete(usage, "output_tokens")
+	}
+	if len(usage) == 0 {
+		return nil, err
+	}
+	return usage, err
 }
 
 func patchAnthropicRedactedStartFrame(frame, data []byte, sealed string) []byte {
@@ -2605,20 +2617,10 @@ func (messagesProtocolCodec) NewStreamEncoder(w http.ResponseWriter, state *IRCo
 		w:            w,
 		flusher:      fl,
 		state:        state,
-		msgID:        fmt.Sprintf("msg_portico_%d", time.Now().UnixNano()),
+		msgID:        fmt.Sprintf("msg_tollarch_%d", time.Now().UnixNano()),
 		passthrough:  state != nil && state.OriginProtocol == ProtocolMessages && state.TargetProtocol == ProtocolMessages,
 		toolsByIndex: map[int]*messagesEncoderToolSlot{},
 	}
-}
-
-func (e *messagesIRStreamEncoder) modelName() string {
-	if e.state != nil && e.state.PublicModel != "" {
-		return e.state.PublicModel
-	}
-	if e.state != nil {
-		return e.state.UpstreamModel
-	}
-	return ""
 }
 
 func (e *messagesIRStreamEncoder) writeRaw(raw []byte) error {
@@ -2662,7 +2664,7 @@ func (e *messagesIRStreamEncoder) ensureStarted() error {
 			"id":            e.msgID,
 			"type":          "message",
 			"role":          "assistant",
-			"model":         e.modelName(),
+			"model":         e.state.modelName(),
 			"content":       []any{},
 			"stop_reason":   nil,
 			"stop_sequence": nil,
@@ -2707,7 +2709,7 @@ func (e *messagesIRStreamEncoder) openToolSlot(slot *messagesEncoderToolSlot) er
 
 	callID := slot.id
 	if callID == "" {
-		callID = fmt.Sprintf("toolu_portico_%d", slot.wireIndex)
+		callID = fmt.Sprintf("toolu_tollarch_%d", slot.wireIndex)
 	}
 	callID = SanitizeToolCallID(callID)
 	slot.id = callID

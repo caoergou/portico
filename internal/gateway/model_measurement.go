@@ -4,7 +4,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 // recordedModel is the model that a request is recorded under, and empty for a

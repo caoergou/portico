@@ -7,7 +7,7 @@ import type { demoMessage } from "@/lib/portal"
 
 export function LocalDemoLink() {
   const { t } = useI18n()
-  return <a className="whitespace-nowrap text-primary underline" href={"https://github.com/caoergou/portico/blob/main/docs/" + t("demo.guide")}>{t("demo.local")}</a>
+  return <a className="whitespace-nowrap text-primary underline" href={"https://github.com/caoergou/tollarch/blob/main/docs/" + t("demo.guide")}>{t("demo.local")}</a>
 }
 
 export function DemoReason({ message = "demo.unavailable" }: { message?: ReturnType<typeof demoMessage> }) {

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
+	"github.com/caoergou/tollarch/internal/access"
 )
 
 // portalVideoCapability says whether a member can send a clip to a model, and

@@ -214,6 +214,61 @@ export function useRecent(path: string | null, paused: boolean, list: React.RefO
   }
 }
 
+export function useTraceReturn(id: string, listed: string, ready: boolean,
+  scroller: React.RefObject<HTMLDivElement | null>) {
+  const opener = React.useRef<HTMLElement | null>(null)
+  const pending = React.useRef<{ top: number; of: string; id: string; waiting?: boolean }>(undefined)
+  // Read the detail entry when it opens. A list response can arrive while Back
+  // has already switched history.state to the list, before the address updates.
+  React.useLayoutEffect(() => {
+    if (!id) return
+    const state = window.history?.state
+    pending.current = state?.traceScroll === undefined ? undefined :
+      { top: state.traceScroll, of: state.traceList ?? listed, id }
+  }, [id, listed])
+
+  React.useLayoutEffect(() => {
+    const entry = pending.current
+    if (id || !entry) return
+    if (entry.of !== listed) {
+      pending.current = undefined
+      return
+    }
+    if (!ready) {
+      entry.waiting = true
+      return
+    }
+    pending.current = undefined
+    // The panel may have returned focus to the opener while a refresh
+    // kept old rows mounted. Leave an operator who moved elsewhere alone.
+    const active = document.activeElement
+    if (entry.waiting && active && active !== document.body && active !== opener.current &&
+        !active.closest('[data-slot="sheet-content"][data-state="closed"]')) return
+    const page = scroller.current
+    if (!page) return
+    page.scrollTo?.({ top: entry.top })
+    // An exact ID submitted from the search box is a keyboard shortcut.
+    // Leave focus there for the next lookup if the input is still mounted.
+    if (opener.current?.isConnected && opener.current.matches('input[type="search"]')) return
+    // After reload the original opener is gone. Arrow keys can also have
+    // moved to another record since the panel opened.
+    const row = Array.from(page.querySelectorAll<HTMLElement>("[data-request-id]"))
+      .find(el => el.dataset.requestId === entry.id)
+    if (row) {
+      opener.current = row
+      const bounds = page.getBoundingClientRect()
+      const top = page.querySelector("header")?.getBoundingClientRect().bottom ?? bounds.top
+      const link = row.getBoundingClientRect()
+      if (link.top < top || link.bottom > bounds.bottom) row.scrollIntoView({ block: "center", inline: "nearest" })
+      row.focus({ preventScroll: true })
+    }
+  }, [id, listed, ready, scroller])
+  return {
+    remember: () => { opener.current = document.activeElement as HTMLElement },
+    restore: () => opener.current?.focus({ preventScroll: true }),
+  }
+}
+
 export default function Traces({ hash }: Partial<PageProps>) {
   const { t } = useI18n()
   const { params: q, search: effectiveSearch, page, write } = useListQuery("/traces", resolveTracesSearch(hash))
@@ -225,7 +280,6 @@ export default function Traces({ hash }: Partial<PageProps>) {
   const search = searchInput && searchInput.base === urlQ ? searchInput.value : urlQ
   const bucketWindow = selectedWindow(q)
   const scroller = React.useRef<HTMLDivElement>(null)
-  const restoreScroll = React.useRef<{ top?: number; of: string }>(undefined)
   const returning = React.useRef(false)
   const [exporting, setExporting] = React.useState(false)
   const [sessionsTurn, readSessions] = React.useReducer((n: number) => n + 1, 0)
@@ -233,7 +287,6 @@ export default function Traces({ hash }: Partial<PageProps>) {
   const [billingTurn, readBilling] = React.useReducer((n: number) => n + 1, 0)
   const [billingRows, setBillingRows] = React.useState<BillingEntry[]>([])
   const list = React.useRef<HTMLDivElement>(null)
-  const opener = React.useRef<HTMLElement | null>(null)
   const time = useTime()
   const { zone } = time
   const today = time.today()
@@ -265,17 +318,7 @@ export default function Traces({ hash }: Partial<PageProps>) {
   React.useEffect(() => {
     if (recent.data && !recent.updating && page > lastPage) write({ page: pageValue(lastPage) })
   }, [lastPage, page, recent.data, recent.updating, write])
-  // The page scrolls inside the shell. A detail entry keeps the position even
-  // across a reload, when its list may still be loading as the user goes Back.
-  React.useEffect(() => {
-    if (id) restoreScroll.current = { top: window.history?.state?.traceScroll, of: window.history?.state?.traceList ?? listed }
-    else if (recent.data && !recent.updating && restoreScroll.current) {
-      const { top, of } = restoreScroll.current
-      restoreScroll.current = undefined
-      // A link in the details can lead to another list, which starts at its top.
-      if (of === listed && top !== undefined) scroller.current?.scrollTo?.({ top })
-    }
-  }, [id, listed, recent.data, recent.updating])
+  const { remember, restore } = useTraceReturn(id, listed, !!recent.data && !recent.updating, scroller)
   React.useEffect(() => { returning.current = false }, [id])
   const ipRefused = recent.error instanceof PortalError && recent.error.param === "ip"
   // While its field is open, the refusal stands there.
@@ -302,7 +345,7 @@ export default function Traces({ hash }: Partial<PageProps>) {
   }, !active && !billing)
   function open(next: string) {
     if (!id && next) {
-      opener.current = document.activeElement as HTMLElement
+      remember()
       write({ id: next, ...(implicitRange && !active && detailPeriod) }, {
         traceScroll: scroller.current?.scrollTop ?? 0, traceList: listed,
       })
@@ -325,7 +368,7 @@ export default function Traces({ hash }: Partial<PageProps>) {
       if (!res.ok || !res.headers.get("content-type")?.includes("text/csv")) throw responseError(res)
       const a = document.createElement("a")
       a.href = URL.createObjectURL(await res.blob())
-      a.download = res.headers.get("content-disposition")?.match(/filename="([-\w]+\.csv)"/)?.[1] || (billing ? "portico-focus-usage.csv" : "portico-requests.csv")
+      a.download = res.headers.get("content-disposition")?.match(/filename="([-\w]+\.csv)"/)?.[1] || (billing ? "tollarch-focus-usage.csv" : "tollarch-requests.csv")
       a.click()
       window.setTimeout(() => URL.revokeObjectURL(a.href), 1000)
     } catch (e) { setError(e) } finally { setExporting(false) }
@@ -352,7 +395,7 @@ export default function Traces({ hash }: Partial<PageProps>) {
         write={write}
         open={open}
       />
-      <TraceSheet id={id} rows={billingRows} names={names} select={open} restore={() => opener.current?.focus({ preventScroll: true })} />
+      <TraceSheet id={id} rows={billingRows} names={names} select={open} restore={restore} />
       </> : <>
       {error != null && <PortalErrorView error={error} retry={download} />}
       <div className="mb-3">
@@ -397,7 +440,7 @@ export default function Traces({ hash }: Partial<PageProps>) {
             </section>
           </>}
       </div>
-      <TraceSheet id={id} rows={rows} names={names} select={open} restore={() => opener.current?.focus({ preventScroll: true })} />
+      <TraceSheet id={id} rows={rows} names={names} select={open} restore={restore} />
       </>}
     </TooltipProvider>
   </PortalPage>

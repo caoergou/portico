@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/config"
-	"github.com/caoergou/portico/internal/manifest"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/config"
+	"github.com/caoergou/tollarch/internal/manifest"
 )
 
 func limitedReply(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusTooManyRequests) }
@@ -205,7 +205,7 @@ func TestNextAttemptUsesCurrentGroupsOfASession(t *testing.T) {
 			}
 			metrics := httptest.NewRecorder()
 			e.g.metrics.ServeHTTP(metrics, httptest.NewRequest("GET", "/metrics", nil))
-			if !strings.Contains(metrics.Body.String(), `portico_soft_budget_alerts_total{scope="user"`) {
+			if !strings.Contains(metrics.Body.String(), `tollarch_soft_budget_alerts_total{scope="user"`) {
 				t.Error("the budget of the current group was not checked")
 			}
 		})

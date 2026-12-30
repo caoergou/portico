@@ -4,9 +4,9 @@ import (
 	"context"
 	"slices"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/pricing"
-	"github.com/caoergou/portico/internal/provider"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/pricing"
+	"github.com/caoergou/tollarch/internal/provider"
 )
 
 // Check the endpoint against the registry, even when an account was labeled

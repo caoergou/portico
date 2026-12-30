@@ -10,7 +10,7 @@ import (
 )
 
 func TestManifestSecretFuncPrecedenceAndNoEnvLeak(t *testing.T) {
-	const secretMarker = "ptc_test_secret_marker_999"
+	const secretMarker = "tla_test_secret_marker_999"
 	m := &Manifest{
 		ID:     "channel-east",
 		Kind:   KindModel,

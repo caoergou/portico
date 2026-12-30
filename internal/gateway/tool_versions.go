@@ -8,8 +8,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/mcp"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/mcp"
 )
 
 // unsavedTools are the versions of tools that a server listed and that could not

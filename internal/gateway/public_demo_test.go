@@ -13,10 +13,10 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/auth"
-	"github.com/caoergou/portico/internal/config"
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/auth"
+	"github.com/caoergou/tollarch/internal/config"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 type demoMux struct {
@@ -162,7 +162,7 @@ func TestPublicDemoRoutes(t *testing.T) {
 		r.Header.Set("Accept-Language", "zh-CN")
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)
-		if w.Code != 403 || w.Header().Get("X-Portico-Request-Id") == "" || !strings.Contains(w.Body.String(), "public_demo_not_available") || !strings.Contains(w.Body.String(), "本地演示") {
+		if w.Code != 403 || w.Header().Get("X-Tollarch-Request-Id") == "" || !strings.Contains(w.Body.String(), "public_demo_not_available") || !strings.Contains(w.Body.String(), "本地演示") {
 			t.Errorf("%s %s: %d %s", method, path, w.Code, w.Body.String())
 		}
 	}

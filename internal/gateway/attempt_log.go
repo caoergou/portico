@@ -9,9 +9,9 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/caoergou/portico/internal/guardrails"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/model"
+	"github.com/caoergou/tollarch/internal/guardrails"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/model"
 )
 
 // addAttempt records one outbound call with the facts seen at the egress choke

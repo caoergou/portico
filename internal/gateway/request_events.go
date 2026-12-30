@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 const maxRequestEvents = 100

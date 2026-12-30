@@ -148,26 +148,39 @@ describe("health history", () => {
 describe("an alert's impact", () => {
   const zh = (key: Parameters<typeof translate>[1], ...args: (string | number)[]) => translate("zh-CN", key, ...args)
   it("says a fixed name is on its backup while direct calls to the model fail", () => {
-    const alert = { connection: "a", backups: [], model: "claude-sonnet", direct_fails: true, fixed_names: [{ name: "portico/coding", served_by: "gpt-5" }, { name: "portico/fast" }] }
+    const alert = { connection: "a", backups: [], model: "claude-sonnet", direct_fails: true, fixed_names: [{ name: "tollarch/coding", served_by: "gpt-5" }, { name: "tollarch/fast" }] }
     expect(validImpact(alert)).toBe(true)
-    expect(impactText(alert, zh, "zh-CN")).toEqual(["portico/coding 已切换到备用：gpt-5", "调用 portico/fast 会失败", "直接调用 claude-sonnet 会失败"])
+    expect(impactText(alert, zh, "zh-CN")).toEqual(["tollarch/coding 已切换到备用：gpt-5", "调用 tollarch/fast 会失败", "直接调用 claude-sonnet 会失败"])
     // Without a fixed name nobody needs to know what a direct call is.
     expect(impactText({ ...alert, fixed_names: [] }, zh, "zh-CN")).toEqual(["调用 claude-sonnet 会失败"])
-    // "Members are not affected" never stands beside a name that fails.
-    expect(impactText({ ...alert, direct_fails: false, backups: [{ connection: "b", name: "Peer" }], fixed_names: [{ name: "portico/fast" }] }, zh, "zh-CN"))
-      .toEqual(["调用 portico/fast 会失败", "直接调用 claude-sonnet 仍然可用"])
-    expect(validImpact({ ...alert, fixed_names: [{ name: "portico/coding", served_by: 1 }] } as never)).toBe(false)
+    // A working direct route does not cover a fixed name that fails.
+    expect(impactText({ ...alert, direct_fails: false, backups: [{ connection: "b", name: "Peer" }], fixed_names: [{ name: "tollarch/fast" }] }, zh, "zh-CN"))
+      .toEqual(["调用 tollarch/fast 会失败", "直接调用 claude-sonnet 有可用线路"])
+    expect(validImpact({ ...alert, fixed_names: [{ name: "tollarch/coding", served_by: 1 }] } as never)).toBe(false)
+  })
+
+  it("describes the backup without granting a service account access to a subscription", () => {
+    // The same alert covers a subscription approved before a service account was
+    // added (member 200, service account 403) and after approval for both.
+    const alert = { connection: "alpha", name: "alpha", state: "credential_paused", remaining_seconds: 300, model: "studio",
+      direct_fails: false, fixed_names: [], backups: [{ connection: "beta", name: "beta" }], members_affected: false }
+    const html = renderToStaticMarkup(h(I18nProvider, null, h(AlertText, { alert })))
+    expect(html).toContain("Member requests for studio can go to beta. Service accounts need approval to use subscriptions.")
+    expect(impactText(alert, zh, "zh-CN")).toEqual(["studio 的成员请求可由 beta 接替。服务账号使用订阅需获批准。"])
   })
 
   it("names the providers that answer instead, and not the one that the alert is about", () => {
     const en = (key: Parameters<typeof translate>[1], ...args: (string | number)[]) => translate("en", key, ...args)
     const own = { connection: "a", name: "Lab" }, b = { connection: "b", name: "Peer" }, c = { connection: "c", name: "Third" }
     const alert = { connection: "a", model: "m", direct_fails: false, fixed_names: [], backups: [b] }
-    expect(impactText(alert, en, "en")).toEqual(["m goes to Peer instead, members are not affected"])
-    expect(impactText({ ...alert, backups: [own, b, c] }, en, "en")).toEqual(["m goes to Peer and Third instead, members are not affected"])
-    expect(impactText({ ...alert, backups: [b, c] }, zh, "zh-CN")).toEqual(["m 由 Peer和Third 接替，成员不受影响"])
+    expect(impactText(alert, en, "en")).toEqual(["Member requests for m can go to Peer. Service accounts need approval to use subscriptions."])
+    expect(impactText({ ...alert, backups: [own, b, c] }, en, "en")).toEqual(["Member requests for m can go to Peer and Third. Service accounts need approval to use subscriptions."])
+    expect(impactText({ ...alert, backups: [b, c] }, zh, "zh-CN")).toEqual(["m 的成员请求可由 Peer和Third 接替。服务账号使用订阅需获批准。"])
     // Another endpoint of the same provider answers, or a provider without a name.
-    for (const backups of [[own], [{ ...b, name: "" }]]) expect(impactText({ ...alert, backups }, zh, "zh-CN")).toEqual(["m 由备用线路接替，成员不受影响"])
+    for (const backups of [[own], [{ ...b, name: "" }]]) {
+      expect(impactText({ ...alert, backups }, en, "en")).toEqual(["Member requests for m can use a backup. Service accounts need approval to use subscriptions."])
+      expect(impactText({ ...alert, backups }, zh, "zh-CN")).toEqual(["m 的成员请求可由备用线路接替。服务账号使用订阅需获批准。"])
+    }
     expect(validImpact(alert)).toBe(true)
     expect(validImpact({ ...alert, backups: undefined } as never)).toBe(false)
   })
@@ -190,7 +203,7 @@ describe("the state of a route", () => {
 
   it("names the provider and its state, then who is affected, and is red only when somebody is", () => {
     const html = draw(h(AlertText, { alert: { ...alert, state: "disabled" } }))
-    expect(html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()).toBe("Lab Disabled m goes to Peer instead, members are not affected")
+    expect(html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()).toBe("Lab Disabled Member requests for m can go to Peer. Service accounts need approval to use subscriptions.")
     expect(html).not.toMatch(/text-destructive|text-warning/)
     expect(draw(h(AlertText, { alert: { ...alert, state: "disabled", direct_fails: true, members_affected: true } })))
       .toMatch(/text-destructive[^>]*>Requests to m fail/)
@@ -360,9 +373,20 @@ describe("the line about all providers", () => {
   })
 
   it("does not guess from a few requests or without a verdict", () => {
-    expect(draw({ state: "insufficient_samples", provider_requests: 3, provider_failures: 0 })).toContain("Too few requests in the last 24 hours to judge the providers (3)")
+    for (const n of [0, 1, 3]) {
+      const line = draw({ state: "insufficient_samples", provider_requests: n, provider_failures: 0, failure_rate: 0 })
+      expect(line).toContain(`Too few requests to assess provider health · Model requests used for this check in the last 24 hours (${n})`)
+      expect(translate("zh-CN", "health.few", n)).toBe(`近 24 小时有 ${n} 次模型请求计入供应商状态评估，样本不足`)
+    }
     expect(draw({ state: "unknown" })).toContain("the state of the providers is not known")
     expect(renderToStaticMarkup(h(I18nProvider, null, h(HealthLine, { healthy: "GREEN" })))).toContain("the state of the providers is not known")
+  })
+
+  it("counts a failed model request even when the provider did not reply", () => {
+    const line = draw({ state: "insufficient_samples", provider_requests: 1, provider_failures: 1, failure_rate: 1, top_cause: "unreachable" })
+    expect(line).toContain("Too few requests to assess provider health · Model requests used for this check in the last 24 hours (1)")
+    expect(line).toContain("1 of 1 requests to all providers failed in the last 24 hours (100%)")
+    expect(line).toContain('href="/traces?status=provider_failure&amp;type=model&amp;from=')
   })
 
   it("accepts a verdict only when it is complete", () => {

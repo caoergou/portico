@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
 func searchVendor(id string, priority int) *manifest.Manifest {
@@ -123,7 +123,7 @@ func TestGenerateFallsBackAndAttributesUsage(t *testing.T) {
 }
 
 func TestVendorsExcludesUnregisteredAdapterAndOpenAIImageHandlesB64JSON(t *testing.T) {
-	t.Setenv("PORTICO_ALLOW_LOOPBACK_EGRESS", "1")
+	t.Setenv("TOLLARCH_ALLOW_LOOPBACK_EGRESS", "1")
 	r := NewRouter()
 	unregistered := &manifest.Manifest{
 		ID: "broken-no-adapter", Kind: manifest.KindTool, Category: "image-generation@1",
@@ -184,18 +184,18 @@ func TestCategoryVendorsBlockLoopbackByDefaultAndRejectRedirects(t *testing.T) {
 	defer redirectOrigin.Close()
 
 	// 1. Default production posture blocks loopback SSRF before connecting.
-	t.Setenv("PORTICO_ALLOW_LOOPBACK_EGRESS", "")
+	t.Setenv("TOLLARCH_ALLOW_LOOPBACK_EGRESS", "")
 	m := &manifest.Manifest{
 		ID: "search-tavily", Kind: manifest.KindTool, Category: "web-search@1",
 		Adapter: "tavily", Priority: 1,
 		Upstream: manifest.Upstream{URL: redirectOrigin.URL},
 	}
 	if _, _, err := NewRouter().Search(t.Context(), []*manifest.Manifest{m}, SearchRequest{Query: "ssrf"}); err == nil {
-		t.Fatal("expected loopback category upstream to be blocked when PORTICO_ALLOW_LOOPBACK_EGRESS is unset")
+		t.Fatal("expected loopback category upstream to be blocked when TOLLARCH_ALLOW_LOOPBACK_EGRESS is unset")
 	}
 
 	// 2. Even when loopback is allowed for local testing, HTTP redirects are never followed.
-	t.Setenv("PORTICO_ALLOW_LOOPBACK_EGRESS", "1")
+	t.Setenv("TOLLARCH_ALLOW_LOOPBACK_EGRESS", "1")
 	if _, _, err := NewRouter().Search(t.Context(), []*manifest.Manifest{m}, SearchRequest{Query: "redirect"}); err == nil {
 		t.Fatal("expected 302 redirect from category upstream to fail closed without following")
 	}

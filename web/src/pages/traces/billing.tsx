@@ -202,6 +202,7 @@ export function BillingView({
         />
         <p data-testid="billing-scope" className="text-xs text-muted-foreground">
           {t("billing.scope", zoneLabel, t(testsExcluded ? "billing.scopeTestsOut" : "billing.scopeTestsIn"))}
+          {stateValue && data && !updating && !report.error && <> {t("billing.csvScope")}</>}
         </p>
       </div>
 

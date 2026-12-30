@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/model"
-	"github.com/caoergou/portico/internal/seal"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/model"
+	"github.com/caoergou/tollarch/internal/seal"
 )
 
 func TestManagedEligibilityBeforeSmoothWRR(t *testing.T) {
@@ -42,7 +42,7 @@ func TestManagedEligibilityBeforeSmoothWRR(t *testing.T) {
 		if w.Code != http.StatusOK {
 			t.Fatalf("expected successful image route: status=%d body=%s", w.Code, w.Body.String())
 		}
-		got = append(got, w.Header().Get("X-Portico-Provider"))
+		got = append(got, w.Header().Get("X-Tollarch-Provider"))
 	}
 	rs := e.g.router()
 	rs.mu.Lock()
@@ -69,7 +69,7 @@ func wrrProvider(t *testing.T, e *env, content, prefs string) string {
 	if w.Code != http.StatusOK {
 		t.Fatalf("expected successful route: status=%d body=%s", w.Code, w.Body.String())
 	}
-	return w.Header().Get("X-Portico-Provider")
+	return w.Header().Get("X-Tollarch-Provider")
 }
 
 func TestManagedWRRInterleavedEligibility(t *testing.T) {
@@ -198,7 +198,7 @@ func TestManagedWRRFallbackTierAllSkippedDoesNotAdvanceBucket(t *testing.T) {
 	pinCool := func(ch string) {
 		r := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"model":"pool","messages":[{"role":"user","content":"hi"}]}`))
 		r.Header.Set("Authorization", "Bearer kb")
-		r.Header.Set("X-Portico-Channel", memberPin(t, e, "kb", "pool", ch))
+		r.Header.Set("X-Tollarch-Channel", memberPin(t, e, "kb", "pool", ch))
 		w := httptest.NewRecorder()
 		e.g.Handler().ServeHTTP(w, r)
 		if w.Code != http.StatusTooManyRequests {
@@ -357,10 +357,10 @@ func TestCooldown429RetryAfterAndSingleFlightHalfOpen(t *testing.T) {
 
 	// 1. Primary returns 429 Retry-After: 5 -> immediately fails over to standby b.
 	code, hdr := callPool()
-	if code != http.StatusOK || hdr.Get("X-Portico-Provider") != "provider-b" || hdr.Get("X-Portico-Fallback-From") != "provider-a" {
-		t.Fatalf("expected immediate failover to b, got status=%d provider=%q fallback=%q", code, hdr.Get("X-Portico-Provider"), hdr.Get("X-Portico-Fallback-From"))
+	if code != http.StatusOK || hdr.Get("X-Tollarch-Provider") != "provider-b" || hdr.Get("X-Tollarch-Fallback-From") != "provider-a" {
+		t.Fatalf("expected immediate failover to b, got status=%d provider=%q fallback=%q", code, hdr.Get("X-Tollarch-Provider"), hdr.Get("X-Tollarch-Fallback-From"))
 	}
-	t.Logf("request_id=%s", hdr.Get("X-Portico-Request-Id"))
+	t.Logf("request_id=%s", hdr.Get("X-Tollarch-Request-Id"))
 	if aHits.Load() != 1 || bHits.Load() != 1 {
 		t.Fatalf("unexpected hit counts after failover: a=%d b=%d", aHits.Load(), bHits.Load())
 	}
@@ -371,13 +371,13 @@ func TestCooldown429RetryAfterAndSingleFlightHalfOpen(t *testing.T) {
 	// 2. Within 5s cooldown window, requests skip primary a completely (hits stay 1).
 	advance(2 * time.Second)
 	code, hdr = callPool()
-	if code != http.StatusOK || hdr.Get("X-Portico-Provider") != "provider-b" || aHits.Load() != 1 || bHits.Load() != 2 {
-		t.Fatalf("expected skip of cooling deployment a at +2s: status=%d provider=%q a=%d b=%d", code, hdr.Get("X-Portico-Provider"), aHits.Load(), bHits.Load())
+	if code != http.StatusOK || hdr.Get("X-Tollarch-Provider") != "provider-b" || aHits.Load() != 1 || bHits.Load() != 2 {
+		t.Fatalf("expected skip of cooling deployment a at +2s: status=%d provider=%q a=%d b=%d", code, hdr.Get("X-Tollarch-Provider"), aHits.Load(), bHits.Load())
 	}
 	advance(2 * time.Second)
 	code, hdr = callPool()
-	if code != http.StatusOK || hdr.Get("X-Portico-Provider") != "provider-b" || aHits.Load() != 1 || bHits.Load() != 3 {
-		t.Fatalf("expected skip of cooling deployment a at +4s: status=%d provider=%q a=%d b=%d", code, hdr.Get("X-Portico-Provider"), aHits.Load(), bHits.Load())
+	if code != http.StatusOK || hdr.Get("X-Tollarch-Provider") != "provider-b" || aHits.Load() != 1 || bHits.Load() != 3 {
+		t.Fatalf("expected skip of cooling deployment a at +4s: status=%d provider=%q a=%d b=%d", code, hdr.Get("X-Tollarch-Provider"), aHits.Load(), bHits.Load())
 	}
 
 	// 3. Cooldown expires at +5s: exactly 1 single-flight probe enters primary a while concurrent request skips to b.
@@ -406,17 +406,17 @@ func TestCooldown429RetryAfterAndSingleFlightHalfOpen(t *testing.T) {
 
 	// Concurrent request while probe is in flight must skip primary a and route to standby b.
 	code, hdr = callPool()
-	if code != http.StatusOK || hdr.Get("X-Portico-Provider") != "provider-b" || aHits.Load() != 2 || bHits.Load() != 4 {
-		t.Fatalf("concurrent request did not skip half-open probe: status=%d provider=%q a=%d b=%d", code, hdr.Get("X-Portico-Provider"), aHits.Load(), bHits.Load())
+	if code != http.StatusOK || hdr.Get("X-Tollarch-Provider") != "provider-b" || aHits.Load() != 2 || bHits.Load() != 4 {
+		t.Fatalf("concurrent request did not skip half-open probe: status=%d provider=%q a=%d b=%d", code, hdr.Get("X-Tollarch-Provider"), aHits.Load(), bHits.Load())
 	}
 
 	// Complete half-open probe with 200 OK -> cooldown clears.
 	close(releaseProbe)
 	res := <-probeDone
-	if res.code != http.StatusOK || res.hdr.Get("X-Portico-Provider") != "provider-a" {
-		t.Fatalf("half-open probe failed: status=%d provider=%q", res.code, res.hdr.Get("X-Portico-Provider"))
+	if res.code != http.StatusOK || res.hdr.Get("X-Tollarch-Provider") != "provider-a" {
+		t.Fatalf("half-open probe failed: status=%d provider=%q", res.code, res.hdr.Get("X-Tollarch-Provider"))
 	}
-	t.Logf("request_id=%s", res.hdr.Get("X-Portico-Request-Id"))
+	t.Logf("request_id=%s", res.hdr.Get("X-Tollarch-Request-Id"))
 	if h := e.g.RouterHealth()["a"]; h.State != HealthHealthy || h.ConsecutiveFails != 0 {
 		t.Fatalf("expected a healthy after probe recovery, got %+v", h)
 	}
@@ -424,8 +424,8 @@ func TestCooldown429RetryAfterAndSingleFlightHalfOpen(t *testing.T) {
 	// Subsequent request routes directly to recovered primary a.
 	mode.Store(2)
 	code, hdr = callPool()
-	if code != http.StatusOK || hdr.Get("X-Portico-Provider") != "provider-a" || aHits.Load() != 3 || bHits.Load() != 4 {
-		t.Fatalf("expected post-recovery traffic on primary a: status=%d provider=%q a=%d b=%d", code, hdr.Get("X-Portico-Provider"), aHits.Load(), bHits.Load())
+	if code != http.StatusOK || hdr.Get("X-Tollarch-Provider") != "provider-a" || aHits.Load() != 3 || bHits.Load() != 4 {
+		t.Fatalf("expected post-recovery traffic on primary a: status=%d provider=%q a=%d b=%d", code, hdr.Get("X-Tollarch-Provider"), aHits.Load(), bHits.Load())
 	}
 }
 
@@ -460,8 +460,8 @@ func TestHalfOpenOwnership(t *testing.T) {
 				if strings.Contains(outcome, "revision") {
 					ch.Revision++
 				} else {
-					t.Setenv("PORTICO_TEST_ROUTER_CREDENTIAL", "half-open-test-marker")
-					ch.CredentialEnv = "PORTICO_TEST_ROUTER_CREDENTIAL"
+					t.Setenv("TOLLARCH_TEST_ROUTER_CREDENTIAL", "half-open-test-marker")
+					ch.CredentialEnv = "TOLLARCH_TEST_ROUTER_CREDENTIAL"
 				}
 				e.g.channels.mu.Lock()
 				e.g.channels.rows = []Channel{ch}
@@ -606,7 +606,7 @@ func TestHalfOpenDispatchCompletion(t *testing.T) {
 					t.Fatal(err)
 				}
 				got := call(ctx, false)
-				if got.Code != http.StatusServiceUnavailable || !strings.Contains(got.Body.String(), "ledger_unavailable") || got.Header().Get("X-Portico-Request-Id") == "" {
+				if got.Code != http.StatusServiceUnavailable || !strings.Contains(got.Body.String(), "ledger_unavailable") || got.Header().Get("X-Tollarch-Request-Id") == "" {
 					t.Fatalf("expected traced intent failure, got status=%d body=%s", got.Code, got.Body.String())
 				}
 				if err := e.g.Ledger.AttachStore(nil); err != nil {
@@ -677,7 +677,7 @@ func TestCooldown5xxExponentialBackoffAndHalfOpenProbeFailure(t *testing.T) {
 		req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"model":"pool","messages":[{"role":"user","content":"ping"}]}`))
 		req.Header.Set("Authorization", "Bearer kb")
 		if pinned {
-			req.Header.Set("X-Portico-Channel", memberPin(t, e, "kb", "pool", "a"))
+			req.Header.Set("X-Tollarch-Channel", memberPin(t, e, "kb", "pool", "a"))
 		}
 		w := httptest.NewRecorder()
 		e.g.Handler().ServeHTTP(w, req)
@@ -809,7 +809,7 @@ func TestSmoothWRR2To1DistributionAndCooldownTakeover(t *testing.T) {
 		if waitBus {
 			e.g.Bus.Wait()
 		}
-		return w.Code, w.Header().Get("X-Portico-Provider"), w.Header().Get("X-Portico-Request-Id")
+		return w.Code, w.Header().Get("X-Tollarch-Provider"), w.Header().Get("X-Tollarch-Request-Id")
 	}
 
 	// 1. Sequential 6 requests verify smooth interleaving [a, b, a, a, b, a].
@@ -914,7 +914,7 @@ func TestSmoothWRR2To1DistributionAndCooldownTakeover(t *testing.T) {
 func TestHalfOpenRuntimeRestoredAfterOwnerFinishes(t *testing.T) {
 	e := setup(t)
 	ch, _ := addPoolDeployment(t, e, "a", chatAPI, 20, poolReply(chatAPI))
-	ch.CredentialEnv = "PORTICO_TEST_PROBE_LEASE"
+	ch.CredentialEnv = "TOLLARCH_TEST_PROBE_LEASE"
 	t.Setenv(ch.CredentialEnv, "test-marker-a")
 	e.g.channels.mu.Lock()
 	e.g.channels.rows = []Channel{ch}
@@ -962,7 +962,7 @@ func TestHalfOpenSealedCredentialWithEnv(t *testing.T) {
 	t.Setenv(seal.EnvSealKeys, "k1:"+testSealKey(45))
 	const sealedMarker = "half-open-sealed-test-marker"
 	const envMarker = "half-open-env-test-marker"
-	const credEnv = "PORTICO_TEST_ROUTER_SEALED_ENV"
+	const credEnv = "TOLLARCH_TEST_ROUTER_SEALED_ENV"
 	t.Setenv(credEnv, envMarker)
 
 	e := setup(t)
@@ -1058,7 +1058,7 @@ func TestHalfOpenLateSuccessAtCooldownBoundary(t *testing.T) {
 func TestHalfOpenRestoredRuntimeRejectsReplacedOwner(t *testing.T) {
 	e := setup(t)
 	ch, _ := addPoolDeployment(t, e, "a", chatAPI, 20, poolReply(chatAPI))
-	ch.CredentialEnv = "PORTICO_TEST_ROUTER_REPLACED_OWNER"
+	ch.CredentialEnv = "TOLLARCH_TEST_ROUTER_REPLACED_OWNER"
 	t.Setenv(ch.CredentialEnv, "half-open-runtime-a-test-marker")
 	e.g.channels.mu.Lock()
 	e.g.channels.rows = []Channel{ch}

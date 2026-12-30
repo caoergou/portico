@@ -69,7 +69,7 @@ func TestSharedConnectionAndLegacyChannelRouteIndependently(t *testing.T) {
 		if resp.Code != 200 {
 			t.Fatalf("call %s: %d %s", model, resp.Code, resp.Body.String())
 		}
-		id := resp.Header().Get("X-Portico-Request-Id")
+		id := resp.Header().Get("X-Tollarch-Request-Id")
 		got := <-visits
 		if got.path != expectedPath || got.model != upstream {
 			t.Fatalf("upstream: %+v", got)

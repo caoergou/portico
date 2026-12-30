@@ -3,7 +3,7 @@
 <div class="setup-flow" id="choose-the-identity-first">
   <p><a href="#in-the-portal"><strong>Teammate</strong> Personal key</a></p>
   <p><a href="#agent"><strong>Agent</strong> Service account key</a></p>
-  <p><a href="#share-a-budget-with-a-colleague-and-an-agent"><code>portico/research</code> <strong>Shared limit for Research</strong></a></p>
+  <p><a href="#share-a-budget-with-a-colleague-and-an-agent"><code>tollarch/research</code> <strong>Shared limit for Research</strong></a></p>
 </div>
 
 ## Setup
@@ -79,7 +79,7 @@ Both accounts already exist? [Set a shared group limit](limits-and-billing.md).
 - Reuse a model or open **Providers** → [**Add provider**](connect-provider.md). Check the destination and proxy before using a provider key approved for shared access.
 - Select **Fetch models** if available. Choose a priced Chat Completions model subject to limits. Under **Open to groups**, keep only approved groups including Research.
 - **The test may cost money.** Select **Save and test**. Check that it passes and the model is enabled.
-- For the example below, select **Models** → **Fixed model names** → **Add fixed model name** → enter `portico/research` → select the target → **Bind model**.
+- For the example below, select **Models** → **Fixed model names** → **Add fixed model name** → enter `tollarch/research` → select the target → **Bind model**.
 - **Groups & limits** → select **No models** or the count under **Models** for Research → check the target → **Save**.
 
 </details>
@@ -108,13 +108,13 @@ Check the remaining balance and per-member limits. If amounts are unknown or mis
 
 ## Search through the gateway
 
-Send the same `X-Portico-Session-Id` on model calls and searches to see their combined cost in **Task sessions**. Pausing that session stops new searches too.
+Send the same `X-Tollarch-Session-Id` on model calls and searches to see their combined cost in **Task sessions**. Pausing that session stops new searches too.
 
-If your group has `tool:web-search` and an administrator configured a search provider, send `{"query":"example"}` to `POST /v1/search` with your key. A search can cost money. A key’s model list does not restrict search, but its spending limit applies. Portico reserves the maximum charge under each applicable limit and settles the actual cost. If the outcome is unknown, check the request ID before trying again.
+If your group has `tool:web-search` and an administrator configured a search provider, send `{"query":"example"}` to `POST /v1/search` with your key. A search can cost money. A key’s model list does not restrict search, but its spending limit applies. Tollarch reserves the maximum charge under each applicable limit and settles the actual cost. If the outcome is unknown, check the request ID before trying again.
 
-When a spending limit applies, Portico refuses provider-hosted search with `400 request_cost_unbounded`, even with `max_uses`. The provider can count search results again on later turns, so the context window cannot cap the total input charge. Use `POST /v1/search` with a group grant instead. Callers without a limit and models exempt from limits can use provider-hosted search.
+When a spending limit applies, Tollarch refuses provider-hosted search with `400 request_cost_unbounded`, even with `max_uses`. The provider can count search results again on later turns, so the context window cannot cap the total input charge. Use `POST /v1/search` with a group grant instead. Callers without a limit and models exempt from limits can use provider-hosted search.
 
-Portico prices Anthropic `web_search_20250305` and `web_search_20260209` and OpenAI Responses `web_search` on direct USD routes. Other versions, including `web_search_20260318` and `web_search_preview`, have no price in Portico. When only the search fee is missing, `portico usage` shows “Search fee not included” beside the amount.
+Tollarch prices Anthropic `web_search_20250305` and `web_search_20260209` and OpenAI Responses `web_search` on direct USD routes. Other versions, including `web_search_20260318` and `web_search_preview`, have no price in Tollarch. When only the search fee is missing, `tollarch usage` shows “Search fee not included” beside the amount.
 
 In **Members**, open the model permissions of a group, change **Web search** and save. Only the configuration file can withdraw a grant it supplies. In the demo Alice can see the Weekly report service account’s search in **Request records**. Bob’s own usage excludes that cost.
 
@@ -131,23 +131,23 @@ In **Members**, open the model permissions of a group, change **Web search** and
 
 Already using a client? [Verify access and both charges in the console](limits-and-billing.md#verify-in-console). The steps below use curl.
 
-**Verify both callers with client requests.** Admin tests can cost money. Portico lists those costs separately and excludes them from the shared group limit.
+**Verify both callers with client requests.** Admin tests can cost money. Tollarch lists those costs separately and excludes them from the shared group limit.
 
-1. Note Research usage in **Groups & limits**. Set `PORTICO_API_KEY` separately for each caller with its own key.
-2. Replace the example address with the public gateway address. Run once per caller. **Each call may cost money.** Save both `X-Portico-Request-Id` values.
+1. Note Research usage in **Groups & limits**. Set `TOLLARCH_API_KEY` separately for each caller with its own key.
+2. Replace the example address with the public gateway address. Run once per caller. **Each call may cost money.** Save both `X-Tollarch-Request-Id` values.
 
 ```sh
-printf 'Authorization: Bearer %s\n' "$PORTICO_API_KEY" |
+printf 'Authorization: Bearer %s\n' "$TOLLARCH_API_KEY" |
   curl -q -sS -i -H @- -H 'Content-Type: application/json' \
     https://ai.example.com/v1/chat/completions \
-    -d '{"model":"portico/research","max_tokens":32,
+    -d '{"model":"tollarch/research","max_tokens":32,
          "messages":[{"role":"user","content":"Reply OK"}]}'
 ```
 
-3. **Request records** → **Individual requests** → paste the full ID → **Enter**. [Check both records](inspect-request.md) for a successful **Client request** to `portico/research`, one by the teammate and one by Weekly research.
+3. **Request records** → **Individual requests** → paste the full ID → **Enter**. [Check both records](inspect-request.md) for a successful **Client request** to `tollarch/research`, one by the teammate and one by Weekly research.
 4. Refresh **Groups & limits**. With the same period, currency and members, no other calls and no outstanding holds, **the increase equals both settled charges combined**.
 
-**Several requests in one run?** The client sends the same [`X-Portico-Run-Id`](inspect-request.md#trace-one-run-of-a-job) for that run. The gateway returns a separate `X-Portico-Request-Id` for each request.
+**Several requests in one run?** The client sends the same [`X-Tollarch-Run-Id`](inspect-request.md#trace-one-run-of-a-job) for that run. The gateway returns a separate `X-Tollarch-Request-Id` for each request.
 
 **Rounded amount?**
 
@@ -228,7 +228,7 @@ irm https://ai.example.com/install.ps1 | iex
 3. Type `y` for each client to configure or select **Back to Client setup** to keep your choices.
 
 - Your key stays private in your user configuration directory. The terminal never prints it.
-- `portico` backs up each client and writes the same key to its files. New terminals need no extra variables.
+- `tollarch` backs up each client and writes the same key to its files. New terminals need no extra variables.
 - For a manual download, select **Other ways to install**.
 
 </details>
@@ -244,9 +244,9 @@ irm https://ai.example.com/install.ps1 | iex
 
 1. **Client setup** → choose your client → **Change** → **Ask an assistant** → **Copy**. Paste the prompt with your model and tier settings. **Keep keys and codes out of chat.**
 2. Ask it to read `/connect/agent.md` on the gateway in the prompt and preview changes with `--dry-run`. Check the device and code before approving your own sign-in.
-3. **Tests may cost money.** On approval, the assistant uses `portico` to back up and apply settings, runs a short test and shows how to undo changes.
+3. **Tests may cost money.** On approval, the assistant uses `tollarch` to back up and apply settings, runs a short test and shows how to undo changes.
 
-Copy **To undo it later** to restore settings. For Cursor or systems without a `portico` download, the wizard shows **Manual setup** directly.
+Copy **To undo it later** to restore settings. For Cursor or systems without a `tollarch` download, the wizard shows **Manual setup** directly.
 
 </details>
 
@@ -261,7 +261,7 @@ Copy **To undo it later** to restore settings. For Cursor or systems without a `
 
 Choose your client in **Client setup**. If needed, select **Change** → **Manual setup**.
 
-**Saved key** → Replace `YOUR_PORTICO_API_KEY` on the client computer.
+**Saved key** → Replace `YOUR_TOLLARCH_API_KEY` on the client computer.
 
 | Client | No key | **Lost your key?** |
 | --- | --- | --- |
@@ -307,17 +307,17 @@ Open the row menu → **Replace** → choose when to **Revoke the old key** → 
 
 | Action | Command |
 |---|---|
-| Sign in again | `portico login` |
-| Set up Claude Code | `portico setup claude` |
-| Choose a model | `portico setup claude --model 'claude-sonnet-4-5'` |
-| Check remaining limits and which applies first | `portico status` |
-| Check monthly spend and recent requests | `portico usage` |
-| List models and prices | `portico models` |
-| Restore settings | `portico reset claude` |
-| Update the tool | `portico update` |
+| Sign in again | `tollarch login` |
+| Set up Claude Code | `tollarch setup claude` |
+| Choose a model | `tollarch setup claude --model 'claude-sonnet-4-5'` |
+| Check remaining limits and which applies first | `tollarch status` |
+| Check monthly spend and recent requests | `tollarch usage` |
+| List models and prices | `tollarch models` |
+| Restore settings | `tollarch reset claude` |
+| Update the tool | `tollarch update` |
 
 - **Preview** — Add `--dry-run` to see the model, address and file changes without writing them.
-- **Default model** — Your last compatible choice, then a fixed name like `portico/coding`, then a non-lightweight model. The portal uses the same recommendations.
+- **Default model** — Your last compatible choice, then a fixed name like `tollarch/coding`, then a non-lightweight model. The portal uses the same recommendations.
 - **Test** — Running the command after `Verify:` sends one short request that may cost money.
 
 </details>
@@ -344,15 +344,15 @@ For PowerShell, use `& ([scriptblock]::Create((irm https://ai.example.com/instal
 **Repair an older version**
 
 - Asked for a connect code? Run the installer again. Existing keys and settings stay in place.
-- For broken Codex, Pi, Gemini CLI or `dsh` settings, run `portico update` and repeat the original setup command with any previous `--model` choice.
+- For broken Codex, Pi, Gemini CLI or `dsh` settings, run `tollarch update` and repeat the original setup command with any previous `--model` choice.
 - Missing change records or manual edits can trigger a `--force` prompt. Check the backup and save your edits first. `reset` restores files to their state before setup.
 
 **Remove**
 
-1. Run `portico reset --all` to restore all clients and delete the local key. Under **Personal keys**, select **Revoke** for `<computer>-portico`.
-2. Delete `~/.local/bin/portico` or `%LOCALAPPDATA%\Portico\bin\portico.exe`.
-3. If the installer changed `PATH`, remove `# Added by the portico installer` and the next line from each listed profile. Include login profiles for Bash on Linux.
-4. On Windows, remove `%LOCALAPPDATA%\Portico\bin` from your user `Path`.
+1. Run `tollarch reset --all` to restore all clients and delete the local key. Under **Personal keys**, select **Revoke** for `<computer>-tollarch`.
+2. Delete `~/.local/bin/tollarch` or `%LOCALAPPDATA%\Tollarch\bin\tollarch.exe`.
+3. If the installer changed `PATH`, remove `# Added by the tollarch installer` and the next line from each listed profile. Include login profiles for Bash on Linux.
+4. On Windows, remove `%LOCALAPPDATA%\Tollarch\bin` from your user `Path`.
 
 </details>
 
@@ -376,23 +376,23 @@ Replace `https://ai.example.com` with your gateway's public URL. Use a compatibl
 
 <a id="claude-code"></a>
 
-Run `portico setup claude`. For manual setup, merge `env` into `~/.claude/settings.json` and restart Claude Code. The Messages URL **omits `/v1`**.
+Run `tollarch setup claude`. For manual setup, merge `env` into `~/.claude/settings.json` and restart Claude Code. The Messages URL **omits `/v1`**.
 
 ```json
 {
   "env": {
     "ANTHROPIC_BASE_URL": "https://ai.example.com",
-    "ANTHROPIC_AUTH_TOKEN": "ptc_...",
+    "ANTHROPIC_AUTH_TOKEN": "tla_...",
     "ANTHROPIC_MODEL": "claude-sonnet-4-5"
   }
 }
 ```
 
-Or set `PORTICO_API_KEY` and launch from the terminal.
+Or set `TOLLARCH_API_KEY` and launch from the terminal.
 
 ```sh
 ANTHROPIC_BASE_URL='https://ai.example.com' \
-ANTHROPIC_API_KEY="$PORTICO_API_KEY" \
+ANTHROPIC_API_KEY="$TOLLARCH_API_KEY" \
 claude --model claude-sonnet-4-5
 ```
 
@@ -407,36 +407,36 @@ claude --model claude-sonnet-4-5
 
 <a id="codex"></a>
 
-**Automatic setup** — On Codex 0.118 or later, run `portico setup codex` to update `config.toml`, then run `codex`.
+**Automatic setup** — On Codex 0.118 or later, run `tollarch setup codex` to update `config.toml`, then run `codex`.
 
 **Manual setup** — Requires Codex 0.134 or later. On Windows, copy the commands from **Client setup**. On macOS or Linux, save the key first.
 
 ```sh
-(umask 077; mkdir -p ~/.codex && touch ~/.codex/portico.env && chmod 600 ~/.codex/portico.env &&
-  printf 'export PORTICO_API_KEY=%s\n' 'ptc_...' > ~/.codex/portico.env)
+(umask 077; mkdir -p ~/.codex && touch ~/.codex/tollarch.env && chmod 600 ~/.codex/tollarch.env &&
+  printf 'export TOLLARCH_API_KEY=%s\n' 'tla_...' > ~/.codex/tollarch.env)
 ```
 
-Create `~/.codex/portico.config.toml`. The Responses URL **includes `/v1`**. The `auth` command reads the key automatically.
+Create `~/.codex/tollarch.config.toml`. The Responses URL **includes `/v1`**. The `auth` command reads the key automatically.
 
 ```toml
 model = "gpt-5.4"
-model_provider = "portico"
+model_provider = "tollarch"
 web_search = "disabled"
 
-[model_providers.portico]
-name = "Portico"
+[model_providers.tollarch]
+name = "Tollarch"
 base_url = "https://ai.example.com/v1"
 wire_api = "responses"
 
-[model_providers.portico.auth]
+[model_providers.tollarch.auth]
 command = "sh"
-args = ["-c", ". \"$HOME/.codex/portico.env\" && printf %s \"$PORTICO_API_KEY\""]
+args = ["-c", ". \"$HOME/.codex/tollarch.env\" && printf %s \"$TOLLARCH_API_KEY\""]
 ```
 
-Remove any old `[profiles.portico]` section from `config.toml`. Run `codex --profile portico`.
+Remove any old `[profiles.tollarch]` section from `config.toml`. Run `codex --profile tollarch`.
 
 - **Models** — Use an authorized OpenAI or Claude model. For non-OpenAI models, use local context compaction.
-- **400** — When translating to Messages, Portico rejects `previous_response_id`, `conversation` and background mode before forwarding.
+- **400** — When translating to Messages, Tollarch rejects `previous_response_id`, `conversation` and background mode before forwarding.
 - **Web search** — Off by default. Claude rejects it. Spending limits need predictable maximum costs. Set `web_search = "live"` only for supported models without a limit. Automatic setup preserves your choice.
 - **Model list** — `codex exec` may report `failed to refresh available models`. This does not affect the request.
 
@@ -476,7 +476,7 @@ Remove any old `[profiles.portico]` section from `config.toml`. Run `codex --pro
 
 <a id="opencode"></a>
 
-Run `portico setup opencode` or merge the **Manual setup** settings into `~/.config/opencode/opencode.json`.
+Run `tollarch setup opencode` or merge the **Manual setup** settings into `~/.config/opencode/opencode.json`.
 
 </details>
 
@@ -489,7 +489,7 @@ Run `portico setup opencode` or merge the **Manual setup** settings into `~/.con
 
 <a id="pi"></a>
 
-Run `portico setup pi` or merge the **Manual setup** provider into `~/.pi/agent/models.json`. In Pi, use `/model` to choose a model.
+Run `tollarch setup pi` or merge the **Manual setup** provider into `~/.pi/agent/models.json`. In Pi, use `/model` to choose a model.
 
 </details>
 
@@ -502,7 +502,7 @@ Run `portico setup pi` or merge the **Manual setup** provider into `~/.pi/agent/
 
 <a id="deepseek-harness"></a>
 
-For `dsh` 0.3.0 or later, run `portico setup dsh`. In **Manual setup**, run the command to save the key in `~/.dsh/.env`, then append the settings to `~/.dsh/cordis.patch.yml`.
+For `dsh` 0.3.0 or later, run `tollarch setup dsh`. In **Manual setup**, run the command to save the key in `~/.dsh/.env`, then append the settings to `~/.dsh/cordis.patch.yml`.
 
 </details>
 
@@ -515,10 +515,10 @@ For `dsh` 0.3.0 or later, run `portico setup dsh`. In **Manual setup**, run the 
 
 <a id="gemini-cli-and-google-genai-sdk"></a>
 
-Run `portico setup gemini-cli`. For manual setup, add the key and address to `~/.gemini/.env`. **Omit `/v1beta`**.
+Run `tollarch setup gemini-cli`. For manual setup, add the key and address to `~/.gemini/.env`. **Omit `/v1beta`**.
 
 ```sh
-GEMINI_API_KEY=ptc_...
+GEMINI_API_KEY=tla_...
 GOOGLE_GEMINI_BASE_URL=https://ai.example.com
 ```
 
@@ -565,10 +565,10 @@ Replace `https://ai.example.com` with your gateway's public URL. Use a compatibl
 
 For personal API access, select **Personal keys** → **Create key** → enter a name → **Create** → **Copy key**.
 
-Replace `ptc_...` in the terminal where you run the examples. **Keep your key out of chat and version control.**
+Replace `tla_...` in the terminal where you run the examples. **Keep your key out of chat and version control.**
 
 ```sh
-export PORTICO_API_KEY="ptc_..."
+export TOLLARCH_API_KEY="tla_..."
 ```
 
 </details>
@@ -582,11 +582,11 @@ export PORTICO_API_KEY="ptc_..."
 
 <a id="openai-sdk-and-cursor"></a>
 
-Chat Completions and Responses URLs **include `/v1`**. Send `Authorization: Bearer ptc_...`.
+Chat Completions and Responses URLs **include `/v1`**. Send `Authorization: Bearer tla_...`.
 
 ```sh
 export OPENAI_BASE_URL="https://ai.example.com/v1"
-export OPENAI_API_KEY="$PORTICO_API_KEY"
+export OPENAI_API_KEY="$TOLLARCH_API_KEY"
 ```
 
 ```python
@@ -596,7 +596,7 @@ from openai import OpenAI
 
 client = OpenAI(
     base_url="https://ai.example.com/v1",
-    api_key=os.environ["PORTICO_API_KEY"],
+    api_key=os.environ["TOLLARCH_API_KEY"],
     max_retries=0,
     http_client=httpx.Client(follow_redirects=False),
 )
@@ -618,11 +618,11 @@ print(reply.choices[0].message.content)
 
 <a id="anthropic-sdk"></a>
 
-The Messages URL **omits `/v1`**. Send `x-api-key: ptc_...` or `Authorization: Bearer ptc_...`.
+The Messages URL **omits `/v1`**. Send `x-api-key: tla_...` or `Authorization: Bearer tla_...`.
 
 ```sh
 export ANTHROPIC_BASE_URL="https://ai.example.com"
-export ANTHROPIC_API_KEY="$PORTICO_API_KEY"
+export ANTHROPIC_API_KEY="$TOLLARCH_API_KEY"
 ```
 
 ```python
@@ -632,7 +632,7 @@ from anthropic import Anthropic
 
 client = Anthropic(
     base_url="https://ai.example.com",
-    api_key=os.environ["PORTICO_API_KEY"],
+    api_key=os.environ["TOLLARCH_API_KEY"],
     max_retries=0,
     http_client=httpx.Client(follow_redirects=False),
 )
@@ -657,7 +657,7 @@ print(msg.content[0].text)
 
 With `google-genai`, **omit `/v1beta`** from `base_url`. Set `api_version="v1beta"` separately.
 
-For custom models without an output cap, set `max_output_tokens` so Portico can estimate maximum cost under a monthly limit.
+For custom models without an output cap, set `max_output_tokens` so Tollarch can estimate maximum cost under a monthly limit.
 
 ```python
 import os
@@ -665,7 +665,7 @@ from google import genai
 from google.genai import types
 
 client = genai.Client(
-    api_key=os.environ["PORTICO_API_KEY"],
+    api_key=os.environ["TOLLARCH_API_KEY"],
     http_options=types.HttpOptions(
         base_url="https://ai.example.com",
         api_version="v1beta",
@@ -692,11 +692,11 @@ print(resp.text)
 
 <a id="gemini-api"></a>
 
-Use `x-goog-api-key: ptc_...` or `Authorization: Bearer ptc_...`. **Keep keys in headers.** Even with a header, `?key=` returns 400 before authentication, including empty or mixed-case variants.
+Use `x-goog-api-key: tla_...` or `Authorization: Bearer tla_...`. **Keep keys in headers.** Even with a header, `?key=` returns 400 before authentication, including empty or mixed-case variants.
 
 ```sh
 curl -q --max-redirs 0 --retry 0 -fsSL 'https://ai.example.com/v1beta/models/gemini-2.5-pro:generateContent' \
-  -H "x-goog-api-key: $PORTICO_API_KEY" \
+  -H "x-goog-api-key: $TOLLARCH_API_KEY" \
   -H 'Content-Type: application/json' \
   --data '{"contents":[{"role":"user","parts":[{"text":"Say hello in one sentence."}]}],"generationConfig":{"maxOutputTokens":256}}'
 ```

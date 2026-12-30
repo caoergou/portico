@@ -2,25 +2,71 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <script id="site-language">
+(() => {
+  const key = 'tollarch.site.language';
+  const directory = location.pathname.endsWith('/');
+  if (directory && document.documentElement.lang === 'en') {
+    let choice;
+    try {
+      choice = localStorage.getItem(key);
+    } catch { /* Storage is optional. */ }
+    const languages = navigator.languages?.length ? navigator.languages : [navigator.language];
+    if (choice !== 'en' && choice !== 'zh-CN') {
+      choice = languages.find(tag => /^(en|zh)(-|$)/i.test(tag));
+    }
+    if (/^zh(-|$)/i.test(choice)) {
+      location.replace('zh/' + location.search + location.hash);
+      return;
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    const link = document.querySelector('a.lang-pill');
+    // Guides can link to their translation in the article as well as the header.
+    for (const anchor of document.links) {
+      if (anchor.href !== link.href) continue;
+      anchor.addEventListener('click', () => {
+        try {
+          localStorage.setItem(key, link.getAttribute('hreflang'));
+        } catch { /* The explicit link still works. */ }
+      });
+    }
+    // Homepage sections share IDs across languages. Guide headings can differ.
+    if (directory || location.pathname.endsWith('/index.html')) {
+      const target = new URL(link.href);
+      const sync = () => {
+        target.search = location.search;
+        target.hash = location.hash;
+        link.href = target.href;
+      };
+      sync();
+      window.addEventListener('hashchange', sync);
+    }
+  });
+})();
+</script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Set a shared group limit for a teammate and an agent. Check the bill.">
-  <title>Spending limits and costs — Portico Docs</title>
-  <link rel="canonical" href="https://caoergou.github.io/portico/site-docs/limits-and-billing.html">
+  <title>Spending limits and costs — Tollarch Docs</title>
+  <link rel="canonical" href="https://eric.run.place/tollarch/site-docs/limits-and-billing.html">
+  <link rel="sitemap" type="application/xml" href="https://eric.run.place/tollarch/sitemap.xml">
+  <link rel="alternate" hreflang="en" href="https://eric.run.place/tollarch/site-docs/limits-and-billing.html">
+  <link rel="alternate" hreflang="zh-CN" href="https://eric.run.place/tollarch/zh/site-docs/limits-and-billing.html">
   <link rel="describedby" href="../llms.txt">
   <link rel="alternate" type="text/markdown" href="../guide/limits-and-billing.md">
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%7Bfill%3A%2326262b%3Bstroke%3A%2374747d%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%23111113%22%2F%3E%3Cpath%20d%3D%22M8%2019v-6a5%205%200%200%201%2010%200v6m-5%200v-5%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%3Afirst-of-type%7Bfill%3A%23231f42%3Bstroke%3A%236d64b8%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%231b1833%22%2F%3E%3Cpath%20fill%3D%22%23fff%22%20d%3D%22M5.5%2020.4V12.6a7.5%207.5%200%200%201%2015%200h-3.75a3.75%203.75%200%200%200-7.5%200v7.8H5.5Z%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2214.1%22%20width%3D%223.75%22%20height%3D%222.4%22%20rx%3D%220.55%22%20fill%3D%22%23b6adff%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2217.9%22%20width%3D%223.75%22%20height%3D%222.5%22%20rx%3D%220.55%22%20fill%3D%22%23fff%22%2F%3E%3C%2Fsvg%3E">
   <link rel="stylesheet" href="../assets/landing.css">
 </head>
 <body>
   <header class="site-header">
     <div class="bar">
-      <a class="mark" href="../index.html"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%7Bfill%3A%2326262b%3Bstroke%3A%2374747d%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%23111113%22%2F%3E%3Cpath%20d%3D%22M8%2019v-6a5%205%200%200%201%2010%200v6m-5%200v-5%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E" alt="">Portico</a>
+      <a class="mark" href="../index.html"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%3Afirst-of-type%7Bfill%3A%23231f42%3Bstroke%3A%236d64b8%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%231b1833%22%2F%3E%3Cpath%20fill%3D%22%23fff%22%20d%3D%22M5.5%2020.4V12.6a7.5%207.5%200%200%201%2015%200h-3.75a3.75%203.75%200%200%200-7.5%200v7.8H5.5Z%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2214.1%22%20width%3D%223.75%22%20height%3D%222.4%22%20rx%3D%220.55%22%20fill%3D%22%23b6adff%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2217.9%22%20width%3D%223.75%22%20height%3D%222.5%22%20rx%3D%220.55%22%20fill%3D%22%23fff%22%2F%3E%3C%2Fsvg%3E" alt="">Tollarch</a>
       <nav>
         <a class="wide-nav" href="../index.html#quickstart">Quick Start</a>
-        <a class="wide-nav" href="../index.html#why-portico">Why Portico</a>
+        <a class="wide-nav" href="../index.html#why-tollarch">What it does</a>
         <a href="../index.html#docs" class="active">Docs</a>
-        <a class="wide-nav" href="../site-docs/changelog.html">Changelog</a>
-        <a href="https://github.com/caoergou/portico">GitHub</a>
+        <a href="https://github.com/caoergou/tollarch">GitHub</a>
         <a class="lang-pill" href="../zh/site-docs/limits-and-billing.html" hreflang="zh-CN" lang="zh-CN">中文</a>
       </nav>
     </div>
@@ -31,9 +77,10 @@
       <div class="nav-group">
         <p class="nav-group-title">Get started</p>
         <ul class="nav-list">
-          <li><a href="install.html">Install Portico</a></li>
+          <li><a href="install.html">Install Tollarch</a></li>
           <li><a href="connect-provider.html">Connect a provider</a></li>
           <li><a href="member-setup.html">Connect people and service accounts</a></li>
+          <li><a href="shared-budget.html">Check a shared budget</a></li>
         </ul>
       </div>
       <div class="nav-group">
@@ -60,12 +107,11 @@
           <li><a href="api.html">HTTP API reference</a></li>
           <li><a href="architecture.html">Architecture</a></li>
           <li><a href="invariants.html">Engineering invariants</a></li>
-          <li><a href="changelog.html">Changelog</a></li>
         </ul>
       </div>
     </aside>
     <article class="docs-article task-guide">
-      <div class="docs-breadcrumb">Operations · <a href="https://github.com/caoergou/portico/blob/main/docs/guide/limits-and-billing.md">Markdown</a></div>
+      <div class="docs-breadcrumb">Operations · <a href="https://github.com/caoergou/tollarch/blob/main/docs/guide/limits-and-billing.md">Markdown</a></div>
       <h1 id="spend-limits-and-billing">Spend limits and billing</h1>
 <h2 id="set-one-monthly-limit-for-a-teammate-and-an-agent">Set one monthly limit for a teammate and an agent</h2>
 <p>The <strong>shared group limit</strong> counts both accounts’ spending on all non-exempt models this month, including before they joined. <strong>Default limit for everyone</strong> excludes service accounts. A personal <strong>No limit</strong> setting leaves the shared limit in effect.</p>
@@ -82,10 +128,10 @@
 <blockquote>
 <p>$100 monthly limit − $90 settled − $8 held = <strong>$2 available</strong></p>
 </blockquote>
-<p>A $3 hold before the first attempt for either caller triggers <code>402 budget_exhausted</code>. Portico blocks the request before it reaches the provider. There’s no charge.</p>
+<p>A $3 hold before the first attempt for either caller triggers <code>402 budget_exhausted</code>. Tollarch blocks the request before it reaches the provider. There’s no charge.</p>
 <ul>
 <li><strong>Members</strong> can check the balance and reset time in <strong>Models &amp; limits</strong>. Reduce the maximum output length or wait for more funds.</li>
-<li><strong>Need help?</strong> Open the request in <strong>My usage</strong> → <strong>Ask an administrator</strong>. Agent owners can share the <code>X-Portico-Request-Id</code>. Keep keys and conversations private.</li>
+<li><strong>Need help?</strong> Open the request in <strong>My usage</strong> → <strong>Ask an administrator</strong>. Agent owners can share the <code>X-Tollarch-Request-Id</code>. Keep keys and conversations private.</li>
 <li><strong>Admins</strong> can <a href="inspect-request.html#402-which-limit-blocked-the-request">check the limit and holds at the time</a> by request ID. Only an admin can resume spending. A key’s lifetime limit never resets.</li>
 </ul>
 <h2 id="in-the-portal">In the portal</h2>
@@ -109,7 +155,7 @@
 </summary>
 <p><a id="for-administrators"></a></p>
 <ul>
-<li>Review trends in <strong>Overview</strong> (<code>/overview</code>). <strong>Members</strong> (<code>/people</code>) → <strong>Blocked</strong> lists people whose spending is paused or who have reached a limit, including a shared one. Open a name to see the active rule, its source and holds for each period.</li>
+<li>Review trends in <strong>Overview</strong> (<code>/overview</code>). <strong>Members</strong> (<code>/people</code>) → <strong>Paused or at limit</strong> lists active members whose spending is paused or who have reached a limit, including a shared one. On a phone, open <strong>Filters</strong> and choose <strong>Paused or at limit</strong> under <strong>Status</strong>. A request can be refused even with money left if it would cost more than the remaining amount. Open a name to see the active rule, its source and holds for each period.</li>
 <li><strong>Closest limit</strong> compares spend plus holds with the cap. A shared limit shows the name of its group. Select it to see who used it up, people and service accounts. When a limit refused the last request of somebody, the row says so and opens that request. Members who have reached a limit appear first, followed by those at 80% or more, then those without a limit.</li>
 <li>Select <strong>Change limit</strong> to use the group or everyone default, <strong>Set an amount</strong> or choose <strong>No limit</strong>. <strong>Use the default</strong> clears a no-limit choice for just one period. Review what will be left and whether the next request will fit. If another admin saved first, load the current limits.</li>
 <li>Change <strong>Default limit for everyone</strong> or a group’s <strong>Limit per member</strong> under <strong>Groups &amp; limits</strong>. Review how many people will be affected and how many have already reached the new amount. Saving requires confirmation if it would block new requests. Leave an amount blank to clear that default.</li>
@@ -126,10 +172,10 @@
 <ul>
 <li><strong>Models &amp; limits</strong> (<code>/connect</code>) → <strong>Spending limits</strong> shows active limits, holds, balances and reset times. The time zone switch in the sidebar only changes the displayed time.</li>
 <li>Sort <strong>My usage</strong> (<code>/usage</code>) by cost to find the most expensive requests. Filters and sorting cover the selected period. Totals add known costs and count requests with unknown costs separately.</li>
-<li><strong>Personal keys</strong> (<code>/keys</code>) lists each key’s calls and spend this month. Enter a key limit in the display currency. Portico saves and checks it in USD. It counts that key’s lifetime spend and holds. Until a request has a record, or if an old record has only a key name, the hold counts against every key of that member.</li>
+<li><strong>Personal keys</strong> (<code>/keys</code>) lists each key’s calls and spend this month. Enter a key limit in the display currency. Tollarch saves and checks it in USD. It counts that key’s lifetime spend and holds. Until a request has a record, or if an old record has only a key name, the hold counts against every key of that member.</li>
 </ul>
-<p>Run <code>portico status</code> for shared limits and the current key’s own limit. The endpoint below returns only the active personal, group per-member or everyone limits with holds and reset times. Use your gateway address and personal key.</p>
-<pre><code class="language-sh">printf 'Authorization: Bearer %s\n' &quot;$PORTICO_API_KEY&quot; |
+<p>Run <code>tollarch status</code> for shared limits and the current key’s own limit. The endpoint below returns only the active personal, group per-member or everyone limits with holds and reset times. Use your gateway address and personal key.</p>
+<pre><code class="language-sh">printf 'Authorization: Bearer %s\n' &quot;$TOLLARCH_API_KEY&quot; |
   curl -q -fsS -H @- https://ai.example.com/v1/me/limits
 </code></pre>
 </details>
@@ -148,12 +194,13 @@
 <summary>
 <h3 id="how-can-admins-export-the-bill-and-check-a-billing-groups-spend">How can admins export the bill and check a billing group’s spend?</h3>
 </summary>
-<p>Open <strong>Request records</strong> → <strong>Billing</strong> (<code>/traces?view=billing</code>) to reconcile a period in your selected time zone. Pick a period and optional filters (billing group, <strong>Unallocated</strong>, member or service account, and whether to include administrator tests). To see one task, click its ID in the <strong>Requests</strong> table. The CSV column <code>x_portico_run_id</code> has the same value. Inspect settled totals per billing group and billing currency, and select <strong>Export CSV</strong> to download the matching FinOps FOCUS v1.3 file for that exact selection. <strong>Settings</strong> → <strong>Instance &amp; sign-in</strong> → <strong>Export CSV</strong> → <strong>Billing (FOCUS)</strong> downloads the unfiltered bill for the entire gateway. Share only the rows a recipient may see.</p>
+<p>Open <strong>Request records</strong> → <strong>Billing</strong> (<code>/traces?view=billing</code>) to reconcile a period in your selected time zone. Pick a period and optional filters (billing group, <strong>Unallocated</strong>, member or service account, and whether to include administrator tests). To see one task, click its ID in the <strong>Requests</strong> table. The CSV column <code>x_tollarch_run_id</code> has the same value. Inspect settled totals per billing group and billing currency, and select <strong>Export CSV</strong> to download the matching FinOps FOCUS v1.3 file for that exact selection. <strong>Settings</strong> → <strong>Instance &amp; sign-in</strong> → <strong>Export CSV</strong> → <strong>Billing (FOCUS)</strong> downloads the unfiltered bill for the entire gateway. Share only the rows a recipient may see.</p>
+<p>Choose <strong>Billing state</strong> or select a count below <strong>Settled total</strong>. For example, select <strong>Not settled yet</strong> to find finished requests whose charges are still unknown. Select the same count again to remove that filter. The group totals and <strong>Export CSV</strong> cover all matching requests across every page. <strong>Known zero</strong> excludes requests covered by subscriptions.</p>
 <p><strong>Subscription estimate</strong> shows the metered value of subscription use alongside the settled amount. It stays separate from the bill. Check the same estimate for a billing group or an individual request. The group and period estimates cover every page. An incomplete estimate is unavailable. The FOCUS CSV has separate columns for the estimated amount and currency.</p>
 <ol>
 <li>Match periods, time zones, currencies and the treatment of administrator tests and exempt models. Settled totals stay in each request’s stored billing currency (different currencies are never added together). Converted charges show their native amount, currency and snapshot exchange rate alongside the settled amount. Below the total, a neutral <strong>No charge</strong> line counts requests that cost nothing (<strong>not billed</strong> and <strong>known zero</strong> outside subscription coverage), and an amber <strong>Not in this total</strong> line counts only requests outside the total (<strong>unpriced</strong>, <strong>not settled yet</strong> and <strong>in progress</strong>). A request with a settled token amount and an unknown search fee is in the total with its token amount: its state is <strong>Search fee not included</strong>, and a line below the total counts these requests.</li>
 <li>Count each request once on the bill even when several shared limits apply. Assign a person’s <strong>billing group</strong> on their member page (<code>/people/&lt;id&gt;</code> → <strong>Group and permissions</strong> → <strong>Billing group</strong>) and a service account’s under <strong>Members</strong> → <strong>Service accounts</strong> → <strong>Manage</strong> → <strong>Billing group</strong>. A billing group changes no model access and no limit. A change applies to later requests only and leaves a Change history entry. Unassigned callers and older rows without a recorded billing group appear under <strong>Unallocated</strong>.</li>
-<li>A request keeps the billing group recorded for it. Portico reads the caller's primary billing group right after authentication for model, search, image, and HTTP skill requests; MCP calls read it once after the call is parsed and reaches a metered tool, token counting reads it only when recording a refusal, and administrator tests always appear under Unallocated.</li>
+<li>A request keeps the billing group recorded for it. Tollarch reads the caller's primary billing group right after authentication for model, search, image, and HTTP skill requests; MCP calls read it once after the call is parsed and reaches a metered tool, token counting reads it only when recording a refusal, and administrator tests always appear under Unallocated.</li>
 </ol>
 <p>Which totals include administrator tests and quota-exempt traffic:</p>
 <ul>
@@ -176,7 +223,7 @@
 <li><strong>Default limit for everyone</strong>. This covers people only. Installation and upgrades leave it unset.</li>
 </ol>
 <p><strong>Shared group limits and key limits apply independently.</strong> Every check must pass. With a $150 personal limit, a $100 group limit per member and only $20 left in the shared limit, the person can spend at most another $20.</p>
-<p>Disabled accounts’ spend for the period still counts. If Portico cannot establish group membership, for example for a deleted service account with spend this month, the shared amount is unknown. A failed policy or ledger read blocks the affected requests.</p>
+<p>Disabled accounts’ spend for the period still counts. If Tollarch cannot establish group membership, for example for a deleted service account with spend this month, the shared amount is unknown. A failed policy or ledger read blocks the affected requests.</p>
 </details>
 <details>
 <summary>
@@ -185,7 +232,7 @@
 <ul>
 <li>The gateway uses one IANA time zone, <code>UTC</code> by default. Daily, weekly and monthly limits reset at midnight each day, on Monday or on the first of the month respectively.</li>
 <li><strong>Settings</strong> (<code>/settings</code>) → <strong>Instance &amp; sign-in</strong> → <strong>Currency and exchange rates</strong>. The console takes <strong>1 USD in CNY</strong>. The API and configuration file take the reciprocal rate. <strong>Display currency</strong> changes the display only. Use USD or a currency with a rate for limits.</li>
-<li>Prices keep their original currency. Each charge settles in USD at the rate in effect then. The ledger retains the original amount, currency and rate. Later changes leave settled charges intact. Currencies without a rate stay separate.</li>
+<li>Prices keep their original currency. When Tollarch sets money aside for an attempt, it uses the exchange rate from that reservation to settle the charge in USD, even if the rate changes before the provider replies. A new reservation uses the new rate. Without a reservation, the rate at settlement applies. The ledger retains the original amount, currency and rate. Later changes leave settled charges intact. Currencies without a rate stay separate.</li>
 <li>When a limit needs a missing exchange rate and no other provider has a usable price, the model is hidden and calls return <code>503 missing_exchange_rate</code>. Look in <strong>Inbox</strong> or on the model page for the missing rate. Same-currency checks and zero costs require no conversion.</li>
 </ul>
 </details>
@@ -197,12 +244,12 @@
 <p>Check <code>error.limit_source</code>. Examples include <code>person.day</code> for a daily personal limit, <code>group.month</code> for a monthly limit per member, <code>everyone.month</code> for the monthly default and <code>group_pool.month</code> for a shared monthly limit.</p>
 <ul>
 <li>A shared-limit refusal usually hides group amounts from the caller. Look for <code>error.resets_at</code> on periodic limits. A lifetime key limit (<code>key.total</code>) and a pause (<code>error.reason</code> of <code>paused</code>) have no reset time.</li>
-<li>Before each attempt, including a switch to a backup, Portico checks limits and reserves money in one database transaction. For text, it estimates the cost from the input bound, maximum output and applicable prices. Once the cost is known, Portico records the charge and releases the hold in one transaction.</li>
+<li>Before each attempt, including a switch to a backup, Tollarch checks limits and reserves money in one database transaction. For text, it estimates the cost from the input bound, maximum output and applicable prices. Once the cost is known, Tollarch records the charge and releases the hold in one transaction.</li>
 <li>Actual cost can differ from the estimate, especially for <a href="known-limitations.html">video with audio</a>. If the video estimate exceeds the entire limit, the message gives both amounts. A reset will not help.</li>
 </ul>
 <p><strong>The member’s page</strong> separates running requests from those that ended with unknown costs. Expand the latter for the time, model, amount held, automatic release time and request record.</p>
 <ul>
-<li>After a cancellation, Portico settles a known cost immediately. With no reported usage and an unknown cost, the hold ends <strong>2 minutes after the request ends</strong>. Running requests keep their holds.</li>
+<li>After a cancellation, Tollarch settles a known cost immediately. With no reported usage and an unknown cost, the hold ends <strong>2 minutes after the request ends</strong>. Running requests keep their holds.</li>
 <li>For canceled requests with reported usage that cannot be priced, restarts or inconclusive 5xx responses, holds normally expire <strong>24 hours after the request started</strong>. Long requests renew holds. Check the release time shown.</li>
 <li>An admin can choose <strong>Release</strong> earlier. The charge stays unknown and the provider may still bill it, so actual spend could exceed the limit.</li>
 </ul>
@@ -215,9 +262,9 @@
 <ul>
 <li><strong>Unpriced</strong> means a price is missing. With a spending limit and no usable price, the model is hidden and direct calls return <code>503 unpriced_model</code>.</li>
 <li><strong>Pending</strong> means the request is running or the provider has yet to report complete usage. The cost may stay unknown.</li>
-<li><strong>Not billed</strong> covers local refusals, unsent requests, failed attempts to reach the provider and skill files served by Portico.</li>
+<li><strong>Not billed</strong> covers local refusals, unsent requests, failed attempts to reach the provider and skill files served by Tollarch.</li>
 </ul>
-<p>A dash (—) is an unknown rate. Only an explicit zero is free. Add a missing price to fix the issue. If an admin sets <code>quota_exempt: true</code> via the API, the model skips spending checks and holds. Portico still records usage and known costs and enforces daily call and token quotas.</p>
+<p>A dash (—) is an unknown rate. Only an explicit zero is free. Add a missing price to fix the issue. If an admin sets <code>quota_exempt: true</code> via the API, the model skips spending checks and holds. Tollarch still records usage and known costs and enforces daily call and token quotas.</p>
 </details>
 <details>
 <summary>
@@ -227,12 +274,12 @@
 <ol>
 <li><strong>Custom</strong> uses the admin’s rates. Select <strong>Remove custom price</strong> to see the next price or the effect of leaving the model unpriced before saving.</li>
 <li><strong>Official price</strong> follows the maker’s public catalog entry once selected.</li>
-<li><strong>From the provider</strong> uses OpenRouter’s model list and shows when Portico read it. Other providers’ lists lack documented prices with currencies.</li>
-<li><strong>Public catalog</strong> ships with each release. Check automatic updates in <strong>Settings</strong> → <strong>Model catalog</strong>. Set <code>PORTICO_CATALOG_URL=https://models.dev/api.json</code> for updates every 6 hours. Rates the feed cannot express, such as hourly pricing, keep the bundled values and dates. A zero rate requires an explicit free offer.</li>
+<li><strong>From the provider</strong> uses OpenRouter’s model list and shows when Tollarch read it. Other providers’ lists lack documented prices with currencies.</li>
+<li><strong>Public catalog</strong> ships with each release. Check automatic updates in <strong>Settings</strong> → <strong>Model catalog</strong>. Set <code>TOLLARCH_CATALOG_URL=https://models.dev/api.json</code> for updates every 6 hours. Rates the feed cannot express, such as hourly pricing, keep the bundled values and dates. A zero rate requires an explicit free offer.</li>
 <li><strong>Priced as</strong> another model can match <code>model-max-0902</code> with <code>model-max</code>. Check the price, source and date before selecting <strong>Use this price</strong>.</li>
 </ol>
 <p>Sources 2 through 5 include the provider account’s contract multiplier. The page shows the adjusted price. For missing rates, check <strong>Inbox</strong> or <strong>Models</strong> → <strong>Unpriced</strong>. When entering prices, include cache hit and cache creation rates so requests with cached tokens have a known cost.</p>
-<p>Catalog prices default to USD. Alibaba Cloud in Beijing also has CNY prices for <code>qwen3.8-max</code> and some DeepSeek models, as does Volcengine for two DeepSeek models. Set the exchange rate first, then edit the provider account’s <strong>More settings</strong> → <strong>Preferred catalog currency</strong>. Models without a CNY price stay in USD.</p>
+<p>Catalog prices default to USD. For many models the catalog also has the CNY price that the maker publishes on its own platform in China: Alibaba Cloud (Beijing), DeepSeek, MiniMax, Moonshot AI, StepFun, Tencent, Volcengine and Zhipu AI. Some DeepSeek models at Alibaba Cloud and Volcengine have one too. Temporary discounts are not included. Set the exchange rate first, then edit the provider account’s <strong>More settings</strong> → <strong>Preferred catalog currency</strong>. Models without a CNY price stay in USD, such as those with a separate price for audio input.</p>
 </details>
 <details>
 <summary>
@@ -241,7 +288,7 @@
 <p>Open the price on the provider or model page. Match the maker and site your reseller uses. Prices in China and elsewhere can differ. Use <strong>Custom price</strong> or <strong>Contract multiplier</strong> if the reseller charges a different amount.</p>
 <ul>
 <li>For several models, select <strong>Choose official prices for models without a price</strong> on the provider page. Select models individually or by maker. If any changed in the meantime, nothing is saved and your selections remain.</li>
-<li>An official price uses peak rates. When the provider omits maximum input or output lengths, Portico uses the same catalog entry to estimate requests with video or no stated output limit.</li>
+<li>An official price uses peak rates. When the provider omits maximum input or output lengths, Tollarch uses the same catalog entry to estimate requests with video or no stated output limit.</li>
 <li>Enter rates manually if the maker is unknown. If the selected entry leaves the catalog, the model becomes unpriced until you choose again.</li>
 </ul>
 <p>A name like <code>google/gemini-2.5-pro</code> does not select a price. Older prices derived from names are preserved. See <a href="upgrade-and-backup.html#prices-of-model-names-with-a-prefix">upgrade notes</a>.</p>
@@ -251,14 +298,14 @@
 <h3 id="prices-by-the-hour">Prices by the hour</h3>
 </summary>
 <p>DeepSeek and some DeepSeek models on Alibaba Cloud Model Studio cost half as much off-peak. Peak hours are 01:00–04:00 and 06:00–10:00 UTC (09:00–12:00 and 14:00–18:00 in Beijing), Monday to Friday. Public holidays in China count as off-peak.</p>
-<p>Portico reserves at peak rates and settles when the response <strong>ends</strong>. Alibaba Cloud documents this timing. DeepSeek does not specify the cutoff. Custom prices and official prices selected for resellers stay the same throughout the day.</p>
+<p>Tollarch reserves at peak rates and settles when the response <strong>ends</strong>. Alibaba Cloud documents this timing. DeepSeek does not specify the cutoff. Custom prices and official prices selected for resellers stay the same throughout the day.</p>
 </details>
 <details>
 <summary>
 <h3 id="configuration-and-admin-api">Configuration and Admin API</h3>
 </summary>
-<p><a id="in-porticoyaml"></a></p>
-<p><strong>Group budgets from configuration</strong> set a monthly limit per member. This <code>portico.yaml</code> excerpt sets the time zone, exchange rate and a monthly USD 50 per member of Research. It grants no model access. The sample <code>CNY: 0.14</code> means USD 0.14 per CNY.</p>
+<p><a id="in-tollarchyaml"></a></p>
+<p><strong>Group budgets from configuration</strong> set a monthly limit per member. This <code>tollarch.yaml</code> excerpt sets the time zone, exchange rate and a monthly USD 50 per member of Research. It grants no model access. The sample <code>CNY: 0.14</code> means USD 0.14 per CNY.</p>
 <pre><code class="language-yaml">timezone: Asia/Shanghai
 exchange_rates:
   CNY: 0.14
@@ -282,7 +329,7 @@ groups:
 </details>
 <p><a href="member-setup.html">Connect a teammate or service account</a> · <a href="inspect-request.html">Inspect a request</a> · <a href="roadmap.html">Roadmap</a> · <a href="../zh/site-docs/limits-and-billing.html">简体中文</a></p>
       <nav class="docs-pager" aria-label="Page navigation">
-      <a class="pager-link" href="member-setup.html"><small>Previous</small><strong>← Connect people and service accounts</strong></a>
+      <a class="pager-link" href="shared-budget.html"><small>Previous</small><strong>← Check a shared budget</strong></a>
       <a class="pager-link pager-next" href="inspect-request.html"><small>Next</small><strong>Investigate a request →</strong></a>
       </nav>
     </article>
@@ -300,14 +347,15 @@ groups:
     </aside>
   </div>
   <footer class="site-footer">
-    <div>Portico · A self-hosted AI gateway for your organization</div>
+    <div>Tollarch · A self-hosted AI gateway for your organization</div>
     <div class="footer-links">
       <a href="../index.html#docs">Docs</a>
       <a href="../site-docs/invariants.html">Invariants</a>
       <a href="../site-docs/known-limitations.html">Known Limitations</a>
-      <a href="https://github.com/caoergou/portico/releases">Releases</a>
-      <a href="https://github.com/caoergou/portico/blob/main/SECURITY.md">Security</a>
-      <a href="https://github.com/caoergou/portico/blob/main/LICENSE">Apache-2.0</a>
+      <a href="../sitemap.xml">Sitemap</a>
+      <a href="https://github.com/caoergou/tollarch/releases">Releases</a>
+      <a href="https://github.com/caoergou/tollarch/blob/main/SECURITY.md">Security</a>
+      <a href="https://github.com/caoergou/tollarch/blob/main/LICENSE">Apache-2.0</a>
     </div>
   </footer>
 <script>
@@ -329,13 +377,6 @@ document.querySelectorAll('pre > code').forEach(code => {
   });
   code.parentElement.appendChild(btn);
 });
-const views = document.querySelectorAll('.switcher button');
-views.forEach(button => button.addEventListener('click', () => {
-  views.forEach(view => {
-    view.setAttribute('aria-pressed', String(view === button));
-    document.getElementById(view.getAttribute('aria-controls')).hidden = view !== button;
-  });
-}));
 </script>
 </body>
 </html>

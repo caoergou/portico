@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
+	"github.com/caoergou/tollarch/internal/access"
 )
 
 // TestDeniedAdminAndMgmtRoutesDoNotWriteKeyTelemetry 验证个人密钥与服务账号密钥访问被拒绝的管理路由时：

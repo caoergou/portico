@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/config"
+	"github.com/caoergou/tollarch/internal/config"
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
 
@@ -215,7 +215,7 @@ func TestInteractiveVisitorsDoNotBlockBehindSlowExport(t *testing.T) {
 func TestReadOnlyPathsFailClosedOnStorageFailure(t *testing.T) {
 	ctx := t.Context()
 	svc := New(readOnlyTestConfig())
-	if err := svc.UseStore(filepath.Join(t.TempDir(), "portico.db")); err != nil {
+	if err := svc.UseStore(filepath.Join(t.TempDir(), "tollarch.db")); err != nil {
 		t.Fatalf("UseStore: %v", err)
 	}
 	plainKey, _ := seedReadOnlyFixture(t, svc)
@@ -299,13 +299,13 @@ func TestReadOnlyPathsFailClosedOnStorageFailure(t *testing.T) {
 
 func postgresAccessTestDSN(t *testing.T) string {
 	t.Helper()
-	admin := os.Getenv("PORTICO_TEST_POSTGRES_URL")
+	admin := os.Getenv("TOLLARCH_TEST_POSTGRES_URL")
 	if admin == "" {
-		t.Skip("set PORTICO_TEST_POSTGRES_URL to run PostgreSQL integration tests")
+		t.Skip("set TOLLARCH_TEST_POSTGRES_URL to run PostgreSQL integration tests")
 	}
 	var b [6]byte
 	_, _ = rand.Read(b[:])
-	name := "portico_ro_" + hex.EncodeToString(b[:])
+	name := "tollarch_ro_" + hex.EncodeToString(b[:])
 	conn, err := sql.Open("pgx", admin)
 	if err != nil {
 		t.Fatal(err)

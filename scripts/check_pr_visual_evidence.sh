@@ -1,9 +1,13 @@
 #!/bin/sh
 # Enforces rule F13 (.agents/rules/frontend.md & web/AGENTS.md):
 # Any pull request that modifies frontend (`web/`, `internal/gateway/portal.go`)
-# or site visuals (`scripts/gen_site.py`, `docs/*.html`, `docs/assets/**`, etc.)
-# must embed matching Before and After screenshots in its PR description,
-# and must not commit ad-hoc PR screenshot binaries onto `main`.
+# or site visuals (`scripts/gen_site.py`, `docs/index.html`, `docs/zh/index.html`,
+# `docs/assets/**`, `docs/media/**`) must embed matching Before and After
+# screenshots in its PR description, and must not commit ad-hoc PR screenshot
+# binaries onto `main`.
+# A generated guide page (`docs/site-docs/**`, `docs/zh/site-docs/**`) in which
+# only the prose changed needs no screenshots.
+# scripts/compare_guide_pages.py decides that from the two versions of the page.
 # Rule F14: a change of pages or components also names its controls and a cold
 # read under `## Design check`.
 
@@ -41,20 +45,40 @@ dependabot\[bot\] | app/dependabot)
 	;;
 esac
 
+# --no-renames lists the old name of a moved file too. Without quotePath, git
+# quotes only names with control characters or quotes, each on one line.
+BASE=""
+HEAD=""
 if [ -n "$FILES_PATH" ]; then
 	CHANGED="$(cat "$FILES_PATH")"
 elif [ -n "${CHANGED_FILES:-}" ]; then
 	CHANGED="$CHANGED_FILES"
-elif [ -n "${BASE_SHA:-}" ] && [ -n "${HEAD_SHA:-}" ]; then
-	CHANGED="$(git diff --name-only "$BASE_SHA" "$HEAD_SHA")"
 else
-	CHANGED="$(git diff --name-only origin/main...HEAD 2>/dev/null || git diff --name-only HEAD)"
+	if [ -n "${BASE_SHA:-}" ] && [ -n "${HEAD_SHA:-}" ]; then
+		BASE="$BASE_SHA"
+		HEAD="$HEAD_SHA"
+	else
+		BASE="origin/main"
+		HEAD="HEAD"
+	fi
+	for commit in "$BASE" "$HEAD"; do
+		if ! git rev-parse --quiet --verify "$commit^{commit}" >/dev/null; then
+			echo "visual-evidence: FAIL — commit '$commit' is not in this clone. Fetch it, and set BASE_SHA and HEAD_SHA to the two commits to compare." >&2
+			exit 1
+		fi
+	done
+	# From where the branch left main, so that later changes of main do not count.
+	BASE="$(git merge-base "$BASE" "$HEAD" || printf "%s" "$BASE")"
+	CHANGED="$(git -c core.quotePath=false diff --name-only --no-renames "$BASE" "$HEAD")"
 fi
 
 VISUAL_TOUCHED=""
+GUIDE_TOUCHED=""
 PAGES_TOUCHED=""
 STRAY_IMAGES=""
 
+# Names are data: no wildcard in them is expanded.
+set -f
 OLD_IFS="$IFS"
 IFS='
 '
@@ -76,12 +100,19 @@ for path in $CHANGED; do
 
 	# Classify whether this path alters user-visible frontend or site visuals.
 	case "$path" in
+	docs/site-docs/* | docs/zh/site-docs/*)
+		GUIDE_TOUCHED="${GUIDE_TOUCHED}${path}
+"
+		;;
+	docs/assets/* | docs/media/*)
+		VISUAL_TOUCHED="${VISUAL_TOUCHED}  - ${path}
+"
+		;;
 	*.test.ts | *.test.tsx | *.spec.ts | *.spec.tsx | web/src/test/* | *.d.ts | *.md)
 		continue
 		;;
 	web/index.html | web/public/* | web/src/* | internal/gateway/portal.go | \
-		scripts/gen_site.py | docs/index.html | docs/zh/index.html | \
-		docs/assets/* | docs/site-docs/* | docs/zh/site-docs/*)
+		scripts/gen_site.py | docs/index.html | docs/zh/index.html)
 		VISUAL_TOUCHED="${VISUAL_TOUCHED}  - ${path}
 "
 		;;
@@ -92,11 +123,27 @@ for path in $CHANGED; do
 	esac
 done
 IFS="$OLD_IFS"
+set +f
 
 if [ -n "$STRAY_IMAGES" ]; then
 	echo "visual-evidence: FAIL — binary screenshot/image files must be pushed to the 'assets/ux-pr-screenshots' branch, not committed onto main:" >&2
 	printf "%s" "$STRAY_IMAGES" >&2
 	exit 1
+fi
+
+if [ -n "$GUIDE_TOUCHED" ]; then
+	GUIDE_LIST="$(printf "%s" "$GUIDE_TOUCHED" | sed 's/^/  - /')
+"
+	if [ -z "$HEAD" ]; then
+		echo "visual-evidence: guide pages cannot be compared without two commits, so they all count as changed. Set BASE_SHA and HEAD_SHA, and give no list of files." >&2
+		VISUAL_TOUCHED="${VISUAL_TOUCHED}${GUIDE_LIST}"
+	elif DIFFERENT="$(printf "%s" "$GUIDE_TOUCHED" | python3 -I "$(dirname "$0")/compare_guide_pages.py" "$BASE" "$HEAD")"; then
+		[ -z "$DIFFERENT" ] || VISUAL_TOUCHED="${VISUAL_TOUCHED}$(printf "%s\n" "$DIFFERENT" | sed 's/^/  - /')
+"
+	else
+		echo "visual-evidence: the guide pages could not be compared, so they all count as changed." >&2
+		VISUAL_TOUCHED="${VISUAL_TOUCHED}${GUIDE_LIST}"
+	fi
 fi
 
 if [ -z "$VISUAL_TOUCHED" ]; then

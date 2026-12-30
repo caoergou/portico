@@ -2,7 +2,7 @@ const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const nodePath = require('node:path')
-const sealEnvKey = fs.readFileSync(nodePath.join(__dirname, '..', 'internal', 'seal', 'seal.go'), 'utf8').match(/\bEnvSealKey\s*=\s*"(PORTICO_[A-Z0-9_]+)"/)[1]
+const sealEnvKey = fs.readFileSync(nodePath.join(__dirname, '..', 'internal', 'seal', 'seal.go'), 'utf8').match(/\bEnvSealKey\s*=\s*"(TOLLARCH_[A-Z0-9_]+)"/)[1]
 const { h, load, mount, network, markup, failure, settle, act, plainPages } = require('./portal-react.cjs')
 plainPages.sheet = new RegExp(plainPages.sheet.source + '|pages/vendors\\.tsx$')
 
@@ -283,7 +283,7 @@ test('origin changes clear typed keys, require replacement and confirm the impac
 
 test('custom addresses precede the key, never query a preset and redact blocked network details', async t => {
   const blocked = Response.json({ error: { type: 'egress_address_blocked', message: 'private detail' } }, {
-    status: 403, headers: { 'X-Portico-Request-Id': 'blocked-id' },
+    status: 403, headers: { 'X-Tollarch-Request-Id': 'blocked-id' },
   })
   const { page, calls, key } = await editor(t, { directory: { ...directory, presets: [] } }, () => blocked)
   const fields = page.tags('input')
@@ -295,7 +295,7 @@ test('custom addresses precede the key, never query a preset and redact blocked 
   await key.input('PRIVATE_MARKER')
   await probe.click()
   assert.deepEqual(calls.map(c => c.path), ['/admin/api/entitlements', '/admin/api/provider-models/custom'])
-  assert.match(page.textContent, /PORTICO_EGRESS_ALLOW_CIDRS/)
+  assert.match(page.textContent, /TOLLARCH_EGRESS_ALLOW_CIDRS/)
   assert.match(page.textContent, /blocked-id/)
   assert.doesNotMatch(page.textContent, /private detail|PRIVATE_MARKER/)
   const slug = fields.find(n => n.name === 'provider')
@@ -627,7 +627,7 @@ test('several models without a price get the official one, each ticked by the ad
     assert.equal(apply().textContent, 'Use for 0 models')
     assert.match(panel.textContent, /glm.*Official price of zai \(Global\)\$1\.40 \/ \$5\.60.*Official price of zhipuai \(China\)\$1\.20 \/ \$4\.80/)
     assert.equal(panel.all(n => n.attrs.has('data-official-peak')).length, 1)
-    assert.match(panel.by('data-official-peak', '').textContent, /Portico always uses the peak price\./)
+    assert.match(panel.by('data-official-peak', '').textContent, /Tollarch always uses the peak price\./)
     assert.doesNotMatch(panel.textContent, /mine|raw/)
     assert.deepEqual(calls, [])
   })
@@ -1158,7 +1158,7 @@ test('Escape in the icon picker returns focus before the sheet can discard the d
 const encryptionHint = 'Configure credential encryption before saving an API key.'
 function rejection(id, details = {}, status = 400) {
   return Response.json({ error: { type: 'invalid_request', message: 'PRIVATE_ERROR', ...details } },
-    { status, headers: { 'X-Portico-Request-Id': id } })
+    { status, headers: { 'X-Tollarch-Request-Id': id } })
 }
 
 test('account save keeps the live form through two refusals and submits the edited draft only on request', async t => {
@@ -1503,7 +1503,7 @@ test('upfront encryption warning, keyless custom endpoint onboarding, and field-
   })
   assert.ok(page.by('data-testid', 'vendor-encryption-warning'))
   assert.ok(page.by('data-testid', 'vendor-encryption-warning').textContent.includes(sealEnvKey), `expected ${sealEnvKey} in warning`)
-  assert.doesNotMatch(page.by('data-testid', 'vendor-encryption-warning').textContent, /\bPORTICO_SEAL_KEY\b/)
+  assert.doesNotMatch(page.by('data-testid', 'vendor-encryption-warning').textContent, /\bTOLLARCH_SEAL_KEY\b/)
   // Preset without key reports specific missing-key message instead of 5-field guess list
   await pick(page)
   await submit()
@@ -2594,7 +2594,7 @@ test('#620 the confirmation says what changes, closes on any edit without taking
 
 // The first run of this browser, with what the gateway answers about its three steps (#637).
 function firstRun(t, { providers = [], models = [], first = { answered: false }, mark = true, other } = {}) {
-  const prefs = new Map(mark ? [['portico-first-request', 'active']] : [])
+  const prefs = new Map(mark ? [['tollarch-first-request', 'active']] : [])
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
   const answers = { providers, models, first, prefs }
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
@@ -2616,7 +2616,7 @@ function firstRun(t, { providers = [], models = [], first = { answered: false },
 const working = { connection: 'lab', name: 'Lab', state: 'working' }
 const all = { providers: [working], models: [{ availability: 'ready' }], first: { answered: true } }
 const half = { providers: [working], models: [{ availability: 'ready' }] }
-const marked = prefs => prefs.has('portico-first-request')
+const marked = prefs => prefs.has('tollarch-first-request')
 
 test('after a new provider in the first run, the main button names and opens the next open step', async t => {
   const { Results } = await load('pages/vendors/results.tsx')
@@ -2895,7 +2895,7 @@ test('reopening a hidden guide offers a retry after a failed read', async t => {
   const { StartupGuide } = await load('pages/setup/guide.tsx')
   const first = { guide_open: true, preference: 'one', answered: false }
   const answers = firstRun(t, { ...half, first, mark: false })
-  answers.prefs.set('portico-first-request-hidden-one', 'yes')
+  answers.prefs.set('tollarch-first-request-hidden-one', 'yes')
   const page = await mount(t, StartupGuide, { onFinish() {} })
   await settle()
   answers.first = failure(503, 'read')
@@ -2913,7 +2913,7 @@ test('a hidden guide checks once before offering to reopen', async t => {
   const { SessionContext, useSessionReads } = await load('lib/portal.ts')
   const me = { principal: { user: 'one' }, guide_preference: 'one' }
   const answers = firstRun(t, { ...half, first: { guide_open: true, preference: 'one', answered: false }, mark: false, other: r => r.path === '/portal/api/session' ? me : assert.fail(r.path) })
-  answers.prefs.set('portico-first-request-hidden-one', 'yes')
+  answers.prefs.set('tollarch-first-request-hidden-one', 'yes')
   const page = await mount(t, () => h(SessionContext.Provider, { value: useSessionReads(me) }, h(StartupGuide, { onFinish() {} })))
   await settle()
   await act(async () => { window.dispatchEvent(new Event('focus')) })
@@ -2931,7 +2931,7 @@ for (const [state, first] of [['closed', { guide_open: false, answered: true }],
     const { SessionContext, useSessionReads } = await load('lib/portal.ts')
     const me = { principal: { user: 'one' }, guide_preference: 'one' }
     const answers = firstRun(t, { first, mark: false })
-    answers.prefs.set('portico-first-request-hidden-one', 'yes')
+    answers.prefs.set('tollarch-first-request-hidden-one', 'yes')
     const page = await mount(t, () => h(SessionContext.Provider, { value: useSessionReads(me) }, h(StartupGuide, { onFinish() {} })))
     await settle()
     assert.equal(page.textContent, '')
@@ -3340,7 +3340,7 @@ test('#676 keep retains a custom provider ID, icon and adopts the latest environ
   await page.by('data-account-icon', 'true').tags('button').find(b => b.getAttribute('aria-pressed') === 'false').click()
   await submit()
   await submit()
-  await page.render(AccountEditor, { ...props, account: { ...original, credential_env: 'PORTICO_CHANNEL_KEY_LAB', revision: 18 } })
+  await page.render(AccountEditor, { ...props, account: { ...original, credential_env: 'TOLLARCH_CHANNEL_KEY_LAB', revision: 18 } })
   await page.by('data-keep-draft', '').click()
   await submit()
   await submit()
@@ -3348,7 +3348,7 @@ test('#676 keep retains a custom provider ID, icon and adopts the latest environ
   assert.equal(body.provider, 'my-provider')
   assert.ok(body.icon)
   assert.equal(body.icon, calls.find(r => r.method === 'PUT').body.icon)
-  assert.equal(body.credential_env, 'PORTICO_CHANNEL_KEY_LAB')
+  assert.equal(body.credential_env, 'TOLLARCH_CHANNEL_KEY_LAB')
 })
 
 test('#676 keep adopts an untouched provider preset and billing mode', async t => {

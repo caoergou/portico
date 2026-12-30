@@ -24,9 +24,9 @@ vi.mock("@/components/ui/select", () => {
   }
 })
 
-const name = "portico/coding"
+const name = "tollarch/coding"
 const origin = "https://example.invalid"
-const headers = { "X-Portico-Request-Id": "slot-check" }
+const headers = { "X-Tollarch-Request-Id": "slot-check" }
 const fetchMock = () => {
   vi.stubGlobal("window", { location: { origin } })
   const mock = vi.fn()
@@ -60,21 +60,21 @@ it("renders all configured slots simultaneously in SlotsPanel and guides empty s
     }),
   }))
   expect(emptyHtml).toContain("No fixed model names yet")
-  expect(emptyHtml).toContain("portico/coding")
-  expect(emptyHtml.match(/portico\/coding/g)).toHaveLength(1)
+  expect(emptyHtml).toContain("tollarch/coding")
+  expect(emptyHtml.match(/tollarch\/coding/g)).toHaveLength(1)
   expect(emptyHtml.match(/Add fixed model name/g)).toHaveLength(1)
 
   const list: Slot[] = [
-    { name: "portico/coding", primary_model: "alpha", fallback_models: ["beta", "gamma"], revision: 2 },
-    { name: "portico/fast", primary_model: "gamma", revision: 1 },
+    { name: "tollarch/coding", primary_model: "alpha", fallback_models: ["beta", "gamma"], revision: 2 },
+    { name: "tollarch/fast", primary_model: "gamma", revision: 1 },
   ]
   const html = renderToStaticMarkup(createElement(I18nProvider, {
     children: createElement(SlotsPanel, {
       models, slots: list, loading: false, error: null, reload: vi.fn(),
     }),
   }))
-  expect(html).toContain("portico/coding")
-  expect(html).toContain("portico/fast")
+  expect(html).toContain("tollarch/coding")
+  expect(html).toContain("tollarch/fast")
   expect(html.match(/Add fixed model name/g)).toHaveLength(1)
   expect(html).toContain("1. beta")
   expect(html).toContain("2. gamma")
@@ -169,7 +169,7 @@ it("pins fixed names in one searchable directory and keeps their actions on the 
   const models = [
     { id: "other" },
     { id: name, fixed_name: true, via_backup: true, primary_model: "private" },
-    { id: "portico/fast", fixed_name: true },
+    { id: "tollarch/fast", fixed_name: true },
     { id: "<img src=x onerror=1>" },
   ].map(m => ({ ...m, name: m.id, availability: "ready" as const }))
   const render = (initial: string) => renderToStaticMarkup(createElement(I18nProvider, {
@@ -179,7 +179,7 @@ it("pins fixed names in one searchable directory and keeps their actions on the 
   expect(all.indexOf('data-model="' + name + '"')).toBeLessThan(all.indexOf('data-model="other"'))
   expect(all).toContain("&lt;img")
   expect(all).not.toMatch(/private|<img|<select/)
-  const html = render("PORTICO")
+  const html = render("TOLLARCH")
   expect(html.match(/data-model="/g)).toHaveLength(2)
   expect(html).toContain("2 of 2 available")
   expect(html).toContain("Available via backup")
@@ -187,7 +187,7 @@ it("pins fixed names in one searchable directory and keeps their actions on the 
   expect(renderToStaticMarkup(createElement(I18nProvider, { children: createElement(Sheet, { children:
     createElement(ModelDetails, { model: models[1], show: false, onRun: () => {} }) }) }))).toContain("/connect/tools?model=" + encodeURIComponent(name))
   expect(html.match(/data-copy-name="/g)).toHaveLength(2)
-  expect(render("no-match")).not.toMatch(/data-model=|data-copy-name|portico\//)
+  expect(render("no-match")).not.toMatch(/data-model=|data-copy-name|tollarch\//)
 })
 
 it.each([true, false])("uses just the model directory for fixed names (key-only=%s)", keyOnly => {
@@ -220,8 +220,8 @@ it("flags fixed model names whose primary target was removed or disabled in Slot
     { key: "disabled-m", s: { status: "disabled" } },
   ] as unknown as Model[]
   const list: Slot[] = [
-    { name: "portico/broken", primary_model: "removed-m", revision: 1 },
-    { name: "portico/degraded", primary_model: "disabled-m", fallback_models: ["beta"], revision: 1 },
+    { name: "tollarch/broken", primary_model: "removed-m", revision: 1 },
+    { name: "tollarch/degraded", primary_model: "disabled-m", fallback_models: ["beta"], revision: 1 },
   ]
   const html = renderToStaticMarkup(createElement(I18nProvider, {
     children: createElement(SlotsPanel, {
@@ -253,19 +253,19 @@ it("skips disabled models when choosing default target and blocks add when none 
 
   const slots: Slot[] = [
     { name: "coding", primary_model: "a", fallback_models: ["b", "c"], revision: 1 },
-    { name: "portico/coding", primary_model: "x", fallback_models: ["b", "d"], revision: 3 },
+    { name: "tollarch/coding", primary_model: "x", fallback_models: ["b", "d"], revision: 3 },
   ]
-  expect(filterFullSlotNames(slots, "coding").map(s => s.name)).toEqual(["coding", "portico/coding"])
-  expect(filterFullSlotNames(slots, "portico/").map(s => s.name)).toEqual(["portico/coding"])
+  expect(filterFullSlotNames(slots, "coding").map(s => s.name)).toEqual(["coding", "tollarch/coding"])
+  expect(filterFullSlotNames(slots, "tollarch/").map(s => s.name)).toEqual(["tollarch/coding"])
   expect(computePreservedFallbacks(slots[1], "y")).toEqual(["b", "d"])
   expect(computePreservedFallbacks(slots[1], "b")).toEqual(["d"])
   expect(buildSlotChangePreview({
-    name: "portico/coding",
+    name: "tollarch/coding",
     existing: slots[1],
     nextPrimary: "y",
     targetAvailable: true,
   })).toEqual({
-    name: "portico/coding",
+    name: "tollarch/coding",
     isCreate: false,
     previousPrimary: "x",
     nextPrimary: "y",
@@ -278,13 +278,13 @@ it("skips disabled models when choosing default target and blocks add when none 
 it("can revisit only the audited last change after reopening fixed names", () => {
   const current = { name, revision: 2, primary_model: "beta", review_supported: true as const }
   const previous = { primary_model: "alpha", fallback_models: ["beta", "gamma"] }
-  const peer = { ...current, name: "portico/fast" }
+  const peer = { ...current, name: "tollarch/fast" }
   const slots = [{ ...current, previous }, peer]
   const html = renderToStaticMarkup(createElement(I18nProvider, {
     children: createElement(SlotsPanel, { models: [], slots, loading: false, error: null, reload: vi.fn() }),
   }))
-  expect(html).toContain('data-testid="slot-last-change-portico/coding"')
-  expect(html).not.toContain('data-testid="slot-last-change-portico/fast"')
+  expect(html).toContain('data-testid="slot-last-change-tollarch/coding"')
+  expect(html).not.toContain('data-testid="slot-last-change-tollarch/fast"')
   expect(html).not.toContain('data-testid="slot-confirm-rollback"')
   expect(validSlots({ slots })).toBe(true)
   const invalid = [{ ...current, previous: { ...previous, fallback_models: ["beta", "beta"] } }]

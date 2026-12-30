@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/quota"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/quota"
 )
 
 // BudgetDetail carries the amounts in the budget's own currency.
@@ -43,6 +43,8 @@ const (
 	hintRenewConnectCode
 	hintMetricsAccess
 	hintAvailableModel
+	hintReportUnreadable
+	hintReportInvalid
 )
 
 var requestHints = map[safeRequestHint]map[string]string{
@@ -52,7 +54,7 @@ var requestHints = map[safeRequestHint]map[string]string{
 	hintAlreadyGranted:    {"en": "You already have access to this capability.", "zh-CN": "你已有此项权限。"},
 	hintSelfOffboard:      {"en": "Ask another administrator to disable your account.", "zh-CN": "请让另一位管理员停用你的账号。"},
 	hintConnectFields:     {"en": "Provide a hostname, client, and connect code.", "zh-CN": "请填写主机名、客户端和接入码。"},
-	hintPublicURL:         {"en": "Configure a valid Portico public URL.", "zh-CN": "请配置有效的 Portico 对外地址。"},
+	hintPublicURL:         {"en": "Configure a valid Tollarch public URL.", "zh-CN": "请配置有效的 Tollarch 对外地址。"},
 	hintConnectStorage:    {"en": "Configure persistent storage to enable command-line sign-in.", "zh-CN": "请配置持久化存储以启用命令行登录。"},
 	hintInvalidTo:         {"en": "Enter a valid end time in RFC 3339 format.", "zh-CN": "请按 RFC 3339 格式填写结束时间。"},
 	hintInvalidFrom:       {"en": "Enter a valid start time in RFC 3339 format.", "zh-CN": "请按 RFC 3339 格式填写开始时间。"},
@@ -60,7 +62,9 @@ var requestHints = map[safeRequestHint]map[string]string{
 	hintHistoryRange:      {"en": "Choose a time range of at most 90 days.", "zh-CN": "请选择不超过 90 天的时间范围。"},
 	hintStatsWindow:       {"en": "Omit from and to, and choose a window of at most 24 hours that is a positive multiple of the whole-minute bucket.", "zh-CN": "请省略 from 和 to，选择不超过 24 小时的时间窗口；窗口须为分桶时长的正整数倍，分桶按整分钟设置。"},
 	hintMetricsAccess:     {"en": "Configure a metrics token or connect from the server itself.", "zh-CN": "请配置指标访问令牌，或从服务器本机访问。"},
-	hintRenewConnectCode:  {"en": "This connect code is invalid, expired or already used. Install the current portico from the Command line page, then run portico login.", "zh-CN": "接入码无效、已过期或已使用。请在「命令行工具」页安装新版 portico，再运行 portico login。"},
+	hintRenewConnectCode:  {"en": "This connect code is invalid, expired or already used. Install the current tollarch from the Command line page, then run tollarch login.", "zh-CN": "接入码无效、已过期或已使用。请在「命令行工具」页安装新版 tollarch，再运行 tollarch login。"},
+	hintReportUnreadable:  {"en": "The usage report file could not be read. Check that reports/<source>.usage.json exists, is readable by Tollarch, and is at most 32 KB.", "zh-CN": "无法读取用量报告文件。请确认 reports/<source>.usage.json 存在、Tollarch 有读取权限且不超过 32 KB。"},
+	hintReportInvalid:     {"en": "The usage report file is not valid for this plugin. Check that it contains valid usage report JSON matching this plugin.", "zh-CN": "用量报告文件内容不符合此插件要求。请确认其中包含适用于此插件的有效用量报告 JSON。"},
 }
 
 func (h safeRequestHint) Error() string { return requestHints[h][serverFallbackLocale] }
@@ -98,13 +102,13 @@ var consoleInvalidRequest = errorTranslations{
 // guardrailPolicyUnread belongs to guardrail_policy_unavailable while the policy
 // only could not be read. Nobody has to replace it then.
 var guardrailPolicyUnread = errorTranslations{
-	"en":    {"Portico could not read the guardrail policy for this attempt.", "Try again shortly. If the problem continues, share the request ID with your administrator."},
-	"zh-CN": {"Portico 暂时读不到护栏策略，已停止本次尝试。", "请稍后重试。如果问题持续，请把请求 ID 发给管理员。"},
+	"en":    {"Tollarch could not read the guardrail policy for this attempt.", "Try again shortly. If the problem continues, share the request ID with your administrator."},
+	"zh-CN": {"Tollarch 暂时读不到护栏策略，已停止本次尝试。", "请稍后重试。如果问题持续，请把请求 ID 发给管理员。"},
 }
 
 var guardrailPolicyAfterAttempt = errorTranslations{
-	"en":    {"Portico could not read the guardrail policy. An earlier provider may have received the request.", "Check the request ID with your administrator before sending it again."},
-	"zh-CN": {"Portico 暂时读不到护栏策略。之前的供应商可能已收到请求。", "请先把请求 ID 交给管理员核实，避免重复发送。"},
+	"en":    {"Tollarch could not read the guardrail policy. An earlier provider may have received the request.", "Check the request ID with your administrator before sending it again."},
+	"zh-CN": {"Tollarch 暂时读不到护栏策略。之前的供应商可能已收到请求。", "请先把请求 ID 交给管理员核实，避免重复发送。"},
 }
 
 var errorCatalog = map[string]errorTranslations{
@@ -125,16 +129,16 @@ var errorCatalog = map[string]errorTranslations{
 		"zh-CN": {"共享演示的名额已用完，暂时无法继续添加或修改。", "数据定期重置，请稍后再试，或使用本地演示。"},
 	},
 	secretDetected: {
-		"en":    {"Portico blocked this attempt because the request appears to contain a credential.", "Remove the credential from the request and try again."},
-		"zh-CN": {"请求中可能含有密钥，Portico 已阻止本次尝试。", "请移除密钥后重试。"},
+		"en":    {"Tollarch blocked this attempt because the request appears to contain a credential.", "Remove the credential from the request and try again."},
+		"zh-CN": {"请求中可能含有密钥，Tollarch 已阻止本次尝试。", "请移除密钥后重试。"},
 	},
 	"unauthenticated": {
 		"en":    {"You are not signed in, or your key or account is no longer valid.", "Sign in again or create a personal key in Personal keys. If your account is disabled, contact your administrator."},
 		"zh-CN": {"你尚未登录，或密钥无效、已撤销，也可能是账号已停用。", "请重新登录，或在「个人密钥」创建个人密钥。如果账号已停用，请联系管理员。"},
 	},
 	"origin_mismatch": {
-		"en":    {"This address does not match Portico's public URL.", "Open the configured address or ask your administrator to correct it."},
-		"zh-CN": {"当前地址与 Portico 的对外地址不一致。", "请打开配置的地址，或联系管理员更正对外地址。"},
+		"en":    {"This address does not match Tollarch's public URL.", "Open the configured address or ask your administrator to correct it."},
+		"zh-CN": {"当前地址与 Tollarch 的对外地址不一致。", "请打开配置的地址，或联系管理员更正对外地址。"},
 	},
 	"not_entitled": {
 		"en":    {"Your account does not have access to this resource.", "Open Models & limits to request model access. For other permissions, contact your administrator."},
@@ -169,19 +173,19 @@ var errorCatalog = map[string]errorTranslations{
 		"zh-CN": {"请求过大。", "请缩短输入或移除附件后再试。"},
 	},
 	"upload_incomplete": {
-		"en":    {"The request did not arrive completely.", "Check the network between your client and Portico, or send a shorter request, and try again."},
-		"zh-CN": {"请求没有完整传到。", "请检查客户端到 Portico 的网络，或缩短请求后重试。"},
+		"en":    {"The request did not arrive completely.", "Check the network between your client and Tollarch, or send a shorter request, and try again."},
+		"zh-CN": {"请求没有完整传到。", "请检查客户端到 Tollarch 的网络，或缩短请求后重试。"},
 	},
 	"ledger_unavailable": {
-		"en":    {"Portico could not check your access or usage at the moment.", "Try again shortly. If the problem continues, share the request ID with your administrator."},
-		"zh-CN": {"Portico 暂时无法核实你的权限或用量。", "请稍后重试。如果问题持续，请把请求 ID 发给管理员。"},
+		"en":    {"Tollarch could not check your access or usage at the moment.", "Try again shortly. If the problem continues, share the request ID with your administrator."},
+		"zh-CN": {"Tollarch 暂时无法核实你的权限或用量。", "请稍后重试。如果问题持续，请把请求 ID 发给管理员。"},
 	},
 	"session_not_ended": {
-		"en":    {"This browser is signed out, but Portico could not end the session on its side.", "If somebody else may have a copy of the session, sign in again, open Account and choose Sign out everywhere else."},
-		"zh-CN": {"这个浏览器已经退出登录，但 Portico 没能在服务端结束这个会话。", "如果担心会话被别人拿到，请重新登录，在「账号」页面选择「退出其他登录」。"},
+		"en":    {"This browser is signed out, but Tollarch could not end the session on its side.", "If somebody else may have a copy of the session, sign in again, open Account and choose Sign out everywhere else."},
+		"zh-CN": {"这个浏览器已经退出登录，但 Tollarch 没能在服务端结束这个会话。", "如果担心会话被别人拿到，请重新登录，在「账号」页面选择「退出其他登录」。"},
 	},
 	"guardrail_policy_unavailable": {
-		"en":    {"Portico could not load the saved guardrail policy for this attempt.", "Ask your administrator to repair or replace the guardrail policy in Settings -> Guardrails."},
+		"en":    {"Tollarch could not load the saved guardrail policy for this attempt.", "Ask your administrator to repair or replace the guardrail policy in Settings -> Guardrails."},
 		"zh-CN": {"无法加载已保存的护栏策略，已停止本次尝试。", "请让管理员在「设置 › 安全护栏」修复或替换护栏策略。"},
 	},
 	"guardrail_policy_unusable": {
@@ -217,16 +221,16 @@ var errorCatalog = map[string]errorTranslations{
 		"zh-CN": {"缺少额度计算所需的汇率。", "请联系管理员在设置中添加该汇率。"},
 	},
 	"request_cost_unbounded": {
-		"en":    {"Portico could not estimate the maximum cost under your spending limit. The blocked attempt was not sent to the provider.", "Set a valid output token limit for your API. If the input cannot be estimated, try a text-only request without provider-run tools."},
-		"zh-CN": {"Portico 无法估算本次调用的最高费用来核对额度，已拦截此次尝试，未发送给供应商。", "请按所用 API 设置有效的输出 Token 上限。若输入仍无法估算，请改用纯文本，并移除由供应商运行的工具。"},
+		"en":    {"Tollarch could not estimate the maximum cost under your spending limit. The blocked attempt was not sent to the provider.", "Set a valid output token limit for your API. If the input cannot be estimated, try a text-only request without provider-run tools."},
+		"zh-CN": {"Tollarch 无法估算本次调用的最高费用来核对额度，已拦截此次尝试，未发送给供应商。", "请按所用 API 设置有效的输出 Token 上限。若输入仍无法估算，请改用纯文本，并移除由供应商运行的工具。"},
 	},
 	"unpriced_model": {
 		"en":    {"This model has no price configured.", "Ask your administrator to set a price or choose another model."},
 		"zh-CN": {"此模型尚未设置价格。", "请联系管理员设置价格，或选择其他模型。"},
 	},
 	"setup_required": {
-		"en":    {"Portico setup is incomplete.", "Ask your administrator to complete setup at /setup."},
-		"zh-CN": {"Portico 尚未完成初始化。", "请联系管理员在 /setup 完成设置。"},
+		"en":    {"Tollarch setup is incomplete.", "Ask your administrator to complete setup at /setup."},
+		"zh-CN": {"Tollarch 尚未完成初始化。", "请联系管理员在 /setup 完成设置。"},
 	},
 	"upstream_credential_rejected": {
 		"en":    {"The model provider could not sign in with the configured account.", "Ask your administrator to update the provider account."},
@@ -241,20 +245,20 @@ var errorCatalog = map[string]errorTranslations{
 		"zh-CN": {"供应商未在已配置的地址提供此模型。", "请选择其他模型，或请管理员检查模型配置。"},
 	},
 	"unsupported_request_format": {
-		"en":    {"Portico cannot translate this request to a format the model accepts.", "Choose another model, or remove what this model cannot take, such as tool settings. The API reference shows the API formats each model accepts."},
-		"zh-CN": {"Portico 无法将此请求转换成模型接受的格式。", "请换一个模型，或去掉此模型不支持的内容，例如工具设置。「API 参考」列出每个模型支持的接口格式。"},
+		"en":    {"Tollarch cannot translate this request to a format the model accepts.", "Choose another model, or remove what this model cannot take, such as tool settings. The API reference shows the API formats each model accepts."},
+		"zh-CN": {"Tollarch 无法将此请求转换成模型接受的格式。", "请换一个模型，或去掉此模型不支持的内容，例如工具设置。「API 参考」列出每个模型支持的接口格式。"},
 	},
 	"invalid_session_pin": {
-		"en":    {"This session pin cannot be used for this request.", "Send the X-Portico-Session-Pin value from a recent reply of this model with no provider filter that excludes it, or send the request without a pin."},
-		"zh-CN": {"此会话固定令牌不能用于本次请求。", "请回传本模型近期回复中的 X-Portico-Session-Pin 值，且不要用供应商筛选排除它；也可以不带固定令牌重新发送。"},
+		"en":    {"This session pin cannot be used for this request.", "Send the X-Tollarch-Session-Pin value from a recent reply of this model with no provider filter that excludes it, or send the request without a pin."},
+		"zh-CN": {"此会话固定令牌不能用于本次请求。", "请回传本模型近期回复中的 X-Tollarch-Session-Pin 值，且不要用供应商筛选排除它；也可以不带固定令牌重新发送。"},
 	},
 	"provider_conflict": {
 		"en":    {"The provider in the model name conflicts with the routing policy.", "Use matching provider filters or remove the conflicting filter."},
 		"zh-CN": {"模型名称指定的供应商与供应商路由策略冲突。", "请使用一致的供应商筛选条件，或移除冲突的筛选条件。"},
 	},
 	"session_pin_required": {
-		"en":    {"This conversation contains model history that only the service which produced it can read.", "Send the X-Portico-Session-Pin value from that reply with this request, or start a new conversation."},
-		"zh-CN": {"此会话包含只有原服务才能读取的模型历史。", "请在本次请求中带上那次回复的 X-Portico-Session-Pin 值，或开始新的会话。"},
+		"en":    {"This conversation contains model history that only the service which produced it can read.", "Send the X-Tollarch-Session-Pin value from that reply with this request, or start a new conversation."},
+		"zh-CN": {"此会话包含只有原服务才能读取的模型历史。", "请在本次请求中带上那次回复的 X-Tollarch-Session-Pin 值，或开始新的会话。"},
 	},
 	"unsupported_model_input": {
 		"en":    {"This model does not accept part of the request input.", "Open Models & limits to check which input formats this model supports."},
@@ -269,8 +273,8 @@ var errorCatalog = map[string]errorTranslations{
 		"zh-CN": {"此模型未开启视频输入。", "请移除视频，或在「模型与额度」选择接受视频的模型。"},
 	},
 	"video_link_unsupported": {
-		"en":    {"The address of the video is not a public web link, or it names an uploaded file.", "Use an http or https address that is open to everyone and holds no user name, or put the clip into the request as base64 data, up to 8 MiB. Members share the account at the provider, so Portico passes on no file IDs."},
-		"zh-CN": {"视频地址不是公网链接，或者指向已上传的文件。", "请使用公网可以打开、不含用户名的 http 或 https 地址，或把视频以 base64 数据放进请求，最大 8 MiB。供应商账号由成员共用，因此 Portico 不转发文件 ID。"},
+		"en":    {"The address of the video is not a public web link, or it names an uploaded file.", "Use an http or https address that is open to everyone and holds no user name, or put the clip into the request as base64 data, up to 8 MiB. Members share the account at the provider, so Tollarch passes on no file IDs."},
+		"zh-CN": {"视频地址不是公网链接，或者指向已上传的文件。", "请使用公网可以打开、不含用户名的 http 或 https 地址，或把视频以 base64 数据放进请求，最大 8 MiB。供应商账号由成员共用，因此 Tollarch 不转发文件 ID。"},
 	},
 	"video_type_unsupported": {
 		"en":    {"The clip is not base64 data with a video type.", "Name the type of the file and send it as base64, for example data:video/mp4;base64, and then the data."},
@@ -301,8 +305,8 @@ var rateLimitedRecoveryMessages = map[string]string{
 }
 
 var unsupportedTranslationFormats = map[string]string{
-	"en":    "Portico cannot translate a request that uses %s.",
-	"zh-CN": "Portico 无法转换包含%s的请求。",
+	"en":    "Tollarch cannot translate a request that uses %s.",
+	"zh-CN": "Tollarch 无法转换包含%s的请求。",
 }
 
 var unknownModelMessages = map[string]string{
@@ -318,16 +322,16 @@ var unknownModelSuggestions = map[string]string{
 var errorMessageSeparators = map[string]string{"en": " ", "zh-CN": ""}
 
 // writeContextTooLongError answers an unaccepted context_too_long rejection in
-// the caller's own API wire format with Portico's own gateway message and
+// the caller's own API wire format with Tollarch's own gateway message and
 // gateway request_id so coding clients compact history and continue (#286).
 func writeContextTooLongError(w http.ResponseWriter, api modelAPI, requestID string) {
 	if requestID == "" {
-		requestID = w.Header().Get("X-Portico-Request-Id")
+		requestID = w.Header().Get("X-Tollarch-Request-Id")
 	}
 	if requestID == "" {
 		requestID = newID()
 	}
-	w.Header().Set("X-Portico-Request-Id", requestID)
+	w.Header().Set("X-Tollarch-Request-Id", requestID)
 	w.Header().Del("X-Request-Id")
 	setRetryAdvice(w.Header(), retryUseless)
 	switch api {
@@ -415,10 +419,10 @@ type catalogErrorBody struct {
 
 // actionableErrorBody also serves inline trials, which use their own ok envelope.
 func actionableErrorBody(w http.ResponseWriter, code, typ string, err error) (catalogErrorBody, any) {
-	id := w.Header().Get("X-Portico-Request-Id")
+	id := w.Header().Get("X-Tollarch-Request-Id")
 	if id == "" {
 		id = newID()
-		w.Header().Set("X-Portico-Request-Id", id)
+		w.Header().Set("X-Tollarch-Request-Id", id)
 	}
 	lang, modelAPI := "en", false
 	if sw, ok := w.(*statusWriter); ok {
@@ -441,7 +445,7 @@ func actionableErrorBody(w http.ResponseWriter, code, typ string, err error) (ca
 		}
 	case errors.Is(err, errSlotBindingChanged):
 		texts = errorTranslations{
-			"en":    {"The model for this name changed before Portico sent the request.", "Try the request again."},
+			"en":    {"The model for this name changed before Tollarch sent the request.", "Try the request again."},
 			"zh-CN": {"发送请求前，此名称对应的模型已更改。", "请重试。"},
 		}
 	case code == "invalid_request" && !modelAPI:
@@ -465,7 +469,7 @@ func actionableErrorBody(w http.ResponseWriter, code, typ string, err error) (ca
 		body.ExpectedOrigin = string(mismatch)
 	case code == "request_cost_unbounded" && errors.Is(err, errAutomaticSearch):
 		copy = localized(errorTranslations{
-			"en":    {"This model always searches the web. Portico cannot bound its cost under a spending limit.", "Choose another model."},
+			"en":    {"This model always searches the web. Tollarch cannot bound its cost under a spending limit.", "Choose another model."},
 			"zh-CN": {"此模型每次都会联网搜索，网关无法在花费上限内确定最高费用。", "请选择其他模型。"},
 		}, lang)
 	case code == "request_cost_unbounded" && errors.Is(err, errProviderTool):
@@ -536,6 +540,12 @@ func actionableErrorBody(w http.ResponseWriter, code, typ string, err error) (ca
 	if !modelAPI && errors.As(err, &hint) {
 		if text, ok := requestHints[hint]; ok {
 			copy.next = localized(text, lang)
+		}
+		switch hint {
+		case hintReportUnreadable:
+			param = "report_unreadable"
+		case hintReportInvalid:
+			param = "report_invalid"
 		}
 	}
 	if advice, ok := searchAdvice(err, lang); ok {
@@ -818,9 +828,9 @@ func (providerToolError) Error() string { return quota.ErrNoBound.Error() }
 func (providerToolError) Unwrap() error { return quota.ErrNoBound }
 
 var providerToolRefusal = errorTranslations{
-	"en": {"Portico could not estimate the maximum cost under your spending limit, because the provider runs a tool of this request, such as web search. The blocked attempt was not sent to the provider.",
+	"en": {"Tollarch could not estimate the maximum cost under your spending limit, because the provider runs a tool of this request, such as web search. The blocked attempt was not sent to the provider.",
 		`Turn that tool off in your client and try again. For web search, use POST /v1/search if your group has access. In Codex, set web_search = "disabled" in ~/.codex/config.toml.`},
-	"zh-CN": {"请求中有由供应商运行的工具（例如联网搜索），Portico 无法估算本次调用的最高费用来核对额度，已拦截此次尝试，未发送给供应商。",
+	"zh-CN": {"请求中有由供应商运行的工具（例如联网搜索），Tollarch 无法估算本次调用的最高费用来核对额度，已拦截此次尝试，未发送给供应商。",
 		`请在客户端关闭该工具后重试。如果分组已获搜索权限，可改用 POST /v1/search。Codex 请在 ~/.codex/config.toml 中设置 web_search = "disabled"。`},
 }
 
@@ -834,16 +844,16 @@ func (clipUnboundedError) Error() string { return quota.ErrNoBound.Error() }
 func (clipUnboundedError) Unwrap() error { return quota.ErrNoBound }
 
 var clipUnboundedRefusal = errorTranslations{
-	"en": {"Portico could not estimate the maximum cost of this video under your spending limit, because it does not know the longest input of the model. The blocked attempt was not sent to the provider.",
+	"en": {"Tollarch could not estimate the maximum cost of this video under your spending limit, because it does not know the longest input of the model. The blocked attempt was not sent to the provider.",
 		"Choose another model that accepts video in Models & limits, or ask your administrator to exclude this model from the limits."},
-	"zh-CN": {"Portico 不知道此模型的最大输入长度，无法估算这段视频的最高费用来核对额度，已拦截此次尝试，未发送给供应商。",
+	"zh-CN": {"Tollarch 不知道此模型的最大输入长度，无法估算这段视频的最高费用来核对额度，已拦截此次尝试，未发送给供应商。",
 		"请在「模型与额度」选择其他接受视频的模型，或请管理员把此模型设为不计入额度。"},
 }
 
 var clipOverLimitRefusal = errorTranslations{
-	"en": {"A request with this video can cost up to %s, more than the whole spending limit of %s. Portico sets aside the price of the longest input of the model, because the provider counts a video only afterwards. The blocked attempt was not sent to the provider.",
+	"en": {"A request with this video can cost up to %s, more than the whole spending limit of %s. Tollarch sets aside the price of the longest input of the model, because the provider counts a video only afterwards. The blocked attempt was not sent to the provider.",
 		"Choose a cheaper model that accepts video in Models & limits, or ask your administrator to raise the limit."},
-	"zh-CN": {"带这段视频的请求最多可能花费 %s，超过了总共 %s 的花费上限。供应商事后才计算视频用量，因此 Portico 会先按模型最大输入的费用预留额度。已拦截此次尝试，未发送给供应商。",
+	"zh-CN": {"带这段视频的请求最多可能花费 %s，超过了总共 %s 的花费上限。供应商事后才计算视频用量，因此 Tollarch 会先按模型最大输入的费用预留额度。已拦截此次尝试，未发送给供应商。",
 		"请在「模型与额度」选择更便宜的、接受视频的模型，或请管理员调高上限。"},
 }
 

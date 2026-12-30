@@ -42,7 +42,7 @@ type Definition struct {
 	failures        []failureRule    // documented failure classifications specific to this supplier
 	behavior        *Behavior        // optional supplier request/response rules
 	// listPrice reads the documented pricing field of a compatible directory.
-	// nil means that the list states no price Portico can use.
+	// nil means that the list states no price Tollarch can use.
 	listPrice func(item compatibleModelItem) listPrice
 }
 
@@ -168,7 +168,7 @@ func suggested(vendor, model, label, protocol, baseURL string) Deployment {
 	slug := strings.NewReplacer(".", "-", "/", "-", "_", "-").Replace(strings.ToLower(model))
 	return Deployment{Model: model, Label: label + " · " + client, Protocol: protocol, BaseURL: baseURL,
 		PublicModel: strings.ReplaceAll(model, "/", ":"), Name: label + " · " + client, ChannelID: slug + "-" + suffix,
-		CredentialEnv: "PORTICO_CHANNEL_KEY_" + strings.ToUpper(vendor)}
+		CredentialEnv: "TOLLARCH_CHANNEL_KEY_" + strings.ToUpper(vendor)}
 }
 
 func balanceVendor(rawURL string) *Definition {

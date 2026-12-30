@@ -11,11 +11,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/auth"
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/config"
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/auth"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/config"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 func TestAdminChannelsOverlayCooldownAndCredentialPaused(t *testing.T) {
@@ -23,22 +23,22 @@ func TestAdminChannelsOverlayCooldownAndCredentialPaused(t *testing.T) {
 	now := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
 	e.g.SetRouterClock(func() time.Time { return now })
 
-	t.Setenv("PORTICO_CHANNEL_KEY_OPENAI", "test-w3a-overlay-key-0001")
+	t.Setenv("TOLLARCH_CHANNEL_KEY_OPENAI", "test-w3a-overlay-key-0001")
 	saved := make(map[string]Channel)
 	for _, ch := range []Channel{
 		{
 			ID: "ch-cool", Name: "Cooling", Protocol: "openai-chat",
-			BaseURL: "https://api.openai.com/v1", CredentialEnv: "PORTICO_CHANNEL_KEY_OPENAI",
+			BaseURL: "https://api.openai.com/v1", CredentialEnv: "TOLLARCH_CHANNEL_KEY_OPENAI",
 			PublicModel: "gpt-4o", UpstreamModel: "gpt-4o", Enabled: true,
 		},
 		{
 			ID: "ch-paused", Name: "Paused", Protocol: "openai-chat",
-			BaseURL: "https://api.openai.com/v1", CredentialEnv: "PORTICO_CHANNEL_KEY_OPENAI",
+			BaseURL: "https://api.openai.com/v1", CredentialEnv: "TOLLARCH_CHANNEL_KEY_OPENAI",
 			PublicModel: "gpt-4o", UpstreamModel: "gpt-4o", Enabled: true,
 		},
 		{
 			ID: "ch-off", Name: "Disabled", Protocol: "openai-chat",
-			BaseURL: "https://api.openai.com/v1", CredentialEnv: "PORTICO_CHANNEL_KEY_OPENAI",
+			BaseURL: "https://api.openai.com/v1", CredentialEnv: "TOLLARCH_CHANNEL_KEY_OPENAI",
 			PublicModel: "gpt-4o", UpstreamModel: "gpt-4o", Enabled: false,
 		},
 	} {
@@ -169,8 +169,8 @@ func TestAdminChannelsModelSummariesGroupsSpeedAndMixedUpstreams(t *testing.T) {
 	e := setup(t)
 	now := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
 	e.g.SetRouterClock(func() time.Time { return now })
-	t.Setenv("PORTICO_CHANNEL_KEY_OPENAI", "test-model-summary-openai-key-0001")
-	t.Setenv("PORTICO_CHANNEL_KEY_OPENROUTER", "test-model-summary-openrouter-key-0002")
+	t.Setenv("TOLLARCH_CHANNEL_KEY_OPENAI", "test-model-summary-openai-key-0001")
+	t.Setenv("TOLLARCH_CHANNEL_KEY_OPENROUTER", "test-model-summary-openrouter-key-0002")
 
 	// 建立两个供应商账号：同一对外模型挂不同供应商模型，另建一个未定价模型。
 	createConn := func(payload map[string]any) {
@@ -184,7 +184,7 @@ func TestAdminChannelsModelSummariesGroupsSpeedAndMixedUpstreams(t *testing.T) {
 		"id":             "openai-primary",
 		"name":           "OpenAI Primary",
 		"base_url":       "https://api.openai.com/v1",
-		"credential_env": "PORTICO_CHANNEL_KEY_OPENAI",
+		"credential_env": "TOLLARCH_CHANNEL_KEY_OPENAI",
 		"proxy":          "direct",
 		"deployments": []map[string]any{
 			{
@@ -214,7 +214,7 @@ func TestAdminChannelsModelSummariesGroupsSpeedAndMixedUpstreams(t *testing.T) {
 		"id":             "openrouter-backup",
 		"name":           "OpenRouter Backup",
 		"base_url":       "https://openrouter.ai/api/v1",
-		"credential_env": "PORTICO_CHANNEL_KEY_OPENROUTER",
+		"credential_env": "TOLLARCH_CHANNEL_KEY_OPENROUTER",
 		"proxy":          "direct",
 		"deployments": []map[string]any{
 			{
@@ -382,10 +382,10 @@ func TestAdminChannelsLedgerUnavailableAndMidStreamError(t *testing.T) {
 		e := setup(t)
 		now := time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
 		e.g.SetRouterClock(func() time.Time { return now })
-		t.Setenv("PORTICO_CHANNEL_KEY_OPENAI", "test-nil-ledger-key-0001")
+		t.Setenv("TOLLARCH_CHANNEL_KEY_OPENAI", "test-nil-ledger-key-0001")
 		if _, err := e.g.saveChannel(Channel{
 			ID: "dep-nil", Name: "Primary", Protocol: "openai-chat",
-			BaseURL: "https://api.openai.com/v1", CredentialEnv: "PORTICO_CHANNEL_KEY_OPENAI",
+			BaseURL: "https://api.openai.com/v1", CredentialEnv: "TOLLARCH_CHANNEL_KEY_OPENAI",
 			PublicModel: "gpt-nil", UpstreamModel: "gpt-5.1", Enabled: true,
 		}, true); err != nil {
 			t.Fatal(err)
@@ -426,10 +426,10 @@ func TestAdminChannelsLedgerUnavailableAndMidStreamError(t *testing.T) {
 		if err := e.g.Ledger.AttachStore(store); err != nil {
 			t.Fatal(err)
 		}
-		t.Setenv("PORTICO_CHANNEL_KEY_OPENAI", "test-mid-err-key-0001")
+		t.Setenv("TOLLARCH_CHANNEL_KEY_OPENAI", "test-mid-err-key-0001")
 		if _, err := e.g.saveChannel(Channel{
 			ID: "dep-mid", Name: "Primary", Protocol: "openai-chat",
-			BaseURL: "https://api.openai.com/v1", CredentialEnv: "PORTICO_CHANNEL_KEY_OPENAI",
+			BaseURL: "https://api.openai.com/v1", CredentialEnv: "TOLLARCH_CHANNEL_KEY_OPENAI",
 			PublicModel: "gpt-mid", UpstreamModel: "gpt-5.1", Enabled: true,
 		}, true); err != nil {
 			t.Fatal(err)
@@ -493,20 +493,20 @@ func TestAdminChannelsFailoverRequestCountingAndNoChargeAttempts(t *testing.T) {
 	e := setup(t)
 	now := time.Date(2026, 12, 5, 11, 0, 0, 0, time.UTC)
 	e.g.SetRouterClock(func() time.Time { return now })
-	t.Setenv("PORTICO_CHANNEL_KEY_OPENAI", "test-fo-openai-key-0001")
-	t.Setenv("PORTICO_CHANNEL_KEY_OPENROUTER", "test-fo-or-key-0001")
+	t.Setenv("TOLLARCH_CHANNEL_KEY_OPENAI", "test-fo-openai-key-0001")
+	t.Setenv("TOLLARCH_CHANNEL_KEY_OPENROUTER", "test-fo-or-key-0001")
 
 	if _, err := e.g.saveChannel(Channel{
 		ID: "dep-fo-primary", ConnectionID: "conn-openai",
 		Name: "OpenAI", Protocol: "openai-chat", BaseURL: "https://api.openai.com/v1",
-		CredentialEnv: "PORTICO_CHANNEL_KEY_OPENAI", PublicModel: "gpt-fo", UpstreamModel: "gpt-5.1", Enabled: true, Priority: 10,
+		CredentialEnv: "TOLLARCH_CHANNEL_KEY_OPENAI", PublicModel: "gpt-fo", UpstreamModel: "gpt-5.1", Enabled: true, Priority: 10,
 	}, true); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.g.saveChannel(Channel{
 		ID: "dep-fo-backup", ConnectionID: "conn-openrouter",
 		Name: "OpenRouter", Protocol: "openai-chat", BaseURL: "https://openrouter.ai/api/v1",
-		CredentialEnv: "PORTICO_CHANNEL_KEY_OPENROUTER", PublicModel: "gpt-fo", UpstreamModel: "openai/gpt-5.1", Enabled: true, Priority: 5,
+		CredentialEnv: "TOLLARCH_CHANNEL_KEY_OPENROUTER", PublicModel: "gpt-fo", UpstreamModel: "openai/gpt-5.1", Enabled: true, Priority: 5,
 	}, true); err != nil {
 		t.Fatal(err)
 	}
@@ -597,26 +597,26 @@ func TestAdminChannelsFailoverRequestCountingAndNoChargeAttempts(t *testing.T) {
 
 func TestAdminChannelsProvidersAddressingRule(t *testing.T) {
 	e := setup(t)
-	t.Setenv("PORTICO_CHANNEL_KEY_OPENAI", "test-addr-openai-0001")
-	t.Setenv("PORTICO_CHANNEL_KEY_OPENROUTER", "test-addr-or-0001")
+	t.Setenv("TOLLARCH_CHANNEL_KEY_OPENAI", "test-addr-openai-0001")
+	t.Setenv("TOLLARCH_CHANNEL_KEY_OPENROUTER", "test-addr-or-0001")
 	for _, ch := range []Channel{
 		// providerID 稍后与静态插件限定名 "openai/gpt-addr" 冲突，不得出现在 summary.Providers。
 		{
 			ID: "dep-conflict", ConnectionID: "c1", Name: "Conflict",
 			Protocol: "openai-chat", BaseURL: "https://api.openai.com/v1",
-			CredentialEnv: "PORTICO_CHANNEL_KEY_OPENAI", PublicModel: "gpt-addr", UpstreamModel: "gpt-5.1", Enabled: true,
+			CredentialEnv: "TOLLARCH_CHANNEL_KEY_OPENAI", PublicModel: "gpt-addr", UpstreamModel: "gpt-5.1", Enabled: true,
 		},
 		// 模拟存量空 providerID 渠道（尽管 BaseURL 可识别为 openai），不得回退用 SupplierID 伪造寻址项。
 		{
 			ID: "dep-no-pid", Name: "Legacy No ProviderID",
 			Protocol: "openai-chat", BaseURL: "https://api.openai.com/v1",
-			CredentialEnv: "PORTICO_CHANNEL_KEY_OPENAI", PublicModel: "gpt-addr", UpstreamModel: "gpt-5.1", Enabled: true,
+			CredentialEnv: "TOLLARCH_CHANNEL_KEY_OPENAI", PublicModel: "gpt-addr", UpstreamModel: "gpt-5.1", Enabled: true,
 		},
 		// 有效 providerID 且无冲突，应出现在 summary.Providers。
 		{
 			ID: "dep-valid", ConnectionID: "c2", Name: "Valid OpenRouter",
 			Protocol: "openai-chat", BaseURL: "https://openrouter.ai/api/v1",
-			CredentialEnv: "PORTICO_CHANNEL_KEY_OPENROUTER", PublicModel: "gpt-addr", UpstreamModel: "openai/gpt-5.1", Enabled: true,
+			CredentialEnv: "TOLLARCH_CHANNEL_KEY_OPENROUTER", PublicModel: "gpt-addr", UpstreamModel: "openai/gpt-5.1", Enabled: true,
 		},
 	} {
 		if _, err := e.g.saveChannel(ch, true); err != nil {

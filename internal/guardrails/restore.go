@@ -5,7 +5,7 @@ import "bytes"
 const (
 	defaultMaxPlaceholderLen = 128
 	hardMaxPlaceholderLen    = 512
-	placeholderCoreTag       = "PORTICO_SECRET_"
+	placeholderCoreTag       = "TOLLARCH_SECRET_"
 )
 
 var (
@@ -281,8 +281,8 @@ func (r *StreamRestorer) Process(chunk []byte) []byte {
 		return chunk
 	}
 
-	// Fast path: no buffered tail and no placeholder start byte ('<', '\', or 'P') in this chunk.
-	if len(r.buf) == 0 && bytes.IndexByte(chunk, '<') < 0 && bytes.IndexByte(chunk, '\\') < 0 && bytes.IndexByte(chunk, 'P') < 0 {
+	// Fast path: no buffered tail and no placeholder start byte ('<', '\', or placeholderCoreBytes[0]) in this chunk.
+	if len(r.buf) == 0 && bytes.IndexByte(chunk, '<') < 0 && bytes.IndexByte(chunk, '\\') < 0 && bytes.IndexByte(chunk, placeholderCoreBytes[0]) < 0 {
 		if r.jsonStringSafe {
 			r.jctx.advanceSlice(chunk)
 		}
@@ -336,8 +336,8 @@ func (r *StreamRestorer) Process(chunk []byte) []byte {
 			incomplete     bool
 			ok             bool
 		)
-		if rem[0] == 'P' {
-			// 仅当 'P' 前一字节不是占位符正文字符时尝试裸占位符匹配，防止误伤子串。
+		if rem[0] == placeholderCoreBytes[0] {
+			// 仅当 placeholderCoreBytes[0] 前一字节不是占位符正文字符时尝试裸占位符匹配，防止误伤子串。
 			if !(r.hasPrev && isPlaceholderBodyByte(r.prevByte)) {
 				wireLen, canonicalKey, incomplete, ok = matchBarePlaceholder(rem, r.maxBodyLen)
 			}
@@ -380,14 +380,14 @@ func (r *StreamRestorer) Process(chunk []byte) []byte {
 
 func indexPlaceholderLead(b []byte) int {
 	for i, c := range b {
-		if c == '<' || c == '\\' || c == 'P' {
+		if c == '<' || c == '\\' || c == placeholderCoreBytes[0] {
 			return i
 		}
 	}
 	return -1
 }
 
-// matchBarePlaceholder 匹配被模型剥离了尖括号的裸占位符（PORTICO_SECRET_<BODY>），
+// matchBarePlaceholder 匹配被模型剥离了尖括号的裸占位符（TOLLARCH_SECRET_<BODY>），
 // 仅在后续遇到非占位符正文字符时结束，避免误匹配更长标识符的前缀。
 func matchBarePlaceholder(rem []byte, maxBodyLen int) (wireLen int, canonicalKey string, incomplete bool, ok bool) {
 	if len(rem) < len(placeholderCoreBytes) {

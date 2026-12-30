@@ -186,10 +186,11 @@ describe("billing reconciliation view", () => {
       expect(html).not.toContain("已拦截")
       expect(html).not.toContain("cost unknown")
       expect(html).not.toContain("费用未知")
-      expect(html).toMatch(new RegExp(`<p class="[^"]*text-muted-foreground[^"]*" data-testid="billing-no-charge">.*data-billing-state="not_billed" aria-pressed="false".*data-billing-state="zero" aria-pressed="false".*</p>`))
-      expect(html.replace(/<[^>]+>/g, "")).toContain(want.noCharge)
-      expect(html).toMatch(new RegExp(`<p class="[^"]*text-warning[^"]*" data-testid="billing-not-in-total">.*data-billing-state="unpriced" aria-pressed="false".*data-billing-state="pending" aria-pressed="false".*data-billing-state="running" aria-pressed="false".*</p>`))
-      expect(html.replace(/<[^>]+>/g, "")).toContain(want.notInTotal)
+      expect(html.replace(/<\/?button\b[^>]*>/g, "")).toMatch(new RegExp(`<p class="[^"]*text-muted-foreground[^"]*" data-testid="billing-no-charge">${want.noCharge}</p>`))
+      expect(html.replace(/<\/?button\b[^>]*>/g, "")).toMatch(new RegExp(`<p class="[^"]*text-warning[^"]*" data-testid="billing-not-in-total">${want.notInTotal}</p>`))
+      for (const state of ["not_billed", "zero", "unpriced", "pending", "running"]) {
+        expect(html).toContain(`data-billing-state="${state}" aria-pressed="false"`)
+      }
       expect(html).toContain("673.600000 CNY")
       expect(html).toContain("0.1250")
       expect(html).toContain(want.test)
@@ -244,8 +245,7 @@ describe("billing reconciliation view", () => {
     } as const
     for (const locale of ["en", "zh-CN"] as const) {
       const html = renderBilling(locale)
-      expect(html).toMatch(new RegExp(`<p class="[^"]*text-muted-foreground[^"]*" data-testid="billing-no-charge">.*data-billing-state="not_billed" aria-pressed="false".*data-billing-state="zero" aria-pressed="false".*</p>`))
-      expect(html.replace(/<[^>]+>/g, "")).toContain(copy[locale])
+      expect(html.replace(/<\/?button\b[^>]*>/g, "")).toMatch(new RegExp(`<p class="[^"]*text-muted-foreground[^"]*" data-testid="billing-no-charge">${copy[locale]}</p>`))
       expect(html).not.toContain('data-testid="billing-not-in-total"')
       expect(html).not.toContain("text-warning")
     }
@@ -561,17 +561,31 @@ it("forwards billing_state identically to report and CSV and marks active summar
   })
   const copy = {
     en: {
-      unpriced: "Filter requests by billing state: Unpriced",
-      notBilled: "Filter requests by billing state: Not billed",
+      unpriced: "Filter by billing state · 1 unpriced",
+      notBilled: "Filter by billing state · 1 not billed",
     },
     "zh-CN": {
-      unpriced: "按计费状态筛选请求：未计价",
-      notBilled: "按计费状态筛选请求：未计费",
+      unpriced: "按计费状态筛选请求，1 笔未计价",
+      notBilled: "按计费状态筛选请求，1 笔未计费",
     },
   } as const
   for (const locale of ["en", "zh-CN"] as const) {
     const html = renderBilling(locale, query)
     expect(html).toContain(`data-billing-state="unpriced" aria-pressed="true" aria-label="${copy[locale].unpriced}"`)
     expect(html).toContain(`data-billing-state="not_billed" aria-pressed="false" aria-label="${copy[locale].notBilled}"`)
+  }
+})
+
+it("keeps the selected scope on later pages and exports all matches, including only the displayed known zeros", () => {
+  for (const state of ["settled", "zero", "not_billed", "unpriced", "unpriced_search_fee", "pending", "running"]) {
+    const query = new URLSearchParams({ range: "all", user: "bob", team_id: "eng", tests: "exclude", billing_state: state })
+    const report = new URL(billingQueryPath(query, { defaultBounds, page: 2 })!, "https://portal.invalid")
+    const csv = new URL(billingQueryPath(query, { defaultBounds, csv: true, page: 2 })!, "https://portal.invalid")
+    expect(report.searchParams.get("offset")).toBe("200")
+    report.searchParams.delete("offset")
+    expect(csv.search).toBe(report.search)
+    expect(Object.fromEntries(csv.searchParams)).toEqual({
+      ...Object.fromEntries(query), ...(state === "zero" && { subscription_zeros: "exclude" }),
+    })
   }
 })

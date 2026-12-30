@@ -113,9 +113,9 @@ protocol: openai_chat
 config_format: json
 config_path: "~/.custom-agent/config.json"
 env_vars:
-  PORTICO_API_KEY: "{{api_key}}"
+  TOLLARCH_API_KEY: "{{api_key}}"
 managed_keys:
-  - "providers.portico"
+  - "providers.tollarch"
 detect:
   bins:
     - custom-agent
@@ -133,7 +133,7 @@ docs_url: "https://example.com/custom-agent"
   "display_name": "Env Agent",
   "protocol": "anthropic_messages",
   "config_format": "env",
-  "config_path": "$XDG_CONFIG_HOME/env-agent/portico.env",
+  "config_path": "$XDG_CONFIG_HOME/env-agent/tollarch.env",
   "env_vars": {
     "ANTHROPIC_BASE_URL": "{{base_url}}"
   }
@@ -427,7 +427,7 @@ func TestPathTraversalAndSymlinkEscapeRejected(t *testing.T) {
 	mHome := baseManifest
 	mHome.ConfigPath = "~/.probe/config.json"
 	mDSH := baseManifest
-	mDSH.ConfigPath = "$DSH_HOME/profiles/portico.json"
+	mDSH.ConfigPath = "$DSH_HOME/profiles/tollarch.json"
 
 	badEnvCases := []struct {
 		name string
@@ -621,12 +621,12 @@ env_vars:
 		m.EnvVars = map[string]string{
 			"ANTHROPIC_BASE_URL":   "{{base_url}}",
 			"ANTHROPIC_AUTH_TOKEN": "{{api_key}}",
-			"PORTICO_API_KEY":      "{{api_key}}",
+			"TOLLARCH_API_KEY":     "{{api_key}}",
 		}
 		m.ManagedKeys = []string{
 			"env.ANTHROPIC_BASE_URL",
 			"env.ANTHROPIC_AUTH_TOKEN",
-			"providers.portico",
+			"providers.tollarch",
 		}
 		if err := m.Validate(); err != nil {
 			t.Fatalf("Validate() unexpectedly rejected safe env vars/keys: %v", err)
@@ -675,8 +675,8 @@ func TestValidateTOMLBlockSection(t *testing.T) {
 			ConfigFormat: ConfigFormatTOML,
 			ConfigPath:   "~/.toml-probe/config.toml",
 			TOMLBlock: &TOMLBlock{
-				StartMarker: "# BEGIN PORTICO MANAGED BLOCK",
-				EndMarker:   "# END PORTICO MANAGED BLOCK",
+				StartMarker: "# BEGIN TOLLARCH MANAGED BLOCK",
+				EndMarker:   "# END TOLLARCH MANAGED BLOCK",
 				Section:     section,
 			},
 		}
@@ -686,20 +686,20 @@ func TestValidateTOMLBlockSection(t *testing.T) {
 		name    string
 		section string
 	}{
-		{name: "closing bracket newline injection", section: "model_providers.portico]\n[evil"},
-		{name: "closing bracket", section: "model_providers.portico]"},
-		{name: "wrapped brackets", section: "[model_providers.portico]"},
-		{name: "newline injection", section: "model_providers.portico\nfoo = 1"},
-		{name: "crlf injection", section: "model_providers.portico\r\n[evil]"},
-		{name: "nul control char", section: "model_providers.portico\x00"},
-		{name: "leading dot", section: ".model_providers.portico"},
+		{name: "closing bracket newline injection", section: "model_providers.tollarch]\n[evil"},
+		{name: "closing bracket", section: "model_providers.tollarch]"},
+		{name: "wrapped brackets", section: "[model_providers.tollarch]"},
+		{name: "newline injection", section: "model_providers.tollarch\nfoo = 1"},
+		{name: "crlf injection", section: "model_providers.tollarch\r\n[evil]"},
+		{name: "nul control char", section: "model_providers.tollarch\x00"},
+		{name: "leading dot", section: ".model_providers.tollarch"},
 		{name: "leading dash", section: "-model_providers"},
 		{name: "contains space", section: "model providers"},
 		{name: "whitespace only", section: "   "},
 		{name: "exceeds 128 chars", section: strings.Repeat("a", 129)},
-		{name: "consecutive dots", section: "model_providers..portico"},
+		{name: "consecutive dots", section: "model_providers..tollarch"},
 		{name: "trailing dot", section: "model_providers."},
-		{name: "trailing newline", section: "model_providers.portico\n"},
+		{name: "trailing newline", section: "model_providers.tollarch\n"},
 	}
 
 	for _, tc := range invalidSections {
@@ -716,9 +716,9 @@ func TestValidateTOMLBlockSection(t *testing.T) {
 		section string
 	}{
 		{name: "empty optional section", section: ""},
-		{name: "standard dotted section", section: "model_providers.portico"},
+		{name: "standard dotted section", section: "model_providers.tollarch"},
 		{name: "single alnum", section: "a"},
-		{name: "mixed alnum dot underscore dash", section: "Providers.Portico_v1-beta"},
+		{name: "mixed alnum dot underscore dash", section: "Providers.Tollarch_v1-beta"},
 		{name: "exact 128 chars", section: strings.Repeat("a", 128)},
 	}
 

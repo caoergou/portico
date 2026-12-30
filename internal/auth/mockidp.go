@@ -210,8 +210,8 @@ func randString() string {
 }
 
 var mockTexts = map[string]map[string]string{
-	"en": {"lang": "en", "other": "zh", "switch": "中文", "title": "Portico demo", "choose": "Who do you want to be?", "intro": "The accounts are invented and need no password.", "more": "More accounts"},
-	"zh": {"lang": "zh-CN", "other": "en", "switch": "English", "title": "Portico 演示", "choose": "你想以谁的身份进入？", "intro": "账号都是虚构的，不需要密码。", "more": "其他账号"},
+	"en": {"lang": "en", "other": "zh", "switch": "中文", "title": "Tollarch demo", "choose": "Who do you want to be?", "intro": "The accounts are invented and need no password.", "more": "More accounts"},
+	"zh": {"lang": "zh-CN", "other": "en", "switch": "English", "title": "Tollarch 演示", "choose": "你想以谁的身份进入？", "intro": "账号都是虚构的，不需要密码。", "more": "其他账号"},
 }
 
 // The colors are those of the console, see DESIGN.md.

@@ -9,14 +9,14 @@ import (
 // EnvExperimentalCapabilityHub controls whether experimental Capability Hub
 // routes (/v1/images/generations, /mcp, /portal/api/vault/{plugin},
 // and portal tryout equivalents) are enabled. Production defaults to false.
-const EnvExperimentalCapabilityHub = "PORTICO_EXPERIMENTAL_CAPABILITY_HUB"
+const EnvExperimentalCapabilityHub = "TOLLARCH_EXPERIMENTAL_CAPABILITY_HUB"
 
 const (
 	errCodeExperimentalCapabilityHubDisabled = "experimental_capability_hub_disabled"
-	errMsgExperimentalCapabilityHubDisabled  = "Experimental Capability Hub routes are disabled. Set PORTICO_EXPERIMENTAL_CAPABILITY_HUB=true to enable them."
+	errMsgExperimentalCapabilityHubDisabled  = "Experimental Capability Hub routes are disabled. Set TOLLARCH_EXPERIMENTAL_CAPABILITY_HUB=true to enable them."
 )
 
-// ExperimentalCapabilityHubEnabledFromEnv parses PORTICO_EXPERIMENTAL_CAPABILITY_HUB.
+// ExperimentalCapabilityHubEnabledFromEnv parses TOLLARCH_EXPERIMENTAL_CAPABILITY_HUB.
 // Only "1", "true", "yes", and "on" (case-insensitive, surrounding whitespace ignored)
 // return true; unset or any other value returns false.
 func ExperimentalCapabilityHubEnabledFromEnv() bool {

@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/affinity"
+	"github.com/caoergou/tollarch/internal/affinity"
 )
 
 func TestAffinityLiveHRWSignalsLocalityAndCacheBreakTelemetry(t *testing.T) {
@@ -91,7 +91,7 @@ func TestAffinityLiveHRWSignalsLocalityAndCacheBreakTelemetry(t *testing.T) {
 		return got
 	}
 
-	longSystem := "You are Portico Enterprise Coding Agent with deterministic prompt cache affinity enabled across multi-turn sessions."
+	longSystem := "You are Tollarch Enterprise Coding Agent with deterministic prompt cache affinity enabled across multi-turn sessions."
 	baseMessages := func(userMsg string) []any {
 		return []any{
 			map[string]any{"role": "system", "content": longSystem},

@@ -5,12 +5,12 @@ body:
   - type: markdown
     attributes:
       value: |
-        **Do not paste real provider API keys, personal `ptc_...` keys, session cookies, or private prompt contents.** For suspected security vulnerabilities, report privately via the repository **Security** tab instead of a public issue.
+        **Do not paste real provider API keys, personal `tla_...` keys, session cookies, or private prompt contents.** For suspected security vulnerabilities, report privately via the repository **Security** tab instead of a public issue.
   - type: input
     id: version
     attributes:
-      label: Portico version or image digest
-      placeholder: e.g. v0.1.0, ghcr.io/caoergou/portico@sha256:...
+      label: Tollarch version or image digest
+      placeholder: e.g. v0.1.0, ghcr.io/caoergou/tollarch@sha256:...
     validations: { required: true }
   - type: dropdown
     id: deployment
@@ -33,7 +33,7 @@ body:
     id: steps
     attributes:
       label: Steps to reproduce & observed behavior
-      description: Include the redacted request ID (X-Portico-Request-Id), HTTP status, error code, or console screen if available.
+      description: Include the redacted request ID (X-Tollarch-Request-Id), HTTP status, error code, or console screen if available.
     validations: { required: true }
   - type: textarea
     id: expected

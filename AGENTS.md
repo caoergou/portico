@@ -1,6 +1,6 @@
-# Portico: notes for coding agents
+# Tollarch: notes for coding agents
 
-Portico is a self-hosted AI gateway for managing model access across an organization. It manages calls that pass through it and does not run, schedule or observe agents. Read [PRODUCT.md](PRODUCT.md) for decisions, [DESIGN.md](DESIGN.md) for interaction rules and [the roadmap](docs/roadmap.md) for proposed outcomes. Keep the distinction between people, service accounts and the applications that call the gateway.
+Tollarch is a self-hosted AI gateway for managing model access across an organization. It manages calls that pass through it and does not run, schedule or observe agents. Read [PRODUCT.md](PRODUCT.md) for decisions, [DESIGN.md](DESIGN.md) for interaction rules and [the roadmap](docs/roadmap.md) for proposed outcomes. Keep the distinction between people, service accounts and the applications that call the gateway.
 
 ## Before you start
 
@@ -24,8 +24,8 @@ Issues, branches, pull requests and review records live in this repository, and 
 
 | Path | Contents |
 | --- | --- |
-| `cmd/portico-server` | Server binary entry: `serve`, `demo`, `validate`, `db`, `migrate-to-postgres`, `setup-token`, `healthcheck`, `version`, `mock-mcp` |
-| `cmd/portico` | Member CLI binary entry: `login`, `setup`, `reset`, `status`, `usage`, `models`, `update`, `version` |
+| `cmd/tollarch-server` | Server binary entry: `serve`, `demo`, `validate`, `db`, `migrate-to-postgres`, `setup-token`, `healthcheck`, `version`, `mock-mcp` |
+| `cmd/tollarch` | Member CLI binary entry: `login`, `setup`, `reset`, `status`, `usage`, `models`, `update`, `version` |
 | `internal/gateway` | HTTP routes, auth wrappers, model dispatch, channel store, proxy store, admin and portal APIs. Own [AGENTS.md](internal/gateway/AGENTS.md) |
 | `internal/gateway/portal.go` | Serves the embedded React console and the build instructions when web assets are absent |
 | `web/` | The React console, account pages and licensed artwork. `make web` builds into `internal/gateway/webui/dist` for `go:embed`. Own [AGENTS.md](web/AGENTS.md) |
@@ -44,19 +44,19 @@ Issues, branches, pull requests and review records live in this repository, and 
 
 ## The gate
 
-- **Documentation only.** Check examples against the current commands, links and anchors in both languages, then run `git diff --check`. For pages served from `docs/`, run `make site` with Python Markdown installed, include generated output and confirm a second build is clean. Inspect desktop and mobile renders. Apply F13 for site visuals. CI runs the full gate for it as for any pull request; you need not run it yourself.
-- **Application or tooling changes.** Run the whole `make check-fast` target before and after changes. Run the full `make check` with the race detector for money, access, credentials, outbound calls, storage or concurrency on a suitable dedicated machine. PostgreSQL tests require `PORTICO_TEST_POSTGRES_URL`. Preserve every guard. Report any failure or skipped coverage.
+- **Documentation only.** Check examples against the current commands, links and anchors in both languages, then run `git diff --check`. For pages served from `docs/`, install the pinned Python-Markdown with `python3 -m pip install -r scripts/requirements-site.txt`, run `make site`, include the generated output and confirm with `make check-site` that the pages match their sources. CI runs the same check. Inspect desktop and mobile renders. Apply F13 for site visuals; new wording in a guide needs no screenshots. CI runs the full gate for it as for any pull request; you need not run it yourself.
+- **Application or tooling changes.** Run the whole `make check-fast` target before and after changes. Run the full `make check` with the race detector for money, access, credentials, outbound calls, storage or concurrency on a suitable dedicated machine. PostgreSQL tests require `TOLLARCH_TEST_POSTGRES_URL`. Preserve every guard. Report any failure or skipped coverage.
 - **Shared machines.** Follow [the scheduling rules](#several-agents-on-one-machine). The CI run of the pull request is the full merge gate for code changes.
 
 ### Before a merge: the full gate
 
-**Code changes require a green full gate before merge.** The [`ci` workflow](.github/workflows/ci.yml) runs the parts of `make check` side by side on clean machines, with `make vulncheck` and the image check, for every pull request that is not a draft. Its `check` result passes only when every part did, the image check and the multi-replica run included. A change to documentation alone runs it too, because `check` is required for a merge.
+**Code changes require a green full gate before merge.** The [`ci` workflow](.github/workflows/ci.yml) runs the parts of `make check` side by side on clean machines, with `make vulncheck`, `make check-site` and the image check, for every pull request into `main`. Its `check-main` result is required for a merge and passes only when every part did, the image check and the multi-replica run included. A change to documentation alone runs it too. A run starts when a pull request into `main` is opened, reopened, pushed to, or marked ready for review. A run that starts while the pull request is a draft skips the parts and fails `check-main`. Editing the title, the description or the base branch starts no run of the gate; only the picture check in [`visual-evidence`](.github/workflows/visual-evidence.yml) reads the description and runs again. After you move a pull request from another base to `main`, push, or close and reopen it, to start the run. A branch from before 2026-12-29 reports the earlier name, `check`: merge `origin/main` into it to get `check-main`.
 
 1. Commit, and merge the current `origin/main` into your branch, so that the run covers what will be on `main`.
 2. Push the branch and open or update the pull request. Red line 11 applies to this push like to any other: when you may not push, say in your report that the run is missing, and leave it to the person who gave you the task.
 3. Read the result with `gh pr checks`.
-4. The run starts PostgreSQL 18 and includes the PostgreSQL tests. To run them yourself, set `PORTICO_TEST_POSTGRES_URL` for `make check-tests`.
-5. After a failure, read the log and run the failing part by itself: `make check-web`, `make check-go` or `make check-tests`. Repair the cause and push to the same branch. Never repeat a failed run without a change: a test that fails now and then is a fault to report.
+4. The run starts PostgreSQL 18 and includes the PostgreSQL tests. To run them yourself, set `TOLLARCH_TEST_POSTGRES_URL` for `make check-tests`.
+5. After a failure, read the log and run the failing part by itself: `make check-web`, `make check-go`, `make check-tests` or `make check-site`. Repair the cause and push to the same branch. Never repeat a failed run without a change: a test that fails now and then is a fault to report.
 6. After a success, write the commit and the address of the run into the Verification section of the pull request.
 
 A run covers one commit. After a new commit, or when `main` has changed the same files, run it again.
@@ -119,11 +119,11 @@ A report states what you tried, the exact failing output, the commit you are on 
 
 - Keep a change reviewable by user outcome. Split unrelated work and isolate mechanical moves. Regenerated pages belong with their sources. Use Conventional Commits in English.
 - A commit that changes logic stays under about 400 changed lines. A move-only commit has no line limit but contains nothing except the move (see `.agents/rules/refactor.md`). A pull request has no size limit for now: the maintainer paused it on 2026-12-27 for a period of fast iteration.
-- Use the [PR template](.github/pull_request_template.md). List the actual commands, results, skipped checks and changed assumptions once in the PR. Link the issue, describe the counterexample and note any explicitly authorized rule changes.
-- Follow the [visual evidence requirements](.agents/rules/frontend.md) for the console, portal delivery and site. Never commit PR screenshots to the product branch.
+- Use the [PR template](.github/pull_request_template.md). List the actual commands, results, skipped checks and changed assumptions once in the PR. Link the issue, describe the counterexample and note any explicitly authorized rule changes. There is no changelog: the pull request title becomes the release note, and upgrade steps that an operator must take go into the [upgrade guide](docs/guide/upgrade-and-backup.md#steps-for-each-release).
+- Follow the [visual evidence requirements](.agents/rules/frontend.md) for the console, portal delivery and site visuals. Never commit PR screenshots to the product branch.
 - **No pull request is merged with fewer than two rounds of adversarial review.** Each round reviews one commit and names it. The rounds may read different revisions. The last round reads the commit that will be merged, so a commit pushed after it needs a new round first, except the merge of `main` described below. A reviewer is a different model from the author and leaves the branch under review untouched. For a fix, somebody watches its regression test fail with the fix reverted: the reviewer does this in a scratch copy, or checks the recorded output of that run. For access, cost, storage or protocol changes the reviewer also checks the applicable invariants. The author cannot approve their own work. A green gate does not replace a round.
-- **What blocks a merge.** A finding blocks when the branch introduced it and it breaks an invariant, a statement the change makes in the documentation or the changelog, or behavior that a user or a caller can observe. A fault that `main` already has is recorded as an issue and does not block. A round says for each finding which of the two it is.
-- **A merge of `main` after the last round** needs no new round when it conflicted only in `CHANGELOG.md` or generated pages and CI is green on the merge commit. The two-round minimum stays.
+- **What blocks a merge.** A finding blocks when the branch introduced it and it breaks an invariant, a statement the change makes in the documentation, or behavior that a user or a caller can observe. A fault that `main` already has is recorded as an issue and does not block. A round says for each finding which of the two it is.
+- **A merge of `main` after the last round** needs no new round when it conflicted only in generated pages and CI is green on the merge commit. The two-round minimum stays.
 
 ## Roles
 

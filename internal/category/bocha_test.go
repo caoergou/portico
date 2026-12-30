@@ -12,9 +12,9 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/model"
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/model"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
 func bochaFixture(t *testing.T, handler http.HandlerFunc) *manifest.Manifest {
@@ -29,11 +29,11 @@ func bochaFixture(t *testing.T, handler http.HandlerFunc) *manifest.Manifest {
 		m.Supply["egress"] != "system" || m.ProxyProfile != "" || claimsRegion {
 		t.Fatal("unexpected Bocha manifest")
 	}
-	t.Setenv("PORTICO_SECRET_SEARCH_BOCHA_API_KEY", "")
+	t.Setenv("TOLLARCH_SECRET_SEARCH_BOCHA_API_KEY", "")
 	if len(NewRouter().Vendors([]*manifest.Manifest{m}, "web-search")) != 0 {
 		t.Fatal("Bocha available without a key")
 	}
-	t.Setenv("PORTICO_SECRET_SEARCH_BOCHA_API_KEY", "fixture-marker")
+	t.Setenv("TOLLARCH_SECRET_SEARCH_BOCHA_API_KEY", "fixture-marker")
 	m.ProxyProfile = "direct"
 	srv := httptest.NewTLSServer(handler)
 	t.Cleanup(srv.Close)
@@ -114,7 +114,7 @@ func TestBochaValidationAndEgress(t *testing.T) {
 			t.Errorf("invalid options: %v", err)
 		}
 	}
-	t.Setenv("PORTICO_CHANNEL_PROXY_BOCHA_OFFLINE", "bad-proxy")
+	t.Setenv("TOLLARCH_CHANNEL_PROXY_BOCHA_OFFLINE", "bad-proxy")
 	m.ProxyProfile = "BOCHA_OFFLINE"
 	if _, _, err := r.Search(t.Context(), chain, SearchRequest{Query: "q"}); err == nil {
 		t.Error("invalid proxy fell back")
@@ -136,7 +136,7 @@ func TestBochaFallbackNeedsConfirmedRefusal(t *testing.T) {
 		status int
 		body   string
 	}{
-		{"limited", 429, limited + "}"}, {"truncated", 429, limited}, {"duplicate", 429, limited + `,"code":"429"}`},
+		{"limited", 429, limited + "}"}, {"unauthorized", 401, `{"code":"401","message":"Invalid API key","log_id":"abc"}`}, {"truncated", 429, limited}, {"duplicate", 429, limited + `,"code":"429"}`},
 		{"wrong message", 429, `{"code":"429","message":"fixture-marker","log_id":"abc"}`},
 		{"ambiguous", 200, `{"code":500,"code":200,"data":{"webPages":{"value":[]}}}`},
 		{"usage", 429, limited + `,"usage":{}}`}, {"cost", 429, limited + `,"cost":0}`}, {"provider", 502, "fixture-marker"},
@@ -152,7 +152,7 @@ func TestBochaFallbackNeedsConfirmedRefusal(t *testing.T) {
 				fmt.Fprint(w, tc.body)
 			})
 			reply, at, err := NewRouter().Search(t.Context(), []*manifest.Manifest{m, searchVendor("backup", 100)}, SearchRequest{Query: "q"})
-			if tc.name == "limited" {
+			if tc.name == "limited" || tc.name == "unauthorized" {
 				checkVendor(t, "backup", reply.Vendor, at, err)
 			} else if !errors.Is(err, model.ErrAcceptanceUnknown) || at.Plugin != m || len(at.Usage) > 0 || strings.Contains(err.Error(), "fixture-marker") {
 				t.Errorf("unexpected attempt %+v, error %v", at, err)

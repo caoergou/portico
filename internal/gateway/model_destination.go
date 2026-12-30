@@ -4,8 +4,8 @@ import (
 	"cmp"
 	"strings"
 
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/provider"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/provider"
 )
 
 // Descriptive metadata for the admin portal and attempt history. Catalog

@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -49,5 +50,79 @@ func TestSetupReadTokenExpiry(t *testing.T) {
 	}
 	if value, err := ReadToken(dir, deadline); err == nil || !strings.Contains(err.Error(), "expired") || value != "" {
 		t.Fatal("expired token was readable")
+	}
+}
+
+func TestSetupReadTokenDuringStartup(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "keys")
+	synctest.Test(t, func(t *testing.T) {
+		start := time.Now()
+		var token string
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			time.Sleep(2 * time.Second)
+			var err error
+			token, err = Generate(dir, "setup-token", true)
+			if err != nil {
+				t.Error(err)
+			}
+		}()
+		value, err := ReadToken(dir, start)
+		elapsed := time.Since(start)
+		<-done
+		if err != nil || value == "" || value != token || elapsed > 2500*time.Millisecond {
+			t.Fatalf("expected the new token as soon as it was written, got error %v after %v", err, elapsed)
+		}
+	})
+}
+
+func TestSetupReadTokenNoServer(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "keys")
+	synctest.Test(t, func(t *testing.T) {
+		start := time.Now()
+		value, err := ReadToken(dir, start)
+		if value != "" || err == nil || !strings.Contains(err.Error(), "starting") ||
+			!strings.Contains(err.Error(), "expired") || time.Since(start) != 10*time.Second {
+			t.Fatalf("missing token should report possible causes after ten seconds, got %v after %v", err, time.Since(start))
+		}
+	})
+}
+
+func TestSetupReadTokenInvalidFile(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("missing", filepath.Join(dir, "setup-token")); err != nil {
+		t.Fatal(err)
+	}
+	synctest.Test(t, func(t *testing.T) {
+		start := time.Now()
+		if value, err := ReadToken(dir, start); value != "" || err == nil || time.Since(start) != 0 {
+			t.Fatal("an invalid token file should fail without waiting")
+		}
+	})
+}
+
+func TestSetupReadTokenAfterCompletion(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	MarkComplete(dir)
+	synctest.Test(t, func(t *testing.T) {
+		start := time.Now()
+		value, err := ReadToken(dir, start)
+		if value != "" || err == nil || !strings.HasPrefix(err.Error(), "setup is complete") || time.Since(start) != 0 {
+			t.Fatal("completed setup should fail immediately")
+		}
+	})
+	token, err := GenerateToken(dir)
+	if err != nil || complete(dir) {
+		t.Fatal("new setup retained an old completion marker")
+	}
+	if value, err := ReadToken(dir, time.Now()); err != nil || value != token {
+		t.Fatal("new setup token unavailable")
 	}
 }

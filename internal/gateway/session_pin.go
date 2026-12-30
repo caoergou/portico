@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/config"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/config"
 )
 
 // A session pin lets a member return to the deployment that served an earlier
@@ -20,7 +20,7 @@ import (
 // holds only an expiry and a MAC over (member, public model, deployment,
 // expiry); verification recomputes the MAC for each deployment of the model.
 const (
-	sessionPinHeader  = "X-Portico-Session-Pin"
+	sessionPinHeader  = "X-Tollarch-Session-Pin"
 	sessionPinTTL     = 24 * time.Hour
 	sessionPinPrefix  = "pp1."
 	sessionPinMACSize = 16
@@ -140,11 +140,11 @@ func (g *Gateway) resolvePin(p *access.Principal, public, value string, deployme
 	return "", errInvalidSessionPin
 }
 
-// requestPin reads the pin from X-Portico-Channel, or from X-Portico-Session-Pin
+// requestPin reads the pin from X-Tollarch-Channel, or from X-Tollarch-Session-Pin
 // so clients can echo the reply header under its own name. Two different
 // values are refused.
 func requestPin(h http.Header) string {
-	channel, pin := h.Get("X-Portico-Channel"), h.Get(sessionPinHeader)
+	channel, pin := h.Get("X-Tollarch-Channel"), h.Get(sessionPinHeader)
 	if channel != "" && pin != "" && channel != pin {
 		return unusablePin
 	}

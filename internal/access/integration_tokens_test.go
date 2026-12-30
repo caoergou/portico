@@ -11,7 +11,7 @@ import (
 
 func TestIntegrationTokenLifecycleAndRotation(t *testing.T) {
 	ctx := context.Background()
-	s := setupServiceStore(t, filepath.Join(t.TempDir(), "portico.db"))
+	s := setupServiceStore(t, filepath.Join(t.TempDir(), "tollarch.db"))
 	now := time.Date(2026, 12, 18, 12, 0, 0, 0, time.UTC)
 	s.now = func() time.Time { return now }
 
@@ -104,7 +104,7 @@ func TestIntegrationTokenLifecycleAndRotation(t *testing.T) {
 
 func TestIntegrationTokenValidationAndExpiry(t *testing.T) {
 	ctx := context.Background()
-	s := setupServiceStore(t, filepath.Join(t.TempDir(), "portico.db"))
+	s := setupServiceStore(t, filepath.Join(t.TempDir(), "tollarch.db"))
 	now := time.Date(2026, 12, 18, 12, 0, 0, 0, time.UTC)
 	s.now = func() time.Time { return now }
 

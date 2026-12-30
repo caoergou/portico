@@ -3,7 +3,7 @@ package gateway
 import (
 	"testing"
 
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 func mustLedgerRecent(t *testing.T, l *meter.Ledger, user string, n int) []meter.Row {

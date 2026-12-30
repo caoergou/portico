@@ -8,8 +8,8 @@ import (
 	"net/http"
 	"slices"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/subscription"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/subscription"
 )
 
 // An administrator can review the exact intersection without saving a grant

@@ -1,19 +1,19 @@
-# Contributing to Portico
+# Contributing to Tollarch
 
-Start with [who runs Portico](PRODUCT.md) and the [current release checks](docs/roadmap.md). A report about where a first-time administrator got stuck is useful even if you do not write Go.
+Start with [who runs Tollarch](PRODUCT.md) and the [current release checks](docs/roadmap.md). A report about where a first-time administrator got stuck is useful even if you do not write Go.
 
 ## Ways to help right now
 
 | You have | Do this | Where |
 |---|---|---|
-| 5 minutes | Describe how you give a colleague or agent access and check what it costs | [Use case issue](https://github.com/caoergou/portico/issues/new?template=use-case.yml) |
-| 15 minutes | Try the [local demo](README.md#try-portico) and share the first step where you needed help | [Design feedback issue](https://github.com/caoergou/portico/issues/new?template=design-feedback.yml) |
+| 5 minutes | Describe how you give a colleague or agent access and check what it costs | [Use case issue](https://github.com/caoergou/tollarch/issues/new?template=use-case.yml) |
+| 15 minutes | Try the [local demo](README.md#try-tollarch) and share the first step where you needed help | [Design feedback issue](https://github.com/caoergou/tollarch/issues/new?template=design-feedback.yml) |
 | 30 minutes | Write a plugin manifest for a model or search vendor you use | Pull request to [`plugins/`](plugins/) |
-| An idea | Start a conversation before it becomes a proposal | [Discussions](https://github.com/caoergou/portico/discussions) |
+| An idea | Start a conversation before it becomes a proposal | [Discussions](https://github.com/caoergou/tollarch/discussions) |
 
 Use synthetic examples. Leave out prompts, credentials and internal addresses. Report [security concerns privately](SECURITY.md).
 
-Issues labeled [`good first issue`](https://github.com/caoergou/portico/labels/good%20first%20issue) are small and self-contained.
+Issues labeled [`good first issue`](https://github.com/caoergou/tollarch/labels/good%20first%20issue) are small and self-contained.
 
 ## Writing a plugin manifest
 
@@ -41,14 +41,14 @@ You need the Go version and toolchain declared in [go.mod](go.mod) and Node.js 2
 | Command | What it does |
 |---|---|
 | `make web` | Installs the pinned npm packages and builds the web console into `internal/gateway/webui/dist`. Run it before `make build` |
-| `make build` | Builds `bin/portico-server` and `bin/portico` |
+| `make build` | Builds `bin/tollarch-server` and `bin/tollarch` |
 | `make run` | Builds, then starts the gateway with the demo config and a mock MCP server |
 | `make check-fast` | The same list as `make check` without the race detector. Run it for application and tooling changes |
 | `make check` | The full gate: formatting, the web console build, lint, type check and tests, vet, race tests, the portal tests, demo config validation |
 
 ### The gate
 
-For documentation, check both languages, links, examples and `git diff --check`. If the published site changes, install Python Markdown, run `make site` and include the regenerated pages. Check the narrow and wide layouts. See [visual evidence](.agents/rules/frontend.md) for the PR comparison. A maintainer can help publish screenshots if you work from a fork.
+For documentation, check both languages, links, examples and `git diff --check`. If the published site changes, run `python3 -m pip install -r scripts/requirements-site.txt` and `make site`, and include the regenerated pages. `make check-site` tells you whether the pages match their sources, and CI runs it. Check the narrow and wide layouts. See [visual evidence](.agents/rules/frontend.md) for the PR comparison. A maintainer can help publish screenshots if you work from a fork.
 
 For application or tooling changes, follow [the verification rules](AGENTS.md#the-gate). Report the baseline, results and skipped coverage. Keep failures reproducible. The CI run of your pull request is the full merge check.
 
@@ -58,17 +58,17 @@ See the [repository map](AGENTS.md#map) for package responsibilities and [How to
 
 1. For anything larger than a small fix, open an issue first so the approach is agreed before the code.
 2. Work on a branch. Keep one pull request to one purpose; moving code and changing behavior go in separate commits.
-3. Write commit titles as [Conventional Commits](https://www.conventionalcommits.org/) in English, for example `fix(gateway): keep usage from failed responses`.
+3. Write commit titles as [Conventional Commits](https://www.conventionalcommits.org/) in English, for example `fix(gateway): keep usage from failed responses`. There is no changelog. The title of the pull request becomes the release note, so write it for the person who upgrades.
 4. A fix comes with a test that fails without it.
 5. Fill in the pull request template. The Verification section lists the commands you actually ran and what they printed; checks you did not run go under "Not run".
 6. Do not add a Go module or an npm package without discussing it in an issue first.
-7. Update the affected guides in both languages. Update both READMEs when a public promise, a first step or a limitation changes. Keep proposed behavior in the issue and roadmap until readers can try it.
+7. Update the affected guides in both languages. Update both READMEs when a public promise, a first step or a limitation changes. Keep proposed behavior in the issue and roadmap until readers can try it. When an operator has to do something to upgrade, add the step to the [upgrade guide](docs/guide/upgrade-and-backup.md#steps-for-each-release).
 
 ### What every change must respect
 
 [`docs/invariants.md`](docs/invariants.md) lists twenty rules with the tests that guard them: for example, a request that an upstream may have accepted is never replayed, unknown usage or price is never recorded as zero, and secrets never reach logs or responses. A pull request names the invariants it touches.
 
-Portico is licensed under Apache-2.0. Some gateways it is compared with are AGPL or GPL. Learn from their design, but do not copy or adapt their code, tests or comments.
+Tollarch is licensed under Apache-2.0. Some gateways it is compared with are AGPL or GPL. Learn from their design, but do not copy or adapt their code, tests or comments.
 
 ### If you contribute with a coding agent
 

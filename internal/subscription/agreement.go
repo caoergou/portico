@@ -12,7 +12,7 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/caoergou/portico/internal/extension"
+	"github.com/caoergou/tollarch/internal/extension"
 )
 
 // A deployment operator obtains the agreement from a trusted provisioning

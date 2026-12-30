@@ -8,9 +8,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
 // A local subscription reference identifies one key-backed binding, never
@@ -75,7 +75,7 @@ func referenceFunding(source *meter.FundingSource, rates *pricing.ResolvedRates,
 func requestFunding(row meter.Row) meter.FundingSource {
 	src := row.Funding()
 	if src.Mode == "unknown" && row.Status == "denied" && row.Microdollars == nil &&
-		len(row.Attempts) == 0 && len(row.Dims) == 0 && unsentCauses[rowCause(row)] {
+		len(row.Attempts) == 0 && len(row.Dims) == 0 && unsentForCost(row) {
 		return meter.FundingSource{Mode: "unsent"}
 	}
 	return src

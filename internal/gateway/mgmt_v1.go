@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/caoergou/portico/internal/access"
+	"github.com/caoergou/tollarch/internal/access"
 )
 
 type integrationTokenCtxKey struct{}
@@ -16,30 +16,6 @@ type integrationTokenCtxKey struct{}
 func integrationTokenFrom(ctx context.Context) *access.IntegrationToken {
 	tok, _ := ctx.Value(integrationTokenCtxKey{}).(*access.IntegrationToken)
 	return tok
-}
-
-type mgmtV1Route struct {
-	Method string
-	Path   string
-}
-
-// mgmtV1Routes lists every registered /api/v1/ route. Contract tests verify
-// each entry appears in the merged OpenAPI 3.1 document.
-var mgmtV1Routes = []mgmtV1Route{
-	{Method: http.MethodGet, Path: "/api/v1/openapi.json"},
-	{Method: http.MethodGet, Path: "/api/v1/integration-tokens"},
-	{Method: http.MethodPost, Path: "/api/v1/integration-tokens"},
-	{Method: http.MethodGet, Path: "/api/v1/integration-tokens/{id}"},
-	{Method: http.MethodPost, Path: "/api/v1/integration-tokens/{id}/rotate"},
-	{Method: http.MethodDelete, Path: "/api/v1/integration-tokens/{id}"},
-	{Method: http.MethodGet, Path: "/api/v1/service-principals"},
-	{Method: http.MethodPost, Path: "/api/v1/service-principals"},
-	{Method: http.MethodGet, Path: "/api/v1/service-principals/{id}"},
-	{Method: http.MethodPut, Path: "/api/v1/service-principals/{id}"},
-	{Method: http.MethodPost, Path: "/api/v1/service-principals/{id}/disable"},
-	{Method: http.MethodPost, Path: "/api/v1/service-principals/{id}/enable"},
-	{Method: http.MethodGet, Path: "/api/v1/requests"},
-	{Method: http.MethodGet, Path: "/api/v1/usage"},
 }
 
 func (g *Gateway) registerMgmtV1Routes(mux gatewayMux) {
@@ -143,7 +119,7 @@ func (g *Gateway) mgmtAuditEvent(w http.ResponseWriter, r *http.Request) access.
 		return access.AuditEvent{
 			Actor:      integrationActor(tok.ID),
 			AuthMethod: "integration_token",
-			RequestID:  strings.TrimSpace(w.Header().Get("X-Portico-Request-Id")),
+			RequestID:  strings.TrimSpace(w.Header().Get("X-Tollarch-Request-Id")),
 		}
 	}
 	actor := g.auditActor(w, r)
@@ -160,7 +136,7 @@ func writeMgmtV1Error(w http.ResponseWriter, status int, code, message string) {
 		"error": map[string]string{
 			"type":       code,
 			"message":    message,
-			"request_id": w.Header().Get("X-Portico-Request-Id"),
+			"request_id": w.Header().Get("X-Tollarch-Request-Id"),
 		},
 	})
 }

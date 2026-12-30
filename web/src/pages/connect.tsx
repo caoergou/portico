@@ -36,7 +36,7 @@ export default function ConnectPage({ hash }: { hash: string }) {
   const daily = usePortal<Daily & { has_external_request?: boolean }>("/portal/api/usage/daily", 0, validDaily)
   const verdict = welcome(daily.data?.has_external_request)
   const user = me.data?.principal.user
-  const preference = "portico-member-welcome:" + user
+  const preference = "tollarch-member-welcome:" + user
   const [dismissed, dismiss] = useState("")
   const first = user && verdict === "first" && dismissed !== user && !["verified", "usage"].includes(readPref(preference))
   const keys = usePortal<{ keys: Key[] }>(first && !keyOnly ? "/portal/api/keys" : null, 0, validKeys)

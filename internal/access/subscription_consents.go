@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/subscription"
+	"github.com/caoergou/tollarch/internal/subscription"
 )
 
 // The setting kind is also the audit kind, so decisions appear in the history

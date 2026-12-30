@@ -47,7 +47,7 @@ async function mount(manifest?: Response) {
 }
 
 it("keeps a CLI manifest 401 local to the optional download and lets the shell retry", async () => {
-  const { state, send, reject } = await mount(new Response(null, { status: 401, headers: { "X-Portico-Request-Id": "download" } }))
+  const { state, send, reject } = await mount(new Response(null, { status: 401, headers: { "X-Tollarch-Request-Id": "download" } }))
   expect(reject).not.toHaveBeenCalled()
   expect(state.get("me")?.data).toBe(me)
   expect(state.get("page")?.data).toEqual({ people: ["first"] })
@@ -86,7 +86,7 @@ it("invalidates on writes and clears every active projection after a session rej
   send.mockImplementation(async input => String(input).endsWith("/me") ? Response.json(me) : Response.json({ people: ["saved"] }))
   await act(async () => { await portalFetch(url, { method: "PUT" }) })
   expect(state.get("page")?.data).toEqual({ people: ["saved"] })
-  send.mockResolvedValueOnce(new Response(null, { status: 401, headers: { "X-Portico-Request-Id": "expired" } }))
+  send.mockResolvedValueOnce(new Response(null, { status: 401, headers: { "X-Tollarch-Request-Id": "expired" } }))
   await act(async () => { state.get("badge")!.reload() })
   for (const query of state.values()) {
     expect(query.data).toBeUndefined()
@@ -96,7 +96,7 @@ it("invalidates on writes and clears every active projection after a session rej
 
 it("distinguishes a refused action from lost administrative access on a detail read", async () => {
   const { state, send, reject } = await mount()
-  const refuse = () => new Response(null, { status: 403, headers: { "X-Portico-Request-Id": "denied" } })
+  const refuse = () => new Response(null, { status: 403, headers: { "X-Tollarch-Request-Id": "denied" } })
   send.mockImplementation(async () => refuse())
   await act(async () => { await portalFetch("/admin/api/provider-models/demo", { method: "POST" }) })
   expect(reject).not.toHaveBeenCalled()
@@ -198,7 +198,7 @@ it("verifies a returning tab before revealing cached content and coalesces focus
 
 it("refreshes an open shell's optional downloads once after revalidating the returning session", async () => {
   const { state, send, reject } = await mount(new Response(null, { status: 401 }))
-  const available = { available: true, targets: [{ os: "linux", arch: "amd64", filename: "portico", url: "/connect/bin/linux/amd64" }] }
+  const available = { available: true, targets: [{ os: "linux", arch: "amd64", filename: "tollarch", url: "/connect/bin/linux/amd64" }] }
   let now = Date.now()
   const clock = vi.spyOn(Date, "now").mockImplementation(() => now)
   onTestFinished(() => clock.mockRestore())

@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/caoergou/portico/internal/quota/cost"
+	"github.com/caoergou/tollarch/internal/quota/cost"
 )
 
 // UnpricedSearchFee marks a fee excluded from the settled token amount.
@@ -25,14 +25,26 @@ func (r Row) HasUnpricedSearch() bool {
 	return slices.ContainsFunc(r.Dims, func(d Dim) bool { return d.Dim == UnpricedSearchFee && d.PriceStatus == "unknown" })
 }
 
+// CacheWriteBreakdown records the quantities and the two selected rates
+// behind a single cache_write_tokens dimension. Rates are in millionths
+// of RateCurrency per million tokens, before any settlement conversion.
+type CacheWriteBreakdown struct {
+	RateCurrency     string `json:"rate_currency,omitempty"`
+	FiveMinuteTokens int64  `json:"five_minute_tokens"`
+	OneHourTokens    int64  `json:"one_hour_tokens"`
+	FiveMinuteRate   *int64 `json:"five_minute_rate,omitempty"`
+	OneHourRate      *int64 `json:"one_hour_rate,omitempty"`
+}
+
 // Dim is one metered quantity in a row.
 type Dim struct {
-	Dim         string  `json:"dim"`
-	Quantity    float64 `json:"quantity"`
-	UnitPrice   float64 `json:"unit_price"`
-	Currency    string  `json:"currency,omitempty"`
-	Cost        float64 `json:"cost"`
-	PriceStatus string  `json:"price_status,omitempty"`
+	CacheWrite  *CacheWriteBreakdown `json:"cache_write,omitempty"`
+	Dim         string               `json:"dim"`
+	Quantity    float64              `json:"quantity"`
+	UnitPrice   float64              `json:"unit_price"`
+	Currency    string               `json:"currency,omitempty"`
+	Cost        float64              `json:"cost"`
+	PriceStatus string               `json:"price_status,omitempty"`
 }
 
 // Quantity-only dimensions have no price to add. A recorded price needs a
@@ -55,10 +67,11 @@ func (d Dim) costCurrency() string {
 func (d Dim) MarshalJSON() ([]byte, error) {
 	if d.PriceStatus == "unknown" {
 		return json.Marshal(struct {
-			Dim         string  `json:"dim"`
-			Quantity    float64 `json:"quantity"`
-			PriceStatus string  `json:"price_status"`
-		}{d.Dim, d.Quantity, d.PriceStatus})
+			Dim         string               `json:"dim"`
+			Quantity    float64              `json:"quantity"`
+			PriceStatus string               `json:"price_status"`
+			CacheWrite  *CacheWriteBreakdown `json:"cache_write,omitempty"`
+		}{d.Dim, d.Quantity, d.PriceStatus, d.CacheWrite})
 	}
 	type plain Dim
 	return json.Marshal(plain(d))
@@ -218,6 +231,8 @@ type Row struct {
 	Dims           []Dim            `json:"dims,omitempty"`
 	Attempts       []Attempt        `json:"attempts,omitempty"`
 	Skipped        []SkippedChannel `json:"skipped_channels,omitempty"`
+
+	AttemptsUnknown bool `json:"-"` // unreadable evidence when loading a full row
 
 	PricingVersion     string `json:"pricing_version,omitempty"`
 	BilledServiceTier  string `json:"billed_service_tier,omitempty"`

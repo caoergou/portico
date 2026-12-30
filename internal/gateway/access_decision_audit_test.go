@@ -2,11 +2,12 @@ package gateway
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"slices"
 	"testing"
 
-	"github.com/caoergou/portico/internal/access"
+	"github.com/caoergou/tollarch/internal/access"
 )
 
 // decideAccess and revokeGrant change access as the console does, with a record of it.
@@ -17,7 +18,13 @@ func decideAccess(e *env, id string, approve bool, by, note string) (access.Requ
 }
 
 func revokeGrant(e *env, user, capability string) (bool, error) {
-	return e.g.Access.RevokeGrantWithAudit(context.Background(), user, capability, "", func(string) access.AuditEvent {
+	var revision string
+	for _, grant := range e.g.Access.Grants()[user] {
+		if grant.Capability == capability {
+			revision = grant.Revision
+		}
+	}
+	return e.g.Access.RevokeGrantWithAudit(context.Background(), user, capability, "", revision, func(string) access.AuditEvent {
 		return access.AuditEvent{Actor: "alice", Action: "revocation", TargetKind: "test_revocation", TargetID: user + "/" + capability}
 	})
 }
@@ -65,9 +72,9 @@ func checkAccessDecisionAuditAtomicity(t *testing.T, fixture func(*testing.T) *e
 				if _, err := decideAccess(e, req.ID, true, "alice", ""); err != nil {
 					t.Fatal(err)
 				}
-				method, path = http.MethodDelete, "/admin/api/grants/"+user+"/"+capability
+				method, path = http.MethodDelete, "/admin/api/grants/"+user+"/"+capability+"?revision="+e.g.Access.Grants()[user][0].Revision
 				kind, targetID = "grant", user+"/"+capability
-				missingPath = "/admin/api/grants/" + user + "/missing"
+				missingPath = "/admin/api/grants/" + user + "/missing?revision=missing"
 				duplicateStatus = http.StatusNotFound
 				initialGrants = 1
 			}
@@ -115,7 +122,7 @@ func checkAccessDecisionAuditAtomicity(t *testing.T, fixture func(*testing.T) *e
 				t.Fatalf("unexpected grants after success: %+v", grants)
 			}
 			ev := checkAudit(1)[0]
-			if ev.Action != tc.action || ev.RequestID != ok.Header().Get("X-Portico-Request-Id") ||
+			if ev.Action != tc.action || ev.RequestID != ok.Header().Get("X-Tollarch-Request-Id") ||
 				ev.Actor != "alice" || ev.AuthMethod != "oidc_session" || ev.CreatedAt.IsZero() ||
 				ev.TargetName != "Carol Demo · mock/echo" {
 				t.Fatalf("unexpected audit event: %+v", ev)
@@ -164,8 +171,61 @@ func TestTakeBackLeavesOtherGrants(t *testing.T) {
 		takeBack(second, 404, first)
 		takeBack(first, 200, "")
 		third := approve("alice")
-		limitsRequest(t, e, "DELETE", "/admin/api/grants/"+user+"/"+capability, "alice", "", "", 200)
+		limitsRequest(t, e, "DELETE", "/admin/api/grants/"+user+"/"+capability+"?revision="+e.g.Access.Grants()[user][0].Revision, "alice", "", "", 200)
 		fourth := approve("erin")
 		takeBack(third, 404, fourth)
+	})
+}
+
+func TestRevokeRequiresReviewedGrant(t *testing.T) {
+	onBothStores(t, func(t *testing.T, e *env) {
+		const user, capability = "carol", "model:mock/echo"
+		const path = "/admin/api/grants/" + user + "/" + capability
+		approve := func() string {
+			t.Helper()
+			req, err := e.g.Access.RequestAccess(user, capability, "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := decideAccess(e, req.ID, true, "alice", ""); err != nil {
+				t.Fatal(err)
+			}
+			return req.ID
+		}
+		revision := func() string {
+			t.Helper()
+			reply := limitsResponse(e, "GET", "/admin/api/entitlements", "alice", "", "")
+			if reply.Code != http.StatusOK {
+				t.Fatalf("read grants: %d", reply.Code)
+			}
+			var data struct{ Grants []struct{ Revision string } }
+			if err := json.Unmarshal(reply.Body.Bytes(), &data); err != nil || len(data.Grants) != 1 || data.Grants[0].Revision == "" {
+				t.Fatalf("expected one reviewed grant with a revision: %+v, %v", data, err)
+			}
+			return data.Grants[0].Revision
+		}
+		remove := func(query string, status int) {
+			t.Helper()
+			limitsRequest(t, e, "DELETE", path+query, "alice", "", "", status)
+		}
+		first := approve()
+		remove("", 400)
+		old := revision()
+		for _, query := range []string{"?request=", "?revision=", "?request=" + first + "&revision=" + old, "?revision=" + old + "&revision=" + old, "?request=" + first + "&request=other"} {
+			remove(query, 400)
+		}
+		remove("?request="+first, 200)
+		next := approve()
+		current := revision()
+		remove("?revision="+old, 409)
+		if grants := e.g.Access.Grants()[user]; len(grants) != 1 || grants[0].Request != next {
+			t.Fatalf("stale removal changed the replacement: %+v", grants)
+		}
+		events, err := e.g.Access.QueryAuditEvents(t.Context(), access.AuditQuery{TargetKind: "grant", TargetID: user + "/" + capability})
+		if err != nil || len(events) != 1 {
+			t.Fatalf("expected only the successful removal in the audit: %+v (%v)", events, err)
+		}
+		remove("?revision="+current, 200)
+		remove("?revision="+current, 404)
 	})
 }

@@ -4,12 +4,12 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/caoergou/portico/internal/access"
+	"github.com/caoergou/tollarch/internal/access"
 )
 
 func TestSlotReplacementPreservesStandbyPolicy(t *testing.T) {
-	const start = `{"name":"portico/coding","primary_model":"alpha","fallback_models":["gamma"],"revision":0}`
-	const edit = `{"name":"portico/coding","primary_model":"alpha","fallback_models":["beta"],"revision":1}`
+	const start = `{"name":"tollarch/coding","primary_model":"alpha","fallback_models":["gamma"],"revision":0}`
+	const edit = `{"name":"tollarch/coding","primary_model":"alpha","fallback_models":["beta"],"revision":1}`
 	for _, tc := range []struct {
 		name, reason string
 	}{
@@ -56,8 +56,8 @@ func TestSlotReplacementPreservesStandbyPolicy(t *testing.T) {
 }
 
 func TestSlotStandbyPreservesKeyScope(t *testing.T) {
-	const start = `{"name":"portico/coding","primary_model":"alpha","fallback_models":["gamma"],"revision":0}`
-	const edit = `{"name":"portico/coding","primary_model":"alpha","fallback_models":["beta"],"revision":1}`
+	const start = `{"name":"tollarch/coding","primary_model":"alpha","fallback_models":["gamma"],"revision":0}`
+	const edit = `{"name":"tollarch/coding","primary_model":"alpha","fallback_models":["beta"],"revision":1}`
 	for _, tc := range []struct {
 		name           string
 		models         []string
@@ -65,7 +65,7 @@ func TestSlotStandbyPreservesKeyScope(t *testing.T) {
 	}{
 		{"live", []string{"alpha", "beta"}, false, false},
 		{"removed", []string{"alpha", "beta"}, true, false},
-		{"fixed-name", []string{"portico/coding"}, true, true},
+		{"fixed-name", []string{"tollarch/coding"}, true, true},
 		{"all-three", []string{"alpha", "beta", "gamma"}, false, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

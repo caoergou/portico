@@ -10,9 +10,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/guardrails"
-	"github.com/caoergou/portico/internal/model"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/guardrails"
+	"github.com/caoergou/tollarch/internal/model"
 )
 
 const (
@@ -97,7 +97,7 @@ func TestGuardrailRedactsModelsWithDeclaredParams(t *testing.T) {
 			if w.Code != http.StatusOK || len(sent) != 1 {
 				t.Fatalf("status=%d sent=%d %s", w.Code, len(sent), w.Body)
 			}
-			if strings.Contains(sent[0], guardedEmail) || strings.Count(sent[0], "PORTICO_SECRET") != 2 || !strings.Contains(sent[0], "trace_note") {
+			if strings.Contains(sent[0], guardedEmail) || strings.Count(sent[0], "TOLLARCH_SECRET") != 2 || !strings.Contains(sent[0], "trace_note") {
 				t.Fatalf("want text and declared parameter redacted, sent %s", sent[0])
 			}
 		})
@@ -127,7 +127,7 @@ func TestGuardrailRedactsTokenCounting(t *testing.T) {
 		if w.Code != http.StatusOK || w.Header().Get(tokenCountSourceHeader) != "provider" || len(sent) != 1 {
 			t.Fatalf("declared=%v status=%d sent=%d %s", declared, w.Code, len(sent), w.Body)
 		}
-		if strings.Contains(sent[0], guardedEmail) || strings.Count(sent[0], "PORTICO_SECRET") != 3 {
+		if strings.Contains(sent[0], guardedEmail) || strings.Count(sent[0], "TOLLARCH_SECRET") != 3 {
 			t.Fatalf("declared=%v count_tokens body not redacted: %s", declared, sent[0])
 		}
 	}
@@ -213,7 +213,7 @@ func TestGuardrailCoversEveryCopyOfTheConversation(t *testing.T) {
 				}
 				return
 			}
-			if w.Code != http.StatusOK || !strings.Contains(sent, "PORTICO_SECRET") {
+			if w.Code != http.StatusOK || !strings.Contains(sent, "TOLLARCH_SECRET") {
 				t.Fatalf("status=%d %s sent=%s", w.Code, w.Body, sent)
 			}
 			// Token counting returns no redaction header.
@@ -254,7 +254,7 @@ func TestGuardrailRedactsDecisionChoices(t *testing.T) {
 			e, u := guardedEnv(t, chatAPI, false)
 			w := pinCall(e, "kb", "/v1/decisions", `{"model":"guarded","input":"pick one",`+fields+`}`, nil)
 			sent := strings.Join(u.sent(), "\n")
-			if strings.Contains(sent, guardedEmail) || !strings.Contains(sent, "PORTICO_SECRET") {
+			if strings.Contains(sent, guardedEmail) || !strings.Contains(sent, "TOLLARCH_SECRET") {
 				t.Fatalf("status=%d %s sent=%s", w.Code, w.Body, sent)
 			}
 		})
@@ -264,7 +264,7 @@ func TestGuardrailRedactsDecisionChoices(t *testing.T) {
 // The upstream picks the redacted option; the caller gets its own text back.
 func TestGuardrailRestoresTheChosenOption(t *testing.T) {
 	e, u := guardedEnv(t, chatAPI, false)
-	token := regexp.MustCompile(`PORTICO_SECRET_\w+`)
+	token := regexp.MustCompile(`TOLLARCH_SECRET_\w+`)
 	u.reply = func(sent string) string {
 		return `{"decision":"send to <<` + token.FindString(sent) + `>>","confidence":0.9,"rationale":"ok"}`
 	}
@@ -301,7 +301,7 @@ func TestGuardrailRedactsLongKeysInToolArguments(t *testing.T) {
 	key := "sk-proj-" + strings.Repeat("aB3_", 40)
 	w := pinCall(e, "kb", "/v1/messages", `{"model":"guarded","max_tokens":50,"messages":[{"role":"user","content":"hi"},{"role":"assistant","content":[{"type":"server_tool_use","id":"srv_1","name":"web_search","input":{"data":"`+key+`"}},{"type":"web_search_tool_result","tool_use_id":"srv_1","content":[]}]},{"role":"user","content":"go"}]}`, nil)
 	sent := strings.Join(u.sent(), "\n")
-	if strings.Contains(sent, key) || w.Code == http.StatusOK && !strings.Contains(sent, "PORTICO_SECRET") {
+	if strings.Contains(sent, key) || w.Code == http.StatusOK && !strings.Contains(sent, "TOLLARCH_SECRET") {
 		t.Fatalf("status=%d %s sent=%s", w.Code, w.Body, sent)
 	}
 }

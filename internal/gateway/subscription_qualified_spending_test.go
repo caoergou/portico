@@ -7,8 +7,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/manifest"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/manifest"
 )
 
 // Calling the supplier spelling was a supported entry to the subscription.

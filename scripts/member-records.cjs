@@ -209,7 +209,7 @@ test('session limit refresh distinguishes active holds, missing balances, errors
   const next = Promise.withResolvers();
   const replies = [next.promise, { limits: [{ ...row, remaining: 1000000, held: 0 }] },
     { limits: [{ ...row, remaining: null, spent: null, held: null }] }, { limits: [] },
-    Response.json({ error: 'private detail' }, { status: 503, headers: { 'X-Portico-Request-Id': 'req-<img>' } }),
+    Response.json({ error: 'private detail' }, { status: 503, headers: { 'X-Tollarch-Request-Id': 'req-<img>' } }),
     { limits: [{ ...row, spent: row.limit, held: 0 }] }, { limits: [{ ...row, currency: attack }] }];
   const data = { '/portal/api/me': { principal: { user: 'member' }, capabilities: [] }, '/portal/api/models': { models: [] },
     '/portal/api/keys': { keys: [] }, '/portal/api/usage/daily': { daily: [], by_capability: [] }, '/portal/api/usage?n=5': { recent: [] } };
@@ -344,7 +344,7 @@ test('member model search finds unentitled requestable models and submits 1-clic
   };
   const statuses = [201, 409];
   const ui = await mount(t, null, {
-    prefs: { 'portico-lang': 'zh-CN' },
+    prefs: { 'tollarch-lang': 'zh-CN' },
     api: (path, options) => {
       assert.equal(path, '/portal/api/requests');
       assert.equal(options.method, 'POST');
@@ -448,7 +448,7 @@ test('Chinese limit alerts never promise an automatic reset for paused spending 
     ] },
   };
   const ui = await mount(t, h(Connect, { hash: '#connect' }), {
-    prefs: { 'portico-lang': 'zh-CN' }, api: async path => Response.json(data[path]),
+    prefs: { 'tollarch-lang': 'zh-CN' }, api: async path => Response.json(data[path]),
   });
   const banner = ui.el.by('data-testid', 'connect-alert-banner');
   assert.doesNotMatch(banner.textContent, /自动恢复|下个周期/);

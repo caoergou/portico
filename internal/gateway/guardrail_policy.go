@@ -19,11 +19,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/guardrails"
-	"github.com/caoergou/portico/internal/model"
-	"github.com/caoergou/portico/internal/seal"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/guardrails"
+	"github.com/caoergou/tollarch/internal/model"
+	"github.com/caoergou/tollarch/internal/seal"
 )
 
 const (
@@ -869,7 +869,7 @@ func (g *Gateway) updateGuardrailPolicy(ctx context.Context, change func(guardra
 			case decodeErr != nil:
 				return 0, nil, access.AuditEvent{}, decodeErr
 			default:
-				// It was never in force, so it is no reason to leave Portico keys unchecked.
+				// It was never in force, so it is no reason to leave Tollarch keys unchecked.
 				base.EnableSecrets = true
 			}
 		}

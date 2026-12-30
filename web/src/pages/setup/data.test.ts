@@ -37,7 +37,7 @@ it.each([
   [200, "unexpected", "setup.failed"],
 ] as const)("retains the ID but no server message for %s / %s", async (status, type, expected) => {
   const fetch = gateway().mockResolvedValue(Response.json({ error: { type, message: "sensitive" } }, {
-    status, headers: { "X-Portico-Request-Id": "fixture-id" },
+    status, headers: { "X-Tollarch-Request-Id": "fixture-id" },
   }))
   const err = await createAdmin(new FormData(), signal).catch((e: unknown) => e)
   expect(err).toMatchObject({ status, requestId: "fixture-id" })

@@ -15,7 +15,7 @@ const attempts = [
   { status: 'ok', http_status: 200, latency_ms: 60, upstream_model: 'm-b', supplier_name: 'Fireworks AI',
     connection_id: 'account', deployment_id: 'east', dims: [{ dim: 'output_tokens', quantity: 0 }] },
 ];
-const failure = (status, id) => Response.json({ message: 'private detail' }, { status, headers: { 'X-Portico-Request-Id': id } });
+const failure = (status, id) => Response.json({ message: 'private detail' }, { status, headers: { 'X-Tollarch-Request-Id': id } });
 
 test('a record keeps attempts in order, their models, usage and preflight refusals', async () => {
   const { RequestView } = await load('pages/traces/request.tsx');
@@ -674,16 +674,16 @@ test('the address filter sends what was typed and shows the refusal of the gatew
 
 test('every key of a member shows its last client and address', async t => {
   const { Keys } = await load('pages/people/access.tsx');
-  const keys = [{ id: 'k1', name: 'laptop', prefix: 'ptc_a…', last_client: 'claude-code', last_used_ip: '203.0.113.7', last_used_ip_location: { country: 'US', operator: 'Example Net' }, last_used_at: '2026-12-05T08:00:00Z' },
-    { id: 'k2', name: 'script', prefix: 'ptc_b', last_client: 'other', last_used_ip: '2001:db8::9', last_used_ip_location: {} }, { id: 'k3', name: 'old', prefix: 'ptc_c' }];
+  const keys = [{ id: 'k1', name: 'laptop', prefix: 'tla_a…', last_client: 'claude-code', last_used_ip: '203.0.113.7', last_used_ip_location: { country: 'US', operator: 'Example Net' }, last_used_at: '2026-12-05T08:00:00Z' },
+    { id: 'k2', name: 'script', prefix: 'tla_b', last_client: 'other', last_used_ip: '2001:db8::9', last_used_ip_location: {} }, { id: 'k3', name: 'old', prefix: 'tla_c' }];
   const ui = await mount(t, h(Keys, { keys, path: '/admin/api/people/m/keys', reload() {} }), { api: () => failure(500, 'req-other') });
   assert.deepEqual(ui.el.tags('span').filter(n => /font-mono/.test(n.getAttribute('class') ?? '')).map(n => n.textContent), ['203.0.113.7', '2001:db8::9']);
   assert.match(ui.el.textContent, /laptop.*Claude Code · 203\.0\.113\.7 · .*2026.*United States · Example Net \(approximate\).*script.*Other client · 2001:db8::9No location data.*old/);
   // The shared time: a tap or focus shows both zones.
   assert.ok(ui.find('button', n => n.tags('time').length === 1));
-  assert.equal(ui.el.tags('code')[0].textContent, 'ptc_a…');
+  assert.equal(ui.el.tags('code')[0].textContent, 'tla_a…');
   await ui.el.button('Revoke').click();
-  assert.match(ui.el.textContent, /Revoke laptop · ptc_a…[?]/);
+  assert.match(ui.el.textContent, /Revoke laptop · tla_a…[?]/);
 });
 
 test('account links distinguish unauthenticated, forbidden and stale writes and clear single-use values', async t => {
@@ -936,7 +936,7 @@ test('settings distinguish empty and missing method lists without inferring meth
       }] },
     };
     const ui = await mount(t, null, {
-      prefs: { 'portico-lang': lang }, api: path => Response.json(data[path]),
+      prefs: { 'tollarch-lang': lang }, api: path => Response.json(data[path]),
     });
     const expected = lang === 'en' ? ['Password · Gateway key', 'None', 'Unknown'] : ['密码 · 网关密钥', '无', '未知'];
     for (const [index, methods] of [['password', 'gateway_key'], [], undefined].entries()) {
@@ -944,12 +944,12 @@ test('settings distinguish empty and missing method lists without inferring meth
       await ui.render(h(Settings, { key: index }));
       // The value comes first; the note under it names the install setting that controls it.
       const dds = ui.el.tags('dd');
-      const urlDD = dds.find(el => /PORTICO_PUBLIC_URL/.test(el.textContent));
-      const methodsDD = dds.find(el => /PORTICO_OIDC_ISSUER/.test(el.textContent));
+      const urlDD = dds.find(el => /TOLLARCH_PUBLIC_URL/.test(el.textContent));
+      const methodsDD = dds.find(el => /TOLLARCH_OIDC_ISSUER/.test(el.textContent));
       assert.ok(urlDD && methodsDD);
       assert.equal(methodsDD.firstChild.textContent, expected[index]);
-      assert.match(methodsDD.textContent, /PORTICO_OIDC_ISSUER.*oidc\.issuer/);
-      assert.match(urlDD.textContent, /PORTICO_PUBLIC_URL.*publicURL/);
+      assert.match(methodsDD.textContent, /TOLLARCH_OIDC_ISSUER.*oidc\.issuer/);
+      assert.match(urlDD.textContent, /TOLLARCH_PUBLIC_URL.*publicURL/);
       assert.doesNotMatch(ui.el.textContent, /Single sign-on|单点登录|网关托管/);
     }
     ui.win.location.search = '?tab=proxies';
@@ -960,7 +960,7 @@ test('settings distinguish empty and missing method lists without inferring meth
 
 test('invite groups show a readable name without persisting the single-use link', async t => {
   const { default: Invite } = await load('pages/invite.tsx');
-  const groups = ['product_team', 'portico-local-admin'];
+  const groups = ['product_team', 'tollarch-local-admin'];
   const ui = await mount(t, null, { api: () => Response.json({ email: person.email, group: groups.shift() }) });
   ui.win.location.pathname = '/invite/accept';
   let status;
@@ -969,7 +969,7 @@ test('invite groups show a readable name without persisting the single-use link'
     const token = { current: 'one-time-token' };
     await ui.render(h(Invite, { key, token }));
     await act(status);
-    assert.doesNotMatch(ui.el.textContent, /product_team|portico-local-admin|one-time-token/);
+    assert.doesNotMatch(ui.el.textContent, /product_team|tollarch-local-admin|one-time-token/);
     return token;
   };
   await open(1);
@@ -996,7 +996,7 @@ test('current alerts name the provider, then who is affected, count a cooldown d
   const alert = { connection: 'research', name: 'Research account', model: 'm', state: 'cooldown', reason: 'rate_limited', remaining_seconds: 42, direct_fails: true, fixed_names: [], backups: [], members_affected: true };
   const alerts = [alert, { ...alert, connection: '', name: 'Backup account', state: 'disabled', reason: undefined, remaining_seconds: 0, direct_fails: false, backups: [{ connection: 'peer', name: 'Peer' }], members_affected: false }];
   for (const lang of ['en', 'zh-CN']) await t.test(lang, async t => {
-    const ui = await mount(t, null, { prefs: { 'portico-lang': lang } });
+    const ui = await mount(t, null, { prefs: { 'tollarch-lang': lang } });
     const hide = visibility(ui.doc);
     let now = Date.parse('2026-12-05T09:02:44Z');
     t.mock.method(Date, 'now', () => now);
@@ -1010,7 +1010,7 @@ test('current alerts name the provider, then who is affected, count a cooldown d
     await ui.render(h(Alerts, { alerts }));
     const [cooling, off] = ui.el.tags('li');
     assert.match(cooling.textContent, lang === 'en' ? /^Research account.*Cooldown.*0:42 left.*Requests to m fail/ : /^Research account.*冷却中.*剩余 0:42.*调用 m 会失败/);
-    assert.match(off.textContent, lang === 'en' ? /^Backup account.*Disabled.*m goes to Peer instead, members are not affected/ : /^Backup account.*已停用.*m 由 Peer 接替，成员不受影响/);
+    assert.match(off.textContent, lang === 'en' ? /^Backup account.*Disabled.*Member requests for m can go to Peer\. Service accounts need approval to use subscriptions\./ : /^Backup account.*已停用.*m 的成员请求可由 Peer 接替。服务账号使用订阅需获批准。/);
     assert.equal(off.by('data-remaining', '0'), undefined);
     // One main action each: the provider, by its ID or else by its name.
     assert.deepEqual([cooling, off].map(row => row.tags('a').at(-1).getAttribute('href')), ['/vendors?connection=research', '/vendors?q=Backup+account']);
@@ -1096,7 +1096,7 @@ test('billing by group reconciles totals per currency, drills into a group, filt
   let dirStatus = 200;
   let omitServices = false;
   let serviceNames = [{ id: 'svc_1', name: 'Runner' }];
-  const csvBody = 'BilledCost,BillingCurrency,x_portico_request_id,x_portico_team_id\r\n84.200000,USD,req-1,eng\r\n';
+  const csvBody = 'BilledCost,BillingCurrency,x_tollarch_request_id,x_tollarch_team_id\r\n84.200000,USD,req-1,eng\r\n';
   const ui = await mount(t, null, {
     api: path => {
       if (path === '/admin/api/directory/names') {
@@ -1148,6 +1148,25 @@ test('billing by group reconciles totals per currency, drills into a group, filt
   assert.equal(new URL(latestBilling.url).searchParams.get('team_id'), 'eng');
   assert.equal(new URL(csvCall.url).searchParams.get('team_id'), 'eng');
   assert.equal(new URL(csvCall.url).search, new URL(latestBilling.url).search);
+
+  // Summary counts narrow the same selection as the chip, including the export.
+  for (const state of ['not_billed', 'zero', 'unpriced', 'running']) {
+    const count = () => ui.el.by('data-billing-state', state);
+    assert.equal(count().getAttribute('aria-pressed'), 'false');
+    await count().click();
+    assert.equal(count().getAttribute('aria-pressed'), 'true');
+    assert.equal(ui.el.by('data-filter', 'billing_state').getAttribute('data-value'), state);
+    const report = new URL(ui.calls.filter(c => c.url.includes('/admin/api/usage/billing?')).at(-1).url);
+    assert.equal(report.searchParams.get('billing_state'), state);
+    assert.equal(report.searchParams.get('team_id'), 'eng');
+    assert.equal(report.searchParams.get('subscription_zeros'), state === 'zero' ? 'exclude' : null);
+    await ui.click('Export CSV');
+    const csv = new URL(ui.calls.filter(c => c.url.includes('/admin/api/usage/export.csv?')).at(-1).url);
+    assert.equal(csv.search, report.search);
+    await count().click();
+    assert.equal(new URL(ui.win.location.href).searchParams.has('billing_state'), false);
+    assert.equal(count().getAttribute('aria-pressed'), 'false');
+  }
 
   // Clicking a task in Requests shows the removable chip with full hash in title.
   await ui.el.by('aria-label', 'Filter by task #a1b2c3d4').click();
@@ -1253,7 +1272,7 @@ test('a service account billing group guards unsaved edits, re-reads on revision
   // Selecting a new group registers dirty with the leave guard and Next/close panel switch.
   select.value = 'design';
   await select.emit('change');
-  const nav = new CustomEvent('portico:before-navigate', {
+  const nav = new CustomEvent('tollarch:before-navigate', {
     cancelable: true,
     detail: { to: '/overview', go: () => { selectedNext = '/overview'; } },
   });
@@ -1277,7 +1296,7 @@ test('a service account billing group guards unsaved edits, re-reads on revision
   assert.deepEqual(writes, [{ primary_billing_group_id: 'design', revision: 'sa-rev-2' }]);
 
   // A save in progress asks before leaving too.
-  const during = new CustomEvent('portico:before-navigate', { cancelable: true, detail: { to: '/overview', go: () => {} } });
+  const during = new CustomEvent('tollarch:before-navigate', { cancelable: true, detail: { to: '/overview', go: () => {} } });
   await act(async () => { ui.win.dispatchEvent(during); });
   assert.equal(during.defaultPrevented, true);
   assert.match(question, /saving|saved|progress/i);
@@ -1374,7 +1393,7 @@ test('billing calls a group by the name it was given, in the totals, the request
 // carries what was true when the gateway got the question; a write counts when it is released.
 async function billingField(t) {
   const { Services } = await load('pages/people/access.tsx');
-  const keys = ['k1', 'k2', 'k3'].map(id => ({ id, name: id, prefix: 'ptc_' + id }));
+  const keys = ['k1', 'k2', 'k3'].map(id => ({ id, name: id, prefix: 'tla_' + id }));
   // With `aborts` a cancelled read fails at once, as in a browser. Without it the answer still comes.
   const server = { group: 'eng', revision: 1, account: 1, keys, hold: [], puts: [], status: 200, readStatus: 200, aborts: false, reads: [] };
   const waiting = [];
