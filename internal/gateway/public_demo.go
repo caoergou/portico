@@ -341,14 +341,14 @@ func (d *PublicDemo) visitor(r *http.Request) string {
 
 const publicDemoBodyBytes = 256 << 10
 
-func demoTrialTooLarge(r *http.Request, err error) bool {
+func trialBodyTooLarge(r *http.Request, err error, limit int64) bool {
 	if isMaxBytesError(err) {
 		return true
 	}
 	// Invalid JSON can stop decoding before the size limit. Only read the
 	// bounded remainder if the client did not declare the length.
 	if r.ContentLength >= 0 {
-		return r.ContentLength > publicDemoBodyBytes
+		return r.ContentLength > limit
 	}
 	return isMaxBytesError(readToEnd(r.Body))
 }

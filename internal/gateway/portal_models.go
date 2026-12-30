@@ -621,6 +621,13 @@ func (c *portalTryCapture) Header() http.Header         { return c.header }
 func (c *portalTryCapture) WriteHeader(statusCode int)  { c.code = statusCode }
 func (c *portalTryCapture) Write(p []byte) (int, error) { return c.body.Write(p) }
 
+func (g *Gateway) portalTryBodyLimit(r *http.Request) int64 {
+	if g != nil && g.PublicDemo != nil {
+		return publicDemoBodyBytes
+	}
+	return bodyLimitForRequest(r)
+}
+
 // handlePortalTry serves POST /portal/api/try as a concise inline smoke test
 // dispatched through the gateway's own model handler with redacted errors (INV-11).
 func (g *Gateway) handlePortalTry(w http.ResponseWriter, r *http.Request) {
@@ -631,7 +638,7 @@ func (g *Gateway) handlePortalTry(w http.ResponseWriter, r *http.Request) {
 	show := g.showProviders()
 	var req portalTryRequest
 	if err := decode(r, &req); err != nil {
-		if g.PublicDemo != nil && uploadFailure(r.Context()) == nil && demoTrialTooLarge(r, err) {
+		if uploadFailure(r.Context()) == nil && trialBodyTooLarge(r, err, g.portalTryBodyLimit(r)) {
 			const code = "request_too_large"
 			body, _ := actionableErrorBody(w, code, code, nil)
 			writeJSON(w, http.StatusRequestEntityTooLarge, map[string]any{"ok": false, "request_id": reqID, "error": body})
