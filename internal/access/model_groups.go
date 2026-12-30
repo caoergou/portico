@@ -68,6 +68,124 @@ func (s *Service) groupGrantApplies(groups []string, capability string) bool {
 	return false
 }
 
+const groupLookupChunkSize = 200
+
+func (s *Service) hasAnyPersistedGroup(groups []string) bool {
+	st := s.activeStore()
+	if st == nil {
+		return false
+	}
+	var unique []string
+	seen := make(map[string]struct{}, len(groups))
+	for _, g := range groups {
+		trimmed := strings.TrimSpace(g)
+		if trimmed == "" {
+			continue
+		}
+		if _, ok := seen[trimmed]; ok {
+			continue
+		}
+		seen[trimmed] = struct{}{}
+		unique = append(unique, trimmed)
+	}
+	for start := 0; start < len(unique); start += groupLookupChunkSize {
+		chunk := unique[start:min(start+groupLookupChunkSize, len(unique))]
+		args := make([]any, len(chunk))
+		for i, id := range chunk {
+			args[i] = id
+		}
+		var exists bool
+		query := `SELECT EXISTS(SELECT 1 FROM groups WHERE id IN (` + strings.Repeat("?,", len(chunk)-1) + `?))`
+		if err := st.sql.readDB().QueryRow(st.sql.rebind(query), args...).Scan(&exists); err != nil {
+			return false
+		}
+		if exists {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *Service) storedGrantApplies(p *Principal, capability string) bool {
+	st := s.activeStore()
+	if st == nil {
+		return false
+	}
+	var nonConfigGroups []string
+	seen := map[string]struct{}{}
+	for _, g := range p.Groups {
+		if _, inCfg := s.cfg.Groups[g]; inCfg {
+			continue
+		}
+		trimmed := strings.TrimSpace(g)
+		if trimmed == "" {
+			continue
+		}
+		if _, ok := seen[trimmed]; ok {
+			continue
+		}
+		seen[trimmed] = struct{}{}
+		nonConfigGroups = append(nonConfigGroups, trimmed)
+	}
+	if len(nonConfigGroups) > groupLookupChunkSize {
+		return s.groupGrantApplies(p.Groups, capability) || (p.Kind != PrincipalKindService && s.grantedTo(p.User, capability))
+	}
+	var parts []string
+	var args []any
+	parts = append(parts, `SELECT 1, groups_json FROM model_group_policies WHERE capability = ?`)
+	args = append(args, capability)
+	if p.Kind != PrincipalKindService {
+		parts = append(parts, `SELECT 2, capability FROM capability_grants WHERE user_id = ?`)
+		args = append(args, p.User)
+	}
+	if len(nonConfigGroups) > 0 {
+		parts = append(parts, `SELECT 3, id FROM groups WHERE id IN (`+strings.Repeat("?,", len(nonConfigGroups)-1)+`?)`)
+		for _, g := range nonConfigGroups {
+			args = append(args, g)
+		}
+	}
+	rows, err := st.sql.readDB().Query(st.sql.rebind(strings.Join(parts, ` UNION ALL `)), args...)
+	if err != nil {
+		return false
+	}
+	defer rows.Close()
+	var (
+		allowedGroups  []string
+		personalGrants []string
+		knownPersisted = map[string]bool{}
+	)
+	for rows.Next() {
+		var kind int
+		var val string
+		if err := rows.Scan(&kind, &val); err != nil {
+			return false
+		}
+		switch kind {
+		case 1:
+			_ = json.Unmarshal([]byte(val), &allowedGroups)
+		case 2:
+			personalGrants = append(personalGrants, val)
+		case 3:
+			knownPersisted[val] = true
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return false
+	}
+	for _, group := range allowedGroups {
+		if !slices.Contains(p.Groups, group) {
+			continue
+		}
+		if _, inCfg := s.cfg.Groups[group]; inCfg || knownPersisted[strings.TrimSpace(group)] {
+			return true
+		}
+	}
+	if p.Kind != PrincipalKindService {
+		return slices.ContainsFunc(personalGrants, func(pat string) bool { return s.glob(pat).MatchString(capability) })
+	}
+	return false
+}
+
 // GroupReach tells what membership of one group allows, by the rules of
 // BaseEntitled, from a single read of the grants issued in the portal.
 type GroupReach struct {

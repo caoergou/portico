@@ -8,17 +8,25 @@ import (
 	"github.com/caoergou/tollarch/internal/model"
 )
 
+func modelCapabilityID(routeID string) string {
+	if strings.HasPrefix(routeID, "model:") {
+		return routeID
+	}
+	return "model:" + routeID
+}
+
 // entitledForModel checks whether principal p is authorized for routeID ("managed/foo" or "plugin/foo"),
 // honoring both direct model/glob key scopes and slot-scoped key allowlists ("tollarch/coding").
 func (g *Gateway) entitledForModel(p *access.Principal, routeID, requestedModel string) bool {
 	if p == nil {
 		return false
 	}
-	capID := routeID
-	if !strings.HasPrefix(capID, "model:") {
-		capID = "model:" + capID
-	}
-	if !g.Access.BaseEntitled(p, capID) {
+	capID := modelCapabilityID(routeID)
+	return g.entitledForModelWithBase(p, g.Access.BaseEntitled(p, capID), capID, requestedModel)
+}
+
+func (g *Gateway) entitledForModelWithBase(p *access.Principal, baseEntitled bool, capID, requestedModel string) bool {
+	if p == nil || !baseEntitled {
 		return false
 	}
 	if len(p.KeyAllowedModels) == 0 {

@@ -1172,11 +1172,27 @@ func (g *Gateway) currentModelPrincipal(r *http.Request) (*access.Principal, err
 
 // modelPrincipal returns the caller as of now, who may use the model.
 func (g *Gateway) modelPrincipal(r *http.Request, modelID, asked string) (*access.Principal, error) {
-	p, err := g.currentModelPrincipal(r)
+	capID := modelCapabilityID(modelID)
+	var (
+		p            *access.Principal
+		baseEntitled bool
+		err          error
+	)
+	if access.BearerKey(r) != "" {
+		p, baseEntitled, err = g.Access.RevalidateRequestForCapability(r, capID)
+	} else {
+		var s auth.Session
+		if s, err = g.session(r); err == nil {
+			p, baseEntitled, err = g.Access.PrincipalForCapability(s.User, capID)
+		}
+	}
+	if start := principalFrom(r.Context()); err == nil && start != nil && (p.User != start.User || p.Kind != start.Kind) {
+		err = access.ErrUnauthenticated // the request belongs to someone else
+	}
 	if err != nil {
 		return nil, err
 	}
-	if !g.entitledForModel(p, modelID, asked) {
+	if !g.entitledForModelWithBase(p, baseEntitled, capID, asked) {
 		return nil, access.ErrNotEntitled
 	}
 	return p, nil
@@ -1542,6 +1558,8 @@ func (g *Gateway) dispatchModel(w http.ResponseWriter, r *http.Request, q *model
 	offered := cands
 	oneCall := managed
 	var call *Call
+	var prechecked *access.Principal
+	var precheckedModel string
 	var err, preflightErr, reservationErr, unpricedErr error
 	var tiers []managedTier
 	if oneCall {
@@ -1553,7 +1571,7 @@ func (g *Gateway) dispatchModel(w http.ResponseWriter, r *http.Request, q *model
 		}
 		aff.requestID = call.RequestID
 		// 在推进共享 WRR 桶状态前复核实时授权，避免配额预留期间被撤销的请求消耗轮次。
-		if err = g.recheckModelAccess(r, id, asked); err != nil {
+		if prechecked, err = g.modelPrincipal(r, id, asked); err != nil {
 			call.Status, call.Err = "error", err.Error()
 			if accessLost(err) {
 				call.accessDenied = errors.Is(err, access.ErrNotEntitled)
@@ -1563,6 +1581,7 @@ func (g *Gateway) dispatchModel(w http.ResponseWriter, r *http.Request, q *model
 			fail(w, err)
 			return
 		}
+		precheckedModel = id
 		if managed {
 			tiers, cands = g.planManagedTiers(strings.TrimPrefix(id, "managed/"), cands, pp)
 		}
@@ -1635,6 +1654,7 @@ func (g *Gateway) dispatchModel(w http.ResponseWriter, r *http.Request, q *model
 				reservationErr = checkErr
 				break
 			}
+			prechecked, precheckedModel = nil, ""
 			fallbacks = fallbacks[1:]
 			targetStart = len(call.Attempts)
 			refusedFormats = nil
@@ -1646,12 +1666,14 @@ func (g *Gateway) dispatchModel(w http.ResponseWriter, r *http.Request, q *model
 		batch := batches[i]
 		if len(tiers) > 0 {
 			if a != nil {
-				if accessErr := g.recheckModelAccess(r, cands[0].id, asked); accessErr != nil {
+				var accessErr error
+				if prechecked, accessErr = g.modelPrincipal(r, cands[0].id, asked); accessErr != nil {
 					if targetStart > 0 {
 						reservationErr = accessErr
 					}
 					break
 				}
+				precheckedModel = cands[0].id
 			}
 			// 仅在真正进入当前层出站时推进该层 WRR 或无状态加权 HRW 亲和排序，未触达的备用层保持原状。
 			var ordered []candidate
@@ -1678,7 +1700,13 @@ func (g *Gateway) dispatchModel(w http.ResponseWriter, r *http.Request, q *model
 				callCostPending = false
 			}
 			var current *access.Principal
-			if current, preflightErr = g.modelPrincipal(r, c.id, asked); preflightErr == nil && managed {
+			if prechecked != nil && precheckedModel == c.id {
+				current, preflightErr = prechecked, nil
+				prechecked, precheckedModel = nil, ""
+			} else {
+				current, preflightErr = g.modelPrincipal(r, c.id, asked)
+			}
+			if preflightErr == nil && managed {
 				_, preflightErr = g.currentRoute(c) // the approval of a subscription is read once, before sending
 			}
 			if preflightErr != nil {

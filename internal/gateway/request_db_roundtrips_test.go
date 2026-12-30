@@ -169,14 +169,14 @@ type roundTripFixture struct {
 func newRoundTripFixture(t *testing.T, protocol modelAPI) *roundTripFixture {
 	t.Helper()
 	ensureSQLCounterHook()
-	token := fmt.Sprintf("rt_tok_%d", rtTokenSeq.Add(1))
+	token := fmt.Sprintf("rt_tok_%d.db", rtTokenSeq.Add(1))
 	counter := newSQLOpCounter()
 	rtActiveCounters.Store(token, counter)
 	t.Cleanup(func() { rtActiveCounters.Delete(token) })
 
 	e := setup(t)
 	e.g.Cfg.Groups["platform"] = config.Group{Allow: []string{"model:*"}}
-	dbPath := filepath.Join(t.TempDir(), token+".db")
+	dbPath := filepath.Join(t.TempDir(), token)
 	if err := e.g.Access.UseStore(dbPath); err != nil {
 		t.Fatalf("UseStore: %v", err)
 	}
@@ -272,13 +272,31 @@ func TestModelRequestDBRoundTrips(t *testing.T) {
 	chatBody := `{"model":"rt-model","stream":true,"max_tokens":32,"messages":[{"role":"user","content":"hi"}]}`
 	msgBody := `{"model":"rt-model","stream":true,"max_tokens":32,"messages":[{"role":"user","content":"hi"}]}`
 
-	assertBounds := func(t *testing.T, label string, s sqlOpSnapshot, maxQuota, maxGroups, maxOps, maxCommits int) {
+	assertBounds := func(t *testing.T, label string, s sqlOpSnapshot, maxQuota, maxGroups, maxPrincipals, maxKeys, maxGrace, maxGroupPol, maxCapGrants, maxSelects, maxOps, maxCommits int) {
 		t.Helper()
 		if got := s.TableSelects["quota_settings"]; got > maxQuota {
 			t.Errorf("%s quota_settings selects=%d, want <= %d", label, got, maxQuota)
 		}
 		if got := s.TableSelects["groups"]; got > maxGroups {
 			t.Errorf("%s groups selects=%d, want <= %d", label, got, maxGroups)
+		}
+		if got := s.TableSelects["principals"]; got > maxPrincipals {
+			t.Errorf("%s principals selects=%d, want <= %d", label, got, maxPrincipals)
+		}
+		if got := s.TableSelects["api_keys"]; got > maxKeys {
+			t.Errorf("%s api_keys selects=%d, want <= %d", label, got, maxKeys)
+		}
+		if got := s.TableSelects["api_key_grace"]; got > maxGrace {
+			t.Errorf("%s api_key_grace selects=%d, want <= %d", label, got, maxGrace)
+		}
+		if got := s.TableSelects["model_group_policies"]; got > maxGroupPol {
+			t.Errorf("%s model_group_policies selects=%d, want <= %d", label, got, maxGroupPol)
+		}
+		if got := s.TableSelects["capability_grants"]; got > maxCapGrants {
+			t.Errorf("%s capability_grants selects=%d, want <= %d", label, got, maxCapGrants)
+		}
+		if s.Selects > maxSelects {
+			t.Errorf("%s Selects=%d, want <= %d", label, s.Selects, maxSelects)
 		}
 		if s.TotalOps > maxOps {
 			t.Errorf("%s TotalOps=%d, want <= %d", label, s.TotalOps, maxOps)
@@ -307,9 +325,10 @@ func TestModelRequestDBRoundTrips(t *testing.T) {
 			t.Fatalf("status=%d hits=%d before=%v", resp.StatusCode, f.hits.Load(), before)
 		}
 		t.Logf("chat_monthly before=%+v after=%+v", *before, after)
-		// 1 batched quota/exemption read + 2 subscription_only boundary reads (deferred to #61 Part 3).
-		assertBounds(t, "before-provider", *before, 3, 1, 50, 3)
-		assertBounds(t, "after-reply", after, 3, 1, 93, 4)
+		// model_group_policies/capability_grants=2 come from LEFT JOINs inside the 2 live modelPrincipal queries (0 extra round trips).
+		// quota_settings=3: 1 batched quota/exemption read + 2 subscription_only boundary reads (channelCandidates + checkSubscription).
+		assertBounds(t, "before-provider", *before, 3, 1, 4, 4, 3, 2, 2, 19, 42, 3)
+		assertBounds(t, "after-reply", after, 3, 1, 4, 4, 3, 2, 2, 22, 85, 4)
 	})
 
 	t.Run("messages_monthly_limit", func(t *testing.T) {
@@ -331,8 +350,8 @@ func TestModelRequestDBRoundTrips(t *testing.T) {
 			t.Fatalf("status=%d hits=%d before=%v", resp.StatusCode, f.hits.Load(), before)
 		}
 		t.Logf("messages_monthly before=%+v after=%+v", *before, after)
-		assertBounds(t, "before-provider", *before, 3, 1, 50, 3)
-		assertBounds(t, "after-reply", after, 3, 1, 93, 4)
+		assertBounds(t, "before-provider", *before, 3, 1, 4, 4, 3, 2, 2, 19, 42, 3)
+		assertBounds(t, "after-reply", after, 3, 1, 4, 4, 3, 2, 2, 22, 85, 4)
 	})
 
 	t.Run("chat_completions_no_limit", func(t *testing.T) {
@@ -353,8 +372,8 @@ func TestModelRequestDBRoundTrips(t *testing.T) {
 			t.Fatalf("status=%d hits=%d before=%v", resp.StatusCode, f.hits.Load(), before)
 		}
 		t.Logf("chat_no_limit before=%+v after=%+v", *before, after)
-		assertBounds(t, "before-provider", *before, 3, 1, 39, 2)
-		assertBounds(t, "after-reply", after, 3, 1, 82, 3)
+		assertBounds(t, "before-provider", *before, 3, 1, 4, 4, 3, 2, 2, 14, 31, 2)
+		assertBounds(t, "after-reply", after, 3, 1, 4, 4, 3, 2, 2, 17, 74, 3)
 	})
 
 	t.Run("chat_completions_refused_402", func(t *testing.T) {
@@ -376,8 +395,106 @@ func TestModelRequestDBRoundTrips(t *testing.T) {
 			t.Fatalf("status=%d hits=%d, want 402 and 0 hits", resp.StatusCode, f.hits.Load())
 		}
 		t.Logf("chat_402 after=%+v", after)
-		// 1 batched quota/exemption read + 1 subscription_only boundary read (deferred to #61 Part 3).
-		assertBounds(t, "402", after, 2, 1, 40, 2)
+		assertBounds(t, "402", after, 2, 1, 3, 3, 2, 1, 1, 15, 33, 2)
+	})
+
+	t.Run("chat_completions_portal_group_grant", func(t *testing.T) {
+		f := newRoundTripFixture(t, chatAPI)
+		ctx := context.Background()
+		if err := f.env.g.Access.UpsertGroupSharedPool(ctx, access.GroupSharedPool{
+			GroupID: "portal_team",
+			Name:    "Portal Team",
+		}); err != nil {
+			t.Fatalf("UpsertGroupSharedPool(portal_team): %v", err)
+		}
+		if _, err := f.env.g.Access.SetModelGroups("model:managed/rt-model", 0, []string{"portal_team"}); err != nil {
+			t.Fatalf("SetModelGroups: %v", err)
+		}
+		if ok, err := f.env.g.Access.EnsureUser("frank", "Frank", "", []string{"portal_team"}); err != nil || !ok {
+			t.Fatalf("EnsureUser(frank): ok=%v err=%v", ok, err)
+		}
+		frankKey, _, err := f.env.g.Access.CreateKey("frank", "rt-frank-key")
+		if err != nil {
+			t.Fatalf("CreateKey(frank): %v", err)
+		}
+		f.apiKey = frankKey
+		limitsRequest(t, f.env, "PUT", limitsGroup+"portal_team", "alice", "", `{"revision":0,"limits":[{"period":"monthly","currency":"USD","amount":100000000}]}`, 200)
+		if resp := f.sendStream(t, "/v1/chat/completions", chatBody); resp.StatusCode != http.StatusOK {
+			t.Fatalf("warmup got %d", resp.StatusCode)
+		}
+		f.env.g.Bus.Wait()
+		f.hits.Store(0)
+		f.snap.Store(nil)
+		f.counter.Reset()
+
+		resp := f.sendStream(t, "/v1/chat/completions", chatBody)
+		f.env.g.Bus.Wait()
+		after := f.counter.Snapshot()
+		before := f.snap.Load()
+		if resp.StatusCode != http.StatusOK || f.hits.Load() != 1 || before == nil {
+			t.Fatalf("status=%d hits=%d before=%v", resp.StatusCode, f.hits.Load(), before)
+		}
+		t.Logf("chat_portal_group before=%+v after=%+v", *before, after)
+		// AuthSelect counts each UNION ALL branch inside the 2 BaseEntitled reads (channelCandidates + beginModel);
+		// groups=5 is 1 shared-pool batch + 2 UNION ALL group branches + 2 persisted-group checks in modelPrincipal.
+		assertBounds(t, "before-provider", *before, 3, 5, 4, 4, 3, 4, 4, 33, 56, 3)
+		assertBounds(t, "after-reply", after, 3, 5, 4, 4, 3, 4, 4, 36, 99, 4)
+	})
+
+	t.Run("chat_completions_personal_grant", func(t *testing.T) {
+		f := newRoundTripFixture(t, chatAPI)
+		ctx := context.Background()
+		if err := f.env.g.Access.UpsertGroupSharedPool(ctx, access.GroupSharedPool{
+			GroupID: "personal_team",
+			Name:    "Personal Team",
+		}); err != nil {
+			t.Fatalf("UpsertGroupSharedPool(personal_team): %v", err)
+		}
+		if ok, err := f.env.g.Access.EnsureUser("grace", "Grace", "", []string{"personal_team"}); err != nil || !ok {
+			t.Fatalf("EnsureUser(grace): ok=%v err=%v", ok, err)
+		}
+		req, err := f.env.g.Access.RequestAccess("grace", "model:managed/rt-model", "testing")
+		if err != nil {
+			t.Fatalf("RequestAccess(grace): %v", err)
+		}
+		if _, err := f.env.g.Access.DecideWithAudit(ctx, req.ID, true, "alice", "approved", func(r access.Request, name string) access.AuditEvent {
+			return access.AuditEvent{
+				RequestID:  "req-grant-grace",
+				Actor:      "alice",
+				AuthMethod: "session",
+				Action:     "access_request.approve",
+				TargetKind: "person",
+				TargetID:   r.User,
+				TargetName: name,
+			}
+		}); err != nil {
+			t.Fatalf("DecideWithAudit(grace): %v", err)
+		}
+		graceKey, _, err := f.env.g.Access.CreateKey("grace", "rt-grace-key")
+		if err != nil {
+			t.Fatalf("CreateKey(grace): %v", err)
+		}
+		f.apiKey = graceKey
+		limitsRequest(t, f.env, "PUT", limitsMember+"grace", "alice", "", `{"revision":0,"limits":[{"period":"monthly","currency":"USD","amount":100000000}]}`, 200)
+		if resp := f.sendStream(t, "/v1/chat/completions", chatBody); resp.StatusCode != http.StatusOK {
+			t.Fatalf("warmup got %d", resp.StatusCode)
+		}
+		f.env.g.Bus.Wait()
+		f.hits.Store(0)
+		f.snap.Store(nil)
+		f.counter.Reset()
+
+		resp := f.sendStream(t, "/v1/chat/completions", chatBody)
+		f.env.g.Bus.Wait()
+		after := f.counter.Snapshot()
+		before := f.snap.Load()
+		if resp.StatusCode != http.StatusOK || f.hits.Load() != 1 || before == nil {
+			t.Fatalf("status=%d hits=%d before=%v", resp.StatusCode, f.hits.Load(), before)
+		}
+		t.Logf("chat_personal_grant before=%+v after=%+v", *before, after)
+		// groups=3 is 1 shared-pool batch + 2 UNION ALL branches inside the 2 BaseEntitled reads (0 extra round trips).
+		assertBounds(t, "before-provider", *before, 3, 3, 4, 4, 3, 4, 4, 29, 52, 3)
+		assertBounds(t, "after-reply", after, 3, 3, 4, 4, 3, 4, 4, 32, 95, 4)
 	})
 
 	t.Run("quota_policy_batch_delegation_and_invalidation", func(t *testing.T) {

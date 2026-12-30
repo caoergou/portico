@@ -85,6 +85,7 @@ type savedKeyLimits struct {
 }
 
 const savedKeyLimitColumns = `expires_at, allowed_models_json, sub_budget_micros, sub_budget_currency, ip_allowlist_cidr`
+const savedKeyLimitColumnsAliased = `k.expires_at, k.allowed_models_json, k.sub_budget_micros, k.sub_budget_currency, k.ip_allowlist_cidr`
 
 func (l *savedKeyLimits) dest() []any {
 	return []any{&l.expires, &l.models, &l.budget, &l.currency, &l.addresses}
