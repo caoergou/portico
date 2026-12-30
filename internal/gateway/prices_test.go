@@ -15,11 +15,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/pricing"
-	"github.com/caoergou/portico/internal/provider"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/pricing"
+	"github.com/caoergou/tollarch/internal/provider"
 )
 
 const priceChat = `{"model":"pool","max_tokens":100,"messages":[{"role":"user","content":"hello"}]}`
@@ -301,7 +301,7 @@ func TestEveryViewUsesTheSamePriceAndSource(t *testing.T) {
 			if err != nil || len(lines) < 2 {
 				t.Fatalf("export: %v %s", err, export.Body)
 			}
-			source, cost := slices.Index(lines[0], "x_portico_price_source"), slices.Index(lines[0], "BilledCost")
+			source, cost := slices.Index(lines[0], "x_tollarch_price_source"), slices.Index(lines[0], "BilledCost")
 			if lines[1][source] != tc.source || !strings.HasPrefix(lines[1][cost], fmt.Sprintf("%g", float64(want)/1e6)) {
 				t.Fatalf("export row: %v", lines[1])
 			}
@@ -676,7 +676,7 @@ func TestAccountGetsThePriceInTheCurrencyItAsksFor(t *testing.T) {
 		conn.Deployments = append(conn.Deployments, Deployment{ID: strings.ReplaceAll(id, ".", "-"), Name: id, Protocol: "openai-chat", PublicModel: id, UpstreamModel: id})
 	}
 	// Without a price in CNY the one in USD applies.
-	conn.Deployments = append(conn.Deployments, Deployment{ID: "other", Name: "Other", Protocol: "openai-chat", PublicModel: "other", UpstreamModel: "qwen3.7-max"})
+	conn.Deployments = append(conn.Deployments, Deployment{ID: "other", Name: "Other", Protocol: "openai-chat", PublicModel: "other", UpstreamModel: "glm-5.2"})
 	if code, _, raw := e.do("POST", "/admin/api/connections", "ka", conn); code != http.StatusCreated {
 		t.Fatalf("create: %d %s", code, raw)
 	}

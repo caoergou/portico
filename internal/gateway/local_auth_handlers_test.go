@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/auth"
-	"github.com/caoergou/portico/internal/config"
+	"github.com/caoergou/tollarch/internal/auth"
+	"github.com/caoergou/tollarch/internal/config"
 )
 
 func passwordRequest(h http.Handler, remote, forwarded, email, password string) *httptest.ResponseRecorder {

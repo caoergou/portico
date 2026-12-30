@@ -17,13 +17,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/auth"
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/auth"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/model"
 )
 
 func statsSession(t *testing.T, e *env) {
 	t.Helper()
-	mgr, err := auth.New(context.Background(), auth.Config{Issuer: "mock", PublicURL: "http://portico.test"})
+	mgr, err := auth.New(context.Background(), auth.Config{Issuer: "mock", PublicURL: "http://tollarch.test"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,7 +47,7 @@ func getStats(t *testing.T, e *env, path, user, key string, want int, out any) {
 	}
 	w := httptest.NewRecorder()
 	e.g.Handler().ServeHTTP(w, r)
-	if w.Code != want || w.Header().Get("X-Portico-Request-Id") == "" || w.Header().Get("Cache-Control") != "no-store" {
+	if w.Code != want || w.Header().Get("X-Tollarch-Request-Id") == "" || w.Header().Get("Cache-Control") != "no-store" {
 		t.Fatalf("%s: HTTP %d, headers %v, body %s", path, w.Code, w.Header(), w.Body)
 	}
 	for _, marker := range []string{"PRIVATE_STATS_MARKER", `"attempt_id"`, `"provider_request_id"`, `"credential_env"`, `"raw_json"`} {
@@ -108,7 +110,7 @@ func TestStatsPerUpstreamAndRoutingFlow(t *testing.T) {
 	w := httptest.NewRecorder()
 	e.g.Handler().ServeHTTP(w, request)
 	e.g.Bus.Wait()
-	second := w.Header().Get("X-Portico-Request-Id")
+	second := w.Header().Get("X-Tollarch-Request-Id")
 	if w.Code != 504 || second == "" || primary.Load() != 2 || backup.Load() != 1 {
 		t.Fatalf("expected timeout without replay: HTTP %d, primary/backup %d/%d, %s", w.Code, primary.Load(), backup.Load(), w.Body)
 	}
@@ -469,6 +471,125 @@ type liveStatsResult struct {
 	Upstreams     []liveUpstream `json:"upstreams"`
 }
 
+func TestLiveStatsCallerCancellation(t *testing.T) {
+	eachLedger(t, func(t *testing.T, e *env) {
+		h := healthEnv(t, e)
+		noReply := left
+		noReply.EndedBy = "" // Older records only say who canceled at the request level.
+		h.record(1, time.Second, "aborted", at("a", down), at("b", noReply))
+		h.record(1, 2*time.Second, "aborted", at("b", left))
+		h.record(1, 3*time.Second, "unknown", at("b", noReply))
+		h.record(1, 4*time.Second, "ok", at("b", answered))
+		recordRequests(t, e, meter.Row{Time: h.now.Add(-5 * time.Second), RequestID: "caller-left", User: "bob", Capability: "model:managed/pool",
+			Status: "error", Error: "context canceled", Attempts: []meter.Attempt{at("b", noReply)}})
+
+		checkLiveAndHistory(t, e, statsBucket{Requests: 5, Errors: 2, Failovers: 1}, statsBucket{Requests: 6, Errors: 2, Failovers: 1},
+			map[string]statsBucket{"a": {Requests: 1, Errors: 1, Failovers: 1}, "b": {Requests: 5, Errors: 1}})
+	})
+}
+
+// A complete rejection can be the last call on record if the client leaves
+// before the backup is sent. The request ended, but the rejection still counts.
+func TestLiveStatsCancellationBetweenCalls(t *testing.T) {
+	eachLedger(t, func(t *testing.T, e *env) {
+		h := healthEnv(t, e)
+		rejected := meter.Attempt{Status: "error", HTTPStatus: 429, FailureClass: "rate_limited"}
+		recordRequests(t, e, meter.Row{Time: h.now.Add(-time.Second), RequestID: "before-backup", User: "bob", Capability: "model:managed/pool",
+			Status: "aborted", Error: "context canceled", Attempts: []meter.Attempt{at("a", rejected)}})
+		rejected.EndedBy = meter.EndedByClient
+		h.record(1, 2*time.Second, "aborted", at("b", rejected))
+		checkLiveAndHistory(t, e, statsBucket{Requests: 2}, statsBucket{Requests: 2, Errors: 1},
+			map[string]statsBucket{"a": {Requests: 1, Errors: 1}, "b": {Requests: 1}})
+	})
+}
+
+// The retrieval handler records an oversized reply as unknown before
+// settlement. A cancellation at settlement cannot undo that observation.
+func TestLiveStatsCancellationAfterOversizedReply(t *testing.T) {
+	eachLedger(t, func(t *testing.T, e *env) {
+		h := healthEnv(t, e)
+		oversized := meter.Attempt{
+			Stream: streamFlag(false), Status: "unknown", HTTPStatus: 200,
+			RequestLine: "POST https://example.test/v1/embeddings", RepliedMS: new(int64(32)),
+			ReplyFormat: "json", ReplyBytes: maxEmbeddingRerankResponseBytes + 1,
+		}
+		recordRequests(t, e, meter.Row{Time: h.now.Add(-time.Second), RequestID: "after-reply", User: "bob", Capability: "model:managed/pool",
+			Status: "aborted", Error: model.ErrAcceptanceUnknown.Error(), Attempts: []meter.Attempt{at("a", oversized)}})
+		oversized.EndedBy = meter.EndedByClient
+		h.record(1, 2*time.Second, "aborted", at("b", oversized))
+		checkLiveAndHistory(t, e, statsBucket{Requests: 2}, statsBucket{Requests: 2, Errors: 1},
+			map[string]statsBucket{"a": {Requests: 1, Errors: 1}, "b": {Requests: 1}})
+	})
+}
+
+// Search records a read error as a stage but does not keep model exchange
+// timings. A bad HTTP 200 read in full can precede a canceled settlement.
+func TestLiveStatsSearchCancellation(t *testing.T) {
+	eachLedger(t, func(t *testing.T, e *env) {
+		statsSession(t, e)
+		now := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
+		e.g.SetRouterClock(func() time.Time { return now })
+		for _, tc := range []struct{ id, stage string }{{"invalid", ""}, {"interrupted", model.StageReading}} {
+			recordRequests(t, e, meter.Row{Time: now.Add(-time.Second), RequestID: tc.id, User: "bob", Capability: access.WebSearch,
+				Status: "aborted", Error: model.ErrAcceptanceUnknown.Error(), CostPending: true,
+				Attempts: []meter.Attempt{{ID: tc.id, Plugin: tc.id, Status: "unknown", HTTPStatus: 200, FailureStage: tc.stage}}})
+		}
+		checkLiveAndHistory(t, e, statsBucket{Requests: 2}, statsBucket{Requests: 2, Errors: 1},
+			map[string]statsBucket{"plugin:invalid": {Requests: 1, Errors: 1}, "plugin:interrupted": {Requests: 1}})
+
+		// The request itself was canceled in both cases. Only the completed
+		// unusable reply belongs in the list of provider failures.
+		const query = "type=search&status=provider_failure"
+		var got listedRequests
+		readAsAdmin(t, e, "audit?"+query, &got)
+		if ids := requestIDs(got.Rows); !reflect.DeepEqual(ids, []string{"invalid"}) || got.Matched != 1 || got.Summary.Calls != 1 || got.Summary.Failed != 0 {
+			t.Errorf("provider failures %v, matched %d, calls %d, failed requests %d", ids, got.Matched, got.Summary.Calls, got.Summary.Failed)
+		}
+		csv := limitsResponse(e, http.MethodGet, "/admin/api/audit.csv?"+query, "alice", "", "")
+		exported, _ := failureReconciliationCSVRows(t, csv, "request_id")
+		if len(exported) != 1 || exported["invalid"] == nil {
+			t.Errorf("exported provider failures %v, want only invalid", exported)
+		}
+		for filter, want := range map[string]int{
+			"status=canceled": 2, "cause=canceled": 2,
+			"status=unanswered": 0, "cause=provider": 0, "status=failure": 0,
+		} {
+			var records listedRequests
+			readAsAdmin(t, e, "audit?type=search&"+filter, &records)
+			if records.Matched != want || len(records.Rows) != want || records.Summary.Stopped != want {
+				t.Errorf("%s: %v, matched %d, stopped %d, want %d", filter, requestIDs(records.Rows), records.Matched, records.Summary.Stopped, want)
+			}
+		}
+	})
+}
+
+func checkLiveAndHistory(t *testing.T, e *env, requests, attempts statsBucket, want map[string]statsBucket) {
+	t.Helper()
+	var live struct {
+		liveStatsResult
+		Requests []statsBucket
+	}
+	getStats(t, e, "upstreams?window=1m", "alice", "", 200, &live)
+	if !reflect.DeepEqual(live.Requests, []statsBucket{requests}) || !reflect.DeepEqual(live.Overall, []statsBucket{attempts}) {
+		t.Errorf("requests %+v, want %+v, attempts %+v, want %+v", live.Requests, requests, live.Overall, attempts)
+	}
+	var history struct{ Upstreams []statsUpstream }
+	getStats(t, e, "upstreams?from="+live.From.Format(time.RFC3339)+"&to="+live.To.Format(time.RFC3339), "alice", "", 200, &history)
+	gotLive, gotHistory := map[string]statsBucket{}, map[string]statsBucket{}
+	for _, u := range live.Upstreams {
+		if len(u.Buckets) != 1 {
+			t.Fatalf("unexpected buckets for %s: %+v", u.ID, u.Buckets)
+		}
+		gotLive[u.ID] = u.Buckets[0]
+	}
+	for _, u := range history.Upstreams {
+		gotHistory[u.ID] = statsBucket{Requests: u.Requests, Errors: u.Failed, Failovers: u.FailoversOut}
+	}
+	if !reflect.DeepEqual(gotLive, want) || !reflect.DeepEqual(gotHistory, want) {
+		t.Errorf("live %+v, history %+v, want %+v", gotLive, gotHistory, want)
+	}
+}
+
 func TestLiveStatsBucketBoundaries(t *testing.T) {
 	t.Parallel()
 	e := setup(t)
@@ -549,7 +670,7 @@ func TestStatsHistoryLargeLedger(t *testing.T) {
 	const layout = "2006-01-02T15:04:05.000000000Z"
 	const budget = 60 * time.Second
 	rows := 50000
-	if os.Getenv("PORTICO_STATS_COMPARE_500K") == "1" {
+	if os.Getenv("TOLLARCH_STATS_COMPARE_500K") == "1" {
 		rows = 500000
 	}
 	if err := store.WithTx(context.Background(), func(tx *sql.Tx) error {

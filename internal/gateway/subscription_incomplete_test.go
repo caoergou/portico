@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 func TestSubscriptionIncompleteReceipt(t *testing.T) {

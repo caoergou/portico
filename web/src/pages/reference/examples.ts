@@ -66,7 +66,7 @@ function pretty(body: object) {
 // The official clients follow redirects and retry by default. Turn both off so
 // the key stays with this gateway and one run is one request.
 function python(base: string, protocol: Protocol, model: string, prompt: string) {
-  const key = 'api_key=os.environ["PORTICO_API_KEY"]'
+  const key = 'api_key=os.environ["TOLLARCH_API_KEY"]'
   const name = `model=${JSON.stringify(model)}`
   const text = JSON.stringify(prompt)
   const messages = `messages=[{"role": "user", "content": ${text}}]`
@@ -125,8 +125,8 @@ export function example(base: string, protocol: Protocol, model: string, format:
     // Native fetch makes one request. Reject redirects before sending credentials elsewhere.
     const body = pretty(protocol === "openai-responses" ? { ...data, store: false } : data)
     return `// Node.js 24: node example.mts
-const key = process.env.PORTICO_API_KEY
-if (!key) throw new Error("Set PORTICO_API_KEY")
+const key = process.env.TOLLARCH_API_KEY
+if (!key) throw new Error("Set TOLLARCH_API_KEY")
 const headers: Record<string, string> = {
   "Content-Type": "application/json",
   "${header}": ${bearer ? '"Bearer " + ' : ""}key,${anthropic ? '\n  "anthropic-version": "2023-06-01",' : ""}
@@ -143,7 +143,7 @@ console.log(await response.json())`
   }
   const body = pretty(data)
   if (format === "powershell") return `$headers = @{
-  '${header}' = "${bearer}$env:PORTICO_API_KEY"${anthropic ? "\n  'anthropic-version' = '2023-06-01'" : ""}
+  '${header}' = "${bearer}$env:TOLLARCH_API_KEY"${anthropic ? "\n  'anthropic-version' = '2023-06-01'" : ""}
 }
 $body = ${psQuote(body)}
 Invoke-RestMethod ${psQuote(url)} -Method Post -Headers $headers -Body $body \`
@@ -151,7 +151,7 @@ Invoke-RestMethod ${psQuote(url)} -Method Post -Headers $headers -Body $body \`
   // -q skips ~/.curlrc, so curl neither follows a redirect nor retries.
   return [
     "curl -q " + quote(url),
-    `-H "${header}: ${bearer}$PORTICO_API_KEY"`,
+    `-H "${header}: ${bearer}$TOLLARCH_API_KEY"`,
     ...(anthropic ? ["-H 'anthropic-version: 2023-06-01'"] : []),
     "-H 'Content-Type: application/json'",
     "--data " + quote(body),

@@ -10,11 +10,11 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 func TestBillingGroupUnavailableOnPOST(t *testing.T) {
-	t.Setenv("PORTICO_ALLOW_LOOPBACK_EGRESS", "1")
+	t.Setenv("TOLLARCH_ALLOW_LOOPBACK_EGRESS", "1")
 	e := limitsFixture(t)
 	var chatHits atomic.Int32
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -81,7 +81,7 @@ func TestBillingGroupUnavailableOnPOST(t *testing.T) {
 	}
 	noRows := func(t *testing.T, w *httptest.ResponseRecorder) {
 		t.Helper()
-		id := w.Header().Get("X-Portico-Request-Id")
+		id := w.Header().Get("X-Tollarch-Request-Id")
 		if id == "" {
 			t.Fatal("missing request ID")
 		}

@@ -1,0 +1,184 @@
+{{- $isPostgres := eq (include "tollarch.isPostgres" .) "true" -}}
+{{- $replicas := toString .Values.replicaCount -}}
+{{- if $isPostgres -}}
+{{- if or (kindIs "bool" .Values.replicaCount) (not (regexMatch "^(0|[1-9][0-9]*)$" $replicas)) -}}
+{{- fail "PostgreSQL mode requires replicaCount to be a non-negative integer." -}}
+{{- end -}}
+{{- else -}}
+{{- if not (or (eq $replicas "0") (eq $replicas "1")) -}}
+{{- fail "SQLite supports one gateway replica. Set replicaCount to 1 to run Tollarch or 0 for maintenance." -}}
+{{- end -}}
+{{- end -}}
+{{- $drain := "0" -}}
+{{- if hasKey .Values "drainTimeoutSeconds" -}}
+{{- $drain = toString .Values.drainTimeoutSeconds -}}
+{{- /* The server parses whole seconds as a signed 64-bit duration in nanoseconds. */ -}}
+{{- if or (not (regexMatch "^(0|[1-9][0-9]{0,9})$" $drain)) (gt (int64 $drain) (int64 9223372036)) -}}
+{{- fail "drainTimeoutSeconds must be a whole number of seconds from 0 to 9223372036." -}}
+{{- end -}}
+{{- end -}}
+{{- $extensions := .Values.extensions | default dict -}}
+{{- if or (not (kindIs "map" $extensions)) (and (hasKey $extensions "enabled") (not (kindIs "bool" $extensions.enabled))) -}}
+{{- fail "extensions.enabled must be true or false." -}}
+{{- end -}}
+{{- if $extensions.enabled -}}
+{{- if omit $extensions "enabled" "existingClaim" "existingSecret" -}}
+{{- fail "extensions accepts only enabled, existingClaim and existingSecret." -}}
+{{- end -}}
+{{- range $field := list "existingClaim" "existingSecret" -}}
+{{- $name := get $extensions $field -}}
+{{- if or (not (kindIs "string" $name)) (gt (len $name) 253) (not (regexMatch "^[a-z0-9]([a-z0-9-]*[a-z0-9])?([.][a-z0-9]([a-z0-9-]*[a-z0-9])?)*$" $name)) -}}
+{{- fail (printf "Set extensions.%s to a valid Kubernetes resource name in the release namespace." $field) -}}
+{{- end -}}
+{{- end -}}
+{{- if and (not $isPostgres) .Values.persistence.enabled (eq $extensions.existingClaim (include "tollarch.pvcName" .)) -}}
+{{- fail "Use a separate extensions.existingClaim from the writable SQLite data claim." -}}
+{{- end -}}
+{{- if and (not .Values.existingSecret) (eq $extensions.existingSecret (include "tollarch.secretName" .)) -}}
+{{- fail "Set extensions.existingSecret to an existing Secret separate from the Secret this chart creates." -}}
+{{- end -}}
+{{- range $key := list "TOLLARCH_EXTENSION_DIR" "TOLLARCH_EXTENSION_PUBLIC_KEY" -}}
+{{- if or (hasKey ($.Values.extraEnv | default dict) $key) (hasKey ($.Values.secretEnv | default dict) $key) -}}
+{{- fail (printf "Remove %s from extraEnv and secretEnv before enabling extensions." $key) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "tollarch.fullname" . }}
+  labels: {{- include "tollarch.labels" . | nindent 4 }}
+spec:
+  {{- if not .Values.autoscaling.enabled }}
+  replicas: {{ $replicas }}
+  {{- end }}
+  strategy:
+    type: {{ if and .Values.persistence.enabled (not $isPostgres) }}Recreate{{ else }}RollingUpdate{{ end }}
+  selector:
+    matchLabels: {{- include "tollarch.selector" . | nindent 6 }}
+      app.kubernetes.io/component: gateway
+  template:
+    metadata:
+      labels: {{- include "tollarch.selector" . | nindent 8 }}
+        app.kubernetes.io/component: gateway
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
+        {{- if .Values.metrics.podAnnotations }}
+        prometheus.io/scrape: "true"
+        prometheus.io/path: /metrics
+        prometheus.io/port: "8080"
+        {{- end }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- if not (kindIs "invalid" .Values.terminationGracePeriodSeconds) }}
+      terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
+      {{- end }}
+      securityContext: {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: tollarch
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["tollarch-server"]
+          args: ["serve"{{ if ne $drain "0" }}, "-drain-timeout={{ $drain }}s"{{ end }}]
+          ports:
+            - { name: http, containerPort: 8080 }
+          env:
+            - { name: TOLLARCH_CONFIG, value: /etc/tollarch/config/tollarch.yaml }
+            {{- if $extensions.enabled }}
+            - { name: TOLLARCH_EXTENSION_DIR, value: /etc/tollarch/extensions }
+            - name: TOLLARCH_EXTENSION_PUBLIC_KEY
+              valueFrom:
+                secretKeyRef: { name: {{ $extensions.existingSecret | quote }}, key: TOLLARCH_EXTENSION_PUBLIC_KEY }
+            {{- end }}
+            {{- if .Values.publicURL }}
+            - { name: TOLLARCH_PUBLIC_URL, value: {{ .Values.publicURL | quote }} }
+            {{- end }}
+            {{- if .Values.oidc.issuer }}
+            - { name: TOLLARCH_OIDC_ISSUER, value: {{ .Values.oidc.issuer | quote }} }
+            {{- end }}
+            {{- if .Values.oidc.clientId }}
+            - { name: TOLLARCH_OIDC_CLIENT_ID, value: {{ .Values.oidc.clientId | quote }} }
+            {{- end }}
+            {{- if $isPostgres }}
+            {{- if .Values.database.existingSecret }}
+            - name: TOLLARCH_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.database.existingSecret }}
+                  key: {{ .Values.database.secretKey | default "TOLLARCH_DATABASE_URL" }}
+            {{- else if .Values.database.url }}
+            - { name: TOLLARCH_DATABASE_URL, value: {{ .Values.database.url | quote }} }
+            {{- end }}
+            {{- end }}
+            {{- if .Values.mockMcp.enabled }}
+            - { name: TOLLARCH_MOCK_MCP_URL, value: "http://{{ include "tollarch.fullname" . }}-mock-mcp:9100/mcp" }
+            {{- end }}
+            {{- $goMemoryLimit := include "tollarch.goMemoryLimit" . }}
+            {{- if and $goMemoryLimit (not (hasKey (.Values.extraEnv | default dict) "GOMEMLIMIT")) }}
+            - { name: GOMEMLIMIT, value: {{ $goMemoryLimit | quote }} }
+            {{- end }}
+            {{- range $k, $v := .Values.extraEnv }}
+            - { name: {{ $k }}, value: {{ $v | quote }} }
+            {{- end }}
+          envFrom:
+            - secretRef:
+                name: {{ include "tollarch.secretName" . }}
+                optional: true
+          volumeMounts:
+            - { name: config, mountPath: /etc/tollarch/config }
+            - { name: extra-plugins, mountPath: /etc/tollarch/extra-plugins }
+            {{- if $extensions.enabled }}
+            - { name: extensions, mountPath: /etc/tollarch/extensions, readOnly: true }
+            {{- end }}
+            {{- if $isPostgres }}
+            - { name: keys, mountPath: /keys }
+            {{- else }}
+            - { name: data, mountPath: /var/lib/tollarch }
+            {{- end }}
+          readinessProbe:
+            httpGet: { path: /readyz, port: http }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 15
+          {{- with .Values.lifecycle }}
+          lifecycle: {{- toYaml . | nindent 12 }}
+          {{- end }}
+          resources: {{- toYaml .Values.resources | nindent 12 }}
+          securityContext: {{- toYaml .Values.securityContext | nindent 12 }}
+      volumes:
+        - name: config
+          configMap: { name: {{ include "tollarch.fullname" . }} }
+        - name: extra-plugins
+          configMap: { name: {{ include "tollarch.fullname" . }}-plugins }
+        {{- if $extensions.enabled }}
+        - name: extensions
+          persistentVolumeClaim: { claimName: {{ $extensions.existingClaim | quote }}, readOnly: true }
+        {{- end }}
+        {{- if $isPostgres }}
+        - name: keys
+          emptyDir:
+            medium: Memory
+        {{- else }}
+        - name: data
+          {{- if .Values.persistence.enabled }}
+          persistentVolumeClaim: { claimName: {{ include "tollarch.pvcName" . }} }
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+        {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.topologySpreadConstraints }}
+      topologySpreadConstraints: {{- toYaml . | nindent 8 }}
+      {{- end }}

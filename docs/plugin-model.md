@@ -1,10 +1,10 @@
 # Plugin model (v2)
 
-This document defines Portico's **Three-Ring Typed Extension Architecture** and **7-Stage Pipeline** (`internal/ext`). It supersedes the earlier untyped `internal/hooks` event bus and removes the outdated `request/authenticate` (`bail`) contract that conflicted with `INV-09` (`ONE-AUTHZ`) and `INV-16` (`EXT-RESTRICT-ONLY`).
+This document defines Tollarch's **Three-Ring Typed Extension Architecture** and **7-Stage Pipeline** (`internal/ext`). It supersedes the earlier untyped `internal/hooks` event bus and removes the outdated `request/authenticate` (`bail`) contract that conflicted with `INV-09` (`ONE-AUTHZ`) and `INV-16` (`EXT-RESTRICT-ONLY`).
 
 ## Trust Rings (Zero-CGO Single Binary Preserved)
 
-Go `.so` plugins (`plugin.Open`) break `CGO_ENABLED=0`, Windows support, and cross-compilation, and `yaegi` retains long-lived VM heaps. Portico organizes extensions into three rings instead:
+Go `.so` plugins (`plugin.Open`) break `CGO_ENABLED=0`, Windows support, and cross-compilation, and `yaegi` retains long-lived VM heaps. Tollarch organizes extensions into three rings instead:
 
 | Ring | Form | Where it runs | Failure domain | Use cases |
 | --- | --- | --- | --- | --- |

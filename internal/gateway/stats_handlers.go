@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 const statsDays = 30
@@ -186,7 +186,7 @@ func (g *Gateway) statsAdmin(next http.HandlerFunc) http.HandlerFunc {
 	admin := g.channelAdmin(next)
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
-		w.Header().Set("X-Portico-Request-Id", newID())
+		w.Header().Set("X-Tollarch-Request-Id", newID())
 		if g.Cfg.Profile != "selfhost" && hasKeyHeader(r) {
 			writeErr(w, access.ErrNotEntitled)
 			return
@@ -244,9 +244,9 @@ type statsBucket struct {
 	Failovers int `json:"failovers"`
 }
 
-func (b *statsBucket) add(a meter.Attempt, failover bool) {
+func (b *statsBucket) add(result callResult, failover bool) {
 	b.Requests++
-	if resultOf(a, false) == callFailed {
+	if result == callFailed {
 		b.Errors++
 	}
 	if failover {
@@ -298,6 +298,7 @@ func (g *Gateway) handleLiveStats(w http.ResponseWriter, r *http.Request) {
 			b.Errors++
 		}
 		isTest := len(row.Attempts) > 0 && row.Attempts[0].Test
+		canceled := lastCallCanceled(row.Capability, row.Status, row.Error, row.Attempts)
 		var rowFailover bool
 		for j, a := range row.Attempts {
 			id := resolveAttemptConnectionID(a, depToConn)
@@ -306,9 +307,10 @@ func (g *Gateway) handleLiveStats(w http.ResponseWriter, r *http.Request) {
 				rowFailover = true
 			}
 			if !isTest {
-				overall[i].add(a, failover)
+				result := resultOf(a, canceled && j == len(row.Attempts)-1)
+				overall[i].add(result, failover)
 				if id != "" {
-					account(id).Buckets[i].add(a, failover)
+					account(id).Buckets[i].add(result, failover)
 				}
 			}
 		}
@@ -560,7 +562,7 @@ func (s attemptStats) addStatsRow(row meter.StatsRow, from, chartStart time.Time
 		if settled {
 			rc = row.RowCostSummary()
 		}
-		s.add(row.Attempts, row.RequestID, row.Status, row.Time, from, chartStart, upstreams, settled, rc, canceledRequest(row.Status, row.ErrorCode, row.Attempts))
+		s.add(row.Attempts, row.RequestID, row.Status, row.Time, from, chartStart, upstreams, settled, rc, lastCallCanceled(row.Capability, row.Status, row.ErrorCode, row.Attempts))
 		return
 	}
 	if !upstreams || !strings.HasPrefix(row.Capability, "model:") || (row.Status != "ok" && row.Status != "succeeded") {

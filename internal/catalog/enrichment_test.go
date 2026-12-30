@@ -5,19 +5,22 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 )
 
 func TestCatalogModelIntelligenceWhatsNewSuccessorAndRelayJoin(t *testing.T) {
-	c := NewEmbedded()
+	c := modelCardsCatalog(t)
 
 	// 1. Latest dated snapshot prioritized + deterministic WhatsNew diff on alibaba-cn
 	flash1214, ok := c.LookupCard("alibaba-cn", "deepseek-v4.1-flash-1214")
 	if !ok {
 		t.Fatal("expected alibaba-cn/deepseek-v4.1-flash-1214 in embedded catalog")
 	}
-	if !flash1214.IsLatestSnapshot || flash1214.ComparedTo == "" || len(flash1214.WhatsNew) == 0 || len(flash1214.WhatsNewZH) == 0 {
+	if !flash1214.IsLatestSnapshot || flash1214.ComparedTo != "deepseek-v4.1-flash" ||
+		!slices.Equal(flash1214.WhatsNew, []string{"Max output 64K → 128K"}) ||
+		!slices.Equal(flash1214.WhatsNewZH, []string{"最大输出 64K → 128K"}) {
 		t.Fatalf("expected latest snapshot + deterministic WhatsNew diff, got: %+v", flash1214)
 	}
 	if flash1214.Description == "" || flash1214.DescriptionZH == "" {
@@ -31,7 +34,7 @@ func TestCatalogModelIntelligenceWhatsNewSuccessorAndRelayJoin(t *testing.T) {
 
 	// 2. Deprecated model automatically points to latest active family successor
 	opus45, ok := c.LookupCard("anthropic", "claude-opus-4-5")
-	if !ok || !opus45.Retired || opus45.SuccessorModel == "" || opus45.SuccessorModel == "claude-opus-4-5" {
+	if !ok || !opus45.Retired || opus45.SuccessorModel != "claude-opus-4-6" {
 		t.Fatalf("expected retired claude-opus-4-5 to resolve active family successor, got: %+v", opus45)
 	}
 
@@ -55,7 +58,7 @@ func TestCatalogModelIntelligenceWhatsNewSuccessorAndRelayJoin(t *testing.T) {
 
 	// 5. Decision model type & protocol classification
 	if InferModelType("decision-rubric-v1", nil) != ModelTypeDecision || InferProtocolHint("openai", "decision-rubric-v1", "") != ProtocolDecision {
-		t.Fatal("expected decision model type and portico-decision protocol hint")
+		t.Fatal("expected decision model type and tollarch-decision protocol hint")
 	}
 
 	// 6. Proxy-injected HTTP client provider works cleanly without internal imports

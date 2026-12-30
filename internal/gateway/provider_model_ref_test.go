@@ -14,10 +14,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/hooks"
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/provider"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/hooks"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/provider"
 )
 
 func qualifiedChat(e *env, key, model, prefs string) *httptest.ResponseRecorder {
@@ -113,7 +113,7 @@ func TestResolveModelRefAndProviderQualifiedAuthorization(t *testing.T) {
 	for _, prefs := range []string{`,"provider":{"only":["other-relay"]}`, `,"provider":{"ignore":["named-relay"]}`} {
 		w := qualifiedChat(e, "kb", "named-relay/pool", prefs)
 		code, _ := qualifiedError(t, w)
-		if w.Code != http.StatusBadRequest || code != "provider_conflict" || w.Header().Get("X-Portico-Request-Id") == "" {
+		if w.Code != http.StatusBadRequest || code != "provider_conflict" || w.Header().Get("X-Tollarch-Request-Id") == "" {
 			t.Fatalf("empty supplier intersection: status=%d code=%q body=%s", w.Code, code, w.Body)
 		}
 	}
@@ -491,7 +491,7 @@ func TestProviderQualifiedBoundHistoryRequiresSessionPin(t *testing.T) {
 		t.Fatalf("qualified bound history bypassed session_pin_required: status=%d west=%d east=%d body=%s", w.Code, west.Load(), east.Load(), w.Body)
 	}
 	rows := mustLedgerRecent(t, e.g.Ledger, "bob", 1)
-	if len(rows) != 1 || rows[0].RequestID != w.Header().Get("X-Portico-Request-Id") || rows[0].RequestedModel != "east-relay/pool" || rows[0].Capability != "model:managed/pool" || len(rows[0].Attempts) != 0 {
+	if len(rows) != 1 || rows[0].RequestID != w.Header().Get("X-Tollarch-Request-Id") || rows[0].RequestedModel != "east-relay/pool" || rows[0].Capability != "model:managed/pool" || len(rows[0].Attempts) != 0 {
 		t.Fatalf("qualified session_pin_required trace mismatch: %+v", rows)
 	}
 
@@ -540,15 +540,15 @@ func TestSlotSwitchKeepsInFlightTarget(t *testing.T) {
 			defer cancel()
 			limitsRequest(t, e, "PUT", "/admin/api/model-access/alpha", "alice", "", `{"groups":["design"],"revision":0}`, 200)
 			limitsRequest(t, e, "PUT", adminSlotsPath, "alice", "", createCoding, 200)
-			const slot = "portico/coding"
+			const slot = "tollarch/coding"
 			if public, supplier := e.g.resolveModelRef(slot); public != "alpha" || supplier != "" {
 				t.Fatalf("slot split as supplier: %s %s", public, supplier)
 			}
-			const msg = `{"model":"portico/coding","max_tokens":32,"messages":[{"role":"user","content":"test"}]}`
-			const resp = `{"model":"portico/coding","max_output_tokens":32,"input":"test","store":false}`
+			const msg = `{"model":"tollarch/coding","max_tokens":32,"messages":[{"role":"user","content":"test"}]}`
+			const resp = `{"model":"tollarch/coding","max_output_tokens":32,"input":"test","store":false}`
 			check := func(w *httptest.ResponseRecorder, target string, rev int64) {
 				t.Helper()
-				if w.Code != 200 || w.Header().Get("X-Portico-Slot") != slot {
+				if w.Code != 200 || w.Header().Get("X-Tollarch-Slot") != slot {
 					t.Fatalf("slot call %d %s", w.Code, w.Body)
 				}
 				row := limitsLedgerEvent(t, e, w)
@@ -596,7 +596,7 @@ func TestSlotSwitchKeepsInFlightTarget(t *testing.T) {
 			if w.Code != 400 || !strings.Contains(w.Body.String(), "session_pin_required") {
 				t.Fatalf("unbound continuation: %d %s", w.Code, w.Body)
 			}
-			const restore = `{"name":"portico/coding","primary_model":"alpha","revision":2}`
+			const restore = `{"name":"tollarch/coding","primary_model":"alpha","revision":2}`
 			limitsRequest(t, e, "PUT", "/admin/api/model-access/beta", "alice", "", `{"groups":["design"],"revision":2}`, 200)
 			saveReviewedSlot(t, e, restore, getSlotDecision(t, e, restore), 200)
 			check(limitsResponse(e, "POST", "/v1/messages", "", "kc", msg), "alpha", 3)

@@ -27,7 +27,7 @@ type Config struct {
 	Issuer        string // "mock" for the built-in demo provider
 	ClientID      string
 	ClientSecret  string
-	UserClaim     string   // claim used as the Portico user name; default preferred_username, then email
+	UserClaim     string   // claim used as the Tollarch user name; default preferred_username, then email
 	DefaultGroups []string // groups for people seen for the first time
 	Scopes        []string
 	GroupsClaim   string
@@ -78,8 +78,8 @@ func (m *Manager) currentTime() time.Time {
 }
 
 const (
-	sessionCookieBase = "portico_session"
-	loginCookieBase   = "portico_oidc"
+	sessionCookieBase = "tollarch_session"
+	loginCookieBase   = "tollarch_oidc"
 )
 
 func isHTTPS(publicURL string) bool {
@@ -129,11 +129,11 @@ func New(ctx context.Context, cfg Config) (*Manager, error) {
 	redirect := strings.TrimRight(cfg.PublicURL, "/") + "/auth/callback"
 	if cfg.Issuer == "mock" {
 		issuer := strings.TrimRight(cfg.PublicURL, "/") + "/mock-idp"
-		m.Mock = NewMockIDP(issuer, "portico")
-		m.cfg.ClientID = "portico"
-		m.oauth = oauth2.Config{ClientID: "portico", ClientSecret: "mock", RedirectURL: redirect, Scopes: scopes,
+		m.Mock = NewMockIDP(issuer, "tollarch")
+		m.cfg.ClientID = "tollarch"
+		m.oauth = oauth2.Config{ClientID: "tollarch", ClientSecret: "mock", RedirectURL: redirect, Scopes: scopes,
 			Endpoint: oauth2.Endpoint{AuthURL: issuer + "/authorize", TokenURL: strings.TrimRight(cfg.InternalURL, "/") + "/mock-idp/token"}}
-		m.verifier = oidc.NewVerifier(issuer, m.Mock.KeySet(), &oidc.Config{ClientID: "portico"})
+		m.verifier = oidc.NewVerifier(issuer, m.Mock.KeySet(), &oidc.Config{ClientID: "tollarch"})
 		return m, nil
 	}
 	provider, err := oidc.NewProvider(ctx, cfg.Issuer)

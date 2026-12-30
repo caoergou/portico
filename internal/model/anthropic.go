@@ -10,8 +10,8 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
 // ProxyAnthropic passes an Anthropic Messages request through to an upstream
@@ -151,10 +151,117 @@ func postMessages(ctx context.Context, m *manifest.Manifest, body map[string]any
 const anthropicStreamError = "event: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"api_error\",\"message\":\"The model provider could not complete the request.\"}}\n\n"
 
 type anthropicUsage struct {
-	InputTokens         *float64 `json:"input_tokens"`
-	OutputTokens        *float64 `json:"output_tokens"`
-	CacheReadTokens     *float64 `json:"cache_read_input_tokens"`
-	CacheCreationTokens *float64 `json:"cache_creation_input_tokens"`
+	badInput, badOutput, badRead bool
+	conflictingWrites            bool
+	badTotal, badFive, badHour   bool               // a correction must cover the damaged field
+	priorWrites                  *float64           // includes totals inferred from earlier frames
+	InputTokens                  *float64           `json:"input_tokens"`
+	OutputTokens                 *float64           `json:"output_tokens"`
+	CacheReadTokens              *float64           `json:"cache_read_input_tokens"`
+	CacheCreationTokens          *float64           `json:"cache_creation_input_tokens"`
+	CacheCreation                cacheCreationUsage `json:"cache_creation"`
+}
+
+type cacheCreationUsage struct {
+	FiveMinutes *float64 `json:"ephemeral_5m_input_tokens"`
+	OneHour     *float64 `json:"ephemeral_1h_input_tokens"`
+}
+
+// A malformed optional breakdown must not invalidate the answer, its
+// stream or any independent count. Keep the invalid mark across frames.
+func (c *cacheCreationUsage) UnmarshalJSON(data []byte) error {
+	var raw struct {
+		Five json.RawMessage `json:"ephemeral_5m_input_tokens"`
+		Hour json.RawMessage `json:"ephemeral_1h_input_tokens"`
+	}
+	invalid := -1.0
+	if err := json.Unmarshal(data, &raw); err != nil {
+		c.FiveMinutes, c.OneHour = &invalid, &invalid
+		return nil
+	}
+	count := func(b json.RawMessage) *float64 {
+		var n *float64
+		if b != nil && json.Unmarshal(b, &n) != nil {
+			return &invalid
+		}
+		return n
+	}
+	c.FiveMinutes, c.OneHour = count(raw.Five), count(raw.Hour)
+	return nil
+}
+
+// A total can be reported directly or derived from both durations. Once
+// known it must survive a malformed or smaller total in a later frame.
+func (a *anthropicUsage) writeTotal() *float64 {
+	if validCount(a.CacheCreationTokens) {
+		return a.CacheCreationTokens
+	}
+	if a.CacheCreationTokens == nil {
+		return a.CacheCreation.total()
+	}
+	return nil
+}
+
+func (c cacheCreationUsage) total() *float64 {
+	if validCount(c.FiveMinutes) && validCount(c.OneHour) && *c.FiveMinutes+*c.OneHour <= maxExactTokens {
+		sum := *c.FiveMinutes + *c.OneHour
+		return &sum
+	}
+	return nil
+}
+
+// A separate cumulative total may stop arriving before the breakdown.
+// Advance it from a complete new observation, or a change to one part
+// of a previously reconciled split. Never repair a same-frame conflict.
+func (a *anthropicUsage) mergeWriteTotal(before, frame *anthropicUsage) {
+	previous := before.writeTotal()
+	mergeUsageField(&a.priorWrites, previous)
+	next := frame.CacheCreation.total()
+	// Component maxima from different frames can accidentally add up to
+	// the reported total. Check the provider's own numbers first.
+	if frame.conflicts() {
+		a.conflictingWrites = true
+	} else if next != nil && *frame.CacheCreation.FiveMinutes == *a.CacheCreation.FiveMinutes &&
+		*frame.CacheCreation.OneHour == *a.CacheCreation.OneHour &&
+		(!validCount(a.CacheCreationTokens) || *next >= *a.CacheCreationTokens) {
+		a.conflictingWrites = false
+	}
+	if frame.CacheCreationTokens != nil || a.CacheCreationTokens == nil {
+		return
+	}
+	if next == nil && (frame.CacheCreation.FiveMinutes != nil || frame.CacheCreation.OneHour != nil) {
+		if prior := before.CacheCreation.total(); prior != nil && previous != nil && *prior == *previous {
+			next = a.CacheCreation.total()
+		}
+	}
+	if next != nil {
+		mergeReceiptCount(&a.CacheCreationTokens, next)
+		if *next == *a.CacheCreationTokens {
+			a.badTotal = false
+		}
+	}
+}
+
+func (a *anthropicUsage) conflicts() bool {
+	if !validCount(a.CacheCreationTokens) {
+		return false
+	}
+	total := *a.CacheCreationTokens
+	five, hour := a.CacheCreation.FiveMinutes, a.CacheCreation.OneHour
+	if validCount(five) && validCount(hour) {
+		return *five+*hour != total
+	}
+	return validCount(five) && *five > total || validCount(hour) && *hour > total
+}
+
+// Keep each maximum even through damaged frames. Only an observation
+// at least as large repairs that counter.
+func mergeMessagesCount(dst **float64, n *float64, bad *bool) {
+	if n == nil {
+		return
+	}
+	mergeReceiptCount(dst, n)
+	*bad = !validCount(n) || *bad && *n < **dst
 }
 
 // Stream usage events contain cumulative counts and can omit unchanged fields.
@@ -162,18 +269,14 @@ func (a *anthropicUsage) update(v *anthropicUsage) {
 	if v == nil {
 		return
 	}
-	if v.InputTokens != nil {
-		a.InputTokens = v.InputTokens
-	}
-	if v.OutputTokens != nil {
-		a.OutputTokens = v.OutputTokens
-	}
-	if v.CacheReadTokens != nil {
-		a.CacheReadTokens = v.CacheReadTokens
-	}
-	if v.CacheCreationTokens != nil {
-		a.CacheCreationTokens = v.CacheCreationTokens
-	}
+	before := *a
+	mergeMessagesCount(&a.InputTokens, v.InputTokens, &a.badInput)
+	mergeMessagesCount(&a.OutputTokens, v.OutputTokens, &a.badOutput)
+	mergeMessagesCount(&a.CacheReadTokens, v.CacheReadTokens, &a.badRead)
+	mergeMessagesCount(&a.CacheCreationTokens, v.CacheCreationTokens, &a.badTotal)
+	mergeMessagesCount(&a.CacheCreation.FiveMinutes, v.CacheCreation.FiveMinutes, &a.badFive)
+	mergeMessagesCount(&a.CacheCreation.OneHour, v.CacheCreation.OneHour, &a.badHour)
+	a.mergeWriteTotal(&before, v)
 }
 
 func (a *anthropicUsage) toUsage() pricing.Usage {
@@ -182,16 +285,42 @@ func (a *anthropicUsage) toUsage() pricing.Usage {
 	}
 	u := pricing.Usage{}
 	// input_tokens excludes cache reads and writes; each has its own price.
-	if validCount(a.InputTokens) {
+	if !a.badInput && validCount(a.InputTokens) {
 		u["input_tokens"] = *a.InputTokens
 	}
-	if validCount(a.CacheCreationTokens) {
-		u["cache_write_tokens"] = *a.CacheCreationTokens
+	// The aggregate counts once towards context and quotas. The breakdown
+	// selects the two write prices, independently of the requested lifetime.
+	five, hour := a.CacheCreation.FiveMinutes, a.CacheCreation.OneHour
+	total := a.writeTotal()
+	if a.badTotal || a.badFive || a.badHour || a.conflictingWrites {
+		u[pricing.InvalidCacheWrite] = 1
 	}
-	if validCount(a.CacheReadTokens) {
+	if a.priorWrites != nil && (total == nil || *total < *a.priorWrites) {
+		total = a.priorWrites
+		u[pricing.InvalidCacheWrite] = 1
+	}
+	if total != nil {
+		u["cache_write_tokens"] = *total
+	} else if a.CacheCreationTokens != nil && (five != nil || hour != nil) {
+		u[pricing.InvalidCacheWrite] = 1
+	}
+	for key, n := range map[string]*float64{pricing.Write5m: five, pricing.Write1h: hour} {
+		if validCount(n) {
+			u[key] = *n
+		} else if n != nil {
+			u[pricing.InvalidCacheWrite] = 1
+		}
+	}
+	// Keep the last known count as a lower bound, but do not settle a
+	// damaged receipt as if the optional cache read had been omitted.
+	validRead := validCount(a.CacheReadTokens)
+	if validRead {
 		u["cache_read_tokens"] = *a.CacheReadTokens
 	}
-	if validCount(a.OutputTokens) {
+	if a.badRead || a.CacheReadTokens != nil && !validRead {
+		u[pricing.InvalidCacheRead] = 1
+	}
+	if !a.badOutput && validCount(a.OutputTokens) {
 		u["output_tokens"] = *a.OutputTokens
 	}
 	if len(u) == 0 {
@@ -200,11 +329,42 @@ func (a *anthropicUsage) toUsage() pricing.Usage {
 	return u
 }
 
+// A cumulative Messages snapshot can repair reads and writes independently.
+// Pricing decides whether the reported quantities suffice for this route.
+func clearRepairedCacheCounts(previous, snapshot pricing.Usage) {
+	repaired := func(count, marker string) {
+		_, reported := snapshot[count]
+		_, invalid := snapshot[marker]
+		if reported && !invalid {
+			delete(previous, marker)
+		}
+	}
+	repaired("cache_read_tokens", pricing.InvalidCacheRead)
+	repaired("cache_write_tokens", pricing.InvalidCacheWrite)
+}
+
+// Chat, Responses and Gemini include cache reads in their prompt count.
+// A damaged read leaves only the output count safe to report.
+func usageWithInvalidCacheRead(u pricing.Usage, outputField string) (map[string]any, bool) {
+	if _, invalid := u[pricing.InvalidCacheRead]; !invalid {
+		return nil, false
+	}
+	if output, ok := u["output_tokens"]; ok {
+		return map[string]any{outputField: output}, true
+	}
+	return nil, true
+}
+
 func messageUsage(u pricing.Usage) map[string]float64 {
 	usage := make(map[string]float64, len(u))
 	for k, v := range u {
 		switch k {
+		case pricing.Write5m, pricing.Write1h, pricing.InvalidCacheWrite, pricing.InvalidCacheRead:
+			continue // billing metadata, never top-level Messages fields
 		case "cache_read_tokens":
+			if _, invalid := u[pricing.InvalidCacheRead]; invalid {
+				continue // a lower bound for accounting, not a confirmed read
+			}
 			k = "cache_read_input_tokens"
 		case "cache_write_tokens":
 			k = "cache_creation_input_tokens"
@@ -279,7 +439,7 @@ func filterCountTokensBetaHeader(raw string) string {
 }
 
 // ProxyAnthropicCountTokens forwards an Anthropic /v1/messages/count_tokens
-// request through Portico's credentialed egress choke point (DoChannelRequest),
+// request through Tollarch's credentialed egress choke point (DoChannelRequest),
 // allowlisting safe top-level fields and rewriting the target model.
 // A failure's usage is evidence of acceptance, separate from the requested count.
 func ProxyAnthropicCountTokens(ctx context.Context, m *manifest.Manifest, upstreamModel string, body map[string]any, headers http.Header) (int64, pricing.Usage, http.Header, int, error) {

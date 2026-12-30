@@ -11,7 +11,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/caoergou/portico/internal/access"
+	"github.com/caoergou/tollarch/internal/access"
 )
 
 // Only this projection can leave the inference request. It identifies
@@ -65,7 +65,7 @@ func validTaskMarker(s string) bool {
 	return s != "" && len(s) <= 4096 && strings.IndexFunc(s, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) < 0
 }
 
-var explicitTaskHeaders = [...]string{"X-Portico-Session-Id", "X-Portico-Run-Id"}
+var explicitTaskHeaders = [...]string{"X-Tollarch-Session-Id", "X-Tollarch-Run-Id"}
 
 // A conflicting explicit header is not permission to regroup that request
 // using a time window. Preserve only the exclusion, never the marker.

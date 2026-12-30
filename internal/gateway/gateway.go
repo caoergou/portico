@@ -23,24 +23,24 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/auth"
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/category"
-	"github.com/caoergou/portico/internal/config"
-	"github.com/caoergou/portico/internal/egress"
-	"github.com/caoergou/portico/internal/ext"
-	"github.com/caoergou/portico/internal/hooks"
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/mcp"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/model"
-	"github.com/caoergou/portico/internal/pricing"
-	"github.com/caoergou/portico/internal/quota"
-	"github.com/caoergou/portico/internal/quota/cost"
-	"github.com/caoergou/portico/internal/seal"
-	"github.com/caoergou/portico/internal/skills"
-	"github.com/caoergou/portico/plugins/archive"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/auth"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/category"
+	"github.com/caoergou/tollarch/internal/config"
+	"github.com/caoergou/tollarch/internal/egress"
+	"github.com/caoergou/tollarch/internal/ext"
+	"github.com/caoergou/tollarch/internal/hooks"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/mcp"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/model"
+	"github.com/caoergou/tollarch/internal/pricing"
+	"github.com/caoergou/tollarch/internal/quota"
+	"github.com/caoergou/tollarch/internal/quota/cost"
+	"github.com/caoergou/tollarch/internal/seal"
+	"github.com/caoergou/tollarch/internal/skills"
+	"github.com/caoergou/tollarch/plugins/archive"
 )
 
 // Version is set at build time.
@@ -121,8 +121,9 @@ type Call struct {
 	sessionPaused      bool
 	guardBlocked       bool
 	quotaHeld          bool
-	ledgerAck          chan<- error // optional receipt for operations that publish a reference to this call
-	ledgerIntentID     string       // 有意图的调用只更新原行
+	holdRates          map[string]float64 // nil only when this attempt placed no hold
+	ledgerAck          chan<- error       // optional receipt for operations that publish a reference to this call
+	ledgerIntentID     string             // 有意图的调用只更新原行
 	quotaExempt        bool
 	otelSupplierID     *string // Endpoint vendor for GenAI metrics, including an explicit unknown.
 	RequestID          string
@@ -152,7 +153,7 @@ type Call struct {
 }
 
 func configSessionSecret(cfg *config.Config) string {
-	if s := os.Getenv("PORTICO_SESSION_SECRET"); len(s) >= 32 {
+	if s := os.Getenv("TOLLARCH_SESSION_SECRET"); len(s) >= 32 {
 		return s
 	}
 	if cfg != nil && cfg.OIDC != nil {
@@ -205,7 +206,7 @@ func NewWithRuntime(cfg *config.Config, accessSvc *access.Service, plugins []*ma
 	g.SetPlugins(plugins)
 	g.installBuiltins()
 	g.mcpServer = &mcp.Server{
-		Name: "portico", Version: Version, OnDemandOver: 40, Provider: mcpProvider{g},
+		Name: "tollarch", Version: Version, OnDemandOver: 40, Provider: mcpProvider{g},
 		Instructions: g.mcpInstructions, WriteToolError: writeMCPBillingError,
 	}
 	return g
@@ -461,7 +462,7 @@ func bindRecordedRequestID(ctx context.Context, id string) {
 	defer b.mu.Unlock()
 	b.id = id
 	if !b.written && b.header != nil {
-		b.header.Set("X-Portico-Request-Id", id)
+		b.header.Set("X-Tollarch-Request-Id", id)
 	}
 }
 
@@ -473,7 +474,7 @@ func (g *Gateway) beginModel(w http.ResponseWriter, r *http.Request, id, asked s
 	ctx := r.Context()
 	c, err := g.beginCall(ctx, principalFrom(ctx), "model:"+id, asked, recordedClient(ctx), slotRevision)
 	if c != nil {
-		w.Header().Set("X-Portico-Request-Id", c.RequestID)
+		w.Header().Set("X-Tollarch-Request-Id", c.RequestID)
 	}
 	return c, err
 }
@@ -652,7 +653,7 @@ func (g *Gateway) portalAuth(next http.HandlerFunc) http.HandlerFunc {
 	return g.portalAuthWith(writeErr, next)
 }
 
-const portalClient = "Portico"
+const portalClient = "Tollarch"
 
 func (g *Gateway) portalAuthWith(onErr func(http.ResponseWriter, error), next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -685,34 +686,28 @@ func (g *Gateway) requestBillingContext(r *http.Request, p *access.Principal) (c
 	if r.Method != http.MethodPost {
 		return ctx, nil
 	}
-	r = r.WithContext(ctx)
 	switch r.URL.Path {
 	case "/mcp":
-		// MCP also serves discovery and notifications. Snapshot header task
-		// attribution now and resolve the billing group only when a tool
-		// reaches metering.
-		return g.withHeaderAttribution(r, true)
+		ctx = g.withTask(r.WithContext(ctx), nil).Context()
+		// MCP also serves discovery and notifications. Resolve only when a
+		// tool reaches metering, and use the same result for the whole request.
+		return g.deferBillingGroup(ctx, p), nil
 	case "/v1/embeddings", "/v1/rerank", "/v1/audio/transcriptions", "/v1/audio/translations", "/v1/audio/speech",
 		"/v1/chat/completions", "/v1/responses", "/v1/messages", "/v1/decisions",
 		"/portal/api/try", "/portal/api/try/chat/completions", "/portal/api/try/responses",
 		"/portal/api/try/messages", "/portal/api/try/decisions":
 		// Model handlers refine task attribution with body markers once decoded.
-		return g.withHeaderAttribution(r, false)
+		return g.withHeaderAttribution(r.WithContext(ctx))
 	default:
 		return ctx, nil
 	}
 }
 
-// withHeaderAttribution snapshots the request's header task marker and either
-// resolves or defers the caller's primary billing group before any body is
-// read. Callers must already have stored the authenticated principal in r.Context().
-func (g *Gateway) withHeaderAttribution(r *http.Request, deferGroup bool) (context.Context, error) {
+// Capture the authenticated caller's task and billing group even if the
+// upload stops before the handler can decode the body.
+func (g *Gateway) withHeaderAttribution(r *http.Request) (context.Context, error) {
 	ctx := g.withTask(r, nil).Context()
-	p := principalFrom(ctx)
-	if deferGroup {
-		return g.deferBillingGroup(ctx, p), nil
-	}
-	return g.withBillingGroup(ctx, p)
+	return g.withBillingGroup(ctx, principalFrom(ctx))
 }
 
 type deferredBillingGroupKey struct{}
@@ -891,7 +886,7 @@ func sameOriginRequest(r *http.Request, publicURL string) bool {
 func (g *Gateway) reportOriginMismatch(w http.ResponseWriter, r *http.Request) bool {
 	origins := r.Header.Values("Origin")
 	if r.Method == http.MethodGet {
-		origins = r.Header.Values("X-Portico-Console-Origin")
+		origins = r.Header.Values("X-Tollarch-Console-Origin")
 		if sent := r.Header.Values("Origin"); len(sent) != 0 &&
 			(len(sent) != 1 || len(origins) != 1 || sent[0] != origins[0]) {
 			return false
@@ -925,7 +920,7 @@ func (g *Gateway) reportOriginMismatch(w http.ResponseWriter, r *http.Request) b
 	ensureRequestID(w)
 	w.Header().Set("Cache-Control", "no-store")
 	slog.Warn("console origin mismatch", "expected_origin", expected, "received_origin", got,
-		"request_id", w.Header().Get("X-Portico-Request-Id"))
+		"request_id", w.Header().Get("X-Tollarch-Request-Id"))
 	writeActionableError(w, http.StatusForbidden, "origin_mismatch", "origin_mismatch", false, originMismatch(expected))
 	return true
 }
@@ -1093,7 +1088,7 @@ func limitRequestBodies(next http.Handler) http.Handler {
 }
 
 func (g *Gateway) handleMetrics(w http.ResponseWriter, r *http.Request) {
-	if expected := strings.TrimSpace(os.Getenv("PORTICO_METRICS_TOKEN")); expected != "" {
+	if expected := strings.TrimSpace(os.Getenv("TOLLARCH_METRICS_TOKEN")); expected != "" {
 		got := ""
 		if h := r.Header.Get("Authorization"); len(h) >= 7 && strings.EqualFold(h[:7], "Bearer ") {
 			got = strings.TrimSpace(h[7:])
@@ -1115,7 +1110,7 @@ func (g *Gateway) handleMetrics(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.Header.Get("X-Forwarded-For") != "" || r.Header.Get("Forwarded") != "" || r.Header.Get("X-Real-IP") != "" {
-		writeErr(w, fmt.Errorf("%w: forwarded metrics requests require PORTICO_METRICS_TOKEN", access.ErrNotEntitled))
+		writeErr(w, fmt.Errorf("%w: forwarded metrics requests require TOLLARCH_METRICS_TOKEN", access.ErrNotEntitled))
 		return
 	}
 	if !isLoopbackRemoteAddr(r.RemoteAddr) {
@@ -1441,7 +1436,7 @@ func logRequests(h http.Handler) http.Handler {
 				path = "/v1beta/models/{model}"
 			}
 			attrs := []any{"method", r.Method, "path", path, "status", sw.status, "ms", time.Since(start).Milliseconds(),
-				"request_id", sw.Header().Get("X-Portico-Request-Id")}
+				"request_id", sw.Header().Get("X-Tollarch-Request-Id")}
 			if u := meter.UploadFrom(r.Context()); u != nil {
 				attrs = append(attrs, "body_bytes", u.Bytes, "upload_ms", u.MS)
 			}
@@ -1502,7 +1497,7 @@ type Capability struct {
 	Priority         int                 `json:"priority,omitempty"`
 	Context          int                 `json:"context,omitempty"`
 	Prices           []PriceLine         `json:"prices,omitempty"`
-	Vendors          []Vendor            `json:"vendors,omitempty"` // tool categories, in the order Portico tries them
+	Vendors          []Vendor            `json:"vendors,omitempty"` // tool categories, in the order Tollarch tries them
 	Tools            []ToolInfo          `json:"tools,omitempty"`   // MCP servers
 	DataLeavesRegion *bool               `json:"data_leaves_region,omitempty"`
 	Egress           string              `json:"egress,omitempty"`

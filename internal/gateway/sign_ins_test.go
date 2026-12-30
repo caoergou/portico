@@ -16,9 +16,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/auth"
-	"github.com/caoergou/portico/internal/config"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/auth"
+	"github.com/caoergou/tollarch/internal/config"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 const (
@@ -75,7 +76,7 @@ func browse(e *env, method, path string, cookie *http.Cookie) *httptest.Response
 func browseOK(t *testing.T, e *env, method, path string, cookie *http.Cookie, want int) *httptest.ResponseRecorder {
 	t.Helper()
 	w := browse(e, method, path, cookie)
-	if w.Code != want || w.Header().Get("X-Portico-Request-Id") == "" {
+	if w.Code != want || w.Header().Get("X-Tollarch-Request-Id") == "" {
 		t.Fatalf("%s %s = %d, want %d with a request ID: %s", method, path, w.Code, want, w.Body)
 	}
 	return w
@@ -184,7 +185,7 @@ func TestTwoBrowsersAreTwoSignIns(t *testing.T) {
 		browseOK(t, e, "GET", ownPage, windows, 401)
 		browseOK(t, e, "GET", ownPage, admin, 200)
 		rows := auditsOf(t, e, "person.session.end")
-		if len(rows) != 1 || rows[0].Actor != "alice" || rows[0].TargetKind != "person" || rows[0].TargetID != "bob" || rows[0].RequestID != w.Header().Get("X-Portico-Request-Id") ||
+		if len(rows) != 1 || rows[0].Actor != "alice" || rows[0].TargetKind != "person" || rows[0].TargetID != "bob" || rows[0].RequestID != w.Header().Get("X-Tollarch-Request-Id") ||
 			len(rows[0].Changes) != 1 || rows[0].Changes[0].From != "Chrome, Windows" {
 			t.Fatalf("audit of the administrator: %+v", rows)
 		}
@@ -529,7 +530,7 @@ func TestSignInsAreRecordedSinceTheUpgrade(t *testing.T) {
 		}
 
 		// A version without this record ran in between. All it leaves is its name.
-		exec(`UPDATE portico_upgrade_metadata SET value = 'v1.0.0' WHERE name = 'last_program'`)
+		exec(`UPDATE tollarch_upgrade_metadata SET value = 'v1.0.0' WHERE name = 'last_program'`)
 		before := time.Now().Truncate(time.Millisecond)
 		since := recent("back and forth", start("v2.1.0"), before)
 		if again := recent("the next start", start("v2.1.0"), before); !again.Equal(since) {
@@ -549,7 +550,7 @@ func TestSignInsAreRecordedSinceTheUpgrade(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, name := range []string{"last_program", "none"} {
-			exec(`DELETE FROM portico_upgrade_metadata WHERE name LIKE 'sign_ins%' OR name <> '` + name + `'`)
+			exec(`DELETE FROM tollarch_upgrade_metadata WHERE name LIKE 'sign_ins%' OR name <> '` + name + `'`)
 			exec(`DELETE FROM sign_ins`)
 			before = time.Now().Truncate(time.Millisecond)
 			recent("the upgrade with "+name, start("v2.1.0"), before)
@@ -558,7 +559,7 @@ func TestSignInsAreRecordedSinceTheUpgrade(t *testing.T) {
 		// Later than the kept period it no longer matters.
 		e.g.Cfg.IPRetentionDays = new(int)
 		*e.g.Cfg.IPRetentionDays = 1
-		exec(`UPDATE portico_upgrade_metadata SET value = '2026-01-01T00:00:00.000000000Z' WHERE name = 'sign_ins_since'`)
+		exec(`UPDATE tollarch_upgrade_metadata SET value = '2026-01-01T00:00:00.000000000Z' WHERE name = 'sign_ins_since'`)
 		if got := list(); got.Since != nil || got.KeptDays != 1 {
 			t.Fatalf("after the kept period: %+v", got)
 		}
@@ -586,11 +587,11 @@ func TestComputersOfTheCommandLine(t *testing.T) {
 		}
 		laptop := login("bob-laptop", "Ubuntu 24.04")
 		login("bob-desktop", "Windows 11")
-		if ev := auditsOf(t, e, "cli_login.collect")[0]; !strings.HasPrefix(ev.TargetName, "bob-desktop-portico (ptc_") || len(ev.Changes) != 1 || ev.Changes[0] != (access.AuditChange{Field: "system", To: "Windows 11"}) {
+		if ev := auditsOf(t, e, "cli_login.collect")[0]; !strings.HasPrefix(ev.TargetName, "bob-desktop-tollarch (tla_") || len(ev.Changes) != 1 || ev.Changes[0] != (access.AuditChange{Field: "system", To: "Windows 11"}) {
 			t.Fatalf("record of the sign-in: %+v", ev)
 		}
 		// A key with such a name is no computer.
-		if _, _, err := e.g.Access.CreateKey("bob", "fake-portico"); err != nil {
+		if _, _, err := e.g.Access.CreateKey("bob", "fake-tollarch"); err != nil {
 			t.Fatal(err)
 		}
 		callFrom(t, e, "203.0.113.9", "curl/8", laptop, "/v1/chat/completions", echoChat, 200)
@@ -672,7 +673,7 @@ func TestEveryWayToSignInIsRecorded(t *testing.T) {
 func TestSingleSignOnIsRecorded(t *testing.T) {
 	e := setup(t)
 	t.Cleanup(func() { _ = e.g.Access.Close() })
-	if err := e.g.Access.UseStore(filepath.Join(t.TempDir(), "portico.db")); err != nil {
+	if err := e.g.Access.UseStore(filepath.Join(t.TempDir(), "tollarch.db")); err != nil {
 		t.Fatal(err)
 	}
 	e.g.Cfg.OIDC = &config.OIDC{UserClaim: "en_name", GroupsClaim: "groups", GroupMap: map[string]string{"employee": "eng"}}
@@ -697,7 +698,7 @@ func TestSingleSignOnIsRecorded(t *testing.T) {
 	}
 	session := func(w *httptest.ResponseRecorder) *http.Cookie {
 		for _, c := range w.Result().Cookies() {
-			if c.Name == "portico_session" && c.Value != "" {
+			if c.Name == "tollarch_session" && c.Value != "" {
 				return c
 			}
 		}
@@ -724,7 +725,7 @@ func TestSingleSignOnIsRecorded(t *testing.T) {
 		if w.Code != 500 || session(w) != nil || strings.Contains(w.Body.String(), want) {
 			t.Fatalf("without a record = %d %s", w.Code, w.Body)
 		}
-		request := `msg="record a sign-in" request_id=` + w.Header().Get("X-Portico-Request-Id") + " "
+		request := `msg="record a sign-in" request_id=` + w.Header().Get("X-Tollarch-Request-Id") + " "
 		if strings.Count(logs.String(), want) != 1 || strings.Count(logs.String(), request) != 1 {
 			t.Fatalf("log of %q: %s", request, logs.String())
 		}
@@ -757,4 +758,30 @@ func TestSessionIDIsSigned(t *testing.T) {
 		browseOK(t, e, "GET", ownPage, &c, 401)
 	}
 	browseOK(t, e, "GET", ownPage, cookie, 200)
+}
+
+// Only the member's own calls belong beside their sign-ins. A service
+// account is a separate caller, and an administrator's provider test is a probe.
+func TestMemberLastPersonalRequest(t *testing.T) {
+	e := useSessions(t, limitsFixture(t))
+	admin := signInFrom(t, e, "alice", "10.0.0.2", chromeOnWindows)
+	at := time.Now().UTC().Truncate(time.Second).Add(-time.Hour)
+	for i, row := range []meter.Row{
+		{RequestID: "personal", User: "bob", Capability: "model:chat"},
+		{RequestID: "service", User: "svc:nightly", Capability: "model:chat"},
+		{RequestID: "probe", User: "bob", Capability: "channel:probe/east", Origin: meter.OriginTest},
+	} {
+		row.Time = at.Add(time.Duration(i) * time.Minute)
+		row.Status = "ok"
+		if err := e.g.Ledger.RecordDurable(row); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var got signInAnswer
+	if err := json.Unmarshal(browseOK(t, e, "GET", bobSignIns, admin, 200).Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.LastRequestAt == nil || !got.LastRequestAt.Equal(at) {
+		t.Fatalf("last personal request = %v, want %v", got.LastRequestAt, at)
+	}
 }

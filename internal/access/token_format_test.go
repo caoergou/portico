@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/caoergou/portico/internal/config"
+	"github.com/caoergou/tollarch/internal/config"
 )
 
 func TestGeneratePersonalKeyAndValidateKeyFormat(t *testing.T) {
@@ -92,12 +92,12 @@ func TestValidateKeyFormatRejectsMutations(t *testing.T) {
 	}
 }
 
-func TestAuthenticateOfflineRejectsInvalidPTCWithoutStoreOrConfigMatch(t *testing.T) {
+func TestAuthenticateOfflineRejectsInvalidTLAWithoutStoreOrConfigMatch(t *testing.T) {
 	plain, _, err := GeneratePersonalKey()
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Construct a malformed ptc_ key by mutating one byte; even if present in
+	// Construct a malformed tla_ key by mutating one byte; even if present in
 	// config keys, Authenticate must fail closed at format validation before lookup.
 	tampered := plain[:10] + map[byte]string{'x': "y", 'y': "x"}[plain[10]] + plain[11:]
 	if tampered == plain {
@@ -110,24 +110,24 @@ func TestAuthenticateOfflineRejectsInvalidPTCWithoutStoreOrConfigMatch(t *testin
 	svc := New(&config.Config{
 		Users: map[string]config.User{"alice": {Name: "Alice"}},
 		Keys: []config.Key{
-			{Key: plain, User: "alice", Name: "valid-ptc"},
-			{Key: tampered, User: "alice", Name: "tampered-ptc"},
+			{Key: plain, User: "alice", Name: "valid-tla"},
+			{Key: tampered, User: "alice", Name: "tampered-tla"},
 			{Key: "pk-legacy-config-key", User: "alice", Name: "legacy-pk"},
 		},
 	})
 
 	if p, err := svc.Authenticate(tampered); err != ErrUnauthenticated || p != nil {
-		t.Fatalf("tampered ptc_ key should fail offline with ErrUnauthenticated, got p=%v err=%v", p, err)
+		t.Fatalf("tampered tla_ key should fail offline with ErrUnauthenticated, got p=%v err=%v", p, err)
 	}
 	if p, err := svc.Authenticate(plain); err != nil || p.User != "alice" {
-		t.Fatalf("valid ptc_ key auth failed: p=%v err=%v", p, err)
+		t.Fatalf("valid tla_ key auth failed: p=%v err=%v", p, err)
 	}
 	if p, err := svc.Authenticate("pk-legacy-config-key"); err != nil || p.User != "alice" {
 		t.Fatalf("legacy pk- key auth failed: p=%v err=%v", p, err)
 	}
 }
 
-func TestW1B_PTCCRC32FormatCheck(t *testing.T) {
+func TestW1B_TLACRC32FormatCheck(t *testing.T) {
 	dir := t.TempDir()
 	const legacyKey = "pk-TEST_ONLY_MARKER_legacy_hash_login"
 	statePath := filepath.Join(dir, "state.json")
@@ -158,25 +158,25 @@ func TestW1B_PTCCRC32FormatCheck(t *testing.T) {
 	}
 	defer svc.Close()
 
-	// Historical non-ptc_ key imported into SQLite must still authenticate via hash.
+	// Historical non-tla_ key imported into SQLite must still authenticate via hash.
 	if p, err := svc.Authenticate(legacyKey); err != nil || p.User != "alice" || p.KeyName != "old-cli" {
 		t.Fatalf("historical key login failed: p=%v err=%v", p, err)
 	}
 
-	// Newly issued personal key must carry ptc_ prefix, valid CRC32, and crc32_valid=1 in DB.
+	// Newly issued personal key must carry tla_ prefix, valid CRC32, and crc32_valid=1 in DB.
 	plain, meta, err := svc.CreateKey("alice", "new-laptop")
 	if err != nil {
 		t.Fatalf("CreateKey: %v", err)
 	}
 	if !strings.HasPrefix(plain, KeyPrefix) || !ValidateKeyFormat(plain) {
-		t.Fatalf("issued key failed ptc_ CRC32 check: %q", plain)
+		t.Fatalf("issued key failed tla_ CRC32 check: %q", plain)
 	}
 	var crcValid int
 	if err := svc.SQLiteStore().DB().QueryRow(`SELECT crc32_valid FROM api_keys WHERE id = ?`, meta.ID).Scan(&crcValid); err != nil || crcValid != 1 {
 		t.Fatalf("expected crc32_valid=1 in sqlite, got %d err=%v", crcValid, err)
 	}
 	if p, err := svc.Authenticate(plain); err != nil || p.User != "alice" || p.KeyName != "new-laptop" {
-		t.Fatalf("issued ptc_ key auth failed: p=%v err=%v", p, err)
+		t.Fatalf("issued tla_ key auth failed: p=%v err=%v", p, err)
 	}
 
 	// Mutating 1 character fails offline validation without touching SQLite.
@@ -187,9 +187,9 @@ func TestW1B_PTCCRC32FormatCheck(t *testing.T) {
 		tampered[len(tampered)-1] = '0'
 	}
 	if ValidateKeyFormat(string(tampered)) {
-		t.Fatalf("tampered ptc_ key passed ValidateKeyFormat")
+		t.Fatalf("tampered tla_ key passed ValidateKeyFormat")
 	}
 	if p, err := svc.Authenticate(string(tampered)); err != ErrUnauthenticated || p != nil {
-		t.Fatalf("tampered ptc_ key authenticated: p=%v err=%v", p, err)
+		t.Fatalf("tampered tla_ key authenticated: p=%v err=%v", p, err)
 	}
 }

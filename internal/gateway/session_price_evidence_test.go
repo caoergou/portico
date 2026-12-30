@@ -8,8 +8,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
 func TestSessionPriceEvidenceValidation(t *testing.T) {
@@ -122,7 +122,7 @@ func TestSessionPriceEvidenceFollowsEachActualAttempt(t *testing.T) {
 	}
 	limitsRequest(t, e, "PUT", adminSlotsPath, "alice", "", strings.Replace(slotChain, `,"gamma"`, "", 1), 200)
 	first := limitsRequest(t, e, "POST", "/v1/chat/completions", "", "kb", slotChat, 200)
-	limitsRequest(t, e, "PUT", adminSlotsPath, "alice", "", `{"name":"portico/coding","primary_model":"beta","fallback_models":[],"revision":1}`, 200)
+	limitsRequest(t, e, "PUT", adminSlotsPath, "alice", "", `{"name":"tollarch/coding","primary_model":"beta","fallback_models":[],"revision":1}`, 200)
 	second := limitsRequest(t, e, "POST", "/v1/chat/completions", "", "kb", slotChat, 200)
 	type evidence struct {
 		Model     string `json:"upstream_model"`

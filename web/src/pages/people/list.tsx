@@ -1,11 +1,12 @@
 import * as React from "react"
 
-import { CountFilter, ListFilters } from "@/components/filters"
+import { CountFilter, ListFilters, type FilterField } from "@/components/filters"
 import { Pager, PortalEmpty, SearchBox } from "@/components/portal"
 import { StatusDot } from "@/components/status-dot"
 import { MonthStart, Time, useNow, useRecentZone } from "@/components/time"
 import { Button } from "@/components/ui/button"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { useIsMobile } from "@/hooks/use-mobile"
 import { useI18n } from "@/i18n"
 import { clientName, namesClient } from "@/lib/client-name"
 import { usePanelAddress } from "@/components/side-panel"
@@ -168,7 +169,22 @@ export function Members({ people, monthZone: zoneName = UTC, monthStart, everyon
   const rows = segments.get(segment)!.rows
   const index = Math.min(view.page, Math.max(0, Math.ceil(rows.length / size) - 1))
   const uncovered = everyoneLimitSet === false ? people.filter((p) => !p.disabled && p.limit_state === "none").length : 0
-  const show = (value: string) => { if (value) change({ show: value }) }
+  const phone = useIsMobile()
+  const options = [...segments].map(([id, item]) => ({ id, label: item.label, count: String(item.rows.length) }))
+  const fields: FilterField[] = []
+  if (phone) {
+    // The sheet uses the empty value for All so it never shows up as an active filter.
+    const [all, ...states] = options
+    fields.push({
+      id: "show", kind: "choice", label: t("people.status"), value: segment === "all" ? "" : segment,
+      none: `${all.label} · ${all.count}`,
+      options: states.map(({ id, label, count }) => ({ value: id, label, note: count })),
+    })
+  }
+  if (groupNames.length || view.group) fields.push({
+    id: "group", kind: "choice", label: t("overview.members.group"), value: view.group,
+    options: groupNames.map((g) => ({ value: g, label: groupName(g) })),
+  })
 
   // Back shows the list as it was left, with the focus on the member that was opened.
   React.useEffect(() => {
@@ -185,12 +201,13 @@ export function Members({ people, monthZone: zoneName = UTC, monthStart, everyon
     leftList.member = (e.target as Element).closest("tr")?.getAttribute("data-row") ?? ""
   }
 
-  return <section ref={top} className="scroll-mt-20 space-y-3" data-state={people.length ? "ready" : "empty"}>
+  return <section ref={top} className="scroll-mt-20 space-y-3 max-md:space-y-2" data-state={people.length ? "ready" : "empty"}>
     <ListFilters
-      search={<SearchBox fill label={t("people.search")} value={typed} onChange={search} />}
-      lead={<CountFilter value={segment} choose={show} options={[...segments].map(([id, item]) => ({ id, label: item.label, count: String(item.rows.length) }))} />}
-      fields={groupNames.length || view.group ? [{ id: "group", kind: "choice", label: t("overview.members.group"), value: view.group, options: groupNames.map((g) => ({ value: g, label: groupName(g) })) }] : []}
-      change={(_, group) => change({ group })} clear={() => change({ group: "" })}
+      search={<SearchBox fill label={t(phone ? "people.searchShort" : "people.search")} value={typed} onChange={search} />}
+      lead={!phone && <CountFilter value={segment} choose={(show) => change({ show })} options={options} />}
+      fields={fields}
+      change={(id, value) => change(id === "show" ? { show: value } : { group: value })}
+      clear={() => change(phone ? { show: "", group: "" } : { group: "" })}
     />
     <p role="status" data-testid="people-limit-saved" className={savedNotice ? "text-sm text-success" : "sr-only"}>{savedNotice}</p>
     {segment === "blocked" && unknownLimitCount > 0 && (

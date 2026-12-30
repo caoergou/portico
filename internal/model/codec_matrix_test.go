@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/caoergou/portico/internal/manifest"
+	"github.com/caoergou/tollarch/internal/manifest"
 )
 
 // TestCanonicalIR_Full4x4MatrixNonStreamAndStream 验证全部 4×4（16 个方向）客户端协议 × 上游协议

@@ -27,7 +27,7 @@ const (
 	ModelTypeAudio     = "audio"
 
 	ProtocolGemini   = "gemini"
-	ProtocolDecision = "portico-decision"
+	ProtocolDecision = "tollarch-decision"
 )
 
 // CardCurrencyPrice carries native integer micro-units (1e6 per 1.00 currency unit)

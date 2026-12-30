@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/caoergou/portico/internal/seal"
+	"github.com/caoergou/tollarch/internal/seal"
 )
 
 func TestConnectionSyncFieldsDefaultsAndPreservation(t *testing.T) {

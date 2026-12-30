@@ -8,9 +8,9 @@ import (
 	"slices"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/extension"
-	"github.com/caoergou/portico/internal/subscription"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/extension"
+	"github.com/caoergou/tollarch/internal/subscription"
 )
 
 // Snapshot the optional, supplier-reported limits relevant to a decision.
@@ -34,7 +34,7 @@ func (g *Gateway) capacityReader(ctx context.Context) *capacityReader {
 
 func (r *capacityReader) load() {
 	r.loaded = true
-	if r.repo == nil || os.Getenv("PORTICO_EXTENSION_DIR") == "" {
+	if r.repo == nil || os.Getenv("TOLLARCH_EXTENSION_DIR") == "" {
 		return
 	}
 	var settings extensionSettings

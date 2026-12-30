@@ -12,8 +12,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
 // IRExecuteOptions 汇总一次候选上游出站调用所需的编码与协商配置。
@@ -32,7 +32,7 @@ type IRExecuteOptions struct {
 }
 
 // PrepareCanonicalPlan 针对特定候选部署（m, opts）完成：
-//  1. portico:rs1: 推理信封按（供应商族，模型，作用域）解封或剥离；
+//  1. tollarch:rs1: 推理信封按（供应商族，模型，作用域）解封或剥离；
 //  2. 目标协议对称编码（含跨协议不兼容特性显式拒绝）；
 //  3. 第 4 层参数协商（协议、托管商、模型卡片禁用参数与跨供应商参数剥离）；
 //  4. 供应商 RewriteRequest 与 ReasoningHistory 规则（含自动关闭当前轮思考或返回 ErrThinkingToolHistory）。
@@ -225,7 +225,7 @@ func ExecuteCanonical(ctx context.Context, m *manifest.Manifest, ir *CanonicalRe
 	}
 
 	if len(plan.Warnings) > 0 {
-		mergeHeaderWarningTokens(w.Header(), plan.Warnings...)
+		AddCompatWarnings(w.Header(), plan.Warnings...)
 	}
 	if len(supplierWarns) > 0 {
 		AddSupplierWarnings(w.Header(), supplierWarns...)
@@ -583,30 +583,6 @@ func extractFallbackUsageOnDecodeError(upProto Protocol, raw []byte) pricing.Usa
 	return nil
 }
 
-func mergeHeaderWarningTokens(hdr http.Header, warnings ...string) {
-	if hdr == nil || len(warnings) == 0 {
-		return
-	}
-	var merged []string
-	if existing := strings.TrimSpace(hdr.Get("X-Portico-Compat-Warnings")); existing != "" {
-		for _, tok := range strings.Split(existing, ",") {
-			if t := strings.TrimSpace(tok); t != "" && !slices.Contains(merged, t) {
-				merged = append(merged, t)
-			}
-		}
-	}
-	for _, w := range warnings {
-		for _, tok := range strings.Split(w, ",") {
-			if t := strings.TrimSpace(tok); t != "" && !slices.Contains(merged, t) {
-				merged = append(merged, t)
-			}
-		}
-	}
-	if len(merged) > 0 {
-		hdr.Set("X-Portico-Compat-Warnings", strings.Join(merged, ","))
-	}
-}
-
 func executeCanonicalMock(
 	ctx context.Context,
 	m *manifest.Manifest,
@@ -638,7 +614,7 @@ func executeCanonicalMock(
 		return nil, http.StatusBadRequest, err
 	}
 	if len(plan.Warnings) > 0 {
-		mergeHeaderWarningTokens(w.Header(), plan.Warnings...)
+		AddCompatWarnings(w.Header(), plan.Warnings...)
 	}
 
 	if clientProto == ProtocolChat {

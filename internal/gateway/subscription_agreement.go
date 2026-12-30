@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/subscription"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/subscription"
 )
 
 type agreementSource func(subscription.Scope, string) subscription.Agreement
@@ -50,7 +50,7 @@ func simulatedAgreement(scope subscription.Scope, terms string) subscription.Agr
 
 // The referenced credential, supplier endpoint and every enabled upstream
 // model are included in the operator's review. Public aliases and permissions
-// remain decisions made in Portico.
+// remain decisions made in Tollarch.
 func agreementScope(id string, c access.SubscriptionConsent) subscription.Scope {
 	scope := subscription.Scope{Binding: subscriptionID(id, c.Plan)}
 	for _, key := range slices.Sorted(maps.Keys(c.Scope)) {
@@ -74,7 +74,7 @@ func (g *Gateway) agreement(scope subscription.Scope, plan access.SubscriptionPl
 	if g.agreements != nil {
 		a = g.agreements(scope, terms)
 	} else {
-		a = subscription.ReadAgreement(os.Getenv("PORTICO_SUBSCRIPTION_DIR"), scope)
+		a = subscription.ReadAgreement(os.Getenv("TOLLARCH_SUBSCRIPTION_DIR"), scope)
 	}
 	reason := a.Check(scope, terms, time.Now().UTC())
 	if reason == "" && a.Plugin != nil && !g.activePreset(a, plan) {

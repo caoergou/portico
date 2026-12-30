@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/config"
+	"github.com/caoergou/tollarch/internal/config"
 )
 
 func TestFeatureProbeEvidenceFollowsConfigurationAndReload(t *testing.T) {
@@ -140,7 +140,7 @@ func TestFeatureProbeRetentionPerProtocolAndFeature(t *testing.T) {
 }
 
 func TestFeatureProbeRuntimeChangesInvalidateEvidence(t *testing.T) {
-	dbPath := filepath.Join(t.TempDir(), "portico.db")
+	dbPath := filepath.Join(t.TempDir(), "tollarch.db")
 	cfg := &config.Config{
 		Database: dbPath,
 		OIDC:     &config.OIDC{SessionSecret: strings.Repeat("fixture", 6)},
@@ -152,7 +152,7 @@ func TestFeatureProbeRuntimeChangesInvalidateEvidence(t *testing.T) {
 	c := testChannel("https://provider.example")
 	c.Proxy = "REGION"
 	t.Setenv(c.CredentialEnv, "fixture-credential-1")
-	t.Setenv("PORTICO_CHANNEL_PROXY_REGION", "http://fixture:proxy-secret@proxy.example:8888")
+	t.Setenv("TOLLARCH_CHANNEL_PROXY_REGION", "http://fixture:proxy-secret@proxy.example:8888")
 	c, err := g.saveChannel(c, true)
 	if err != nil {
 		t.Fatal(err)
@@ -188,7 +188,7 @@ func TestFeatureProbeRuntimeChangesInvalidateEvidence(t *testing.T) {
 	if !current() {
 		t.Fatal("same saved runtime was not recognized after restart")
 	}
-	t.Setenv("PORTICO_CHANNEL_PROXY_REGION", "http://fixture:proxy-secret-2@proxy.example:8888")
+	t.Setenv("TOLLARCH_CHANNEL_PROXY_REGION", "http://fixture:proxy-secret-2@proxy.example:8888")
 	if current() {
 		t.Fatal("rotated password on same named proxy retained its verified badge")
 	}
@@ -202,7 +202,7 @@ func TestFeatureProbeRuntimeChangesInvalidateEvidence(t *testing.T) {
 	direct := c
 	direct.Proxy = "direct"
 	stable := g.probeConfigHash(direct)
-	t.Setenv("PORTICO_CHANNEL_PROXY_REGION", "http://different:1234")
+	t.Setenv("TOLLARCH_CHANNEL_PROXY_REGION", "http://different:1234")
 	if g.probeConfigHash(direct) != stable {
 		t.Fatal("unused named proxy invalidated a direct route")
 	}
@@ -216,11 +216,11 @@ func TestFeatureProbeRuntimeChangesInvalidateEvidence(t *testing.T) {
 func TestFeatureProbeSystemProxyAcrossRestarts(t *testing.T) {
 	// Go caches ProxyFromEnvironment at first use. Separate processes mirror
 	// the operator's real restart and prove the resolved outbound proxy is bound.
-	if os.Getenv("PORTICO_FIXTURE_PROXY_CHILD") == "1" {
+	if os.Getenv("TOLLARCH_FIXTURE_PROXY_CHILD") == "1" {
 		g := New(&config.Config{OIDC: &config.OIDC{SessionSecret: strings.Repeat("x", 32)}}, nil, nil, nil)
 		c := testChannel("https://provider.example")
 		c.Proxy, c.CredentialEnv = "system", ""
-		if err := os.WriteFile(os.Getenv("PORTICO_FIXTURE_TAG_PATH"), []byte(g.probeConfigHash(c)), 0600); err != nil {
+		if err := os.WriteFile(os.Getenv("TOLLARCH_FIXTURE_TAG_PATH"), []byte(g.probeConfigHash(c)), 0600); err != nil {
 			t.Fatal(err)
 		}
 		return
@@ -229,7 +229,7 @@ func TestFeatureProbeSystemProxyAcrossRestarts(t *testing.T) {
 		t.Helper()
 		path := t.TempDir() + "/tag"
 		cmd := exec.Command(os.Args[0], "-test.run=^TestFeatureProbeSystemProxyAcrossRestarts$")
-		cmd.Env = []string{"PORTICO_FIXTURE_PROXY_CHILD=1", "PORTICO_FIXTURE_TAG_PATH=" + path, "HTTPS_PROXY=" + proxy, "NO_PROXY=" + bypass}
+		cmd.Env = []string{"TOLLARCH_FIXTURE_PROXY_CHILD=1", "TOLLARCH_FIXTURE_TAG_PATH=" + path, "HTTPS_PROXY=" + proxy, "NO_PROXY=" + bypass}
 		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("proxy helper: %v %s", err, out)
 		}

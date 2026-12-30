@@ -16,7 +16,7 @@ const PAGE_WORDS: Record<PageId, string> = {
   connect: "my models available models limit quota balance remaining 模型 可用模型 额度 余额 剩余 上限",
   "member-tools": "personal key api-key apikey token secret 个人密钥 密钥 令牌",
   "member-connect": "client setup connect configure claude code codex cursor opencode gemini sdk 客户端 接入 配置 编辑器",
-  cli: "command line cli terminal shell install portico 命令行 终端 安装",
+  cli: "command line cli terminal shell install tollarch 命令行 终端 安装",
   usage: "my usage spend cost bill requests history 我的用量 用量 消费 花费 费用 账单 我的请求",
   "member-api": "api reference docs documentation endpoint curl base url 接口 文档 参考 示例",
   account: "account profile device session sign in password 账号 个人资料 设备 登录 会话 密码",

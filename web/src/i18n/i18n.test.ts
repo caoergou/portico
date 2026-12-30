@@ -7,6 +7,13 @@ import { zhCN } from "./zh-CN"
 const placeholders = (s: string) => [...s.matchAll(/\{\d+\}/g)].map((m) => m[0]).sort()
 
 describe("locales", () => {
+  it("names the destination before the separate action to connect a report", () => {
+    expect(en["plugins.use"]).toBe("Go to " + en["vendors.subUsage"])
+    expect(zhCN["plugins.use"]).toBe("前往" + zhCN["vendors.subUsage"])
+    expect(en["vendors.plugAdd"]).toBe("Connect report")
+    expect(zhCN["vendors.plugAdd"]).toBe("接入报告")
+  })
+
   it("have the same keys and placeholders", () => {
     for (const [code, messages] of Object.entries(LOCALES)) {
       expect(Object.keys(messages).sort(), code).toEqual(Object.keys(en).sort())

@@ -1,6 +1,6 @@
 ---
 name: console-design
-description: "Use before and after any change to what a person sees in the Portico console: a new or moved button, filter, column, label, panel, page or empty state. Decides whether a control belongs on the page, checks the page as a whole, and proves that a first-time reader understands it. Not for changes of the backend or of tests alone."
+description: "Use before and after any change to what a person sees in the Tollarch console: a new or moved button, filter, column, label, panel, page or empty state. Decides whether a control belongs on the page, checks the page as a whole, and proves that a first-time reader understands it. Not for changes of the backend or of tests alone."
 ---
 
 # Console design check

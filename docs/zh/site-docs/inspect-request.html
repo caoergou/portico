@@ -2,25 +2,71 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
+  <script id="site-language">
+(() => {
+  const key = 'tollarch.site.language';
+  const directory = location.pathname.endsWith('/');
+  if (directory && document.documentElement.lang === 'en') {
+    let choice;
+    try {
+      choice = localStorage.getItem(key);
+    } catch { /* Storage is optional. */ }
+    const languages = navigator.languages?.length ? navigator.languages : [navigator.language];
+    if (choice !== 'en' && choice !== 'zh-CN') {
+      choice = languages.find(tag => /^(en|zh)(-|$)/i.test(tag));
+    }
+    if (/^zh(-|$)/i.test(choice)) {
+      location.replace('zh/' + location.search + location.hash);
+      return;
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    const link = document.querySelector('a.lang-pill');
+    // Guides can link to their translation in the article as well as the header.
+    for (const anchor of document.links) {
+      if (anchor.href !== link.href) continue;
+      anchor.addEventListener('click', () => {
+        try {
+          localStorage.setItem(key, link.getAttribute('hreflang'));
+        } catch { /* The explicit link still works. */ }
+      });
+    }
+    // Homepage sections share IDs across languages. Guide headings can differ.
+    if (directory || location.pathname.endsWith('/index.html')) {
+      const target = new URL(link.href);
+      const sync = () => {
+        target.search = location.search;
+        target.hash = location.hash;
+        link.href = target.href;
+      };
+      sync();
+      window.addEventListener('hashchange', sync);
+    }
+  });
+})();
+</script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="遇到 402 能重试吗？按请求 ID 查原因和费用。">
-  <title>排查请求 — Portico 文档</title>
-  <link rel="canonical" href="https://caoergou.github.io/portico/zh/site-docs/inspect-request.html">
+  <title>排查请求 — Tollarch 文档</title>
+  <link rel="canonical" href="https://eric.run.place/tollarch/zh/site-docs/inspect-request.html">
+  <link rel="sitemap" type="application/xml" href="https://eric.run.place/tollarch/sitemap.xml">
+  <link rel="alternate" hreflang="en" href="https://eric.run.place/tollarch/site-docs/inspect-request.html">
+  <link rel="alternate" hreflang="zh-CN" href="https://eric.run.place/tollarch/zh/site-docs/inspect-request.html">
   <link rel="describedby" href="../llms.txt">
   <link rel="alternate" type="text/markdown" href="../../guide/inspect-request.zh-CN.md">
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%7Bfill%3A%2326262b%3Bstroke%3A%2374747d%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%23111113%22%2F%3E%3Cpath%20d%3D%22M8%2019v-6a5%205%200%200%201%2010%200v6m-5%200v-5%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%3Afirst-of-type%7Bfill%3A%23231f42%3Bstroke%3A%236d64b8%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%231b1833%22%2F%3E%3Cpath%20fill%3D%22%23fff%22%20d%3D%22M5.5%2020.4V12.6a7.5%207.5%200%200%201%2015%200h-3.75a3.75%203.75%200%200%200-7.5%200v7.8H5.5Z%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2214.1%22%20width%3D%223.75%22%20height%3D%222.4%22%20rx%3D%220.55%22%20fill%3D%22%23b6adff%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2217.9%22%20width%3D%223.75%22%20height%3D%222.5%22%20rx%3D%220.55%22%20fill%3D%22%23fff%22%2F%3E%3C%2Fsvg%3E">
   <link rel="stylesheet" href="../../assets/landing.css">
 </head>
 <body>
   <header class="site-header">
     <div class="bar">
-      <a class="mark" href="../../zh/index.html"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%7Bfill%3A%2326262b%3Bstroke%3A%2374747d%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%23111113%22%2F%3E%3Cpath%20d%3D%22M8%2019v-6a5%205%200%200%201%2010%200v6m-5%200v-5%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E" alt="">Portico</a>
+      <a class="mark" href="../../zh/index.html"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%3Afirst-of-type%7Bfill%3A%23231f42%3Bstroke%3A%236d64b8%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%231b1833%22%2F%3E%3Cpath%20fill%3D%22%23fff%22%20d%3D%22M5.5%2020.4V12.6a7.5%207.5%200%200%201%2015%200h-3.75a3.75%203.75%200%200%200-7.5%200v7.8H5.5Z%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2214.1%22%20width%3D%223.75%22%20height%3D%222.4%22%20rx%3D%220.55%22%20fill%3D%22%23b6adff%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2217.9%22%20width%3D%223.75%22%20height%3D%222.5%22%20rx%3D%220.55%22%20fill%3D%22%23fff%22%2F%3E%3C%2Fsvg%3E" alt="">Tollarch</a>
       <nav>
-        <a class="wide-nav" href="../../zh/index.html#quickstart">开始使用</a>
-        <a class="wide-nav" href="../../zh/index.html#why-portico">使用场景</a>
+        <a class="wide-nav" href="../../zh/index.html#quickstart">快速开始</a>
+        <a class="wide-nav" href="../../zh/index.html#why-tollarch">主要功能</a>
         <a href="../../zh/index.html#docs" class="active">文档</a>
-        <a class="wide-nav" href="../../zh/site-docs/changelog.html">更新记录</a>
-        <a href="https://github.com/caoergou/portico">GitHub</a>
+        <a href="https://github.com/caoergou/tollarch">GitHub</a>
         <a class="lang-pill" href="../../site-docs/inspect-request.html" hreflang="en" lang="en">English</a>
       </nav>
     </div>
@@ -34,6 +80,7 @@
           <li><a href="install.html">安装与登录</a></li>
           <li><a href="connect-provider.html">接入供应商</a></li>
           <li><a href="member-setup.html">接入同事和服务账号</a></li>
+          <li><a href="shared-budget.html">核对共用额度下的周报费用</a></li>
         </ul>
       </div>
       <div class="nav-group">
@@ -60,12 +107,11 @@
           <li><a href="api.html">HTTP 接口参考（英文）</a></li>
           <li><a href="architecture.html">系统架构（英文）</a></li>
           <li><a href="invariants.html">工程约束（英文）</a></li>
-          <li><a href="changelog.html">更新记录（英文）</a></li>
         </ul>
       </div>
     </aside>
     <article class="docs-article task-guide">
-      <div class="docs-breadcrumb">日常管理 · <a href="https://github.com/caoergou/portico/blob/main/docs/guide/inspect-request.zh-CN.md">Markdown</a></div>
+      <div class="docs-breadcrumb">日常管理 · <a href="https://github.com/caoergou/tollarch/blob/main/docs/guide/inspect-request.zh-CN.md">Markdown</a></div>
       <h1 id="排查一笔请求">排查一笔请求</h1>
 <p><strong>收到 <code>402 budget_exhausted</code>？先别重试。</strong> 被额度拦下的这次尝试<strong>不收费</strong>。若在切换供应商时被拦，先按请求 ID 查之前的尝试。已完成的步骤和重试可能收费。</p>
 <p>确认消费已启用、额度够预留，<strong>只重试未完成的步骤</strong>。<a href="#402-哪个上限拦住了请求">怎么判断能否重试？</a></p>
@@ -81,7 +127,7 @@
 <h3 id="获取请求-id">获取请求 ID</h3>
 </summary>
 <ul>
-<li>复制响应头 <code>X-Portico-Request-Id</code> 或 JSON 报错里的 <code>request_id</code>。Agent 用失败那一步的响应。</li>
+<li>复制响应头 <code>X-Tollarch-Request-Id</code> 或 JSON 报错里的 <code>request_id</code>。Agent 用失败那一步的响应。</li>
 <li><strong>我的用量</strong>（<code>/usage</code>）的请求详情也能复制 ID。求助消息含模型、时间、结果和记录链接，不含对话或密钥。复制后需自行发送。</li>
 <li><strong>有 ID 却查不到？</strong> 先核对账号、时段和筛选条件。网关可能在写入用量和请求记录前就拒绝请求，例如认证失败（<code>401</code>）、尚未初始化（<code>503</code>）、模型名未知或 JSON 格式错误。</li>
 </ul>
@@ -106,6 +152,23 @@
 <li><code>error.reason</code> 为 <code>paused</code> 时，请管理员核对来源。全员默认值为 0 时调整默认或个人上限。个人或分组暂停时，核对已保存的金额再点 <strong>恢复消费</strong>。</li>
 <li><code>key.total</code> 是密钥的累计上限，不会定期重置。请核对该密钥的剩余额度。</li>
 </ul>
+</details>
+<details>
+<summary>
+<h3 id="408-请求上传完了吗">408 · 请求上传完了吗？</h3>
+</summary>
+<p><strong>如果 Tollarch 返回 <code>upload_incomplete</code>，这次请求没有发给供应商。</strong> 重试前先检查网络和客户端的超时设置。代理也可能返回超时错误。如果只看到连接断开或代理报错，先查请求记录，避免重复调用。</p>
+<p><strong>管理员</strong>可以在<strong>请求记录</strong>中查找这笔请求。找到后打开详情，查看<strong>客户端上传</strong>。这里显示 Tollarch 实际读到的字节数和读取耗时。如果代理先收齐了请求，客户端实际等待的时间可能长得多。</p>
+<p><strong>查不到记录？</strong> 例如，统计 Token 数时遇到这个错误就不会产生请求记录。用请求 ID 或时间和路径在网关日志中查找 <code>body_bytes</code> 和 <code>upload_ms</code>。如果经过代理，也要检查代理的状态码和耗时。</p>
+<h4 id="客户端和网关跨地区部署">客户端和网关跨地区部署</h4>
+<p>以 20 KiB/s 上传 2 MiB 约需 102 秒。Tollarch 的 HTTP/1.1 服务默认在 10 秒内读完请求头，读取请求头和正文合计限时 60 秒。长对话每一轮都可能超时。</p>
+<p>可以在靠近团队的地区部署可信的 HTTPS 反向代理，开启<strong>请求缓冲</strong>。代理先收齐正文，再通过更快的线路发给网关。这有助于避免网关读取超时。客户端仍需上传整个请求。</p>
+<ul>
+<li>按需转发 <code>/v1/</code> 和 <code>/v1beta/</code>（Gemini）下的模型接口。监控用 <code>GET /healthz</code> 检查进程是否存活，用 <code>GET /readyz</code> 检查服务是否就绪。登录、使用一次性初始化口令和访问控制台仍走主站。</li>
+<li>客户端通过 HTTPS 连接代理，代理再连接网关的 HTTPS 入口。保留请求方法、路径、查询参数、凭据和<a href="install.html#公开地址https-反向代理与可信代理">网关的 Host 请求头</a>。日志中不要记录凭据和请求内容。若代理把正文缓冲到磁盘，限制临时文件的访问权限。</li>
+<li>检查客户端和代理的超时设置及正文大小限制。关闭对模型请求的自动重试。<strong>关闭响应缓冲</strong>，让流式输出能及时到达客户端。</li>
+</ul>
+<p>用模拟供应商在同一路径上比较一大一小两笔请求。对照客户端等待时间和 Tollarch 记录的上传耗时。</p>
 </details>
 <details>
 <summary>
@@ -191,7 +254,7 @@
 <h3 id="任务-id-从哪来如何比较两次费用">任务 ID 从哪来？如何比较两次费用？</h3>
 </summary>
 <p><a id="追踪一次任务运行"></a></p>
-<p>客户端每次运行选一个新任务 ID。周报 Agent 给本次两笔请求都加上请求头 <code>X-Portico-Run-Id: report-42</code>。网关逐笔返回 <code>X-Portico-Request-Id</code>。</p>
+<p>客户端每次运行选一个新任务 ID。周报 Agent 给本次两笔请求都加上请求头 <code>X-Tollarch-Run-Id: report-42</code>。网关逐笔返回 <code>X-Tollarch-Request-Id</code>。</p>
 <table>
 <thead>
 <tr>
@@ -234,9 +297,9 @@
 <ul>
 <li>控制台添加的模型切换供应商时共用一个请求 ID。静态配置的模型未预留费用时，每次尝试可能有独立的请求 ID。</li>
 <li>每次运行换新标识，只在发送它的成员或服务账号名下有效。网关只存标识的哈希值，排查单笔请保留请求 ID。</li>
-<li>每笔只发一次运行请求头，勿与 <code>X-Portico-Session-Id</code> 同发。标识最长 4096 字节，不含空格、逗号或控制字符。别写人名、密钥或提示词。见<a href="api.html">接口参考（英文）</a>。</li>
+<li>每笔只发一次运行请求头，勿与 <code>X-Tollarch-Session-Id</code> 同发。标识最长 4096 字节，不含空格、逗号或控制字符。别写人名、密钥或提示词。见<a href="api.html">接口参考（英文）</a>。</li>
 <li><strong>暂停前</strong>确认任务有独立的运行或会话标识。共用缓存键不能区分任务。按时间估算的分组不能暂停或用于精确分摊。</li>
-<li>暂停只拦截后续匹配的请求。已发出的调用仍可能收费。Portico 不能停止外部任务。请在运行任务的系统里确认是否完成、结果是否可用。</li>
+<li>暂停只拦截后续匹配的请求。已发出的调用仍可能收费。Tollarch 不能停止外部任务。请在运行任务的系统里确认是否完成、结果是否可用。</li>
 </ul>
 </details>
 </details>
@@ -294,7 +357,7 @@
 <ol>
 <li><strong>系统设置</strong> → <strong>安全护栏</strong>（<code>/settings?tab=guardrails</code>）。选择所有类别共用的处理方式，如可逆脱敏、拦截、仅记录或关闭。</li>
 <li>
-<p>按密钥类别和个人信息分组开关。默认检查所有密钥，不检查个人信息。护栏开启时始终检查 Portico 密钥。个人信息分为四组：</p>
+<p>按密钥类别和个人信息分组开关。默认检查所有密钥，不检查个人信息。护栏开启时始终检查 Tollarch 密钥。个人信息分为四组：</p>
 <ul>
 <li><strong>邮箱</strong>（<code>EMAIL</code>）。</li>
 <li><strong>电话号码</strong>：中国大陆手机号（<code>CN_PHONE</code>）、带 <code>+</code> 和国家码的国际电话号码（<code>INTL_PHONE</code>）、带括号或连字符的北美电话号码（<code>US_PHONE</code>）。文本中含有 diff（某行以 <code>@@ -</code>、<code>diff --git</code> 开头，或有以 <code>```diff</code> 开头的代码块）时，行首的 <code>+</code> 后紧跟四位或更多数字时会按新增行处理，不匹配 <code>INTL_PHONE</code>；这样书写的中国大陆手机号仍会匹配 <code>CN_PHONE</code>。没有这类标记的文本里，同样的一行有 8 至 15 位数字（<code>+1</code> 和 <code>+7</code> 须为 11 位；<code>+1</code> 号码的区号和局号都须以 2 至 9 开头，且不以 <code>11</code> 结尾）时会匹配 <code>INTL_PHONE</code>。国际电话号码后隔一个空格的短数字，可能会和号码一起被覆盖。</li>
@@ -322,13 +385,13 @@
 <li>切换到备用的统计　<code>GET /admin/api/stats/routing?from=&lt;YYYY-MM-DD&gt;&amp;to=&lt;YYYY-MM-DD&gt;</code></li>
 </ul>
 <p>请求 CSV 的日期按 UTC 整天计算。用 RFC 3339 指定准确时刻时，不含 <code>to</code>。</p>
-<p>模型请求尝试发出后，<code>X-Portico-Provider</code> 标识给出响应或最终错误的供应商。<code>X-Portico-Fallback-From</code> 按先后列出此前失败的供应商 ID，已去重。关闭供应商可见性时两者都省略，仍返回请求 ID。</p>
+<p>模型请求尝试发出后，<code>X-Tollarch-Provider</code> 标识给出响应或最终错误的供应商。<code>X-Tollarch-Fallback-From</code> 按先后列出此前失败的供应商 ID，已去重。关闭供应商可见性时两者都省略，仍返回请求 ID。</p>
 </details>
 <details>
 <summary>
 <h3 id="隐私边界">隐私边界</h3>
 </summary>
-<p>Portico 不把对话、工具参数和模型回答写入用量记录、导出 CSV 或服务端日志。成员只看到脱敏报错。个人密钥、供应商密钥和代理凭证不会出现在日志、请求记录或报错里。</p>
+<p>Tollarch 不把对话、工具参数和模型回答写入用量记录、导出 CSV 或服务端日志。成员只看到脱敏报错。个人密钥、供应商密钥和代理凭证不会出现在日志、请求记录或报错里。</p>
 <details>
 <summary>
 <h4 id="供应商错误正文">供应商错误正文</h4>
@@ -347,7 +410,7 @@
 </summary>
 <ul>
 <li>记录固定名单中的客户端名称、仅含数字和点的版本号、来源 IP。不会保存、记录或展示原始 <code>User-Agent</code>。</li>
-<li>只有管理员能看他人地址，包括请求记录、请求 CSV 和成员密钥。服务器上的 <code>portico-server requests</code> 也能查看。成员能看自己每个密钥的最近地址。成员列表和监控指标不含地址。</li>
+<li>只有管理员能看他人地址，包括请求记录、请求 CSV 和成员密钥。服务器上的 <code>tollarch-server requests</code> 也能查看。成员能看自己每个密钥的最近地址。成员列表和监控指标不含地址。</li>
 <li>反向代理需列入 <a href="install.html"><code>trusted_proxies</code></a>，否则显示代理地址。点地址可看内置数据估算的公网 IPv4 国家、地区、城市和运营商。VPN、代理和云服务器显示出口位置。</li>
 <li>私有网络显示 <strong>内网地址</strong>。查不到时显示 <strong>没有位置信息</strong>，包括 IPv6。位置按需计算，不保存，也不向第三方发送 IP。</li>
 </ul>
@@ -360,8 +423,8 @@
 <li>默认 90 天后移除请求 IP，保留请求记录。<strong>未记录</strong> 也可能是旧版没有采集地址。密钥最近使用的 IP 从最后一次记录起算，密钥仍有效也一样。</li>
 <li>浏览器登录记录含浏览器、系统、登录方式和时间、最近活动时间（最多每 5 分钟写一次）及最近已知 IP。可能是代理地址时不记录也不覆盖。</li>
 <li>成员在 <strong>账号</strong> 查看和结束自己的登录，管理员在成员页管理。退出立即生效，记录和地址从最后活动起保留同样时长。</li>
-<li><code>portico login</code> 的电脑显示名称、系统和密钥最近地址。<strong>操作审计</strong> 记录谁结束了哪个浏览器和系统上的登录，以及命令行登录完成时的密钥名称和系统（<code>cli_login.collect</code>）。审计不含 IP，不自动删除。</li>
-<li>在 <code>portico.yaml</code> 设置 <code>ip_retention_days</code> 或用 <code>PORTICO_IP_RETENTION_DAYS</code>（1 至 3650 天）。网关启动时和每小时检查。数据库备份仍保留当时的数据。</li>
+<li><code>tollarch login</code> 的电脑显示名称、系统和密钥最近地址。<strong>操作审计</strong> 记录谁结束了哪个浏览器和系统上的登录，以及命令行登录完成时的密钥名称和系统（<code>cli_login.collect</code>）。审计不含 IP，不自动删除。</li>
+<li>在 <code>tollarch.yaml</code> 设置 <code>ip_retention_days</code> 或用 <code>TOLLARCH_IP_RETENTION_DAYS</code>（1 至 3650 天）。网关启动时和每小时检查。数据库备份仍保留当时的数据。</li>
 </ul>
 </details>
 </details>
@@ -384,14 +447,15 @@
     </aside>
   </div>
   <footer class="site-footer">
-    <div>Portico · 组织自托管的 AI 网关</div>
+    <div>Tollarch · 团队共用的自托管 AI 网关</div>
     <div class="footer-links">
       <a href="../../zh/index.html#docs">文档</a>
-      <a href="../../zh/site-docs/invariants.html">不变量</a>
+      <a href="../../zh/site-docs/invariants.html">工程约束</a>
       <a href="../../zh/site-docs/known-limitations.html">已知限制</a>
-      <a href="https://github.com/caoergou/portico/releases">Releases</a>
-      <a href="https://github.com/caoergou/portico/blob/main/SECURITY.md">Security</a>
-      <a href="https://github.com/caoergou/portico/blob/main/LICENSE">Apache-2.0</a>
+      <a href="../../sitemap.xml">网站地图</a>
+      <a href="https://github.com/caoergou/tollarch/releases">发布记录</a>
+      <a href="https://github.com/caoergou/tollarch/blob/main/SECURITY.md">安全政策</a>
+      <a href="https://github.com/caoergou/tollarch/blob/main/LICENSE">Apache-2.0</a>
     </div>
   </footer>
 <script>
@@ -413,13 +477,6 @@ document.querySelectorAll('pre > code').forEach(code => {
   });
   code.parentElement.appendChild(btn);
 });
-const views = document.querySelectorAll('.switcher button');
-views.forEach(button => button.addEventListener('click', () => {
-  views.forEach(view => {
-    view.setAttribute('aria-pressed', String(view === button));
-    document.getElementById(view.getAttribute('aria-controls')).hidden = view !== button;
-  });
-}));
 </script>
 </body>
 </html>

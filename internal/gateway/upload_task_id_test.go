@@ -13,8 +13,8 @@ import (
 	"testing/iotest"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 func assignTestBillingGroup(t *testing.T, e *env, user, group string) {
@@ -56,9 +56,9 @@ func sendBrokenUpload(e *env, path, authHeader, authValue, contentType, prefix s
 // and billing group before reading the body, matching a successful request.
 func TestFailedUploadRecordsTaskIDAndBillingGroup(t *testing.T) {
 	const (
-		taskMarker = "upload-task-750"
+		taskMarker = "upload-task"
 		wantGroup  = "eng"
-		multipart  = "--portico-boundary\r\nContent-Disposition: form-data; name=\"model\"\r\n\r\npool"
+		multipart  = "--tollarch-boundary\r\nContent-Disposition: form-data; name=\"model\"\r\n\r\npool"
 	)
 	type pathCase struct {
 		name        string
@@ -77,8 +77,8 @@ func TestFailedUploadRecordsTaskIDAndBillingGroup(t *testing.T) {
 		{"decisions", "/v1/decisions", "Authorization", "Bearer kb", "application/json", `{"model":"pool","mode":"boolean","input":"hi`},
 		{"embeddings", "/v1/embeddings", "Authorization", "Bearer kb", "application/json", `{"model":"pool","input":"hi`},
 		{"rerank", "/v1/rerank", "Authorization", "Bearer kb", "application/json", `{"model":"pool","query":"hi","documents":["a`},
-		{"audio transcriptions", "/v1/audio/transcriptions", "Authorization", "Bearer kb", "multipart/form-data; boundary=portico-boundary", multipart},
-		{"audio translations", "/v1/audio/translations", "Authorization", "Bearer kb", "multipart/form-data; boundary=portico-boundary", multipart},
+		{"audio transcriptions", "/v1/audio/transcriptions", "Authorization", "Bearer kb", "multipart/form-data; boundary=tollarch-boundary", multipart},
+		{"audio translations", "/v1/audio/translations", "Authorization", "Bearer kb", "multipart/form-data; boundary=tollarch-boundary", multipart},
 		{"audio speech", "/v1/audio/speech", "Authorization", "Bearer kb", "application/json", `{"model":"pool","input":"hi","voice":"alloy`},
 		{"search", "/v1/search", "Authorization", "Bearer kb", "application/json", `{"query":"hi`},
 		{"images", "/v1/images/generations", "Authorization", "Bearer kb", "application/json", `{"prompt":"hi`},
@@ -97,25 +97,25 @@ func TestFailedUploadRecordsTaskIDAndBillingGroup(t *testing.T) {
 	assignTestBillingGroup(t, e, "bob", wantGroup)
 
 	// Reference successful requests establish the stored run_id hash for both headers.
-	okRun := pinCall(e, "kb", "/v1/chat/completions", pinChat, map[string]string{"X-Portico-Run-Id": taskMarker})
+	okRun := pinCall(e, "kb", "/v1/chat/completions", pinChat, map[string]string{"X-Tollarch-Run-Id": taskMarker})
 	if okRun.Code != http.StatusOK {
-		t.Fatalf("reference X-Portico-Run-Id call failed: %d %s", okRun.Code, okRun.Body)
+		t.Fatalf("reference X-Tollarch-Run-Id call failed: %d %s", okRun.Code, okRun.Body)
 	}
 	okRunEv := limitsLedgerEvent(t, e, okRun)
 	wantRunID := derefString(okRunEv.RunID)
 	if wantRunID == "" || derefString(okRunEv.TeamID) != wantGroup {
 		t.Fatalf("reference call missing attribution: run_id=%q team_id=%q", wantRunID, derefString(okRunEv.TeamID))
 	}
-	okSess := pinCall(e, "kb", "/v1/chat/completions", pinChat, map[string]string{"X-Portico-Session-Id": taskMarker})
+	okSess := pinCall(e, "kb", "/v1/chat/completions", pinChat, map[string]string{"X-Tollarch-Session-Id": taskMarker})
 	if okSess.Code != http.StatusOK {
-		t.Fatalf("reference X-Portico-Session-Id call failed: %d %s", okSess.Code, okSess.Body)
+		t.Fatalf("reference X-Tollarch-Session-Id call failed: %d %s", okSess.Code, okSess.Body)
 	}
 	if got := derefString(limitsLedgerEvent(t, e, okSess).RunID); got != wantRunID {
-		t.Fatalf("X-Portico-Session-Id hash %q != X-Portico-Run-Id hash %q", got, wantRunID)
+		t.Fatalf("X-Tollarch-Session-Id hash %q != X-Tollarch-Run-Id hash %q", got, wantRunID)
 	}
 	hitsBefore := west.Load() + east.Load()
 
-	for _, hdr := range []string{"X-Portico-Run-Id", "X-Portico-Session-Id"} {
+	for _, hdr := range []string{"X-Tollarch-Run-Id", "X-Tollarch-Session-Id"} {
 		for _, tc := range cases {
 			t.Run(hdr+"/"+tc.name, func(t *testing.T) {
 				h := http.Header{}
@@ -124,9 +124,9 @@ func TestFailedUploadRecordsTaskIDAndBillingGroup(t *testing.T) {
 				if w.Code != http.StatusRequestTimeout {
 					t.Fatalf("%s (%s): status = %d, want %d; body = %s", tc.path, hdr, w.Code, http.StatusRequestTimeout, w.Body)
 				}
-				reqID := w.Header().Get("X-Portico-Request-Id")
+				reqID := w.Header().Get("X-Tollarch-Request-Id")
 				if reqID == "" {
-					t.Fatalf("%s (%s): missing X-Portico-Request-Id", tc.path, hdr)
+					t.Fatalf("%s (%s): missing X-Tollarch-Request-Id", tc.path, hdr)
 				}
 				ev := limitsLedgerEvent(t, e, w)
 				if ev.Status != "error" {
@@ -160,7 +160,7 @@ func TestFailedUploadRecordsTaskIDAndBillingGroup(t *testing.T) {
 // with a task hash isolated from human callers sending the same marker.
 func TestFailedUploadRecordsTaskIDForServiceAccount(t *testing.T) {
 	const (
-		taskMarker = "svc-upload-task-750"
+		taskMarker = "svc-upload-task"
 		wantGroup  = "design"
 	)
 	e := limitsFixture(t)
@@ -178,7 +178,7 @@ func TestFailedUploadRecordsTaskIDForServiceAccount(t *testing.T) {
 		fmt.Sprintf(`{"name":"runner","revision":%d}`, created.Revision), http.StatusCreated))
 	assignTestBillingGroup(t, e, agent, wantGroup)
 
-	ok := pinCall(e, issued.Key, "/v1/chat/completions", pinChat, map[string]string{"X-Portico-Run-Id": taskMarker})
+	ok := pinCall(e, issued.Key, "/v1/chat/completions", pinChat, map[string]string{"X-Tollarch-Run-Id": taskMarker})
 	if ok.Code != http.StatusOK {
 		t.Fatalf("reference service-account call failed: %d %s", ok.Code, ok.Body)
 	}
@@ -186,9 +186,16 @@ func TestFailedUploadRecordsTaskIDForServiceAccount(t *testing.T) {
 	if wantRunID == "" {
 		t.Fatal("reference service-account call missing run_id")
 	}
+	person := pinCall(e, "kb", "/v1/chat/completions", pinChat, map[string]string{"X-Tollarch-Run-Id": taskMarker})
+	if person.Code != http.StatusOK {
+		t.Fatalf("reference member call failed: %d %s", person.Code, person.Body)
+	}
+	if got := derefString(limitsLedgerEvent(t, e, person).RunID); got == "" || got == wantRunID {
+		t.Fatalf("member and service-account tasks must be distinct: %q, %q", got, wantRunID)
+	}
 
 	w := sendBrokenUpload(e, "/v1/chat/completions", "Authorization", "Bearer "+issued.Key, "application/json",
-		`{"model":"pool","messages":[{"role":"user","content":"hi`, http.Header{"X-Portico-Run-Id": {taskMarker}})
+		`{"model":"pool","messages":[{"role":"user","content":"hi`, http.Header{"X-Tollarch-Run-Id": {taskMarker}})
 	if w.Code != http.StatusRequestTimeout {
 		t.Fatalf("service-account failed upload: status = %d, want 408; body = %s", w.Code, w.Body)
 	}
@@ -208,7 +215,7 @@ func TestFailedUploadRecordsTaskIDForServiceAccount(t *testing.T) {
 // include failed uploads with their run_id, billing group, and known zero cost.
 func TestFailedUploadAppearsInBillingReportAndCSVByRunID(t *testing.T) {
 	const (
-		taskMarker = "billing-upload-750"
+		taskMarker = "billing-upload"
 		wantGroup  = "eng"
 	)
 	e := limitsFixture(t)
@@ -216,7 +223,7 @@ func TestFailedUploadAppearsInBillingReportAndCSVByRunID(t *testing.T) {
 	assignTestBillingGroup(t, e, "bob", wantGroup)
 
 	start := time.Now().UTC().Add(-time.Second)
-	ok := pinCall(e, "kb", "/v1/chat/completions", pinChat, map[string]string{"X-Portico-Run-Id": taskMarker})
+	ok := pinCall(e, "kb", "/v1/chat/completions", pinChat, map[string]string{"X-Tollarch-Run-Id": taskMarker})
 	if ok.Code != http.StatusOK {
 		t.Fatalf("reference call failed: %d %s", ok.Code, ok.Body)
 	}
@@ -225,7 +232,7 @@ func TestFailedUploadAppearsInBillingReportAndCSVByRunID(t *testing.T) {
 		t.Fatal("reference call missing run_id")
 	}
 
-	h := http.Header{"X-Portico-Run-Id": {taskMarker}}
+	h := http.Header{"X-Tollarch-Run-Id": {taskMarker}}
 	failedIDs := make([]string, 0, 4)
 	for _, tc := range []struct {
 		path, authHeader, authValue, prefix string
@@ -239,7 +246,7 @@ func TestFailedUploadAppearsInBillingReportAndCSVByRunID(t *testing.T) {
 		if w.Code != http.StatusRequestTimeout {
 			t.Fatalf("%s: status = %d, want 408", tc.path, w.Code)
 		}
-		failedIDs = append(failedIDs, w.Header().Get("X-Portico-Request-Id"))
+		failedIDs = append(failedIDs, w.Header().Get("X-Tollarch-Request-Id"))
 	}
 	end := time.Now().UTC().Add(time.Second)
 
@@ -295,7 +302,7 @@ func TestFailedUploadAppearsInBillingReportAndCSVByRunID(t *testing.T) {
 	cols := indexCSVColumns(records[0])
 	byID := map[string][]string{}
 	for _, rec := range records[1:] {
-		byID[rec[cols["x_portico_request_id"]]] = rec
+		byID[rec[cols["x_tollarch_request_id"]]] = rec
 	}
 	for _, id := range failedIDs {
 		rec := byID[id]
@@ -303,15 +310,15 @@ func TestFailedUploadAppearsInBillingReportAndCSVByRunID(t *testing.T) {
 			t.Errorf("CSV missing failed upload %s", id)
 			continue
 		}
-		if rec[cols["x_portico_run_id"]] != wantRunID {
-			t.Errorf("CSV %s x_portico_run_id = %q, want %q", id, rec[cols["x_portico_run_id"]], wantRunID)
+		if rec[cols["x_tollarch_run_id"]] != wantRunID {
+			t.Errorf("CSV %s x_tollarch_run_id = %q, want %q", id, rec[cols["x_tollarch_run_id"]], wantRunID)
 		}
-		if rec[cols["x_portico_team_id"]] != wantGroup {
-			t.Errorf("CSV %s x_portico_team_id = %q, want %q", id, rec[cols["x_portico_team_id"]], wantGroup)
+		if rec[cols["x_tollarch_team_id"]] != wantGroup {
+			t.Errorf("CSV %s x_tollarch_team_id = %q, want %q", id, rec[cols["x_tollarch_team_id"]], wantGroup)
 		}
-		if rec[cols["BilledCost"]] != "0.000000" || rec[cols["x_portico_cost_pending"]] != "false" || rec[cols["x_portico_charge"]] != chargeNotBilled {
+		if rec[cols["BilledCost"]] != "0.000000" || rec[cols["x_tollarch_cost_pending"]] != "false" || rec[cols["x_tollarch_charge"]] != chargeNotBilled {
 			t.Errorf("CSV %s cost cells = (%q, pending=%q, charge=%q), want (0.000000, false, not_billed)",
-				id, rec[cols["BilledCost"]], rec[cols["x_portico_cost_pending"]], rec[cols["x_portico_charge"]])
+				id, rec[cols["BilledCost"]], rec[cols["x_tollarch_cost_pending"]], rec[cols["x_tollarch_charge"]])
 		}
 	}
 }
@@ -360,12 +367,12 @@ func TestFailedUploadWithInvalidTaskHeaderIsAmbiguous(t *testing.T) {
 		name string
 		hdr  http.Header
 	}{
-		{"both headers", http.Header{"X-Portico-Run-Id": {"a"}, "X-Portico-Session-Id": {"a"}}},
-		{"repeated header", http.Header{"X-Portico-Run-Id": {"a", "b"}}},
-		{"comma", http.Header{"X-Portico-Run-Id": {"a,b"}}},
-		{"space", http.Header{"X-Portico-Run-Id": {"has space"}}},
-		{"control char", http.Header{"X-Portico-Run-Id": {"bad\tval"}}},
-		{"over 4096 bytes", http.Header{"X-Portico-Run-Id": {strings.Repeat("x", 4097)}}},
+		{"both headers", http.Header{"X-Tollarch-Run-Id": {"a"}, "X-Tollarch-Session-Id": {"a"}}},
+		{"repeated header", http.Header{"X-Tollarch-Run-Id": {"a", "b"}}},
+		{"comma", http.Header{"X-Tollarch-Run-Id": {"a,b"}}},
+		{"space", http.Header{"X-Tollarch-Run-Id": {"has space"}}},
+		{"control char", http.Header{"X-Tollarch-Run-Id": {"bad\tval"}}},
+		{"over 4096 bytes", http.Header{"X-Tollarch-Run-Id": {strings.Repeat("x", 4097)}}},
 	}
 	for _, path := range []string{"/v1/chat/completions", "/v1/embeddings"} {
 		for _, tc := range invalidHeaders {
@@ -392,15 +399,38 @@ func TestFailedUploadWithInvalidTaskHeaderIsAmbiguous(t *testing.T) {
 	}
 }
 
-// Pre-body header task reading must not leave a stale client-native task in the
-// context when the decoded body carries a conflicting client-native marker.
+// Even a complete JSON object cannot contribute a marker until the upload
+// finishes. After a complete upload, conflicting native markers cancel out.
 func TestHeaderTaskClearedWhenBodyMarkerConflicts(t *testing.T) {
 	e := limitsFixture(t)
 	pinPool(t, e, chatAPI)
 	body := `{"model":"pool","messages":[{"role":"user","content":"hi"}],"metadata":{"user_id":"{\"session_id\":\"beta\"}"}}`
-	w := pinCall(e, "kb", "/v1/chat/completions", body, map[string]string{
-		"X-Claude-Code-Session-Id": "alpha",
-	})
+	const path = "/v1/chat/completions"
+	header := map[string]string{"X-Claude-Code-Session-Id": "alpha"}
+	ok := pinCall(e, "kb", path, pinChat, header)
+	if ok.Code != http.StatusOK {
+		t.Fatalf("reference call failed: %d %s", ok.Code, ok.Body)
+	}
+	want := derefString(limitsLedgerEvent(t, e, ok).RunID)
+	for _, withHeader := range []bool{false, true} {
+		h := http.Header{}
+		if withHeader {
+			h.Set("X-Claude-Code-Session-Id", "alpha")
+		}
+		failed := sendBrokenUpload(e, path, "Authorization", "Bearer kb", "application/json", body, h)
+		if failed.Code != http.StatusRequestTimeout {
+			t.Fatalf("incomplete upload: %d %s", failed.Code, failed.Body)
+		}
+		ev := limitsLedgerEvent(t, e, failed)
+		if withHeader {
+			if want == "" || derefString(ev.RunID) != want || ev.SessionKeyHash != want || ev.SessionSource != "client_native" {
+				t.Fatalf("lost client header on incomplete upload: %q/%q", ev.SessionKeyHash, ev.SessionSource)
+			}
+		} else if ev.RunID != nil || ev.SessionKeyHash != "" || ev.SessionSource != "" {
+			t.Fatalf("incomplete upload used a body marker: %q/%q", ev.SessionKeyHash, ev.SessionSource)
+		}
+	}
+	w := pinCall(e, "kb", path, body, header)
 	if w.Code != http.StatusOK {
 		t.Fatalf("status = %d, body = %s", w.Code, w.Body)
 	}
@@ -411,7 +441,7 @@ func TestHeaderTaskClearedWhenBodyMarkerConflicts(t *testing.T) {
 }
 
 // Paths that intentionally do not record failed uploads remain unchanged even
-// when a valid X-Portico-Run-Id is sent.
+// when a valid X-Tollarch-Run-Id is sent.
 func TestUnrecordedFailedUploadsStayUnrecorded(t *testing.T) {
 	e := limitsFixture(t)
 	pinPool(t, e, chatAPI)
@@ -427,7 +457,7 @@ func TestUnrecordedFailedUploadsStayUnrecorded(t *testing.T) {
 		{"/admin/api/channels/east-deployment/probe", "Authorization", "Bearer ka", `{`},
 	} {
 		t.Run(tc.path, func(t *testing.T) {
-			w := sendBrokenUpload(e, tc.path, tc.authHeader, tc.authValue, "application/json", tc.prefix, http.Header{"X-Portico-Run-Id": {"unrecorded-750"}})
+			w := sendBrokenUpload(e, tc.path, tc.authHeader, tc.authValue, "application/json", tc.prefix, http.Header{"X-Tollarch-Run-Id": {"unrecorded"}})
 			if w.Code != http.StatusRequestTimeout {
 				t.Fatalf("%s: status = %d, want 408; body = %s", tc.path, w.Code, w.Body)
 			}
@@ -449,8 +479,8 @@ func TestFailedUploadDoesNotBreakSessionPauseOrResume(t *testing.T) {
 	t.Run("completed then failed chat upload then pause", func(t *testing.T) {
 		e := limitsFixture(t)
 		west, east := pinPool(t, e, chatAPI)
-		const marker = "pause-after-chat-upload-750"
-		h := map[string]string{"X-Portico-Run-Id": marker}
+		const marker = "pause-after-chat-upload"
+		h := map[string]string{"X-Tollarch-Run-Id": marker}
 
 		ok := pinCall(e, "kb", "/v1/chat/completions", pinChat, h)
 		if ok.Code != http.StatusOK {
@@ -462,9 +492,20 @@ func TestFailedUploadDoesNotBreakSessionPauseOrResume(t *testing.T) {
 		}
 
 		fail := sendBrokenUpload(e, "/v1/chat/completions", "Authorization", "Bearer kb", "application/json",
-			`{"model":"pool","messages":[{"role":"user","content":"hi`, http.Header{"X-Portico-Run-Id": {marker}})
+			`{"model":"pool","messages":[{"role":"user","content":"hi`, http.Header{"X-Tollarch-Run-Id": {marker}})
 		if fail.Code != http.StatusRequestTimeout {
 			t.Fatalf("failed chat upload: %d %s", fail.Code, fail.Body)
+		}
+		for path, user := range map[string]string{"/admin/api/sessions/": "alice", "/portal/api/sessions/": "bob"} {
+			w := limitsRequest(t, e, http.MethodGet, path+taskID, user, "", "", http.StatusOK)
+			var detail struct {
+				Total int
+				Steps []taskStep
+			}
+			if err := json.Unmarshal(w.Body.Bytes(), &detail); err != nil || detail.Total != 1 ||
+				len(detail.Steps) != 1 || detail.Steps[0].RequestID != ok.Header().Get("X-Tollarch-Request-Id") {
+				t.Fatalf("unexpected session after upload failure: %v %s", err, w.Body)
+			}
 		}
 
 		limitsRequest(t, e, http.MethodPost, "/admin/api/sessions/"+taskID+"/pause", "alice", "", `{"revision":0,"minutes":20}`, http.StatusOK)
@@ -482,8 +523,8 @@ func TestFailedUploadDoesNotBreakSessionPauseOrResume(t *testing.T) {
 	t.Run("completed then failed embeddings upload then pause", func(t *testing.T) {
 		e := limitsFixture(t)
 		west, east := pinPool(t, e, chatAPI)
-		const marker = "pause-after-embeddings-upload-750"
-		h := map[string]string{"X-Portico-Run-Id": marker}
+		const marker = "pause-after-embeddings-upload"
+		h := map[string]string{"X-Tollarch-Run-Id": marker}
 
 		ok := pinCall(e, "kb", "/v1/chat/completions", pinChat, h)
 		if ok.Code != http.StatusOK {
@@ -492,7 +533,7 @@ func TestFailedUploadDoesNotBreakSessionPauseOrResume(t *testing.T) {
 		taskID := derefString(limitsLedgerEvent(t, e, ok).RunID)
 
 		fail := sendBrokenUpload(e, "/v1/embeddings", "Authorization", "Bearer kb", "application/json",
-			`{"model":"pool","input":"hi`, http.Header{"X-Portico-Run-Id": {marker}})
+			`{"model":"pool","input":"hi`, http.Header{"X-Tollarch-Run-Id": {marker}})
 		if fail.Code != http.StatusRequestTimeout {
 			t.Fatalf("failed embeddings upload: %d %s", fail.Code, fail.Body)
 		}
@@ -512,8 +553,8 @@ func TestFailedUploadDoesNotBreakSessionPauseOrResume(t *testing.T) {
 	t.Run("paused then failed upload then resume", func(t *testing.T) {
 		e := limitsFixture(t)
 		pinPool(t, e, chatAPI)
-		const marker = "resume-after-upload-750"
-		h := map[string]string{"X-Portico-Run-Id": marker}
+		const marker = "resume-after-upload"
+		h := map[string]string{"X-Tollarch-Run-Id": marker}
 
 		ok := pinCall(e, "kb", "/v1/chat/completions", pinChat, h)
 		if ok.Code != http.StatusOK {
@@ -524,7 +565,7 @@ func TestFailedUploadDoesNotBreakSessionPauseOrResume(t *testing.T) {
 		limitsRequest(t, e, http.MethodPost, "/admin/api/sessions/"+taskID+"/pause", "alice", "", `{"revision":0,"minutes":20}`, http.StatusOK)
 
 		fail := sendBrokenUpload(e, "/v1/chat/completions", "Authorization", "Bearer kb", "application/json",
-			`{"model":"pool","messages":[{"role":"user","content":"hi`, http.Header{"X-Portico-Run-Id": {marker}})
+			`{"model":"pool","messages":[{"role":"user","content":"hi`, http.Header{"X-Tollarch-Run-Id": {marker}})
 		if fail.Code != http.StatusRequestTimeout {
 			t.Fatalf("failed upload while paused: %d %s", fail.Code, fail.Body)
 		}
@@ -540,10 +581,10 @@ func TestFailedUploadDoesNotBreakSessionPauseOrResume(t *testing.T) {
 	t.Run("task with only failed uploads answers 404 to pause", func(t *testing.T) {
 		e := limitsFixture(t)
 		pinPool(t, e, chatAPI)
-		const marker = "only-failed-uploads-750"
+		const marker = "only-failed-uploads"
 
 		fail := sendBrokenUpload(e, "/v1/chat/completions", "Authorization", "Bearer kb", "application/json",
-			`{"model":"pool","messages":[{"role":"user","content":"hi`, http.Header{"X-Portico-Run-Id": {marker}})
+			`{"model":"pool","messages":[{"role":"user","content":"hi`, http.Header{"X-Tollarch-Run-Id": {marker}})
 		if fail.Code != http.StatusRequestTimeout {
 			t.Fatalf("failed upload: %d %s", fail.Code, fail.Body)
 		}
@@ -552,6 +593,8 @@ func TestFailedUploadDoesNotBreakSessionPauseOrResume(t *testing.T) {
 			t.Fatal("failed upload missing run_id")
 		}
 
+		limitsRequest(t, e, http.MethodGet, "/admin/api/sessions/"+taskID, "alice", "", "", http.StatusNotFound)
+		limitsRequest(t, e, http.MethodGet, "/portal/api/sessions/"+taskID, "bob", "", "", http.StatusNotFound)
 		limitsRequest(t, e, http.MethodPost, "/admin/api/sessions/"+taskID+"/pause", "alice", "", `{"revision":0,"minutes":20}`, http.StatusNotFound)
 		limitsRequest(t, e, http.MethodPost, "/portal/api/sessions/"+taskID+"/pause", "bob", "", `{"revision":0,"minutes":20}`, http.StatusNotFound)
 	})

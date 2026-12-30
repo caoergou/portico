@@ -17,9 +17,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/guardrails"
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/guardrails"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 var (
@@ -137,7 +137,7 @@ func TestGuardrailOffKindInEveryModeAndFormat(t *testing.T) {
 								t.Fatalf("HTTP %d count=%q sent=%s", w.Code, count, body)
 							}
 						default:
-							if w.Code != http.StatusOK || !strings.Contains(body, kindOff) || strings.Contains(body, kindOn) || !strings.Contains(body, "PORTICO_SECRET_GITHUB_TOKEN") || count != "1" {
+							if w.Code != http.StatusOK || !strings.Contains(body, kindOff) || strings.Contains(body, kindOn) || !strings.Contains(body, "TOLLARCH_SECRET_GITHUB_TOKEN") || count != "1" {
 								t.Fatalf("HTTP %d count=%q sent=%s", w.Code, count, body)
 							}
 						}
@@ -206,7 +206,7 @@ func TestGuardrailOffKindIsRecordedWithTheRequest(t *testing.T) {
 		w := kindsCall(e, chatAPI, "on-anthropic", text, false)
 		// The policy changes before anyone opens the record.
 		setKinds(t, e, guardrails.Policy{Action: guardrails.ActionBlock, EnableSecrets: true, OffKinds: []string{"AI_KEY"}})
-		got := limitsResponse(e, "GET", "/admin/api/audit?request_id="+w.Header().Get("X-Portico-Request-Id"), "alice", "", "")
+		got := limitsResponse(e, "GET", "/admin/api/audit?request_id="+w.Header().Get("X-Tollarch-Request-Id"), "alice", "", "")
 		var page struct{ Rows []auditedRow }
 		if err := json.Unmarshal(got.Body.Bytes(), &page); err != nil || len(page.Rows) != 1 {
 			t.Fatalf("%v %s", err, got.Body)
@@ -255,10 +255,10 @@ func ruleOf(t *testing.T, p guardrailPolicyResponse, category string) guardrailR
 func TestGuardrailKindsAPI(t *testing.T) {
 	e, _ := kindsEnv(t)
 	for name, body := range map[string]string{
-		"unknown kind":            `{"action":"block","off_kinds":["NEW_KIND"]}`,
-		"Portico key":             `{"action":"block","off_kinds":["PORTICO_KEY"]}`,
-		"Portico key while off":   `{"action":"off","off_kinds":["PORTICO_KEY"]}`,
-		"Portico key by the flag": `{"action":"block","enable_secrets":false}`,
+		"unknown kind":             `{"action":"block","off_kinds":["NEW_KIND"]}`,
+		"Tollarch key":             `{"action":"block","off_kinds":["TOLLARCH_KEY"]}`,
+		"Tollarch key while off":   `{"action":"off","off_kinds":["TOLLARCH_KEY"]}`,
+		"Tollarch key by the flag": `{"action":"block","enable_secrets":false}`,
 	} {
 		w := limitsRequest(t, e, "PUT", "/admin/api/guardrails", "alice", "", body, http.StatusBadRequest)
 		if _, rev := e.g.GuardrailPolicy(); rev != 0 || !strings.Contains(w.Body.String(), "off_kinds") {
@@ -269,8 +269,8 @@ func TestGuardrailKindsAPI(t *testing.T) {
 	if !slices.Equal(got.OffKinds, []string{"AI_KEY", "STRIPE_KEY"}) || ruleOf(t, got, "STRIPE_KEY").Checked || !ruleOf(t, got, "GITHUB_TOKEN").Checked {
 		t.Fatalf("saved %+v", got)
 	}
-	if r := ruleOf(t, got, "PORTICO_KEY"); r.CanTurnOff || !r.Checked {
-		t.Fatalf("Portico key %+v", r)
+	if r := ruleOf(t, got, "TOLLARCH_KEY"); r.CanTurnOff || !r.Checked {
+		t.Fatalf("Tollarch key %+v", r)
 	}
 	// A client that does not know off_kinds keeps the choice.
 	if got = putGuardrails(t, e, "alice", `{"action":"audit","enable_secrets":true}`, http.StatusOK); len(got.OffKinds) != 2 {
@@ -278,7 +278,7 @@ func TestGuardrailKindsAPI(t *testing.T) {
 	}
 	// So does turning the guardrail off and on, also the way older consoles do.
 	putGuardrails(t, e, "alice", `{"action":"off","enable_secrets":false}`, http.StatusOK)
-	if got = putGuardrails(t, e, "alice", `{"action":"block"}`, http.StatusOK); len(got.OffKinds) != 2 || !ruleOf(t, got, "PORTICO_KEY").Checked {
+	if got = putGuardrails(t, e, "alice", `{"action":"block"}`, http.StatusOK); len(got.OffKinds) != 2 || !ruleOf(t, got, "TOLLARCH_KEY").Checked {
 		t.Fatalf("after off and on: %+v", got)
 	}
 	if got = putGuardrails(t, e, "alice", `{"action":"block","off_kinds":[]}`, http.StatusOK); len(got.OffKinds) != 0 || !ruleOf(t, got, "STRIPE_KEY").Checked {
@@ -293,7 +293,7 @@ func TestGuardrailKindsAPI(t *testing.T) {
 	if out := dry(`{"action":"redact_restore","off_kinds":["STRIPE_KEY"]}`, http.StatusOK); !strings.Contains(out, kindOff) || strings.Contains(out, kindOn) || !strings.Contains(out, `"count": 1`) {
 		t.Fatalf("trial %s", out)
 	}
-	dry(`{"off_kinds":["PORTICO_KEY"]}`, http.StatusBadRequest)
+	dry(`{"off_kinds":["TOLLARCH_KEY"]}`, http.StatusBadRequest)
 	if p, _ := e.g.GuardrailPolicy(); len(p.OffKinds) != 0 {
 		t.Fatal("the trial changed the policy")
 	}
@@ -387,7 +387,7 @@ func TestGuardrailOldSavedPolicies(t *testing.T) {
 		{`{"action":"redact_only","enable_pii":true}`, false, false, true},
 		{`{"action":"redact_only","enable_secrets":true}`, false, true, false},
 		// Written by a later version: an unknown kind is ignored, the rest holds.
-		{`{"action":"redact_only","enable_secrets":true,"enable_pii":true,"off_kinds":["LATER_KIND","PORTICO_KEY","EMAIL"]}`, false, true, false},
+		{`{"action":"redact_only","enable_secrets":true,"enable_pii":true,"off_kinds":["LATER_KIND","TOLLARCH_KEY","EMAIL"]}`, false, true, false},
 	} {
 		save(tc.doc)
 		w := kindsCall(e, chatAPI, "on-openai-chat", text+kindOn, false)
@@ -403,7 +403,7 @@ func TestGuardrailOldSavedPolicies(t *testing.T) {
 	}
 	// A policy that never checked keys can still be saved as it is.
 	save(`{"action":"audit","enable_secrets":false,"enable_pii":true,"exempt_private_channel":true}`)
-	if got := putGuardrails(t, e, "alice", `{"action":"block","enable_secrets":false,"enable_pii":true}`, http.StatusOK); ruleOf(t, got, "PORTICO_KEY").Checked || !ruleOf(t, got, "EMAIL").Checked {
+	if got := putGuardrails(t, e, "alice", `{"action":"block","enable_secrets":false,"enable_pii":true}`, http.StatusOK); ruleOf(t, got, "TOLLARCH_KEY").Checked || !ruleOf(t, got, "EMAIL").Checked {
 		t.Fatalf("old policy changed its meaning: %+v", got)
 	}
 	putGuardrails(t, e, "alice", `{"action":"off"}`, http.StatusOK)
@@ -414,7 +414,7 @@ func TestGuardrailOldSavedPolicies(t *testing.T) {
 }
 
 // One rule for every way to change or try a policy.
-func TestPorticoKeyRuleHoldsForEveryCaller(t *testing.T) {
+func TestTollarchKeyRuleHoldsForEveryCaller(t *testing.T) {
 	e, _ := kindsEnv(t)
 	noKeys := guardrails.Policy{Action: guardrails.ActionBlock, EnablePII: true}
 	if _, err := e.g.SetGuardrailPolicy(noKeys); !errors.Is(err, guardrails.ErrRequiredKind) {
@@ -559,10 +559,10 @@ func TestUnknownGuardrailPolicyIsNotShown(t *testing.T) {
 		}
 	}
 	// A change that makes the policy valid again is a known policy at once. What
-	// was not in force does not end the check for Portico keys.
+	// was not in force does not end the check for Tollarch keys.
 	saveOldPolicy(t, e, `{"action":"later-mode","enable_secrets":false,"enable_pii":true}`)
 	ask(http.StatusServiceUnavailable)
-	if got := putGuardrails(t, e, "alice", `{"action":"block"}`, http.StatusOK); !got.EnablePII || !ruleOf(t, got, "PORTICO_KEY").Checked {
+	if got := putGuardrails(t, e, "alice", `{"action":"block"}`, http.StatusOK); !got.EnablePII || !ruleOf(t, got, "TOLLARCH_KEY").Checked {
 		t.Fatalf("saved %+v", got)
 	}
 	ask(http.StatusOK)

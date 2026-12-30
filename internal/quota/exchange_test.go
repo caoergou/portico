@@ -5,8 +5,8 @@ import (
 	"math"
 	"testing"
 
-	"github.com/caoergou/portico/internal/pricing"
-	"github.com/caoergou/portico/internal/quota"
+	"github.com/caoergou/tollarch/internal/pricing"
+	"github.com/caoergou/tollarch/internal/quota"
 )
 
 func TestSettleUsesTheExactRate(t *testing.T) {

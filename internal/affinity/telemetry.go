@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	signal2026FallbackDomain = "portico:affinity:v2:fallback_prefix"
+	signal2026FallbackDomain = "tollarch:affinity:v2:fallback_prefix"
 
 	// DefaultMinFallbackPrefixBytes is the minimum combined byte length of
 	// (tools + system + first_user_msg_256B) required to emit a fallback prefix

@@ -151,7 +151,7 @@ function TrialForm({ search }: { search: boolean }) {
   )
 }
 
-// Requests in Portico target whole capabilities. A member who already has
+// Requests in Tollarch target whole capabilities. A member who already has
 // server access can send their administrator the specific tool and its group.
 function ToolRequest({ server, tool }: { server: string; tool: Tool }) {
   const { t } = useI18n()

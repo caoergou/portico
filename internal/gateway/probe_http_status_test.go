@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/caoergou/portico/internal/model"
+	"github.com/caoergou/tollarch/internal/model"
 )
 
 func TestProviderHTTPStatusIsOnlyWhatTheProviderAnswered(t *testing.T) {

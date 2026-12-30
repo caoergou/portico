@@ -14,21 +14,33 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/provider"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/provider"
 )
 
 func TestConnectionAccountBillingPolicyPersistsAndScalesRates(t *testing.T) {
 	g := connectionTestGateway(t)
-	g.Catalog = catalog.NewEmbedded()
-	t.Setenv("PORTICO_CHANNEL_KEY_ALIBABA_CN", "sk-bailian-test")
+	// A known output increase makes the summary independent of whether the
+	// current public catalog distinguishes these versions. Both currencies
+	// are present so that ignoring the account's preference fails the test.
+	g.Catalog = catalog.New()
+	g.Catalog.SetModels("alibaba-cn",
+		catalog.Model{ID: "deepseek-v4.1-flash", MaxOutput: 65_536},
+		catalog.Model{
+			ID: "deepseek-v4.1-flash-1214", MaxOutput: 131_072,
+			ModelPrice: catalog.ModelPrice{Input: new(0.3), Output: new(1.2)},
+			Prices: map[string]catalog.CardCurrencyPrice{
+				"CNY": {Currency: "CNY", InputMicrosPer1M: new(int64(2_000_000)), OutputMicrosPer1M: new(int64(8_000_000))},
+			},
+		})
+	t.Setenv("TOLLARCH_CHANNEL_KEY_ALIBABA_CN", "sk-bailian-test")
 
 	body := `{
 		"id": "bailian-ent",
 		"name": "Bailian Enterprise 80%",
 		"base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
-		"credential_env": "PORTICO_CHANNEL_KEY_ALIBABA_CN",
+		"credential_env": "TOLLARCH_CHANNEL_KEY_ALIBABA_CN",
 		"billing_mode": "paygo",
 		"cost_factor_bps": 8000,
 		"preferred_currency": "CNY",
@@ -84,7 +96,7 @@ func TestConnectionAccountBillingPolicyPersistsAndScalesRates(t *testing.T) {
 	if m.Price == nil || m.Price.Currency != "CNY" || m.Price.Input == nil || *m.Price.Input != 1.6 || m.Price.Output == nil || *m.Price.Output != 6.4 {
 		t.Fatalf("expected discounted CNY 1.6/6.4 price on ds-flash-latest, got %+v", m.Price)
 	}
-	if m.DescriptionZH == "" || !m.IsLatestSnapshot || len(m.WhatsNewZH) == 0 {
+	if m.DescriptionZH == "" || !m.IsLatestSnapshot || !slices.Equal(m.WhatsNewZH, []string{"最大输出 64K → 128K"}) {
 		t.Fatalf("expected rich model intelligence on /admin/api/channels summary, got %+v", m)
 	}
 }
@@ -182,7 +194,7 @@ func TestAccountWriteNeedsNameAddressAndEveryRoute(t *testing.T) {
 	const path = "/admin/api/connections"
 	route := map[string]any{"id": "one", "name": "One", "protocol": "openai-chat", "public_model": "m", "upstream_model": "m", "priority": 7, "weight": 3}
 	if code, _, raw := e.doAdminCookie(http.MethodPost, path, admin, map[string]any{"id": "lab", "name": "Lab", "base_url": "https://lab.example.test/v1",
-		"proxy": "direct", "credential_env": "PORTICO_CHANNEL_KEY_LAB", "default_groups": []string{"eng"}, "deployments": []any{route}}); code != http.StatusCreated {
+		"proxy": "direct", "credential_env": "TOLLARCH_CHANNEL_KEY_LAB", "default_groups": []string{"eng"}, "deployments": []any{route}}); code != http.StatusCreated {
 		t.Fatalf("create: %d %s", code, raw)
 	}
 	write := func(leaveOut string) int {
@@ -225,8 +237,8 @@ func TestRouteSplitOffKeepsTheAccountSettingsOfTheSameAddress(t *testing.T) {
 		want []access.AuditChange
 	}{
 		{"another proxy", func(c *Channel) { c.Proxy = "direct" }, true, []access.AuditChange{{Field: "proxy", To: "direct"}}},
-		{"another credential", func(c *Channel) { c.CredentialEnv = "PORTICO_CHANNEL_KEY_OTHER" }, true,
-			[]access.AuditChange{{Field: "credential_env", From: "PORTICO_CHANNEL_KEY_LAB", To: "PORTICO_CHANNEL_KEY_OTHER"}}},
+		{"another credential", func(c *Channel) { c.CredentialEnv = "TOLLARCH_CHANNEL_KEY_OTHER" }, true,
+			[]access.AuditChange{{Field: "credential_env", From: "TOLLARCH_CHANNEL_KEY_LAB", To: "TOLLARCH_CHANNEL_KEY_OTHER"}}},
 		{"another address", func(c *Channel) { c.BaseURL = "https://independent.example/api" }, false, []access.AuditChange{
 			{Field: "base_path", From: "/api"},
 			{Field: "base_url", From: address, To: "https://independent.example/api"},
@@ -240,10 +252,10 @@ func TestRouteSplitOffKeepsTheAccountSettingsOfTheSameAddress(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			g := connectionTestGateway(t)
-			t.Setenv("PORTICO_CHANNEL_KEY_LAB", "sk-one")
-			t.Setenv("PORTICO_CHANNEL_KEY_OTHER", "sk-two")
+			t.Setenv("TOLLARCH_CHANNEL_KEY_LAB", "sk-one")
+			t.Setenv("TOLLARCH_CHANNEL_KEY_OTHER", "sk-two")
 			factor, read := int64(8000), time.Now().UTC().Truncate(time.Second)
-			if _, err := g.saveConnection(Connection{ID: "lab", Name: "Lab", BaseURL: address, CredentialEnv: "PORTICO_CHANNEL_KEY_LAB",
+			if _, err := g.saveConnection(Connection{ID: "lab", Name: "Lab", BaseURL: address, CredentialEnv: "TOLLARCH_CHANNEL_KEY_LAB",
 				BillingMode: "subscription_quota", CostFactorBPS: &factor, PreferredCurrency: "CNY",
 				Deployments: []Deployment{
 					{ID: "one", Name: "One", Protocol: "anthropic", PublicModel: "team-a", UpstreamModel: "m1", BasePath: "/api", Weight: 5},
@@ -318,9 +330,9 @@ func TestRouteSplitOffKeepsTheAccountSettingsOfTheSameAddress(t *testing.T) {
 // before does not cover the new one, where each request would count as free.
 func TestTheOnlyRouteAtAnotherAddressStartsAsPayAsYouGo(t *testing.T) {
 	g := connectionTestGateway(t)
-	t.Setenv("PORTICO_CHANNEL_KEY_LAB", "sk-one")
+	t.Setenv("TOLLARCH_CHANNEL_KEY_LAB", "sk-one")
 	factor := int64(8000)
-	if _, err := g.saveConnection(Connection{ID: "lab", Name: "Lab", BaseURL: "https://plan.example/v1", CredentialEnv: "PORTICO_CHANNEL_KEY_LAB",
+	if _, err := g.saveConnection(Connection{ID: "lab", Name: "Lab", BaseURL: "https://plan.example/v1", CredentialEnv: "TOLLARCH_CHANNEL_KEY_LAB",
 		BillingMode: "subscription_quota", CostFactorBPS: &factor, PreferredCurrency: "CNY",
 		Deployments: []Deployment{{ID: "one", Name: "One", Protocol: "openai-chat", PublicModel: "team-a", UpstreamModel: "m1"}}}, true); err != nil {
 		t.Fatal(err)

@@ -6,7 +6,7 @@ import { ApprovalRouting, ApprovalScope, Audience, difference, ScopeCounts, vali
 import { SubscriptionUsage, UsageSummary, type Usage } from "./subscription-usage"
 
 function render(children: ReactElement, language = "en") {
-  vi.stubGlobal("localStorage", { getItem: (name: string) => name === "portico-lang" ? language : null })
+  vi.stubGlobal("localStorage", { getItem: (name: string) => name === "tollarch-lang" ? language : null })
   return renderToStaticMarkup(h(I18nProvider, { children }))
 }
 afterEach(() => vi.unstubAllGlobals())

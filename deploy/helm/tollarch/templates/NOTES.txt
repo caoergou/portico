@@ -1,0 +1,56 @@
+{{- $checkURL := "http://localhost:8080" -}}
+{{- $externalURL := "" -}}
+{{- if .Values.ingress.enabled -}}
+  {{- if .Values.publicURL -}}
+    {{- $externalURL = trimSuffix "/" .Values.publicURL -}}
+  {{- else -}}
+    {{- $scheme := ternary "https" "http" (gt (len .Values.ingress.tls) 0) -}}
+    {{- $externalURL = printf "%s://%s" $scheme .Values.ingress.host -}}
+  {{- end -}}
+  {{- $checkURL = $externalURL -}}
+{{- else if .Values.httpRoute.enabled -}}
+  {{- if .Values.publicURL -}}
+    {{- $externalURL = trimSuffix "/" .Values.publicURL -}}
+  {{- else if gt (len .Values.httpRoute.hostnames) 0 -}}
+    {{- $externalURL = printf "https://%s" (index .Values.httpRoute.hostnames 0) -}}
+  {{- end -}}
+  {{- if $externalURL -}}
+    {{- $checkURL = $externalURL -}}
+  {{- end -}}
+{{- end -}}
+Tollarch has been installed in namespace "{{ .Release.Namespace }}".
+
+1. Reach Tollarch:
+{{- if .Values.ingress.enabled }}
+   Ingress URL: {{ $externalURL }}
+{{- else if .Values.httpRoute.enabled }}
+  {{- if $externalURL }}
+   Gateway API HTTPRoute URL: {{ $externalURL }}
+  {{- else }}
+   HTTPRoute "{{ include "tollarch.fullname" . }}" is enabled. Configure httpRoute.hostnames or publicURL, or port-forward locally:
+   kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "tollarch.fullname" . }} 8080:{{ .Values.service.port }}
+  {{- end }}
+{{- else }}
+   kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "tollarch.fullname" . }} 8080:{{ .Values.service.port }}
+   Then open: http://localhost:8080
+{{- end }}
+
+2. Verify readiness:
+   kubectl -n {{ .Release.Namespace }} rollout status deploy/{{ include "tollarch.fullname" . }}
+   curl -fsS {{ $checkURL }}/readyz
+
+3. First-run setup & credentials:
+   - First-run setup flow: open {{ $checkURL }}/setup (read setup code via: kubectl -n {{ .Release.Namespace }} exec deploy/{{ include "tollarch.fullname" . }} -- tollarch-server setup-token)
+   - Selfhost OIDC configuration expects TOLLARCH_PUBLIC_URL, TOLLARCH_OIDC_ISSUER, TOLLARCH_OIDC_CLIENT_ID, TOLLARCH_OIDC_CLIENT_SECRET, and TOLLARCH_SESSION_SECRET via existingSecret (or set oidc.enabled=false for local admin /setup).
+   - Set TOLLARCH_METRICS_TOKEN when scraping /metrics from outside localhost.
+
+4. Storage:
+{{- if include "tollarch.isPostgres" . }}
+   PostgreSQL mode enabled (no SQLite PVC mounted; TOLLARCH_DATABASE_URL configured).
+{{- else if and .Values.persistence.enabled .Values.persistence.existingClaim }}
+   Using existing PVC "{{ .Values.persistence.existingClaim }}" mounted at /var/lib/tollarch.
+{{- else if .Values.persistence.enabled }}
+   Using PVC "{{ include "tollarch.fullname" . }}" ({{ .Values.persistence.size }}) mounted at /var/lib/tollarch.
+{{- else }}
+   Using an ephemeral emptyDir at /var/lib/tollarch (data is lost on Pod restart).
+{{- end }}

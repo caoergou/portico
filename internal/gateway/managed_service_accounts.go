@@ -3,7 +3,7 @@ package gateway
 import (
 	"net/http"
 
-	"github.com/caoergou/portico/internal/access"
+	"github.com/caoergou/tollarch/internal/access"
 )
 
 // Members see only their applications and the keys they may manage. A previous

@@ -3,7 +3,7 @@ package gateway
 import (
 	"testing"
 
-	"github.com/caoergou/portico/internal/model"
+	"github.com/caoergou/tollarch/internal/model"
 )
 
 func TestSlotDeclaredToolsOnly(t *testing.T) {

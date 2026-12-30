@@ -12,8 +12,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
 const (
@@ -125,7 +125,7 @@ func DecodeDecisionToCanonical(body map[string]any) (*CanonicalRequest, *IRDecis
 		},
 		Output: &IROutputContract{
 			Kind:       OutputJSONObject,
-			SchemaName: "portico_decision",
+			SchemaName: "tollarch_decision",
 			Schema:     buildDecisionJSONSchema(spec),
 			Decision:   spec,
 		},
@@ -345,7 +345,7 @@ func copyDecisionUpstreamHeaders(dst, src http.Header) {
 	if dst == nil || src == nil {
 		return
 	}
-	for _, k := range []string{"X-Request-Id", "Retry-After", PorticoWarningHeader, "Warning"} {
+	for _, k := range []string{"X-Request-Id", "Retry-After", TollarchWarningHeader, "Warning"} {
 		for _, v := range src.Values(k) {
 			dst.Add(k, v)
 		}

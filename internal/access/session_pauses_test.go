@@ -338,3 +338,25 @@ func TestSessionPauseIgnoresModelUploadFailures(t *testing.T) {
 		t.Fatalf("empty capability row must stay rejected: %v", err)
 	}
 }
+
+func TestSessionPauseChecksModelUploadScope(t *testing.T) {
+	s := pauseStore(t, "")
+	now := time.Now().UTC()
+	service := PrincipalKindService
+	for i, tc := range []AttemptIntent{
+		{RequestID: "other-user", UserID: "bob", SessionSource: "header"},
+		{RequestID: "other-kind", UserID: "alice", PrincipalKind: &service, SessionSource: "header"},
+		{RequestID: "other-source", UserID: "alice", SessionSource: "client_native"},
+		{RequestID: "", UserID: "alice", SessionSource: "header"},
+	} {
+		hash := fmt.Sprintf("%064x", i)
+		pauseIntent(t, s, AttemptIntent{RequestID: "ok-" + tc.RequestID, UserID: "alice", Capability: "model:a", SessionSource: "header", SessionKeyHash: hash})
+		tc.Capability, tc.SessionKeyHash = "model:", hash
+		pauseIntent(t, s, tc)
+		for _, member := range []string{"alice", ""} {
+			if _, err := s.ChangeSessionPause(t.Context(), hash, member, 0, now.Add(time.Hour), now, pauseAudit("alice", "pause")); !errors.Is(err, ErrNotFound) {
+				t.Fatalf("inconsistent upload %q member=%q: got %v, want ErrNotFound", tc.RequestID, member, err)
+			}
+		}
+	}
+}

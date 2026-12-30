@@ -3,7 +3,7 @@ package gateway
 import (
 	"testing"
 
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
 // Changing the address of one route on a shared account moves it to its own

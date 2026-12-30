@@ -9,7 +9,7 @@ const outDir = resolve(import.meta.dirname, "../internal/gateway/webui/dist")
 
 // emptyOutDir removes the committed .gitkeep that lets Go embed the directory.
 const keepEmbedDir: Plugin = {
-  name: "portico-keep-embed-dir",
+  name: "tollarch-keep-embed-dir",
   closeBundle() {
     writeFileSync(resolve(outDir, ".gitkeep"), "")
   },

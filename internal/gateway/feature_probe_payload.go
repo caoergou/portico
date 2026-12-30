@@ -14,7 +14,7 @@ import (
 	"strings"
 )
 
-const probeToolName = "portico_probe_value"
+const probeToolName = "tollarch_probe_value"
 
 type probeChallenge struct {
 	api      modelAPI
@@ -55,7 +55,7 @@ func newProbeChallenge(api modelAPI, feature, publicModel string) *probeChalleng
 	}
 	switch feature {
 	case "tool_call":
-		p.setInput("Call portico_probe_value with no arguments. Once it returns, reply with only its returned value.")
+		p.setInput("Call tollarch_probe_value with no arguments. Once it returns, reply with only its returned value.")
 		schema := map[string]any{"type": "object", "properties": map[string]any{}, "additionalProperties": false}
 		f := map[string]any{"name": probeToolName, "description": "Read the value assigned to this check.", "parameters": schema}
 		switch api {
@@ -158,7 +158,7 @@ var probeColors = []probeColor{
 
 // Every file shows three colors one after another, two seconds each: suppliers
 // that look at one frame a second see all of them. The name gives the order and
-// is never sent. Portico cannot encode video, so the files were made once, each
+// is never sent. Tollarch cannot encode video, so the files were made once, each
 // with this command and the colors as hexadecimal numbers:
 //
 //	src() { echo "color=0x${1}:s=320x240:r=5:d=2"; }

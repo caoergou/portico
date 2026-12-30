@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
+	"github.com/caoergou/tollarch/internal/access"
 )
 
 // The database is authoritative. Serialize expiry and manual changes through
@@ -248,11 +248,12 @@ func (g *Gateway) savePause(ctx context.Context, st access.ConfigRepository, id,
 }
 
 func (g *Gateway) withTask(r *http.Request, body map[string]any) *http.Request {
+	// The decoded body can change or clear a client marker read at ingress.
 	task := g.traceKey.requestTask(principalFrom(r.Context()), r.Header, body)
-	if task.source != "" || taskFromContext(r.Context()).source != "" {
-		return r.WithContext(context.WithValue(r.Context(), taskContextKey{}, task))
+	if task == taskFromContext(r.Context()) {
+		return r
 	}
-	return r
+	return r.WithContext(context.WithValue(r.Context(), taskContextKey{}, task))
 }
 
 const pauseCode = "session_paused"
@@ -294,7 +295,7 @@ func (g *Gateway) rejectPausedSession(w http.ResponseWriter, r *http.Request, fi
 	} else {
 		call.sessionPaused = true
 	}
-	w.Header().Set("X-Portico-Request-Id", call.RequestID)
+	w.Header().Set("X-Tollarch-Request-Id", call.RequestID)
 	// A deferred attribution failure must leave the pause response intact.
 	ctx, _ := withDeferredBillingGroup(r.Context())
 	if err := g.recordDurableCall(ctx, call); err != nil {

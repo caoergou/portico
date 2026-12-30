@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/caoergou/portico/internal/access"
+	"github.com/caoergou/tollarch/internal/access"
 )
 
 // memberModelName uses the same spelling in the model catalog, portal and client setup.

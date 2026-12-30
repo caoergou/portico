@@ -11,10 +11,10 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/config"
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/config"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 type retrievalTestEnv struct {
@@ -28,9 +28,9 @@ type retrievalTestEnv struct {
 
 func newRetrievalTestEnv(t *testing.T, plugins []*manifest.Manifest) *retrievalTestEnv {
 	t.Helper()
-	t.Setenv("PORTICO_ALLOW_LOOPBACK_EGRESS", "1")
-	t.Setenv("PORTICO_TEST_EMBED_KEY", "test-embed-upstream-secret")
-	t.Setenv("PORTICO_TEST_RERANK_KEY", "test-rerank-upstream-secret")
+	t.Setenv("TOLLARCH_ALLOW_LOOPBACK_EGRESS", "1")
+	t.Setenv("TOLLARCH_TEST_EMBED_KEY", "test-embed-upstream-secret")
+	t.Setenv("TOLLARCH_TEST_RERANK_KEY", "test-rerank-upstream-secret")
 
 	cfg := &config.Config{
 		Listen: ":0",
@@ -142,7 +142,7 @@ func TestEmbeddings_SingleAndBatchOpenAIShape(t *testing.T) {
 	}))
 	t.Cleanup(up.Close)
 
-	envKey := "PORTICO_TEST_EMBED_KEY"
+	envKey := "TOLLARCH_TEST_EMBED_KEY"
 	plugins := []*manifest.Manifest{
 		{
 			ID:        "embed-primary",
@@ -274,7 +274,7 @@ func TestRerank_CohereJinaShapeAndUsage(t *testing.T) {
 	}))
 	t.Cleanup(up.Close)
 
-	envKey := "PORTICO_TEST_RERANK_KEY"
+	envKey := "TOLLARCH_TEST_RERANK_KEY"
 	plugins := []*manifest.Manifest{
 		{
 			ID:        "rerank-primary",
@@ -344,8 +344,8 @@ func TestEmbeddingsAndRerank_AuthAndGrants(t *testing.T) {
 	}))
 	t.Cleanup(up.Close)
 
-	envEmbed := "PORTICO_TEST_EMBED_KEY"
-	envRerank := "PORTICO_TEST_RERANK_KEY"
+	envEmbed := "TOLLARCH_TEST_EMBED_KEY"
+	envRerank := "TOLLARCH_TEST_RERANK_KEY"
 	plugins := []*manifest.Manifest{
 		{
 			ID:        "embed-primary",
@@ -416,7 +416,7 @@ func TestEmbeddingsAndRerank_Failover(t *testing.T) {
 	}))
 	t.Cleanup(secondary.Close)
 
-	envKey := "PORTICO_TEST_EMBED_KEY"
+	envKey := "TOLLARCH_TEST_EMBED_KEY"
 	plugins := []*manifest.Manifest{
 		{
 			ID:        "embed-primary",
@@ -473,7 +473,7 @@ func TestEmbeddings_UpstreamAuthRedaction(t *testing.T) {
 	}))
 	t.Cleanup(up.Close)
 
-	envKey := "PORTICO_TEST_EMBED_KEY"
+	envKey := "TOLLARCH_TEST_EMBED_KEY"
 	plugins := []*manifest.Manifest{
 		{
 			ID:        "embed-primary",
@@ -532,7 +532,7 @@ func TestEmbeddings_RequestIDAndManagedNo5xxReplay(t *testing.T) {
 	}
 
 	// Managed 500 must NOT replay onto backup deployment (INV-02), and must mint
-	// its own X-Portico-Request-Id ignoring caller X-Request-Id (INV-01).
+	// its own X-Tollarch-Request-Id ignoring caller X-Request-Id (INV-01).
 	req := httptest.NewRequest(http.MethodPost, "/v1/embeddings", strings.NewReader(`{"model":"managed-embed","input":"hello"}`))
 	req.Header.Set("Authorization", "Bearer kb")
 	req.Header.Set("Content-Type", "application/json")
@@ -547,16 +547,16 @@ func TestEmbeddings_RequestIDAndManagedNo5xxReplay(t *testing.T) {
 	if primaryHits != 1 || backupHits != 0 {
 		t.Fatalf("managed 500 replayed! primary=%d backup=%d", primaryHits, backupHits)
 	}
-	porticoReqID := w.Header().Get("X-Portico-Request-Id")
-	if porticoReqID == "" || porticoReqID == "caller-forged-id" {
-		t.Fatalf("expected gateway-minted X-Portico-Request-Id, got %q", porticoReqID)
+	tollarchReqID := w.Header().Get("X-Tollarch-Request-Id")
+	if tollarchReqID == "" || tollarchReqID == "caller-forged-id" {
+		t.Fatalf("expected gateway-minted X-Tollarch-Request-Id, got %q", tollarchReqID)
 	}
 	rows, err := e.g.Ledger.Recent("bob", 5)
 	if err != nil || len(rows) == 0 {
 		t.Fatalf("expected ledger row, err=%v rows=%+v", err, rows)
 	}
-	if rows[0].RequestID != porticoReqID {
-		t.Fatalf("ledger RequestID=%q != header %q", rows[0].RequestID, porticoReqID)
+	if rows[0].RequestID != tollarchReqID {
+		t.Fatalf("ledger RequestID=%q != header %q", rows[0].RequestID, tollarchReqID)
 	}
 }
 

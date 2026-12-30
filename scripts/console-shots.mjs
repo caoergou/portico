@@ -42,15 +42,15 @@ async function run(cwd, command, args, env = {}) {
   if (code !== 0) throw new Error(command + " failed")
 }
 
-async function capture(dir, out, chrome, temp) {
+async function capture(dir, out, chrome, temp, server = "tollarch-server") {
   await mkdir(out, { recursive: true })
   const node = process.execPath
   if (dir === root) {
     await run(root, node, ["--test", "--test-name-pattern=console shots", "scripts/test_portal_contract.cjs"])
   }
   await run(join(dir, "web"), node, ["node_modules/vite/bin/vite.js", "build", "--logLevel", "warn"])
-  const binary = join(temp, "portico-server")
-  await run(dir, "go", ["build", "-buildvcs=false", "-o", binary, "./cmd/portico-server"])
+  const binary = join(temp, "tollarch-server")
+  await run(dir, "go", ["build", "-buildvcs=false", "-o", binary, "./cmd/" + server])
   await run(dir, node, [join(root, "scripts/test_portal_layout.mjs"), binary, chrome, "--shots"], { OUT: out, BASELINE: dir === root ? "" : "1" })
 }
 
@@ -61,21 +61,28 @@ async function main() {
   const out = resolve(OUT)
   await mkdir(out, { recursive: true })
   if ((await readdir(out)).length) throw new Error("OUT must be empty.")
-  const temp = await mkdtemp(join(tmpdir(), "portico-shots-"))
+  const temp = await mkdtemp(join(tmpdir(), "tollarch-shots-"))
   try {
     if (!BASE) return await capture(root, out, chrome, temp)
     const base = join(temp, "base"), archive = join(temp, "base.tar")
     await mkdir(base)
     await run(root, "git", ["archive", "--format=tar", "-o", archive, "--", BASE])
     await run(base, "tar", ["-xf", archive])
-    if (!(await readFile(join(base, "cmd/portico-server/demo_cmd.go"), "utf8")).includes('"demo-time"')) {
+    // The rebrand crosses a binary path and a package name, not a dependency change.
+    const server = (await readdir(join(base, "cmd"))).includes("tollarch-server") ? "tollarch-server" : "portico-server"
+    if (!(await readFile(join(base, "cmd", server, "demo_cmd.go"), "utf8")).includes('"demo-time"')) {
       throw new Error("Choose a BASE commit with -demo-time support.")
     }
-    const lock = dir => readFile(join(dir, "web/package-lock.json"))
+    const lock = async dir => {
+      const json = await readFile(join(dir, "web/package-lock.json"), "utf8")
+      return Buffer.from(json
+        .replace(/^  "name": "portico-web",/m, '  "name": "tollarch-web",')
+        .replace(/("": \{\n      "name": )"portico-web"/, '$1"tollarch-web"'))
+    }
     if (!(await lock(root)).equals(await lock(base))) throw new Error("BASE needs different web dependencies.")
     await cp(join(root, "web/node_modules"), join(base, "web/node_modules"), { recursive: true, verbatimSymlinks: true })
     await capture(root, join(out, "after"), chrome, temp)
-    await capture(base, join(out, "before"), chrome, temp)
+    await capture(base, join(out, "before"), chrome, temp, server)
     const changes = []
     for (const file of (await readdir(join(out, "after"))).sort()) {
       if (!/^[a-z0-9-]+-(1440|375)\.png$/.test(file)) throw new Error("Unexpected screenshot name")

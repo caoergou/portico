@@ -22,7 +22,7 @@ function recording(status: number) {
     if (path.endsWith("a/probe")) return Response.json({ request_id: "probe-ok", channel_id: "a", revision: 3 })
     const failed = path.endsWith("b/probe")
     return Response.json({}, { status: failed ? 502 : status,
-      headers: { "X-Portico-Request-Id": failed ? "probe-failed" : "activation-id" } })
+      headers: { "X-Tollarch-Request-Id": failed ? "probe-failed" : "activation-id" } })
   })
   return calls
 }

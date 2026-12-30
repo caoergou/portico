@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/provider"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/provider"
 )
 
 // The public name, the host's deployment and the maker's model are distinct.

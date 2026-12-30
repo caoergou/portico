@@ -18,14 +18,14 @@ it("keeps invalid key lists and path traversals out of management actions", () =
     keys: [{
       id: "scoped-1",
       name: "ci-runner",
-      prefix: "ptc_123456",
+      prefix: "tla_123456",
       expires_at: "2027-01-15T00:00:00Z",
-      allowed_models: ["portico/coding", "claude-*"],
+      allowed_models: ["tollarch/coding", "claude-*"],
       sub_budget_micros: 10_000_000,
       ip_allowlist_cidr: "203.0.113.0/24",
     }],
   })).toBe(true)
-  expect(validKeys({ keys: [{ id: "bad", name: "bad", prefix: "ptc", sub_budget_micros: -1 }] })).toBe(false)
+  expect(validKeys({ keys: [{ id: "bad", name: "bad", prefix: "tla", sub_budget_micros: -1 }] })).toBe(false)
   for (const id of ["", ".", "..", "a/b", "..\\test", null]) expect(validPath(id)).toBe(false)
   expect(validPath("id a")).toBe(true)
 })
@@ -43,7 +43,7 @@ it("numbers the suggested name when a key made the same day already uses it", ()
 })
 
 it("accepts this month's use per key and refuses a malformed one", () => {
-  const key = { id: "k", name: "laptop", prefix: "ptc_1", last_used_ip: "203.0.113.7" }
+  const key = { id: "k", name: "laptop", prefix: "tla_1", last_used_ip: "203.0.113.7" }
   expect(validKeys({ keys: [{ ...key, month: { calls: 3, cost: { USD: 1.5, CNY: 6 }, pending_cost_rows: 1 } }] })).toBe(true)
   expect(validKeys({ keys: [key] })).toBe(true)
   for (const month of [{ calls: -1, cost: {}, pending_cost_rows: 0 }, { calls: 1, cost: { usd: 1 }, pending_cost_rows: 0 },
@@ -53,7 +53,7 @@ it("accepts this month's use per key and refuses a malformed one", () => {
 })
 
 it("does not call a key unlimited when its limits cannot be read", () => {
-  const key = { id: "k", name: "laptop", prefix: "ptc_1" }
+  const key = { id: "k", name: "laptop", prefix: "tla_1" }
   const shown = (item: Key) => renderToStaticMarkup(
     createElement(I18nProvider, { children: createElement(KeyLimits, { item, now: 0 }) }),
   )
@@ -76,7 +76,7 @@ it("converts scoped sub-budgets, expiration presets and model allowlists accurat
   expect(resolveExpiry("custom", "2026-12-31", now, "UTC")).toBe("2026-12-31T23:59:59.000Z")
   expect(resolveExpiry("custom", "2026-12-01", now, "UTC")).toBe("invalid")
 
-  expect(mergeAllowedModels(["m1", "m2"], " m2 , portico/* , ")).toEqual(["m1", "m2", "portico/*"])
+  expect(mergeAllowedModels(["m1", "m2"], " m2 , tollarch/* , ")).toEqual(["m1", "m2", "tollarch/*"])
 })
 
 it("hides the empty tools and skills section when Capability Hub has no entries and no open query", () => {

@@ -8,9 +8,9 @@ import (
 	"slices"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/auth"
-	"github.com/caoergou/portico/internal/iplocation"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/auth"
+	"github.com/caoergou/tollarch/internal/iplocation"
 )
 
 const (
@@ -35,7 +35,7 @@ func (g *Gateway) startSession(w http.ResponseWriter, r *http.Request, user, ver
 		expires, err = time.Now().Add(sessionLifetime), nil
 	}
 	if err != nil {
-		slog.Error("record a sign-in", "request_id", w.Header().Get("X-Portico-Request-Id"), "err", err)
+		slog.Error("record a sign-in", "request_id", w.Header().Get("X-Tollarch-Request-Id"), "err", err)
 		return err
 	}
 	g.Auth.IssueSession(w, auth.Session{User: user, ID: id, Version: version, ExpiresAt: expires})
@@ -56,7 +56,7 @@ func (g *Gateway) startCurrentSession(w http.ResponseWriter, r *http.Request, us
 	if repo := g.Access.IdentityRepo(); repo != nil {
 		var err error
 		if version, err = repo.SessionVersion(r.Context(), user); err != nil {
-			slog.Error("record a sign-in", "request_id", w.Header().Get("X-Portico-Request-Id"), "err", err)
+			slog.Error("record a sign-in", "request_id", w.Header().Get("X-Tollarch-Request-Id"), "err", err)
 			return err
 		}
 	}
@@ -197,7 +197,7 @@ func (g *Gateway) writeSignIns(w http.ResponseWriter, r *http.Request, user stri
 	case errors.Is(err, access.ErrNotFound), errors.Is(err, access.ErrNoStore):
 		writeMemberKeyStoreError(w, err, "no such person")
 	default:
-		slog.Error("read sign-ins", "request_id", w.Header().Get("X-Portico-Request-Id"), "err", err)
+		slog.Error("read sign-ins", "request_id", w.Header().Get("X-Tollarch-Request-Id"), "err", err)
 		writeJSON(w, http.StatusServiceUnavailable, map[string]any{
 			"error": map[string]string{"type": "store_unavailable", "message": "The sign-ins could not be read. Try again."},
 		})
@@ -220,7 +220,7 @@ func writeEndSessionError(w http.ResponseWriter, err error, notFoundMsg string) 
 		writeMemberKeyStoreError(w, err, notFoundMsg)
 		return
 	}
-	slog.Error("end a session", "request_id", w.Header().Get("X-Portico-Request-Id"), "err", err)
+	slog.Error("end a session", "request_id", w.Header().Get("X-Tollarch-Request-Id"), "err", err)
 	writeJSON(w, http.StatusInternalServerError, map[string]any{
 		"error": map[string]string{"type": "internal_error", "message": "The session could not be ended. Try again."},
 	})

@@ -12,9 +12,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/model"
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/model"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
 func postRequest(ctx context.Context, m *manifest.Manifest, url, bearer string, body any) (*http.Response, error) {

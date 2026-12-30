@@ -2,25 +2,71 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
+  <script id="site-language">
+(() => {
+  const key = 'tollarch.site.language';
+  const directory = location.pathname.endsWith('/');
+  if (directory && document.documentElement.lang === 'en') {
+    let choice;
+    try {
+      choice = localStorage.getItem(key);
+    } catch { /* Storage is optional. */ }
+    const languages = navigator.languages?.length ? navigator.languages : [navigator.language];
+    if (choice !== 'en' && choice !== 'zh-CN') {
+      choice = languages.find(tag => /^(en|zh)(-|$)/i.test(tag));
+    }
+    if (/^zh(-|$)/i.test(choice)) {
+      location.replace('zh/' + location.search + location.hash);
+      return;
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    const link = document.querySelector('a.lang-pill');
+    // Guides can link to their translation in the article as well as the header.
+    for (const anchor of document.links) {
+      if (anchor.href !== link.href) continue;
+      anchor.addEventListener('click', () => {
+        try {
+          localStorage.setItem(key, link.getAttribute('hreflang'));
+        } catch { /* The explicit link still works. */ }
+      });
+    }
+    // Homepage sections share IDs across languages. Guide headings can differ.
+    if (directory || location.pathname.endsWith('/index.html')) {
+      const target = new URL(link.href);
+      const sync = () => {
+        target.search = location.search;
+        target.hash = location.hash;
+        link.href = target.href;
+      };
+      sync();
+      window.addEventListener('hashchange', sync);
+    }
+  });
+})();
+</script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="配置 Cursor 或命令行工具，申请服务账号，核对用量。">
-  <title>接入同事和服务账号 — Portico 文档</title>
-  <link rel="canonical" href="https://caoergou.github.io/portico/zh/site-docs/member-setup.html">
+  <title>接入同事和服务账号 — Tollarch 文档</title>
+  <link rel="canonical" href="https://eric.run.place/tollarch/zh/site-docs/member-setup.html">
+  <link rel="sitemap" type="application/xml" href="https://eric.run.place/tollarch/sitemap.xml">
+  <link rel="alternate" hreflang="en" href="https://eric.run.place/tollarch/site-docs/member-setup.html">
+  <link rel="alternate" hreflang="zh-CN" href="https://eric.run.place/tollarch/zh/site-docs/member-setup.html">
   <link rel="describedby" href="../llms.txt">
   <link rel="alternate" type="text/markdown" href="../../guide/member-setup.zh-CN.md">
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%7Bfill%3A%2326262b%3Bstroke%3A%2374747d%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%23111113%22%2F%3E%3Cpath%20d%3D%22M8%2019v-6a5%205%200%200%201%2010%200v6m-5%200v-5%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%3Afirst-of-type%7Bfill%3A%23231f42%3Bstroke%3A%236d64b8%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%231b1833%22%2F%3E%3Cpath%20fill%3D%22%23fff%22%20d%3D%22M5.5%2020.4V12.6a7.5%207.5%200%200%201%2015%200h-3.75a3.75%203.75%200%200%200-7.5%200v7.8H5.5Z%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2214.1%22%20width%3D%223.75%22%20height%3D%222.4%22%20rx%3D%220.55%22%20fill%3D%22%23b6adff%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2217.9%22%20width%3D%223.75%22%20height%3D%222.5%22%20rx%3D%220.55%22%20fill%3D%22%23fff%22%2F%3E%3C%2Fsvg%3E">
   <link rel="stylesheet" href="../../assets/landing.css">
 </head>
 <body>
   <header class="site-header">
     <div class="bar">
-      <a class="mark" href="../../zh/index.html"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%7Bfill%3A%2326262b%3Bstroke%3A%2374747d%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%23111113%22%2F%3E%3Cpath%20d%3D%22M8%2019v-6a5%205%200%200%201%2010%200v6m-5%200v-5%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E" alt="">Portico</a>
+      <a class="mark" href="../../zh/index.html"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%3Afirst-of-type%7Bfill%3A%23231f42%3Bstroke%3A%236d64b8%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%231b1833%22%2F%3E%3Cpath%20fill%3D%22%23fff%22%20d%3D%22M5.5%2020.4V12.6a7.5%207.5%200%200%201%2015%200h-3.75a3.75%203.75%200%200%200-7.5%200v7.8H5.5Z%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2214.1%22%20width%3D%223.75%22%20height%3D%222.4%22%20rx%3D%220.55%22%20fill%3D%22%23b6adff%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2217.9%22%20width%3D%223.75%22%20height%3D%222.5%22%20rx%3D%220.55%22%20fill%3D%22%23fff%22%2F%3E%3C%2Fsvg%3E" alt="">Tollarch</a>
       <nav>
-        <a class="wide-nav" href="../../zh/index.html#quickstart">开始使用</a>
-        <a class="wide-nav" href="../../zh/index.html#why-portico">使用场景</a>
+        <a class="wide-nav" href="../../zh/index.html#quickstart">快速开始</a>
+        <a class="wide-nav" href="../../zh/index.html#why-tollarch">主要功能</a>
         <a href="../../zh/index.html#docs" class="active">文档</a>
-        <a class="wide-nav" href="../../zh/site-docs/changelog.html">更新记录</a>
-        <a href="https://github.com/caoergou/portico">GitHub</a>
+        <a href="https://github.com/caoergou/tollarch">GitHub</a>
         <a class="lang-pill" href="../../site-docs/member-setup.html" hreflang="en" lang="en">English</a>
       </nav>
     </div>
@@ -34,6 +80,7 @@
           <li><a href="install.html">安装与登录</a></li>
           <li><a href="connect-provider.html">接入供应商</a></li>
           <li><a href="member-setup.html" class="active">接入同事和服务账号</a></li>
+          <li><a href="shared-budget.html">核对共用额度下的周报费用</a></li>
         </ul>
       </div>
       <div class="nav-group">
@@ -60,17 +107,16 @@
           <li><a href="api.html">HTTP 接口参考（英文）</a></li>
           <li><a href="architecture.html">系统架构（英文）</a></li>
           <li><a href="invariants.html">工程约束（英文）</a></li>
-          <li><a href="changelog.html">更新记录（英文）</a></li>
         </ul>
       </div>
     </aside>
     <article class="docs-article task-guide">
-      <div class="docs-breadcrumb">快速上手 · <a href="https://github.com/caoergou/portico/blob/main/docs/guide/member-setup.zh-CN.md">Markdown</a></div>
+      <div class="docs-breadcrumb">快速上手 · <a href="https://github.com/caoergou/tollarch/blob/main/docs/guide/member-setup.zh-CN.md">Markdown</a></div>
       <h1 id="让同事和服务账号接入">让同事和服务账号接入</h1>
 <div class="setup-flow" id="先选对身份">
   <p><a href="#在门户中操作"><strong>同事</strong> 用个人密钥</a></p>
   <p><a href="#agent"><strong>Agent</strong> 用服务账号密钥</a></p>
-  <p><a href="#让同事和-agent-共用组额度"><code>portico/research</code> <strong>调研组共用额度</strong></a></p>
+  <p><a href="#让同事和-agent-共用组额度"><code>tollarch/research</code> <strong>调研组共用额度</strong></a></p>
 </div>
 
 <h2 id="接入步骤">接入步骤</h2>
@@ -124,7 +170,7 @@
 <li>已有模型可直接复用。新增时点 <strong>供应商</strong> → <a href="connect-provider.html"><strong>添加供应商</strong></a>。先核对源站和代理，再用获准共用的供应商密钥。</li>
 <li>支持时点 <strong>读取模型</strong>。选已计价、计入上限的 Chat Completions 模型。<strong>对谁开放</strong> 只留调研组等获批组。</li>
 <li><strong>测试可能收费。</strong> 点 <strong>保存并测试</strong>，确认通过且模型已启用。</li>
-<li>要运行下方示例，再点 <strong>模型</strong> → <strong>固定模型名</strong> → <strong>添加固定模型名</strong> → 填 <code>portico/research</code> → 选目标 → <strong>绑定模型</strong>。</li>
+<li>要运行下方示例，再点 <strong>模型</strong> → <strong>固定模型名</strong> → <strong>添加固定模型名</strong> → 填 <code>tollarch/research</code> → 选目标 → <strong>绑定模型</strong>。</li>
 <li><strong>分组与上限</strong> → 点调研组 <strong>可用模型</strong> 下的 <strong>未开放模型</strong> 或数量 → 勾选目标 → <strong>保存</strong>。</li>
 </ul>
 </details>
@@ -144,10 +190,10 @@
 </details>
 </details>
 <h2 id="通过网关搜索">通过网关搜索</h2>
-<p>模型调用和联网搜索使用相同的 <code>X-Portico-Session-Id</code> 时，可以在「任务会话」查看合计费用。暂停该会话也会阻止新的搜索。</p>
+<p>模型调用和联网搜索使用相同的 <code>X-Tollarch-Session-Id</code> 时，可以在「任务会话」查看合计费用。暂停该会话也会阻止新的搜索。</p>
 <p>管理员配置了搜索供应商，且你的组有 <code>tool:web-search</code> 权限时，可以用自己的密钥向 <code>POST /v1/search</code> 发送 <code>{"query":"example"}</code>。搜索可能收费。密钥的模型名单不限制搜索，密钥的花费上限仍然生效。网关先按最高费用预留额度，再按实际用量结算。结果未知时，请先凭请求 ID 核对，再决定是否重试。</p>
 <p>只要本次请求受花费上限约束，网关就会拒绝供应商托管的搜索，返回 <code>400 request_cost_unbounded</code>。即使指定了 <code>max_uses</code>，供应商也可能在后续轮次重复计算搜索结果的输入费用，单次上下文窗口无法限定总费用。请在分组获授权后改用 <code>POST /v1/search</code>。没有花费上限的调用方或豁免上限的模型仍可使用供应商托管的搜索。</p>
-<p>直连并以美元计费时，网关支持为 Anthropic 的 <code>web_search_20250305</code>、<code>web_search_20260209</code> 和 OpenAI Responses 的 <code>web_search</code> 计价。其他版本（包括 <code>web_search_20260318</code> 和 <code>web_search_preview</code>）暂未定价。已知 token 费用但缺少搜索费时，<code>portico usage</code> 会在金额旁显示“Search fee not included”。</p>
+<p>直连并以美元计费时，网关支持为 Anthropic 的 <code>web_search_20250305</code>、<code>web_search_20260209</code> 和 OpenAI Responses 的 <code>web_search</code> 计价。其他版本（包括 <code>web_search_20260318</code> 和 <code>web_search_preview</code>）暂未定价。已知 token 费用但缺少搜索费时，<code>tollarch usage</code> 会在金额旁显示“Search fee not included”。</p>
 <p>管理员可在「成员」的分组列表中点开模型权限，勾选或取消「联网搜索」并保存。配置文件授予的权限只能在配置文件里撤销。演示中，Alice 可在请求记录查看 Weekly report 服务账号的搜索，Bob 的个人用量不包含这笔费用。</p>
 <h2 id="验证与排障">验证与排障</h2>
 <details>
@@ -158,20 +204,20 @@
 <p>已有客户端？<a href="limits-and-billing.html#verify-in-console">在控制台核对授权和两笔费用</a>。以下用 curl 验证。</p>
 <p><strong>用两方的客户端请求验证。</strong> 管理员测试可能收费，费用单列，不计入组共用额度。</p>
 <ol>
-<li>在 <strong>分组与上限</strong> 记下调研组用量。同事和 Agent 各用自己的密钥设置 <code>PORTICO_API_KEY</code>。</li>
-<li>换成网关公开地址，各运行一次。<strong>每次请求都可能收费。</strong> 记下两个 <code>X-Portico-Request-Id</code>。</li>
+<li>在 <strong>分组与上限</strong> 记下调研组用量。同事和 Agent 各用自己的密钥设置 <code>TOLLARCH_API_KEY</code>。</li>
+<li>换成网关公开地址，各运行一次。<strong>每次请求都可能收费。</strong> 记下两个 <code>X-Tollarch-Request-Id</code>。</li>
 </ol>
-<pre><code class="language-sh">printf 'Authorization: Bearer %s\n' &quot;$PORTICO_API_KEY&quot; |
+<pre><code class="language-sh">printf 'Authorization: Bearer %s\n' &quot;$TOLLARCH_API_KEY&quot; |
   curl -q -sS -i -H @- -H 'Content-Type: application/json' \
     https://ai.example.com/v1/chat/completions \
-    -d '{&quot;model&quot;:&quot;portico/research&quot;,&quot;max_tokens&quot;:32,
+    -d '{&quot;model&quot;:&quot;tollarch/research&quot;,&quot;max_tokens&quot;:32,
          &quot;messages&quot;:[{&quot;role&quot;:&quot;user&quot;,&quot;content&quot;:&quot;Reply OK&quot;}]}'
 </code></pre>
 <ol start="3">
-<li><strong>请求记录</strong> → <strong>单次请求</strong> → 粘贴完整请求 ID → <strong>Enter</strong>。<a href="inspect-request.html">逐条核对</a>两次成功的 <strong>客户端请求</strong>。调用方分别是同事和「每周调研」，模型都是 <code>portico/research</code>。</li>
+<li><strong>请求记录</strong> → <strong>单次请求</strong> → 粘贴完整请求 ID → <strong>Enter</strong>。<a href="inspect-request.html">逐条核对</a>两次成功的 <strong>客户端请求</strong>。调用方分别是同事和「每周调研」，模型都是 <code>tollarch/research</code>。</li>
 <li>刷新 <strong>分组与上限</strong>。同一周期和币种，成员不变、无其他调用或未结预留时，<strong>新增用量 = 两笔已结算费用之和</strong>。</li>
 </ol>
-<p><strong>一次任务有多笔请求？</strong> 客户端在同一次运行中发送相同的 <a href="inspect-request.html#追踪一次任务运行"><code>X-Portico-Run-Id</code></a>。网关为每笔请求返回单独的 <code>X-Portico-Request-Id</code>。</p>
+<p><strong>一次任务有多笔请求？</strong> 客户端在同一次运行中发送相同的 <a href="inspect-request.html#追踪一次任务运行"><code>X-Tollarch-Run-Id</code></a>。网关为每笔请求返回单独的 <code>X-Tollarch-Request-Id</code>。</p>
 <p><strong>小额变化看不出来？</strong></p>
 <ul>
 <li>月度上限可在调用前后查 <code>GET /admin/api/budget-pools/{group}</code>。</li>
@@ -246,7 +292,7 @@
 </ol>
 <ul>
 <li>密钥保存在用户配置目录，仅本人可读，终端不显示。</li>
-<li><code>portico</code> 先备份，再给各客户端写入同一把密钥。新终端无需设置变量。</li>
+<li><code>tollarch</code> 先备份，再给各客户端写入同一把密钥。新终端无需设置变量。</li>
 <li>想自己下载文件，点 <strong>其他安装方式</strong>。</li>
 </ul>
 </details>
@@ -258,7 +304,7 @@
 <ol>
 <li><strong>客户端接入</strong> → 选客户端 → <strong>更改</strong> → <strong>让助手配置</strong> → <strong>复制</strong>，把含模型和档位的指令发给助手。<strong>不要发送密钥和验证码。</strong></li>
 <li>请助手按指令中的网关地址读取 <code>/connect/agent.md</code>，用 <code>--dry-run</code> 预览。核对设备和验证码，只批准你发起的登录。</li>
-<li><strong>测试可能收费。</strong> 确认后，助手用 <code>portico</code> 备份并配置，发一次简短测试，列出改动和恢复方法。</li>
+<li><strong>测试可能收费。</strong> 确认后，助手用 <code>tollarch</code> 备份并配置，发一次简短测试，列出改动和恢复方法。</li>
 </ol>
 <p>恢复时复制 <strong>以后如需撤销</strong> 下的指令。选择 Cursor 或没有对应系统的安装包时，向导直接显示 <strong>手动配置</strong>。</p>
 </details>
@@ -268,7 +314,7 @@
 </summary>
 <p><a id="手动配置"></a></p>
 <p>在 <strong>客户端接入</strong> 选择客户端。如需切换接入方式，点 <strong>更改</strong> → <strong>手动配置</strong>。</p>
-<p><strong>已保存密钥</strong> → 在运行客户端的电脑上替换 <code>YOUR_PORTICO_API_KEY</code>。</p>
+<p><strong>已保存密钥</strong> → 在运行客户端的电脑上替换 <code>YOUR_TOLLARCH_API_KEY</code>。</p>
 <table>
 <thead>
 <tr>
@@ -327,41 +373,41 @@
 <tbody>
 <tr>
 <td>重新登录</td>
-<td><code>portico login</code></td>
+<td><code>tollarch login</code></td>
 </tr>
 <tr>
 <td>配置 Claude Code</td>
-<td><code>portico setup claude</code></td>
+<td><code>tollarch setup claude</code></td>
 </tr>
 <tr>
 <td>指定模型</td>
-<td><code>portico setup claude --model 'claude-sonnet-4-5'</code></td>
+<td><code>tollarch setup claude --model 'claude-sonnet-4-5'</code></td>
 </tr>
 <tr>
 <td>查看剩余额度和最先触发的上限</td>
-<td><code>portico status</code></td>
+<td><code>tollarch status</code></td>
 </tr>
 <tr>
 <td>查看本月费用和最近请求</td>
-<td><code>portico usage</code></td>
+<td><code>tollarch usage</code></td>
 </tr>
 <tr>
 <td>查看可用模型和价格</td>
-<td><code>portico models</code></td>
+<td><code>tollarch models</code></td>
 </tr>
 <tr>
 <td>恢复原配置</td>
-<td><code>portico reset claude</code></td>
+<td><code>tollarch reset claude</code></td>
 </tr>
 <tr>
 <td>更新工具</td>
-<td><code>portico update</code></td>
+<td><code>tollarch update</code></td>
 </tr>
 </tbody>
 </table>
 <ul>
 <li><strong>预览</strong>　在配置命令后加 <code>--dry-run</code>，只看模型、地址和文件改动。</li>
-<li><strong>默认模型</strong>　优先沿用你指定的可用模型。否则与门户推荐一致，优先选 <code>portico/coding</code> 等固定模型名，其次选非轻量模型。</li>
+<li><strong>默认模型</strong>　优先沿用你指定的可用模型。否则与门户推荐一致，优先选 <code>tollarch/coding</code> 等固定模型名，其次选非轻量模型。</li>
 <li><strong>测试</strong>　运行 <code>Verify:</code> 后的命令会发一次简短请求，可能收费。</li>
 </ul>
 </details>
@@ -401,15 +447,15 @@
 <p><strong>修复旧版</strong></p>
 <ul>
 <li>仍要求接入码时，重新运行安装命令，保留现有密钥和配置。</li>
-<li>旧版配的 Codex、Pi、Gemini CLI 或 <code>dsh</code> 无法使用时，运行 <code>portico update</code> 后重跑原配置命令，带上之前的 <code>--model</code>。</li>
+<li>旧版配的 Codex、Pi、Gemini CLI 或 <code>dsh</code> 无法使用时，运行 <code>tollarch update</code> 后重跑原配置命令，带上之前的 <code>--model</code>。</li>
 <li>旧版缺少写入记录，或手动改过受管字段时，先核对备份并保存改动。确认可覆盖再加 <code>--force</code>。<code>reset</code> 恢复首次配置前的文件。</li>
 </ul>
 <p><strong>卸载</strong></p>
 <ol>
-<li>运行 <code>portico reset --all</code> 恢复所有客户端，删除本机保存的密钥。在 <strong>个人密钥</strong> 中对 <code>&lt;电脑名&gt;-portico</code> 点 <strong>撤销</strong>。</li>
-<li>删除 <code>~/.local/bin/portico</code> 或 <code>%LOCALAPPDATA%\Portico\bin\portico.exe</code>。</li>
-<li>安装程序若补过 <code>PATH</code>，从列出的配置文件删除 <code># Added by the portico installer</code> 及下一行。Linux 的 Bash 也检查登录配置文件。</li>
-<li>Windows 从用户 <code>Path</code> 移除 <code>%LOCALAPPDATA%\Portico\bin</code>。</li>
+<li>运行 <code>tollarch reset --all</code> 恢复所有客户端，删除本机保存的密钥。在 <strong>个人密钥</strong> 中对 <code>&lt;电脑名&gt;-tollarch</code> 点 <strong>撤销</strong>。</li>
+<li>删除 <code>~/.local/bin/tollarch</code> 或 <code>%LOCALAPPDATA%\Tollarch\bin\tollarch.exe</code>。</li>
+<li>安装程序若补过 <code>PATH</code>，从列出的配置文件删除 <code># Added by the tollarch installer</code> 及下一行。Linux 的 Bash 也检查登录配置文件。</li>
+<li>Windows 从用户 <code>Path</code> 移除 <code>%LOCALAPPDATA%\Tollarch\bin</code>。</li>
 </ol>
 </details>
 </details>
@@ -423,18 +469,18 @@
 <h4 id="claude-code-settingsjson">Claude Code · settings.json</h4>
 </summary>
 <p><a id="claude-code"></a></p>
-<p>运行 <code>portico setup claude</code>。手动配置时，将 <code>env</code> 合并到 <code>~/.claude/settings.json</code>，重启 Claude Code。Messages 地址<strong>不加 <code>/v1</code></strong>。</p>
+<p>运行 <code>tollarch setup claude</code>。手动配置时，将 <code>env</code> 合并到 <code>~/.claude/settings.json</code>，重启 Claude Code。Messages 地址<strong>不加 <code>/v1</code></strong>。</p>
 <pre><code class="language-json">{
   &quot;env&quot;: {
     &quot;ANTHROPIC_BASE_URL&quot;: &quot;https://ai.example.com&quot;,
-    &quot;ANTHROPIC_AUTH_TOKEN&quot;: &quot;ptc_...&quot;,
+    &quot;ANTHROPIC_AUTH_TOKEN&quot;: &quot;tla_...&quot;,
     &quot;ANTHROPIC_MODEL&quot;: &quot;claude-sonnet-4-5&quot;
   }
 }
 </code></pre>
-<p>也可先设置 <code>PORTICO_API_KEY</code>，再从终端启动。</p>
+<p>也可先设置 <code>TOLLARCH_API_KEY</code>，再从终端启动。</p>
 <pre><code class="language-sh">ANTHROPIC_BASE_URL='https://ai.example.com' \
-ANTHROPIC_API_KEY=&quot;$PORTICO_API_KEY&quot; \
+ANTHROPIC_API_KEY=&quot;$TOLLARCH_API_KEY&quot; \
 claude --model claude-sonnet-4-5
 </code></pre>
 </details>
@@ -443,26 +489,26 @@ claude --model claude-sonnet-4-5
 <h4 id="codex-configtoml">Codex · config.toml</h4>
 </summary>
 <p><a id="codex"></a></p>
-<p><strong>自动配置</strong>　Codex 0.118 起，运行 <code>portico setup codex</code> 写入 <code>config.toml</code>，再运行 <code>codex</code>。</p>
+<p><strong>自动配置</strong>　Codex 0.118 起，运行 <code>tollarch setup codex</code> 写入 <code>config.toml</code>，再运行 <code>codex</code>。</p>
 <p><strong>手动配置</strong>　需 Codex 0.134 或更高版本。Windows 请从 <strong>客户端接入</strong> 复制。macOS 和 Linux 先保存密钥。</p>
-<pre><code class="language-sh">(umask 077; mkdir -p ~/.codex &amp;&amp; touch ~/.codex/portico.env &amp;&amp; chmod 600 ~/.codex/portico.env &amp;&amp;
-  printf 'export PORTICO_API_KEY=%s\n' 'ptc_...' &gt; ~/.codex/portico.env)
+<pre><code class="language-sh">(umask 077; mkdir -p ~/.codex &amp;&amp; touch ~/.codex/tollarch.env &amp;&amp; chmod 600 ~/.codex/tollarch.env &amp;&amp;
+  printf 'export TOLLARCH_API_KEY=%s\n' 'tla_...' &gt; ~/.codex/tollarch.env)
 </code></pre>
-<p>新建 <code>~/.codex/portico.config.toml</code>。Responses 地址<strong>带 <code>/v1</code></strong>。<code>auth</code> 自动读取密钥。</p>
+<p>新建 <code>~/.codex/tollarch.config.toml</code>。Responses 地址<strong>带 <code>/v1</code></strong>。<code>auth</code> 自动读取密钥。</p>
 <pre><code class="language-toml">model = &quot;gpt-5.4&quot;
-model_provider = &quot;portico&quot;
+model_provider = &quot;tollarch&quot;
 web_search = &quot;disabled&quot;
 
-[model_providers.portico]
-name = &quot;Portico&quot;
+[model_providers.tollarch]
+name = &quot;Tollarch&quot;
 base_url = &quot;https://ai.example.com/v1&quot;
 wire_api = &quot;responses&quot;
 
-[model_providers.portico.auth]
+[model_providers.tollarch.auth]
 command = &quot;sh&quot;
-args = [&quot;-c&quot;, &quot;. \&quot;$HOME/.codex/portico.env\&quot; &amp;&amp; printf %s \&quot;$PORTICO_API_KEY\&quot;&quot;]
+args = [&quot;-c&quot;, &quot;. \&quot;$HOME/.codex/tollarch.env\&quot; &amp;&amp; printf %s \&quot;$TOLLARCH_API_KEY\&quot;&quot;]
 </code></pre>
-<p>若 <code>config.toml</code> 有旧的 <code>[profiles.portico]</code>，先移除该节。运行 <code>codex --profile portico</code>。</p>
+<p>若 <code>config.toml</code> 有旧的 <code>[profiles.tollarch]</code>，先移除该节。运行 <code>codex --profile tollarch</code>。</p>
 <ul>
 <li><strong>模型</strong>　可选已授权的 OpenAI 或 Claude 模型。非 OpenAI 模型用本地上下文压缩。</li>
 <li><strong>400</strong>　转为 Messages 时，<code>previous_response_id</code>、<code>conversation</code> 和后台模式在发送前被拒绝。</li>
@@ -510,29 +556,29 @@ args = [&quot;-c&quot;, &quot;. \&quot;$HOME/.codex/portico.env\&quot; &amp;&amp
 <h4 id="opencode-opencodejson">OpenCode · opencode.json</h4>
 </summary>
 <p><a id="opencode"></a></p>
-<p>运行 <code>portico setup opencode</code>，或将 <strong>手动配置</strong> 中的内容合并到 <code>~/.config/opencode/opencode.json</code>。</p>
+<p>运行 <code>tollarch setup opencode</code>，或将 <strong>手动配置</strong> 中的内容合并到 <code>~/.config/opencode/opencode.json</code>。</p>
 </details>
 <details>
 <summary>
 <h4 id="pi-modelsjson">Pi · models.json</h4>
 </summary>
 <p><a id="pi"></a></p>
-<p>运行 <code>portico setup pi</code>，或将 <strong>手动配置</strong> 中的供应商合并到 <code>~/.pi/agent/models.json</code>。在 Pi 中用 <code>/model</code> 选择模型。</p>
+<p>运行 <code>tollarch setup pi</code>，或将 <strong>手动配置</strong> 中的供应商合并到 <code>~/.pi/agent/models.json</code>。在 Pi 中用 <code>/model</code> 选择模型。</p>
 </details>
 <details>
 <summary>
 <h4 id="deepseek-harnessdsh">DeepSeek Harness（dsh）</h4>
 </summary>
 <p><a id="deepseek-harness"></a></p>
-<p><code>dsh</code> 0.3.0 起可运行 <code>portico setup dsh</code>。选 <strong>手动配置</strong> 时，先用页面命令将密钥存入 <code>~/.dsh/.env</code>，再把配置追加到 <code>~/.dsh/cordis.patch.yml</code>。</p>
+<p><code>dsh</code> 0.3.0 起可运行 <code>tollarch setup dsh</code>。选 <strong>手动配置</strong> 时，先用页面命令将密钥存入 <code>~/.dsh/.env</code>，再把配置追加到 <code>~/.dsh/cordis.patch.yml</code>。</p>
 </details>
 <details>
 <summary>
 <h4 id="gemini-cli">Gemini CLI</h4>
 </summary>
 <p><a id="gemini-cli-与-google-genai-sdk"></a></p>
-<p>运行 <code>portico setup gemini-cli</code>。手动配置时，在 <code>~/.gemini/.env</code> 中加入密钥和地址，<strong>不加 <code>/v1beta</code></strong>。</p>
-<pre><code class="language-sh">GEMINI_API_KEY=ptc_...
+<p>运行 <code>tollarch setup gemini-cli</code>。手动配置时，在 <code>~/.gemini/.env</code> 中加入密钥和地址，<strong>不加 <code>/v1beta</code></strong>。</p>
+<pre><code class="language-sh">GEMINI_API_KEY=tla_...
 GOOGLE_GEMINI_BASE_URL=https://ai.example.com
 </code></pre>
 <p>将下列设置合并到 <code>~/.gemini/settings.json</code>。<code>chat-base</code> 去掉了无法转给非 Gemini 模型的 <code>topK</code> 和思考设置。</p>
@@ -563,8 +609,8 @@ GOOGLE_GEMINI_BASE_URL=https://ai.example.com
 </summary>
 <p><a id="sdk-key"></a></p>
 <p>同事直接调 API 时，点 <strong>个人密钥</strong> → <strong>创建密钥</strong> → 填名称 → <strong>创建</strong> → <strong>复制密钥</strong>。</p>
-<p>在运行示例的终端中，将 <code>ptc_...</code> 换成你自己的密钥。<strong>不要把密钥发到聊天里或提交到仓库。</strong></p>
-<pre><code class="language-sh">export PORTICO_API_KEY=&quot;ptc_...&quot;
+<p>在运行示例的终端中，将 <code>tla_...</code> 换成你自己的密钥。<strong>不要把密钥发到聊天里或提交到仓库。</strong></p>
+<pre><code class="language-sh">export TOLLARCH_API_KEY=&quot;tla_...&quot;
 </code></pre>
 </details>
 <details>
@@ -572,9 +618,9 @@ GOOGLE_GEMINI_BASE_URL=https://ai.example.com
 <h4 id="openai-sdk">OpenAI SDK</h4>
 </summary>
 <p><a id="openai-sdk-与-cursor"></a></p>
-<p>Chat Completions 和 Responses 的地址<strong>带 <code>/v1</code></strong>。请求头用 <code>Authorization: Bearer ptc_...</code>。</p>
+<p>Chat Completions 和 Responses 的地址<strong>带 <code>/v1</code></strong>。请求头用 <code>Authorization: Bearer tla_...</code>。</p>
 <pre><code class="language-sh">export OPENAI_BASE_URL=&quot;https://ai.example.com/v1&quot;
-export OPENAI_API_KEY=&quot;$PORTICO_API_KEY&quot;
+export OPENAI_API_KEY=&quot;$TOLLARCH_API_KEY&quot;
 </code></pre>
 <pre><code class="language-python">import os
 import httpx
@@ -582,7 +628,7 @@ from openai import OpenAI
 
 client = OpenAI(
     base_url=&quot;https://ai.example.com/v1&quot;,
-    api_key=os.environ[&quot;PORTICO_API_KEY&quot;],
+    api_key=os.environ[&quot;TOLLARCH_API_KEY&quot;],
     max_retries=0,
     http_client=httpx.Client(follow_redirects=False),
 )
@@ -598,9 +644,9 @@ print(reply.choices[0].message.content)
 <h4 id="anthropic-sdk-messages">Anthropic SDK · Messages</h4>
 </summary>
 <p><a id="anthropic-sdk"></a></p>
-<p>Messages 地址<strong>不加 <code>/v1</code></strong>。请求头用 <code>x-api-key: ptc_...</code> 或 <code>Authorization: Bearer ptc_...</code>。</p>
+<p>Messages 地址<strong>不加 <code>/v1</code></strong>。请求头用 <code>x-api-key: tla_...</code> 或 <code>Authorization: Bearer tla_...</code>。</p>
 <pre><code class="language-sh">export ANTHROPIC_BASE_URL=&quot;https://ai.example.com&quot;
-export ANTHROPIC_API_KEY=&quot;$PORTICO_API_KEY&quot;
+export ANTHROPIC_API_KEY=&quot;$TOLLARCH_API_KEY&quot;
 </code></pre>
 <pre><code class="language-python">import os
 import httpx
@@ -608,7 +654,7 @@ from anthropic import Anthropic
 
 client = Anthropic(
     base_url=&quot;https://ai.example.com&quot;,
-    api_key=os.environ[&quot;PORTICO_API_KEY&quot;],
+    api_key=os.environ[&quot;TOLLARCH_API_KEY&quot;],
     max_retries=0,
     http_client=httpx.Client(follow_redirects=False),
 )
@@ -631,7 +677,7 @@ from google import genai
 from google.genai import types
 
 client = genai.Client(
-    api_key=os.environ[&quot;PORTICO_API_KEY&quot;],
+    api_key=os.environ[&quot;TOLLARCH_API_KEY&quot;],
     http_options=types.HttpOptions(
         base_url=&quot;https://ai.example.com&quot;,
         api_version=&quot;v1beta&quot;,
@@ -652,9 +698,9 @@ print(resp.text)
 <h4 id="gemini-api-curl">Gemini API · curl</h4>
 </summary>
 <p><a id="gemini-api"></a></p>
-<p>用 <code>x-goog-api-key: ptc_...</code> 或 <code>Authorization: Bearer ptc_...</code>。<strong>密钥只放请求头。</strong> 即使已有请求头，<code>?key=</code>（含空值和大小写变体）也会在认证前返回 400。</p>
+<p>用 <code>x-goog-api-key: tla_...</code> 或 <code>Authorization: Bearer tla_...</code>。<strong>密钥只放请求头。</strong> 即使已有请求头，<code>?key=</code>（含空值和大小写变体）也会在认证前返回 400。</p>
 <pre><code class="language-sh">curl -q --max-redirs 0 --retry 0 -fsSL 'https://ai.example.com/v1beta/models/gemini-2.5-pro:generateContent' \
-  -H &quot;x-goog-api-key: $PORTICO_API_KEY&quot; \
+  -H &quot;x-goog-api-key: $TOLLARCH_API_KEY&quot; \
   -H 'Content-Type: application/json' \
   --data '{&quot;contents&quot;:[{&quot;role&quot;:&quot;user&quot;,&quot;parts&quot;:[{&quot;text&quot;:&quot;Say hello in one sentence.&quot;}]}],&quot;generationConfig&quot;:{&quot;maxOutputTokens&quot;:256}}'
 </code></pre>
@@ -670,7 +716,7 @@ print(resp.text)
 <p><a href="connect-provider.html">接入供应商</a> · <a href="limits-and-billing.html">上限与账单</a> · <a href="roadmap.html">路线图</a> · <a href="../../site-docs/member-setup.html">English</a></p>
       <nav class="docs-pager" aria-label="文章导航">
       <a class="pager-link" href="connect-provider.html"><small>上一篇</small><strong>← 接入供应商</strong></a>
-      <a class="pager-link pager-next" href="limits-and-billing.html"><small>下一篇</small><strong>花费上限与费用 →</strong></a>
+      <a class="pager-link pager-next" href="shared-budget.html"><small>下一篇</small><strong>核对共用额度下的周报费用 →</strong></a>
       </nav>
     </article>
     <aside class="docs-toc" aria-label="本页目录">
@@ -687,14 +733,15 @@ print(resp.text)
     </aside>
   </div>
   <footer class="site-footer">
-    <div>Portico · 组织自托管的 AI 网关</div>
+    <div>Tollarch · 团队共用的自托管 AI 网关</div>
     <div class="footer-links">
       <a href="../../zh/index.html#docs">文档</a>
-      <a href="../../zh/site-docs/invariants.html">不变量</a>
+      <a href="../../zh/site-docs/invariants.html">工程约束</a>
       <a href="../../zh/site-docs/known-limitations.html">已知限制</a>
-      <a href="https://github.com/caoergou/portico/releases">Releases</a>
-      <a href="https://github.com/caoergou/portico/blob/main/SECURITY.md">Security</a>
-      <a href="https://github.com/caoergou/portico/blob/main/LICENSE">Apache-2.0</a>
+      <a href="../../sitemap.xml">网站地图</a>
+      <a href="https://github.com/caoergou/tollarch/releases">发布记录</a>
+      <a href="https://github.com/caoergou/tollarch/blob/main/SECURITY.md">安全政策</a>
+      <a href="https://github.com/caoergou/tollarch/blob/main/LICENSE">Apache-2.0</a>
     </div>
   </footer>
 <script>
@@ -716,13 +763,6 @@ document.querySelectorAll('pre > code').forEach(code => {
   });
   code.parentElement.appendChild(btn);
 });
-const views = document.querySelectorAll('.switcher button');
-views.forEach(button => button.addEventListener('click', () => {
-  views.forEach(view => {
-    view.setAttribute('aria-pressed', String(view === button));
-    document.getElementById(view.getAttribute('aria-controls')).hidden = view !== button;
-  });
-}));
 </script>
 </body>
 </html>

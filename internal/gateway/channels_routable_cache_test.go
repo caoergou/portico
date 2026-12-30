@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/seal"
+	"github.com/caoergou/tollarch/internal/seal"
 )
 
 func resetSealedValidationCacheForTest() {
@@ -122,7 +122,7 @@ func TestChannelRoutableSealedCacheInvalidatesOnEnvChange(t *testing.T) {
 	k2 := testSealKey(63)
 	kWrong := testSealKey(64)
 
-	// 场景 1：PORTICO_CREDENTIAL_SEAL_KEYS 变更、清空与错误密钥切换。
+	// 场景 1：TOLLARCH_CREDENTIAL_SEAL_KEYS 变更、清空与错误密钥切换。
 	t.Setenv(seal.EnvSealKeys, "k1:"+k1)
 	t.Setenv(seal.EnvSealKey, "")
 	t.Setenv(seal.EnvPreviousSealKey, "")
@@ -159,7 +159,7 @@ func TestChannelRoutableSealedCacheInvalidatesOnEnvChange(t *testing.T) {
 		t.Fatalf("falling back to unrelated EnvSealKey must fail closed with unopenable_credential, got problem=%q", ch.configurationProblem())
 	}
 
-	// 场景 3：PORTICO_CREDENTIAL_SEAL_KEY + PORTICO_PREVIOUS_CREDENTIAL_SEAL_KEY 轮转与撤销。
+	// 场景 3：TOLLARCH_CREDENTIAL_SEAL_KEY + TOLLARCH_PREVIOUS_CREDENTIAL_SEAL_KEY 轮转与撤销。
 	t.Setenv(seal.EnvSealKeys, "")
 	t.Setenv(seal.EnvSealKey, k1)
 	t.Setenv(seal.EnvPreviousSealKey, "")
@@ -176,13 +176,13 @@ func TestChannelRoutableSealedCacheInvalidatesOnEnvChange(t *testing.T) {
 		t.Fatalf("expected routable with primary=k2 previous=k1, got problem=%q", legacyCh.configurationProblem())
 	}
 
-	// 清除 PORTICO_PREVIOUS_CREDENTIAL_SEAL_KEY 后必须立即失效并 fail-closed。
+	// 清除 TOLLARCH_PREVIOUS_CREDENTIAL_SEAL_KEY 后必须立即失效并 fail-closed。
 	t.Setenv(seal.EnvPreviousSealKey, "")
 	if legacyCh.routable() || legacyCh.configurationProblem() != "unopenable_credential" {
 		t.Fatalf("clearing EnvPreviousSealKey must fail closed with unopenable_credential, got problem=%q", legacyCh.configurationProblem())
 	}
 
-	// 清除 PORTICO_CREDENTIAL_SEAL_KEY 后必须立即返回 missing_seal_key。
+	// 清除 TOLLARCH_CREDENTIAL_SEAL_KEY 后必须立即返回 missing_seal_key。
 	t.Setenv(seal.EnvSealKey, "")
 	if legacyCh.routable() || legacyCh.configurationProblem() != "missing_seal_key" {
 		t.Fatalf("clearing EnvSealKey must fail closed with missing_seal_key, got problem=%q", legacyCh.configurationProblem())
@@ -450,7 +450,7 @@ func BenchmarkChannelRoutable10Sealed(b *testing.B) {
 func BenchmarkChannelRoutable10PlainEnv(b *testing.B) {
 	channels := make([]Channel, 10)
 	for i := range channels {
-		envName := fmt.Sprintf("PORTICO_CHANNEL_KEY_BENCH_%d", i)
+		envName := fmt.Sprintf("TOLLARCH_CHANNEL_KEY_BENCH_%d", i)
 		b.Setenv(envName, fmt.Sprintf("sk-plain-bench-%02d-1234567890", i))
 		channels[i] = Channel{
 			ID:            fmt.Sprintf("ch-bench-plain-%d", i),

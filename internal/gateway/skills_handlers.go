@@ -12,9 +12,9 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/mcp"
-	"github.com/caoergou/portico/internal/skills"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/mcp"
+	"github.com/caoergou/tollarch/internal/skills"
 )
 
 func (g *Gateway) skill(id string) *skills.Skill {
@@ -41,8 +41,8 @@ type wellKnownAgentSkillsIndex struct {
 // handleWellKnownAgentSkills implements RFC 8615 /.well-known/agent-skills/index.json
 // following the agentskills.io discovery schema with sha256 digests and ETag caching.
 func (g *Gateway) handleWellKnownAgentSkills(w http.ResponseWriter, r *http.Request) {
-	if w.Header().Get("X-Portico-Request-Id") == "" {
-		w.Header().Set("X-Portico-Request-Id", newID())
+	if w.Header().Get("X-Tollarch-Request-Id") == "" {
+		w.Header().Set("X-Tollarch-Request-Id", newID())
 	}
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		w.Header().Set("Allow", "GET, HEAD")
@@ -164,7 +164,7 @@ var errNoSkill = errors.New("no such skill")
 // that only recognize task markers from request headers.
 func (g *Gateway) withHeaderBilling(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		ctx, err := g.withHeaderAttribution(r, false)
+		ctx, err := g.withHeaderAttribution(r)
 		if err != nil {
 			writeErr(w, err)
 			return
@@ -206,7 +206,7 @@ func (g *Gateway) handleSkills(w http.ResponseWriter, r *http.Request) {
 func (g *Gateway) handleSkill(w http.ResponseWriter, r *http.Request) {
 	b, s, id, err := g.readSkill(r.Context(), principalFrom(r.Context()), r.PathValue("id"), "")
 	if id != "" {
-		w.Header().Set("X-Portico-Request-Id", id)
+		w.Header().Set("X-Tollarch-Request-Id", id)
 	}
 	if err != nil {
 		writeSkillErr(w, err)
@@ -218,7 +218,7 @@ func (g *Gateway) handleSkill(w http.ResponseWriter, r *http.Request) {
 func (g *Gateway) handleSkillFile(w http.ResponseWriter, r *http.Request) {
 	b, _, id, err := g.readSkill(r.Context(), principalFrom(r.Context()), r.PathValue("id"), r.PathValue("path"))
 	if id != "" {
-		w.Header().Set("X-Portico-Request-Id", id)
+		w.Header().Set("X-Tollarch-Request-Id", id)
 	}
 	if err != nil {
 		writeSkillErr(w, err)
@@ -238,8 +238,8 @@ func (g *Gateway) handleSkillsArchive(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, s := range list {
 		call, err := g.begin(r.Context(), p, "skill:"+s.ID)
-		if call != nil && w.Header().Get("X-Portico-Request-Id") == "" {
-			w.Header().Set("X-Portico-Request-Id", call.RequestID)
+		if call != nil && w.Header().Get("X-Tollarch-Request-Id") == "" {
+			w.Header().Set("X-Tollarch-Request-Id", call.RequestID)
 		}
 		if err == nil {
 			g.finish(r.Context(), call, g.plugin(s.ID), "", map[string]float64{"pull": 1}, nil)
@@ -250,7 +250,7 @@ func (g *Gateway) handleSkillsArchive(w http.ResponseWriter, r *http.Request) {
 	w.Write(b)
 }
 
-// handlePullScript needs no key: the script itself reads PORTICO_API_KEY.
+// handlePullScript needs no key: the script itself reads TOLLARCH_API_KEY.
 func (g *Gateway) handlePullScript(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/x-shellscript; charset=utf-8")
 	w.Write([]byte(skills.PullScript(g.baseURL(r))))

@@ -11,7 +11,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/caoergou/portico/internal/model"
+	"github.com/caoergou/tollarch/internal/model"
 )
 
 func addSupplierTestRoute(t *testing.T, e *env, connID, supplierID, publicModel, upstreamModel string, protocol modelAPI, handler http.HandlerFunc) *atomic.Int32 {
@@ -211,11 +211,11 @@ func TestGatewaySupplierReasoningRewritesWarningsAndRefusals(t *testing.T) {
 			tc.checkUpstream(t, gotUpstream)
 			mu.Unlock()
 
-			// Every rewrite must be visible in Warning + X-Portico-Warning headers AND recorded on meter.Attempt.Warnings.
+			// Every rewrite must be visible in Warning + X-Tollarch-Warning headers AND recorded on meter.Attempt.Warnings.
 			warnHeaders := w.Header().Values("Warning")
-			porticoWarn := w.Header().Get("X-Portico-Warning")
-			if len(warnHeaders) == 0 || !strings.HasPrefix(warnHeaders[0], `299 portico "`) || porticoWarn == "" {
-				t.Fatalf("expected Warning and X-Portico-Warning headers, got Warning=%v X-Portico-Warning=%q", warnHeaders, porticoWarn)
+			tollarchWarn := w.Header().Get("X-Tollarch-Warning")
+			if len(warnHeaders) == 0 || !strings.HasPrefix(warnHeaders[0], `299 tollarch "`) || tollarchWarn == "" {
+				t.Fatalf("expected Warning and X-Tollarch-Warning headers, got Warning=%v X-Tollarch-Warning=%q", warnHeaders, tollarchWarn)
 			}
 			rows := mustLedgerRecent(t, e.g.Ledger, "bob", 1)
 			if len(rows) != 1 || len(rows[0].Attempts) != 1 || len(rows[0].Attempts[0].Warnings) == 0 {
@@ -258,12 +258,12 @@ func TestGatewaySupplierReasoningRewritesWarningsAndRefusals(t *testing.T) {
 			if w.Code != http.StatusBadRequest || tc.hits.Load() != 0 {
 				t.Fatalf("path=%s expected 400 with 0 upstream hits, got code=%d hits=%d body=%s", tc.path, w.Code, tc.hits.Load(), w.Body.String())
 			}
-			if w.Header().Get("X-Portico-Request-Id") == "" {
-				t.Fatalf("missing X-Portico-Request-Id on 400 refusal")
+			if w.Header().Get("X-Tollarch-Request-Id") == "" {
+				t.Fatalf("missing X-Tollarch-Request-Id on 400 refusal")
 			}
 		}
 
-		// Hidden-provider mode (show_providers=false): warnings and 400 refusals never leak supplier IDs or X-Portico-Provider.
+		// Hidden-provider mode (show_providers=false): warnings and 400 refusals never leak supplier IDs or X-Tollarch-Provider.
 		e.g.setVisibilityCache(e.g.Access.SQLiteStore(), false, 1)
 		qwenHits := addSupplierTestRoute(t, e, "qwen-hidden", "qwen", "hidden-qwen", "qwen-plus", chatAPI, poolReply(chatAPI))
 		reqHidden := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"model":"hidden-qwen","reasoning_effort":"medium","messages":[{"role":"user","content":"hi"}]}`))
@@ -275,10 +275,10 @@ func TestGatewaySupplierReasoningRewritesWarningsAndRefusals(t *testing.T) {
 		if wHidden.Code != http.StatusOK || qwenHits.Load() != 1 {
 			t.Fatalf("hidden qwen status=%d hits=%d body=%s", wHidden.Code, qwenHits.Load(), wHidden.Body.String())
 		}
-		if wHidden.Header().Get("X-Portico-Provider") != "" {
-			t.Fatalf("X-Portico-Provider leaked under show_providers=false: %v", wHidden.Header())
+		if wHidden.Header().Get("X-Tollarch-Provider") != "" {
+			t.Fatalf("X-Tollarch-Provider leaked under show_providers=false: %v", wHidden.Header())
 		}
-		warnJoined := strings.ToLower(wHidden.Header().Get("X-Portico-Warning") + " " + strings.Join(wHidden.Header().Values("Warning"), " "))
+		warnJoined := strings.ToLower(wHidden.Header().Get("X-Tollarch-Warning") + " " + strings.Join(wHidden.Header().Values("Warning"), " "))
 		if !strings.Contains(warnJoined, "enable_thinking=true") || strings.Contains(warnJoined, "qwen") || strings.Contains(warnJoined, "alibaba") {
 			t.Fatalf("expected supplier-neutral warning under show_providers=false, got %q", warnJoined)
 		}
@@ -308,12 +308,12 @@ func TestGatewayMultiTurnResponsesToolCallRestoresReasoningOnDeepSeekAndMoonshot
 						if stream {
 							w.Header().Set("Content-Type", "text/event-stream")
 							fmt.Fprint(w, `data: {"id":"t1","choices":[{"index":0,"delta":{"reasoning_content":"step 1 reasoning trace"}}],"usage":null}`+"\n\n")
-							fmt.Fprint(w, `data: {"id":"t1","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_abc","function":{"name":"lookup","arguments":"{\"q\":\"portico\"}"}}]},"finish_reason":"tool_calls"}],"usage":{"prompt_tokens":12,"completion_tokens":9}}`+"\n\n")
+							fmt.Fprint(w, `data: {"id":"t1","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_abc","function":{"name":"lookup","arguments":"{\"q\":\"tollarch\"}"}}]},"finish_reason":"tool_calls"}],"usage":{"prompt_tokens":12,"completion_tokens":9}}`+"\n\n")
 							fmt.Fprint(w, "data: [DONE]\n\n")
 							return
 						}
 						w.Header().Set("Content-Type", "application/json")
-						fmt.Fprint(w, `{"id":"t1","choices":[{"index":0,"finish_reason":"tool_calls","message":{"role":"assistant","content":"","reasoning_content":"step 1 reasoning trace","tool_calls":[{"id":"call_abc","type":"function","function":{"name":"lookup","arguments":"{\"q\":\"portico\"}"}}]}}],"usage":{"prompt_tokens":12,"completion_tokens":9}}`)
+						fmt.Fprint(w, `{"id":"t1","choices":[{"index":0,"finish_reason":"tool_calls","message":{"role":"assistant","content":"","reasoning_content":"step 1 reasoning trace","tool_calls":[{"id":"call_abc","type":"function","function":{"name":"lookup","arguments":"{\"q\":\"tollarch\"}"}}]}}],"usage":{"prompt_tokens":12,"completion_tokens":9}}`)
 						return
 					}
 					// Turn 2: Simulate real DeepSeek / Moonshot strict validation: require non-empty reasoning_content on prior assistant tool-call message!
@@ -353,7 +353,7 @@ func TestGatewayMultiTurnResponsesToolCallRestoresReasoningOnDeepSeekAndMoonshot
 					"stream":    stream,
 					"reasoning": map[string]any{"effort": "high"},
 					"tools":     tools,
-					"input":     "Look up portico",
+					"input":     "Look up tollarch",
 				})
 				req1 := httptest.NewRequest(http.MethodPost, "/v1/responses", strings.NewReader(string(t1Body)))
 				req1.Header.Set("Authorization", "Bearer kb")
@@ -413,7 +413,7 @@ func TestGatewayMultiTurnResponsesToolCallRestoresReasoningOnDeepSeekAndMoonshot
 					"stream": stream,
 					"tools":  tools,
 					"input": []any{
-						map[string]any{"type": "message", "role": "user", "content": "Look up portico"},
+						map[string]any{"type": "message", "role": "user", "content": "Look up tollarch"},
 						reasoningItem,
 						funcCallItem,
 						map[string]any{"type": "function_call_output", "call_id": "call_abc", "output": "found"},
@@ -438,7 +438,7 @@ func TestGatewayMultiTurnResponsesToolCallRestoresReasoningOnDeepSeekAndMoonshot
 					"model": "managed/think-pool",
 					"tools": tools,
 					"input": []any{
-						map[string]any{"type": "message", "role": "user", "content": "Look up portico"},
+						map[string]any{"type": "message", "role": "user", "content": "Look up tollarch"},
 						funcCallItem,
 						map[string]any{"type": "function_call_output", "call_id": "call_abc", "output": "found"},
 					},
@@ -487,8 +487,8 @@ func TestGatewayMultiTurnResponsesToolCallRestoresReasoningOnDeepSeekAndMoonshot
 				"reasoning": map[string]any{"effort": "high"},
 				"tools":     []any{map[string]any{"type": "function", "name": "lookup", "parameters": map[string]any{"type": "object"}}},
 				"input": []any{
-					map[string]any{"type": "message", "role": "user", "content": "Look up portico"},
-					map[string]any{"type": "function_call", "id": "fc_0", "call_id": "call_abc", "name": "lookup", "arguments": `{"q":"portico"}`},
+					map[string]any{"type": "message", "role": "user", "content": "Look up tollarch"},
+					map[string]any{"type": "function_call", "id": "fc_0", "call_id": "call_abc", "name": "lookup", "arguments": `{"q":"tollarch"}`},
 					map[string]any{"type": "function_call_output", "call_id": "call_abc", "output": "found"},
 				},
 			})
@@ -498,7 +498,7 @@ func TestGatewayMultiTurnResponsesToolCallRestoresReasoningOnDeepSeekAndMoonshot
 			w := httptest.NewRecorder()
 			e.g.Handler().ServeHTTP(w, req)
 			e.g.Bus.Wait()
-			if w.Code != http.StatusOK || !strings.Contains(w.Header().Get("X-Portico-Warning"), "disabled thinking") {
+			if w.Code != http.StatusOK || !strings.Contains(w.Header().Get("X-Tollarch-Warning"), "disabled thinking") {
 				t.Fatalf("expected 200 OK with disabled-thinking warning, got code=%d hdr=%v body=%s", w.Code, w.Header(), w.Body.String())
 			}
 		})

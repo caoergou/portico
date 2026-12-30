@@ -71,7 +71,7 @@ describe("portal session", () => {
       expect(init.headers.has("Authorization")).toBe(false)
     }
     expect(hasPortalKey()).toBe(false)
-    send.mockResolvedValueOnce(Response.json({}, { headers: { "X-Portico-Request-Id": "fixture" } }))
+    send.mockResolvedValueOnce(Response.json({}, { headers: { "X-Tollarch-Request-Id": "fixture" } }))
     await expect(loadMe()).rejects.toMatchObject({ requestId: "fixture" })
     send.mockResolvedValueOnce(new Response(null, { status: 401 }))
     expect(await loadMe()).toBeNull()

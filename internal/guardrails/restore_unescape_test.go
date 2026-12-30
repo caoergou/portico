@@ -70,7 +70,7 @@ func TestStreamRestorerUnicodeAngleUnescapeAndNestedToolArgs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(marshaledResp), `\u003c\u003cPORTICO_SECRET_`) {
+	if !strings.Contains(string(marshaledResp), `\u003c\u003cTOLLARCH_SECRET_`) {
 		t.Fatalf("expected Go json.Marshal to produce \\u003c escapes: %s", marshaledResp)
 	}
 

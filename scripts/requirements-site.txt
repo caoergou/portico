@@ -1,0 +1,4 @@
+# The Python-Markdown version that builds the pages in docs/.
+# `make check-site` in CI compares what it builds with the committed pages, so a
+# change of this version comes with the pages that the new version builds.
+Markdown==3.8.1

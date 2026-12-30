@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/quota"
+	"github.com/caoergou/tollarch/internal/quota"
 )
 
 // countQueries puts a proxy before the server of dsn that counts the statements it is sent.

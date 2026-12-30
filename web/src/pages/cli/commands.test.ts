@@ -12,7 +12,7 @@ import { en, zhCN } from "@/i18n/cli"
 import { everydayCommands, installCommand, placeCommand, removeCommand, sampleOutput, simpleSetupCommand, updateCommand } from "./commands"
 import samples from "./samples.json"
 
-const go = (name: string) => read(join(repoRoot, "cmd/portico", name))
+const go = (name: string) => read(join(repoRoot, "cmd/tollarch", name))
 const main = go("main.go")
 const help = main.slice(main.indexOf("Commands:\n"), main.indexOf("version          Print"))
 const documented = [...help.matchAll(/^ {2}([a-z]+)/gm)].map((m) => m[1]).concat("version")
@@ -20,18 +20,18 @@ const documented = [...help.matchAll(/^ {2}([a-z]+)/gm)].map((m) => m[1]).concat
 // The flags each command defines, read from its flag set.
 function flagsOf(command: string): string[] {
   const source = ["main.go", "login_cmd.go", "update_cmd.go", "portal_cmds.go"].map(go).join("\n")
-  const start = source.indexOf(`flag.NewFlagSet("portico ${command}"`)
+  const start = source.indexOf(`flag.NewFlagSet("tollarch ${command}"`)
   expect(start, command).toBeGreaterThan(0)
   return [...source.slice(start, source.indexOf("fs.Parse(", start)).matchAll(/fs\.(?:String|Bool)\("([\w-]+)"/g)].map((m) => m[1])
 }
 
 const builds: Build[] = ["darwin/arm64", "darwin/amd64", "linux/amd64", "windows/amd64"].map((target) => {
   const [os, arch] = target.split("/")
-  return { os, arch, filename: `portico-${os}-${arch}${os === "windows" ? ".exe" : ""}`, url: "/connect/bin/" + target }
+  return { os, arch, filename: `tollarch-${os}-${arch}${os === "windows" ? ".exe" : ""}`, url: "/connect/bin/" + target }
 })
 
 describe("commands on the Command line page", () => {
-  it("exist in portico help with the flags they use", () => {
+  it("exist in tollarch help with the flags they use", () => {
     expect(documented).toEqual(["login", "setup", "reset", "status", "usage", "models", "update", "version"])
     const lines: string[] = []
     for (const base of ["https://ai.example.com", "http://ai.example.com"]) {
@@ -45,7 +45,7 @@ describe("commands on the Command line page", () => {
         lines.push(removeCommand(os), ...buildsFor(builds, os).map((build) => placeCommand(base, build)))
       }
     }
-    const commands = lines.flatMap((line) => line.split("\n")).filter((line) => line.startsWith("portico ")).map((line) => line.split(/;| && /)[0])
+    const commands = lines.flatMap((line) => line.split("\n")).filter((line) => line.startsWith("tollarch ")).map((line) => line.split(/;| && /)[0])
     // Every command of the tool is on the page, except the one that prints its version.
     expect([...new Set(commands.map((command) => command.split(/\s+/)[1]))].sort()).toEqual(documented.filter((name) => name !== "version").sort())
     for (const command of commands) {
@@ -57,12 +57,12 @@ describe("commands on the Command line page", () => {
   })
 
   it("show an example for each command, with the address of this gateway", () => {
-    // cmd/portico/samples_test.go compares the examples with the real output.
+    // cmd/tollarch/samples_test.go compares the examples with the real output.
     const commands = everydayCommands("http://gateway.test").map(([, command]) => command)
     expect(commands.map((command) => command.replace(" --allow-http", ""))).toEqual(Object.keys(samples))
     for (const command of commands) expect(sampleOutput("http://gateway.test", command)).not.toMatch(/ai\.example\.com|undefined/)
-    expect(sampleOutput("http://gateway.test", "portico login --allow-http")).toContain("http://gateway.test/cli/login?code=K7QF-29XM\n")
-    expect(sampleOutput("https://gateway.test", "portico status")).toContain("Spending limits:\n  Stops first: Monthly limit")
+    expect(sampleOutput("http://gateway.test", "tollarch login --allow-http")).toContain("http://gateway.test/cli/login?code=K7QF-29XM\n")
+    expect(sampleOutput("https://gateway.test", "tollarch status")).toContain("Spending limits:\n  Stops first: Monthly limit")
   })
 
   it("install and sign in with one line, and ask for HTTP explicitly", () => {
@@ -90,15 +90,15 @@ describe("commands on the Command line page", () => {
     expect(placeCommand("https://x.test", builds[0])).toContain("xattr -c")
   })
 
-  it("name every client that portico sets up", () => {
+  it("name every client that tollarch sets up", () => {
     for (const messages of [en, zhCN]) {
       for (const client of toolClients) expect(messages["cli.fact.clients"]).toContain(names[client].replace(" (dsh)", ""))
     }
   })
 
   it("name the line that the installer adds to a profile", () => {
-    const marker = "# Added by the portico installer"
-    expect(read(join(repoRoot, "internal/gateway/connect/connect.sh"))).toContain(`'${marker}' "$portico_path_line"`)
+    const marker = "# Added by the tollarch installer"
+    expect(read(join(repoRoot, "internal/gateway/connect/connect.sh"))).toContain(`'${marker}' "$tollarch_path_line"`)
     for (const messages of [en, zhCN]) expect(messages["cli.removePath"]).toContain(marker)
   })
 
@@ -114,7 +114,7 @@ describe("commands on the Command line page", () => {
       const result = spawnSync("bash", ["-ec", script], { env: { HOME: home, PATH: process.env.PATH }, encoding: "utf8" })
       expect(result.status, result.stderr).toBe(0)
       expect(result.stdout).toBe("login|--base|https://fixture.test|\nreset|--all|\n")
-      expect(existsSync(join(home, ".local/bin/portico"))).toBe(false)
+      expect(existsSync(join(home, ".local/bin/tollarch"))).toBe(false)
     } finally { rmSync(home, { recursive: true }) }
   })
 })

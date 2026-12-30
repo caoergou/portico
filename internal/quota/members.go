@@ -125,9 +125,9 @@ func memberTotals(ctx context.Context, tx *sql.Tx, out map[string]memberTotal, m
 		return err
 	}
 
-	query, args := `SELECT user_id, 1, currency, amount FROM quota_reservations WHERE `+holdWhere, append(users, "", timestamp(at))
+	query, args := `SELECT user_id, 1, currency, amount, usd_rate`+holdSource+`WHERE `+holdWhere, append(users, "", timestamp(at))
 	if anyOther {
-		query, args = `SELECT user_id, 0, currency, microdollars`+otherCurrencyRows+ledgerWhere+` UNION ALL `+query, append(ledgerArgs, args...)
+		query, args = `SELECT user_id, 0, currency, microdollars, NULL`+otherCurrencyRows+ledgerWhere+` UNION ALL `+query, append(ledgerArgs, args...)
 	}
 	rows, err = tx.QueryContext(ctx, query, args...)
 	if err != nil {
@@ -138,14 +138,15 @@ func memberTotals(ctx context.Context, tx *sql.Tx, out map[string]memberTotal, m
 		var user, from string
 		var isHold bool
 		var amount int64
-		err := rows.Scan(&user, &isHold, &from, &amount)
+		var rate sql.NullFloat64
+		err := rows.Scan(&user, &isHold, &from, &amount, &rate)
 		total := out[user]
 		if total.err != nil {
 			continue
 		}
 		var converted int64
 		if err == nil {
-			converted, err = convertSpend(amount, from, currency, isHold, rates)
+			converted, err = convertSpend(amount, from, currency, isHold, rate, rates)
 		}
 		into := &total.spent
 		if isHold {

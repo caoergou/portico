@@ -9,14 +9,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 func TestSlotCallersAcrossTargets(t *testing.T) {
 	e := limitsFixture(t)
 	now := time.Now().UTC()
-	slot := modelSlot{Name: "portico/coding", PrimaryModel: "alpha", FallbackModels: []string{"beta"}, Revision: 3}
+	slot := modelSlot{Name: "tollarch/coding", PrimaryModel: "alpha", FallbackModels: []string{"beta"}, Revision: 3}
 	rows := []Channel{slotChannel("alpha"), slotChannel("beta"), slotChannel("previous")}
 	for i := range rows {
 		rows[i].Revision = 7
@@ -102,7 +102,7 @@ func TestSlotCallerAccessUsesOriginalKeys(t *testing.T) {
 	old := slotRoute(t, e, "alpha", 1_000_000, poolReply(chatAPI))
 	next := slotRoute(t, e, "beta", 1_000_000, poolReply(chatAPI))
 	limitsRequest(t, e, "PUT", adminSlotsPath, "alice", "", createCoding, 200)
-	slot, _ := e.g.lookupSlot("portico/coding")
+	slot, _ := e.g.lookupSlot("tollarch/coding")
 	rows := e.g.channels.snapshot()
 	read := func() slotTraffic {
 		t.Helper()

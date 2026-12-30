@@ -31,6 +31,7 @@ import {
   limitsToday,
   memberMonths,
   nextReset,
+  overviewGroupNames,
   PENDING_CHANGED,
   presetRange,
   PRESETS,
@@ -160,10 +161,13 @@ export default function OverviewPage({ hash }: { hash: string }) {
             client: (name) => clientName(name, t),
             service: (user, service_account) => callerText({ user, service_account }, undefined, t),
             adminGroup: t("overview.flow.admin_group"),
+            group: overviewGroupNames(groups, t("overview.flow.admin_group"), t("people.defaultGroup"),
+              [t("overview.flow.other"), t("overview.flow.no_group"), t("overview.flow.group_unknown")],
+              ready.flows.flows.filter((flow) => !flow.group_unknown).map((flow) => flow.group)),
             unattributed: t("overview.flow.unattributed"),
           })
         : null,
-    [ready, requester, measure, t],
+    [ready, requester, measure, groups, t],
   )
 
   function reloadRange() {

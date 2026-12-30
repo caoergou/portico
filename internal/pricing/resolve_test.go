@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/catalog"
+	"github.com/caoergou/tollarch/internal/catalog"
 )
 
 func quote(currency string, in, out int64) catalog.CardCurrencyPrice {
@@ -70,7 +70,7 @@ func TestResolveOrder(t *testing.T) {
 // USD is the currency unless the account asks for another one that has a price.
 func TestResolveCurrency(t *testing.T) {
 	cat := catalog.NewEmbedded()
-	const beijing, both, usdOnly = "alibaba-cn", "deepseek-v4.1-flash", "qwen3.7-max"
+	const beijing, both, usdOnly = "alibaba-cn", "deepseek-v4.1-flash", "glm-5.2"
 	listed := listOf(both, quote("USD", 5_000_000, 6_000_000), time.Now())
 	cny := AccountBillingPolicy{PreferredCurrency: "CNY"}
 	for name, tc := range map[string]struct {
@@ -81,7 +81,7 @@ func TestResolveCurrency(t *testing.T) {
 	}{
 		"USD without a choice":                 {Request{Model: both}, SourceCatalog, "USD", 297_540},
 		"the account's currency":               {Request{Model: both, Policy: cny}, SourceCatalog, "CNY", 2_000_000},
-		"USD when the choice has no price":     {Request{Model: usdOnly, Policy: cny}, SourceCatalog, "USD", 1_650_000},
+		"USD when the choice has no price":     {Request{Model: usdOnly, Policy: cny}, SourceCatalog, "USD", 1_100_000},
 		"provider list":                        {Request{Model: both, Listed: listed}, SourceProvider, "USD", 5_000_000},
 		"provider list in a currency not used": {Request{Model: both, Listed: listed, Policy: cny}, SourceCatalog, "CNY", 2_000_000},
 	} {
@@ -120,16 +120,22 @@ func TestListedPriceTakesCachePricesOnlyFromTheSamePrice(t *testing.T) {
 func TestOffPeakDiscountAppliesOnce(t *testing.T) {
 	cat := catalog.NewEmbedded()
 	peak, off := time.Date(2026, 12, 24, 2, 0, 0, 0, time.UTC), time.Date(2026, 12, 24, 17, 0, 0, 0, time.UTC)
-	usage := Usage{"input_tokens": 1_000_000, "cache_read_tokens": 1_000_000, "output_tokens": 1_000_000}
-	cost := func(r ResolvedRates) int64 {
+	// What a million tokens of input, of cache reads and of output cost. The three
+	// are compared one by one: in a sum, one that rose hides one that fell.
+	cost := func(r ResolvedRates) (out [3]int64) {
 		t.Helper()
-		micro, _, pending := ComputeMicrodollars(r, usage)
-		if pending || micro == nil {
-			t.Fatalf("no cost: %+v", r)
+		for i, dim := range []string{"input_tokens", "cache_read_tokens", "output_tokens"} {
+			usage := Usage{"input_tokens": 0, "output_tokens": 0}
+			usage[dim] = 1_000_000
+			micro, _, pending := ComputeMicrodollars(r, usage)
+			if pending || micro == nil {
+				t.Fatalf("no cost of %s: %+v", dim, r)
+			}
+			out[i] = *micro
 		}
-		return *micro
+		return out
 	}
-	const full = 1_320_000 + 44_000 + 3_960_000
+	full, lower, quarter := [3]int64{1_320_000, 44_000, 3_960_000}, [3]int64{660_000, 22_000, 1_980_000}, [3]int64{330_000, 11_000, 990_000}
 	direct := Resolve(Request{Catalog: cat, CatalogID: "deepseek", Model: "deepseek-v4-pro"})
 	if got := cost(direct); got != full {
 		t.Fatalf("held: %d, want the peak price %d", got, full)
@@ -137,10 +143,10 @@ func TestOffPeakDiscountAppliesOnce(t *testing.T) {
 	if got := cost(direct.At(peak)); got != full {
 		t.Errorf("peak: %d, want %d", got, full)
 	}
-	if got := cost(direct.At(off)); got != full/2 {
-		t.Errorf("off-peak: %d, want %d", got, full/2)
+	if got := cost(direct.At(off)); got != lower {
+		t.Errorf("off-peak: %d, want %d", got, lower)
 	}
-	if got := cost(direct.At(off).At(off)); got != full/2 {
+	if got := cost(direct.At(off).At(off)); got != lower {
 		t.Errorf("the discount applied twice: %d", got)
 	}
 	if got := cost(direct); got != full {
@@ -148,22 +154,48 @@ func TestOffPeakDiscountAppliesOnce(t *testing.T) {
 	}
 	half := int64(5_000)
 	contract := Resolve(Request{Catalog: cat, CatalogID: "deepseek", Model: "deepseek-v4-pro", Policy: AccountBillingPolicy{CostFactorBPS: &half}})
-	if got := cost(contract.At(off)); got != full/4 {
-		t.Errorf("with the account's factor: %d, want %d", got, full/4)
+	if got := cost(contract.At(off)); got != quarter {
+		t.Errorf("with the account's factor: %d, want %d", got, quarter)
 	}
 	linked := Resolve(Request{Catalog: cat, CatalogID: "deepseek", Model: "deepseek-v4-pro-0102", BaseModel: "deepseek-v4-pro"})
-	if got := cost(linked.At(off)); linked.Source != SourceBaseModel || got != full/2 {
+	if got := cost(linked.At(off)); linked.Source != SourceBaseModel || got != lower {
 		t.Errorf("the accepted model's price: %s %d", linked.Source, got)
 	}
 	own := Resolve(Request{Catalog: cat, CatalogID: "deepseek", Model: "deepseek-v4-pro", Own: &RateCard{InputMicrodollarsPer1M: new(int64(7)), OutputMicrodollarsPer1M: new(int64(8))}})
 	if got := own.At(off); *got.InputMicrodollarsPer1M != 7 || *got.OutputMicrodollarsPer1M != 8 {
 		t.Errorf("an own price has no discount: %+v", got)
 	}
-	for id, want := range map[string]int64{"deepseek-v4-1-flash-261214": 1_000_000, "deepseek-v4-1-flash-261017": 1_000_000} {
+	// https://docs.volcengine.com/docs/ark/model-pricing?lang=zh (read 2026-12-29)
+	for _, id := range []string{"deepseek-v4-1-flash-261214", "deepseek-v4-1-flash-261017"} {
 		cny := Resolve(Request{Catalog: cat, CatalogID: "volcengine", Model: id, Policy: AccountBillingPolicy{PreferredCurrency: "CNY"}})
-		if got := cny.At(off); got.Currency != "CNY" || *got.InputMicrodollarsPer1M != want {
-			t.Errorf("%s: a CNY price that already is the lower one: %+v", id, got)
+		if got := cost(cny.At(peak)); cny.Currency != "CNY" || got != [3]int64{2_000_000, 40_000, 8_000_000} {
+			t.Errorf("%s: peak price in CNY: %d %+v", id, got, cny)
 		}
+		if got := cost(cny.At(off)); got != [3]int64{1_000_000, 20_000, 4_000_000} {
+			t.Errorf("%s: off-peak price in CNY: %d", id, got)
+		}
+		// A route of an earlier version that has the price because of the prefix of
+		// its name keeps the entry, and pays the peak price at every hour. The
+		// upgrade guide states these amounts.
+		prefixed := Request{Catalog: cat, Model: "volcengine/" + id, Policy: AccountBillingPolicy{PreferredCurrency: "CNY"}}
+		if prefixed.Official = PrefixLink(prefixed); prefixed.Official == nil {
+			t.Fatalf("%s: the prefix gives no price", id)
+		}
+		kept := Resolve(prefixed)
+		for name, at := range map[string]time.Time{"peak": peak, "off-peak": off} {
+			if got := cost(kept.At(at)); kept.Currency != "CNY" || got != [3]int64{2_000_000, 40_000, 8_000_000} {
+				t.Errorf("volcengine/%s, %s: %s %d", id, name, kept.Currency, got)
+			}
+		}
+	}
+	discounted, flat := priced("m", 1, 2), quote("CNY", 7_000_000, 14_000_000)
+	discounted.OffPeak, flat.Flat = direct.OffPeak, true
+	discounted.Prices = map[string]catalog.CardCurrencyPrice{"CNY": flat}
+	custom := catalog.New()
+	custom.SetModels("p", discounted)
+	kept := Resolve(Request{Catalog: custom, CatalogID: "p", Model: "m", Policy: AccountBillingPolicy{PreferredCurrency: "CNY"}})
+	if got := kept.At(off); got.Currency != "CNY" || *got.InputMicrodollarsPer1M != 7_000_000 {
+		t.Errorf("a CNY price that already is the lower one: %+v", got)
 	}
 	beijing := Resolve(Request{Catalog: cat, CatalogID: "alibaba-cn", Model: "deepseek-v4.1-flash", Policy: AccountBillingPolicy{PreferredCurrency: "CNY"}})
 	if *beijing.At(peak).InputMicrodollarsPer1M != 2_000_000 || *beijing.At(off).InputMicrodollarsPer1M != 1_000_000 || *beijing.At(off).OutputMicrodollarsPer1M != 4_000_000 {

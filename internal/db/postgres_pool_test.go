@@ -15,7 +15,7 @@ func TestOpenPostgresPoolDriverAndConfig(t *testing.T) {
 		t.Fatalf("expected pure-Go pgx driver to be registered in sql.Drivers(), got %v", sql.Drivers())
 	}
 
-	pool, err := OpenPostgresPool("postgres://portico:supersecret@127.0.0.1:5432/portico?sslmode=disable", PGPoolConfig{
+	pool, err := OpenPostgresPool("postgres://tollarch:supersecret@127.0.0.1:5432/tollarch?sslmode=disable", PGPoolConfig{
 		MaxOpenConns:    32,
 		MaxIdleConns:    12,
 		ConnMaxLifetime: 20 * time.Minute,
@@ -33,10 +33,10 @@ func TestOpenPostgresPoolDriverAndConfig(t *testing.T) {
 	// Reject non-postgres URLs and negative pool settings without leaking secrets.
 	badDSNs := []string{
 		"",
-		"/tmp/portico.db",
-		"sqlite:///tmp/portico.db",
-		"mysql://admin:topsecret@127.0.0.1:3306/portico",
-		"postgres://admin:topsecret@:99999/portico",
+		"/tmp/tollarch.db",
+		"sqlite:///tmp/tollarch.db",
+		"mysql://admin:topsecret@127.0.0.1:3306/tollarch",
+		"postgres://admin:topsecret@:99999/tollarch",
 	}
 	for _, dsn := range badDSNs {
 		p, err := OpenPostgresPool(dsn, DefaultPGPoolConfig())

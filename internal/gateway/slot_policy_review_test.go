@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 func replacementFixture(t *testing.T) *env {
@@ -66,7 +66,7 @@ func TestSlotPolicyReview(t *testing.T) {
 				e.g.Cfg.Groups["eng"] = group
 				blocked("billing")
 			case "legacy":
-				row := meter.Row{Time: time.Now().UTC().Add(-time.Minute), RequestID: "old-client", Origin: meter.OriginClient, User: "bob", KeyID: "kb", Client: "codex", Capability: "model:managed/alpha", RequestedModel: "portico/coding", SlotRevision: 1, Status: "ok", Attempts: []meter.Attempt{{Status: "ok", DeploymentID: "alpha", Revision: 1, UpstreamModel: "alpha", ClientProtocol: string(chatAPI), Stream: new(false)}}}
+				row := meter.Row{Time: time.Now().UTC().Add(-time.Minute), RequestID: "old-client", Origin: meter.OriginClient, User: "bob", KeyID: "kb", Client: "codex", Capability: "model:managed/alpha", RequestedModel: "tollarch/coding", SlotRevision: 1, Status: "ok", Attempts: []meter.Attempt{{Status: "ok", DeploymentID: "alpha", Revision: 1, UpstreamModel: "alpha", ClientProtocol: string(chatAPI), Stream: new(false)}}}
 				if err := e.g.Ledger.Record(row); err != nil {
 					t.Fatal(err)
 				}
@@ -109,7 +109,7 @@ func TestSlotPolicyReview(t *testing.T) {
 				requireSlotConfirmation(t, e, updateCoding, "tools")
 			case "streaming", "combined", "context":
 				a := meter.Attempt{Status: "ok", DeploymentID: "alpha", Revision: 1, UpstreamModel: "alpha", ClientProtocol: string(chatAPI), Stream: new(name != "context"), SlotNeeds: &meter.SlotNeeds{Tools: name == "combined"}, Dims: []meter.Dim{{Dim: "input_tokens", Quantity: 23}, {Dim: "cache_read_tokens", Quantity: 11}}}
-				if err := e.g.Ledger.Record(meter.Row{Time: time.Now().UTC().Add(-time.Minute), RequestID: "usage", Origin: meter.OriginClient, User: "bob", KeyID: "kb", Client: "codex", Capability: "model:managed/alpha", RequestedModel: "portico/coding", SlotRevision: 1, Status: "ok", Attempts: []meter.Attempt{a}}); err != nil {
+				if err := e.g.Ledger.Record(meter.Row{Time: time.Now().UTC().Add(-time.Minute), RequestID: "usage", Origin: meter.OriginClient, User: "bob", KeyID: "kb", Client: "codex", Capability: "model:managed/alpha", RequestedModel: "tollarch/coding", SlotRevision: 1, Status: "ok", Attempts: []meter.Attempt{a}}); err != nil {
 					t.Fatal(err)
 				}
 				switch name {

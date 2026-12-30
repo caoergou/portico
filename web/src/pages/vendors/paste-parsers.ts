@@ -66,7 +66,7 @@ function normalizeStructuredBase(rawBase: string, protocol: string | undefined, 
   if (!parsed || parsed.protocol !== "https:") return null
   let clean = h.sanitizeBaseURL(trimmed).url.replace(/\/+$/, "")
   if (protocol === "anthropic" && /\/v1$/i.test(clean) && !/\/api\/v1$/i.test(clean)) {
-    // Anthropic Messages protocol in Portico expects the origin/prefix before /v1/messages.
+    // Anthropic Messages protocol in Tollarch expects the origin/prefix before /v1/messages.
     clean = clean.replace(/\/v1$/i, "")
   }
   return h.endpoint(clean) ? clean : null

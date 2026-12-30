@@ -12,24 +12,24 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/auth"
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/config"
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/auth"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/config"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 func TestSelfhostManagedModelRequiresPilotGrant(t *testing.T) {
-	t.Setenv("PORTICO_PUBLIC_URL", "http://localhost:8080")
-	t.Setenv("PORTICO_OIDC_ISSUER", "http://localhost:9999")
-	t.Setenv("PORTICO_OIDC_CLIENT_ID", "test")
-	t.Setenv("PORTICO_OIDC_CLIENT_SECRET", "test")
-	t.Setenv("PORTICO_SESSION_SECRET", strings.Repeat("x", 32))
-	t.Setenv("PORTICO_ADMIN_SUB", "admin")
-	cfg, err := config.Load("../../deploy/selfhost/portico.yaml")
+	t.Setenv("TOLLARCH_PUBLIC_URL", "http://localhost:8080")
+	t.Setenv("TOLLARCH_OIDC_ISSUER", "http://localhost:9999")
+	t.Setenv("TOLLARCH_OIDC_CLIENT_ID", "test")
+	t.Setenv("TOLLARCH_OIDC_CLIENT_SECRET", "test")
+	t.Setenv("TOLLARCH_SESSION_SECRET", strings.Repeat("x", 32))
+	t.Setenv("TOLLARCH_ADMIN_SUB", "admin")
+	cfg, err := config.Load("../../deploy/selfhost/tollarch.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg.Database = filepath.Join(t.TempDir(), "portico.db")
+	cfg.Database = filepath.Join(t.TempDir(), "tollarch.db")
 	cfg.Groups["pilot"] = config.Group{Allow: []string{"model:managed/team-code"}}
 	cfg.Users = map[string]config.User{"group-member": {Groups: []string{"selfhost", "pilot"}}}
 
@@ -115,7 +115,7 @@ func TestSelfhostManagedModelRequiresPilotGrant(t *testing.T) {
 	request("POST", "/admin/api/requests/"+pending.ID, `{"approve":true}`, sessions["admin"], "", 200)
 	check("pilot-member", 200)
 	check("other-member", 403)
-	request("DELETE", "/admin/api/grants/pilot-member/model:managed/team-code", "", sessions["admin"], "", 200)
+	request("DELETE", "/admin/api/grants/pilot-member/model:managed/team-code?revision="+g.Access.Grants()["pilot-member"][0].Revision, "", sessions["admin"], "", 200)
 	check("pilot-member", 403)
 	if got := hits.Load(); got != 2 {
 		t.Fatalf("upstream received %d requests, want only the 2 authorized calls", got)

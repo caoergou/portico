@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
 // A settled request keeps its amount, its exchange rate and the rule that priced
@@ -31,7 +31,7 @@ func TestSettledAmountsStayWhenPricesAndRatesChange(t *testing.T) {
 	settle := func(request, version, tier string, at time.Time, rates pricing.ResolvedRates, u pricing.Usage, bps int64, share int) int64 {
 		t.Helper()
 		id, err := ledger.BeginAttempt(ctx, meter.AttemptIntent{RequestID: request, UserID: "alice", KeyID: "key-1", Capability: "model:m",
-			Plugin: "p", RequestedModel: "portico/coding", UpstreamModel: "m", Protocol: "anthropic", CreatedAt: at})
+			Plugin: "p", RequestedModel: "tollarch/coding", UpstreamModel: "m", Protocol: "anthropic", CreatedAt: at})
 		if err != nil {
 			t.Fatal(err)
 		}

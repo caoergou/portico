@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 func TestSlotEvidenceRecoveryPerClient(t *testing.T) {
@@ -17,7 +17,7 @@ func TestSlotEvidenceRecoveryPerClient(t *testing.T) {
 	a := meter.Attempt{Status: "ok", DeploymentID: "alpha", Revision: 1, UpstreamModel: "alpha", ClientProtocol: string(chatAPI), Stream: new(false), Dims: []meter.Dim{{Dim: "input_tokens", Quantity: 16}}}
 	add := func(id, client, key string, delta time.Duration) {
 		t.Helper()
-		row := meter.Row{Time: now.Add(delta), RequestID: id, Origin: meter.OriginClient, User: "bob", KeyID: key, Client: client, Capability: "model:managed/alpha", RequestedModel: "portico/coding", SlotRevision: 1, Status: "ok", Attempts: []meter.Attempt{a}}
+		row := meter.Row{Time: now.Add(delta), RequestID: id, Origin: meter.OriginClient, User: "bob", KeyID: key, Client: client, Capability: "model:managed/alpha", RequestedModel: "tollarch/coding", SlotRevision: 1, Status: "ok", Attempts: []meter.Attempt{a}}
 		if err := e.g.Ledger.Record(row); err != nil {
 			t.Fatal(err)
 		}
@@ -41,7 +41,7 @@ func TestSlotEvidenceRecoveryPerClient(t *testing.T) {
 
 func TestSlotNewTrafficInvalidatesSave(t *testing.T) {
 	e := replacementFixture(t)
-	current, _ := e.g.lookupSlot("portico/coding")
+	current, _ := e.g.lookupSlot("tollarch/coding")
 	next := current
 	next.PrimaryModel = "beta"
 	repo := e.g.configRepo()
@@ -63,7 +63,7 @@ func TestSlotNewTrafficInvalidatesSave(t *testing.T) {
 
 func TestSlotReopenFallbackOnly(t *testing.T) {
 	e := replacementFixture(t)
-	const edit = `{"name":"portico/coding","primary_model":"alpha","fallback_models":["beta"],"revision":1}`
+	const edit = `{"name":"tollarch/coding","primary_model":"alpha","fallback_models":["beta"],"revision":1}`
 	saveReviewedSlot(t, e, edit, getSlotDecision(t, e, edit), 200)
 	list := limitsRequest(t, e, "GET", adminSlotsPath, "alice", "", "", 200)
 	var got struct {

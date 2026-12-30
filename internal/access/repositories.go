@@ -6,12 +6,17 @@ import (
 	"encoding/json"
 	"time"
 
-	"github.com/caoergou/portico/internal/db"
+	"github.com/caoergou/tollarch/internal/db"
 )
 
-// RoutingRevisions identifies subscriptions in the last full routing snapshot.
+// RoutingRevisions identifies every account and proxy in the last routing snapshot.
 // A save can replace or remove rows, including rows the user did not edit.
-type RoutingRevisions map[string]uint64
+type RoutingRevisions struct {
+	Accounts map[string]uint64
+	Proxies  map[string]uint64
+	// Directory refreshes can change prices without advancing the account revision.
+	SyncState map[string]*string
+}
 
 // ConfigRepository defines the narrow control-plane configuration seam for
 // reading and atomically updating routing, slot, proxy, and policy settings.
@@ -24,8 +29,8 @@ type ConfigRepository interface {
 	ListProxies(ctx context.Context) ([]ProxyRecord, error)
 	LoadFeatureProbeBlobs(ctx context.Context) (map[string]json.RawMessage, error)
 	SyncFeatureProbeBlobs(ctx context.Context, blobs map[string]json.RawMessage) error
-	CommitRouting(ctx context.Context, expected RoutingRevisions, channels []ChannelRecord, probeBlobs map[string]json.RawMessage, proxies []ProxyRecord, auditEv *AuditEvent) error
-	CommitModelRename(ctx context.Context, expected RoutingRevisions, channels []ChannelRecord, probeBlobs map[string]json.RawMessage, proxies []ProxyRecord, rename ModelRename, ev AuditEvent) error
+	CommitRouting(ctx context.Context, expected *RoutingRevisions, channels []ChannelRecord, probeBlobs map[string]json.RawMessage, proxies []ProxyRecord, auditEv *AuditEvent) error
+	CommitModelRename(ctx context.Context, expected *RoutingRevisions, channels []ChannelRecord, probeBlobs map[string]json.RawMessage, proxies []ProxyRecord, rename ModelRename, ev AuditEvent) error
 	SettleOfficialPrices(ctx context.Context, prices []SettledPrice, audit func(linked map[string]bool) []AuditEvent) (int, error)
 	UpdateChannelSyncState(ctx context.Context, id string, revision uint64, syncStateJSON *string, ev AuditEvent, expected ...*string) (bool, error)
 	ModelSlots(ctx context.Context) ([]ModelSlot, error)

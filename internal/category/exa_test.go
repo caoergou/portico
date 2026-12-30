@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/model"
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/model"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
 func exaFixture(t *testing.T, handler http.HandlerFunc) *manifest.Manifest {
@@ -28,11 +28,11 @@ func exaFixture(t *testing.T, handler http.HandlerFunc) *manifest.Manifest {
 		m.Upstream.URL != "https://api.exa.ai/search" || m.Provides["rest"] != "/v1/search" || m.Supply["data_leaves_region"] != true {
 		t.Fatal("unexpected Exa manifest")
 	}
-	t.Setenv("PORTICO_SECRET_SEARCH_EXA_API_KEY", "")
+	t.Setenv("TOLLARCH_SECRET_SEARCH_EXA_API_KEY", "")
 	if len(NewRouter().Vendors([]*manifest.Manifest{m}, "web-search")) != 0 {
 		t.Fatal("Exa available without a key")
 	}
-	t.Setenv("PORTICO_SECRET_SEARCH_EXA_API_KEY", "fixture-marker")
+	t.Setenv("TOLLARCH_SECRET_SEARCH_EXA_API_KEY", "fixture-marker")
 	m.ProxyProfile = "direct"
 	srv := httptest.NewTLSServer(handler)
 	t.Cleanup(srv.Close)
@@ -128,7 +128,7 @@ func TestExaRejectsInvalidInputBeforeEgress(t *testing.T) {
 }
 
 func TestExaConfirmedRefusalFallsBack(t *testing.T) {
-	for status, tag := range map[int]string{429: "RATE_LIMIT_EXCEEDED", 503: "SERVICE_OVERLOADED"} {
+	for status, tag := range map[int]string{401: "INVALID_API_KEY", 429: "RATE_LIMIT_EXCEEDED", 503: "SERVICE_OVERLOADED"} {
 		t.Run(tag, func(t *testing.T) {
 			var hits atomic.Int32
 			m := exaFixture(t, func(w http.ResponseWriter, r *http.Request) {

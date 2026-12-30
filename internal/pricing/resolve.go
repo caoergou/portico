@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/catalog"
+	"github.com/caoergou/tollarch/internal/catalog"
 )
 
 // ListedPrice is a price that a provider's own model list stated.
@@ -207,7 +207,7 @@ func quoteRates(q catalog.CardCurrencyPrice, card catalog.ModelInfoCard) Resolve
 		offPeak = nil
 	}
 	var readAt *time.Time
-	if at := card.PricedAt; !at.IsZero() && q.Currency == "USD" { // another currency comes from Portico's own list
+	if at := card.PricedAt; !at.IsZero() && q.Currency == "USD" { // another currency comes from Tollarch's own list
 		readAt = &at
 	}
 	return ResolvedRates{
@@ -222,6 +222,7 @@ func quoteRates(q catalog.CardCurrencyPrice, card catalog.ModelInfoCard) Resolve
 		Tiers:                              tiers,
 		ExplicitCacheReadBps:               card.ExplicitCacheReadBps,
 		CacheWrite1hBps:                    card.CacheWrite1hBps,
+		splitWrites:                        card.ProviderID == "anthropic" && card.CacheWrite1hBps > 0,
 		ExplicitCacheReadMicrodollarsPer1M: copyInt64Ptr(q.ExplicitCacheReadMicrosPer1M),
 		CacheWrite1hMicrodollarsPer1M:      copyInt64Ptr(q.CacheWrite1hMicrosPer1M),
 	}
@@ -252,6 +253,7 @@ func fillCachePrices(listed *ResolvedRates, cat ResolvedRates) {
 	}
 	if listed.CacheWriteMicrodollarsPer1M == nil {
 		listed.CacheWrite1hBps = cat.CacheWrite1hBps
+		listed.splitWrites = cat.splitWrites
 		fill(&listed.CacheWrite1hMicrodollarsPer1M, cat.CacheWrite1hMicrodollarsPer1M)
 	}
 	fill(&listed.CacheReadMicrodollarsPer1M, cat.CacheReadMicrodollarsPer1M)
@@ -292,6 +294,10 @@ func (r ResolvedRates) At(t time.Time) ResolvedRates {
 
 // scaled multiplies the input prices, the cache included, and the output prices.
 func (r ResolvedRates) scaled(in, out int64) ResolvedRates {
+	if r.defaultWrites != nil {
+		source := r.defaultWrites.scaled(in, out)
+		r.defaultWrites = &source
+	}
 	r.InputMicrodollarsPer1M = scaleMicroRateBPS(r.InputMicrodollarsPer1M, in)
 	r.OutputMicrodollarsPer1M = scaleMicroRateBPS(r.OutputMicrodollarsPer1M, out)
 	for _, p := range []**int64{&r.CacheReadMicrodollarsPer1M, &r.CacheWriteMicrodollarsPer1M,

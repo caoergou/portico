@@ -11,8 +11,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/caoergou/portico/internal/model"
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/model"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
 func poolClientRequest(t *testing.T, e *env, client modelAPI) *httptest.ResponseRecorder {
@@ -98,7 +98,7 @@ func TestManagedRegisteredServerErrorFailover(t *testing.T) {
 			}
 			response := poolClientRequest(t, e, tc.client)
 			rows := mustLedgerRecent(t, e.g.Ledger, "bob", 10)
-			if len(rows) != 1 || rows[0].RequestID != response.Header().Get("X-Portico-Request-Id") || len(rows[0].Attempts) == 0 {
+			if len(rows) != 1 || rows[0].RequestID != response.Header().Get("X-Tollarch-Request-Id") || len(rows[0].Attempts) == 0 {
 				t.Fatalf("want one ledger row for the request: %+v", rows)
 			}
 			first := rows[0].Attempts[0]

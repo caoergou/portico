@@ -1,6 +1,7 @@
 package meter
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"database/sql"
@@ -9,13 +10,14 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/db"
-	"github.com/caoergou/portico/internal/quota/cost"
-	"github.com/caoergou/portico/internal/quota/hold"
+	"github.com/caoergou/tollarch/internal/db"
+	"github.com/caoergou/tollarch/internal/quota/cost"
+	"github.com/caoergou/tollarch/internal/quota/hold"
 )
 
 const (
@@ -170,7 +172,7 @@ func refusalFor(status string, r *cost.Refusal) *cost.Refusal {
 
 // Only a budget refusal uses raw_json now. Select this envelope alone so
 // old copies of entire rows stay out of memory.
-const refusalPrefix = `{"portico_budget_refusal_v1":`
+const refusalPrefix = `{"tollarch_budget_refusal_v1":`
 
 func encodeRefusal(r *cost.Refusal) string {
 	if !r.Valid() {
@@ -1173,7 +1175,7 @@ func (l *Ledger) EachCostRef(ctx context.Context, filter UsageFilter, quantities
 			}
 			r.Currency, r.CostPending = recordedCost(r.Currency, r.Microdollars, r.PriceSource, r.Status, pending != 0)
 			readList(dims, &r.Dims)
-			readList(attempts, &r.Attempts)
+			r.Attempts, r.AttemptsUnknown = readAttempts(attempts)
 			readList(skipped, &r.Skipped)
 			r.Plugin, _, _, _, _ = fillAttributionFromAttempts(r.Plugin, channelID, deploymentID, "", "", r.Attempts)
 			fn(ref, r)
@@ -1183,12 +1185,29 @@ func (l *Ledger) EachCostRef(ctx context.Context, filter UsageFilter, quantities
 }
 
 // readList reads a damaged list as empty, as in eventToRow.
-func readList[T any](raw []byte, into *[]T) {
+func readList[T any](raw []byte, into *[]T) (damaged bool) {
 	if len(raw) > 0 && string(raw) != "[]" {
 		if json.Unmarshal(raw, into) != nil {
 			*into = nil
+			return true
 		}
 	}
+	return false
+}
+
+// readAttempts keeps the same decoded evidence for attribution and costs.
+// A malformed list cannot prove that a call was made or ruled out. The JSON
+// decoder also accepts a null element as a zero-valued Attempt. Check just
+// the outer slots in that case: a null field inside an attempt is valid.
+func readAttempts(raw []byte) (attempts []Attempt, damaged bool) {
+	if readList(raw, &attempts) {
+		return nil, true
+	}
+	if len(attempts) != 0 && bytes.Contains(raw, []byte("null")) {
+		var slots []*struct{}
+		return attempts, json.Unmarshal(raw, &slots) != nil || slices.Contains(slots, nil)
+	}
+	return attempts, false
 }
 
 // HasRequestOutside reports whether a personal key of the member ever succeeded
@@ -1220,6 +1239,7 @@ type LastRequest struct {
 	// As in Row.
 	RequestID, Status, Error string
 	Called                   bool // a provider was called
+	AttemptsUnknown          bool // a failed request has unreadable attempt evidence
 }
 
 // LastRequests reads the newest request of each user, provider tests left out.
@@ -1240,7 +1260,10 @@ func (l *Ledger) LastRequests(ctx context.Context, users []string) (map[string]L
 				return
 			}
 			if !IsProbe(r.Capability) && r.Time.After(out[r.User].Time) {
-				out[r.User] = LastRequest{r.Time.UTC(), r.Client, r.RequestID, r.Status, r.Error, len(r.Attempts) > 0}
+				out[r.User] = LastRequest{
+					Time: r.Time.UTC(), Client: r.Client, RequestID: r.RequestID, Status: r.Status, Error: r.Error,
+					Called: len(r.Attempts) > 0 && !r.AttemptsUnknown, AttemptsUnknown: r.AttemptsUnknown,
+				}
 			}
 		})
 		return out, err
@@ -1253,10 +1276,12 @@ func (l *Ledger) LastRequests(ctx context.Context, users []string) (map[string]L
 		for _, user := range part {
 			args = append(args, user)
 		}
-		// One index lookup per user, however long the history is.
+		// One index lookup per user, however long the history is. Only
+		// failed requests need the attempt list to classify a refusal.
 		q := db.Rebind(storeDialect(st), `WITH wanted(user_id) AS (VALUES (?)`+strings.Repeat(", (?)", len(part)-1)+`)
 			SELECT e.user_id, e.created_at, COALESCE(e.client, ''), e.request_id, e.status, COALESCE(e.error_code, ''),
-				CASE WHEN COALESCE(e.attempts_json, '') IN ('', '[]', 'null') THEN 0 ELSE 1 END
+				CASE WHEN COALESCE(e.attempts_json, '') IN ('', '[]', 'null') THEN 0 ELSE 1 END,
+				CASE WHEN e.status NOT IN ('ok', 'succeeded', 'success', 'pending', 'inflight') THEN e.attempts_json END
 			FROM wanted JOIN ledger_events e ON e.id = (
 				SELECT newest.id FROM ledger_events newest WHERE newest.user_id = wanted.user_id AND newest.capability NOT LIKE ?
 				ORDER BY newest.created_at DESC, newest.id ASC LIMIT 1)`)
@@ -1264,7 +1289,8 @@ func (l *Ledger) LastRequests(ctx context.Context, users []string) (map[string]L
 			for rows.Next() {
 				var user, created string
 				var last LastRequest
-				if err := rows.Scan(&user, &created, &last.Client, &last.RequestID, &last.Status, &last.Error, &last.Called); err != nil {
+				var raw []byte
+				if err := rows.Scan(&user, &created, &last.Client, &last.RequestID, &last.Status, &last.Error, &last.Called, &raw); err != nil {
 					return err
 				}
 				at, err := parseTimeFlexible(created)
@@ -1272,6 +1298,11 @@ func (l *Ledger) LastRequests(ctx context.Context, users []string) (map[string]L
 					return err
 				}
 				last.Time = at.UTC()
+				if last.Called && len(raw) != 0 {
+					var attempts []Attempt
+					attempts, last.AttemptsUnknown = readAttempts(raw)
+					last.Called = !last.AttemptsUnknown && len(attempts) > 0
+				}
 				out[user] = last
 			}
 			return rows.Err()
@@ -1687,10 +1718,7 @@ func eventToRow(ev LedgerEvent) Row {
 	if ev.DimsJSON != "" && ev.DimsJSON != "[]" {
 		_ = json.Unmarshal([]byte(ev.DimsJSON), &dims)
 	}
-	var attempts []Attempt
-	if ev.AttemptsJSON != "" && ev.AttemptsJSON != "[]" {
-		readList([]byte(ev.AttemptsJSON), &attempts)
-	}
+	attempts, attemptsUnknown := readAttempts([]byte(ev.AttemptsJSON))
 	var skipped []SkippedChannel
 	if ev.SkippedJSON != "" && ev.SkippedJSON != "[]" {
 		_ = json.Unmarshal([]byte(ev.SkippedJSON), &skipped)
@@ -1735,6 +1763,7 @@ func eventToRow(ev LedgerEvent) Row {
 		RunID:              copyStringPtr(ev.RunID),
 		Dims:               dims,
 		Attempts:           attempts,
+		AttemptsUnknown:    attemptsUnknown,
 		Skipped:            skipped,
 		PricingVersion:     ev.PricingVersion,
 		BilledServiceTier:  ev.BilledServiceTier,

@@ -11,7 +11,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
 type geminiProtocolCodec struct{}
@@ -2070,16 +2070,6 @@ func (geminiProtocolCodec) NewStreamEncoder(w http.ResponseWriter, state *IRCode
 	}
 }
 
-func (e *geminiIRStreamEncoder) modelName() string {
-	if e.state != nil && e.state.PublicModel != "" {
-		return e.state.PublicModel
-	}
-	if e.state != nil {
-		return e.state.UpstreamModel
-	}
-	return ""
-}
-
 func (e *geminiIRStreamEncoder) ensureHeaders() {
 	if e.wroteClient {
 		return
@@ -2271,7 +2261,7 @@ func (e *geminiIRStreamEncoder) WriteEvent(ev CanonicalStreamEvent) error {
 		if uMeta := geminiUsageFromPricing(e.latestUsage); uMeta != nil {
 			frameObj["usageMetadata"] = uMeta
 		}
-		if m := e.modelName(); m != "" {
+		if m := e.state.modelName(); m != "" {
 			frameObj["modelVersion"] = m
 		}
 		e.sentTerminal = true

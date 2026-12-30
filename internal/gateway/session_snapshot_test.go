@@ -1,7 +1,7 @@
 package gateway
 
 import (
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/meter"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -28,11 +28,11 @@ func TestSessionQueryUsesActualLedger(t *testing.T) {
 func TestSessionQueryDoesNotInferConflictingHeaders(t *testing.T) {
 	e := limitsFixture(t)
 	slotRoute(t, e, "alpha", 1_000_000, poolReply(chatAPI))
-	limitsRequest(t, e, "PUT", adminSlotsPath, "alice", "", `{"name":"portico/coding","primary_model":"alpha","revision":0}`, 200)
+	limitsRequest(t, e, "PUT", adminSlotsPath, "alice", "", `{"name":"tollarch/coding","primary_model":"alpha","revision":0}`, 200)
 	r := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(slotChat))
 	r.Header.Set("Authorization", "Bearer kb")
-	r.Header.Set("X-Portico-Run-Id", "one")
-	r.Header.Set("X-Portico-Session-Id", "two")
+	r.Header.Set("X-Tollarch-Run-Id", "one")
+	r.Header.Set("X-Tollarch-Session-Id", "two")
 	r.Header.Set("User-Agent", "codex")
 	w := httptest.NewRecorder()
 	e.g.Handler().ServeHTTP(w, r)

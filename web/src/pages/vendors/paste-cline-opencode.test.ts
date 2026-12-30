@@ -143,7 +143,7 @@ describe("smart paste: OpenCode JSON", () => {
     const raw = JSON.stringify({
       $schema: "https://opencode.ai/config.json",
       provider: {
-        portico: {
+        tollarch: {
           npm: "@ai-sdk/openai-compatible",
           options: {
             baseURL: "https://gateway.example.invalid/v1",

@@ -14,10 +14,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
 // One reply costs 2 + 4 = 6 units at the prices of currencyRoute.
@@ -43,7 +43,12 @@ func currencyChat(model string) string {
 
 func setRates(t *testing.T, e *env, revision int, rates, display string) {
 	t.Helper()
-	limitsRequest(t, e, "PUT", limitsSettings, "alice", "", fmt.Sprintf(`{"revision":%d,"settings":{"timezone":"UTC","exchange_rates":%s,"display_currency":%q}}`, revision, rates, display), 200)
+	setRatesInZone(t, e, revision, rates, display, "UTC")
+}
+
+func setRatesInZone(t *testing.T, e *env, revision int, rates, display, zone string) {
+	t.Helper()
+	limitsRequest(t, e, "PUT", limitsSettings, "alice", "", fmt.Sprintf(`{"revision":%d,"settings":{"timezone":%q,"exchange_rates":%s,"display_currency":%q}}`, revision, zone, rates, display), 200)
 }
 
 func checkSettled(t *testing.T, ev meter.LedgerEvent, currency string, micros int64, native string, nativeMicros, bps int64) {
@@ -182,14 +187,14 @@ func TestExportShowsOriginalAndSettledCurrency(t *testing.T) {
 	}
 	cols := indexCSVColumns(records[0])
 	for id, want := range map[string][5]string{
-		unconverted.Header().Get("X-Portico-Request-Id"): {"6.000000", "CNY", "6.000000", "CNY", "1.0000"},
-		cny.Header().Get("X-Portico-Request-Id"):         {"0.840000", "USD", "6.000000", "CNY", "0.1400"},
-		usd.Header().Get("X-Portico-Request-Id"):         {"6.000000", "USD", "6.000000", "USD", "1.0000"},
+		unconverted.Header().Get("X-Tollarch-Request-Id"): {"6.000000", "CNY", "6.000000", "CNY", "1.0000"},
+		cny.Header().Get("X-Tollarch-Request-Id"):         {"0.840000", "USD", "6.000000", "CNY", "0.1400"},
+		usd.Header().Get("X-Tollarch-Request-Id"):         {"6.000000", "USD", "6.000000", "USD", "1.0000"},
 	} {
 		var got [5]string
 		for _, r := range records[1:] {
-			if r[cols["x_portico_request_id"]] == id {
-				got = [5]string{r[cols["BilledCost"]], r[cols["BillingCurrency"]], r[cols["x_portico_native_cost"]], r[cols["x_portico_native_currency"]], r[cols["x_portico_fx_rate"]]}
+			if r[cols["x_tollarch_request_id"]] == id {
+				got = [5]string{r[cols["BilledCost"]], r[cols["BillingCurrency"]], r[cols["x_tollarch_native_cost"]], r[cols["x_tollarch_native_currency"]], r[cols["x_tollarch_fx_rate"]]}
 			}
 		}
 		if got != want {
@@ -214,7 +219,7 @@ func TestDisplayCurrencySetting(t *testing.T) {
 	}
 	limitsRequest(t, e, "PUT", limitsSettings, "alice", "", `{"revision":0,"settings":{"timezone":"UTC","exchange_rates":{},"display_currency":"CNY"}}`, 400)
 	saved := limitsRequest(t, e, "PUT", limitsSettings, "alice", "", `{"revision":0,"settings":{"timezone":"UTC","exchange_rates":{"CNY":0.14},"display_currency":"CNY"}}`, 200)
-	events, err := e.g.Access.QueryAuditEvents(t.Context(), access.AuditQuery{RequestID: saved.Header().Get("X-Portico-Request-Id")})
+	events, err := e.g.Access.QueryAuditEvents(t.Context(), access.AuditQuery{RequestID: saved.Header().Get("X-Tollarch-Request-Id")})
 	if err != nil || len(events) != 1 || !reflect.DeepEqual(events[0].Changes, []access.AuditChange{
 		{Field: "exchange_rates", To: "CNY 0.14"}, {Field: "display_currency", From: "USD", To: "CNY"}}) {
 		t.Fatalf("audit: %+v %v", events, err)
@@ -357,10 +362,10 @@ func TestFullPortalCNYDisplayCurrencyAcceptance(t *testing.T) {
 	// 1. Configure a provider account whose default rate_card uses CNY, with a route inheriting it (no per-route RateCard).
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, millionTokens) }))
 	t.Cleanup(up.Close)
-	t.Setenv("PORTICO_CHANNEL_KEY_QWEN_CN", "sk-test-cny-123456")
+	t.Setenv("TOLLARCH_CHANNEL_KEY_QWEN_CN", "sk-test-cny-123456")
 	makeConn := func(rev, depRev int, enabled bool) string {
 		return fmt.Sprintf(`{
-			"id":"qwen-cn","revision":%d,"name":"Qwen CN","provider":"custom","base_url":%q,"credential_env":"PORTICO_CHANNEL_KEY_QWEN_CN",
+			"id":"qwen-cn","revision":%d,"name":"Qwen CN","provider":"custom","base_url":%q,"credential_env":"TOLLARCH_CHANNEL_KEY_QWEN_CN",
 			"default_groups":["eng"],"weight":1,
 			"rate_card":{"currency":"CNY","input_microdollars_per_1m":2000000,"output_microdollars_per_1m":8000000},
 			"deployments":[{"id":"qwen-plus-chat","revision":%d,"name":"Qwen Plus","protocol":"openai-chat","public_model":"qwen-plus","upstream_model":"qwen-plus","priority":10,"enabled":%t}]
@@ -507,5 +512,82 @@ func TestFullPortalCNYDisplayCurrencyAcceptance(t *testing.T) {
 	}
 	if len(ov.Cost) != 1 || math.Abs(ov.Cost["USD"]-1.12) > 1e-9 {
 		t.Fatalf("overview cost = %+v, want {USD: 1.12} (including settled CNY tool call)", ov.Cost)
+	}
+}
+
+func TestHeldAttemptKeepsExchangeRate(t *testing.T) {
+	for _, tc := range []struct {
+		name, before, after string
+		first, next         int64
+	}{
+		{"rise", "0.14", "0.28", 840_000, 1_680_000},
+		{"fall", "0.28", "0.14", 1_680_000, 840_000},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := limitsFixture(t)
+			started, release := make(chan struct{}), make(chan struct{})
+			var calls atomic.Int32
+			slotRoute(t, e, "alpha", 1, func(w http.ResponseWriter, r *http.Request) {
+				if calls.Add(1) == 1 {
+					close(started)
+					select {
+					case <-release:
+					case <-r.Context().Done():
+						return
+					}
+				}
+				fmt.Fprint(w, `{"choices":[{"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],"usage":{"prompt_tokens":1,"completion_tokens":10}}`)
+			})
+			// Ten output tokens at the requested cap cost exactly six CNY.
+			var ch Channel
+			for _, c := range e.g.channels.snapshot() {
+				if c.ID == "alpha" {
+					ch = c
+				}
+			}
+			ch.RateCard = &pricing.RateCard{Currency: "CNY", InputMicrodollarsPer1M: new(int64), OutputMicrodollarsPer1M: new(int64(600_000_000_000))}
+			if _, err := e.g.saveChannel(ch, false); err != nil {
+				t.Fatal(err)
+			}
+			setRates(t, e, 0, `{"CNY":`+tc.before+`}`, "USD")
+			limitsRequest(t, e, "PUT", limitsMember+"bob", "alice", "", `{"revision":0,"limits":[{"period":"daily","currency":"USD","amount":2000000}]}`, 200)
+			result := make(chan *httptest.ResponseRecorder, 1)
+			send := func() *httptest.ResponseRecorder {
+				return limitsResponse(e, "POST", "/v1/chat/completions", "", "kb", currencyChat("alpha"))
+			}
+			go func() { result <- send() }()
+			func() {
+				defer close(release)
+				select {
+				case <-started:
+				case w := <-result:
+					t.Fatalf("no provider call: status %d", w.Code)
+				case <-time.After(10 * time.Second):
+					t.Fatal("provider was not reached")
+				}
+				checkHold := func() {
+					t.Helper()
+					if l := readLimitsMember(t, e, "kb", "").Limits[0]; l.Held == nil || *l.Held != tc.first {
+						if l.Held == nil {
+							t.Fatal("missing held amount")
+						}
+						t.Fatalf("want %d USD micros held, got %d", tc.first, *l.Held)
+					}
+				}
+				checkHold()
+				setRates(t, e, 1, `{"CNY":`+tc.after+`}`, "USD")
+				checkHold()
+				if w := send(); w.Code != 402 || calls.Load() != 1 {
+					t.Fatalf("overlapping call: status %d, calls %d", w.Code, calls.Load())
+				}
+			}()
+			w := <-result
+			checkSettled(t, limitsLedgerEvent(t, e, w), "USD", tc.first, "CNY", 6_000_000, tc.first/600)
+			if l := readLimitsMember(t, e, "kb", "").Limits[0]; l.Spent == nil || *l.Spent != tc.first || l.Held == nil || *l.Held != 0 {
+				t.Fatalf("unexpected USD limit after settlement: %+v", l)
+			}
+			limitsRequest(t, e, "PUT", limitsMember+"bob", "alice", "", `{"revision":1,"limits":[{"period":"daily","currency":"USD","amount":3000000}]}`, 200)
+			checkSettled(t, limitsLedgerEvent(t, e, send()), "USD", tc.next, "CNY", 6_000_000, tc.next/600)
+		})
 	}
 }

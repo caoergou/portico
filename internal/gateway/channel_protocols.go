@@ -1,6 +1,6 @@
 package gateway
 
-import "github.com/caoergou/portico/internal/provider"
+import "github.com/caoergou/tollarch/internal/provider"
 
 type channelProtocol struct {
 	ID       string              `json:"id"`
@@ -14,7 +14,7 @@ var channelProtocols = []channelProtocol{
 	{"openai-responses", "Responses", "/responses", provider.Endpoints("openai-responses")},
 	{"anthropic", "Anthropic Messages", "/v1/messages", provider.Endpoints("anthropic")},
 	{"gemini", "Google Gemini", "/models/{model}:generateContent", provider.Endpoints("gemini")},
-	{"portico-decision", "Portico Decision API", "/v1/decisions", provider.Endpoints("portico-decision")},
+	{"tollarch-decision", "Tollarch Decision API", "/v1/decisions", provider.Endpoints("tollarch-decision")},
 }
 
 var channelPresets = provider.Presets()

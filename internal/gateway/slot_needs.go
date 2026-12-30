@@ -1,6 +1,6 @@
 package gateway
 
-import "github.com/caoergou/portico/internal/meter"
+import "github.com/caoergou/tollarch/internal/meter"
 
 // Read the original declaration before any protocol conversion. A tool
 // result in the conversation does not declare a tool for this request.

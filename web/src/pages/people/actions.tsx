@@ -115,7 +115,7 @@ export function Action<T>({ path, label, name, prompt, method = "POST", body = {
   </>
 }
 
-export const LIMITS_CHANGED = "portico:limits-changed"
+export const LIMITS_CHANGED = "tollarch:limits-changed"
 
 /** The default of a group for each of its members. */
 export function Limits({ path, limitsZone, updated, onDirtyChange }: { path: string; group: Group; limitsZone?: string; updated?: () => void; onDirtyChange?: (dirty: boolean) => void }) {

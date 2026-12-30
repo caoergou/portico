@@ -8,7 +8,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/caoergou/portico/internal/db"
+	"github.com/caoergou/tollarch/internal/db"
 )
 
 // schemaDomainDDL returns the canonical Schema v1 domain and metadata table DDL
@@ -19,7 +19,7 @@ func schemaDomainDDL(d db.Dialect) []string {
 		oidcClaimsCol = "claims_json TEXT NOT NULL CHECK (json_type(claims_json) = 'array')"
 	}
 	stmts := []string{
-		`CREATE TABLE IF NOT EXISTS portico_upgrade_metadata (
+		`CREATE TABLE IF NOT EXISTS tollarch_upgrade_metadata (
 			name TEXT PRIMARY KEY,
 			value TEXT NOT NULL
 		)`,
@@ -333,6 +333,10 @@ func schemaDomainDDL(d db.Dialect) []string {
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_quota_reservations_user ON quota_reservations(user_id, currency, created_at)`,
 		`CREATE INDEX IF NOT EXISTS idx_quota_reservations_expires ON quota_reservations(expires_at)`,
+		`CREATE TABLE IF NOT EXISTS quota_reservation_usd (
+			hold_id TEXT PRIMARY KEY REFERENCES quota_reservations(request_id) ON DELETE CASCADE,
+			usd_rate TEXT NOT NULL
+		)`,
 		`CREATE TABLE IF NOT EXISTS quota_released (
 			request_id TEXT PRIMARY KEY,
 			user_id TEXT NOT NULL,
@@ -517,18 +521,18 @@ func postgresMigrationsDDL() []string {
 			IF (SELECT version FROM schema_migrations WHERE id = 1) = 1 THEN
 				ALTER TABLE groups ADD COLUMN IF NOT EXISTS shared_pool_currency TEXT NOT NULL DEFAULT 'USD';
 				ALTER TABLE api_keys ADD COLUMN IF NOT EXISTS sub_budget_currency TEXT NOT NULL DEFAULT 'USD';
-				INSERT INTO portico_upgrade_metadata(name, value) VALUES ('minimum_program_2', 'v0.1.0')
+				INSERT INTO tollarch_upgrade_metadata(name, value) VALUES ('minimum_program_2', 'v0.1.0')
 					ON CONFLICT (name) DO UPDATE SET value = excluded.value;
 				UPDATE schema_migrations SET version = 2 WHERE id = 1 AND version = 1;
 			END IF;
 		END
 		$v2$`,
-		`INSERT INTO portico_upgrade_metadata(name, value) VALUES ('minimum_program_2', 'v0.1.0') ON CONFLICT (name) DO NOTHING`,
+		`INSERT INTO tollarch_upgrade_metadata(name, value) VALUES ('minimum_program_2', 'v0.1.0') ON CONFLICT (name) DO NOTHING`,
 	}
 }
 
 // PostgresSchemaDDL returns the complete idempotent PostgreSQL schema statements
-// (base Schema v1 plus numbered forward migrations) for all Portico tables.
+// (base Schema v1 plus numbered forward migrations) for all Tollarch tables.
 func PostgresSchemaDDL() []string {
 	head := []string{
 		`CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -541,7 +545,9 @@ func PostgresSchemaDDL() []string {
 	return append(out, postgresMigrationsDDL()...)
 }
 
-func applyDomainSchema(ctx context.Context, d db.Dialect, exec db.TxExecer) error {
+// A pool or a dedicated connection owns one transaction for the whole
+// batch. When the caller already supplies a transaction, it owns the commit.
+func runSchema(ctx context.Context, d db.Dialect, exec db.TxExecer, apply func(context.Context, db.Dialect, db.TxExecer) error) error {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -550,6 +556,47 @@ func applyDomainSchema(ctx context.Context, d db.Dialect, exec db.TxExecer) erro
 	}
 	if exec == nil {
 		return errors.New("nil target sql execer")
+	}
+	starter, ok := exec.(interface {
+		BeginTx(context.Context, *sql.TxOptions) (*sql.Tx, error)
+	})
+	var owned *sql.Tx
+	if ok {
+		var opts *sql.TxOptions
+		if d == db.DialectPostgres {
+			opts = &sql.TxOptions{Isolation: sql.LevelReadCommitted}
+		}
+		tx, err := starter.BeginTx(ctx, opts)
+		if err != nil {
+			return fmt.Errorf("begin schema transaction (%s): %w", d, err)
+		}
+		defer tx.Rollback()
+		exec, owned = tx, tx
+	}
+	// CREATE INDEX IF NOT EXISTS can lock even an existing table. Keep
+	// writers out before taking any table lock: a reservation can touch
+	// quota_released and quota_reservations in the opposite order.
+	if d == db.DialectPostgres {
+		if _, err := exec.ExecContext(ctx, "SELECT pg_advisory_xact_lock($1)", pgWriteLockKey); err != nil {
+			return fmt.Errorf("lock schema for writes: %w", err)
+		}
+	}
+	if err := apply(ctx, d, exec); err != nil || owned == nil {
+		return err
+	}
+	if err := owned.Commit(); err != nil {
+		return fmt.Errorf("commit schema transaction (%s): %w", d, err)
+	}
+	return nil
+}
+
+func applyDomainSchema(ctx context.Context, d db.Dialect, exec db.TxExecer) error {
+	return runSchema(ctx, d, exec, createDomainTables)
+}
+
+func createDomainTables(ctx context.Context, d db.Dialect, exec db.TxExecer) error {
+	if err := renameLegacyMetadata(ctx, d, exec); err != nil {
+		return fmt.Errorf("upgrade metadata (%s): %w", d, err)
 	}
 	for _, stmt := range schemaDomainDDL(d) {
 		sqlStmt := db.Rebind(d, stmt)
@@ -560,17 +607,37 @@ func applyDomainSchema(ctx context.Context, d db.Dialect, exec db.TxExecer) erro
 	return nil
 }
 
-// ApplyTargetSchema applies the complete Portico Schema v1 idempotently onto exec for dialect d.
+// ApplyTargetSchema prepares a new or supported target for migration.
 func ApplyTargetSchema(ctx context.Context, d db.Dialect, exec db.TxExecer) error {
-	if ctx == nil {
-		ctx = context.Background()
-	}
-	if err := d.Validate(); err != nil {
-		return err
-	}
-	if exec == nil {
-		return errors.New("nil target sql execer")
-	}
+	return applyTargetSchemaForProgram(ctx, d, exec, "")
+}
+
+func applyTargetSchemaForProgram(ctx context.Context, d db.Dialect, exec db.TxExecer, programVersion string) error {
+	return runSchema(ctx, d, exec, func(ctx context.Context, d db.Dialect, exec db.TxExecer) error {
+		// Check under the same write lock and on the same connection as
+		// setup. Even CREATE IF NOT EXISTS can change a newer database.
+		q, ok := exec.(db.RowQuerier)
+		if !ok {
+			return errors.New("cannot read the target schema version")
+		}
+		query := "SELECT EXISTS (SELECT 1 FROM sqlite_schema WHERE name='schema_migrations' COLLATE NOCASE AND type <> 'trigger')"
+		if d == db.DialectPostgres {
+			query = "SELECT to_regclass('schema_migrations') IS NOT NULL"
+		}
+		var tracked bool
+		if err := q.QueryRowContext(ctx, query).Scan(&tracked); err != nil {
+			return fmt.Errorf("inspect %s schema_migrations: %w", d, err)
+		}
+		if tracked {
+			if err := verifyTargetSchemaVersionForProgram(ctx, d, q, programVersion); err != nil {
+				return err
+			}
+		}
+		return createTargetSchema(ctx, d, exec)
+	})
+}
+
+func createTargetSchema(ctx context.Context, d db.Dialect, exec db.TxExecer) error {
 	for _, stmt := range []string{
 		`CREATE TABLE IF NOT EXISTS schema_migrations (
 			id INTEGER PRIMARY KEY CHECK (id = 1),
@@ -582,7 +649,7 @@ func ApplyTargetSchema(ctx context.Context, d db.Dialect, exec db.TxExecer) erro
 			return fmt.Errorf("apply target schema (%s): %w", d, err)
 		}
 	}
-	if err := applyDomainSchema(ctx, d, exec); err != nil {
+	if err := createDomainTables(ctx, d, exec); err != nil {
 		return err
 	}
 	return applyTargetMigrations(ctx, d, exec)
@@ -620,7 +687,7 @@ func applyTargetMigrations(ctx context.Context, d db.Dialect, exec db.TxExecer) 
 				}
 			}
 		}
-		if _, err := exec.ExecContext(ctx, `INSERT INTO portico_upgrade_metadata(name, value) VALUES ('minimum_program_2', 'v0.1.0') ON CONFLICT(name) DO UPDATE SET value = excluded.value`); err != nil {
+		if _, err := exec.ExecContext(ctx, `INSERT INTO tollarch_upgrade_metadata(name, value) VALUES ('minimum_program_2', 'v0.1.0') ON CONFLICT(name) DO UPDATE SET value = excluded.value`); err != nil {
 			return fmt.Errorf("record target minimum_program_2: %w", err)
 		}
 		if _, err := exec.ExecContext(ctx, `UPDATE schema_migrations SET version = 2 WHERE id = 1 AND version < 2`); err != nil {
@@ -645,14 +712,14 @@ func verifyTargetSchemaVersionForProgram(ctx context.Context, d db.Dialect, q db
 	maxVersion := int64(sqliteSchemaVersion + len(sqliteMigrations))
 	if ver > maxVersion {
 		var minimum string
-		_ = q.QueryRowContext(ctx, db.Rebind(d, `SELECT value FROM portico_upgrade_metadata WHERE name = ?`), fmt.Sprintf("minimum_program_%d", ver)).Scan(&minimum)
+		_ = q.QueryRowContext(ctx, db.Rebind(d, `SELECT value FROM tollarch_upgrade_metadata WHERE name = ?`), fmt.Sprintf("minimum_program_%d", ver)).Scan(&minimum)
 		return unsupportedSchemaVersionError(d.String(), ver, maxVersion, minimum, programVersion)
 	}
 	return nil
 }
 
 // OpenPostgresStore opens a PostgreSQL-backed *SQLiteStore using pgx/v5/stdlib,
-// applies pool options from PORTICO_DB_* env vars when poolCfg is zero, and runs
+// applies pool options from TOLLARCH_DB_* env vars when poolCfg is zero, and runs
 // Schema v1 initialization + forward-only version verification under an advisory lock.
 func OpenPostgresStore(ctx context.Context, dsn string, poolCfg db.PGPoolConfig) (*SQLiteStore, error) {
 	return openPostgresStore(ctx, dsn, poolCfg, "")
@@ -679,7 +746,7 @@ func openPostgresStore(ctx context.Context, dsn string, poolCfg db.PGPoolConfig,
 		return nil, errors.New("connect postgres database failed")
 	}
 	if err := db.WithMigrationLock(ctx, db.DialectPostgres, pool, func(mCtx context.Context) error {
-		if err := ApplyTargetSchema(mCtx, db.DialectPostgres, pool); err != nil {
+		if err := applyTargetSchemaForProgram(mCtx, db.DialectPostgres, pool, programVersion); err != nil {
 			return err
 		}
 		return verifyTargetSchemaVersionForProgram(mCtx, db.DialectPostgres, pool, programVersion)

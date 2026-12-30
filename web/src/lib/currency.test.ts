@@ -98,7 +98,8 @@ describe("one display currency everywhere", () => {
 describe("a unit price", () => {
   it("has two decimals from 1 up and three significant digits below", () => {
     for (const [value, text] of [[12.797568, "12.80"], [1, "1.00"], [0.431561, "0.432"], [0.0375, "0.0375"], [0.5, "0.50"],
-      [0.99999, "1.00"], [0.0000012345, "0.00000123"], [0, "0.00"], [1234.5, "1,234.50"]] as const) expect(unitAmount(value)).toBe(text)
+      [0.99999, "1.00"], [0.0000012345, "0.00000123"], [1e-18, "0.000000000000000001"],
+      [1.2345e-21, "1.23e-21"], [0, "0.00"], [1234.5, "1,234.50"]] as const) expect(unitAmount(value)).toBe(text)
   })
 
   it("writes the currency once per pair", () => {

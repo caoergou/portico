@@ -6,7 +6,7 @@ import (
 	"errors"
 	"slices"
 
-	"github.com/caoergou/portico/internal/db"
+	"github.com/caoergou/tollarch/internal/db"
 )
 
 // Write transactions on PostgreSQL, from the widest lock to the narrowest.

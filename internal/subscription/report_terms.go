@@ -9,7 +9,7 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/caoergou/portico/internal/extension"
+	"github.com/caoergou/tollarch/internal/extension"
 )
 
 var subjectID = regexp.MustCompile(`^(acct|proj)_[0-9a-f]{32}$`)

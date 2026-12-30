@@ -1,9 +1,10 @@
+import { currencyCode } from "@/lib/currency"
 import type { HealthVerdict } from "@/pages/status/health"
 import type { Account, Routes } from "@/pages/overview/overview-data"
 
 // The window the page announces after an administrator decides something, so
 // the sidebar badge can read its count again.
-export const PENDING_CHANGED = "portico:pending-changed"
+export const PENDING_CHANGED = "tollarch:pending-changed"
 
 export const formatCount = (value: number, locale: string) => value.toLocaleString(locale)
 
@@ -38,9 +39,16 @@ export const failingRoutes = (routes: Routes | null | undefined) =>
 export const unpricedModels = (routes: Routes | null | undefined) =>
   Object.values(routes?.model_summaries ?? {}).filter((m) => m.unpriced_effect).sort((a, b) => a.public_model.localeCompare(b.public_model))
 
+// Older gateways send only the first currency. Keep that one first
+// even while a rolling upgrade serves both forms of the directory.
+export function missingRateCodes(model: { missing_rate?: string; missing_rates?: string[] }) {
+  const rates = Array.isArray(model.missing_rates) ? model.missing_rates : []
+  return [...new Set([model.missing_rate, ...rates].filter(currencyCode))]
+}
+
 // Models that are on with a price that no spending limit can count.
 export const ratelessModels = (routes: Routes | null | undefined) =>
-  Object.values(routes?.model_summaries ?? {}).filter((m) => m.missing_rate).sort((a, b) => a.public_model.localeCompare(b.public_model))
+  Object.values(routes?.model_summaries ?? {}).filter((m) => missingRateCodes(m).length > 0).sort((a, b) => a.public_model.localeCompare(b.public_model))
 
 export function hasNoProviders(accounts: Account[] | null | undefined): boolean {
   return Array.isArray(accounts) && accounts.length === 0

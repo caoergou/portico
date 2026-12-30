@@ -12,7 +12,7 @@ import (
 	"unicode"
 )
 
-// Dialect identifies the SQL backend targeted by a Portico database connection.
+// Dialect identifies the SQL backend targeted by a Tollarch database connection.
 type Dialect string
 
 const (
@@ -27,7 +27,7 @@ func (d Dialect) String() string {
 	return string(d)
 }
 
-// Valid reports whether d is a supported Portico SQL dialect.
+// Valid reports whether d is a supported Tollarch SQL dialect.
 func (d Dialect) Valid() bool {
 	return d == DialectSQLite || d == DialectPostgres
 }
@@ -169,14 +169,14 @@ func isSensitiveQueryKey(key string) bool {
 	}
 }
 
-// ParseDatabaseURL parses a Portico database URL or local SQLite path into a Config.
+// ParseDatabaseURL parses a Tollarch database URL or local SQLite path into a Config.
 //
 // Supported forms:
 //   - "" (empty string): defaults to SQLite with empty Path so callers may use
 //     in-memory SQLite or substitute a default file path.
 //   - ":memory:" or "sqlite://:memory:": in-memory SQLite.
-//   - "sqlite:///path/to/portico.db": file-backed SQLite.
-//   - "/var/lib/portico/portico.db" or "./portico.db": plain local SQLite path.
+//   - "sqlite:///path/to/tollarch.db": file-backed SQLite.
+//   - "/var/lib/tollarch/tollarch.db" or "./tollarch.db": plain local SQLite path.
 //   - "postgres://..." or "postgresql://...": PostgreSQL connection URL.
 //
 // Errors returned by ParseDatabaseURL never include the raw URL or credentials.
@@ -321,18 +321,18 @@ const (
 	// DefaultConnMaxLifetime is the default maximum lifetime of a pooled connection.
 	DefaultConnMaxLifetime = 30 * time.Minute
 
-	// MaxAllowedOpenConns caps PORTICO_DB_MAX_OPEN_CONNS to prevent resource exhaustion.
+	// MaxAllowedOpenConns caps TOLLARCH_DB_MAX_OPEN_CONNS to prevent resource exhaustion.
 	MaxAllowedOpenConns = 1000
-	// MaxAllowedIdleConns caps PORTICO_DB_MAX_IDLE_CONNS to prevent resource exhaustion.
+	// MaxAllowedIdleConns caps TOLLARCH_DB_MAX_IDLE_CONNS to prevent resource exhaustion.
 	MaxAllowedIdleConns = 1000
-	// MaxAllowedConnMaxLifetime caps PORTICO_DB_CONN_MAX_LIFETIME to a finite bound.
+	// MaxAllowedConnMaxLifetime caps TOLLARCH_DB_CONN_MAX_LIFETIME to a finite bound.
 	MaxAllowedConnMaxLifetime = 24 * time.Hour
 )
 
 const (
-	envMaxOpenConns    = "PORTICO_DB_MAX_OPEN_CONNS"
-	envMaxIdleConns    = "PORTICO_DB_MAX_IDLE_CONNS"
-	envConnMaxLifetime = "PORTICO_DB_CONN_MAX_LIFETIME"
+	envMaxOpenConns    = "TOLLARCH_DB_MAX_OPEN_CONNS"
+	envMaxIdleConns    = "TOLLARCH_DB_MAX_IDLE_CONNS"
+	envConnMaxLifetime = "TOLLARCH_DB_CONN_MAX_LIFETIME"
 )
 
 // PoolOptions holds validated, bounded connection pool settings.
@@ -351,8 +351,8 @@ func DefaultPoolOptions() PoolOptions {
 	}
 }
 
-// ParsePoolOptionsFromEnv parses PORTICO_DB_MAX_OPEN_CONNS,
-// PORTICO_DB_MAX_IDLE_CONNS, and PORTICO_DB_CONN_MAX_LIFETIME using getenv.
+// ParsePoolOptionsFromEnv parses TOLLARCH_DB_MAX_OPEN_CONNS,
+// TOLLARCH_DB_MAX_IDLE_CONNS, and TOLLARCH_DB_CONN_MAX_LIFETIME using getenv.
 // Invalid, zero, negative, or out-of-range values fall back safely to finite
 // defaults without logging raw environment values.
 func ParsePoolOptionsFromEnv(getenv func(string) string) PoolOptions {

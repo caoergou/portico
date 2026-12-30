@@ -15,9 +15,9 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/config"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/config"
 )
 
 func TestLoadChannelsNormalizesProvidersWithoutMutatingStore(t *testing.T) {
@@ -170,9 +170,9 @@ func TestLoadedChannelSnapshotsUseBackfilledProvider(t *testing.T) {
 		if len(rows) != 1 || len(rows[0].Attempts) != 1 || rows[0].Attempts[0].SupplierID != "custom-openai" {
 			t.Errorf("ledger did not record the corrected supplier after restart: %+v", rows)
 		}
-		t.Setenv("PORTICO_METRICS_TOKEN", "test-metrics")
+		t.Setenv("TOLLARCH_METRICS_TOKEN", "test-metrics")
 		if code, _, raw := e.do(http.MethodGet, "/metrics", "test-metrics", nil); code != http.StatusOK ||
-			!strings.Contains(raw, `portico_gen_ai_tokens_total{gen_ai_provider_name="custom-openai",gen_ai_request_model="restart-model",gen_ai_token_type="input"} 11`) {
+			!strings.Contains(raw, `tollarch_gen_ai_tokens_total{gen_ai_provider_name="custom-openai",gen_ai_request_model="restart-model",gen_ai_token_type="input"} 11`) {
 			t.Errorf("metrics did not use the corrected supplier after restart: status=%d", code)
 		}
 	})
@@ -306,7 +306,7 @@ func TestConnectionProviderAdminAPI(t *testing.T) {
 
 func connectionTestGateway(t *testing.T) *Gateway {
 	t.Helper()
-	cfg := &config.Config{Database: filepath.Join(t.TempDir(), "portico.db")}
+	cfg := &config.Config{Database: filepath.Join(t.TempDir(), "tollarch.db")}
 	g := New(cfg, nil, nil, catalog.New())
 	if err := g.Access.UseStore(cfg.Database); err != nil {
 		t.Fatal(err)
@@ -336,7 +336,7 @@ func TestSharedConnectionDeploymentEdits(t *testing.T) {
 		t.Fatalf("only the inherited endpoint should change: %+v %v", conn, err)
 	}
 	setBase = conn.clone()
-	setBase.CredentialEnv = "PORTICO_CHANNEL_KEY_GROUP"
+	setBase.CredentialEnv = "TOLLARCH_CHANNEL_KEY_GROUP"
 	conn, err = g.saveConnection(setBase, false)
 	if err != nil || conn.Deployments[0].Revision != 3 || conn.Deployments[1].Revision != 2 {
 		t.Fatalf("credential changes must invalidate all deployments: %+v %v", conn, err)
@@ -352,7 +352,7 @@ func TestSharedConnectionDeploymentEdits(t *testing.T) {
 		{func(c *Connection) { c.Deployments = c.Deployments[:1] }, errBadRequest},
 		{func(c *Connection) { c.Deployments[0].Revision-- }, channelConflict},
 		{func(c *Connection) { c.Deployments[1].ID = c.Deployments[0].ID }, channelConflict},
-		{func(c *Connection) { c.CredentialEnv = "PORTICO_CHANNEL_KEY_OPENAI" }, errBadRequest},
+		{func(c *Connection) { c.CredentialEnv = "TOLLARCH_CHANNEL_KEY_OPENAI" }, errBadRequest},
 		{func(c *Connection) { c.Deployments = append(c.Deployments, Deployment{ID: "new", Enabled: true}) }, errBadRequest},
 	} {
 		change := conn.clone()
@@ -437,4 +437,83 @@ func TestSharedConnectionCASAndAtomicFailure(t *testing.T) {
 	if _, err := g.saveConnection(edit, false); err == nil || !reflect.DeepEqual(before, g.listConnections()) {
 		t.Fatal("failed persistence published partial changes")
 	}
+}
+
+func TestRoutingSaveChecksAllAccounts(t *testing.T) {
+	testRoutingSaveChecksAllAccounts(t, newConsentEnv(t))
+}
+
+func TestPostgresRoutingSaveChecksAllAccounts(t *testing.T) {
+	testRoutingSaveChecksAllAccounts(t, newConsentEnvOn(t, postgresTestDSN(t)))
+}
+
+func testRoutingSaveChecksAllAccounts(t *testing.T, first *consentEnv) {
+	first.account("east", "paygo", "east-m", 0)
+	first.account("west", "paygo", "west-m", 0)
+	stale := first.replica()
+	update := func(e *consentEnv, id string, status int) {
+		t.Helper()
+		body := e.conn(id)
+		body["name"] = "new " + id
+		e.admin(http.MethodPut, "/admin/api/connections/"+id, body, status)
+	}
+
+	update(first, "east", http.StatusOK)
+	update(stale, "west", http.StatusConflict)
+	fresh := first.replica()
+	if east := fresh.conn("east"); east["name"] != "new east" || east["revision"] != float64(2) {
+		t.Fatalf("lost the first edit: name=%v revision=%v", east["name"], east["revision"])
+	}
+	if west := fresh.conn("west"); west["name"] != "west" || west["revision"] != float64(1) {
+		t.Fatalf("stale edit persisted: name=%v revision=%v", west["name"], west["revision"])
+	}
+	var edits int
+	if err := first.g.configRepo().WithTx(context.Background(), func(tx *sql.Tx) error {
+		return tx.QueryRow("SELECT COUNT(*) FROM audit_events WHERE action='connection.update'").Scan(&edits)
+	}); err != nil || edits != 1 {
+		t.Fatalf("want exactly one audited edit, got %d: %v", edits, err)
+	}
+
+	// A new account is absent from every revision that the old replica knows.
+	first.account("north", "paygo", "north-m", 0)
+	update(fresh, "west", http.StatusConflict)
+	reloaded := first.replica()
+	reloaded.conn("north")
+	update(reloaded, "west", http.StatusOK)
+}
+
+func TestRoutingSaveChecksDirectoryAndProxies(t *testing.T) {
+	first := newConsentEnv(t)
+	first.account("east", "paygo", "east-m", 0)
+	first.account("west", "paygo", "west-m", 0)
+	reject := func(stale *consentEnv) {
+		t.Helper()
+		edit := stale.conn("west")
+		edit["name"] = "changed"
+		stale.admin(http.MethodPut, "/admin/api/connections/west", edit, http.StatusConflict)
+	}
+	stale := first.replica()
+	if err := first.g.persistSyncState(t.Context(), "east", 1, &connectionSyncState{}, access.AuditEvent{Action: "connection.sync"}); err != nil {
+		t.Fatal(err)
+	}
+	reject(stale)
+	stale = first.replica()
+	input := proxyInput{proxySpec: proxySpec{Name: "Shared", Scheme: "http", Address: "example.test:8080"}}
+	view, err := first.g.saveProxy("proxy-shared", input, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reject(stale)
+	stale = first.replica()
+	input.Revision = view.Revision
+	input.Name = "Updated"
+	if _, err := first.g.saveProxy("proxy-shared", input, false); err != nil {
+		t.Fatal(err)
+	}
+	reject(stale)
+	stale = first.replica()
+	if err := first.g.deleteProxy("proxy-shared", view.Revision+1); err != nil {
+		t.Fatal(err)
+	}
+	reject(stale)
 }
