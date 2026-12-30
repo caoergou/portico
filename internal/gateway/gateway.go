@@ -395,7 +395,7 @@ func (g *Gateway) installBuiltins() {
 		// is left out and logged, never guessed (docs/plugin-model.md).
 		// Here and not in a listener of its own: listeners run side by side, and
 		// an event must not come before its row.
-		if g.MeterOut != nil {
+		if g.MeterOut.HasSinks() {
 			if ev, ok := g.callMeterEvent(ctx, c, row, err); ok {
 				g.emitMeterEvent(ev)
 			}
@@ -498,7 +498,7 @@ func (g *Gateway) beginCall(ctx context.Context, p *access.Principal, capability
 	if g.Cfg.Profile == "selfhost" && g.Ledger.WriteError() != nil {
 		return nil, errLedgerUnavailable
 	}
-	c := &Call{RequestID: newID(), Principal: p, Client: client, Capability: capability, RequestedModel: requestedModel, slotRevision: slotRevision, Started: time.Now(), managedRoute: managed && g.MeterOut != nil}
+	c := &Call{RequestID: newID(), Principal: p, Client: client, Capability: capability, RequestedModel: requestedModel, slotRevision: slotRevision, Started: time.Now(), managedRoute: managed && g.MeterOut.HasSinks()}
 	bindRecordedRequestID(ctx, c.RequestID)
 	if err := g.checkCallPolicy(ctx, c); err != nil {
 		c.deny(err)

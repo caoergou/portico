@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -606,15 +607,23 @@ func TestMeterDispatcherKeepsNothingAfterClose(t *testing.T) {
 func TestMeterDispatcherContainsAPanicAfterTheWorkers(t *testing.T) {
 	const marker = "MARKER-91ce"
 	var logs bytes.Buffer
-	old := slog.Default()
+	old, out, flags := slog.Default(), log.Writer(), log.Flags()
 	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
-	defer slog.SetDefault(old)
+	defer func() {
+		slog.SetDefault(old)
+		log.SetOutput(out)
+		log.SetFlags(flags)
+	}()
 	d := NewMeterDispatcher(4, 1)
 	second := make(chan struct{})
 	d.AfterWorkers(func() { panic(marker) })
 	d.AfterWorkers(func() { close(second) })
 	d.Close()
-	<-second
+	select {
+	case <-second:
+	case <-time.After(5 * time.Second):
+		t.Fatal("second cleanup did not run")
+	}
 	d.AfterWorkers(func() { panic(marker) })
 	if out := logs.String(); strings.Count(out, "panic in a function that waited for the meter sinks") != 2 || strings.Contains(out, marker) {
 		t.Errorf("two panics were logged as:\n%s", out)
@@ -649,10 +658,23 @@ func TestMeterDispatcherEmitDoesNotWaitForClose(t *testing.T) {
 		return nil
 	}})
 	d.Emit(MeterEvent{})
-	<-entered
+	select {
+	case <-entered:
+	case <-time.After(5 * time.Second):
+		close(release)
+		d.Close()
+		t.Fatal("sink did not start")
+	}
 	closed := make(chan struct{})
 	go func() { d.Close(); close(closed) }()
-	defer func() { close(release); <-closed }()
+	defer func() {
+		close(release)
+		select {
+		case <-closed:
+		case <-time.After(MeterCloseTimeout + time.Second):
+			t.Error("dispatcher did not close after the sink was released")
+		}
+	}()
 	refused := make(chan struct{})
 	go func() {
 		defer close(refused)

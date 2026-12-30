@@ -93,10 +93,23 @@ func TestCallKeepsNothingWithoutMeterSink(t *testing.T) {
 		calls <- c.(*Call)
 		return nil, nil
 	})
-	p.request()
-	if c := <-calls; c.ledgerIntentID == "" || c.intent != nil || c.settled != nil || c.managedRoute {
-		t.Errorf("intent %q, kept for an event without a sink: %+v, %+v, %t", c.ledgerIntentID, c.intent, c.settled, c.managedRoute)
+	checkNoSink := func() {
+		t.Helper()
+		p.request()
+		select {
+		case c := <-calls:
+			if c.ledgerIntentID == "" || c.intent != nil || c.settled != nil || c.managedRoute {
+				t.Errorf("unexpected state without a sink: ledger ID set %t, intent %t, settlement %t, managed route %t", c.ledgerIntentID != "", c.intent != nil, c.settled != nil, c.managedRoute)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("no call recorded")
+		}
 	}
+	checkNoSink()
+	p.g.MeterOut = ext.NewMeterDispatcher(4, 1)
+	checkNoSink()
+	p.g.MeterOut.Close()
+	p.g.MeterOut = nil
 	// Two refusals make a call of their own.
 	send := func(path, key string) *Call {
 		t.Helper()
@@ -134,6 +147,9 @@ func TestCallKeepsNothingWithoutMeterSink(t *testing.T) {
 		}
 	}
 	refusals(false)
+	p.g.MeterOut = ext.NewMeterDispatcher(4, 1)
+	refusals(false)
+	p.g.MeterOut.Close()
 	logMeterEvents(p.g)
 	refusals(true)
 	if code, reply := meterChat(p.env, "kb", "pool", "hi", false); code != 200 {
@@ -456,6 +472,9 @@ func TestFinishBackgroundDeliversStreamInFlight(t *testing.T) {
 		t.Fatal(err)
 	}
 	srv := e.g.NewHTTPServer(listener.Addr().String())
+	defer srv.Close()
+	unblock := sync.OnceFunc(func() { close(release) })
+	defer unblock()
 	go func() { _ = srv.Serve(listener) }()
 	reply := make(chan string, 1)
 	go func() {
@@ -471,22 +490,44 @@ func TestFinishBackgroundDeliversStreamInFlight(t *testing.T) {
 		raw, _ := io.ReadAll(resp.Body)
 		reply <- string(raw)
 	}()
-	<-started
+	select {
+	case <-started:
+	case raw := <-reply:
+		t.Fatalf("request ended before streaming: %s", raw)
+	case <-time.After(5 * time.Second):
+		t.Fatal("stream did not start")
+	}
 	stopped := make(chan error, 1)
 	stopping := make(chan struct{})
 	srv.RegisterOnShutdown(func() { close(stopping) })
 	go func() {
-		err := srv.Shutdown(context.Background())
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		err := srv.Shutdown(ctx)
 		e.g.FinishBackground()
 		stopped <- err
 	}()
-	<-stopping
-	close(release)
-	if raw := <-reply; !strings.Contains(raw, "[DONE]") {
-		t.Fatalf("stream was cut: %s", raw)
+	select {
+	case <-stopping:
+	case <-time.After(5 * time.Second):
+		t.Fatal("server did not start shutdown")
 	}
-	if err := <-stopped; err != nil {
-		t.Fatal(err)
+	unblock()
+	select {
+	case raw := <-reply:
+		if !strings.Contains(raw, "[DONE]") {
+			t.Fatalf("stream was cut: %s", raw)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("stream did not finish")
+	}
+	select {
+	case err := <-stopped:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(finishLimit + 10*time.Second):
+		t.Fatal("background delivery did not finish")
 	}
 	if atCleanup != 1 {
 		t.Errorf("%d events delivered before the extensions closed, want 1", atCleanup)

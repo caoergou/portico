@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -566,9 +567,13 @@ func TestMeterEventAfterAnUncertainSettlement(t *testing.T) {
 func meterEventLog(t *testing.T, private string) func() map[string][]string {
 	t.Helper()
 	var logs bytes.Buffer
-	old := slog.Default()
+	old, out, flags := slog.Default(), log.Writer(), log.Flags()
 	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
-	t.Cleanup(func() { slog.SetDefault(old) })
+	t.Cleanup(func() {
+		slog.SetDefault(old)
+		log.SetOutput(out)
+		log.SetFlags(flags)
+	})
 	return func() map[string][]string {
 		t.Helper()
 		reasons := map[string][]string{}

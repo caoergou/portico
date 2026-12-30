@@ -83,7 +83,7 @@ func (g *Gateway) recordChannelRejection(w http.ResponseWriter, r *http.Request,
 	call := &Call{
 		RequestID: newID(), Principal: principalFrom(r.Context()), Started: time.Now(),
 		Capability: "model:managed/" + rejected.publicModel, RequestedModel: recordedModelName(rejected.requestedModel),
-		slotRevision: rejected.slotRevision, managedRoute: g.MeterOut != nil,
+		slotRevision: rejected.slotRevision, managedRoute: g.MeterOut.HasSinks(),
 		Client: recordedClient(r.Context()), Status: "error", Err: err.Error(),
 	}
 	// Channel selection rejected this request before the first attempt.

@@ -91,7 +91,7 @@ func (g *Gateway) beginIntent(ctx context.Context, c *Call, intent meter.Attempt
 	var err error
 	c.ledgerIntentID, err = g.Ledger.BeginAttempt(ctx, intent)
 	switch {
-	case g.MeterOut == nil:
+	case !g.MeterOut.HasSinks():
 	case err == nil:
 		kept := intent
 		c.intent = &kept

@@ -589,6 +589,12 @@ func NewMeterDispatcher(bufferSize, workers int, sinks ...MeterSink) *MeterDispa
 	return d
 }
 
+// HasSinks reports whether the gateway needs to collect an event. The sink
+// list is fixed at construction, including for an empty dispatcher.
+func (d *MeterDispatcher) HasSinks() bool {
+	return d != nil && len(d.sinks) != 0
+}
+
 func (d *MeterDispatcher) worker() {
 	defer func() {
 		if d.workers.Add(-1) == 0 {
