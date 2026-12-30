@@ -108,6 +108,10 @@ func (p savedProxy) open(id string) (proxyAuth, error) {
 	if err != nil {
 		return proxyAuth{}, err
 	}
+	return p.openWith(kr, id)
+}
+
+func (p savedProxy) openWith(kr *seal.Keyring, id string) (proxyAuth, error) {
 	raw, err := kr.OpenOriginSecret(seal.KindProxy, id, p.Scheme+"://"+p.Address, p.Secret)
 	if err != nil {
 		return proxyAuth{}, err

@@ -6,6 +6,7 @@
 //	tollarch-server db migrate-to-postgres              migrate SQLite state & ledger to PostgreSQL
 //	tollarch-server migrate-to-postgres --sqlite-path … migrate SQLite state & ledger to PostgreSQL
 //	tollarch-server setup-token                         print active first-run setup token
+//	tollarch-server reseal [-socket PATH] [-json]       re-encrypt saved credentials onto primary sealing key
 //	tollarch-server healthcheck -url URL                probe health endpoint
 //	tollarch-server version                             print server version
 //	tollarch-server mock-mcp -listen :9100              run a demo MCP server that echoes the injected user token
@@ -120,6 +121,8 @@ func dispatchOperatorCommand(rawArgs []string) error {
 		return runKeys(args, os.Stdout, os.Stderr)
 	case "requests":
 		return runRequests(args, os.Stdout, os.Stderr)
+	case "reseal":
+		return runReseal(args, os.Stdout, os.Stderr)
 	case "setup-token":
 		token, err := setup.ReadToken(envOr("TOLLARCH_KEYS_DIR", "/keys"), time.Now())
 		if err != nil {
@@ -131,7 +134,7 @@ func dispatchOperatorCommand(rawArgs []string) error {
 		fmt.Println(gateway.Version)
 		return nil
 	default:
-		return fmt.Errorf("unknown command %q (serve, demo, validate, db, migrate-to-postgres, setup-token, healthcheck, keys, requests, version, mock-mcp)", cmd)
+		return fmt.Errorf("unknown command %q (serve, demo, validate, db, migrate-to-postgres, setup-token, healthcheck, keys, requests, reseal, version, mock-mcp)", cmd)
 	}
 }
 

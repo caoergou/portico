@@ -1873,6 +1873,10 @@ func (d *Deployment) keepOfficialPrice(saved Deployment, inherited *pricing.Offi
 }
 
 func (g *Gateway) prepareDeployments(c *Connection, previous Connection) error {
+	return g.prepareDeploymentsWithProxies(c, previous, g.channels.proxies)
+}
+
+func (g *Gateway) prepareDeploymentsWithProxies(c *Connection, previous Connection, proxies map[string]savedProxy) error {
 	old := make(map[string]Deployment, len(previous.Deployments))
 	var removed []Deployment
 	for _, d := range previous.Deployments {
@@ -1954,7 +1958,7 @@ func (g *Gateway) prepareDeployments(c *Connection, previous Connection) error {
 				continue
 			}
 		}
-		if err := g.validateChannelWrite(row); err != nil {
+		if err := g.validateChannelWriteWithProxies(row, proxies); err != nil {
 			return err
 		}
 		if err := g.validatePublicName(row.PublicModel, prior.PublicModel); err != nil {
@@ -2273,9 +2277,14 @@ func (g *Gateway) rotateOrResealChannel(id string, revision uint64, upd secretUp
 
 // ResealAllCredentials re-wraps every sealed channel and proxy credential onto the active primary keyring key atomically.
 func (g *Gateway) ResealAllCredentials(ctx context.Context, actor auditActorContext) (int, error) {
+	n, _, err := g.resealAllCredentials(ctx, actor)
+	return n, err
+}
+
+func (g *Gateway) resealAllCredentials(_ context.Context, actor auditActorContext) (int, string, error) {
 	kr, err := seal.NewKeyringFromEnv()
 	if err != nil {
-		return 0, err
+		return 0, "", err
 	}
 	g.channels.mu.Lock()
 	defer g.channels.mu.Unlock()
@@ -2288,6 +2297,56 @@ func (g *Gateway) ResealAllCredentials(ctx context.Context, actor auditActorCont
 	resealed := 0
 	var targets []string
 
+	for id, p := range proxies {
+		if p.Secret == "" {
+			continue
+		}
+		if !kr.NeedsReseal(p.Secret) {
+			if p.url == nil {
+				auth, err := p.openWith(kr, id)
+				if err != nil {
+					return 0, "", fmt.Errorf("reseal proxy %q: %w", id, err)
+				}
+				u, err := p.addressURL()
+				if err != nil {
+					return 0, "", fmt.Errorf("reseal proxy %q: %w", id, err)
+				}
+				u.User = url.UserPassword(auth.Username, auth.Password)
+				p.url = u
+				proxies[id] = p
+			}
+			continue
+		}
+		auth, err := p.openWith(kr, id)
+		if err != nil {
+			return 0, "", fmt.Errorf("reseal proxy %q: %w", id, err)
+		}
+		raw, err := json.Marshal(auth)
+		if err != nil {
+			return 0, "", err
+		}
+		cred, err := kr.SealOriginSecret(seal.KindProxy, id, p.Scheme+"://"+p.Address, raw)
+		clear(raw)
+		if err != nil {
+			return 0, "", fmt.Errorf("reseal proxy %q: %w", id, err)
+		}
+		if p.url == nil {
+			u, err := p.addressURL()
+			if err != nil {
+				return 0, "", fmt.Errorf("reseal proxy %q: %w", id, err)
+			}
+			u.User = url.UserPassword(auth.Username, auth.Password)
+			p.url = u
+		}
+		p.Secret = cred.Envelope
+		if p.Revision, err = nextRevision(p.Revision); err != nil {
+			return 0, "", err
+		}
+		proxies[id] = p
+		resealed++
+		targets = append(targets, "proxy:"+id)
+	}
+
 	for i := range conns {
 		c := &conns[i]
 		if c.sealedSecret == "" || !kr.NeedsReseal(c.sealedSecret) {
@@ -2296,7 +2355,7 @@ func (g *Gateway) ResealAllCredentials(ctx context.Context, actor auditActorCont
 		prev := c.clone()
 		cred, changed, err := kr.ResealOriginSecret(seal.KindChannel, c.ID, c.BaseURL, c.sealedSecret)
 		if err != nil {
-			return 0, fmt.Errorf("reseal channel %q: %w", c.ID, err)
+			return 0, "", fmt.Errorf("reseal channel %q: %w", c.ID, err)
 		}
 		if !changed {
 			continue
@@ -2306,44 +2365,19 @@ func (g *Gateway) ResealAllCredentials(ctx context.Context, actor auditActorCont
 		if cred.MaskedHint != "" {
 			c.secretMaskedHint = cred.MaskedHint
 		}
-		if err := g.prepareDeployments(c, prev); err != nil {
-			return 0, err
+		if err := g.prepareDeploymentsWithProxies(c, prev, proxies); err != nil {
+			return 0, "", err
 		}
 		if c.Revision, err = nextRevision(prev.Revision); err != nil {
-			return 0, err
+			return 0, "", err
 		}
 		resealed++
 		targets = append(targets, "channel:"+c.ID)
 	}
 
-	for id, p := range proxies {
-		if p.Secret == "" || !kr.NeedsReseal(p.Secret) {
-			continue
-		}
-		auth, err := p.open(id)
-		if err != nil {
-			return 0, fmt.Errorf("reseal proxy %q: %w", id, err)
-		}
-		raw, err := json.Marshal(auth)
-		if err != nil {
-			return 0, err
-		}
-		cred, err := kr.SealOriginSecret(seal.KindProxy, id, p.Scheme+"://"+p.Address, raw)
-		clear(raw)
-		if err != nil {
-			return 0, fmt.Errorf("reseal proxy %q: %w", id, err)
-		}
-		p.Secret = cred.Envelope
-		if p.Revision, err = nextRevision(p.Revision); err != nil {
-			return 0, err
-		}
-		proxies[id] = p
-		resealed++
-		targets = append(targets, "proxy:"+id)
-	}
-
+	keyVersion := kr.PrimaryVersion()
 	if resealed == 0 {
-		return 0, nil
+		return 0, keyVersion, nil
 	}
 	slices.Sort(targets)
 	ev := access.AuditEvent{
@@ -2352,13 +2386,13 @@ func (g *Gateway) ResealAllCredentials(ctx context.Context, actor auditActorCont
 		AuthMethod:    actor.authMethod,
 		Action:        "vault.keyring.reseal",
 		TargetKind:    "vault",
-		TargetID:      kr.PrimaryVersion(),
+		TargetID:      keyVersion,
 		ChangedFields: []string{"sealed_secret", "secret_key_version"},
-		Summary:       fmt.Sprintf("resealed %d credential(s) to key_version=%s (%s)", resealed, kr.PrimaryVersion(), strings.Join(targets, ",")),
+		Summary:       fmt.Sprintf("resealed %d credential(s) to key_version=%s (%s)", resealed, keyVersion, strings.Join(targets, ",")),
 		CreatedAt:     now,
 	}
 	if err := g.commitRoutingWithAudit(conns, proxies, &ev); err != nil {
-		return 0, err
+		return 0, "", err
 	}
-	return resealed, nil
+	return resealed, keyVersion, nil
 }
