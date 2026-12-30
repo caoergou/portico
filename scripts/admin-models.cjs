@@ -619,6 +619,21 @@ test('the list tells the first choice and a namesake apart by model, then by hos
   const same = render('other/model')
   assert.match(same, /Lab \(other\/model · east\.example\.com\) \+1/)
   assert.match(same, /Disabled · Lab \(other\/model · west\.example\.com\)/)
+  // Older browsers have the URL constructor but no static URL.parse.
+  const parse = Object.getOwnPropertyDescriptor(URL, 'parse')
+  try {
+    delete URL.parse
+    const twins = providers.map((p, i) => i ? p : { ...p, name: 'L\u200bab' })
+    const older = render('other/model', twins)
+    assert.match(older, /Lab \(other\/model · east\.example\.com\) \+1/)
+    assert.match(older, /Disabled · L\u200bab \(other\/model · west\.example\.com\)/)
+    const invalid = render('other/model', [{ ...twins[0], base_url: 'invalid-supplier-address' }, twins[1]])
+    assert.match(invalid, /Disabled · L\u200bab \(other\/model\)/)
+    assert.doesNotMatch(invalid.replace(/<[^>]+>/g, ''), /invalid|\/v1/)
+    assert.doesNotMatch(invalid, /invalid-supplier-address|\/v1/)
+  } finally {
+    if (parse) Object.defineProperty(URL, 'parse', parse)
+  }
   const unnamed = render('lab/model', [])
   assert.match(unnamed, /Disabled/)
   assert.doesNotMatch(unnamed, /team&lt;1&gt;|peer/)

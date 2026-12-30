@@ -99,6 +99,15 @@ const unread = (model: string, row: Row<Route>): SupplierStatus => ({
 // Compare the text as it appears, but keep the original spelling in the label.
 export const supplierLabelKey = (text: string) => text.replace(/\p{Default_Ignorable_Code_Point}/gu, "").normalize("NFC").trim().replace(/\s+/g, " ")
 
+function supplierHost(address?: string) {
+  if (!address) return ""
+  try {
+    return new URL(address).host
+  } catch {
+    return ""
+  }
+}
+
 export function suppliersOf(model: Pick<Model, "key" | "routes">, d: Directory, accounts: Account[]): Supplier[] {
   const rows = providerRows(model.routes, (r) => d.channel_status[r.id]?.connection_id)
   const order = places(rows)
@@ -113,7 +122,7 @@ export function suppliersOf(model: Pick<Model, "key" | "routes">, d: Directory, 
     const namesakes = labels.filter(label => label.name === name)
     if (namesakes.length === 1) return s
     const shared = namesakes.filter(label => label.model === upstream).length > 1
-    const address = shared ? URL.parse(s.account?.base_url ?? "")?.host : ""
+    const address = shared ? supplierHost(s.account?.base_url) : ""
     return { ...s, detail: [s.row.upstream, address].filter(Boolean).join(" · ") }
   })
 }
