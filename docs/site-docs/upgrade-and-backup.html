@@ -120,6 +120,7 @@
 <p>On SQLite, Tollarch stores its state in a single SQLite database and seals provider credentials with a key kept outside the data volume. Back up the database and sealing key before changing images. Check when the automatic snapshot applies below.</p>
 <h2 id="upgrading-from-portico">Upgrading from Portico</h2>
 <p>Upgrade directly in one maintenance window. Test on a copy first. Stop all old writers before starting the new process. Only new installations need empty volumes.</p>
+<p>For Compose, keep the previous project files. The renamed project creates new volumes by default. Set <code>external: true</code> and the actual existing volume <code>name</code> on both <code>tollarch-data</code> and <code>tollarch-keys</code> in the top-level <code>volumes</code> section. Pass the actual database path under <code>services.tollarch.environment</code>. Verify both mounts before starting. Stop if the expected database or sealing key is missing. With an external key, verify the configured key source instead.</p>
 <ol>
 <li>Record the current image digest, configuration and model names. Back up the database and the separate key volume. Keep the same PostgreSQL database. For SQLite, reuse the volume and filename. Point <code>TOLLARCH_DATABASE</code> at the actual mounted file, for example <code>/var/lib/tollarch/portico.db</code>. Adjust the path if the mount moves.</li>
 <li>Move settings to <code>TOLLARCH_*</code>, preserving values and key sources. Update the command to <code>tollarch-server</code>, mounts, probes and monitoring. For <a href="https://github.com/caoergou/tollarch-plugins/blob/main/docs/upgrade-and-withdrawal.md">installed plugins</a>, copy each signed <code>*.portico.json</code> file to <code>*.tollarch.json</code> in a fresh directory. Keep the same signed bytes, public key and report mount. Keep existing model names in configuration. If you change a sample slot, update grants and clients together. Keep the same sealing key.</li>
@@ -131,7 +132,7 @@
 <h2 id="what-to-back-up">What to back up</h2>
 <p>Keep off-host backups of two separate things:</p>
 <ol>
-<li><strong>SQLite data volume</strong> (<code>tollarch-data</code>, mounted at <code>/var/lib/tollarch</code> for the Docker image in both <a href="install.html">installation methods</a>, with <code>/data</code> as the standalone binary’s default directory): stores <code>tollarch.db</code>, including members, key metadata, sealed provider accounts, spend limits, holds, audit records, and the usage ledger.</li>
+<li><strong>SQLite data volume</strong> (<code>tollarch-data</code>, mounted at <code>/var/lib/tollarch</code> for the Docker image in both <a href="install.html">installation methods</a>, with <code>/data</code> as the standalone binary’s default directory): stores the active SQLite file (default <code>tollarch.db</code>, often <code>portico.db</code> after an upgrade), including members, key metadata, sealed provider accounts, spend limits, holds, audit records, and the usage ledger.</li>
 <li><strong>Credential sealing key</strong>:
    - If you used first-run <code>/setup</code>, keep both the <code>tollarch-keys</code> volume (<code>/keys</code>) and the one-time key backup you downloaded after setup.
    - If you supply the sealing key through the environment, back up <code>TOLLARCH_CREDENTIAL_SEAL_KEY</code> (and <code>TOLLARCH_PREVIOUS_CREDENTIAL_SEAL_KEY</code> when rotating). The default <code>compose.yaml</code> forwards those two variables; if you use <code>TOLLARCH_CREDENTIAL_SEAL_KEYS</code> for multi-key keyring rotation, add <code>TOLLARCH_CREDENTIAL_SEAL_KEYS</code> explicitly under <code>services.tollarch.environment</code> in <code>compose.yaml</code> and back up its value as well.
@@ -143,14 +144,14 @@
 <li><strong>Numbered migrations.</strong> The current source tracks migrations in <code>schema_migrations</code> and mirrors the version in SQLite's <code>PRAGMA user_version</code>. A build made before the first public release can lack that table. Startup refuses an untracked or newer database. Preserve the old image, database and key volume together. Do not invent migration rows or assume an in-place upgrade based on a version label.</li>
 <li><strong>Data version 2</strong>. Use the current source or a release that supports version 2. The minimum program label <code>v0.1.0</code> refers to the first public release target. The withdrawn private preview used the same number and predates this migration.</li>
 <li><strong>Automatic <code>VACUUM INTO</code> snapshot</strong>: Before applying any schema changes, Tollarch writes a consistent SQLite snapshot to <code>&lt;data_dir&gt;/backups/pre-&lt;old-version&gt;-&lt;UTC&gt;.db</code> (directory mode <code>0700</code>, file mode <code>0600</code>). Sealed credentials remain encrypted inside the snapshot.</li>
-<li><strong>Fail-closed on backup error</strong>: If the snapshot cannot be written (for example due to permissions or disk space), Tollarch exits without modifying <code>tollarch.db</code>.</li>
+<li><strong>Fail-closed on backup error</strong>: If the snapshot cannot be written (for example due to permissions or disk space), Tollarch exits without modifying the active database.</li>
 <li><strong>Retention and location</strong>: After a successful start, Tollarch keeps the 5 most recent snapshots by default. Override in <code>.env</code>:</li>
 </ul>
 <pre><code class="language-env">TOLLARCH_BACKUP_DIR=backups&#10;TOLLARCH_BACKUP_RETENTION=5</code></pre>
 
 <p>Any manually created <code>TOLLARCH_BACKUP_DIR</code> inside the data volume must be writable by Tollarch and have mode <code>0700</code>.</p>
 <blockquote>
-<p>Automatic snapshots live on the same volume as <code>tollarch.db</code>. Copy them off-host regularly so a volume or disk failure cannot take both the database and its backups.</p>
+<p>Automatic snapshots live on the same volume as the database by default. Copy them off-host regularly so a volume or disk failure cannot take both the database and its backups.</p>
 </blockquote>
 <p>Source images built without <code>--build-arg VERSION=…</code> report <code>dev</code>. Changing between two such builds will only trigger a snapshot if a schema migration is pending. Keep the exact previous image. Stop the instance and copy the database and key backups off-host before upgrading.</p>
 <h2 id="postgresql">PostgreSQL</h2>
@@ -163,7 +164,7 @@
 <li><strong>Before <code>helm upgrade</code></strong> → run <code>kubectl -n "$NAMESPACE" annotate pvc "$CLAIM" helm.sh/resource-policy=keep</code> with those values. Switching to PostgreSQL drops the claim from the chart. To return to SQLite, mount the saved claim with <code>persistence.existingClaim</code>. It contains only the data from before the switch.</li>
 </ul>
 </li>
-<li><strong>Stop Tollarch</strong> → run the dry run → copy the database.</li>
+<li><strong>Stop Tollarch</strong> → run the dry run → copy the database. Replace both example SQLite paths below with the actual file you backed up.</li>
 </ol>
 <pre><code class="language-sh">tollarch-server migrate-to-postgres --sqlite-path /var/lib/tollarch/tollarch.db --postgres-url &quot;$TOLLARCH_DATABASE_URL&quot; --dry-run
 tollarch-server migrate-to-postgres --sqlite-path /var/lib/tollarch/tollarch.db --postgres-url &quot;$TOLLARCH_DATABASE_URL&quot;
@@ -347,7 +348,7 @@ tollarch-server migrate-to-postgres --sqlite-path /var/lib/tollarch/tollarch.db 
 <p>If one of these happened, the earlier version stops with <code>invalid feature probe history in database</code> or <code>input_modalities must contain text, optionally with image</code>. To undo it:</p>
 <ol>
 <li>Stop Tollarch and copy the database.</li>
-<li>Run these two statements on the database, with <code>sqlite3 tollarch.db</code> or <code>psql</code>:</li>
+<li>Run these two statements on the database, with <code>sqlite3</code> pointed at the existing SQLite file or with <code>psql</code>:</li>
 </ol>
 <pre><code class="language-sql">UPDATE deployments SET input_modalities_json = REPLACE(REPLACE(input_modalities_json, &#x27;,&quot;video&quot;&#x27;, &#x27;&#x27;), &#x27;&quot;video&quot;,&#x27;, &#x27;&#x27;) WHERE input_modalities_json LIKE &#x27;%&quot;video&quot;%&#x27;;&#10;DELETE FROM channel_feature_probes WHERE probes_json LIKE &#x27;%&quot;feature&quot;:&quot;video&quot;%&#x27;;</code></pre>
 
@@ -356,16 +357,16 @@ tollarch-server migrate-to-postgres --sqlite-path /var/lib/tollarch/tollarch.db 
 </ol>
 <p>The first statement turns video off for every model. The second removes the results of all feature tests of the models that had a video test; run the tests again when you need them. Requests, costs, limits and keys stay as they are.</p>
 <h2 id="safe-rollback-steps">Safe rollback steps</h2>
-<p>If you need to roll back to a previous version after a schema or version change, follow these steps with Compose. With <code>docker run</code> and the default SQLite database, use <a href="#roll-back-a-single-container">Roll back a single container</a>.</p>
+<p>If you need to roll back to a previous version after a schema or version change, follow these steps for SQLite with Compose. For PostgreSQL, restore the matching pre-upgrade database backup and configuration instead of replacing SQLite files. With <code>docker run</code> and the default SQLite database, use <a href="#roll-back-a-single-container">Roll back a single container</a>.</p>
 <ol>
 <li>Stop Tollarch cleanly and ensure no other process has the data volume open:</li>
 </ol>
 <pre><code class="language-sh">docker compose stop tollarch</code></pre>
 
 <ol start="2">
-<li>Save a separate copy of the current <code>tollarch.db</code> and any <code>-wal</code>, <code>-shm</code>, or <code>-journal</code> sidecar files before replacing anything.</li>
-<li>From a shell with access to the stopped data volume, copy the chosen <code>pre-&lt;old-version&gt;-&lt;UTC&gt;.db</code> snapshot to <code>tollarch.db.restore</code> in the volume root, preserving owner and mode (<code>0600</code>). Remove <code>tollarch.db-wal</code>, <code>tollarch.db-shm</code>, and <code>tollarch.db-journal</code> if present, then atomically rename <code>tollarch.db.restore</code> over <code>tollarch.db</code>.</li>
-<li>Set <code>TOLLARCH_IMAGE</code> in <code>.env</code> back to the program version recorded in that snapshot's filename, keep the original credential sealing key available, and start without re-pulling:</li>
+<li>Identify the exact SQLite path from the running configuration recorded before shutdown. Save a separate copy of that file and its matching <code>-wal</code>, <code>-shm</code> and <code>-journal</code> files, if present. For example, the sidecars for <code>portico.db</code> are <code>portico.db-wal</code>, <code>portico.db-shm</code> and <code>portico.db-journal</code>.</li>
+<li>Stage the verified snapshot or offline backup beside that database with the suffix <code>.restore</code>. Preserve ownership and set mode <code>0600</code>. Move the matching sidecars aside, then atomically rename the staged file over the original path. Restore <code>portico.db.restore</code> to <code>portico.db</code> or <code>tollarch.db.restore</code> to <code>tollarch.db</code>. Never create a second database under a different name.</li>
+<li>To return to Portico, restore the previous Compose project, service name, image, settings, mounts and sealing key together. Start that service using its original command. For a rollback between Tollarch builds, set <code>TOLLARCH_IMAGE</code> in <code>.env</code> to the saved image, keep the original sealing key and start without pulling:</li>
 </ol>
 <pre><code class="language-sh">docker compose up -d --pull never tollarch</code></pre>
 

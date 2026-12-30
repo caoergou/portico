@@ -10,6 +10,8 @@
 
 可以直接升级到 Tollarch。新装实例才使用空卷。请先在副本上演练，整个切换期间停掉旧进程，避免两个版本同时写入。
 
+使用 Compose 时，请保留旧项目文件。更名后的项目默认会新建数据卷。请在顶层 `volumes` 中为 `tollarch-data` 和 `tollarch-keys` 分别设置 `external: true`，将各自的 `name` 设为实际使用的旧卷名。通过 `services.tollarch.environment` 传入实际数据库路径。启动前核对两个挂载，找不到原数据库或封存密钥就停止升级。若密钥由外部提供，请核对配置的密钥来源。
+
 1. 记录当前镜像摘要、配置和模型名，备份数据库和独立的密钥卷。PostgreSQL 继续使用原库。SQLite 沿用原卷和原文件名，显式把 `TOLLARCH_DATABASE` 设为容器内实际路径，例如 `/var/lib/tollarch/portico.db`。在新目录挂载旧卷时要同步改路径。
 2. 把原有设置转为 `TOLLARCH_*`，保留原值和密钥来源。启动命令改为 `tollarch-server`。同步更新挂载、探针和监控。若[已安装插件](https://github.com/caoergou/tollarch-plugins/blob/main/docs/upgrade-and-withdrawal.zh-CN.md)，将签名包复制到新目录，副本后缀由 `*.portico.json` 改为 `*.tollarch.json`。文件内容、公钥和报告挂载保持不变。原有模型名按配置保留，切换示例槽位时同步更新授权和客户端。不要同时更换封存密钥。
 3. 先启动一个副本。新版沿用旧的个人密钥，新增密钥以 `tla_` 开头。核对管理员登录、模型、余额、未结算记录、旧请求 ID 和一笔测试请求。配置文件中的静态密钥会得到新编号，跨版本查账请使用请求 ID。响应头改为 `X-Tollarch-Request-Id`。同步更新代理、插件和客户端发出的 `X-Portico-*` 请求头，包括会话与任务 ID。新版只识别 `X-Tollarch-*`。
@@ -21,7 +23,7 @@
 
 请将以下两项内容分别保存在宿主机之外：
 
-1. **SQLite 数据卷**（`tollarch-data`，[安装指南](install.zh-CN.md)中的两种方式都将它挂载到 Docker 镜像的 `/var/lib/tollarch`，直接运行二进制文件时默认使用 `/data`）：存放 `tollarch.db`，包含成员、密钥元数据、已封存的供应商账号、花费上限、实时预留、审计记录与用量账本。
+1. **SQLite 数据卷**（`tollarch-data`，[安装指南](install.zh-CN.md)中的两种方式都将它挂载到 Docker 镜像的 `/var/lib/tollarch`，直接运行二进制文件时默认使用 `/data`）：存放当前 SQLite 文件（默认是 `tollarch.db`，升级后可能仍是 `portico.db`），包含成员、密钥元数据、已封存的供应商账号、花费上限、实时预留、审计记录与用量账本。
 2. **凭证封存密钥**：
    - 若通过首次 `/setup` 完成初始化，请同时保留 `tollarch-keys` 数据卷（`/keys`）以及初始化完成时下载的一次性密钥备份。
    - 若通过环境变量提供封存密钥，请备份 `TOLLARCH_CREDENTIAL_SEAL_KEY`（轮转期间同步备份 `TOLLARCH_PREVIOUS_CREDENTIAL_SEAL_KEY`）。默认 `compose.yaml` 已透传这两个变量；如使用 `TOLLARCH_CREDENTIAL_SEAL_KEYS` 进行多密钥环轮转，请在 `compose.yaml` 的 `services.tollarch.environment` 下显式补充映射 `TOLLARCH_CREDENTIAL_SEAL_KEYS`，并同步备份其值。
@@ -34,7 +36,7 @@
 - **按编号迁移。** 当前源码用 `schema_migrations` 记录迁移版本，在 SQLite 中同步 `PRAGMA user_version`。首次公开发布之前的构建可能缺少该表。程序会拒绝启动未跟踪或版本过新的数据库。请一起保留旧镜像、数据库和密钥卷。请勿手动补表，或仅凭版本号判断可原地升级。
 - **数据版本 2**。请使用当前源码或明确支持版本 2 的发行版。最低程序版本 `v0.1.0` 指计划中的首个公开版。同名的私测版已撤回，早于这次迁移。
 - **自动 `VACUUM INTO` 快照**：在应用任何 schema 变更之前，Tollarch 会将一致性 SQLite 快照写入 `<data_dir>/backups/pre-<old-version>-<UTC>.db`（目录权限 `0700`，文件权限 `0600`）。快照中的已封存凭证仍保持密文状态。
-- **备份失败即拒绝启动（fail-closed）**：若快照无法写入（例如权限不足或磁盘空间耗尽），Tollarch 会直接退出，不会修改 `tollarch.db`。
+- **备份失败即拒绝启动（fail-closed）**：若快照无法写入（例如权限不足或磁盘空间耗尽），Tollarch 会直接退出，不会修改当前数据库。
 - **保留份数与目录位置**：成功启动后，Tollarch 默认保留最近 5 份快照。可在 `.env` 中覆盖默认设置：
 
   ```env
@@ -44,7 +46,7 @@
 
   在数据卷内手动创建的 `TOLLARCH_BACKUP_DIR` 必须允许 Tollarch 写入，且目录权限须为 `0700`。
 
-> 自动快照与 `tollarch.db` 位于同一个数据卷中。请定期将快照复制到宿主机之外，避免数据卷或磁盘故障同时导致数据库与备份丢失。
+> 自动快照默认与数据库位于同一个数据卷中。请定期将快照复制到宿主机之外，避免数据卷或磁盘故障同时导致数据库与备份丢失。
 
 构建时没有传 `--build-arg VERSION=…` 的镜像版本号为 `dev`。在两个这样的镜像间升级，只有待执行的数据库迁移才会触发快照。请保留原镜像，升级前停止实例，将数据库和密钥备份分别存放到主机之外。
 
@@ -59,7 +61,7 @@
 1. **保留 SQLite 数据卷**。切换前先备份数据库和密钥。配置了 `persistence.existingClaim` 时，数据卷由 Chart 外部管理。
     - **Chart 创建的卷** → 核对 Pod 的命名空间和挂载的 PVC 名称。以默认配置安装 `demo` 时，PVC 名为 `demo-tollarch`。
     - **执行 `helm upgrade` 前** → 把这两个值代入 `kubectl -n "$NAMESPACE" annotate pvc "$CLAIM" helm.sh/resource-policy=keep`。切换到 PostgreSQL 后 Chart 会移除 PVC 声明，恢复 SQLite 时，用 `persistence.existingClaim` 挂回旧卷。它只包含切换前的数据。
-2. **停止 Tollarch** → 先试跑，再复制。
+2. **停止 Tollarch** → 先试跑，再复制。请把下面两条命令中的 SQLite 示例路径都改成已备份的实际文件路径。
 
 ```sh
 tollarch-server migrate-to-postgres --sqlite-path /var/lib/tollarch/tollarch.db --postgres-url "$TOLLARCH_DATABASE_URL" --dry-run
@@ -234,7 +236,7 @@ tollarch-server migrate-to-postgres --sqlite-path /var/lib/tollarch/tollarch.db 
 如果已经做了其中一项，旧版本会报 `invalid feature probe history in database` 或 `input_modalities must contain text, optionally with image` 并退出。撤销方法：
 
 1. 停止 Tollarch，并复制一份数据库。
-2. 用 `sqlite3 tollarch.db` 或 `psql` 在数据库上执行这两条语句：
+2. 用 `sqlite3` 打开实际使用的 SQLite 文件，或用 `psql` 连接原数据库，再执行这两条语句：
 
    ```sql
    UPDATE deployments SET input_modalities_json = REPLACE(REPLACE(input_modalities_json, ',"video"', ''), '"video",', '') WHERE input_modalities_json LIKE '%"video"%';
@@ -247,7 +249,7 @@ tollarch-server migrate-to-postgres --sqlite-path /var/lib/tollarch/tollarch.db 
 
 ## 手动离线备份与安全回滚步骤
 
-如需在 schema 或版本变更后回退到先前版本（或从离线备份恢复），使用 Compose 时按以下步骤操作。使用 `docker run` 和默认的 SQLite 数据库时，请按[回滚单个容器](#回滚单个容器)操作。
+如需在 schema 或版本变更后回退到先前版本（或从离线备份恢复），使用 Compose 和 SQLite 时按以下步骤操作。使用 PostgreSQL 时请恢复升级前配套的数据库备份与配置，跳过 SQLite 文件替换步骤。使用 `docker run` 和默认的 SQLite 数据库时，请按[回滚单个容器](#回滚单个容器)操作。
 
 1. 正常停止 Tollarch，确保没有其他进程打开该数据卷：
 
@@ -255,9 +257,9 @@ tollarch-server migrate-to-postgres --sqlite-path /var/lib/tollarch/tollarch.db 
    docker compose stop tollarch
    ```
 
-2. 替换任何文件前，先将当前的 `tollarch.db` 以及可能存在的 `-wal`、`-shm`、`-journal` 旁路文件另存一份。
-3. 在可访问已停止数据卷的终端中，将选定的 `pre-<old-version>-<UTC>.db` 快照（或离线备份文件）复制到数据卷根目录的 `tollarch.db.restore`，保留属主与权限（`0600`）。删除残留的 `tollarch.db-wal`、`tollarch.db-shm` 与 `tollarch.db-journal` 文件，再将 `tollarch.db.restore` 原子重命名覆盖为 `tollarch.db`。
-4. 将 `.env` 中的 `TOLLARCH_IMAGE` 改回该快照文件名记录的程序版本，确保原凭证封存密钥仍然可用，并在不重新拉取镜像的前提下启动：
+2. 从停机前记录的配置中确认实际使用的 SQLite 文件路径。将它和同名的 `-wal`、`-shm`、`-journal` 旁路文件（如有）另存一份。例如，`portico.db` 对应的是 `portico.db-wal`、`portico.db-shm` 和 `portico.db-journal`。
+3. 将核验过的快照或离线备份复制到原数据库所在目录，文件名在原名后加 `.restore`。保留原属主，权限设为 `0600`。移走对应的旁路文件，再将暂存文件原子重命名到原路径。将 `portico.db.restore` 恢复为 `portico.db`，或将 `tollarch.db.restore` 恢复为 `tollarch.db`。不要另建一个不同名的数据库。
+4. 回到 Portico 时，配套恢复原 Compose 项目、服务名、镜像、设置、挂载和封存密钥，用原启动命令启动旧服务。若在 Tollarch 版本之间回退，将 `.env` 中的 `TOLLARCH_IMAGE` 改为保留的旧镜像，沿用原封存密钥，按以下命令启动：
 
    ```sh
    docker compose up -d --pull never tollarch
