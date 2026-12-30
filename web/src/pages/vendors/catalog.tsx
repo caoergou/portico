@@ -136,7 +136,7 @@ const CatalogRow = React.memo(function CatalogRow({ model: m, checked, full, rol
   const preferred = billing?.preferred_currency
   const otherwise = unknown ? undefined : { price: priceBeforeSaving(m, billing), effect: "skipped",
     note: draft ? t("vendors.beforeBilling") : preferred && preferred !== rate.currency ? t("vendors.preferredFirst", preferred) : undefined }
-  const amount = contract && override ? <ContractPrice price={{ source: "rate_card", currency: shown.currency, input: shown.input ?? null, output: shown.output ?? null }} type={type} /> : charging && !price ? <span className="text-xs whitespace-normal">{unpriced}</span> : unknown && !price ? <Unread label={t("vendors.price")} /> : <span className="whitespace-nowrap"><PriceText price={shown} type={type} /></span>
+  const amount = contract && override ? <ContractPrice price={{ source: "rate_card", currency: shown.currency, input: shown.input ?? null, output: shown.output ?? null }} type={type} /> : charging && !price ? <span className="text-xs whitespace-normal">{unpriced}</span> : unknown && !price ? <Unread label={t("vendors.price")} /> : <span><PriceText price={shown} type={type} /></span>
   const editor = (otherwise?: Otherwise) => <PriceEditor close={() => setEditing(false)} rate={rate} contract={contract} type={type} otherwise={otherwise}
     save={value => actions.setPrice(m.id, value)} remove={override ? () => actions.setPrice(m.id) : undefined} />
   return <ModelRow id={m.id} name={m.name} title={localizedCopy(locale, m.description, m.description_zh) || undefined} muted={!pickable && !checked}
@@ -153,10 +153,10 @@ const CatalogRow = React.memo(function CatalogRow({ model: m, checked, full, rol
       {date || (unread ? <Unread label={t("vendors.releaseDate")} /> : t("vendors.releaseUnknown"))}
     </span>}
     endBelow
-    end={<div className="flex w-44 shrink-0 flex-col items-end text-end text-sm tabular-nums max-sm:w-full max-sm:items-start max-sm:ps-7 max-sm:pb-2 max-sm:text-start">
+    end={<div className="flex w-44 shrink-0 flex-col items-end text-end text-sm wrap-anywhere tabular-nums max-sm:w-full max-sm:items-start max-sm:ps-7 max-sm:pb-2 max-sm:text-start sm:max-w-1/2">
       {pickable && editableRate(rate) ? <button type="button" data-testid="vendor-price" title={t("vendors.priceAutoHint")}
         aria-label={t("vendors.editPriceOf", m.name || m.id, price ?? unpriced)} aria-expanded={editing} onClick={() => setEditing(!editing)}
-        className="inline-flex scroll-mb-40 cursor-pointer items-center gap-1 rounded-md hover:text-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden max-sm:min-h-11">
+        className="inline-flex max-w-full scroll-mb-40 cursor-pointer items-center gap-1 rounded-md text-end hover:text-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden max-sm:min-h-11 max-sm:text-start">
         <PencilIcon aria-hidden className="size-3 shrink-0 opacity-60 transition-opacity group-hover/model:opacity-100 group-focus-within/model:opacity-100" />
         {amount}
       </button> : amount}
@@ -385,12 +385,16 @@ export function CatalogPicker({
       {selected.some(id => prices.has(id)) && <p className="text-xs text-muted-foreground">{t("vendors.reviewHint")}</p>}
       {catalog.loading && <PortalLoading />}
       {total > 0 ? <div>
-        <div aria-hidden className="flex items-end gap-4 px-2.5 pb-1 text-xs text-muted-foreground max-sm:hidden">
-          <span className="grow ps-7">{t("vendors.model")}</span>
-          <span className="w-24 shrink-0">{t("vendors.releaseDate")}</span>
-          <PriceHead className="w-44" unit={!contractOf(account)} />
+        {/* Reserve the same scrollbar space so the date and its heading wrap together. */}
+        <div aria-hidden className="flex items-end gap-4 overflow-hidden px-2.5 pb-1 text-xs text-muted-foreground scrollbar-gutter-stable max-sm:hidden">
+          {/* Match ModelRow's checkbox inset and wrap the date with its column. */}
+          <div className="flex min-w-0 grow flex-wrap gap-x-4 ps-7">
+            <span className="grow basis-40">{t("vendors.model")}</span>
+            <span className="w-24 shrink-0">{t("vendors.releaseDate")}</span>
+          </div>
+          <PriceHead className="w-44 max-w-1/2" unit={!contractOf(account)} />
         </div>
-        <div className="max-h-110 scroll-pt-10 overflow-y-auto border-y" data-state="ready" data-testid="vendor-model-list">
+        <div className="max-h-110 scroll-pt-10 overflow-y-auto border-y sm:scrollbar-gutter-stable" data-state="ready" data-testid="vendor-model-list">
           {groups.map(({ key, label, rows }) => <FamilySection key={key} label={label} count={rows.length}
             open={!collapsed.has(key)} fold={() => setCollapsed(toggled(collapsed, key))}>
             {rows.map(renderRow)}
