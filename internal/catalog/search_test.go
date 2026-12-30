@@ -359,23 +359,32 @@ func TestCatalogJoiningBedrockPDecimalAndVertexCase(t *testing.T) {
 			}
 		}
 
-		if got := c.SearchNewest("稀宇").Models; !slices.ContainsFunc(got, func(e SearchEntry) bool {
-			return e.ProviderID == "amazon-bedrock" && e.Model.ID == "minimax.minimax-m2.5"
-		}) {
-			// Verify chineseSearchModelKey directly so deduplication doesn't hide recognition.
-			if key := chineseSearchModelKey("minimax.minimax-m2.5"); key != "minimax-m2-5" {
-				t.Errorf("chineseSearchModelKey(minimax.minimax-m2.5) = %q, want minimax-m2-5", key)
-			}
+		// Bedrock DeepSeek entries do not repeat "deepseek-" after the dot, so
+		// normalization must retain the stem for Chinese search and canonical joins.
+		dsBedrock := c.Search("深度求索", "amazon-bedrock").Models
+		if len(dsBedrock) != 4 {
+			t.Errorf("Search(深度求索, amazon-bedrock): got %d results, want 4", len(dsBedrock))
 		}
-		if key := chineseSearchModelKey("accounts/fireworks/models/qwen3p8-max"); key != "qwen3-8-max" {
-			t.Errorf("chineseSearchModelKey(accounts/fireworks/models/qwen3p8-max) = %q, want qwen3-8-max", key)
+		for in, want := range map[string]string{
+			"minimax.minimax-m2.5":                  "minimax-m2-5",
+			"zai.glm-5.3":                           "glm-5-3",
+			"moonshotai.kimi-k3.1":                  "kimi-k3-1",
+			"deepseek.r1-v1:0":                      "deepseek-r1-v1",
+			"deepseek.v3.2":                         "deepseek-v3-2",
+			"us.deepseek.r1-v1:0":                   "deepseek-r1-v1",
+			"accounts/fireworks/models/qwen3p8-max": "qwen3-8-max",
+		} {
+			if key := chineseSearchModelKey(in); key != want {
+				t.Errorf("chineseSearchModelKey(%q) = %q, want %q", in, key, want)
+			}
 		}
 	})
 
 	t.Run("unit catalog joins and propagates maker retirement", func(t *testing.T) {
 		c := New()
 		c.SetModels("minimax", Model{ID: "MiniMax-M2.5", Status: "deprecated", ReleaseDate: "2025-01-01"})
-		c.SetModels("amazon-bedrock", Model{ID: "minimax.minimax-m2.5", ReleaseDate: "2026-01-01"})
+		c.SetModels("amazon-bedrock", Model{ID: "minimax.minimax-m2.5", ReleaseDate: "2026-01-01"}, Model{ID: "deepseek.v3.2", ReleaseDate: "2026-01-01"})
+		c.SetModels("deepseek", Model{ID: "deepseek-v3.2", Status: "deprecated", ReleaseDate: "2025-01-01"})
 		c.SetModels("alibaba", Model{ID: "qwen3.8-max", Status: "deprecated", ReleaseDate: "2025-01-01"})
 		c.SetModels("fireworks-ai", Model{ID: "accounts/fireworks/models/qwen3p8-max", ReleaseDate: "2026-01-01"})
 		c.SetModels("google", Model{ID: "gemini-3.5-flash", Status: "deprecated", ReleaseDate: "2025-01-01"})
@@ -384,6 +393,9 @@ func TestCatalogJoiningBedrockPDecimalAndVertexCase(t *testing.T) {
 
 		if rows := c.SearchNewest("minimax.minimax-m2.5").Models; len(rows) != 1 || rows[0].ProviderID != "amazon-bedrock" || !rows[0].Model.Retired {
 			t.Errorf("minimax.minimax-m2.5 retirement not joined: %+v", rows)
+		}
+		if rows := c.SearchNewest("deepseek.v3.2").Models; len(rows) != 1 || rows[0].ProviderID != "amazon-bedrock" || !rows[0].Model.Retired {
+			t.Errorf("deepseek.v3.2 retirement not joined: %+v", rows)
 		}
 		if rows := c.SearchNewest("qwen3p8").Models; len(rows) != 1 || rows[0].ProviderID != "fireworks-ai" || !rows[0].Model.Retired {
 			t.Errorf("qwen3p8 retirement not joined: %+v", rows)
@@ -397,14 +409,20 @@ func TestCatalogJoiningBedrockPDecimalAndVertexCase(t *testing.T) {
 
 		lowerCard, lowerOK := c.LookupCard("", "google-vertex/gemini-3.5-flash")
 		mixedCard, mixedOK := c.LookupCard("", "Google-Vertex/gemini-3.5-flash")
-		if !lowerOK || !mixedOK || mixedCard.ProviderID != "google-vertex" || mixedCard.DisplayName != lowerCard.DisplayName {
-			t.Errorf("LookupCard mixed-case google-vertex = (%+v, %v), want match with (%+v, %v)", mixedCard, mixedOK, lowerCard, lowerOK)
+		trimmedCard, trimmedOK := c.LookupCard("", "Google-Vertex /gemini-3.5-flash")
+		if !lowerOK || !mixedOK || !trimmedOK || mixedCard.ProviderID != "google-vertex" || mixedCard.DisplayName != lowerCard.DisplayName || trimmedCard.ProviderID != "google-vertex" || trimmedCard.DisplayName != lowerCard.DisplayName {
+			t.Errorf("LookupCard mixed-case google-vertex = (%+v, %v), trimmed = (%+v, %v), want match with (%+v, %v)", mixedCard, mixedOK, trimmedCard, trimmedOK, lowerCard, lowerOK)
 		}
 	})
 
 	t.Run("CanonicalModelKey normalizes Bedrock, p-decimal, and mixed-case paths", func(t *testing.T) {
 		for in, want := range map[string]string{
 			"minimax.minimax-m2.5":                        "minimax-m2.5",
+			"deepseek.r1-v1:0":                            "deepseek-r1",
+			"deepseek.v3.2":                               "deepseek-v3.2",
+			"us.deepseek.r1-v1:0":                         "deepseek-r1",
+			"deepseek.deepseek-v4":                        "deepseek-v4",
+			"us-gov.us.openai.gpt-5.4":                    "us.openai.gpt-5.4",
 			"ca.anthropic.claude-sonnet-5-5":              "claude-sonnet-5-5",
 			"us-gov.openai.gpt-oss-120b-1:0":              "gpt-oss-120b-1",
 			"us-gov.openai.gpt-5.4":                       "gpt-5.4",

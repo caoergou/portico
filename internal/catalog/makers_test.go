@@ -311,6 +311,8 @@ func TestOfficialPricesJoinBedrockAndPDecimalNames(t *testing.T) {
 	// prefixes, Fireworks p-decimal IDs, and google-vertex reseller prefixes.
 	for _, name := range []string{
 		"minimax.minimax-m2.5",
+		"us-gov.openai.gpt-5.4",
+		"ca.anthropic.claude-sonnet-5-5",
 		"qwen3p8-max",
 		"accounts/fireworks/models/qwen3p8-max",
 		"Google-Vertex/gemini-3.5-flash",
@@ -321,13 +323,17 @@ func TestOfficialPricesJoinBedrockAndPDecimalNames(t *testing.T) {
 		}
 	}
 
-	// Negative controls: p-decimal normalization must leave non-decimal 'p' intact.
+	// Negative controls: p-decimal normalization must leave non-decimal 'p' intact,
+	// and Bedrock deepseek.* preserves the "deepseek-" stem when not repeated.
 	for in, want := range map[string]string{
-		"fp8":         "fp8",
-		"1080p":       "1080p",
-		"gpt-4p-mini": "gpt-4p-mini",
-		"1p2p3":       "1-2-3",
-		"qwen3p8-max": "qwen3-8-max",
+		"fp8":                 "fp8",
+		"1080p":               "1080p",
+		"gpt-4p-mini":         "gpt-4p-mini",
+		"1p2p3":               "1-2-3",
+		"qwen3p8-max":         "qwen3-8-max",
+		"deepseek.v3.2":       "deepseek-v3-2",
+		"deepseek.r1-v1:0":    "deepseek-r1",
+		"us.deepseek.r1-v1:0": "deepseek-r1",
 	} {
 		if got := officialKey(in); got != want {
 			t.Errorf("officialKey(%q) = %q, want %q", in, got, want)

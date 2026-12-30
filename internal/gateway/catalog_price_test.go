@@ -146,6 +146,7 @@ func TestCatalogSearchAndFallbackUseTheListOfTheAddress(t *testing.T) {
 func TestEnrichProviderModelCardMixedCaseVertexPrefix(t *testing.T) {
 	e := setup(t)
 	e.g.Catalog.SetModels("google-vertex", priced("gemini-3.5-flash", 0.5, 1.5))
+	e.g.Catalog.SetModels("llmgateway-providers", priced("google-vertex/gemini-3.5-flash", 9, 9))
 
 	const vertexURL = "https://us-central1-aiplatform.googleapis.com/v1/projects/demo/locations/us-central1/endpoints/openapi"
 	lower := e.g.enrichProviderModelCard("google-vertex", vertexURL, "google-vertex/gemini-3.5-flash")

@@ -121,14 +121,24 @@ var (
 	}
 )
 
-// stripCloudPrefixes removes a regional inference-profile prefix and a Bedrock
-// vendor dot prefix from an already lowercased model name.
+// stripCloudPrefixes removes at most one regional inference-profile prefix and
+// one Bedrock vendor dot prefix from an already lowercased model name. Bedrock
+// DeepSeek IDs omit "deepseek-" after the dot (e.g. "deepseek.v3.2"), so the
+// stem is preserved when missing to match canonical and maker names.
 func stripCloudPrefixes(s string) string {
 	for _, prefix := range browseRegionalPfx {
-		s = strings.TrimPrefix(s, prefix)
+		if rest, ok := strings.CutPrefix(s, prefix); ok {
+			s = rest
+			break
+		}
 	}
 	for _, vendor := range bedrockVendorPfx {
-		s = strings.TrimPrefix(s, vendor)
+		if rest, ok := strings.CutPrefix(s, vendor); ok {
+			if vendor == "deepseek." && rest != "" && !strings.HasPrefix(rest, "deepseek") {
+				return "deepseek-" + rest
+			}
+			return rest
+		}
 	}
 	return s
 }
