@@ -54,19 +54,22 @@ type Props = {
   showEmpty?: boolean
   request?: ServiceRequestState
   onTrial?: (dirty: boolean) => void
+  wizard?: { unsaved: boolean; pending: boolean; onDraft: (dirty: boolean) => void }
 }
-export function Resources({ profile, refresh, page: owner, search, scroller, showEmpty = false, request, onTrial }: Props) {
+export function Resources({ profile, refresh, page: owner, search, scroller, showEmpty = false, request, onTrial, wizard }: Props) {
   const { t } = useI18n()
   const [draft, setDraft] = useState<{ id: string; title: string; form: string; plugin: string }>()
   // A failed profile refresh removes the forms. Keep only the member's trial
   // input for a retry, never the token, the result or an old permission.
   const [trial, setTrial] = useState<Pick<Resource, "id" | "name"> & { text: string }>()
   const trialName = trial?.text.trim() ? trial.name : undefined
+  const unsaved = trialName ?? draft?.title
+  const onWizardDraft = wizard?.onDraft
   useLayoutEffect(() => {
     onTrial?.(!!trialName)
-    return () => onTrial?.(false)
-  }, [onTrial, trialName])
-  const unsaved = trialName ?? draft?.title
+    onWizardDraft?.(!!unsaved)
+    return () => { onTrial?.(false); onWizardDraft?.(false) }
+  }, [onTrial, trialName, onWizardDraft, unsaved])
   const question = useLeaveQuestion(unsaved ? [unsaved] : [], owner)
   const panel = usePanelAddress("open", { search, scroller, ready: !!profile, keepField: !showEmpty,
     ask: unsaved ? go => question.ask(go, [unsaved]) : undefined })
@@ -102,13 +105,25 @@ export function Resources({ profile, refresh, page: owner, search, scroller, sho
     return search ? t(draft ? "keys.loseSearchToken" : "keys.loseSearch")
       : t(draft ? "keys.loseImageToken" : "keys.loseImage")
   }
-  const description = trialDescription(trialName === "web-search")
-  const leave = <LeaveQuestion {...question} message={trialName ? {
-    title: t("keys.discardInput"),
-    description: request && !question.leave?.lost
-      ? t(request === "pending" ? "keys.sendingRequest" : "keys.losePurpose", description)
-      : description,
-  } : undefined} />
+  function leaveMessage() {
+    // Tab switches and panel steps keep the wizard's key and any service request.
+    const leavingPage = !question.leave?.lost
+    let description = trialName ? trialDescription(trialName === "web-search") : undefined
+    if (leavingPage && unsaved && wizard && (wizard.unsaved || wizard.pending)) {
+      description ??= t(draft?.form === "access" ? "tools.loseReason" : "tools.loseToken")
+      if (wizard.pending) description = t(wizard.unsaved ? "tools.anotherKeyPending" : "tools.keyPending", description)
+      if (wizard.unsaved) description = t("tools.loseKey", description)
+      return {
+        title: t("tools.leaveSetup"),
+        description,
+        discard: t(wizard.unsaved ? "tools.savedLeave" : "tools.discardLeave"),
+      }
+    }
+    if (!description) return
+    if (leavingPage && request) description = t(request === "pending" ? "keys.sendingRequest" : "keys.losePurpose", description)
+    return { title: t("keys.discardInput"), description }
+  }
+  const leave = <LeaveQuestion {...question} message={leaveMessage()} />
   if (!profile) return leave
   if (!items) return <PortalErrorView error={null} retry={refresh} />
   if (!items.length && !selected && !showEmpty) return null

@@ -22,7 +22,7 @@ export function useLeaveQuestion(unsaved: readonly string[], page: PageId = "set
 }
 
 export function LeaveQuestion({ leave, setLeave, unsaved, message }: ReturnType<typeof useLeaveQuestion> & {
-  message?: { title: string; description: string }
+  message?: { title: string; description: string; discard?: string }
 }) {
   const { t } = useI18n()
   const stay = () => setLeave((now) => now && { ...now, open: false })
@@ -50,7 +50,7 @@ export function LeaveQuestion({ leave, setLeave, unsaved, message }: ReturnType<
           <DialogDescription>{message?.description ?? t("settings.leaveText", (leave?.lost ?? unsaved).join(t("guardrail.separator")))}</DialogDescription>
         </DialogHeader>
         <DialogFooter>
-          <Button type="button" variant="outline" onClick={() => { stay(); leave?.go() }}>{t("settings.guardDiscard")}</Button>
+          <Button type="button" variant="outline" onClick={() => { stay(); leave?.go() }}>{message?.discard ?? t("settings.guardDiscard")}</Button>
           <Button ref={keep} type="button" onClick={stay}>{t("settings.leaveStay")}</Button>
         </DialogFooter>
       </DialogContent>
