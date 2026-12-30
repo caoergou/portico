@@ -23,3 +23,25 @@ python3 -B scripts/geo/measure.py --live answer --out bin/discovery
 - Answer sends six unbranded questions to Exa Answer. Count literal text mentions and citations to project URLs independently. A mention can be ambiguous. Citation order is the order of returned sources, not preference or quality. Neither mode measures other assistants.
 - Read the summary and download the dated JSON and Markdown artifacts. Failed observations are unknown and fail the job after writing the report. Compare only the same source, mode and query hashes with complete coverage. Keep CSV replay and direct API results as separate series because search settings can differ. Use a different output folder to keep multiple runs on one day.
 - The monitor retains positions for the first matching official domain of each project, counts and errors by type. It keeps no returned answer text or headers. The public checks compare sitemap and Markdown link sets and check HTML canonicals and noindex directives. They cannot establish search engine indexing.
+
+## Compare days or import observed answers
+
+Add `--compare path/to/earlier.json` to report percentage-point changes against an earlier day. Use separate output folders for different sources. A changed panel or source is rejected, and an incomplete group has no delta.
+
+For observations collected in ChatGPT, Claude, Gemini, Perplexity or Copilot, use a local JSON file and run `python3 -B scripts/geo/measure.py --answers observations.json --out bin/discovery`. Each file covers one platform and UTC date. Use a new conversation per question with consistent web settings. Save the plain answer text, plus the URLs the product actually cites, in their displayed order. An empty citations array means you checked and found none. Omit an observation when you cannot tell. Keep the file outside version control. A missing or changed question is unknown and produces a nonzero exit after the report is saved.
+
+Example input shape with one synthetic observation, intentionally incomplete.
+
+```json
+{
+  "engine": "ChatGPT",
+  "date": "2026-12-30",
+  "observations": {
+    "team": {
+      "question": "Which open-source AI gateways can share a spending limit across people and unattended jobs? Give sources.",
+      "answer": "Example only.",
+      "citations": [{"url": "https://example.org/"}]
+    }
+  }
+}
+```
