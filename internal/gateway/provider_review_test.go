@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/caoergou/tollarch/internal/access"
@@ -149,6 +150,14 @@ func TestProviderReviewUsageCache(t *testing.T) {
 	e.g.Ledger = meter.New()
 	e.listed(quoteUSD(1, 2, 3))
 	e.listed(quoteUSD(3, 4, 5))
+	// Keep the reporting window far from the clock that ages the cache.
+	e.g.DemoTime = time.Now().UTC()
+	synctest.Test(t, func(t *testing.T) {
+		checkReviewUsageCache(t, e)
+	})
+}
+
+func checkReviewUsageCache(t *testing.T, e priceEnv) {
 	read := func(count int) string {
 		var out struct{ Items []changeImpact }
 		if err := json.Unmarshal(e.get(reviewPath, "alice", "").Body.Bytes(), &out); err != nil || len(out.Items) != 1 || len(out.Items[0].Callers) != count {
@@ -156,25 +165,30 @@ func TestProviderReviewUsageCache(t *testing.T) {
 		}
 		return out.Items[0].ID
 	}
-	record := func(user string) {
-		if err := e.g.Ledger.Record(meter.Row{Time: time.Now().UTC(), User: user, RequestID: user, Attempts: []meter.Attempt{{ConnectionID: "a", UpstreamModel: "a-deployment", Status: "ok"}}}); err != nil {
+	record := func(user string, at time.Time) {
+		if err := e.g.Ledger.Record(meter.Row{Time: at, User: user, RequestID: user, Attempts: []meter.Attempt{{ConnectionID: "a", UpstreamModel: "a-deployment", Status: "ok"}}}); err != nil {
 			t.Fatal(err)
 		}
 	}
 	id := read(0)
-	record("bob")
+	record("bob", e.g.DemoTime)
 	read(0)
 	limitsRequest(t, e.env, "PUT", reviewPath, "alice", "", fmt.Sprintf(`{"id":%q,"decision":"later"}`, id), 200)
 	read(1)
-	record("alice")
+	record("alice", e.g.DemoTime.Add(-time.Hour))
+	record("future", e.g.DemoTime.Add(time.Second))
+	record("old", e.g.DemoTime.Add(-31*24*time.Hour))
 	read(1)
-	cached := e.g.reviewUsage.Load()
-	items, _ := e.g.providerReviews(time.Now())
+	time.Sleep(30*time.Second - time.Nanosecond)
+	read(1)
+	time.Sleep(time.Nanosecond)
+	read(2)
+	items, _ := e.g.providerReviews(e.g.shownTime())
 	items[0].prepare(nil, e.g, nil, nil)
-	if err := e.g.loadReviewUsage(t.Context(), items, cached.until); err != nil || len(items[0].Callers) != 2 {
+	if err := e.g.loadReviewUsage(t.Context(), items, e.g.shownTime()); err != nil || len(items[0].Callers) != 2 {
 		t.Fatalf("cache not expired: %+v %v", items, err)
 	}
-	record("charlie")
+	record("charlie", e.g.DemoTime)
 	e.listed(quoteUSD(3, 4, 5))
 	read(3)
 }
