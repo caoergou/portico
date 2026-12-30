@@ -34,7 +34,7 @@ function roundingNote(t: ReturnType<typeof useI18n>["t"], l: SharedUse) {
   }
   // Compare the display figures only if both unrounded parts reconcile.
   if (spent !== l.spent || held !== l.held || !Number.isSafeInteger(spent + held)) return
-  if (small) return t("people.usedBelowCent", formatMoney(0.01, currency))
+  if (small) return t(currency === l.currency ? "people.usedBelowCent" : "people.usedConvertedBelowCent", formatMoney(0.01, currency))
   const rounded = cents(total)
   if (shown === rounded || !Number.isSafeInteger(shown) || !Number.isSafeInteger(rounded)) return
   const gap = formatMoney(Math.abs(shown - rounded) / 100, currency)

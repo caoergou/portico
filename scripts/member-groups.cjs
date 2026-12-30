@@ -299,6 +299,15 @@ test('the shared limit reconciles separately rounded shares without moving a cen
     assert.match(text(use), /total includes amounts below \$0\.01.*[Rr]ounding.*rows/);
     assert.doesNotMatch(text(use), /more than the total|less than the total/);
   });
+  await t.test('converted shares can include a row below one cent', async t => {
+    const use = await show(t, [row(2100), row(2100), row(2100), row(2100), row(1)],
+      { currency: { display: 'CNY', rates: { CNY: 0.14 } } });
+    assert.match(text(use), /0\.06 \/ 71\.43 CNY/);
+    assert.equal(use.tags('li').length, 5);
+    assert.match(text(use.tags('li')[4]), /< 0\.01 CNY/);
+    assert.match(text(use), /total includes amounts below 0\.01 CNY.*converted and rounded separately/);
+    assert.doesNotMatch(text(use), /more than the total|less than the total/);
+  });
   await t.test('wait for all seven rows', async t => {
     const use = await show(t, Array.from({ length: 7 }, () => row(1004000)));
     assert.equal(use.tags('li').length, 5);
