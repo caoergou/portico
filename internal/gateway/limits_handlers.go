@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -135,8 +136,18 @@ func (g *Gateway) withQuotaPolicy(ctx context.Context, p *access.Principal, use 
 // On PostgreSQL it runs beside those of members who share no amount with p, so use
 // must work with the context that it gets and cannot change settings.
 func (g *Gateway) withReservationPolicy(ctx context.Context, p *access.Principal, use func(context.Context, access.QuotaTx, quotaPolicy) error) error {
+	return g.withReservationPolicyForModel(ctx, p, "", use)
+}
+
+// withReservationPolicyForModel also prefetches the model quota exemption row
+// in the same quota_settings batch read as the caller's limit layers.
+func (g *Gateway) withReservationPolicyForModel(ctx context.Context, p *access.Principal, modelID string, use func(context.Context, access.QuotaTx, quotaPolicy) error) error {
 	inside := ctx
-	return g.runQuotaPolicy(ctx, p, func(store access.QuotaCoordinator, ctx context.Context, fn func(access.QuotaTx) error) error {
+	var extra []access.QuotaSettingKey
+	if modelID != "" {
+		extra = []access.QuotaSettingKey{{Kind: quotaModel, Target: modelID}}
+	}
+	return g.runQuotaPolicyWithKeys(ctx, p, extra, func(store access.QuotaCoordinator, ctx context.Context, fn func(access.QuotaTx) error) error {
 		return store.WithReservationTx(ctx, p, func(ctx context.Context, tx access.QuotaTx) error {
 			inside = ctx
 			return fn(tx)
@@ -150,7 +161,17 @@ func (g *Gateway) withQuotaPolicyRead(ctx context.Context, p *access.Principal, 
 }
 
 func (g *Gateway) runQuotaPolicy(ctx context.Context, p *access.Principal, run func(access.QuotaCoordinator, context.Context, func(access.QuotaTx) error) error, use func(access.QuotaTx, quotaPolicy) error) error {
+	return g.runQuotaPolicyWithKeys(ctx, p, nil, run, use)
+}
+
+func (g *Gateway) runQuotaPolicyWithKeys(ctx context.Context, p *access.Principal, extra []access.QuotaSettingKey, run func(access.QuotaCoordinator, context.Context, func(access.QuotaTx) error) error, use func(access.QuotaTx, quotaPolicy) error) error {
 	read := func(qtx access.QuotaTx) error {
+		if qtx != nil {
+			var err error
+			if qtx, err = withPrefetchedQuotaSettings(ctx, qtx, quotaLayerKeys(p, extra...)); err != nil {
+				return errLedgerUnavailable
+			}
+		}
 		policy, err := g.effectiveQuotaTx(ctx, qtx, p)
 		if err != nil {
 			return errLedgerUnavailable
@@ -168,6 +189,103 @@ func (g *Gateway) runQuotaPolicy(ctx context.Context, p *access.Principal, run f
 		return policyErr
 	}
 	return read(nil)
+}
+
+func quotaLayerKeys(p *access.Principal, extra ...access.QuotaSettingKey) []access.QuotaSettingKey {
+	keys := make([]access.QuotaSettingKey, 0, 3+len(extra))
+	keys = append(keys, access.QuotaSettingKey{Kind: quotaGateway, Target: quotaGateway})
+	if p != nil {
+		keys = append(keys, access.QuotaSettingKey{Kind: quotaMember, Target: p.User})
+		for _, group := range p.Groups {
+			keys = append(keys,
+				access.QuotaSettingKey{Kind: quotaGroup, Target: group},
+				access.QuotaSettingKey{Kind: quotaFromConfig, Target: group},
+			)
+		}
+		if p.Kind != access.PrincipalKindService {
+			keys = append(keys, access.QuotaSettingKey{Kind: quotaEveryone, Target: quotaEveryone})
+		}
+	}
+	keys = append(keys, extra...)
+	return keys
+}
+
+// prefetchedQuotaTx serves prefetched quota_settings rows from memory within
+// one transaction while delegating un-prefetched keys to the underlying tx.
+// Any WriteSetting or MarkSetting call clears the cache defensively.
+type prefetchedQuotaTx struct {
+	access.QuotaTx
+	loaded map[access.QuotaSettingKey]bool
+	rows   map[access.QuotaSettingKey]access.QuotaSettingRow
+}
+
+func withPrefetchedQuotaSettings(ctx context.Context, tx access.QuotaTx, keys []access.QuotaSettingKey) (access.QuotaTx, error) {
+	if tx == nil {
+		return nil, nil
+	}
+	if _, ok := tx.(savedSettings); ok {
+		return tx, nil
+	}
+	rows, err := tx.ReadSettings(ctx, keys)
+	if err != nil {
+		return nil, err
+	}
+	loaded := make(map[access.QuotaSettingKey]bool, len(keys))
+	for _, k := range keys {
+		if k.Kind == "_watermark" {
+			continue
+		}
+		loaded[k] = true
+	}
+	return &prefetchedQuotaTx{QuotaTx: tx, loaded: loaded, rows: rows}, nil
+}
+
+func (s *prefetchedQuotaTx) ReadSetting(ctx context.Context, kind, target string, value any) (int64, error) {
+	if kind == "_watermark" {
+		return 0, nil
+	}
+	key := access.QuotaSettingKey{Kind: kind, Target: target}
+	if !s.loaded[key] {
+		return s.QuotaTx.ReadSetting(ctx, kind, target, value)
+	}
+	row, ok := s.rows[key]
+	if !ok {
+		return 0, nil
+	}
+	return row.Revision, json.Unmarshal([]byte(row.Raw), value)
+}
+
+func (s *prefetchedQuotaTx) ReadSettings(ctx context.Context, keys []access.QuotaSettingKey) (map[access.QuotaSettingKey]access.QuotaSettingRow, error) {
+	for _, k := range keys {
+		if k.Kind == "_watermark" {
+			continue
+		}
+		if !s.loaded[k] {
+			return s.QuotaTx.ReadSettings(ctx, keys)
+		}
+	}
+	out := make(map[access.QuotaSettingKey]access.QuotaSettingRow, len(keys))
+	for _, k := range keys {
+		if k.Kind == "_watermark" {
+			continue
+		}
+		if row, ok := s.rows[k]; ok {
+			out[k] = row
+		}
+	}
+	return out, nil
+}
+
+func (s *prefetchedQuotaTx) WriteSetting(ctx context.Context, expected int64, value any, event access.AuditEvent) (int64, error) {
+	s.loaded = nil
+	s.rows = nil
+	return s.QuotaTx.WriteSetting(ctx, expected, value, event)
+}
+
+func (s *prefetchedQuotaTx) MarkSetting(ctx context.Context, mark, target string, revision int64) error {
+	s.loaded = nil
+	s.rows = nil
+	return s.QuotaTx.MarkSetting(ctx, mark, target, revision)
 }
 
 func (g *Gateway) effectiveQuotaTx(ctx context.Context, tx access.QuotaTx, p *access.Principal) (quotaPolicy, error) {
@@ -206,6 +324,16 @@ func (g *Gateway) readPersonalLayer(ctx context.Context, tx access.QuotaTx, p *a
 // readQuotaLayers reads every level. When one cannot be read there is no policy,
 // so the request is refused.
 func (g *Gateway) readQuotaLayers(ctx context.Context, tx access.QuotaTx, p *access.Principal) (quotaLayers, error) {
+	if tx != nil {
+		if _, isSaved := tx.(savedSettings); !isSaved {
+			if _, isPrefetched := tx.(*prefetchedQuotaTx); !isPrefetched {
+				var err error
+				if tx, err = withPrefetchedQuotaSettings(ctx, tx, quotaLayerKeys(p)); err != nil {
+					return quotaLayers{}, err
+				}
+			}
+		}
+	}
 	layers, err := g.readPersonalLayer(ctx, tx, p)
 	if err != nil {
 		return layers, err

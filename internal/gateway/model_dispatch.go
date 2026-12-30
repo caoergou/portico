@@ -1321,7 +1321,7 @@ func (g *Gateway) tryModelReservation(ctx context.Context, q *modelRequest, c ca
 		hasClip = !q.retrieval && model.HasClip(q.body)
 	}
 	bound := func() (int64, error) { return boundVal, boundErr }
-	err := g.withReservationPolicy(ctx, call.Principal, func(ctx context.Context, tx access.QuotaTx, policy quotaPolicy) error {
+	err := g.withReservationPolicyForModel(ctx, call.Principal, c.id, func(ctx context.Context, tx access.QuotaTx, policy quotaPolicy) error {
 		var err error
 		exempt, _, err = readModelQuotaExemption(ctx, tx, c.id)
 		if err != nil {
