@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"reflect"
 	"slices"
 	"strings"
@@ -15,6 +17,7 @@ import (
 	"github.com/caoergou/tollarch/internal/auth"
 	"github.com/caoergou/tollarch/internal/catalog"
 	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/meter"
 	"github.com/caoergou/tollarch/internal/pricing"
 )
 
@@ -669,6 +672,164 @@ func TestPortalTryEndpoint(t *testing.T) {
 	if code != http.StatusForbidden || errResp["ok"] != false || strings.Contains(errRaw, ch.BaseURL) {
 		t.Fatalf("expected 403 redacted error, got %d: %s", code, errRaw)
 	}
+}
+
+type failAfterRead struct {
+	data []byte
+	err  error
+	sent bool
+}
+
+func (r *failAfterRead) Read(p []byte) (int, error) {
+	if !r.sent {
+		n := copy(p, r.data)
+		r.data = r.data[n:]
+		if len(r.data) == 0 {
+			r.sent = true
+		}
+		return n, nil
+	}
+	return 0, r.err
+}
+
+func TestPortalTryBodyTooLarge(t *testing.T) {
+	t.Run("normal mode", func(t *testing.T) {
+		e := setup(t)
+		_, hits := addPoolDeployment(t, e, "sample", chatAPI, 10, poolReply(chatAPI))
+		h := e.g.Handler()
+		const limit = 64 << 10
+		const valid = `{"model":"pool","prompt":"hello"}`
+		large := valid + strings.Repeat(" ", limit+1-len(valid))
+
+		for _, tc := range []struct {
+			name, body, lang, want string
+			stream                 bool
+			status                 int
+		}{
+			{"valid oversized en", `{"model":"pool","prompt":"` + strings.Repeat("x", limit) + `"}`, "en", "Shorten", false, http.StatusRequestEntityTooLarge},
+			{"valid oversized chunked zh-CN", large, "zh-CN", "缩短输入", true, http.StatusRequestEntityTooLarge},
+			{"invalid oversized", strings.Repeat("z", limit+1), "en", "Shorten", false, http.StatusRequestEntityTooLarge},
+			{"invalid oversized chunked", strings.Repeat("z", limit+1), "en", "Shorten", true, http.StatusRequestEntityTooLarge},
+			{"invalid at limit", strings.Repeat("z", limit), "en", "invalid request body", false, http.StatusBadRequest},
+			{"invalid at limit chunked", strings.Repeat("z", limit), "en", "invalid request body", true, http.StatusBadRequest},
+			{"valid at limit", "{}" + strings.Repeat(" ", limit-2), "en", "model is required", false, http.StatusBadRequest},
+			{"invalid short JSON", "{", "en", "invalid request body", false, http.StatusBadRequest},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				r := httptest.NewRequest(http.MethodPost, "/portal/api/try", strings.NewReader(tc.body))
+				r.Header.Set("Authorization", "Bearer kb")
+				r.Header.Set("Content-Type", "application/json")
+				r.Header.Set("Accept-Language", tc.lang)
+				if tc.stream {
+					r.ContentLength = -1
+				}
+				w := httptest.NewRecorder()
+				h.ServeHTTP(w, r)
+
+				if tc.status == http.StatusRequestEntityTooLarge {
+					errObj := readActionable(t, w, tc.status, "request_too_large")
+					if errObj["type"] != "request_too_large" {
+						t.Fatalf("error.type = %v, want request_too_large", errObj["type"])
+					}
+					if !slices.Contains(w.Header().Values("Vary"), "Accept-Language") {
+						t.Fatalf("expected Vary: Accept-Language, got %v", w.Header().Values("Vary"))
+					}
+					if w.Header().Get(retryHeader) != "false" {
+						t.Fatalf("expected %s: false, got %v", retryHeader, w.Header())
+					}
+				}
+				var result struct {
+					OK *bool `json:"ok"`
+				}
+				if err := json.Unmarshal(w.Body.Bytes(), &result); err != nil || result.OK == nil || *result.OK ||
+					w.Code != tc.status || w.Header().Get("Cache-Control") != "no-store" ||
+					w.Header().Get("X-Tollarch-Request-Id") == "" || !strings.Contains(w.Body.String(), tc.want) {
+					t.Fatalf("status=%d header=%v body=%s", w.Code, w.Header(), w.Body)
+				}
+			})
+		}
+
+		for _, tc := range []struct {
+			name string
+			data string
+			err  error
+		}{
+			{"unexpected EOF mid-JSON", `{"model":"pool","prompt":"hi`, io.ErrUnexpectedEOF},
+			{"deadline exceeded after invalid JSON", "{", os.ErrDeadlineExceeded},
+		} {
+			t.Run("upload failure/"+tc.name, func(t *testing.T) {
+				r := httptest.NewRequest(http.MethodPost, "/portal/api/try", &failAfterRead{data: []byte(tc.data), err: tc.err})
+				r.Header.Set("Authorization", "Bearer kb")
+				r.Header.Set("Content-Type", "application/json")
+				r.ContentLength = -1
+				w := httptest.NewRecorder()
+				h.ServeHTTP(w, r)
+
+				reqID := w.Header().Get("X-Tollarch-Request-Id")
+				var resp struct {
+					OK    *bool             `json:"ok"`
+					ID    string            `json:"request_id"`
+					Error map[string]string `json:"error"`
+				}
+				if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil || resp.OK == nil || *resp.OK ||
+					w.Code != http.StatusRequestTimeout || reqID == "" || resp.ID != reqID || resp.Error["type"] != "upload_incomplete" {
+					t.Fatalf("expected 408 upload_incomplete with request ID, got %d %v %s", w.Code, w.Header(), w.Body)
+				}
+				e.g.Bus.Wait()
+				rows, err := e.g.Ledger.QueryHistory(context.Background(), meter.UsageFilter{RequestID: reqID})
+				if err != nil || len(rows) != 1 || rows[0].Status != "error" {
+					t.Fatalf("expected 1 recorded upload error row for %s, got %+v err=%v", reqID, rows, err)
+				}
+			})
+		}
+		if hits.Load() != 0 {
+			t.Fatalf("upstream received %d trials", hits.Load())
+		}
+	})
+
+	t.Run("public demo mode keeps 256 KiB limit", func(t *testing.T) {
+		e := setup(t)
+		_, hits := addPoolDeployment(t, e, "sample", chatAPI, 10, poolReply(chatAPI))
+		statsSession(t, e)
+		e.g.PublicDemo = &PublicDemo{}
+		h := e.g.Handler()
+		login := httptest.NewRecorder()
+		setSession(e.g, login, "bob", time.Hour)
+		cookie := login.Result().Cookies()[0]
+
+		const demoLimit = 256 << 10
+		for _, tc := range []struct {
+			name, body string
+			stream     bool
+			status     int
+		}{
+			{"100 KiB invalid declared", strings.Repeat("z", 100<<10), false, http.StatusBadRequest},
+			{"100 KiB invalid chunked", strings.Repeat("z", 100<<10), true, http.StatusBadRequest},
+			{"over 256 KiB invalid declared", strings.Repeat("z", demoLimit+1), false, http.StatusRequestEntityTooLarge},
+			{"over 256 KiB invalid chunked", strings.Repeat("z", demoLimit+1), true, http.StatusRequestEntityTooLarge},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				r := httptest.NewRequest(http.MethodPost, "/portal/api/try", strings.NewReader(tc.body))
+				r.Header.Set("Origin", e.g.Cfg.PublicURL)
+				r.Header.Set("Content-Type", "application/json")
+				r.AddCookie(cookie)
+				if tc.stream {
+					r.ContentLength = -1
+				}
+				w := httptest.NewRecorder()
+				h.ServeHTTP(w, r)
+				if w.Code != tc.status {
+					t.Fatalf("got %d, want %d: %s", w.Code, tc.status, w.Body)
+				}
+				if tc.status == http.StatusRequestEntityTooLarge {
+					readActionable(t, w, tc.status, "request_too_large")
+				}
+			})
+		}
+		if hits.Load() != 0 {
+			t.Fatalf("upstream received %d trials", hits.Load())
+		}
+	})
 }
 
 func TestOpenStandardRoutesMountedInHandler(t *testing.T) {
