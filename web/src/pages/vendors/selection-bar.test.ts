@@ -26,3 +26,15 @@ it("keeps the disclosure outside the scrolling list of selected models on phones
   expect(buttons).toHaveLength(2)
   for (const button of buttons) expect(button).toContain("max-sm:min-w-11")
 })
+
+it.each([
+  ["en", "0 selected to add", "Select a model below"],
+  ["zh-CN", "已选 0 个待添加模型", "向下选择模型"],
+])("labels the empty count as models selected to add (%s)", (locale, count, direction) => {
+  vi.stubGlobal("localStorage", { getItem: () => locale })
+  const children = h(SelectionBar, { selected: [], change: vi.fn() })
+  const html = renderToStaticMarkup(h(I18nProvider, { children }))
+  expect(html).not.toContain(direction)
+  expect(html).toContain(`>${count}</span>`)
+  expect(html).not.toContain("<button")
+})

@@ -39,8 +39,9 @@ export function SelectionBar({ selected, names, baseModels, change, disabled, ch
     </ul> : <p className="hidden text-xs text-muted-foreground md:block">{t("vendors.noSelection")}</p>}
     <div className="flex flex-wrap items-center justify-between gap-2">
       <span className="flex flex-wrap items-center gap-x-1 sm:gap-x-3">
-        <span className="font-semibold tabular-nums">{selected.length ? t("vendors.selected", selected.length) :
-          <><span className="hidden md:inline">{t("vendors.selected", 0)}</span><span className="md:hidden">{t("vendors.startEmpty")}</span></>}</span>
+        <span className="font-semibold tabular-nums">
+          {selected.length ? t("vendors.selected", selected.length) : t("vendors.startEmpty")}
+        </span>
         {more > 0 && <Button type="button" variant="link" size="sm" className="px-0 max-sm:min-w-11" aria-controls={listId}
           aria-expanded={open} onClick={() => setOpen(!open)}>
           {open ? t("vendors.fewerModels") : t("vendors.moreModels", more)}
