@@ -250,6 +250,101 @@ test('the shared limit says who used it up, people and service accounts, the hig
   assert.ok(ui.el.by('data-testid', 'shared-pool-editor'), 'the limit can be changed below');
 });
 
+test('the shared limit reconciles separately rounded shares without moving a cent between callers', async t => {
+  const { setDisplayCurrency } = await load('lib/currency.ts');
+  const pool = { group_id: 'staff', name: 'Staff', shared_pool_enabled: true, shared_pool_currency: 'USD', shared_pool_daily_micros: 0, shared_pool_weekly_micros: 0, shared_pool_monthly_micros: 10e6 };
+  const row = (spent, held = 0) => ({ spent, held, unpriced_requests: 0 });
+  async function show(t, rows, { currency, lang, source = 'USD', ...change } = {}) {
+    if (currency) {
+      setDisplayCurrency(currency);
+      t.after(() => setDisplayCurrency(undefined));
+    }
+    const callers = rows.map((r, i) => ({ ...r, user: 'user-' + i }));
+    const spent = rows.reduce((sum, r) => sum + r.spent, 0);
+    const held = rows.reduce((sum, r) => sum + r.held, 0);
+    const month = { layer: 'group_pool', label: 'Staff', group: 'staff', period: 'monthly', currency: source, limit: 10e6,
+      spent, held, used_percent: Math.floor((spent + held) / 1e5), state: 'ok', unpriced_requests: 0, callers, ...change };
+    const ui = await list(t, { pools: [pool], lang, hash: '#people?groups&budget=staff&mode=pool', api: path =>
+      path === '/admin/api/budget-pools/staff/use' ? Response.json({ limits: [month] }) : undefined });
+    return ui.el.by('data-testid', 'shared-use-monthly');
+  }
+  await t.test('the total includes holds and rounds only once', async t => {
+    const use = await show(t, [row(1004000), row(1000000, 4000)]);
+    assert.match(text(use), /\$2\.01 \/ \$10\.00/);
+    assert.deepEqual(use.tags('li').map(text), ['user-0$1.00', 'user-1$1.00']);
+    assert.match(text(use), /\$0\.01 less than the total.*rounded separately/);
+  });
+  await t.test('a half cent rounds up on each row, also without a conversion rate', async t => {
+    const use = await show(t, [row(1005000), row(1005000)], { currency: { display: 'CNY', rates: {} } });
+    assert.match(text(use), /\$2\.01 \/ \$10\.00/);
+    assert.deepEqual(use.tags('li').map(text), ['user-0$1.01', 'user-1$1.01']);
+    assert.match(text(use), /\$0\.01 more than the total.*rounded separately/);
+  });
+  await t.test('use the display rate once for each figure and label the difference in that currency', async t => {
+    const use = await show(t, [row(125500), row(125500)], { lang: 'zh-CN', currency: { display: 'CNY', rates: { CNY: 0.125 } } });
+    assert.match(text(use), /2\.01 \/ 80\.00 CNY/);
+    assert.match(text(use), /四舍五入.*少 0\.01 CNY/);
+  });
+  await t.test('the displayed sum can also differ after conversion at half a cent', async t => {
+    const use = await show(t, [row(4200), row(2100)], { currency: { display: 'CNY', rates: { CNY: 0.14 } } });
+    assert.match(text(use), /0\.05 \/ 71\.43 CNY/);
+    assert.deepEqual(use.tags('li').map(text), ['user-00.03 CNY', 'user-10.01 CNY']);
+    assert.match(text(use), /0\.01 CNY less than the total.*converted and rounded separately/);
+    assert.doesNotMatch(text(use), /because each amount is rounded/);
+  });
+  await t.test('a tiny amount and two rows rounded up can coexist', async t => {
+    const use = await show(t, [row(1005000), row(1000000, 5000), row(1)]);
+    assert.match(text(use), /\$2\.01 \/ \$10\.00/);
+    assert.deepEqual(use.tags('li').map(text), ['user-0$1.01', 'user-1$1.01', 'user-2< $0.01']);
+    assert.match(text(use), /total includes amounts below \$0\.01.*[Rr]ounding.*rows/);
+    assert.doesNotMatch(text(use), /more than the total|less than the total/);
+  });
+  await t.test('converted shares can include a row below one cent', async t => {
+    const use = await show(t, [row(2100), row(2100), row(2100), row(2100), row(1)],
+      { currency: { display: 'CNY', rates: { CNY: 0.14 } } });
+    assert.match(text(use), /0\.06 \/ 71\.43 CNY/);
+    assert.equal(use.tags('li').length, 5);
+    assert.match(text(use.tags('li')[4]), /< 0\.01 CNY/);
+    assert.match(text(use), /total includes amounts below 0\.01 CNY.*converted and rounded separately/);
+    assert.doesNotMatch(text(use), /more than the total|less than the total/);
+  });
+  for (const [name, rates] of [
+    ['the converted total overflows', { JPY: 1e308, CNY: 1e308 }],
+    ['a positive share converts to zero', { JPY: 1e-320, CNY: 1e-315 }],
+  ]) await t.test(name, async t => {
+    const use = await show(t, [row(2000000), row(1)], { source: 'JPY', currency: { display: 'CNY', rates } });
+    assert.equal(use.tags('li').length, 2);
+    assert.match(text(use), /< 0\.01 CNY/);
+    assert.doesNotMatch(text(use), /rounded separately|total includes amounts below/);
+  });
+  await t.test('wait for all seven rows', async t => {
+    const use = await show(t, Array.from({ length: 7 }, () => row(1004000)));
+    assert.equal(use.tags('li').length, 5);
+    assert.doesNotMatch(text(use), /rounded separately/);
+    await use.button('Show all 7').click();
+    assert.equal(use.tags('li').length, 7);
+    assert.match(text(use), /\$0\.03 less than the total.*rounded separately/);
+  });
+  await t.test('a less-than sign is not a rounded zero', async t => {
+    const use = await show(t, [row(1004000), row(5000)]);
+    assert.match(text(use), /< \$0\.01/);
+    assert.match(text(use), /total includes amounts below \$0\.01/);
+    assert.doesNotMatch(text(use), /rounded separately/);
+  });
+  for (const [name, rows, change] of [
+    ['exact', [row(1e6), row(2e6)], {}],
+    ['raw values disagree', [row(1004000), row(1004000)], { spent: 2009000 }],
+    ['unknown', [row(1004000), row(null, null)], { spent: null, held: null, state: 'unknown', used_percent: null }],
+    ['unpriced', [row(1004000), { ...row(1004000), unpriced_requests: 1 }], { unpriced_requests: 1 }],
+  ]) await t.test(name, async t => {
+    const use = await show(t, rows, change);
+    assert.equal(use.tags('li').length, 2);
+    assert.doesNotMatch(text(use), /rounded separately|total includes amounts below/);
+    if (name === 'unknown') assert.match(text(use), /Usage unknown/);
+    if (name === 'unpriced') assert.match(text(use), /incomplete/);
+  });
+});
+
 test('the limits panel says which amount each member has and which the group shares', async t => {
   const pool = { group_id: 'staff', name: 'Staff', shared_pool_enabled: true, shared_pool_currency: 'USD', shared_pool_daily_micros: 0, shared_pool_weekly_micros: 0, shared_pool_monthly_micros: 200e6 };
   const puts = [];
