@@ -4,14 +4,14 @@
 
 > 本文对应当前源码。“已验证的边界”一节除特别说明外均由仓库验收套件断言；其他章节描述代码与 Chart 的现状。
 
-Portico 默认在 SQLite 上运行单个副本。需要运行多个网关副本时，让所有副本连接同一个 PostgreSQL 数据库。本页记录多副本验收环境、测试断言的各项边界，以及使用 Helm 部署三个副本的方法。
+Tollarch 默认在 SQLite 上运行单个副本。需要运行多个网关副本时，让所有副本连接同一个 PostgreSQL 数据库。本页记录多副本验收环境、测试断言的各项边界，以及使用 Helm 部署三个副本的方法。
 
 ## 验收套件配置
 
 仓库提供了一套三副本共连同一个 PostgreSQL 数据库的验收套件：
 
-- **脚本：** [`scripts/multi-replica-acceptance.sh`](https://github.com/caoergou/portico/blob/main/scripts/multi-replica-acceptance.sh)
-- **测试文件：** [`internal/gateway/multi_replica_postgres_test.go`](https://github.com/caoergou/portico/blob/main/internal/gateway/multi_replica_postgres_test.go) 与 [`internal/gateway/multi_replica_crash_postgres_test.go`](https://github.com/caoergou/portico/blob/main/internal/gateway/multi_replica_crash_postgres_test.go)
+- **脚本：** [`scripts/multi-replica-acceptance.sh`](https://github.com/caoergou/tollarch/blob/main/scripts/multi-replica-acceptance.sh)
+- **测试文件：** [`internal/gateway/multi_replica_postgres_test.go`](https://github.com/caoergou/tollarch/blob/main/internal/gateway/multi_replica_postgres_test.go) 与 [`internal/gateway/multi_replica_crash_postgres_test.go`](https://github.com/caoergou/tollarch/blob/main/internal/gateway/multi_replica_crash_postgres_test.go)
 - **副本数：** `TestPostgresReplicaAcceptance` 启动 3 个共连同一数据库的网关实例（运行在同一个 Go 测试进程内）；`TestPostgresReplicaCrashAcceptance` 另起一个独立的操作系统子进程，在流式响应途中用 `SIGKILL` 终止并启动替代进程，同时保留一个同库副本观察结果。套件不在 Kubernetes 集群中部署。
 - **PostgreSQL 版本：** `postgres:16-alpine`（PostgreSQL 16）。脚本在运行 Go 测试前会通过 `SHOW server_version` 打印精确版本号。
 - **负载均衡方式：** 测试内置的 HTTP 反向代理（`httputil.NewSingleHostReverseProxy`）按严格轮询（round-robin）把请求分发到 3 个副本，并在响应头写入 `X-Acceptance-Replica`。
@@ -88,7 +88,7 @@ go test -count=1 -timeout=2m -v ./internal/gateway \
 ## 本次验收未覆盖的限制
 
 - **每 1.5 秒轮询。** `RevisionPoller` 同步供应商线路、固定模型名、会话暂停状态和成员可见性。轮询失败时沿用上次配置。新名称可能要等下一次轮询成功才出现。
-- **已有固定模型名。** 使用 PostgreSQL 时，请求还会核对缓存的绑定版本。版本不符，先刷新再选线路。发出前绑定若再次变化，请求会停止。只在 Portico 提示可重试时重试。
+- **已有固定模型名。** 使用 PostgreSQL 时，请求还会核对缓存的绑定版本。版本不符，先刷新再选线路。发出前绑定若再次变化，请求会停止。只在 Tollarch 提示可重试时重试。
 - **安全护栏读取需要足够快的数据库。** 一条请求可能在它的 1 秒内连续等两次策略读取。数据库单次读取策略超过半秒时，请求可能被拒绝；同一副本正在保存策略修改时，超过三分之一秒就可能被拒绝，因为与修改重叠的读取会再读一次。运行高并发多副本负载前请确认 PostgreSQL 延迟与连接容量。
 - **两个副本同时被阻断时的安全护栏告警。** 它们不会在 `other_process` 中互相上报，因为请求记录里没有写明是哪个进程拒绝的。因读取太慢而至少每三秒拒绝一条请求的副本也是如此，但它仍会显示自己的告警。
 - **不在范围内：** 跨地域部署、PostgreSQL 自身的自动故障切换、跨副本共享缓存亲和，以及真实 Kubernetes 集群的长期压测。
@@ -97,34 +97,34 @@ go test -count=1 -timeout=2m -v ./internal/gateway \
 
 ## 用 Helm 部署三个副本
 
-Chart 默认是 SQLite 单副本（`values.yaml`）。部署三个共连同一个 PostgreSQL 数据库的副本时，先创建发布命名空间，并确保 PostgreSQL Secret（`database.existingSecret`）和站点 Secret（`existingSecret`）都在同一个命名空间内，然后传入 [`deploy/helm/portico/values-postgres-replicas.yaml`](https://github.com/caoergou/portico/blob/main/deploy/helm/portico/values-postgres-replicas.yaml) 以及站点配置文件（包含 `publicURL`、`existingSecret`、`image.tag` 和 `ingress` 或 `httpRoute`）：
+Chart 默认是 SQLite 单副本（`values.yaml`）。部署三个共连同一个 PostgreSQL 数据库的副本时，先创建发布命名空间，并确保 PostgreSQL Secret（`database.existingSecret`）和站点 Secret（`existingSecret`）都在同一个命名空间内，然后传入 [`deploy/helm/tollarch/values-postgres-replicas.yaml`](https://github.com/caoergou/tollarch/blob/main/deploy/helm/tollarch/values-postgres-replicas.yaml) 以及站点配置文件（包含 `publicURL`、`existingSecret`、`image.tag` 和 `ingress` 或 `httpRoute`）：
 
 ```sh
-kubectl create namespace portico --dry-run=client -o yaml | kubectl apply -f -
-kubectl -n portico create secret generic portico-postgres \
-  --from-literal=PORTICO_DATABASE_URL="postgres://portico:<password>@db.internal:5432/portico?sslmode=require"
+kubectl create namespace tollarch --dry-run=client -o yaml | kubectl apply -f -
+kubectl -n tollarch create secret generic tollarch-postgres \
+  --from-literal=TOLLARCH_DATABASE_URL="postgres://tollarch:<password>@db.internal:5432/tollarch?sslmode=require"
 
-helm upgrade --install portico deploy/helm/portico \
-  -n portico --create-namespace \
-  -f deploy/helm/portico/values-postgres-replicas.yaml \
+helm upgrade --install tollarch deploy/helm/tollarch \
+  -n tollarch --create-namespace \
+  -f deploy/helm/tollarch/values-postgres-replicas.yaml \
   -f values-site.yaml
 ```
 
 `values-postgres-replicas.yaml` 仅将副本数和共享数据库设为与验收套件一致，下面的 Kubernetes 配置只通过渲染 Chart 检查：
 
 - `replicaCount: 3`，滚动更新策略 `RollingUpdate`
-- `database.type: postgresql`，通过 `database.existingSecret: portico-postgres` 注入 `PORTICO_DATABASE_URL`
+- `database.type: postgresql`，通过 `database.existingSecret: tollarch-postgres` 注入 `TOLLARCH_DATABASE_URL`
 - `persistence.enabled: false`（不创建也不挂载 SQLite 的 `PersistentVolumeClaim`）
 - `podDisruptionBudget`：`enabled: true`，`maxUnavailable: 1`
-- `extraEnv.PORTICO_OPERATOR_SOCKET: /keys/operator.sock`，供 `portico-server keys` 与 `portico-server requests` 使用
+- `extraEnv.TOLLARCH_OPERATOR_SOCKET: /keys/operator.sock`，供 `tollarch-server keys` 与 `tollarch-server requests` 使用
 - `templates/deployment.yaml` 内置就绪探针 `GET /readyz`（每 5 秒）与存活探针 `GET /healthz`（每 15 秒）
 
 在 Kubernetes 1.30+ 上，`values-postgres-replicas.yaml` 也保留了注释掉的 `lifecycle.preStop.sleep.seconds: 10` 可选项，用于在停机前让负载均衡停止发送新请求。之后默认 `all` 角色下的网关最多等待 `drainTimeoutSeconds`（默认 15 秒）让在途请求结束，并取消其余请求。
 
-不要把这份配置文件与 `database.type=sqlite` 或单写者数据卷混用：SQLite 最多支持 1 个网关副本，Chart 在 SQLite 模式下会拒绝 `replicaCount > 1` 和 `autoscaling.enabled=true`。详见 [Helm Chart 说明](https://github.com/caoergou/portico/blob/main/deploy/helm/portico/README.md)。
+不要把这份配置文件与 `database.type=sqlite` 或单写者数据卷混用：SQLite 最多支持 1 个网关副本，Chart 在 SQLite 模式下会拒绝 `replicaCount > 1` 和 `autoscaling.enabled=true`。详见 [Helm Chart 说明](https://github.com/caoergou/tollarch/blob/main/deploy/helm/tollarch/README.md)。
 
 ---
 
 [← 升级与备份](upgrade-and-backup.zh-CN.md) · [English](multi-replica.md)
 
-**参考：** [已知限制](../known-limitations.zh-CN.md) · [接口参考](../api.md) · [Helm Chart](https://github.com/caoergou/portico/blob/main/deploy/helm/portico/README.md)
+**参考：** [已知限制](../known-limitations.zh-CN.md) · [接口参考](../api.md) · [Helm Chart](https://github.com/caoergou/tollarch/blob/main/deploy/helm/tollarch/README.md)

@@ -80,7 +80,8 @@ pre code, pre samp { background: transparent; padding: 0; border-radius: 0; font
 
 /* Console pictures. They are light in both themes, so the frame marks their edge. */
 .shot, .shot-code { margin: 0; min-width: 0; }
-.shot img { display: block; width: 100%; height: auto; border: 1px solid var(--line-strong); border-radius: 10px; }
+.shot video { aspect-ratio: 16 / 9; background: #1b1833; }
+.shot video, .shot img { display: block; width: 100%; height: auto; border: 1px solid var(--line-strong); border-radius: 10px; }
 .shot figcaption, .shot-code figcaption { margin-top: 8px; font-size: 13px; color: var(--muted); }
 .hero .shot { margin-top: 28px; }
 .shot-code pre { margin: 0; }

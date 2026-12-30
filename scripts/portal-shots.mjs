@@ -147,7 +147,10 @@ export async function capture(page, origin, limits = shotTimeouts()) {
       }
       try {
         await page.resize(width)
-        await page.run('localStorage.setItem("portico-lang","' + lang + '"); localStorage.setItem("portico-theme","' + theme + '")')
+        if (process.env.BASELINE) {
+          await page.run('localStorage.setItem("portico-lang","' + lang + '"); localStorage.setItem("portico-theme","' + theme + '")')
+        }
+        await page.run('localStorage.setItem("tollarch-lang","' + lang + '"); localStorage.setItem("tollarch-theme","' + theme + '")')
         await leave()
         await page.go(origin + path)
         await content().then(settled).then(content).catch(defect)

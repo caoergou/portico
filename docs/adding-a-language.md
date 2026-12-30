@@ -1,6 +1,6 @@
 # How to add a language
 
-Portico keeps the portal and server locale registries in sync. Use a BCP 47 code such as `fr` or `pt-BR`. English (`en`) is the fallback for missing copy.
+Tollarch keeps the portal and server locale registries in sync. Use a BCP 47 code such as `fr` or `pt-BR`. English (`en`) is the fallback for missing copy.
 
 ## 1. Register the portal copy
 

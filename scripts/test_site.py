@@ -49,6 +49,16 @@ class PublishedDocs(unittest.TestCase):
                 directory = DOCS / language
                 landing = Page(directory / "index.html")
                 root, = landing.urls("canonical")
+                html = (directory / "index.html").read_text(encoding="utf-8")
+                payload, = re.findall(r'<script type="application/ld\+json">(.+?)</script>', html)
+                app = json.loads(payload)
+                self.assertEqual(app["@type"], "SoftwareApplication")
+                self.assertEqual(app["name"], "Tollarch")
+                self.assertEqual(app["url"], root)
+                self.assertEqual(app["inLanguage"], "zh-CN" if language else "en")
+                self.assertEqual(app["license"], "https://www.apache.org/licenses/LICENSE-2.0")
+                for fact in ("Apache-2.0", "OIDC", "PostgreSQL", "SQLite", "X-Tollarch-Request-Id"):
+                    self.assertIn(fact, (directory / "llms.txt").read_text().splitlines()[2])
                 index, = landing.urls("describedby")
                 index_url = urljoin(root, index)
                 text = (directory / index).read_text(encoding="utf-8")
@@ -100,8 +110,8 @@ class PublishedDocs(unittest.TestCase):
 const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const pages = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
-const root = 'https://example.test/portico/', suffix = '?from=docs%2Fintro#ai-deploy';
-const key = 'portico.site.language';
+const root = 'https://example.test/tollarch/', suffix = '?from=docs%2Fintro#ai-deploy';
+const key = 'tollarch.site.language';
 function visit(path, languages, {language = languages?.[0], saved, blocked, redirect} = {}) {
     const file = !path || path.endsWith('/') ? path + 'index.html' : path;
     const [script, lang, attrs] = pages[file];
@@ -182,7 +192,7 @@ for (const file of Object.keys(pages)) visit(file, [file.startsWith('zh/') ? 'en
 
     def test_operator_commands_copy_one_action(self):
         # Compare the whole clipboard payload without running a command from the guide.
-        prefix = "kubectl -n portico exec deploy/portico -- portico-server "
+        prefix = "kubectl -n tollarch exec deploy/tollarch -- tollarch-server "
         member = '-user "${member_id:?}"'
         actions = [
             "keys list " + member,
@@ -197,7 +207,7 @@ for (const file of Object.keys(pages)) visit(file, [file.startsWith('zh/') ? 'en
                 page = (DOCS / language / "site-docs/install.html").read_text(encoding="utf-8")
                 blocks = re.findall(r'<pre><code[^>]*>(.*?)</code></pre>', page, re.S)
                 commands = [unescape(block).strip() for block in blocks
-                            if "portico-server keys" in block or "portico-server requests" in block]
+                            if "tollarch-server keys" in block or "tollarch-server requests" in block]
                 self.assertEqual(commands, [prefix + action for action in actions])
 
     def test_ai_deployment_prompt(self):
@@ -214,12 +224,12 @@ for (const file of Object.keys(pages)) visit(file, [file.startsWith('zh/') ? 'en
                 title = '用 AI 部署' if lang else 'Deploy with AI'
                 block = readme.split(f'## {title}\n', 1)[1].split('\n## ', 1)[0]
                 self.assertIn(f'```text\n{prompt}\n```', block)
-                # The install guide uses bare "portico" when recreating the container.
-                for part in ('https://github.com/caoergou/portico.git', 'portico:latest', '--pull=never',
+                # The install guide uses bare "tollarch" when recreating the container.
+                for part in ('https://github.com/caoergou/tollarch.git', 'tollarch:latest', '--pull=never',
                              '127.0.0.1:8080:8080',
-                             'portico-data:/var/lib/portico', 'portico-keys:/keys',
+                             'tollarch-data:/var/lib/tollarch', 'tollarch-keys:/keys',
                              'http://localhost:8080/readyz', 'http://localhost:8080/setup',
-                             'docker exec portico portico-server setup-token'):
+                             'docker exec tollarch tollarch-server setup-token'):
                     self.assertIn(part, prompt)
 
     def test_landing_pictures_and_demo_warning(self):
@@ -228,6 +238,16 @@ for (const file of Object.keys(pages)) visit(file, [file.startsWith('zh/') ? 'en
                 home = DOCS / language / "index.html"
                 landing = home.read_text(encoding="utf-8")
                 pictures = re.findall(r'(?:<img src|srcset)="([^"]*media/[^"]+)"', landing)
+                video, = re.findall(r"<video [^>]+>", landing)
+                self.assertIn("controls", video)
+                self.assertNotIn("autoplay", video)
+                for attr, stem, ext in (("poster", "poster", "png"), ("src", "intro", "mp4")):
+                    name = f"tollarch-cinetic-{stem}{'-zh' if language else ''}.{ext}"
+                    self.assertIn(f'{attr}="{"../" if language else ""}media/{name}"', video)
+                    file = DOCS / "media" / name
+                    self.assertGreater(file.stat().st_size, 0)
+                    if ext == "png":
+                        self.assertLess(file.stat().st_size, 300_000)
                 names = ("console-overview", "landing-overview-phone", "landing-provider", "landing-groups",
                          "landing-refused", "landing-member", "landing-admin")
                 self.assertCountEqual(pictures, [f"{'../' if language else ''}media/{name}-{suffix}.png" for name in names])

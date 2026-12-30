@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <script id="site-language">
 (() => {
-  const key = 'portico.site.language';
+  const key = 'tollarch.site.language';
   const directory = location.pathname.endsWith('/');
   if (directory && document.documentElement.lang === 'en') {
     let choice;
@@ -48,25 +48,25 @@
 </script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="导入已有配置，核对套餐与价格，按组开放模型。">
-  <title>接入供应商 — Portico 文档</title>
-  <link rel="canonical" href="https://eric.run.place/portico/zh/site-docs/connect-provider.html">
-  <link rel="sitemap" type="application/xml" href="https://eric.run.place/portico/sitemap.xml">
-  <link rel="alternate" hreflang="en" href="https://eric.run.place/portico/site-docs/connect-provider.html">
-  <link rel="alternate" hreflang="zh-CN" href="https://eric.run.place/portico/zh/site-docs/connect-provider.html">
+  <title>接入供应商 — Tollarch 文档</title>
+  <link rel="canonical" href="https://eric.run.place/tollarch/zh/site-docs/connect-provider.html">
+  <link rel="sitemap" type="application/xml" href="https://eric.run.place/tollarch/sitemap.xml">
+  <link rel="alternate" hreflang="en" href="https://eric.run.place/tollarch/site-docs/connect-provider.html">
+  <link rel="alternate" hreflang="zh-CN" href="https://eric.run.place/tollarch/zh/site-docs/connect-provider.html">
   <link rel="describedby" href="../llms.txt">
   <link rel="alternate" type="text/markdown" href="../../guide/connect-provider.zh-CN.md">
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%7Bfill%3A%2326262b%3Bstroke%3A%2374747d%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%23111113%22%2F%3E%3Cpath%20d%3D%22M8%2019v-6a5%205%200%200%201%2010%200v6m-5%200v-5%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%3Afirst-of-type%7Bfill%3A%23231f42%3Bstroke%3A%236d64b8%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%231b1833%22%2F%3E%3Cpath%20fill%3D%22%23fff%22%20d%3D%22M5.5%2020.4V12.6a7.5%207.5%200%200%201%2015%200h-3.75a3.75%203.75%200%200%200-7.5%200v7.8H5.5Z%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2214.1%22%20width%3D%223.75%22%20height%3D%222.4%22%20rx%3D%220.55%22%20fill%3D%22%23b6adff%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2217.9%22%20width%3D%223.75%22%20height%3D%222.5%22%20rx%3D%220.55%22%20fill%3D%22%23fff%22%2F%3E%3C%2Fsvg%3E">
   <link rel="stylesheet" href="../../assets/landing.css">
 </head>
 <body>
   <header class="site-header">
     <div class="bar">
-      <a class="mark" href="../../zh/index.html"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%7Bfill%3A%2326262b%3Bstroke%3A%2374747d%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%23111113%22%2F%3E%3Cpath%20d%3D%22M8%2019v-6a5%205%200%200%201%2010%200v6m-5%200v-5%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E" alt="">Portico</a>
+      <a class="mark" href="../../zh/index.html"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%3Afirst-of-type%7Bfill%3A%23231f42%3Bstroke%3A%236d64b8%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%231b1833%22%2F%3E%3Cpath%20fill%3D%22%23fff%22%20d%3D%22M5.5%2020.4V12.6a7.5%207.5%200%200%201%2015%200h-3.75a3.75%203.75%200%200%200-7.5%200v7.8H5.5Z%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2214.1%22%20width%3D%223.75%22%20height%3D%222.4%22%20rx%3D%220.55%22%20fill%3D%22%23b6adff%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2217.9%22%20width%3D%223.75%22%20height%3D%222.5%22%20rx%3D%220.55%22%20fill%3D%22%23fff%22%2F%3E%3C%2Fsvg%3E" alt="">Tollarch</a>
       <nav>
         <a class="wide-nav" href="../../zh/index.html#quickstart">快速开始</a>
-        <a class="wide-nav" href="../../zh/index.html#why-portico">主要功能</a>
+        <a class="wide-nav" href="../../zh/index.html#why-tollarch">主要功能</a>
         <a href="../../zh/index.html#docs" class="active">文档</a>
-        <a href="https://github.com/caoergou/portico">GitHub</a>
+        <a href="https://github.com/caoergou/tollarch">GitHub</a>
         <a class="lang-pill" href="../../site-docs/connect-provider.html" hreflang="en" lang="en">English</a>
       </nav>
     </div>
@@ -111,7 +111,7 @@
       </div>
     </aside>
     <article class="docs-article">
-      <div class="docs-breadcrumb">快速上手 · <a href="https://github.com/caoergou/portico/blob/main/docs/guide/connect-provider.zh-CN.md">docs/guide/connect-provider.zh-CN.md</a></div>
+      <div class="docs-breadcrumb">快速上手 · <a href="https://github.com/caoergou/tollarch/blob/main/docs/guide/connect-provider.zh-CN.md">docs/guide/connect-provider.zh-CN.md</a></div>
       <p>开始 · 2 / 3 · <a href="../../site-docs/connect-provider.html">English</a></p>
 <h1 id="接入第一个供应商">接入第一个供应商</h1>
 <blockquote>
@@ -120,7 +120,7 @@
 <p>先用一个模型验证价格、权限和调用结果。<strong>保存并测试</strong>会向供应商发请求，可能产生费用。</p>
 <h2 id="使用-coding-plan-分发-api-前">使用 Coding Plan 分发 API 前</h2>
 <p>请核对具体供应商、套餐、区域和客户端的条款。通过 API 转发、与同事共享订阅或让 Agent 自动调用，可能违反协议，导致账号受限、停用或封禁。例如<a href="https://help.aliyun.com/zh/model-studio/coding-plan-faq">百炼官方说明</a>明确限制个人套餐共享。</p>
-<p>导入、保存或测试新订阅都不会开通分发。选择预设或确认风险不会增加合同权利。Portico 会阻止已识别的受限套餐开通分发。即使页面未提示限制，也请先核对合同。</p>
+<p>导入、保存或测试新订阅都不会开通分发。选择预设或确认风险不会增加合同权利。Tollarch 会阻止已识别的受限套餐开通分发。即使页面未提示限制，也请先核对合同。</p>
 <ol>
 <li>打开<strong>供应商 → 添加供应商 → 订阅接入</strong>（<code>/vendors/new/subscription</code>）。选择套餐，或选择<strong>其他 · 组织 API 合约</strong>并核对 HTTPS 地址。受限套餐只展示限制和条款。对于允许分发的套餐，填写对应的组织 API 密钥和模型标识。预设套餐使用 OpenAI Chat，自定义地址请先选择协议。若模型名与已有 API 冲突，另填一个成员使用的模型名，点击<strong>保存并核对</strong>。保存不会发起测试、授予模型权限或批准分发。</li>
 <li>保存后进入核对页，也可以从<strong>供应商 → 订阅管理 → 账号</strong>重新进入。谁能调用由<strong>模型</strong>页统一管理。核对实际请求地址、上游模型、固定名称和仍会收费的首选线路。展开人数可查看已有权限，后续成员随模型权限生效。</li>
@@ -131,19 +131,19 @@
 <p>断网后点击<strong>重试</strong>查询原操作。页面刷新后请核对当前状态，再决定是否继续。改动固定名的备用目标也需要重新确认。</p>
 <p><strong>订阅</strong>和<strong>按量 API</strong>标明请求的用量来源。未发出的请求留在请求记录中，不计入来源占比。</p>
 <p>打开成员详情，或展开服务账号的<strong>用量、上限与计费</strong>。在<strong>本月用量来源</strong>中点选一行，即可核对同一时段的请求。服务账号的请求记在它自己名下。打开请求详情可查看实际调用的账号，展开<strong>账号选择详情</strong>可核对当时的项目、额度项和授权版本。</p>
-<p>在请求详情中点开<strong>订阅结算</strong>的预估金额，可以查看计算依据。Portico 按请求发生时的模型按量价和实际用量估算，包含缓存用量，不含套餐费，不扣减预算。订阅预估小计涵盖筛选结果的全部页面。只有每笔订阅用量都能估算时才显示小计。按量 API 的实付金额单独列出。</p>
+<p>在请求详情中点开<strong>订阅结算</strong>的预估金额，可以查看计算依据。Tollarch 按请求发生时的模型按量价和实际用量估算，包含缓存用量，不含套餐费，不扣减预算。订阅预估小计涵盖筛选结果的全部页面。只有每笔订阅用量都能估算时才显示小计。按量 API 的实付金额单独列出。</p>
 <p><strong>订阅管理 → 用量与重置</strong>显示关联的只读报告。固定周期的竖线表示采集时按时间均匀使用的参考位置。用量超过竖线，表示消耗速度快于匀速。未过期的重置次数可能包含暂不可用的赠送次数。展开<strong>重置次数</strong>查看每批次数的限制。自动读取仅每五分钟读取本地报告，不会发起调用或使用重置次数。</p>
 <p><strong>可用 0 / 20 · 已启用 18 个</strong>表示这个模型已启用的 18 个账号都受到了额度限制。先看哪项限制决定了恢复时间。周额度用完时，重置短窗无法恢复周额度。滚动窗口只显示下一次部分恢复。破折号表示缺少可核实的数据。报告中的可用数不能保证下一次调用成功。</p>
 <p>同名账号可用账号 ID 区分。更换密钥后，请核对额度来源并重新关联报告。报告失效时，页面会重新读取本地数据。</p>
 <p>成员沿用原有的密钥和模型名，只需关注自己的用量和单价。账号池、结算方式和套餐费用仅由管理员核对。</p>
-<p>Portico 单独记录 token 用量，套餐费另计。订阅不会自动转到按量备用线路。确认页列出的原有按量首选线路和独立的按量模型名仍各自计费。接入时受到保护的名称在移除账号后继续受保护。</p>
+<p>Tollarch 单独记录 token 用量，套餐费另计。订阅不会自动转到按量备用线路。确认页列出的原有按量首选线路和独立的按量模型名仍各自计费。接入时受到保护的名称在移除账号后继续受保护。</p>
 <h3 id="为同一模型增加或暂停账号">为同一模型增加或暂停账号</h3>
 <p>再次打开<strong>订阅接入</strong>，选择同一个公开模型。核对双方合同是否<a href="api.html#managing-interchangeable-accounts">允许切换账号</a>。批准前看预览。如果可用账号从 1 个变成 2 个，额度仍只有 1 份，说明两个账号共用额度。</p>
 <p>在<strong>订阅管理</strong>打开账号，查看受影响的模型。<strong>暂停账号</strong>会让该账号在所有模型上停止接收新请求。<strong>暂停模型订阅</strong>也会覆盖以后接入该模型的订阅。确认前核对哪些账号会停用或恢复。已发出的请求仍可能消耗额度。恢复模型后，单独暂停的账号仍保持暂停。</p>
 <p>同一会话会优先沿用上次可用的账号。如果厂商要求沿用原会话，而原账号已不可用，请新建会话。管理员在请求详情展开<strong>账号选择详情</strong>可查看选择原因。缓存读写量以厂商返回的数据为准。</p>
 <h3 id="部署管理员如何核验">部署管理员如何核验</h3>
-<p>在所有网关上把 <code>PORTICO_SUBSCRIPTION_DIR</code> 指向同一个只读目录，例如 <code>/etc/portico/subscriptions</code>。按<a href="api.html#subscription-agreement-file">核验文件示例</a>填写清单，保留文件名、绑定编号和目标，不要写入密钥。核实条款后再填写产品、区域、HTTPS 条款链接、核验日期和到期时间。</p>
-<p>厂商确认两个账号共用一份订阅时，在两份核验文件中填写<a href="api.html#subscription-agreement-file">可选的实例字段</a>。核实续期时沿用订阅编号，更换订阅时使用新编号。缺少实例证明时，Portico 按密钥和核验文件分别记录。</p>
+<p>在所有网关上把 <code>TOLLARCH_SUBSCRIPTION_DIR</code> 指向同一个只读目录，例如 <code>/etc/tollarch/subscriptions</code>。按<a href="api.html#subscription-agreement-file">核验文件示例</a>填写清单，保留文件名、绑定编号和目标，不要写入密钥。核实条款后再填写产品、区域、HTTPS 条款链接、核验日期和到期时间。</p>
+<p>厂商确认两个账号共用一份订阅时，在两份核验文件中填写<a href="api.html#subscription-agreement-file">可选的实例字段</a>。核实续期时沿用订阅编号，更换订阅时使用新编号。缺少实例证明时，Tollarch 按密钥和核验文件分别记录。</p>
 <p>仅允许成员时，<code>use</code> 填 <code>organization_members</code>。合同明确允许服务账号时，填 <code>organization_members_and_services</code>。只有厂商已强制停用超额调用、关闭增购和余额扣费时，才能将 <code>overage</code> 填为 <code>provider_stop</code>、<code>automatic_purchase</code> 和 <code>balance_debit</code> 填为 <code>off</code>。清单只记录核验结果，无法更改厂商设置。</p>
 <p>套餐费未知可省略 <code>plan_fee</code>。每月 12.50 美元写成 <code>{"micros":12500000,"currency":"USD","period":"month"}</code>。把清单以普通文件存入上述目录，刷新确认页即可。到期或内容变更后，需重新核验。更换密钥时请下载新清单。</p>
 <h3 id="通过供应商插件接入订阅">通过供应商插件接入订阅</h3>
@@ -191,24 +191,24 @@
 </tr>
 </tbody>
 </table>
-<p>按量计费且使用目录价时，Portico 会自动应用<strong>闲时折扣</strong>。自定义单价优先，既不叠加闲时折扣，也不再乘以合同折扣系数。</p>
-<p>如果自行维护目录，请核对供应商和区域，并参考所用 Portico 版本的<a href="https://github.com/caoergou/portico/blob/main/internal/catalog/enrichment_test.go">目录示例</a>。以模型只设一个 <code>off_peak</code> 闲时时段为例，北京时间 09:00 至 11:00 对应 UTC 01:00 至 03:00。从 UTC 零点起按分钟计算，<code>start_minute_utc</code> 填 <code>60</code>（含），<code>end_minute_utc</code> 填 <code>180</code>（不含）。输入和输出均为五折时，<code>input_bps</code>、<code>output_bps</code> 均填 <code>5000</code>。如果所用版本列出的是 <code>peak</code> 时段，这些时段表示按原价计费的高峰期。</p>
+<p>按量计费且使用目录价时，Tollarch 会自动应用<strong>闲时折扣</strong>。自定义单价优先，既不叠加闲时折扣，也不再乘以合同折扣系数。</p>
+<p>如果自行维护目录，请核对供应商和区域，并参考所用 Tollarch 版本的<a href="https://github.com/caoergou/tollarch/blob/main/internal/catalog/enrichment_test.go">目录示例</a>。以模型只设一个 <code>off_peak</code> 闲时时段为例，北京时间 09:00 至 11:00 对应 UTC 01:00 至 03:00。从 UTC 零点起按分钟计算，<code>start_minute_utc</code> 填 <code>60</code>（含），<code>end_minute_utc</code> 填 <code>180</code>（不含）。输入和输出均为五折时，<code>input_bps</code>、<code>output_bps</code> 均填 <code>5000</code>。如果所用版本列出的是 <code>peak</code> 时段，这些时段表示按原价计费的高峰期。</p>
 <h2 id="手动录入与模型授权">手动录入与模型授权</h2>
 <p>如果已经粘贴了配置，从第 3 步继续。模型启用后，已获授权的成员可在「模型与额度」里看到它。使用新订阅线路还需为这些成员批准分发。如果发布了固定模型名，<a href="member-setup.html">检查客户端设置</a>时请用这个名字。如需限制全组的总花费，可单独设置<a href="limits-and-billing.html">组共用额度</a>。</p>
 <ol>
 <li>以管理员身份登录，打开<strong>供应商</strong>（<code>/vendors</code>），点击<strong>添加供应商 → API 接入</strong>。</li>
 <li><strong>选择供应商并粘贴 API 密钥</strong>：
    - 选择内置供应商预设（<strong>OpenAI</strong>、<strong>Anthropic</strong>、<strong>Google Gemini</strong>、<strong>Azure OpenAI</strong>、<strong>DeepSeek</strong> 等）或<strong>自定义兼容接口</strong>，并填写<strong>供应商名称</strong>（内置预设会自动填入默认值）。
-   - 粘贴供应商的 API Key。Portico 会使用与该供应商源地址（origin）绑定的 AES-256-GCM 密文对其进行封存，保存后不再展示明文；更改供应商源地址时须重新录入密钥。
+   - 粘贴供应商的 API Key。Tollarch 会使用与该供应商源地址（origin）绑定的 AES-256-GCM 密文对其进行封存，保存后不再展示明文；更改供应商源地址时须重新录入密钥。
    - 内置预设使用保留的供应商 ID。选择自定义兼容接口时，门户会根据账号名称自动推导小写供应商 ID；如需指定特定的自定义 ID（<code>[a-z0-9-]{2,32}</code>），请通过 Admin API 设置 <code>provider</code> 字段。
    - <strong>原生 Google Gemini</strong>：<strong>Google Gemini</strong> 预设同时知道 OpenAI 兼容地址（<code>/v1beta/openai</code>）和原生地址（<code>/v1beta</code>）。发布模型时，供应商支持的每种接口格式各建一条线路，页面上合成一行显示。因此 Gemini CLI 和 Google GenAI SDK 不用额外设置，就能走原生的 <code>/v1beta/models*</code> 路径。</li>
 <li><strong>选择模型、核对价格并设置组授权</strong>：
    - 从供应商探测结果或 <code>models.dev</code> 公开模型目录中勾选模型，也可以手动填写供应商模型 ID。每条产品线默认展示最新一代。如果整条产品线比同类最新型号早一年以上，就会折叠。<strong>全选当前型号</strong>不包含<strong>较早的型号</strong>，展开后也一样。可搜索或筛选旧款。已下架的模型单独列出。
-   - 如果供应商给的是私有标识，展开<strong>手动输入模型标识</strong>并填入标识。按名称、英文供应商名或发布日期搜索对应的目录模型，选好后点<strong>添加</strong>。搜索结果优先显示原厂条目。要找转售商的条目，请输入转售商的完整模型标识。选中条目只会填入模型标识，价格以账号实际配置为准。填写目录外的标识时，请点<strong>使用此标识</strong>。所选模型提供能力和限制。保存前，页面无法显示它的价格。点<strong>添加</strong>后，可以在模型行内填写价格，也可以先保存，再到供应商页核对 Portico 采用的价格。设有支出上限的成员不能使用未计价的模型。
+   - 如果供应商给的是私有标识，展开<strong>手动输入模型标识</strong>并填入标识。按名称、英文供应商名或发布日期搜索对应的目录模型，选好后点<strong>添加</strong>。搜索结果优先显示原厂条目。要找转售商的条目，请输入转售商的完整模型标识。选中条目只会填入模型标识，价格以账号实际配置为准。填写目录外的标识时，请点<strong>使用此标识</strong>。所选模型提供能力和限制。保存前，页面无法显示它的价格。点<strong>添加</strong>后，可以在模型行内填写价格，也可以先保存，再到供应商页核对 Tollarch 采用的价格。设有支出上限的成员不能使用未计价的模型。
    - 核对自动带出的输入、输出与缓存读取价格（每百万 token）。价格按你填写的币种保存，例如国内供应商可以直接填人民币，汇率在<strong>系统设置</strong>里设置。没有汇率时，支出限额用其他币种的成员用不了这个价格。<strong>修改价格</strong>可以填合同价。
    - 之后，模型页会写明每个价格的来源：<strong>自定义</strong>、厂商<strong>官方价</strong>、<strong>供应商报价</strong>、<strong>公共目录</strong>，或者<strong>按</strong>另一个模型<strong>计价</strong>。在<strong>设置</strong>里点<strong>移除自定义价格</strong>之前，页面会先写明移除后用哪个价格。点<strong>保存</strong>才会连同其他修改一起移除价格。点<strong>取消</strong>会放弃这些修改。如果有人先保存了设置，请对照已保存的设置和草稿，再决定保留还是放弃自己的修改。选择保留时，只保留你改过的字段，还要点<strong>保存</strong>才会生效。如果已保存价格的币种变了，需要重新填写金额。供应商转售别家模型时，价格表单会列出厂商的官方价供你选用。没有价格的模型会写明后果，见<a href="limits-and-billing.html#价格从哪里来">价格从哪里来</a>。
    - 自己使用时，<strong>对谁开放</strong>留空，已预选的分组也要移除。看到「暂无成员组」也可以继续。要分享新模型时，勾选需要使用它的成员组，也可以以后在「成员与预算」的「分组与上限」里开放。已有模型名保留原有授权。</li>
-<li>点击<strong>保存并测试</strong>。Portico 会向本次新增的每个模型发送一次小型验证探测（输出上限为 64 token）。仅当本批次全部模型探测通过时，新保存的模型才会自动启用；若任意模型探测失败，本次新保存的模型均保持停用，待修复并重新测试通过后再启用。</li>
+<li>点击<strong>保存并测试</strong>。Tollarch 会向本次新增的每个模型发送一次小型验证探测（输出上限为 64 token）。仅当本批次全部模型探测通过时，新保存的模型才会自动启用；若任意模型探测失败，本次新保存的模型均保持停用，待修复并重新测试通过后再启用。</li>
 </ol>
 <h2 id="多家供应商切换到备用与-providermodel">多家供应商、切换到备用与 <code>&lt;provider&gt;/&lt;model&gt;</code></h2>
 <h3 id="一个模型接了多家供应商">一个模型接了多家供应商</h3>
@@ -216,15 +216,15 @@
 <ul>
 <li>请求先发往首选；首选在受理前明确拒绝时，才尝试可用的备用线路。</li>
 <li>订阅线路一旦调用失败，本次请求就结束。即使供应商在受理前明确拒绝，也不会继续尝试其他账号。</li>
-<li>Portico 仅在安全的受理前错误下改用其他可用线路（例如返回 HTTP <code>429</code> 且未报告任何用量）。</li>
-<li>一旦已有输出到达客户端、供应商已报告用量，或无法确认供应商是否已受理请求，Portico <strong>绝不</strong>重放该请求。</li>
+<li>Tollarch 仅在安全的受理前错误下改用其他可用线路（例如返回 HTTP <code>429</code> 且未报告任何用量）。</li>
+<li>一旦已有输出到达客户端、供应商已报告用量，或无法确认供应商是否已受理请求，Tollarch <strong>绝不</strong>重放该请求。</li>
 </ul>
 <h3 id="使用-providermodel-指定供应商">使用 <code>&lt;provider&gt;/&lt;model&gt;</code> 指定供应商</h3>
 <p>成员通常直接填写 <code>/v1/models</code> 列出的规范模型名（例如 <code>gpt-5.4</code> 或 <code>gemini-2.5-pro</code>）。当一个模型接了多家供应商时，调用方可以通过 <code>&lt;provider&gt;/&lt;model&gt;</code> 显式指定某家供应商（例如 <code>openai/gpt-5.4</code> 或 <code>gemini/gemini-2.5-pro</code>）：</p>
 <ul>
 <li>权限判定与用量汇总仍以规范模型名为准。</li>
 <li>选择线路以及允许的切换都严格限定在所指定供应商的已启用账号内，不会跨供应商转出。</li>
-<li>若请求体同时携带 <code>provider.only</code> 或 <code>provider.ignore</code>，且与所指定供应商的交集为空，Portico 会在出站前直接返回 <code>400 provider_conflict</code>。</li>
+<li>若请求体同时携带 <code>provider.only</code> 或 <code>provider.ignore</code>，且与所指定供应商的交集为空，Tollarch 会在出站前直接返回 <code>400 provider_conflict</code>。</li>
 </ul>
 <h2 id="供应商调整模型或价格时">供应商调整模型或价格时</h2>
 <ol>
@@ -263,7 +263,7 @@
 <li>原顺序重新通过检查、原首选模型的可用线路近期有成功调用时，才能<strong>恢复原模型</strong>。若原模型已不可用，请保留当前顺序并点<strong>检查供应商</strong>。</li>
 </ul>
 <h2 id="通过-yaml-配置文件声明">通过 YAML 配置文件声明</h2>
-<p>如需用 Git 管理配置，也可以在 <code>portico.yaml</code> 的 <code>plugin_dirs</code> 指定目录下以 YAML 清单声明静态模型（仅当 <code>plugin_dirs</code> 与 <code>optional_plugin_dirs</code> 两个目录键均未设置时，才会默认自动加载 <code>plugins/</code>）：</p>
+<p>如需用 Git 管理配置，也可以在 <code>tollarch.yaml</code> 的 <code>plugin_dirs</code> 指定目录下以 YAML 清单声明静态模型（仅当 <code>plugin_dirs</code> 与 <code>optional_plugin_dirs</code> 两个目录键均未设置时，才会默认自动加载 <code>plugins/</code>）：</p>
 <pre><code class="language-yaml"># plugins/model/deepseek.yaml
 id: model-deepseek
 kind: model
@@ -285,9 +285,9 @@ meter:
 credential: org
 defaults: { entitled: everyone }
 </code></pre>
-<p>通过环境变量 <code>PORTICO_SECRET_&lt;ID&gt;_API_KEY</code> 提供密钥（ID 全部大写并将连字符替换为下划线——例如 <code>model-deepseek</code> 对应 <code>PORTICO_SECRET_MODEL_DEEPSEEK_API_KEY</code>）。</p>
-<p>重启 Portico 前，先校验配置文件与清单：</p>
-<pre><code class="language-sh">portico-server validate -config portico.yaml
+<p>通过环境变量 <code>TOLLARCH_SECRET_&lt;ID&gt;_API_KEY</code> 提供密钥（ID 全部大写并将连字符替换为下划线——例如 <code>model-deepseek</code> 对应 <code>TOLLARCH_SECRET_MODEL_DEEPSEEK_API_KEY</code>）。</p>
+<p>重启 Tollarch 前，先校验配置文件与清单：</p>
+<pre><code class="language-sh">tollarch-server validate -config tollarch.yaml
 </code></pre>
 <hr />
 <p><a href="install.html">← 安装</a> · <a href="member-setup.html">让同事和 Agent 接入 →</a> · <a href="../../site-docs/connect-provider.html">English</a></p>
@@ -323,15 +323,15 @@ defaults: { entitled: everyone }
     </aside>
   </div>
   <footer class="site-footer">
-    <div>Portico · 团队共用的自托管 AI 网关</div>
+    <div>Tollarch · 团队共用的自托管 AI 网关</div>
     <div class="footer-links">
       <a href="../../zh/index.html#docs">文档</a>
       <a href="../../zh/site-docs/invariants.html">工程约束</a>
       <a href="../../zh/site-docs/known-limitations.html">已知限制</a>
       <a href="../../sitemap.xml">网站地图</a>
-      <a href="https://github.com/caoergou/portico/releases">发布记录</a>
-      <a href="https://github.com/caoergou/portico/blob/main/SECURITY.md">安全政策</a>
-      <a href="https://github.com/caoergou/portico/blob/main/LICENSE">Apache-2.0</a>
+      <a href="https://github.com/caoergou/tollarch/releases">发布记录</a>
+      <a href="https://github.com/caoergou/tollarch/blob/main/SECURITY.md">安全政策</a>
+      <a href="https://github.com/caoergou/tollarch/blob/main/LICENSE">Apache-2.0</a>
     </div>
   </footer>
 <script>
