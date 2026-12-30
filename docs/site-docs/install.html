@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <script id="site-language">
 (() => {
-  const key = 'portico.site.language';
+  const key = 'tollarch.site.language';
   const directory = location.pathname.endsWith('/');
   if (directory && document.documentElement.lang === 'en') {
     let choice;
@@ -48,25 +48,25 @@
 </script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Install on one host, configure sign-in, and set up HTTPS.">
-  <title>Install Portico — Portico Docs</title>
-  <link rel="canonical" href="https://eric.run.place/portico/site-docs/install.html">
-  <link rel="sitemap" type="application/xml" href="https://eric.run.place/portico/sitemap.xml">
-  <link rel="alternate" hreflang="en" href="https://eric.run.place/portico/site-docs/install.html">
-  <link rel="alternate" hreflang="zh-CN" href="https://eric.run.place/portico/zh/site-docs/install.html">
+  <title>Install Tollarch — Tollarch Docs</title>
+  <link rel="canonical" href="https://eric.run.place/tollarch/site-docs/install.html">
+  <link rel="sitemap" type="application/xml" href="https://eric.run.place/tollarch/sitemap.xml">
+  <link rel="alternate" hreflang="en" href="https://eric.run.place/tollarch/site-docs/install.html">
+  <link rel="alternate" hreflang="zh-CN" href="https://eric.run.place/tollarch/zh/site-docs/install.html">
   <link rel="describedby" href="../llms.txt">
   <link rel="alternate" type="text/markdown" href="../guide/install.md">
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%7Bfill%3A%2326262b%3Bstroke%3A%2374747d%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%23111113%22%2F%3E%3Cpath%20d%3D%22M8%2019v-6a5%205%200%200%201%2010%200v6m-5%200v-5%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%3Afirst-of-type%7Bfill%3A%23231f42%3Bstroke%3A%236d64b8%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%231b1833%22%2F%3E%3Cpath%20fill%3D%22%23fff%22%20d%3D%22M5.5%2020.4V12.6a7.5%207.5%200%200%201%2015%200h-3.75a3.75%203.75%200%200%200-7.5%200v7.8H5.5Z%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2214.1%22%20width%3D%223.75%22%20height%3D%222.4%22%20rx%3D%220.55%22%20fill%3D%22%23b6adff%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2217.9%22%20width%3D%223.75%22%20height%3D%222.5%22%20rx%3D%220.55%22%20fill%3D%22%23fff%22%2F%3E%3C%2Fsvg%3E">
   <link rel="stylesheet" href="../assets/landing.css">
 </head>
 <body>
   <header class="site-header">
     <div class="bar">
-      <a class="mark" href="../index.html"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%7Bfill%3A%2326262b%3Bstroke%3A%2374747d%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%23111113%22%2F%3E%3Cpath%20d%3D%22M8%2019v-6a5%205%200%200%201%2010%200v6m-5%200v-5%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E" alt="">Portico</a>
+      <a class="mark" href="../index.html"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%3Afirst-of-type%7Bfill%3A%23231f42%3Bstroke%3A%236d64b8%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%231b1833%22%2F%3E%3Cpath%20fill%3D%22%23fff%22%20d%3D%22M5.5%2020.4V12.6a7.5%207.5%200%200%201%2015%200h-3.75a3.75%203.75%200%200%200-7.5%200v7.8H5.5Z%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2214.1%22%20width%3D%223.75%22%20height%3D%222.4%22%20rx%3D%220.55%22%20fill%3D%22%23b6adff%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2217.9%22%20width%3D%223.75%22%20height%3D%222.5%22%20rx%3D%220.55%22%20fill%3D%22%23fff%22%2F%3E%3C%2Fsvg%3E" alt="">Tollarch</a>
       <nav>
         <a class="wide-nav" href="../index.html#quickstart">Quick Start</a>
-        <a class="wide-nav" href="../index.html#why-portico">What it does</a>
+        <a class="wide-nav" href="../index.html#why-tollarch">What it does</a>
         <a href="../index.html#docs" class="active">Docs</a>
-        <a href="https://github.com/caoergou/portico">GitHub</a>
+        <a href="https://github.com/caoergou/tollarch">GitHub</a>
         <a class="lang-pill" href="../zh/site-docs/install.html" hreflang="zh-CN" lang="zh-CN">中文</a>
       </nav>
     </div>
@@ -77,7 +77,7 @@
       <div class="nav-group">
         <p class="nav-group-title">Get started</p>
         <ul class="nav-list">
-          <li><a href="install.html" class="active">Install Portico</a></li>
+          <li><a href="install.html" class="active">Install Tollarch</a></li>
           <li><a href="connect-provider.html">Connect a provider</a></li>
           <li><a href="member-setup.html">Connect people and service accounts</a></li>
           <li><a href="shared-budget.html">Check a shared budget</a></li>
@@ -111,7 +111,7 @@
       </div>
     </aside>
     <article class="docs-article">
-      <div class="docs-breadcrumb">Get started · <a href="https://github.com/caoergou/portico/blob/main/docs/guide/install.md">docs/guide/install.md</a></div>
+      <div class="docs-breadcrumb">Get started · <a href="https://github.com/caoergou/tollarch/blob/main/docs/guide/install.md">docs/guide/install.md</a></div>
       <p>Getting started · 1 / 3 · <a href="../zh/site-docs/install.html">简体中文</a></p>
 <h1 id="install">Install</h1>
 <blockquote>
@@ -121,29 +121,29 @@
 <h2 id="start-a-new-instance">Start a new instance</h2>
 <p>The first public release target is <strong>v0.1.0</strong>. Nothing is released yet, so do not pull an image from the registry. Until one is published, step 1 builds it on your machine. A new instance needs new volumes. Keep existing databases and key volumes separate. If you have older data, read <a href="upgrade-and-backup.html">backup and compatibility</a> before making changes.</p>
 <ol>
-<li>Build the image. The first build takes a few minutes. Skip this step if you built <code>portico</code> for the local demo.</li>
+<li>Build the image. The first build takes a few minutes. Skip this step if you built <code>tollarch</code> for the local demo.</li>
 </ol>
-<pre><code class="language-sh">docker build -t portico https://github.com/caoergou/portico.git</code></pre>
+<pre><code class="language-sh">docker build -t tollarch https://github.com/caoergou/tollarch.git</code></pre>
 
 <ol start="2">
 <li>If the local demo is still running, stop it: it occupies port 8080. Then check that the two volume names of this guide are free on this host.</li>
 </ol>
-<pre><code class="language-sh">docker volume ls -q --filter &#x27;name=^portico-(data|keys)$&#x27;</code></pre>
+<pre><code class="language-sh">docker volume ls -q --filter &#x27;name=^tollarch-(data|keys)$&#x27;</code></pre>
 
 <p>No output means that both are free. If a name appears, it belongs to an earlier installation. Stop here and read <a href="upgrade-and-backup.html">backup and compatibility</a> first: this guide is for a new instance.</p>
 <ol start="3">
-<li><strong>For OIDC, do not run the command below.</strong> Continue with <a href="#optional-oidc-sign-in">Optional OIDC sign-in</a>, which has its own start command. For local accounts, start Portico.</li>
+<li><strong>For OIDC, do not run the command below.</strong> Continue with <a href="#optional-oidc-sign-in">Optional OIDC sign-in</a>, which has its own start command. For local accounts, start Tollarch.</li>
 </ol>
-<pre><code class="language-sh">docker run -d --name portico -p 127.0.0.1:8080:8080 -v portico-data:/var/lib/portico -v portico-keys:/keys portico</code></pre>
+<pre><code class="language-sh">docker run -d --name tollarch -p 127.0.0.1:8080:8080 -v tollarch-data:/var/lib/tollarch -v tollarch-keys:/keys tollarch</code></pre>
 
-<p><code>portico-data</code> holds the database and <code>portico-keys</code> the generated keys. Keep both volumes. Without them, removing the container deletes your data.</p>
-<p>If Docker says that the port is already allocated, run <code>docker rm portico</code>. Then repeat the command with another number instead of the first <code>8080</code>, and use that number in the address in step 5.</p>
+<p><code>tollarch-data</code> holds the database and <code>tollarch-keys</code> the generated keys. Keep both volumes. Without them, removing the container deletes your data.</p>
+<p>If Docker says that the port is already allocated, run <code>docker rm tollarch</code>. Then repeat the command with another number instead of the first <code>8080</code>, and use that number in the address in step 5.</p>
 <ol start="4">
-<li>Read the one-time setup code. The command waits up to 10 seconds for the server to write it. Portico never prints the code into logs.</li>
+<li>Read the one-time setup code. The command waits up to 10 seconds for the server to write it. Tollarch never prints the code into logs.</li>
 </ol>
-<pre><code class="language-sh">docker exec portico portico-server setup-token</code></pre>
+<pre><code class="language-sh">docker exec tollarch tollarch-server setup-token</code></pre>
 
-<p>If no code appears, check <code>docker logs portico</code> for startup errors and try again. If setup is complete, sign in. The code expires after one hour. If it has expired before setup, run <code>docker restart portico</code> and repeat this step.</p>
+<p>If no code appears, check <code>docker logs tollarch</code> for startup errors and try again. If setup is complete, sign in. The code expires after one hour. If it has expired before setup, run <code>docker restart tollarch</code> and repeat this step.</p>
 <ol start="5">
 <li>Open <a href="http://localhost:8080/setup">http://localhost:8080/setup</a> on the host. Enter the setup code, confirm the public URL, and create the first administrator account with a password of at least 10 characters. Until this is done, model calls such as <code>/v1/models</code> answer <code>503 setup_required</code>.</li>
 <li>On the completion screen, download the one-time backup of the credential sealing key and store it in a restricted secret store outside the host and data volume. Without it, saved provider keys and proxy credentials cannot be decrypted after a volume loss.</li>
@@ -151,69 +151,69 @@
 <h3 id="change-settings-later">Change settings later</h3>
 <p>To change a setting, you create the container again with the same options plus the change. The volumes keep your data. Keep the options in two files, so that none gets lost. This also adds the protections that Compose has.</p>
 <ol>
-<li>In a directory of its own, save your settings as <code>portico.env</code>. If you started with OIDC, you have this file: add the line below to it. Write values <strong>without quotes</strong>, because Docker would pass the quotes to Portico. The file can hold secrets, so run <code>chmod 600 portico.env</code>.</li>
+<li>In a directory of its own, save your settings as <code>tollarch.env</code>. If you started with OIDC, you have this file: add the line below to it. Write values <strong>without quotes</strong>, because Docker would pass the quotes to Tollarch. The file can hold secrets, so run <code>chmod 600 tollarch.env</code>.</li>
 </ol>
-<pre><code class="language-env">PORTICO_CATALOG_URL=https://models.dev/api.json</code></pre>
+<pre><code class="language-env">TOLLARCH_CATALOG_URL=https://models.dev/api.json</code></pre>
 
 <p>This setting updates the model catalog and its prices regularly.</p>
 <ol start="2">
-<li>Next to it, save the complete command as <code>portico-run.sh</code>. If you started Portico with another port or more options, write yours here.</li>
+<li>Next to it, save the complete command as <code>tollarch-run.sh</code>. If you started Tollarch with another port or more options, write yours here.</li>
 </ol>
-<pre><code class="language-sh">docker run -d --name portico \&#10;  --read-only --cap-drop ALL --security-opt no-new-privileges \&#10;  --restart unless-stopped --stop-timeout 20 \&#10;  --env-file portico.env \&#10;  -p 127.0.0.1:8080:8080 \&#10;  -v portico-data:/var/lib/portico -v portico-keys:/keys \&#10;  portico</code></pre>
+<pre><code class="language-sh">docker run -d --name tollarch \&#10;  --read-only --cap-drop ALL --security-opt no-new-privileges \&#10;  --restart unless-stopped --stop-timeout 20 \&#10;  --env-file tollarch.env \&#10;  -p 127.0.0.1:8080:8080 \&#10;  -v tollarch-data:/var/lib/tollarch -v tollarch-keys:/keys \&#10;  tollarch</code></pre>
 
 <p>The container gets a read-only root file system, no Linux capabilities and automatic restarts.</p>
 <ol start="3">
 <li>Replace the container. Repeat this step after every change to one of the two files.</li>
 </ol>
-<pre><code class="language-sh">docker stop portico&#10;docker rm portico&#10;sh portico-run.sh</code></pre>
+<pre><code class="language-sh">docker stop tollarch&#10;docker rm tollarch&#10;sh tollarch-run.sh</code></pre>
 
-<p>Check <code>docker ps --filter name=portico</code> for <code>healthy</code>. If startup fails, read <code>docker logs portico</code>, correct the file and repeat this step.</p>
-<p><strong>The sections below are written for Compose.</strong> Where they say <code>.env</code>, use <code>portico.env</code>. Where they say <code>docker compose up -d</code>, repeat step 3. <code>PORTICO_PORT</code> works only in Compose.</p>
+<p>Check <code>docker ps --filter name=tollarch</code> for <code>healthy</code>. If startup fails, read <code>docker logs tollarch</code>, correct the file and repeat this step.</p>
+<p><strong>The sections below are written for Compose.</strong> Where they say <code>.env</code>, use <code>tollarch.env</code>. Where they say <code>docker compose up -d</code>, repeat step 3. <code>TOLLARCH_PORT</code> works only in Compose.</p>
 <p>To upgrade or roll back, follow <a href="upgrade-and-backup.html#upgrade-a-single-container">Upgrade a single container</a>.</p>
 <h3 id="use-compose-when-the-host-runs-for-other-people">Use Compose when the host runs for other people</h3>
-<p><strong>Already running Portico with <code>docker run</code>?</strong> <a href="#move-an-existing-instance-to-compose">Move the existing instance to Compose</a>. The steps below create a separate, empty instance.</p>
+<p><strong>Already running Tollarch with <code>docker run</code>?</strong> <a href="#move-an-existing-instance-to-compose">Move the existing instance to Compose</a>. The steps below create a separate, empty instance.</p>
 <p>Compose v2 runs the same image with a read-only root file system, no Linux capabilities, automatic restarts and regular updates of the model catalog and its prices.</p>
 <ol>
-<li>Build the image as in step 1 of <a href="#start-a-new-instance">Start a new instance</a>. Copy <a href="https://github.com/caoergou/portico/blob/main/deploy/selfhost/compose.yaml">compose.yaml</a> into a new, empty directory.</li>
-<li>In that directory create a new <code>.env</code> with these settings. Choose a project name unused on this host to isolate the volumes. If the shell already sets either variable, unset it or use the intended value. For OIDC, add the settings from <a href="#optional-oidc-sign-in">Optional OIDC sign-in</a> now. The source Compose file defaults to the local <code>portico</code> image and disables automatic pulls. The explicit image setting below matches this build.</li>
+<li>Build the image as in step 1 of <a href="#start-a-new-instance">Start a new instance</a>. Copy <a href="https://github.com/caoergou/tollarch/blob/main/deploy/selfhost/compose.yaml">compose.yaml</a> into a new, empty directory.</li>
+<li>In that directory create a new <code>.env</code> with these settings. Choose a project name unused on this host to isolate the volumes. If the shell already sets either variable, unset it or use the intended value. For OIDC, add the settings from <a href="#optional-oidc-sign-in">Optional OIDC sign-in</a> now. The source Compose file defaults to the local <code>tollarch</code> image and disables automatic pulls. The explicit image setting below matches this build.</li>
 </ol>
-<pre><code class="language-env">COMPOSE_PROJECT_NAME=portico-pilot&#10;PORTICO_IMAGE=portico</code></pre>
+<pre><code class="language-env">COMPOSE_PROJECT_NAME=tollarch-pilot&#10;TOLLARCH_IMAGE=tollarch</code></pre>
 
 <ol start="3">
-<li>Run <code>docker compose config --images</code> and check for <code>portico</code>. Then start it. The command returns when Portico is ready. If it fails, <code>docker compose logs portico</code> says why.</li>
+<li>Run <code>docker compose config --images</code> and check for <code>tollarch</code>. Then start it. The command returns when Tollarch is ready. If it fails, <code>docker compose logs tollarch</code> says why.</li>
 </ol>
 <pre><code class="language-sh">docker compose up -d --wait --pull never</code></pre>
 
 <ol start="4">
 <li>With local accounts, read the setup code, then do steps 5 and 6 of <a href="#start-a-new-instance">Start a new instance</a>. With OIDC, open the public address instead.</li>
 </ol>
-<pre><code class="language-sh">docker compose exec portico portico-server setup-token</code></pre>
+<pre><code class="language-sh">docker compose exec tollarch tollarch-server setup-token</code></pre>
 
 <h3 id="move-an-existing-instance-to-compose">Move an existing instance to Compose</h3>
-<p>Use these steps for the <code>portico</code> container from this guide with two named volumes and a loopback port. Keep the original start command and settings. Stop here if the container uses <code>--rm</code>, custom networking or a different command. Plan downtime and keep traffic off the instance until you have checked it.</p>
-<p><strong>Prepare a new directory.</strong> Copy <a href="https://github.com/caoergou/portico/blob/main/deploy/selfhost/compose.yaml">compose.yaml</a> into it. Use a fresh Bash session there. Check that the project name <code>portico-move</code> and local image tag <code>portico:move</code> are unused. Shell variables override <code>.env</code>, so clear them first. List the mounts, variable names and port, then tag the exact image in use, even after a rollback to <code>portico:previous</code>.</p>
-<pre><code class="language-sh">unset &quot;${!PORTICO_@}&quot; &quot;${!COMPOSE_@}&quot; DATABASE_URL
-docker inspect --format '{{range .Mounts}}{{println .Type .Name .Destination}}{{end}}' portico
-docker inspect --format '{{range .Config.Env}}{{println (index (split . &quot;=&quot;) 0)}}{{end}}' portico
-docker port portico
-docker tag &quot;$(docker inspect --format '{{.Image}}' portico)&quot; portico:move
+<p>Use these steps for the <code>tollarch</code> container from this guide with two named volumes and a loopback port. Keep the original start command and settings. Stop here if the container uses <code>--rm</code>, custom networking or a different command. Plan downtime and keep traffic off the instance until you have checked it.</p>
+<p><strong>Prepare a new directory.</strong> Copy <a href="https://github.com/caoergou/tollarch/blob/main/deploy/selfhost/compose.yaml">compose.yaml</a> into it. Use a fresh Bash session there. Check that the project name <code>tollarch-move</code> and local image tag <code>tollarch:move</code> are unused. Shell variables override <code>.env</code>, so clear them first. List the mounts, variable names and port, then tag the exact image in use, even after a rollback to <code>tollarch:previous</code>.</p>
+<pre><code class="language-sh">unset &quot;${!TOLLARCH_@}&quot; &quot;${!COMPOSE_@}&quot; DATABASE_URL
+docker inspect --format '{{range .Mounts}}{{println .Type .Name .Destination}}{{end}}' tollarch
+docker inspect --format '{{range .Config.Env}}{{println (index (split . &quot;=&quot;) 0)}}{{end}}' tollarch
+docker port tollarch
+docker tag &quot;$(docker inspect --format '{{.Image}}' tollarch)&quot; tollarch:move
 </code></pre>
-<p><strong>Create a private <code>.env</code></strong> (mode <code>600</code>). Start with these values for the original quick start. Keep the old catalog setting if you changed it. Set <code>PORTICO_PORT</code> to the old host port if it differs from 8080.</p>
-<pre><code class="language-env">COMPOSE_PROJECT_NAME=portico-move
-PORTICO_IMAGE=portico:move
-PORTICO_CATALOG_URL=off
+<p><strong>Create a private <code>.env</code></strong> (mode <code>600</code>). Start with these values for the original quick start. Keep the old catalog setting if you changed it. Set <code>TOLLARCH_PORT</code> to the old host port if it differs from 8080.</p>
+<pre><code class="language-env">COMPOSE_PROJECT_NAME=tollarch-move
+TOLLARCH_IMAGE=tollarch:move
+TOLLARCH_CATALOG_URL=off
 </code></pre>
-<p>Copy every setting from the original <code>portico.env</code> and every <code>-e</code> option, including the public URL and any keys. Keep the effective value once per variable. Single-quote secrets in <code>.env</code>. Compare the names with the list above. If you cannot recover a value, stop. Raw <code>docker inspect</code> and <code>docker compose config</code> output can contain secrets.</p>
-<p><strong>Save <code>compose.override.yaml</code></strong> beside <code>compose.yaml</code>. Match the names printed for <code>/var/lib/portico</code> and <code>/keys</code>. Change <strong>only the two values after <code>name:</code></strong>. The service refers to the keys above them. Renaming a key can give you an empty volume.</p>
+<p>Copy every setting from the original <code>tollarch.env</code> and every <code>-e</code> option, including the public URL and any keys. Keep the effective value once per variable. Single-quote secrets in <code>.env</code>. Compare the names with the list above. If you cannot recover a value, stop. Raw <code>docker inspect</code> and <code>docker compose config</code> output can contain secrets.</p>
+<p><strong>Save <code>compose.override.yaml</code></strong> beside <code>compose.yaml</code>. Match the names printed for <code>/var/lib/tollarch</code> and <code>/keys</code>. Change <strong>only the two values after <code>name:</code></strong>. The service refers to the keys above them. Renaming a key can give you an empty volume.</p>
 <pre><code class="language-yaml">volumes:
-  portico-data:
-    name: portico-data
+  tollarch-data:
+    name: tollarch-data
     external: true
-  portico-keys:
-    name: portico-keys
+  tollarch-keys:
+    name: tollarch-keys
     external: true
 </code></pre>
-<p>Compose passes only listed variables. For each extra one, add a line under <code>services.portico.environment</code> in the override, for example <code>PORTICO_OPERATOR_SOCKET: ${PORTICO_OPERATOR_SOCKET:?required}</code>. Do the same for <code>PORTICO_DATABASE_URL</code> or <code>PORTICO_CREDENTIAL_SEAL_KEYS</code> if used. Repeat every file mount under <code>services.portico.volumes</code>, with the original absolute host path, destination and access mode. See the <a href="#use-a-configuration-file-for-oidc">configuration file example</a>.</p>
+<p>Compose passes only listed variables. For each extra one, add a line under <code>services.tollarch.environment</code> in the override, for example <code>TOLLARCH_OPERATOR_SOCKET: ${TOLLARCH_OPERATOR_SOCKET:?required}</code>. Do the same for <code>TOLLARCH_DATABASE_URL</code> or <code>TOLLARCH_CREDENTIAL_SEAL_KEYS</code> if used. Repeat every file mount under <code>services.tollarch.volumes</code>, with the original absolute host path, destination and access mode. See the <a href="#use-a-configuration-file-for-oidc">configuration file example</a>.</p>
 <p><strong>Check before switching.</strong> Create the replacement without starting it. This Python 3 check compares the image, mounts, ports and all original environment values without displaying them. If either command fails or you do not see <code>OK</code>, leave the original running, correct the files and repeat this check.</p>
 <pre><code class="language-sh">docker compose create --pull never &amp;&amp;
 python3 - &lt;&lt;'PY'
@@ -229,8 +229,8 @@ def mounts(c):
 def env(c):
     return dict(v.split(&quot;=&quot;, 1) for v in c[&quot;Config&quot;][&quot;Env&quot;])
 
-new_id = docker(&quot;compose&quot;, &quot;ps&quot;, &quot;--all&quot;, &quot;-q&quot;, &quot;portico&quot;)
-old, new = json.loads(docker(&quot;inspect&quot;, &quot;portico&quot;, new_id))
+new_id = docker(&quot;compose&quot;, &quot;ps&quot;, &quot;--all&quot;, &quot;-q&quot;, &quot;tollarch&quot;)
+old, new = json.loads(docker(&quot;inspect&quot;, &quot;tollarch&quot;, new_id))
 if old[&quot;Image&quot;] != new[&quot;Image&quot;] or mounts(old) != mounts(new):
     raise SystemExit(&quot;Check image and mounts&quot;)
 if old[&quot;HostConfig&quot;][&quot;PortBindings&quot;] != new[&quot;HostConfig&quot;][&quot;PortBindings&quot;]:
@@ -239,20 +239,20 @@ before, after = env(old), env(new)
 for key, value in before.items():
     if after.get(key) != value:
         raise SystemExit(&quot;Check &quot; + key)
-defaults = {&quot;PORTICO_CATALOG_URL&quot;: &quot;off&quot;, &quot;PORTICO_ALLOW_LOOPBACK_EGRESS&quot;: &quot;0&quot;,
-            &quot;PORTICO_DATA_DIR&quot;: &quot;/var/lib/portico&quot;, &quot;PORTICO_KEYS_DIR&quot;: &quot;/keys&quot;}
+defaults = {&quot;TOLLARCH_CATALOG_URL&quot;: &quot;off&quot;, &quot;TOLLARCH_ALLOW_LOOPBACK_EGRESS&quot;: &quot;0&quot;,
+            &quot;TOLLARCH_DATA_DIR&quot;: &quot;/var/lib/tollarch&quot;, &quot;TOLLARCH_KEYS_DIR&quot;: &quot;/keys&quot;}
 for key in after.keys() - before.keys():
     if after[key] and after[key] != defaults.get(key):
         raise SystemExit(&quot;Unexpected &quot; + key)
 print(&quot;OK&quot;)
 PY
 </code></pre>
-<p><strong>Switch once.</strong> Run <code>docker stop -t 30 portico</code> to release the port. While stopped, <a href="upgrade-and-backup.html#what-to-back-up">back up the database and keys</a> off the host. Keep the old container stopped. Start only the container you checked.</p>
-<pre><code class="language-sh">docker compose start portico
+<p><strong>Switch once.</strong> Run <code>docker stop -t 30 tollarch</code> to release the port. While stopped, <a href="upgrade-and-backup.html#what-to-back-up">back up the database and keys</a> off the host. Keep the old container stopped. Start only the container you checked.</p>
+<pre><code class="language-sh">docker compose start tollarch
 docker compose ps --all
 </code></pre>
-<p>Wait for <code>healthy</code>, sign in with the existing administrator account and check the members and settings. If setup appears, <strong>do not complete it</strong>. To go back, run <code>docker compose down &amp;&amp; docker start portico</code>. Once satisfied, remove the stopped original with <code>docker rm portico</code>. Keep both volumes and the override file.</p>
-<h2 id="use-portico-on-your-own">Use Portico on your own</h2>
+<p>Wait for <code>healthy</code>, sign in with the existing administrator account and check the members and settings. If setup appears, <strong>do not complete it</strong>. To go back, run <code>docker compose down &amp;&amp; docker start tollarch</code>. Once satisfied, remove the stopped original with <code>docker rm tollarch</code>. Keep both volumes and the override file.</p>
+<h2 id="use-tollarch-on-your-own">Use Tollarch on your own</h2>
 <p>Use the administrator account you just created. You can skip creating groups, service accounts, shared limits and OIDC. The tests and requests below may cost money.</p>
 <ol>
 <li>In <strong>Providers</strong>, <a href="connect-provider.html#enter-a-key-manually-and-grant-access">add one provider</a>, choose one model, check its prices and select <strong>Save and test</strong>. If a price says <strong>Unpriced</strong>, select it to enter one. Otherwise the cost stays unknown. This checks the provider. You still need to send a request of your own.</li>
@@ -260,32 +260,32 @@ docker compose ps --all
 <li><strong>Client setup</strong> → choose an installed client → <strong>Change</strong>. Check the model and operating system. For a local address, choose a client other than Cursor. Cursor requires public HTTPS.<ul>
 <li><strong>Create key &amp; copy ready config</strong> → paste it in the file shown.</li>
 <li><strong>Create key &amp; copy command</strong> → run it locally to save the key, then copy the settings into the file shown.</li>
-<li>Already have a key? Replace <code>YOUR_PORTICO_API_KEY</code> with it on your computer before using a template.</li>
-<li><strong>Command line</strong> (when available) → <strong>Copy</strong> → run in a terminal. The first time, this is the install command. <a href="member-setup.html#command-line">Installation guide</a></li>
+<li>Already have a key? Replace <code>YOUR_TOLLARCH_API_KEY</code> with it on your computer before using a template.</li>
+<li><strong>Command line</strong> (when available) → <strong>Copy</strong> → run in a terminal. If no computer is signed in, copy the install command first. <a href="member-setup.html#command-line">Installation guide</a></li>
 </ul>
 </li>
 <li><strong>Verify setup</strong> → select the key if asked → follow the prompt to send a short message. Check <strong>My usage</strong> by time and model. One message can create several billable requests.</li>
 </ol>
 <p>Later, you can invite a colleague on the same instance. No reinstall or migration is needed. For remote access, set up HTTPS as described below first. Only administrators can use the models you added, so share them first: in <strong>Members</strong> → <strong>Groups &amp; limits</strong>, open the <strong>Models</strong> cell of <strong>Default group</strong>, select the models and save. Close the panel, switch to the <strong>Members</strong> tab and select <strong>Invite</strong>. Enter your colleague’s email, confirm <strong>Default group</strong> and select <strong>Create invite link</strong>.</p>
 <h2 id="public-url-https-reverse-proxy-and-trusted-proxies">Public URL, HTTPS reverse proxy, and trusted proxies</h2>
-<p>Before inviting remote members, place an HTTPS reverse proxy in front of Portico:</p>
+<p>Before inviting remote members, place an HTTPS reverse proxy in front of Tollarch:</p>
 <ul>
-<li>Keep Portico bound to <code>127.0.0.1:8080</code> and terminate TLS at the reverse proxy.</li>
+<li>Keep Tollarch bound to <code>127.0.0.1:8080</code> and terminate TLS at the reverse proxy.</li>
 <li>Preserve the public <code>Host</code> header and disable response buffering so Server-Sent Events (SSE) stream without delay.</li>
-<li>Set the public HTTPS origin explicitly in <code>.env</code> (or in <code>portico.yaml</code> as <code>public_url</code>)—Portico uses this configured origin rather than reading <code>X-Forwarded-Proto</code>:</li>
+<li>Set the public HTTPS origin explicitly in <code>.env</code> (or in <code>tollarch.yaml</code> as <code>public_url</code>)—Tollarch uses this configured origin rather than reading <code>X-Forwarded-Proto</code>:</li>
 </ul>
-<pre><code class="language-env">PORTICO_PUBLIC_URL=https://ai.example.com</code></pre>
+<pre><code class="language-env">TOLLARCH_PUBLIC_URL=https://ai.example.com</code></pre>
 
 <ul>
-<li>Configure trusted proxy IPs or CIDRs (<code>trusted_proxies</code> in <code>portico.yaml</code> or comma-separated <code>PORTICO_TRUSTED_PROXIES</code> in <code>.env</code>, for example <code>127.0.0.1/32,10.0.0.0/8</code>) and have your reverse proxy forward <code>X-Forwarded-For</code> or <code>X-Real-IP</code>. This lets sign-in, setup, and connect-code rate limits count each client separately instead of sharing the proxy's address, and it makes a key's IP allowlist and last-used IP refer to the caller. Without it, both see the proxy. The source address in request records follows the same rule. Forwarded headers from unlisted peers are ignored.</li>
-<li>If you scrape <code>/metrics</code> through a reverse proxy or from any non-loopback address, set <code>PORTICO_METRICS_TOKEN</code> in <code>.env</code> and send <code>Authorization: Bearer &lt;token&gt;</code>.</li>
+<li>Configure trusted proxy IPs or CIDRs (<code>trusted_proxies</code> in <code>tollarch.yaml</code> or comma-separated <code>TOLLARCH_TRUSTED_PROXIES</code> in <code>.env</code>, for example <code>127.0.0.1/32,10.0.0.0/8</code>) and have your reverse proxy forward <code>X-Forwarded-For</code> or <code>X-Real-IP</code>. This lets sign-in, setup, and connect-code rate limits count each client separately instead of sharing the proxy's address, and it makes a key's IP allowlist and last-used IP refer to the caller. Without it, both see the proxy. The source address in request records follows the same rule. Forwarded headers from unlisted peers are ignored.</li>
+<li>If you scrape <code>/metrics</code> through a reverse proxy or from any non-loopback address, set <code>TOLLARCH_METRICS_TOKEN</code> in <code>.env</code> and send <code>Authorization: Bearer &lt;token&gt;</code>.</li>
 </ul>
-<p>Apply <code>.env</code> changes with <code>docker compose up -d</code>. Optional settings such as <code>PORTICO_PORT</code> (default <code>8080</code>) and <code>PORTICO_EGRESS_ALLOW_CIDRS</code> (for private-network providers) are documented in the <a href="https://github.com/caoergou/portico/blob/main/deploy/selfhost/README.md">self-hosting reference</a>. Signed plugin packages need an extra Compose file and a directory that Portico can read: see <a href="https://github.com/caoergou/portico/blob/main/deploy/selfhost/README.md#load-signed-packages">Load signed packages</a>.</p>
-<p><strong>“This address doesn’t match Portico’s public URL.”</strong> You may see this before signing in or when Portico rejects a change with <a href="api.html#portal-sign-in-methods"><code>403 origin_mismatch</code></a>. Compare the scheme, host and port in your browser with the address shown. Open that address only if you recognize it. If in doubt, check with your administrator.</p>
-<p>If the address is out of date, the administrator can correct <code>PORTICO_PUBLIC_URL</code> in <code>.env</code> and run <code>docker compose up -d --pull never</code>. With a config file, correct <code>public_url</code> in <code>portico.yaml</code> and restart Portico. For OIDC, also update the registered callback URL. Make sure the proxy preserves <code>Host</code> and <code>Origin</code>. Sign in at the public URL and retry the blocked action.</p>
+<p>Apply <code>.env</code> changes with <code>docker compose up -d</code>. Optional settings such as <code>TOLLARCH_PORT</code> (default <code>8080</code>) and <code>TOLLARCH_EGRESS_ALLOW_CIDRS</code> (for private-network providers) are documented in the <a href="https://github.com/caoergou/tollarch/blob/main/deploy/selfhost/README.md">self-hosting reference</a>. Signed plugin packages need an extra Compose file and a directory that Tollarch can read: see <a href="https://github.com/caoergou/tollarch/blob/main/deploy/selfhost/README.md#load-signed-packages">Load signed packages</a>.</p>
+<p><strong>“This address doesn’t match Tollarch’s public URL.”</strong> You may see this before signing in or when Tollarch rejects a change with <a href="api.html#portal-sign-in-methods"><code>403 origin_mismatch</code></a>. Compare the scheme, host and port in your browser with the address shown. Open that address only if you recognize it. If in doubt, check with your administrator.</p>
+<p>If the address is out of date, the administrator can correct <code>TOLLARCH_PUBLIC_URL</code> in <code>.env</code> and run <code>docker compose up -d --pull never</code>. With a config file, correct <code>public_url</code> in <code>tollarch.yaml</code> and restart Tollarch. For OIDC, also update the registered callback URL. Make sure the proxy preserves <code>Host</code> and <code>Origin</code>. Sign in at the public URL and retry the blocked action.</p>
 <h2 id="optional-outbound-connection-limits">Optional outbound connection limits</h2>
-<p>If you run a build and Compose file that support these settings, you can tune how many idle HTTP connections Portico keeps between bursts of requests. Each outbound pool keeps up to <code>PORTICO_EGRESS_MAX_IDLE_CONNS</code> connections (default <code>512</code>), with up to <code>PORTICO_EGRESS_MAX_IDLE_CONNS_PER_HOST</code> per host (default <code>128</code>). Active requests are unaffected.</p>
-<p>For frequent bursts of 200 simultaneous HTTP/1.1 requests to one provider, try <code>PORTICO_EGRESS_MAX_IDLE_CONNS_PER_HOST=256</code> in <code>.env</code>. Higher limits can reduce handshakes but use more memory and file descriptors across separate proxy pools. Portico reads positive integers at startup, uses each setting’s default for missing or invalid values, and caps the per-host limit at the pool total. Run <code>docker compose up -d</code> to apply changes.</p>
+<p>If you run a build and Compose file that support these settings, you can tune how many idle HTTP connections Tollarch keeps between bursts of requests. Each outbound pool keeps up to <code>TOLLARCH_EGRESS_MAX_IDLE_CONNS</code> connections (default <code>512</code>), with up to <code>TOLLARCH_EGRESS_MAX_IDLE_CONNS_PER_HOST</code> per host (default <code>128</code>). Active requests are unaffected.</p>
+<p>For frequent bursts of 200 simultaneous HTTP/1.1 requests to one provider, try <code>TOLLARCH_EGRESS_MAX_IDLE_CONNS_PER_HOST=256</code> in <code>.env</code>. Higher limits can reduce handshakes but use more memory and file descriptors across separate proxy pools. Tollarch reads positive integers at startup, uses each setting’s default for missing or invalid values, and caps the per-host limit at the pool total. Run <code>docker compose up -d</code> to apply changes.</p>
 <h2 id="sign-in-methods-local-accounts-and-optional-oidc">Sign-in methods: local accounts and optional OIDC</h2>
 <h3 id="local-accounts-default">Local accounts (default)</h3>
 <p>Local email-and-password accounts are ready as soon as <code>/setup</code> finishes. Passwords are stored with Argon2id (minimum 10 characters). From <strong>Members</strong>, administrators can generate single-use invite links (valid for 7 days) and one-hour password-reset links.</p>
@@ -296,35 +296,35 @@ docker compose ps --all
 <p>To sign in through your organization's OpenID Connect identity provider, first do steps 1 and 2 of <a href="#start-a-new-instance">Start a new instance</a>. For Compose, do steps 1 and 2 of <a href="#use-compose-when-the-host-runs-for-other-people">Use Compose</a>. Then:</p>
 <ol>
 <li>Register <code>&lt;public_url&gt;/auth/callback</code> (for example <code>https://ai.example.com/auth/callback</code>) as the redirect URI with your identity provider.</li>
-<li>Generate a session secret (at least 32 bytes, for example <code>openssl rand -hex 32</code>) and a credential sealing key (for example <code>openssl rand -base64 32</code>). When OIDC is configured before first start, Portico skips <code>/setup</code> and does not auto-generate these keys, so supply both explicitly.</li>
-<li>Write the settings to a file before you start Portico. With <code>docker run</code>, name it <code>portico.env</code> and leave the values <strong>without quotes</strong>, because Docker would pass the quotes to Portico. With Compose, add them to <code>.env</code> and put the secret values in single quotes. The file holds secrets, so run <code>chmod 600</code> on it.</li>
+<li>Generate a session secret (at least 32 bytes, for example <code>openssl rand -hex 32</code>) and a credential sealing key (for example <code>openssl rand -base64 32</code>). When OIDC is configured before first start, Tollarch skips <code>/setup</code> and does not auto-generate these keys, so supply both explicitly.</li>
+<li>Write the settings to a file before you start Tollarch. With <code>docker run</code>, name it <code>tollarch.env</code> and leave the values <strong>without quotes</strong>, because Docker would pass the quotes to Tollarch. With Compose, add them to <code>.env</code> and put the secret values in single quotes. The file holds secrets, so run <code>chmod 600</code> on it.</li>
 </ol>
-<pre><code class="language-env">PORTICO_PUBLIC_URL=https://ai.example.com&#10;PORTICO_OIDC_ISSUER=https://idp.example.com&#10;PORTICO_OIDC_CLIENT_ID=portico&#10;PORTICO_OIDC_CLIENT_SECRET=your-client-secret&#10;PORTICO_SESSION_SECRET=replace-with-at-least-32-random-bytes&#10;PORTICO_CREDENTIAL_SEAL_KEY=replace-with-32-byte-base64-key&#10;PORTICO_ADMIN_SUB=exact-admin-sub-claim</code></pre>
+<pre><code class="language-env">TOLLARCH_PUBLIC_URL=https://ai.example.com&#10;TOLLARCH_OIDC_ISSUER=https://idp.example.com&#10;TOLLARCH_OIDC_CLIENT_ID=tollarch&#10;TOLLARCH_OIDC_CLIENT_SECRET=your-client-secret&#10;TOLLARCH_SESSION_SECRET=replace-with-at-least-32-random-bytes&#10;TOLLARCH_CREDENTIAL_SEAL_KEY=replace-with-32-byte-base64-key&#10;TOLLARCH_ADMIN_SUB=exact-admin-sub-claim</code></pre>
 
 <ol start="4">
-<li>Start Portico for the first time. In the directory of <code>portico.env</code>, run:</li>
+<li>Start Tollarch for the first time. In the directory of <code>tollarch.env</code>, run:</li>
 </ol>
-<pre><code class="language-sh">docker run -d --name portico --env-file portico.env -p 127.0.0.1:8080:8080 -v portico-data:/var/lib/portico -v portico-keys:/keys portico</code></pre>
+<pre><code class="language-sh">docker run -d --name tollarch --env-file tollarch.env -p 127.0.0.1:8080:8080 -v tollarch-data:/var/lib/tollarch -v tollarch-keys:/keys tollarch</code></pre>
 
 <p>With Compose, run <code>docker compose up -d --wait --pull never</code> instead.</p>
 <ol start="5">
-<li>Once <code>docker ps --filter name=portico</code> shows <code>healthy</code>, check <code>docker logs portico</code> or <code>docker compose logs portico</code> for <code>OIDC sign-in enabled</code>. If it shows <code>setup required</code> instead, Portico did not get the settings. Do not open the setup page. Correct the file, run <code>docker rm -f portico</code> and repeat step 4. With Compose, only repeat step 4.</li>
-<li>Make sure that the public address reaches Portico, because the identity provider sends the browser back to it. For a remote address this means that the <a href="#public-url-https-reverse-proxy-and-trusted-proxies">HTTPS reverse proxy</a> is in place. Then open that address and sign in through your identity provider. There is no setup code and no setup page.</li>
-<li>Store a copy of <code>PORTICO_CREDENTIAL_SEAL_KEY</code> in a restricted secret store outside the host and data volume. Without it, saved provider keys and proxy credentials cannot be decrypted.</li>
+<li>Once <code>docker ps --filter name=tollarch</code> shows <code>healthy</code>, check <code>docker logs tollarch</code> or <code>docker compose logs tollarch</code> for <code>OIDC sign-in enabled</code>. If it shows <code>setup required</code> instead, Tollarch did not get the settings. Do not open the setup page. Correct the file, run <code>docker rm -f tollarch</code> and repeat step 4. With Compose, only repeat step 4.</li>
+<li>Make sure that the public address reaches Tollarch, because the identity provider sends the browser back to it. For a remote address this means that the <a href="#public-url-https-reverse-proxy-and-trusted-proxies">HTTPS reverse proxy</a> is in place. Then open that address and sign in through your identity provider. There is no setup code and no setup page.</li>
+<li>Store a copy of <code>TOLLARCH_CREDENTIAL_SEAL_KEY</code> in a restricted secret store outside the host and data volume. Without it, saved provider keys and proxy credentials cannot be decrypted.</li>
 </ol>
 <h4 id="use-a-configuration-file-for-oidc">Use a configuration file for OIDC</h4>
-<p>Instead of the settings in step 3, you can use a <code>portico.yaml</code>, for example to assign groups:</p>
+<p>Instead of the settings in step 3, you can use a <code>tollarch.yaml</code>, for example to assign groups:</p>
 <pre><code class="language-yaml">profile: selfhost
 public_url: https://ai.example.com
-database: /var/lib/portico/portico.db
+database: /var/lib/tollarch/tollarch.db
 optional_plugin_dirs:
-  - path: /etc/portico/selfhost/plugins
-    when_any_env: [PORTICO_UPSTREAM_MODEL]
+  - path: /etc/tollarch/selfhost/plugins
+    when_any_env: [TOLLARCH_UPSTREAM_MODEL]
 oidc:
   issuer: https://idp.example.com
-  client_id: portico
-  client_secret: !env PORTICO_OIDC_CLIENT_SECRET
-  session_secret: !env PORTICO_SESSION_SECRET
+  client_id: tollarch
+  client_secret: !env TOLLARCH_OIDC_CLIENT_SECRET
+  session_secret: !env TOLLARCH_SESSION_SECRET
   user_claim: sub
   admin_subject: exact-admin-sub-claim
   default_groups: [members]
@@ -333,22 +333,22 @@ groups:
     allow: [&quot;model:*&quot;]
 </code></pre>
 <p>The file in step 3 then holds only the three secrets and the path of the configuration inside the container:</p>
-<pre><code class="language-env">PORTICO_CONFIG=/etc/portico/portico.yaml
-PORTICO_OIDC_CLIENT_SECRET=your-client-secret
-PORTICO_SESSION_SECRET=replace-with-at-least-32-random-bytes
-PORTICO_CREDENTIAL_SEAL_KEY=replace-with-32-byte-base64-key
+<pre><code class="language-env">TOLLARCH_CONFIG=/etc/tollarch/tollarch.yaml
+TOLLARCH_OIDC_CLIENT_SECRET=your-client-secret
+TOLLARCH_SESSION_SECRET=replace-with-at-least-32-random-bytes
+TOLLARCH_CREDENTIAL_SEAL_KEY=replace-with-32-byte-base64-key
 </code></pre>
-<p>In step 4, also mount <code>portico.yaml</code>. Portico runs as user <code>65532</code> and must be able to read it.</p>
-<pre><code class="language-sh">docker run -d --name portico --env-file portico.env -v &quot;$PWD/portico.yaml:/etc/portico/portico.yaml:ro&quot; -p 127.0.0.1:8080:8080 -v portico-data:/var/lib/portico -v portico-keys:/keys portico
+<p>In step 4, also mount <code>tollarch.yaml</code>. Tollarch runs as user <code>65532</code> and must be able to read it.</p>
+<pre><code class="language-sh">docker run -d --name tollarch --env-file tollarch.env -v &quot;$PWD/tollarch.yaml:/etc/tollarch/tollarch.yaml:ro&quot; -p 127.0.0.1:8080:8080 -v tollarch-data:/var/lib/tollarch -v tollarch-keys:/keys tollarch
 </code></pre>
 <p>With Compose, add the mount to a <code>compose.override.yaml</code> next to <code>compose.yaml</code>:</p>
 <pre><code class="language-yaml">services:
-  portico:
+  tollarch:
     volumes:
-      - ./portico.yaml:/etc/portico/portico.yaml:ro
+      - ./tollarch.yaml:/etc/tollarch/tollarch.yaml:ro
 </code></pre>
 <h4 id="assign-groups-from-the-identity-provider">Assign groups from the identity provider</h4>
-<p>To sync groups at each sign-in, add these settings under <code>oidc</code> in <code>portico.yaml</code>:</p>
+<p>To sync groups at each sign-in, add these settings under <code>oidc</code> in <code>tollarch.yaml</code>:</p>
 <pre><code class="language-yaml">scopes: [openid, profile, email, groups]
 groups_claim: groups
 group_map:
@@ -357,32 +357,43 @@ admin_groups: [platform_admin]
 </code></pre>
 <ul>
 <li>Configure the provider to return <code>groups</code> as an array of strings in the ID token. If it does not require a separate scope, you can omit <code>scopes</code> to keep <code>openid profile email</code>.</li>
-<li>Define <code>staff</code> under the top-level <code>groups</code> section. Portico matches names exactly, including case and whitespace. An <code>admin_groups</code> match or a mapping to a group with <code>admin: true</code> grants browser administration.</li>
+<li>Define <code>staff</code> under the top-level <code>groups</code> section. Tollarch matches names exactly, including case and whitespace. An <code>admin_groups</code> match or a mapping to a group with <code>admin: true</code> grants browser administration.</li>
 <li>An empty array clears the saved claim. A missing or malformed claim leaves the last valid one in place. Groups assigned manually or through <code>default_groups</code> stay in place.</li>
 <li><strong>Members</strong> shows where each membership comes from. Memberships from sign-in can only be changed in the identity provider. They count toward the group's member list, limit per member and shared group limit like any other.</li>
-<li>Portico applies the current mappings to the last saved claim. Changes to <code>group_map</code> or <code>admin_groups</code> take effect when the new configuration is loaded, without another sign-in.</li>
+<li>Tollarch applies the current mappings to the last saved claim. Changes to <code>group_map</code> or <code>admin_groups</code> take effect when the new configuration is loaded, without another sign-in.</li>
 <li>Keep <code>user_claim: sub</code> unless you need a different identifier and your provider guarantees that it is unique and stable. With a different <code>user_claim</code>, use <code>admin_groups</code> for administration; <code>admin_subject</code> only applies to <code>sub</code>.</li>
 </ul>
 <p>Local accounts and OIDC accounts that share an email address remain distinct identities.</p>
 <hr />
 <p>Next: <a href="connect-provider.html">Connect your first provider →</a></p>
-<p>Reference: <a href="https://github.com/caoergou/portico/blob/main/deploy/selfhost/README.md">Self-hosting reference</a> · <a href="api.html">API reference</a></p>
+<p>Reference: <a href="https://github.com/caoergou/tollarch/blob/main/deploy/selfhost/README.md">Self-hosting reference</a> · <a href="api.html">API reference</a></p>
 <h2 id="manage-keys-from-the-command-line">Manage keys from the command line</h2>
-<p>When the web console is out of reach, an operator with shell access to the container can create, list and revoke a member's personal keys. The command talks to the running server through a Unix socket that only the server's user can open (<code>operator.sock</code> next to the SQLite database; set <code>PORTICO_OPERATOR_SOCKET</code> to move it or <code>off</code> to disable it).</p>
-<pre><code class="language-sh">kubectl -n portico exec deploy/portico -- portico-server keys create -user alice@example.com -expires 2h -models deepseek-v4.1-flash -budget 1
-kubectl -n portico exec deploy/portico -- portico-server keys list -user alice@example.com
-kubectl -n portico exec deploy/portico -- portico-server keys revoke -user alice@example.com -id &lt;key id&gt;
+<p>When the web console is out of reach, an operator with shell access to the container can create, list and revoke a member's personal keys. The command talks to the running server through a Unix socket that only the server's user can open (<code>operator.sock</code> next to the SQLite database; set <code>TOLLARCH_OPERATOR_SOCKET</code> to move it or <code>off</code> to disable it).</p>
+<p>In a local POSIX shell, set <code>member_id</code> to the member’s Tollarch user ID, for example <code>member_id='alice@example.com'</code>. Check the member and copy only the action you need.</p>
+<p><strong>List this member’s keys</strong></p>
+<pre><code class="language-sh">kubectl -n tollarch exec deploy/tollarch -- tollarch-server keys list -user &quot;${member_id:?}&quot;
+</code></pre>
+<p><strong>Create a key that expires in two hours.</strong> Run this in a private terminal. The command prints the secret key.</p>
+<pre><code class="language-sh">kubectl -n tollarch exec deploy/tollarch -- tollarch-server keys create -user &quot;${member_id:?}&quot; -expires 2h -models deepseek-v4.1-flash -budget 1
 </code></pre>
 <p><code>create</code> prints only the key on standard output and its details on standard error. Keys expire after 24 hours unless <code>-expires</code> says otherwise (at most 720h). Every create and revoke is written to the audit log with the actor <code>operator-cli</code>.</p>
+<p><strong>Revoke one key.</strong> Check the key ID returned by <code>keys list</code> above. Set <code>key_id</code> to that ID in the same shell. Keep the secret key out of this command.</p>
+<pre><code class="language-sh">kubectl -n tollarch exec deploy/tollarch -- tollarch-server keys revoke -user &quot;${member_id:?}&quot; -id &quot;${key_id:?}&quot;
+</code></pre>
 <h2 id="look-up-requests-from-the-command-line">Look up requests from the command line</h2>
-<p><code>portico-server requests</code> lists recorded requests through the same socket. Use it to find out why requests were slow or failed.</p>
-<pre><code class="language-sh">kubectl -n portico exec deploy/portico -- portico-server requests -user alice@example.com -since 2h
-kubectl -n portico exec deploy/portico -- portico-server requests -key laptop -status error -limit 200
-kubectl -n portico exec deploy/portico -- portico-server requests -id &lt;request id&gt; -json
+<p><code>tollarch-server requests</code> lists recorded requests through the same socket. Use it to find out why requests were slow or failed.</p>
+<p><strong>One member’s requests over the last two hours.</strong> Set <code>member_id</code> to the member’s Tollarch user ID in your local POSIX shell.</p>
+<pre><code class="language-sh">kubectl -n tollarch exec deploy/tollarch -- tollarch-server requests -user &quot;${member_id:?}&quot; -since 2h
+</code></pre>
+<p><strong>Up to 200 failed requests for a key named <code>laptop</code></strong></p>
+<pre><code class="language-sh">kubectl -n tollarch exec deploy/tollarch -- tollarch-server requests -key laptop -status error -limit 200
+</code></pre>
+<p><strong>One request in JSON.</strong> Set <code>request_id</code> to the full value of the <code>X-Tollarch-Request-Id</code> response header.</p>
+<pre><code class="language-sh">kubectl -n tollarch exec deploy/tollarch -- tollarch-server requests -id &quot;${request_id:?}&quot; -json
 </code></pre>
 <ul>
 <li>It shows the last 24 hours and 50 requests unless <code>-since</code>, <code>-until</code> or <code>-limit</code> (at most 500) say otherwise.</li>
-<li><strong>UPLOAD MS</strong> is the time the client took to send the request. <strong>REPLY MS</strong> starts after it. A long upload with a short reply points to the network between the client and Portico.</li>
+<li><strong>UPLOAD MS</strong> is the time the client took to send the request. <strong>REPLY MS</strong> starts after it. A long upload with a short reply points to the network between the client and Tollarch.</li>
 <li><strong>FIRST MS</strong> is the time until the provider's first byte.</li>
 <li><code>-json</code> prints every field, including the session that <code>-session</code> accepts.</li>
 <li>The command only reads. It never shows what members sent or received.</li>
@@ -402,7 +413,7 @@ kubectl -n portico exec deploy/portico -- portico-server requests -id &lt;reques
 <li><a href="#move-an-existing-instance-to-compose">Move an existing instance to Compose</a></li>
 </ul>
 </li>
-<li><a href="#use-portico-on-your-own">Use Portico on your own</a></li>
+<li><a href="#use-tollarch-on-your-own">Use Tollarch on your own</a></li>
 <li><a href="#public-url-https-reverse-proxy-and-trusted-proxies">Public URL, HTTPS reverse proxy, and trusted proxies</a></li>
 <li><a href="#optional-outbound-connection-limits">Optional outbound connection limits</a></li>
 <li><a href="#sign-in-methods-local-accounts-and-optional-oidc">Sign-in methods: local accounts and optional OIDC</a><ul>
@@ -418,15 +429,15 @@ kubectl -n portico exec deploy/portico -- portico-server requests -id &lt;reques
     </aside>
   </div>
   <footer class="site-footer">
-    <div>Portico · A self-hosted AI gateway for your organization</div>
+    <div>Tollarch · A self-hosted AI gateway for your organization</div>
     <div class="footer-links">
       <a href="../index.html#docs">Docs</a>
       <a href="../site-docs/invariants.html">Invariants</a>
       <a href="../site-docs/known-limitations.html">Known Limitations</a>
       <a href="../sitemap.xml">Sitemap</a>
-      <a href="https://github.com/caoergou/portico/releases">Releases</a>
-      <a href="https://github.com/caoergou/portico/blob/main/SECURITY.md">Security</a>
-      <a href="https://github.com/caoergou/portico/blob/main/LICENSE">Apache-2.0</a>
+      <a href="https://github.com/caoergou/tollarch/releases">Releases</a>
+      <a href="https://github.com/caoergou/tollarch/blob/main/SECURITY.md">Security</a>
+      <a href="https://github.com/caoergou/tollarch/blob/main/LICENSE">Apache-2.0</a>
     </div>
   </footer>
 <script>

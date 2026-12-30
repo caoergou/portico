@@ -135,12 +135,12 @@ export function usePanelAddress(field: string, { search, scroller, ready = true,
       event.preventDefault()
       ask(go)
     }
-    window.addEventListener("portico:before-navigate", navigate)
-    window.addEventListener("portico:before-popstate", leave)
+    window.addEventListener("tollarch:before-navigate", navigate)
+    window.addEventListener("tollarch:before-popstate", leave)
     window.addEventListener("beforeunload", unload)
     return () => {
-      window.removeEventListener("portico:before-navigate", navigate)
-      window.removeEventListener("portico:before-popstate", leave)
+      window.removeEventListener("tollarch:before-navigate", navigate)
+      window.removeEventListener("tollarch:before-popstate", leave)
       window.removeEventListener("beforeunload", unload)
     }
   }, [ask, close, discard, field, id, listField])
@@ -244,7 +244,12 @@ export function SidePanel({ panel, kind, title, around, description, navigation,
   const { id, select, discard } = panel
   const previous = React.useRef<HTMLButtonElement>(null)
   const next = React.useRef<HTMLButtonElement>(null)
+  const lastId = React.useRef("")
   React.useLayoutEffect(() => {
+    // Leave initial focus to the sheet, even when the opener was the body.
+    const changingRecord = lastId.current && lastId.current !== id && id
+    lastId.current = id
+    if (!changingRecord) return
     // Disabling the focused arrow can send focus to the document body.
     // Keep the reverse direction available without leaving the panel.
     const back = previous.current, forward = next.current

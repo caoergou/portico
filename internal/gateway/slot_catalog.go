@@ -6,9 +6,9 @@ import (
 	"net/http"
 	"slices"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/category"
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/category"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
 type visibleSlot struct {

@@ -20,7 +20,7 @@ var ErrIRImageInputDisabled = errors.New("image input is disabled")
 //   - Same-dialect (target == ext.Origin): all validated extensions are allowed with zero warnings.
 //   - Cross-dialect (target != ext.Origin): any StrictFields entry not covered by allowedParams
 //     fails closed with *TranslationError / *ResponsesTranslationError; VendorFields and
-//     CosmeticWarnings are emitted as deduplicated X-Portico-Compat-Warnings.
+//     CosmeticWarnings are emitted as deduplicated X-Tollarch-Compat-Warnings.
 func ArbitrateDialectExt(ext DialectExt, target Protocol, allowedParams ...string) ([]string, error) {
 	normTarget := NormalizeProtocol(string(target))
 	if normTarget == ProtocolMock {
@@ -199,7 +199,7 @@ func allToolsClientExecuted(tools []IRTool) bool {
 
 // HasBoundHistory reports whether ir carries raw unsealed provider-bound reasoning
 // signatures or provider-side conversation references that bind it to a single deployment.
-// Gateway-authenticated portico:rs1 envelopes remain portable across failover candidates.
+// Gateway-authenticated tollarch:rs1 envelopes remain portable across failover candidates.
 func (r *CanonicalRequest) HasBoundHistory() bool {
 	if r == nil {
 		return false
@@ -273,7 +273,7 @@ func (part *IRPart) restoreSummaryParts(env *ReasoningEnvelopePayload) {
 	part.Summary = append(parts, part.Thinking[start:])
 }
 
-// NormalizeIRReasoningWithScope performs candidate- and scope-bound portico:rs1
+// NormalizeIRReasoningWithScope performs candidate- and scope-bound tollarch:rs1
 // reasoning envelope normalization on a deep copy of ir.
 func NormalizeIRReasoningWithScope(ir *CanonicalRequest, targetProviderFamily, targetModelID string, scope ReasoningScope) (*CanonicalRequest, EnvelopeAction, []string) {
 	if ir == nil {

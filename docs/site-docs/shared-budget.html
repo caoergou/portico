@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <script id="site-language">
 (() => {
-  const key = 'portico.site.language';
+  const key = 'tollarch.site.language';
   const directory = location.pathname.endsWith('/');
   if (directory && document.documentElement.lang === 'en') {
     let choice;
@@ -48,25 +48,25 @@
 </script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Follow a weekly report through eight charges and one refusal on a team budget.">
-  <title>Check a shared budget — Portico Docs</title>
-  <link rel="canonical" href="https://eric.run.place/portico/site-docs/shared-budget.html">
-  <link rel="sitemap" type="application/xml" href="https://eric.run.place/portico/sitemap.xml">
-  <link rel="alternate" hreflang="en" href="https://eric.run.place/portico/site-docs/shared-budget.html">
-  <link rel="alternate" hreflang="zh-CN" href="https://eric.run.place/portico/zh/site-docs/shared-budget.html">
+  <title>Check a shared budget — Tollarch Docs</title>
+  <link rel="canonical" href="https://eric.run.place/tollarch/site-docs/shared-budget.html">
+  <link rel="sitemap" type="application/xml" href="https://eric.run.place/tollarch/sitemap.xml">
+  <link rel="alternate" hreflang="en" href="https://eric.run.place/tollarch/site-docs/shared-budget.html">
+  <link rel="alternate" hreflang="zh-CN" href="https://eric.run.place/tollarch/zh/site-docs/shared-budget.html">
   <link rel="describedby" href="../llms.txt">
   <link rel="alternate" type="text/markdown" href="../guide/shared-budget.md">
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%7Bfill%3A%2326262b%3Bstroke%3A%2374747d%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%23111113%22%2F%3E%3Cpath%20d%3D%22M8%2019v-6a5%205%200%200%201%2010%200v6m-5%200v-5%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%3Afirst-of-type%7Bfill%3A%23231f42%3Bstroke%3A%236d64b8%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%231b1833%22%2F%3E%3Cpath%20fill%3D%22%23fff%22%20d%3D%22M5.5%2020.4V12.6a7.5%207.5%200%200%201%2015%200h-3.75a3.75%203.75%200%200%200-7.5%200v7.8H5.5Z%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2214.1%22%20width%3D%223.75%22%20height%3D%222.4%22%20rx%3D%220.55%22%20fill%3D%22%23b6adff%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2217.9%22%20width%3D%223.75%22%20height%3D%222.5%22%20rx%3D%220.55%22%20fill%3D%22%23fff%22%2F%3E%3C%2Fsvg%3E">
   <link rel="stylesheet" href="../assets/landing.css">
 </head>
 <body>
   <header class="site-header">
     <div class="bar">
-      <a class="mark" href="../index.html"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%7Bfill%3A%2326262b%3Bstroke%3A%2374747d%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%23111113%22%2F%3E%3Cpath%20d%3D%22M8%2019v-6a5%205%200%200%201%2010%200v6m-5%200v-5%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E" alt="">Portico</a>
+      <a class="mark" href="../index.html"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%3Afirst-of-type%7Bfill%3A%23231f42%3Bstroke%3A%236d64b8%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%231b1833%22%2F%3E%3Cpath%20fill%3D%22%23fff%22%20d%3D%22M5.5%2020.4V12.6a7.5%207.5%200%200%201%2015%200h-3.75a3.75%203.75%200%200%200-7.5%200v7.8H5.5Z%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2214.1%22%20width%3D%223.75%22%20height%3D%222.4%22%20rx%3D%220.55%22%20fill%3D%22%23b6adff%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2217.9%22%20width%3D%223.75%22%20height%3D%222.5%22%20rx%3D%220.55%22%20fill%3D%22%23fff%22%2F%3E%3C%2Fsvg%3E" alt="">Tollarch</a>
       <nav>
         <a class="wide-nav" href="../index.html#quickstart">Quick Start</a>
-        <a class="wide-nav" href="../index.html#why-portico">What it does</a>
+        <a class="wide-nav" href="../index.html#why-tollarch">What it does</a>
         <a href="../index.html#docs" class="active">Docs</a>
-        <a href="https://github.com/caoergou/portico">GitHub</a>
+        <a href="https://github.com/caoergou/tollarch">GitHub</a>
         <a class="lang-pill" href="../zh/site-docs/shared-budget.html" hreflang="zh-CN" lang="zh-CN">中文</a>
       </nav>
     </div>
@@ -77,7 +77,7 @@
       <div class="nav-group">
         <p class="nav-group-title">Get started</p>
         <ul class="nav-list">
-          <li><a href="install.html">Install Portico</a></li>
+          <li><a href="install.html">Install Tollarch</a></li>
           <li><a href="connect-provider.html">Connect a provider</a></li>
           <li><a href="member-setup.html">Connect people and service accounts</a></li>
           <li><a href="shared-budget.html" class="active">Check a shared budget</a></li>
@@ -111,10 +111,10 @@
       </div>
     </aside>
     <article class="docs-article">
-      <div class="docs-breadcrumb">Get started · <a href="https://github.com/caoergou/portico/blob/main/docs/guide/shared-budget.md">docs/guide/shared-budget.md</a></div>
+      <div class="docs-breadcrumb">Get started · <a href="https://github.com/caoergou/tollarch/blob/main/docs/guide/shared-budget.md">docs/guide/shared-budget.md</a></div>
       <h1 id="if-a-job-hits-its-budget-on-step-nine-do-the-first-eight-still-count">If a job hits its budget on step nine, do the first eight still count?</h1>
-<p><strong>Yes.</strong> In this Portico demo, the first eight requests cost <strong>$0.898</strong> in total. The ninth costs <strong>$0</strong>. Portico refused it before sending it to a provider. The earlier charges still count against the team's monthly limit.</p>
-<p>Priya and the <strong>Weekly report</strong> service account share the <strong>Data</strong> group budget. Before sending a request, Portico checks how much it needs to reserve. On step nine, the amount left after spending and existing holds was too small.</p>
+<p><strong>Yes.</strong> In this Tollarch demo, the first eight requests cost <strong>$0.898</strong> in total. The ninth costs <strong>$0</strong>. Tollarch refused it before sending it to a provider. The earlier charges still count against the team's monthly limit.</p>
+<p>Priya and the <strong>Weekly report</strong> service account share the <strong>Data</strong> group budget. Before sending a request, Tollarch checks how much it needs to reserve. On step nine, the amount left after spending and existing holds was too small.</p>
 <h2 id="read-the-bill">Read the bill</h2>
 <table>
 <thead>
@@ -145,14 +145,14 @@
 <p>The demo simulates providers. No money changes hands. These figures come from a local run with the demo clock set to 15 December 2026 at 10:00 UTC. The billing report and CSV matched on all nine request IDs. Amounts can vary with the demo date.</p>
 <h2 id="check-the-nine-requests-yourself">Check the nine requests yourself</h2>
 <ol>
-<li>On the <a href="https://eric.run.place/portico/#demo">demo page</a>, select <strong>Open the hosted demo</strong>, or <a href="https://eric.run.place/portico/#quickstart">run it locally</a>. For this example, sign in as <strong>Alice</strong>, the administrator.</li>
+<li>On the <a href="https://eric.run.place/tollarch/#demo">demo page</a>, select <strong>Open the hosted demo</strong>, or <a href="https://eric.run.place/tollarch/#quickstart">run it locally</a>. For this example, sign in as <strong>Alice</strong>, the administrator.</li>
 <li>Under <strong>Members</strong> → <strong>Service accounts</strong>, find <strong>Weekly report</strong>. Alice owns it. In <strong>Groups &amp; limits</strong>, open <strong>Data</strong> to see the shared monthly limit.</li>
 <li>In <strong>Request records</strong>, search for <code>Weekly report</code>. Open the refused request, copy its request ID and check the limit, spending and holds at the time.</li>
 <li>Close the details and select <strong>Task sessions</strong> → <strong>Last 7 days</strong>. Open the <strong>Weekly report</strong> run with nine requests. Eight settled. Note the run date.</li>
-<li>To check the CSV locally, open <strong>Request records</strong> → <strong>Billing</strong> and choose a period that includes that run. Early in the month, it can fall in the previous month. Select <strong>Export CSV</strong> and find the copied ID in <code>x_portico_request_id</code>. That row has <code>not_billed</code> in <code>x_portico_charge</code>. Filter by its <code>x_portico_run_id</code> to see all nine rows.</li>
+<li>To check the CSV locally, open <strong>Request records</strong> → <strong>Billing</strong> and choose a period that includes that run. Early in the month, it can fall in the previous month. Select <strong>Export CSV</strong> and find the copied ID in <code>x_tollarch_request_id</code>. That row has <code>not_billed</code> in <code>x_tollarch_charge</code>. Filter by its <code>x_tollarch_run_id</code> to see all nine rows.</li>
 </ol>
 <p>A request that fails <strong>after</strong> reaching a provider can still cost money. If the provider has yet to report usage, leave that cost pending until you can confirm it.</p>
-<p><a href="limits-and-billing.html">Set a shared group limit</a> · <a href="inspect-request.html">Look up a request ID</a> · <a href="https://github.com/caoergou/portico/blob/main/docs/demo.md">Take the full demo tour</a></p>
+<p><a href="limits-and-billing.html">Set a shared group limit</a> · <a href="inspect-request.html">Look up a request ID</a> · <a href="https://github.com/caoergou/tollarch/blob/main/docs/demo.md">Take the full demo tour</a></p>
       <nav class="docs-pager" aria-label="Page navigation">
       <a class="pager-link" href="member-setup.html"><small>Previous</small><strong>← Connect people and service accounts</strong></a>
       <a class="pager-link pager-next" href="limits-and-billing.html"><small>Next</small><strong>Spending limits and costs →</strong></a>
@@ -170,15 +170,15 @@
     </aside>
   </div>
   <footer class="site-footer">
-    <div>Portico · A self-hosted AI gateway for your organization</div>
+    <div>Tollarch · A self-hosted AI gateway for your organization</div>
     <div class="footer-links">
       <a href="../index.html#docs">Docs</a>
       <a href="../site-docs/invariants.html">Invariants</a>
       <a href="../site-docs/known-limitations.html">Known Limitations</a>
       <a href="../sitemap.xml">Sitemap</a>
-      <a href="https://github.com/caoergou/portico/releases">Releases</a>
-      <a href="https://github.com/caoergou/portico/blob/main/SECURITY.md">Security</a>
-      <a href="https://github.com/caoergou/portico/blob/main/LICENSE">Apache-2.0</a>
+      <a href="https://github.com/caoergou/tollarch/releases">Releases</a>
+      <a href="https://github.com/caoergou/tollarch/blob/main/SECURITY.md">Security</a>
+      <a href="https://github.com/caoergou/tollarch/blob/main/LICENSE">Apache-2.0</a>
     </div>
   </footer>
 <script>

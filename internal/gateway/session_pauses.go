@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
+	"github.com/caoergou/tollarch/internal/access"
 )
 
 // The database is authoritative. Serialize expiry and manual changes through
@@ -293,7 +293,7 @@ func (g *Gateway) rejectPausedSession(w http.ResponseWriter, r *http.Request, fi
 	} else {
 		call.sessionPaused = true
 	}
-	w.Header().Set("X-Portico-Request-Id", call.RequestID)
+	w.Header().Set("X-Tollarch-Request-Id", call.RequestID)
 	// A deferred attribution failure must leave the pause response intact.
 	ctx, _ := withDeferredBillingGroup(r.Context())
 	if err := g.recordDurableCall(ctx, call); err != nil {

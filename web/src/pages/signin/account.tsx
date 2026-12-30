@@ -17,7 +17,7 @@ export function AccountPage({ name, title, state, children }: Page) {
   const theme = useTheme()
   const dark = theme.effective === "dark"
   const main = React.useRef<HTMLElement>(null)
-  React.useEffect(() => { document.title = title + " · Portico" }, [title])
+  React.useEffect(() => { document.title = title + " · Tollarch" }, [title])
   React.useEffect(() => {
     const clear = () => main.current?.querySelectorAll<HTMLInputElement>('input[type="password"]').forEach((el) => { el.value = "" })
     window.addEventListener("pagehide", clear)
@@ -27,8 +27,8 @@ export function AccountPage({ name, title, state, children }: Page) {
   return (
     <main ref={main} data-testid={name + "-page"} data-state={state} className="mx-auto min-h-svh max-w-lg px-5 py-6 text-sm md:px-8 md:py-12">
       <header className="mb-8 flex items-center gap-2 border-b pb-4">
-        <img src={dark ? "/portico-dark.svg" : "/portico-light.svg"} className="size-7" alt="" />
-        <span className="mr-auto text-base font-semibold">Portico</span>
+        <img src={dark ? "/tollarch-dark.svg" : "/tollarch-light.svg"} className="size-7" alt="" />
+        <span className="mr-auto text-base font-semibold">Tollarch</span>
         <Button size="icon-lg" variant="ghost" onClick={theme.toggle}
           aria-label={t(dark ? "shell.theme_to_light" : "shell.theme_to_dark")}>{dark ? <Sun /> : <Moon />}</Button>
         <Button variant="ghost" lang={nextLocale}

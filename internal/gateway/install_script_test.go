@@ -19,7 +19,7 @@ import (
 )
 
 // Runs a command on a terminal of its own and types the given answers to the
-// questions of portico, then "n".
+// questions of tollarch, then "n".
 const ptyRunner = `
 import os, pty, sys
 pid, fd = pty.fork()
@@ -53,7 +53,7 @@ type installEnv struct {
 	broken atomic.Value
 }
 
-// newInstallEnv serves the real installer, the real portico and the real sign-in.
+// newInstallEnv serves the real installer, the real tollarch and the real sign-in.
 func newInstallEnv(t *testing.T) *installEnv {
 	t.Helper()
 	e := &installEnv{t: t}
@@ -61,9 +61,9 @@ func newInstallEnv(t *testing.T) *installEnv {
 	t.Cleanup(func() { _ = g.Access.Close() })
 	e.gateway, e.handler, e.bob = g, h, bob
 	g.ConnectBinDir = t.TempDir()
-	bin := filepath.Join(g.ConnectBinDir, "portico-"+runtime.GOOS+"-"+runtime.GOARCH)
-	if out, err := exec.Command("go", "build", "-o", bin, "../../cmd/portico").CombinedOutput(); err != nil {
-		t.Fatalf("build portico: %v: %s", err, out)
+	bin := filepath.Join(g.ConnectBinDir, "tollarch-"+runtime.GOOS+"-"+runtime.GOARCH)
+	if out, err := exec.Command("go", "build", "-o", bin, "../../cmd/tollarch").CombinedOutput(); err != nil {
+		t.Fatalf("build tollarch: %v: %s", err, out)
 	}
 	e.broken.Store(http.HandlerFunc(nil))
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -182,9 +182,9 @@ func TestInstallLineInstallsSignsInAndOffersClients(t *testing.T) {
 		t.Fatalf("install: %v\n%s", err, out)
 	}
 	const added = "export PATH=\"$HOME/.local/bin:$PATH\""
-	wantLines(t, out, "Installed: "+home+"/.local/bin/portico\n", "Added to PATH in "+profile+"\n", "Signed in as Bob.",
-		"Set up Claude Code now? [y/N] ", "Set up Codex now? [y/N] ", "New terminals find portico. To use it in this one, run:\n  "+added)
-	if want := "alias ll='ls -l'\n# Added by the portico installer\n" + added + "\n"; readText(t, profile) != want {
+	wantLines(t, out, "Installed: "+home+"/.local/bin/tollarch\n", "Added to PATH in "+profile+"\n", "Signed in as Bob.",
+		"Set up Claude Code now? [y/N] ", "Set up Codex now? [y/N] ", "New terminals find tollarch. To use it in this one, run:\n  "+added)
+	if want := "alias ll='ls -l'\n# Added by the tollarch installer\n" + added + "\n"; readText(t, profile) != want {
 		t.Fatalf("profile:\n%s", readText(t, profile))
 	}
 	// Only the client that got a yes has new settings, and no secret was shown.
@@ -196,11 +196,11 @@ func TestInstallLineInstallsSignsInAndOffersClients(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(home, ".codex")); !os.IsNotExist(err) {
 		t.Fatal("Codex was changed without a yes")
 	}
-	if strings.Contains(out, "ptc_") {
+	if strings.Contains(out, "tla_") {
 		t.Fatal("the installer printed a key")
 	}
 
-	// A new terminal finds portico and is signed in.
+	// A new terminal finds tollarch and is signed in.
 	for shell, file := range map[string]string{"bash": ".bashrc", "zsh": ".zshrc"} {
 		program, err := exec.LookPath(shell)
 		if err != nil {
@@ -212,23 +212,23 @@ func TestInstallLineInstallsSignsInAndOffersClients(t *testing.T) {
 				t.Fatalf("zsh: %v\n%s", err, out)
 			}
 		}
-		if out, err := e.pipe(program+" -ic 'portico status'", e.env(home, program)); err != nil || !strings.Contains(out, "Account: Bob (bob)") {
+		if out, err := e.pipe(program+" -ic 'tollarch status'", e.env(home, program)); err != nil || !strings.Contains(out, "Account: Bob (bob)") {
 			t.Fatalf("status in a new %s: %v\n%s", shell, err, out)
 		}
 	}
 
 	// So does a login shell, as over SSH.
-	if out, err := e.pipe("/bin/bash -lc 'portico status'", e.env(home, "/bin/bash")); err != nil || !strings.Contains(out, "Account: Bob (bob)") {
+	if out, err := e.pipe("/bin/bash -lc 'tollarch status'", e.env(home, "/bin/bash")); err != nil || !strings.Contains(out, "Account: Bob (bob)") {
 		t.Fatalf("status in a login shell: %v\n%s", err, out)
 	}
 
-	// Running the line again updates portico and changes nothing else.
+	// Running the line again updates tollarch and changes nothing else.
 	before := readText(t, profile)
 	out, err = e.terminal(e.line(""), e.env(home, "/bin/bash"), "allow", "y", "y")
 	if err != nil {
 		t.Fatalf("second run: %v\n%s", err, out)
 	}
-	wantLines(t, out, "Already added to PATH in "+profile, "Already signed in.\nNext: portico setup claude")
+	wantLines(t, out, "Already added to PATH in "+profile, "Already signed in.\nNext: tollarch setup claude")
 	if strings.Contains(out, "[y/N]") || strings.Contains(out, "/cli/login") || readText(t, profile) != before || len(e.gateway.Access.ListKeys("bob")) != 1 {
 		t.Fatalf("the second run asked or changed something:\n%s", out)
 	}
@@ -243,7 +243,7 @@ func TestInstallLineInterruptedAtAClient(t *testing.T) {
 	if err != nil || strings.Contains(out, "To sign in, run") || strings.Count(out, "[y/N]") != 1 {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	wantLines(t, out, "Signed in as Bob.", "Next: portico setup claude", "New terminals find portico")
+	wantLines(t, out, "Signed in as Bob.", "Next: tollarch setup claude", "New terminals find tollarch")
 	if _, err := os.Stat(filepath.Join(home, ".claude")); !os.IsNotExist(err) {
 		t.Fatal("changed a client")
 	}
@@ -260,24 +260,24 @@ func TestInstallLineEndsWithANextStep(t *testing.T) {
 	t.Run("without a terminal", func(t *testing.T) {
 		home := t.TempDir()
 		out, err := e.pipe(e.line(""), e.env(home, "/bin/bash"))
-		if err != nil || !strings.HasSuffix(out, "\nNext: portico login\n") || strings.Contains(out, "/cli/login") {
+		if err != nil || !strings.HasSuffix(out, "\nNext: tollarch login\n") || strings.Contains(out, "/cli/login") {
 			t.Fatalf("%v\n%s", err, out)
 		}
 		readText(t, filepath.Join(home, ".bashrc"))
 	})
 	t.Run("output to a file", func(t *testing.T) {
 		out, err := e.terminal(e.line("")+` >"$HOME/out"; cat "$HOME/out"`, e.env(t.TempDir(), "/bin/bash"), "allow")
-		if err != nil || !strings.HasSuffix(out, "\nNext: portico login\n") || strings.Contains(out, "/cli/login") {
+		if err != nil || !strings.HasSuffix(out, "\nNext: tollarch login\n") || strings.Contains(out, "/cli/login") {
 			t.Fatalf("waited for a link nobody sees: %v\n%s", err, out)
 		}
 	})
 	t.Run("no login and no profile", func(t *testing.T) {
 		home := t.TempDir()
 		out, err := e.terminal(e.line("--no-login --no-modify-path"), e.env(home, "/bin/bash"), "allow")
-		if err != nil || !strings.HasSuffix(out, "\nNext: portico login\n") || strings.Contains(out, "/cli/login") {
+		if err != nil || !strings.HasSuffix(out, "\nNext: tollarch login\n") || strings.Contains(out, "/cli/login") {
 			t.Fatalf("%v\n%s", err, out)
 		}
-		wantLines(t, out, "portico is not on your PATH", "  export PATH=\"$HOME/.local/bin:$PATH\"")
+		wantLines(t, out, "tollarch is not on your PATH", "  export PATH=\"$HOME/.local/bin:$PATH\"")
 		noChange(home)
 	})
 	t.Run("denied", func(t *testing.T) {
@@ -286,7 +286,7 @@ func TestInstallLineEndsWithANextStep(t *testing.T) {
 		if err == nil {
 			t.Fatalf("a denied sign-in succeeded:\n%s", out)
 		}
-		wantLines(t, out, "Sign-in denied. No key was saved.", "portico is installed. To sign in, run: portico login")
+		wantLines(t, out, "Sign-in denied. No key was saved.", "tollarch is installed. To sign in, run: tollarch login")
 	})
 	t.Run("already on PATH", func(t *testing.T) {
 		home := t.TempDir()
@@ -300,6 +300,22 @@ func TestInstallLineEndsWithANextStep(t *testing.T) {
 	})
 }
 
+// Serve the correct hashes under retired names. Neither installer should
+// request a binary without a checksum for its current name.
+func (e *installEnv) retiredChecksums(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path != "/connect/bin/SHA256SUMS" {
+		e.t.Errorf("unexpected download with only retired checksums: %s", r.URL.Path)
+		http.NotFound(w, r)
+		return
+	}
+	sums := httptest.NewRecorder()
+	e.handler.ServeHTTP(sums, r)
+	if sums.Code != http.StatusOK || !strings.Contains(sums.Body.String(), "  tollarch-") {
+		e.t.Errorf("missing checksums: %d %s", sums.Code, sums.Body)
+	}
+	_, _ = io.WriteString(w, strings.ReplaceAll(sums.Body.String(), "  tollarch-", "  tollarch-connect-"))
+}
+
 func TestInstallLineRefusals(t *testing.T) {
 	e := newInstallEnv(t)
 	for name, tc := range map[string]struct {
@@ -307,8 +323,9 @@ func TestInstallLineRefusals(t *testing.T) {
 		broken http.HandlerFunc
 		want   string
 	}{
-		"plain HTTP":     {"curl -fsS " + e.base + "/install.sh | sh", nil, "--allow-http"},
-		"unknown option": {e.line("--client claude"), nil, "Use --allow-http, --no-login or --no-modify-path."},
+		"plain HTTP":       {"curl -fsS " + e.base + "/install.sh | sh", nil, "--allow-http"},
+		"unknown option":   {e.line("--client claude"), nil, "Use --allow-http, --no-login or --no-modify-path."},
+		"retired checksum": {e.line(""), e.retiredChecksums, "Native tollarch binary is unavailable"},
 		"wrong checksum": {e.line(""), func(w http.ResponseWriter, r *http.Request) {
 			if strings.HasSuffix(r.URL.Path, "SHA256SUMS") {
 				e.handler.ServeHTTP(w, r)
@@ -318,7 +335,7 @@ func TestInstallLineRefusals(t *testing.T) {
 		}, "SHA-256 checksum verification failed"},
 		"redirect": {e.line(""), func(w http.ResponseWriter, r *http.Request) {
 			http.Redirect(w, r, "/elsewhere"+r.URL.Path, http.StatusFound)
-		}, "Native portico binary is unavailable"},
+		}, "Native tollarch binary is unavailable"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			e.broken.Store(tc.broken)
@@ -352,8 +369,8 @@ func TestInstallLineChoosesTheProfile(t *testing.T) {
 		"bash":                {shell: "/bin/bash", want: ".bashrc,.profile", text: line},
 		"bash, linked":        {shell: "/bin/bash", existing: ".profile", content: ". ~/.bashrc\n", want: ".bashrc", text: line},
 		"bash, own login":     {shell: "/bin/bash", existing: ".bash_profile", want: ".bash_profile,.bashrc", text: line},
-		"own folder":          {shell: "/bin/bash", want: ".bashrc,.profile", text: "export PATH=\"$HOME/my tools/bin:$PATH\"\n", env: []string{"PORTICO_INSTALL_DIR=$HOME/my tools/bin"}},
-		"unsafe folder":       {shell: "/bin/bash", env: []string{"PORTICO_INSTALL_DIR=$HOME/$(x)/bin"}},
+		"own folder":          {shell: "/bin/bash", want: ".bashrc,.profile", text: "export PATH=\"$HOME/my tools/bin:$PATH\"\n", env: []string{"TOLLARCH_INSTALL_DIR=$HOME/my tools/bin"}},
+		"unsafe folder":       {shell: "/bin/bash", env: []string{"TOLLARCH_INSTALL_DIR=$HOME/$(x)/bin"}},
 		"unknown shell":       {shell: "/usr/bin/nu"},
 		"no shell":            {},
 	} {
@@ -372,7 +389,7 @@ func TestInstallLineChoosesTheProfile(t *testing.T) {
 				// macOS downloads another build; the bytes do not matter without a sign-in.
 				e.program("uname", `[ "$1" = -m ] && echo arm64 || echo Darwin`)
 				defer func() { _ = os.Remove(filepath.Join(e.path, "uname")) }()
-				mac := filepath.Join(e.gateway.ConnectBinDir, "portico-darwin-arm64")
+				mac := filepath.Join(e.gateway.ConnectBinDir, "tollarch-darwin-arm64")
 				if err := os.WriteFile(mac, []byte("#!/bin/sh\n"), 0o755); err != nil {
 					t.Fatal(err)
 				}
@@ -381,13 +398,13 @@ func TestInstallLineChoosesTheProfile(t *testing.T) {
 				_ = os.Symlink(real, filepath.Join(e.path, "uname"))
 			}
 			for range 2 {
-				if out, err := e.pipe(e.line(""), env); err != nil || (tc.want == "") != strings.Contains(out, "portico is not on your PATH") {
+				if out, err := e.pipe(e.line(""), env); err != nil || (tc.want == "") != strings.Contains(out, "tollarch is not on your PATH") {
 					t.Fatalf("%v\n%s", err, out)
 				}
 			}
 			var changed []string
 			_ = filepath.WalkDir(home, func(path string, d os.DirEntry, err error) error {
-				if err == nil && d.Type().IsRegular() && strings.Contains(readText(t, path), "portico installer") && filepath.Base(path) != "portico" {
+				if err == nil && d.Type().IsRegular() && strings.Contains(readText(t, path), "tollarch installer") && filepath.Base(path) != "tollarch" {
 					changed = append(changed, strings.TrimPrefix(path, home+"/"))
 				}
 				return nil
@@ -396,7 +413,7 @@ func TestInstallLineChoosesTheProfile(t *testing.T) {
 				t.Fatalf("changed %v, want %q", changed, tc.want)
 			}
 			for _, file := range changed {
-				if got := readText(t, filepath.Join(home, file)); got != "# Added by the portico installer\n"+tc.text {
+				if got := readText(t, filepath.Join(home, file)); got != "# Added by the tollarch installer\n"+tc.text {
 					t.Fatalf("%s:\n%s", file, got)
 				}
 			}
@@ -412,13 +429,16 @@ func TestInstallScriptIsTheConnectScript(t *testing.T) {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
 		if w.Code != 200 || w.Header().Get("Cache-Control") != "no-store" || w.Header().Get("X-Content-Type-Options") != "nosniff" ||
-			w.Header().Get("X-Portico-Request-Id") == "" || strings.Contains(w.Body.String(), "@@PORTICO") {
+			w.Header().Get("X-Tollarch-Request-Id") == "" || strings.Contains(w.Body.String(), "@@TOLLARCH") {
 			t.Fatalf("GET %s = %d %v", path, w.Code, w.Header())
 		}
 		return w.Body.String()
 	}
 	for path, entry := range map[string]string{"sh": "entry='%s'", "ps1": "$entry = '%s'"} {
 		install, connect := get("/install."+path), get("/connect."+path)
+		if strings.Contains(install, "tollarch-connect-") || strings.Contains(connect, "tollarch-connect-") {
+			t.Errorf("the %s scripts still name retired binaries", path)
+		}
 		as := func(name string) string { return strings.Replace(entry, "%s", name, 1) }
 		if !strings.Contains(install, as("install")) || !strings.HasPrefix(connect, strings.Replace(install, as("install"), as("connect"), 1)) {
 			t.Fatalf("/install.%s and /connect.%s are not one script", path, path)
@@ -462,7 +482,7 @@ func TestInstallPowerShell(t *testing.T) {
 	e := newInstallEnv(t)
 	dir := e.gateway.ConnectBinDir
 	for _, arch := range []string{"amd64", "arm64"} {
-		if err := os.WriteFile(filepath.Join(dir, "portico-windows-"+arch+".exe"), []byte(readText(t, filepath.Join(dir, "portico-"+runtime.GOOS+"-"+runtime.GOARCH))), 0o755); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, "tollarch-windows-"+arch+".exe"), []byte(readText(t, filepath.Join(dir, "tollarch-"+runtime.GOOS+"-"+runtime.GOARCH))), 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -472,7 +492,7 @@ func TestInstallPowerShell(t *testing.T) {
 		t.Helper()
 		cmd := exec.Command(program, "-NoProfile", "-NonInteractive", "-Command",
 			unblock+command)
-		cmd.Env = append(os.Environ(), "HOME="+home, "XDG_CONFIG_HOME=", "LOCALAPPDATA="+home, "PORTICO_INSTALL_DIR="+home+"/bin")
+		cmd.Env = append(os.Environ(), "HOME="+home, "XDG_CONFIG_HOME=", "LOCALAPPDATA="+home, "TOLLARCH_INSTALL_DIR="+home+"/bin")
 		out, err := cmd.CombinedOutput()
 		return string(out), err
 	}
@@ -491,19 +511,19 @@ func TestInstallPowerShell(t *testing.T) {
 	if err != nil {
 		t.Fatalf("install: %v\n%s", err, out)
 	}
-	wantLines(t, out, "Installed: "+home+"/bin", "Next: portico login")
-	if hint := readText(t, home+"/.config/portico/gateway.json"); !strings.Contains(hint, e.base) {
+	wantLines(t, out, "Installed: "+home+"/bin", "Next: tollarch login")
+	if hint := readText(t, home+"/.config/tollarch/gateway.json"); !strings.Contains(hint, e.base) {
 		t.Fatalf("saved address: %s", hint)
 	}
 	// On a terminal it signs in, and the question about a client reaches the person.
-	env := []string{"HOME=" + home, "TERM=dumb", "LOCALAPPDATA=" + home, "PORTICO_INSTALL_DIR=" + home + "/bin", "PATH=" + e.path + ":" + os.Getenv("PATH")}
+	env := []string{"HOME=" + home, "TERM=dumb", "LOCALAPPDATA=" + home, "TOLLARCH_INSTALL_DIR=" + home + "/bin", "PATH=" + e.path + ":" + os.Getenv("PATH")}
 	out, err = e.terminal(program+" -NoProfile -Command '"+unblock+create+"'", env, "allow", "y")
 	if err != nil {
 		t.Fatalf("sign-in: %v\n%s", err, out)
 	}
 	wantLines(t, out, "Signed in as Bob.", "Set up Claude Code now? [y/N] ")
 	readText(t, home+"/.claude/settings.json")
-	if out, err = run(home, create); err != nil || !strings.Contains(out, "Already signed in.\nNext: portico setup claude") {
+	if out, err = run(home, create); err != nil || !strings.Contains(out, "Already signed in.\nNext: tollarch setup claude") {
 		t.Fatalf("second run: %v\n%s", err, out)
 	}
 
@@ -516,6 +536,10 @@ func TestInstallPowerShell(t *testing.T) {
 	}))
 	if out, err := run(t.TempDir(), create); err == nil || !strings.Contains(out, "SHA-256 checksum verification failed") {
 		t.Fatalf("wrong checksum: %v\n%s", err, out)
+	}
+	e.broken.Store(http.HandlerFunc(e.retiredChecksums))
+	if out, err := run(t.TempDir(), create); err == nil || !strings.Contains(out, "Native tollarch binary is unavailable") {
+		t.Fatalf("retired checksum: %v\n%s", err, out)
 	}
 }
 

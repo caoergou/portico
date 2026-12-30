@@ -23,7 +23,7 @@ var zhipu = func() Definition {
 	const keys = "https://bigmodel.cn/usercenter/proj-mgmt/apikeys"
 	return Definition{
 		ID: "zhipuai", Name: "Zhipu AI", Group: groupVendor,
-		CredentialEnv: "PORTICO_CHANNEL_KEY_ZHIPU",
+		CredentialEnv: "TOLLARCH_CHANNEL_KEY_ZHIPU",
 		KeysURL:       keys,
 		// OpenAI-compatible directory per region; verified against the
 		// cc-switch PR #7330 field capture (third-party evidence):

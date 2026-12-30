@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
+	"github.com/caoergou/tollarch/internal/access"
 )
 
 // checkKeysSurvive makes the store unreadable and readable again. Nobody is told
@@ -192,7 +192,7 @@ func TestPostgresAwayDoesNotEndKeysOrSessions(t *testing.T) {
 		t.Fatal(err)
 	}
 	name := strings.TrimPrefix(u.Path, "/")
-	admin, err := sql.Open("pgx", os.Getenv("PORTICO_TEST_POSTGRES_URL"))
+	admin, err := sql.Open("pgx", os.Getenv("TOLLARCH_TEST_POSTGRES_URL"))
 	if err != nil {
 		t.Fatal(err)
 	}

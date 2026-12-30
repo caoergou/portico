@@ -266,11 +266,11 @@ function Workspace({ missing, edited, onEdit, fullPage, back, refreshAction, sta
 
 function AccessPages({ subscription = false, locked = false }: { subscription?: boolean; locked?: boolean }) {
   const { t } = useI18n()
-  return <nav aria-label={t("vendors.accessWay")} className="mb-5 flex gap-2 border-b pb-3">
-    <Button asChild variant={subscription ? "ghost" : "secondary"}>
+  return <nav aria-label={t("vendors.accessWay")} className="mb-5 flex flex-wrap gap-2 border-b pb-3 max-md:gap-1">
+    <Button asChild variant={subscription ? "ghost" : "secondary"} className="max-md:px-1">
       <a href={subscription && !locked ? "/vendors/new" : undefined} aria-disabled={locked || undefined} aria-current={subscription ? undefined : "page"}><KeyRoundIcon aria-hidden />{t("vendors.startAPI")}</a>
     </Button>
-    <Button asChild variant={subscription ? "secondary" : "ghost"}>
+    <Button asChild variant={subscription ? "secondary" : "ghost"} className="max-md:px-1">
       <a href={subscription ? undefined : addSubscriptionPath} aria-current={subscription ? "page" : undefined}><TicketIcon aria-hidden />{t("vendors.startSubscription")}</a>
     </Button>
   </nav>

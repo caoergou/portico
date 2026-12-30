@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/guardrails"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/guardrails"
 )
 
 func TestWaitFollowsTheProviderThatDecidesRetry(t *testing.T) {

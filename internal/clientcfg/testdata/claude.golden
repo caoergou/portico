@@ -1,6 +1,6 @@
 {
   "env": {
-    "ANTHROPIC_AUTH_TOKEN": "<PORTICO_API_KEY>",
+    "ANTHROPIC_AUTH_TOKEN": "<TOLLARCH_API_KEY>",
     "ANTHROPIC_BASE_URL": "https://gateway.example",
     "ANTHROPIC_DEFAULT_HAIKU_MODEL": "claude-haiku-4",
     "ANTHROPIC_DEFAULT_OPUS_MODEL": "claude-sonnet-4",

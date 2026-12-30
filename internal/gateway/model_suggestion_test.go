@@ -5,14 +5,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/caoergou/portico/internal/access"
+	"github.com/caoergou/tollarch/internal/access"
 )
 
 func TestMemberVisibilityHiddenSlashDoesNotSuggest(t *testing.T) {
 	v := newVisibilityGuardEnv(t)
 	chat := visibilityEndpoints()[0]
 	visible := v.post(chat, chat.body("acme-alpha/shared-chat", ""))
-	if visible.Code != http.StatusOK || visible.Header().Get("X-Portico-Provider") != "acme-alpha" {
+	if visible.Code != http.StatusOK || visible.Header().Get("X-Tollarch-Provider") != "acme-alpha" {
 		t.Fatalf("visible qualified route: %d", visible.Code)
 	}
 	before := v.hits.Load()

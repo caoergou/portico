@@ -12,120 +12,95 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/affinity"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/affinity"
 )
 
 func TestSessionAffinityKeyDerivationPriorityOrder(t *testing.T) {
-	const keyID = "key-alice-001"
-	const rawExplicit = "explicit-sess-xyz"
-	const rawPCK = "pck-cache-abc"
-	const rawClient = "cc-client-123"
-	const sysMsg = "You are a helpful coding assistant."
+	g := &Gateway{}
+	p := &access.Principal{User: "member-alice", KeyID: "key-alice-001"}
+	const sysMsg = "You are a helpful coding assistant. Give short examples."
 	const userMsg = "Explain prompt caching."
+	req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
+	req.Header.Set("X-Claude-Code-Session-Id", "claude-session")
+	req.Header.Set("Session-Id", "codex-session")
+	req.Header.Set("X-Session-Id", "explicit-session")
+	body := map[string]any{
+		"model":            "claude-sonnet",
+		"metadata":         map[string]any{"user_id": "user_abc_account_def_session_550e8400"},
+		"prompt_cache_key": "cache-key",
+		"messages": []any{
+			map[string]any{"role": "system", "content": sysMsg},
+			map[string]any{"role": "user", "content": userMsg},
+		},
+	}
 
-	baseBody := func() map[string]any {
-		return map[string]any{
-			"model": "claude-sonnet",
-			"messages": []any{
-				map[string]any{"role": "system", "content": sysMsg},
-				map[string]any{"role": "user", "content": userMsg},
-			},
+	// Remove the winning signal each time. Dispatch must select the next one.
+	seen := make(map[string]affinity.SignalSource2026)
+	check := func(want affinity.SignalSource2026) {
+		t.Helper()
+		got := g.extractRequestAffinity(p, "claude-sonnet", req, body, "")
+		if got.signalSource != want || got.fingerprint == "" {
+			t.Fatalf("want a fingerprint from %q, got source %q, empty=%v", want, got.signalSource, got.fingerprint == "")
+		}
+		if prev, ok := seen[got.fingerprint]; ok {
+			t.Fatalf("sources %q and %q shared a fingerprint", prev, want)
+		}
+		seen[got.fingerprint] = want
+		for _, raw := range []string{p.User, p.KeyID, "claude-session", "550e8400", "codex-session", "explicit-session", "cache-key", sysMsg, userMsg} {
+			if strings.Contains(got.fingerprint, raw) {
+				t.Fatalf("fingerprint from %q contains raw input", want)
+			}
 		}
 	}
-
-	// 1. Explicit session ID wins over everything else.
-	req1 := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
-	req1.Header.Set("X-Session-Id", rawExplicit)
-	req1.Header.Set("X-Claude-Code-Session-Id", rawClient)
-	b1 := baseBody()
-	b1["prompt_cache_key"] = rawPCK
-	fp1, src1, ok1 := extractSessionAffinityKey(keyID, req1, b1)
-	if !ok1 || src1 != affinity.SourceHeaderOrField {
-		t.Fatalf("expected SourceHeaderOrField, got (%q, %v)", src1, ok1)
-	}
-	if strings.Contains(fp1, rawExplicit) || strings.Contains(fp1, keyID) {
-		t.Fatalf("fingerprint leaked raw session ID or keyID: %q", fp1)
-	}
-
-	// 2. prompt_cache_key wins over client session and message hash.
-	req2 := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
-	req2.Header.Set("X-Claude-Code-Session-Id", rawClient)
-	b2 := baseBody()
-	b2["prompt_cache_key"] = rawPCK
-	fp2, src2, ok2 := extractSessionAffinityKey(keyID, req2, b2)
-	if !ok2 || src2 != affinity.SourcePromptCacheKey {
-		t.Fatalf("expected SourcePromptCacheKey, got (%q, %v)", src2, ok2)
-	}
-	if fp2 == fp1 {
-		t.Fatalf("different sources must produce distinct fingerprints")
-	}
-
-	// 3. Client session field (header or metadata.user_id with _session_) wins over message hash.
-	req3 := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
-	req3.Header.Set("X-Claude-Code-Session-Id", rawClient)
-	fp3, src3, ok3 := extractSessionAffinityKey(keyID, req3, baseBody())
-	if !ok3 || src3 != affinity.SourceClientSession {
-		t.Fatalf("expected SourceClientSession, got (%q, %v)", src3, ok3)
-	}
-	if fp3 == fp2 || fp3 == fp1 {
-		t.Fatalf("expected distinct fingerprint for client session")
-	}
-
-	// Anthropic metadata.user_id containing _session_ also maps to SourceClientSession.
-	req3b := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
-	b3b := baseBody()
-	b3b["metadata"] = map[string]any{"user_id": "user_abc_account__session_550e8400"}
-	_, src3b, ok3b := extractSessionAffinityKey(keyID, req3b, b3b)
-	if !ok3b || src3b != affinity.SourceClientSession {
-		t.Fatalf("expected SourceClientSession for metadata.user_id, got (%q, %v)", src3b, ok3b)
-	}
-
-	// 4. Fallback: SHA-256 hash of first system message + first user message.
-	req4 := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
-	fp4, src4, ok4 := extractSessionAffinityKey(keyID, req4, baseBody())
-	if !ok4 || src4 != affinity.SourceMessageHash {
-		t.Fatalf("expected SourceMessageHash, got (%q, %v)", src4, ok4)
-	}
-	if strings.Contains(fp4, sysMsg) || strings.Contains(fp4, userMsg) {
-		t.Fatalf("fingerprint leaked prompt text: %q", fp4)
-	}
-
-	// Empty request yields no session key.
-	req5 := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
-	if _, src5, ok5 := extractSessionAffinityKey(keyID, req5, map[string]any{"model": "claude-sonnet"}); ok5 || src5 != affinity.SourceNone {
-		t.Fatalf("expected no session key, got (%q, %v)", src5, ok5)
+	check(affinity.SignalClaudeCodeHeader)
+	req.Header.Del("X-Claude-Code-Session-Id")
+	check(affinity.SignalAnthropicMetadataSession)
+	delete(body, "metadata")
+	check(affinity.SignalCodexSessionHeader)
+	req.Header.Del("Session-Id")
+	check(affinity.SignalAgentSessionHeader)
+	req.Header.Del("X-Session-Id")
+	check(affinity.SignalPromptCacheOrConv)
+	delete(body, "prompt_cache_key")
+	check(affinity.SignalFallbackPrefixHash)
+	delete(body, "messages")
+	if got := g.extractRequestAffinity(p, "claude-sonnet", req, body, ""); got.fingerprint != "" || got.signalSource != affinity.SignalNone {
+		t.Fatal("a model alone must not give a session fingerprint")
 	}
 }
 
 func TestSessionAffinityIsolatesMembersWithIdenticalPrompts(t *testing.T) {
+	g := &Gateway{}
+	req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
 	body := map[string]any{
-		"model": "aff-model",
 		"messages": []any{
 			map[string]any{"role": "system", "content": "Shared org system prompt that exceeds minimum prefix length for caching."},
 			map[string]any{"role": "user", "content": "Identical user prompt sent by two different members."},
 		},
 	}
-
-	// Same prompt without explicit session ID.
-	reqA := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
-	reqB := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
-	fpA, srcA, okA := extractSessionAffinityKey("member-key-alice", reqA, body)
-	fpB, srcB, okB := extractSessionAffinityKey("member-key-bob", reqB, body)
-	if !okA || !okB || srcA != affinity.SourceMessageHash || srcB != affinity.SourceMessageHash {
-		t.Fatalf("unexpected extraction result: A=(%q,%v) B=(%q,%v)", srcA, okA, srcB, okB)
+	check := func(want affinity.SignalSource2026) {
+		t.Helper()
+		fingerprint := func(user, key string) string {
+			t.Helper()
+			p := &access.Principal{User: user, KeyID: key}
+			got := g.extractRequestAffinity(p, "claude-sonnet", req, body, "")
+			if got.signalSource != want || got.fingerprint == "" {
+				t.Fatalf("expected a fingerprint from %q, got source %q", want, got.signalSource)
+			}
+			return got.fingerprint
+		}
+		alice := fingerprint("alice", "key-1")
+		if alice == fingerprint("bob", "key-2") {
+			t.Fatalf("two members shared a fingerprint from %q", want)
+		}
+		if alice != fingerprint("alice", "key-3") {
+			t.Fatalf("rotating a member key changed the fingerprint from %q", want)
+		}
 	}
-	if fpA == fpB {
-		t.Fatalf("two members with identical prompts must NEVER share an affinity fingerprint")
-	}
-
-	// Same prompt AND identical explicit session ID still isolated by keyID.
-	reqA.Header.Set("X-Session-Id", "shared-session-42")
-	reqB.Header.Set("X-Session-Id", "shared-session-42")
-	fpA2, _, okA2 := extractSessionAffinityKey("member-key-alice", reqA, body)
-	fpB2, _, okB2 := extractSessionAffinityKey("member-key-bob", reqB, body)
-	if !okA2 || !okB2 || fpA2 == fpB2 {
-		t.Fatalf("two members with identical explicit session ID must NEVER share an affinity fingerprint")
-	}
+	check(affinity.SignalFallbackPrefixHash)
+	req.Header.Set("X-Session-Id", "shared-session-42")
+	check(affinity.SignalAgentSessionHeader)
 }
 
 func TestSessionAffinityFailoverAndHigherTierRecovery(t *testing.T) {
@@ -316,12 +291,12 @@ func TestSessionAffinityReleaseAndSkipReasons(t *testing.T) {
 	}
 
 	// 2. Explicit session pin skips affinity.
-	pinToken := wNoKey.Header().Get("X-Portico-Session-Pin")
+	pinToken := wNoKey.Header().Get("X-Tollarch-Session-Pin")
 	if pinToken == "" {
 		_ = chA
-		t.Fatal("expected X-Portico-Session-Pin header on response")
+		t.Fatal("expected X-Tollarch-Session-Pin header on response")
 	}
-	call(map[string]string{"X-Session-Id": "pin-sess", "X-Portico-Session-Pin": pinToken})
+	call(map[string]string{"X-Session-Id": "pin-sess", "X-Tollarch-Session-Pin": pinToken})
 	if got := lastReason(); got != AffinityReasonSkippedPin {
 		t.Fatalf("pin: got %q, want %q", got, AffinityReasonSkippedPin)
 	}
@@ -346,7 +321,7 @@ func TestSessionAffinityReleaseAndSkipReasons(t *testing.T) {
 	if got := lastReason(); got != AffinityReasonReused {
 		t.Fatalf("reused session: got %q, want %q", got, AffinityReasonReused)
 	}
-	reqID := wReused.Header().Get("X-Portico-Request-Id")
+	reqID := wReused.Header().Get("X-Tollarch-Request-Id")
 	if ev, ok := e.g.SessionAffinityEventForRequest(reqID); !ok || ev.Reason != AffinityReasonReused || ev.RequestID != reqID {
 		t.Fatalf("expected SessionAffinityEventForRequest(%q) reused event, got (%+v, %v)", reqID, ev, ok)
 	}

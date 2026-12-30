@@ -58,7 +58,7 @@ func TestCatalogModelIntelligenceWhatsNewSuccessorAndRelayJoin(t *testing.T) {
 
 	// 5. Decision model type & protocol classification
 	if InferModelType("decision-rubric-v1", nil) != ModelTypeDecision || InferProtocolHint("openai", "decision-rubric-v1", "") != ProtocolDecision {
-		t.Fatal("expected decision model type and portico-decision protocol hint")
+		t.Fatal("expected decision model type and tollarch-decision protocol hint")
 	}
 
 	// 6. Proxy-injected HTTP client provider works cleanly without internal imports

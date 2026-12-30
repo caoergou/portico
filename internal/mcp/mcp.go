@@ -1,4 +1,4 @@
-// Package mcp serves Portico's aggregated MCP endpoint (Streamable HTTP,
+// Package mcp serves Tollarch's aggregated MCP endpoint (Streamable HTTP,
 // JSON responses) and talks to upstream MCP servers.
 package mcp
 
@@ -15,7 +15,7 @@ import (
 	"strings"
 )
 
-// ProtocolVersion is the version Portico answers with.
+// ProtocolVersion is the version Tollarch answers with.
 const ProtocolVersion = "2025-11-25"
 
 // Request is a JSON-RPC request or notification.

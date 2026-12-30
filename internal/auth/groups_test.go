@@ -54,7 +54,7 @@ func TestOIDCGroupScopeAndToken(t *testing.T) {
 			if tc.name != "missing_user_claim" {
 				tc.payload["preferred_username"] = "fixture-member"
 			}
-			for k, v := range map[string]any{"iss": mgr.Mock.Issuer, "aud": "portico", "sub": "fake-subject", "nonce": loc.Query().Get("nonce"), "exp": time.Now().Add(time.Minute).Unix()} {
+			for k, v := range map[string]any{"iss": mgr.Mock.Issuer, "aud": "tollarch", "sub": "fake-subject", "nonce": loc.Query().Get("nonce"), "exp": time.Now().Add(time.Minute).Unix()} {
 				tc.payload[k] = v
 			}
 			token.Store(mgr.Mock.sign(tc.payload))

@@ -19,7 +19,7 @@ func quoteShellURL(raw string) string {
 }
 
 // buildConnectAgentGuide renders the hosted, zero-secret Markdown guide that a
-// coding assistant follows to install portico, sign in via browser approval,
+// coding assistant follows to install tollarch, sign in via browser approval,
 // configure a client with automatic backup, verify, and later undo setup.
 func buildConnectAgentGuide(base string) string {
 	isHTTP := strings.HasPrefix(base, "http://")
@@ -34,16 +34,16 @@ func buildConnectAgentGuide(base string) string {
 
 	return strings.NewReplacer(
 		"{{base}}", base,
-		"{{login}}", "portico login --base "+quoteShellURL(base)+httpFlag,
+		"{{login}}", "tollarch login --base "+quoteShellURL(base)+httpFlag,
 		"{{login.args}}", "login --base "+base+httpFlag, // the program gets them without a shell
-		"{{update}}", "portico update --base "+quoteShellURL(base)+httpFlag,
+		"{{update}}", "tollarch update --base "+quoteShellURL(base)+httpFlag,
 		"{{install.sh}}", shInstall,
 		"{{install.ps1}}", psInstall,
 	).Replace(connectAgentGuide)
 }
 
 // handleConnectAgentGuide serves an unauthenticated, zero-secret Markdown guide
-// for coding assistants to install portico, sign in via browser approval,
+// for coding assistants to install tollarch, sign in via browser approval,
 // configure a client with backup, verify, and later undo setup.
 func (g *Gateway) handleConnectAgentGuide(w http.ResponseWriter, _ *http.Request) {
 	connectRequest(w)

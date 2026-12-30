@@ -10,9 +10,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/hooks"
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/hooks"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
 // Writes and tests that cover one whole supplier (see supplier_status.go). A

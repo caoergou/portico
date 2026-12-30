@@ -16,14 +16,14 @@ import (
 	"gopkg.in/yaml.v3"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/config"
-	"github.com/caoergou/portico/internal/manifest"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/config"
+	"github.com/caoergou/tollarch/internal/manifest"
 )
 
 func init() {
 	// Tests spin up local httptest upstream servers; keep loopback disabled by default in production builds.
-	_ = os.Setenv("PORTICO_ALLOW_LOOPBACK_EGRESS", "1")
+	_ = os.Setenv("TOLLARCH_ALLOW_LOOPBACK_EGRESS", "1")
 }
 
 func newSelfhostSecurityEnv(t *testing.T, publicURL string) (*Gateway, http.Handler, *http.Cookie, *http.Cookie) {
@@ -31,7 +31,7 @@ func newSelfhostSecurityEnv(t *testing.T, publicURL string) (*Gateway, http.Hand
 	dir := t.TempDir()
 	g := newOIDCTestGateway(t, oidcTestGatewayOpts{
 		Profile: "selfhost", PublicURL: publicURL,
-		DatabasePath: filepath.Join(dir, "portico.db"),
+		DatabasePath: filepath.Join(dir, "tollarch.db"),
 		Users:        map[string]config.User{"alice": {Name: "Alice", Groups: []string{"admins", "eng"}}, "bob": {Name: "Bob", Groups: []string{"eng"}}},
 		Keys: []config.Key{
 			{Key: "alice-data-key-marker", User: "alice", Name: "alice-key"},
@@ -328,8 +328,8 @@ func TestCookieCSRFAndJSONEnforcement(t *testing.T) {
 			applyHeaders(r5, tc.headers)
 			w5 := httptest.NewRecorder()
 			h.ServeHTTP(w5, r5)
-			if w5.Code != tc.wantStatus || w5.Header().Get("X-Portico-Request-Id") == "" || w5.Header().Get("Cache-Control") != "no-store" || len(w5.Result().Cookies()) != 0 {
-				t.Fatalf("sign-out-others got %d reqID=%q cc=%q cookies=%d, want %d", w5.Code, w5.Header().Get("X-Portico-Request-Id"), w5.Header().Get("Cache-Control"), len(w5.Result().Cookies()), tc.wantStatus)
+			if w5.Code != tc.wantStatus || w5.Header().Get("X-Tollarch-Request-Id") == "" || w5.Header().Get("Cache-Control") != "no-store" || len(w5.Result().Cookies()) != 0 {
+				t.Fatalf("sign-out-others got %d reqID=%q cc=%q cookies=%d, want %d", w5.Code, w5.Header().Get("X-Tollarch-Request-Id"), w5.Header().Get("Cache-Control"), len(w5.Result().Cookies()), tc.wantStatus)
 			}
 			afterVer, _ := g.Access.SQLiteStore().SessionVersion(context.Background(), "bob")
 			if afterVer != beforeVer {
@@ -342,8 +342,8 @@ func TestCookieCSRFAndJSONEnforcement(t *testing.T) {
 			applyHeaders(r6, tc.headers)
 			w6 := httptest.NewRecorder()
 			h.ServeHTTP(w6, r6)
-			if w6.Code != tc.wantStatus || w6.Header().Get("X-Portico-Request-Id") == "" || w6.Header().Get("Cache-Control") != "no-store" || len(g.Access.ListKeys("bob")) != beforeKeys {
-				t.Fatalf("admin revoke key got %d reqID=%q cc=%q keys=%d, want %d", w6.Code, w6.Header().Get("X-Portico-Request-Id"), w6.Header().Get("Cache-Control"), len(g.Access.ListKeys("bob")), tc.wantStatus)
+			if w6.Code != tc.wantStatus || w6.Header().Get("X-Tollarch-Request-Id") == "" || w6.Header().Get("Cache-Control") != "no-store" || len(g.Access.ListKeys("bob")) != beforeKeys {
+				t.Fatalf("admin revoke key got %d reqID=%q cc=%q keys=%d, want %d", w6.Code, w6.Header().Get("X-Tollarch-Request-Id"), w6.Header().Get("Cache-Control"), len(g.Access.ListKeys("bob")), tc.wantStatus)
 			}
 
 			// 7) POST /admin/api/people/bob/sign-out 必须拒绝、携带 no-store 且不得推进会话版本号
@@ -352,8 +352,8 @@ func TestCookieCSRFAndJSONEnforcement(t *testing.T) {
 			applyHeaders(r7, tc.headers)
 			w7 := httptest.NewRecorder()
 			h.ServeHTTP(w7, r7)
-			if w7.Code != tc.wantStatus || w7.Header().Get("X-Portico-Request-Id") == "" || w7.Header().Get("Cache-Control") != "no-store" {
-				t.Fatalf("admin sign-out got %d reqID=%q cc=%q, want %d", w7.Code, w7.Header().Get("X-Portico-Request-Id"), w7.Header().Get("Cache-Control"), tc.wantStatus)
+			if w7.Code != tc.wantStatus || w7.Header().Get("X-Tollarch-Request-Id") == "" || w7.Header().Get("Cache-Control") != "no-store" {
+				t.Fatalf("admin sign-out got %d reqID=%q cc=%q, want %d", w7.Code, w7.Header().Get("X-Tollarch-Request-Id"), w7.Header().Get("Cache-Control"), tc.wantStatus)
 			}
 			afterAdminVer, _ := g.Access.SQLiteStore().SessionVersion(context.Background(), "bob")
 			if afterAdminVer != beforeVer {
@@ -547,7 +547,7 @@ func TestMetricsIsolation(t *testing.T) {
 		return w.Code
 	}
 
-	t.Setenv("PORTICO_METRICS_TOKEN", "")
+	t.Setenv("TOLLARCH_METRICS_TOKEN", "")
 	if code := scrape("203.0.113.10:54321", nil, nil); code != http.StatusUnauthorized {
 		t.Fatalf("non-loopback /metrics without token = %d, want 401", code)
 	}
@@ -564,7 +564,7 @@ func TestMetricsIsolation(t *testing.T) {
 		t.Fatalf("direct loopback /metrics = %d, want 200", code)
 	}
 
-	t.Setenv("PORTICO_METRICS_TOKEN", "metrics-bearer-marker")
+	t.Setenv("TOLLARCH_METRICS_TOKEN", "metrics-bearer-marker")
 	if code := scrape("127.0.0.1:54321", nil, nil); code != http.StatusUnauthorized {
 		t.Fatalf("missing metrics bearer token = %d, want 401", code)
 	}
@@ -578,8 +578,8 @@ func TestMetricsIsolation(t *testing.T) {
 }
 
 func TestHelmDefaultValuesNoDemoCredentials(t *testing.T) {
-	valuesPath := filepath.Join("..", "..", "deploy", "helm", "portico", "values.yaml")
-	notesPath := filepath.Join("..", "..", "deploy", "helm", "portico", "templates", "NOTES.txt")
+	valuesPath := filepath.Join("..", "..", "deploy", "helm", "tollarch", "values.yaml")
+	notesPath := filepath.Join("..", "..", "deploy", "helm", "tollarch", "templates", "NOTES.txt")
 
 	rawValues, err := os.ReadFile(valuesPath)
 	if err != nil {
@@ -616,22 +616,22 @@ func TestHelmDefaultValuesNoDemoCredentials(t *testing.T) {
 		t.Fatalf("unexpected Helm defaults: mockMcp=%v publicURL=%q persistence=%v", chart.MockMCP.Enabled, chart.PublicURL, chart.Persistence.Enabled)
 	}
 
-	cfgPath := filepath.Join(t.TempDir(), "portico.yaml")
+	cfgPath := filepath.Join(t.TempDir(), "tollarch.yaml")
 	if err := os.WriteFile(cfgPath, []byte(chart.Config), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	for _, env := range []string{"PORTICO_PUBLIC_URL", "PORTICO_OIDC_ISSUER", "PORTICO_OIDC_CLIENT_ID", "PORTICO_OIDC_CLIENT_SECRET", "PORTICO_SESSION_SECRET"} {
+	for _, env := range []string{"TOLLARCH_PUBLIC_URL", "TOLLARCH_OIDC_ISSUER", "TOLLARCH_OIDC_CLIENT_ID", "TOLLARCH_OIDC_CLIENT_SECRET", "TOLLARCH_SESSION_SECRET"} {
 		t.Setenv(env, "")
 	}
 	if _, err := config.Load(cfgPath); err == nil {
 		t.Fatal("default Helm config loaded without required OIDC/session secrets")
 	}
 
-	t.Setenv("PORTICO_PUBLIC_URL", "https://portico.example.com")
-	t.Setenv("PORTICO_OIDC_ISSUER", "https://idp.example.com")
-	t.Setenv("PORTICO_OIDC_CLIENT_ID", "portico-client")
-	t.Setenv("PORTICO_OIDC_CLIENT_SECRET", "oidc-secret-marker")
-	t.Setenv("PORTICO_SESSION_SECRET", strings.Repeat("k", 32))
+	t.Setenv("TOLLARCH_PUBLIC_URL", "https://tollarch.example.com")
+	t.Setenv("TOLLARCH_OIDC_ISSUER", "https://idp.example.com")
+	t.Setenv("TOLLARCH_OIDC_CLIENT_ID", "tollarch-client")
+	t.Setenv("TOLLARCH_OIDC_CLIENT_SECRET", "oidc-secret-marker")
+	t.Setenv("TOLLARCH_SESSION_SECRET", strings.Repeat("k", 32))
 	loaded, err := config.Load(cfgPath)
 	if err != nil {
 		t.Fatalf("valid selfhost Helm config failed to load: %v", err)
@@ -675,7 +675,7 @@ func TestPortalTryAndSkillsRoutesPreservePlaneSplitAndCSRF(t *testing.T) {
 	}
 	g := newOIDCTestGateway(t, oidcTestGatewayOpts{
 		Profile: "selfhost", PublicURL: publicURL,
-		DatabasePath: filepath.Join(dir, "portico.db"),
+		DatabasePath: filepath.Join(dir, "tollarch.db"),
 		Users:        map[string]config.User{"bob": {Name: "Bob", Groups: []string{"eng"}}},
 		Keys:         []config.Key{{Key: "bob-data-key-marker", User: "bob", Name: "bob-key"}},
 		Groups:       map[string]config.Group{"eng": {Allow: []string{"*"}}},
@@ -718,8 +718,8 @@ func TestPortalTryAndSkillsRoutesPreservePlaneSplitAndCSRF(t *testing.T) {
 		{"POST", "/portal/api/try/chat/completions", `{"model":"mock/echo","messages":[{"role":"user","content":"hi"}]}`},
 		{"POST", "/portal/api/try/responses", `{"model":"mock/resp","input":"hi"}`},
 		{"POST", "/portal/api/try/messages", `{"model":"mock/echo","max_tokens":16,"messages":[{"role":"user","content":"hi"}]}`},
-		{"POST", "/portal/api/try/search", `{"query":"portico"}`},
-		{"POST", "/portal/api/try/images/generations", `{"prompt":"portico"}`},
+		{"POST", "/portal/api/try/search", `{"query":"tollarch"}`},
+		{"POST", "/portal/api/try/images/generations", `{"prompt":"tollarch"}`},
 		{"GET", "/portal/api/skills/demo-skill", ""},
 		{"GET", "/portal/api/skills/demo-skill/files/notes.md", ""},
 	} {
@@ -801,7 +801,7 @@ func TestAdminCredentialBoundary(t *testing.T) {
 				if w.Code != want {
 					t.Errorf("%s %s header=%s session=%t: got %d, want %d", method, path, header, cookie != nil, w.Code, want)
 				}
-				if want >= 400 && w.Header().Get("X-Portico-Request-Id") == "" {
+				if want >= 400 && w.Header().Get("X-Tollarch-Request-Id") == "" {
 					t.Errorf("%s %s missing request ID on refusal", method, path)
 				}
 			}
@@ -873,7 +873,7 @@ func TestPersonalKeyMemberReadEndpointsSelfhost(t *testing.T) {
 		return w
 	}
 
-	// Read-only member endpoints used by `portico status`, `portico usage`, and `portico models`.
+	// Read-only member endpoints used by `tollarch status`, `tollarch usage`, and `tollarch models`.
 	for _, path := range []string{
 		"/portal/api/me",
 		"/portal/api/me/limits",

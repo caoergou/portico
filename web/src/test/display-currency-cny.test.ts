@@ -57,7 +57,7 @@ const CNY_FIXTURES: Record<string, unknown> = {
   "/portal/api/me": {
     principal: { user: "alice", name: "Alice Chen", admin: true },
     can_administer: true,
-    public_url: "https://portico.example.test",
+    public_url: "https://tollarch.example.test",
     currency: { display: "CNY", rates: { CNY: 0.125 } },
     capabilities: [
       {
@@ -307,7 +307,7 @@ const CNY_FIXTURES: Record<string, unknown> = {
         name: "Qwen CN",
         provider: "custom",
         base_url: "https://dashscope.aliyuncs.com/compatible-mode/v1",
-        credential_env: "PORTICO_CHANNEL_KEY_QWEN",
+        credential_env: "TOLLARCH_CHANNEL_KEY_QWEN",
         has_secret: false,
         default_groups: ["eng"],
         weight: 1,

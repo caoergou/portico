@@ -50,7 +50,7 @@ func TestReasoningEnvelope_SealAndOpenRoundtrip(t *testing.T) {
 				ModelID:        "gemini-2.5-pro",
 				Kind:           ReasoningKindGeminiThoughtSig,
 				RawData:        "gemini_sig_opaque_bytes_xyz",
-				PartRef:        "call_portico_0",
+				PartRef:        "call_tollarch_0",
 			},
 		},
 	}
@@ -61,11 +61,11 @@ func TestReasoningEnvelope_SealAndOpenRoundtrip(t *testing.T) {
 			if err != nil {
 				t.Fatalf("SealReasoningEnvelopeWithKey failed: %v", err)
 			}
-			if !strings.HasPrefix(token, "portico:rs1:") {
-				t.Fatalf("expected portico:rs1: prefix, got %q", token)
+			if !strings.HasPrefix(token, "tollarch:rs1:") {
+				t.Fatalf("expected tollarch:rs1: prefix, got %q", token)
 			}
 			// Ensure base64url body decodes cleanly and ends with 32-byte HMAC-SHA256.
-			b64 := strings.TrimPrefix(token, "portico:rs1:")
+			b64 := strings.TrimPrefix(token, "tollarch:rs1:")
 			raw, err := base64.RawURLEncoding.DecodeString(b64)
 			if err != nil {
 				t.Fatalf("expected valid base64url payload, got err: %v", err)
@@ -110,9 +110,9 @@ func TestReasoningEnvelope_TamperWrongKeyAndModelSwitch(t *testing.T) {
 	}
 
 	// 2. Tampered byte in payload/MAC must fail HMAC.
-	raw, _ := base64.RawURLEncoding.DecodeString(strings.TrimPrefix(token, "portico:rs1:"))
+	raw, _ := base64.RawURLEncoding.DecodeString(strings.TrimPrefix(token, "tollarch:rs1:"))
 	raw[len(raw)-1] ^= 0xff
-	tampered := "portico:rs1:" + base64.RawURLEncoding.EncodeToString(raw)
+	tampered := "tollarch:rs1:" + base64.RawURLEncoding.EncodeToString(raw)
 	if got, action, err := OpenReasoningEnvelopeWithKey(keyA, tampered, "anthropic", "claude-sonnet-4-5"); err == nil || got != nil || action != EnvelopeActionStripped {
 		t.Fatalf("tampered token must fail HMAC: got=%+v action=%q err=%v", got, action, err)
 	}

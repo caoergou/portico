@@ -3,7 +3,7 @@ import { pageAt, type PageId } from "@/lib/routes"
 
 /** Goes to another address. A page with unsaved changes can stop it, ask and go on with `go`. */
 export function leavePage(to: string, go: () => void) {
-  if (window.dispatchEvent(new CustomEvent("portico:before-navigate", { cancelable: true, detail: { to, go } }))) go()
+  if (window.dispatchEvent(new CustomEvent("tollarch:before-navigate", { cancelable: true, detail: { to, go } }))) go()
 }
 
 // A panel handles changes within its page and beforeunload in usePanelAddress.
@@ -45,12 +45,12 @@ export function usePageLeave(page: PageId, ask: ((go: () => void) => void) | und
       event.preventDefault()
       event.returnValue = true
     }
-    window.addEventListener("portico:before-navigate", navigate)
-    window.addEventListener("portico:before-popstate", pop)
+    window.addEventListener("tollarch:before-navigate", navigate)
+    window.addEventListener("tollarch:before-popstate", pop)
     if (scope !== "panel") window.addEventListener("beforeunload", unload)
     return () => {
-      window.removeEventListener("portico:before-navigate", navigate)
-      window.removeEventListener("portico:before-popstate", pop)
+      window.removeEventListener("tollarch:before-navigate", navigate)
+      window.removeEventListener("tollarch:before-popstate", pop)
       window.removeEventListener("beforeunload", unload)
     }
   }, [ask, page, scope])

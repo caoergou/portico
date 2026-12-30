@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/caoergou/portico/internal/access"
+	"github.com/caoergou/tollarch/internal/access"
 )
 
 func (g *Gateway) handleSubscriptionControls(w http.ResponseWriter, r *http.Request) {

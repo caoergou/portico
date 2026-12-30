@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/extension"
-	"github.com/caoergou/portico/internal/subscription"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/extension"
+	"github.com/caoergou/tollarch/internal/subscription"
 )
 
 func (x *presetFixture) agreement(o extension.Offer, activation int64) {

@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"slices"
 
-	"github.com/caoergou/portico/internal/access"
+	"github.com/caoergou/tollarch/internal/access"
 )
 
 // memberModel is a model a member can use and everything that gives it.

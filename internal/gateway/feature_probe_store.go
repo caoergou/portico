@@ -14,8 +14,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/caoergou/portico/internal/config"
-	"github.com/caoergou/portico/internal/model"
+	"github.com/caoergou/tollarch/internal/config"
+	"github.com/caoergou/tollarch/internal/model"
 )
 
 var probeFeatures = []string{"tool_call", "vision", "video", "structured_output", "streaming", "disconnect", "reasoning"}

@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/db"
+	"github.com/caoergou/tollarch/internal/db"
 	"github.com/jackc/pgx/v5/pgconn"
 )
 

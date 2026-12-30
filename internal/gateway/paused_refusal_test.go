@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 const (
@@ -26,7 +26,7 @@ func checkPaused(t *testing.T, e *env, w *httptest.ResponseRecorder, source, mes
 	if h := w.Header(); h.Get("Retry-After") != "" || h.Get("X-Should-Retry") != "false" {
 		t.Errorf("the refusal invites a retry: %v", h)
 	}
-	id := w.Header().Get("X-Portico-Request-Id")
+	id := w.Header().Get("X-Tollarch-Request-Id")
 	var record struct {
 		Rows []auditedRow `json:"rows"`
 	}

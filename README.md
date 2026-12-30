@@ -1,14 +1,16 @@
-# Portico
+# Tollarch
 
 **A self-hosted AI gateway for teams. Give people and scheduled jobs separate keys, share a spending limit and trace costs by request ID.**
 
 > **Early and moving fast.** There is no packaged release yet, so you build from source, and behavior can change between commits. The first release, v0.1.0, will cover models and web search.
 
-[简体中文](README.zh-CN.md) · [Website](https://eric.run.place/portico/) · [Open the demo](https://portico-demo-1jbz.onrender.com) · [Deploy with AI](#deploy-with-ai) · [Try it locally](#try-portico) · [Documentation](#documentation)
+[简体中文](README.zh-CN.md) · [Website](https://eric.run.place/tollarch/) · [Open the demo](https://tollarch-demo.onrender.com) · [Deploy with AI](#deploy-with-ai) · [Try it locally](#try-tollarch) · [Documentation](#documentation)
 
-Connect each provider once and keep its key on the gateway. Teammates use their own Portico keys in tools like Claude Code and Codex CLI. A scheduled job uses a service account with an owner.
+Connect each provider once and keep its key on the gateway. Teammates use their own Tollarch keys in tools like Claude Code and Codex CLI. A scheduled job uses a service account with an owner.
 
-**What if a job hits its budget on step nine?** [Follow the Weekly report example](docs/demo.md) while the demo wakes up. The first eight requests count against the shared limit. Portico refuses the ninth before sending it, so that request costs nothing. The demo uses simulated providers.
+[![Where does your AI budget go? Follow a request through Tollarch.](docs/media/tollarch-cinetic-poster.png)](https://eric.run.place/tollarch/media/tollarch-cinetic-intro.mp4)
+
+[Watch the 31-second silent demo to see why the weekly report stopped](https://eric.run.place/tollarch/media/tollarch-cinetic-intro.mp4) · [Check the weekly report’s nine requests](docs/guide/shared-budget.md)
 
 ## What it does
 
@@ -24,34 +26,34 @@ Connect each provider once and keep its key on the gateway. Teammates use their 
 
 ![Details of one refused request: the limit at the time, what was spent and what the request needed](docs/media/console-request-en.png)
 
-**Your tools and providers.** `portico setup` configures Claude Code, Codex CLI, Gemini CLI, OpenCode and others. Connect OpenAI, Anthropic, Gemini, DeepSeek, Bedrock, Azure or your own OpenAI-compatible endpoint. [Full list](docs/providers-and-clients.md)
+**Your tools and providers.** `tollarch setup` configures Claude Code, Codex CLI, Gemini CLI, OpenCode and others. Connect OpenAI, Anthropic, Gemini, DeepSeek, Bedrock, Azure or your own OpenAI-compatible endpoint. [Full list](docs/providers-and-clients.md)
 
 The screenshots show the demo with invented people and simulated providers.
 
 ## What it is not
 
-- **Not a chat app.** Portico has no chat interface. People bring their own client.
+- **Not a chat app.** Tollarch has no chat interface. People bring their own client.
 - **Not a reseller.** No top-ups, prepaid credits, redemption codes or payment processing. If you sell credits to users, a gateway such as New API or One API is built for that. See [Choosing an AI gateway](docs/comparison.md).
-- **Not an agent runtime.** Portico sees only the requests that pass through it. It does not run, schedule or monitor agents.
+- **Not an agent runtime.** Tollarch sees only the requests that pass through it. It does not run, schedule or monitor agents.
 - **Not finished.** Remote MCP servers and image generation are experimental and off by default. [Known limitations](docs/known-limitations.md)
 
 ## How it is built
 
 - **Small to run.** One program and one SQLite file on a single host. PostgreSQL and Helm are there when you need several replicas.
 - **Few settings.** One provider, one person and no platform team are enough to start. Routing, proxies and retries stay optional.
-- **Refuse before sending.** When the limit blocks an attempt before Portico sends it, that attempt costs nothing. Earlier attempts may still cost money.
+- **Refuse before sending.** When the limit blocks an attempt before Tollarch sends it, that attempt costs nothing. Earlier attempts may still cost money.
 - **Unknown is not zero.** A cost that cannot be confirmed is shown as unknown, never as free.
-- **Your content stays yours.** Portico neither archives member conversations nor logs their content. Administrators can review their own test requests and up to 64 KiB of a provider's error reply after redaction. If Portico cannot check the reply against the request, it discards the reply body. Redaction can miss text embedded in an error.
+- **Your content stays yours.** Tollarch neither archives member conversations nor logs their content. Administrators can review their own test requests and up to 64 KiB of a provider's error reply after redaction. If Tollarch cannot check the reply against the request, it discards the reply body. Redaction can miss text embedded in an error.
 - **One edition.** Sign-in, audit and limits are all in the same [Apache-2.0](LICENSE) source.
 
-## Try Portico
+## Try Tollarch
 
-The [hosted demo](https://portico-demo-1jbz.onrender.com) needs no sign-up. It may take a minute to wake up.
+The [hosted demo](https://tollarch-demo.onrender.com) needs no sign-up. It may take a minute to wake up. While you wait, [follow a weekly report and check its charges](docs/demo.md).
 
 To run the demo on your own computer, you need Docker. One line builds it from this repository and starts it. The first build takes a few minutes. Providers are simulated, so you need no API key.
 
 ```sh
-docker build -t portico https://github.com/caoergou/portico.git && docker run --rm -p 127.0.0.1:8080:8080 portico --demo
+docker build -t tollarch https://github.com/caoergou/tollarch.git && docker run --rm -p 127.0.0.1:8080:8080 tollarch --demo
 ```
 
 1. Open the [local demo](http://localhost:8080/auth/login) as **Bob**. In **My usage**, open a request and copy its ID.
@@ -65,20 +67,20 @@ Keep the demo on localhost and use only sample data. Stopping the container clea
 Copy this prompt into a coding assistant with terminal access on your computer. It starts a persistent instance with local accounts. If you already built the demo image, need company sign-in (OIDC) or plan to share the server, [use the installation guide](docs/guide/install.md#start-a-new-instance).
 
 ```text
-Deploy a new Portico instance on this computer with local accounts.
+Deploy a new Tollarch instance on this computer with local accounts.
 Use a local Docker engine. Stop if Docker is unavailable or remote,
 port 8080 is busy, or the image tag, container or either volume exists.
 Do not change existing resources, open public ports or create tunnels.
 
-Build portico:latest from https://github.com/caoergou/portico.git
-Run it detached as portico with --pull=never and without --demo.
+Build tollarch:latest from https://github.com/caoergou/tollarch.git
+Run it detached as tollarch with --pull=never and without --demo.
 Publish only 127.0.0.1:8080:8080 and use two new named volumes.
-Mount portico-data:/var/lib/portico and portico-keys:/keys.
+Mount tollarch-data:/var/lib/tollarch and tollarch-keys:/keys.
 
 Wait up to 90 seconds for http://localhost:8080/readyz to return
 200 with ready and /setup to return 200. Report any failure.
 On success give me http://localhost:8080/setup and show me the command
-docker exec portico portico-server setup-token without running it.
+docker exec tollarch tollarch-server setup-token without running it.
 I will create the admin and back up the sealing key myself.
 Never read or print secrets or call a provider. Show how to stop and
 restart the container while keeping both volumes.
@@ -92,13 +94,13 @@ If you already finished setup with the AI prompt, continue at step 3.
 
 You can be your own administrator and invite colleagues later. **To sign in through OIDC, do not follow these steps.** Use the [installation guide](docs/guide/install.md#start-a-new-instance) before the first start, because an instance set up with local accounts cannot switch.
 
-1. Stop the demo and start your own instance from the same image. If you skipped the demo, run the `docker build` part of the command in [Try Portico](#try-portico) first. The two volumes keep your data and keys. A first installation needs new ones: if `docker volume ls` already lists `portico-data` or `portico-keys`, they belong to an earlier installation, so read the [installation guide](docs/guide/install.md#start-a-new-instance) first.
+1. Stop the demo and start your own instance from the same image. If you skipped the demo, run the `docker build` part of the command in [Try Tollarch](#try-tollarch) first. The two volumes keep your data and keys. A first installation needs new ones: if `docker volume ls` already lists `tollarch-data` or `tollarch-keys`, they belong to an earlier installation, so read the [installation guide](docs/guide/install.md#start-a-new-instance) first.
 
    ```sh
-   docker run -d --name portico -p 127.0.0.1:8080:8080 -v portico-data:/var/lib/portico -v portico-keys:/keys portico
+   docker run -d --name tollarch -p 127.0.0.1:8080:8080 -v tollarch-data:/var/lib/tollarch -v tollarch-keys:/keys tollarch
    ```
 
-2. Run `docker exec portico portico-server setup-token` to read the setup code. It waits up to 10 seconds for the server to write it. Open the [setup page](http://localhost:8080/setup), create the administrator and download the credential sealing key. Store it away from this host.
+2. Run `docker exec tollarch tollarch-server setup-token` to read the setup code. It waits up to 10 seconds for the server to write it. Open the [setup page](http://localhost:8080/setup), create the administrator and download the credential sealing key. Store it away from this host.
 3. [Connect a provider](docs/guide/connect-provider.md) and check the model price. Tests and calls can cost money.
 4. In **Client setup**, choose a client such as Claude Code or Codex CLI. Follow the setup instructions and send a short message, then check **My usage** for the request and its cost.
 
@@ -106,7 +108,7 @@ To change a setting or upgrade later, follow the [installation guide](docs/guide
 
 Before inviting remote users, set up HTTPS. People use personal keys. For a scheduled job or agent, [create a service account](docs/guide/member-setup.md) and assign an owner.
 
-[Web search through the gateway](docs/guide/member-setup.md#search-through-the-gateway) needs a search provider and group access. When a spending limit applies, Portico blocks provider-hosted search it recognizes.
+[Web search through the gateway](docs/guide/member-setup.md#search-through-the-gateway) needs a search provider and group access. When a spending limit applies, Tollarch blocks provider-hosted search it recognizes.
 
 ## Documentation
 

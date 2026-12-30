@@ -3,10 +3,100 @@ package model
 import (
 	"encoding/json"
 	"maps"
+	"strings"
 	"testing"
 
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
+
+func TestMessagesStreamFinalCounts(t *testing.T) {
+	rates := pricing.ResolvedRates{
+		Source:                      pricing.SourceRateCard,
+		InputMicrodollarsPer1M:      new(int64(3_000_000)),
+		OutputMicrodollarsPer1M:     new(int64(15_000_000)),
+		CacheReadMicrodollarsPer1M:  new(int64(1_000_000)),
+		CacheWriteMicrodollarsPer1M: new(int64(2_000_000)),
+	}
+	start := func(counts string) string {
+		return `data: {"type":"message_start","message":{"id":"msg_mock","usage":{` + counts + `}}}` + "\n\n"
+	}
+	end := func(counts string) string {
+		return `data: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{` + counts + `}}` + "\n\n" +
+			`data: {"type":"message_stop"}` + "\n\n"
+	}
+	initial := start(`"input_tokens":8,"output_tokens":100`)
+	const damaged = `data: {"type":"message_delta","delta":{},"usage":{"output_tokens":-1}}` + "\n\n"
+	const failure = `data: {"type":"error","error":{"type":"overloaded_error"},"usage":{"output_tokens":-1}}` + "\n\n"
+	full := pricing.Usage{"input_tokens": 8, "output_tokens": 100}
+	inputOnly := pricing.Usage{"input_tokens": 8}
+	for _, tc := range []struct {
+		name, wire string
+		want       pricing.Usage
+		micros     *int64
+		failed     bool
+	}{
+		{"invalid final", initial + end(`"output_tokens":-1`), inputOnly, nil, false},
+		{"omitted", initial + end(""), full, new(int64(1524)), false},
+		{"explicit zero", start(`"input_tokens":8`) + end(`"output_tokens":0`), pricing.Usage{"input_tokens": 8, "output_tokens": 0}, new(int64(24)), false},
+		{"smaller", initial + end(`"output_tokens":4`), full, new(int64(1524)), false},
+		{"too small to repair", initial + damaged + end(`"output_tokens":99`), inputOnly, nil, false},
+		{"corrected", initial + damaged + end(`"output_tokens":100`), full, new(int64(1524)), false},
+		{"fractional input", initial + end(`"input_tokens":0.5,"output_tokens":101`), pricing.Usage{"output_tokens": 101}, nil, false},
+		{"independent caches", initial + end(`"output_tokens":-1,"cache_read_input_tokens":2,"cache_creation_input_tokens":3`),
+			pricing.Usage{"input_tokens": 8, "cache_read_tokens": 2, "cache_write_tokens": 3}, nil, false},
+		{"all invalid", initial + end(`"input_tokens":-1,"output_tokens":-1`), nil, nil, false},
+		{"error frame", initial + failure, inputOnly, nil, true},
+		{"missing stop", initial, full, new(int64(1524)), true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			check := func(path string, got pricing.Usage, err error) {
+				t.Helper()
+				if (err != nil) != tc.failed || !maps.Equal(got, tc.want) || (got == nil) != (tc.want == nil) {
+					t.Errorf("%s: usage %v, err %v, want %v, failed=%v", path, got, err, tc.want, tc.failed)
+				}
+				cost, _, pending := pricing.ComputeMicrodollars(rates, got)
+				if cost != nil && tc.micros == nil {
+					t.Errorf("%s: settled %d microdollars from incomplete usage", path, *cost)
+				} else if pending != (tc.micros == nil) || tc.micros != nil && (cost == nil || *cost != *tc.micros) {
+					t.Errorf("%s: unexpected settlement for %v, pending=%v", path, got, pending)
+				}
+			}
+			u, err := readMessagesStream(strings.NewReader(tc.wire), func(messageEvent, []byte) error { return nil })
+			check("direct", u, err)
+			for _, origin := range []Protocol{ProtocolMessages, ProtocolResponses} {
+				state := &IRCodecState{OriginProtocol: origin, TargetProtocol: ProtocolMessages}
+				var frames strings.Builder
+				u, err := (messagesProtocolCodec{}).DecodeStream(t.Context(), strings.NewReader(tc.wire), state, func(ev CanonicalStreamEvent) error {
+					frames.Write(ev.RawFrame)
+					return nil
+				})
+				check(string(origin), u, err)
+				if frames.String() != tc.wire {
+					t.Errorf("%s: changed Messages frames", origin)
+				}
+			}
+		})
+	}
+}
+
+func TestMessagesRejectedDeltaKeepsAcceptedCounts(t *testing.T) {
+	const start = `data: {"type":"message_start","message":{"id":"msg_mock","usage":{"input_tokens":8,"output_tokens":100}}}` + "\n\n"
+	const damaged = `data: {"type":"message_delta","delta":{},"usage":{"output_tokens":-1}}` + "\n\n"
+	for _, tc := range []struct {
+		before, rejected string
+		want             pricing.Usage
+	}{
+		{start, `"input_tokens":-1,"output_tokens":-1`, pricing.Usage{"input_tokens": 8, "output_tokens": 100}},
+		{start + damaged, `"input_tokens":9,"output_tokens":101`, pricing.Usage{"input_tokens": 8}},
+	} {
+		wire := tc.before + `data: {"type":"message_delta","delta":{"stop_reason":"unsupported"},"usage":{` + tc.rejected + `}}` + "\n\n"
+		state := &IRCodecState{OriginProtocol: ProtocolResponses, TargetProtocol: ProtocolMessages}
+		got, err := (messagesProtocolCodec{}).DecodeStream(t.Context(), strings.NewReader(wire), state, func(CanonicalStreamEvent) error { return nil })
+		if err == nil || !maps.Equal(got, tc.want) {
+			t.Errorf("rejected delta: got %v, err %v, want %v and a stream failure", got, err, tc.want)
+		}
+	}
+}
 
 func TestInvalidProviderCountsNeverReduceBillableDimensions(t *testing.T) {
 	for _, tc := range []struct {

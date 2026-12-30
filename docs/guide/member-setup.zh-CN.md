@@ -3,7 +3,7 @@
 <div class="setup-flow" id="先选对身份">
   <p><a href="#在门户中操作"><strong>同事</strong> 用个人密钥</a></p>
   <p><a href="#agent"><strong>Agent</strong> 用服务账号密钥</a></p>
-  <p><a href="#让同事和-agent-共用组额度"><code>portico/research</code> <strong>调研组共用额度</strong></a></p>
+  <p><a href="#让同事和-agent-共用组额度"><code>tollarch/research</code> <strong>调研组共用额度</strong></a></p>
 </div>
 
 ## 接入步骤
@@ -21,10 +21,10 @@
 
 打开邀请链接。看到密码框，填密码 → **设置密码并进入**。公司用统一登录时点 **使用组织账号登录**。
 
-第一次登录会直接进入 **客户端接入**。选择客户端。需要调整模型、系统或接入方式时，在第 2 步点 **更改**。
+打开 **客户端接入**，选择客户端。还没有密钥，也没有发过请求的成员，登录后会直接进入这一页。需要调整模型、系统或接入方式时，在第 2 步点 **更改**。
 
 - **Cursor** → [手动配置 Cursor](#cursor)。需公网 HTTPS，直接在 Cursor 里填三项。
-- **命令行工具**（如有）→ 核对系统 → **复制** → 在终端运行。第一次复制的是安装命令。浏览器打开后核对设备和验证码 → **允许登录** → 按那一页的步骤做。
+- **命令行工具**（如有）→ 核对系统 → **复制** → 在终端运行。如果没有已登录的电脑，先复制安装命令。浏览器打开后核对设备和验证码 → **允许登录** → 按那一页的步骤做。
 - **SDK 或 curl** → [创建个人密钥](#sdk-key)。
 
 **请求可能收费。** 用所选模型发一条短消息 → **我的用量** → 确认本次请求显示 **成功**。
@@ -81,7 +81,7 @@ Agent 由你运行。[服务账号](../api.md#5-service-accounts)不能登录控
 - 已有模型可直接复用。新增时点 **供应商** → [**添加供应商**](connect-provider.zh-CN.md)。先核对源站和代理，再用获准共用的供应商密钥。
 - 支持时点 **读取模型**。选已计价、计入上限的 Chat Completions 模型。**对谁开放** 只留调研组等获批组。
 - **测试可能收费。** 点 **保存并测试**，确认通过且模型已启用。
-- 要运行下方示例，再点 **模型** → **固定模型名** → **添加固定模型名** → 填 `portico/research` → 选目标 → **绑定模型**。
+- 要运行下方示例，再点 **模型** → **固定模型名** → **添加固定模型名** → 填 `tollarch/research` → 选目标 → **绑定模型**。
 - **分组与上限** → 点调研组 **可用模型** 下的 **未开放模型** 或数量 → 勾选目标 → **保存**。
 
 </details>
@@ -110,13 +110,13 @@ Agent 由你运行。[服务账号](../api.md#5-service-accounts)不能登录控
 
 ## 通过网关搜索
 
-模型调用和联网搜索使用相同的 `X-Portico-Session-Id` 时，可以在「任务会话」查看合计费用。暂停该会话也会阻止新的搜索。
+模型调用和联网搜索使用相同的 `X-Tollarch-Session-Id` 时，可以在「任务会话」查看合计费用。暂停该会话也会阻止新的搜索。
 
 管理员配置了搜索供应商，且你的组有 `tool:web-search` 权限时，可以用自己的密钥向 `POST /v1/search` 发送 `{"query":"example"}`。搜索可能收费。密钥的模型名单不限制搜索，密钥的花费上限仍然生效。网关先按最高费用预留额度，再按实际用量结算。结果未知时，请先凭请求 ID 核对，再决定是否重试。
 
 只要本次请求受花费上限约束，网关就会拒绝供应商托管的搜索，返回 `400 request_cost_unbounded`。即使指定了 `max_uses`，供应商也可能在后续轮次重复计算搜索结果的输入费用，单次上下文窗口无法限定总费用。请在分组获授权后改用 `POST /v1/search`。没有花费上限的调用方或豁免上限的模型仍可使用供应商托管的搜索。
 
-直连并以美元计费时，网关支持为 Anthropic 的 `web_search_20250305`、`web_search_20260209` 和 OpenAI Responses 的 `web_search` 计价。其他版本（包括 `web_search_20260318` 和 `web_search_preview`）暂未定价。已知 token 费用但缺少搜索费时，`portico usage` 会在金额旁显示“Search fee not included”。
+直连并以美元计费时，网关支持为 Anthropic 的 `web_search_20250305`、`web_search_20260209` 和 OpenAI Responses 的 `web_search` 计价。其他版本（包括 `web_search_20260318` 和 `web_search_preview`）暂未定价。已知 token 费用但缺少搜索费时，`tollarch usage` 会在金额旁显示“Search fee not included”。
 
 管理员可在「成员」的分组列表中点开模型权限，勾选或取消「联网搜索」并保存。配置文件授予的权限只能在配置文件里撤销。演示中，Alice 可在请求记录查看 Weekly report 服务账号的搜索，Bob 的个人用量不包含这笔费用。
 
@@ -135,21 +135,21 @@ Agent 由你运行。[服务账号](../api.md#5-service-accounts)不能登录控
 
 **用两方的客户端请求验证。** 管理员测试可能收费，费用单列，不计入组共用额度。
 
-1. 在 **分组与上限** 记下调研组用量。同事和 Agent 各用自己的密钥设置 `PORTICO_API_KEY`。
-2. 换成网关公开地址，各运行一次。**每次请求都可能收费。** 记下两个 `X-Portico-Request-Id`。
+1. 在 **分组与上限** 记下调研组用量。同事和 Agent 各用自己的密钥设置 `TOLLARCH_API_KEY`。
+2. 换成网关公开地址，各运行一次。**每次请求都可能收费。** 记下两个 `X-Tollarch-Request-Id`。
 
 ```sh
-printf 'Authorization: Bearer %s\n' "$PORTICO_API_KEY" |
+printf 'Authorization: Bearer %s\n' "$TOLLARCH_API_KEY" |
   curl -q -sS -i -H @- -H 'Content-Type: application/json' \
     https://ai.example.com/v1/chat/completions \
-    -d '{"model":"portico/research","max_tokens":32,
+    -d '{"model":"tollarch/research","max_tokens":32,
          "messages":[{"role":"user","content":"Reply OK"}]}'
 ```
 
-3. **请求记录** → **单次请求** → 粘贴完整请求 ID → **Enter**。[逐条核对](inspect-request.zh-CN.md)两次成功的 **客户端请求**。调用方分别是同事和「每周调研」，模型都是 `portico/research`。
+3. **请求记录** → **单次请求** → 粘贴完整请求 ID → **Enter**。[逐条核对](inspect-request.zh-CN.md)两次成功的 **客户端请求**。调用方分别是同事和「每周调研」，模型都是 `tollarch/research`。
 4. 刷新 **分组与上限**。同一周期和币种，成员不变、无其他调用或未结预留时，**新增用量 = 两笔已结算费用之和**。
 
-**一次任务有多笔请求？** 客户端在同一次运行中发送相同的 [`X-Portico-Run-Id`](inspect-request.zh-CN.md#追踪一次任务运行)。网关为每笔请求返回单独的 `X-Portico-Request-Id`。
+**一次任务有多笔请求？** 客户端在同一次运行中发送相同的 [`X-Tollarch-Run-Id`](inspect-request.zh-CN.md#追踪一次任务运行)。网关为每笔请求返回单独的 `X-Tollarch-Request-Id`。
 
 **小额变化看不出来？**
 
@@ -209,7 +209,7 @@ printf 'Authorization: Bearer %s\n' "$PORTICO_API_KEY" |
 
 <a id="命令行工具"></a>
 
-还没有电脑登录过时，**客户端接入** 第 2 步先给出安装命令，点 **复制**。再装一台电脑时，点 **先安装**，进入 `/cli` 后点 **复制**。没有对应系统的安装包时，[改用手动配置](#手动配置)。
+没有已登录的电脑时，**客户端接入** 第 2 步先给出安装命令，点 **复制**。再装一台电脑时，点 **先安装**，进入 `/cli` 后点 **复制**。没有对应系统的安装包时，[改用手动配置](#手动配置)。
 
 示例中的 `https://ai.example.com` 换成你的网关地址。
 
@@ -227,11 +227,11 @@ irm https://ai.example.com/install.ps1 | iex
 
 1. 打开终端给出的一次性链接，10 分钟内有效。通过 SSH 登录时可在其他电脑打开。
 2. 核对电脑和验证码。本人发起才点 **允许登录**，有疑问点 **拒绝**。
-3. 回到终端，要配置哪个客户端就输入 `y`。如果没有问，就运行它最后给出的命令。
-4. 打开配置好的客户端，发一条消息，**可能收费**。浏览器页面收到这台电脑的第一条请求后会显示成功。要改用其他设置，点 **换一个客户端或模型**。
+3. 回到终端，看到要配置的客户端时输入 `y`。如果仍未配置，请在 **客户端接入** 复制对应的 `tollarch setup` 命令，在终端运行。
+4. 打开配置好的客户端，发一条消息，**可能收费**。保持确认页打开。它会检查是否有模型请求用这台电脑的新密钥调用成功。要改用其他设置，点 **换一个客户端或模型**。
 
 - 密钥保存在用户配置目录，仅本人可读，终端不显示。
-- `portico` 先备份，再给各客户端写入同一把密钥。新终端无需设置变量。
+- `tollarch` 先备份，再给各客户端写入同一把密钥。新终端无需设置变量。
 - 想自己下载文件，点 **其他安装方式**。
 
 </details>
@@ -247,7 +247,7 @@ irm https://ai.example.com/install.ps1 | iex
 
 1. **客户端接入** → 选客户端 → **更改** → **让助手配置** → **复制**，把含模型和档位的指令发给助手。**不要发送密钥和验证码。**
 2. 请助手按指令中的网关地址读取 `/connect/agent.md`，用 `--dry-run` 预览。核对设备和验证码，只批准你发起的登录。
-3. **测试可能收费。** 确认后，助手用 `portico` 备份并配置，发一次简短测试，列出改动和恢复方法。
+3. **测试可能收费。** 确认后，助手用 `tollarch` 备份并配置，发一次简短测试，列出改动和恢复方法。
 
 恢复时复制 **以后如需撤销** 下的指令。选择 Cursor 或没有对应系统的安装包时，向导直接显示 **手动配置**。
 
@@ -264,9 +264,9 @@ irm https://ai.example.com/install.ps1 | iex
 
 在 **客户端接入** 选择客户端。如需切换接入方式，点 **更改** → **手动配置**。
 
-**在「个人密钥」新建的密钥** → 点 **复制并配置客户端**，打开的 **客户端接入** 已经填好这把密钥。
+**在「个人密钥」新建的密钥** → 点 **复制并配置客户端**，**客户端接入** 会把这把密钥填进命令或配置。
 
-**以前保存的密钥** → 在运行客户端的电脑上替换 `YOUR_PORTICO_API_KEY`。
+**以前保存的密钥** → 在运行客户端的电脑上替换 `YOUR_TOLLARCH_API_KEY`。
 
 | 客户端 | 没有密钥 | **找不到密钥？** |
 | --- | --- | --- |
@@ -275,13 +275,13 @@ irm https://ai.example.com/install.ps1 | iex
 
 - **命令** → 在终端运行，再把配置保存到页面指定的文件。
 - **配置** → 粘贴到客户端。
-- **完整密钥只显示一次。** 换客户端、模型或系统时它还在，离开或刷新页面后就看不到了。复制失败时点 **重试复制**，或手动选中保存，再隐藏或离开。
+- **完整密钥只显示一次。** 更换客户端、模型或系统时，密钥仍保存在内存里。切回创建密钥的客户端就能再次复制。隐藏密钥、离开或刷新页面后就看不到了。复制失败时点 **重试复制**，或手动选中保存，再隐藏或离开。
 
 **个人密钥**（`/keys`）→ **创建密钥**。名称取自本机，可选填有效期、模型、花费上限（按显示币种）和来源地址。
 
 列表显示上次使用时间、客户端、地址、本月请求数、花费和限制。点密钥名称查看对应的 **我的用量**。
 
-要更换密钥，打开行末菜单 → **替换** → 选择 **撤销旧密钥** 的时间 → **替换密钥**。在旧密钥失效前更新客户端。
+要更换密钥，打开行末菜单 → **替换** → 选择 **撤销旧密钥** 的时间 → **替换密钥**。选 **立即**，旧密钥马上失效。选了宽限期，请在到期前更新客户端。如果再次替换，前一次的宽限期会立即结束。
 
 </details>
 
@@ -312,17 +312,17 @@ irm https://ai.example.com/install.ps1 | iex
 
 | 操作 | 命令 |
 |---|---|
-| 重新登录 | `portico login` |
-| 配置 Claude Code | `portico setup claude` |
-| 指定模型 | `portico setup claude --model 'claude-sonnet-4-5'` |
-| 查看剩余额度和最先触发的上限 | `portico status` |
-| 查看本月费用和最近请求 | `portico usage` |
-| 查看可用模型和价格 | `portico models` |
-| 恢复原配置 | `portico reset claude` |
-| 更新工具 | `portico update` |
+| 重新登录 | `tollarch login` |
+| 配置 Claude Code | `tollarch setup claude` |
+| 指定模型 | `tollarch setup claude --model 'claude-sonnet-4-5'` |
+| 查看剩余额度和最先触发的上限 | `tollarch status` |
+| 查看本月费用和最近请求 | `tollarch usage` |
+| 查看可用模型和价格 | `tollarch models` |
+| 恢复原配置 | `tollarch reset claude` |
+| 更新工具 | `tollarch update` |
 
 - **预览**　在配置命令后加 `--dry-run`，只看模型、地址和文件改动。
-- **默认模型**　优先沿用你指定的可用模型。否则与门户推荐一致，优先选 `portico/coding` 等固定模型名，其次选非轻量模型。
+- **默认模型**　优先沿用你指定的可用模型。否则与门户推荐一致，优先选 `tollarch/coding` 等固定模型名，其次选非轻量模型。
 - **测试**　运行 `Verify:` 后的命令会发一次简短请求，可能收费。
 
 </details>
@@ -349,15 +349,15 @@ PowerShell 可用 `& ([scriptblock]::Create((irm https://ai.example.com/install.
 **修复旧版**
 
 - 仍要求接入码时，重新运行安装命令，保留现有密钥和配置。
-- 旧版配的 Codex、Pi、Gemini CLI 或 `dsh` 无法使用时，运行 `portico update` 后重跑原配置命令，带上之前的 `--model`。
+- 旧版配的 Codex、Pi、Gemini CLI 或 `dsh` 无法使用时，运行 `tollarch update` 后重跑原配置命令，带上之前的 `--model`。
 - 旧版缺少写入记录，或手动改过受管字段时，先核对备份并保存改动。确认可覆盖再加 `--force`。`reset` 恢复首次配置前的文件。
 
 **卸载**
 
-1. 运行 `portico reset --all` 恢复所有客户端，删除本机保存的密钥。在 **个人密钥** 中对 `<电脑名>-portico` 点 **撤销**。
-2. 删除 `~/.local/bin/portico` 或 `%LOCALAPPDATA%\Portico\bin\portico.exe`。
-3. 安装程序若补过 `PATH`，从列出的配置文件删除 `# Added by the portico installer` 及下一行。Linux 的 Bash 也检查登录配置文件。
-4. Windows 从用户 `Path` 移除 `%LOCALAPPDATA%\Portico\bin`。
+1. 运行 `tollarch reset --all` 恢复所有客户端，删除本机保存的密钥。在 **个人密钥** 中对 `<电脑名>-tollarch` 点 **撤销**。
+2. 删除 `~/.local/bin/tollarch` 或 `%LOCALAPPDATA%\Tollarch\bin\tollarch.exe`。
+3. 安装程序若补过 `PATH`，从列出的配置文件删除 `# Added by the tollarch installer` 及下一行。Linux 的 Bash 也检查登录配置文件。
+4. Windows 从用户 `Path` 移除 `%LOCALAPPDATA%\Tollarch\bin`。
 
 </details>
 
@@ -381,23 +381,23 @@ PowerShell 可用 `& ([scriptblock]::Create((irm https://ai.example.com/install.
 
 <a id="claude-code"></a>
 
-运行 `portico setup claude`。手动配置时，将 `env` 合并到 `~/.claude/settings.json`，重启 Claude Code。Messages 地址**不加 `/v1`**。
+运行 `tollarch setup claude`。手动配置时，将 `env` 合并到 `~/.claude/settings.json`，重启 Claude Code。Messages 地址**不加 `/v1`**。
 
 ```json
 {
   "env": {
     "ANTHROPIC_BASE_URL": "https://ai.example.com",
-    "ANTHROPIC_AUTH_TOKEN": "ptc_...",
+    "ANTHROPIC_AUTH_TOKEN": "tla_...",
     "ANTHROPIC_MODEL": "claude-sonnet-4-5"
   }
 }
 ```
 
-也可先设置 `PORTICO_API_KEY`，再从终端启动。
+也可先设置 `TOLLARCH_API_KEY`，再从终端启动。
 
 ```sh
 ANTHROPIC_BASE_URL='https://ai.example.com' \
-ANTHROPIC_API_KEY="$PORTICO_API_KEY" \
+ANTHROPIC_API_KEY="$TOLLARCH_API_KEY" \
 claude --model claude-sonnet-4-5
 ```
 
@@ -412,33 +412,33 @@ claude --model claude-sonnet-4-5
 
 <a id="codex"></a>
 
-**自动配置**　Codex 0.118 起，运行 `portico setup codex` 写入 `config.toml`，再运行 `codex`。
+**自动配置**　Codex 0.118 起，运行 `tollarch setup codex` 写入 `config.toml`，再运行 `codex`。
 
 **手动配置**　需 Codex 0.134 或更高版本。Windows 请从 **客户端接入** 复制。macOS 和 Linux 先保存密钥。
 
 ```sh
-(umask 077; mkdir -p ~/.codex && touch ~/.codex/portico.env && chmod 600 ~/.codex/portico.env &&
-  printf 'export PORTICO_API_KEY=%s\n' 'ptc_...' > ~/.codex/portico.env)
+(umask 077; mkdir -p ~/.codex && touch ~/.codex/tollarch.env && chmod 600 ~/.codex/tollarch.env &&
+  printf 'export TOLLARCH_API_KEY=%s\n' 'tla_...' > ~/.codex/tollarch.env)
 ```
 
-新建 `~/.codex/portico.config.toml`。Responses 地址**带 `/v1`**。`auth` 自动读取密钥。
+新建 `~/.codex/tollarch.config.toml`。Responses 地址**带 `/v1`**。`auth` 自动读取密钥。
 
 ```toml
 model = "gpt-5.4"
-model_provider = "portico"
+model_provider = "tollarch"
 web_search = "disabled"
 
-[model_providers.portico]
-name = "Portico"
+[model_providers.tollarch]
+name = "Tollarch"
 base_url = "https://ai.example.com/v1"
 wire_api = "responses"
 
-[model_providers.portico.auth]
+[model_providers.tollarch.auth]
 command = "sh"
-args = ["-c", ". \"$HOME/.codex/portico.env\" && printf %s \"$PORTICO_API_KEY\""]
+args = ["-c", ". \"$HOME/.codex/tollarch.env\" && printf %s \"$TOLLARCH_API_KEY\""]
 ```
 
-若 `config.toml` 有旧的 `[profiles.portico]`，先移除该节。运行 `codex --profile portico`。
+若 `config.toml` 有旧的 `[profiles.tollarch]`，先移除该节。运行 `codex --profile tollarch`。
 
 - **模型**　可选已授权的 OpenAI 或 Claude 模型。非 OpenAI 模型用本地上下文压缩。
 - **400**　转为 Messages 时，`previous_response_id`、`conversation` 和后台模式在发送前被拒绝。
@@ -481,7 +481,7 @@ args = ["-c", ". \"$HOME/.codex/portico.env\" && printf %s \"$PORTICO_API_KEY\""
 
 <a id="opencode"></a>
 
-运行 `portico setup opencode`，或将 **手动配置** 中的内容合并到 `~/.config/opencode/opencode.json`。
+运行 `tollarch setup opencode`，或将 **手动配置** 中的内容合并到 `~/.config/opencode/opencode.json`。
 
 </details>
 
@@ -494,7 +494,7 @@ args = ["-c", ". \"$HOME/.codex/portico.env\" && printf %s \"$PORTICO_API_KEY\""
 
 <a id="pi"></a>
 
-运行 `portico setup pi`，或将 **手动配置** 中的供应商合并到 `~/.pi/agent/models.json`。在 Pi 中用 `/model` 选择模型。
+运行 `tollarch setup pi`，或将 **手动配置** 中的供应商合并到 `~/.pi/agent/models.json`。在 Pi 中用 `/model` 选择模型。
 
 </details>
 
@@ -507,7 +507,7 @@ args = ["-c", ". \"$HOME/.codex/portico.env\" && printf %s \"$PORTICO_API_KEY\""
 
 <a id="deepseek-harness"></a>
 
-`dsh` 0.3.0 起可运行 `portico setup dsh`。选 **手动配置** 时，先用页面命令将密钥存入 `~/.dsh/.env`，再把配置追加到 `~/.dsh/cordis.patch.yml`。
+`dsh` 0.3.0 起可运行 `tollarch setup dsh`。选 **手动配置** 时，先用页面命令将密钥存入 `~/.dsh/.env`，再把配置追加到 `~/.dsh/cordis.patch.yml`。
 
 </details>
 
@@ -520,10 +520,10 @@ args = ["-c", ". \"$HOME/.codex/portico.env\" && printf %s \"$PORTICO_API_KEY\""
 
 <a id="gemini-cli-与-google-genai-sdk"></a>
 
-运行 `portico setup gemini-cli`。手动配置时，在 `~/.gemini/.env` 中加入密钥和地址，**不加 `/v1beta`**。
+运行 `tollarch setup gemini-cli`。手动配置时，在 `~/.gemini/.env` 中加入密钥和地址，**不加 `/v1beta`**。
 
 ```sh
-GEMINI_API_KEY=ptc_...
+GEMINI_API_KEY=tla_...
 GOOGLE_GEMINI_BASE_URL=https://ai.example.com
 ```
 
@@ -570,10 +570,10 @@ GOOGLE_GEMINI_BASE_URL=https://ai.example.com
 
 同事直接调 API 时，点 **个人密钥** → **创建密钥** → 填名称 → **创建** → **复制密钥**。
 
-在运行示例的终端中，将 `ptc_...` 换成你自己的密钥。**不要把密钥发到聊天里或提交到仓库。**
+在运行示例的终端中，将 `tla_...` 换成你自己的密钥。**不要把密钥发到聊天里或提交到仓库。**
 
 ```sh
-export PORTICO_API_KEY="ptc_..."
+export TOLLARCH_API_KEY="tla_..."
 ```
 
 </details>
@@ -587,11 +587,11 @@ export PORTICO_API_KEY="ptc_..."
 
 <a id="openai-sdk-与-cursor"></a>
 
-Chat Completions 和 Responses 的地址**带 `/v1`**。请求头用 `Authorization: Bearer ptc_...`。
+Chat Completions 和 Responses 的地址**带 `/v1`**。请求头用 `Authorization: Bearer tla_...`。
 
 ```sh
 export OPENAI_BASE_URL="https://ai.example.com/v1"
-export OPENAI_API_KEY="$PORTICO_API_KEY"
+export OPENAI_API_KEY="$TOLLARCH_API_KEY"
 ```
 
 ```python
@@ -601,7 +601,7 @@ from openai import OpenAI
 
 client = OpenAI(
     base_url="https://ai.example.com/v1",
-    api_key=os.environ["PORTICO_API_KEY"],
+    api_key=os.environ["TOLLARCH_API_KEY"],
     max_retries=0,
     http_client=httpx.Client(follow_redirects=False),
 )
@@ -623,11 +623,11 @@ print(reply.choices[0].message.content)
 
 <a id="anthropic-sdk"></a>
 
-Messages 地址**不加 `/v1`**。请求头用 `x-api-key: ptc_...` 或 `Authorization: Bearer ptc_...`。
+Messages 地址**不加 `/v1`**。请求头用 `x-api-key: tla_...` 或 `Authorization: Bearer tla_...`。
 
 ```sh
 export ANTHROPIC_BASE_URL="https://ai.example.com"
-export ANTHROPIC_API_KEY="$PORTICO_API_KEY"
+export ANTHROPIC_API_KEY="$TOLLARCH_API_KEY"
 ```
 
 ```python
@@ -637,7 +637,7 @@ from anthropic import Anthropic
 
 client = Anthropic(
     base_url="https://ai.example.com",
-    api_key=os.environ["PORTICO_API_KEY"],
+    api_key=os.environ["TOLLARCH_API_KEY"],
     max_retries=0,
     http_client=httpx.Client(follow_redirects=False),
 )
@@ -668,7 +668,7 @@ from google import genai
 from google.genai import types
 
 client = genai.Client(
-    api_key=os.environ["PORTICO_API_KEY"],
+    api_key=os.environ["TOLLARCH_API_KEY"],
     http_options=types.HttpOptions(
         base_url="https://ai.example.com",
         api_version="v1beta",
@@ -695,11 +695,11 @@ print(resp.text)
 
 <a id="gemini-api"></a>
 
-用 `x-goog-api-key: ptc_...` 或 `Authorization: Bearer ptc_...`。**密钥只放请求头。** 即使已有请求头，`?key=`（含空值和大小写变体）也会在认证前返回 400。
+用 `x-goog-api-key: tla_...` 或 `Authorization: Bearer tla_...`。**密钥只放请求头。** 即使已有请求头，`?key=`（含空值和大小写变体）也会在认证前返回 400。
 
 ```sh
 curl -q --max-redirs 0 --retry 0 -fsSL 'https://ai.example.com/v1beta/models/gemini-2.5-pro:generateContent' \
-  -H "x-goog-api-key: $PORTICO_API_KEY" \
+  -H "x-goog-api-key: $TOLLARCH_API_KEY" \
   -H 'Content-Type: application/json' \
   --data '{"contents":[{"role":"user","parts":[{"text":"Say hello in one sentence."}]}],"generationConfig":{"maxOutputTokens":256}}'
 ```

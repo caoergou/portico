@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/model"
-	"github.com/caoergou/portico/internal/quota"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/model"
+	"github.com/caoergou/tollarch/internal/quota"
 )
 
 var taskHash = strings.Repeat("c", 64)
@@ -147,9 +147,9 @@ func TestOneChargeOnEveryPage(t *testing.T) {
 		cols := indexCSVColumns(lines[0])
 		exported := []record{}
 		for _, line := range lines[1:] {
-			id := line[cols["x_portico_request_id"]]
-			exported = append(exported, record{ID: id, Charge: line[cols["x_portico_charge"]]})
-			amount, pending := line[cols["BilledCost"]], line[cols["x_portico_cost_pending"]]
+			id := line[cols["x_tollarch_request_id"]]
+			exported = append(exported, record{ID: id, Charge: line[cols["x_tollarch_charge"]]})
+			amount, pending := line[cols["BilledCost"]], line[cols["x_tollarch_cost_pending"]]
 			switch want[id] {
 			case "":
 				if amount == "" || pending != "false" {
@@ -316,8 +316,8 @@ func TestOneVerdictForEveryStoredCost(t *testing.T) {
 	cols := indexCSVColumns(lines[0])
 	for _, line := range lines[1:] {
 		amount := line[cols["BilledCost"]]
-		check("export", line[cols["x_portico_request_id"]], line[cols["x_portico_charge"]], amount, amount != "")
-		if pending := line[cols["x_portico_cost_pending"]] == "true"; pending != (amount == "") {
+		check("export", line[cols["x_tollarch_request_id"]], line[cols["x_tollarch_charge"]], amount, amount != "")
+		if pending := line[cols["x_tollarch_cost_pending"]] == "true"; pending != (amount == "") {
 			t.Errorf("export: pending %v beside the amount %q", pending, amount)
 		}
 	}
@@ -372,11 +372,11 @@ func TestAttemptChargesAcrossPages(t *testing.T) {
 	statsSession(t, e)
 	now := time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)
 	e.g.SetRouterClock(func() time.Time { return now })
-	t.Setenv("PORTICO_CHANNEL_KEY_OPENAI", "test-key-gpt-fo-0001")
+	t.Setenv("TOLLARCH_CHANNEL_KEY_OPENAI", "test-key-gpt-fo-0001")
 	for _, id := range []string{"primary", "backup"} {
 		if _, err := e.g.saveChannel(Channel{
 			ID: id, ConnectionID: id, Name: id, Protocol: "openai-chat",
-			BaseURL: "https://api.openai.com/v1", CredentialEnv: "PORTICO_CHANNEL_KEY_OPENAI",
+			BaseURL: "https://api.openai.com/v1", CredentialEnv: "TOLLARCH_CHANNEL_KEY_OPENAI",
 			PublicModel: "gpt-fo", UpstreamModel: id, Enabled: true, Priority: 10,
 		}, true); err != nil {
 			t.Fatal(err)

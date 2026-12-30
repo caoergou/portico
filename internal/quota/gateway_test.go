@@ -10,12 +10,12 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/config"
-	"github.com/caoergou/portico/internal/gateway"
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/quota"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/config"
+	"github.com/caoergou/tollarch/internal/gateway"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/quota"
 )
 
 const fixtureKey = "fixture-key"
@@ -33,7 +33,7 @@ func plugin(name, endpoint string, rate float64, priority int) *manifest.Manifes
 
 func gatewayFor(t *testing.T, budget int, cat *catalog.Catalog, plugins ...*manifest.Manifest) *gateway.Gateway {
 	t.Helper()
-	t.Setenv("PORTICO_ALLOW_LOOPBACK_EGRESS", "1")
+	t.Setenv("TOLLARCH_ALLOW_LOOPBACK_EGRESS", "1")
 	cfg := &config.Config{Users: map[string]config.User{"alice": {Groups: []string{"team"}}}, Keys: []config.Key{{User: "alice", Key: fixtureKey}}, Groups: map[string]config.Group{"team": {Allow: []string{"model:*"}, Budget: map[string]float64{"USD": float64(budget) / 1e6}}}}
 	led := meter.New()
 	g := gateway.New(cfg, plugins, led, cat)
@@ -110,7 +110,7 @@ func TestExactlyOneFitsAndInvariantSum(t *testing.T) {
 	}
 	for i := 1; i < calls; i++ {
 		rec := <-results
-		if rec.Code != 402 || rec.Header().Get("X-Portico-Request-Id") == "" {
+		if rec.Code != 402 || rec.Header().Get("X-Tollarch-Request-Id") == "" {
 			t.Fatalf("concurrent request: %d %s", rec.Code, rec.Body)
 		}
 		total()
@@ -155,7 +155,7 @@ func TestOutputBoundAndUnknownPricePolicy(t *testing.T) {
 			if tc.status == 200 {
 				wantHits = 1
 			}
-			if rec.Code != tc.status || hits.Load() != wantHits || !strings.Contains(rec.Body.String(), tc.message) || rec.Header().Get("X-Portico-Request-Id") == "" {
+			if rec.Code != tc.status || hits.Load() != wantHits || !strings.Contains(rec.Body.String(), tc.message) || rec.Header().Get("X-Tollarch-Request-Id") == "" {
 				t.Fatalf("status=%d hits=%d body=%s", rec.Code, hits.Load(), rec.Body)
 			}
 		})

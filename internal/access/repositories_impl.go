@@ -11,8 +11,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/caoergou/portico/internal/config"
-	"github.com/caoergou/portico/internal/db"
+	"github.com/caoergou/tollarch/internal/config"
+	"github.com/caoergou/tollarch/internal/db"
 )
 
 // ConfigRepo returns the active ConfigRepository or nil when no persistent store is attached.

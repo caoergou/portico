@@ -29,7 +29,7 @@ Every rule has three parts: do, don't, how to check. "Target" marks behavior tha
 
 - **Do:** Send every outbound request through the choke point: `model.DoChannelRequest` today, the unified `egress` helper once extracted. Disable redirects on any client that carries a credential. Read every response body through a size limit.
 - **Don't:** Use `http.DefaultClient`, `http.Get`, `http.Post` or a new `&http.Client{}` in product code. Call `io.ReadAll` on a response body without a limit. Forward the caller's `Authorization`, `x-api-key` or `Cookie` header upstream.
-- **Check:** `grep -rnE 'http\.(DefaultClient|Get\(|Post\(|Client\{)' internal cmd --include='*.go' | grep -v _test.go` lists seven files today: `internal/model/egress.go`, `internal/mcp/upstream.go`, `internal/category/vendors.go`, `internal/catalog/catalog.go`, `internal/gateway/proxy_probe.go`, the `healthcheck` command in `cmd/portico-server/main.go`, and the standalone member CLI in `cmd/portico/main.go`. The list may shrink (in `W1A-SEC-BASE` and catalog/egress cleanup). It never grows.
+- **Check:** `grep -rnE 'http\.(DefaultClient|Get\(|Post\(|Client\{)' internal cmd --include='*.go' | grep -v _test.go` lists seven files today: `internal/model/egress.go`, `internal/mcp/upstream.go`, `internal/category/vendors.go`, `internal/catalog/catalog.go`, `internal/gateway/proxy_probe.go`, the `healthcheck` command in `cmd/tollarch-server/main.go`, and the standalone member CLI in `cmd/tollarch/main.go`. The list may shrink (in `W1A-SEC-BASE` and catalog/egress cleanup). It never grows.
 
 ## S4 Error redaction (INV-11)
 

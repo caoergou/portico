@@ -6,8 +6,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/config"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/config"
 )
 
 func modelsOf(t *testing.T, e *env, user string) memberModels {
@@ -20,7 +20,7 @@ func modelsOf(t *testing.T, e *env, user string) memberModels {
 }
 
 func TestMemberModels(t *testing.T) {
-	t.Setenv("PORTICO_CHANNEL_KEY_EAST", "test-upstream-only")
+	t.Setenv("TOLLARCH_CHANNEL_KEY_EAST", "test-upstream-only")
 	onBothStores(t, func(t *testing.T, e *env) {
 		for _, name := range []string{"team-chat", "team-code"} {
 			c := testChannel("http://127.0.0.1:1")

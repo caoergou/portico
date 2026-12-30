@@ -284,7 +284,7 @@ export function SaveFailure({ error }: { error: AccountSaveError }) {
 
 function Tested({ report, directory }: { report: Report; directory: Directory }) {
   const { t } = useI18n()
-  // A custom address that Portico blocks fails the same way until the rule changes.
+  // A custom address that Tollarch blocks fails the same way until the rule changes.
   const blocked = isEgressBlockedReport(report)
   const { account, rows, busy, error, run } = useRetest({ account: report.error ? undefined : report.account, rows: report.results! }, report.account?.default_groups ?? [])
   return <>

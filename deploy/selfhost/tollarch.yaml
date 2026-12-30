@@ -1,0 +1,25 @@
+profile: selfhost
+listen: "${TOLLARCH_LISTEN:-:8080}"
+public_url: !env TOLLARCH_PUBLIC_URL
+optional_plugin_dirs:
+  - path: /etc/tollarch/selfhost/plugins
+    when_any_env: [TOLLARCH_UPSTREAM_MODEL, TOLLARCH_UPSTREAM_BASE_URL, TOLLARCH_SECRET_MODEL_UPSTREAM_API_KEY]
+# Tollarch persists operational state, sealed credentials, and the usage ledger in SQLite WAL
+# (or PostgreSQL when TOLLARCH_DATABASE_URL is configured).
+database: /var/lib/tollarch/tollarch.db
+catalog_url: "${TOLLARCH_CATALOG_URL:-https://models.dev/api.json}"
+
+oidc:
+  issuer: !env TOLLARCH_OIDC_ISSUER
+  client_id: !env TOLLARCH_OIDC_CLIENT_ID
+  client_secret: !env TOLLARCH_OIDC_CLIENT_SECRET
+  session_secret: !env TOLLARCH_SESSION_SECRET
+  user_claim: sub
+  admin_subject: !env-optional TOLLARCH_ADMIN_SUB
+  default_groups: [selfhost]
+
+groups:
+  selfhost:
+    # Keep the explicitly configured static upstream available. Each managed
+    # model needs a portal group grant, an individual approval or a configured group rule.
+    allow: ["model:upstream/*"]

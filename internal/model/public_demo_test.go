@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/egress"
-	"github.com/caoergou/portico/internal/manifest"
+	"github.com/caoergou/tollarch/internal/egress"
+	"github.com/caoergou/tollarch/internal/manifest"
 )
 
 func TestPublicDemoReachesOnlyItsProvider(t *testing.T) {
@@ -87,8 +87,8 @@ func TestPublicDemoReachesOnlyItsProvider(t *testing.T) {
 func TestPublicDemoIgnoresOperatorExceptions(t *testing.T) {
 	canary := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { t.Error("a request left the demo") }))
 	defer canary.Close()
-	t.Setenv("PORTICO_ALLOW_LOOPBACK_EGRESS", "1")
-	t.Setenv("PORTICO_EGRESS_ALLOW_CIDRS", "0.0.0.0/0")
+	t.Setenv("TOLLARCH_ALLOW_LOOPBACK_EGRESS", "1")
+	t.Setenv("TOLLARCH_EGRESS_ALLOW_CIDRS", "0.0.0.0/0")
 	defer egress.Only("127.0.0.1:1")()
 	req, _ := http.NewRequest(http.MethodGet, canary.URL, nil)
 	if _, err := DoChannelRequest(nil, req); !errors.Is(err, egress.ErrPublicDemo) {

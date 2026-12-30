@@ -67,11 +67,11 @@ export function CreateKeyDialog({ open, suggestedName, pending, error, issued, u
     }
     window.addEventListener("keydown", shortcut, { capture: true })
     window.addEventListener("beforeunload", unload)
-    window.addEventListener("portico:before-popstate", leave)
+    window.addEventListener("tollarch:before-popstate", leave)
     return () => {
       window.removeEventListener("keydown", shortcut, { capture: true })
       window.removeEventListener("beforeunload", unload)
-      window.removeEventListener("portico:before-popstate", leave)
+      window.removeEventListener("tollarch:before-popstate", leave)
     }
   }, [guarded, pending, t])
 

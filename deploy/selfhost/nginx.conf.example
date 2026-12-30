@@ -1,12 +1,12 @@
-# Example Nginx reverse proxy configuration for Portico (HTTPS + unbuffered SSE streaming).
+# Example Nginx reverse proxy configuration for Tollarch (HTTPS + unbuffered SSE streaming).
 #
-# Prerequisites in Portico's environment (.env or /etc/portico/portico.env):
-#   PORTICO_PUBLIC_URL=https://ai.example.com
-#   PORTICO_TRUSTED_PROXIES=127.0.0.1/32,::1/128
+# Prerequisites in Tollarch's environment (.env or /etc/tollarch/tollarch.env):
+#   TOLLARCH_PUBLIC_URL=https://ai.example.com
+#   TOLLARCH_TRUSTED_PROXIES=127.0.0.1/32,::1/128
 #
-# If Nginx runs in Docker Compose on a shared network with Portico:
-#   1. Replace http://127.0.0.1:8080 below with http://portico:8080.
-#   2. Set PORTICO_TRUSTED_PROXIES to your Docker proxy network CIDR so Portico trusts
+# If Nginx runs in Docker Compose on a shared network with Tollarch:
+#   1. Replace http://127.0.0.1:8080 below with http://tollarch:8080.
+#   2. Set TOLLARCH_TRUSTED_PROXIES to your Docker proxy network CIDR so Tollarch trusts
 #      X-Forwarded-For / X-Real-IP for per-client sign-in and setup rate limits.
 
 server {
@@ -27,11 +27,11 @@ server {
     ssl_certificate_key /etc/letsencrypt/live/ai.example.com/privkey.pem;
     ssl_protocols       TLSv1.2 TLSv1.3;
 
-    # Match Portico's 16 MiB API request body limit.
+    # Match Tollarch's 16 MiB API request body limit.
     client_max_body_size 16m;
 
     location / {
-        # Use http://portico:8080 if Nginx shares a Docker network with Portico.
+        # Use http://tollarch:8080 if Nginx shares a Docker network with Tollarch.
         proxy_pass http://127.0.0.1:8080;
 
         proxy_http_version 1.1;

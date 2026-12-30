@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/auth"
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/auth"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 const svcPath = "/admin/api/service-accounts"
@@ -30,7 +30,7 @@ type svcFixture struct {
 func newSvcFixture(t *testing.T) svcFixture {
 	e := setup(t)
 	dir := t.TempDir()
-	if err := e.g.Access.UseStore(filepath.Join(dir, "portico.db")); err != nil {
+	if err := e.g.Access.UseStore(filepath.Join(dir, "tollarch.db")); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = e.g.Access.Close() })
@@ -129,7 +129,7 @@ func TestServiceAccountCreateIssueCall(t *testing.T) {
 	}
 	checkHistory := func(w *httptest.ResponseRecorder, status string) {
 		t.Helper()
-		rows, err := f.g.Ledger.QueryHistory(context.Background(), meter.UsageFilter{RequestID: w.Header().Get("X-Portico-Request-Id")})
+		rows, err := f.g.Ledger.QueryHistory(context.Background(), meter.UsageFilter{RequestID: w.Header().Get("X-Tollarch-Request-Id")})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -267,7 +267,7 @@ func TestServiceAccountAuditEachWrite(t *testing.T) {
 		{"DELETE", path + "/keys/" + k.Meta.ID, `{"revision":5}`, "key.revoke"},
 	} {
 		w := f.req(tc.method, tc.path, tc.body, "", f.admin, 200)
-		rows, err := f.g.Access.QueryAuditEvents(context.Background(), access.AuditQuery{RequestID: w.Header().Get("X-Portico-Request-Id")})
+		rows, err := f.g.Access.QueryAuditEvents(context.Background(), access.AuditQuery{RequestID: w.Header().Get("X-Tollarch-Request-Id")})
 		if err != nil || len(rows) != 1 || rows[0].Action != "service_account."+tc.action || rows[0].Actor != "alice" || rows[0].TargetID != id {
 			t.Fatalf("wrong audit for %s", tc.action)
 		}
@@ -373,7 +373,7 @@ func TestServiceAccountRestart(t *testing.T) {
 		if err := f.g.Access.Close(); err != nil {
 			t.Fatal(err)
 		}
-		if err := f.g.Access.UseStore(filepath.Join(f.dir, "portico.db")); err != nil {
+		if err := f.g.Access.UseStore(filepath.Join(f.dir, "tollarch.db")); err != nil {
 			t.Fatal(err)
 		}
 	}

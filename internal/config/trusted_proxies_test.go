@@ -11,7 +11,7 @@ import (
 
 func TestTrustedProxyLoadAndEnvOverride(t *testing.T) {
 	t.Run("default empty", func(t *testing.T) {
-		t.Setenv("PORTICO_TRUSTED_PROXIES", "")
+		t.Setenv("TOLLARCH_TRUSTED_PROXIES", "")
 		path := filepath.Join(t.TempDir(), "config.yaml")
 		if err := os.WriteFile(path, []byte("listen: ':8080'\n"), 0o600); err != nil {
 			t.Fatal(err)
@@ -26,7 +26,7 @@ func TestTrustedProxyLoadAndEnvOverride(t *testing.T) {
 	})
 
 	t.Run("yaml valid IPs and CIDRs with normalization", func(t *testing.T) {
-		t.Setenv("PORTICO_TRUSTED_PROXIES", "   ")
+		t.Setenv("TOLLARCH_TRUSTED_PROXIES", "   ")
 		path := filepath.Join(t.TempDir(), "config.yaml")
 		yamlBody := strings.Join([]string{
 			"listen: ':8080'",
@@ -61,7 +61,7 @@ func TestTrustedProxyLoadAndEnvOverride(t *testing.T) {
 	})
 
 	t.Run("env overrides yaml and trims blanks", func(t *testing.T) {
-		t.Setenv("PORTICO_TRUSTED_PROXIES", " 10.0.0.0/8 , , 127.0.0.1 , ::1 , ")
+		t.Setenv("TOLLARCH_TRUSTED_PROXIES", " 10.0.0.0/8 , , 127.0.0.1 , ::1 , ")
 		path := filepath.Join(t.TempDir(), "config.yaml")
 		if err := os.WriteFile(path, []byte("listen: ':8080'\ntrusted_proxies: ['192.168.0.0/16']\n"), 0o600); err != nil {
 			t.Fatal(err)
@@ -84,12 +84,12 @@ func TestTrustedProxyLoadAndEnvOverride(t *testing.T) {
 		}
 	})
 
-	t.Run("builtin honors PORTICO_TRUSTED_PROXIES", func(t *testing.T) {
+	t.Run("builtin honors TOLLARCH_TRUSTED_PROXIES", func(t *testing.T) {
 		for _, name := range []string{"LISTEN", "PUBLIC_URL", "OIDC_ISSUER", "OIDC_CLIENT_ID", "OIDC_CLIENT_SECRET", "ADMIN_SUB", "SESSION_SECRET", "CATALOG_URL"} {
-			t.Setenv("PORTICO_"+name, "")
+			t.Setenv("TOLLARCH_"+name, "")
 		}
-		t.Setenv("PORTICO_DATA_DIR", filepath.Join(t.TempDir(), "data"))
-		t.Setenv("PORTICO_TRUSTED_PROXIES", "127.0.0.1, 172.16.0.0/12")
+		t.Setenv("TOLLARCH_DATA_DIR", filepath.Join(t.TempDir(), "data"))
+		t.Setenv("TOLLARCH_TRUSTED_PROXIES", "127.0.0.1, 172.16.0.0/12")
 		cfg, err := Builtin()
 		if err != nil {
 			t.Fatalf("Builtin failed: %v", err)
@@ -124,7 +124,7 @@ func TestTrustedProxyRejectInvalidEntries(t *testing.T) {
 
 	for _, tc := range invalidCases {
 		t.Run("yaml/"+tc.name, func(t *testing.T) {
-			t.Setenv("PORTICO_TRUSTED_PROXIES", "")
+			t.Setenv("TOLLARCH_TRUSTED_PROXIES", "")
 			path := filepath.Join(t.TempDir(), "config.yaml")
 			body := "listen: ':8080'\ntrusted_proxies:\n  - '127.0.0.1'\n  - '" + tc.entry + "'\n"
 			if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
@@ -139,12 +139,12 @@ func TestTrustedProxyRejectInvalidEntries(t *testing.T) {
 	for _, envVal := range []string{",", " , , ", "127.0.0.1, bad-proxy", "10.0.0.1/33", "127.0.0.1:8080", "fe80::1%eth0"} {
 		t.Run("env/"+envVal, func(t *testing.T) {
 			for _, name := range []string{"LISTEN", "PUBLIC_URL", "OIDC_ISSUER", "OIDC_CLIENT_ID", "OIDC_CLIENT_SECRET", "ADMIN_SUB", "SESSION_SECRET", "CATALOG_URL"} {
-				t.Setenv("PORTICO_"+name, "")
+				t.Setenv("TOLLARCH_"+name, "")
 			}
-			t.Setenv("PORTICO_DATA_DIR", filepath.Join(t.TempDir(), "data"))
-			t.Setenv("PORTICO_TRUSTED_PROXIES", envVal)
+			t.Setenv("TOLLARCH_DATA_DIR", filepath.Join(t.TempDir(), "data"))
+			t.Setenv("TOLLARCH_TRUSTED_PROXIES", envVal)
 			if cfg, err := Builtin(); err == nil {
-				t.Fatalf("Builtin accepted invalid PORTICO_TRUSTED_PROXIES=%q: %+v", envVal, cfg.TrustedProxies)
+				t.Fatalf("Builtin accepted invalid TOLLARCH_TRUSTED_PROXIES=%q: %+v", envVal, cfg.TrustedProxies)
 			}
 		})
 	}
@@ -152,8 +152,8 @@ func TestTrustedProxyRejectInvalidEntries(t *testing.T) {
 
 func TestTrustedProxySelfhostManifests(t *testing.T) {
 	for path, expected := range map[string]string{
-		"../../deploy/selfhost/compose.yaml": `PORTICO_TRUSTED_PROXIES: ${PORTICO_TRUSTED_PROXIES:-}`,
-		"../../deploy/selfhost/.env.example": `PORTICO_TRUSTED_PROXIES=`,
+		"../../deploy/selfhost/compose.yaml": `TOLLARCH_TRUSTED_PROXIES: ${TOLLARCH_TRUSTED_PROXIES:-}`,
+		"../../deploy/selfhost/.env.example": `TOLLARCH_TRUSTED_PROXIES=`,
 	} {
 		b, err := os.ReadFile(path)
 		if err != nil {

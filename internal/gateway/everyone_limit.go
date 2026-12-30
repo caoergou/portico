@@ -7,8 +7,8 @@ import (
 	"net/http"
 	"slices"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/quota"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/quota"
 )
 
 // limitEffect says whom a change of the limits per member would reach. Members

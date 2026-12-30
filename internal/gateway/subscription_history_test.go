@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/subscription"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/subscription"
 )
 
 // Only the operator file, never an editable connection or a display name,
@@ -40,7 +40,7 @@ func TestPostgresSubscriptionHistory(t *testing.T) {
 
 func testSubscriptionHistory(t *testing.T, e *consentEnv) {
 	dir := t.TempDir()
-	t.Setenv("PORTICO_SUBSCRIPTION_DIR", dir)
+	t.Setenv("TOLLARCH_SUBSCRIPTION_DIR", dir)
 	e.g.agreements = nil
 	rate := map[string]any{"rate_card": map[string]any{"currency": "USD", "input_microdollars_per_1m": 84000000, "output_microdollars_per_1m": 200000000}}
 	e.account("paid", "paygo", "studio", 5)
@@ -136,7 +136,7 @@ func testSubscriptionHistory(t *testing.T, e *consentEnv) {
 		if !slices.Equal(ids, seven) || accounts["alpha"] != 4 || accounts["beta"] != 3 {
 			t.Fatalf("duplicates or wrong actual accounts %v %v", ids, accounts)
 		}
-		for _, export := range []struct{ path, field string }{{"audit.csv", "request_id"}, {"usage/export.csv", "x_portico_request_id"}} {
+		for _, export := range []struct{ path, field string }{{"audit.csv", "request_id"}, {"usage/export.csv", "x_tollarch_request_id"}} {
 			raw := e.admin("GET", "/admin/api/"+export.path+"?user=bob&subscription="+shared, nil, 200)
 			csvRows, err := csv.NewReader(strings.NewReader(string(raw))).ReadAll()
 			if err != nil || len(csvRows) != 8 {

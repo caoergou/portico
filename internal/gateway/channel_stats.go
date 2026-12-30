@@ -1,6 +1,6 @@
 package gateway
 
-import "github.com/caoergou/portico/internal/meter"
+import "github.com/caoergou/tollarch/internal/meter"
 
 // channelStats accumulates normalized prompt-cache token pairing across attempts.
 type channelStats struct {

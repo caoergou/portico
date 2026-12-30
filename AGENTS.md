@@ -1,6 +1,6 @@
-# Portico: notes for coding agents
+# Tollarch: notes for coding agents
 
-Portico is a self-hosted AI gateway for managing model access across an organization. It manages calls that pass through it and does not run, schedule or observe agents. Read [PRODUCT.md](PRODUCT.md) for decisions, [DESIGN.md](DESIGN.md) for interaction rules and [the roadmap](docs/roadmap.md) for proposed outcomes. Keep the distinction between people, service accounts and the applications that call the gateway.
+Tollarch is a self-hosted AI gateway for managing model access across an organization. It manages calls that pass through it and does not run, schedule or observe agents. Read [PRODUCT.md](PRODUCT.md) for decisions, [DESIGN.md](DESIGN.md) for interaction rules and [the roadmap](docs/roadmap.md) for proposed outcomes. Keep the distinction between people, service accounts and the applications that call the gateway.
 
 ## Before you start
 
@@ -24,8 +24,8 @@ Issues, branches, pull requests and review records live in this repository, and 
 
 | Path | Contents |
 | --- | --- |
-| `cmd/portico-server` | Server binary entry: `serve`, `demo`, `validate`, `db`, `migrate-to-postgres`, `setup-token`, `healthcheck`, `version`, `mock-mcp` |
-| `cmd/portico` | Member CLI binary entry: `login`, `setup`, `reset`, `status`, `usage`, `models`, `update`, `version` |
+| `cmd/tollarch-server` | Server binary entry: `serve`, `demo`, `validate`, `db`, `migrate-to-postgres`, `setup-token`, `healthcheck`, `version`, `mock-mcp` |
+| `cmd/tollarch` | Member CLI binary entry: `login`, `setup`, `reset`, `status`, `usage`, `models`, `update`, `version` |
 | `internal/gateway` | HTTP routes, auth wrappers, model dispatch, channel store, proxy store, admin and portal APIs. Own [AGENTS.md](internal/gateway/AGENTS.md) |
 | `internal/gateway/portal.go` | Serves the embedded React console and the build instructions when web assets are absent |
 | `web/` | The React console, account pages and licensed artwork. `make web` builds into `internal/gateway/webui/dist` for `go:embed`. Own [AGENTS.md](web/AGENTS.md) |
@@ -45,7 +45,7 @@ Issues, branches, pull requests and review records live in this repository, and 
 ## The gate
 
 - **Documentation only.** Check examples against the current commands, links and anchors in both languages, then run `git diff --check`. For pages served from `docs/`, install the pinned Python-Markdown with `python3 -m pip install -r scripts/requirements-site.txt`, run `make site`, include the generated output and confirm with `make check-site` that the pages match their sources. CI runs the same check. Inspect desktop and mobile renders. Apply F13 for site visuals; new wording in a guide needs no screenshots. CI runs the full gate for it as for any pull request; you need not run it yourself.
-- **Application or tooling changes.** Run the whole `make check-fast` target before and after changes. Run the full `make check` with the race detector for money, access, credentials, outbound calls, storage or concurrency on a suitable dedicated machine. PostgreSQL tests require `PORTICO_TEST_POSTGRES_URL`. Preserve every guard. Report any failure or skipped coverage.
+- **Application or tooling changes.** Run the whole `make check-fast` target before and after changes. Run the full `make check` with the race detector for money, access, credentials, outbound calls, storage or concurrency on a suitable dedicated machine. PostgreSQL tests require `TOLLARCH_TEST_POSTGRES_URL`. Preserve every guard. Report any failure or skipped coverage.
 - **Shared machines.** Follow [the scheduling rules](#several-agents-on-one-machine). The CI run of the pull request is the full merge gate for code changes.
 
 ### Before a merge: the full gate
@@ -55,7 +55,7 @@ Issues, branches, pull requests and review records live in this repository, and 
 1. Commit, and merge the current `origin/main` into your branch, so that the run covers what will be on `main`.
 2. Push the branch and open or update the pull request. Red line 11 applies to this push like to any other: when you may not push, say in your report that the run is missing, and leave it to the person who gave you the task.
 3. Read the result with `gh pr checks`.
-4. The run starts PostgreSQL 18 and includes the PostgreSQL tests. To run them yourself, set `PORTICO_TEST_POSTGRES_URL` for `make check-tests`.
+4. The run starts PostgreSQL 18 and includes the PostgreSQL tests. To run them yourself, set `TOLLARCH_TEST_POSTGRES_URL` for `make check-tests`.
 5. After a failure, read the log and run the failing part by itself: `make check-web`, `make check-go`, `make check-tests` or `make check-site`. Repair the cause and push to the same branch. Never repeat a failed run without a change: a test that fails now and then is a fault to report.
 6. After a success, write the commit and the address of the run into the Verification section of the pull request.
 

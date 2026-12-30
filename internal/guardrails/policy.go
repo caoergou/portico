@@ -21,7 +21,7 @@ var (
 	ErrInvalidAction       = errors.New("invalid guardrail action")
 	ErrInvalidPolicy       = errors.New("invalid guardrail policy")
 	ErrInvalidKind         = errors.New("unknown guardrail kind, or one that is always checked")
-	ErrRequiredKind        = errors.New("the guardrail cannot be on without the check for Portico keys")
+	ErrRequiredKind        = errors.New("the guardrail cannot be on without the check for Tollarch keys")
 	ErrInvalidPattern      = errors.New("invalid or empty guardrail pattern")
 	ErrInvalidGuardrailKey = errors.New("guardrail key must be non-empty and non-zero")
 	ErrInvalidJSON         = errors.New("invalid JSON payload")
@@ -73,7 +73,7 @@ func DefaultPolicy() Policy {
 }
 
 // ValidateChange checks next as the successor of p. While the guardrail is on,
-// no change may end the check for Portico keys. A policy that was saved without
+// no change may end the check for Tollarch keys. A policy that was saved without
 // it by an earlier version keeps working and can be saved again.
 func (p Policy) ValidateChange(next Policy) error {
 	if err := next.Validate(); err != nil {

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/manifest"
+	"github.com/caoergou/tollarch/internal/manifest"
 )
 
 // https://api-docs.deepseek.com/
@@ -19,7 +19,7 @@ const deepseekBase = "https://api.deepseek.com"
 
 var deepseek = Definition{
 	ID: "deepseek", Name: "DeepSeek",
-	CredentialEnv: "PORTICO_CHANNEL_KEY_DEEPSEEK",
+	CredentialEnv: "TOLLARCH_CHANNEL_KEY_DEEPSEEK",
 	ModelCatalog:  true, CatalogURL: deepseekBase + "/models", CatalogAuth: "bearer",
 	balance:   &accountBalance{host: "api.deepseek.com", check: deepseekBalance},
 	endpoints: map[string]string{"openai-responses": deepseekBase, "anthropic": deepseekBase + "/anthropic", "openai-chat": deepseekBase},

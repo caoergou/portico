@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
 type chatProtocolCodec struct{}
@@ -1026,7 +1026,7 @@ func (chatProtocolCodec) EncodeResponse(resp *CanonicalResponse, state *IRCodecS
 		if modelName != "" {
 			doc["model"] = modelName
 		}
-		// 将 DecodeResponse 已封包的 portico:rs1: 推理信封写回同协议响应文档，防止裸密文透传导致切备失能。
+		// 将 DecodeResponse 已封包的 tollarch:rs1: 推理信封写回同协议响应文档，防止裸密文透传导致切备失能。
 		for _, p := range resp.Parts {
 			if p.Kind == PartReasoning && IsReasoningEnvelope(p.SealedOrRawData) {
 				if choices, ok := doc["choices"].([]any); ok && len(choices) > 0 {
@@ -1090,7 +1090,7 @@ func (chatProtocolCodec) EncodeResponse(resp *CanonicalResponse, state *IRCodecS
 			}
 			id := p.ID
 			if id == "" {
-				id = fmt.Sprintf("call_portico_%d", len(toolCalls))
+				id = fmt.Sprintf("call_tollarch_%d", len(toolCalls))
 			}
 			toolCalls = append(toolCalls, map[string]any{
 				"id":   id,
@@ -1129,7 +1129,7 @@ func (chatProtocolCodec) EncodeResponse(resp *CanonicalResponse, state *IRCodecS
 
 	id := resp.ID
 	if id == "" {
-		id = fmt.Sprintf("chatcmpl_portico_%d", time.Now().UnixNano())
+		id = fmt.Sprintf("chatcmpl_tollarch_%d", time.Now().UnixNano())
 	} else if !strings.HasPrefix(id, "chatcmpl") {
 		id = "chatcmpl_" + id
 	}
@@ -1434,19 +1434,9 @@ func (chatProtocolCodec) NewStreamEncoder(w http.ResponseWriter, state *IRCodecS
 		w:       w,
 		flusher: fl,
 		state:   state,
-		id:      fmt.Sprintf("chatcmpl_portico_%d", time.Now().UnixNano()),
+		id:      fmt.Sprintf("chatcmpl_tollarch_%d", time.Now().UnixNano()),
 		created: time.Now().Unix(),
 	}
-}
-
-func (e *chatIRStreamEncoder) modelName() string {
-	if e.state != nil && e.state.PublicModel != "" {
-		return e.state.PublicModel
-	}
-	if e.state != nil {
-		return e.state.UpstreamModel
-	}
-	return ""
 }
 
 func (e *chatIRStreamEncoder) writeChunk(choices []any, usage map[string]any) error {
@@ -1454,7 +1444,7 @@ func (e *chatIRStreamEncoder) writeChunk(choices []any, usage map[string]any) er
 		"id":      e.id,
 		"object":  "chat.completion.chunk",
 		"created": e.created,
-		"model":   e.modelName(),
+		"model":   e.state.modelName(),
 		"choices": choices,
 	}
 	if usage != nil {
@@ -1491,7 +1481,7 @@ func (e *chatIRStreamEncoder) WriteEvent(ev CanonicalStreamEvent) error {
 			e.sentDone = true
 		}
 		outFrame := ev.RawFrame
-		if pub := e.modelName(); pub != "" && (e.state == nil || pub != e.state.UpstreamModel) {
+		if pub := e.state.modelName(); pub != "" && (e.state == nil || pub != e.state.UpstreamModel) {
 			if projected := ProjectSSEFrame(outFrame, "openai-chat", pub); len(projected) > 0 {
 				outFrame = projected
 			}
@@ -1572,7 +1562,7 @@ func (e *chatIRStreamEncoder) WriteEvent(ev CanonicalStreamEvent) error {
 		}
 		callID := ev.ToolCallID
 		if callID == "" {
-			callID = fmt.Sprintf("call_portico_%d", ev.Index)
+			callID = fmt.Sprintf("call_tollarch_%d", ev.Index)
 		}
 		tc := map[string]any{
 			"index": ev.Index,
@@ -1611,9 +1601,11 @@ func (e *chatIRStreamEncoder) WriteEvent(ev CanonicalStreamEvent) error {
 		if err := e.writeChunk([]any{map[string]any{"index": 0, "delta": map[string]any{}, "finish_reason": finish}}, nil); err != nil {
 			return err
 		}
-		if (e.state == nil || e.state.IncludeUsage) && len(e.latestUse) > 0 {
-			if err := e.writeChunk([]any{}, pricingUsageToChatUsageMap(e.latestUse, e.reasoningTokens)); err != nil {
-				return err
+		if e.state == nil || e.state.IncludeUsage {
+			if usage := pricingUsageToChatUsageMap(e.latestUse, e.reasoningTokens); usage != nil {
+				if err := e.writeChunk([]any{}, usage); err != nil {
+					return err
+				}
 			}
 		}
 		e.sentDone = true
@@ -2172,6 +2164,9 @@ func encodeIRUserPartsToChat(parts []IRPart, origin Protocol) (any, []string, er
 }
 
 func pricingUsageToChatUsageMap(u pricing.Usage, reasoningTokens ...*float64) map[string]any {
+	if output, invalid := usageWithInvalidCacheRead(u, "completion_tokens"); invalid {
+		return output
+	}
 	if len(u) == 0 {
 		return nil
 	}

@@ -11,7 +11,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/caoergou/portico/internal/envyaml"
+	"github.com/caoergou/tollarch/internal/envyaml"
 )
 
 // Kinds of capability a plugin can provide.
@@ -174,7 +174,7 @@ func (m *Manifest) SecretEnv(field string) string {
 	clean := func(s string) string {
 		return strings.ToUpper(regexp.MustCompile(`[^A-Za-z0-9]+`).ReplaceAllString(s, "_"))
 	}
-	return "PORTICO_SECRET_" + clean(m.ID) + "_" + clean(field)
+	return "TOLLARCH_SECRET_" + clean(m.ID) + "_" + clean(field)
 }
 
 // Secret reads a secret field from the in-memory resolver hook first, falling back to the environment.

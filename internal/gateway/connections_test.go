@@ -15,9 +15,9 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/config"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/config"
 )
 
 func TestLoadChannelsNormalizesProvidersWithoutMutatingStore(t *testing.T) {
@@ -170,9 +170,9 @@ func TestLoadedChannelSnapshotsUseBackfilledProvider(t *testing.T) {
 		if len(rows) != 1 || len(rows[0].Attempts) != 1 || rows[0].Attempts[0].SupplierID != "custom-openai" {
 			t.Errorf("ledger did not record the corrected supplier after restart: %+v", rows)
 		}
-		t.Setenv("PORTICO_METRICS_TOKEN", "test-metrics")
+		t.Setenv("TOLLARCH_METRICS_TOKEN", "test-metrics")
 		if code, _, raw := e.do(http.MethodGet, "/metrics", "test-metrics", nil); code != http.StatusOK ||
-			!strings.Contains(raw, `portico_gen_ai_tokens_total{gen_ai_provider_name="custom-openai",gen_ai_request_model="restart-model",gen_ai_token_type="input"} 11`) {
+			!strings.Contains(raw, `tollarch_gen_ai_tokens_total{gen_ai_provider_name="custom-openai",gen_ai_request_model="restart-model",gen_ai_token_type="input"} 11`) {
 			t.Errorf("metrics did not use the corrected supplier after restart: status=%d", code)
 		}
 	})
@@ -306,7 +306,7 @@ func TestConnectionProviderAdminAPI(t *testing.T) {
 
 func connectionTestGateway(t *testing.T) *Gateway {
 	t.Helper()
-	cfg := &config.Config{Database: filepath.Join(t.TempDir(), "portico.db")}
+	cfg := &config.Config{Database: filepath.Join(t.TempDir(), "tollarch.db")}
 	g := New(cfg, nil, nil, catalog.New())
 	if err := g.Access.UseStore(cfg.Database); err != nil {
 		t.Fatal(err)
@@ -336,7 +336,7 @@ func TestSharedConnectionDeploymentEdits(t *testing.T) {
 		t.Fatalf("only the inherited endpoint should change: %+v %v", conn, err)
 	}
 	setBase = conn.clone()
-	setBase.CredentialEnv = "PORTICO_CHANNEL_KEY_GROUP"
+	setBase.CredentialEnv = "TOLLARCH_CHANNEL_KEY_GROUP"
 	conn, err = g.saveConnection(setBase, false)
 	if err != nil || conn.Deployments[0].Revision != 3 || conn.Deployments[1].Revision != 2 {
 		t.Fatalf("credential changes must invalidate all deployments: %+v %v", conn, err)
@@ -352,7 +352,7 @@ func TestSharedConnectionDeploymentEdits(t *testing.T) {
 		{func(c *Connection) { c.Deployments = c.Deployments[:1] }, errBadRequest},
 		{func(c *Connection) { c.Deployments[0].Revision-- }, channelConflict},
 		{func(c *Connection) { c.Deployments[1].ID = c.Deployments[0].ID }, channelConflict},
-		{func(c *Connection) { c.CredentialEnv = "PORTICO_CHANNEL_KEY_OPENAI" }, errBadRequest},
+		{func(c *Connection) { c.CredentialEnv = "TOLLARCH_CHANNEL_KEY_OPENAI" }, errBadRequest},
 		{func(c *Connection) { c.Deployments = append(c.Deployments, Deployment{ID: "new", Enabled: true}) }, errBadRequest},
 	} {
 		change := conn.clone()

@@ -6,7 +6,7 @@ import * as portal from "@/lib/portal"
 import { changeManagedKey, ManagedServiceContents, ManagedServices, managedServicesPath, validManagedServices, type ManagedService, type ManagedServicesData } from "./managed-services"
 
 const account: ManagedService = { id: "svc&one", name: "Weekly <img>", disabled: false, revision: 2,
-  keys: [{ id: "key&one", name: "Scheduler", prefix: "ptc_public" }] }
+  keys: [{ id: "key&one", name: "Scheduler", prefix: "tla_public" }] }
 const ready = () => ({ service_accounts: [account], requests: [
   { id: "request-1", name: "Awaiting approval", status: "pending" as const, revision: 1 },
   { id: "request-2", name: "Declined job", status: "rejected" as const, revision: 2 },
@@ -108,7 +108,7 @@ it("rechecks current management and revision without sending a write for lost, d
 
 it("uses only the member endpoints and the reviewed revision for issue and revoke", async () => {
   const signal = new AbortController().signal
-  const issued = { key: "one-time-test-value", meta: { id: "new-key", name: "job", prefix: "ptc_meta" }, revision: 3 }
+  const issued = { key: "one-time-test-value", meta: { id: "new-key", name: "job", prefix: "tla_meta" }, revision: 3 }
   const api = vi.spyOn(portal, "portalJSON").mockResolvedValueOnce(ready()).mockResolvedValueOnce(issued)
   await expect(changeManagedKey(account, " job ", signal)).resolves.toEqual(issued)
   expect(api).toHaveBeenLastCalledWith("/portal/api/service-accounts/svc%26one/keys", expect.objectContaining({

@@ -30,7 +30,7 @@ run() {
   fi
   local end=$((SECONDS + ${RUN_WAIT:-1200})) place status waits=
   while :; do
-    for place in "/tmp/portico-heavy-check.lock 0" "/tmp/portico-heavy-check-2.lock 8" "/tmp/portico-heavy-check-3.lock 11"; do
+    for place in "/tmp/tollarch-heavy-check.lock 0" "/tmp/tollarch-heavy-check-2.lock 8" "/tmp/tollarch-heavy-check-3.lock 11"; do
       [ "$(awk '/^MemAvailable/ { print int($2 / 1048576) }' /proc/meminfo)" -ge "${place#* }" ] || continue
       exec 9>>"${place% *}"
       if flock -n 9; then
@@ -75,7 +75,7 @@ web() {
     return
   fi
   key=$(git -C "$root" rev-parse HEAD:web)
-  cache=${XDG_CACHE_HOME:-$HOME/.cache}/portico-web-dist
+  cache=${XDG_CACHE_HOME:-$HOME/.cache}/tollarch-web-dist
   mkdir -p "$cache"
   # Whoever comes second waits for the build of the first.
   exec 8>>"$cache/$key.lock"

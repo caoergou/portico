@@ -1,6 +1,6 @@
 import { readPref, writePref } from "./prefs"
 
-export const SETUP_CONTEXT_KEY = "portico-setup-context"
+export const SETUP_CONTEXT_KEY = "tollarch-setup-context"
 export const SETUP_CLIENTS = ["claude", "codex", "gemini-cli", "opencode", "pi", "dsh", "cursor"] as const
 export type SetupClientId = (typeof SETUP_CLIENTS)[number]
 

@@ -122,7 +122,7 @@ export function App() {
     const onPop = (event: PopStateEvent) => {
       // Ask before React unmounts a page with unsaved data. Programmatic
       // navigation (including session rejection) must never be blocked.
-      if (event.isTrusted && !window.dispatchEvent(new Event("portico:before-popstate", { cancelable: true }))) return
+      if (event.isTrusted && !window.dispatchEvent(new Event("tollarch:before-popstate", { cancelable: true }))) return
       setLoc(here())
     }
     // Preserve in-memory authentication and browser history on internal links.
@@ -169,7 +169,7 @@ export function App() {
   const current = sidebarPage(page)
   const title = t(`nav.${current.id}`)
   React.useEffect(() => {
-    if (!cliLogin) document.title = `${title} · Portico`
+    if (!cliLogin) document.title = `${title} · Tollarch`
   }, [title, state.kind, cliLogin])
 
   if (state.kind === "signin") {
@@ -264,9 +264,9 @@ function Brand() {
   // Both marks load once and the theme hides one, so switching never shows a broken image.
   return (
     <span className="flex items-center gap-2 text-sm font-semibold">
-      <img src="/portico-light.svg" alt="" className="size-6 dark:hidden" />
-      <img src="/portico-dark.svg" alt="" className="hidden size-6 dark:block" />
-      Portico
+      <img src="/tollarch-light.svg" alt="" className="size-6 dark:hidden" />
+      <img src="/tollarch-dark.svg" alt="" className="hidden size-6 dark:block" />
+      Tollarch
     </span>
   )
 }

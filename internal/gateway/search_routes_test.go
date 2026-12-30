@@ -10,11 +10,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/category"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/pricing"
-	"github.com/caoergou/portico/internal/quota"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/category"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/pricing"
+	"github.com/caoergou/tollarch/internal/quota"
 )
 
 func TestSearchAutomaticRoutes(t *testing.T) {
@@ -83,7 +83,7 @@ func TestSearchUnreachableModel(t *testing.T) {
 func TestSearchTaskSession(t *testing.T) {
 	eachStore(t, func(t *testing.T, e *env) {
 		slotRoute(t, e, "alpha", 1_000_000, poolReply(chatAPI))
-		limitsRequest(t, e, "PUT", adminSlotsPath, "alice", "", `{"name":"portico/coding","primary_model":"alpha","revision":0}`, 200)
+		limitsRequest(t, e, "PUT", adminSlotsPath, "alice", "", `{"name":"tollarch/coding","primary_model":"alpha","revision":0}`, 200)
 		var hits atomic.Int32
 		searchServer(t, e, func(w http.ResponseWriter, _ *http.Request) {
 			if hits.Add(1) == 1 {
@@ -95,7 +95,7 @@ func TestSearchTaskSession(t *testing.T) {
 		send := func(want int) {
 			r := httptest.NewRequest("POST", "/v1/search", strings.NewReader(searchBody))
 			r.Header.Set("Authorization", "Bearer kb")
-			r.Header.Set("X-Portico-Run-Id", "private-run-1024")
+			r.Header.Set("X-Tollarch-Run-Id", "private-run-1024")
 			w := httptest.NewRecorder()
 			e.g.Handler().ServeHTTP(w, r)
 			e.g.Bus.Wait()
@@ -119,7 +119,7 @@ func TestSearchTaskSession(t *testing.T) {
 				Session taskSummary
 				Steps   []taskStep
 			}
-			if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil || out.Session.Requests != 3 || out.Session.CostMicrodollars["USD"] != *model.Microdollars+8000 || out.Session.PendingCostRows != 1 || len(out.Steps) != 3 || out.Session.Model != "portico/coding" || out.Steps[0].Model != "Web search" || !out.Steps[2].CostPending {
+			if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil || out.Session.Requests != 3 || out.Session.CostMicrodollars["USD"] != *model.Microdollars+8000 || out.Session.PendingCostRows != 1 || len(out.Steps) != 3 || out.Session.Model != "tollarch/coding" || out.Steps[0].Model != "Web search" || !out.Steps[2].CostPending {
 				t.Fatal(err, w.Body)
 			}
 		}
@@ -167,7 +167,7 @@ func TestSearchTaskSession(t *testing.T) {
 		}
 		r := httptest.NewRequest("POST", "/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"web_search","arguments":{"query":"test"}}}`))
 		r.Header.Set("Authorization", "Bearer kb")
-		r.Header.Set("X-Portico-Run-Id", "private-run-1024")
+		r.Header.Set("X-Tollarch-Run-Id", "private-run-1024")
 		w = httptest.NewRecorder()
 		e.g.Handler().ServeHTTP(w, r)
 		e.g.Bus.Wait()

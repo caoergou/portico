@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <script id="site-language">
 (() => {
-  const key = 'portico.site.language';
+  const key = 'tollarch.site.language';
   const directory = location.pathname.endsWith('/');
   if (directory && document.documentElement.lang === 'en') {
     let choice;
@@ -48,25 +48,25 @@
 </script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Check when to retry a 402 or look up a request ID and its cost.">
-  <title>Investigate a request — Portico Docs</title>
-  <link rel="canonical" href="https://eric.run.place/portico/site-docs/inspect-request.html">
-  <link rel="sitemap" type="application/xml" href="https://eric.run.place/portico/sitemap.xml">
-  <link rel="alternate" hreflang="en" href="https://eric.run.place/portico/site-docs/inspect-request.html">
-  <link rel="alternate" hreflang="zh-CN" href="https://eric.run.place/portico/zh/site-docs/inspect-request.html">
+  <title>Investigate a request — Tollarch Docs</title>
+  <link rel="canonical" href="https://eric.run.place/tollarch/site-docs/inspect-request.html">
+  <link rel="sitemap" type="application/xml" href="https://eric.run.place/tollarch/sitemap.xml">
+  <link rel="alternate" hreflang="en" href="https://eric.run.place/tollarch/site-docs/inspect-request.html">
+  <link rel="alternate" hreflang="zh-CN" href="https://eric.run.place/tollarch/zh/site-docs/inspect-request.html">
   <link rel="describedby" href="../llms.txt">
   <link rel="alternate" type="text/markdown" href="../guide/inspect-request.md">
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%7Bfill%3A%2326262b%3Bstroke%3A%2374747d%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%23111113%22%2F%3E%3Cpath%20d%3D%22M8%2019v-6a5%205%200%200%201%2010%200v6m-5%200v-5%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%3Afirst-of-type%7Bfill%3A%23231f42%3Bstroke%3A%236d64b8%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%231b1833%22%2F%3E%3Cpath%20fill%3D%22%23fff%22%20d%3D%22M5.5%2020.4V12.6a7.5%207.5%200%200%201%2015%200h-3.75a3.75%203.75%200%200%200-7.5%200v7.8H5.5Z%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2214.1%22%20width%3D%223.75%22%20height%3D%222.4%22%20rx%3D%220.55%22%20fill%3D%22%23b6adff%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2217.9%22%20width%3D%223.75%22%20height%3D%222.5%22%20rx%3D%220.55%22%20fill%3D%22%23fff%22%2F%3E%3C%2Fsvg%3E">
   <link rel="stylesheet" href="../assets/landing.css">
 </head>
 <body>
   <header class="site-header">
     <div class="bar">
-      <a class="mark" href="../index.html"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%7Bfill%3A%2326262b%3Bstroke%3A%2374747d%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%23111113%22%2F%3E%3Cpath%20d%3D%22M8%2019v-6a5%205%200%200%201%2010%200v6m-5%200v-5%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E" alt="">Portico</a>
+      <a class="mark" href="../index.html"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%3Afirst-of-type%7Bfill%3A%23231f42%3Bstroke%3A%236d64b8%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%231b1833%22%2F%3E%3Cpath%20fill%3D%22%23fff%22%20d%3D%22M5.5%2020.4V12.6a7.5%207.5%200%200%201%2015%200h-3.75a3.75%203.75%200%200%200-7.5%200v7.8H5.5Z%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2214.1%22%20width%3D%223.75%22%20height%3D%222.4%22%20rx%3D%220.55%22%20fill%3D%22%23b6adff%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2217.9%22%20width%3D%223.75%22%20height%3D%222.5%22%20rx%3D%220.55%22%20fill%3D%22%23fff%22%2F%3E%3C%2Fsvg%3E" alt="">Tollarch</a>
       <nav>
         <a class="wide-nav" href="../index.html#quickstart">Quick Start</a>
-        <a class="wide-nav" href="../index.html#why-portico">What it does</a>
+        <a class="wide-nav" href="../index.html#why-tollarch">What it does</a>
         <a href="../index.html#docs" class="active">Docs</a>
-        <a href="https://github.com/caoergou/portico">GitHub</a>
+        <a href="https://github.com/caoergou/tollarch">GitHub</a>
         <a class="lang-pill" href="../zh/site-docs/inspect-request.html" hreflang="zh-CN" lang="zh-CN">中文</a>
       </nav>
     </div>
@@ -77,7 +77,7 @@
       <div class="nav-group">
         <p class="nav-group-title">Get started</p>
         <ul class="nav-list">
-          <li><a href="install.html">Install Portico</a></li>
+          <li><a href="install.html">Install Tollarch</a></li>
           <li><a href="connect-provider.html">Connect a provider</a></li>
           <li><a href="member-setup.html">Connect people and service accounts</a></li>
           <li><a href="shared-budget.html">Check a shared budget</a></li>
@@ -111,7 +111,7 @@
       </div>
     </aside>
     <article class="docs-article task-guide">
-      <div class="docs-breadcrumb">Operations · <a href="https://github.com/caoergou/portico/blob/main/docs/guide/inspect-request.md">Markdown</a></div>
+      <div class="docs-breadcrumb">Operations · <a href="https://github.com/caoergou/tollarch/blob/main/docs/guide/inspect-request.md">Markdown</a></div>
       <h1 id="inspect-a-request">Inspect a request</h1>
 <p><strong><code>402 budget_exhausted</code>? Don’t retry yet.</strong> <strong>The blocked attempt costs nothing.</strong> If a fallback was blocked, look up earlier attempts by request ID. Completed steps and retries may cost money.</p>
 <p>Once spending is enabled and the hold fits, <strong>retry only the unfinished step</strong>. <a href="#402-which-limit-blocked-the-request">Check when to retry</a>.</p>
@@ -127,7 +127,7 @@
 <h3 id="get-the-request-id">Get the request ID</h3>
 </summary>
 <ul>
-<li>Copy <code>X-Portico-Request-Id</code> from the gateway response headers or <code>request_id</code> from a JSON error. For an agent, use the response from the failed step.</li>
+<li>Copy <code>X-Tollarch-Request-Id</code> from the gateway response headers or <code>request_id</code> from a JSON error. For an agent, use the response from the failed step.</li>
 <li><strong>My usage</strong> (<code>/usage</code>) also lets you copy the ID from a request. The message for an administrator includes the model, time, result and record link. It omits request content and keys. Send it yourself after copying.</li>
 <li><strong>An ID but no record?</strong> Check the account, date range and filters. Early refusals can have an ID without a usage entry or request record. These include authentication failures (<code>401</code>), incomplete setup (<code>503</code>), unknown model names and malformed JSON rejected before recording.</li>
 </ul>
@@ -138,7 +138,7 @@
 <h3 id="402-check-limits-and-holds">402 · Check limits and holds</h3>
 </summary>
 <p><a id="402-which-limit-blocked-the-request"></a></p>
-<p><strong>Check all attempts for the request.</strong> The blocked attempt never left Portico. Check the results and costs of any earlier attempts before trying again.</p>
+<p><strong>Check all attempts for the request.</strong> The blocked attempt never left Tollarch. Check the results and costs of any earlier attempts before trying again.</p>
 <ol>
 <li>Administrators compare <strong>Limit at the time</strong>, <strong>Spent</strong>, <strong>Already reserved</strong> and <strong>This request needed</strong>. For example, $100 minus $90 spent and $8 reserved leaves $2. A $3 reservation fails.</li>
 <li>Follow <strong>View current limit</strong> or <strong>View key</strong> when available. The settings may have changed. Today’s balance cannot tell you how much was available if an older record lacks details.</li>
@@ -152,6 +152,23 @@
 <li>If <code>error.reason</code> is <code>paused</code>, ask an admin to check the source. For a zero default, adjust the default or the personal limit. For a paused person or group, verify the saved limits before selecting <strong>Resume spending</strong>.</li>
 <li><code>key.total</code> is the key’s lifetime spending cap. It never resets. Check how much is left on that key.</li>
 </ul>
+</details>
+<details>
+<summary>
+<h3 id="408-did-the-upload-finish">408 · Did the upload finish?</h3>
+</summary>
+<p><strong>Tollarch’s <code>upload_incomplete</code> means this attempt never reached a provider.</strong> Check your connection and the client’s timeout before retrying. A proxy can also return a timeout. If you only saw a disconnect or a proxy error, check the request record before sending the same work again.</p>
+<p><strong>Administrator</strong> · If the request appears in <strong>Request records</strong>, open it and check <strong>Upload from client</strong>. This shows the bytes Tollarch read and how long that took. If a proxy collected the body first, the client may have waited much longer.</p>
+<p><strong>No record?</strong> Token counts, for example, can return this error without a request record. Look for <code>body_bytes</code> and <code>upload_ms</code> in the gateway log by request ID or by time and path. If there is a proxy, check its status and timing too.</p>
+<h4 id="clients-in-another-region">Clients in another region</h4>
+<p>At 20 KiB/s, uploading 2 MiB takes about 102 seconds. Tollarch’s default HTTP/1.1 server allows 10 seconds for headers and 60 seconds for headers and body together. A long conversation may cross that limit on every turn.</p>
+<p>For a team far from the gateway, a trusted HTTPS reverse proxy near the team can <strong>buffer the request</strong> before forwarding it over a faster link. This can prevent the timeout. The client still has to upload the whole request.</p>
+<ul>
+<li>Forward the model paths your clients use under <code>/v1/</code> and <code>/v1beta/</code> (Gemini). For monitoring, use <code>GET /healthz</code> for liveness and <code>GET /readyz</code> for readiness. Keep sign-in, setup codes and the console on the main address.</li>
+<li>Use HTTPS from the client to the proxy and from the proxy to the gateway’s HTTPS endpoint. Preserve the method, path, query, credentials and <a href="install.html#public-url-https-reverse-proxy-and-trusted-proxies">gateway’s <code>Host</code> header</a>. Keep credentials and request content out of logs. Restrict access to temporary files if the proxy buffers to disk.</li>
+<li>Check the client and proxy timeouts and body size limits. Disable automatic retries of model calls. Turn <strong>response buffering off</strong> so streamed tokens arrive as they are generated.</li>
+</ul>
+<p>Use a simulated provider to compare a small request with a larger one on the same route. Compare the time the client waited with the upload time Tollarch recorded.</p>
 </details>
 <details>
 <summary>
@@ -199,7 +216,7 @@
 </summary>
 <p><strong>Yes.</strong> Check whether the provider received the request, then look at the charge.</p>
 <ul>
-<li><strong>Not billed</strong> · Portico stopped the request before sending it, or the provider refused it without reporting usage, for example with HTTP <code>429</code>. These refusals stay out of the unknown cost counts on <strong>Providers</strong> and <strong>Models</strong>.</li>
+<li><strong>Not billed</strong> · Tollarch stopped the request before sending it, or the provider refused it without reporting usage, for example with HTTP <code>429</code>. These refusals stay out of the unknown cost counts on <strong>Providers</strong> and <strong>Models</strong>.</li>
 <li><strong>An amount</strong> · Review the usage and cost breakdown. For a model added in the console, a backup provider’s charge appears in the same record.</li>
 <li><strong>Pending</strong> · Check the amount still held and when it will be released. Releasing a hold restores available budget. Check the provider invoice for the actual charge.</li>
 </ul>
@@ -237,7 +254,7 @@
 <h3 id="how-do-i-set-a-run-id-and-compare-costs">How do I set a run ID and compare costs?</h3>
 </summary>
 <p><a id="trace-one-run-of-a-job"></a></p>
-<p>The client picks a new ID for each run. For one weekly report, the agent adds the <code>X-Portico-Run-Id: report-42</code> header to both requests. Portico returns a distinct <code>X-Portico-Request-Id</code> for each one.</p>
+<p>The client picks a new ID for each run. For one weekly report, the agent adds the <code>X-Tollarch-Run-Id: report-42</code> header to both requests. Tollarch returns a distinct <code>X-Tollarch-Request-Id</code> for each one.</p>
 <table>
 <thead>
 <tr>
@@ -278,11 +295,11 @@
 <h4 id="mark-a-run-and-pause-new-requests">Mark a run and pause new requests</h4>
 </summary>
 <ul>
-<li>Use a fresh opaque ID per run. It applies only to the member or service account sending it. Portico stores a hash of the marker. Keep the request ID for looking up a single call.</li>
-<li>Send the run header once per request and omit <code>X-Portico-Session-Id</code>. Use up to 4096 bytes without spaces, commas or control characters. Keep names, keys and prompts out of IDs. See the <a href="api.html">API reference</a>.</li>
+<li>Use a fresh opaque ID per run. It applies only to the member or service account sending it. Tollarch stores a hash of the marker. Keep the request ID for looking up a single call.</li>
+<li>Send the run header once per request and omit <code>X-Tollarch-Session-Id</code>. Use up to 4096 bytes without spaces, commas or control characters. Keep names, keys and prompts out of IDs. See the <a href="api.html">API reference</a>.</li>
 <li>For models added in the console, provider attempts for one call share a request ID. A statically configured model without a hold can have a different request ID for each attempt.</li>
 <li><strong>Before pausing</strong>, check for a distinct run or session ID. A shared prompt cache key cannot identify a job. Time-window estimates cannot be paused or used for exact cost allocation.</li>
-<li>A pause blocks later matching requests. Calls already sent may still incur charges. Portico cannot stop an external job. Check the system running it for completion and output quality.</li>
+<li>A pause blocks later matching requests. Calls already sent may still incur charges. Tollarch cannot stop an external job. Check the system running it for completion and output quality.</li>
 </ul>
 </details>
 </details>
@@ -291,7 +308,7 @@
 <summary>
 <h3 id="filter-requests-tests-and-csv-exports">Filter requests, tests and CSV exports</h3>
 </summary>
-<p>In <strong>Request records</strong> (<code>/traces</code>), search by ID, member, model or service account name. If Portico cannot read service account names, matches may be missing and the CSV for that search is unavailable.</p>
+<p>In <strong>Request records</strong> (<code>/traces</code>), search by ID, member, model or service account name. If Tollarch cannot read service account names, matches may be missing and the CSV for that search is unavailable.</p>
 <ul>
 <li>Select a period. Filter by result, cost, type, member, model, provider, client, origin, IP address or <strong>Several attempts</strong>. On a phone, select <strong>Filters</strong>. Use × to remove one filter. <strong>Clear filters</strong> preserves the search and dates.</li>
 <li>Search and filters cover all pages, including tool calls. Select a chart bar to narrow the period. <strong>Export CSV</strong> includes all matching records.</li>
@@ -317,7 +334,7 @@
 <li><strong>Adjusted for this provider</strong> · A conversion from Anthropic to OpenAI format can affect cost, the answer or neither. Changes are grouped by impact. Copy <strong>Technical codes</strong> for a bug report.</li>
 <li><strong>What happened</strong> · Review providers tried in order, status codes, timing, reasons and skipped providers. For an interruption, check the time of each step.</li>
 <li><strong>Original reply from the provider</strong> · Review the status line, headers and redacted error body. See “Privacy boundary” below for what is kept. An administrator test also shows the test request with its key removed.</li>
-<li><strong>Usage</strong> and <strong>Other information</strong> · Review tokens, cost breakdown, request IDs, provider account, network path and why Portico stayed with one provider. Older records flag missing data.</li>
+<li><strong>Usage</strong> and <strong>Other information</strong> · Review tokens, cost breakdown, request IDs, provider account, network path and why Tollarch stayed with one provider. Older records flag missing data.</li>
 </ul>
 <p>Use the button beside the request ID to copy it. <strong>Copy link</strong> at the top shares the record with another administrator.</p>
 </details>
@@ -340,7 +357,7 @@
 <ol>
 <li>Open <strong>Settings</strong> → <strong>Safety guardrails</strong> (<code>/settings?tab=guardrails</code>). Pick the action for all kinds, such as reversible redaction, blocking, recording only or turning checks off.</li>
 <li>
-<p>Toggle individual key kinds and personal data groups. By default Portico checks all key types and leaves personal data checks off. It always checks Portico keys while the guardrail is on.</p>
+<p>Toggle individual key kinds and personal data groups. By default Tollarch checks all key types and leaves personal data checks off. It always checks Tollarch keys while the guardrail is on.</p>
 <ul>
 <li><strong>Email address</strong> (<code>EMAIL</code>).</li>
 <li><strong>Phone number</strong>: mainland China mobile numbers (<code>CN_PHONE</code>), international numbers with <code>+</code> and a country code (<code>INTL_PHONE</code>), and North American numbers with brackets or hyphens (<code>US_PHONE</code>). In a text that contains a diff (a line that starts with <code>@@ -</code>, <code>diff --git</code> or a fenced block opened with <code>```diff</code>), a <code>+</code> at the start of a line directly followed by four or more digits is read as an added line, so <code>INTL_PHONE</code> does not match it; a mainland China mobile number written this way still matches <code>CN_PHONE</code>. In text without such a marker the same line matches <code>INTL_PHONE</code> when it has 8 to 15 digits (exactly 11 for <code>+1</code> and <code>+7</code>; in a <code>+1</code> number the area code and the exchange code must each start with 2 to 9 and not end in <code>11</code>). A short number that follows an international phone number after a space can be covered with it.</li>
@@ -368,20 +385,20 @@
 <li>Switches to backups · <code>GET /admin/api/stats/routing?from=&lt;YYYY-MM-DD&gt;&amp;to=&lt;YYYY-MM-DD&gt;</code></li>
 </ul>
 <p>CSV date filters select whole UTC days. RFC 3339 timestamps select exact times and exclude the <code>to</code> instant.</p>
-<p>After an outbound model attempt, <code>X-Portico-Provider</code> identifies the provider that responded or produced the final error. <code>X-Portico-Fallback-From</code> lists earlier failed provider IDs in order without duplicates. Hiding providers omits both headers and keeps the request ID.</p>
+<p>After an outbound model attempt, <code>X-Tollarch-Provider</code> identifies the provider that responded or produced the final error. <code>X-Tollarch-Fallback-From</code> lists earlier failed provider IDs in order without duplicates. Hiding providers omits both headers and keeps the request ID.</p>
 </details>
 <details>
 <summary>
 <h3 id="privacy-boundary">Privacy boundary</h3>
 </summary>
-<p>Portico keeps conversations, tool arguments and model replies out of usage records, CSV exports and server logs. Members see sanitized errors. Personal keys, provider keys and proxy credentials stay out of logs, request records and errors.</p>
+<p>Tollarch keeps conversations, tool arguments and model replies out of usage records, CSV exports and server logs. Members see sanitized errors. Personal keys, provider keys and proxy credentials stay out of logs, request records and errors.</p>
 <details>
 <summary>
 <h4 id="provider-error-bodies">Provider error bodies</h4>
 </summary>
 <ul>
 <li>Only administrators can read a stored error reply. Its body is limited to 64 KiB and deleted with the record. Server logs get only the status and error code.</li>
-<li>Before storage, Portico replaces keys with <strong>Key removed</strong>. It compares the reply with the member’s request and replaces matching text with <strong>Member input removed</strong>. It can detect shortened, escaped and partial quotes.</li>
+<li>Before storage, Tollarch replaces keys with <strong>Key removed</strong>. It compares the reply with the member’s request and replaces matching text with <strong>Member input removed</strong>. It can detect shortened, escaped and partial quotes.</li>
 <li>When comparison is unsafe for audio uploads, large requests, non-text replies or possible model output, the body is omitted. The record says why. A failed write leaves settlement intact.</li>
 <li>Translations, summaries, rewording, Base64 and altered letters can escape detection. Without quotes, the comparison can miss words under 12 letters, phrases under about 12 letters containing a common word, fewer than 4 Chinese characters or numbers under 6 digits.</li>
 <li>A provider can also embed model output in an HTTP error of 400 or higher. That text can remain. Limit administrator access to people allowed to read it.</li>
@@ -393,9 +410,9 @@
 </summary>
 <ul>
 <li>Records include the client’s name from a fixed list, its version using digits and dots, and its source IP. The raw <code>User-Agent</code> is never stored, logged or displayed.</li>
-<li>Only administrators see other people’s addresses in request records, the request CSV and member keys. The server command <code>portico-server requests</code> also shows them. Members see the last address of each key they own. Member lists and metrics contain no addresses.</li>
+<li>Only administrators see other people’s addresses in request records, the request CSV and member keys. The server command <code>tollarch-server requests</code> also shows them. Members see the last address of each key they own. Member lists and metrics contain no addresses.</li>
 <li>Behind a reverse proxy, list it in <a href="install.html"><code>trusted_proxies</code></a> or the address shown is the proxy’s. Select a public IPv4 address for the estimated country, region, city and network operator. VPNs, proxies and cloud servers show the exit location.</li>
-<li>Private networks show <strong>Internal address</strong>. Missing results, including IPv6, show <strong>No location data</strong>. Portico uses local data on demand, stores no location and sends the address to no third party.</li>
+<li>Private networks show <strong>Internal address</strong>. Missing results, including IPv6, show <strong>No location data</strong>. Tollarch uses local data on demand, stores no location and sends the address to no third party.</li>
 </ul>
 </details>
 <details>
@@ -403,11 +420,11 @@
 <h4 id="sign-ins-and-retention">Sign-ins and retention</h4>
 </summary>
 <ul>
-<li>By default Portico removes the IP after 90 days and keeps the request. <strong>Not recorded</strong> can also mean an older version did not collect it. A key’s last address expires 90 days after it was last seen, even for active keys.</li>
+<li>By default Tollarch removes the IP after 90 days and keeps the request. <strong>Not recorded</strong> can also mean an older version did not collect it. A key’s last address expires 90 days after it was last seen, even for active keys.</li>
 <li>Browser records include browser, system, sign-in method and time, last activity (updated at most every 5 minutes) and last known IP. A possible proxy address is ignored.</li>
 <li>Members can review and end sessions in <strong>Account</strong>. Administrators use the member’s page. Sign-out is immediate. Records and addresses remain for the same period after last activity.</li>
-<li>Computers using <code>portico login</code> show their name, system and key’s last address. <strong>Change history</strong> records who ended a session, its browser and system, and the key name and system on CLI sign-in (<code>cli_login.collect</code>). These entries contain no IP and stay indefinitely.</li>
-<li>Set <code>ip_retention_days</code> in <code>portico.yaml</code> or <code>PORTICO_IP_RETENTION_DAYS</code> to 1–3650 days. Portico checks at startup and hourly. Database backups keep the data they held.</li>
+<li>Computers using <code>tollarch login</code> show their name, system and key’s last address. <strong>Change history</strong> records who ended a session, its browser and system, and the key name and system on CLI sign-in (<code>cli_login.collect</code>). These entries contain no IP and stay indefinitely.</li>
+<li>Set <code>ip_retention_days</code> in <code>tollarch.yaml</code> or <code>TOLLARCH_IP_RETENTION_DAYS</code> to 1–3650 days. Tollarch checks at startup and hourly. Database backups keep the data they held.</li>
 </ul>
 </details>
 </details>
@@ -430,15 +447,15 @@
     </aside>
   </div>
   <footer class="site-footer">
-    <div>Portico · A self-hosted AI gateway for your organization</div>
+    <div>Tollarch · A self-hosted AI gateway for your organization</div>
     <div class="footer-links">
       <a href="../index.html#docs">Docs</a>
       <a href="../site-docs/invariants.html">Invariants</a>
       <a href="../site-docs/known-limitations.html">Known Limitations</a>
       <a href="../sitemap.xml">Sitemap</a>
-      <a href="https://github.com/caoergou/portico/releases">Releases</a>
-      <a href="https://github.com/caoergou/portico/blob/main/SECURITY.md">Security</a>
-      <a href="https://github.com/caoergou/portico/blob/main/LICENSE">Apache-2.0</a>
+      <a href="https://github.com/caoergou/tollarch/releases">Releases</a>
+      <a href="https://github.com/caoergou/tollarch/blob/main/SECURITY.md">Security</a>
+      <a href="https://github.com/caoergou/tollarch/blob/main/LICENSE">Apache-2.0</a>
     </div>
   </footer>
 <script>

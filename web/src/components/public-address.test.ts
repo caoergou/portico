@@ -8,11 +8,11 @@ import { AccountError } from "@/pages/signin/account"
 import { authenticate } from "@/pages/signin/data"
 import { PortalErrorView } from "./portal"
 
-const expected = "https://portico.example.test:8443"
+const expected = "https://tollarch.example.test:8443"
 const send = vi.fn<typeof fetch>()
 function reject(expected_origin: unknown = expected, code = "origin_mismatch") {
   send.mockResolvedValueOnce(Response.json({ error: { code, type: code, expected_origin, message: "private response" } },
-    { status: 403, headers: { "X-Portico-Request-Id": "req-address" } }))
+    { status: 403, headers: { "X-Tollarch-Request-Id": "req-address" } }))
 }
 
 function render(node: ReactNode, locale = "en") {
@@ -33,7 +33,7 @@ afterEach(() => {
 it("identifies the console address before offering passwords, keys or OIDC, without sending a return path", async () => {
   reject()
   const error = await portalJSON("/auth/info").catch(e => e)
-  expect(new Headers(send.mock.calls[0][1]?.headers).get("X-Portico-Console-Origin")).toBe("https://old.test")
+  expect(new Headers(send.mock.calls[0][1]?.headers).get("X-Tollarch-Console-Origin")).toBe("https://old.test")
   const html = render(createElement(PortalErrorView, { error }))
   expect(html).toContain("public URL")
   expect(html).toContain(`href="${expected}"`)
@@ -41,7 +41,7 @@ it("identifies the console address before offering passwords, keys or OIDC, with
   expect(html).not.toMatch(/private|next=|access/)
   reject()
   await portalFetch("/portal/api/me")
-  expect(new Headers(send.mock.calls[1][1]?.headers).has("X-Portico-Console-Origin")).toBe(false)
+  expect(new Headers(send.mock.calls[1][1]?.headers).has("X-Tollarch-Console-Origin")).toBe(false)
 })
 
 it("keeps the same correction and request ID on sign-in, demo choices and member and admin changes", async () => {
@@ -77,7 +77,7 @@ it("shows HTTP as text and never exposes arbitrary destinations or other refusal
   expect(http).toContain("http://localhost:8080")
   expect(http).not.toContain("href=")
   for (const origin of [null, ["private"], "javascript:private", "//private", expected + "/private", expected + "?private",
-    expected + "#private", "https://user:private@portico.test", "https://private\\@portico.test", "<img src=private>"]) {
+    expected + "#private", "https://user:private@tollarch.test", "https://private\\@tollarch.test", "<img src=private>"]) {
     const html = await show(origin)
     expect(html).not.toMatch(/href=|private|<img|have access/)
     expect(html).toContain("administrator")

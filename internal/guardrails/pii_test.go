@@ -563,7 +563,7 @@ func TestIntlPhoneCountryCodeJoinedToAreaCode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	placeholder := regexp.MustCompile(`<<PORTICO_SECRET_[A-Z0-9_]+_[0-9a-f]{8}>>`)
+	placeholder := regexp.MustCompile(`<<TOLLARCH_SECRET_[A-Z0-9_]+_[0-9a-f]{8}>>`)
 	// 分段拼接，避免源码里出现完整号码。
 	numbers := []string{
 		"+44" + "7946" + " " + "095812",             // 英国手机

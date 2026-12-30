@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 // The charge is settled whatever happens to the text beside it.
@@ -50,7 +50,7 @@ func TestSettlementSurvivesAFailedTextWrite(t *testing.T) {
 			fmt.Fprint(w, `{"error":{"message":"refused marker"}}`)
 		})
 		w := pinCall(e, "kb", "/v1/chat/completions", `{"model":"team-code","messages":[{"role":"user","content":"hi"}]}`, nil)
-		row, record = auditRecord(t, e, w.Header().Get("X-Portico-Request-Id"))
+		row, record = auditRecord(t, e, w.Header().Get("X-Tollarch-Request-Id"))
 		if row.Status != "error" || len(row.Attempts) != 1 || row.Attempts[0].HTTPStatus != 400 || len(row.Exchanges) != 0 {
 			t.Errorf("record = %s", record)
 		}
@@ -82,7 +82,7 @@ func TestReplyHeadersNeverRepeatTheMember(t *testing.T) {
 				fmt.Fprint(w, `{"id":"c","object":"chat.completion","choices":[{"index":0,"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],"usage":{"prompt_tokens":7,"completion_tokens":3}}`)
 			})
 			w := pinCall(e, "kb", "/v1/chat/completions", markedRequests["openai-chat"].body, nil)
-			_, record := auditRecord(t, e, w.Header().Get("X-Portico-Request-Id"))
+			_, record := auditRecord(t, e, w.Header().Get("X-Tollarch-Request-Id"))
 			for place, content := range map[string]string{"record": record, "database": disk(), "log": logs.String()} {
 				for _, marker := range markers {
 					if strings.Contains(content, marker) {

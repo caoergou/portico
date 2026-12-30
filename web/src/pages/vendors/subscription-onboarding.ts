@@ -83,7 +83,7 @@ export function modelNames(models: string[], accounts: Account[], aliases: Map<s
 
 // Idempotent account identity for the two writes. A lost response, including
 // one followed by a stale replica read, must never allocate a new account.
-const receipt = "portico.subscription.onboarding.v1"
+const receipt = "tollarch.subscription.onboarding.v1"
 
 export function pendingDraft() {
   try {

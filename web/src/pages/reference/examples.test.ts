@@ -32,13 +32,13 @@ describe("member API examples", () => {
   it.each(cases)("uses the %s payload and header in all examples", (protocol, path, header, field, method) => {
     for (const format of ["curl", "powershell"] as const) {
       const snippet = example(base, protocol, "team/text", format, "Hello")
-      for (const part of [base + path, header, "PORTICO_API_KEY", field]) expect(snippet).toContain(part)
+      for (const part of [base + path, header, "TOLLARCH_API_KEY", field]) expect(snippet).toContain(part)
       if (protocol === "anthropic") expect(snippet).toContain("anthropic-version")
       expect(snippet).not.toContain("?key=")
     }
     const sdk = example(base, protocol, "team/text", "python", hostile)
     expect(sdk).toContain('model="team/text"')
-    expect(sdk).toContain('os.environ["PORTICO_API_KEY"]')
+    expect(sdk).toContain('os.environ["TOLLARCH_API_KEY"]')
     expect(sdk).toContain(JSON.stringify(hostile))
     expect(sdk).toContain(method)
     if (protocol === "openai-chat") expect(sdk).toContain("max_tokens=256")

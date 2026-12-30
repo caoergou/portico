@@ -6,12 +6,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
+	"github.com/caoergou/tollarch/internal/access"
 )
 
 func TestRollupsSettleAtomicallyAndSurvivePrune(t *testing.T) {
 	ctx := context.Background()
-	st, err := access.OpenSQLiteStore(filepath.Join(t.TempDir(), "portico.db"))
+	st, err := access.OpenSQLiteStore(filepath.Join(t.TempDir(), "tollarch.db"))
 	if err != nil {
 		t.Fatalf("OpenSQLiteStore: %v", err)
 	}

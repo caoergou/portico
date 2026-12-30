@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/config"
+	"github.com/caoergou/tollarch/internal/config"
 )
 
 func identitySyncConfig() *config.Config {
@@ -40,7 +40,7 @@ func openIdentityTestStore(t *testing.T, cfg *config.Config, path string) *Servi
 func TestOIDCIdentitySync(t *testing.T) {
 	parent := t
 	cfg := identitySyncConfig()
-	path := filepath.Join(t.TempDir(), "portico.db")
+	path := filepath.Join(t.TempDir(), "tollarch.db")
 	s := openIdentityTestStore(t, cfg, path)
 	ctx := context.Background()
 	const user = "manual-user"
@@ -121,7 +121,7 @@ func TestOIDCIdentitySync(t *testing.T) {
 func TestOIDCIdentityUpgrade(t *testing.T) {
 	cfg := identitySyncConfig()
 	cfg.Users["manual-user"] = config.User{Groups: []string{"pilot", "legacy-admin"}}
-	path := filepath.Join(t.TempDir(), "portico.db")
+	path := filepath.Join(t.TempDir(), "tollarch.db")
 	// 以旧版的 principals 和 api_keys 写入方式构造数据，移除本卡的新表。
 	old := openIdentityTestStore(t, cfg, path)
 	if ok, err := old.EnsureUser("old-member", "Fixture", "", []string{"members"}); !ok || err != nil {
@@ -177,7 +177,7 @@ func TestOIDCGroupSyncDisabled(t *testing.T) {
 
 // A member is only said to have joined by single sign-on when a record of such a sign-in exists.
 func TestJoinedNeedsEvidence(t *testing.T) {
-	s := openIdentityTestStore(t, identitySyncConfig(), filepath.Join(t.TempDir(), "portico.db"))
+	s := openIdentityTestStore(t, identitySyncConfig(), filepath.Join(t.TempDir(), "tollarch.db"))
 	ctx := t.Context()
 	if ok, err := s.SyncOIDCIdentity(ctx, "erin", "", "", nil, []string{"employee"}, "test-request"); !ok || err != nil {
 		t.Fatalf("sync = %v, %v", ok, err)

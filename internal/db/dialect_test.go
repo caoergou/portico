@@ -114,63 +114,63 @@ func TestParseDatabaseURLValid(t *testing.T) {
 		},
 		{
 			name:           "sqlite file url",
-			raw:            "sqlite:///var/lib/portico/portico.db",
+			raw:            "sqlite:///var/lib/tollarch/tollarch.db",
 			wantDialect:    DialectSQLite,
-			wantPath:       "/var/lib/portico/portico.db",
+			wantPath:       "/var/lib/tollarch/tollarch.db",
 			wantMemory:     false,
-			wantSQLitePath: "/var/lib/portico/portico.db",
-			wantRedacted:   "sqlite:///var/lib/portico/portico.db",
+			wantSQLitePath: "/var/lib/tollarch/tollarch.db",
+			wantRedacted:   "sqlite:///var/lib/tollarch/tollarch.db",
 		},
 		{
 			name:           "sqlite relative url",
-			raw:            "sqlite://./data/portico.db",
+			raw:            "sqlite://./data/tollarch.db",
 			wantDialect:    DialectSQLite,
-			wantPath:       "./data/portico.db",
+			wantPath:       "./data/tollarch.db",
 			wantMemory:     false,
-			wantSQLitePath: "./data/portico.db",
-			wantRedacted:   "./data/portico.db",
+			wantSQLitePath: "./data/tollarch.db",
+			wantRedacted:   "./data/tollarch.db",
 		},
 		{
 			name:           "plain absolute sqlite path",
-			raw:            "/var/lib/portico/portico.db",
+			raw:            "/var/lib/tollarch/tollarch.db",
 			wantDialect:    DialectSQLite,
-			wantPath:       "/var/lib/portico/portico.db",
+			wantPath:       "/var/lib/tollarch/tollarch.db",
 			wantMemory:     false,
-			wantSQLitePath: "/var/lib/portico/portico.db",
-			wantRedacted:   "sqlite:///var/lib/portico/portico.db",
+			wantSQLitePath: "/var/lib/tollarch/tollarch.db",
+			wantRedacted:   "sqlite:///var/lib/tollarch/tollarch.db",
 		},
 		{
 			name:           "plain relative sqlite path",
-			raw:            "data/portico.db",
+			raw:            "data/tollarch.db",
 			wantDialect:    DialectSQLite,
-			wantPath:       "data/portico.db",
+			wantPath:       "data/tollarch.db",
 			wantMemory:     false,
-			wantSQLitePath: "data/portico.db",
-			wantRedacted:   "data/portico.db",
+			wantSQLitePath: "data/tollarch.db",
+			wantRedacted:   "data/tollarch.db",
 		},
 		{
 			name:         "postgres url",
-			raw:          "postgres://portico:supersecret@db.internal:5432/portico?sslmode=require",
+			raw:          "postgres://tollarch:supersecret@db.internal:5432/tollarch?sslmode=require",
 			wantDialect:  DialectPostgres,
 			wantPath:     "",
 			wantMemory:   false,
-			wantRedacted: "postgres://portico:REDACTED@db.internal:5432/portico?sslmode=require",
+			wantRedacted: "postgres://tollarch:REDACTED@db.internal:5432/tollarch?sslmode=require",
 		},
 		{
 			name:         "postgresql url",
-			raw:          "postgresql://portico:supersecret@db.internal/portico",
+			raw:          "postgresql://tollarch:supersecret@db.internal/tollarch",
 			wantDialect:  DialectPostgres,
 			wantPath:     "",
 			wantMemory:   false,
-			wantRedacted: "postgresql://portico:REDACTED@db.internal/portico",
+			wantRedacted: "postgresql://tollarch:REDACTED@db.internal/tollarch",
 		},
 		{
 			name:         "postgres unix socket host query",
-			raw:          "postgres://portico@/portico?host=/var/run/postgresql",
+			raw:          "postgres://tollarch@/tollarch?host=/var/run/postgresql",
 			wantDialect:  DialectPostgres,
 			wantPath:     "",
 			wantMemory:   false,
-			wantRedacted: "postgres://portico@/portico?host=/var/run/postgresql",
+			wantRedacted: "postgres://tollarch@/tollarch?host=/var/run/postgresql",
 		},
 	}
 
@@ -209,7 +209,7 @@ func TestParseDatabaseURLRejectsInvalidAndNeverLeaksSecrets(t *testing.T) {
 		name string
 		raw  string
 	}{
-		{name: "mysql scheme", raw: "mysql://user:" + secret + "@localhost:3306/portico"},
+		{name: "mysql scheme", raw: "mysql://user:" + secret + "@localhost:3306/tollarch"},
 		{name: "http scheme", raw: "http://user:" + secret + "@example.com/db"},
 		{name: "https scheme", raw: "https://example.com/db?password=" + secret},
 		{name: "redis scheme", raw: "redis://:" + secret + "@localhost:6379/0"},
@@ -218,14 +218,14 @@ func TestParseDatabaseURLRejectsInvalidAndNeverLeaksSecrets(t *testing.T) {
 		{name: "postgres without slashes", raw: "postgres:user=" + secret},
 		{name: "sqlite empty path", raw: "sqlite://"},
 		{name: "sqlite root only", raw: "sqlite:///"},
-		{name: "sqlite unexpected host", raw: "sqlite://remote-host/var/lib/portico.db"},
-		{name: "postgres missing host", raw: "postgres://user:" + secret + "@:5432/portico"},
+		{name: "sqlite unexpected host", raw: "sqlite://remote-host/var/lib/tollarch.db"},
+		{name: "postgres missing host", raw: "postgres://user:" + secret + "@:5432/tollarch"},
 		{name: "postgres empty host", raw: "postgres://"},
-		{name: "postgres bad port text", raw: "postgres://user:" + secret + "@db.local:notaport/portico"},
-		{name: "postgres port out of range", raw: "postgres://user:" + secret + "@db.local:70000/portico"},
-		{name: "postgres malformed url", raw: "postgres://user:" + secret + "@bad host/portico"},
+		{name: "postgres bad port text", raw: "postgres://user:" + secret + "@db.local:notaport/tollarch"},
+		{name: "postgres port out of range", raw: "postgres://user:" + secret + "@db.local:70000/tollarch"},
+		{name: "postgres malformed url", raw: "postgres://user:" + secret + "@bad host/tollarch"},
 		{name: "embedded newline", raw: "postgres://user:" + secret + "@db.local/port\nico"},
-		{name: "embedded nul byte", raw: "postgres://user:" + secret + "@db.local/portico\x00"},
+		{name: "embedded nul byte", raw: "postgres://user:" + secret + "@db.local/tollarch\x00"},
 	}
 
 	for _, tc := range invalidURLs {
@@ -245,13 +245,13 @@ func TestConfigRedactsAllPasswordLocations(t *testing.T) {
 	const secret = "top_s3cr3t_pwd_42"
 
 	urls := []string{
-		"postgres://alice:" + secret + "@db.example.com:5432/portico?sslmode=require",
-		"postgres://:" + secret + "@db.example.com/portico",
-		"postgres://alice@db.example.com/portico?sslmode=require&password=" + secret,
-		"postgres://alice@db.example.com/portico?PASSWORD=" + secret + "&application_name=portico",
-		"postgres://alice@db.example.com/portico?sslpassword=" + secret,
-		"postgres://alice@db.example.com/portico?%70assword=" + secret,
-		"postgres://alice:" + secret + "@db.example.com/portico?password=" + secret + "&sslmode=verify-full",
+		"postgres://alice:" + secret + "@db.example.com:5432/tollarch?sslmode=require",
+		"postgres://:" + secret + "@db.example.com/tollarch",
+		"postgres://alice@db.example.com/tollarch?sslmode=require&password=" + secret,
+		"postgres://alice@db.example.com/tollarch?PASSWORD=" + secret + "&application_name=tollarch",
+		"postgres://alice@db.example.com/tollarch?sslpassword=" + secret,
+		"postgres://alice@db.example.com/tollarch?%70assword=" + secret,
+		"postgres://alice:" + secret + "@db.example.com/tollarch?password=" + secret + "&sslmode=verify-full",
 	}
 
 	for _, raw := range urls {
@@ -272,7 +272,7 @@ func TestConfigRedactsAllPasswordLocations(t *testing.T) {
 	// Manually constructed Config with unparseable postgres DSN must still not leak.
 	malformed := Config{
 		Dialect: DialectPostgres,
-		DSN:     "postgres://alice:" + secret + "@bad host/portico",
+		DSN:     "postgres://alice:" + secret + "@bad host/tollarch",
 	}
 	if out := malformed.RedactedURL(); strings.Contains(out, secret) {
 		t.Fatalf("malformed Config.RedactedURL() leaked secret: %q", out)

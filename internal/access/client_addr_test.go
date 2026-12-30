@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/caoergou/portico/internal/config"
+	"github.com/caoergou/tollarch/internal/config"
 )
 
 func TestKeyAllowlistAndRecordUseTheCallerBehindAProxy(t *testing.T) {
@@ -39,7 +39,7 @@ func TestKeyAllowlistAndRecordUseTheCallerBehindAProxy(t *testing.T) {
 					cfg.TrustedProxies = []string{"10.0.0.0/8"}
 				}
 				svc := New(cfg)
-				if err := svc.UseStore(filepath.Join(t.TempDir(), "portico.db")); err != nil {
+				if err := svc.UseStore(filepath.Join(t.TempDir(), "tollarch.db")); err != nil {
 					t.Fatal(err)
 				}
 				key, _, err := svc.CreateScopedKey(context.Background(), "alice", "k", ScopedKeyOptions{IPAllowlistCIDR: tc.allow})

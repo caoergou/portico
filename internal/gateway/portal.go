@@ -136,7 +136,7 @@ func bundleFile(name string) bool {
 
 func portalArtwork(name string) bool {
 	switch name {
-	case "favicon.png", "portico.svg", "portico-light.svg", "portico-dark.svg", "portal-icons.svg",
+	case "favicon.png", "tollarch.svg", "tollarch-light.svg", "tollarch-dark.svg", "portal-icons.svg",
 		"provider-icons/LICENSE.txt", "provider-icons/catalog/LICENSE.txt":
 		return true
 	}
@@ -155,7 +155,7 @@ func serveShell(w http.ResponseWriter, r *http.Request, app fs.FS) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")
 	if version, ok := r.Context().Value(demoHead{}).(string); ok {
-		page = []byte(strings.Replace(string(page), "<head>", `<head><meta name="portico-public-demo" content="`+version+`">`, 1))
+		page = []byte(strings.Replace(string(page), "<head>", `<head><meta name="tollarch-public-demo" content="`+version+`">`, 1))
 		w.Header().Set("Cache-Control", "no-store")
 	}
 	if r.Method != http.MethodHead {

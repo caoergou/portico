@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/db"
+	"github.com/caoergou/tollarch/internal/db"
 )
 
 // Source says where a request came from. IP is personal data: it is stored

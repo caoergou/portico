@@ -132,7 +132,7 @@ describe("where a membership comes from", () => {
     const html = show(makePerson({ user: "erin", groups: ["eng", "staff"], group_sources: { staff: ["sign_in"], eng: ["manual"] } }))
     expect(html).toContain("From the directory")
     expect(html).toContain("Manage synced groups in your directory.")
-    expect(html).toContain("Added in Portico")
+    expect(html).toContain("Added in Tollarch")
     expect(html.match(/>eng</gi)).toHaveLength(1)
     expect(html).toContain('data-group-remove="eng"')
     expect(html).not.toContain('data-group-remove="staff"')

@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/seal"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/seal"
 )
 
 // countingLedgerStore 包装 SQLiteStore，用于精确统计单次请求触发的账本窗口扫描次数。
@@ -150,8 +150,8 @@ func TestOverviewStatusSecurityMatrixAndNoSecrets(t *testing.T) {
 				if w.Code != tc.want {
 					t.Fatalf("%s: got %d, want %d; body=%s", tc.name, w.Code, tc.want, w.Body.String())
 				}
-				if w.Header().Get("X-Portico-Request-Id") == "" {
-					t.Fatalf("%s: missing X-Portico-Request-Id", tc.name)
+				if w.Header().Get("X-Tollarch-Request-Id") == "" {
+					t.Fatalf("%s: missing X-Tollarch-Request-Id", tc.name)
 				}
 				if strings.Contains(w.Body.String(), secretMarker) {
 					t.Fatalf("%s: response leaked secret marker", tc.name)
@@ -175,12 +175,12 @@ func TestOverviewStatusParityAndZeroLedgerScans(t *testing.T) {
 	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
 	e.g.SetRouterClock(func() time.Time { return now })
 
-	t.Setenv("PORTICO_CHANNEL_KEY_OPENAI", "test-key-overview-parity")
+	t.Setenv("TOLLARCH_CHANNEL_KEY_OPENAI", "test-key-overview-parity")
 	savedConn := saveTestConnection(t, e.g, Connection{
 		ID:            "conn-main",
 		Name:          "Main Vendor",
 		BaseURL:       "https://api.openai.com/v1",
-		CredentialEnv: "PORTICO_CHANNEL_KEY_OPENAI",
+		CredentialEnv: "TOLLARCH_CHANNEL_KEY_OPENAI",
 		Deployments: []Deployment{
 			{ID: "dep-ready", Name: "Ready", Protocol: "openai-chat", PublicModel: "gpt-ready", UpstreamModel: "gpt-4o", Enabled: true},
 			{ID: "dep-off", Name: "Off", Protocol: "openai-chat", PublicModel: "gpt-off", UpstreamModel: "gpt-4o-mini", Enabled: false},
@@ -297,13 +297,13 @@ func TestListChannelsSingleScanAndParity(t *testing.T) {
 
 	now := time.Date(2026, 12, 15, 14, 0, 0, 0, time.UTC)
 	e.g.SetRouterClock(func() time.Time { return now })
-	t.Setenv("PORTICO_CHANNEL_KEY_OPENAI", "test-key-channels-single-scan")
+	t.Setenv("TOLLARCH_CHANNEL_KEY_OPENAI", "test-key-channels-single-scan")
 
 	saveTestConnection(t, e.g, Connection{
 		ID:            "conn-a",
 		Name:          "Vendor A",
 		BaseURL:       "https://api.openai.com/v1",
-		CredentialEnv: "PORTICO_CHANNEL_KEY_OPENAI",
+		CredentialEnv: "TOLLARCH_CHANNEL_KEY_OPENAI",
 		Deployments: []Deployment{
 			{ID: "dep-a", Name: "Primary", Protocol: "openai-chat", PublicModel: "pool", UpstreamModel: "gpt-4o", Enabled: true, Priority: 10},
 		},
@@ -312,7 +312,7 @@ func TestListChannelsSingleScanAndParity(t *testing.T) {
 		ID:            "conn-b",
 		Name:          "Vendor B",
 		BaseURL:       "https://api.openai.com/v1",
-		CredentialEnv: "PORTICO_CHANNEL_KEY_OPENAI",
+		CredentialEnv: "TOLLARCH_CHANNEL_KEY_OPENAI",
 		Deployments: []Deployment{
 			{ID: "dep-b", Name: "Backup", Protocol: "openai-chat", PublicModel: "pool", UpstreamModel: "gpt-4o", Enabled: true, Priority: 5},
 		},

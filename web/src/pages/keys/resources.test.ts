@@ -31,7 +31,7 @@ it("offers MCP and skill examples without credentials in URLs", () => {
   for (const client of mcpClients) {
     const snippet = mcpSetup(base, client)
     expect(snippet).toContain(base + "/mcp")
-    expect(snippet).toContain("PORTICO_API_KEY")
+    expect(snippet).toContain("TOLLARCH_API_KEY")
     expect(snippet).not.toContain("?")
   }
   expect(skillInstall(base)).toContain("curl -q --max-redirs 0 --retry 0 -fsSL")

@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 func TestSessionHealthContextCliffBoundaries(t *testing.T) {
@@ -26,12 +26,12 @@ func TestSessionHealthContextCliffBoundaries(t *testing.T) {
 		var s sessionTotals
 		ev := healthEvent("ignored", tc.input, tc.read)
 		ev.AttemptsJSON = fmt.Sprintf(`[{"upstream_model":"private","context_threshold_tokens":%s}]`, tc.threshold)
-		step, err := s.addProjected(ev, "portico/coding", false)
+		step, err := s.addProjected(ev, "tollarch/coding", false)
 		if err != nil {
 			t.Fatal(err)
 		}
 		c := step.ContextCliff
-		if c != s.ContextCliff || (c == nil) != (tc.want == "") || c != nil && (c.Model != "portico/coding" || c.Status != tc.want ||
+		if c != s.ContextCliff || (c == nil) != (tc.want == "") || c != nil && (c.Model != "tollarch/coding" || c.Status != tc.want ||
 			c.ThresholdTokens != 272000 || c.InputTokens != tc.input+tc.read) {
 			t.Fatalf("%+v got %+v", tc, c)
 		}
@@ -43,19 +43,19 @@ func TestSessionHealthContextCliffAttribution(t *testing.T) {
 	const failed = `{"upstream_model":"hidden-a","http_status":429,"context_threshold_tokens":200}`
 	const second = `{"upstream_model":"hidden-b","context_threshold_tokens":100,"dims":[{"dim":"input_tokens","quantity":100},{"dim":"cache_write_tokens","quantity":99}],"cache_read_zero":true}`
 	ev := meter.LedgerEvent{Status: "ok", AttemptsJSON: "[" + failed + "," + second + "]"}
-	first, err := s.addProjected(ev, "portico/coding", true)
+	first, err := s.addProjected(ev, "tollarch/coding", true)
 	if err != nil || s.CacheInputReports != 1 || first.ContextCliff == nil ||
 		*first.ContextCliff != (sessionCliff{Status: "triggered", Model: "hidden-b", InputTokens: 199, ThresholdTokens: 100}) {
 		t.Fatalf("wrong settled model %+v %v", first.ContextCliff, err)
 	}
 	ev.AttemptsJSON = "[" + strings.Replace(second, `"context_threshold_tokens":100`, `"context_threshold_tokens":300`, 1) + "]"
-	next, err := s.addProjected(ev, "portico/coding", false)
+	next, err := s.addProjected(ev, "tollarch/coding", false)
 	if err != nil || next.ContextCliff != nil || s.ContextCliff != nil || first.ContextCliff == nil {
 		t.Fatal("threshold carried across turns")
 	}
 	ev.AttemptsJSON = "[" + second + "]"
-	step, err := s.addProjected(ev, "portico/coding", false)
-	if err != nil || step.ContextCliff == nil || step.ContextCliff.Model != "portico/coding" {
+	step, err := s.addProjected(ev, "tollarch/coding", false)
+	if err != nil || step.ContextCliff == nil || step.ContextCliff.Model != "tollarch/coding" {
 		t.Fatal("missing public alias")
 	}
 	raw, err := json.Marshal([]any{step, s})
@@ -69,7 +69,7 @@ func TestSessionHealthContextCliffAttribution(t *testing.T) {
 		{AttemptsJSON: "[" + failed + "," + strings.Replace(second, `"context_threshold_tokens":100,`, "", 1) + "]"},
 		{AttemptsJSON: "[" + failed + "]", CacheReadTokens: new(int64)},
 	} {
-		step, err := s.addProjected(ev, "portico/coding", false)
+		step, err := s.addProjected(ev, "tollarch/coding", false)
 		if err != nil || step.ContextCliff != nil || s.ContextCliff != nil {
 			t.Fatalf("unsupported cliff %+v %v", step.ContextCliff, err)
 		}
@@ -82,7 +82,7 @@ func TestSessionHealthHistoryProjection(t *testing.T) {
 	hash := strings.Repeat("b", 64)
 	start := time.Now().UTC().Add(-time.Minute)
 	for i := 0; i < 5; i++ {
-		const slot = "portico/coding"
+		const slot = "tollarch/coding"
 		if _, err := st.WriteModelSlot(t.Context(), modelSlot{Name: slot, PrimaryModel: "secret-target", Revision: int64(i)}, access.AuditEvent{Actor: "alice"}); err != nil {
 			t.Fatal(err)
 		}
@@ -119,7 +119,7 @@ func TestSessionHealthHistoryProjection(t *testing.T) {
 	for i, show := range []bool{false, true} {
 		e.g.setVisibilityCache(st, show, int64(i+1))
 		for _, admin := range []bool{false, true} {
-			base, user, first, last := "/portal/api/sessions", "bob", "portico/coding", "portico/coding"
+			base, user, first, last := "/portal/api/sessions", "bob", "tollarch/coding", "tollarch/coding"
 			if admin {
 				base, user, first, last = "/admin/api/sessions", "alice", "secret-0", "secret-4"
 			}
@@ -162,11 +162,11 @@ func TestSessionHealthLatestModelWithoutWarning(t *testing.T) {
 			ev := healthEvent(model, 90, 10)
 			ev.Status = "ok"
 			ev.AttemptsJSON = fmt.Sprintf(`[{"upstream_model":%q,"context_threshold_tokens":1000}]`, model)
-			if _, err := s.addProjected(ev, "portico/coding", admin); err != nil {
+			if _, err := s.addProjected(ev, "tollarch/coding", admin); err != nil {
 				t.Fatal(err)
 			}
 		}
-		want := "portico/coding"
+		want := "tollarch/coding"
 		if admin {
 			want = "private-second"
 		}
@@ -176,7 +176,7 @@ func TestSessionHealthLatestModelWithoutWarning(t *testing.T) {
 		if raw, err := json.Marshal(s); err != nil || !admin && strings.Contains(string(raw), "private-") {
 			t.Fatalf("unsafe model projection %s %v", raw, err)
 		}
-		if _, err := s.addProjected(meter.LedgerEvent{Status: "denied"}, "portico/coding", admin); err != nil || s.DiagnosticModel != "" {
+		if _, err := s.addProjected(meter.LedgerEvent{Status: "denied"}, "tollarch/coding", admin); err != nil || s.DiagnosticModel != "" {
 			t.Fatalf("model carried across a refusal: %q %v", s.DiagnosticModel, err)
 		}
 	}

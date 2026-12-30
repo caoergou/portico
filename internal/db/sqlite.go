@@ -1,4 +1,4 @@
-// Package db configures database connection pools for Portico.
+// Package db configures database connection pools for Tollarch.
 package db
 
 import (
@@ -25,7 +25,7 @@ func OpenSQLiteWriter(path string) (*sql.DB, error) {
 		dsn = u.String() + "?_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)&_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)"
 	} else {
 		seq := memStoreSeq.Add(1)
-		dsn = fmt.Sprintf("file:portico_mem_%d?mode=memory&cache=shared&_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)", seq)
+		dsn = fmt.Sprintf("file:tollarch_mem_%d?mode=memory&cache=shared&_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)", seq)
 	}
 
 	pool, err := sql.Open("sqlite", dsn)

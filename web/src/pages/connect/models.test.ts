@@ -133,11 +133,11 @@ it("renders inline requestable models with preset reason chips, protocol badges,
 })
 
 it("keeps the withdrawn name visible without trial, setup or pricing controls", () => {
-  const gone: Model = { id: "portico/coding", name: "portico/coding", availability: "disabled" }
+  const gone: Model = { id: "tollarch/coding", name: "tollarch/coding", availability: "disabled" }
   const card = createElement(Fragment, null, createElement(ModelName, { model: gone, show: false }),
     createElement(ModelDetails, { model: gone, show: false, missing: true, onRun: () => undefined }))
   const html = renderToStaticMarkup(createElement(I18nProvider, { children: createElement(Sheet, null, card) }))
-  expect(html).toContain("portico/coding")
+  expect(html).toContain("tollarch/coding")
   expect(html).toContain("Unavailable")
   expect(html).toContain("This model is not in your list.")
   expect(html).not.toMatch(/<form|\/connect\/tools|<details/)

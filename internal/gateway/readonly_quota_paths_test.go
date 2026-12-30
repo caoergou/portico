@@ -12,14 +12,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/quota"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/quota"
 )
 
 func fileBackedLimitsFixture(t *testing.T) *env {
 	t.Helper()
 	e := setup(t)
-	if err := e.g.Access.UseStore(filepath.Join(t.TempDir(), "portico.db")); err != nil {
+	if err := e.g.Access.UseStore(filepath.Join(t.TempDir(), "tollarch.db")); err != nil {
 		t.Fatalf("UseStore: %v", err)
 	}
 	statsSession(t, e)

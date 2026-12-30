@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
 func TestCanonicalIR_SupersetCloneAndDialectExtArbitration(t *testing.T) {
@@ -132,7 +132,7 @@ func TestCanonicalIR_S7ValidationModalitiesAndReplayability(t *testing.T) {
 	if err := ValidateIRS7AndModalities(portableReq, []string{"text"}); !errors.Is(err, ErrIRChannelInput) {
 		t.Fatalf("expected ErrIRChannelInput when image disabled, got %v", err)
 	}
-	// Portable portico:rs1 envelope + client function tools => replayable & cost-boundable.
+	// Portable tollarch:rs1 envelope + client function tools => replayable & cost-boundable.
 	if !portableReq.IsReplayable() || !portableReq.IsCostBoundable() {
 		t.Fatalf("expected portable request to be replayable and cost-boundable")
 	}

@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/caoergou/portico/internal/guardrails"
+	"github.com/caoergou/tollarch/internal/guardrails"
 )
 
 func isWebLink(s string) bool {

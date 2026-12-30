@@ -11,13 +11,13 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/caoergou/portico/internal/access"
+	"github.com/caoergou/tollarch/internal/access"
 )
 
 // The settings page shows the status of the last answer, so an update answers
 // with everything that reading the status does, also when it fails.
 func TestCatalogSyncAnswersWithTheWholeStatus(t *testing.T) {
-	t.Setenv("PORTICO_ALLOW_LOOPBACK_EGRESS", "1")
+	t.Setenv("TOLLARCH_ALLOW_LOOPBACK_EGRESS", "1")
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/api.json" {
 			w.WriteHeader(http.StatusNotFound)
@@ -45,7 +45,7 @@ func TestCatalogSyncAnswersWithTheWholeStatus(t *testing.T) {
 }
 
 func TestCatalogProxySyncPersistsAcrossRestart(t *testing.T) {
-	t.Setenv("PORTICO_ALLOW_LOOPBACK_EGRESS", "1")
+	t.Setenv("TOLLARCH_ALLOW_LOOPBACK_EGRESS", "1")
 	var hits, viaProxy atomic.Int32
 	serve := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
@@ -57,8 +57,8 @@ func TestCatalogProxySyncPersistsAcrossRestart(t *testing.T) {
 	srv := httptest.NewServer(serve)
 	defer srv.Close()
 	const marker = "proxy-password-marker"
-	t.Setenv("PORTICO_CHANNEL_PROXY_TESTCAT", strings.Replace(srv.URL, "://", "://tester:"+marker+"@", 1))
-	db := filepath.Join(t.TempDir(), "portico.db")
+	t.Setenv("TOLLARCH_CHANNEL_PROXY_TESTCAT", strings.Replace(srv.URL, "://", "://tester:"+marker+"@", 1))
+	db := filepath.Join(t.TempDir(), "tollarch.db")
 	start := func() *env {
 		e := setup(t)
 		if err := e.g.Access.UseStore(db); err != nil {
@@ -117,7 +117,7 @@ func TestCatalogProxySyncPersistsAcrossRestart(t *testing.T) {
 	if err := e.g.Access.Close(); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("PORTICO_CHANNEL_PROXY_TESTCAT", "")
+	t.Setenv("TOLLARCH_CHANNEL_PROXY_TESTCAT", "")
 	e = start()
 	check("GET", "", "TESTCAT")
 	for _, profile := range []string{"TESTCAT", ""} {
@@ -137,7 +137,7 @@ func TestCatalogProxySyncPersistsAcrossRestart(t *testing.T) {
 }
 
 func TestCatalogProxyUpgradeFromWrittenKey(t *testing.T) {
-	t.Setenv("PORTICO_ALLOW_LOOPBACK_EGRESS", "1")
+	t.Setenv("TOLLARCH_ALLOW_LOOPBACK_EGRESS", "1")
 	e := setup(t)
 	st := e.g.Access.SQLiteStore()
 	_, err := st.DB().Exec(`INSERT INTO quota_settings(kind,target,revision,value) VALUES('gateway','catalog_sync',1,'{"proxy":"direct"}')`)
@@ -162,7 +162,7 @@ func TestCatalogProxyUpgradeFromWrittenKey(t *testing.T) {
 }
 
 func TestCatalogProxySaveFailureIsSpecificAndSafe(t *testing.T) {
-	t.Setenv("PORTICO_ALLOW_LOOPBACK_EGRESS", "1")
+	t.Setenv("TOLLARCH_ALLOW_LOOPBACK_EGRESS", "1")
 	e := setup(t)
 	_, err := e.g.Access.SQLiteStore().DB().Exec(`CREATE TRIGGER reject_catalog_proxy BEFORE INSERT ON audit_events BEGIN SELECT RAISE(ABORT,'private-storage-marker'); END`)
 	if err != nil {

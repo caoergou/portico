@@ -48,13 +48,13 @@ describe("a list in the address", () => {
   })
 
   it("keeps a pasted key out of the address, but not the start of one", () => {
-    for (const key of ["ptc_" + "a1".repeat(16), "sk-" + "b2".repeat(16)]) {
+    for (const key of ["tla_" + "a1".repeat(16), "sk-" + "b2".repeat(16)]) {
       const { query, entries } = open("?action=pool.save")
       query.write({ q: `Bearer ${key}` })
       expect(entries).toEqual([["replace", null, "/changes?action=pool.save"]])
     }
     const { query, entries } = open("")
-    query.write({ q: "ptc_ab12" })
-    expect(entries[0][2]).toBe("/changes?q=ptc_ab12")
+    query.write({ q: "tla_ab12" })
+    expect(entries[0][2]).toBe("/changes?q=tla_ab12")
   })
 })

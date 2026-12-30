@@ -50,7 +50,7 @@ func buildMgmtV1OpenAPI() map[string]any {
 	return map[string]any{
 		"openapi": "3.1.0",
 		"info": map[string]any{
-			"title":       "Portico Management API",
+			"title":       "Tollarch Management API",
 			"version":     "1.0.0",
 			"description": "Versioned management API for integration tokens and service principals.",
 		},
@@ -66,7 +66,7 @@ func buildMgmtV1OpenAPI() map[string]any {
 				"adminSession": map[string]any{
 					"type": "apiKey",
 					"in":   "cookie",
-					"name": "portico_session",
+					"name": "tollarch_session",
 				},
 			},
 			"schemas": schemas,

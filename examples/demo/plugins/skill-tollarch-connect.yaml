@@ -1,0 +1,6 @@
+# Demo skills. A skill plugin points at an Agent Skills folder (SKILL.md plus files).
+# Paths are relative to this manifest.
+id: skill-tollarch-connect
+kind: skill
+name: Connect to Tollarch
+path: ../skills/tollarch-connect
