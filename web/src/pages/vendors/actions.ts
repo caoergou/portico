@@ -31,7 +31,7 @@ export async function directoryPost<T>(path: string, options: {
     method: "POST", signal: options.signal, body: JSON.stringify(options.body),
     headers: { Accept: "application/json", "Content-Type": "application/json" },
   })
-  const id = response.headers.get("X-Portico-Request-Id") ?? ""
+  const id = response.headers.get("X-Tollarch-Request-Id") ?? ""
   const data = await response.json().catch(() => null)
   if (response.status === 409 && path.endsWith("/publish")) throw new AccountSaveError(response.status, id, data?.error)
   if (!response.ok && data?.error?.type === "egress_address_blocked") throw new BlockedAddress(response.status, id)
@@ -191,7 +191,7 @@ async function persist(saved: Account | undefined, body: ReturnType<typeof accou
   }).catch(() => { throw new AccountSaveError(0, "") })
   const refusal = originRefusal(response)
   if (refusal) throw refusal
-  const id = response.headers.get("X-Portico-Request-Id") ?? ""
+  const id = response.headers.get("X-Tollarch-Request-Id") ?? ""
   const data = await response.json().catch(() => null)
   if (!response.ok) throw new AccountSaveError(response.status, id, data?.error)
   try {
@@ -206,7 +206,7 @@ async function probe(route: Route): Promise<Probe> {
       method: "POST", body: "{}",
       headers: { Accept: "application/json", "Content-Type": "application/json" },
     })
-    const id = response.headers.get("X-Portico-Request-Id") ?? ""
+    const id = response.headers.get("X-Tollarch-Request-Id") ?? ""
     const data = await response.json().catch(() => null)
     if (response.ok && data?.channel_id === route.id && data?.revision === route.revision && !!data?.request_id) {
       return { protocol: route.protocol, status: "enabled", request_id: String(data.request_id) }

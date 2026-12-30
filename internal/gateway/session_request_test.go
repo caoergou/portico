@@ -7,20 +7,20 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 func TestTaskRequestSettlementAndDenial(t *testing.T) {
 	e := limitsFixture(t)
 	const marker = "local-private-task-510"
 	a := slotRoute(t, e, "alpha", 1_000_000, func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("X-Portico-Session-Id") != "" {
+		if r.Header.Get("X-Tollarch-Session-Id") != "" {
 			t.Error("task header forwarded upstream")
 		}
 		w.WriteHeader(429)
 	})
 	b := slotRoute(t, e, "beta", 2_000_000, poolReply(chatAPI))
-	limitsRequest(t, e, "PUT", adminSlotsPath, "alice", "", `{"name":"portico/coding","primary_model":"alpha","fallback_models":["beta"],"revision":0}`, 200)
+	limitsRequest(t, e, "PUT", adminSlotsPath, "alice", "", `{"name":"tollarch/coding","primary_model":"alpha","fallback_models":["beta"],"revision":0}`, 200)
 	send := func(key, header, body string, want int) meter.LedgerEvent {
 		t.Helper()
 		r := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(body))
@@ -41,13 +41,13 @@ func TestTaskRequestSettlementAndDenial(t *testing.T) {
 		}
 		return row
 	}
-	first := send("kb", "X-Portico-Session-Id", slotChat, 200)
-	limitsRequest(t, e, "PUT", adminSlotsPath, "alice", "", `{"name":"portico/coding","primary_model":"beta","fallback_models":[],"revision":1}`, 200)
-	second := send("kb", "X-Portico-Run-Id", slotChat, 200)
+	first := send("kb", "X-Tollarch-Session-Id", slotChat, 200)
+	limitsRequest(t, e, "PUT", adminSlotsPath, "alice", "", `{"name":"tollarch/coding","primary_model":"beta","fallback_models":[],"revision":1}`, 200)
+	second := send("kb", "X-Tollarch-Run-Id", slotChat, 200)
 	if len(first.SessionKeyHash) != 64 || first.SessionSource != "header" || second.SessionKeyHash != first.SessionKeyHash || first.RequestID == second.RequestID || second.SlotRevision != 2 || first.SlotRevision != 1 || first.Capability != "model:managed/beta" || first.Microdollars == nil || *first.Microdollars != 36 {
 		t.Fatalf("session or billing lost on fallback: %+v %+v", first, second)
 	}
-	denied := send("kc", "X-Portico-Session-Id", slotChat, 403)
+	denied := send("kc", "X-Tollarch-Session-Id", slotChat, 403)
 	if len(denied.SessionKeyHash) != 64 || denied.SessionSource != "header" || denied.SessionKeyHash == first.SessionKeyHash || denied.Microdollars == nil || *denied.Microdollars != 0 || a.Load() != 1 || b.Load() != 2 {
 		t.Fatalf("denied session or charge: %+v", denied)
 	}

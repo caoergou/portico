@@ -60,7 +60,7 @@ const openaiBase = "https://api.openai.com/v1"
 
 var openai = Definition{
 	ID: "openai", Name: "OpenAI",
-	CredentialEnv: "PORTICO_CHANNEL_KEY_OPENAI",
+	CredentialEnv: "TOLLARCH_CHANNEL_KEY_OPENAI",
 	ModelCatalog:  true, CatalogURL: openaiBase + "/models", CatalogAuth: "bearer",
 	endpoints: map[string]string{"openai-responses": openaiBase, "openai-chat": openaiBase},
 	failures: []failureRule{
@@ -102,7 +102,7 @@ const anthropicBase = "https://api.anthropic.com"
 
 var anthropic = Definition{
 	ID: "anthropic", Name: "Anthropic",
-	CredentialEnv: "PORTICO_CHANNEL_KEY_ANTHROPIC",
+	CredentialEnv: "TOLLARCH_CHANNEL_KEY_ANTHROPIC",
 	ModelCatalog:  true, CatalogURL: anthropicBase + "/v1/models", CatalogAuth: "anthropic",
 	endpoints: map[string]string{"anthropic": anthropicBase},
 	failures: []failureRule{
@@ -129,7 +129,7 @@ const openrouterBase = "https://openrouter.ai/api/v1"
 
 var openrouter = Definition{
 	ID: "openrouter", Name: "OpenRouter",
-	CredentialEnv: "PORTICO_CHANNEL_KEY_OPENROUTER",
+	CredentialEnv: "TOLLARCH_CHANNEL_KEY_OPENROUTER",
 	ModelCatalog:  true, CatalogURL: openrouterBase + "/models/user", CatalogAuth: "bearer",
 	listPrice: openrouterListPrice,
 	endpoints: map[string]string{"openai-chat": openrouterBase},
@@ -147,7 +147,7 @@ const xaiBase = "https://api.x.ai/v1"
 
 var xai = Definition{
 	ID: "xai", Name: "xAI", Group: groupVendor,
-	CredentialEnv: "PORTICO_CHANNEL_KEY_XAI",
+	CredentialEnv: "TOLLARCH_CHANNEL_KEY_XAI",
 	ModelCatalog:  true, CatalogURL: xaiBase + "/models", CatalogAuth: "bearer",
 	endpoints: map[string]string{"openai-chat": xaiBase, "openai-responses": xaiBase},
 	Deployments: []Deployment{
@@ -166,7 +166,7 @@ const mistralBase = "https://api.mistral.ai/v1"
 
 var mistral = Definition{
 	ID: "mistral", Name: "Mistral AI", Group: groupVendor,
-	CredentialEnv: "PORTICO_CHANNEL_KEY_MISTRAL",
+	CredentialEnv: "TOLLARCH_CHANNEL_KEY_MISTRAL",
 	ModelCatalog:  true, CatalogURL: mistralBase + "/models", CatalogAuth: "bearer",
 	endpoints: map[string]string{"openai-chat": mistralBase, "openai-responses": mistralBase},
 	Deployments: []Deployment{
@@ -184,7 +184,7 @@ const groqBase = "https://api.groq.com/openai/v1"
 
 var groq = Definition{
 	ID: "groq", Name: "Groq", Group: groupAggregator,
-	CredentialEnv: "PORTICO_CHANNEL_KEY_GROQ",
+	CredentialEnv: "TOLLARCH_CHANNEL_KEY_GROQ",
 	ModelCatalog:  true, CatalogURL: groqBase + "/models", CatalogAuth: "bearer",
 	endpoints: map[string]string{"openai-chat": groqBase, "openai-responses": groqBase},
 	Deployments: []Deployment{
@@ -207,7 +207,7 @@ var qianfan = func() Definition {
 	const keys = "https://console.bce.baidu.com/iam/#/iam/apikey/list"
 	return Definition{
 		ID: "qianfan", Name: "Baidu Qianfan", Group: groupCloud,
-		CredentialEnv: "PORTICO_CHANNEL_KEY_QIANFAN",
+		CredentialEnv: "TOLLARCH_CHANNEL_KEY_QIANFAN",
 		KeysURL:       keys,
 		ModelCatalog:  true, CatalogURL: base + "/models", CatalogAuth: "bearer",
 		endpoints: compatibleEndpoints(base, messages),
@@ -238,7 +238,7 @@ var siliconflow = func() Definition {
 	const keys = "https://cloud.siliconflow.cn/account/ak"
 	return Definition{
 		ID: "siliconflow-cn", Name: "SiliconFlow", Group: groupAggregator,
-		CredentialEnv: "PORTICO_CHANNEL_KEY_SILICONFLOW",
+		CredentialEnv: "TOLLARCH_CHANNEL_KEY_SILICONFLOW",
 		KeysURL:       keys,
 		ModelCatalog:  true, CatalogURL: base + "/models", CatalogAuth: "bearer",
 		endpoints: chatMessagesEndpoints(base, messages),
@@ -265,7 +265,7 @@ var tencent = func() Definition {
 	const keys = "https://console.cloud.tencent.com/tokenhub/apikey"
 	return Definition{
 		ID: "tencent-tokenhub", Name: "Tencent Cloud TokenHub", Group: groupCloud,
-		CredentialEnv: "PORTICO_CHANNEL_KEY_TENCENT",
+		CredentialEnv: "TOLLARCH_CHANNEL_KEY_TENCENT",
 		KeysURL:       keys,
 		ModelCatalog:  true, CatalogURL: base + "/models", CatalogAuth: "bearer",
 		endpoints: compatibleEndpoints(base, messages),
@@ -298,7 +298,7 @@ const (
 
 var together = Definition{
 	ID: "togetherai", Name: "Together AI", Group: groupAggregator,
-	CredentialEnv: "PORTICO_CHANNEL_KEY_TOGETHER",
+	CredentialEnv: "TOLLARCH_CHANNEL_KEY_TOGETHER",
 	KeysURL:       "https://api.together.ai/settings/projects/~current/api-keys",
 	ModelCatalog:  true, CatalogURL: togetherBase + "/models", CatalogAuth: "bearer",
 	catalogArray: true,
@@ -331,7 +331,7 @@ var modelscope = func() Definition {
 		DisplayNames:  map[string]string{"en": "ModelScope", "zh-CN": "魔搭社区 ModelScope"},
 		Aliases:       []string{"魔搭", "魔搭社区", "modelscope", "alibaba", "ms"},
 		Group:         groupAggregator,
-		CredentialEnv: "PORTICO_CHANNEL_KEY_MODELSCOPE",
+		CredentialEnv: "TOLLARCH_CHANNEL_KEY_MODELSCOPE",
 		KeysURL:       keys,
 		ModelCatalog:  true,
 		CatalogURL:    base + "/models",
@@ -352,7 +352,7 @@ var infiniai = func() Definition {
 		DisplayNames:  map[string]string{"en": "Infini-AI GenStudio", "zh-CN": "无问芯穹 Infini-AI"},
 		Aliases:       []string{"无问芯穹", "芯穹", "infiniai", "infini-ai", "genstudio"},
 		Group:         groupCloud,
-		CredentialEnv: "PORTICO_CHANNEL_KEY_INFINIAI",
+		CredentialEnv: "TOLLARCH_CHANNEL_KEY_INFINIAI",
 		KeysURL:       keys,
 		ModelCatalog:  true,
 		CatalogURL:    base + "/models",
@@ -378,7 +378,7 @@ var stepfun = func() Definition {
 		Aliases:         []string{"阶跃星辰", "阶跃", "跃问", "stepfun", "step"},
 		FirstPartyStems: []string{"step"},
 		Group:           groupVendor,
-		CredentialEnv:   "PORTICO_CHANNEL_KEY_STEPFUN",
+		CredentialEnv:   "TOLLARCH_CHANNEL_KEY_STEPFUN",
 		KeysURL:         cnKeys,
 		ModelCatalog:    true,
 		CatalogURL:      cnBase + "/models",
@@ -434,7 +434,7 @@ var nvidia = func() Definition {
 		DisplayNames:  map[string]string{"en": "NVIDIA NIM", "zh-CN": "NVIDIA NIM"},
 		Aliases:       []string{"英伟达", "nvidia", "nim", "build.nvidia"},
 		Group:         groupCloud,
-		CredentialEnv: "PORTICO_CHANNEL_KEY_NVIDIA",
+		CredentialEnv: "TOLLARCH_CHANNEL_KEY_NVIDIA",
 		KeysURL:       keys,
 		ModelCatalog:  true,
 		CatalogURL:    base + "/models",
@@ -455,7 +455,7 @@ var fireworks = func() Definition {
 		DisplayNames:  map[string]string{"en": "Fireworks AI", "zh-CN": "Fireworks AI"},
 		Aliases:       []string{"fireworks", "fireworks-ai", "fw"},
 		Group:         groupAggregator,
-		CredentialEnv: "PORTICO_CHANNEL_KEY_FIREWORKS",
+		CredentialEnv: "TOLLARCH_CHANNEL_KEY_FIREWORKS",
 		KeysURL:       keys,
 		ModelCatalog:  true,
 		CatalogURL:    base + "/models",
@@ -477,7 +477,7 @@ var cerebras = func() Definition {
 		DisplayNames:  map[string]string{"en": "Cerebras", "zh-CN": "Cerebras"},
 		Aliases:       []string{"cerebras", "wafer-scale"},
 		Group:         groupAggregator,
-		CredentialEnv: "PORTICO_CHANNEL_KEY_CEREBRAS",
+		CredentialEnv: "TOLLARCH_CHANNEL_KEY_CEREBRAS",
 		KeysURL:       keys,
 		ModelCatalog:  true,
 		CatalogURL:    base + "/models",
@@ -497,7 +497,7 @@ var sambanova = func() Definition {
 		ID: "sambanova", Name: "SambaNova Cloud", Group: groupAggregator,
 		Aliases:         []string{"sambacloud", "samba nova"},
 		FirstPartyStems: []string{"sambanova"},
-		CredentialEnv:   "PORTICO_CHANNEL_KEY_SAMBANOVA",
+		CredentialEnv:   "TOLLARCH_CHANNEL_KEY_SAMBANOVA",
 		KeysURL:         "https://cloud.sambanova.ai/apis",
 		ModelCatalog:    true, CatalogURL: base + "/models", CatalogAuth: "bearer",
 		endpoints: chatMessagesEndpoints(base, ""),
@@ -518,7 +518,7 @@ var nebius = func() Definition {
 		ID: "nebius", Name: "Nebius Token Factory", Group: groupAggregator,
 		Aliases:         []string{"nebius ai studio", "tokenfactory"},
 		FirstPartyStems: []string{"nebius"},
-		CredentialEnv:   "PORTICO_CHANNEL_KEY_NEBIUS",
+		CredentialEnv:   "TOLLARCH_CHANNEL_KEY_NEBIUS",
 		KeysURL:         "https://tokenfactory.nebius.com/project/api-keys",
 		ModelCatalog:    true, CatalogURL: base + "/models", CatalogAuth: "bearer",
 		endpoints: chatMessagesEndpoints(base, ""),
@@ -541,7 +541,7 @@ var cohere = func() Definition {
 		Aliases:         []string{"cohere", "command", "aya", "rerank", "embed"},
 		FirstPartyStems: []string{"command", "c4ai-aya", "embed", "rerank"},
 		Group:           groupVendor,
-		CredentialEnv:   "PORTICO_CHANNEL_KEY_COHERE",
+		CredentialEnv:   "TOLLARCH_CHANNEL_KEY_COHERE",
 		KeysURL:         keys,
 		ModelCatalog:    true,
 		CatalogURL:      base + "/models",

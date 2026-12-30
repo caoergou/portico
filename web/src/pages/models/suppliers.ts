@@ -34,8 +34,6 @@ export type OfficialPrice = { list: PriceList; model: string; undated?: boolean;
 export type SupplierStatus = {
   model: string
   connection_id: string
-  // Of the account whose terms the offers here have. Choosing one sends it back.
-  connection_revision?: number
   upstream_model: string
   status: SupplierState
   problem?: string
@@ -53,7 +51,6 @@ export type SupplierStatus = {
   // The chosen price of a list, and those that can be chosen.
   official_price?: OfficialPrice
   official_offers?: OfficialPrice[]
-  // The currencies of the maker's price when it has none that the account can use.
   published_in?: string[]
   // Applies once the own or the official price is removed. Absent when there is none.
   price_without_own?: Price
@@ -131,16 +128,15 @@ export function testSupplier(row: Row, settings?: Settings, signal?: AbortSignal
   })
 }
 
-/** revision is that of the account when the offers were read. Only an official price needs it. */
-export function saveSupplier(row: Row, settings: Settings, revision?: number) {
-  return portalJSON<{ ok: boolean }>("/admin/api/suppliers", { method: "PUT", body: { routes: refs(row), settings, connection_revision: settings.official_price && revision }, validate: done })
+export function saveSupplier(row: Row, settings: Settings) {
+  return portalJSON<{ ok: boolean }>("/admin/api/suppliers", { method: "PUT", body: { routes: refs(row), settings }, validate: done })
 }
 
 /** Prices several models of one provider in one write, or none of them. */
-export function chooseOfficialPrices(models: { routes: { id: string; revision: number }[]; offer: OfficialPrice }[], revision?: number) {
+export function chooseOfficialPrices(models: { routes: { id: string; revision: number }[]; offer: OfficialPrice }[]) {
   return portalJSON<{ ok: boolean }>("/admin/api/suppliers/official-prices", {
     method: "PUT", validate: done,
-    body: { connection_revision: revision, models: models.map(({ routes, offer }) => ({ routes: routes.map(({ id, revision }) => ({ id, revision })), official_price: { list: offer.list.id, model: offer.model } })) },
+    body: { models: models.map(({ routes, offer }) => ({ routes: routes.map(({ id, revision }) => ({ id, revision })), official_price: { list: offer.list.id, model: offer.model } })) },
   })
 }
 
@@ -162,7 +158,7 @@ export async function renameModel(model: Pick<Model, "key" | "routes">, name: st
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ model: model.key, name, merge, update_fixed_names, fixed_names, routes }),
   })
-  const id = response.headers.get("X-Portico-Request-Id") ?? ""
+  const id = response.headers.get("X-Tollarch-Request-Id") ?? ""
   const body = await response.json().catch(() => null)
   const names = body?.error?.fixed_names
   if (response.status === 409 && body?.error?.code === "fixed_names_changed" &&

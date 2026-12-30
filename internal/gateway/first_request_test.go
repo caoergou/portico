@@ -11,8 +11,8 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 // The first-run guide and the request records answer by one rule (#637).
@@ -20,7 +20,7 @@ func TestFirstRequestAgreesWithTheRequestRecords(t *testing.T) {
 	ledgers := map[string]func(*testing.T) *meter.Ledger{
 		"memory": func(*testing.T) *meter.Ledger { return meter.New() },
 		"sqlite": func(t *testing.T) *meter.Ledger {
-			st, err := access.OpenSQLiteStore(filepath.Join(t.TempDir(), "portico.db"))
+			st, err := access.OpenSQLiteStore(filepath.Join(t.TempDir(), "tollarch.db"))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -102,7 +102,7 @@ func TestFirstRequestAgreesWithTheRequestRecords(t *testing.T) {
 }
 
 func TestFirstRequestDoesNotCallUnreadRecordsUnanswered(t *testing.T) {
-	st, err := access.OpenSQLiteStore(filepath.Join(t.TempDir(), "portico.db"))
+	st, err := access.OpenSQLiteStore(filepath.Join(t.TempDir(), "tollarch.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

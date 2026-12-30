@@ -13,13 +13,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/auth"
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/config"
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/mcp"
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/auth"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/config"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/mcp"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 func write(t *testing.T, dir, name, body string) {
@@ -89,7 +89,7 @@ meter:
 		t.Fatal(err)
 	}
 	cfg := &config.Config{
-		PublicURL: "http://portico.test",
+		PublicURL: "http://tollarch.test",
 		Users: map[string]config.User{
 			"alice": {Groups: []string{"admins"}}, "bob": {Groups: []string{"eng"}}, "carol": {Groups: []string{"design"}},
 			"dan": {Groups: []string{"frugal"}},
@@ -202,7 +202,7 @@ func TestChatStreamCapturesUsage(t *testing.T) {
 func TestSearchFallbackAndQuota(t *testing.T) {
 	e := setup(t)
 	// search-tavily has priority -1 but no key, so it is skipped; mock serves.
-	code, out, raw := e.do("POST", "/v1/search", "kc", map[string]any{"query": "portico"})
+	code, out, raw := e.do("POST", "/v1/search", "kc", map[string]any{"query": "tollarch"})
 	if code != 200 || out["vendor"] != "search-mock" {
 		t.Fatalf("%d %s", code, raw)
 	}
@@ -218,7 +218,7 @@ func TestImageEntitlementAndTieredPrice(t *testing.T) {
 	if code, _, _ := e.do("POST", "/v1/images/generations", "kb", map[string]any{"prompt": "x"}); code != 403 {
 		t.Fatalf("bob image: %d", code)
 	}
-	code, out, raw := e.do("POST", "/v1/images/generations", "kc", map[string]any{"prompt": "a portico", "size": "1K"})
+	code, out, raw := e.do("POST", "/v1/images/generations", "kc", map[string]any{"prompt": "a tollarch", "size": "1K"})
 	if code != 200 || len(out["data"].([]any)) != 1 {
 		t.Fatalf("%d %s", code, raw)
 	}
@@ -286,7 +286,7 @@ func TestAdminAPIs(t *testing.T) {
 	}
 	e.g.Catalog = catalog.NewEmbedded()
 	code, data, raw := e.do("GET", "/admin/api/plugins", "ka", nil)
-	if code != 200 || !strings.Contains(raw, "PORTICO_SECRET_SEARCH_TAVILY_API_KEY") {
+	if code != 200 || !strings.Contains(raw, "TOLLARCH_SECRET_SEARCH_TAVILY_API_KEY") {
 		t.Fatalf("%d %s", code, raw)
 	}
 	catalogStatus, ok := data["catalog"].(map[string]any)
@@ -324,7 +324,7 @@ func TestSkillsListReadPullAndMCP(t *testing.T) {
 	if code != 200 || !strings.HasPrefix(raw, "\x1f\x8b") {
 		t.Fatalf("archive: %d", code)
 	}
-	if code, _, raw := e.do("GET", "/v1/skills/pull.sh", "", nil); code != 200 || !strings.Contains(raw, "BASE='http://portico.test'") {
+	if code, _, raw := e.do("GET", "/v1/skills/pull.sh", "", nil); code != 200 || !strings.Contains(raw, "BASE='http://tollarch.test'") {
 		t.Fatalf("pull.sh: %d %s", code, raw)
 	}
 	names := strings.Join(toolNames(e.mcpCall("ka", "tools/list", nil)), ",")
@@ -431,17 +431,17 @@ func TestProviderRoutingAndFallback(t *testing.T) {
 
 	// Bare name: served by both providers, plugin priority picks "mock" first.
 	code, h, raw := chat(map[string]any{"model": "echo", "messages": user("hi")})
-	if code != 200 || h.Get("X-Portico-Provider") != "mock" {
-		t.Fatalf("default order: %d %v %s", code, h.Get("X-Portico-Provider"), raw)
+	if code != 200 || h.Get("X-Tollarch-Provider") != "mock" {
+		t.Fatalf("default order: %d %v %s", code, h.Get("X-Tollarch-Provider"), raw)
 	}
 	// provider.order overrides it.
 	code, h, _ = chat(map[string]any{"model": "echo", "messages": user("hi"), "provider": map[string]any{"order": []string{"mockb"}}})
-	if code != 200 || h.Get("X-Portico-Provider") != "mockb" {
-		t.Fatalf("order: %d %v", code, h.Get("X-Portico-Provider"))
+	if code != 200 || h.Get("X-Tollarch-Provider") != "mockb" {
+		t.Fatalf("order: %d %v", code, h.Get("X-Tollarch-Provider"))
 	}
 	// The first provider is down: fall back to the next one.
 	code, h, raw = chat(map[string]any{"model": "echo", "messages": user("hi #down:mock")})
-	if code != 200 || h.Get("X-Portico-Provider") != "mockb" || h.Get("X-Portico-Fallback-From") != "mock" {
+	if code != 200 || h.Get("X-Tollarch-Provider") != "mockb" || h.Get("X-Tollarch-Fallback-From") != "mock" {
 		t.Fatalf("fallback: %d %v %s", code, h, raw)
 	}
 	// Fallbacks off: the failure is returned as is.
@@ -486,11 +486,11 @@ func TestPrometheusMetrics(t *testing.T) {
 	resp.Body.Close()
 	body := string(b)
 	for _, want := range []string{
-		`portico_requests_total{kind="model",capability="model:mock/echo",plugin="model-mock",status="ok"} 1`,
-		`portico_requests_total{kind="tool",capability="tool:image-generation",plugin="",status="denied"} 1`,
-		`portico_gen_ai_tokens_total{gen_ai_provider_name="mock",gen_ai_request_model="echo",gen_ai_token_type="input"}`,
-		`portico_cost_total{currency="USD",kind="model",plugin="model-mock"}`,
-		`portico_request_duration_seconds_count{kind="model"} 1`,
+		`tollarch_requests_total{kind="model",capability="model:mock/echo",plugin="model-mock",status="ok"} 1`,
+		`tollarch_requests_total{kind="tool",capability="tool:image-generation",plugin="",status="denied"} 1`,
+		`tollarch_gen_ai_tokens_total{gen_ai_provider_name="mock",gen_ai_request_model="echo",gen_ai_token_type="input"}`,
+		`tollarch_cost_total{currency="USD",kind="model",plugin="model-mock"}`,
+		`tollarch_request_duration_seconds_count{kind="model"} 1`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("missing %s in:\n%s", want, body)
@@ -536,7 +536,7 @@ func TestModelRequestClientReachesUsageAndTrace(t *testing.T) {
 			rec := httptest.NewRecorder()
 			e.g.Handler().ServeHTTP(rec, req)
 			e.g.Bus.Wait()
-			id := rec.Header().Get("X-Portico-Request-Id")
+			id := rec.Header().Get("X-Tollarch-Request-Id")
 			rows := mustLedgerRecent(t, e.g.Ledger, "bob", 1)
 			if rec.Code != http.StatusOK || id == "" || len(rows) != 1 || rows[0].RequestID != id || rows[0].Client != tc.client {
 				t.Fatalf("status %d, request %q, rows %+v, body %s", rec.Code, id, rows, rec.Body)

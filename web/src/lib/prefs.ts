@@ -1,8 +1,8 @@
 // Preserve the original non-secret preference keys across upgrades.
-export const THEME_KEY = "portico-theme"
-export const LOCALE_KEY = "portico-lang"
-export const TIME_ZONE_KEY = "portico-time-zone"
-export const PERSONAL_NAV_KEY = "portico-personal-nav"
+export const THEME_KEY = "tollarch-theme"
+export const LOCALE_KEY = "tollarch-lang"
+export const TIME_ZONE_KEY = "tollarch-time-zone"
+export const PERSONAL_NAV_KEY = "tollarch-personal-nav"
 
 export function readPref(key: string): string {
   try {

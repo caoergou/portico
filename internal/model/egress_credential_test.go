@@ -22,8 +22,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/provider"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/provider"
 )
 
 const (

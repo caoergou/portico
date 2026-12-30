@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/caoergou/portico/internal/db"
+	"github.com/caoergou/tollarch/internal/db"
 )
 
 // Only a missing table identifies a legacy store. An empty, unreadable or

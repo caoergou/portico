@@ -252,7 +252,7 @@ func TestCanonicalIR_DefectFixes_DeclarativeParamsFidelityAndStreamIndices(t *te
 		t.Fatalf("cross-vendor negotiation must strip vendor_hint with warning: warns=%v body=%#v", negWarns, sameRespPlan.Body)
 	}
 
-	// 3. Chat 同协议消息级扩展（name / cache_control）、内联 input_audio / file 以及响应 portico:rs1: 封包写回。
+	// 3. Chat 同协议消息级扩展（name / cache_control）、内联 input_audio / file 以及响应 tollarch:rs1: 封包写回。
 	chatCodec, _ := LookupProtocolCodec(ProtocolChat)
 	chatIR, err := chatCodec.DecodeRequest(map[string]any{
 		"model": "gpt-audio-test",
@@ -288,7 +288,7 @@ func TestCanonicalIR_DefectFixes_DeclarativeParamsFidelityAndStreamIndices(t *te
 		t.Fatalf("message-level extras lost on same-dialect Chat: %#v", u0)
 	}
 
-	// Responses 同协议非流式响应必须将裸 encrypted_content 封包为 portico:rs1: 写回。
+	// Responses 同协议非流式响应必须将裸 encrypted_content 封包为 tollarch:rs1: 写回。
 	rawNativeResp := []byte(`{"id":"resp_native_1","object":"response","status":"completed","model":"gpt-5.4-up","output":[{"type":"reasoning","id":"rs_1","summary":[{"type":"summary_text","text":"thought"}],"encrypted_content":"raw-openai-cipher"},{"type":"message","id":"msg_1","status":"completed","role":"assistant","content":[{"type":"output_text","text":"done"}]}],"usage":{"input_tokens":10,"output_tokens":5}}`)
 	nativeState := &IRCodecState{OriginProtocol: ProtocolResponses, TargetProtocol: ProtocolResponses, PublicModel: "public-resp", UpstreamModel: "gpt-5.4-up"}
 	decNative, err := respCodec.DecodeResponse(context.Background(), rawNativeResp, nativeState)
@@ -299,7 +299,7 @@ func TestCanonicalIR_DefectFixes_DeclarativeParamsFidelityAndStreamIndices(t *te
 	if err != nil {
 		t.Fatalf("EncodeResponse native: %v", err)
 	}
-	if strings.Contains(string(encNative), "raw-openai-cipher") || !strings.Contains(string(encNative), "portico:rs1:") {
+	if strings.Contains(string(encNative), "raw-openai-cipher") || !strings.Contains(string(encNative), "tollarch:rs1:") {
 		t.Fatalf("same-dialect Responses EncodeResponse leaked unsealed encrypted_content: %s", encNative)
 	}
 

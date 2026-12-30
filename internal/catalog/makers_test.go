@@ -157,8 +157,16 @@ func TestOfficialMatchTakesThePublishedCurrency(t *testing.T) {
 		if got != tc.want {
 			t.Errorf("%s in %s: got %q, want %q", tc.name, tc.currency, got, tc.want)
 		}
-		if tc.want == "" && len(c.OfficialPricesInAnyCurrency(tc.name, "")) == 0 {
-			t.Errorf("%s in %s: no offer", tc.name, tc.currency)
+		if tc.want == "" && len(c.officialPrices(officialKey(tc.name), false)) == 0 {
+			t.Errorf("%s in %s: no underlying entry", tc.name, tc.currency)
+		}
+	}
+	if got := c.OtherPublishedCurrencies("minimax-9", "CNY"); len(got) != 0 {
+		t.Errorf("an ambiguous match is not a currency mismatch: %q", got)
+	}
+	for name, want := range map[string]string{"doubao-9": "CNY", "doubao-8": "", "grok-9": "EUR", "grok-9-1017": "", "vip/grok-9": "", "grok-8": ""} {
+		if got := strings.Join(c.OtherPublishedCurrencies(name, "USD"), ","); got != want {
+			t.Errorf("%s: published currencies %q, want %q", name, got, want)
 		}
 	}
 	// An account without the terms keeps the offers that it had before them.

@@ -66,7 +66,7 @@ it("rejects invalid receipts and never replays a conflict, denial or unknown res
   vi.stubGlobal("window", { location: { origin } })
   const fetch = vi.fn()
   vi.stubGlobal("fetch", fetch)
-  const headers = { "X-Portico-Request-Id": "request" }
+  const headers = { "X-Tollarch-Request-Id": "request" }
   for (const status of [403, 404, 409]) {
     fetch.mockResolvedValueOnce(Response.json({ error: "private" }, { status, headers }))
     await expect(changePause("portal", session, signal)).rejects.toMatchObject({ status, requestId: "request" })

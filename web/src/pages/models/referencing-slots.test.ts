@@ -14,9 +14,9 @@ const render = (props: ComponentProps<typeof ReferencingSlots>) =>
 
 describe("ReferencingSlots", () => {
   const slots: Slot[] = [
-    { name: "portico/coding", primary_model: "claude-sonnet", fallback_models: ["gpt-4o"], revision: 1 },
-    { name: "portico/fast", primary_model: "gpt-4o", fallback_models: ["haiku", "claude-sonnet"], revision: 2 },
-    { name: "portico/other", primary_model: "gemini", revision: 1 },
+    { name: "tollarch/coding", primary_model: "claude-sonnet", fallback_models: ["gpt-4o"], revision: 1 },
+    { name: "tollarch/fast", primary_model: "gpt-4o", fallback_models: ["haiku", "claude-sonnet"], revision: 2 },
+    { name: "tollarch/other", primary_model: "gemini", revision: 1 },
   ]
 
   it("lists primary and fallback ordinal references with encoded links and mobile touch target", () => {
@@ -28,11 +28,11 @@ describe("ReferencingSlots", () => {
       reload: vi.fn(),
       keyOnly: false,
     })
-    expect(html).toContain("/models?tab=aliases&amp;slot=portico%2Fcoding")
+    expect(html).toContain("/models?tab=aliases&amp;slot=tollarch%2Fcoding")
     expect(html).toContain("Primary")
-    expect(html).toContain("/models?tab=aliases&amp;slot=portico%2Ffast")
+    expect(html).toContain("/models?tab=aliases&amp;slot=tollarch%2Ffast")
     expect(html).toContain("Fallback 2")
-    expect(html).not.toContain("portico/other")
+    expect(html).not.toContain("tollarch/other")
     expect(html).toContain("max-md:min-h-11")
   })
 

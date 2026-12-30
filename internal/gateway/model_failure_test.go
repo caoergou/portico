@@ -8,10 +8,10 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/config"
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/config"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 func TestSelfhostModelFailuresUseGatewayDiagnostics(t *testing.T) {
@@ -102,7 +102,7 @@ func TestSelfhostModelFailuresUseGatewayDiagnostics(t *testing.T) {
 				t.Fatalf("expected 1 recorded ledger row, got %d", len(rows))
 			}
 			row := rows[0]
-			if got := w.Header().Get("X-Portico-Request-Id"); got == "" || got != row.RequestID ||
+			if got := w.Header().Get("X-Tollarch-Request-Id"); got == "" || got != row.RequestID ||
 				row.Status != "error" || row.Error != errModelFailure.Error() {
 				t.Fatalf("unexpected audit record: %+v", row)
 			}
@@ -111,7 +111,7 @@ func TestSelfhostModelFailuresUseGatewayDiagnostics(t *testing.T) {
 }
 
 func TestUpstream401And403And404RedactionAndCredentialPause(t *testing.T) {
-	const secretMarker = "portico-test-secret-marker-401"
+	const secretMarker = "tollarch-test-secret-marker-401"
 
 	for _, profile := range []string{"selfhost", "demo"} {
 		for _, tc := range []struct {
@@ -168,9 +168,9 @@ func TestUpstream401And403And404RedactionAndCredentialPause(t *testing.T) {
 
 					w := send()
 					rawBody := w.Body.String()
-					reqID := w.Header().Get("X-Portico-Request-Id")
+					reqID := w.Header().Get("X-Tollarch-Request-Id")
 					if w.Code != http.StatusBadGateway || reqID == "" || w.Header().Get("X-Request-Id") != "" {
-						t.Fatalf("expected 502 with X-Portico-Request-Id and no X-Request-Id, got %d %v %s", w.Code, w.Header(), rawBody)
+						t.Fatalf("expected 502 with X-Tollarch-Request-Id and no X-Request-Id, got %d %v %s", w.Code, w.Header(), rawBody)
 					}
 					if strings.Contains(rawBody, secretMarker) {
 						t.Fatalf("raw upstream error leaked to member: %s", rawBody)
@@ -257,7 +257,7 @@ func TestUpstream401And403And404RedactionAndCredentialPause(t *testing.T) {
 
 		// 1. Primary returns 401 -> fails over immediately to b, marks a credential_paused.
 		code, hdr, body := call()
-		if code != http.StatusOK || hdr.Get("X-Portico-Provider") != "provider-b" || hdr.Get("X-Portico-Fallback-From") != "provider-a" || strings.Contains(body, secretMarker) {
+		if code != http.StatusOK || hdr.Get("X-Tollarch-Provider") != "provider-b" || hdr.Get("X-Tollarch-Fallback-From") != "provider-a" || strings.Contains(body, secretMarker) {
 			t.Fatalf("expected failover to b without secret leak, got %d %v %s", code, hdr, body)
 		}
 		if e.g.RouterHealth()["a"].State != HealthCredentialPaused || aHits.Load() != 1 || bHits.Load() != 1 {
@@ -266,8 +266,8 @@ func TestUpstream401And403And404RedactionAndCredentialPause(t *testing.T) {
 
 		// 2. Subsequent traffic skips paused deployment a completely.
 		code, hdr, _ = call()
-		if code != http.StatusOK || hdr.Get("X-Portico-Provider") != "provider-b" || aHits.Load() != 1 || bHits.Load() != 2 {
-			t.Fatalf("paused primary a was not skipped: code=%d prov=%q a=%d b=%d", code, hdr.Get("X-Portico-Provider"), aHits.Load(), bHits.Load())
+		if code != http.StatusOK || hdr.Get("X-Tollarch-Provider") != "provider-b" || aHits.Load() != 1 || bHits.Load() != 2 {
+			t.Fatalf("paused primary a was not skipped: code=%d prov=%q a=%d b=%d", code, hdr.Get("X-Tollarch-Provider"), aHits.Load(), bHits.Load())
 		}
 
 		// 3. Updating channel a (Revision increments) resets credential_paused immediately.
@@ -281,8 +281,8 @@ func TestUpstream401And403And404RedactionAndCredentialPause(t *testing.T) {
 		}
 
 		code, hdr, _ = call()
-		if code != http.StatusOK || hdr.Get("X-Portico-Provider") != "provider-a" || aHits.Load() != 2 || bHits.Load() != 2 {
-			t.Fatalf("recovered primary a did not serve after revision update: code=%d prov=%q a=%d b=%d", code, hdr.Get("X-Portico-Provider"), aHits.Load(), bHits.Load())
+		if code != http.StatusOK || hdr.Get("X-Tollarch-Provider") != "provider-a" || aHits.Load() != 2 || bHits.Load() != 2 {
+			t.Fatalf("recovered primary a did not serve after revision update: code=%d prov=%q a=%d b=%d", code, hdr.Get("X-Tollarch-Provider"), aHits.Load(), bHits.Load())
 		}
 	})
 }

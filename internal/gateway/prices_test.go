@@ -15,11 +15,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/pricing"
-	"github.com/caoergou/portico/internal/provider"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/pricing"
+	"github.com/caoergou/tollarch/internal/provider"
 )
 
 const priceChat = `{"model":"pool","max_tokens":100,"messages":[{"role":"user","content":"hello"}]}`
@@ -116,24 +116,10 @@ func (e priceEnv) adminPrice() *adminModelPrice {
 	return e.directory().Models["pool"].Price
 }
 
-// offerRevision is the revision of the account, as a request sends it that chooses an
-// official price. It is empty for other settings.
-func offerRevision(t *testing.T, e *env, account, settings string) string {
-	t.Helper()
-	conn, ok := e.g.findConnection(account)
-	if !ok {
-		t.Fatalf("account %s missing", account)
-	}
-	if !strings.Contains(settings, `"official_price"`) {
-		return ""
-	}
-	return fmt.Sprintf(`"connection_revision":%d,`, conn.Revision)
-}
-
 func (e priceEnv) save(settings string, want int) string {
 	e.t.Helper()
 	refs, _ := json.Marshal(routeRefs(e.t, e.env, "a", "pool"))
-	return limitsRequest(e.t, e.env, "PUT", "/admin/api/suppliers", "alice", "", fmt.Sprintf(`{%s"routes":%s,"settings":%s}`, offerRevision(e.t, e.env, "a", settings), refs, settings), want).Body.String()
+	return limitsRequest(e.t, e.env, "PUT", "/admin/api/suppliers", "alice", "", fmt.Sprintf(`{"routes":%s,"settings":%s}`, refs, settings), want).Body.String()
 }
 
 func (e priceEnv) call() meter.LedgerEvent {
@@ -315,7 +301,7 @@ func TestEveryViewUsesTheSamePriceAndSource(t *testing.T) {
 			if err != nil || len(lines) < 2 {
 				t.Fatalf("export: %v %s", err, export.Body)
 			}
-			source, cost := slices.Index(lines[0], "x_portico_price_source"), slices.Index(lines[0], "BilledCost")
+			source, cost := slices.Index(lines[0], "x_tollarch_price_source"), slices.Index(lines[0], "BilledCost")
 			if lines[1][source] != tc.source || !strings.HasPrefix(lines[1][cost], fmt.Sprintf("%g", float64(want)/1e6)) {
 				t.Fatalf("export row: %v", lines[1])
 			}

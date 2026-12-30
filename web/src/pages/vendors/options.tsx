@@ -239,7 +239,7 @@ export function AccountOptions(props: OptionsProps) {
         options={[...new Set(profiles.map(p => p || "system"))].map(p => ({ value: p, label: directory.proxy_labels?.[p] ??
           (p === "system" ? t("vendors.system") : p === "direct" ? t("vendors.direct") : p) }))} />
       <label className={field}><span>{t("vendors.env")}</span>
-        <Input value={env} pattern="PORTICO_CHANNEL_KEY_[A-Z0-9_]+" maxLength={128} placeholder={t("vendors.envPlaceholder")} spellCheck={false}
+        <Input value={env} pattern="TOLLARCH_CHANNEL_KEY_[A-Z0-9_]+" maxLength={128} placeholder={t("vendors.envPlaceholder")} spellCheck={false}
           onChange={e => props.setEnv(e.target.value)} />
       </label>
       {account?.has_secret && env && <p className="text-xs text-muted-foreground">{t("vendors.sealedEnv")}</p>}

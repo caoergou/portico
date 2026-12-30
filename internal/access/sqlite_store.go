@@ -17,9 +17,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/caoergou/portico/internal/db"
-	"github.com/caoergou/portico/internal/quota/cost"
-	"github.com/caoergou/portico/internal/quota/hold"
+	"github.com/caoergou/tollarch/internal/db"
+	"github.com/caoergou/tollarch/internal/quota/cost"
+	"github.com/caoergou/tollarch/internal/quota/hold"
 )
 
 // ErrStoreLocked is returned when another process/instance already holds the data directory lock.
@@ -318,7 +318,7 @@ type SQLiteStore struct {
 func OpenSQLiteStore(dataDir string) (*SQLiteStore, error) {
 	dbPath := ""
 	if dataDir != "" {
-		dbPath = filepath.Join(dataDir, "portico.db")
+		dbPath = filepath.Join(dataDir, "tollarch.db")
 	}
 	return openSQLiteDB(dataDir, dbPath, UpgradeOptions{})
 }
@@ -342,7 +342,12 @@ func openSQLiteDB(dataDir, dbPath string, upgrade UpgradeOptions) (*SQLiteStore,
 		if err := os.MkdirAll(dataDir, 0o700); err != nil {
 			return nil, err
 		}
-		lockPath = filepath.Join(dataDir, ".portico.lock")
+		lockPath = filepath.Join(dataDir, ".tollarch.lock")
+		// Pre-rename servers use a directory-wide lock, even for a custom database.
+		oldLock := filepath.Join(dataDir, ".portico.lock")
+		if _, err := os.Lstat(oldLock); err == nil || !errors.Is(err, os.ErrNotExist) {
+			lockPath = oldLock
+		}
 		lf, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR, 0o600)
 		if err != nil {
 			return nil, err
@@ -354,7 +359,7 @@ func openSQLiteDB(dataDir, dbPath string, upgrade UpgradeOptions) (*SQLiteStore,
 		lockFile = lf
 
 		if dbPath == "" {
-			dbPath = filepath.Join(dataDir, "portico.db")
+			dbPath = filepath.Join(dataDir, "tollarch.db")
 		}
 		dbPath, err = filepath.Abs(dbPath)
 		if err == nil {

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/caoergou/portico/internal/manifest"
+	"github.com/caoergou/tollarch/internal/manifest"
 )
 
 const searchItem = `{"type":"web_search_call","id":"ws1","status":"completed","action":{"type":"search","queries":["a","b"]}}`

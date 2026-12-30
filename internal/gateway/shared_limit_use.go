@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/quota"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/quota"
 )
 
 // sharedLimitCaller is the part of one person or service account in a shared limit.

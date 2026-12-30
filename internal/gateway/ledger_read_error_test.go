@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 func TestLedgerReadErrorVisibleAcrossEndpoints(t *testing.T) {
@@ -87,8 +87,8 @@ func TestLedgerReadErrorVisibleAcrossEndpoints(t *testing.T) {
 		if w.Code != http.StatusServiceUnavailable {
 			t.Fatalf("GET %s = %d, want 503; body=%s", path, w.Code, w.Body.String())
 		}
-		if w.Header().Get("X-Portico-Request-Id") == "" {
-			t.Fatalf("GET %s missing X-Portico-Request-Id", path)
+		if w.Header().Get("X-Tollarch-Request-Id") == "" {
+			t.Fatalf("GET %s missing X-Tollarch-Request-Id", path)
 		}
 		if ct := w.Header().Get("Content-Type"); strings.Contains(ct, "text/csv") {
 			t.Fatalf("GET %s returned CSV content-type on error: %q", path, ct)

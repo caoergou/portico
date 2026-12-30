@@ -16,9 +16,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/pricing"
-	"github.com/caoergou/portico/internal/provider"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/pricing"
+	"github.com/caoergou/tollarch/internal/provider"
 )
 
 // channelRequest 指向统一出站函数，仅允许包内单测替换以断言对官方外部地址构造的请求头。
@@ -222,6 +222,9 @@ type failureReceipt[T failureCounts] struct {
 	total      T
 	usage      pricing.Usage
 	unknown    bool
+
+	// Nested and repeated usage objects belong to the same receipt.
+	damagedReadInEnvelope bool
 }
 
 // Visit every member in wire order. Decoding straight into a map would
@@ -275,7 +278,7 @@ func (r *failureReceipt[T]) counts(raw json.RawMessage, frame, total reflect.Val
 		nonempty = true
 		for i := 0; i < frame.NumField(); i++ {
 			key := frame.Type().Field(i).Tag.Get("json")
-			if !strings.EqualFold(name, key) {
+			if key == "" || !strings.EqualFold(name, key) {
 				continue
 			}
 			if key != name {
@@ -283,6 +286,9 @@ func (r *failureReceipt[T]) counts(raw json.RawMessage, frame, total reflect.Val
 			}
 			field := frame.Field(i)
 			if field.Kind() == reflect.Struct {
+				if _, split := field.Interface().(cacheCreationUsage); split && bytes.Equal(value, []byte("null")) {
+					return // optional Messages write breakdown
+				}
 				if !bytes.HasPrefix(value, []byte("{")) {
 					r.unknown, badDetails = true, true
 					return
@@ -298,6 +304,21 @@ func (r *failureReceipt[T]) counts(raw json.RawMessage, frame, total reflect.Val
 				n = nil
 			}
 			mergeReceiptCount(field.Addr().Interface().(**float64), n)
+			if a, ok := any(&r.total).(*anthropicUsage); ok && key == "cache_read_input_tokens" {
+				// Null supplies no count. Any other rejected value, including
+				// a quoted number, makes the read price uncertain until repaired.
+				if n == nil && !bytes.Equal(value, []byte("null")) {
+					n = new(-1.0)
+					r.damagedReadInEnvelope = true
+				}
+				mergeMessagesCount(&a.CacheReadTokens, n, &a.badRead)
+				// A duplicate can raise the lower bound, but only a later
+				// receipt can confirm the count after an invalid value.
+				if r.damagedReadInEnvelope {
+					a.badRead = true
+				}
+				return
+			}
 			mergeReceiptCount(total.Field(i).Addr().Interface().(**float64), n)
 			return
 		}
@@ -358,6 +379,9 @@ func (r *failureReceipt[T]) add(raw json.RawMessage) {
 		}
 		return
 	}
+	if a, ok := any(&r.total).(*anthropicUsage); ok {
+		a.mergeWriteTotal(any(&before).(*anthropicUsage), any(&frame).(*anthropicUsage))
+	}
 	if badDetails || r.invalidSplit(&frame) || r.invalidSplit(&r.total) {
 		// Roll back only the invalid input split. Output in the same
 		// receipt remains billable, and later frames can correct the split.
@@ -368,6 +392,11 @@ func (r *failureReceipt[T]) add(raw json.RawMessage) {
 		}
 	}
 	known := r.quantities(&r.total)
+	if len(known) == 1 && known[pricing.InvalidCacheRead] != 0 {
+		// Damage alone isn't a quantity. Keep it in total for later frames.
+		known = nil
+	}
+	clearRepairedCacheCounts(r.usage, known)
 	for k := range r.usage {
 		if _, ok := known[k]; !ok {
 			// A contradictory later split cannot erase a previous receipt.
@@ -382,6 +411,9 @@ func (r *failureReceipt[T]) add(raw json.RawMessage) {
 }
 
 func (r *failureReceipt[T]) envelope(raw []byte, depth int) bool {
+	if depth == 0 {
+		r.damagedReadInEnvelope = false
+	}
 	if r.search != nil {
 		switch any(&r.total).(type) {
 		case *responsesUsage:

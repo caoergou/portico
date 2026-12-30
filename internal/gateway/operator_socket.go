@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/config"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/config"
 )
 
 const (
@@ -34,11 +34,11 @@ type OperatorKeyRequest struct {
 	SubBudgetCurrency string   `json:"sub_budget_currency,omitempty"`
 }
 
-// OperatorSocketPath is where the operator socket listens. PORTICO_OPERATOR_SOCKET
+// OperatorSocketPath is where the operator socket listens. TOLLARCH_OPERATOR_SOCKET
 // overrides it and "off" disables it; by default it sits next to a local SQLite
 // database and is off for other databases.
 func OperatorSocketPath(cfg *config.Config) string {
-	if v := strings.TrimSpace(os.Getenv("PORTICO_OPERATOR_SOCKET")); v != "" {
+	if v := strings.TrimSpace(os.Getenv("TOLLARCH_OPERATOR_SOCKET")); v != "" {
 		if v == "off" {
 			return ""
 		}
@@ -51,7 +51,7 @@ func OperatorSocketPath(cfg *config.Config) string {
 }
 
 // StartOperatorSocket serves key management and request records on a 0600 Unix
-// socket for `portico-server keys` and `portico-server requests`. Whoever can open the socket already runs as
+// socket for `tollarch-server keys` and `tollarch-server requests`. Whoever can open the socket already runs as
 // the server's user and can read its data volume; every write is audited as
 // operator-cli. The returned function stops the listener and removes the socket.
 func (g *Gateway) StartOperatorSocket(path string) (func(), error) {

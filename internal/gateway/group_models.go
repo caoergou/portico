@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/caoergou/portico/internal/access"
+	"github.com/caoergou/tollarch/internal/access"
 )
 
 // groupModelsChange names models as groupAccess.Models does.

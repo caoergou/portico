@@ -15,8 +15,8 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
 func translateRequestViaIR(src, dst Protocol, body map[string]any, streamOverride *bool, opts IREncodeOptions) (*IREncodedPlan, error) {

@@ -2,7 +2,7 @@
 
 [English](demo.md)
 
-运行 `portico-server --demo -listen 127.0.0.1:8080`，打开 [localhost:8080](http://localhost:8080)。虚构团队的成员和生成周报的服务账号共用一个网关。供应商由本地程序模拟，无需供应商密钥，也不产生费用。按 Ctrl+C 停止演示，数据随之删除。
+运行 `tollarch-server --demo -listen 127.0.0.1:8080`，打开 [localhost:8080](http://localhost:8080)。虚构团队的成员和生成周报的服务账号共用一个网关。供应商由本地程序模拟，无需供应商密钥，也不产生费用。按 Ctrl+C 停止演示，数据随之删除。
 
 ## 1. 用 Alice 的身份查看周报任务
 
@@ -12,7 +12,7 @@
 
 ## 2. 看供应商故障有没有影响成员
 
-在「待办」里找到 **Demo Reserve**，点「排查供应商」。供应商拒绝了密钥，Alice 随后暂停了这条路线。「运行状态」最上面就写着：`demo-qwen4-max` 由 Demo OpenAI 接替，成员不受影响。在「请求记录」搜索 `Alex Rivera`，点「多次尝试」。手机上先点「筛选」，把「多次尝试」设为「两次及以上」，再点底部的查看按钮。打开 `demo-qwen4-max` 那条记录。第一次尝试返回 401，第二次成功，Alex 拿到了回答。
+在「待办」里找到 **Demo Reserve**，点「排查供应商」。供应商拒绝了密钥，Alice 随后暂停了这条路线。「运行状态」顶部的告警显示，`demo-qwen4-max` 的成员请求可由 Demo OpenAI 接替。在「请求记录」搜索 `Alex Rivera`，点「多次尝试」。手机上先点「筛选」，把「多次尝试」设为「两次及以上」，再点底部的查看按钮。打开 `demo-qwen4-max` 那条记录。第一次尝试返回 401，第二次成功，Alex 拿到了回答。
 
 ## 3. 对照 Bob 看到的记录
 
@@ -22,7 +22,7 @@
 
 ## 4. 查看 Bob 的长任务
 
-在 Alice 的「请求记录」里打开「任务会话」，在时间范围里选「近 7 天」。打开 Bob 使用 `workshop` 密钥、包含 26 次请求的 `portico/coding` 任务。Bob 也能在「我的用量」的「任务会话」里打开同一个任务。
+在 Alice 的「请求记录」里打开「任务会话」，在时间范围里选「近 7 天」。打开 Bob 使用 `workshop` 密钥、包含 26 次请求的 `tollarch/coding` 任务。Bob 也能在「我的用量」的「任务会话」里打开同一个任务。
 
 - 点开第 9 步。首选供应商返回 429，备用供应商接手并作答。
 - 第 17 步花了 1.29 美元，占可比费用的 49.1%。这一步读入 488,180 个 token，全部没有命中缓存。
@@ -34,7 +34,7 @@
 
 在 Bob 的「模型与额度」打开 `demo-gemini-4-hydrogen`，它还能读视频。Demo Google 模拟供应商的回答。在 Alice 的「请求记录」中找到 Alex 使用 `demo-gpt-6-3-astra` 的请求，打开读入 300,000 个 token 的那一步。超过 272,000 个 token 后，输入和输出按较高的价格计费。
 
-`portico/coding` 首选 Demo Claude Sonnet 5.6，备用是 Demo GPT-6.2 Sol。`portico/fast` 首选 Demo Claude Haiku 5.5，备用是 Demo GPT-6 Luna。Alice 也使用 Demo Claude Opus 5.6。Demo Reserve 用演示汇率把目录里的 Qwen4 Max 美元价换算成人民币，每元折合 0.14 美元。
+`tollarch/coding` 首选 Demo Claude Sonnet 5.6，备用是 Demo GPT-6.2 Sol。`tollarch/fast` 首选 Demo Claude Haiku 5.5，备用是 Demo GPT-6 Luna。Alice 也使用 Demo Claude Opus 5.6。Demo Reserve 用演示汇率把目录里的 Qwen4 Max 美元价换算成人民币，每元折合 0.14 美元。
 
 ## 在本地演示中触发切换
 
@@ -42,7 +42,7 @@
 
 打开「运行状态」，查看刚才的切换记录。这里只显示最近 24 小时的故障和切换。在「请求记录」里还能看到 Maya、Alex 和 Alice 轮流发起请求，每八分钟一次。
 
-接下来可以[安装 Portico](guide/install.zh-CN.md)，再[接入供应商](guide/connect-provider.zh-CN.md)。
+接下来可以[安装 Tollarch](guide/install.zh-CN.md)，再[接入供应商](guide/connect-provider.zh-CN.md)。
 
 ## 控制台截图
 
@@ -57,18 +57,18 @@ Bob 打开成员页面，Alice 打开管理员页面。每页生成两张 PNG，
 
 `BASE` 请选择可信的本地提交，须支持 `-demo-time`，且前端依赖锁文件相同。命令在临时目录构建该版本。在输出目录打开 `index.html`，可以并排查看有差异的截图。两套原图分别保存在 `before` 和 `after`。请在同一台机器上使用相同的浏览器和字体对比。
 
-截图时，服务器和浏览器都固定在 2026 年 12 月 15 日 10:00 UTC。图中 localhost 的临时端口统一显示为 8080。历史请求 ID 和密钥前缀固定，随机生成的凭证和会话 ID 不出现在图中。单独查看演示数据可运行 `portico-server --demo -listen 127.0.0.1:8080 -demo-time 2026-12-15T10:00:00Z`。此时演示后台任务停止，普通浏览器仍用自己的时钟。该参数只允许监听回环 IP，不能与公开网址、配置文件或真实数据库一起使用。
+截图时，服务器和浏览器都固定在 2026 年 12 月 15 日 10:00 UTC。图中 localhost 的临时端口统一显示为 8080。历史请求 ID 和密钥前缀固定，随机生成的凭证和会话 ID 不出现在图中。单独查看演示数据可运行 `tollarch-server --demo -listen 127.0.0.1:8080 -demo-time 2026-12-15T10:00:00Z`。此时演示后台任务停止，普通浏览器仍用自己的时钟。该参数只允许监听回环 IP，不能与公开网址、配置文件或真实数据库一起使用。
 
 ## 公开演示
 
-只有演示专用主机才应设置 `PORTICO_DEMO_PUBLIC_URL`，正式网关请移除此变量。指定了 `-config`、`PORTICO_CONFIG` 或 PostgreSQL 地址，或者 `PORTICO_DATABASE`、`PORTICO_DATA_DIR` 处已有网关的数据库文件时，公开演示会拒绝启动。镜像自带的数据库路径没有影响。将 `PORTICO_DEMO_PUBLIC_URL` 设为代理对外提供的 HTTPS 地址，只填协议、主机和端口，再运行 `portico-server demo`。也可以用 `-public-url` 指定地址。请勿把可写的本地演示公开。托管平台没有提供 `RENDER_GIT_COMMIT` 时，用 `PORTICO_DEMO_COMMIT` 指定提交号。
+只有演示专用主机才应设置 `TOLLARCH_DEMO_PUBLIC_URL`，正式网关请移除此变量。指定了 `-config`、`TOLLARCH_CONFIG` 或 PostgreSQL 地址，或者 `TOLLARCH_DATABASE`、`TOLLARCH_DATA_DIR` 处已有网关的数据库文件时，公开演示会拒绝启动。镜像自带的数据库路径没有影响。将 `TOLLARCH_DEMO_PUBLIC_URL` 设为代理对外提供的 HTTPS 地址，只填协议、主机和端口，再运行 `tollarch-server demo`。也可以用 `-public-url` 指定地址。请勿把可写的本地演示公开。托管平台没有提供 `RENDER_GIT_COMMIT` 时，用 `TOLLARCH_DEMO_COMMIT` 指定提交号。
 
 大家共用同一个虚构团队，其他人能看到你的修改。请勿输入真实密钥或个人信息。以成员 Bob 的身份创建密钥，向模拟供应商发送请求。在「我的用量」打开请求，切换到管理员 Alice，核对请求 ID，再调整 Bob 的限额。演示只访问模拟供应商，不能更改登录方式、管理代理或使用集成令牌。
 
 免费主机连续 15 分钟无人访问就会休眠，唤醒后重新生成数据。每提供 24 小时服务或重启一次，演示就重新生成数据。运行七轮后，进程会报错退出以释放内存。请将主机设为在进程异常退出时自动重启。要看新记录，请手动刷新。
 
-两次重置之间，演示最多接受 10,000 次非 GET 的修改和调用。最多保留 10 个供应商、40 个模型、500 个未撤销的密钥和 20 个分组。配置 `PORTICO_DEMO_CLIENT_ADDRESS_HEADER` 后，每个地址最多在控制台修改 100 次。名称和说明都要简短。不能添加人员。护栏最多接受 20 条自定义规则，每条最多 256 个字符，不支持嵌套重复。
+两次重置之间，演示最多接受 10,000 次非 GET 的修改和调用。最多保留 10 个供应商、40 个模型、500 个未撤销的密钥和 20 个分组。配置 `TOLLARCH_DEMO_CLIENT_ADDRESS_HEADER` 后，每个地址最多在控制台修改 100 次。名称和说明都要简短。不能添加人员。护栏最多接受 20 条自定义规则，每条最多 256 个字符，不支持嵌套重复。
 
-每个地址每分钟最多写入 60 次，含 `/v1/*` 和 `/mcp` 请求。请求体上限为 256 KiB。每个地址最多同时处理 64 个请求，含排队中的请求。控制台 API 同时处理最多 8 个读取请求，每个地址最多占 3 个。排队 10 秒仍无空位时返回 429。只有代理会覆盖访客传入的地址头时，才把该头的名称填入 `PORTICO_DEMO_CLIENT_ADDRESS_HEADER`。留空时，同一代理后的访客共用每分钟 600 次、同时 64 次的限额。每天按 UTC 计算，所有访客共享 170 MiB 响应流量，每个响应按正文加 1 KiB 响应头计算。配置地址头后，每个地址每天最多使用其中的 25 MiB。用完后，服务器返回 429 和 Retry-After 响应头，直到 UTC 次日零点。全站流量用完后，服务器返回 503，直到 00:00 UTC。就绪检查始终可用。
+每个地址每分钟最多写入 60 次，含 `/v1/*` 和 `/mcp` 请求。请求体上限为 256 KiB。每个地址最多同时处理 64 个请求，含排队中的请求。控制台 API 同时处理最多 8 个读取请求，每个地址最多占 3 个。排队 10 秒仍无空位时返回 429。只有代理会覆盖访客传入的地址头时，才把该头的名称填入 `TOLLARCH_DEMO_CLIENT_ADDRESS_HEADER`。留空时，同一代理后的访客共用每分钟 600 次、同时 64 次的限额。每天按 UTC 计算，所有访客共享 170 MiB 响应流量，每个响应按正文加 1 KiB 响应头计算。配置地址头后，每个地址每天最多使用其中的 25 MiB。用完后，服务器返回 429 和 Retry-After 响应头，直到 UTC 次日零点。全站流量用完后，服务器返回 503，直到 00:00 UTC。就绪检查始终可用。
 
-Render 模板 `deploy/paas/render.yaml` 已关闭自动部署。创建服务后，填入平台显示的 HTTPS 地址（名称已占用时会加后缀），核实代理会覆盖地址头。由维护者每天至多手动部署一次通过检查的 main 版本，核实 `/readyz` 和共享演示提示后再分享地址。
+`caoergou/tollarch` 的公开演示由 [Render](../deploy/paas/README.md#每日更新) 监听 `demo-verified` 分支。每日任务将该分支快进到已通过检查的 main 提交。创建服务后，填入平台显示的 HTTPS 地址（名称已占用时会加后缀），核实代理会覆盖地址头。核实 `/readyz` 和共享演示提示后再分享地址。

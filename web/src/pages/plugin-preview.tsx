@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button"
 import { useI18n } from "@/i18n"
 import { Confirm } from "./models/removal-warning"
 
-const key = "portico.demo.reader.v1"
+const key = "tollarch.demo.reader.v1"
 export const previewPlugin = { id: "demo.studio", kind: "provider", subtype: "subscription" } as const
 type State = "available" | "enabled" | "disabled" | "linked" | "paused"
 

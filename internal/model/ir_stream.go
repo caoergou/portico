@@ -7,7 +7,7 @@ import (
 	"io"
 	"math"
 
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
 // StreamEventKind discriminates canonical streaming events across all protocols.
@@ -142,6 +142,7 @@ func (v *StreamTerminalVerifier) mergeUsage(next pricing.Usage) {
 			v.usage[dim] = val
 		}
 	}
+	clearRepairedCacheCounts(v.usage, next)
 	if len(v.usage) == 0 {
 		v.usage = nil
 	}

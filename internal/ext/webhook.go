@@ -22,7 +22,7 @@ const DefaultMaxWebhookResponseBytes = 1 << 20 // 1 MiB
 var ErrCircuitOpen = errors.New("ext: webhook circuit breaker open")
 
 // WebhookConfig configures an egress-governed out-of-process HTTP/JSON adapter.
-// Client MUST be supplied from Portico's INV-12 egress choke point; nil is
+// Client MUST be supplied from Tollarch's INV-12 egress choke point; nil is
 // rejected so Ring 3 adapters never fall back to http.DefaultClient.
 type WebhookConfig struct {
 	ID               string

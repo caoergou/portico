@@ -134,7 +134,7 @@ if [ "$failed" = 0 ]; then
   else
     echo "ok  	$pkg	$want tests in $shards processes, $skipped skipped"
   fi
-  [ -n "${PORTICO_TEST_POSTGRES_URL-}" ] || echo "PostgreSQL tests were skipped: PORTICO_TEST_POSTGRES_URL is not set"
+  [ -n "${TOLLARCH_TEST_POSTGRES_URL-}" ] || echo "PostgreSQL tests were skipped: TOLLARCH_TEST_POSTGRES_URL is not set"
 else
   echo "FAIL	$pkg"
 fi

@@ -9,21 +9,21 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/db"
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/db"
+	"github.com/caoergou/tollarch/internal/meter"
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
 
 func postgresQuotaTestDSN(t *testing.T) string {
 	t.Helper()
-	admin := os.Getenv("PORTICO_TEST_POSTGRES_URL")
+	admin := os.Getenv("TOLLARCH_TEST_POSTGRES_URL")
 	if admin == "" {
-		t.Skip("set PORTICO_TEST_POSTGRES_URL to run PostgreSQL integration tests")
+		t.Skip("set TOLLARCH_TEST_POSTGRES_URL to run PostgreSQL integration tests")
 	}
 	var b [6]byte
 	_, _ = rand.Read(b[:])
-	name := "portico_qp_" + hex.EncodeToString(b[:])
+	name := "tollarch_qp_" + hex.EncodeToString(b[:])
 	conn, err := sql.Open("pgx", admin)
 	if err != nil {
 		t.Fatal(err)

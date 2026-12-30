@@ -1,5 +1,5 @@
 export const en = {
-  "signin.title": "Sign in to Portico",
+  "signin.title": "Sign in to Tollarch",
   "signin.email": "Email",
   "signin.password": "Password",
   "signin.newPassword": "New password (at least 10 characters)",
@@ -18,7 +18,7 @@ export const en = {
 } as const
 
 export const zhCN: Record<keyof typeof en, string> = {
-  "signin.title": "登录 Portico",
+  "signin.title": "登录 Tollarch",
   "signin.email": "邮箱",
   "signin.password": "密码",
   "signin.newPassword": "新密码（至少 10 个字符）",

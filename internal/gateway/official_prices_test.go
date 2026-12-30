@@ -11,11 +11,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/pricing"
-	"github.com/caoergou/portico/internal/provider"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/pricing"
+	"github.com/caoergou/tollarch/internal/provider"
 )
 
 const (
@@ -126,7 +126,7 @@ func TestOfficialPriceIsOfferedAndChosen(t *testing.T) {
 	}
 	named := 0
 	for _, line := range table[1:] {
-		if line[slices.Index(table[0], "x_portico_price_source")] == "official:zhipuai" && line[slices.Index(table[0], "EffectiveCost")] != "" {
+		if line[slices.Index(table[0], "x_tollarch_price_source")] == "official:zhipuai" && line[slices.Index(table[0], "EffectiveCost")] != "" {
 			named++
 		}
 	}
@@ -203,12 +203,12 @@ func TestOnlyAnOfferedOfficialPriceIsAccepted(t *testing.T) {
 	}
 	refs, _ := json.Marshal(routeRefs(t, e.env, "a", "pool"))
 	amounts := `{"official_price":{"list":"zhipuai","model":"glm-9","input":0}}`
-	if w := limitsResponse(e.env, "PUT", "/admin/api/suppliers", "alice", "", fmt.Sprintf(`{%s"routes":%s,"settings":%s}`, offerRevision(t, e.env, "a", amounts), refs, amounts)); w.Code != 400 {
+	if w := limitsResponse(e.env, "PUT", "/admin/api/suppliers", "alice", "", fmt.Sprintf(`{"routes":%s,"settings":%s}`, refs, amounts)); w.Code != 400 {
 		t.Fatalf("amounts from the page: %d %s", w.Code, w.Body)
 	}
 	e.save(`{"input_modalities":["text"]}`, 200)
-	limitsRequest(t, e.env, "PUT", "/admin/api/suppliers", "alice", "", fmt.Sprintf(`{%s"routes":%s,"settings":%s}`, offerRevision(t, e.env, "a", chooseChina), refs, chooseChina), 409)
-	limitsRequest(t, e.env, "PUT", "/admin/api/suppliers", "bob", "", fmt.Sprintf(`{%s"routes":%s,"settings":%s}`, offerRevision(t, e.env, "a", chooseChina), refs, chooseChina), 403)
+	limitsRequest(t, e.env, "PUT", "/admin/api/suppliers", "alice", "", fmt.Sprintf(`{"routes":%s,"settings":%s}`, refs, chooseChina), 409)
+	limitsRequest(t, e.env, "PUT", "/admin/api/suppliers", "bob", "", fmt.Sprintf(`{"routes":%s,"settings":%s}`, refs, chooseChina), 403)
 	if e.adminPrice() != nil {
 		t.Fatal("a stale or foreign write chose a price")
 	}
@@ -343,7 +343,7 @@ func TestOfficialPriceHoldsTheLongContextPrice(t *testing.T) {
 	refs, _ := json.Marshal(routeRefs(t, e.env, "b", "pool"))
 	limitsRequest(t, e.env, "PUT", "/admin/api/suppliers", "alice", "", fmt.Sprintf(`{"routes":%s,"settings":{"upstream_model":"gpt-x"}}`, refs), 200)
 	refs, _ = json.Marshal(routeRefs(t, e.env, "b", "pool"))
-	limitsRequest(t, e.env, "PUT", "/admin/api/suppliers", "alice", "", fmt.Sprintf(`{%s"routes":%s,"settings":{"official_price":{"list":"openai","model":"gpt-x"}}}`, offerRevision(t, e.env, "b", `"official_price"`), refs), 200)
+	limitsRequest(t, e.env, "PUT", "/admin/api/suppliers", "alice", "", fmt.Sprintf(`{"routes":%s,"settings":{"official_price":{"list":"openai","model":"gpt-x"}}}`, refs), 200)
 	body := fmt.Sprintf(`{"model":"pool","max_tokens":100,"messages":[{"role":"user","content":"%s"}]}`, strings.Repeat("word ", 240_000))
 	row := limitsLedgerEvent(t, e.env, limitsRequest(t, e.env, "POST", "/v1/chat/completions", "", "kb", body, 200))
 	if row.PriceSource != "official:openai" || *row.Microdollars != 240_000*6+100*8 {
@@ -374,7 +374,7 @@ func TestOfficialPriceHoldsAClip(t *testing.T) {
 	save := func(settings string) {
 		t.Helper()
 		refs, _ := json.Marshal(routeRefs(t, e.env, "b", "pool"))
-		limitsRequest(t, e.env, "PUT", "/admin/api/suppliers", "alice", "", fmt.Sprintf(`{%s"routes":%s,"settings":%s}`, offerRevision(t, e.env, "b", settings), refs, settings), 200)
+		limitsRequest(t, e.env, "PUT", "/admin/api/suppliers", "alice", "", fmt.Sprintf(`{"routes":%s,"settings":%s}`, refs, settings), 200)
 	}
 	save(`{"upstream_model":"glm-9","inputs":{"image":false}}`)
 	if code, body := sendClip(t, e.env, "openai-chat", "kb"); code != 503 || !strings.Contains(body, "unpriced_model") {
@@ -485,8 +485,7 @@ func TestOfficialPricesForSeveralModels(t *testing.T) {
 		}
 		put := func(want int, models ...map[string]any) {
 			t.Helper()
-			conn, _ := e.g.findConnection("many")
-			body, _ := json.Marshal(map[string]any{"connection_revision": conn.Revision, "models": models})
+			body, _ := json.Marshal(map[string]any{"models": models})
 			limitsRequest(t, e.env, "PUT", "/admin/api/suppliers/official-prices", "alice", "", string(body), want)
 		}
 		prices := func() (out []string) {
@@ -536,8 +535,7 @@ func TestOfficialPricesForSeveralModels(t *testing.T) {
 		if got := e.billed("y"); got != "rate_card USD 3 10" {
 			t.Fatalf("own price: %s", got)
 		}
-		elsewhere, _ := e.g.findConnection("elsewhere")
-		body, _ := json.Marshal(map[string]any{"connection_revision": elsewhere.Revision, "models": []any{pick("elsewhere", "m-elsewhere", "openai", "gpt-x")}})
+		body, _ := json.Marshal(map[string]any{"models": []any{pick("elsewhere", "m-elsewhere", "openai", "gpt-x")}})
 		limitsRequest(t, e.env, "PUT", "/admin/api/suppliers/official-prices", "bob", "", string(body), 403)
 	})
 }
@@ -578,7 +576,7 @@ func TestSecondFormatInheritsOfficialPrice(t *testing.T) {
 		t.Fatalf("create pub: %d %s", code, raw)
 	}
 	refs, _ := json.Marshal(routeRefs(t, e2.env, "pub", "glm-pub"))
-	limitsRequest(t, e2.env, "PUT", "/admin/api/suppliers", "alice", "", fmt.Sprintf(`{%s"routes":%s,"settings":%s}`, offerRevision(t, e2.env, "pub", chooseChina), refs, chooseChina), 200)
+	limitsRequest(t, e2.env, "PUT", "/admin/api/suppliers", "alice", "", fmt.Sprintf(`{"routes":%s,"settings":%s}`, refs, chooseChina), 200)
 	pubBefore, _ := e2.g.findConnection("pub")
 	pubBody := fmt.Sprintf(`{"revision":%d,"probe":false,"models":[{"upstream_model":"glm-9","public_model":"glm-pub","protocols":["anthropic"]}]}`, pubBefore.Revision)
 	limitsRequest(t, e2.env, "POST", "/admin/api/connections/pub/publish", "alice", "", pubBody, 200)
@@ -639,8 +637,7 @@ func TestBulkOfficialPricesSkipsRoutesWithSameLink(t *testing.T) {
 		}
 		put := func(want int, models ...map[string]any) {
 			t.Helper()
-			conn, _ := e.g.findConnection("many")
-			body, _ := json.Marshal(map[string]any{"connection_revision": conn.Revision, "models": models})
+			body, _ := json.Marshal(map[string]any{"models": models})
 			limitsRequest(t, e.env, "PUT", "/admin/api/suppliers/official-prices", "alice", "", string(body), want)
 		}
 

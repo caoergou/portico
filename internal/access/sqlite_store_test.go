@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/config"
+	"github.com/caoergou/tollarch/internal/config"
 )
 
 func TestW1B_SQLiteWALAndLock(t *testing.T) {
@@ -34,8 +34,8 @@ func TestW1B_SQLiteWALAndLock(t *testing.T) {
 	if info, err := os.Stat(dataDir); err != nil || info.Mode().Perm() != 0o700 {
 		t.Fatalf("dataDir perm = %v, err = %v", info.Mode().Perm(), err)
 	}
-	if info, err := os.Stat(filepath.Join(dataDir, "portico.db")); err != nil || info.Mode().Perm() != 0o600 {
-		t.Fatalf("portico.db perm = %v, err = %v", info.Mode().Perm(), err)
+	if info, err := os.Stat(filepath.Join(dataDir, "tollarch.db")); err != nil || info.Mode().Perm() != 0o600 {
+		t.Fatalf("tollarch.db perm = %v, err = %v", info.Mode().Perm(), err)
 	}
 
 	intentID, err := store1.InsertAttemptIntent(ctx, AttemptIntent{

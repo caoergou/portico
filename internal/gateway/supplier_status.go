@@ -6,9 +6,9 @@ import (
 	"slices"
 	"time"
 
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/model"
-	"github.com/caoergou/portico/internal/provider"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/model"
+	"github.com/caoergou/tollarch/internal/provider"
 )
 
 // A supplier is one provider account and one provider model behind a public
@@ -55,20 +55,17 @@ type supplierFormat struct {
 }
 
 type supplierView struct {
-	place        int    // in routing order
-	Model        string `json:"model"`
-	ConnectionID string `json:"connection_id"`
-	// ConnectionRevision is the one of the account from which the prices here were
-	// worked out, or an older one.
-	ConnectionRevision uint64           `json:"connection_revision,omitempty"`
-	UpstreamModel      string           `json:"upstream_model"`
-	Status             string           `json:"status"`
-	Problem            string           `json:"problem,omitempty"` // a setting that stops every call
-	Skipped            bool             `json:"skipped,omitempty"` // routing passes over it now
-	SkippedUntil       *time.Time       `json:"skipped_until,omitempty"`
-	TestRequests       int              `json:"test_requests"` // provider requests one test sends
-	Formats            []supplierFormat `json:"formats"`
-	Recent             *callFigures     `json:"recent,omitempty"` // the last 24 hours of this model at this account
+	place         int              // in routing order
+	Model         string           `json:"model"`
+	ConnectionID  string           `json:"connection_id"`
+	UpstreamModel string           `json:"upstream_model"`
+	Status        string           `json:"status"`
+	Problem       string           `json:"problem,omitempty"` // a setting that stops every call
+	Skipped       bool             `json:"skipped,omitempty"` // routing passes over it now
+	SkippedUntil  *time.Time       `json:"skipped_until,omitempty"`
+	TestRequests  int              `json:"test_requests"` // provider requests one test sends
+	Formats       []supplierFormat `json:"formats"`
+	Recent        *callFigures     `json:"recent,omitempty"` // the last 24 hours of this model at this account
 
 	// Unpriced: a format in use has no price. PriceOffer is a price that an
 	// administrator can accept for it. PriceWithoutOwn applies after the own or
@@ -81,8 +78,7 @@ type supplierView struct {
 	// chose it. OfficialOffers are those that can be chosen.
 	OfficialPrice  *officialPrice  `json:"official_price,omitempty"`
 	OfficialOffers []officialPrice `json:"official_offers,omitempty"`
-	// PublishedIn explains a missing price at an account that charges official
-	// prices: the maker publishes in these currencies only, and the account cannot use them.
+	// PublishedIn lists other currencies for an exact match without a usable quote.
 	PublishedIn []string `json:"published_in,omitempty"`
 	// UnpricedEffect is what follows for requests while the provider has no
 	// price, or would have none without its own; see adminModelSummary.

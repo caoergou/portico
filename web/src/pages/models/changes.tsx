@@ -44,13 +44,7 @@ export function navigate(query: Record<string, string>, replace = false) {
   window.dispatchEvent(new PopStateEvent("popstate"))
 }
 
-type Options = {
-  /** Takes a refusal that the form explains itself: nothing is read again and nothing is shown here. */
-  refused?: (error: unknown) => boolean
-  reloadPolicy?: () => void
-  partial?: boolean
-  next?: Record<string, string>
-}
+type Options = { reloadPolicy?: () => void; partial?: boolean; next?: Record<string, string> }
 type Result = { localReview?: boolean; url: string; error?: unknown; partial?: boolean }
 
 export function useChanges(refresh: () => void) {
@@ -67,7 +61,7 @@ export function useChanges(refresh: () => void) {
       window.removeEventListener("popstate", clear)
     }
   }, [])
-  async function save(task: () => Promise<unknown>, { partial, next, reloadPolicy, refused }: Options = {}) {
+  async function save(task: () => Promise<unknown>, { partial, next, reloadPolicy }: Options = {}) {
     if (busy) return
     const url = window.location.href
     setBusy(true)
@@ -81,7 +75,7 @@ export function useChanges(refresh: () => void) {
       if (next) navigate(next, true)
       setResult({ url: window.location.href })
     } catch (error) {
-      if (!alive.current || refused?.(error)) return
+      if (!alive.current) return
       if (partial) window.dispatchEvent(new Event(PENDING_CHANGED))
       if (partial || (error instanceof PortalError && error.status === 409)) {
         if (reloadPolicy && window.location.href === url) reloadPolicy()

@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/model"
-	"github.com/caoergou/portico/internal/pricing"
-	"github.com/caoergou/portico/internal/provider"
+	"github.com/caoergou/tollarch/internal/model"
+	"github.com/caoergou/tollarch/internal/pricing"
+	"github.com/caoergou/tollarch/internal/provider"
 )
 
 const toolRequest = `{"model":"pool","input":"hi","max_output_tokens":20,"tool_choice":"auto","tools":[{"type":"function","name":"f","description":"d","parameters":{"type":"object","properties":{}}}]}`

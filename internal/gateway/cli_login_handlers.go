@@ -15,8 +15,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/iplocation"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/iplocation"
 )
 
 // 命令行登录：终端发起并拿到 code 与 secret，成员在网页上按 code 确认，终端凭 secret 领取一次密钥。
@@ -107,7 +107,7 @@ func writeCLILoginStoreError(w http.ResponseWriter, err error) {
 	case errors.Is(err, access.ErrCLILoginUnknown), errors.Is(err, access.ErrCLILoginClosed):
 		writeCLILoginError(w, http.StatusNotFound, "cli_login_unknown", "This sign-in is not available.")
 	default:
-		slog.Error("command-line sign-in failed", "request_id", w.Header().Get("X-Portico-Request-Id"), "err", err)
+		slog.Error("command-line sign-in failed", "request_id", w.Header().Get("X-Tollarch-Request-Id"), "err", err)
 		writeCLILoginError(w, http.StatusInternalServerError, "internal_error", "Could not complete the sign-in. Ask the administrator to check storage.")
 	}
 }
@@ -300,7 +300,7 @@ func (g *Gateway) handleCLILoginLookup(w http.ResponseWriter, r *http.Request, c
 
 func (g *Gateway) handleCLILoginDecision(allow bool) func(http.ResponseWriter, *http.Request, string, string) {
 	return func(w http.ResponseWriter, r *http.Request, code, user string) {
-		err := g.Access.DecideCLILogin(r.Context(), code, user, allow, w.Header().Get("X-Portico-Request-Id"))
+		err := g.Access.DecideCLILogin(r.Context(), code, user, allow, w.Header().Get("X-Tollarch-Request-Id"))
 		if err != nil {
 			writeCLILoginStoreError(w, err)
 			return

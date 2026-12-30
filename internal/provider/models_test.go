@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/caoergou/portico/internal/manifest"
+	"github.com/caoergou/tollarch/internal/manifest"
 )
 
 func catalogResponse(status int, body string) *http.Response {
@@ -53,7 +53,7 @@ func TestModelCatalogUsesProviderEndpointAndCredential(t *testing.T) {
 }
 
 func TestModelCatalogBoundsAndErrors(t *testing.T) {
-	t.Setenv("PORTICO_CHANNEL_KEY_ANTHROPIC", "offline-test")
+	t.Setenv("TOLLARCH_CHANNEL_KEY_ANTHROPIC", "offline-test")
 	for _, tt := range []struct {
 		name             string
 		status           int
@@ -94,7 +94,7 @@ func TestModelCatalogBoundsAndErrors(t *testing.T) {
 }
 
 func TestModelCatalogRequiresFixedPresetAndCredentials(t *testing.T) {
-	t.Setenv("PORTICO_CHANNEL_KEY_DEEPSEEK", "")
+	t.Setenv("TOLLARCH_CHANNEL_KEY_DEEPSEEK", "")
 	for _, tt := range []struct {
 		id  string
 		err error
@@ -111,7 +111,7 @@ func TestModelCatalogRequiresFixedPresetAndCredentials(t *testing.T) {
 
 func TestGeminiNativeModelCatalogDiscovery(t *testing.T) {
 	const key = "gemini-native-catalog-marker-key"
-	t.Setenv("PORTICO_CHANNEL_KEY_GEMINI", key)
+	t.Setenv("TOLLARCH_CHANNEL_KEY_GEMINI", key)
 
 	t.Run("header auth filtering prefix strip and pagination", func(t *testing.T) {
 		list, err := ListModelsWithCredential(context.Background(), "gemini", "direct", "", geminiNativeBase+"/", func(m *manifest.Manifest, r *http.Request) (*http.Response, error) {

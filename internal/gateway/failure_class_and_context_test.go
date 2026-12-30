@@ -171,13 +171,13 @@ func TestBalanceExhaustedStopsChoosingAccountAndExplainsWhy(t *testing.T) {
 			}
 
 			// 4. Verify admin audit records attempt failure_class == "balance_exhausted" and zero raw text leak.
-			firstRow := readSingleAuditedRow(t, e, w1.Header().Get("X-Portico-Request-Id"))
+			firstRow := readSingleAuditedRow(t, e, w1.Header().Get("X-Tollarch-Request-Id"))
 			if len(firstRow.Attempts) != 2 || firstRow.Attempts[0].FailureClass != "balance_exhausted" || strings.Contains(firstRow.Error, secretMarker) {
 				t.Fatalf("expected attempt[0].FailureClass=balance_exhausted without secret leak, got %+v", firstRow)
 			}
 
 			// 5. Skipped route on exhausted account reports cause == "balance_exhausted" & charge == "not_billed" to admin.
-			siblingRow := readSingleAuditedRow(t, e, wSibling.Header().Get("X-Portico-Request-Id"))
+			siblingRow := readSingleAuditedRow(t, e, wSibling.Header().Get("X-Tollarch-Request-Id"))
 			if siblingRow.Cause != "balance_exhausted" || siblingRow.Charge != "not_billed" || strings.Contains(siblingRow.Error, secretMarker) {
 				t.Fatalf("expected admin audit cause=balance_exhausted charge=not_billed: %+v", siblingRow)
 			}
@@ -232,7 +232,7 @@ func TestFailureClassesRoutingAndINV02Invariants(t *testing.T) {
 		if dh.State != HealthCooldown || dh.Reason != "model_not_found" {
 			t.Fatalf("expected dep-retired in cooldown with model_not_found, got %+v", dh)
 		}
-		retiredAudit := readSingleAuditedRow(t, e, w1.Header().Get("X-Portico-Request-Id"))
+		retiredAudit := readSingleAuditedRow(t, e, w1.Header().Get("X-Tollarch-Request-Id"))
 		if retiredAudit.Cause != "model_not_found" || retiredAudit.Charge != "not_billed" {
 			t.Fatalf("expected cause=model_not_found charge=not_billed, got %+v", retiredAudit)
 		}
@@ -308,7 +308,7 @@ func TestFailureClassesRoutingAndINV02Invariants(t *testing.T) {
 		if dh := e.g.RouterHealth()["a"]; dh.State != HealthHealthy {
 			t.Fatalf("content_refused must not cool down route: %+v", dh)
 		}
-		row := readSingleAuditedRow(t, e, w.Header().Get("X-Portico-Request-Id"))
+		row := readSingleAuditedRow(t, e, w.Header().Get("X-Tollarch-Request-Id"))
 		if row.Cause != "content_refused" || row.Charge != "not_billed" {
 			t.Fatalf("expected cause=content_refused charge=not_billed in audit: %+v", row)
 		}
@@ -453,9 +453,9 @@ func TestContextTooLongClientExpectedFormatsIssue286(t *testing.T) {
 				e.g.Bus.Wait()
 
 				raw := w.Body.String()
-				reqID := w.Header().Get("X-Portico-Request-Id")
+				reqID := w.Header().Get("X-Tollarch-Request-Id")
 				if w.Code != http.StatusBadRequest || reqID == "" {
-					t.Fatalf("expected HTTP 400 with X-Portico-Request-Id, got status=%d reqID=%q body=%s", w.Code, reqID, raw)
+					t.Fatalf("expected HTTP 400 with X-Tollarch-Request-Id, got status=%d reqID=%q body=%s", w.Code, reqID, raw)
 				}
 				if strings.Contains(raw, secretMarker) {
 					t.Fatalf("raw upstream context error leaked to client: %s", raw)

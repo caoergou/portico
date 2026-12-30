@@ -20,15 +20,23 @@ name: ci
 # because results under the old name do not prove a run against main: earlier
 # versions of this file ran for any base, and skipped "check" on a draft.
 on:
+  push:
+    branches: [main]
   pull_request:
     branches: [main]
     types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
+  workflow_call:
+    outputs:
+      checked_sha:
+        description: Event revision after every part passed
+        value: ${{ jobs.check-main.outputs.checked_sha }}
 
-# A new push replaces the run before it.
+# Only a newer pull request run supersedes its predecessor. Keep a result
+# for each push to main and keep tag checks independent of manual runs.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -37,7 +45,7 @@ jobs:
   # The parts of "make check", each on its own machine. "check-main" below is the
   # one result that says whether all of them passed.
   web:
-    if: github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -53,7 +61,7 @@ jobs:
       - run: make check-web
 
   static:
-    if: github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -79,12 +87,17 @@ jobs:
       - run: python3 -m pip install -r scripts/requirements-site.txt
       - run: python3 scripts/test_check_site.py
       - run: make check-site
+      # A reproducible build can still publish broken links.
+      - run: python3 scripts/test_site.py
+      - run: python3 -B -m unittest discover -s scripts -p test_deploy_demo.py
       - run: make web
+      # Unlike a local check-go, CI requires Helm and the pinned scanner.
+      - run: helm version --short
       - run: make check-go
       - run: make vulncheck
 
   test-packages:
-    if: github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -95,7 +108,7 @@ jobs:
           echo "::add-mask::$pw"
           docker run -d --name gate-postgres -e POSTGRES_PASSWORD="$pw" -p 127.0.0.1:5432:5432 postgres:18-alpine -c max_connections=500
           timeout 60 sh -c 'until docker exec gate-postgres pg_isready -h 127.0.0.1 -U postgres; do sleep 1; done'
-          echo "PORTICO_TEST_POSTGRES_URL=postgres://postgres:$pw@127.0.0.1:5432/postgres?sslmode=disable" >> "$GITHUB_ENV"
+          echo "TOLLARCH_TEST_POSTGRES_URL=postgres://postgres:$pw@127.0.0.1:5432/postgres?sslmode=disable" >> "$GITHUB_ENV"
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
@@ -105,13 +118,15 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
       - run: make web
-      - run: PART=others make check-tests
+      - run: |
+          : "${TOLLARCH_TEST_POSTGRES_URL:?PostgreSQL is required in CI}"
+          PART=others make check-tests
 
   # 16 batches of the gateway tests, four on each of four machines. Four jobs
   # and not a matrix: a matrix has one result for all of its machines, and it
   # can read success when one of them was cancelled.
   test-gateway-1:
-    if: github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -122,7 +137,7 @@ jobs:
           echo "::add-mask::$pw"
           docker run -d --name gate-postgres -e POSTGRES_PASSWORD="$pw" -p 127.0.0.1:5432:5432 postgres:18-alpine -c max_connections=500
           timeout 60 sh -c 'until docker exec gate-postgres pg_isready -h 127.0.0.1 -U postgres; do sleep 1; done'
-          echo "PORTICO_TEST_POSTGRES_URL=postgres://postgres:$pw@127.0.0.1:5432/postgres?sslmode=disable" >> "$GITHUB_ENV"
+          echo "TOLLARCH_TEST_POSTGRES_URL=postgres://postgres:$pw@127.0.0.1:5432/postgres?sslmode=disable" >> "$GITHUB_ENV"
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
@@ -132,10 +147,21 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
       - run: make web
-      - run: PART=gateway SHARDS=16 SHARD_ONLY="0 1 2 3" make check-tests
+      - name: Test gateway batches with PostgreSQL and PowerShell
+        env:
+          SHARD_ONLY: "0 1 2 3"
+        run: &gateway-tests |
+          : "${TOLLARCH_TEST_POSTGRES_URL:?PostgreSQL is required in CI}"
+          pwsh -NoProfile -NonInteractive -Command '$PSVersionTable.PSVersion.Major'
+          PART=gateway SHARDS=16 make check-tests
+          # The installer test can skip locally. Require a pass on its runner.
+          grep -Fxq TestInstallPowerShell bin/test-go/all
+          if grep -Fxq TestInstallPowerShell bin/test-go/names.*; then
+            grep -ah '^--- PASS: TestInstallPowerShell (' bin/test-go/out.*
+          fi
 
   test-gateway-2:
-    if: github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -146,7 +172,7 @@ jobs:
           echo "::add-mask::$pw"
           docker run -d --name gate-postgres -e POSTGRES_PASSWORD="$pw" -p 127.0.0.1:5432:5432 postgres:18-alpine -c max_connections=500
           timeout 60 sh -c 'until docker exec gate-postgres pg_isready -h 127.0.0.1 -U postgres; do sleep 1; done'
-          echo "PORTICO_TEST_POSTGRES_URL=postgres://postgres:$pw@127.0.0.1:5432/postgres?sslmode=disable" >> "$GITHUB_ENV"
+          echo "TOLLARCH_TEST_POSTGRES_URL=postgres://postgres:$pw@127.0.0.1:5432/postgres?sslmode=disable" >> "$GITHUB_ENV"
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
@@ -156,10 +182,13 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
       - run: make web
-      - run: PART=gateway SHARDS=16 SHARD_ONLY="4 5 6 7" make check-tests
+      - name: Test gateway batches with PostgreSQL and PowerShell
+        env:
+          SHARD_ONLY: "4 5 6 7"
+        run: *gateway-tests
 
   test-gateway-3:
-    if: github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -170,7 +199,7 @@ jobs:
           echo "::add-mask::$pw"
           docker run -d --name gate-postgres -e POSTGRES_PASSWORD="$pw" -p 127.0.0.1:5432:5432 postgres:18-alpine -c max_connections=500
           timeout 60 sh -c 'until docker exec gate-postgres pg_isready -h 127.0.0.1 -U postgres; do sleep 1; done'
-          echo "PORTICO_TEST_POSTGRES_URL=postgres://postgres:$pw@127.0.0.1:5432/postgres?sslmode=disable" >> "$GITHUB_ENV"
+          echo "TOLLARCH_TEST_POSTGRES_URL=postgres://postgres:$pw@127.0.0.1:5432/postgres?sslmode=disable" >> "$GITHUB_ENV"
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
@@ -180,10 +209,13 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
       - run: make web
-      - run: PART=gateway SHARDS=16 SHARD_ONLY="8 9 10 11" make check-tests
+      - name: Test gateway batches with PostgreSQL and PowerShell
+        env:
+          SHARD_ONLY: "8 9 10 11"
+        run: *gateway-tests
 
   test-gateway-4:
-    if: github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -194,7 +226,7 @@ jobs:
           echo "::add-mask::$pw"
           docker run -d --name gate-postgres -e POSTGRES_PASSWORD="$pw" -p 127.0.0.1:5432:5432 postgres:18-alpine -c max_connections=500
           timeout 60 sh -c 'until docker exec gate-postgres pg_isready -h 127.0.0.1 -U postgres; do sleep 1; done'
-          echo "PORTICO_TEST_POSTGRES_URL=postgres://postgres:$pw@127.0.0.1:5432/postgres?sslmode=disable" >> "$GITHUB_ENV"
+          echo "TOLLARCH_TEST_POSTGRES_URL=postgres://postgres:$pw@127.0.0.1:5432/postgres?sslmode=disable" >> "$GITHUB_ENV"
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
@@ -204,7 +236,10 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
       - run: make web
-      - run: PART=gateway SHARDS=16 SHARD_ONLY="12 13 14 15" make check-tests
+      - name: Test gateway batches with PostgreSQL and PowerShell
+        env:
+          SHARD_ONLY: "12 13 14 15"
+        run: *gateway-tests
 
   # Always runs, also after a failure or a cancellation, and on a draft, where
   # the parts are skipped and this fails.
@@ -212,20 +247,26 @@ jobs:
     if: always()
     needs: [web, static, test-packages, test-gateway-1, test-gateway-2, test-gateway-3, test-gateway-4, multi-replica, image]
     runs-on: ubuntu-latest
+    outputs:
+      checked_sha: ${{ steps.verify.outputs.checked_sha }}
     steps:
       - name: Every part of the gate passed
+        id: verify
+        shell: bash
         env:
           NEEDS: ${{ toJSON(needs) }}
           DRAFT: ${{ github.event.pull_request.draft }}
         run: |
           if [ "$DRAFT" = "true" ]; then
             echo "This pull request is a draft, so the gate did not run. Mark it ready for review to start it."
+            exit 1
           fi
           echo "$NEEDS" | jq -r 'to_entries[] | "\(.key) \(.value.result)"'
           echo "$NEEDS" | jq -e 'length == 9 and all(.[]; .result == "success")' >/dev/null
+          echo "checked_sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
 
   multi-replica:
-    if: github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -242,7 +283,7 @@ jobs:
       - run: bash scripts/multi-replica-acceptance.sh
 
   image:
-    if: github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

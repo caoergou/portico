@@ -6,17 +6,16 @@ import { useI18n } from "@/i18n"
 import { ContractPrice, MissingRate, PriceSource } from "../models/facts"
 import type { Price } from "../models/data"
 import type { Otherwise } from "../models/price-form"
-import type { OfficialPrice } from "../models/suppliers"
 import { officialTerms } from "./account"
 import { directoryPost } from "./actions"
 import type { Account, Directory } from "./contract"
 import { Choice } from "./options"
 
-const results = ["confirm", "unmatched", "official", "own", "other"] as const
+const results = ["unmatched", "official", "own", "other"] as const
 /** One route of the account. */
 type PreviewModel = {
   route_id?: string; protocol: string; model: string; upstream_model: string; enabled: boolean; result: typeof results[number]
-  price: Price | null; before: Price | null; offers?: OfficialPrice[]; published_in?: string[]
+  price: Price | null; before: Price | null; published_in?: string[]
 }
 type Preview = { models: PreviewModel[]; missing_rate?: string }
 
@@ -27,7 +26,7 @@ const nameOf = (m: PreviewModel) => m.model + "\n" + m.upstream_model
 function linesOf(models: PreviewModel[]) {
   const lines = new Map<string, PreviewModel & { protocols: string[]; alone: boolean }>()
   for (const m of models) {
-    const key = JSON.stringify([nameOf(m), m.result, m.price, m.offers])
+    const key = JSON.stringify([nameOf(m), m.result, m.price, m.published_in])
     lines.set(key, { ...m, protocols: [...lines.get(key)?.protocols ?? [], m.protocol], alone: true })
   }
   const all = [...lines.values()]
@@ -65,13 +64,9 @@ type T = ReturnType<typeof useI18n>["t"]
 export const sentences = (t: T, ...parts: (string | false | undefined)[]) =>
   parts.reduce<string>((all, next) => all && next ? t("vendors.twoSentences", all, next) : all || next || "", "")
 
-/** The models whose official price can be meant. */
-export const candidates = (t: T, offers?: OfficialPrice[]) => [...new Set(offers?.map(o => o.model))].join(t("vendors.listSeparator"))
-
-/** Why a model has no price at an account that charges official prices. */
-export const whyUnpriced = (t: T, m: { offers?: OfficialPrice[]; published_in?: string[] }) =>
-  m.offers?.length ? t("vendors.officialMaybe", candidates(t, m.offers))
-    : m.published_in?.length ? t("vendors.officialOtherCurrency", m.published_in.join(t("vendors.listSeparator"))) : t("vendors.officialUnmatched")
+/** The gateway found no usable price for this model. */
+export const whyUnpriced = (t: T, currencies?: string[]) =>
+  currencies?.length ? t("vendors.officialOtherCurrency", currencies.join(t("vendors.listSeparator"))) : t("vendors.officialUnmatched")
 
 /** The currency and the rate of an account that charges official prices, and what
  * they do to each of its models. The gateway works out every price. */
@@ -124,12 +119,11 @@ function PricePreview({ account, protocols, body }: { account: Account; protocol
   const lines = linesOf(preview.models)
   const count = (...of: PreviewModel["result"][]) => lines.filter(m => of.includes(m.result)).length
   // By model, as on the provider page, and not by line.
-  const names = (result?: PreviewModel["result"]) => new Set(lines.filter(m => !m.price && (!result || m.result === result)).map(nameOf)).size
-  const [unpriced, confirm] = [names(), names("confirm")]
+  const unpriced = new Set(lines.filter(m => !m.price).map(nameOf)).size
   return <section data-official-preview="" className="space-y-2">
     <input type="hidden" name="official_previewed" value={body} />
     <p className="font-medium" role="status">{preview.models.length
-      ? sentences(t, t("vendors.officialPreview", count("official"), count("own", "other")), unpriced > 0 && t("vendors.officialPreviewUnpriced", unpriced, confirm, unpriced - confirm))
+      ? sentences(t, t("vendors.officialPreview", count("official"), count("own", "other")), unpriced > 0 && t("vendors.officialPreviewUnpriced", unpriced))
       : t("vendors.officialPreviewEmpty")}</p>
     <MissingRate currency={preview.missing_rate} link />
     <ul className="divide-y border-y text-xs">
@@ -141,8 +135,7 @@ function PricePreview({ account, protocols, body }: { account: Account; protocol
             <p><ContractPrice price={m.price} cache /></p>
             <p className="text-muted-foreground">{m.result === "official" ? <><PriceSource price={m.price} cache /> · {m.price.base_model}</>
               : m.result === "own" ? t("vendors.officialKeepsOwn") : <>{t("vendors.officialKeepsOther")}<PriceSource price={m.price} /></>}</p>
-            {m.result === "other" && !!m.offers?.length && <p>{sentences(t, t("vendors.officialInstead", candidates(t, m.offers)), t("vendors.officialConfirmLater"))}</p>}
-          </> : <p className="text-warning">{sentences(t, whyUnpriced(t, m), t(m.result === "confirm" ? "vendors.officialConfirmLater" : "vendors.officialSetLater"))}</p>}
+          </> : <p className="text-warning">{sentences(t, whyUnpriced(t, m.published_in), t("vendors.officialSetLater"))}</p>}
         </li>
       ))}
     </ul>
@@ -160,5 +153,5 @@ export function PriceWhenAdded({ account, model, baseModel, children }: {
   if (error) return <><PortalErrorView error={error} retry={retry} />{children()}</>
   if (!preview) return <PortalLoading />
   const m = preview.models.find(m => !m.price) ?? preview.models[0] // a format without a price needs one
-  return children(m && { price: m.price, effect: "skipped", note: m.result === "confirm" ? sentences(t, whyUnpriced(t, m), t("vendors.officialConfirmLater")) : m.published_in?.length ? whyUnpriced(t, m) : undefined })
+  return children(m && { price: m.price, effect: "skipped", note: !m.price ? whyUnpriced(t, m.published_in) : undefined })
 }

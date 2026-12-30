@@ -12,12 +12,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/pricing"
-	"github.com/caoergou/portico/internal/provider"
-	"github.com/caoergou/portico/internal/seal"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/pricing"
+	"github.com/caoergou/tollarch/internal/provider"
+	"github.com/caoergou/tollarch/internal/seal"
 )
 
 func credentialEncryptionReady() bool {
@@ -337,9 +337,6 @@ func (g *Gateway) adminModelClients(rows []Channel) map[string]adminModelClient 
 
 func (g *Gateway) handleListChannels(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	// Read before the routes: a write between the two then makes the revision too old for
-	// the prices, never the prices too old for the revision.
-	conns := g.listConnections()
 	rows := g.channels.snapshot()
 	if rows == nil {
 		rows = []Channel{}
@@ -384,6 +381,7 @@ func (g *Gateway) handleListChannels(w http.ResponseWriter, r *http.Request) {
 		entry.Failing = true
 		statuses[id] = entry
 	}
+	conns := g.listConnections()
 	includeModelMetrics := r.URL.Query().Get("model_metrics") == "1"
 	modelSummaries, routeStats, overview30d, groupBriefs, log, calls := g.adminModelSummariesShared(
 		r.Context(), rows, conns, statuses, now, includeModelMetrics,
@@ -397,13 +395,6 @@ func (g *Gateway) handleListChannels(w http.ResponseWriter, r *http.Request) {
 		calls = g.recentCalls(r.Context(), rows, now.UTC())
 	}
 	suppliers := supplierViews(rows, statuses, health, calls)
-	revisions := make(map[string]uint64, len(conns))
-	for _, c := range conns {
-		revisions[c.ID] = c.Revision
-	}
-	for i := range suppliers {
-		suppliers[i].ConnectionRevision = revisions[suppliers[i].ConnectionID]
-	}
 	ratesErr := g.addPrices(r.Context(), suppliers, rows, routeStats, statuses, modelSummaries)
 	byModel := map[string][]supplierView{}
 	for _, v := range suppliers {
@@ -1083,7 +1074,7 @@ func (g *Gateway) handleSaveConnection(w http.ResponseWriter, r *http.Request) {
 func writeChannelSaveResult(w http.ResponseWriter, create bool, saved any, err error) {
 	errObj := func(typ, msg string) map[string]string {
 		e := map[string]string{"type": typ, "message": msg}
-		if id := w.Header().Get("X-Portico-Request-Id"); id != "" {
+		if id := w.Header().Get("X-Tollarch-Request-Id"); id != "" {
 			e["request_id"] = id
 		}
 		return e

@@ -10,11 +10,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/pricing"
-	"github.com/caoergou/portico/internal/provider"
-	"github.com/caoergou/portico/internal/quota"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/pricing"
+	"github.com/caoergou/tollarch/internal/provider"
+	"github.com/caoergou/tollarch/internal/quota"
 )
 
 // Model protocols describe member-facing text requests. Native extensions and
@@ -625,7 +625,7 @@ func (c *portalTryCapture) Write(p []byte) (int, error) { return c.body.Write(p)
 // dispatched through the gateway's own model handler with redacted errors (INV-11).
 func (g *Gateway) handlePortalTry(w http.ResponseWriter, r *http.Request) {
 	reqID := newID()
-	w.Header().Set("X-Portico-Request-Id", reqID)
+	w.Header().Set("X-Tollarch-Request-Id", reqID)
 	w.Header().Set("Cache-Control", "no-store")
 
 	show := g.showProviders()
@@ -642,7 +642,7 @@ func (g *Gateway) handlePortalTry(w http.ResponseWriter, r *http.Request) {
 			if uploadFailure(r.Context()) != nil {
 				status, reason = http.StatusRequestTimeout, map[string]string{"type": "upload_incomplete", "message": err.Error()}
 			}
-			writeJSON(w, status, map[string]any{"ok": false, "request_id": w.Header().Get("X-Portico-Request-Id"), "error": reason})
+			writeJSON(w, status, map[string]any{"ok": false, "request_id": w.Header().Get("X-Tollarch-Request-Id"), "error": reason})
 		})
 		return
 	}
@@ -793,9 +793,9 @@ func (g *Gateway) handlePortalTry(w http.ResponseWriter, r *http.Request) {
 	}
 	latencyMS := time.Since(start).Milliseconds()
 
-	if rid := rec.Header().Get("X-Portico-Request-Id"); rid != "" {
+	if rid := rec.Header().Get("X-Tollarch-Request-Id"); rid != "" {
 		reqID = rid
-		w.Header().Set("X-Portico-Request-Id", reqID)
+		w.Header().Set("X-Tollarch-Request-Id", reqID)
 	}
 
 	if rec.code < 200 || rec.code >= 300 {

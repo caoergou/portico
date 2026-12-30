@@ -103,13 +103,13 @@ describe("the form", () => {
   it("notes the peak price only for entries with prices by time of day", () => {
     const peak: OfficialPrice = { ...china, peak_only: true }
     const html = form(status({ official_offers: [world, peak] }))
-    expect(html).toContain("Portico always uses the peak price.")
+    expect(html).toContain("Tollarch always uses the peak price.")
     expect(html.match(/data-official-peak=""/g)).toHaveLength(1)
     expect(form(status({ official_offers: [world] }))).not.toContain("peak price")
 
     vi.stubGlobal("navigator", { languages: ["zh-CN"] })
     const zh = form(status({ official_offers: [world, peak] }))
-    expect(zh).toContain("Portico 始终按高峰价计算。")
+    expect(zh).toContain("Tollarch 始终按高峰价计算。")
     expect(zh.match(/data-official-peak=""/g)).toHaveLength(1)
   })
 

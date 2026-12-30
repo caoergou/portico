@@ -10,12 +10,17 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/caoergou/portico/internal/access"
+	"github.com/caoergou/tollarch/internal/access"
 )
 
 func TestMgmtV1OpenAPIContract(t *testing.T) {
-	f := newSvcFixture(t)
-	w := f.req(http.MethodGet, "/api/v1/openapi.json", "", "", nil, http.StatusOK)
+	g := setup(t).g
+	mux := &demoMux{ServeMux: http.NewServeMux()}
+	w := httptest.NewRecorder()
+	g.routes(mux).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/openapi.json", nil))
+	if w.Code != http.StatusOK {
+		t.Fatalf("GET /api/v1/openapi.json: status %d, want 200", w.Code)
+	}
 
 	var doc struct {
 		OpenAPI string                    `json:"openapi"`
@@ -27,15 +32,32 @@ func TestMgmtV1OpenAPIContract(t *testing.T) {
 	if doc.OpenAPI != "3.1.0" {
 		t.Fatalf("openapi version = %q, want 3.1.0", doc.OpenAPI)
 	}
-	for _, route := range mgmtV1Routes {
-		ops, ok := doc.Paths[route.Path]
-		if !ok {
-			t.Errorf("route %s %s missing from OpenAPI paths", route.Method, route.Path)
+
+	// Path items can also contain metadata such as parameters and summary.
+	documented := make(map[string]bool)
+	for path, item := range doc.Paths {
+		for method := range item {
+			switch method {
+			case "get", "put", "post", "delete", "options", "head", "patch", "trace":
+				documented[strings.ToUpper(method)+" "+path] = true
+			}
+		}
+	}
+	for _, pattern := range mux.patterns {
+		fields := strings.Fields(pattern)
+		path := fields[len(fields)-1]
+		// The subtree handlers at /api/v1/ only return 404 for unmatched paths.
+		if !strings.HasPrefix(path, "/api/v1/") || path == "/api/v1/" {
 			continue
 		}
-		if _, ok := ops[strings.ToLower(route.Method)]; !ok {
-			t.Errorf("method %s missing for OpenAPI path %s", route.Method, route.Path)
+		route := strings.Join(fields, " ")
+		if !documented[route] {
+			t.Errorf("registered route %s missing from OpenAPI", route)
 		}
+		delete(documented, route)
+	}
+	for route := range documented {
+		t.Errorf("OpenAPI operation %s has no registered route", route)
 	}
 }
 

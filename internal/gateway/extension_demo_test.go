@@ -6,12 +6,12 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/caoergou/portico/internal/subscription"
+	"github.com/caoergou/tollarch/internal/subscription"
 )
 
 func TestDemoExtensionPreview(t *testing.T) {
 	var g Gateway
-	t.Setenv("PORTICO_EXTENSION_DIR", "")
+	t.Setenv("TOLLARCH_EXTENSION_DIR", "")
 	if g.previewExtensions() {
 		t.Fatal("a real gateway with no staged directory must not advertise sample data")
 	}
@@ -19,7 +19,7 @@ func TestDemoExtensionPreview(t *testing.T) {
 	if !g.previewExtensions() {
 		t.Fatal("the local simulator should offer a sample")
 	}
-	t.Setenv("PORTICO_EXTENSION_DIR", t.TempDir())
+	t.Setenv("TOLLARCH_EXTENSION_DIR", t.TempDir())
 	if g.previewExtensions() {
 		t.Fatal("local simulator concealed the operator catalog")
 	}

@@ -174,10 +174,31 @@ func (c *Catalog) OfficialPrices(name, account string) []OfficialPrice {
 	return c.officialOffers(name, account, "USD", "CNY")
 }
 
-// OfficialPricesInAnyCurrency is OfficialPrices for an account that charges official
-// prices: its contract can be in a currency that no other account uses.
-func (c *Catalog) OfficialPricesInAnyCurrency(name, account string) []OfficialPrice {
-	return c.officialOffers(name, account)
+// OtherPublishedCurrencies lists quotes unavailable under the contract.
+// A price in the chosen currency or USD means the failure is not currency.
+// Regional variants, guesses at dates and converted prices are not quotes.
+func (c *Catalog) OtherPublishedCurrencies(name, chosen string) []string {
+	if c == nil {
+		return nil
+	}
+	var currencies []string
+	for _, p := range c.officialPrices(officialKey(name), false) {
+		if !sameOfficialName(name, p) {
+			continue
+		}
+		card, _ := c.LookupCard(p.List.ID, p.Model)
+		for currency := range card.Prices {
+			q, converted := PublishedQuote(card, currency)
+			if q.Currency == currency && q.Complete() && !converted && !slices.Contains(currencies, currency) {
+				if currency == chosen || currency == "USD" {
+					return nil
+				}
+				currencies = append(currencies, currency)
+			}
+		}
+	}
+	slices.Sort(currencies)
+	return currencies
 }
 
 func (c *Catalog) officialOffers(name, account string, currencies ...string) []OfficialPrice {

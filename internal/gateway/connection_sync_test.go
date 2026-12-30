@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
+	"github.com/caoergou/tollarch/internal/access"
 )
 
 func syncTestUpstream(t *testing.T, models func() []string, status func() int) (*httptest.Server, *atomic.Int32) {
@@ -204,7 +204,7 @@ func TestConnectionSyncFailureKeepsPreviousSnapshot(t *testing.T) {
 func TestConnectionSyncEgressFailClosedAndOriginBound(t *testing.T) {
 	catalogTestSealKey(t)
 	e, admin, _ := newVaultTestEnv(t, t.TempDir(), true)
-	t.Setenv("PORTICO_EGRESS_ALLOW_CIDRS", "")
+	t.Setenv("TOLLARCH_EGRESS_ALLOW_CIDRS", "")
 	createSyncTestConnection(t, e, admin, "private-relay", "http://10.20.30.40:8123/v1", "test-p8r4-1t293-9", nil, nil)
 	code, _, raw := e.doAdminCookie(http.MethodPost, "/admin/api/connections/private-relay/sync", admin, map[string]any{})
 	if code != http.StatusBadGateway || !strings.Contains(raw, "egress_address_blocked") {

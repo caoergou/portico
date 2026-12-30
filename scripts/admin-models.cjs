@@ -178,7 +178,7 @@ const rowModel = { ...model, routes: twoFormats, s: { ...model.s, supplier_statu
 const refs = [{ id: 'a-chat', revision: 3 }, { id: 'a-resp', revision: 2 }]
 
 // The provider list of one model, as the page builds it.
-async function supplierList(t, handle, { d = rowDirectory, model = rowModel, slots, focused, owners = accounts } = {}) {
+async function supplierList(t, handle, { d = rowDirectory, model = rowModel, slots, focused } = {}) {
   const { rowEditorKey, useBindingEditor } = await load('pages/models/binding-editor.ts')
   const { useChanges } = await load('pages/models/changes.tsx')
   const { SupplierRow } = await load('pages/models/supplier-row.tsx')
@@ -196,7 +196,7 @@ async function supplierList(t, handle, { d = rowDirectory, model = rowModel, slo
   function List({ d, model }) {
     const changes = useChanges(refresh)
     const editor = useBindingEditor()
-    const list = suppliersOf(model, d, owners)
+    const list = suppliersOf(model, d, accounts)
     const activeSupplier = editor.active ? list.find(s => rowEditorKey(s.row) === editor.active.key) : undefined
     return h(TooltipProvider, null, changes.feedback, h('ol', null, list.map((s, index) => {
       const rowKey = rowEditorKey(s.row)
@@ -360,7 +360,7 @@ test('removing a provider says what happens and archives every API format of it'
   assert.equal(slotReads.length, 0) // another provider remains
   const text = row(owner.id).by('data-confirm', '').textContent
   assert.match(text, /Clients can no longer call alias through R&D <Lab>\. Past usage stays/)
-  assert.doesNotMatch(text, /portico\/fast/)
+  assert.doesNotMatch(text, /tollarch\/fast/)
   assert.deepEqual(requests, [])
   await row(owner.id).button('Remove from this provider').click()
   assert.deepEqual(requests.map(({ method, path }) => [method, path]), [['POST', '/admin/api/channels/archive']])
@@ -372,12 +372,12 @@ test('removing the last provider names the fixed model names that stop working a
   const own = twoFormats.slice(0, 2)
   const { row } = await supplierList(t, () => ({ ok: true }), {
     d: { ...rowDirectory, channels: own, suppliers: suppliers.slice(1) }, model: { ...rowModel, routes: own },
-    slots: () => ({ slots: [{ name: 'portico/fast', primary_model: 'alias', revision: 1 }, { name: 'portico/safe', primary_model: 'x', fallback_models: ['alias'], revision: 1 }] }),
+    slots: () => ({ slots: [{ name: 'tollarch/fast', primary_model: 'alias', revision: 1 }, { name: 'tollarch/safe', primary_model: 'x', fallback_models: ['alias'], revision: 1 }] }),
   })
   assert.equal(row(owner.id).all(n => n.attrs.has('data-place') || n.attrs.has('data-move')).length, 0)
   await row(owner.id).by('data-remove', '').click()
   await settle()
-  assert.match(row(owner.id).by('data-fixed-names', '').textContent, /portico\/fast and portico\/safe/)
+  assert.match(row(owner.id).by('data-fixed-names', '').textContent, /tollarch\/fast and tollarch\/safe/)
   await row(owner.id).button('Remove from this provider').click()
   assert.equal(window.location.pathname, '/models')
 })
@@ -730,12 +730,12 @@ async function renameForm(t, handle, extra) {
 }
 
 test('renaming sends every provider in one write and offers to update fixed names', async t => {
-  const { page, requests, done, name, form } = await renameForm(t, () => ({ ok: true }), { slots: [{ name: 'portico/fast', primary_model: 'alias', revision: 1 }] })
-  assert.match(page.textContent, /Also update the fixed model names that use it: portico\/fast/)
+  const { page, requests, done, name, form } = await renameForm(t, () => ({ ok: true }), { slots: [{ name: 'tollarch/fast', primary_model: 'alias', revision: 1 }] })
+  assert.match(page.textContent, /Also update the fixed model names that use it: tollarch\/fast/)
   await name.input('next')
   await form.emit('submit')
   assert.deepEqual(requests.map(r => [r.method, r.path]), [['POST', '/admin/api/models/rename']])
-  assert.deepEqual(requests[0].body, { model: 'alias', name: 'next', merge: false, update_fixed_names: true, fixed_names: ['portico/fast'],
+  assert.deepEqual(requests[0].body, { model: 'alias', name: 'next', merge: false, update_fixed_names: true, fixed_names: ['tollarch/fast'],
     routes: twoFormats.map(({ id, revision }) => ({ id, revision })) })
   assert.deepEqual(done, ['close', 'refresh'])
 })
@@ -1140,89 +1140,12 @@ test('an official price is chosen by an administrator, with the amounts of each 
     assert.equal(row(other.id).by('data-official-gone', ''), undefined) // the form says it
   })
   await t.test('when one format has no price, the row does not say gone and Save sends the same choice again', async t => {
-    const ui = await supplierList(t, () => ({ ok: true }), priceList(null, { unpriced: true, connection_revision: 1, official_offers: sites, official_price: sites[1] }, 'refused'))
+    const ui = await supplierList(t, () => ({ ok: true }), priceList(null, { unpriced: true, official_offers: sites, official_price: sites[1] }, 'refused'))
     assert.equal(ui.row(other.id).by('data-official-gone', '')?.textContent, undefined)
     await ui.row(other.id).by('data-edit-supplier', '').click()
     const form = ui.page.tags('form')[0]
     await form.emit('submit')
-    assert.deepEqual(ui.requests[0]?.body, { routes: peerRef, settings: { official_price: { list: 'zhipuai', model: 'glm-9' } }, connection_revision: 1 })
-  })
-  const terms = { currency: 'USD', rate_micros: 1000000 }
-  const kinds = [['with official prices', terms], ['without them', undefined]]
-  const chooser = async (t, handle, official_pricing) => {
-    const at = (revision, input, extra) => priceList(price, { own_price: true, connection_revision: revision, official_offers: [onList('zhipuai', 'china', input, 4.2)], ...extra })
-    const ui = await supplierList(t, handle, { ...at(7, 1.2), owners: accounts.map(a => ({ ...a, cost_factor_bps: 9000, official_pricing })) })
-    await ui.row(other.id).by('data-edit-supplier', '').click()
-    const form = ui.page.tags('form')[0]
-    const radios = () => form.all(n => n.type === 'radio')
-    const retries = () => ui.page.all(n => n.tagName === 'BUTTON' && /^(Try again|Refresh)$/.test(n.textContent))
-    return { ...ui, at, form, retries, image: () => form.all(n => n.name === 'image')[0], open: () => form.tags('fieldset')[0].disabled !== true,
-      chosen: () => radios().find(n => n.checked).value, pick: () => radios().find(n => n.value === 'list:zhipuai/glm-9').click(), note: () => form.by('data-choose-again', '') }
-  }
-  for (const [name, contract] of kinds) await t.test('a refused official price leaves one message and one way on, at an account ' + name, async t => {
-    let refuse = true
-    const ui = await chooser(t, () => refuse ? failure(409, 'terms-409') : { ok: true }, contract)
-    await ui.pick()
-    await ui.form.emit('submit')
-    assert.deepEqual(ui.requests[0].body, { routes: peerRef, settings: { official_price: { list: 'zhipuai', model: 'glm-9' } }, connection_revision: 7 })
-    assert.match(ui.note().textContent, /can have another amount now\. Select “Try again” to read the current prices, then check them, choose again and save\..*terms-409/)
-    assert.equal(ui.page.all(n => n.attrs?.get?.('role') === 'alert').length, 1)
-    assert.equal(ui.page.by('data-draft-review', 'refused'), undefined)
-    assert.deepEqual(ui.retries().map(n => n.textContent), ['Try again'])
-    assert.ok(document.activeElement === ui.note(), 'focus brings the message into view')
-    assert.match(ui.note().getAttribute('class'), /scroll-mt-60 .*md:scroll-mt-24/, 'below the header that covers the top of the page')
-    assert.deepEqual([ui.chosen(), ui.open(), ui.refreshed()], ['own', false, 0], 'nothing is read before the button')
-    await ui.form.emit('submit')
-    assert.equal(ui.requests.length, 1)
-    await ui.retries()[0].click()
-    assert.equal(ui.refreshed(), 1)
-    // Another account changed, so this one has the revisions that it had. The choice is void all the same.
-    await ui.show(ui.at(7, 1.2))
-    assert.deepEqual([ui.chosen(), ui.open(), ui.note(), ui.retries().length], ['own', true, undefined, 0])
-    refuse = false
-    await ui.pick()
-    await ui.form.emit('submit')
-    assert.equal(ui.requests[1].body.connection_revision, 7)
-  })
-  for (const edits of [false, true]) await t.test('after the refusal ' + (edits ? 'other edits are compared with what is saved now' : 'the form starts from what is saved now'), async t => {
-    const ui = await chooser(t, () => failure(409, 'terms-409'), terms)
-    await ui.pick()
-    if (edits) await ui.image().click()
-    await ui.form.emit('submit')
-    await ui.retries()[0].click()
-    const next = ui.at(8, 2.4)
-    await ui.show({ ...next, model: { ...rowModel, routes: rowModel.routes.map(r => ({ ...r, revision: r.revision + 1 })) } })
-    assert.equal(ui.chosen(), 'own')
-    assert.equal(ui.note(), undefined)
-    assert.equal(!!ui.form.by('data-draft-review', 'newer'), edits)
-    assert.equal(ui.open(), !edits)
-    if (!edits) assert.match(ui.form.textContent, /\$2\.40 \/ \$4\.20/)
-  })
-  for (const [name, contract] of kinds) await t.test('a choice holds only for the amounts that were on the page, at an account ' + name, async t => {
-    const ui = await chooser(t, () => ({ ok: true }), contract)
-    await ui.pick()
-    await ui.image().click()
-    await ui.show(ui.at(7, 1.2))
-    assert.equal(ui.chosen(), 'list:zhipuai/glm-9', 'nothing changed')
-    await ui.show(ui.at(8, 2.4))
-    assert.match(ui.form.textContent, /\$2\.40 \/ \$4\.20/)
-    assert.equal(ui.chosen(), 'own')
-    assert.ok(document.activeElement === ui.note())
-    assert.equal(ui.requests.length, 0)
-    await ui.retries()[0].click()
-    assert.deepEqual([ui.note(), ui.open()], [undefined, true])
-    assert.equal(ui.form.by('data-draft-review', 'newer'), undefined, 'the settings of the model are the same')
-    await ui.pick()
-    await ui.form.emit('submit')
-    const { settings, connection_revision } = ui.requests[0].body
-    assert.deepEqual([settings.official_price, connection_revision], [{ list: 'zhipuai', model: 'glm-9' }, 8])
-    assert.equal(typeof settings.inputs.image, 'boolean', 'the other edit is still there')
-  })
-  await t.test('other settings are saved without the revision of the account', async t => {
-    const { form, requests } = await open(t, price, { own_price: true, connection_revision: 7 })
-    await form.all(n => n.name === 'image')[0].click()
-    await form.emit('submit')
-    assert.deepEqual(Object.keys(requests[0].body), ['routes', 'settings'])
+    assert.deepEqual(ui.requests[0]?.body, { routes: peerRef, settings: { official_price: { list: 'zhipuai', model: 'glm-9' } } })
   })
   await t.test('the row says no longer in the catalog only when official_price.price is empty', async t => {
     const ui = await supplierList(t, () => ({ ok: true }), priceList(null, { unpriced: true, official_offers: [sites[1]], official_price: { ...sites[0], price: null } }, 'refused'))
@@ -1527,7 +1450,7 @@ test('#639 the last provider cannot be removed before the fixed names are known,
   let release
   const { slotReads, row } = await supplierList(t, () => ({ ok: true }), {
     d: { ...rowDirectory, channels: own, suppliers: suppliers.slice(1) }, model: { ...rowModel, routes: own },
-    slots: n => n === 2 ? named('portico/read-2') : new Promise(done => { release = done }),
+    slots: n => n === 2 ? named('tollarch/read-2') : new Promise(done => { release = done }),
   })
   const remove = () => row(owner.id).button('Remove from this provider')
   await row(owner.id).by('data-remove', '').click()
@@ -1540,16 +1463,16 @@ test('#639 the last provider cannot be removed before the fixed names are known,
   assert.equal(remove().disabled, true)
   await row(owner.id).button('Try again').click()
   await settle()
-  assert.match(row(owner.id).by('data-fixed-names', '').textContent, /portico\/read-2/)
+  assert.match(row(owner.id).by('data-fixed-names', '').textContent, /tollarch\/read-2/)
   assert.equal(remove().disabled, false)
   await row(owner.id).by('data-cancel', '').click()
   await row(owner.id).by('data-remove', '').click()
   await settle()
   assert.equal(slotReads.length, 3)
   assert.equal(remove().disabled, true) // the earlier answer does not count
-  await act(async () => release(named('portico/read-3')))
+  await act(async () => release(named('tollarch/read-3')))
   await settle()
-  assert.match(row(owner.id).by('data-fixed-names', '').textContent, /portico\/read-3/)
+  assert.match(row(owner.id).by('data-fixed-names', '').textContent, /tollarch\/read-3/)
 })
 
 const official = { list: { id: 'zhipuai', name: 'Zhipu AI' }, model: 'glm-9', price: { currency: 'USD', input: 2, output: 8, source: 'official' } }
@@ -1615,16 +1538,16 @@ test('#639 the question before a removal does not use the fixed names that anoth
   const { ConfirmRemoval } = await load('pages/models/removal-warning.tsx')
   const { SessionContext, usePortal, useSessionReads } = await load('lib/portal.ts')
   let reads = 0
-  network(t, () => ({ slots: [{ name: 'portico/read-' + ++reads, primary_model: 'alias', revision: 1 }] }))
+  network(t, () => ({ slots: [{ name: 'tollarch/read-' + ++reads, primary_model: 'alias', revision: 1 }] }))
   const me = { principal: { user: 'admin', admin: true } }
   const Other = () => usePortal('/admin/api/slots').data?.slots[0].name ?? null
   const Page = ({ ask }) => h(SessionContext.Provider, { value: useSessionReads(me) }, h('p', { id: 'other' }, h(Other)),
     ask && h(ConfirmRemoval, { model: 'alias', provider: 'Lab', others: false, busy: false, run() {}, cancel() {} }))
   const page = await mount(t, Page)
-  assert.equal(page.by('id', 'other').textContent, 'portico/read-1')
+  assert.equal(page.by('id', 'other').textContent, 'tollarch/read-1')
   await page.render(Page, { ask: true })
   await settle()
-  assert.match(page.by('data-fixed-names', '').textContent, /portico\/read-2/)
+  assert.match(page.by('data-fixed-names', '').textContent, /tollarch\/read-2/)
 })
 
 test('#639 a person who signed in with a key can remove the last provider and stays signed in', async t => {

@@ -10,12 +10,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/gateway"
-	"github.com/caoergou/portico/internal/hooks"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/quota"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/gateway"
+	"github.com/caoergou/tollarch/internal/hooks"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/quota"
 )
 
 func TestLimitedStaticFailoverMatchesUnlimited(t *testing.T) {
@@ -34,8 +34,8 @@ func TestLimitedStaticFailoverMatchesUnlimited(t *testing.T) {
 	for _, budget := range []int{0, 1000} {
 		g := gatewayFor(t, budget, catalog.New(), plugin("primary", primary.URL, 1, 2), plugin("standby", standby.URL, 2, 1))
 		rec := send(g.Handler(), request, ctx)
-		if rec.Code != 200 || rec.Header().Get("X-Portico-Provider") != "standby" {
-			t.Errorf("budget=%d status=%d provider=%s body=%s", budget, rec.Code, rec.Header().Get("X-Portico-Provider"), rec.Body)
+		if rec.Code != 200 || rec.Header().Get("X-Tollarch-Provider") != "standby" {
+			t.Errorf("budget=%d status=%d provider=%s body=%s", budget, rec.Code, rec.Header().Get("X-Tollarch-Provider"), rec.Body)
 		}
 	}
 	if primaryHits.Load() != 2 || standbyHits.Load() != 2 {

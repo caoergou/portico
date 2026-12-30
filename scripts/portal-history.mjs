@@ -41,8 +41,8 @@ function fixtures() {
         hidden_tests: 0, unknown_origin: 0, choices: { models: ["demo"], accounts: [] } })
     }
     if (pathname === "/portal/api/models") return Response.json({
-      models: items(i => ({ id: "A+B " + i, name: "Model", availability: "ready", modalities: { input: ["text"] },
-        // The page filters by the verdict of the gateway.
+      // Search matches two of every three IDs. The first hit on page two is 76.
+      models: items(i => ({ id: (i % 3 ? "A+B " : "Other ") + i, name: "Model", availability: "ready", modalities: { input: ["text"] },
         video: { accepted: i % 3 > 0, catalog_supported: true, route_allowed: i % 3 > 0, probe_status: "unknown" } })),
     })
     if (pathname === "/admin/api/people") return Response.json({
@@ -75,8 +75,46 @@ export async function checkHistory(page, origin) {
   const dialog = find('[role=dialog][data-state=open]')
   const opened = id => until(dialog + " && new URLSearchParams(location.search).get('id')===" + JSON.stringify(id))
   const closed = () => until("!" + find("[role=dialog]") + " && !new URLSearchParams(location.search).has('id')")
-  // One option stands for every code with the same text. Its value lists them.
-  const option = code => "[...document.querySelectorAll('main select option')].find(o=>o.value.split(',').includes(" + JSON.stringify(code) + "))"
+  const filter = id => "main [data-filter=" + id + "]"
+  const period = async value => {
+    await click(filter("range"))
+    await click('[role=dialog][data-state=open] [data-period="' + value + '"]')
+    await until(find(filter("range")) + ".dataset.value===" + JSON.stringify(value === "all" ? "" : value))
+    await until("document.activeElement===" + find(filter("range")))
+  }
+  // A calendar can be the first control on the left or follow a search on the right.
+  for (const [width, view] of [[1360, "sessions"], [640, "billing"], [375, "requests"], [320, "sessions"]]) {
+    await page.resize(width)
+    await visit(view === "requests" ? "/traces" : "/traces?view=" + view)
+    await until(find("main [data-state=ready], main [data-state=empty]"))
+    await click(filter("range"))
+    await until(dialog + "?.querySelector('[role=grid]')")
+    await until(`(() => {
+      const menu = ${dialog}
+      const box = menu.getBoundingClientRect()
+      const main = document.querySelector("main").getBoundingClientRect()
+      return box.width > 0 && box.left >= main.left && box.right <= main.right &&
+        box.top >= 0 && box.bottom <= innerHeight && menu.scrollWidth <= menu.clientWidth
+    })()`)
+    if (width === 375) {
+      // Exercise the last row of a complete month under the sticky Apply bar.
+      const grid = find('[role=dialog][data-state=open] [role=grid]')
+      const first = grid + ".querySelector('button[data-day]:enabled')"
+      await run(first + ".focus()")
+      const day = await run(first + ".dataset.day")
+      await page.key("PageUp", 33)
+      await until(first + ".dataset.day!==" + JSON.stringify(day))
+      await run("[..." + grid + ".querySelectorAll('button[data-day]:enabled')].at(-1).focus()")
+      await until(`(() => {
+        const button = document.activeElement
+        const box = button.getBoundingClientRect()
+        return button.hasAttribute("data-day") &&
+          button.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))
+      })()`)
+    }
+    await page.key("Escape", 27)
+    await until("document.activeElement===" + find(filter("range")))
+  }
   const next = "main nav button:last-child"
   const record = id => find('[data-request-id="req-' + id + '"]')
 
@@ -164,13 +202,24 @@ export async function checkHistory(page, origin) {
     await run(input + ".focus()")
     for (const letter of "A+B") await page.type(letter)
     assert.equal((await query()).get("q"), "A+B", "the address is ready for an immediate reload")
+    if (path === "/connect") {
+      // The URL is immediate but the search of the directory is debounced.
+      await until(find('main tr[data-model="A+B 74"]'))
+      assert.equal(await run(find('main tr[data-model^="Other "]') + "===null"), true)
+    }
     if (path === "/changes") {
       await until("new URLSearchParams(window.changeQuery).get('q')==='A+B'")
-      for (const code of ["person.restore", "person"]) {
-        await until(option(code))
-        await run(`{const o=${option(code)},s=o.closest("select");s.value=o.value;s.dispatchEvent(new Event("change",{bubbles:true}))}`)
+      for (const [id, code] of [["action", "person.restore"], ["targetKind", "person"]]) {
+        await click(filter(id))
+        // One option stands for every code with the same text. Its value lists them.
+        const option = "[...document.querySelectorAll('[role=dialog][data-state=open] [role=option]')].find(o=>o.dataset.value.split(',').includes(" + JSON.stringify(code) + "))"
+        await until(option)
+        await run(option + ".click()")
+        await until(find(filter(id)) + ".dataset.value.split(',').includes(" + JSON.stringify(code) + ")")
+        // Wait for the closing popover to return focus before opening the next one.
+        await until("document.activeElement===" + find(filter(id)))
       }
-      await click('main [data-slot="toggle-group-item"]:nth-child(2)')
+      await period("7d")
       await until("new URLSearchParams(window.changeQuery).has('from')")
     }
     await until(find(next) + "?.disabled===false")
@@ -190,19 +239,28 @@ export async function checkHistory(page, origin) {
         assert.equal((await query()).get("period"), "7d")
         // Today is the last of the 7 days, on the clock of the browser.
         assert.equal(sent.get("from"), await run("{const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-6);d.toISOString()}"))
-        assert.equal(await run('document.querySelectorAll("main select:has(option:checked:not(:first-child))").length'), 2)
-        await until(find('main [data-slot="toggle-group-item"]:nth-child(2)[data-state=on]'))
+        assert.equal(await run(find(filter("action")) + ".dataset.value"), sent.get("label"))
+        assert.equal(await run(find(filter("targetKind")) + ".dataset.value"), sent.get("target_kind"))
+        assert.equal(await run(find(filter("range")) + ".dataset.value"), "7d")
         // Two of three records are of these kinds, so the 51st of them is number 76.
         await until("document.querySelector('main tbody tr')?.textContent.includes('A+B 76')")
       } else if (path === "/connect") {
         assert.equal(await run(find("main [data-model]") + ".dataset.model"), "A+B 76")
+        assert.deepEqual(await run("[...document.querySelectorAll('main tr[data-model]')].map(r=>r.dataset.model)"),
+          [76, 77, 79, 80, 82, 83, 85].map(i => "A+B " + i))
       }
       if (path.startsWith("/people")) assert.equal((await query()).get("group"), "team")
     }
     await page.reload()
     await restored()
-    if (path === "/connect") await click('main a[href="/connect/tools"]')
-    else if (path === "/changes") await click('a[href="/settings"]')
+    if (path === "/connect") {
+      // Returning members reach client setup through the phone menu.
+      await click('main header [data-sidebar=trigger]')
+      const setup = '[data-mobile=true] nav a[href="/connect/tools"]'
+      await until(find(setup) + "?.checkVisibility()")
+      await click(setup)
+      await until("location.pathname==='/connect/tools' && !" + find("[data-mobile=true]"))
+    } else if (path === "/changes") await click('a[href="/settings"]')
     else await click("[data-tab=groups]")
     await until("location.href!==" + JSON.stringify(saved))
     await run("history.back()")
@@ -212,9 +270,19 @@ export async function checkHistory(page, origin) {
       stale.searchParams.set("page", "999")
       await page.go(stale.href)
       await restored()
-      await click('[data-testid=settings-audit-section] button[data-variant=link]')
+      // Clearing the chips keeps search and period. Each has its own reset.
+      await click('main [role=group]:has([data-filter=action]) button:not([data-filter],[data-remove])')
+      const remaining = await query()
+      assert.deepEqual([...remaining.keys()].sort(), ["period", "q"])
+      assert.equal(remaining.get("q"), "A+B")
+      assert.equal(remaining.get("period"), "7d")
+      await period("all")
+      await run(input + ".select()")
+      await page.key("Backspace", 8)
       await until("!location.search && !new URLSearchParams(window.changeQuery).has('q')")
-      assert.equal(new URLSearchParams(await run("window.changeQuery")).get("offset"), "0")
+      const cleared = new URLSearchParams(await run("window.changeQuery"))
+      assert.equal(cleared.get("offset"), "0")
+      for (const key of ["label", "target_kind", "from"]) assert.equal(cleared.has(key), false, key)
     }
     console.log("Search, filters, pagination and Back passed for", path)
   }

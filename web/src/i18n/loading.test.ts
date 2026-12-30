@@ -44,7 +44,7 @@ it("shows the language name without loading its dictionary or flashing English o
   expect(page("zh-CN")).not.toContain(english)
   await select("zh-CN")
   expect(load).toHaveBeenCalledOnce()
-  expect(storage.setItem).toHaveBeenCalledWith("portico-lang", "zh-CN")
+  expect(storage.setItem).toHaveBeenCalledWith("tollarch-lang", "zh-CN")
   expect(translate("zh-CN", "shell.request_id", 42)).toBe("请求 ID 42")
   expect(page("zh-CN")).toBe(LOCALES["zh-CN"]["setup.title"])
 })
@@ -54,7 +54,7 @@ it("ignores a delayed selection after a newer preference", async () => {
   const pending = select("zh-CN")
   await select("en")
   await pending
-  expect(storage.setItem).toHaveBeenCalledExactlyOnceWith("portico-lang", "en")
+  expect(storage.setItem).toHaveBeenCalledExactlyOnceWith("tollarch-lang", "en")
 })
 
 it("keeps the existing preference if a browser import fails", async () => {

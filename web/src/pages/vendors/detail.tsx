@@ -29,8 +29,8 @@ import { useChanges, type Changes } from "../models/changes"
 import { SupplierSettings } from "../models/supplier-settings"
 import { type Supplier, type SupplierState, type SupplierStatus } from "../models/suppliers"
 import { editableRate } from "../models/validation"
-import { OfficialPrices, toConfirm } from "./official-prices"
-import { candidates, sentences, whyUnpriced } from "./official-pricing"
+import { OfficialPrices } from "./official-prices"
+import { sentences, whyUnpriced } from "./official-pricing"
 import type { Account as ModelAccount, Directory as ModelsDirectory, Price, Route as ModelRoute } from "../models/data"
 import { pricePair } from "@/lib/model-price"
 import { catalogRate, contractOf, defaultRate, formatRatePair, lacksPrice, modelRef, resolvedRate } from "./account"
@@ -170,10 +170,8 @@ function SavedRoute({
   const isUnpriced = priceText === "—"
   // At an account that charges official prices, the row says why one does not apply.
   const contract = contractOf(account)
-  const confirms = !!contract && toConfirm(account, directory).some(row => row.routes.some(r => r.id === route.id))
   const missing = lacksPrice(routes, directory)
-  const why = !contract || !stat ? "" : missing ? sentences(t, whyUnpriced(t, { offers: supplier?.official_offers, published_in: supplier?.published_in }), t(confirms ? "vendors.officialConfirmHere" : "vendors.officialSetHere"))
-    : confirms ? sentences(t, t(supplier?.own_price ? "vendors.officialInsteadOwn" : "vendors.officialInstead", candidates(t, supplier?.official_offers)), t("vendors.officialConfirmHere")) : ""
+  const why = contract && stat && missing ? sentences(t, whyUnpriced(t, supplier?.published_in), t("vendors.officialSetHere")) : ""
   const fallbackStatus: SupplierStatus = {
     model: route.public_model,
     connection_id: account.id,
@@ -270,7 +268,7 @@ function SavedRoute({
                 {samePrice && price?.source && <span data-price-source={price.source}>· <PriceSource price={price as Price} /></span>}
               </>}
             {isUnpriced ? (
-              <span className="underline decoration-dashed underline-offset-4">{t(confirms ? "vendors.officialConfirmShort" : "vendors.setPriceShort")}</span>
+              <span className="underline decoration-dashed underline-offset-4">{t("vendors.setPriceShort")}</span>
             ) : (
               <PencilIcon aria-hidden className="size-3 shrink-0 opacity-60 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" />
             )}
@@ -280,7 +278,7 @@ function SavedRoute({
         )}
       </span>
     </div>
-    {why && <p data-official-why={confirms ? "confirm" : "set"} className={cn("text-xs", missing ? "text-warning" : "text-muted-foreground")}>{why}</p>}
+    {why && <p data-official-why="set" className="text-xs text-warning">{why}</p>}
     {pendingSwitchFrom && onConfirmSwitch && onCancelSwitch && (
       <Confirm
         label={t(pendingAction === "close" ? "models.discardAndClose" : "models.discardAndSwitch")}
@@ -450,9 +448,8 @@ export function AccountDetail({ edited, fullPage, back, refreshAction, stats, ac
   // The gateway saves the routes of one public model at a time, so each public model has its own row.
   const rows = providerRows(account.deployments, d => d.public_model)
     .sort((a, b) => a.routes[0].public_model.localeCompare(b.routes[0].public_model) || a.upstream.localeCompare(b.upstream))
-  // The same counts as in the preview, and the second one as on the button.
+  // Count a model only once, as in the price preview.
   const unpricedRows = rows.filter(row => lacksPrice(row.routes, directory)).length
-  const confirmRows = toConfirm(account, directory).filter(row => row.unpriced).length
   const activeRow = bindingEditor.active ? rows.find(r => rowEditorKey(r) === bindingEditor.active!.key) : undefined
   const labelOf = ({ public_model, upstream_model }: Route) => public_model === upstream_model ? public_model : `${public_model} (${upstream_model})`
   const unsaved = [
@@ -620,10 +617,10 @@ export function AccountDetail({ edited, fullPage, back, refreshAction, stats, ac
           </div>
           <p className="text-xs text-muted-foreground">
             {!account.deployments.length ? t("vendors.noSavedRoutes") : !contractOf(account) ? t("vendors.routeHint")
-              : sentences(t, t("vendors.officialSavedHint"), unpricedRows > 0 && t("vendors.officialSavedUnpriced", unpricedRows, confirmRows, unpricedRows - confirmRows), t("vendors.officialSavedLink"))}
+              : sentences(t, t("vendors.officialSavedHint"), unpricedRows > 0 && t("vendors.officialSavedUnpriced", unpricedRows), t("vendors.officialSavedLink"))}
           </p>
           {!(activeRow && rows.indexOf(activeRow) >= page * PAGE_SIZE && rows.indexOf(activeRow) < (page + 1) * PAGE_SIZE) && changes.feedback}
-          <OfficialPrices account={account} directory={directory} disabled={blocked || confirm} done={applied => { if (applied) savedRoutes(); refresh() }} />
+          {!account.official_pricing && <OfficialPrices account={account} directory={directory} disabled={blocked || confirm} done={applied => { if (applied) savedRoutes(); refresh() }} />}
           {rows.length > 0 && (
             <>
               <ul className="divide-y">{rows.map((row, i) => ({ row, here: Math.floor(i / PAGE_SIZE) === page }))

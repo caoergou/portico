@@ -7,6 +7,8 @@ import (
 	"time"
 )
 
+// This reserved ID is stored in the first administrator's group list.
+// Keep a single identity across upgrades so no second group gains admin.
 const LocalAdminGroup = "portico-local-admin"
 
 func (s *SQLiteStore) SetupURL(ctx context.Context) (string, error) {

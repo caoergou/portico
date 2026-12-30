@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
 // An account can charge the official prices of the makers times its cost factor, in
@@ -42,7 +42,6 @@ const (
 	pricingOfficial  = "official"  // the official price applies
 	pricingOwn       = "own"       // a price typed for the model stays
 	pricingOther     = "other"     // another source has the price: the provider's list or the catalog
-	pricingConfirm   = "confirm"   // no price until an administrator chooses one of the offers
 	pricingUnmatched = "unmatched" // no price, and none of a maker that the account can use
 )
 
@@ -57,11 +56,7 @@ type officialPricingModel struct {
 	Result        string           `json:"result"`
 	Price         *adminModelPrice `json:"price"`  // with the terms
 	Before        *adminModelPrice `json:"before"` // as saved
-	// Offers are the official prices that an administrator can choose instead. Without
-	// any, PublishedIn names the currencies that the maker publishes and the account
-	// cannot use.
-	Offers      []officialPrice `json:"offers,omitempty"`
-	PublishedIn []string        `json:"published_in,omitempty"`
+	PublishedIn   []string         `json:"published_in,omitempty"`
 }
 
 type officialPricingPreview struct {
@@ -165,18 +160,13 @@ func (g *Gateway) previewOfficialPricing(ctx context.Context, id string, draft p
 		switch {
 		case m.Price == nil:
 			m.Result = pricingUnmatched
-			if m.Offers = g.officialOffers(row, catalogID); len(m.Offers) > 0 {
-				m.Result = pricingConfirm
-			} else {
-				m.PublishedIn = g.publishedIn(row, catalogID)
-			}
+			m.PublishedIn = g.Catalog.OtherPublishedCurrencies(row.effectiveCatalogModel(), next.OfficialPricing.Currency)
 		case row.ownPrice:
 			m.Result = pricingOwn
 		case rates.Charged != nil:
 			m.Result = pricingOfficial
 		default:
 			m.Result = pricingOther
-			m.Offers = g.officialOffers(row, catalogID)
 		}
 		if adding {
 			m.RouteID = "" // it has none yet

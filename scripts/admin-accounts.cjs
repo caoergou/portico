@@ -2,7 +2,7 @@ const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const nodePath = require('node:path')
-const sealEnvKey = fs.readFileSync(nodePath.join(__dirname, '..', 'internal', 'seal', 'seal.go'), 'utf8').match(/\bEnvSealKey\s*=\s*"(PORTICO_[A-Z0-9_]+)"/)[1]
+const sealEnvKey = fs.readFileSync(nodePath.join(__dirname, '..', 'internal', 'seal', 'seal.go'), 'utf8').match(/\bEnvSealKey\s*=\s*"(TOLLARCH_[A-Z0-9_]+)"/)[1]
 const { h, load, mount, network, markup, failure, settle, act, plainPages } = require('./portal-react.cjs')
 plainPages.sheet = new RegExp(plainPages.sheet.source + '|pages/vendors\\.tsx$')
 
@@ -283,7 +283,7 @@ test('origin changes clear typed keys, require replacement and confirm the impac
 
 test('custom addresses precede the key, never query a preset and redact blocked network details', async t => {
   const blocked = Response.json({ error: { type: 'egress_address_blocked', message: 'private detail' } }, {
-    status: 403, headers: { 'X-Portico-Request-Id': 'blocked-id' },
+    status: 403, headers: { 'X-Tollarch-Request-Id': 'blocked-id' },
   })
   const { page, calls, key } = await editor(t, { directory: { ...directory, presets: [] } }, () => blocked)
   const fields = page.tags('input')
@@ -295,7 +295,7 @@ test('custom addresses precede the key, never query a preset and redact blocked 
   await key.input('PRIVATE_MARKER')
   await probe.click()
   assert.deepEqual(calls.map(c => c.path), ['/admin/api/entitlements', '/admin/api/provider-models/custom'])
-  assert.match(page.textContent, /PORTICO_EGRESS_ALLOW_CIDRS/)
+  assert.match(page.textContent, /TOLLARCH_EGRESS_ALLOW_CIDRS/)
   assert.match(page.textContent, /blocked-id/)
   assert.doesNotMatch(page.textContent, /private detail|PRIVATE_MARKER/)
   const slug = fields.find(n => n.name === 'provider')
@@ -607,10 +607,9 @@ test('an account charges official prices only after the effect on each model was
     { model: 'qwen', upstream_model: 'qwen', enabled: true, result: 'official', before: null,
       price: price(10.8, { base_model: 'qwen', list: { id: 'alibaba-cn', name: 'Alibaba', site: 'china', official: true }, official_pricing: { ...terms, from: 'CNY', list_price: { input: 12, output: 48 } } }) },
     { model: 'mine', upstream_model: 'mine', enabled: true, result: 'own', price: price(3, { source: 'rate_card', list: undefined, cost_factor_bps: undefined, official_pricing: undefined }), before: null },
-    { model: 'listed', upstream_model: 'listed', enabled: true, result: 'other', price: price(1.8, { currency: 'USD', source: 'catalog', list: undefined, official_pricing: undefined }), before: null,
-      offers: [{ model: 'gpt', list: { id: 'openai', name: 'OpenAI' }, price: price(19.44) }] },
+    { model: 'listed', upstream_model: 'listed', enabled: true, result: 'other', price: price(1.8, { currency: 'USD', source: 'catalog', list: undefined, official_pricing: undefined }), before: null },
     { model: 'yuan', upstream_model: 'yuan', enabled: true, result: 'unmatched', price: null, before: null, published_in: ['CNY'] },
-    { model: 'dated', upstream_model: 'gpt-1017', enabled: true, result: 'confirm', price: null, before: null, offers: [{ model: 'gpt', list: { id: 'openai', name: 'OpenAI' }, price: price(19.44) }] },
+    { model: 'dated', upstream_model: 'gpt-1017', enabled: true, result: 'unmatched', price: null, before: null },
     { model: 'house', upstream_model: 'house', enabled: true, result: 'unmatched', price: null, before: null },
   ] }
   const open = async (t, saved = account, answer = () => effect) => {
@@ -684,12 +683,13 @@ test('an account charges official prices only after the effect on each model was
     assert.deepEqual(writes(), [])
     await shown()
     const text = preview().textContent
-    assert.match(text, /After saving: 2 at the official price, 2 at another price\. Without a price: 3 \(1 to confirm, 2 without a candidate\)\./)
-    assert.match(text, /no exchange rate for CNY.*dated.*It may be gpt\. After saving, check it on the provider page with “Confirm official prices”.*yuan.*publishes a price in CNY only.*house.*no official price that fits this name\. After saving, select “Set price” in the row of this model on the provider page/)
+    assert.match(text, /After saving: 2 at the official price, 2 at another price\. Without a price: 3\./)
+    assert.match(text, /no exchange rate for CNY.*yuan.*publishes a price in CNY only.*dated.*no official price that fits this name\. After saving, select “Set price”.*house.*no official price that fits this name\. After saving, select “Set price” in the row of this model on the provider page/)
+    assert.doesNotMatch(text, /to confirm|Confirm official prices/)
     assert.match(text, /gptInput 19\.44 CNY · Output 77\.76 CNY · Cache hit 1\.94 CNY · per million tokensOfficial price of OpenAI \(3\.00 \/ 12\.00 · Cache hit 0\.30 USD\) × 0\.9 × 7\.2 · gpt/)
     assert.match(text, /qwenInput 10\.80 CNY.*Official price of Alibaba \(China\) \(12\.00 \/ 48\.00 CNY\) × 0\.9 · qwen/)
     assert.match(text, /mineInput 3\.00 CNY.*The price you set stays/)
-    assert.match(text, /listedInput 1\.80 USD.*No official price is used\. After saving, the amounts above are charged\. Source: Public catalog · contract multiplier 0\.9 appliedThe official price of gpt may apply instead\./)
+    assert.match(text, /listedInput 1\.80 USD.*No official price is used\. After saving, the amounts above are charged\. Source: Public catalog · contract multiplier 0\.9 applied/)
     assert.equal(preview().all(n => /overflow-y/.test(n.getAttribute('class') ?? '')).length, 0)
     await field('official_rate').input('7.1')
     await settle()
@@ -715,9 +715,9 @@ test('an account charges official prices only after the effect on each model was
   await t.test('a model without a price counts once in the summary, as on the provider page', async t => {
     const dated = effect.models.find(m => m.model === 'dated')
     const { shown, preview } = await open(t, { ...account, cost_factor_bps: 9000, official_pricing: terms }, () => ({ models: [
-      { ...dated, route_id: 'd1', protocol: 'openai-chat' }, { ...dated, route_id: 'd2', protocol: 'anthropic', offers: [{ ...dated.offers[0], model: 'gpt-2' }] }] }))
+      { ...dated, route_id: 'd1', protocol: 'openai-chat' }, { ...dated, route_id: 'd2', protocol: 'anthropic' }] }))
     await shown()
-    assert.match(preview().textContent, /Without a price: 1 \(1 to confirm, 0 without a candidate\)/)
+    assert.match(preview().textContent, /Without a price: 1/)
   })
   await t.test('the whole draft is previewed, and any field that changes a price asks again', async t => {
     const { page, field, submit, writes, previews, shown, preview } = await open(t, { ...account, provider: 'own-lab', base_url: 'https://own.invalid/v1', billing_mode: 'free_pool', rate_card: { currency: 'USD', input_microdollars_per_1m: 1000000, output_microdollars_per_1m: 1000000 } })
@@ -849,102 +849,26 @@ test('an account charges official prices only after the effect on each model was
       const calls = network(t, answer)
       const props = () => ({ account: { ...saved, deployments: routes(names) }, changed() {}, saved() {}, refresh,
         directory: { ...directory, channel_status: Object.fromEntries(names.map(n => [n, { state: 'ready' }])), route_stats: Object.fromEntries(names.map(n => [n, { price: charged[n] ?? null }])),
-          suppliers: names.map(n => ({ model: n, connection_id: 'lab', connection_revision: 12, upstream_model: n, status: 'untested', test_requests: 1, formats: [{ route_id: n, protocol: 'anthropic', enabled: true, status: 'untested' }], ...about[n] })) } })
+          suppliers: names.map(n => ({ model: n, connection_id: 'lab', upstream_model: n, status: 'untested', test_requests: 1, formats: [{ route_id: n, protocol: 'anthropic', enabled: true, status: 'untested' }], ...about[n] })) } })
       const page = await mount(t, AccountDetail, props())
       return { calls, page, again: () => page.render(AccountDetail, props()) }
     }
     await t.test('at an account that charges official prices', async t => {
       const { page, calls } = await open(t, on)
       const row = name => page.all(n => n.attrs?.get?.('data-testid') === 'vendor-row' || n.dataset?.testid === 'vendor-row').find(n => n.textContent.startsWith(name))
-      const why = name => row(name).by('data-official-why', 'confirm')?.textContent ?? row(name).by('data-official-why', 'set')?.textContent
+      const why = name => row(name).by('data-official-why', 'set')?.textContent
       assert.equal(why('matched'), undefined)
-      assert.equal(why('dated'), 'No price yet. It may be gpt. Check it with “Confirm official prices”.')
+      assert.equal(why('dated'), why('house'))
       assert.equal(why('house'), 'No price yet. The public catalog has no official price that fits this name. Select “Set price”.')
       assert.equal(why('yuan'), 'No price yet. The maker publishes a price in CNY only, which this contract cannot use. Select “Set price”.')
-      assert.equal(why('listed'), 'The official price of gpt may apply instead. Check it with “Confirm official prices”.')
-      assert.equal(why('typed'), 'Your own price applies. You can use the official price of gpt instead. Check it with “Confirm official prices”.')
-      assert.equal(page.all(n => n.attrs?.has('data-official-why') && n.textContent.includes('Confirm official prices')).length, 3)
-      assert.deepEqual(['dated', 'house'].map(n => row(n).by('data-testid', 'vendor-price').textContent), ['—Confirm official price', '—Set price'])
-      assert.match(row('typed').by('data-testid', 'vendor-price').textContent, /Input 2\.00 CNY · Output 8\.00 CNY/)
-      assert.match(page.textContent, /Models without a price: 3 \(1 to confirm, 2 without a candidate\)\. Their rows say why/)
-
-      // Whatever prices a model now, one with a candidate can be confirmed here.
-      // Only a model without a price counts: the catalog price of 'listed' and the typed one can be right as they are.
-      assert.equal(page.by('data-official-open', '').textContent, 'Confirm official prices (1)')
-      await page.by('data-official-open', '').click()
-      const panel = page.by('data-official-prices', '')
-      const line = name => panel.by('data-official-row', name)?.textContent
-      assert.deepEqual(panel.all(n => n.attrs?.has('data-official-row')).map(n => n.attrs.get('data-official-row')), ['dated', 'listed', 'typed'], 'without a price first')
-      assert.equal(panel.all(n => /overflow-y/.test(n.getAttribute('class') ?? '')).length, 0, 'the list scrolls with the page')
-      assert.match(line('dated'), /Now: no price.*Once confirmed: Input 19\.44 CNY/)
-      assert.match(line('listed'), /Now: Input 0\.72 USD · Output 1\.44 USD.*Public catalog.*Once confirmed: Input 19\.44 CNY/)
-      assert.match(line('typed'), /Now: Input 2\.00 CNY.*Custom.*Once confirmed: Input 19\.44 CNY/)
-      assert.deepEqual([line('matched'), line('house'), line('yuan')], [undefined, undefined, undefined])
-      const replaces = name => panel.by('data-official-row', name).by('data-official-replaces', '')?.textContent
-      assert.deepEqual(['dated', 'listed', 'typed'].map(replaces), [undefined, undefined, 'If you tick and confirm this, the official price replaces the custom price of this model.'])
-      // All of a maker at once leaves a typed price alone.
-      await panel.by('data-official-list', 'openai').click()
-      await panel.by('data-official-apply', '').click()
-      assert.deepEqual(calls.at(-1).body.models.map(m => m.routes[0].id), ['dated', 'listed'])
-      assert.equal(calls.at(-1).body.connection_revision, 12)
-    })
-    await t.test('a change of the terms saves nothing and clears the ticks', async t => {
-      let read = 0
-      const { page, calls, again } = await open(t, on, ['dated'], { answer: () => failure(409, 'terms-409'), refresh() { read++ } })
-      await page.by('data-official-open', '').click()
-      const panel = page.by('data-official-prices', '')
-      const ticked = () => panel.all(n => n.type === 'checkbox' && n.checked).length
-      await panel.by('data-official-list', 'openai').click()
-      assert.equal(ticked(), 1)
-      await panel.by('data-official-apply', '').click()
-      assert.equal(calls.length, 1)
-      assert.equal(ticked(), 0)
-      assert.equal(panel.by('data-official-apply', '').disabled, true)
-      assert.match(panel.by('role', 'alert').textContent, /Nothing was saved, and nothing is ticked any more.*terms-409/)
-      assert.ok(document.activeElement === panel.by('role', 'alert'))
-      await page.button('Try again').click()
-      assert.equal(read, 1)
-      // Another account changed, so the same revisions are read again.
-      await again()
-      assert.deepEqual([ticked(), panel.by('role', 'alert')], [0, undefined])
-    })
-    for (const [name, saved] of [['with official prices', on], ['without them', account]]) await t.test('a tick holds only for the amounts that were on the page, at an account ' + name, async t => {
-      const calls = network(t, () => ({ ok: true }))
-      const props = (revision, input, route = 1) => ({ account: { ...saved, deployments: routes(['dated']).map(r => ({ ...r, revision: route })) }, changed() {}, saved() {}, refresh() {},
-        directory: { ...directory, channel_status: { dated: { state: 'ready' } }, route_stats: { dated: { price: null } },
-          suppliers: [{ model: 'dated', connection_id: 'lab', connection_revision: revision, upstream_model: 'dated', status: 'untested', test_requests: 1, formats: [{ route_id: 'dated', protocol: 'anthropic', enabled: true, status: 'untested' }], unpriced: true, official_offers: [{ ...offers[0], price: price(input) }] }] } })
-      const page = await mount(t, AccountDetail, props(12, 19.44))
-      await page.by('data-official-open', '').click()
-      const panel = page.by('data-official-prices', '')
-      const box = () => panel.all(n => n.type === 'checkbox')[0]
-      await box().click()
-      await page.render(AccountDetail, props(12, 19.44))
-      assert.equal(box().checked, true, 'nothing changed')
-      assert.equal(panel.by('role', 'alert'), undefined)
-      for (const [what, next, amount] of [['the account', props(13, 38.88), /38\.88/], ['the route', props(13, 38.88, 2), /38\.88/]]) {
-        await page.render(AccountDetail, next)
-        assert.match(panel.textContent, amount)
-        assert.equal(box().checked, false, what)
-        assert.match(panel.by('role', 'alert').textContent, /Nothing was saved, and nothing is ticked any more/)
-        assert.equal(panel.by('data-official-apply', '').disabled, true)
-        assert.deepEqual(calls, [])
-        await box().click()
-        assert.equal(panel.by('role', 'alert'), undefined)
-      }
-      await panel.by('data-official-apply', '').click()
-      assert.deepEqual(calls.map(c => [c.body.connection_revision, c.body.models[0].routes]), [[13, [{ id: 'dated', revision: 2 }]]])
-    })
-    await t.test('without a missing price the button has no number, and the priced models can still be chosen', async t => {
-      const { page } = await open(t, on, ['matched', 'listed', 'typed'])
-      assert.equal(page.by('data-official-open', '').textContent, 'Confirm official prices')
-      assert.doesNotMatch(page.textContent, /Models without a price/)
-      await page.by('data-official-open', '').click()
-      assert.equal(page.all(n => n.attrs?.has('data-official-row')).length, 2)
-    })
-    await t.test('without a candidate there is no button', async t => {
-      const { page } = await open(t, on, ['matched', 'house', 'yuan'])
+      assert.equal(why('listed'), undefined)
+      assert.equal(why('typed'), undefined)
       assert.equal(page.by('data-official-open', ''), undefined)
-      assert.match(page.textContent, /Models without a price: 2 \(0 to confirm, 2 without a candidate\)/)
+      assert.deepEqual(['dated', 'house'].map(n => row(n).by('data-testid', 'vendor-price').textContent), ['—Set price', '—Set price'])
+      assert.deepEqual(calls, [])
+      assert.match(row('typed').by('data-testid', 'vendor-price').textContent, /Input 2\.00 CNY · Output 8\.00 CNY/)
+      assert.match(page.textContent, /Models without a price: 3\. Their rows say why/)
+
     })
     await t.test('another account keeps the list of the models without a price', async t => {
       const other = (await open(t, account)).page
@@ -959,7 +883,7 @@ test('several models without a price get the official one, each ticked by the ad
   const row = (id, model, revision) => ({ ...route, id, revision, name: model, public_model: model, upstream_model: model })
   const deployments = [row('a1', 'gpt', 4), { ...row('a2', 'gpt', 5), protocol: 'openai-chat', base_path: '' }, row('b', 'glm', 6), row('c', 'mine', 7), row('d', 'raw', 8)]
   const offer = (id, name, input, site, extra) => ({ model: name, list: { id, name: id, site, official: true }, price: { currency: 'USD', source: 'official', input, output: input * 4 }, ...extra })
-  const supplier = (model, ids, extra) => ({ model, connection_id: 'lab', connection_revision: 12, upstream_model: model, status: 'untested', test_requests: 1, formats: ids.map(id => ({ route_id: id, protocol: 'anthropic', enabled: true, status: 'untested' })), unpriced: true, ...extra })
+  const supplier = (model, ids, extra) => ({ model, connection_id: 'lab', upstream_model: model, status: 'untested', test_requests: 1, formats: ids.map(id => ({ route_id: id, protocol: 'anthropic', enabled: true, status: 'untested' })), unpriced: true, ...extra })
   const open = async (t, answer = () => ({ ok: true })) => {
     const calls = network(t, answer)
     let read = 0
@@ -985,7 +909,7 @@ test('several models without a price get the official one, each ticked by the ad
     assert.equal(apply().textContent, 'Use for 0 models')
     assert.match(panel.textContent, /glm.*Official price of zai \(Global\)\$1\.40 \/ \$5\.60.*Official price of zhipuai \(China\)\$1\.20 \/ \$4\.80/)
     assert.equal(panel.all(n => n.attrs.has('data-official-peak')).length, 1)
-    assert.match(panel.by('data-official-peak', '').textContent, /Portico always uses the peak price\./)
+    assert.match(panel.by('data-official-peak', '').textContent, /Tollarch always uses the peak price\./)
     assert.doesNotMatch(panel.textContent, /mine|raw/)
     assert.deepEqual(calls, [])
   })
@@ -998,7 +922,7 @@ test('several models without a price get the official one, each ticked by the ad
     await box('openai').click()
     assert.equal(apply().textContent, 'Use for 2 models')
     await apply().click()
-    assert.deepEqual(calls.map(c => [c.method, c.path, c.body]), [['PUT', '/admin/api/suppliers/official-prices', { connection_revision: 12, models: [
+    assert.deepEqual(calls.map(c => [c.method, c.path, c.body]), [['PUT', '/admin/api/suppliers/official-prices', { models: [
       { routes: [{ id: 'a1', revision: 4 }, { id: 'a2', revision: 5 }], official_price: { list: 'openai', model: 'gpt' } },
       { routes: [{ id: 'b', revision: 6 }], official_price: { list: 'zhipuai', model: 'glm' } },
     ] }]])
@@ -1027,14 +951,14 @@ test('several models without a price get the official one, each ticked by the ad
     await panel.by('data-official-list', 'zai').click()
     assert.deepEqual(ticked(), [])
   })
-  await t.test('a change by somebody else saves nothing and clears the ticks', async t => {
+  await t.test('a change by somebody else saves nothing and keeps the ticks', async t => {
     const { panel, box, ticked, apply, page, read } = await open(t, () => failure(409, 'bulk-conflict'))
     await box('openai').click()
     await apply().click()
     const alert = panel.by('role', 'alert')
     assert.match(alert.textContent, /Nothing was saved.*bulk-conflict/)
     assert.ok(document.activeElement === alert, `focus should move to alert, got ${document.activeElement?.tagName}`)
-    assert.deepEqual(ticked(), [])
+    assert.deepEqual(ticked(), ['openai'])
     assert.equal(read(), 0)
     await page.button('Try again').click()
     assert.equal(read(), 1)
@@ -1516,7 +1440,7 @@ test('Escape in the icon picker returns focus before the sheet can discard the d
 const encryptionHint = 'Configure credential encryption before saving an API key.'
 function rejection(id, details = {}, status = 400) {
   return Response.json({ error: { type: 'invalid_request', message: 'PRIVATE_ERROR', ...details } },
-    { status, headers: { 'X-Portico-Request-Id': id } })
+    { status, headers: { 'X-Tollarch-Request-Id': id } })
 }
 
 test('account save keeps the live form through two refusals and submits the edited draft only on request', async t => {
@@ -1861,7 +1785,7 @@ test('upfront encryption warning, keyless custom endpoint onboarding, and field-
   })
   assert.ok(page.by('data-testid', 'vendor-encryption-warning'))
   assert.ok(page.by('data-testid', 'vendor-encryption-warning').textContent.includes(sealEnvKey), `expected ${sealEnvKey} in warning`)
-  assert.doesNotMatch(page.by('data-testid', 'vendor-encryption-warning').textContent, /\bPORTICO_SEAL_KEY\b/)
+  assert.doesNotMatch(page.by('data-testid', 'vendor-encryption-warning').textContent, /\bTOLLARCH_SEAL_KEY\b/)
   // Preset without key reports specific missing-key message instead of 5-field guess list
   await pick(page)
   await submit()
@@ -2952,7 +2876,7 @@ test('#620 the confirmation says what changes, closes on any edit without taking
 
 // The first run of this browser, with what the gateway answers about its three steps (#637).
 function firstRun(t, { providers = [], models = [], first = { answered: false }, mark = true, other } = {}) {
-  const prefs = new Map(mark ? [['portico-first-request', 'active']] : [])
+  const prefs = new Map(mark ? [['tollarch-first-request', 'active']] : [])
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
   const answers = { providers, models, first, prefs }
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
@@ -2974,7 +2898,7 @@ function firstRun(t, { providers = [], models = [], first = { answered: false },
 const working = { connection: 'lab', name: 'Lab', state: 'working' }
 const all = { providers: [working], models: [{ availability: 'ready' }], first: { answered: true } }
 const half = { providers: [working], models: [{ availability: 'ready' }] }
-const marked = prefs => prefs.has('portico-first-request')
+const marked = prefs => prefs.has('tollarch-first-request')
 
 test('after a new provider in the first run, the main button names and opens the next open step', async t => {
   const { Results } = await load('pages/vendors/results.tsx')
@@ -3253,7 +3177,7 @@ test('reopening a hidden guide offers a retry after a failed read', async t => {
   const { StartupGuide } = await load('pages/setup/guide.tsx')
   const first = { guide_open: true, preference: 'one', answered: false }
   const answers = firstRun(t, { ...half, first, mark: false })
-  answers.prefs.set('portico-first-request-hidden-one', 'yes')
+  answers.prefs.set('tollarch-first-request-hidden-one', 'yes')
   const page = await mount(t, StartupGuide, { onFinish() {} })
   await settle()
   answers.first = failure(503, 'read')
@@ -3271,7 +3195,7 @@ test('a hidden guide checks once before offering to reopen', async t => {
   const { SessionContext, useSessionReads } = await load('lib/portal.ts')
   const me = { principal: { user: 'one' }, guide_preference: 'one' }
   const answers = firstRun(t, { ...half, first: { guide_open: true, preference: 'one', answered: false }, mark: false, other: r => r.path === '/portal/api/session' ? me : assert.fail(r.path) })
-  answers.prefs.set('portico-first-request-hidden-one', 'yes')
+  answers.prefs.set('tollarch-first-request-hidden-one', 'yes')
   const page = await mount(t, () => h(SessionContext.Provider, { value: useSessionReads(me) }, h(StartupGuide, { onFinish() {} })))
   await settle()
   await act(async () => { window.dispatchEvent(new Event('focus')) })
@@ -3289,7 +3213,7 @@ for (const [state, first] of [['closed', { guide_open: false, answered: true }],
     const { SessionContext, useSessionReads } = await load('lib/portal.ts')
     const me = { principal: { user: 'one' }, guide_preference: 'one' }
     const answers = firstRun(t, { first, mark: false })
-    answers.prefs.set('portico-first-request-hidden-one', 'yes')
+    answers.prefs.set('tollarch-first-request-hidden-one', 'yes')
     const page = await mount(t, () => h(SessionContext.Provider, { value: useSessionReads(me) }, h(StartupGuide, { onFinish() {} })))
     await settle()
     assert.equal(page.textContent, '')
@@ -3698,7 +3622,7 @@ test('#676 keep retains a custom provider ID, icon and adopts the latest environ
   await page.by('data-account-icon', 'true').tags('button').find(b => b.getAttribute('aria-pressed') === 'false').click()
   await submit()
   await submit()
-  await page.render(AccountEditor, { ...props, account: { ...original, credential_env: 'PORTICO_CHANNEL_KEY_LAB', revision: 18 } })
+  await page.render(AccountEditor, { ...props, account: { ...original, credential_env: 'TOLLARCH_CHANNEL_KEY_LAB', revision: 18 } })
   await page.by('data-keep-draft', '').click()
   await submit()
   await submit()
@@ -3706,7 +3630,7 @@ test('#676 keep retains a custom provider ID, icon and adopts the latest environ
   assert.equal(body.provider, 'my-provider')
   assert.ok(body.icon)
   assert.equal(body.icon, calls.find(r => r.method === 'PUT').body.icon)
-  assert.equal(body.credential_env, 'PORTICO_CHANNEL_KEY_LAB')
+  assert.equal(body.credential_env, 'TOLLARCH_CHANNEL_KEY_LAB')
 })
 
 test('#676 keep adopts an untouched provider preset and billing mode', async t => {

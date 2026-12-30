@@ -15,9 +15,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/pricing"
-	"github.com/caoergou/portico/internal/provider"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/pricing"
+	"github.com/caoergou/tollarch/internal/provider"
 )
 
 func geminiManifest(baseURL, key string) *manifest.Manifest {
@@ -677,9 +677,9 @@ func TestProxyGeminiCountTokensAndMockAndOrigin(t *testing.T) {
 			t.Fatalf("unexpected captured request: url=%v x-goog=%q auth=%q", captured.URL, captured.Header.Get("x-goog-api-key"), captured.Header.Get("Authorization"))
 		}
 
-		// 恢复真实 DoChannelRequest，校验 PORTICO_CHANNEL_KEY_GEMINI 严禁向非官方主机出站（INV-17）。
+		// 恢复真实 DoChannelRequest，校验 TOLLARCH_CHANNEL_KEY_GEMINI 严禁向非官方主机出站（INV-17）。
 		channelRequest = orig
-		env := "PORTICO_CHANNEL_KEY_GEMINI"
+		env := "TOLLARCH_CHANNEL_KEY_GEMINI"
 		t.Setenv(env, secretMarker)
 		var hits atomic.Int32
 		rogue := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -796,7 +796,7 @@ func TestEgressSanitizesXGoogAPIKey(t *testing.T) {
 	}
 
 	// 2. 有通道凭证但不匹配时，必须剥离。
-	envName := "PORTICO_TEST_GEMINI_EGRESS_KEY"
+	envName := "TOLLARCH_TEST_GEMINI_EGRESS_KEY"
 	t.Setenv(envName, "upstream-gemini-secret")
 	req2, _ := http.NewRequest(http.MethodPost, upstream.URL, nil)
 	req2.Header.Set("x-goog-api-key", "pk-caller-gemini-marker")

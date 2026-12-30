@@ -10,9 +10,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/hooks"
-	"github.com/caoergou/portico/internal/pricing"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/hooks"
+	"github.com/caoergou/tollarch/internal/pricing"
 )
 
 // Writes and tests that cover one whole supplier (see supplier_status.go). A
@@ -176,20 +176,8 @@ func (g *Gateway) changeSuppliers(list []supplierChange, action string, actor au
 	return g.commitRoutingWithAudit(conns, g.channels.proxies, &ev)
 }
 
-// saveSupplier changes the settings of one supplier. account is the revision of the
-// account that the page read; only the choice of an official price needs it.
-func (g *Gateway) saveSupplier(account uint64, refs []routeRef, s supplierSettings, actor auditActorContext) error {
-	if s.OfficialPrice != nil {
-		if err := requireOfferRevision(account); err != nil {
-			return err
-		}
-	}
+func (g *Gateway) saveSupplier(refs []routeRef, s supplierSettings, actor auditActorContext) error {
 	return g.changeSuppliers([]supplierChange{{refs, func(c *Connection, first Deployment, routes []*Deployment) error {
-		if s.OfficialPrice != nil {
-			if err := c.checkOfferRevision(account); err != nil {
-				return err
-			}
-		}
 		return g.applySettings(c, first, routes, s)
 	}}}, "supplier.update", actor)
 }
@@ -331,8 +319,6 @@ type supplierRequest struct {
 	Routes   []routeRef        `json:"routes"`
 	Settings *supplierSettings `json:"settings,omitempty"`
 	Enabled  *bool             `json:"enabled,omitempty"`
-	// ConnectionRevision comes with settings.official_price and with nothing else.
-	ConnectionRevision uint64 `json:"connection_revision,omitempty"`
 }
 
 // readSupplierJSON decodes a write about suppliers, or answers what is wrong.
@@ -370,10 +356,8 @@ func (g *Gateway) handleSaveSupplier(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case (body.Settings == nil) == (body.Enabled == nil):
 		err = badRequestHint("Send either settings or enabled.")
-	case body.ConnectionRevision != 0 && (body.Settings == nil || body.Settings.OfficialPrice == nil):
-		err = badRequestHint("Send connection_revision only with settings.official_price.")
 	case body.Settings != nil:
-		err = g.saveSupplier(body.ConnectionRevision, body.Routes, *body.Settings, g.auditActor(w, r))
+		err = g.saveSupplier(body.Routes, *body.Settings, g.auditActor(w, r))
 	default:
 		err = g.switchSupplier(body.Routes, *body.Enabled, g.auditActor(w, r))
 	}

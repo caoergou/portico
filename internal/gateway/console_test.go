@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/auth"
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/auth"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 func hi(model string) map[string]any {
@@ -79,7 +79,7 @@ func TestAccessRequestApproveRejectRevoke(t *testing.T) {
 		t.Fatalf("rejected request with note should be visible to the requester: %v", r)
 	}
 
-	if code, _, _ := e.do("DELETE", "/admin/api/grants/carol/model:mock/echo", "ka", nil); code != 200 {
+	if code, _, _ := e.do("DELETE", "/admin/api/grants/carol/model:mock/echo?revision="+grants[0].(map[string]any)["revision"].(string), "ka", nil); code != 200 {
 		t.Fatalf("revoke grant: %d", code)
 	}
 	if code, _, _ := e.do("POST", "/v1/chat/completions", "kc", hi("mock/echo")); code != 403 {

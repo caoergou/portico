@@ -4,7 +4,7 @@ import { expect, it } from "vitest"
 import { I18nProvider, translate } from "@/i18n"
 import { setDisplayCurrency } from "@/lib/currency"
 import { setPortalKey } from "@/lib/portal"
-import { publicNames, record, requestCost, type Recent } from "./data"
+import { incompleteCosts, knownTotal, publicNames, record, requestCost, sumBills, type Recent } from "./data"
 import { Details, Requests } from "./requests"
 
 it("shows the gateway's charge verdict and escaped model names", () => {
@@ -36,6 +36,35 @@ const details = (row: Partial<Recent>, admin = false) => {
   return renderToStaticMarkup(createElement(I18nProvider, { children: createElement(Details, { row: entry, cost: requestCost(entry, key => translate("en", key)), admin, embedded: true }) }))
 }
 const cells = (html: string) => [...html.matchAll(/<td[^>]*>(.*?)<\/td>/g)].map(([, text]) => text)
+
+it("counts the known cost when only the cache read lacks a price", () => {
+  const row = { ...raw, charge: "unpriced" as const, cost_pending: true, dims: [
+    { dim: "input_tokens", quantity: 100000, currency: "USD", unit_price: 0.000001, cost: 0.1 },
+    { dim: "cache_read_tokens", quantity: 1000, price_status: "unknown" },
+    { dim: "output_tokens", quantity: 4000, currency: "USD", unit_price: 0.00001, cost: 0.04 },
+  ] }
+  const html = details(row)
+  expect(cells(html)).toEqual(["Input (not cached)", "100,000", "$1.00", "$0.10",
+    "Cache read", "1,000", "—", "Unpriced", "Output", "4,000", "$10.00", "$0.04", "Total", "$0.14 + Unpriced"])
+  expect(html).toContain("The total includes only known costs.")
+  const summary = sumBills([record(row, publicNames())])
+  expect(knownTotal(summary)).toBe("$0.14")
+  expect(incompleteCosts(summary, (k, ...args) => translate("en", k, ...args), "en")).toBe("1 with unpriced usage")
+  expect(incompleteCosts(summary, (k, ...args) => translate("zh-CN", k, ...args), "zh-CN")).toBe("1 笔未完全计价")
+  expect(translate("zh-CN", "usage.charge_unpriced")).toContain("合计只包含已计价的部分")
+})
+
+it("does not infer why usage could not be priced or who needs to fix it", () => {
+  const damaged = { charge: "unpriced" as const, cost_pending: true,
+    dims: [{ dim: "input_tokens", quantity: 8, price_status: "unknown" }, { dim: "output_tokens", quantity: 100, price_status: "unknown" }] }
+  const note = translate("en", "usage.charge_unpriced")
+  expect(note).toContain("Some usage could not be priced.")
+  expect(note).not.toMatch(/price is missing|model has no price|ask an administrator/i)
+  for (const admin of [false, true]) {
+    expect(details(damaged, admin)).toContain(note)
+  }
+  expect(translate("zh-CN", "usage.charge_unpriced")).not.toMatch(/缺少|没有价格|管理员/)
+})
 
 it("says once that a search fee is missing", () => {
   const html = details({ charge: "unpriced_search_fee", cost: { USD: 0.14 } })
@@ -112,7 +141,7 @@ it("says what is wrong with a clip", () => {
 })
 
 it("offers a key-only sign-in nothing it cannot open", () => {
-  setPortalKey("ptc_example")
+  setPortalKey("tla_example")
   try {
     const html = details({ status: "denied", reason: "not_entitled" })
     expect(html).toContain("Ask an administrator")
@@ -133,7 +162,7 @@ it("gives each reason one main next step", () => {
   expect(main("key_budget_exceeded", "denied")).toEqual(["default|/keys|Manage personal keys"])
   const named = details({ reason: "key_budget_exceeded", status: "denied", key: "laptop", key_id: "key-exhausted-1" })
   expect(named).toContain('href="/keys?key=key-exhausted-1"')
-  expect(named).not.toContain("ptc_")
+  expect(named).not.toContain("tla_")
   expect(main("not_entitled", "denied")).toEqual(["default|/connect?model=m|Request access"])
   expect(main("unpriced_model", "denied")).toEqual([ask])
   expect(main("provider_failed")).toEqual([other, askToo])
@@ -153,7 +182,7 @@ it("offers the full record to administrators only", () => {
   expect(details({})).toContain("Ask an administrator")
 })
 
-it("gives a time its date where no day stands above it, and shows on a phone what the order is by", () => {
+it("keeps dates and shows duration beside narrow results in every sort order", () => {
   const list = (sort: "time" | "cost" | "duration", ...more: Partial<Recent>[]) => renderToStaticMarkup(createElement(I18nProvider, {
     children: createElement(Requests, { rows: [...more, {}].map((o) => record({ ...raw, ...o }, publicNames())), sort, onSort: () => {} }),
   }))
@@ -167,15 +196,17 @@ it("gives a time its date where no day stands above it, and shows on a phone wha
   for (const sort of ["cost", "duration"] as const) expect(list(sort)).toMatch(/class="truncate @max-4xl:hidden">· Codex · laptop</)
   for (const sort of ["cost", "duration"] as const) expect(list(sort)).toMatch(/@4xl:hidden">Codex · laptop</)
   // The duration stands beside the result, where its column is hidden.
-  const beside = (html: string) => html.match(/<span class="flex max-w-full flex-wrap gap-x-2 text-xs [lm][gd]:hidden">(.*?)<\/td>/)?.[1].replace(/<[^>]*>/g, " ").trim().split(/\s{2,}/)
-  expect(beside(list("duration"))).toEqual(["Succeeded", "2.4 s"])
+  const beside = (html: string) => html.match(/<span class="flex max-w-full flex-wrap gap-x-2 text-xs lg:hidden">(.*?)<\/td>/)?.[1].replace(/<[^>]*>/g, " ").trim().split(/\s{2,}/)
+  for (const sort of ["time", "cost", "duration"] as const) {
+    expect(beside(list(sort))).toEqual(["Succeeded", "2.4 s"])
+    expect(beside(list(sort, { request_id: "zero", latency_ms: 0 }))).toEqual(["Succeeded", "0 ms"])
+  }
   // A short one keeps its own unit beside one that took minutes.
   const mixed = list("duration", { request_id: "short", latency_ms: 349, first_token_ms: 4 }, { request_id: "long", latency_ms: 61_000 })
   expect(beside(mixed)).toEqual(["Succeeded", "349 ms"])
   expect(mixed).toContain("First token 4 ms<")
   expect(mixed).toContain("1 min 1 s")
   expect(mixed).not.toMatch(/\b0 min|\b0\.0 s/)
-  expect(beside(list("cost"))).toEqual(["Succeeded"])
   expect(list("time")).toMatch(/class="truncate">· Codex · laptop</)
   expect(list("time")).not.toContain("4xl:hidden")
 })

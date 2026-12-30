@@ -27,7 +27,7 @@ var moonshot = Definition{
 		{Name: "China", Endpoints: compatibleEndpoints(moonshotOpenAI, moonshotMessages), KeysURL: "https://platform.kimi.com/console/api-keys", catalogURL: moonshotOpenAI + "/models"},
 		{Name: "Global", Endpoints: compatibleEndpoints("https://api.moonshot.ai/v1", "https://api.moonshot.ai/anthropic"), KeysURL: "https://platform.kimi.ai/console/api-keys", catalogURL: "https://api.moonshot.ai/v1/models", catalogID: "moonshotai"},
 	},
-	CredentialEnv: "PORTICO_CHANNEL_KEY_MOONSHOT",
+	CredentialEnv: "TOLLARCH_CHANNEL_KEY_MOONSHOT",
 	ModelCatalog:  true, CatalogURL: moonshotOpenAI + "/models", CatalogAuth: "bearer",
 	endpoints: map[string]string{"openai-chat": moonshotOpenAI, "openai-responses": moonshotOpenAI, "anthropic": moonshotMessages},
 	failures: []failureRule{

@@ -9,6 +9,7 @@ import { INLINE_LINK } from "@/lib/inline-link"
 import { cn } from "@/lib/utils"
 import { testsPath } from "../status/data"
 import { causeKey, fitLabel, formatCount, formatUSD, LINK, recordsPath, type Measure, type Sankey, type SankeyNode } from "./overview-data"
+import { useWidth } from "./use-width"
 
 const HEIGHT = 380
 const NODE_WIDTH = 10
@@ -73,20 +74,6 @@ function place(model: Sankey, width: number): { nodes: Placed[]; bands: Band[] }
     }
   })
   return { nodes: placed, bands }
-}
-
-function useWidth() {
-  const ref = React.useRef<HTMLDivElement>(null)
-  const [width, setWidth] = React.useState(0)
-  React.useEffect(() => {
-    const el = ref.current
-    if (!el) return
-    const observer = new ResizeObserver(([entry]) => setWidth(Math.floor(entry.contentRect.width)))
-    observer.observe(el)
-    setWidth(Math.floor(el.clientWidth))
-    return () => observer.disconnect()
-  }, [])
-  return [ref, width] as const
 }
 
 // Requests that reached no provider, counted by the gateway's cause.
@@ -219,7 +206,7 @@ export function FlowSankey({ model, measure, outside, tests, period }: { model: 
       </thead>
       <tbody>
         {model.rows.map((row) => (
-          <tr key={`${row.source}>${row.model}>${row.target}`}>
+          <tr key={row.key}>
             <td>{row.source}</td>
             <td>{row.model}</td>
             <td>{row.target}</td>
@@ -234,7 +221,7 @@ export function FlowSankey({ model, measure, outside, tests, period }: { model: 
   // no priced row in it.
   if (model.links.length === 0) {
     return (
-      <div>
+      <div ref={ref}>
         <p className="text-muted-foreground py-12 text-center text-sm">{t("overview.flow.empty")}</p>
         {footer}
         {table}
@@ -244,11 +231,11 @@ export function FlowSankey({ model, measure, outside, tests, period }: { model: 
 
   if (mobile || (width > 0 && width < 760)) {
     return (
-      <div>
+      <div ref={ref}>
         <div className="flex flex-col divide-y">
           {/* One line per route, so the list follows the requester the way the map does. */}
           {model.rows.map((row) => (
-            <div key={`${row.source}>${row.model}>${row.target}`} className="py-2">
+            <div key={row.key} className="py-2">
               <div className="flex justify-between gap-3 text-sm">
                 <span className="min-w-0 font-semibold wrap-anywhere">{row.source}</span>
                 <span className="shrink-0 whitespace-nowrap tabular-nums">{value(row.value)}</span>
@@ -264,8 +251,8 @@ export function FlowSankey({ model, measure, outside, tests, period }: { model: 
   }
 
   return (
-    <div>
-      <div ref={ref} className="w-full">
+    <div ref={ref}>
+      <div className="w-full">
         <div
           ref={plotRef}
           tabIndex={0}
@@ -389,8 +376,8 @@ export function FlowSankey({ model, measure, outside, tests, period }: { model: 
                   {activeNode.parts.length > 0 && (
                     <>
                       <div className="text-muted-foreground mt-1">{t("overview.flow.includes")}</div>
-                      {activeNode.parts.map((part) => (
-                        <div key={part.label} className="flex justify-between gap-4 tabular-nums">
+                      {activeNode.parts.map((part, i) => (
+                        <div key={i} className="flex justify-between gap-4 tabular-nums">
                           <span className="text-muted-foreground">{part.label}</span>
                           <span>{value(part.value)}</span>
                         </div>

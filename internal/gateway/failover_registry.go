@@ -3,8 +3,8 @@ package gateway
 import (
 	"errors"
 
-	"github.com/caoergou/portico/internal/model"
-	"github.com/caoergou/portico/internal/provider"
+	"github.com/caoergou/tollarch/internal/model"
+	"github.com/caoergou/tollarch/internal/provider"
 )
 
 // rejectedByProvider marks a 5xx failure that the account's registered provider

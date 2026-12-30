@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/extension"
+	"github.com/caoergou/tollarch/internal/extension"
 )
 
 type presetFixture struct {
@@ -35,8 +35,8 @@ func presetLab(t *testing.T) *presetFixture {
 		t.Fatal(err)
 	}
 	der, _ := x509.MarshalPKIXPublicKey(pub)
-	t.Setenv("PORTICO_EXTENSION_DIR", dir)
-	t.Setenv("PORTICO_EXTENSION_PUBLIC_KEY", base64.StdEncoding.EncodeToString(der))
+	t.Setenv("TOLLARCH_EXTENSION_DIR", dir)
+	t.Setenv("TOLLARCH_EXTENSION_PUBLIC_KEY", base64.StdEncoding.EncodeToString(der))
 	return &presetFixture{e: e, ui: &env{t: t, g: e.g, srv: e.srv}, actor: issueSessionCookie(t, e.g, "admin", time.Hour), dir: dir, sign: key}
 }
 
@@ -48,7 +48,7 @@ func (x *presetFixture) stage(version string, reader bool) extension.Offer {
 	}
 	raw := []byte(`{"schema":2,"id":"enterprise","version":"` + version + `","publisher":"Test","entries":[{"kind":"provider","subtype":"subscription","contract":1,"id":"guangzhou","name":"Enterprise","terms":"https://cloud.tencent.com/document/product/1823/130659","reviewed":"2026-01-01","vendor":"tencent-tokenhub","product":"enterprise","regions":["china"],"capabilities":{` + permission + `}}]}`)
 	b, _ := json.Marshal(map[string][]byte{"payload": raw, "signature": ed25519.Sign(x.sign, raw)})
-	if err := os.WriteFile(filepath.Join(x.dir, "enterprise.portico.json"), b, 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(x.dir, "enterprise.tollarch.json"), b, 0600); err != nil {
 		x.e.t.Fatal(err)
 	}
 	_, catalog, err := extensionDirectory()

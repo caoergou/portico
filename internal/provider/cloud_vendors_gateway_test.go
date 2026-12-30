@@ -20,12 +20,12 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/gateway"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/model"
-	"github.com/caoergou/portico/internal/provider"
-	"github.com/caoergou/portico/internal/seal"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/gateway"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/model"
+	"github.com/caoergou/tollarch/internal/provider"
+	"github.com/caoergou/tollarch/internal/seal"
 )
 
 func TestCloudVendorPresetsListedInPortal(t *testing.T) {
@@ -137,7 +137,7 @@ func newGatewayTestEnv(t *testing.T) *gateway.Gateway {
 	t.Helper()
 	setGatewayTestSealKey(t)
 	g := gateway.New(qwenTestConfig(), nil, nil, catalog.NewEmbedded())
-	if err := g.Access.UseStore(filepath.Join(t.TempDir(), "portico.db")); err != nil {
+	if err := g.Access.UseStore(filepath.Join(t.TempDir(), "tollarch.db")); err != nil {
 		t.Fatal(err)
 	}
 	var err error
@@ -308,7 +308,7 @@ func TestGatewayBedrockIAMLiveCatalogSyncProbeAndSigV4Inference(t *testing.T) {
 
 	// 4. Batch-publish (probes via SigV4 and enables) then run member /v1/chat/completions inference signed with SigV4.
 	wPublish := qwenRequest(h, http.MethodPost, "/admin/api/connections/bedrock-prod/publish", adminAuth,
-		`{"models":["anthropic.claude-sonnet-4-6"]}`)
+		`{"models":["anthropic.claude-sonnet-4-6"],"revision":1}`)
 	if wPublish.Code != http.StatusOK || !strings.Contains(wPublish.Body.String(), `"status": "enabled"`) {
 		t.Fatalf("batch publish + probe: HTTP %d: %s", wPublish.Code, wPublish.Body)
 	}

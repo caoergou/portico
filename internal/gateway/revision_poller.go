@@ -6,7 +6,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
+	"github.com/caoergou/tollarch/internal/access"
 )
 
 // DefaultRevisionPollInterval is the default polling cadence for stateless

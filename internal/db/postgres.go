@@ -58,7 +58,7 @@ type PGPoolConfig struct {
 	ConnMaxIdleTime time.Duration
 }
 
-// DefaultPGPoolConfig returns Portico's recommended PostgreSQL pool defaults.
+// DefaultPGPoolConfig returns Tollarch's recommended PostgreSQL pool defaults.
 func DefaultPGPoolConfig() PGPoolConfig {
 	return PGPoolConfig{
 		MaxOpenConns:    DefaultMaxOpenConns,

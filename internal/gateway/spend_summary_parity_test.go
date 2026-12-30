@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/db"
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/db"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 const spendService = "svc_0123456789abcdef0123456789abcdef"
@@ -48,8 +48,8 @@ func spendRows() []meter.Row {
 		{Capability: "model:managed/m", Status: "error", Error: "no route", CostPending: true, Skipped: []meter.SkippedChannel{{Plugin: "channel-dep", Reason: "rate_limited"}}},
 		{Capability: "model:managed/m", Status: "unknown", Error: "acceptance", Attempts: uncertain},
 		{Capability: "model:managed/m", Status: "aborted", CostPending: true, Attempts: answered},
-		{Capability: "model:managed/m", RequestedModel: "portico/coding", SlotRevision: 1, Status: "ok", Microdollars: micros(31), Currency: "USD", PriceSource: "provider", Dims: tokens("USD", "known", 0.1), Attempts: answered},
-		{Capability: "model:managed/n", RequestedModel: "portico/coding", SlotRevision: 2, Status: "denied", Error: "not_entitled"},
+		{Capability: "model:managed/m", RequestedModel: "tollarch/coding", SlotRevision: 1, Status: "ok", Microdollars: micros(31), Currency: "USD", PriceSource: "provider", Dims: tokens("USD", "known", 0.1), Attempts: answered},
+		{Capability: "model:managed/n", RequestedModel: "tollarch/coding", SlotRevision: 2, Status: "denied", Error: "not_entitled"},
 		{Capability: "skill:demo", Plugin: "skill-demo", Status: "ok"},
 		{Capability: "mcp:docs", Plugin: "mcp-demo-docs", Status: "error", Error: "boom"},
 		{Capability: "tool:web-search", Plugin: "search-mock", Status: "ok", Dims: []meter.Dim{{Dim: "calls", Quantity: 2, Currency: "CNY", Cost: 0.07, PriceStatus: "known"}}},
@@ -194,7 +194,7 @@ func TestSpendPagesMatchCompleteRows(t *testing.T) {
 		overview := spendPage(t, e, "alice", "/admin/api/overview")
 		usage := spendPage(t, e, "alice", "/admin/api/usage")
 		for want, in := range map[string]string{
-			`"has_external_request": true`: daily, `"portico/coding"`: daily, `"unpriced_rows"`: daily, `"CNY"`: daily,
+			`"has_external_request": true`: daily, `"tollarch/coding"`: daily, `"unpriced_rows"`: daily, `"CNY"`: daily,
 			`"user": "dan"`: overview, `"channel-dep"`: overview, `"` + spendService + `"`: usage,
 		} {
 			if !strings.Contains(in, want) {

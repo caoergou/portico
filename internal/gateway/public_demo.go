@@ -16,9 +16,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/auth"
-	"github.com/caoergou/portico/internal/egress"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/auth"
+	"github.com/caoergou/tollarch/internal/egress"
 )
 
 // PublicDemo is installed only by the public demo command. Keep the traffic
@@ -455,10 +455,10 @@ func demoLimitResponse(w http.ResponseWriter, r *http.Request, status int) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
 	en, zh := errorCatalog[code]["en"], errorCatalog[code]["zh-CN"]
-	io.WriteString(w, `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Portico demo · 演示</title>
+	io.WriteString(w, `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tollarch demo · 演示</title>
 <style>body{font:1.1rem/1.6 system-ui;max-width:34rem;margin:10vh auto;padding:1rem;color-scheme:light dark}p{margin:2rem 0}</style>
-<h1>Portico</h1><p>`+html.EscapeString(en.message+" "+en.next)+` <a href="https://github.com/caoergou/portico/blob/main/docs/demo.md">Run it locally</a></p>
-<p lang="zh-CN">`+html.EscapeString(zh.message+" "+zh.next)+` <a href="https://github.com/caoergou/portico/blob/main/docs/demo.zh-CN.md">运行本地演示</a></p></html>`)
+<h1>Tollarch</h1><p>`+html.EscapeString(en.message+" "+en.next)+` <a href="https://github.com/caoergou/tollarch/blob/main/docs/demo.md">Run it locally</a></p>
+<p lang="zh-CN">`+html.EscapeString(zh.message+" "+zh.next)+` <a href="https://github.com/caoergou/tollarch/blob/main/docs/demo.zh-CN.md">运行本地演示</a></p></html>`)
 }
 
 func (d *PublicDemo) reserve(visitor string, n int64) int {

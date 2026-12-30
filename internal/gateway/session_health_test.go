@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 func healthEvent(model string, input, read int64) meter.LedgerEvent {
@@ -114,7 +114,7 @@ func TestSessionHealthConsecutiveDrop(t *testing.T) {
 				case tc == "missing" && i == 5:
 					addSessionEvent(t, &s, meter.LedgerEvent{})
 				case tc == "switched":
-					ev.RequestedModel, ev.SlotRevision = "portico/coding", 1
+					ev.RequestedModel, ev.SlotRevision = "tollarch/coding", 1
 					ev.AttemptsJSON = `[{"upstream_model":"a"}]`
 					if i >= 5 {
 						ev.AttemptsJSON = `[{"upstream_model":"b"}]`

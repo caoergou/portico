@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/caoergou/portico/internal/quota"
+	"github.com/caoergou/tollarch/internal/quota"
 )
 
 const poolMessages = `{"model":"pool","max_tokens":10,"messages":[{"role":"user","content":"hello"}]}`
@@ -51,7 +51,7 @@ func TestUnpricedRefusalIsExplainedToTheMember(t *testing.T) {
 		if err := json.Unmarshal([]byte(row.SkippedJSON), &skipped); err != nil || row.Status != "denied" || len(skipped) != 2 {
 			t.Fatalf("%s: refusal must list both unpriced routes as skipped: %+v", path, row)
 		}
-		ids[w.Header().Get("X-Portico-Request-Id")] = true
+		ids[w.Header().Get("X-Tollarch-Request-Id")] = true
 	}
 	if unpriced.Load() != 0 || other.Load() != 0 {
 		t.Fatalf("unpriced routes were called: %d/%d", unpriced.Load(), other.Load())

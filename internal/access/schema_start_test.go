@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/caoergou/portico/internal/config"
-	"github.com/caoergou/portico/internal/db"
+	"github.com/caoergou/tollarch/internal/config"
+	"github.com/caoergou/tollarch/internal/db"
 )
 
 func TestSchemaStartAfterInitialization(t *testing.T) {

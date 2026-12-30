@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/catalog"
+	"github.com/caoergou/tollarch/internal/catalog"
 )
 
 func chargedPolicy(factor, rate int64, currency string) AccountBillingPolicy {
@@ -517,5 +517,53 @@ func TestIncompleteAccountTermsGiveNoPrice(t *testing.T) {
 	}
 	if got := Resolve(Request{Catalog: officialCatalog(), Model: "gpt-x", Policy: chargedPolicy(10_000, 1_000_000, "USD")}); *got.InputMicrodollarsPer1M != 3_000_000 {
 		t.Errorf("in USD: %+v", got)
+	}
+}
+
+// The contract applies before projecting either lifetime. The aggregate is
+// counted once and a marker cannot stand in for a missing provider receipt.
+func TestAccountTermsCacheWriteLifetimes(t *testing.T) {
+	r := Resolve(Request{Catalog: catalog.NewEmbedded(), Model: "claude-sonnet-4-6", Policy: chargedPolicy(9_000, 7_200_000, "CNY")})
+	if r.Source != "official:anthropic" || r.Currency != "CNY" {
+		t.Fatalf("expected a Sonnet contract price, got %+v", r)
+	}
+	for _, marked := range []bool{false, true} {
+		got := r.WithExplicitCache(marked, marked)
+		amounts(t, []*int64{got.ForWriteHold().CacheWriteMicrodollarsPer1M}, 38_880_000)
+		u := Usage{"input_tokens": 0, "output_tokens": 0, "cache_write_tokens": 100_000}
+		if c, _, pending := ComputeMicrodollars(got, u); c != nil || !pending {
+			t.Errorf("marked %v: missing durations cost %v", marked, show(c))
+		}
+		u[Write5m], u[Write1h] = 75_000, 25_000
+		c, dims, pending := ComputeMicrodollars(got, u)
+		if pending || c == nil || *c != 2_794_500 || len(dims) != 3 || dims[2].CacheWrite == nil {
+			t.Errorf("marked %v: cost %v, want 2794500, dims %+v", marked, show(c), dims)
+		} else {
+			w := dims[2].CacheWrite
+			if w.RateCurrency != "CNY" || w.FiveMinuteTokens != 75_000 || w.OneHourTokens != 25_000 {
+				t.Errorf("marked %v: wrong breakdown %+v", marked, w)
+			}
+			amounts(t, []*int64{w.FiveMinuteRate, w.OneHourRate}, 24_300_000, 38_880_000)
+		}
+		for _, field := range []string{InvalidCacheRead, InvalidCacheWrite} {
+			u[field] = 1
+			if c, _, pending := ComputeMicrodollars(got, u); c != nil || !pending {
+				t.Errorf("marked %v: damaged receipt %s settled at %v", marked, field, show(c))
+			}
+			delete(u, field)
+		}
+	}
+}
+
+// An unmatched model can inherit the catalog's discount. The hourly price
+// may first be needed at settlement, after the clock discount was applied.
+func TestAccountTermsKeepFallbackWriteDiscount(t *testing.T) {
+	base := CatalogReferenceRates(catalog.NewEmbedded(), "anthropic", "claude-sonnet-4-6")
+	base.OffPeak = &catalog.OffPeakSchedule{InputBps: 5_000, OutputBps: 5_000, Peak: []catalog.PeakHours{{Days: []string{"mon"}, EndMinuteUTC: 60}}}
+	rates := chargedPolicy(9_000, 7_200_000, "CNY").charge(base)
+	off := time.Date(2026, 12, 24, 17, 0, 0, 0, time.UTC)
+	for _, marked := range []bool{false, true} {
+		five, hour := rates.WithExplicitCache(marked, marked).At(off).writePrices()
+		amounts(t, []*int64{five.CacheWriteMicrodollarsPer1M, hour.CacheWriteMicrodollarsPer1M}, 1_687_500, 2_700_000)
 	}
 }

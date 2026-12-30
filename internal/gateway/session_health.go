@@ -5,7 +5,7 @@ import (
 	"math/big"
 	"strings"
 
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 // minCacheReports is how many requests must have reported their cached input

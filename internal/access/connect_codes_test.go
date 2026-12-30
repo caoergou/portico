@@ -8,13 +8,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/config"
+	"github.com/caoergou/tollarch/internal/config"
 )
 
 func TestConnectCodeOwnershipExpiryAndAuditRollback(t *testing.T) {
 	ctx := context.Background()
 	s := New(&config.Config{Users: map[string]config.User{"alice": {}, "bob": {}}})
-	if err := s.UseStore(filepath.Join(t.TempDir(), "portico.db")); err != nil {
+	if err := s.UseStore(filepath.Join(t.TempDir(), "tollarch.db")); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = s.Close() })
@@ -50,7 +50,7 @@ func TestConnectCodeOwnershipExpiryAndAuditRollback(t *testing.T) {
 func TestConnectAndPortalPersonalKeyRowsMatch(t *testing.T) {
 	ctx := context.Background()
 	s := New(&config.Config{Users: map[string]config.User{"alice": {}}})
-	if err := s.UseStore(filepath.Join(t.TempDir(), "portico.db")); err != nil {
+	if err := s.UseStore(filepath.Join(t.TempDir(), "tollarch.db")); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = s.Close() })
@@ -63,7 +63,7 @@ func TestConnectAndPortalPersonalKeyRowsMatch(t *testing.T) {
 		t.Fatal(err)
 	}
 	exchanged, err := s.ExchangeConnectCode(ctx, code, "alice", "exchange-test", "exchange")
-	if events, queryErr := s.QueryAuditEvents(ctx, AuditQuery{Action: "connect_code.exchange"}); queryErr != nil || len(events) != 1 || !strings.HasPrefix(events[0].TargetName, "exchange-test (ptc_") {
+	if events, queryErr := s.QueryAuditEvents(ctx, AuditQuery{Action: "connect_code.exchange"}); queryErr != nil || len(events) != 1 || !strings.HasPrefix(events[0].TargetName, "exchange-test (tla_") {
 		t.Fatalf("the record does not say which key was created: %+v %v", events, queryErr)
 	}
 	if err != nil {

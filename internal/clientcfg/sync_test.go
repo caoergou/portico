@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/caoergou/portico/internal/manifest"
+	"github.com/caoergou/tollarch/internal/manifest"
 )
 
 func TestSyncAll_BuiltinsEndToEndLifecycle(t *testing.T) {
@@ -43,9 +43,9 @@ func TestSyncAll_BuiltinsEndToEndLifecycle(t *testing.T) {
 		t.Fatalf("write codex config: %v", err)
 	}
 
-	secretKey := "ptc_super_secret_e2e_key_987654321"
+	secretKey := "tla_super_secret_e2e_key_987654321"
 	opts := SyncOptions{
-		BaseURL:       "https://portico.example.com/",
+		BaseURL:       "https://tollarch.example.com/",
 		APIKey:        secretKey,
 		Model:         "claude-sonnet-4-5",
 		HomeDir:       homeDir,
@@ -147,7 +147,7 @@ func TestSyncAll_BuiltinsEndToEndLifecycle(t *testing.T) {
 	if envMap["USER_CUSTOM_FLAG"] != "keep-me" {
 		t.Errorf("expected preserved USER_CUSTOM_FLAG=keep-me, got %v", envMap["USER_CUSTOM_FLAG"])
 	}
-	if envMap["ANTHROPIC_BASE_URL"] != "https://portico.example.com" {
+	if envMap["ANTHROPIC_BASE_URL"] != "https://tollarch.example.com" {
 		t.Errorf("expected Claude base URL without /v1, got %v", envMap["ANTHROPIC_BASE_URL"])
 	}
 	if runtime.GOOS != "windows" {
@@ -168,7 +168,7 @@ func TestSyncAll_BuiltinsEndToEndLifecycle(t *testing.T) {
 	if !strings.Contains(string(codexAfter), "# user top comment") || !strings.Contains(string(codexAfter), "[model_providers.other]") {
 		t.Errorf("codex sync did not preserve existing comments/providers:\n%s", string(codexAfter))
 	}
-	if !strings.Contains(string(codexAfter), `base_url = "https://portico.example.com/v1"`) {
+	if !strings.Contains(string(codexAfter), `base_url = "https://tollarch.example.com/v1"`) {
 		t.Errorf("codex sync missing expected /v1 base_url:\n%s", string(codexAfter))
 	}
 
@@ -243,13 +243,13 @@ protocol: openai_chat
 config_format: json
 config_path: ~/.custom-json/config.json
 managed_keys:
-  - providers.portico
+  - providers.tollarch
 `
 	customENV := `id: custom-env-agent
 display_name: Custom ENV Agent
 protocol: openai_chat
 config_format: env
-config_path: ~/.custom-env/portico.env
+config_path: ~/.custom-env/tollarch.env
 env_vars:
   CUSTOM_BASE_URL: "{{base_url}}"
   CUSTOM_SECRET_TOKEN: "{{api_key}}"
@@ -263,7 +263,7 @@ config_path: ~/.custom-toml/config.toml
 toml_block:
   start_marker: "# BEGIN CUSTOM"
   end_marker: "# END CUSTOM"
-  section: providers.portico
+  section: providers.tollarch
 `
 	for name, body := range map[string]string{
 		"custom-json.yaml": customJSON,
@@ -276,7 +276,7 @@ toml_block:
 	}
 
 	// Pre-populate custom .env file with unrelated user line to ensure preservation.
-	envPath := filepath.Join(homeDir, ".custom-env", "portico.env")
+	envPath := filepath.Join(homeDir, ".custom-env", "tollarch.env")
 	origEnv := []byte("UNRELATED_VAR=\"keep\"\n")
 	if err := os.MkdirAll(filepath.Dir(envPath), 0o700); err != nil {
 		t.Fatalf("mkdir custom-env: %v", err)
@@ -285,7 +285,7 @@ toml_block:
 		t.Fatalf("write orig env: %v", err)
 	}
 
-	// Use a non-prefixed arbitrary secret to prove redaction works beyond ptc_*/sk-* patterns.
+	// Use a non-prefixed arbitrary secret to prove redaction works beyond tla_*/sk-* patterns.
 	customSecret := "ultra_secret_custom_token_xyz_777"
 	opts := SyncOptions{
 		BaseURL:          "https://gateway.internal.example",
@@ -369,9 +369,9 @@ func TestSyncAll_SecurityAndErrorHandling(t *testing.T) {
 			t.Fatalf("symlink: %v", err)
 		}
 
-		secret := "ptc_symlink_test_secret_12345"
+		secret := "tla_symlink_test_secret_12345"
 		_, err := SyncAll(SyncOptions{
-			BaseURL:    "https://portico.example.com",
+			BaseURL:    "https://tollarch.example.com",
 			APIKey:     secret,
 			Model:      "claude-sonnet-4-5",
 			HomeDir:    homeDir,
@@ -408,9 +408,9 @@ config_path: ~/.ssh/authorized_keys
 			t.Fatalf("write bad yaml: %v", err)
 		}
 
-		secret := "ptc_evil_manifest_secret_999"
+		secret := "tla_evil_manifest_secret_999"
 		_, err := SyncAll(SyncOptions{
-			BaseURL:          "https://portico.example.com",
+			BaseURL:          "https://tollarch.example.com",
 			APIKey:           secret,
 			HomeDir:          filepath.Join(tmp, "home"),
 			ExtraManifestDir: extraDir,
@@ -425,9 +425,9 @@ config_path: ~/.ssh/authorized_keys
 
 	t.Run("unknown harness id rejected", func(t *testing.T) {
 		tmp := t.TempDir()
-		secret := "ptc_unknown_harness_secret"
+		secret := "tla_unknown_harness_secret"
 		_, err := SyncAll(SyncOptions{
-			BaseURL:    "https://portico.example.com",
+			BaseURL:    "https://tollarch.example.com",
 			APIKey:     secret,
 			HomeDir:    tmp,
 			Model:      "gpt-5",
@@ -445,9 +445,9 @@ config_path: ~/.ssh/authorized_keys
 		tmp := t.TempDir()
 		homeDir := filepath.Join(tmp, "home")
 		backupRoot := filepath.Join(tmp, "backups")
-		secret := "ptc_force_test_secret_abc"
+		secret := "tla_force_test_secret_abc"
 		opts := SyncOptions{
-			BaseURL:    "https://portico.example.com",
+			BaseURL:    "https://tollarch.example.com",
 			APIKey:     secret,
 			Model:      "gpt-5-codex",
 			HomeDir:    homeDir,
@@ -485,7 +485,7 @@ config_path: ~/.ssh/authorized_keys
 
 func TestGenerateClientSnippet(t *testing.T) {
 	secrets := []string{
-		"ptc_live_secret_token_987654321",
+		"tla_live_secret_token_987654321",
 		"sk-customprovidersecret12345678",
 		"arbitrary_nonprefixed_secret_42",
 	}
@@ -493,7 +493,7 @@ func TestGenerateClientSnippet(t *testing.T) {
 	for _, secret := range secrets {
 		for _, clientID := range []string{"cherry-studio", "cursor", "open-webui", "dify"} {
 			t.Run(clientID+"/"+secret[:6], func(t *testing.T) {
-				snip, err := GenerateClientSnippet(clientID, "https://portico.example.com/", secret, "gpt-5")
+				snip, err := GenerateClientSnippet(clientID, "https://tollarch.example.com/", secret, "gpt-5")
 				if err != nil {
 					t.Fatalf("GenerateClientSnippet(%q) failed: %v", clientID, err)
 				}
@@ -503,8 +503,8 @@ func TestGenerateClientSnippet(t *testing.T) {
 				if snip.ClientID != clientID {
 					t.Errorf("ClientID = %q, want %q", snip.ClientID, clientID)
 				}
-				if snip.BaseURL != "https://portico.example.com/v1" {
-					t.Errorf("BaseURL = %q, want https://portico.example.com/v1", snip.BaseURL)
+				if snip.BaseURL != "https://tollarch.example.com/v1" {
+					t.Errorf("BaseURL = %q, want https://tollarch.example.com/v1", snip.BaseURL)
 				}
 				if snip.Model != "gpt-5" {
 					t.Errorf("Model = %q, want gpt-5", snip.Model)
@@ -537,22 +537,22 @@ func TestGenerateClientSnippet(t *testing.T) {
 	}
 
 	// Case-insensitive lookup works.
-	snip, err := GenerateClientSnippet("  Cherry-Studio  ", "https://portico.example.com", "", "gpt-5")
+	snip, err := GenerateClientSnippet("  Cherry-Studio  ", "https://tollarch.example.com", "", "gpt-5")
 	if err != nil {
 		t.Fatalf("case-insensitive GenerateClientSnippet failed: %v", err)
 	}
-	if snip.RedactedKey != "<PORTICO_API_KEY>" {
+	if snip.RedactedKey != "<TOLLARCH_API_KEY>" {
 		t.Errorf("expected placeholder key when apiKey is empty, got %q", snip.RedactedKey)
 	}
 
 	// Without a model there is nothing to recommend, so no name is made up.
-	if _, err := GenerateClientSnippet("cursor", "https://portico.example.com", "", ""); !errors.Is(err, ErrInvalidOptions) {
+	if _, err := GenerateClientSnippet("cursor", "https://tollarch.example.com", "", ""); !errors.Is(err, ErrInvalidOptions) {
 		t.Errorf("expected ErrInvalidOptions without a model, got %v", err)
 	}
 
 	// Invalid clientID returns ErrUnsupportedClient and never leaks apiKey.
-	secret := "ptc_invalid_client_secret_999"
-	_, err = GenerateClientSnippet("unknown-gui-app", "https://portico.example.com", secret, "gpt-5")
+	secret := "tla_invalid_client_secret_999"
+	_, err = GenerateClientSnippet("unknown-gui-app", "https://tollarch.example.com", secret, "gpt-5")
 	if !errors.Is(err, ErrUnsupportedClient) {
 		t.Fatalf("expected ErrUnsupportedClient, got %v", err)
 	}

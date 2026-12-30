@@ -24,7 +24,7 @@ func TestProviderPackage(t *testing.T) {
 	write := func(entries ...string) Catalog {
 		data := []byte(`{"schema":2,"id":"example","publisher":"Test","version":"1.0.0","entries":[` + strings.Join(entries, ",") + `]}`)
 		raw, _ := json.Marshal(map[string][]byte{"payload": data, "signature": ed25519.Sign(private, data)})
-		if err := os.WriteFile(filepath.Join(dir, "example.portico.json"), raw, 0600); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, "example.tollarch.json"), raw, 0600); err != nil {
 			t.Fatal(err)
 		}
 		c, err := Load(dir, base64.StdEncoding.EncodeToString(der))

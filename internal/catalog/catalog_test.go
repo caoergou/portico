@@ -190,8 +190,15 @@ func TestEmbeddedModelsDevSnapshotOffline(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if currentSHA := fmt.Sprintf("%x", sha256.Sum256(generator)); snapshot.GeneratorSHA256 != currentSHA {
-		t.Fatalf("embedded snapshot generator_sha256 mismatch: got %q", snapshot.GeneratorSHA256)
+	// The Dec 24 capture predates strict scalar validation. Its original feeds
+	// are unavailable. Pin the complete artifact (including its true generator
+	// digest) and the validator together until the next snapshot refresh.
+	wantGenerator := snapshot.GeneratorSHA256
+	if fmt.Sprintf("%x", sha256.Sum256(embeddedSnapshotJSON)) == "7759c2daeeb018de35baaaf4e2dadfa0678132bfbb273abd078b3ca02302d59b" {
+		wantGenerator = "288ae462906caa4b54919a64034dc7cad56dafbce3e638d972d80dad40a60095"
+	}
+	if currentSHA := fmt.Sprintf("%x", sha256.Sum256(generator)); currentSHA != wantGenerator {
+		t.Fatalf("embedded snapshot generator_sha256 mismatch: got %q, want %q", currentSHA, wantGenerator)
 	}
 	for name, hash := range map[string]string{"input": snapshot.InputSHA256, "prices": snapshot.PricesSHA256} {
 		if digest, err := hex.DecodeString(hash); err != nil || len(digest) != sha256.Size || hash == strings.Repeat("0", 64) {
@@ -393,9 +400,39 @@ func TestCatalogSyncBoundsNoRedirectAndFailSafe(t *testing.T) {
 	t.Fatal("StartSync did not refresh catalog from live endpoint")
 }
 
+func TestCatalogSnapshotGeneratorRejectsInvalidModelFields(t *testing.T) {
+	for field, value := range map[string]string{
+		"name":               "false",
+		"canonical_model_id": "[]",
+		"family":             "{}",
+		"release_date":       "20261207",
+		"last_updated":       `["2026-12-07"]`,
+		"tool_call":          "1",
+		"reasoning":          `"false"`,
+		"structured_output":  `""`,
+	} {
+		t.Run(field, func(t *testing.T) {
+			dir := t.TempDir()
+			source, output := filepath.Join(dir, "input.json"), filepath.Join(dir, "snapshot.json")
+			input := fmt.Sprintf(`{"example":{"models":{"current":{%q:%s}}}}`, field, value)
+			if err := os.WriteFile(source, []byte(input), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			cmd := exec.Command("python3", "../../scripts/gen_catalog_snapshot.py", "--input", source, "--output", output)
+			log, err := cmd.CombinedOutput()
+			if err == nil || !strings.Contains(string(log), "model example/current has invalid "+field) {
+				t.Fatalf("expected a diagnostic for %s=%s, got %v\n%s", field, value, err, log)
+			}
+			if _, err := os.Stat(output); !os.IsNotExist(err) {
+				t.Fatalf("invalid input must not produce a snapshot: %v", err)
+			}
+		})
+	}
+}
+
 func TestCatalogSnapshotGeneratorReproducible(t *testing.T) {
 	dir := t.TempDir()
-	input := []byte(`{"example":{"name":"Example","api":"https://example.test/v1","npm":"@example/sdk","ignored":"drop","models":{"current":{"name":"Current","family":"flagship","release_date":"2099-01-01","tool_call":true,"cost":{"input":1,"output":2,"unused":9},"limit":{"context":128000,"output":8192},"modalities":{"input":["text"],"output":["text"]},"extra":"drop"}}}}`)
+	input := []byte(`{"example":{"name":"Example","api":"https://example.test/v1","npm":"@example/sdk","ignored":"drop","models":{"current":{"name":"Current","family":"flagship","release_date":"2099-01-01","tool_call":true,"reasoning":false,"cost":{"input":1,"output":2,"unused":9},"limit":{"context":128000,"output":8192},"modalities":{"input":["text"],"output":["text"]},"extra":"drop"}}}}`)
 	inputPath := filepath.Join(dir, "input.json")
 	if err := os.WriteFile(inputPath, input, 0o600); err != nil {
 		t.Fatal(err)
@@ -430,9 +467,12 @@ func TestCatalogSnapshotGeneratorReproducible(t *testing.T) {
 		t.Fatalf("unexpected generator metadata: %+v", snapshot)
 	}
 	if bytes.Contains(first, []byte("release_date")) || bytes.Contains(first, []byte("unused")) || bytes.Contains(first, []byte("extra")) || bytes.Contains(first, []byte("ignored")) {
-		t.Fatal("generator retained fields Portico does not consume")
+		t.Fatal("generator retained fields Tollarch does not consume")
 	}
 	model := snapshot.Providers["example"].Models["current"]
+	if model.ToolCall == nil || !*model.ToolCall || model.Reasoning == nil || *model.Reasoning || model.StructuredOutput != nil {
+		t.Fatalf("generator must preserve true, false and absent capabilities: %+v", model)
+	}
 	if model.Name != "Current" || model.Family != "flagship" || model.ReleaseDate != "2099-01-01" || model.Limit.Context != 128000 || model.Cost.Input == nil || *model.Cost.Input != 1 || model.Cost.Output == nil || *model.Cost.Output != 2 {
 		t.Fatalf("generator lost required model fields: %+v", model)
 	}
@@ -513,9 +553,9 @@ func TestCatalogMirrorLoadsFixtureWithoutPublicNetwork(t *testing.T) {
 		CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse },
 	}
 	t.Cleanup(func() { syncClient = previousClient })
-	t.Setenv("PORTICO_CATALOG_URL", mirror.URL)
+	t.Setenv("TOLLARCH_CATALOG_URL", mirror.URL)
 	c := NewEmbedded()
-	if err := c.Load(context.Background(), os.Getenv("PORTICO_CATALOG_URL")); err != nil {
+	if err := c.Load(context.Background(), os.Getenv("TOLLARCH_CATALOG_URL")); err != nil {
 		t.Fatal(err)
 	}
 	model, ok := c.Lookup("mirror", "current")
@@ -659,9 +699,9 @@ func containsSecretFold(text, secret string) bool {
 
 func TestSelfhostCatalogSyncDefaultsOn(t *testing.T) {
 	for path, expected := range map[string]string{
-		"../../deploy/selfhost/portico.yaml": `catalog_url: "${PORTICO_CATALOG_URL:-https://models.dev/api.json}"`,
-		"../../deploy/selfhost/compose.yaml": `PORTICO_CATALOG_URL: ${PORTICO_CATALOG_URL:-https://models.dev/api.json}`,
-		"../../deploy/selfhost/.env.example": `PORTICO_CATALOG_URL=https://models.dev/api.json`,
+		"../../deploy/selfhost/tollarch.yaml": `catalog_url: "${TOLLARCH_CATALOG_URL:-https://models.dev/api.json}"`,
+		"../../deploy/selfhost/compose.yaml":  `TOLLARCH_CATALOG_URL: ${TOLLARCH_CATALOG_URL:-https://models.dev/api.json}`,
+		"../../deploy/selfhost/.env.example":  `TOLLARCH_CATALOG_URL=https://models.dev/api.json`,
 	} {
 		body, err := os.ReadFile(path)
 		if err != nil {

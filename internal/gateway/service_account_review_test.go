@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/meter"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/meter"
 )
 
 // Decode the public response independently of the handler.
@@ -60,7 +60,7 @@ func TestServiceAccountReviewHandover(t *testing.T) {
 		stop, daily := serviceAccountIn(t, e, "Daily digest", "eng")
 		admin := func(method, path, body string, status int) string {
 			t.Helper()
-			return limitsRequest(t, e, method, path, "alice", "", body, status).Header().Get("X-Portico-Request-Id")
+			return limitsRequest(t, e, method, path, "alice", "", body, status).Header().Get("X-Tollarch-Request-Id")
 		}
 		if ok, err := e.g.Access.EnsureUser("backup", "Backup", "", []string{"admins"}); err != nil || !ok {
 			t.Fatal("could not add the departing administrator")
@@ -105,7 +105,7 @@ func TestServiceAccountReviewHandover(t *testing.T) {
 			t.Helper()
 			body := strings.NewReplacer("mock/echo", "managed/pool", "hello", prompt).Replace(limitsChat)
 			w := limitsRequest(t, e, "POST", "/v1/chat/completions", "", key, body, want)
-			return w.Header().Get("X-Portico-Request-Id")
+			return w.Header().Get("X-Tollarch-Request-Id")
 		}
 		first := call(weekly, 200)
 		call(daily, 200)

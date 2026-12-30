@@ -15,16 +15,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/pricing"
-	"github.com/caoergou/portico/internal/provider"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/pricing"
+	"github.com/caoergou/tollarch/internal/provider"
 )
 
 // onEachStore runs a test on SQLite and on PostgreSQL.
 func onEachStore(t *testing.T, run func(t *testing.T, dsn string)) {
 	t.Helper()
-	t.Run("sqlite", func(t *testing.T) { run(t, filepath.Join(t.TempDir(), "portico.db")) })
+	t.Run("sqlite", func(t *testing.T) { run(t, filepath.Join(t.TempDir(), "tollarch.db")) })
 	t.Run("postgres", func(t *testing.T) { run(t, postgresTestDSN(t)) })
 }
 
@@ -296,7 +296,7 @@ func TestReplicasSettleOfficialPricesOnce(t *testing.T) {
 // The bundled catalog and the configured one can differ, so the decision waits
 // for the configured one. Until then the old rule gives the price.
 func TestOfficialPricesWaitForTheConfiguredCatalog(t *testing.T) {
-	dsn := filepath.Join(t.TempDir(), "portico.db")
+	dsn := filepath.Join(t.TempDir(), "tollarch.db")
 	old := official(t, dsn, upgradeCatalog())
 	old.addUpgradeRoutes([]upgradeRoute{{id: "prefixed", upstream: "openai/gpt-x"}})
 	old.asEarlierVersion()
@@ -339,7 +339,7 @@ func TestOfficialPricesWaitForTheConfiguredCatalog(t *testing.T) {
 // Without a catalog address the bundled catalog decides, at the first start.
 func TestOfficialPricesFromTheBundledCatalog(t *testing.T) {
 	const name = "google/gemini-2.5-pro"
-	dsn := filepath.Join(t.TempDir(), "portico.db")
+	dsn := filepath.Join(t.TempDir(), "tollarch.db")
 	old := official(t, dsn, catalog.NewEmbedded())
 	old.addUpgradeRoutes([]upgradeRoute{{id: "gemini", upstream: name}})
 	old.asEarlierVersion()
@@ -368,7 +368,7 @@ func TestWritesOfAnEarlierVersion(t *testing.T) {
 		for _, id := range ids {
 			e.addUpgradeRoutes([]upgradeRoute{{id: id, upstream: "gpt-x"}})
 			refs, _ := json.Marshal(routeRefs(t, e.env, id, "m-"+id))
-			limitsRequest(t, e.env, "PUT", "/admin/api/suppliers", "alice", "", fmt.Sprintf(`{%s"routes":%s,"settings":{"official_price":{"list":"openai","model":"gpt-x"}}}`, offerRevision(t, e.env, id, `"official_price"`), refs), 200)
+			limitsRequest(t, e.env, "PUT", "/admin/api/suppliers", "alice", "", fmt.Sprintf(`{"routes":%s,"settings":{"official_price":{"list":"openai","model":"gpt-x"}}}`, refs), 200)
 		}
 		db := e.g.Access.SQLiteStore().DB()
 		card := `{"currency":"USD","input_microdollars_per_1m":1000000,"output_microdollars_per_1m":2000000}`

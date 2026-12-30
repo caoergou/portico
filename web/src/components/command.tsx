@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { commandGroups, commandItems, type ActionId, type CommandGroup, type CommandIconKind } from "./command-data"
 
-const launch = "portico:commands"
+const launch = "tollarch:commands"
 const PAGE_ICON_EL = new Map(
   PAGES.map((p) => {
     const Icon = p.icon

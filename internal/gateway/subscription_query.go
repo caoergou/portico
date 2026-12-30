@@ -6,8 +6,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/quota/cost"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/quota/cost"
 )
 
 func sentSubscription(a meter.Attempt) string {

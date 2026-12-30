@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/pricing"
-	"github.com/caoergou/portico/internal/quota"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/pricing"
+	"github.com/caoergou/tollarch/internal/quota"
 )
 
 var ctx = context.Background()
@@ -49,7 +49,7 @@ func TestBoundNotBelowActual(t *testing.T) {
 }
 
 func TestRestartLeftover(t *testing.T) {
-	const env = "PORTICO_QUOTA_RESTART_TEST_DIR"
+	const env = "TOLLARCH_QUOTA_RESTART_TEST_DIR"
 	at := time.Date(2036, 12, 15, 0, 0, 0, 0, time.UTC)
 	lim := quota.Limit{Layer: "person", Currency: "USD", Period: quota.Monthly, Amount: 10}
 	if dir := os.Getenv(env); dir != "" {

@@ -9,11 +9,11 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/pricing"
-	"github.com/caoergou/portico/internal/provider"
-	"github.com/caoergou/portico/internal/quota"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/pricing"
+	"github.com/caoergou/tollarch/internal/provider"
+	"github.com/caoergou/tollarch/internal/quota"
 )
 
 // Every price in the gateway comes from pricing.Resolve through this file: the
@@ -223,7 +223,7 @@ func (g *Gateway) addPrices(ctx context.Context, views []supplierView, rows []Ch
 				v.PriceOffer = g.offerPrice(c, catalogID)
 			}
 			if c.billingPolicy.Official != nil && v.OfficialOffers == nil && v.PublishedIn == nil {
-				v.PublishedIn = g.publishedIn(c, catalogID)
+				v.PublishedIn = g.Catalog.OtherPublishedCurrencies(c.effectiveCatalogModel(), c.billingPolicy.Official.Currency)
 			}
 		}
 	}

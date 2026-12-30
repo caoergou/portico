@@ -2,24 +2,71 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
+  <script id="site-language">
+(() => {
+  const key = 'tollarch.site.language';
+  const directory = location.pathname.endsWith('/');
+  if (directory && document.documentElement.lang === 'en') {
+    let choice;
+    try {
+      choice = localStorage.getItem(key);
+    } catch { /* Storage is optional. */ }
+    const languages = navigator.languages?.length ? navigator.languages : [navigator.language];
+    if (choice !== 'en' && choice !== 'zh-CN') {
+      choice = languages.find(tag => /^(en|zh)(-|$)/i.test(tag));
+    }
+    if (/^zh(-|$)/i.test(choice)) {
+      location.replace('zh/' + location.search + location.hash);
+      return;
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    const link = document.querySelector('a.lang-pill');
+    // Guides can link to their translation in the article as well as the header.
+    for (const anchor of document.links) {
+      if (anchor.href !== link.href) continue;
+      anchor.addEventListener('click', () => {
+        try {
+          localStorage.setItem(key, link.getAttribute('hreflang'));
+        } catch { /* The explicit link still works. */ }
+      });
+    }
+    // Homepage sections share IDs across languages. Guide headings can differ.
+    if (directory || location.pathname.endsWith('/index.html')) {
+      const target = new URL(link.href);
+      const sync = () => {
+        target.search = location.search;
+        target.hash = location.hash;
+        link.href = target.href;
+      };
+      sync();
+      window.addEventListener('hashchange', sync);
+    }
+  });
+})();
+</script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="为同事和 Agent 设置组共用额度，核对账单。">
-  <title>花费上限与费用 — Portico 文档</title>
-  <link rel="canonical" href="https://eric.run.place/portico/zh/site-docs/limits-and-billing.html">
+  <title>花费上限与费用 — Tollarch 文档</title>
+  <link rel="canonical" href="https://eric.run.place/tollarch/zh/site-docs/limits-and-billing.html">
+  <link rel="sitemap" type="application/xml" href="https://eric.run.place/tollarch/sitemap.xml">
+  <link rel="alternate" hreflang="en" href="https://eric.run.place/tollarch/site-docs/limits-and-billing.html">
+  <link rel="alternate" hreflang="zh-CN" href="https://eric.run.place/tollarch/zh/site-docs/limits-and-billing.html">
   <link rel="describedby" href="../llms.txt">
   <link rel="alternate" type="text/markdown" href="../../guide/limits-and-billing.zh-CN.md">
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%7Bfill%3A%2326262b%3Bstroke%3A%2374747d%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%23111113%22%2F%3E%3Cpath%20d%3D%22M8%2019v-6a5%205%200%200%201%2010%200v6m-5%200v-5%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%3Afirst-of-type%7Bfill%3A%23231f42%3Bstroke%3A%236d64b8%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%231b1833%22%2F%3E%3Cpath%20fill%3D%22%23fff%22%20d%3D%22M5.5%2020.4V12.6a7.5%207.5%200%200%201%2015%200h-3.75a3.75%203.75%200%200%200-7.5%200v7.8H5.5Z%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2214.1%22%20width%3D%223.75%22%20height%3D%222.4%22%20rx%3D%220.55%22%20fill%3D%22%23b6adff%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2217.9%22%20width%3D%223.75%22%20height%3D%222.5%22%20rx%3D%220.55%22%20fill%3D%22%23fff%22%2F%3E%3C%2Fsvg%3E">
   <link rel="stylesheet" href="../../assets/landing.css">
 </head>
 <body>
   <header class="site-header">
     <div class="bar">
-      <a class="mark" href="../../zh/index.html"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%7Bfill%3A%2326262b%3Bstroke%3A%2374747d%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%23111113%22%2F%3E%3Cpath%20d%3D%22M8%2019v-6a5%205%200%200%201%2010%200v6m-5%200v-5%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E" alt="">Portico</a>
+      <a class="mark" href="../../zh/index.html"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%3Afirst-of-type%7Bfill%3A%23231f42%3Bstroke%3A%236d64b8%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%231b1833%22%2F%3E%3Cpath%20fill%3D%22%23fff%22%20d%3D%22M5.5%2020.4V12.6a7.5%207.5%200%200%201%2015%200h-3.75a3.75%203.75%200%200%200-7.5%200v7.8H5.5Z%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2214.1%22%20width%3D%223.75%22%20height%3D%222.4%22%20rx%3D%220.55%22%20fill%3D%22%23b6adff%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2217.9%22%20width%3D%223.75%22%20height%3D%222.5%22%20rx%3D%220.55%22%20fill%3D%22%23fff%22%2F%3E%3C%2Fsvg%3E" alt="">Tollarch</a>
       <nav>
         <a class="wide-nav" href="../../zh/index.html#quickstart">快速开始</a>
-        <a class="wide-nav" href="../../zh/index.html#why-portico">主要功能</a>
+        <a class="wide-nav" href="../../zh/index.html#why-tollarch">主要功能</a>
         <a href="../../zh/index.html#docs" class="active">文档</a>
-        <a href="https://github.com/caoergou/portico">GitHub</a>
+        <a href="https://github.com/caoergou/tollarch">GitHub</a>
         <a class="lang-pill" href="../../site-docs/limits-and-billing.html" hreflang="en" lang="en">English</a>
       </nav>
     </div>
@@ -33,6 +80,7 @@
           <li><a href="install.html">安装与登录</a></li>
           <li><a href="connect-provider.html">接入供应商</a></li>
           <li><a href="member-setup.html">接入同事和服务账号</a></li>
+          <li><a href="shared-budget.html">核对共用额度下的周报费用</a></li>
         </ul>
       </div>
       <div class="nav-group">
@@ -63,7 +111,7 @@
       </div>
     </aside>
     <article class="docs-article task-guide">
-      <div class="docs-breadcrumb">日常管理 · <a href="https://github.com/caoergou/portico/blob/main/docs/guide/limits-and-billing.zh-CN.md">Markdown</a></div>
+      <div class="docs-breadcrumb">日常管理 · <a href="https://github.com/caoergou/tollarch/blob/main/docs/guide/limits-and-billing.zh-CN.md">Markdown</a></div>
       <h1 id="上限与账单">上限与账单</h1>
 <h2 id="同事和-agent-共用一个月度上限">同事和 Agent 共用一个月度上限</h2>
 <p><strong>组共用额度</strong> 合计两个账号本月所有计入上限的花费，包括其他模型和入组前的花费。<strong>全员默认上限不含服务账号</strong>。个人设为「不设上限」仍受组共用额度约束。</p>
@@ -83,7 +131,7 @@
 <p>若首次尝试就需预留 3 元，网关会在发出前返回 <code>402 budget_exhausted</code>。这笔不收费。</p>
 <ul>
 <li><strong>成员</strong>在 <strong>模型与额度</strong> 看余额和重置时间。可调小最大输出长度，或等额度恢复。</li>
-<li><strong>求助</strong>时在 <strong>我的用量</strong> 点开请求 → <strong>请管理员查看</strong>。Agent 负责人可发 <code>X-Portico-Request-Id</code>，不用发密钥或对话。</li>
+<li><strong>求助</strong>时在 <strong>我的用量</strong> 点开请求 → <strong>请管理员查看</strong>。Agent 负责人可发 <code>X-Tollarch-Request-Id</code>，不用发密钥或对话。</li>
 <li><strong>管理员</strong>用请求 ID <a href="inspect-request.html#402-哪个上限拦住了请求">查当时的上限和预留</a>。消费暂停需管理员恢复，密钥总上限不会重置。</li>
 </ul>
 <h2 id="在门户中查看与导出">在门户中查看与导出</h2>
@@ -107,7 +155,7 @@
 </summary>
 <p><a id="管理员视图"></a></p>
 <ul>
-<li><strong>概览</strong>（<code>/overview</code>）按时段看趋势。<strong>成员与预算</strong>（<code>/people</code>）→ <strong>已受限</strong> 列出消费暂停、已达上限或组共用额度耗尽的成员。打开姓名查各周期生效的规则、来源和预留。</li>
+<li><strong>概览</strong>（<code>/overview</code>）按时段看趋势。<strong>成员与预算</strong>（<code>/people</code>）→ <strong>已暂停或已达上限</strong> 列出消费暂停、已达上限或组共用额度耗尽的在用成员。在手机上，打开<strong>筛选</strong>，在<strong>状态</strong>下选择<strong>已暂停或已达上限</strong>。即使还有余额，预计费用超过余额的请求也可能被拒。打开姓名查各周期生效的规则、来源和预留。</li>
 <li><strong>最接近的上限</strong> 显示已花费和暂占之和。组共用额度显示分组名，点开可看是哪些成员和服务账号用掉的。最近一次请求被上限拒绝时，该行会写明，并可打开那条请求。已达上限的成员排在最前，其次是用到 80% 的成员，再是没有上限的成员。</li>
 <li>点 <strong>调整上限</strong>，选沿用分组或全员默认值、<strong>单独设置金额</strong> 或 <strong>不设上限</strong>。单个周期点 <strong>改用默认</strong> 可撤销该周期的「不设上限」。保存前看剩余额度和下一次请求能否通过。遇到冲突先载入当前上限。</li>
 <li>在 <strong>分组与上限</strong> 修改 <strong>全员默认上限</strong> 或分组的 <strong>每人上限</strong>。先看影响人数和已达到新上限的人数。保存会新增拦截时需要确认。留空可取消对应周期的默认金额。</li>
@@ -126,8 +174,8 @@
 <li><strong>我的用量</strong>（<code>/usage</code>）按费用排序，找出最贵的请求。筛选和排序覆盖所选时段。合计只加已知金额，费用未知的请求另列笔数。</li>
 <li><strong>个人密钥</strong>（<code>/keys</code>）显示每把密钥本月的请求数和花费。密钥上限按显示币种填写，换算成 USD 保存和检查，累计该密钥自创建以来的花费和暂占。请求尚未写入记录或旧记录只有密钥名时，暂占计入该成员的每把密钥。</li>
 </ul>
-<p>终端运行 <code>portico status</code> 可看共用额度和当前密钥的上限。以下接口只返回生效的个人、分组每人或全员默认上限及其预留和重置时间。换用自己的网关地址和个人密钥。</p>
-<pre><code class="language-sh">printf 'Authorization: Bearer %s\n' &quot;$PORTICO_API_KEY&quot; |
+<p>终端运行 <code>tollarch status</code> 可看共用额度和当前密钥的上限。以下接口只返回生效的个人、分组每人或全员默认上限及其预留和重置时间。换用自己的网关地址和个人密钥。</p>
+<pre><code class="language-sh">printf 'Authorization: Bearer %s\n' &quot;$TOLLARCH_API_KEY&quot; |
   curl -q -fsS -H @- https://ai.example.com/v1/me/limits
 </code></pre>
 </details>
@@ -146,7 +194,7 @@
 <summary>
 <h3 id="管理员如何导出账单按计费分组核对">管理员如何导出账单、按计费分组核对？</h3>
 </summary>
-<p>在 <strong>请求记录</strong> → <strong>计费</strong>（<code>/traces?view=billing</code>）中按所选时区核对账期。选择时间范围和筛选条件（计费分组、<strong>未分配</strong>、成员或服务账号，以及是否包含管理员测试）。只看一个任务时，在 <strong>请求明细</strong> 表中点击它的 ID，CSV 的 <code>x_portico_run_id</code> 列是同一个值。查看各计费分组按计费币种分列的已结算合计，再点 <strong>导出 CSV</strong> 下载与当前筛选完全一致的 FinOps FOCUS v1.3 账单。<strong>系统设置</strong> → <strong>实例与认证</strong> → <strong>导出 CSV</strong> → <strong>账单（FOCUS）</strong> 则导出整个网关不按月份筛选的全量账单。仅向获准人员提供相应明细。</p>
+<p>在 <strong>请求记录</strong> → <strong>计费</strong>（<code>/traces?view=billing</code>）中按所选时区核对账期。选择时间范围和筛选条件（计费分组、<strong>未分配</strong>、成员或服务账号，以及是否包含管理员测试）。只看一个任务时，在 <strong>请求明细</strong> 表中点击它的 ID，CSV 的 <code>x_tollarch_run_id</code> 列是同一个值。查看各计费分组按计费币种分列的已结算合计，再点 <strong>导出 CSV</strong> 下载与当前筛选完全一致的 FinOps FOCUS v1.3 账单。<strong>系统设置</strong> → <strong>实例与认证</strong> → <strong>导出 CSV</strong> → <strong>账单（FOCUS）</strong> 则导出整个网关不按月份筛选的全量账单。仅向获准人员提供相应明细。</p>
 <p><strong>订阅预估</strong>按当时的模型按量价折算订阅用量，与已结算金额分开显示。选择计费分组或打开一笔请求，可核对相应的预估值。分组和账期小计覆盖全部页面，资料不完整时不显示部分金额。FOCUS CSV 的预估金额和币种各有独立列。</p>
 <ol>
 <li>对齐期间、时区、币种、管理员测试和豁免范围。已结算合计保留每笔请求的原始计费币种（不同币种从不相加）。发生汇率换算的请求会在已结算金额旁列出原币金额、原币种和结算快照汇率。合计下方用中性的 <strong>无费用</strong> 一行列出不产生费用的请求数（<strong>未计费</strong> 与订阅覆盖以外的 <strong>已知零费用</strong>），再用醒目的 <strong>未计入合计</strong> 一行只列出尚未计入的请求数（<strong>未计价</strong>、<strong>待确认</strong> 与 <strong>进行中</strong>）。token 金额已结算、搜索费未知的请求以 token 金额计入合计，计费状态为 <strong>未计入搜索费</strong>，合计下方另有一行列出这类请求数。</li>
@@ -213,7 +261,7 @@
 <ul>
 <li><strong>未计价</strong>　缺少价格。受上限约束时，没有其他可用价格的模型会从列表隐藏，直接调用返回 <code>503 unpriced_model</code>。</li>
 <li><strong>待确认</strong>　请求仍在进行，或供应商没有返回完整用量。费用可能一直未知。</li>
-<li><strong>未计费</strong>　网关拦截、未发出、未能连上供应商，或只读取了 Portico 提供的技能文件。</li>
+<li><strong>未计费</strong>　网关拦截、未发出、未能连上供应商，或只读取了 Tollarch 提供的技能文件。</li>
 </ul>
 <p>单价显示「—」表示未知，明确为零才免费。修复缺价请补上价格。若管理员通过 API 设置 <code>quota_exempt: true</code>，该模型跳过花费上限和预留，仍记录用量和已知费用。每日调用次数和 Token 配额仍生效。</p>
 </details>
@@ -224,9 +272,9 @@
 <p>模型页显示价格来源。预留、账单和导出采用下列第一个同时有输入价和输出价的来源。</p>
 <ol>
 <li><strong>自定义</strong>　按填写的价格计算。点 <strong>移除自定义价格</strong>，核对之后的价格或缺价影响，再保存。</li>
-<li><strong>官方价</strong>　你可以为单个模型选用厂商报价，也可以在供应商账号上启用<a href="connect-provider.html#从已有配置接入">按厂商官方价收费</a>。启用后，能匹配到唯一可用报价的模型会自动计价。为单个模型选定的报价优先。两种方式都随公共目录更新。</li>
+<li><strong>官方价</strong>　管理员选定或账号<a href="connect-provider.html#按厂商官方价收费">自动匹配</a>的厂商报价，随公共目录更新。</li>
 <li><strong>供应商报价</strong>　读取 OpenRouter 的模型列表并标注日期。其他供应商的列表缺少文档明确的含币种报价。</li>
-<li><strong>公共目录</strong>　随版本更新。<strong>系统设置</strong> → <strong>模型目录</strong> 可查自动更新状态。设置 <code>PORTICO_CATALOG_URL=https://models.dev/api.json</code> 可每 6 小时更新。目录无法表达的分时价等沿用内置数据和日期。零价须有明确免费声明。</li>
+<li><strong>公共目录</strong>　随版本更新。<strong>系统设置</strong> → <strong>模型目录</strong> 可查自动更新状态。设置 <code>TOLLARCH_CATALOG_URL=https://models.dev/api.json</code> 可每 6 小时更新。目录无法表达的分时价等沿用内置数据和日期。零价须有明确免费声明。</li>
 <li><strong>按其他模型计价</strong>　如 <code>model-max-0902</code> 参考 <code>model-max</code>。先核实价格、来源和日期，点 <strong>使用此价格</strong> 才生效。</li>
 </ol>
 <p>第 2 至 5 项适用供应商账号的合同折扣系数，页面显示折后价。仍缺价时，查 <strong>待办</strong> 或 <strong>模型</strong> → <strong>未计价</strong>。手填时也填缓存命中价和创建价，避免含缓存 Token 的请求费用未知。</p>
@@ -236,27 +284,27 @@
 <summary>
 <h3 id="转售商的模型选用官方价">转售商的模型选用官方价</h3>
 </summary>
-<p>在供应商页或模型页打开价格，按转售商实际采用的厂商和站点选择。中国站和国际站可能不同。收费有差异时用 <strong>自定义价格</strong> 或 <strong>合同折扣系数</strong>。</p>
+<p>如果启用了<a href="connect-provider.html#按厂商官方价收费">按厂商官方价收费</a>，账号会自动匹配价格。匹配的条目消失后，改用下一个可用的价格来源。</p>
+<p>未启用时，在供应商页或模型页打开价格，按转售商实际采用的厂商和站点选择。中国站和国际站可能不同。收费有差异时用 <strong>自定义价格</strong> 或 <strong>合同折扣系数</strong>。</p>
 <ul>
-<li>批量操作用供应商页的 <strong>为未计价的模型选用官方价</strong>。手动逐个或按厂商勾选。供应商按厂商官方价收费时，按钮是 <strong>确认官方价</strong>，面板也会列出有候选报价、但现在按其他价格计费的模型。</li>
-<li>如果选价期间供应商或模型设置发生变化，本次修改不会保存，刚选的报价也会取消。无论是给一个还是多个模型选价，都请核对最新价格，重新选择后再保存。</li>
-<li>官方价一律按高峰时段的单价计算。供应商未注明最大输入或输出长度时，Portico 会用所选条目中的相应长度，估算含视频或未指定最大输出长度的请求费用。</li>
-<li>厂商不明时手填价格。所选条目从目录消失后，模型变为未计价，需重新选择。没有手动选过、自动采用官方价的模型会改用上面的下一个来源，金额和币种都可能改变。Portico 不会为此发提醒。供应商页的模型所在行和每条请求记录都写有价格来源，目录更新后请核对。</li>
+<li>批量操作用供应商页的 <strong>为未计价的模型选用官方价</strong>。手动逐个或按厂商勾选。有模型被别人改过时全部取消保存，保留勾选。</li>
+<li>官方价只用高峰价。供应商未说明最大输入或输出长度时，沿用所选条目的长度，供估算未指定最大输出或含视频的请求。</li>
+<li>厂商不明时手填价格。所选条目从目录消失后，模型变为未计价，需重新选择。</li>
 </ul>
-<p>供应商启用<a href="connect-provider.html#从已有配置接入">按厂商官方价收费</a>后，如果没有单独定价，<code>google/gemini-2.5-pro</code> 会自动采用 Google 为 <code>gemini-2.5-pro</code> 公布的报价。未启用时，仅凭 <code>google/</code> 前缀不会自动选价。旧版本按名称取得的价格会保留，见<a href="upgrade-and-backup.html#带前缀的模型名的价格">升级说明</a>。</p>
+<p>未启用自动匹配时，<code>google/gemini-2.5-pro</code> 这样的名称不会自动选价。旧版本按名称取得的价格会保留，见<a href="upgrade-and-backup.html#带前缀的模型名的价格">升级说明</a>。</p>
 </details>
 <details>
 <summary>
 <h3 id="分时段的价格">分时段的价格</h3>
 </summary>
 <p>DeepSeek 和阿里云百炼的部分 DeepSeek 模型低谷半价。高峰为周一至周五北京时间 09:00–12:00、14:00–18:00（UTC 01:00–04:00、06:00–10:00）。中国法定节假日全天低谷。</p>
-<p>网关按高峰价预留费用，再按响应<strong>结束</strong>时的价格结算。阿里云明确说明了计价时点，DeepSeek 没有说明。自定义价格和转售商采用的官方价都不分时段。</p>
+<p>网关按高峰价预留，按响应<strong>结束</strong>时间结算。阿里云有此说明，DeepSeek 未指明计价时点。自定义价格和为转售商选择的官方价不分时段。</p>
 </details>
 <details>
 <summary>
-<h3 id="通过-porticoyaml-与-admin-api-管理">通过 <code>portico.yaml</code> 与 Admin API 管理</h3>
+<h3 id="通过-tollarchyaml-与-admin-api-管理">通过 <code>tollarch.yaml</code> 与 Admin API 管理</h3>
 </summary>
-<p><a id="在-porticoyaml-中配置"></a></p>
+<p><a id="在-tollarchyaml-中配置"></a></p>
 <p><strong>配置文件中的组预算</strong> 设置每人月上限。下面只配置时区、汇率和调研组每人每月 50 USD，不授予模型权限。<code>CNY: 0.14</code> 表示每 1 CNY 折合 0.14 USD，数值仅作示例。</p>
 <pre><code class="language-yaml">timezone: Asia/Shanghai
 exchange_rates:
@@ -281,7 +329,7 @@ groups:
 </details>
 <p><a href="member-setup.html">接入同事和服务账号</a> · <a href="inspect-request.html">排查请求</a> · <a href="roadmap.html">路线图</a> · <a href="../../site-docs/limits-and-billing.html">English</a></p>
       <nav class="docs-pager" aria-label="文章导航">
-      <a class="pager-link" href="member-setup.html"><small>上一篇</small><strong>← 接入同事和服务账号</strong></a>
+      <a class="pager-link" href="shared-budget.html"><small>上一篇</small><strong>← 核对共用额度下的周报费用</strong></a>
       <a class="pager-link pager-next" href="inspect-request.html"><small>下一篇</small><strong>排查请求 →</strong></a>
       </nav>
     </article>
@@ -299,14 +347,15 @@ groups:
     </aside>
   </div>
   <footer class="site-footer">
-    <div>Portico · 团队共用的自托管 AI 网关</div>
+    <div>Tollarch · 团队共用的自托管 AI 网关</div>
     <div class="footer-links">
       <a href="../../zh/index.html#docs">文档</a>
       <a href="../../zh/site-docs/invariants.html">工程约束</a>
       <a href="../../zh/site-docs/known-limitations.html">已知限制</a>
-      <a href="https://github.com/caoergou/portico/releases">发布记录</a>
-      <a href="https://github.com/caoergou/portico/blob/main/SECURITY.md">安全政策</a>
-      <a href="https://github.com/caoergou/portico/blob/main/LICENSE">Apache-2.0</a>
+      <a href="../../sitemap.xml">网站地图</a>
+      <a href="https://github.com/caoergou/tollarch/releases">发布记录</a>
+      <a href="https://github.com/caoergou/tollarch/blob/main/SECURITY.md">安全政策</a>
+      <a href="https://github.com/caoergou/tollarch/blob/main/LICENSE">Apache-2.0</a>
     </div>
   </footer>
 <script>

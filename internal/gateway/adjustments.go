@@ -6,8 +6,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/caoergou/portico/internal/meter"
-	"github.com/caoergou/portico/internal/model"
+	"github.com/caoergou/tollarch/internal/meter"
+	"github.com/caoergou/tollarch/internal/model"
 )
 
 // What an adjustment can change for the person who sent the request.

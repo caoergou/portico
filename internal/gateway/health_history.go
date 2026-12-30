@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
+	"github.com/caoergou/tollarch/internal/access"
 )
 
 const (

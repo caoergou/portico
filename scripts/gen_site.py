@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Generate Portico's bilingual home page and documentation."""
+"""Generate Tollarch's bilingual home page and documentation."""
 
 from __future__ import annotations
 
+import json
 import posixpath
 import re
 import struct
 import sys
+import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from html import escape as esc
 from pathlib import Path
@@ -19,19 +21,56 @@ from markdown.extensions.toc import slugify_unicode
 Lang = Literal["en", "zh-CN"]
 
 REPO: Final[Path] = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[1]
-GITHUB: Final[str] = "https://github.com/caoergou/portico"
-SITE: Final[str] = "https://eric.run.place/portico/"
-DEMO: Final[str] = "https://portico-demo-1jbz.onrender.com"
+GITHUB: Final[str] = "https://github.com/caoergou/tollarch"
+SITE: Final[str] = "https://eric.run.place/tollarch/"
+DEMO: Final[str] = "https://tollarch-demo.onrender.com"
 SOURCE: Final[str] = f"{GITHUB}/blob/main"
 RELEASE_TARGET: Final[str] = "v0.1.0"
 # The same command as in README.md. The landing page takes it from here only.
 RUN_DEMO: Final[str] = (
-    "docker build -t portico https://github.com/caoergou/portico.git"
-    " && docker run --rm -p 127.0.0.1:8080:8080 portico --demo"
+    "docker build -t tollarch https://github.com/caoergou/tollarch.git"
+    " && docker run --rm -p 127.0.0.1:8080:8080 tollarch --demo"
 )
 
+# Keep the copyable text identical to the corresponding README section.
+AI_DEPLOY: Final[dict[str, str]] = {
+    "en": """Deploy a new Tollarch instance on this computer with local accounts.
+Use a local Docker engine. Stop if Docker is unavailable or remote,
+port 8080 is busy, or the image tag, container or either volume exists.
+Do not change existing resources, open public ports or create tunnels.
+
+Build tollarch:latest from https://github.com/caoergou/tollarch.git
+Run it detached as tollarch with --pull=never and without --demo.
+Publish only 127.0.0.1:8080:8080 and use two new named volumes.
+Mount tollarch-data:/var/lib/tollarch and tollarch-keys:/keys.
+
+Wait up to 90 seconds for http://localhost:8080/readyz to return
+200 with ready and /setup to return 200. Report any failure.
+On success give me http://localhost:8080/setup and show me the command
+docker exec tollarch tollarch-server setup-token without running it.
+I will create the admin and back up the sealing key myself.
+Never read or print secrets or call a provider. Show how to stop and
+restart the container while keeping both volumes.""",
+    "zh-CN": """请在这台电脑上新部署一个使用本地账号的 Tollarch 实例。
+先确认 Docker 引擎在本机运行。若不可用、连接的是远程引擎、
+8080 端口被占用，或下列镜像标签、容器名、任一卷名已存在，就停下说明原因。
+不要改动已有资源、对外开放端口或配置隧道。
+
+从 https://github.com/caoergou/tollarch.git 构建镜像 tollarch:latest。
+用这个镜像后台启动名为 tollarch 的容器，加 --pull=never，不加 --demo。
+只映射 127.0.0.1:8080:8080，
+挂载两个新卷 tollarch-data:/var/lib/tollarch 和 tollarch-keys:/keys。
+
+最多等 90 秒，确认 http://localhost:8080/readyz 返回 200 和 ready，
+且 /setup 返回 200。失败时说明原因。成功后给我 http://localhost:8080/setup
+和这条命令 docker exec tollarch tollarch-server setup-token，只展示，不执行。
+我会自行创建管理员并备份凭证封存密钥。不要读取或输出任何密钥、初始化口令，
+也不要调用供应商。告诉我如何保留两个卷并停止、重新启动容器。""",
+}
+
+
 BRAND_SVG: Final[str] = "data:image/svg+xml," + quote(
-    (REPO / "web/public/portico.svg").read_text(encoding="utf-8").strip(),
+    (REPO / "web/public/tollarch.svg").read_text(encoding="utf-8").strip(),
     safe="",
 )
 
@@ -54,7 +93,7 @@ DOCS_CATALOG: Final[tuple[DocEntry, ...]] = (
         slug="install",
         section_en="Get started",
         section_zh="快速上手",
-        title_en="Install Portico",
+        title_en="Install Tollarch",
         title_zh="安装与登录",
         desc_en="Install on one host, configure sign-in, and set up HTTPS.",
         desc_zh="在单机上安装，配置登录方式与 HTTPS。",
@@ -82,6 +121,17 @@ DOCS_CATALOG: Final[tuple[DocEntry, ...]] = (
         desc_zh="配置 Cursor 或命令行工具，申请服务账号，核对用量。",
         src_en="docs/guide/member-setup.md",
         src_zh="docs/guide/member-setup.zh-CN.md",
+    ),
+    DocEntry(
+        slug="shared-budget",
+        section_en="Get started",
+        section_zh="快速上手",
+        title_en="Check a shared budget",
+        title_zh="核对共用额度下的周报费用",
+        desc_en="Follow a weekly report through eight charges and one refusal on a team budget.",
+        desc_zh="同事和周报任务共用月度额度。核对八笔费用，看看第九次请求为什么被拦下。",
+        src_en="docs/guide/shared-budget.md",
+        src_zh="docs/guide/shared-budget.zh-CN.md",
     ),
     DocEntry(
         slug="limits-and-billing",
@@ -219,6 +269,36 @@ def doc_groups(lang: Lang) -> dict[str, list[DocEntry]]:
     return groups
 
 
+def page_urls(entry: DocEntry | None = None) -> dict[Lang, str]:
+    """Canonical pages for a guide or the home page, one per source language."""
+    path = f"site-docs/{entry.slug}.html" if entry else ""
+    urls: dict[Lang, str] = {"en": SITE + path}
+    # The Chinese navigation also wraps some English-only reference pages.
+    if entry is None or entry.src_zh != entry.src_en:
+        urls["zh-CN"] = SITE + "zh/" + path
+    return urls
+
+
+def discovery_links(urls: dict[Lang, str], lang: Lang) -> str:
+    links = [
+        f'<link rel="canonical" href="{esc(urls.get(lang, urls["en"]))}">',
+        f'<link rel="sitemap" type="application/xml" href="{SITE}sitemap.xml">',
+    ]
+    if len(urls) > 1:
+        links.extend(f'<link rel="alternate" hreflang="{code}" href="{esc(url)}">'
+                     for code, url in urls.items())
+    return "\n  ".join(links)
+
+
+def render_sitemap() -> str:
+    root = ET.Element("urlset", xmlns="http://www.sitemaps.org/schemas/sitemap/0.9")
+    for entry in (None, *DOCS_CATALOG):
+        for url in page_urls(entry).values():
+            ET.SubElement(ET.SubElement(root, "url"), "loc").text = url
+    ET.indent(root)
+    return ET.tostring(root, encoding="unicode", xml_declaration=True) + "\n"
+
+
 def published_markdown(src: str) -> str:
     # Only docs/ is published, so every source has to be in that tree.
     return src.removeprefix("docs/")
@@ -226,9 +306,15 @@ def published_markdown(src: str) -> str:
 
 def render_llms_txt(lang: Lang) -> str:
     zh = lang == "zh-CN"
-    intro = ("Portico 是自托管的 AI 网关，供团队管理模型访问、花费上限和请求记录。" if zh else
-             "Portico is a self-hosted AI gateway for managing model access, spending limits and request records.")
-    lines = ["# Portico", "", f"> {intro}"]
+    intro = (
+        "Tollarch 是团队共用的自托管 AI 网关，按 Apache-2.0 开源。一个 Go 可执行文件即可运行，默认使用 SQLite，也支持 PostgreSQL。"
+        "内置 OIDC 单点登录，无需另购许可。发给供应商前，网关按预计费用预留预算，余额不足时拦截请求。"
+        "收到用量后按实际费用结算，可凭响应头 X-Tollarch-Request-Id 逐笔核账。" if zh else
+        "Tollarch is a self-hosted AI gateway for teams, licensed under Apache-2.0. A single Go binary runs with SQLite by default or PostgreSQL. "
+        "Built-in OIDC sign-in requires no extra license. The gateway reserves estimated spend before dispatch and refuses requests "
+        "that exceed the available budget. It settles reported usage and returns X-Tollarch-Request-Id for per-request reconciliation."
+    )
+    lines = ["# Tollarch", "", f"> {intro}"]
     for section, entries in doc_groups(lang).items():
         lines.extend(["", f"## {section}", ""])
         for entry in entries:
@@ -239,6 +325,54 @@ def render_llms_txt(lang: Lang) -> str:
     lines.extend(["", "## 其他语言" if zh else "## Other languages", "",
                   f"- [English]({SITE}llms.txt)" if zh else f"- [简体中文]({SITE}zh/llms.txt)"])
     return "\n".join(lines) + "\n"
+
+
+# Select a translation only at the project root. Explicit index.html links
+# keep the language switch usable even if the browser blocks storage.
+LANGUAGE_SCRIPT: Final[str] = """<script id="site-language">
+(() => {
+  const key = 'tollarch.site.language';
+  const directory = location.pathname.endsWith('/');
+  if (directory && document.documentElement.lang === 'en') {
+    let choice;
+    try {
+      choice = localStorage.getItem(key);
+    } catch { /* Storage is optional. */ }
+    const languages = navigator.languages?.length ? navigator.languages : [navigator.language];
+    if (choice !== 'en' && choice !== 'zh-CN') {
+      choice = languages.find(tag => /^(en|zh)(-|$)/i.test(tag));
+    }
+    if (/^zh(-|$)/i.test(choice)) {
+      location.replace('zh/' + location.search + location.hash);
+      return;
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    const link = document.querySelector('a.lang-pill');
+    // Guides can link to their translation in the article as well as the header.
+    for (const anchor of document.links) {
+      if (anchor.href !== link.href) continue;
+      anchor.addEventListener('click', () => {
+        try {
+          localStorage.setItem(key, link.getAttribute('hreflang'));
+        } catch { /* The explicit link still works. */ }
+      });
+    }
+    // Homepage sections share IDs across languages. Guide headings can differ.
+    if (directory || location.pathname.endsWith('/index.html')) {
+      const target = new URL(link.href);
+      const sync = () => {
+        target.search = location.search;
+        target.hash = location.hash;
+        link.href = target.href;
+      };
+      sync();
+      window.addEventListener('hashchange', sync);
+    }
+  });
+})();
+</script>"""
 
 
 INTERACTIVE_SCRIPT: Final[str] = """<script>
@@ -329,10 +463,10 @@ def header_html(lang: Lang, *, root_prefix: str, alt_href: str, is_landing: bool
     bar_cls = "bar bar-landing" if is_landing else "bar"
     return f"""  <header class="site-header">
     <div class="{bar_cls}">
-      <a class="mark" href="{home_href}"><img src="{BRAND_SVG}" alt="">Portico</a>
+      <a class="mark" href="{home_href}"><img src="{BRAND_SVG}" alt="">Tollarch</a>
       <nav>
         <a class="wide-nav" href="{home_href}#quickstart">{'快速开始' if zh else 'Quick Start'}</a>
-        <a class="wide-nav" href="{home_href}#why-portico">{'主要功能' if zh else 'What it does'}</a>
+        <a class="wide-nav" href="{home_href}#why-tollarch">{'主要功能' if zh else 'What it does'}</a>
         <a href="{docs_href}"{' class="active"' if active_docs else ''}>{'文档' if zh else 'Docs'}</a>
         <a href="{GITHUB}">GitHub</a>
         <a class="lang-pill" href="{alt_href}" hreflang="{alt_lang}" lang="{alt_lang}">{alt_label}</a>
@@ -348,11 +482,12 @@ def footer_html(lang: Lang, *, root_prefix: str, is_landing: bool) -> str:
     lim_href = f"{root_prefix}{'zh/' if zh else ''}site-docs/known-limitations.html"
     cls = "site-footer site-footer-landing" if is_landing else "site-footer"
     return f"""  <footer class="{cls}">
-    <div>Portico · {'团队共用的自托管 AI 网关' if zh else 'A self-hosted AI gateway for your organization'}</div>
+    <div>Tollarch · {'团队共用的自托管 AI 网关' if zh else 'A self-hosted AI gateway for your organization'}</div>
     <div class="footer-links">
       <a href="{docs_href}">{'文档' if zh else 'Docs'}</a>
       <a href="{inv_href}">{'工程约束' if zh else 'Invariants'}</a>
       <a href="{lim_href}">{'已知限制' if zh else 'Known Limitations'}</a>
+      <a href="{root_prefix}sitemap.xml">{'网站地图' if zh else 'Sitemap'}</a>
       <a href="{GITHUB}/releases">{'发布记录' if zh else 'Releases'}</a>
       <a href="{SOURCE}/SECURITY.md">{'安全政策' if zh else 'Security'}</a>
       <a href="{SOURCE}/LICENSE">Apache-2.0</a>
@@ -371,7 +506,7 @@ def render_landing(lang: Lang) -> str:
     zh = lang == "zh-CN"
     root = "../" if zh else ""
     alt = "../index.html" if zh else "zh/index.html"
-    canonical = f"{SITE}{'zh/' if zh else ''}"
+    urls = page_urls()
 
     def tr(cn: str, en: str) -> str:
         return cn if zh else en
@@ -391,20 +526,20 @@ def render_landing(lang: Lang) -> str:
         return (f'<figure class="shot"><picture>{source}<img src="{root}media/{file}" width="{width}" height="{height}"'
                 f'{loading} alt="{esc(text)}"></picture><figcaption>{esc(caption)}</figcaption></figure>')
 
-    title = tr("Portico｜管理团队模型权限的开源自托管 AI 网关",
-               "Portico · Open-source, self-hosted AI gateway for organization-wide model access")
-    intro = tr("每家供应商只需接入一次，密钥保存在网关里。同事和定时任务各用自己的 Portico 密钥。你可以按组开放模型，设置花费上限。遇到问题，用请求 ID 查记录。",
-               "Connect each model provider once and keep its key on your gateway. People and scheduled jobs get Portico keys of their own. You decide which models they can use and how much they can spend, and look up a request by its ID when something goes wrong.")
+    title = tr("Tollarch｜管理团队模型权限的开源自托管 AI 网关",
+               "Tollarch · Open-source, self-hosted AI gateway for organization-wide model access")
+    intro = tr("每家供应商只需接入一次，密钥保存在网关里。同事和定时任务各用自己的 Tollarch 密钥。你可以按组开放模型，设置花费上限。遇到问题，用请求 ID 查记录。",
+               "Connect each model provider once and keep its key on your gateway. People and scheduled jobs get Tollarch keys of their own. You decide which models they can use and how much they can spend, and look up a request by its ID when something goes wrong.")
     run_anchor = tr("追踪一次任务运行", "trace-one-run-of-a-job")
 
     refusal = """HTTP/1.1 402 Payment Required
-X-Portico-Request-Id: a92519093524120d
+X-Tollarch-Request-Id: efc631a5216cc4b4
 
 {"error": {
   "code": "budget_exhausted",
   "limit_source": "person.day",
-  "resets_at": "2026-12-30T00:00:00Z",
-  "request_id": "a92519093524120d", …}}"""
+  "resets_at": "2026-12-16T00:00:00Z",
+  "request_id": "efc631a5216cc4b4", …}}"""
     refusal_note = tr("Carol 收到的错误响应（节选）", "What Carol's client receives, shortened")
     features = [
         (tr("每家供应商只需接入一次", "Connect each provider once"),
@@ -412,8 +547,8 @@ X-Portico-Request-Id: a92519093524120d
              "Paste the key, choose the groups that may use it and run the test. The provider key stays on the gateway, so you stop handing it out."),
           tr("OpenAI、Anthropic、Gemini、DeepSeek、阿里云百炼和火山方舟等都有预设。你也可以接入自己的 OpenAI 兼容接口。",
              "OpenAI, Anthropic, Gemini, DeepSeek, Bedrock, Azure and others have presets. Your own endpoint works too if it speaks the OpenAI API."),
-          tr("同一个模型可以再配一家备用供应商。下例中，首选供应商返回 429，Portico 切换到了备用供应商。",
-             "You can give a model a backup at another provider. In the example below, the first provider answers 429 and Portico tries the backup.")],
+          tr("同一个模型可以再配一家备用供应商。下例中，首选供应商返回 429，Tollarch 切换到了备用供应商。",
+             "You can give a model a backup at another provider. In the example below, the first provider answers 429 and Tollarch tries the backup.")],
          "providers-and-clients.html", tr("支持的供应商", "Supported providers"),
          picture("landing-provider", tr("添加供应商时可填写 API 密钥，选择向哪些分组开放模型", "Add provider: pick the provider, paste the API key, choose the groups it is open to"),
                  tr("「添加供应商」表单", "The form that adds a provider"))),
@@ -426,12 +561,12 @@ X-Portico-Request-Id: a92519093524120d
          picture("landing-groups", tr("两个分组的可用模型和花费上限。Data 组的共用额度即将用完", "Two groups with their models and spending limits. Data is close to its shared limit"),
                  tr("各组的可用模型和花费上限。「GPT 2」表示可用两个 GPT 模型。", 'Groups with their models and limits. "GPT 2" means two GPT models.'))),
         (tr("发送请求前先检查额度", "Stop a request that would go over the limit"),
-         [tr("可以给个人设花费上限，也可以让全组共用额度。Portico 先估算费用并预留额度。剩余额度不够预留时，网关会拦下请求。",
-             "Set a limit for a person, or one limit that a whole group shares. Before sending a request, Portico sets aside its estimated cost. If the rest of the limit cannot cover it, the request stops at the gateway."),
-          tr("Carol 每天的上限是 $5.00，当天已花 $4.56。她没限制回答长度，按最大输出长度需预留 $1.28。这条请求未发给供应商，没有产生费用。",
-             "In the picture, Carol has spent $4.56 of a $5.00 daily limit and this request sets no maximum answer length, so Portico would set aside $1.28. No provider received it and it cost nothing.")],
+         [tr("可以给个人设花费上限，也可以让全组共用额度。Tollarch 先估算费用并预留额度。剩余额度不够预留时，网关会拦下请求。",
+             "Set a limit for a person, or one limit that a whole group shares. Before sending a request, Tollarch sets aside its estimated cost. If the rest of the limit cannot cover it, the request stops at the gateway."),
+          tr("Carol 每天的上限是 $5.00，当天已花 $4.56。这次请求需预留 $2.08。这条请求未发给供应商，没有产生费用。",
+             "In the picture, Carol has spent $4.56 of a $5.00 daily limit and this request needs a further $2.08. No provider received it and it cost nothing.")],
          "limits-and-billing.html", tr("设置花费上限", "Set spending limits"),
-         picture("landing-refused", tr("Carol 当天的上限为 5 美元，已花 4.56 美元。本次需预留 1.28 美元，请求未发给供应商", "A request that was not sent to a provider: limit $5.00, spent $4.56, this request needed $1.28"),
+         picture("landing-refused", tr("Carol 当天的上限为 5 美元，已花 4.56 美元。本次需预留 2.08 美元，请求未发给供应商", "A request that was not sent to a provider: limit $5.00, spent $4.56, this request needed $2.08"),
                  tr("管理员看到的请求记录", "The refusal as the administrator sees it"))),
         (tr("用请求 ID 查拒绝原因", "Find one request by its ID"),
          [tr("这次请求被拒绝后，Carol 的客户端收到了错误码、上限重置时间和请求 ID。她只需把 ID 发给管理员，无需转发对话或密钥。",
@@ -449,21 +584,22 @@ X-Portico-Request-Id: a92519093524120d
         for name, texts, target, label, media in features
     )
     search = """curl https://ai.example.com/v1/search \\
-  -H "Authorization: Bearer $PORTICO_API_KEY" \\
+  -H "Authorization: Bearer $TOLLARCH_API_KEY" \\
   -H "Content-Type: application/json" \\
   -d '{"query": "sqlite wal mode"}'"""
     call = """curl -i http://localhost:8080/v1/chat/completions \\
-  -H "Authorization: Bearer $PORTICO_API_KEY" \\
+  -H "Authorization: Bearer $TOLLARCH_API_KEY" \\
   -H "Content-Type: application/json" \\
-  -d '{"model": "portico/coding",
+  -H "X-Tollarch-Run-Id: demo-terminal" \\
+  -d '{"model": "tollarch/coding", "max_tokens": 256,
        "messages": [{"role": "user",
                      "content": "Hello [TRIGGER_429]"}]}'"""
     answer = """HTTP/1.1 200 OK
-X-Portico-Request-Id: e1fb0408995714ab"""
+X-Tollarch-Request-Id: 8f72723272d184bb"""
     trade_offs = [
         (tr("发送前检查额度", "Refuse before sending"),
-         tr("额度不足时，Portico 会在发送前拦下本次尝试。这次尝试不收费，先前的尝试仍可能产生费用。",
-            "When the limit blocks an attempt before Portico sends it, that attempt costs nothing. Earlier attempts may still cost money."),
+         tr("额度不足时，Tollarch 会在发送前拦下本次尝试。这次尝试不收费，先前的尝试仍可能产生费用。",
+            "When the limit blocks an attempt before Tollarch sends it, that attempt costs nothing. Earlier attempts may still cost money."),
          tr("预留金额可能是实际费用的好几倍。即使还有额度，请求也可能被拒绝。限制回答长度可减少预留。",
             "The amount set aside is a high estimate and can be many times the real cost, so a request can be refused with money left. Limiting the answer length lowers it.")),
         (tr("费用未知时单独标注", "Unknown is not zero"),
@@ -471,8 +607,8 @@ X-Portico-Request-Id: e1fb0408995714ab"""
          tr("汇总金额可能不完整，请核对供应商账单。费用未知时，预留金额会暂时占用额度。成员页列出了每笔预留的释放时间。",
             "Some totals are incomplete, so check the provider's invoice. A request with an unknown cost also holds part of the limit for a while. The member's page shows when each hold is released.")),
         (tr("不保存成员的对话", "No archive of member conversations"),
-         tr("Portico 不保存成员的对话历史，日志里也不记录对话内容。管理员可查看自己的测试请求，以及脱敏后最多 64 KiB 的供应商报错回复。若无法与请求原文比对，Portico 就不保存报错正文。",
-            "Portico neither archives member conversations nor logs their content. Administrators can review their own test requests and up to 64 KiB of a provider's error reply after redaction. If Portico cannot check the reply against the request, it discards the reply body."),
+         tr("Tollarch 不保存成员的对话历史，日志里也不记录对话内容。管理员可查看自己的测试请求，以及脱敏后最多 64 KiB 的供应商报错回复。若无法与请求原文比对，Tollarch 就不保存报错正文。",
+            "Tollarch neither archives member conversations nor logs their content. Administrators can review their own test requests and up to 64 KiB of a provider's error reply after redaction. If Tollarch cannot check the reply against the request, it discards the reply body."),
          tr("排查时无法回看对话。报错回复的脱敏可能有遗漏，范围见排查指南的「隐私边界」。",
             "You cannot read a conversation back to see what was asked or answered. Redaction of an error reply can miss text: see \"Privacy boundary\" in the guide to investigating a request.")),
         (tr("只有一个版本", "One edition"),
@@ -489,8 +625,8 @@ X-Portico-Request-Id: e1fb0408995714ab"""
     )
     left_out = [
         (tr("不运行 Agent", "It does not run agents"),
-         tr("Portico 只管理经过网关的调用，不调度或监控 Agent。它无法判断任务是否成功，也无法终止任务进程。",
-            "Portico manages the calls that pass through it. It does not run, schedule or monitor agents. It cannot tell whether a job succeeded or stop its process.")),
+         tr("Tollarch 只管理经过网关的调用，不调度或监控 Agent。它无法判断任务是否成功，也无法终止任务进程。",
+            "Tollarch manages the calls that pass through it. It does not run, schedule or monitor agents. It cannot tell whether a job succeeded or stop its process.")),
         (tr("没有聊天界面", "It has no chat interface"),
          tr("成员继续使用自己的客户端。", "People keep the client they already use.")),
         (tr("不卖额度", "It does not sell credits"),
@@ -516,23 +652,30 @@ X-Portico-Request-Id: e1fb0408995714ab"""
         f'<a href="site-docs/{d.slug}.html">{esc(d.title_zh if zh else d.title_en)}</a>'
         for d in DOCS_CATALOG if d.slug not in featured
     )
+    application = json.dumps({
+        "@context": "https://schema.org", "@type": "SoftwareApplication",
+        "name": "Tollarch", "applicationCategory": "DeveloperApplication",
+        "operatingSystem": "Linux, macOS, Windows, Docker, Kubernetes",
+        "license": "https://www.apache.org/licenses/LICENSE-2.0",
+        "url": urls[lang], "sameAs": GITHUB, "inLanguage": lang, "description": intro,
+    }, ensure_ascii=False).replace("<", r"\u003c")
     return f"""<!doctype html>
 <html lang="{lang}">
 <head>
   <meta charset="utf-8">
+  {LANGUAGE_SCRIPT}
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{esc(title)}</title>
   <meta name="description" content="{esc(intro)}">
   <meta property="og:title" content="{esc(title)}">
   <meta property="og:description" content="{esc(intro)}">
-  <meta property="og:url" content="{canonical}">
+  <meta property="og:url" content="{urls[lang]}">
   <meta property="og:image" content="{SITE}media/og-card{tr('-zh', '')}.png">
   <meta property="og:image:alt" content="{esc(title)}">
   <meta name="twitter:card" content="summary_large_image">
-  <link rel="canonical" href="{canonical}">
+  <script type="application/ld+json">{application}</script>
+  {discovery_links(urls, lang)}
   <link rel="describedby" href="llms.txt">
-  <link rel="alternate" hreflang="en" href="{SITE}">
-  <link rel="alternate" hreflang="zh-CN" href="{SITE}zh/">
   <link rel="icon" type="image/svg+xml" href="{BRAND_SVG}">
   <link rel="stylesheet" href="{root}assets/landing.css">
 </head>
@@ -545,20 +688,26 @@ X-Portico-Request-Id: e1fb0408995714ab"""
     <div class="actions">
       <a class="btn btn-primary" href="#quickstart">{tr('在本机运行演示', 'Run the demo locally')}</a>
       <a class="btn btn-secondary" href="#demo">{tr('体验在线演示', 'Try it online')}</a>
+      <a class="btn btn-secondary" href="#ai-deploy">{tr('用 AI 部署', 'Deploy with AI')}</a>
     </div>
     <p class="note">{tr('按 Apache-2.0 开源。目前是早期版本，还没有安装包，需要从源码构建。', 'Open source, Apache-2.0. Early version: there is no packaged release yet, so you build it from source.')} <a href="site-docs/member-setup.html#{tr('在门户中操作', 'in-the-portal')}">{tr('收到同事邀请？查看接入步骤', 'Invited by a colleague? See the setup steps')}</a></p>
+    <figure class="shot story">
+      <video controls playsinline preload="metadata" width="1920" height="1080" poster="{root}media/tollarch-cinetic-poster{tr('-zh', '')}.png"
+        src="{root}media/tollarch-cinetic-intro{tr('-zh', '')}.mp4" aria-labelledby="story-caption"></video>
+      <figcaption id="story-caption">{tr('周报的第九笔请求为什么被拦下？这笔收费吗？31 秒无声演示，使用模拟数据。', 'Why did the weekly report stop at request nine? Did it cost anything? A 31-second silent demo with simulated data.')} <a href="site-docs/shared-budget.html">{tr('核对周报的九笔请求', 'Check the weekly report’s nine requests')}</a></figcaption>
+    </figure>
     {picture("console-overview", tr("管理员概览：本月已确认花费、请求数、失败数、活跃成员数和各模型每日花费", "Administrator overview: confirmed spend this month, requests, failures, active members and daily spend by model"),
              tr("管理员的「概览」页。本页截图均来自演示环境，成员是虚构的，供应商由程序模拟。", "The administrator's overview. All pictures on this page show the demo, with invented people and simulated providers."),
              phone="landing-overview-phone", lazy=False)}
   </section>
-  <section class="section-block" id="why-portico">
+  <section class="section-block" id="why-tollarch">
     <div class="section-head"><h2>{tr('主要功能', 'What it does')}</h2></div>
 {feature_rows}
     <div class="pair">
       <section>
         <h3>{tr('继续用现有客户端', 'Keep the tools people already use')}</h3>
-        <p>{tr('网关提供下载时，可从「命令行工具」安装 <code>portico</code> 并登录。一条命令可配置 Claude Code、Codex CLI、OpenCode、Pi、Gemini CLI 或 DeepSeek Harness。Cursor、Cherry Studio 和 SDK 都有配置示例可复制。', 'Members install <code>portico</code> from the <strong>Command line</strong> page of your gateway and sign in. Then one command sets up Claude Code, Codex CLI, OpenCode, Pi, Gemini CLI or DeepSeek Harness. Cursor, Cherry Studio and the SDKs get a configuration to copy.')}</p>
-        <pre><code>portico setup codex</code></pre>
+        <p>{tr('网关提供下载时，可从「命令行工具」安装 <code>tollarch</code> 并登录。一条命令可配置 Claude Code、Codex CLI、OpenCode、Pi、Gemini CLI 或 DeepSeek Harness。Cursor、Cherry Studio 和 SDK 都有配置示例可复制。', 'If your gateway offers CLI downloads, install <code>tollarch</code> from the <strong>Command line</strong> page and sign in. Then one command sets up Claude Code, Codex CLI, OpenCode, Pi, Gemini CLI or DeepSeek Harness. Cursor, Cherry Studio and the SDKs get a configuration to copy.')}</p>
+        <pre><code>tollarch setup codex</code></pre>
         <a href="site-docs/providers-and-clients.html">{tr('支持的客户端', 'Supported clients')}</a>
       </section>
       <section>
@@ -570,14 +719,14 @@ X-Portico-Request-Id: e1fb0408995714ab"""
   </section>
   <section class="section-block" id="one-call">
     <div class="section-head"><h2>{tr('Bob 和管理员各能看到什么？', 'One call, seen from both sides')}</h2>
-    <p>{tr('Bob 用 curl 发了一条消息。首选供应商返回 429 后，Portico 切换到了备用供应商。Bob 正常收到了回答。', 'Bob sends a message with curl. The first provider answers 429, Portico tries the backup and Bob gets an answer.')}</p></div>
+    <p>{tr('Bob 用 curl 发了一条消息。首选供应商返回 429 后，Tollarch 切换到了备用供应商。Bob 正常收到了回答。', 'Bob sends a message with curl. The first provider answers 429, Tollarch tries the backup and Bob gets an answer.')}</p></div>
     <div class="pair">
       <section>
         <pre><code>{esc(call)}</code></pre>
       </section>
       <section>
         <pre><samp>{esc(answer)}</samp></pre>
-        <p>{tr('<code>$PORTICO_API_KEY</code> 代表 Bob 的密钥。复制本地演示启动时打印的 curl 命令，其中已包含密钥。在消息 <code>Hello</code> 后加上 <code>[TRIGGER_429]</code>，让模拟的首选供应商返回 429。在 curl 后加 <code>-i</code> 再运行，就能看到响应头。', "<code>$PORTICO_API_KEY</code> stands for Bob's key. To repeat this in the local demo, take the curl command that the demo prints when it starts: it carries that key. Add <code>[TRIGGER_429]</code> to its message and run it with <code>-i</code> to see the headers. <code>[TRIGGER_429]</code> makes the simulated first provider answer 429.")}</p>
+        <p>{tr('<code>$TOLLARCH_API_KEY</code> 代表 Bob 的密钥。复制本地演示启动时打印的 curl 命令，其中已包含密钥。在消息 <code>Hello</code> 后加上 <code>[TRIGGER_429]</code>，让模拟的首选供应商返回 429。在 curl 后加 <code>-i</code> 再运行，就能看到响应头。', "<code>$TOLLARCH_API_KEY</code> stands for Bob's key. To repeat this in the local demo, take the curl command that the demo prints when it starts: it carries that key. Add <code>[TRIGGER_429]</code> to its message and run it with <code>-i</code> to see the headers. <code>[TRIGGER_429]</code> makes the simulated first provider answer 429.")}</p>
       </section>
     </div>
     <div class="pair views">
@@ -598,7 +747,7 @@ X-Portico-Request-Id: e1fb0408995714ab"""
         <p>{tr('第一条命令先备份 Claude Code 的设置，再写入网关地址和密钥。之后照常使用。每次调用都经过网关，有独立的请求 ID。', 'The first command backs up the settings of Claude Code, then writes the gateway address and key. People work as before. Each call takes the same path and has its own request ID.')}</p>
       </section>
       <section>
-        <pre><code>portico setup claude
+        <pre><code>tollarch setup claude
 claude -p "Hello"</code></pre>
       </section>
     </div>
@@ -611,13 +760,14 @@ claude -p "Hello"</code></pre>
 {trade_off_rows}
       </tbody>
     </table>
-    <h2 class="sub-head">{tr('Portico 不做什么', 'What Portico does not do')}</h2>
+    <h2 class="sub-head">{tr('Tollarch 不做什么', 'What Tollarch does not do')}</h2>
     <div class="left-out">{left_out_items}</div>
     <p class="note">{tr('还在比较几款网关？', 'Still comparing gateways?')} <a href="site-docs/comparison.html">{tr('怎么选网关', 'How to choose a gateway')}</a></p>
   </section>
   <section class="section-block" id="demo">
     <div class="section-head"><h2>{tr('在线演示', 'The hosted demo')}</h2>
     <p>{tr('演示使用示例数据，团队成员是虚构的，供应商由程序模拟。无需注册或提供 API 密钥，也不收费。', 'An invented team with sample data and simulated providers. No sign-up, no API key, nothing to pay.')}</p></div>
+    <p class="note"><a href="site-docs/shared-budget.html">{tr('周报在第九步被拦下，前八步还收费吗？', 'What does a job cost if step nine is refused?')}</a> {tr('不用登录也能核对这笔模拟账单。', 'Check the sample bill without signing in.')}</p>
     <div class="demo">
       <ol>
         <li>{tr('在登录页选择成员 <strong>Bob</strong>，无需密码。打开「我的用量」，点开一条请求，复制请求 ID。', 'On the sign-in page choose <strong>Bob</strong>, a member. There is no password. In <strong>My usage</strong>, open a request and copy its ID.')}</li>
@@ -638,6 +788,13 @@ claude -p "Hello"</code></pre>
     <p>{tr('启动后打开', 'Then open')} <a href="http://localhost:8080/auth/login">localhost:8080</a>{tr('，按在线演示的步骤操作。请只允许本机访问。停止容器后，演示数据会清空。', ' and follow the steps above. Do not expose the demo to a network. Stopping the container clears its data.')}</p>
     <h3>{tr('准备接入真实供应商？', 'Ready to connect a real provider?')}</h3>
     <p>{tr('可以先自己用，再邀请同事。', 'You can start alone and invite colleagues later.')} <a href="site-docs/install.html">{tr('按单机安装指南部署', 'Follow the single-host installation guide')}</a>{tr(f'。首个公开版本暂定为 {RELEASE_TARGET}。目前尚未发布，需从源码构建。', f'. The first public release target is {RELEASE_TARGET}. Nothing is released yet, so you build from source.')}</p>
+  </section>
+  <section class="section-block" id="ai-deploy">
+    <div class="section-head"><h2>{tr('用 AI 部署', 'Deploy with AI')}</h2>
+    <p>{tr('把这段提示词复制给能在本机执行终端命令的 AI 编程助手。它会启动一个使用本地账号、保留数据的实例。', 'Copy this prompt into a coding assistant with terminal access on this computer. It starts a persistent instance with local accounts.')}</p></div>
+    <p class="note">{tr('已有演示镜像、需要公司单点登录（OIDC）或多人共用服务器？', 'Already built the demo image, need company sign-in (OIDC) or sharing a server?')} <a href="site-docs/install.html">{tr('请按安装指南操作', 'Use the installation guide')}</a></p>
+    <pre><code>{esc(AI_DEPLOY[lang])}</code></pre>
+    <p>{tr('请在自己的终端里获取初始化口令，别把口令发到对话里。创建管理员并备份凭证封存密钥后，就可以', 'Run the setup command yourself in a private terminal. Keep the code out of chat. After creating the administrator and backing up the sealing key, ')}<a href="site-docs/connect-provider.html">{tr('接入供应商', 'connect a provider')}</a>{tr('。', '.')}</p>
   </section>
   <section id="docs" class="section-block">
     <div class="section-head"><h2>{tr('你要做什么？', 'What do you need to do?')}</h2></div>
@@ -667,14 +824,17 @@ def render_doc_page(lang: Lang, idx: int) -> str:
         toc_depth = "2-2"
     md = markdown.Markdown(
         extensions=extensions,
-        extension_configs={"toc": {"permalink": False, "toc_depth": toc_depth, "slugify": slugify_unicode}},
+        extension_configs={
+            "toc": {"permalink": False, "toc_depth": toc_depth, "slugify": slugify_unicode},
+            # Keep column alignment in the markup without adding inline styles.
+            "tables": {"use_align_attribute": True},
+        },
     )
     body_html = rewrite_md_links(md.convert(preprocess_list_fences(md_text)), src_rel, lang)
     toc_html = getattr(md, "toc", "")
 
     root_prefix = "../../" if zh else "../"
     alt_href = f"../../site-docs/{entry.slug}.html" if zh else f"../zh/site-docs/{entry.slug}.html"
-    canonical = f"{SITE}{'zh/' if zh else ''}site-docs/{entry.slug}.html"
     source = published_markdown(src_rel)
     alternate = f'\n  <link rel="alternate" type="text/markdown" href="{root_prefix}{source}">'
 
@@ -728,10 +888,11 @@ def render_doc_page(lang: Lang, idx: int) -> str:
 <html lang="{lang}">
 <head>
   <meta charset="utf-8">
+  {LANGUAGE_SCRIPT}
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="{esc(entry.desc_zh if zh else entry.desc_en)}">
-  <title>{esc(page_title)} — Portico {'文档' if zh else 'Docs'}</title>
-  <link rel="canonical" href="{canonical}">
+  <title>{esc(page_title)} — Tollarch {'文档' if zh else 'Docs'}</title>
+  {discovery_links(page_urls(entry), lang)}
   <link rel="describedby" href="../llms.txt">{alternate}
   <link rel="icon" type="image/svg+xml" href="{BRAND_SVG}">
   <link rel="stylesheet" href="{root_prefix}assets/landing.css">
@@ -768,6 +929,8 @@ def main(repo: Path = REPO) -> None:
     (repo / "docs/zh/index.html").write_text(render_landing("zh-CN"), encoding="utf-8")
     (repo / "docs/llms.txt").write_text(render_llms_txt("en"), encoding="utf-8")
     (repo / "docs/zh/llms.txt").write_text(render_llms_txt("zh-CN"), encoding="utf-8")
+
+    (repo / "docs/sitemap.xml").write_text(render_sitemap(), encoding="utf-8")
 
     en_docs_dir = repo / "docs/site-docs"
     zh_docs_dir = repo / "docs/zh/site-docs"

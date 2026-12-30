@@ -2,24 +2,71 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
+  <script id="site-language">
+(() => {
+  const key = 'tollarch.site.language';
+  const directory = location.pathname.endsWith('/');
+  if (directory && document.documentElement.lang === 'en') {
+    let choice;
+    try {
+      choice = localStorage.getItem(key);
+    } catch { /* Storage is optional. */ }
+    const languages = navigator.languages?.length ? navigator.languages : [navigator.language];
+    if (choice !== 'en' && choice !== 'zh-CN') {
+      choice = languages.find(tag => /^(en|zh)(-|$)/i.test(tag));
+    }
+    if (/^zh(-|$)/i.test(choice)) {
+      location.replace('zh/' + location.search + location.hash);
+      return;
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    const link = document.querySelector('a.lang-pill');
+    // Guides can link to their translation in the article as well as the header.
+    for (const anchor of document.links) {
+      if (anchor.href !== link.href) continue;
+      anchor.addEventListener('click', () => {
+        try {
+          localStorage.setItem(key, link.getAttribute('hreflang'));
+        } catch { /* The explicit link still works. */ }
+      });
+    }
+    // Homepage sections share IDs across languages. Guide headings can differ.
+    if (directory || location.pathname.endsWith('/index.html')) {
+      const target = new URL(link.href);
+      const sync = () => {
+        target.search = location.search;
+        target.hash = location.hash;
+        link.href = target.href;
+      };
+      sync();
+      window.addEventListener('hashchange', sync);
+    }
+  });
+})();
+</script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="用同一组接入和费用问题评估不同网关。">
-  <title>网关选型 — Portico 文档</title>
-  <link rel="canonical" href="https://eric.run.place/portico/zh/site-docs/comparison.html">
+  <title>网关选型 — Tollarch 文档</title>
+  <link rel="canonical" href="https://eric.run.place/tollarch/zh/site-docs/comparison.html">
+  <link rel="sitemap" type="application/xml" href="https://eric.run.place/tollarch/sitemap.xml">
+  <link rel="alternate" hreflang="en" href="https://eric.run.place/tollarch/site-docs/comparison.html">
+  <link rel="alternate" hreflang="zh-CN" href="https://eric.run.place/tollarch/zh/site-docs/comparison.html">
   <link rel="describedby" href="../llms.txt">
   <link rel="alternate" type="text/markdown" href="../../comparison.zh-CN.md">
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%7Bfill%3A%2326262b%3Bstroke%3A%2374747d%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%23111113%22%2F%3E%3Cpath%20d%3D%22M8%2019v-6a5%205%200%200%201%2010%200v6m-5%200v-5%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%3Afirst-of-type%7Bfill%3A%23231f42%3Bstroke%3A%236d64b8%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%231b1833%22%2F%3E%3Cpath%20fill%3D%22%23fff%22%20d%3D%22M5.5%2020.4V12.6a7.5%207.5%200%200%201%2015%200h-3.75a3.75%203.75%200%200%200-7.5%200v7.8H5.5Z%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2214.1%22%20width%3D%223.75%22%20height%3D%222.4%22%20rx%3D%220.55%22%20fill%3D%22%23b6adff%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2217.9%22%20width%3D%223.75%22%20height%3D%222.5%22%20rx%3D%220.55%22%20fill%3D%22%23fff%22%2F%3E%3C%2Fsvg%3E">
   <link rel="stylesheet" href="../../assets/landing.css">
 </head>
 <body>
   <header class="site-header">
     <div class="bar">
-      <a class="mark" href="../../zh/index.html"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%7Bfill%3A%2326262b%3Bstroke%3A%2374747d%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%23111113%22%2F%3E%3Cpath%20d%3D%22M8%2019v-6a5%205%200%200%201%2010%200v6m-5%200v-5%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.7%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E" alt="">Portico</a>
+      <a class="mark" href="../../zh/index.html"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%3Afirst-of-type%7Bfill%3A%23231f42%3Bstroke%3A%236d64b8%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%231b1833%22%2F%3E%3Cpath%20fill%3D%22%23fff%22%20d%3D%22M5.5%2020.4V12.6a7.5%207.5%200%200%201%2015%200h-3.75a3.75%203.75%200%200%200-7.5%200v7.8H5.5Z%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2214.1%22%20width%3D%223.75%22%20height%3D%222.4%22%20rx%3D%220.55%22%20fill%3D%22%23b6adff%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2217.9%22%20width%3D%223.75%22%20height%3D%222.5%22%20rx%3D%220.55%22%20fill%3D%22%23fff%22%2F%3E%3C%2Fsvg%3E" alt="">Tollarch</a>
       <nav>
         <a class="wide-nav" href="../../zh/index.html#quickstart">快速开始</a>
-        <a class="wide-nav" href="../../zh/index.html#why-portico">主要功能</a>
+        <a class="wide-nav" href="../../zh/index.html#why-tollarch">主要功能</a>
         <a href="../../zh/index.html#docs" class="active">文档</a>
-        <a href="https://github.com/caoergou/portico">GitHub</a>
+        <a href="https://github.com/caoergou/tollarch">GitHub</a>
         <a class="lang-pill" href="../../site-docs/comparison.html" hreflang="en" lang="en">English</a>
       </nav>
     </div>
@@ -33,6 +80,7 @@
           <li><a href="install.html">安装与登录</a></li>
           <li><a href="connect-provider.html">接入供应商</a></li>
           <li><a href="member-setup.html">接入同事和服务账号</a></li>
+          <li><a href="shared-budget.html">核对共用额度下的周报费用</a></li>
         </ul>
       </div>
       <div class="nav-group">
@@ -63,24 +111,25 @@
       </div>
     </aside>
     <article class="docs-article">
-      <div class="docs-breadcrumb">选型与版本 · <a href="https://github.com/caoergou/portico/blob/main/docs/comparison.zh-CN.md">docs/comparison.zh-CN.md</a></div>
+      <div class="docs-breadcrumb">选型与版本 · <a href="https://github.com/caoergou/tollarch/blob/main/docs/comparison.zh-CN.md">docs/comparison.zh-CN.md</a></div>
       <h1 id="怎样为团队选择-ai-网关">怎样为团队选择 AI 网关</h1>
 <p><a href="../../site-docs/comparison.html">English</a></p>
-<p>先选一件你每周都要处理的事。几款网关都能接入多个模型、管理密钥和查看用量，差别往往要到给同事开通权限或排查费用时才看得出来。</p>
+<p>先选一件你每周都要处理的事。给同事开通权限或排查一笔费用时，往往最容易看出不同网关的操作差异。</p>
 <h2 id="按任务选择试用对象">按任务选择试用对象</h2>
+<p>我们于 <strong>2026 年 12 月 30 日</strong> 核对了下方链接中的项目资料。表中列出建议试用的场景。我们还没有在相同条件下逐一实测这些网关。</p>
 <table>
 <thead>
 <tr>
 <th>主要需求</th>
-<th>可以先看</th>
+<th>先看哪些资料</th>
 <th>建议验证</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td>同事和定时任务各用各的工具，共用一项组额度，由一位管理员统一管权限</td>
-<td><a href="member-setup.html">Portico 成员指南</a>、<a href="https://www.newapi.ai/zh/ai-gateway">New API</a>、<a href="https://www.litellm.ai/">LiteLLM</a></td>
-<td>成员能否独立接入？需要把什么凭据发给他们？</td>
+<td>同事和定时任务各用自己的密钥，共用一项支出上限</td>
+<td><a href="limits-and-billing.html">Tollarch 组共用额度</a>、<a href="https://docs.litellm.ai/docs/proxy/team_budgets">LiteLLM 团队预算</a></td>
+<td>哪些请求会计入额度？网关何时会拦下下一次请求？</td>
 </tr>
 <tr>
 <td>在自己的应用里调用多家模型</td>
@@ -88,9 +137,9 @@
 <td>当前 SDK 要改哪些调用？流式输出、工具和历史消息是否兼容？</td>
 </tr>
 <tr>
-<td>管理渠道、令牌、分组和额度分发</td>
-<td><a href="https://github.com/QuantumNous/new-api/blob/main/README.zh_CN.md">New API</a>、<a href="https://github.com/songquanpeng/one-api">One API</a></td>
-<td>计价方式和分组是否匹配？需要充值或兑换码吗？</td>
+<td>管理供应商渠道，分发带额度的令牌</td>
+<td><a href="https://www.newapi.ai/zh/ai-gateway">New API</a>、<a href="https://github.com/songquanpeng/one-api">One API</a></td>
+<td>额度按令牌、账号还是分组计算？需要充值或兑换码吗？</td>
 </tr>
 <tr>
 <td>同时管理模型和 MCP 服务</td>
@@ -99,15 +148,66 @@
 </tr>
 </tbody>
 </table>
+<h2 id="部署登录和计费">部署、登录和计费</h2>
+<p>2026 年 12 月 30 日核对。下表按链接所指的版本和部署方式整理。“未核实”表示资料不足，不能据此判断产品缺少某项能力。预算上限和发出请求前的预留分开看。</p>
+<table>
+<thead>
+<tr>
+<th>项目与许可</th>
+<th>OIDC 单点登录</th>
+<th>运行方式与存储</th>
+<th>预算与逐笔核账</th>
+<th>接入已有客户端</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://github.com/caoergou/tollarch/blob/main/LICENSE">Tollarch</a> · Apache-2.0</td>
+<td><a href="install.html">内置，无需另购许可</a></td>
+<td>单个 Go 程序，默认 SQLite，可选 PostgreSQL</td>
+<td><a href="limits-and-billing.html">发出前预留，按实际用量结算</a>，用请求 ID 对照账单与 CSV</td>
+<td><a href="member-setup.html"><code>tollarch setup</code></a> 写入六种客户端的配置，支持还原</td>
+</tr>
+<tr>
+<td><a href="https://github.com/BerriAI/litellm/blob/main/LICENSE">LiteLLM</a> · 企业目录外为 MIT</td>
+<td><a href="https://docs.litellm.ai/docs/proxy/admin_ui_sso">管理界面从 v1.76.0 起免费支持 5 人，超出需企业许可</a></td>
+<td><a href="https://docs.litellm.ai/docs/proxy/virtual_keys">代理服务的虚拟密钥需要 PostgreSQL</a></td>
+<td><a href="https://docs.litellm.ai/docs/proxy/team_budgets">可设团队预算</a>，预留和逐笔核账流程未核实</td>
+<td><a href="https://github.com/BerriAI/litellm">应用通过 SDK 或代理地址接入</a></td>
+</tr>
+<tr>
+<td><a href="https://github.com/QuantumNous/new-api">New API</a> · AGPL-3.0，另有附加条款</td>
+<td><a href="https://docs.newapi.pro/en/docs/guide/feature-guide/user/auth">支持 OIDC</a>，费用未核实</td>
+<td>单容器可用 SQLite，Compose 示例用 PostgreSQL 和 Redis</td>
+<td><a href="https://docs.newapi.pro/en/docs/guide/feature-guide/user/log">可按请求 ID 查日志</a>，预留时点未核实</td>
+<td>客户端设置 API 地址和令牌</td>
+</tr>
+<tr>
+<td><a href="https://github.com/Portkey-AI/gateway">Portkey Gateway</a> · MIT</td>
+<td>独立网关的登录方式与收费未核实</td>
+<td>可用 npx 启动，默认持久化存储未核实</td>
+<td>可在本地查看请求日志，预留和账单核对未核实</td>
+<td>可将 OpenAI SDK 指向网关</td>
+</tr>
+<tr>
+<td><a href="https://github.com/maximhq/bifrost">Bifrost</a> · Apache-2.0</td>
+<td><a href="https://docs.getbifrost.ai/enterprise/user-provisioning">企业版列出 OIDC 和 SCIM</a>，免费范围未核实</td>
+<td>可用 npx 启动，默认存储未核实</td>
+<td>虚拟密钥支持分层预算，预留和逐笔核账流程未核实</td>
+<td>可修改 SDK 的服务地址</td>
+</tr>
+</tbody>
+</table>
 <h2 id="用同一个场景试一遍">用同一个场景试一遍</h2>
+<p>在 <a href="shared-budget.html">Tollarch 的周报案例</a>中，任务在第九步被拦下，前八次请求仍计入共用额度。试用其他网关时，也可以用这个场景核对费用。</p>
 <ol>
-<li>给同事和一个定时任务分别开通同一模型。记录配置时间、必选项和需要协助的步骤。</li>
+<li>为同事和定时任务<a href="member-setup.html">分别开通同一模型</a>。记录配置时间、必选项和需要协助的步骤。</li>
 <li>设置一项组共用额度。核对谁能查看余额、预留如何影响可用额度，再导出账单，凭请求 ID 核对一笔支出。</li>
 <li>找一笔失败的调用。请同事只发请求 ID，检查管理员能否区分网关拒绝和供应商失败，费用未知时又如何显示。</li>
 <li>在试点组替换模型，记录需要重新配置的客户端数量。先验证一次工具调用，再决定是否扩大范围。</li>
 </ol>
-<p>Portico 适合想自己部署网关、由一位管理员统一开通模型访问并保管供应商凭据的组织，一个人自己用也可以。单机可以用 SQLite，你自己负责 HTTPS、备份和升级。聊天界面和收款需另行选择服务，Agent 的运行和调度也不在 Portico 里。</p>
-<p>以上链接介绍各项目的用途。评估时请记录具体版本、部署方式和许可范围。例如 <a href="https://docs.litellm.ai/docs/proxy/admin_ui_sso">LiteLLM 的 OIDC 说明</a>按用户数区分许可。请以实际部署版本为准。</p>
+<p>每次试用都要记录具体版本、部署方式和许可范围，标出未能验证的步骤。例如，计划接入单点登录时，可以先查阅 <a href="https://docs.litellm.ai/docs/proxy/admin_ui_sso">LiteLLM 管理界面的 OIDC 说明</a>，核对用户人数和版本对应的许可条件。</p>
+<p>Tollarch 适合想自己部署网关、由一位管理员统一开通模型访问并保管供应商凭据的组织，一个人自己用也可以。单机可以用 SQLite，你自己负责 HTTPS、备份和升级。聊天界面和收款需另行选择服务，Agent 的运行和调度也不在 Tollarch 里。</p>
       <nav class="docs-pager" aria-label="文章导航">
       <a class="pager-link" href="providers-and-clients.html"><small>上一篇</small><strong>← 供应商与客户端</strong></a>
       <a class="pager-link pager-next" href="roadmap.html"><small>下一篇</small><strong>路线图 →</strong></a>
@@ -118,6 +218,7 @@
       <div class="toc">
 <ul>
 <li><a href="#按任务选择试用对象">按任务选择试用对象</a></li>
+<li><a href="#部署登录和计费">部署、登录和计费</a></li>
 <li><a href="#用同一个场景试一遍">用同一个场景试一遍</a></li>
 </ul>
 </div>
@@ -125,14 +226,15 @@
     </aside>
   </div>
   <footer class="site-footer">
-    <div>Portico · 团队共用的自托管 AI 网关</div>
+    <div>Tollarch · 团队共用的自托管 AI 网关</div>
     <div class="footer-links">
       <a href="../../zh/index.html#docs">文档</a>
       <a href="../../zh/site-docs/invariants.html">工程约束</a>
       <a href="../../zh/site-docs/known-limitations.html">已知限制</a>
-      <a href="https://github.com/caoergou/portico/releases">发布记录</a>
-      <a href="https://github.com/caoergou/portico/blob/main/SECURITY.md">安全政策</a>
-      <a href="https://github.com/caoergou/portico/blob/main/LICENSE">Apache-2.0</a>
+      <a href="../../sitemap.xml">网站地图</a>
+      <a href="https://github.com/caoergou/tollarch/releases">发布记录</a>
+      <a href="https://github.com/caoergou/tollarch/blob/main/SECURITY.md">安全政策</a>
+      <a href="https://github.com/caoergou/tollarch/blob/main/LICENSE">Apache-2.0</a>
     </div>
   </footer>
 <script>

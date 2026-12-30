@@ -46,11 +46,11 @@ export const mcpClients = ["claude", "codex", "cursor"] as const
 
 export function mcpSetup(base: string, client: typeof mcpClients[number]) {
   const url = base + "/mcp"
-  const headers = { Authorization: "Bearer YOUR_PORTICO_API_KEY" }
+  const headers = { Authorization: "Bearer YOUR_TOLLARCH_API_KEY" }
   switch (client) {
-    case "claude": return `claude mcp add --transport http --scope user portico ${quote(url)} \\\n  --header "Authorization: Bearer $PORTICO_API_KEY"`
-    case "cursor": return JSON.stringify({ mcpServers: { portico: { url, headers } } }, null, 2)
-    case "codex": return `[mcp_servers.portico]\nurl = ${JSON.stringify(url)}\nbearer_token_env_var = "PORTICO_API_KEY"`
+    case "claude": return `claude mcp add --transport http --scope user tollarch ${quote(url)} \\\n  --header "Authorization: Bearer $TOLLARCH_API_KEY"`
+    case "cursor": return JSON.stringify({ mcpServers: { tollarch: { url, headers } } }, null, 2)
+    case "codex": return `[mcp_servers.tollarch]\nurl = ${JSON.stringify(url)}\nbearer_token_env_var = "TOLLARCH_API_KEY"`
   }
 }
 
@@ -58,7 +58,7 @@ export function skillInstall(base: string) {
   return `(
   script=$(mktemp) && trap 'rm -f "$script"' EXIT &&
   curl -q --max-redirs 0 --retry 0 -fsSL ${quote(base + "/v1/skills/pull.sh")} -o "$script" &&
-  PORTICO_API_KEY="$PORTICO_API_KEY" sh "$script"
+  TOLLARCH_API_KEY="$TOLLARCH_API_KEY" sh "$script"
 )`
 }
 

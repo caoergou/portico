@@ -12,7 +12,7 @@ import (
 )
 
 const (
-	proxyEchoEnv      = "PORTICO_PROXY_IP_ECHO_URL"
+	proxyEchoEnv      = "TOLLARCH_PROXY_IP_ECHO_URL"
 	ipQuerySelfLookup = "https://api.ipquery.io/?format=json"
 )
 

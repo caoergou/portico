@@ -18,13 +18,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/clientcfg"
-	"github.com/caoergou/portico/internal/config"
+	"github.com/caoergou/tollarch/internal/clientcfg"
+	"github.com/caoergou/tollarch/internal/config"
 )
 
 func TestConnectScriptMergeRestoreAndSecrets(t *testing.T) {
 	const code = "abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG"
-	const key = "ptc_fixture_only"
+	const key = "tla_fixture_only"
 	for _, tc := range []struct{ client, dir, name, original, kept, changed string }{
 		{"claude", ".claude", "settings.json", `{"other":true,"env":{"KEEP":"yes","ANTHROPIC_MODEL":"old"}}`, `"KEEP": "yes"`, `"ANTHROPIC_MODEL": "claude-sonnet"`},
 		{"codex", ".codex", "config.toml", "# head\nmodel = 'old' # keep this\n\n[model_providers.other]\nbase_url = 'https://other' # keep\n", "base_url = 'https://other' # keep", `model = "gpt-test" # keep this`},
@@ -53,15 +53,15 @@ func TestConnectScriptMergeRestoreAndSecrets(t *testing.T) {
 				t.Fatal(err)
 			}
 			script := filepath.Join(home, "connect.sh")
-			if err := os.WriteFile(script, []byte(strings.Replace(connectScript, "@@PORTICO_BASE_URL@@", srv.URL, 1)), 0600); err != nil {
+			if err := os.WriteFile(script, []byte(strings.Replace(connectScript, "@@TOLLARCH_BASE_URL@@", srv.URL, 1)), 0600); err != nil {
 				t.Fatal(err)
 			}
 			run := func(fromEnv bool, options ...string) (string, error) {
 				t.Helper()
 				cmd := exec.Command("sh", append([]string{"-x", script, "--allow-http", "--client", tc.client}, options...)...)
-				cmd.Env = append(os.Environ(), "HOME="+home, "PORTICO_CONNECT_CODE=")
+				cmd.Env = append(os.Environ(), "HOME="+home, "TOLLARCH_CONNECT_CODE=")
 				if fromEnv {
-					cmd.Env = append(cmd.Env, "PORTICO_CONNECT_CODE="+code)
+					cmd.Env = append(cmd.Env, "TOLLARCH_CONNECT_CODE="+code)
 				} else {
 					cmd.Stdin = strings.NewReader(code + "\n")
 				}
@@ -86,20 +86,20 @@ func TestConnectScriptMergeRestoreAndSecrets(t *testing.T) {
 			}
 			if tc.client == "codex" {
 				if note := "Note: " + clientcfg.SetupNote("codex", false) + "\n"; !strings.Contains(out, note) {
-					t.Errorf("setup without the portico program does not print %q:\n%s", note, out)
+					t.Errorf("setup without the tollarch program does not print %q:\n%s", note, out)
 				}
-				if !strings.Contains(merged, "# portico: written by Portico") || !strings.Contains(read(filepath.Join(dir, "portico.env")), "export PORTICO_API_KEY="+key) {
+				if !strings.Contains(merged, "# tollarch: written by Tollarch") || !strings.Contains(read(filepath.Join(dir, "tollarch.env")), "export TOLLARCH_API_KEY="+key) {
 					t.Fatal("missing TOML markers or Codex credential")
 				}
 				for line := range strings.Lines(clientcfg.CodexTOML(srv.URL, "gpt-test", false)) {
 					if !strings.Contains(merged, strings.TrimSpace(line)) {
-						t.Errorf("setup without the portico program leaves out %q:\n%s", line, merged)
+						t.Errorf("setup without the tollarch program leaves out %q:\n%s", line, merged)
 					}
 				}
 			} else if !strings.Contains(merged, key) {
 				t.Fatal("Claude token missing")
 			}
-			prefix := tc.name + ".portico-backup-"
+			prefix := tc.name + ".tollarch-backup-"
 			backups, err := filepath.Glob(filepath.Join(dir, prefix+"*"))
 			if err != nil || len(backups) != 1 || read(backups[0]) != tc.original {
 				t.Fatal("original not backed up")
@@ -132,7 +132,7 @@ func TestConnectScriptMergeRestoreAndSecrets(t *testing.T) {
 				t.Fatal("reruns must retain only the original backup")
 			}
 			if tc.client == "codex" {
-				if _, err := os.Stat(filepath.Join(dir, "portico.env")); !os.IsNotExist(err) {
+				if _, err := os.Stat(filepath.Join(dir, "tollarch.env")); !os.IsNotExist(err) {
 					t.Fatal("restore retained a newly created key file")
 				}
 			}
@@ -154,8 +154,8 @@ func TestConnectScriptMergeRestoreAndSecrets(t *testing.T) {
 func TestConnectScriptNoPythonFallback(t *testing.T) {
 	home := t.TempDir()
 	cmd := exec.Command("sh", "-s", "--", "--client", "claude")
-	cmd.Env = append(os.Environ(), "HOME="+home, "PATH="+home, "PORTICO_CONNECT_CODE=")
-	cmd.Stdin = strings.NewReader(strings.Replace(connectScript, "@@PORTICO_BASE_URL@@", connectTestURL, 1))
+	cmd.Env = append(os.Environ(), "HOME="+home, "PATH="+home, "TOLLARCH_CONNECT_CODE=")
+	cmd.Stdin = strings.NewReader(strings.Replace(connectScript, "@@TOLLARCH_BASE_URL@@", connectTestURL, 1))
 	out, err := cmd.CombinedOutput()
 	if err == nil || !strings.Contains(string(out), "ANTHROPIC_BASE_URL") || !strings.Contains(string(out), "Install Python 3") {
 		t.Fatalf("fallback: %v %s", err, out)
@@ -243,8 +243,8 @@ func TestConnectFailureBuckets(t *testing.T) {
 
 func TestConnectScriptRejectsUnsafeSnippets(t *testing.T) {
 	for _, tc := range []struct{ client, from, to string }{
-		{"codex", "PORTICO_API_KEY", "OPENAI_API_KEY"},
-		{"codex", "portico\"", "other\""},
+		{"codex", "TOLLARCH_API_KEY", "OPENAI_API_KEY"},
+		{"codex", "tollarch\"", "other\""},
 		{"codex", "responses", "unsupported"},
 		{"codex", "fixture-model", "bad model"},
 		{"claude", "fixture-model", "bad model"},
@@ -266,13 +266,13 @@ func TestConnectScriptRejectsUnsafeSnippets(t *testing.T) {
 					from = srv.URL
 				}
 				cfg.Snippet = strings.ReplaceAll(cfg.Snippet, from, tc.to)
-				writeJSON(w, 201, map[string]any{"key": "ptc_fixture_only", tc.client: cfg})
+				writeJSON(w, 201, map[string]any{"key": "tla_fixture_only", tc.client: cfg})
 			}))
 			defer srv.Close()
 			home := t.TempDir()
 			cmd := exec.Command("sh", "-s", "--", "--allow-http", "--client", tc.client)
-			cmd.Env = append(os.Environ(), "HOME="+home, "PORTICO_CONNECT_CODE="+strings.Repeat("C", 43))
-			cmd.Stdin = strings.NewReader(strings.Replace(connectScript, "@@PORTICO_BASE_URL@@", srv.URL, 1))
+			cmd.Env = append(os.Environ(), "HOME="+home, "TOLLARCH_CONNECT_CODE="+strings.Repeat("C", 43))
+			cmd.Stdin = strings.NewReader(strings.Replace(connectScript, "@@TOLLARCH_BASE_URL@@", srv.URL, 1))
 			if out, err := cmd.CombinedOutput(); err == nil || !strings.Contains(string(out), "unsafe client settings") {
 				t.Fatalf("accepted invalid snippet: %v %s", err, out)
 			}
@@ -287,7 +287,7 @@ func TestConnectScriptHTTPConsentAndPipedCode(t *testing.T) {
 	var calls atomic.Int32
 	var srv *httptest.Server
 	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodGet && r.URL.Path == "/v1/models" && r.Header.Get("Authorization") == "Bearer ptc_fixture_only" {
+		if r.Method == http.MethodGet && r.URL.Path == "/v1/models" && r.Header.Get("Authorization") == "Bearer tla_fixture_only" {
 			writeJSON(w, http.StatusOK, map[string]any{"data": []any{}})
 			return
 		}
@@ -302,19 +302,19 @@ func TestConnectScriptHTTPConsentAndPipedCode(t *testing.T) {
 			return
 		}
 		cfg := clientcfg.Codex(srv.URL, []clientcfg.Model{{ID: "fixture-model", Protocols: []string{"openai-responses"}}})
-		writeJSON(w, 201, connectExchangeResponse{Key: "ptc_fixture_only", Codex: cfg})
+		writeJSON(w, 201, connectExchangeResponse{Key: "tla_fixture_only", Codex: cfg})
 	}))
 	defer srv.Close()
 	home := t.TempDir()
 	// 文件名刻意为 sh：凭 $0 决定输入来源会误将管道当终端。
 	script := filepath.Join(home, "sh")
-	body := strings.Replace(connectScript, "@@PORTICO_BASE_URL@@", srv.URL, 1)
+	body := strings.Replace(connectScript, "@@TOLLARCH_BASE_URL@@", srv.URL, 1)
 	if err := os.WriteFile(script, []byte(body), 0600); err != nil {
 		t.Fatal(err)
 	}
 	run := func(flags ...string) ([]byte, error) {
 		cmd := exec.Command("sh", append([]string{script, "--client", "codex"}, flags...)...)
-		cmd.Env = append(os.Environ(), "HOME="+home, "PORTICO_CONNECT_CODE=")
+		cmd.Env = append(os.Environ(), "HOME="+home, "TOLLARCH_CONNECT_CODE=")
 		cmd.Stdin = strings.NewReader(strings.Repeat("C", 43) + "\n")
 		return cmd.CombinedOutput()
 	}
@@ -326,7 +326,7 @@ func TestConnectScriptHTTPConsentAndPipedCode(t *testing.T) {
 	}
 	if zsh, err := exec.LookPath("zsh"); err == nil {
 		cmd := exec.Command(zsh, "-f", "-s", "--", "--allow-http", "--client", "codex")
-		cmd.Env = append(os.Environ(), "HOME="+home, "PORTICO_CONNECT_CODE=")
+		cmd.Env = append(os.Environ(), "HOME="+home, "TOLLARCH_CONNECT_CODE=")
 		cmd.Stdin = strings.NewReader(body)
 		if out, err := cmd.CombinedOutput(); err == nil || !strings.Contains(string(out), "Generate a connect code") || calls.Load() != 1 {
 			t.Fatalf("zsh consumed script as code: %v %s", err, out)
@@ -336,16 +336,16 @@ func TestConnectScriptHTTPConsentAndPipedCode(t *testing.T) {
 	}
 }
 
-// Without the portico program, the Python part writes the settings.
+// Without the tollarch program, the Python part writes the settings.
 func TestConnectScriptWritesTheSameCodexSettings(t *testing.T) {
-	_, program, ok := strings.Cut(connectScript, "4<<'PORTICO_PY'\n")
+	_, program, ok := strings.Cut(connectScript, "4<<'TOLLARCH_PY'\n")
 	program, _, end := strings.Cut(program, "\ntry:\n    main()")
 	if !ok || !end {
 		t.Fatal("embedded Python not found")
 	}
 	for _, system := range []string{"pipe", "windows"} {
-		out, err := exec.Command("python3", "-I", "-c", program+"\nprint(codex_toml('portico/coding'), end='')\n", connectTestURL, "codex", "apply", "no", "-", system).CombinedOutput()
-		if want := clientcfg.CodexTOML(connectTestURL, "portico/coding", system == "windows"); err != nil || string(out) != want {
+		out, err := exec.Command("python3", "-I", "-c", program+"\nprint(codex_toml('tollarch/coding'), end='')\n", connectTestURL, "codex", "apply", "no", "-", system).CombinedOutput()
+		if want := clientcfg.CodexTOML(connectTestURL, "tollarch/coding", system == "windows"); err != nil || string(out) != want {
 			t.Errorf("%s: %v\n%s\nwant:\n%s", system, err, out, want)
 		}
 	}
@@ -375,15 +375,15 @@ func TestConnectScriptWritesTheSameCodexSettings(t *testing.T) {
 		}
 	}
 	// An empty provider table at the end of the file gets its own settings, not those of the table after it.
-	const provider = "name = \"Portico\"\n"
+	const provider = "name = \"Tollarch\"\n"
 	for before, after := range map[string]string{
-		"[model_providers.portico]\n":      "[model_providers.portico]\n" + provider,
-		"[model_providers.portico]":        "[model_providers.portico]\n" + provider,
-		"[model_providers.portico.auth]\n": "[model_providers.portico.auth]\ncommand = ",
+		"[model_providers.tollarch]\n":      "[model_providers.tollarch]\n" + provider,
+		"[model_providers.tollarch]":        "[model_providers.tollarch]\n" + provider,
+		"[model_providers.tollarch.auth]\n": "[model_providers.tollarch.auth]\ncommand = ",
 	} {
 		step := "\nmerged, _, _ = toml_merge(" + strconv.Quote(before) + ".encode(), codex_toml('m'))\nprint(merged.decode().replace(marker, ''), end='')\n"
 		out, err := exec.Command("python3", "-I", "-c", program+step, connectTestURL, "codex", "apply", "no", "-", "pipe").CombinedOutput()
-		if err != nil || !strings.Contains(string(out), after) || strings.Count(string(out), "[model_providers.portico]\n"+provider) != 1 {
+		if err != nil || !strings.Contains(string(out), after) || strings.Count(string(out), "[model_providers.tollarch]\n"+provider) != 1 {
 			t.Errorf("before %q: %v\n%s", before, err, out)
 		}
 	}
@@ -391,15 +391,15 @@ func TestConnectScriptWritesTheSameCodexSettings(t *testing.T) {
 	cmd := exec.Command("sh", "-s", "--", "--client", "codex")
 	home := t.TempDir()
 	cmd.Env = append(os.Environ(), "HOME="+home, "PATH="+home)
-	cmd.Stdin = strings.NewReader(strings.Replace(connectScript, "@@PORTICO_BASE_URL@@", connectTestURL, 1))
+	cmd.Stdin = strings.NewReader(strings.Replace(connectScript, "@@TOLLARCH_BASE_URL@@", connectTestURL, 1))
 	out, err := cmd.CombinedOutput()
-	if want := clientcfg.CodexTOML(connectTestURL, "<granted-responses-model>", false); err == nil || !strings.HasPrefix(string(out), want) || !strings.Contains(string(out), "portico.env") {
+	if want := clientcfg.CodexTOML(connectTestURL, "<granted-responses-model>", false); err == nil || !strings.HasPrefix(string(out), want) || !strings.Contains(string(out), "tollarch.env") {
 		t.Errorf("%v\n%s\nwant:\n%s", err, out, want)
 	}
 }
 
 func TestConnectScriptRollsBackAfterRename(t *testing.T) {
-	_, program, ok := strings.Cut(connectScript, "4<<'PORTICO_PY'\n")
+	_, program, ok := strings.Cut(connectScript, "4<<'TOLLARCH_PY'\n")
 	program, _, end := strings.Cut(program, "\ntry:\n    main()")
 	if !ok || !end {
 		t.Fatal("embedded Python not found")
@@ -440,7 +440,7 @@ func TestConnectScriptRestoreProtectsEditsAcrossReruns(t *testing.T) {
 			var srv *httptest.Server
 			srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				models := []clientcfg.Model{{ID: "fixture-model", ClaudeCode: true, Protocols: []string{"anthropic", "openai-responses"}}}
-				writeJSON(w, 201, connectExchangeResponse{Key: "ptc_fixture_only", Claude: clientcfg.Claude(srv.URL, models), Codex: clientcfg.Codex(srv.URL, models)})
+				writeJSON(w, 201, connectExchangeResponse{Key: "tla_fixture_only", Claude: clientcfg.Claude(srv.URL, models), Codex: clientcfg.Codex(srv.URL, models)})
 			}))
 			defer srv.Close()
 			home := t.TempDir()
@@ -459,8 +459,8 @@ func TestConnectScriptRestoreProtectsEditsAcrossReruns(t *testing.T) {
 			run := func(flags ...string) (string, error) {
 				t.Helper()
 				cmd := exec.Command("sh", append([]string{"-s", "--", "--allow-http", "--client", client}, flags...)...)
-				cmd.Env = append(os.Environ(), "HOME="+home, "PORTICO_CONNECT_CODE="+strings.Repeat("C", 43))
-				cmd.Stdin = strings.NewReader(strings.Replace(connectScript, "@@PORTICO_BASE_URL@@", srv.URL, 1))
+				cmd.Env = append(os.Environ(), "HOME="+home, "TOLLARCH_CONNECT_CODE="+strings.Repeat("C", 43))
+				cmd.Stdin = strings.NewReader(strings.Replace(connectScript, "@@TOLLARCH_BASE_URL@@", srv.URL, 1))
 				out, err := cmd.CombinedOutput()
 				return string(out), err
 			}
@@ -547,15 +547,15 @@ func TestConnectScriptRunsNativeBinaryWithoutPython(t *testing.T) {
 		t.Skip("linux binary download test runs on linux")
 	}
 	const code = "abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG"
-	const key = "ptc_fixture_native_only"
+	const key = "tla_fixture_native_only"
 
-	// 为测试现场编译原生 portico 成员 CLI 二进制，确保运行期完全不依赖 python3。
+	// 为测试现场编译原生 tollarch 成员 CLI 二进制，确保运行期完全不依赖 python3。
 	binDir := t.TempDir()
-	binName := fmt.Sprintf("portico-%s-%s", runtime.GOOS, runtime.GOARCH)
+	binName := fmt.Sprintf("tollarch-%s-%s", runtime.GOOS, runtime.GOARCH)
 	binPath := filepath.Join(binDir, binName)
-	buildCmd := exec.Command("go", "build", "-o", binPath, "../../cmd/portico")
+	buildCmd := exec.Command("go", "build", "-o", binPath, "../../cmd/tollarch")
 	if out, err := buildCmd.CombinedOutput(); err != nil {
-		t.Fatalf("build portico: %v: %s", err, out)
+		t.Fatalf("build tollarch: %v: %s", err, out)
 	}
 	binBytes, err := os.ReadFile(binPath)
 	if err != nil {
@@ -607,11 +607,11 @@ func TestConnectScriptRunsNativeBinaryWithoutPython(t *testing.T) {
 	}
 
 	home := t.TempDir()
-	scriptBody := strings.Replace(connectScript, "@@PORTICO_BASE_URL@@", srv.URL, 1)
+	scriptBody := strings.Replace(connectScript, "@@TOLLARCH_BASE_URL@@", srv.URL, 1)
 
 	// 1) SHA-256 校验通过：在完全没有 python3 的环境直接用原生二进制完成 Claude 配置与还原。
 	cmd := exec.Command("sh", "-s", "--", "--allow-http", "--client", "claude")
-	cmd.Env = []string{"HOME=" + home, "PATH=" + cleanPath, "PORTICO_CONNECT_CODE=" + code}
+	cmd.Env = []string{"HOME=" + home, "PATH=" + cleanPath, "TOLLARCH_CONNECT_CODE=" + code}
 	cmd.Stdin = strings.NewReader(scriptBody)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
@@ -624,16 +624,16 @@ func TestConnectScriptRunsNativeBinaryWithoutPython(t *testing.T) {
 	if err != nil || !strings.Contains(string(settingsBytes), key) || !strings.Contains(string(settingsBytes), `"claude-sonnet"`) {
 		t.Fatalf("settings.json missing native config: %v: %s", err, string(settingsBytes))
 	}
-	installedBin := filepath.Join(home, ".local", "bin", "portico")
+	installedBin := filepath.Join(home, ".local", "bin", "tollarch")
 	instInfo, instErr := os.Stat(installedBin)
 	if instErr != nil || instInfo.Mode().Perm() != 0o755 {
-		t.Fatalf("expected portico installed at %s with mode 0755, got err=%v info=%v", installedBin, instErr, instInfo)
+		t.Fatalf("expected tollarch installed at %s with mode 0755, got err=%v info=%v", installedBin, instErr, instInfo)
 	}
 	if !strings.Contains(string(out), "Add to PATH:") {
 		t.Fatalf("expected PATH tip when ~/.local/bin is not on PATH, got:\n%s", string(out))
 	}
 
-	// 1b) --install-only installs ~/.local/bin/portico without touching client configs, and omits PATH tip when ~/.local/bin is already on PATH.
+	// 1b) --install-only installs ~/.local/bin/tollarch without touching client configs, and omits PATH tip when ~/.local/bin is already on PATH.
 	homeInstallOnly := t.TempDir()
 	localBinOnPath := filepath.Join(homeInstallOnly, ".local", "bin") + ":" + cleanPath
 	cmdInst := exec.Command("sh", "-s", "--", "--install-only", "--allow-http")
@@ -643,8 +643,8 @@ func TestConnectScriptRunsNativeBinaryWithoutPython(t *testing.T) {
 	if err != nil {
 		t.Fatalf("--install-only failed: %v: %s", err, outInst)
 	}
-	if _, err := os.Stat(filepath.Join(homeInstallOnly, ".local", "bin", "portico")); err != nil {
-		t.Fatalf("--install-only did not install portico binary: %v", err)
+	if _, err := os.Stat(filepath.Join(homeInstallOnly, ".local", "bin", "tollarch")); err != nil {
+		t.Fatalf("--install-only did not install tollarch binary: %v", err)
 	}
 	if strings.Contains(string(outInst), "Add to PATH:") {
 		t.Fatalf("PATH tip should be omitted when ~/.local/bin is already on PATH:\n%s", string(outInst))
@@ -653,8 +653,8 @@ func TestConnectScriptRunsNativeBinaryWithoutPython(t *testing.T) {
 		t.Fatal("--install-only modified client config directory")
 	}
 
-	// 1c) 安装时记下网关地址，之后不带参数的 portico login 走完整流程：打印链接、网页允许、保存密钥。
-	login := exec.Command(filepath.Join(homeInstallOnly, ".local", "bin", "portico"), "login")
+	// 1c) 安装时记下网关地址，之后不带参数的 tollarch login 走完整流程：打印链接、网页允许、保存密钥。
+	login := exec.Command(filepath.Join(homeInstallOnly, ".local", "bin", "tollarch"), "login")
 	login.Env = []string{"HOME=" + homeInstallOnly, "PATH=" + cleanPath}
 	var loginErr strings.Builder
 	login.Stderr = &loginErr
@@ -675,18 +675,18 @@ func TestConnectScriptRunsNativeBinaryWithoutPython(t *testing.T) {
 		}
 	}
 	if err := login.Wait(); err != nil || !allowed || !strings.Contains(printed.String(), "Signed in as Bob.") {
-		t.Fatalf("portico login: %v allowed=%t\n%s%s", err, allowed, printed.String(), loginErr.String())
+		t.Fatalf("tollarch login: %v allowed=%t\n%s%s", err, allowed, printed.String(), loginErr.String())
 	}
-	saved, _ := filepath.Glob(filepath.Join(homeInstallOnly, "*", "*", "portico", "credentials.json"))
+	saved, _ := filepath.Glob(filepath.Join(homeInstallOnly, "*", "*", "tollarch", "credentials.json"))
 	if runtime.GOOS == "linux" {
-		saved, _ = filepath.Glob(filepath.Join(homeInstallOnly, ".config", "portico", "credentials.json"))
+		saved, _ = filepath.Glob(filepath.Join(homeInstallOnly, ".config", "tollarch", "credentials.json"))
 	}
 	if len(saved) != 1 {
 		t.Fatalf("credentials saved at %v", saved)
 	}
 	var stored struct{ Key string }
 	raw, err := os.ReadFile(saved[0])
-	if err != nil || json.Unmarshal(raw, &stored) != nil || !strings.HasPrefix(stored.Key, "ptc_") || strings.Contains(printed.String()+loginErr.String(), stored.Key) {
+	if err != nil || json.Unmarshal(raw, &stored) != nil || !strings.HasPrefix(stored.Key, "tla_") || strings.Contains(printed.String()+loginErr.String(), stored.Key) {
 		t.Fatalf("saved key: %v", err)
 	}
 	if p, err := loginGateway.Access.Authenticate(stored.Key); err != nil || p.User != "bob" {
@@ -705,7 +705,7 @@ func TestConnectScriptRunsNativeBinaryWithoutPython(t *testing.T) {
 	// 2) SHA-256 被篡改时必须硬中止，严禁降级到 Python 3（即使系统有 Python）。
 	tamper.Store(true)
 	cmdTamper := exec.Command("sh", "-s", "--", "--allow-http", "--client", "claude")
-	cmdTamper.Env = append(os.Environ(), "HOME="+t.TempDir(), "PORTICO_CONNECT_CODE="+code)
+	cmdTamper.Env = append(os.Environ(), "HOME="+t.TempDir(), "TOLLARCH_CONNECT_CODE="+code)
 	cmdTamper.Stdin = strings.NewReader(scriptBody)
 	outTamper, err := cmdTamper.CombinedOutput()
 	if err == nil || !strings.Contains(string(outTamper), "SHA-256 checksum verification failed") {
@@ -733,7 +733,7 @@ func TestConnectScriptForwardsCustomClaudeSlots(t *testing.T) {
 		}
 		slots := clientcfg.ClaudeSlots{Opus: got.OpusModel, Sonnet: got.SonnetModel, Haiku: got.HaikuModel, Subagent: got.SubagentModel}
 		writeJSON(w, 201, connectExchangeResponse{
-			Key:    "ptc_fixture_slots",
+			Key:    "tla_fixture_slots",
 			Claude: clientcfg.ClaudeWithSlots(srv.URL, ms, slots),
 			Codex:  clientcfg.Codex(srv.URL, ms),
 		})
@@ -744,12 +744,12 @@ func TestConnectScriptForwardsCustomClaudeSlots(t *testing.T) {
 	cmd := exec.Command("sh", "-s", "--", "--allow-http", "--client", "claude")
 	cmd.Env = append(os.Environ(),
 		"HOME="+home,
-		"PORTICO_CONNECT_CODE="+code,
-		"PORTICO_CONNECT_MODEL=claude-sonnet-4",
-		"PORTICO_CONNECT_OPUS_MODEL=claude-opus-4",
-		"PORTICO_CONNECT_SUBAGENT_MODEL=claude-sonnet-4",
+		"TOLLARCH_CONNECT_CODE="+code,
+		"TOLLARCH_CONNECT_MODEL=claude-sonnet-4",
+		"TOLLARCH_CONNECT_OPUS_MODEL=claude-opus-4",
+		"TOLLARCH_CONNECT_SUBAGENT_MODEL=claude-sonnet-4",
 	)
-	cmd.Stdin = strings.NewReader(strings.Replace(connectScript, "@@PORTICO_BASE_URL@@", srv.URL, 1))
+	cmd.Stdin = strings.NewReader(strings.Replace(connectScript, "@@TOLLARCH_BASE_URL@@", srv.URL, 1))
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("connect.sh failed: %v\n%s", err, out)

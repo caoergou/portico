@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/quota"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/quota"
 )
 
 type abortOnFrame struct {
@@ -63,7 +63,7 @@ func TestCanceledStreamSettlesKnownUsage(t *testing.T) {
 			req.Header.Set("Authorization", "Bearer "+fixtureKey)
 			rec := httptest.NewRecorder()
 			h.ServeHTTP(abortOnFrame{rec, cancel}, req)
-			id := rec.Header().Get("X-Portico-Request-Id")
+			id := rec.Header().Get("X-Tollarch-Request-Id")
 			st := g.Access.SQLiteStore()
 			var amount sql.NullInt64
 			var status string

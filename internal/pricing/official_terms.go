@@ -5,7 +5,7 @@ import (
 	"math/big"
 	"slices"
 
-	"github.com/caoergou/portico/internal/catalog"
+	"github.com/caoergou/tollarch/internal/catalog"
 )
 
 // This file is everything that only an account with official pricing runs. The
@@ -111,7 +111,7 @@ func (p AccountBillingPolicy) charge(rates ResolvedRates) ResolvedRates {
 func (r ResolvedRates) chargedExplicitCache(marked, oneHour bool) ResolvedRates {
 	from, by := r.Stated(), r.by
 	base := from.InputMicrodollarsPer1M
-	special := func(input, exact *int64, bps int64) *int64 {
+	quote := func(input, exact *int64, bps int64) *int64 {
 		switch {
 		case exact != nil && base != nil && input != nil && *base > 0 && *input != *base:
 			return chargedAmount(exact, share{*input, *base}, by)
@@ -119,6 +119,15 @@ func (r ResolvedRates) chargedExplicitCache(marked, oneHour bool) ResolvedRates 
 			return chargedAmount(exact, by)
 		}
 		return chargedAmount(input, share{bps, 10_000}, by)
+	}
+	// At may already have discounted the standard cache price before the
+	// provider reports an hourly write. Apply the same discount once.
+	special := func(input, exact *int64, bps int64) *int64 {
+		amount := quote(input, exact, bps)
+		if from.OffPeak != nil && r.OffPeak == nil {
+			return scaleMicroRateBPS(amount, from.OffPeak.InputBps)
+		}
+		return amount
 	}
 	// A stated price that is unknown stays unknown: the ordinary cache price is another one.
 	reprice := func(input *int64, read, write **int64) {

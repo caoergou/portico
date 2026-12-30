@@ -8,6 +8,8 @@ import (
 )
 
 const (
+	// These versioned labels are part of the on-disk format. Changing the
+	// product name must not invalidate credentials sealed by older servers.
 	// HKDF-SHA256 subdomain purpose constants for blast-radius isolation across
 	// all gateway cryptographic subsystems derived from the root sealing keyring.
 	PurposeUpstreamVault     = "portico-upstream-vault-v1"

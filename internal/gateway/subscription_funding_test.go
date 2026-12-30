@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/caoergou/portico/internal/access"
+	"github.com/caoergou/tollarch/internal/access"
 )
 
 func TestSubscriptionFeeBoundarySurvivesConfigurationChanges(t *testing.T) {
@@ -130,9 +130,9 @@ func TestSubscriptionPathAndCredentialMustMatch(t *testing.T) {
 	e.call(consentBob, "studio", "plan", 200, 1)
 
 	// A mutable environment variable cannot identify a specific plan.
-	t.Setenv("PORTICO_CHANNEL_KEY_LOCAL", "fixture")
+	t.Setenv("TOLLARCH_CHANNEL_KEY_LOCAL", "fixture")
 	e.admin("POST", "/admin/api/connections", map[string]any{
-		"id": "external", "name": "external", "base_url": e.up.URL + "/v1", "credential_env": "PORTICO_CHANNEL_KEY_LOCAL",
+		"id": "external", "name": "external", "base_url": e.up.URL + "/v1", "credential_env": "TOLLARCH_CHANNEL_KEY_LOCAL",
 		"proxy": "direct", "auto_sync": false, "billing_mode": "subscription_quota",
 		"deployments": []map[string]any{{"id": "external-route", "name": "external", "protocol": "openai-chat", "public_model": "external-model", "upstream_model": "m", "enabled": false}},
 	}, 201)

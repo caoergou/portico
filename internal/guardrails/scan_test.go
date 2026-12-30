@@ -20,7 +20,8 @@ func TestSecretActions(t *testing.T) {
 		{"GOOGLE_KEY", "AIza" + strings.Repeat("f", 35)},
 		{"SLACK_TOKEN", "xoxb-" + strings.Repeat("m3", 14)},
 		{"STRIPE_KEY", "sk_live_" + strings.Repeat("k4", 12)},
-		{"PORTICO_KEY", "ptc_" + strings.Repeat("p5", 16) + "00000000"},
+		{"TOLLARCH_KEY", "ptc_" + strings.Repeat("p5", 16) + "00000000"},
+		{"TOLLARCH_KEY", "tla_" + strings.Repeat("p5", 16) + "00000000"},
 		{"DATABASE_URL", "postgres://" + "demo:fixture@example.invalid/db"},
 		{"DATABASE_URL", "mysql://" + "demo:fi%40xture@example.invalid/db"},
 		{"DATABASE_URL", "redis://" + ":fixture@example.invalid"},
@@ -74,7 +75,7 @@ func TestPIIAndNearMisses(t *testing.T) {
 		id + "9", "110000" + "20010229" + "003X", card[:15] + "2", "1" + card + "0", card + card,
 		"order" + card, strings.Repeat("9", 13), strings.Repeat("9", 15), strings.Repeat("5", 16),
 		strings.Repeat("0", 16), "123" + strings.Repeat("1", 8), "fixture@host", "AKIA" + strings.Repeat("Q", 15),
-		"ghp_" + strings.Repeat("g", 35), "ptc_…", "task-" + strings.Repeat("t", 32), "redis://demo:@host",
+		"ghp_" + strings.Repeat("g", 35), "tla_…", "task-" + strings.Repeat("t", 32), "redis://demo:@host",
 		"4111" + strings.Repeat("-1111", 2) + "-1112", "redis://example.invalid?password=&ssl=true",
 		"mysql://example.invalid:1234/db", "-----BEGIN " + "PUBLIC KEY-----\nfixture\n-----END PUBLIC KEY-----",
 	} {

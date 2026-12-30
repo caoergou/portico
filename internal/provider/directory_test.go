@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caoergou/portico/internal/manifest"
+	"github.com/caoergou/tollarch/internal/manifest"
 )
 
 // fixtureDirectory stands for a supplier with its own address, budget and format.

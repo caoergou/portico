@@ -13,11 +13,11 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/caoergou/portico/internal/access"
-	"github.com/caoergou/portico/internal/catalog"
-	"github.com/caoergou/portico/internal/hooks"
-	"github.com/caoergou/portico/internal/manifest"
-	"github.com/caoergou/portico/internal/model"
+	"github.com/caoergou/tollarch/internal/access"
+	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/hooks"
+	"github.com/caoergou/tollarch/internal/manifest"
+	"github.com/caoergou/tollarch/internal/model"
 	"time"
 )
 
@@ -134,7 +134,7 @@ func TestManagedFailoverHonorsErrorUsageAcrossProtocols(t *testing.T) {
 				t.Fatalf("failed to preserve metered rejection: HTTP %d %v, calls %d/%d", response.Code, response.Header(), primary.Load(), backup.Load())
 			}
 			rows := mustLedgerRecent(t, e.g.Ledger, "bob", 10)
-			if len(rows) != 1 || rows[0].RequestID != response.Header().Get("X-Portico-Request-Id") || len(rows[0].Attempts) != 1 || rows[0].Attempts[0].HTTPStatus != 429 || rows[0].Attempts[0].DeploymentID != "a" || len(rows[0].Attempts[0].Dims) != 3 {
+			if len(rows) != 1 || rows[0].RequestID != response.Header().Get("X-Tollarch-Request-Id") || len(rows[0].Attempts) != 1 || rows[0].Attempts[0].HTTPStatus != 429 || rows[0].Attempts[0].DeploymentID != "a" || len(rows[0].Attempts[0].Dims) != 3 {
 				t.Fatalf("wrong upstream attempt: %+v", rows)
 			}
 			totals := mustLedgerTotals(t, e.g.Ledger, "bob", false, false)
@@ -214,7 +214,7 @@ func TestManagedEligibilityBeforeCooldown(t *testing.T) {
 				r := httptest.NewRequest(http.MethodPost, tc.path, strings.NewReader(`{"model":"pool",`+tc.body+prefs+`}`))
 				r.Header.Set("Authorization", "Bearer kb")
 				if pin != "" {
-					r.Header.Set("X-Portico-Channel", memberPin(t, e, "kb", "pool", pin))
+					r.Header.Set("X-Tollarch-Channel", memberPin(t, e, "kb", "pool", pin))
 				}
 				w := httptest.NewRecorder()
 				e.g.Handler().ServeHTTP(w, r)
@@ -229,7 +229,7 @@ func TestManagedEligibilityBeforeCooldown(t *testing.T) {
 			assertCooldown := func(t *testing.T, pin, prefs string) {
 				t.Helper()
 				w := call(pin, prefs)
-				id := w.Header().Get("X-Portico-Request-Id")
+				id := w.Header().Get("X-Tollarch-Request-Id")
 				if w.Code != http.StatusServiceUnavailable || w.Header().Get("Retry-After") != "8" || id == "" || !strings.Contains(w.Body.String(), "rate_limited") || cooling.Load() != 1 || incompatible.Load() != 0 {
 					t.Fatalf("want 503, Retry-After=8 and zero new upstream hits: status=%d retry=%q id=%q hits=%d/%d body=%s", w.Code, w.Header().Get("Retry-After"), id, cooling.Load(), incompatible.Load(), w.Body.String())
 				}
@@ -251,15 +251,15 @@ func TestManagedEligibilityBeforeCooldown(t *testing.T) {
 			})
 			t.Run("healthy-backup", func(t *testing.T) {
 				w := call("", noFallback)
-				if w.Code != http.StatusOK || w.Header().Get("X-Portico-Provider") != "standby-relay" || w.Header().Get("X-Portico-Fallback-From") != "" || cooling.Load() != 1 || incompatible.Load() != 0 || backup.Load() != 1 {
-					t.Fatalf("want compatible backup as sole attempt: status=%d provider=%q hits=%d/%d/%d body=%s", w.Code, w.Header().Get("X-Portico-Provider"), cooling.Load(), incompatible.Load(), backup.Load(), w.Body.String())
+				if w.Code != http.StatusOK || w.Header().Get("X-Tollarch-Provider") != "standby-relay" || w.Header().Get("X-Tollarch-Fallback-From") != "" || cooling.Load() != 1 || incompatible.Load() != 0 || backup.Load() != 1 {
+					t.Fatalf("want compatible backup as sole attempt: status=%d provider=%q hits=%d/%d/%d body=%s", w.Code, w.Header().Get("X-Tollarch-Provider"), cooling.Load(), incompatible.Load(), backup.Load(), w.Body.String())
 				}
 			})
 			t.Run("default-fallback", func(t *testing.T) {
 				before := backup.Load()
 				w := call("", "")
-				if w.Code != http.StatusOK || w.Header().Get("X-Portico-Provider") != "standby-relay" || w.Header().Get("X-Portico-Fallback-From") != "" || cooling.Load() != 1 || incompatible.Load() != 0 || backup.Load() != before+1 {
-					t.Fatalf("want compatible healthy backup only: status=%d provider=%q hits=%d/%d/%d body=%s", w.Code, w.Header().Get("X-Portico-Provider"), cooling.Load(), incompatible.Load(), backup.Load(), w.Body.String())
+				if w.Code != http.StatusOK || w.Header().Get("X-Tollarch-Provider") != "standby-relay" || w.Header().Get("X-Tollarch-Fallback-From") != "" || cooling.Load() != 1 || incompatible.Load() != 0 || backup.Load() != before+1 {
+					t.Fatalf("want compatible healthy backup only: status=%d provider=%q hits=%d/%d/%d body=%s", w.Code, w.Header().Get("X-Tollarch-Provider"), cooling.Load(), incompatible.Load(), backup.Load(), w.Body.String())
 				}
 			})
 		})
@@ -315,11 +315,11 @@ func TestManagedLateRevocationDoesNotConsumeWRRTurn(t *testing.T) {
 	}
 
 	// 先由 bob 推进两轮（a -> b），此时下一轮应轮到 a。
-	if w := callAs("kb"); w.Code != http.StatusOK || w.Header().Get("X-Portico-Provider") != "provider-a" {
-		t.Fatalf("seed turn 1: status=%d provider=%q", w.Code, w.Header().Get("X-Portico-Provider"))
+	if w := callAs("kb"); w.Code != http.StatusOK || w.Header().Get("X-Tollarch-Provider") != "provider-a" {
+		t.Fatalf("seed turn 1: status=%d provider=%q", w.Code, w.Header().Get("X-Tollarch-Provider"))
 	}
-	if w := callAs("kb"); w.Code != http.StatusOK || w.Header().Get("X-Portico-Provider") != "provider-b" {
-		t.Fatalf("seed turn 2: status=%d provider=%q", w.Code, w.Header().Get("X-Portico-Provider"))
+	if w := callAs("kb"); w.Code != http.StatusOK || w.Header().Get("X-Tollarch-Provider") != "provider-b" {
+		t.Fatalf("seed turn 2: status=%d provider=%q", w.Code, w.Header().Get("X-Tollarch-Provider"))
 	}
 
 	// 在 QuotaReserve 钩子中撤销 carol 的权限，模拟配额预留期间发生的并发撤销。
@@ -334,7 +334,7 @@ func TestManagedLateRevocationDoesNotConsumeWRRTurn(t *testing.T) {
 	})
 
 	revokedResp := callAs("kc")
-	reqID := revokedResp.Header().Get("X-Portico-Request-Id")
+	reqID := revokedResp.Header().Get("X-Tollarch-Request-Id")
 	if revokedResp.Code != http.StatusForbidden || reqID == "" || aHits.Load() != 1 || bHits.Load() != 1 {
 		t.Fatalf("late revocation want 403 with request id and 0 upstream hits: status=%d id=%q hits=%d/%d body=%s",
 			revokedResp.Code, reqID, aHits.Load(), bHits.Load(), revokedResp.Body.String())
@@ -346,9 +346,9 @@ func TestManagedLateRevocationDoesNotConsumeWRRTurn(t *testing.T) {
 
 	// bob 的下一次已授权请求仍应命中未被消耗的 WRR 轮次 a，而不是跳过 a 到 b。
 	nextResp := callAs("kb")
-	if nextResp.Code != http.StatusOK || nextResp.Header().Get("X-Portico-Provider") != "provider-a" || aHits.Load() != 2 || bHits.Load() != 1 {
+	if nextResp.Code != http.StatusOK || nextResp.Header().Get("X-Tollarch-Provider") != "provider-a" || aHits.Load() != 2 || bHits.Load() != 1 {
 		t.Fatalf("late revocation consumed WRR turn: status=%d provider=%q hits=%d/%d",
-			nextResp.Code, nextResp.Header().Get("X-Portico-Provider"), aHits.Load(), bHits.Load())
+			nextResp.Code, nextResp.Header().Get("X-Tollarch-Provider"), aHits.Load(), bHits.Load())
 	}
 }
 
@@ -379,9 +379,9 @@ func TestManagedReservePriorityChangeKeepsSnapshotOrder(t *testing.T) {
 			e.g.Handler().ServeHTTP(rec, req)
 			e.g.Bus.Wait()
 
-			if rec.Code != http.StatusOK || rec.Header().Get("X-Portico-Provider") != "provider-b" || bHits.Load() != 1 || aHits.Load() != 0 {
+			if rec.Code != http.StatusOK || rec.Header().Get("X-Tollarch-Provider") != "provider-b" || bHits.Load() != 1 || aHits.Load() != 0 {
 				t.Fatalf("expected original snapshot leader b with 200 and zero hits on stale a: status=%d provider=%q hits_b=%d hits_a=%d body=%s",
-					rec.Code, rec.Header().Get("X-Portico-Provider"), bHits.Load(), aHits.Load(), rec.Body.String())
+					rec.Code, rec.Header().Get("X-Tollarch-Provider"), bHits.Load(), aHits.Load(), rec.Body.String())
 			}
 		})
 	}
@@ -403,7 +403,7 @@ func TestManagedStalePrimaryDoesNotMaskActiveCooldown(t *testing.T) {
 	// 先让低优先级部署 b 进入限流暂避窗口。
 	seed := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"model":"pool","messages":[{"role":"user","content":"hi"}]}`))
 	seed.Header.Set("Authorization", "Bearer kb")
-	seed.Header.Set("X-Portico-Channel", memberPin(t, e, "kb", "pool", "b"))
+	seed.Header.Set("X-Tollarch-Channel", memberPin(t, e, "kb", "pool", "b"))
 	seedRec := httptest.NewRecorder()
 	e.g.Handler().ServeHTTP(seedRec, seed)
 	e.g.Bus.Wait()
@@ -425,7 +425,7 @@ func TestManagedStalePrimaryDoesNotMaskActiveCooldown(t *testing.T) {
 	e.g.Handler().ServeHTTP(rec, req)
 	e.g.Bus.Wait()
 
-	id := rec.Header().Get("X-Portico-Request-Id")
+	id := rec.Header().Get("X-Tollarch-Request-Id")
 	if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "8" || id == "" ||
 		!strings.Contains(rec.Body.String(), "rate_limited") || aHits.Load() != 0 || bHits.Load() != 1 {
 		t.Fatalf("stale primary masked active cooldown: status=%d retry=%q id=%q hits=%d/%d body=%s",
@@ -560,7 +560,7 @@ func TestManagedFailoverRoutesBoundAndPortableMessagesHistory(t *testing.T) {
 	}
 	pinned := httptest.NewRequest(http.MethodPost, "/v1/messages", strings.NewReader(string(raw)))
 	pinned.Header.Set("Authorization", "Bearer kb")
-	pinned.Header.Set("X-Portico-Channel", memberPin(t, e, "kb", "pool", "b"))
+	pinned.Header.Set("X-Tollarch-Channel", memberPin(t, e, "kb", "pool", "b"))
 	w := httptest.NewRecorder()
 	e.g.Handler().ServeHTTP(w, pinned)
 	if w.Code != 200 || a.Load() != 0 || b.Load() != 1 {
@@ -645,7 +645,7 @@ func TestManagedDeniedModelIsTraceable(t *testing.T) {
 			rec := httptest.NewRecorder()
 			e.g.Handler().ServeHTTP(rec, req)
 			e.g.Bus.Wait()
-			id := rec.Header().Get("X-Portico-Request-Id")
+			id := rec.Header().Get("X-Tollarch-Request-Id")
 			rows := mustLedgerRecent(t, e.g.Ledger, "bob", 1)
 			if rec.Code != scenario.status || hits.Load() != 0 || id == "" || len(rows) != 1 || rows[0].RequestID != id ||
 				rows[0].Status != "denied" || rows[0].RequestedModel != "pool" || len(rows[0].Attempts) != 0 {
@@ -754,7 +754,7 @@ func TestSSENoReplayAfterFirstTokenAcrossProtocols(t *testing.T) {
 				e.g.Bus.Wait()
 
 				raw := w.Body.String()
-				reqID := w.Header().Get("X-Portico-Request-Id")
+				reqID := w.Header().Get("X-Tollarch-Request-Id")
 				if w.Code != http.StatusOK || !strings.Contains(raw, "first_tok") || !strings.Contains(raw, `"error"`) {
 					t.Fatalf("expected committed stream with first token + error frame, got status=%d body=%s", w.Code, raw)
 				}
@@ -810,8 +810,8 @@ func TestManagedRevocationBetweenTiersKeepsWRRTurn(t *testing.T) {
 		e.g.Bus.Wait()
 		return w
 	}
-	first := call("kb").Header().Get("X-Portico-Provider")
-	second := call("kb").Header().Get("X-Portico-Provider")
+	first := call("kb").Header().Get("X-Tollarch-Provider")
+	second := call("kb").Header().Get("X-Tollarch-Provider")
 	if first == second || lowA.Load() != 1 || lowB.Load() != 1 {
 		t.Fatalf("seed turns: %q %q hits=%d/%d", first, second, lowA.Load(), lowB.Load())
 	}
@@ -819,7 +819,7 @@ func TestManagedRevocationBetweenTiersKeepsWRRTurn(t *testing.T) {
 	if w := call("kc"); w.Code != http.StatusTooManyRequests || lowA.Load()+lowB.Load() != 2 {
 		t.Fatalf("revoked request: status=%d hits=%d/%d", w.Code, lowA.Load(), lowB.Load())
 	}
-	if got := call("kb").Header().Get("X-Portico-Provider"); got != first {
+	if got := call("kb").Header().Get("X-Tollarch-Provider"); got != first {
 		t.Fatalf("revoked request consumed the lower tier's turn: got %q, want %q", got, first)
 	}
 }

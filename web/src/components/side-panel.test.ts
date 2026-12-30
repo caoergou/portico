@@ -42,11 +42,11 @@ it("asks about unsaved edits only before a step that changes the address", async
     return null
   }
   await act(async () => root.render(createElement(Probe)))
-  const asks = (to: string) => !win.dispatchEvent(new CustomEvent("portico:before-navigate", { cancelable: true, detail: { to, go: vi.fn() } }))
+  const asks = (to: string) => !win.dispatchEvent(new CustomEvent("tollarch:before-navigate", { cancelable: true, detail: { to, go: vi.fn() } }))
   expect(asks("/settings?proxy=a&tab=proxies")).toBe(false)
   // Back and Forward have changed the address already.
   location.search = "?proxy=a&tab=proxies"
-  expect(win.dispatchEvent(new Event("portico:before-popstate", { cancelable: true }))).toBe(true)
+  expect(win.dispatchEvent(new Event("tollarch:before-popstate", { cancelable: true }))).toBe(true)
   expect(ask).not.toHaveBeenCalled()
   expect(asks("/settings?proxy=b&tab=proxies")).toBe(true)
   expect(ask).toHaveBeenCalledOnce()
