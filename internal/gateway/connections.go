@@ -871,7 +871,14 @@ func (g *Gateway) checkSubscription(p *access.Principal, ch Channel, asked strin
 			if subscription {
 				return routeChangedError{"billing mode changed"}
 			}
-			if ok, err := g.paidEntry(ch, asked); err != nil {
+			if !meteredRoute(ch) {
+				return nil
+			}
+			direct, alias, err := stored.SpendingBoundaries(ch.PublicModel, asked)
+			if err != nil {
+				return g.fundingReadError(ch.ConnectionID, err)
+			}
+			if ok, err := g.paidEntryWith(ch, asked, direct, alias, stored, true); err != nil {
 				return err
 			} else if !ok {
 				return routeChangedError{"subscription-only name"}
@@ -921,7 +928,12 @@ func (g *Gateway) subscriptionGateFor(p *access.Principal, asked string, approve
 		consent access.SubscriptionConsent
 		err     error
 	}
+	type boundaryRead struct {
+		boundary access.SpendingBoundary
+		err      error
+	}
 	known := map[string]read{}
+	boundaries := map[string]boundaryRead{}
 	limits := g.capacityReader(context.Background())
 	var stops *subscriptionStops
 	return func(c Channel) (bool, error) {
@@ -929,7 +941,46 @@ func (g *Gateway) subscriptionGateFor(p *access.Principal, asked string, approve
 			return false, nil
 		}
 		if c.billingPolicy.Mode != pricing.BillingSubscriptionQuota {
-			return g.paidEntry(c, asked)
+			if !meteredRoute(c) {
+				return true, nil
+			}
+			var toFetch []string
+			if _, ok := boundaries[c.PublicModel]; !ok {
+				toFetch = append(toFetch, c.PublicModel)
+			}
+			checkAlias := asked != "" && asked != c.PublicModel
+			if checkAlias {
+				if _, ok := boundaries[asked]; !ok {
+					toFetch = append(toFetch, asked)
+				}
+			}
+			if len(toFetch) > 0 {
+				repo := g.configRepo()
+				loaded, err := access.ReadSpendingBoundaries(context.Background(), repo, toFetch...)
+				if err != nil && len(toFetch) > 1 {
+					// Isolate per-target errors so a corrupt sibling model cannot poison asked.
+					for _, name := range toFetch {
+						b, singleErr := access.ReadSpendingBoundary(context.Background(), repo, name)
+						boundaries[name] = boundaryRead{boundary: b, err: singleErr}
+					}
+				} else {
+					for _, name := range toFetch {
+						boundaries[name] = boundaryRead{boundary: loaded[name], err: err}
+					}
+				}
+			}
+			direct := boundaries[c.PublicModel]
+			if direct.err != nil {
+				return false, g.fundingReadError(c.ConnectionID, direct.err)
+			}
+			var alias boundaryRead
+			if checkAlias {
+				alias = boundaries[asked]
+				if alias.err != nil {
+					return false, g.fundingReadError(c.ConnectionID, alias.err)
+				}
+			}
+			return g.paidEntryWith(c, asked, direct.boundary, alias.boundary, nil, false)
 		}
 		r, ok := known[c.ConnectionID]
 		if !ok {

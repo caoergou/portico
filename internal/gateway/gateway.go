@@ -634,7 +634,15 @@ func (g *Gateway) dataPlaneAuth(next http.HandlerFunc) http.HandlerFunc {
 
 func (g *Gateway) dataPlaneAuthWith(fail func(http.ResponseWriter, error), next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		p, err := g.Access.AuthenticateRequest(r)
+		var (
+			p   *access.Principal
+			err error
+		)
+		if requestNeedsBillingGroup(r) {
+			p, err = g.Access.AuthenticateRequestWithBilling(r)
+		} else {
+			p, err = g.Access.AuthenticateRequest(r)
+		}
 		if err != nil {
 			fail(w, err)
 			return
@@ -696,26 +704,37 @@ func (g *Gateway) portalAuthWith(onErr func(http.ResponseWriter, error), next ht
 	}
 }
 
+func requestNeedsBillingGroup(r *http.Request) bool {
+	if r.Method != http.MethodPost {
+		return false
+	}
+	switch r.URL.Path {
+	case "/v1/embeddings", "/v1/rerank", "/v1/audio/transcriptions", "/v1/audio/translations", "/v1/audio/speech",
+		"/v1/chat/completions", "/v1/responses", "/v1/messages", "/v1/decisions",
+		"/portal/api/try", "/portal/api/try/chat/completions", "/portal/api/try/responses",
+		"/portal/api/try/messages", "/portal/api/try/decisions":
+		return true
+	default:
+		return false
+	}
+}
+
 func (g *Gateway) requestBillingContext(r *http.Request, p *access.Principal) (context.Context, error) {
 	ctx := context.WithValue(r.Context(), ctxKey{}, p)
 	if r.Method != http.MethodPost {
 		return ctx, nil
 	}
-	switch r.URL.Path {
-	case "/mcp":
+	if r.URL.Path == "/mcp" {
 		ctx = g.withTask(r.WithContext(ctx), nil).Context()
 		// MCP also serves discovery and notifications. Resolve only when a
 		// tool reaches metering, and use the same result for the whole request.
 		return g.deferBillingGroup(ctx, p), nil
-	case "/v1/embeddings", "/v1/rerank", "/v1/audio/transcriptions", "/v1/audio/translations", "/v1/audio/speech",
-		"/v1/chat/completions", "/v1/responses", "/v1/messages", "/v1/decisions",
-		"/portal/api/try", "/portal/api/try/chat/completions", "/portal/api/try/responses",
-		"/portal/api/try/messages", "/portal/api/try/decisions":
+	}
+	if requestNeedsBillingGroup(r) {
 		// Model handlers refine task attribution with body markers once decoded.
 		return g.withHeaderAttribution(r.WithContext(ctx))
-	default:
-		return ctx, nil
 	}
+	return ctx, nil
 }
 
 // Capture the authenticated caller's task and billing group even if the
@@ -750,6 +769,9 @@ func (g *Gateway) withBillingGroup(ctx context.Context, p *access.Principal) (co
 }
 
 func (g *Gateway) billingGroup(ctx context.Context, p *access.Principal) (string, error) {
+	if group, ok := p.CachedPrimaryBillingGroup(); ok {
+		return group, nil
+	}
 	group, err := g.Access.GetPrimaryBillingGroup(ctx, p.User)
 	if errors.Is(err, access.ErrNotFound) || errors.Is(err, access.ErrNoStore) {
 		return "", nil
@@ -768,7 +790,15 @@ func (g *Gateway) authenticatePortal(r *http.Request) (*access.Principal, bool, 
 		return g.sessionPrincipal(r)
 	}
 	if key := access.BearerKey(r); key != "" || g.Auth == nil {
-		p, err := g.Access.AuthenticateRequest(r)
+		var (
+			p   *access.Principal
+			err error
+		)
+		if requestNeedsBillingGroup(r) {
+			p, err = g.Access.AuthenticateRequestWithBilling(r)
+		} else {
+			p, err = g.Access.AuthenticateRequest(r)
+		}
 		if err == nil && p.Kind == access.PrincipalKindService {
 			return nil, false, access.ErrNotEntitled
 		}
@@ -782,7 +812,12 @@ func (g *Gateway) sessionPrincipal(r *http.Request) (*access.Principal, bool, er
 	if err != nil {
 		return nil, false, err
 	}
-	p, err := g.Access.PrincipalFor(s.User)
+	var p *access.Principal
+	if requestNeedsBillingGroup(r) {
+		p, err = g.Access.PrincipalForWithBilling(s.User)
+	} else {
+		p, err = g.Access.PrincipalFor(s.User)
+	}
 	if err == nil {
 		g.sessionActive(r, s)
 	}

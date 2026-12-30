@@ -10,10 +10,10 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"sync"
 	"time"
-
-	"strings"
 
 	"github.com/caoergou/tollarch/internal/config"
 	"github.com/caoergou/tollarch/internal/db"
@@ -588,50 +588,336 @@ func (s *Service) RevokeKey(user, id string, by ...AuditEvent) (bool, error) {
 	return revoked, nil
 }
 
-// lookupStored finds a key that is in force. Everything else is ErrUnauthenticated,
-// except a store that does not answer.
-func (s *Service) lookupStored(key string) (StoredKey, error) {
+type joinedPrincipalRow struct {
+	found             bool
+	name              string
+	email             string
+	groupsRaw         string
+	provisioned       int
+	kind              string
+	disabled          sql.NullString
+	billingGroup      string
+	billingLoaded     bool
+	oidcChecked       bool
+	oidcClaimsRaw     sql.NullString
+	capChecked        bool
+	capGroupPolicyRaw sql.NullString
+	capExactGrant     bool
+}
+
+func (s *Service) oidcGroupsEnabled() bool {
+	return s.cfg.OIDC != nil && s.cfg.OIDC.GroupsClaim != ""
+}
+
+func (s *Service) loadStoredKeyAndPrincipal(key string, includeBillingGroup bool, capability string) (StoredKey, joinedPrincipalRow, error) {
 	st := s.activeStore()
 	if st == nil {
-		return StoredKey{}, ErrUnauthenticated
+		return StoredKey{}, joinedPrincipalRow{}, ErrUnauthenticated
 	}
 	h := hashKey(key)
 	now := time.Now().UTC()
+	sk, row, err := s.queryStoredKeyAndPrincipal(st, h, now, includeBillingGroup, capability)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) && includeBillingGroup {
+		// Retry without primary_billing_group_id so a billing-group-only schema
+		// fault does not turn authentication into ErrStoreUnreadable; the caller
+		// falls back to GetPrimaryBillingGroup and fails metered POSTs with 503.
+		sk, row, err = s.queryStoredKeyAndPrincipal(st, h, now, false, capability)
+	}
+	if errors.Is(err, sql.ErrNoRows) {
+		return StoredKey{}, joinedPrincipalRow{}, ErrUnauthenticated
+	}
+	if err != nil {
+		return StoredKey{}, joinedPrincipalRow{}, unreadable("key", err)
+	}
+	if sk.revoked {
+		return StoredKey{}, joinedPrincipalRow{}, ErrUnauthenticated
+	}
+	if err := sk.setLimits(sk.savedLimits); err != nil {
+		return StoredKey{}, joinedPrincipalRow{}, unreadable("limits of key "+sk.ID, err)
+	}
+	if sk.IsExpired(now) {
+		return StoredKey{}, joinedPrincipalRow{}, ErrUnauthenticated
+	}
+	return sk.StoredKey, row, nil
+}
+
+type storedKeyScan struct {
+	StoredKey
+	revoked     bool
+	savedLimits savedKeyLimits
+}
+
+func (s *Service) queryStoredKeyAndPrincipal(st *store, h string, now time.Time, includeBillingGroup bool, capability string) (storedKeyScan, joinedPrincipalRow, error) {
+	needOIDC := s.oidcGroupsEnabled()
+	needCap := capability != ""
 
 	var (
-		k          StoredKey
+		out        storedKeyScan
+		row        joinedPrincipalRow
 		createdRaw string
 		lastRaw    sql.NullString
 		revokedRaw sql.NullString
-		limits     savedKeyLimits
+		pID        sql.NullString
+		cgCap      sql.NullString
 	)
-	err := st.sql.readDB().QueryRow(st.sql.rebind(`
-		SELECT id, user_id, name, prefix, key_hash, created_at, last_used_at, revoked_at, principal_kind, `+savedKeyLimitColumns+`
-		FROM api_keys
-		WHERE key_hash = ? OR id = (SELECT key_id FROM api_key_grace WHERE key_hash = ? AND until_ms > ?)
-	`), h, h, now.UnixMilli()).Scan(append([]any{
-		&k.ID, &k.User, &k.Name, &k.Prefix, &k.Hash, &createdRaw, &lastRaw, &revokedRaw, &k.kind,
-	}, limits.dest()...)...)
+
+	selectCols := []string{
+		`k.id, k.user_id, k.name, k.prefix, k.key_hash, k.created_at, k.last_used_at, k.revoked_at, k.principal_kind`,
+		savedKeyLimitColumnsAliased,
+		`p.id, COALESCE(p.name, ''), COALESCE(p.email, ''), COALESCE(p.groups_json, ''), COALESCE(p.provisioned, 0), COALESCE(p.principal_kind, ''), p.disabled_at`,
+	}
+	dest := append([]any{
+		&out.ID, &out.User, &out.Name, &out.Prefix, &out.Hash, &createdRaw, &lastRaw, &revokedRaw, &out.kind,
+	}, out.savedLimits.dest()...)
+	dest = append(dest, &pID, &row.name, &row.email, &row.groupsRaw, &row.provisioned, &row.kind, &row.disabled)
+
+	joins := []string{`LEFT JOIN principals p ON p.id = k.user_id`}
+	var args []any
+
+	if includeBillingGroup {
+		selectCols = append(selectCols, `COALESCE(p.primary_billing_group_id, '')`)
+		dest = append(dest, &row.billingGroup)
+	}
+	if needOIDC {
+		selectCols = append(selectCols, `oc.claims_json`)
+		dest = append(dest, &row.oidcClaimsRaw)
+		joins = append(joins, `LEFT JOIN oidc_group_claims oc ON oc.user_id = k.user_id AND k.principal_kind != 'service'`)
+	}
+	if needCap {
+		selectCols = append(selectCols, `mgp.groups_json, cg.capability`)
+		dest = append(dest, &row.capGroupPolicyRaw, &cgCap)
+		joins = append(joins, `LEFT JOIN model_group_policies mgp ON mgp.capability = ?`)
+		joins = append(joins, `LEFT JOIN capability_grants cg ON cg.user_id = k.user_id AND cg.capability = ? AND k.principal_kind != 'service'`)
+		args = append(args, capability, capability)
+	}
+
+	args = append(args, h, h, now.UnixMilli())
+	query := `SELECT ` + strings.Join(selectCols, `, `) +
+		` FROM api_keys k ` + strings.Join(joins, ` `) +
+		` WHERE k.key_hash = ? OR k.id = (SELECT key_id FROM api_key_grace WHERE key_hash = ? AND until_ms > ?)`
+
+	if err := st.sql.readDB().QueryRow(st.sql.rebind(query), args...).Scan(dest...); err != nil {
+		return storedKeyScan{}, joinedPrincipalRow{}, err
+	}
+	out.revoked = revokedRaw.Valid && revokedRaw.String != ""
+	out.Created, _ = parseTimeFlexible(createdRaw)
+	if t, _ := parseNullTime(lastRaw); t != nil {
+		out.LastUse = *t
+	}
+	row.found = pID.Valid
+	row.billingLoaded = includeBillingGroup
+	row.oidcChecked = needOIDC && out.kind != PrincipalKindService
+	row.capChecked = needCap
+	row.capExactGrant = cgCap.Valid
+	return out, row, nil
+}
+
+func (s *Service) loadActivePrincipalRow(user string, includeBillingGroup bool, capability string) (joinedPrincipalRow, error) {
+	st := s.activeStore()
+	if st == nil {
+		return joinedPrincipalRow{billingLoaded: includeBillingGroup}, nil
+	}
+	billingLoaded := includeBillingGroup
+	row, err := s.queryActivePrincipalRow(st, user, includeBillingGroup, capability)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) && includeBillingGroup {
+		billingLoaded = false
+		row, err = s.queryActivePrincipalRow(st, user, false, capability)
+	}
 	if errors.Is(err, sql.ErrNoRows) {
-		return StoredKey{}, ErrUnauthenticated
+		return joinedPrincipalRow{billingLoaded: billingLoaded}, nil
 	}
 	if err != nil {
-		return StoredKey{}, unreadable("key", err)
+		return joinedPrincipalRow{}, unreadable("account", err)
 	}
-	if revokedRaw.Valid && revokedRaw.String != "" {
-		return StoredKey{}, ErrUnauthenticated
+	return row, nil
+}
+
+func (s *Service) queryActivePrincipalRow(st *store, user string, includeBillingGroup bool, capability string) (joinedPrincipalRow, error) {
+	needOIDC := s.oidcGroupsEnabled()
+	needCap := capability != ""
+
+	var (
+		row   joinedPrincipalRow
+		pID   sql.NullString
+		cgCap sql.NullString
+	)
+	selectCols := []string{
+		`p.id, COALESCE(p.name, ''), COALESCE(p.email, ''), COALESCE(p.groups_json, ''), COALESCE(p.provisioned, 0), COALESCE(p.principal_kind, ''), p.disabled_at`,
 	}
-	if err := k.setLimits(limits); err != nil {
-		return StoredKey{}, unreadable("limits of key "+k.ID, err)
+	dest := []any{&pID, &row.name, &row.email, &row.groupsRaw, &row.provisioned, &row.kind, &row.disabled}
+
+	var args []any
+	var fromClause string
+	if needOIDC || needCap {
+		// Anchor on the requested user ID so config-only users without a
+		// principals row still pick up OIDC claims and capability grants.
+		fromClause = `FROM (SELECT CAST(? AS TEXT) AS id) req LEFT JOIN principals p ON p.id = req.id`
+		args = append(args, user)
+		if includeBillingGroup {
+			selectCols = append(selectCols, `COALESCE(p.primary_billing_group_id, '')`)
+			dest = append(dest, &row.billingGroup)
+		}
+		if needOIDC {
+			selectCols = append(selectCols, `oc.claims_json`)
+			dest = append(dest, &row.oidcClaimsRaw)
+			fromClause += ` LEFT JOIN oidc_group_claims oc ON oc.user_id = req.id`
+		}
+		if needCap {
+			selectCols = append(selectCols, `mgp.groups_json, cg.capability`)
+			dest = append(dest, &row.capGroupPolicyRaw, &cgCap)
+			fromClause += ` LEFT JOIN model_group_policies mgp ON mgp.capability = ? LEFT JOIN capability_grants cg ON cg.user_id = req.id AND cg.capability = ?`
+			args = append(args, capability, capability)
+		}
+	} else {
+		fromClause = `FROM principals p WHERE p.id = ?`
+		args = append(args, user)
+		if includeBillingGroup {
+			selectCols = append(selectCols, `COALESCE(p.primary_billing_group_id, '')`)
+			dest = append(dest, &row.billingGroup)
+		}
 	}
-	if k.IsExpired(now) {
-		return StoredKey{}, ErrUnauthenticated
+
+	query := `SELECT ` + strings.Join(selectCols, `, `) + ` ` + fromClause
+	if err := st.sql.readDB().QueryRow(st.sql.rebind(query), args...).Scan(dest...); err != nil {
+		return joinedPrincipalRow{}, err
 	}
-	k.Created, _ = parseTimeFlexible(createdRaw)
-	if t, _ := parseNullTime(lastRaw); t != nil {
-		k.LastUse = *t
+	row.found = pID.Valid
+	row.billingLoaded = includeBillingGroup
+	row.oidcChecked = needOIDC
+	row.capChecked = needCap
+	row.capExactGrant = cgCap.Valid
+	return row, nil
+}
+
+func (s *Service) principalFromJoinedRow(user, keyName string, isService, session bool, row joinedPrincipalRow) (*Principal, error) {
+	if isService {
+		if !row.found || row.kind != PrincipalKindService || row.disabled.Valid {
+			return nil, ErrUnauthenticated
+		}
+		p := &Principal{
+			User:                      user,
+			Name:                      row.name,
+			KeyName:                   keyName,
+			Kind:                      PrincipalKindService,
+			primaryBillingGroup:       row.billingGroup,
+			primaryBillingGroupLoaded: row.billingLoaded,
+		}
+		if err := json.Unmarshal([]byte(row.groupsRaw), &p.Groups); err != nil {
+			return nil, unreadable("groups of a service account", err)
+		}
+		return p, nil
 	}
-	return k, nil
+
+	cfgUser, inCfg := s.cfg.Users[user]
+	var (
+		u     config.User
+		known bool
+	)
+	if row.found && row.provisioned == 1 && row.kind != PrincipalKindService {
+		var groups []string
+		if err := json.Unmarshal([]byte(row.groupsRaw), &groups); err != nil {
+			return nil, unreadable("groups of an account", err)
+		}
+		uName, uEmail := row.name, row.email
+		if inCfg {
+			if uName == "" {
+				uName = cfgUser.Name
+			}
+			if uEmail == "" {
+				uEmail = cfgUser.Email
+			}
+		}
+		u = config.User{Name: uName, Email: uEmail, Groups: groups}
+		known = true
+	} else {
+		u, known = cfgUser, inCfg
+	}
+	if !known || row.disabled.Valid {
+		return nil, ErrUnauthenticated
+	}
+	p := s.basePrincipal(user, keyName, u)
+	if row.oidcChecked {
+		var claims []string
+		if row.oidcClaimsRaw.Valid {
+			if err := json.Unmarshal([]byte(row.oidcClaimsRaw.String), &claims); err != nil {
+				return nil, unreadable("groups from sign-in", err)
+			}
+		}
+		s.applyOIDCClaims(p, claims, session)
+	}
+	p.primaryBillingGroup = row.billingGroup
+	p.primaryBillingGroupLoaded = row.billingLoaded
+	return p, nil
+}
+
+func (s *Service) evalCapabilityFromRow(p *Principal, capability string, row joinedPrincipalRow) bool {
+	if p == nil {
+		return false
+	}
+	if strings.HasPrefix(capability, "model:managed/") && s.isAdminPrincipal(p) {
+		return true
+	}
+	for _, g := range p.Groups {
+		if s.configAllows(g, capability) {
+			return true
+		}
+	}
+	if !row.capChecked {
+		return s.storedGrantApplies(p, capability)
+	}
+	if row.capGroupPolicyRaw.Valid {
+		var allowed []string
+		_ = json.Unmarshal([]byte(row.capGroupPolicyRaw.String), &allowed)
+		var nonConfigMatches []string
+		for _, group := range allowed {
+			if !slices.Contains(p.Groups, group) {
+				continue
+			}
+			if _, inCfg := s.cfg.Groups[group]; inCfg {
+				return true
+			}
+			nonConfigMatches = append(nonConfigMatches, group)
+		}
+		if len(nonConfigMatches) > 0 && s.hasAnyPersistedGroup(nonConfigMatches) {
+			return true
+		}
+	}
+	if p.Kind != PrincipalKindService {
+		if row.capExactGrant {
+			return true
+		}
+		return s.hasWildcardPersonalGrant(p.User, capability)
+	}
+	return false
+}
+
+func (s *Service) hasWildcardPersonalGrant(user, capability string) bool {
+	st := s.activeStore()
+	if st == nil {
+		return false
+	}
+	rows, err := st.sql.readDB().Query(st.sql.rebind(`SELECT capability FROM capability_grants WHERE user_id = ? AND capability LIKE '%*%'`), user)
+	if err != nil {
+		return false
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var pat string
+		if err := rows.Scan(&pat); err != nil {
+			return false
+		}
+		if s.glob(pat).MatchString(capability) {
+			return true
+		}
+	}
+	return false
+}
+
+// lookupStored finds a key that is in force. Everything else is ErrUnauthenticated,
+// except a store that does not answer.
+func (s *Service) lookupStored(key string) (StoredKey, error) {
+	sk, _, err := s.loadStoredKeyAndPrincipal(key, false, "")
+	return sk, err
 }
 
 // recordStoredKeyUse 仅在密钥与关联主体均校验通过后更新 last_used_at 与归类后的 last_client。

@@ -118,31 +118,49 @@ func (g *Gateway) paidEntry(c Channel, asked string) (bool, error) {
 	if !meteredRoute(c) {
 		return true, nil
 	}
-	repo := g.configRepo()
-	direct, err := access.ReadSpendingBoundary(context.Background(), repo, c.PublicModel)
-	slot, fixed := g.lookupSlot(asked)
+	names := []string{c.PublicModel}
+	if asked != "" && asked != c.PublicModel {
+		names = append(names, asked)
+	}
+	boundaries, err := access.ReadSpendingBoundaries(context.Background(), g.configRepo(), names...)
+	if err != nil {
+		return false, g.fundingReadError(c.ConnectionID, err)
+	}
 	var alias access.SpendingBoundary
+	if asked != "" && asked != c.PublicModel {
+		alias = boundaries[asked]
+	}
+	return g.paidEntryWith(c, asked, boundaries[c.PublicModel], alias, nil, false)
+}
+
+func (g *Gateway) paidEntryWith(c Channel, asked string, direct, alias access.SpendingBoundary, stored *access.StoredAccount, hasStored bool) (bool, error) {
+	if !meteredRoute(c) {
+		return true, nil
+	}
+	repo := g.configRepo()
+	slot, fixed := g.lookupSlot(asked)
 	// A deleted fixed name can reappear as a provider-qualified name
 	// or an alias. Resolving it to a different public model never grants
 	// permission to charge an old client that still sends that name.
-	if err == nil && asked != "" && asked != c.PublicModel {
-		alias, err = access.ReadSpendingBoundary(context.Background(), repo, asked)
-		if err == nil && alias.Owner != "" {
-			// A fixed name and a supplier spelling are different
-			// decisions, even when their text is identical.
-			if fixed && alias.QualifiedModel != "" || !fixed && alias.QualifiedModel != c.PublicModel {
-				return false, nil
-			}
+	if asked != "" && asked != c.PublicModel && alias.Owner != "" {
+		// A fixed name and a supplier spelling are different
+		// decisions, even when their text is identical.
+		if fixed && alias.QualifiedModel != "" || !fixed && alias.QualifiedModel != c.PublicModel {
+			return false, nil
 		}
 	}
-	if err != nil || (direct.Owner == "" && alias.Owner == "") {
-		return err == nil, g.fundingReadError(c.ConnectionID, err)
+	if direct.Owner == "" && alias.Owner == "" {
+		return true, nil
 	}
 	// Distinguish a stale replica from an actual denial. Never tell the
 	// operator to grant access to solve a pricing or fixed-name change.
-	stored, shared, readErr := access.ReadStoredAccount(context.Background(), repo, c.ConnectionID, c.ID, asked, priorTargets(slot, c.PublicModel))
-	if readErr != nil {
-		return false, unreadableConsent(c.ConnectionID, readErr)
+	shared := hasStored
+	if !hasStored {
+		var readErr error
+		stored, shared, readErr = access.ReadStoredAccount(context.Background(), repo, c.ConnectionID, c.ID, asked, priorTargets(slot, c.PublicModel))
+		if readErr != nil {
+			return false, unreadableConsent(c.ConnectionID, readErr)
+		}
 	}
 	if shared && (stored == nil || stored.Subscription || stored.MeteredStandby || stored.SlotRevision != slot.Revision || stored.DeploymentRevision != int64(c.Revision)) {
 		return false, routeChangedError{"subscription funding changed"}
