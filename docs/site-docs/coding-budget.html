@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <script id="site-language">
+(() => {
+  const key = 'tollarch.site.language';
+  const directory = location.pathname.endsWith('/');
+  if (directory && document.documentElement.lang === 'en') {
+    let choice;
+    try {
+      choice = localStorage.getItem(key);
+    } catch { /* Storage is optional. */ }
+    const languages = navigator.languages?.length ? navigator.languages : [navigator.language];
+    if (choice !== 'en' && choice !== 'zh-CN') {
+      choice = languages.find(tag => /^(en|zh)(-|$)/i.test(tag));
+    }
+    if (/^zh(-|$)/i.test(choice)) {
+      location.replace('zh/' + location.search + location.hash);
+      return;
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    const link = document.querySelector('a.lang-pill');
+    // Guides can link to their translation in the article as well as the header.
+    for (const anchor of document.links) {
+      if (anchor.href !== link.href) continue;
+      anchor.addEventListener('click', () => {
+        try {
+          localStorage.setItem(key, link.getAttribute('hreflang'));
+        } catch { /* The explicit link still works. */ }
+      });
+    }
+    // Homepage sections share IDs across languages. Guide headings can differ.
+    if (directory || location.pathname.endsWith('/index.html')) {
+      const target = new URL(link.href);
+      const sync = () => {
+        target.search = location.search;
+        target.hash = location.hash;
+        link.href = target.href;
+      };
+      sync();
+      window.addEventListener('hashchange', sync);
+    }
+  });
+})();
+</script>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Share one limit across coding clients and verify the bill.">
+  <title>Claude Code and Codex budgets — Tollarch Docs</title>
+  <link rel="canonical" href="https://eric.run.place/tollarch/site-docs/coding-budget.html">
+  <link rel="sitemap" type="application/xml" href="https://eric.run.place/tollarch/sitemap.xml">
+  <link rel="alternate" hreflang="en" href="https://eric.run.place/tollarch/site-docs/coding-budget.html">
+  <link rel="alternate" hreflang="zh-CN" href="https://eric.run.place/tollarch/zh/site-docs/coding-budget.html">
+  <link rel="describedby" href="../llms.txt">
+  <link rel="alternate" type="text/markdown" href="../guide/coding-budget.md">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%3Afirst-of-type%7Bfill%3A%23231f42%3Bstroke%3A%236d64b8%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%231b1833%22%2F%3E%3Cpath%20fill%3D%22%23fff%22%20d%3D%22M5.5%2020.4V12.6a7.5%207.5%200%200%201%2015%200h-3.75a3.75%203.75%200%200%200-7.5%200v7.8H5.5Z%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2214.1%22%20width%3D%223.75%22%20height%3D%222.4%22%20rx%3D%220.55%22%20fill%3D%22%23b6adff%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2217.9%22%20width%3D%223.75%22%20height%3D%222.5%22%20rx%3D%220.55%22%20fill%3D%22%23fff%22%2F%3E%3C%2Fsvg%3E">
+  <link rel="stylesheet" href="../assets/landing.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="bar">
+      <a class="mark" href="../index.html"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%3Afirst-of-type%7Bfill%3A%23231f42%3Bstroke%3A%236d64b8%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%231b1833%22%2F%3E%3Cpath%20fill%3D%22%23fff%22%20d%3D%22M5.5%2020.4V12.6a7.5%207.5%200%200%201%2015%200h-3.75a3.75%203.75%200%200%200-7.5%200v7.8H5.5Z%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2214.1%22%20width%3D%223.75%22%20height%3D%222.4%22%20rx%3D%220.55%22%20fill%3D%22%23b6adff%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2217.9%22%20width%3D%223.75%22%20height%3D%222.5%22%20rx%3D%220.55%22%20fill%3D%22%23fff%22%2F%3E%3C%2Fsvg%3E" alt="">Tollarch</a>
+      <nav>
+        <a class="wide-nav" href="../index.html#quickstart">Quick Start</a>
+        <a class="wide-nav" href="../index.html#why-tollarch">What it does</a>
+        <a href="../index.html#docs" class="active">Docs</a>
+        <a href="https://github.com/caoergou/tollarch">GitHub</a>
+        <a class="lang-pill" href="../zh/site-docs/coding-budget.html" hreflang="zh-CN" lang="zh-CN">中文</a>
+      </nav>
+    </div>
+  </header>
+  <div class="docs-shell">
+    <a class="mobile-index" href="#guide-index">Browse all guides</a>
+    <aside id="guide-index" tabindex="-1" class="docs-sidebar" aria-label="Documentation navigation">
+      <div class="nav-group">
+        <p class="nav-group-title">Get started</p>
+        <ul class="nav-list">
+          <li><a href="install.html">Install Tollarch</a></li>
+          <li><a href="connect-provider.html">Connect a provider</a></li>
+          <li><a href="member-setup.html">Connect people and service accounts</a></li>
+          <li><a href="shared-budget.html">Check a shared budget</a></li>
+        </ul>
+      </div>
+      <div class="nav-group">
+        <p class="nav-group-title">Operations</p>
+        <ul class="nav-list">
+          <li><a href="limits-and-billing.html">Spending limits and costs</a></li>
+          <li><a href="coding-budget.html" class="active">Claude Code and Codex budgets</a></li>
+          <li><a href="agent-budget.html">Stop repeated charges</a></li>
+          <li><a href="inspect-request.html">Investigate a request</a></li>
+          <li><a href="upgrade-and-backup.html">Upgrade and backup</a></li>
+          <li><a href="multi-replica.html">Multiple replicas on PostgreSQL</a></li>
+        </ul>
+      </div>
+      <div class="nav-group">
+        <p class="nav-group-title">Evaluate</p>
+        <ul class="nav-list">
+          <li><a href="providers-and-clients.html">Providers and clients</a></li>
+          <li><a href="facts.html">Tollarch at a glance</a></li>
+          <li><a href="faq.html">Frequently asked questions</a></li>
+          <li><a href="comparison.html">Choosing a gateway</a></li>
+          <li><a href="litellm-alternative.html">A LiteLLM migration trial</a></li>
+          <li><a href="gateway-trial.html">Compare four gateways</a></li>
+          <li><a href="roadmap.html">Roadmap</a></li>
+          <li><a href="known-limitations.html">Known limitations</a></li>
+        </ul>
+      </div>
+      <div class="nav-group">
+        <p class="nav-group-title">Reference</p>
+        <ul class="nav-list">
+          <li><a href="api.html">HTTP API reference</a></li>
+          <li><a href="architecture.html">Architecture</a></li>
+          <li><a href="invariants.html">Engineering invariants</a></li>
+        </ul>
+      </div>
+    </aside>
+    <article class="docs-article">
+      <div class="docs-breadcrumb">Operations · <a href="https://github.com/caoergou/tollarch/blob/main/docs/guide/coding-budget.md">docs/guide/coding-budget.md</a></div>
+      <h1 id="share-a-team-budget-across-claude-code-and-codex">Share a team budget across Claude Code and Codex</h1>
+<p><a href="../zh/site-docs/coding-budget.html">简体中文</a></p>
+<p>Give each developer a separate personal key and put the people in one group with a monthly limit. The group counts eligible requests from either client. For unattended builds use an approved service account with an owner. Keep provider keys on the gateway.</p>
+<h2 id="set-the-boundary-as-an-administrator">Set the boundary as an administrator</h2>
+<ol>
+<li><a href="connect-provider.html">Connect a provider</a>. Check the model's price and the <a href="providers-and-clients.html">client formats</a> it accepts. Choose a compatible model for each tool.</li>
+<li>In <strong>Members</strong> → <strong>Groups &amp; limits</strong>, create a group for the pilot. Select <strong>Shared group limit</strong>, enter the approved monthly amount and confirm the currency. Grant only the required models. Check for exemptions and grants from other groups.</li>
+<li>Invite the two developers and add them to the group. Check <strong>Also limited by</strong> for both. Eligible spend earlier this month can already count toward the balance. <a href="limits-and-billing.html">Review the starting amount</a>.</li>
+</ol>
+<h2 id="set-up-one-client-as-a-developer">Set up one client as a developer</h2>
+<p>Follow <a href="member-setup.html">installation and sign-in</a> on your own computer. Check the gateway address and selected model. Run just the setup command for your tool and restart it.</p>
+<table>
+<thead>
+<tr>
+<th>Tool</th>
+<th>Configure</th>
+<th>Restore the previous settings</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Claude Code</td>
+<td><code>tollarch setup claude</code></td>
+<td><code>tollarch reset claude</code></td>
+</tr>
+<tr>
+<td>Codex 0.118 or later</td>
+<td><code>tollarch setup codex</code></td>
+<td><code>tollarch reset codex</code></td>
+</tr>
+</tbody>
+</table>
+<p>Run <code>tollarch status</code> to check limits. Restoring settings can send the next call to your previous provider. Revoke unused trial keys separately under <strong>Personal keys</strong>.</p>
+<h2 id="check-the-first-bill">Check the first bill</h2>
+<p><strong>Live calls can cost money.</strong> For a free walkthrough use the <a href="shared-budget.html">simulated report</a>. For a pilot, keep other traffic idle and have each person send a short message. A client can issue several model requests. Find each one under <strong>My usage</strong> and send only the request IDs privately to the administrator.</p>
+<p>After the holds clear, the administrator checks <strong>Request records</strong> and compares the increase in shared spend with the eligible settled amounts for the same period and currency. Exclude administrator probes. If a client succeeded but nothing appears, check the selected destination and account before trying again. If a cost is missing, <a href="inspect-request.html">inspect the request</a> before drawing conclusions.</p>
+      <nav class="docs-pager" aria-label="Page navigation">
+      <a class="pager-link" href="limits-and-billing.html"><small>Previous</small><strong>← Spending limits and costs</strong></a>
+      <a class="pager-link pager-next" href="agent-budget.html"><small>Next</small><strong>Stop repeated charges →</strong></a>
+      </nav>
+    </article>
+    <aside class="docs-toc" aria-label="Table of contents">
+      <p class="docs-toc-title">On this page</p>
+      <div class="toc">
+<ul>
+<li><a href="#set-the-boundary-as-an-administrator">Set the boundary as an administrator</a></li>
+<li><a href="#set-up-one-client-as-a-developer">Set up one client as a developer</a></li>
+<li><a href="#check-the-first-bill">Check the first bill</a></li>
+</ul>
+</div>
+
+    </aside>
+  </div>
+  <footer class="site-footer">
+    <div>Tollarch · A self-hosted AI gateway for your organization</div>
+    <div class="footer-links">
+      <a href="../index.html#docs">Docs</a>
+      <a href="../site-docs/invariants.html">Invariants</a>
+      <a href="../site-docs/known-limitations.html">Known Limitations</a>
+      <a href="../sitemap.xml">Sitemap</a>
+      <a href="https://github.com/caoergou/tollarch/releases">Releases</a>
+      <a href="https://github.com/caoergou/tollarch/blob/main/SECURITY.md">Security</a>
+      <a href="https://github.com/caoergou/tollarch/blob/main/LICENSE">Apache-2.0</a>
+    </div>
+  </footer>
+<script>
+document.querySelectorAll('pre > code').forEach(code => {
+  const btn = document.createElement('button');
+  const zh = document.documentElement.lang === 'zh-CN';
+  const label = zh ? '复制' : 'Copy';
+  btn.className = 'copy-btn';
+  btn.type = 'button';
+  btn.textContent = label;
+  btn.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(code.textContent.trim());
+      btn.textContent = zh ? '已复制' : 'Copied';
+    } catch {
+      btn.textContent = zh ? '请手动复制' : 'Copy manually';
+    }
+    setTimeout(() => { btn.textContent = label; }, 1800);
+  });
+  code.parentElement.appendChild(btn);
+});
+</script>
+</body>
+</html>

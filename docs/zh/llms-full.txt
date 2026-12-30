@@ -1709,6 +1709,69 @@ groups:
 
 ---
 
+Source: https://eric.run.place/tollarch/guide/coding-budget.zh-CN.md
+
+# 如何让 Claude Code 和 Codex 共用团队预算？
+
+[English](https://eric.run.place/tollarch/guide/coding-budget.md)
+
+每位开发者使用自己的个人密钥，加入同一个设置了月度共用额度的组。两个客户端通过网关发出的适用请求都计入这个组。无人值守的构建任务使用经批准、有负责人的服务账号。供应商密钥由网关保管。
+
+## 管理员设置额度
+
+1. [接入供应商](https://eric.run.place/tollarch/guide/connect-provider.zh-CN.md)，核对模型价格和[客户端所用的接口格式](https://eric.run.place/tollarch/providers-and-clients.zh-CN.md)。给每个工具选择兼容的模型。
+2. 在**成员与预算** → **分组与上限**中新建试用组。选**组共用额度**，填入批准的每月金额，核对币种。只开放所需模型，同时检查额度豁免和其他分组的授权。
+3. 邀请两名开发者入组，在两人的**同时受限于**中核对组额度。本月入组前符合条件的花费也可能计入余额。先[核对起始金额](https://eric.run.place/tollarch/guide/limits-and-billing.zh-CN.md)。
+
+## 开发者配置自己的客户端
+
+在自己的电脑上[安装并登录](https://eric.run.place/tollarch/guide/member-setup.zh-CN.md)，核对网关地址和所选模型。只运行自己所用工具对应的配置命令，然后重启客户端。
+
+| 工具 | 配置 | 恢复原设置 |
+| --- | --- | --- |
+| Claude Code | `tollarch setup claude` | `tollarch reset claude` |
+| Codex 0.118 及以上 | `tollarch setup codex` | `tollarch reset codex` |
+
+运行 `tollarch status` 检查上限。恢复设置后，下一笔请求可能发往原来的供应商。停用试用密钥时还需在**个人密钥**里单独撤销。
+
+## 核对第一笔账单
+
+**真实调用可能收费。** 如需免费演练，可以[核对模拟周报](https://eric.run.place/tollarch/guide/shared-budget.zh-CN.md)。试用时先暂停其他流量，让两个人各发一条短消息。客户端可能发出多笔模型请求。在**我的用量**里逐笔查找，只把请求 ID 私下发给管理员。
+
+预留释放后，管理员打开**请求记录**，核对同一周期、同一币种的组花费增量和计入上限的结算金额。排除管理员测试。如果客户端显示成功却找不到记录，先检查调用地址和账号再试。若费用缺失，请先[查看请求详情](https://eric.run.place/tollarch/guide/inspect-request.zh-CN.md)。
+
+---
+
+Source: https://eric.run.place/tollarch/guide/agent-budget.zh-CN.md
+
+# Agent 持续产生费用时，怎样止损和查账？
+
+[English](https://eric.run.place/tollarch/guide/agent-budget.md)
+
+发现定时任务反复产生费用时，先在调度器里停止任务。Tollarch 能限制经过网关的新请求，无法终止外部进程，也无法取消供应商已经接受的操作。
+
+## 先拦住下一笔
+
+- **任务负责人**在源头暂停重试，保留请求 ID、时间和错误码。不要公开密钥或提示词。检查任务是否还会绕过网关直连供应商。
+- **管理员**在**请求记录**里找到调用者。核实负责人后，再停用受影响的[服务账号](https://eric.run.place/tollarch/guide/member-setup.zh-CN.md)。共用这个账号的其他任务也会失去权限。保留无关人员的个人密钥。
+- **重新启动之前**，给该任务单独分配服务账号，只开放需要的模型，确认存在适用的[上限](https://eric.run.place/tollarch/guide/limits-and-billing.zh-CN.md)。面向成员的全员默认上限不覆盖服务账号。
+
+## 核对已经产生的费用
+
+用网关返回的 `X-Tollarch-Request-Id` 逐笔检查。如果给本次运行设置了新的 `X-Tollarch-Run-Id`，本次运行的请求都沿用这个标记，下一次运行再换一个。加总之前先确认哪些请求确实属于本次任务。
+
+| 观察到的情况 | 如何理解 | 下一步 |
+| --- | --- | --- |
+| 初次尝试在本地收到 `402 budget_exhausted` | 本次尝试没有供应商费用 | 重试前核对已花费、已预留和本次需要的金额。 |
+| 切换备用模型时被拒绝 | 较早的尝试可能已收费 | 检查该请求 ID 下的全部尝试。 |
+| 供应商可能已接受调用，但用量缺失 | 费用未知 | 再次执行前先核对供应商记录。 |
+
+## 只恢复尚未完成的工作
+
+[模拟周报](https://eric.run.place/tollarch/guide/shared-budget.zh-CN.md)中，第九次请求被拒时，前八次已花费 0.898 美元。从头运行可能让前八步再次产生费用。解决额度问题并确认前八步已经完成后，如果任务支持断点恢复，就从被拦下的那一步继续。在任务程序里限制重试次数，再[检查下一笔请求](https://eric.run.place/tollarch/guide/inspect-request.zh-CN.md)。
+
+---
+
 Source: https://eric.run.place/tollarch/guide/inspect-request.zh-CN.md
 
 # 排查一笔请求
@@ -2633,6 +2696,8 @@ Source: https://eric.run.place/tollarch/comparison.zh-CN.md
 
 先选一件你每周都要处理的事。给同事开通权限或排查一笔费用时，往往最容易看出不同网关的操作差异。
 
+准备换网关？可以[试迁移一个使用 LiteLLM 的小组](https://eric.run.place/tollarch/litellm-alternative.zh-CN.md)，也可以[用同一个任务试用 New API、Portkey、Bifrost 和 Tollarch](https://eric.run.place/tollarch/gateway-trial.zh-CN.md)。
+
 ## 按任务选择试用对象
 
 我们于 **2026 年 12 月 30 日** 核对了下方链接中的项目资料。表中列出建议试用的场景。我们还没有在相同条件下逐一实测这些网关。
@@ -2668,6 +2733,67 @@ Source: https://eric.run.place/tollarch/comparison.zh-CN.md
 每次试用都要记录具体版本、部署方式和许可范围，标出未能验证的步骤。例如，计划接入单点登录时，可以先查阅 [LiteLLM 管理界面的 OIDC 说明](https://docs.litellm.ai/docs/proxy/admin_ui_sso)，核对用户人数和版本对应的许可条件。
 
 Tollarch 适合想自己部署网关、由一位管理员统一开通模型访问并保管供应商凭据的组织，一个人自己用也可以。单机可以用 SQLite，你自己负责 HTTPS、备份和升级。聊天界面和收款需另行选择服务，Agent 的运行和调度也不在 Tollarch 里。
+
+---
+
+Source: https://eric.run.place/tollarch/litellm-alternative.zh-CN.md
+
+# 评估 LiteLLM 替代方案时，如何试用 Tollarch？
+
+[English](https://eric.run.place/tollarch/litellm-alternative.md)
+
+团队已经使用 LiteLLM 虚拟密钥，可以先问一个问题。组里明明还有余额，同事下一次请求为什么被拒绝？迁移客户端之前，试着用一个请求 ID 和一份导出账单向同事解释。
+
+## 先选要验证的工作方式
+
+- **在应用中直接调用库。** [LiteLLM 提供 Python SDK 和代理服务](https://github.com/BerriAI/litellm)。如果应用依赖 SDK 的特定功能，试用期间保留原有调用方式。Tollarch 作为[独立网关服务](https://eric.run.place/tollarch/guide/install.zh-CN.md)运行。
+- **集中保管供应商密钥。** LiteLLM 记录了[虚拟密钥的配置](https://docs.litellm.ai/docs/proxy/virtual_keys)。Tollarch 提供[个人和服务账号密钥](https://eric.run.place/tollarch/guide/member-setup.zh-CN.md)，支持单机使用 SQLite。先确定每个无人值守任务的密钥由谁负责。
+- **共用额度。** 对照 [LiteLLM 团队预算](https://docs.litellm.ai/docs/proxy/team_budgets)和 [Tollarch 组共用额度](https://eric.run.place/tollarch/guide/limits-and-billing.zh-CN.md)，检查正在执行的调用是否影响下一笔、未知费用如何显示、怎样查到某次尝试。
+
+以上依据是 2026 年 12 月 30 日核对的公开文档。我们没有对两款产品做性能测试，也没有验证它们的额度执行方式是否相同。
+
+## 用一个小组试迁移
+
+1. 记下原模型名、请求格式和客户端配置。保留原来的调用方式。先用测试组和模拟请求验证。
+2. 在 Tollarch 中给一名成员和一个服务账号开放一个模型。设置组共用额度，确认两个账号都受它限制。供应商密钥保留在网关。
+3. [核对周报的九次请求](https://eric.run.place/tollarch/guide/shared-budget.zh-CN.md)。示例中前八次模拟请求合计 0.898 美元，第九次在转发前被拒。管理员导出的账单应能对应到相同的请求 ID 和金额。
+4. 实际调用前先约定小额预算。让两个客户端各发一个全新的无副作用请求，核对调用身份、模型、结果和费用。一次操作可能产生多次请求。不要让两条路径重复执行生产任务。
+5. 扩大使用范围前，验证流式输出和无副作用的工具调用。如果结果、费用或权限与预期不符，恢复原客户端设置并撤销试用密钥。
+
+## 何时继续，何时暂停？
+
+如果必需的 SDK 功能、协议或账单导出未通过验证，保留当前方式。如果余额和请求记录可以核对，再让一小组成员试用 [Claude Code 或 Codex](https://eric.run.place/tollarch/guide/coding-budget.zh-CN.md)。还可以查看[其他网关的选型依据](https://eric.run.place/tollarch/comparison.zh-CN.md)。
+
+---
+
+Source: https://eric.run.place/tollarch/gateway-trial.zh-CN.md
+
+# 用同一个任务试用 New API、Portkey、Bifrost 和 Tollarch
+
+[English](https://eric.run.place/tollarch/gateway-trial.md)
+
+一位同事和一个周报任务需要使用同一个模型。周报负责人离职时，只想停用任务的访问权限。可以根据最需要解决的问题选择先试哪款网关。
+
+## 先试哪一款？
+
+| 产品 | 文档中可查的能力 | 建议亲自验证的步骤 |
+| --- | --- | --- |
+| [New API](https://github.com/QuantumNous/new-api) | 管理用户、分组、额度和用量日志。快速上手示例使用 SQLite。 | 限定令牌只能调用测试模型，再找到相应的用量记录。 |
+| [Portkey Gateway](https://github.com/Portkey-AI/gateway) | 用 npx 本地启动，支持从 OpenAI SDK 接入。 | 在测试客户端切换地址，检查模型名、返回格式和流式输出。 |
+| [Bifrost](https://github.com/maximhq/bifrost) | 虚拟密钥和分层预算管理。 | 让两个密钥共用预算，同时发起请求，记录当时生效的上限。 |
+| [Tollarch](https://eric.run.place/tollarch/guide/member-setup.zh-CN.md) | 个人和服务账号可以[共用组额度](https://eric.run.place/tollarch/guide/limits-and-billing.zh-CN.md)。 | 停用测试服务账号，确认成员仍能正常发出新请求。 |
+
+资料核对日期为 2026 年 12 月 30 日。右栏是试用建议，尚未进行横向实测。选型时请确认所需功能对应的版本和许可，参阅[部署与登录方式对照](https://eric.run.place/tollarch/comparison.zh-CN.md)。
+
+## 试用时记什么？
+
+使用模拟请求或已获批准的测试预算。记下版本、启用的功能和模型价格，按调用者分别记录。每次尝试都记下当时适用的规则、预留金额、结果、实际结算金额以及可用于核对导出记录的编号。无法确定的金额保留为未知。
+
+例如只剩 5 美元时，无法同时容纳两笔各 3 美元的预留。观察两笔请求是否都到达供应商，其中是否有一笔等待或被拦截，结算后余额又是多少。仅凭设置页上的预算字段无法回答这些问题。
+
+## 关闭原调用方式之前
+
+只撤销周报任务的试用凭据。确认成员还能调用模型，之前周报产生的费用仍能查到归属。若需要给所有人换密钥，就要把这项影响计入迁移成本。参阅[如何排查任务的意外开销](https://eric.run.place/tollarch/guide/agent-budget.zh-CN.md)。
 
 ---
 

@@ -105,7 +105,7 @@ class PublishedDocs(unittest.TestCase):
             self.assertEqual(re.findall(r"^Source: (.+)$", bundle, re.M), guides)
             suffix = ".zh-CN" if folder else ""
             self.assertIn(f"({site}guide/limits-and-billing{suffix}.md)", bundle)
-            for name in ("facts", "faq"):
+            for name in ("facts", "faq", "gateway-trial", "litellm-alternative", "guide/coding-budget", "guide/agent-budget"):
                 self.assertIn(f"{site}{name}{suffix}.md", guides)
             for fact in ("Apache-2.0", "OIDC", "SQLite", "PostgreSQL", "X-Tollarch-Request-Id"):
                 self.assertIn(fact, (DOCS / f"facts{suffix}.md").read_text(encoding="utf-8"))

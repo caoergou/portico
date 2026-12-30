@@ -87,6 +87,8 @@
         <p class="nav-group-title">日常管理</p>
         <ul class="nav-list">
           <li><a href="limits-and-billing.html">花费上限与费用</a></li>
+          <li><a href="coding-budget.html">Claude Code 和 Codex 预算</a></li>
+          <li><a href="agent-budget.html">排查 Agent 持续扣费</a></li>
           <li><a href="inspect-request.html">排查请求</a></li>
           <li><a href="upgrade-and-backup.html">升级与备份</a></li>
           <li><a href="multi-replica.html">PostgreSQL 多副本部署</a></li>
@@ -99,6 +101,8 @@
           <li><a href="facts.html">产品概览</a></li>
           <li><a href="faq.html">常见问题</a></li>
           <li><a href="comparison.html" class="active">网关选型</a></li>
+          <li><a href="litellm-alternative.html">试用 LiteLLM 替代方案</a></li>
+          <li><a href="gateway-trial.html">四款网关试用指南</a></li>
           <li><a href="roadmap.html">路线图</a></li>
           <li><a href="known-limitations.html">已知限制</a></li>
         </ul>
@@ -117,6 +121,7 @@
       <h1 id="怎样为团队选择-ai-网关">怎样为团队选择 AI 网关</h1>
 <p><a href="../../site-docs/comparison.html">English</a></p>
 <p>先选一件你每周都要处理的事。给同事开通权限或排查一笔费用时，往往最容易看出不同网关的操作差异。</p>
+<p>准备换网关？可以<a href="litellm-alternative.html">试迁移一个使用 LiteLLM 的小组</a>，也可以<a href="gateway-trial.html">用同一个任务试用 New API、Portkey、Bifrost 和 Tollarch</a>。</p>
 <h2 id="按任务选择试用对象">按任务选择试用对象</h2>
 <p>我们于 <strong>2026 年 12 月 30 日</strong> 核对了下方链接中的项目资料。表中列出建议试用的场景。我们还没有在相同条件下逐一实测这些网关。</p>
 <table>
@@ -212,7 +217,7 @@
 <p>Tollarch 适合想自己部署网关、由一位管理员统一开通模型访问并保管供应商凭据的组织，一个人自己用也可以。单机可以用 SQLite，你自己负责 HTTPS、备份和升级。聊天界面和收款需另行选择服务，Agent 的运行和调度也不在 Tollarch 里。</p>
       <nav class="docs-pager" aria-label="文章导航">
       <a class="pager-link" href="faq.html"><small>上一篇</small><strong>← 常见问题</strong></a>
-      <a class="pager-link pager-next" href="roadmap.html"><small>下一篇</small><strong>路线图 →</strong></a>
+      <a class="pager-link pager-next" href="litellm-alternative.html"><small>下一篇</small><strong>试用 LiteLLM 替代方案 →</strong></a>
       </nav>
     </article>
     <aside class="docs-toc" aria-label="本页目录">

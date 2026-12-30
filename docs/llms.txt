@@ -14,6 +14,8 @@
 ## Operations
 
 - [Spending limits and costs](https://eric.run.place/tollarch/guide/limits-and-billing.md) — Set a shared group limit for a teammate and an agent. Check the bill.
+- [Claude Code and Codex budgets](https://eric.run.place/tollarch/guide/coding-budget.md) — Share one limit across coding clients and verify the bill.
+- [Stop repeated charges](https://eric.run.place/tollarch/guide/agent-budget.md) — Contain repeated calls and resume only unfinished work.
 - [Investigate a request](https://eric.run.place/tollarch/guide/inspect-request.md) — Check when to retry a 402 or look up a request ID and its cost.
 - [Upgrade and backup](https://eric.run.place/tollarch/guide/upgrade-and-backup.md) — Back up your database and sealing key before upgrading.
 - [Multiple replicas on PostgreSQL](https://eric.run.place/tollarch/guide/multi-replica.md) — Review the 3-replica acceptance bounds, limits and Helm values.
@@ -24,6 +26,8 @@
 - [Tollarch at a glance](https://eric.run.place/tollarch/facts.md) — Check license, sign-in, storage and spending controls.
 - [Frequently asked questions](https://eric.run.place/tollarch/faq.md) — Understand shared balances, refusals and charges.
 - [Choosing a gateway](https://eric.run.place/tollarch/comparison.md) — Try the same onboarding and cost checks across gateways.
+- [A LiteLLM migration trial](https://eric.run.place/tollarch/litellm-alternative.md) — Test key ownership, shared spending and rollback before changing clients.
+- [Compare four gateways](https://eric.run.place/tollarch/gateway-trial.md) — Plan a trial with New API, Portkey, Bifrost or Tollarch.
 - [Roadmap](https://eric.run.place/tollarch/roadmap.md) — Check what you can try, what needs verification and what comes next.
 - [Known limitations](https://eric.run.place/tollarch/known-limitations.md) — Review deployment, billing, and privacy considerations.
 

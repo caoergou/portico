@@ -4,6 +4,8 @@
 
 Start with a task you do every week. Try onboarding a teammate or investigating a bill to see where the workflows differ.
 
+Considering a change? [Try a small migration from LiteLLM](litellm-alternative.md) or [compare New API, Portkey, Bifrost and Tollarch on one task](gateway-trial.md).
+
 ## Shortlist by task
 
 We checked the linked project documentation on **30 December 2026**. The table suggests what to try. We have not tested these gateways side by side.
