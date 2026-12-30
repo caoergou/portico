@@ -64,10 +64,18 @@ export function ModelRow({ model, d, accounts, refresh, open }: RowProps) {
   React.useEffect(() => () => flight.current?.abort(), [])
   const suppliers = suppliersOf(model, d, accounts)
   const first = firstSupplier(model, suppliers)
-  // Without a name the supplier falls back to an internal ID. Keep it out of the list.
-  const label = (supplier: Supplier) => supplier.account?.name || d.channel_status[supplier.row.routes[0].id]?.supplier_name
-    ? rowName(supplier) : ""
-  const provider = first && label(first)
+  // A literal account name can look exactly like another name with its model in parentheses.
+  // In that row, give every model its own labelled line, including the first choice.
+  const visible = (text: string) => text.trim().replace(/\s+/g, " ")
+  const names = new Set(suppliers.map(s => visible(s.name)))
+  const separate = suppliers.some(s => s.detail && names.has(visible(rowName(s))))
+  function label(supplier: Supplier, suffix = "") {
+    // Without a name the supplier falls back to an internal ID. Keep it out of the list.
+    if (!supplier.account?.name && !d.channel_status[supplier.row.routes[0].id]?.supplier_name) return null
+    if (!separate) return rowName(supplier) + suffix
+    return <>{supplier.name}{suffix} <span className="block">{t("models.model")} <code>{supplier.detail || supplier.row.upstream}</code></span></>
+  }
+  const provider = first && label(first, owners > 1 ? " +" + count(owners - 1) : "")
   const price = listPrice(s)
   const requests = s.requests_30d
   const success = s.success_rate_30d
@@ -120,8 +128,7 @@ export function ModelRow({ model, d, accounts, refresh, open }: RowProps) {
               links[links.indexOf(event.currentTarget) + (event.key === "ArrowDown" ? 1 : -1)]?.focus()
             }}>{key}</a>
           <p className="text-xs wrap-anywhere text-muted-foreground">
-            {provider ? provider + (owners > 1 ? " +" + count(owners - 1) : "")
-              : owners === 1 ? t("models.single") : t("models.providers", owners)}
+            {provider || (owners === 1 ? t("models.single") : t("models.providers", owners))}
             {s.retired && " · " + t("vendors.retired")}
           </p>
           <TotalTime summary={s} />
@@ -149,7 +156,7 @@ export function ModelRow({ model, d, accounts, refresh, open }: RowProps) {
           const { status } = other.status
           const name = label(other)
           return <div key={other.key} data-other-state={status} className="text-xs wrap-anywhere">
-            <StateDot state={status}>{stateText(t, status)}{name && " · " + name}</StateDot>
+            <StateDot state={status}>{stateText(t, status)}{name && <> · {name}</>}</StateDot>
           </div>
         })}
         {failedTest instanceof PortalError ? <PortalErrorView error={failedTest} /> : !testing && (

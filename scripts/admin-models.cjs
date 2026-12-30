@@ -624,6 +624,53 @@ test('the list tells the first choice and a namesake apart by model, then by hos
   assert.doesNotMatch(unnamed, /team&lt;1&gt;|peer/)
 })
 
+for (const { rows, note, locale, expectedNote, labels } of [
+  {
+    rows: [['Lab', 'live-v1', 'working'], ['Lab', 'standby-v2', 'disabled'], ['Lab (standby-v2)', 'standby-v3', 'disabled']],
+    locale: 'en', expectedNote: '',
+    labels: ['Lab +2 Model live-v1', 'Disabled · Lab Model standby-v2', 'Disabled · Lab (standby-v2) Model standby-v3'],
+  },
+  {
+    rows: [['Lab (standby-v2)', 'live-v1', 'working'], ['Reserve', 'fallback', 'failing'],
+      ['Lab', 'standby-v2', 'disabled'], ['Lab', 'standby-v3', 'disabled']],
+    note: 'backup_failing', locale: 'zh-CN', expectedNote: '首选正常，备用异常',
+    labels: ['Lab (standby-v2) +3 模型 live-v1', '已停用 · Lab 模型 standby-v2', '已停用 · Lab 模型 standby-v3'],
+  },
+  {
+    rows: [['Lab', 'shared', 'failing'], ['Reserve', 'fallback', 'working'],
+      ['Lab', 'shared', 'disabled'], ['Lab (shared · east.test)', 'standby-v3', 'disabled']],
+    note: 'backup_working', locale: 'en', expectedNote: 'First choice failing, backup working',
+    labels: ['Lab +3 Model shared · east.test', 'Disabled · Lab Model shared · west.test', 'Disabled · Lab (shared · east.test) Model standby-v3'],
+  },
+]) test('the list separates a literal name from another provider’s model details: ' + (note ?? 'no note'), async () => {
+  const ModelRow = await modelRowWithTooltip()
+  const { catalog, validAccounts, validDirectory } = await load('pages/models/data.ts')
+  const channels = rows.map(([, upstream_model, state], i) => ({
+    ...routes[0], id: 'route-' + i, priority: 10 - i, upstream_model, enabled: state !== 'disabled',
+    base_url: 'https://' + (i ? 'west' : 'east') + '.test/private',
+  }))
+  const providers = rows.map(([name], i) => ({
+    ...fullAccount({ id: 'account-' + i, name }, [channels[i]]), base_url: channels[i].base_url,
+  }))
+  const summary = { ...model.s, first_supplier: { connection_id: providers[0].id, upstream_model: rows[0][1] },
+    supplier_status: rows[0][2], supplier_note: note }
+  const directory = { ...d, channels, model_summaries: { alias: summary },
+    channel_status: Object.fromEntries(channels.map((r, i) =>
+      [r.id, { state: r.enabled ? 'ready' : 'disabled', connection_id: providers[i].id, supplier_name: providers[i].name }])),
+    route_stats: Object.fromEntries(channels.map(r => [r.id, { requests: 0, price }])),
+    suppliers: rows.map(([, upstream, state], i) => status('alias', providers[i].id, upstream, state,
+      [format(channels[i].id, channels[i].protocol, state)])) }
+  assert.ok(validDirectory(directory))
+  assert.ok(validAccounts({ connections: providers }))
+  const [item] = catalog(directory, providers)
+  const html = markup(ModelRow, { d: directory, accounts: providers, model: item }, locale)
+  const first = html.match(/data-row-main=.*?<p\b[^>]*>(.*?)<\/p>/)[1]
+  const disabled = [...html.matchAll(/data-other-state="disabled"[^>]*>(.*?)<\/div>/g)].map(m => m[1])
+  assert.deepEqual([first, ...disabled].map(value => value.replace(/<[^>]+>/g, '')), labels)
+  assert.equal(html.match(/data-row-result=""[^>]*>(.*?)<\/p>/)[1], expectedNote)
+  assert.doesNotMatch(html, /private|account-\d|route-\d/)
+})
+
 test('an old address opens the model at the provider that holds the route', async t => {
   const { default: Models } = await load('pages/models.tsx')
   network(t, ({ path }) => path.endsWith('/channels') ? { ...rowDirectory, model_summaries: { alias: rowModel.s } }
