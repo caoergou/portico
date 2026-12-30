@@ -401,7 +401,7 @@ func (l *Ledger) SharesStore(st LedgerStore) bool {
 		return false
 	}
 	rt := reflect.TypeOf(st)
-	if reflect.TypeOf(attached) != rt || !rt.Comparable() {
+	if reflect.TypeOf(attached) != rt || rt.Kind() != reflect.Pointer {
 		return false
 	}
 	return attached == st

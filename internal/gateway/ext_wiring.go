@@ -162,7 +162,7 @@ func (g *Gateway) beginIntent(ctx context.Context, c *Call, intent meter.Attempt
 }
 
 func (g *Gateway) canFoldIntent() bool {
-	return g != nil && g.Ledger != nil && g.Access != nil && g.Ledger.HasStore() && g.Ledger.SharesStore(g.Access.SQLiteStore())
+	return g != nil && g.Ledger != nil && g.Access != nil && g.Ledger.HasStore() && g.Ledger.SharesStore(g.Access.Store())
 }
 
 func (g *Gateway) recordFoldedIntent(c *Call, id string, intent meter.AttemptIntent) {

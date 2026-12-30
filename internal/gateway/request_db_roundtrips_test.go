@@ -349,9 +349,10 @@ func TestModelRequestDBRoundTrips(t *testing.T) {
 		t.Logf("chat_monthly before=%+v after=%+v", *before, after)
 		// model_group_policies/capability_grants=2 come from LEFT JOINs inside the 2 live modelPrincipal queries (0 extra round trips).
 		// quota_settings=3: 1 batched quota/exemption read + 2 subscription_only boundary reads (channelCandidates + checkSubscription).
-		// Selects=20 reflects SQLite's compound AuthSelect AST node on reserveTotals' single UNION ALL query (+1 vs separate queries);
-		// real statement count before provider dropped via folded reservation+intent (Commits 3->2, Transactions 6->4), coalesced
-		// release+hold lookup, and UNION ALL reserveTotals. Settlement adds 0 Selects and 2 Deletes (down from 3 Selects, 4 Deletes).
+		// Selects=20 reflects SQLite's AuthSelect AST callbacks on reserveTx's coalesced EXISTS/_probe query (+1 vs separate
+		// queries) alongside reserveTotals' single UNION ALL; real statement count before provider dropped via folded
+		// reservation+intent (Commits 3->2, Transactions 6->4), coalesced release+hold lookup, and UNION ALL reserveTotals.
+		// Settlement adds 0 Selects and 2 Deletes (down from 3 Selects, 4 Deletes).
 		assertBounds(t, "before-provider", *before, 3, 1, 4, 4, 3, 2, 2, 20, 41, 2)
 		assertBounds(t, "after-reply", after, 3, 1, 4, 4, 3, 2, 2, 20, 79, 3)
 		assertTxBounds(t, "before-provider", *before, 4, 2)
