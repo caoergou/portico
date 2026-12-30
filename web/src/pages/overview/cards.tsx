@@ -242,7 +242,6 @@ export function MembersCard({
   const { utc } = useTime()
   const rows = overview.by_person
   const shown = showAll ? rows : rows.slice(0, TOP_MEMBERS_SHOWN)
-  const top = Math.max(0, ...rows.map((person) => confirmedUSD(person.cost, person.pending_cost_rows) ?? 0))
   const directory = people && groups ? new Map(people.map((person) => [person.user, person])) : null
   const limits = people && groups ? memberMonthlyLimits(people, groups) : null
   const adminGroup = t("overview.flow.admin_group")
@@ -310,7 +309,6 @@ export function MembersCard({
                   // The part of this month that does not count, when the amount above holds it.
                   const ofIt = month !== null ? confirmedInCurrency(own?.not_counted, 0, limitCurrency) : null
                   const groupNames = entry?.groups ?? []
-                  const share = top > 0 && usd !== null ? Math.min(100, Math.max(0, (usd / top) * 100)) : 0
                   return (
                     <TableRow key={person.user}>
                       <TableCell className="min-w-0 whitespace-normal">
@@ -331,9 +329,6 @@ export function MembersCard({
                       <TableCell className="text-right tabular-nums">{formatCount(person.calls, locale)}</TableCell>
                       <TableCell className="text-right tabular-nums max-sm:pr-0">
                         <span className="font-semibold">{usd === null ? t("overview.amount_unknown") : formatUSD(usd)}</span>
-                        {share > 0 && !verdict && (
-                          <HairlineBar pct={share} tone="primary" className="mt-1 ml-auto w-20 sm:hidden" />
-                        )}
                       </TableCell>
                       <TableCell className="hidden text-right whitespace-normal sm:table-cell">
                         <div className="flex flex-col items-end gap-1.5 text-xs">

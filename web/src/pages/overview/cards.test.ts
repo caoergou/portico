@@ -147,6 +147,19 @@ const english = () => {
 const cell = (html: string) => html.split("<td").at(-1) ?? ""
 const colors = (html: string) => [...new Set(html.match(/(?:text|fill)-(?:destructive|warning)/g))].sort()
 
+it("keeps a shared limit warning separate from the spend for the selected dates", () => {
+  const pool = { ...limit, layer: "group_pool", label: "Data", period: "monthly", state: "near", used_percent: 90 }
+  const row = { user: "a", name: "A", calls: 18, cost: { USD: 0.57 }, pending_cost_rows: 0 }
+  const html = renderToStaticMarkup(createElement(I18nProvider, null, createElement(MembersCard, {
+    overview: { by_person: [row], budget: {} } as unknown as Overview, people: null, groups: null,
+    months: new Map([["a", { limits: [pool], limit_state: "near" }]]) as never, showAll: true, onShowAll: vi.fn(),
+  })))
+  const [, name, , spend] = html.split("<td")
+  expect(name).toContain("Near limit · This month · Shared by Data")
+  expect(spend).toContain("$0.57")
+  expect(spend).not.toContain("<svg")
+})
+
 it("says what refuses requests now, for how long and who shares it, as Members does", () => {
   english()
   const month = { ...limit, limit: 50_000_000, spent: 5_000_000, used_percent: 10 }
