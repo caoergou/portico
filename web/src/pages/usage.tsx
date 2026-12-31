@@ -157,6 +157,8 @@ function History({ hash, rawSearch, admin }: { hash: string; rawSearch: string; 
   const { active } = sessionMode(hash)
   const [live, reloadLive] = React.useReducer(n => n + 1, 0)
   const [sessionsRefresh, reloadSessions] = React.useReducer(n => n + 1, 0)
+  const [liveBusy, setLiveBusy] = React.useState(false)
+  const [sessionsBusy, setSessionsBusy] = React.useState(false)
   const [filter, setFilter] = React.useState<Filter>(() => parseUsageFilter(rawSearch))
   const [page, setPage] = React.useState(() => usagePage(rawSearch))
   // Every period ends today. A refresh or another filter finds out which day that is.
@@ -323,8 +325,9 @@ function History({ hash, rawSearch, admin }: { hash: string; rawSearch: string; 
   const readSessions = () => { renew(); reloadLive(); reloadSessions() }
 
   return (
-    <PortalPage ref={scroller} testId="usage-page" title={t("nav.usage")} refresh={active ? { onClick: readSessions } : {
-      busy: loading, onClick: () => { refresh(); catalog.reload(); reloadLive() },
+    <PortalPage ref={scroller} testId="usage-page" title={t("nav.usage")} refresh={active ? { busy: liveBusy || sessionsBusy, onClick: readSessions } : {
+      busy: loading || limits.loading || catalog.loading || !!catalog.refreshing,
+      onClick: () => { refresh(); catalog.reload(); reloadLive() },
       every: demoVersion ? undefined : { seconds: auto, choices: [15, 30, 60], change: n => { setAuto(n); writePref(AUTO, String(n)) } },
     }}>
       {!hasPortalKey() && (
@@ -352,13 +355,14 @@ function History({ hash, rawSearch, admin }: { hash: string; rawSearch: string; 
       )}
       {active ? (
         <div className="space-y-4">
-          <LiveSessions scope="portal" refresh={live} onPauseChange={reloadSessions} />
+          <LiveSessions scope="portal" refresh={live} onPauseChange={reloadSessions} onBusy={setLiveBusy} />
           <Sessions
             scope="portal"
             period={rangeDayBounds(filter.range, now, time.zone)}
             periodControl={periodControl}
             refresh={sessionsRefresh}
             onPauseChange={reloadLive}
+            onBusy={setSessionsBusy}
             inlineRequest={(step) => <StepDetails step={step} admin={admin} />}
           />
         </div>

@@ -140,7 +140,7 @@ export class PortalReads {
     for (const key of paths) {
       this.active.set(key, control)
       const previous = this.answers.get(key)
-      if (previous?.data) this.answers.set(key, { ...previous, refreshing: true })
+      if (previous) this.answers.set(key, { ...previous, refreshing: true })
     }
     const notify = () => paths.forEach(key => this.listeners.get(key)?.forEach(fn => fn()))
     notify()

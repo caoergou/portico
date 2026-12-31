@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { useI18n } from "@/i18n"
 import { portalJSON, PortalError, usePortal } from "@/lib/portal"
-import { useRefresh } from "@/lib/use-refresh"
+import { useReadBusy, useRefresh } from "@/lib/use-refresh"
 import { usePreview } from "../plugin-preview"
 import { approvalStatus, subscriptionAccountLabel } from "./approval-status"
 import type { Account } from "./contract"
@@ -23,7 +23,7 @@ type Store = {
   catalog_error?: string; catalog_unreadable?: number; catalog_bad_signature?: number; catalog_rejected?: number
   revision: number; providers: Offer[]; reports: Report[]
 }
-type Props = { accounts: Account[]; ids?: string[]; focusAccount?: string; /** Counts the clicks on the refresh button of the page. */ turn?: number }
+type Props = { accounts: Account[]; ids?: string[]; focusAccount?: string; /** Counts the clicks on the refresh button of the page. */ turn?: number; onBusy?: (busy: boolean) => void }
 type Action = "pause" | "preload" | "connect" | "disconnect"
 type Change = { action: Action; plugin: string; link?: string; source?: string; acknowledge_risk?: boolean; accounts?: { id: string; revision: number }[] }
 type Update = (change: Change) => void
@@ -105,10 +105,11 @@ export function SubscriptionProviders(props: Props) {
   </details>
 }
 
-function Providers({ accounts, ids, focusAccount, turn }: Props) {
+function Providers({ accounts, ids, focusAccount, turn, onBusy }: Props) {
   const { t } = useI18n()
-  const { data, error, reload, refreshing, refresh } = useReports(true)
+  const { data, error, loading, reload, refreshing, refresh } = useReports(true)
   useRefresh(turn, refresh)
+  useReadBusy(onBusy, loading || !!refreshing)
   const [q, setQuery] = React.useState("")
   const [busy, setBusy] = React.useState(false)
   const [failure, setFailure] = React.useState<Error>()

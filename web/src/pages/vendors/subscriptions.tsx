@@ -11,8 +11,8 @@ import { ModelControls, PauseAction, useSubscriptionControls } from "./subscript
 import { SubscriptionDecision } from "./subscription-decision"
 import { SubscriptionProviders } from "./subscription-providers"
 
-type Props = { accounts: Account[]; usage: boolean; refresh: () => void; turn: number }
-export function Subscriptions({ accounts, usage, refresh, turn }: Props) {
+type Props = { accounts: Account[]; usage: boolean; refresh: () => void; turn: number; onReportsBusy?: (busy: boolean) => void }
+export function Subscriptions({ accounts, usage, refresh, turn, onReportsBusy }: Props) {
   const { t } = useI18n()
   const params = new URLSearchParams(globalThis.location?.search)
   const [query, setQuery] = React.useState(() => params.get("find") ?? "")
@@ -53,7 +53,7 @@ export function Subscriptions({ accounts, usage, refresh, turn }: Props) {
       <span className="font-medium wrap-anywhere">{focused ? subscriptionAccountLabel(focused, accounts) : t("vendors.missing")}</span>
       <Button variant="ghost" onClick={() => navigate(usage ? "usage" : "access")}>{t("vendors.subContext")}</Button>
     </div>}
-    {selected && !focused ? null : usage ? <SubscriptionProviders accounts={accounts} focusAccount={focused?.id} turn={turn} /> : !plans.length ? <PortalEmpty title={t("vendors.noSubs")} description={t("vendors.createPlan")}>
+    {selected && !focused ? null : usage ? <SubscriptionProviders accounts={accounts} focusAccount={focused?.id} turn={turn} onBusy={onReportsBusy} /> : !plans.length ? <PortalEmpty title={t("vendors.noSubs")} description={t("vendors.createPlan")}>
       {add}
     </PortalEmpty> : <>
       {plans.length > 1 && <SearchBox value={query} onChange={setQuery} label={t("vendors.subSearch")} fill />}

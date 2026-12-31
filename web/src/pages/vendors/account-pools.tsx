@@ -34,7 +34,7 @@ export function usePoolFilter(id: string | null) {
   const { error, reload } = read
   const pool = useLastGood(read)?.pools.find(p => p.id === id)
   // The last answer can be older than the pool, so only a new one says that it is gone.
-  return { loading: !!id && !pool && read.loading, error, reload, pool }
+  return { loading: !!id && !pool && read.loading, busy: read.loading, error, reload, pool }
 }
 
 export function AccountPools(props: Props & { onMembershipChange?: () => void }) {
