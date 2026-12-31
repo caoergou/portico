@@ -917,12 +917,12 @@ When a spending limit applies, Tollarch allows recognized, priced, same-protocol
 
 Configure bounds under `hosted_search` in YAML or via environment variables:
 
-| Setting | Environment variable | Default | Allowed range |
-| --- | --- | --- | --- |
-| `hosted_search.default_cap` | `TOLLARCH_HOSTED_SEARCH_DEFAULT_CAP` | `8` (wire-capped) / `10` (non-wire-capped) | `1`–`max_cap` |
-| `hosted_search.max_cap` | `TOLLARCH_HOSTED_SEARCH_MAX_CAP` | `20` | `1`–`100` |
-| `hosted_search.context_buffer_tokens_per_search` | `TOLLARCH_HOSTED_SEARCH_CONTEXT_BUFFER_TOKENS` | `8192` | `0`–`262144` |
-| `hosted_search.strict_zero_overdraft` | `TOLLARCH_HOSTED_SEARCH_STRICT_ZERO_OVERDRAFT` | `false` | `true` / `false` |
+| Setting (YAML / env) | Default | Allowed range |
+| --- | --- | --- |
+| `hosted_search.default_cap` / `TOLLARCH_HOSTED_SEARCH_DEFAULT_CAP` | `8` (wire-capped) / `10` (non-wire-capped) | `1`–`max_cap` |
+| `hosted_search.max_cap` / `TOLLARCH_HOSTED_SEARCH_MAX_CAP` | `20` | `1`–`100` |
+| `hosted_search.context_buffer_tokens_per_search` / `TOLLARCH_HOSTED_SEARCH_CONTEXT_BUFFER_TOKENS` | `8192` | `0`–`262144` |
+| `hosted_search.strict_zero_overdraft` / `TOLLARCH_HOSTED_SEARCH_STRICT_ZERO_OVERDRAFT` | `false` | `true` / `false` |
 
 Anthropic Messages reports a cumulative `usage.server_tool_use.web_search_requests`. OpenAI Responses reports completed `web_search_call` items with action `search` (repeated item IDs count once). Gemini extracts the query count from `groundingMetadata.webSearchQueries` without storing query text.
 
