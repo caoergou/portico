@@ -29,7 +29,7 @@ On local directories (`LocalDirSink`):
 
 ## Record Schema (`arc0/v1`)
 
-`arc0/v1` is a versioned JSON object designed as a strict superset of legacy gateway archive records. Unknown fields from future versions may be ignored by older readers; missing fields remain empty/omitted rather than coerced to fabricated zeros (`INV-03`).
+`arc0/v1` is a versioned JSON object. Unknown fields from future versions may be ignored by older readers; missing fields remain empty/omitted rather than coerced to fabricated zeros (`INV-03`).
 
 ```json
 {
@@ -75,10 +75,6 @@ On local directories (`LocalDirSink`):
 
 - `complete`: full request and final response captured and persisted.
 - `incomplete`: response or sink write did not finish cleanly; `incomplete_reason` records why (for example, mid-response write failure or truncated stream).
-
-### Legacy Record Compatibility
-
-Legacy unversioned records produced by an earlier gateway omit `schema_version` and may use simpler field names (`prompt` / `request_body`, `reply` / `response_body`, `key`, `user`, `created_at`). `LegacyReader` normalizes legacy records into the `arc0/v1` `Record` struct on read while preserving original identity fields so callers query legacy and `arc0/v1` records through one interface.
 
 ## Integrity Tiers
 

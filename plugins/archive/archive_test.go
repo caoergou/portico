@@ -420,35 +420,23 @@ func TestLocalDirSinkRoundTripAndPermissions(t *testing.T) {
 	}
 }
 
-func TestLegacyReaderReadsLegacyAndARC0Records(t *testing.T) {
+func TestReaderQueriesARC0RecordsByTimeAndIdentity(t *testing.T) {
 	dir := t.TempDir()
 	ts := time.Date(2026, 11, 1, 9, 0, 0, 0, time.UTC)
 
-	// Write a legacy unversioned record.
-	legacyDir := filepath.Join(dir, "legacy")
-	if err := os.MkdirAll(legacyDir, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	legacy := LegacyRecord{
-		RequestID: "req-legacy-1",
-		CreatedAt: ts,
-		User:      "alice",
-		Key:       "k-old",
-		Model:     "gpt-4",
-		Prompt:    "old prompt with sk-secret1234567890",
-		Reply:     "old reply",
-		Headers:   map[string]string{"Authorization": "Bearer oldsecretvalue123"},
-	}
-	data, err := json.Marshal(legacy)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(legacyDir, "req-legacy-1.json"), data, 0o600); err != nil {
+	sink := NewLocalDirSink(dir)
+	if err := sink.Write(context.Background(), Record{
+		RequestID:    "req-arc0-first",
+		Timestamp:    ts,
+		Principal:    "alice",
+		KeyID:        "k-old",
+		Model:        "gpt-4",
+		Messages:     []Message{{Role: "user", Content: "first prompt with sk-secret1234567890"}},
+		ResponseText: "first reply",
+	}); err != nil {
 		t.Fatal(err)
 	}
 
-	// Write a modern ARC0 record for the same principal.
-	sink := NewLocalDirSink(dir)
 	if err := sink.Write(context.Background(), Record{
 		RequestID:      "req-arc0-1",
 		Timestamp:      ts.Add(time.Hour),
@@ -462,26 +450,26 @@ func TestLegacyReaderReadsLegacyAndARC0Records(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	lr := &LegacyReader{Root: dir}
+	reader := NewReader(dir)
 
-	// Legacy file alone queried with time range before ARC0 record.
-	gotLegacy, err := lr.Query(Query{
+	// Time range before the second ARC0 record returns only the first, redacted.
+	gotFirst, err := reader.Query(Query{
 		Principal: "alice",
 		Until:     ts.Add(time.Minute),
 		View:      ViewText,
 	})
 	if err != nil {
-		t.Fatalf("legacy query failed: %v", err)
+		t.Fatalf("time-range query failed: %v", err)
 	}
-	if len(gotLegacy) != 1 || gotLegacy[0].RequestID != "req-legacy-1" {
-		t.Fatalf("expected 1 legacy record, got %+v", gotLegacy)
+	if len(gotFirst) != 1 || gotFirst[0].RequestID != "req-arc0-first" {
+		t.Fatalf("expected 1 ARC0 record, got %+v", gotFirst)
 	}
-	if strings.Contains(gotLegacy[0].Messages[0].Content, "sk-secret1234567890") {
-		t.Fatalf("legacy prompt was not redacted: %q", gotLegacy[0].Messages[0].Content)
+	if strings.Contains(gotFirst[0].Messages[0].Content, "sk-secret1234567890") {
+		t.Fatalf("prompt was not redacted: %q", gotFirst[0].Messages[0].Content)
 	}
 
-	// Filter by external_id / fingerprint returns only ARC0 record.
-	gotARC0, err := lr.Query(Query{
+	// Filter by external_id / fingerprint returns only the matching ARC0 record.
+	gotMatch, err := reader.Query(Query{
 		Principal:   "alice",
 		ExternalID:  "ext-99",
 		Fingerprint: "fp-99",
@@ -490,8 +478,41 @@ func TestLegacyReaderReadsLegacyAndARC0Records(t *testing.T) {
 	if err != nil {
 		t.Fatalf("arc0 query failed: %v", err)
 	}
-	if len(gotARC0) != 1 || gotARC0[0].RequestID != "req-arc0-1" {
-		t.Fatalf("expected 1 ARC0 record, got %+v", gotARC0)
+	if len(gotMatch) != 1 || gotMatch[0].RequestID != "req-arc0-1" {
+		t.Fatalf("expected 1 ARC0 record, got %+v", gotMatch)
+	}
+}
+
+func TestReaderRejectsRecordsWithoutSchemaVersion(t *testing.T) {
+	cases := []struct {
+		name string
+		body string
+	}{
+		{
+			name: "old fields without schema_version",
+			body: `{"request_id":"req-unversioned-1","created_at":"2026-11-01T09:00:00Z","user":"alice","key":"k-old","prompt":"old prompt","reply":"old reply"}`,
+		},
+		{
+			name: "ARC0 fields without schema_version",
+			body: `{"request_id":"req-unversioned-2","principal":"alice","key_id":"k-old","status":"complete"}`,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			recordDir := filepath.Join(dir, "p=alice", "k=k-old", "dt=2026-11-01")
+			if err := os.MkdirAll(recordDir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(recordDir, "record.json"), []byte(tc.body), 0o600); err != nil {
+				t.Fatal(err)
+			}
+
+			reader := NewReader(dir)
+			if _, err := reader.Query(Query{Principal: "alice"}); !errors.Is(err, ErrMissingSchemaVersion) {
+				t.Fatalf("expected ErrMissingSchemaVersion, got %v", err)
+			}
+		})
 	}
 }
 
