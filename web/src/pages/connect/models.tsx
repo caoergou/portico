@@ -111,6 +111,8 @@ type CatalogProps = {
   requests?: MemberRequest[]
   onRequested?: (capabilityId: string, reason: string) => void
   onRun: () => void
+  /** Whether the trial form holds edited text that closing the panel would lose. */
+  onTrial?: (draft: boolean) => void
 }
 
 export function ModelName({ model, show }: { model: Model; show: boolean }) {
@@ -119,7 +121,7 @@ export function ModelName({ model, show }: { model: Model; show: boolean }) {
   </span>
 }
 
-export function ModelDetails({ model, show, capabilities, onRun, missing, alternatives = [], onSelect }: CatalogProps & { model: Model; show: boolean; missing?: boolean; alternatives?: Model[]; onSelect?: (id: string) => void }) {
+export function ModelDetails({ model, show, capabilities, onRun, missing, alternatives = [], onSelect, onTrial }: CatalogProps & { model: Model; show: boolean; missing?: boolean; alternatives?: Model[]; onSelect?: (id: string) => void }) {
   const { t, locale } = useI18n()
   const time = useTime()
   const until = model.cooldown_until && Date.parse(model.cooldown_until)
@@ -159,13 +161,13 @@ export function ModelDetails({ model, show, capabilities, onRun, missing, altern
         {/* With no verdict the capabilities row already says "Unknown", as for audio. */}
         {model.video && <VideoDetails model={model} alternatives={alternatives} onSelect={onSelect} />}
       </>}
-      <Trial model={model} missing={missing} capabilities={capabilities} onRun={onRun} />
+      <Trial model={model} missing={missing} capabilities={capabilities} onRun={onRun} onDraft={onTrial} />
     </div>
   )
 }
 
 // initial: a model named in the address, for example by a request that failed.
-export function Models({ directory, capabilities, requests, onRequested, onRun, initial = "", panel }: CatalogProps & { directory: Directory; initial?: string; panel?: Panel }) {
+export function Models({ directory, capabilities, requests, onRequested, onRun, initial = "", panel, onTrial }: CatalogProps & { directory: Directory; initial?: string; panel?: Panel }) {
   const { t, locale } = useI18n()
   const { params, page: requested, write } = useListQuery("/connect")
   const query = params.get("q") ?? initial
@@ -253,7 +255,7 @@ export function Models({ directory, capabilities, requests, onRequested, onRun, 
         around={selectedModel && (title => <CopyName key={selected} name={selected} after={selectedModel.retired && <Retired />}>{title}</CopyName>)}
         returnFocus={id => opener.find(id) ?? document.getElementById("my-models")}
         navigation={neighbors(ids, selected, t("connect.prev"), t("connect.next"))}>
-        {current && <ModelDetails model={current} missing={!selectedModel} show={directory.show_providers === true} capabilities={capabilities} alternatives={videoAlternatives} onSelect={control.select} onRun={onRun} />}
+        {current && <ModelDetails model={current} missing={!selectedModel} show={directory.show_providers === true} capabilities={capabilities} alternatives={videoAlternatives} onSelect={control.select} onRun={onRun} onTrial={onTrial} />}
       </SidePanel>
       <RequestableModels
         items={matchedRequestable}
