@@ -103,8 +103,8 @@ export function resolveClaudeTiers(choices: Model[], fallbackModel: string, over
   return { opus, sonnet, haiku, subagent }
 }
 
-// Only these setup clients have distinct identities in access.IdentifyClient.
-// A generic SDK or an unknown source cannot prove which client sent a call.
+// Only these setup clients are verified automatically here; the other setup
+// clients are still verified by hand.
 export function canVerifyClient(client: SetupClient) {
   return client === "claude" || client === "codex" || client === "cursor"
 }
