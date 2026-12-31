@@ -86,6 +86,25 @@ it("uses the same disclosure cue for MCP, skills and managed services", () => {
   expect(new Set(cues).size).toBe(1)
 })
 
+it("marks the row expanded when an old plugin link opens its tool", () => {
+  const one: Resource = { kind: "skill", id: "skill:skill-one", name: "Skill one", plugin: "skill-one", available: true, entitled: true }
+  const two: Resource = { ...one, id: "skill:skill-two", name: "Skill two", plugin: "skill-two" }
+  const profile = { principal: { user: "member" }, public_url: "https://gateway.test", capabilities: [one, two] }
+  for (const [search, expanded] of [["open=skill-one", "true"], ["open=skill:skill-one", "true"], ["open=", "false"]]) {
+    const html = render(h(Resources, { profile, page: "member-connect", search, refresh: noop }))
+    expect(html.match(/<button[^>]*data-tool="skill:skill-one"[^>]*>/)?.[0]).toContain(`aria-expanded="${expanded}"`)
+    expect(html.match(/<button[^>]*data-tool="skill:skill-two"[^>]*>/)?.[0]).toContain('aria-expanded="false"')
+  }
+  expect(render(h(Resources, { profile, page: "member-connect", search: "open=skill-one", refresh: noop }))).toContain("Skill one")
+})
+
+it("keeps a tool row with no plugin closed when the panel is closed", () => {
+  const tool: Resource = { kind: "tool", id: "tool:web-search", name: "web-search", plugin: "", available: false, entitled: true }
+  const profile = { principal: { user: "member" }, public_url: "https://gateway.test", capabilities: [tool] }
+  const html = render(h(Resources, { profile, page: "member-connect", search: "open=", refresh: noop }))
+  expect(html.match(/<button[^>]*data-tool="tool:web-search"[^>]*>/)?.[0]).toContain('aria-expanded="false"')
+})
+
 it("explains a missing token and denied access in Chinese", () => {
   vi.stubGlobal("localStorage", { getItem: () => "zh-CN" })
   const [allowed, denied] = rows(details())
