@@ -75,9 +75,12 @@ export function Action<T>({ path, label, name, prompt, method = "POST", body = {
           showCloseButton={!busy}
           closeLabel={t("keys.close")}
           onCloseAutoFocus={(e) => {
-            if (!triggerRef.current?.isConnected) return
             e.preventDefault()
-            triggerRef.current.focus()
+            const trigger = triggerRef.current
+            if (trigger?.isConnected) return trigger.focus()
+            const panel = document.querySelector<HTMLElement>('[data-slot="sheet-content"][data-state="open"]')
+            const fallback = panel?.isConnected ? panel : document.getElementById("main")
+            fallback?.focus({ preventScroll: true })
           }}
         >
           <DialogHeader>

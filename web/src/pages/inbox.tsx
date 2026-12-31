@@ -133,6 +133,7 @@ export default function InboxPage() {
   // The row of a decided request goes away with the focus.
   React.useEffect(() => { if (notice?.decided) noticeBox.current?.focus() }, [notice])
   const page = React.useRef<HTMLDivElement>(null)
+  const content = React.useRef<HTMLElement>(null)
   const reviewInbox = useReviewInbox(reviews, pendingRead.reload, setNotice, page)
   const historyTrigger = React.useRef<HTMLButtonElement>(null)
   const driftTrigger = React.useRef<HTMLButtonElement | null>(null)
@@ -296,6 +297,14 @@ export default function InboxPage() {
     setFailure(null)
   }
 
+  // The trigger or notice can go with its row; keep the focus in the Inbox.
+  function restoreFocus(...targets: (HTMLElement | null | undefined)[]) {
+    const target = targets.find((element) => element?.isConnected)
+    if (target) return target.focus()
+    if (content.current?.isConnected) content.current.focus({ preventScroll: true })
+    else if (historyTrigger.current?.isConnected) historyTrigger.current.focus()
+  }
+
   async function run(action: () => Promise<void>, versioned = false) {
     setBusy(true)
     setFailure(null)
@@ -444,7 +453,7 @@ export default function InboxPage() {
         </Button>
       }
     >
-      <div className="flex flex-col gap-6">
+      <section ref={content} tabIndex={-1} aria-label={t("nav.inbox")} data-testid="inbox-content" className="flex flex-col gap-6 outline-none">
         <ReviewPanel inbox={reviewInbox} accounts={accounts} />
         {visibleErrors.map((read, idx) => (
           <PortalErrorView key={idx} error={read.error} retry={read.reload} message={read === drift ? t("inbox.drift_unread") : undefined} />
@@ -756,7 +765,7 @@ export default function InboxPage() {
             description={t("inbox.zero_desc")}
           />
         )}
-      </div>
+      </section>
 
       <SidePanel panel={{ ...historyPanel, id: showHistory ? "1" : "" }} kind="task"
         title={<>{t("inbox.section.history")}{history.data !== undefined && <span className="ms-2 text-xs font-normal text-muted-foreground tabular-nums">{formatCount(historyItems.length, locale)}</span>}</>}
@@ -782,12 +791,12 @@ export default function InboxPage() {
         failure={failure && <DecisionFailure failure={failure} ref={focusWriteError} />}
         decline={() => { if (declining) void run(() => decide(declining, false, (noteDrafts[declining.id] ?? "").trim())) }}
         close={() => { setDeclining(undefined); setFailure(null) }}
-        afterClose={() => (noticeBox.current ?? declineTrigger.current)?.focus()} />
+        afterClose={() => restoreFocus(noticeBox.current, declineTrigger.current)} />
 
       <Dialog open={!!confirmingDrift} onOpenChange={(open) => { if (!open && !busy) cancelConfirm() }}>
         {confirmingDrift && (
           <DialogContent data-testid="inbox-drift-dialog" showCloseButton={!busy} closeLabel={t("keys.close")}
-            onCloseAutoFocus={(e) => { e.preventDefault(); driftTrigger.current?.focus() }}>
+            onCloseAutoFocus={(e) => { e.preventDefault(); restoreFocus(driftTrigger.current) }}>
             <DialogHeader>
               <DialogTitle>{t("overview.pending.confirm_drift")}</DialogTitle>
               <DialogDescription>{t("overview.pending.confirm_drift_body")}</DialogDescription>

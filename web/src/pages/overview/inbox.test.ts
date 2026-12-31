@@ -49,6 +49,7 @@ vi.mock("@/components/ui/popover", () => ({
 
 let closeSheet: ((event: Event) => void) | undefined
 let openSheet: ((event: Event) => void) | undefined
+let closeDialog: ((event: Event) => void) | undefined
 let retainClosingSheet = false
 let opener: { keep?: () => void; restore?: (event: Event) => void } = {}
 const SheetCtx = createContext<{ onOpenChange?: (v: boolean) => void }>({})
@@ -80,10 +81,11 @@ vi.mock("@/components/ui/dialog", async importOriginal => ({
   Dialog: ({ open, children }: { open?: boolean; children?: React.ReactNode }) =>
     open ? createElement("div", { "data-testid": "mock-dialog-open" }, children) : null,
   DialogContent: ({ children, closeLabel: _c, showCloseButton: _s, onCloseAutoFocus: _f, ...rest }: Record<string, unknown> & { children?: React.ReactNode }) => {
+    closeDialog = _f as (event: Event) => void
     if (rest["data-testid"] === "sa-create-discard-dialog") {
       opener = { keep: rest.onOpenAutoFocus as () => void, restore: _f as (event: Event) => void }
     }
-    void _s; void _f
+    void _s
     return createElement("div", { ...Object.fromEntries(Object.entries(rest).filter(([key]) => !key.startsWith("on"))), "data-close": _c }, children)
   },
   DialogHeader: ({ children }: { children?: React.ReactNode }) => createElement("div", null, children),
@@ -93,6 +95,7 @@ vi.mock("@/components/ui/dialog", async importOriginal => ({
 
 afterEach(() => {
   retainClosingSheet = false
+  closeDialog = undefined
   opener = {}
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
@@ -304,6 +307,7 @@ async function mountHost(element: ReactElement, locale = "en", initialUrl = "htt
     documentElement: new HostNode("html"),
     activeElement: body,
     querySelector: () => null,
+    getElementById: (id: string) => body.all().find((node) => node.getAttribute("id") === id) ?? null,
     createElement: (tag: string) => new HostNode(tag),
     createElementNS: (_ns: string, tag: string) => new HostNode(tag),
     createTextNode: (text: string) => Object.assign(new HostNode("#text", 3), { nodeValue: String(text) }),
@@ -1948,6 +1952,122 @@ describe("inbox workbench", () => {
     expect(overviewReload).toHaveBeenCalledTimes(1)
     expect(container.byTestId("inbox-drift-dialog")).toBeUndefined()
     await unmount()
+  })
+
+  describe("focus fallbacks when the opened row is gone (#24 item 5)", () => {
+    it("keeps focus in the Inbox after approving a tool version that removes its row", async () => {
+      const data: Record<string, unknown> = {
+        ...populated, "/admin/api/drift": { drifted: { "mcp-docs/search": { pending_description: "Updated search parameter schema" } } },
+      }
+      vi.spyOn(portal, "usePortal").mockImplementation((path) => ({
+        data: path ? data[path] : undefined, error: null, loading: false, refreshing: false,
+        reload: path === "/admin/api/drift" ? () => { data["/admin/api/drift"] = { drifted: {} } } : vi.fn(),
+      }))
+      vi.spyOn(portal, "portalFetch").mockResolvedValue(new Response("{}", { status: 200 }))
+      const { container, unmount } = await mountHost(createElement(InboxPage), "en")
+      const allow = container.byTestId("inbox-drift-allow-mcp-docs/search")!
+      allow.focus()
+      await allow.click()
+      await container.byTestId("inbox-drift-confirm")!.click()
+      expect(container.byTestId("inbox-drift-dialog")).toBeUndefined()
+      expect(container.byTestId("inbox-drift-allow-mcp-docs/search")).toBeUndefined()
+      const preventDefault = vi.fn()
+      closeDialog!({ preventDefault } as unknown as Event)
+      expect(preventDefault).toHaveBeenCalled()
+      const active = document.activeElement as unknown as HostNode
+      expect(active).not.toBe(document.body)
+      expect(active.isConnected).toBe(true)
+      expect(active.getAttribute("data-testid")).toBe("inbox-content")
+      await unmount()
+    })
+
+    it("moves focus to the notice after a declined request row is gone", async () => {
+      const data: Record<string, unknown> = { ...populated, "/admin/api/requests?status=pending": { requests: (populated["/admin/api/requests?status=pending"] as { requests: unknown[] }).requests.slice() } }
+      vi.spyOn(portal, "usePortal").mockImplementation((path) => ({
+        data: path ? data[path] : undefined, error: null, loading: false, refreshing: false,
+        reload: path === "/admin/api/requests?status=pending" ? () => { data["/admin/api/requests?status=pending"] = { requests: [] } } : vi.fn(),
+      }))
+      vi.spyOn(portal, "portalFetch").mockResolvedValue(new Response(JSON.stringify({ id: "req-2", status: "rejected" }), { status: 200 }))
+      const { container, unmount } = await mountHost(createElement(InboxPage), "en")
+      await container.byTestId("inbox-reject-req-2")!.click()
+      await container.byTestId("inbox-decline-dialog")!.all().find(n => n.tagName === "FORM")!.emit("submit")
+      expect(container.byTestId("inbox-decline-dialog")).toBeUndefined()
+      expect(container.byTestId("inbox-reject-req-2")).toBeUndefined()
+      const notice = container.byTestId("inbox-notice")!
+      expect(notice).toBeDefined()
+      closeDialog!({ preventDefault: vi.fn() } as unknown as Event)
+      expect(document.activeElement).toBe(notice)
+      await unmount()
+    })
+
+    it("keeps focus in the Inbox after closing Decline when its row is gone, and returns to the button when it remains", async () => {
+      const rows = (populated["/admin/api/requests?status=pending"] as { requests: { id?: string }[] }).requests
+      const data: Record<string, unknown> = { ...populated, "/admin/api/requests?status=pending": { requests: rows.slice() } }
+      vi.spyOn(portal, "usePortal").mockImplementation((path) => ({
+        data: path ? data[path] : undefined, error: null, loading: false, refreshing: false, reload: vi.fn(),
+      }))
+      const { container, unmount } = await mountHost(createElement(InboxPage), "en")
+      const decline = container.byTestId("inbox-reject-req-2")!
+      decline.focus()
+      await decline.click()
+      await container.byTestId("inbox-decline-dialog")!.buttonsByText("Cancel")[0].click()
+      closeDialog!({ preventDefault: vi.fn() } as unknown as Event)
+      expect(document.activeElement).toBe(decline)
+
+      await decline.click()
+      data["/admin/api/requests?status=pending"] = { requests: rows.filter((r) => r.id !== "req-2") }
+      await container.byTestId("inbox-decline-dialog")!.buttonsByText("Cancel")[0].click()
+      expect(container.byTestId("inbox-reject-req-2")).toBeUndefined()
+      closeDialog!({ preventDefault: vi.fn() } as unknown as Event)
+      const active = document.activeElement as unknown as HostNode
+      expect(active).not.toBe(document.body)
+      expect(active.isConnected).toBe(true)
+      expect(active.getAttribute("data-testid")).toBe("inbox-content")
+      await unmount()
+    })
+
+    it("returns focus to a still-present Action trigger and falls back to the page after its row is revoked", async () => {
+      vi.spyOn(portal, "portalJSON").mockResolvedValue({ revoked: true, id: "k1" })
+      const { container, unmount } = await mountHost(createElement(Action, {
+        path: "/admin/api/people/alice/keys/k1/revoke", label: "Revoke", prompt: "Revoke key?", destructive: true, validate: () => true, done: vi.fn(),
+      }), "en", "https://portal.invalid/people")
+      const trigger = container.buttonsByText("Revoke")[0]
+      trigger.focus()
+      await trigger.click()
+      await container.byTestId("action-confirm-submit")!.click()
+      expect(container.byTestId("action-confirm-dialog")).toBeUndefined()
+      const preventDefault = vi.fn()
+      closeDialog!({ preventDefault } as unknown as Event)
+      expect(preventDefault).toHaveBeenCalled()
+      expect(document.activeElement).toBe(trigger)
+      await unmount()
+
+      function RevokeRow() {
+        const [shown, setShown] = useState(true)
+        return createElement("div", null,
+          createElement("main", { id: "main", tabIndex: -1 }),
+          shown && createElement(Action, {
+            path: "/admin/api/people/alice/keys/k1/revoke", label: "Revoke", prompt: "Revoke key?", destructive: true, validate: () => true,
+            done: () => setShown(false),
+          }),
+        )
+      }
+      const ui = await mountHost(createElement(RevokeRow), "en", "https://portal.invalid/people")
+      const rowTrigger = ui.container.buttonsByText("Revoke")[0]
+      rowTrigger.focus()
+      await rowTrigger.click()
+      await ui.container.byTestId("action-confirm-submit")!.click()
+      expect(ui.container.byTestId("action-confirm-dialog")).toBeUndefined()
+      expect(ui.container.buttonsByText("Revoke")).toHaveLength(0)
+      const rowPreventDefault = vi.fn()
+      closeDialog!({ preventDefault: rowPreventDefault } as unknown as Event)
+      expect(rowPreventDefault).toHaveBeenCalled()
+      const active = document.activeElement as unknown as HostNode
+      expect(active).not.toBe(document.body)
+      expect(active.isConnected).toBe(true)
+      expect(active.getAttribute("id")).toBe("main")
+      await ui.unmount()
+    })
   })
 })
 
