@@ -68,14 +68,24 @@ function byName(a: CatalogModel, b: CatalogModel) {
 }
 const newestFirst = (a: CatalogModel, b: CatalogModel) => releaseDate(b).localeCompare(releaseDate(a)) || byName(a, b)
 
+/** A model bound to another base model has no catalog price of its own; only the gateway knows it. */
+export function boundRate(rate: Rate, bound: boolean): Rate {
+  return bound ? { currency: "USD" } : rate
+}
+
+/** The base model shown on a row: the saved binding wins over a stale draft binding. */
+export function boundBaseModel(saved: ReadonlyMap<string, string> | undefined, draft: ReadonlyMap<string, string> | undefined, id: string): string | undefined {
+  return saved?.get(id) || draft?.get(id)
+}
+
 /** Rows in reading order. What is ticked or already added never affects it. */
-export function sortModels(models: CatalogModel[], sort: Sort): CatalogModel[] {
+export function sortModels(models: CatalogModel[], sort: Sort, bound?: ReadonlySet<string>): CatalogModel[] {
   if (sort === "newest") return [...models].sort(newestFirst)
   if (sort === "price") {
     const target = displayCurrency()
     const price = new Map(models.map(m => {
       const { currency, input } = shownPrice(catalogRate(m))
-      return [m, currency === target && input !== undefined ? input : Infinity]
+      return [m, !bound?.has(m.id) && currency === target && input !== undefined ? input : Infinity]
     }))
     return [...models].sort((a, b) => {
       const pa = price.get(a)!, pb = price.get(b)!

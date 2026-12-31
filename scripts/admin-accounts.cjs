@@ -2494,7 +2494,10 @@ test('sorting drops the cleared earlier pick and unticked manual entries', async
 test('unchecked preset fallbacks stay below recommended rows and a picked one moves above them', async t => {
   const { AccountDetail } = await load('pages/vendors/detail.tsx')
   const qwen = { id: 'qwen', name: 'Qwen', group: 'cloud', model_catalog: true,
-    deployments: [{ model: 'suggested-model', protocol: 'openai-chat', base_url: 'https://lab.invalid/v1' }] }
+    deployments: [
+      { model: 'suggested-model', protocol: 'openai-chat', base_url: 'https://lab.invalid/v1' },
+      { model: 'fallback-model', protocol: 'openai-chat', base_url: 'https://lab.invalid/v1' },
+    ] }
   network(t, ({ path }) => {
     assert.equal(path, '/admin/api/model-catalog')
     return { available: true, models: [{ provider_id: 'qwen', model: { id: 'qwen4-max', name: 'Qwen 4 Max', release_date: '2026-12-01',
@@ -2506,14 +2509,22 @@ test('unchecked preset fallbacks stay below recommended rows and a picked one mo
   })
   await act(() => new Promise(done => setTimeout(done, 260)))
   const rows = () => page.all(n => n.attrs.has('data-model-id')).map(n => n.getAttribute('data-model-id'))
+  const headings = label => page.all(n => n.tagName === 'SECTION' && n.getAttribute('aria-label') === label).length
   assert.ok(rows().includes('qwen4-max'))
   assert.ok(rows().includes('suggested-model'))
+  assert.ok(rows().includes('fallback-model'))
   assert.ok(rows().indexOf('qwen4-max') < rows().indexOf('suggested-model'))
+  assert.ok(rows().indexOf('qwen4-max') < rows().indexOf('fallback-model'))
   assert.match(page.textContent, /Recommended/)
+  assert.equal(headings('Not in the catalog'), 1)
   const box = () => page.by('data-model-id', 'suggested-model').tags('input')[0]
   await box().click()
   assert.equal(rows()[0], 'suggested-model')
+  // Both the picked row at the top and the unchecked fallback at the end keep their heading.
+  assert.equal(headings('Not in the catalog'), 2)
+  assert.ok(rows().indexOf('qwen4-max') < rows().indexOf('fallback-model'))
   await box().click()
+  assert.equal(headings('Not in the catalog'), 1)
   assert.ok(rows().indexOf('qwen4-max') < rows().indexOf('suggested-model'))
   await page.by('data-option', 'newest').click()
   assert.ok(rows().indexOf('qwen4-max') < rows().indexOf('suggested-model'))
@@ -2657,6 +2668,108 @@ test('catalog binding rejects malformed base IDs without losing input and allows
   await addBound(page, 'ep-test', '')
   await page.button('Test and add').click()
   assert.deepEqual(calls[0].body.models, ['ep-test'])
+})
+
+test('removing a saved binding after publishing drops the stale draft binding from the catalog and payload', async t => {
+  const { AccountDetail } = await load('pages/vendors/detail.tsx')
+  const orig = { ...route, id: 'orig', name: 'Orig', protocol: 'openai-chat', base_path: '', public_model: 'orig', upstream_model: 'orig', base_model: 'bm' }
+  const relay = { ...orig, id: 'relay', name: 'Relay', public_model: 'relay', upstream_model: 'relay' }
+  const snapshot = { upstream: [
+    { id: 'orig', input_per_mtok: 1, output_per_mtok: 2, release_date: '2026-12-01' },
+    { id: 'relay', release_date: '2026-12-01',
+      suggested_rate_card: { currency: 'USD', input_microdollars_per_1m: 1_500_000, output_microdollars_per_1m: 6_000_000 } },
+    { id: 'x', input_per_mtok: 3, output_per_mtok: 4, release_date: '2026-12-01' },
+  ] }
+  const start = { ...account, sync_state: snapshot, deployments: [orig, relay] }
+  let server = start
+  const calls = network(t, ({ path, body }) => {
+    assert.equal(path, '/admin/api/connections/lab/publish')
+    const added = body.models.map(m => {
+      const id = typeof m === 'string' ? m : m.upstream_model
+      return { ...route, id, name: id, revision: 1, protocol: 'openai-chat', base_path: '', public_model: id, upstream_model: id, ...(m.base_model ? { base_model: m.base_model } : {}) }
+    })
+    server = { ...server, revision: server.revision + 1, deployments: [...server.deployments, ...added] }
+    return { connection: server, results: body.models.map(m => {
+      const id = typeof m === 'string' ? m : m.upstream_model
+      return { public_model: id, upstream_model: id, groups_status: 'applied', deployments: [{ protocol: 'openai-chat', status: 'enabled' }] }
+    }) }
+  })
+  const props = account => ({ directory, account, changed() {}, saved() {}, refresh() {} })
+  const page = await mount(t, AccountDetail, props(start))
+  await page.button('Add from directory').click()
+  await addBound(page, 'y', 'other-base')
+  await page.button('Test and add').click()
+  assert.deepEqual(calls.at(-1).body.models, [{ upstream_model: 'y', base_model: 'other-base' }])
+  const published = server
+  await page.render(AccountDetail, props(published))
+  await page.button('Done').click()
+  const removed = { ...published, revision: published.revision + 1,
+    deployments: published.deployments.filter(d => d.id !== 'orig' && d.id !== 'relay') }
+  server = removed
+  await page.render(AccountDetail, props(removed))
+  const row = page.by('data-model-id', 'orig')
+  const relayRow = page.by('data-model-id', 'relay')
+  const observed = {
+    price: /1\.00 \/ 2\.00/.test(row.textContent),
+    binding: /Base: bm/.test(row.textContent),
+    relay: !/Base: bm/.test(relayRow.textContent) && !!relayRow.by('data-testid', 'vendor-adopt-suggested-rate'),
+  }
+  await row.tags('input')[0].click()
+  await page.button('Test and add').click()
+  observed.payload = calls.at(-1).body.models
+  assert.deepEqual(observed, { price: true, binding: false, relay: true, payload: ['orig'] })
+})
+
+test('removing a saved base binding restores the catalog price after a publish', async t => {
+  const { AccountDetail } = await load('pages/vendors/detail.tsx')
+  const snapshot = { upstream: [
+    { id: 'priced', input_per_mtok: 3, output_per_mtok: 4, release_date: '2026-12-01' },
+  ] }
+  const start = { ...account, sync_state: snapshot, deployments: [] }
+  let server = start
+  const calls = network(t, ({ path, body }) => {
+    assert.equal(path, '/admin/api/connections/lab/publish')
+    const added = body.models.map(m => {
+      const id = typeof m === 'string' ? m : m.upstream_model
+      return { ...route, id, name: id, revision: 1, protocol: 'openai-chat', base_path: '', public_model: id, upstream_model: id, ...(m.base_model ? { base_model: m.base_model } : {}) }
+    })
+    server = { ...server, revision: server.revision + 1, deployments: added }
+    return { connection: server, results: body.models.map(m => {
+      const id = typeof m === 'string' ? m : m.upstream_model
+      return { public_model: id, upstream_model: id, groups_status: 'applied', deployments: [{ protocol: 'openai-chat', status: 'enabled' }] }
+    }) }
+  })
+  const props = account => ({ directory, account, changed() {}, saved() {}, refresh() {} })
+  const page = await mount(t, AccountDetail, props(start))
+  await addBound(page, 'priced', 'bm')
+  assert.match(page.by('data-model-id', 'priced').textContent, /Base: bm/)
+  assert.doesNotMatch(page.by('data-model-id', 'priced').textContent, /3\.00 \/ 4\.00/)
+  await page.button('Test and add').click()
+  assert.deepEqual(calls.at(-1).body.models, [{ upstream_model: 'priced', base_model: 'bm' }])
+  await page.render(AccountDetail, props(server))
+  await page.button('Done').click()
+  const unbound = { ...server, revision: server.revision + 1,
+    deployments: server.deployments.map(({ base_model, ...rest }) => rest) }
+  await page.render(AccountDetail, props(unbound))
+  const priced = page.by('data-model-id', 'priced')
+  assert.deepEqual({
+    price: /3\.00 \/ 4\.00/.test(priced.textContent),
+    binding: /Base: bm/.test(priced.textContent),
+  }, { price: true, binding: false })
+})
+
+test('price sort keeps bound models after priced rows', async t => {
+  const { CatalogPicker } = await load('pages/vendors/catalog.tsx')
+  const snapshot = [
+    { id: 'bound', release_date: '2026-01-01', input_per_mtok: 0.1, output_per_mtok: 0.2 },
+    { id: 'cheap', release_date: '2026-01-01', input_per_mtok: 1, output_per_mtok: 2 },
+    { id: 'expensive', release_date: '2026-01-01', input_per_mtok: 5, output_per_mtok: 10 },
+  ]
+  const page = await mount(t, CatalogPicker, { snapshot, base: '', selected: [], prices: new Map(), change() {}, setPrices() {},
+    savedBaseModels: new Map([['bound', 'base']]) })
+  await page.by('data-option', 'price').click()
+  const ids = page.all(n => n.attrs.has('data-model-id')).map(n => n.getAttribute('data-model-id'))
+  assert.deepEqual(ids, ['cheap', 'expensive', 'bound'])
 })
 
 test('same-origin path edits and paste undo preserve draft catalog binding and custom prices', async t => {

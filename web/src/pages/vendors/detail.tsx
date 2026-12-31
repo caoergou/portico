@@ -36,6 +36,7 @@ import { pricePair } from "@/lib/model-price"
 import { catalogRate, contractOf, defaultRate, formatRatePair, modelRef, resolvedRate } from "./account"
 import { AlreadyAdded, AccountSaveError, BlockedAddress, RateLimited, publish, retryRoute, setPaused, sync } from "./actions"
 import { CatalogPicker, ModelFacts } from "./catalog"
+import { boundRate } from "./catalog-list"
 import { PAGE_SIZE, type Account, type Directory, type Model, type Outcome, type Rate, type Route } from "./contract"
 import { OutcomeActions, OutcomeList, useRetest } from "./outcomes"
 import { SaveFailure, type Report } from "./results"
@@ -75,7 +76,7 @@ function toModelsDirectory(directory: Directory): ModelsDirectory {
 /** A saved route's price before the gateway reports one; a model bound to
  * another base model has no catalog price of its own. */
 export function savedRouteFallbackRate(card: Model | undefined, bound: string | undefined, upstream: string): Rate {
-  return bound ? { currency: "USD" } : catalogRate(card ?? { id: upstream })
+  return boundRate(catalogRate(card ?? { id: upstream }), !!bound)
 }
 
 // One row is one provider model on this account. Its API formats share one
@@ -433,7 +434,12 @@ export function AccountDetail({ edited, fullPage, back, refreshAction, stats, ac
   const [chosenGroups, setChosenGroups] = React.useState<string[]>()
   const configured = React.useMemo(() => new Set(account.deployments.map(d => d.upstream_model)), [account.deployments])
   const savedBaseModels = React.useMemo(() => new Map(account.deployments.flatMap(d => d.base_model ? [[d.upstream_model, d.base_model] as const] : [])), [account.deployments])
-  const pickerBaseModels = React.useMemo(() => new Map([...savedBaseModels, ...baseModels]), [savedBaseModels, baseModels])
+  // Saved bindings are read-only here; a draft binding never outranks what the account already stores.
+  const draftBaseModels = React.useMemo(
+    () => savedBaseModels.size ? new Map([...baseModels].filter(([id]) => !savedBaseModels.has(id))) : baseModels,
+    [baseModels, savedBaseModels],
+  )
+  const selectionBaseModels = React.useMemo(() => new Map([...draftBaseModels, ...savedBaseModels]), [draftBaseModels, savedBaseModels])
   const preset = directory.presets.find(p => p.id === account.provider)
   const stamp = Date.parse(snapshot?.last_synced_at ?? "")
   const proxy = account.proxy || "system"
@@ -527,7 +533,7 @@ export function AccountDetail({ edited, fullPage, back, refreshAction, stats, ac
     setBusy("publish")
     setError(undefined)
     try {
-      const response = route ? await retryRoute(account, route, write.current) : await publish(publisher, selected, prices, write.current, baseModels, chosenGroups && groups)
+      const response = route ? await retryRoute(account, route, write.current) : await publish(publisher, selected, prices, write.current, draftBaseModels, chosenGroups && groups)
       if (!write.current()) return
       if (!route) {
         saved(response.connection)
@@ -535,6 +541,12 @@ export function AccountDetail({ edited, fullPage, back, refreshAction, stats, ac
         refresh()
         setTested({ account: response.connection, rows: response.results, desired: groups })
         setSelected([])
+        setBaseModels(prev => {
+          if (!prev.size) return prev
+          const next = new Map(prev)
+          for (const id of selected) next.delete(id)
+          return next.size === prev.size ? prev : next
+        })
         return
       }
       complete([{ name: response.connection.name, account: response.activationError ? undefined : response.connection,
@@ -680,7 +692,7 @@ export function AccountDetail({ edited, fullPage, back, refreshAction, stats, ac
             message={directoryError instanceof RateLimited ? t("vendors.rateLimited") : undefined} />}
           {snapshot?.last_error && snapshot.upstream.length > 0 && <p role="status" className="text-warning">{t("vendors.syncError")}</p>}
           <fieldset disabled={!!busy || !!read.error || !!review} className="min-w-0">
-            <CatalogPicker initialQuery={candidate ?? ""} billing={account} account={account} prices={prices} setPrices={setPrices} baseModels={pickerBaseModels} setBaseModels={setBaseModels}
+            <CatalogPicker initialQuery={candidate ?? ""} billing={account} account={account} prices={prices} setPrices={setPrices} baseModels={draftBaseModels} savedBaseModels={savedBaseModels} setBaseModels={setBaseModels}
               configured={configured} onNames={setNames}
               preset={preset} base={account.base_url} snapshot={snapshot?.upstream}
               hideLocalNotice={preset?.model_catalog === false}
@@ -701,7 +713,7 @@ export function AccountDetail({ edited, fullPage, back, refreshAction, stats, ac
       </> : failure}
       {tested ? <TestedModels tested={tested} names={names} directory={directory} done={() => setTested(undefined)}
         saved={value => { saved(value); changed(); refresh() }} /> : busy === "publish" ? <p role="status">{t("vendors.checking", selected.length)}</p> : <>
-        <SelectionBar selected={selected} names={names} baseModels={pickerBaseModels} change={pick} disabled={!!busy || !!read.error || !!review}>
+        <SelectionBar selected={selected} names={names} baseModels={selectionBaseModels} change={pick} disabled={!!busy || !!read.error || !!review}>
           <div className="flex w-full min-w-0 items-center gap-2 sm:w-96">
             <span aria-hidden className="shrink-0 text-xs text-muted-foreground">{t("vendors.scope")}</span>
             <GroupTagPicker

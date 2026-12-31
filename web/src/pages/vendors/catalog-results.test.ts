@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, expect, it, vi } from "vitest"
 import { I18nProvider } from "@/i18n"
 import { CatalogPicker, ModelFacts } from "./catalog"
-import { resetForSort, splitCatalogExtras } from "./catalog-list"
+import { resetForSort, sortModels, splitCatalogExtras } from "./catalog-list"
 import type { Account, Directory, Model, Outcome } from "./contract"
 import { AccountDetail, savedRouteFallbackRate } from "./detail"
 import { BlockedAddress } from "./actions"
@@ -81,6 +81,27 @@ it("puts a user-added non-catalog model above recommended rows", () => {
   expect(titles(render(h(CatalogPicker, {
     snapshot: [model("qwen4-max")], selected: ["custom-model"], base: "", change: vi.fn(), prices: new Map(), setPrices: vi.fn(),
   }), "zh-CN")).slice(0, 2)).toEqual(["目录之外", "推荐"])
+})
+
+it("lets a saved binding win over a draft one", () => {
+  const bound: CatalogModel = { id: "ep-bound", release_date: "2026-01-01", input_per_mtok: 0.55, output_per_mtok: 2.19 }
+  const html = picker(bound, { selected: ["ep-bound"],
+    baseModels: new Map([["ep-bound", "stale-base"]]), savedBaseModels: new Map([["ep-bound", "saved-base"]]), setBaseModels: vi.fn() })
+  expect(html).toContain("Base: saved-base")
+  expect(html).not.toContain("Base: stale-base")
+})
+
+it("sorts bound models after priced rows when sorting by price", () => {
+  const models = [
+    { id: "cheap", release_date: "2026-01-01", input_per_mtok: 1, output_per_mtok: 2 },
+    { id: "bound", release_date: "2026-01-01", input_per_mtok: 0.1, output_per_mtok: 0.2 },
+    { id: "expensive", release_date: "2026-01-01", input_per_mtok: 5, output_per_mtok: 10 },
+    { id: "unknown", release_date: "2026-01-01" },
+  ]
+  expect(sortModels(models, "price").map(m => m.id)[0]).toBe("bound")
+  const order = sortModels(models, "price", new Set(["bound"])).map(m => m.id)
+  expect(order.slice(0, 2)).toEqual(["cheap", "expensive"])
+  expect(order.indexOf("bound")).toBeGreaterThan(order.indexOf("expensive"))
 })
 
 it("hides a bound model's own catalog price and suggested rate while keeping an explicit override", () => {
