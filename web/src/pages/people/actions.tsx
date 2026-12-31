@@ -971,7 +971,7 @@ export function AccountLink({
         <label>{t("people.email")}<Input type="email" name="email" value={fields.email} onChange={(e) => setFields({ ...fields, email: e.currentTarget.value })} maxLength={254} required /></label>
         <label>{t("people.inviteName")}<Input name="name" value={fields.name} onChange={(e) => setFields({ ...fields, name: e.currentTarget.value })} maxLength={120} placeholder={t("people.inviteNamePlaceholder")} /></label>
         <label>{t("overview.members.group")}
-          <Select value={group} onValueChange={(next) => { setGroup(next); setLimitsDirty(false) }} disabled={busy}>
+          <Select value={group} onValueChange={(next) => { if (next !== group && !limitsDirty) setGroup(next) }} disabled={busy || limitsDirty}>
             <SelectTrigger className="w-full" aria-label={t("overview.members.group")}><SelectValue placeholder={t("people.chooseGroup")} /></SelectTrigger>
             <SelectContent>
               {memberGroups.map((g) => <SelectItem key={g.name} value={g.name}>{formatPeopleGroupLabel(g.name, t("overview.flow.admin_group"), t("people.defaultGroup"), groupNames)}</SelectItem>)}
@@ -998,6 +998,7 @@ function InviteGroupAccess({ group, limitsZone, reloadAccess, onDirtyChange }: {
   onDirtyChange?: (dirty: boolean) => void
 }) {
   const { t } = useI18n()
+  const limitsId = React.useId()
   const [editing, setEditing] = React.useState(false)
   const [dirty, setDirty] = React.useState(false)
   const access = group.access
@@ -1008,10 +1009,10 @@ function InviteGroupAccess({ group, limitsZone, reloadAccess, onDirtyChange }: {
         : access.models.length ? t("people.modelCount", access.models.length)
           : later || t("people.noModels")
   React.useEffect(() => () => onDirtyChange?.(false), [onDirtyChange])
-  function changeDirty(next: boolean) {
+  const changeDirty = React.useCallback((next: boolean) => {
     setDirty(next)
     onDirtyChange?.(next)
-  }
+  }, [onDirtyChange])
   return <section className="space-y-2 rounded-lg border p-3 text-sm" data-testid="invite-group-access">
     <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
       <span className="text-muted-foreground">{t("people.groupModels")}</span>
@@ -1022,9 +1023,9 @@ function InviteGroupAccess({ group, limitsZone, reloadAccess, onDirtyChange }: {
       <span className="text-muted-foreground">{t("people.eachMember")}</span>
       <div data-testid="invite-group-limit" className="text-end"><EachMember limits={group.member_limits} /></div>
     </div>
-    <Button type="button" variant="outline" size="sm" aria-expanded={editing} disabled={editing && dirty}
+    <Button type="button" variant="outline" size="sm" aria-expanded={editing} aria-controls={editing ? limitsId : undefined} disabled={editing && dirty}
       onClick={() => setEditing((open) => !open)}>{t(editing ? "people.inviteLimitHide" : "people.inviteLimitEdit")}</Button>
-    {editing && <div className="border-t pt-2" data-testid="invite-group-limits">
+    {editing && <div id={limitsId} className="border-t pt-2" data-testid="invite-group-limits">
       <Limits path={"/admin/api/limits/groups/" + encodeURIComponent(group.name)} group={group} limitsZone={limitsZone}
         updated={reloadAccess} onDirtyChange={changeDirty} />
     </div>}

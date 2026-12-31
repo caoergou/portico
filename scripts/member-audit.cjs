@@ -1725,6 +1725,39 @@ test('the invitation panel edits and saves a per-member limit in place', async t
   assert.equal(hide.disabled, false);
 });
 
+test('unsaved limit edits keep the invitation group unchanged', async t => {
+  const { AccountLink } = await load('pages/people/actions.tsx');
+  const path = '/admin/api/limits/groups/product_team';
+  const design = { ...group, name: 'design', member_limits: [] };
+  let doc = { revision: 1, paused: false, limits: [] };
+  const ui = await mount(t, h(AccountLink, { groups: [group, design], close() {} }), {
+    api: (url, { method, body }) => {
+      if (url.startsWith(path + '/preview')) return Response.json({ affected: 0, refused: 0, newly_refused: 0, unlimited: 0, unknown: 0, members: [] });
+      if (url !== path) return failure(404, 'other');
+      if (method === 'GET') return Response.json(doc);
+      doc = { ...doc, revision: 2, limits: JSON.parse(body).limits };
+      return Response.json(doc);
+    },
+  });
+  const select = ui.el.tags('select')[0];
+  select.value = group.name;
+  await select.emit('change');
+  await act(async () => { await new Promise(done => setTimeout(done, 20)); });
+  await ui.el.button('Set limit for each member').click();
+  await act(async () => { await new Promise(done => setTimeout(done, 20)); });
+  const monthly = () => ui.el.by('data-testid', 'invite-group-limits').tags('input').find(n => n.name === 'monthlyUSD');
+  await monthly().input('15');
+  await act(async () => { await new Promise(done => setTimeout(done, 360)); });
+  await act(async () => { await new Promise(done => setTimeout(done, 20)); });
+  assert.equal(select.disabled, true, 'changing the group would discard unsaved limit edits');
+  select.value = design.name;
+  await select.emit('change');
+  await act(async () => { await new Promise(done => setTimeout(done, 20)); });
+  assert.equal(monthly().value, '15');
+  assert.equal(ui.el.button('Create invite link').disabled, true);
+  assert.equal(select.disabled, true);
+});
+
 test('creating an invitation copies its link in the same click', async t => {
   const { AccountLink } = await load('pages/people/actions.tsx');
   const link = { url: 'https://portal.invalid/invite/accept#temporary', expires_at: '2030-01-01T00:00:00Z' };
