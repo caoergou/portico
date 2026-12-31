@@ -98,8 +98,22 @@ describe("first-run and gateway terminology", () => {
     expect(zhCN["people.revoke"]).toBe("撤销")
     expect(zhCN["traces.copy"]).toBe(zhCN["usage.copy"])
     expect(zhCN["status.id"]).toBe("请求 ID")
-    expect(en["status.denied"]).toBe("Denied")
-    expect(zhCN["status.denied"]).toBe("已拦截")
+    expect(en["status.denied"]).toBe("Refused")
+    expect(zhCN["status.denied"]).toBe("已拒绝")
+  })
+
+  it("names each metric, backup and refusal the same way throughout", () => {
+    for (const [key, enText, zhText] of [
+      ["overview.spend.error_rate", "Failure rate", "失败率"], ["overview.live.point_errors", "Failed: {0}", "失败 {0}"], ["status.standby", "Backup available", "有备用线路"], ["status.denied", "Refused", "已拒绝"],
+      ["status.quota", "Refused by spending limit", "超额被拒"], ["usage.latency", "Duration", "耗时"], ["sessions.elapsed", "Total request duration", "累计请求耗时"], ["traces.volumePeak", "Peak {0} · each bar is {1}", "峰值 {0} · 每根柱代表 {1}"],
+    ] as const) {
+      expect(en[key], key).toBe(enText)
+      expect(zhCN[key], key).toBe(zhText)
+    }
+    for (const [key, value] of Object.entries(en)) expect(value, key).not.toMatch(/\b(standby|buckets)\b/i)
+    for (const [key, value] of Object.entries(zhCN)) expect(value, key).not.toContain("分桶")
+    for (const messages of [en, zhCN]) expect(messages["cause.short.policy"]).toBe(messages["reason.short.policy_blocked"])
+    expect(en["traces.stepDayOne"]).toBe("1 day"); expect(en["traces.stepDay"]).toBe("{0} days")
   })
 })
 

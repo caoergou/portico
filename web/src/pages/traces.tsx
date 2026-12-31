@@ -38,12 +38,20 @@ export function resolveTracesSearch(hash?: string): string {
   return ""
 }
 
-function bucketStep(bins: { time: number; end: number }[]): { value: number; key: "traces.stepDay" | "traces.stepHour" | "traces.stepMinute" } {
-  if (!bins.length) return { value: 1, key: "traces.stepHour" }
+type StepKey = "traces.stepDay" | "traces.stepDayOne" | "traces.stepHour" | "traces.stepHourOne" | "traces.stepMinute" | "traces.stepMinuteOne"
+function bucketStep(bins: { time: number; end: number }[]): { value: number; key: StepKey } {
+  if (!bins.length) return { value: 1, key: "traces.stepHourOne" }
   const ms = bins[0].end - bins[0].time
-  if (ms >= 86400000) return { value: Math.round(ms / 86400000), key: "traces.stepDay" }
-  if (ms >= 3600000) return { value: Math.round(ms / 3600000), key: "traces.stepHour" }
-  return { value: Math.max(1, Math.round(ms / 60000)), key: "traces.stepMinute" }
+  if (ms >= 86400000) {
+    const value = Math.round(ms / 86400000)
+    return { value, key: value === 1 ? "traces.stepDayOne" : "traces.stepDay" }
+  }
+  if (ms >= 3600000) {
+    const value = Math.round(ms / 3600000)
+    return { value, key: value === 1 ? "traces.stepHourOne" : "traces.stepHour" }
+  }
+  const value = Math.max(1, Math.round(ms / 60000))
+  return { value, key: value === 1 ? "traces.stepMinuteOne" : "traces.stepMinute" }
 }
 
 export function Volume({

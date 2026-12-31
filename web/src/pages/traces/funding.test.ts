@@ -62,11 +62,11 @@ it("compares eight sent requests and never bills the reference price", () => {
 it("names the exclusion when the request count differs and separates the reference from settlement", () => {
   const items = [{ ...one, metered_equivalent: { USD: 1.5 } }, { mode: "paygo", calls: 1, pending_cost_rows: 0, cost: { USD: 0.25 } }]
   const html = render(items, "", "zh-CN", 10)
-  expect(html).toContain("不含本地拦截")
+  expect(html).toContain("不含本地拒绝")
   expect(html).toContain("按量等值 $1.50（仅供参考）")
   expect(html).toContain("结算 $0.25")
-  expect(render(items, "", "zh-CN", 8)).not.toContain("不含本地拦截")
-  expect(render(items, "", "en", 10)).toContain("Excludes local blocks")
+  expect(render(items, "", "zh-CN", 8)).not.toContain("不含本地拒绝")
+  expect(render(items, "", "en", 10)).toContain("Excludes local refusals")
 })
 
 it("groups the tail once and keeps every source available by name", () => {

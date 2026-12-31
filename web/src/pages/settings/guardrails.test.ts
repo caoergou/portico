@@ -167,7 +167,7 @@ describe("Day-2 guardrails, harness presets, and trace forensics", () => {
     const both = summary(show({ rules: saved.map((r) => r.category === "EMAIL" ? { ...r, checked: true, selected: true } : r) }))
     expect(both).toContain("for 3 kinds of keys and 1 of 2 personal data formats, replacing what it finds")
     const every = { custom_patterns: ["a", "b"], rules: [...saved.map((r) => ({ ...r, checked: true, selected: true })), rule("CUSTOM", { can_turn_off: false })] }
-    expect(summary(show({ ...every, action: "block" }))).toContain("for 3 kinds of keys, 2 personal data formats and 2 custom patterns, rejecting any request with a match.")
+    expect(summary(show({ ...every, action: "block" }))).toContain("for 3 kinds of keys, 2 personal data formats and 2 custom patterns, refusing any request with a match.")
     expect(summary(show({ ...every, action: "audit" }))).toContain("and 2 custom patterns. The provider still receives")
     expect(t("zh-CN")("settings.guardSummary.redact_restore", t("zh-CN")("settings.countLast", "9 类密钥", t("zh-CN")("settings.countPersonalOf", 4, 8)))).toBe("在对话请求里查找 9 类密钥和 8 种个人信息格式中的 4 种，换成占位符后再发出。")
     for (const action of ["block", "audit"] as const) expect(summary(show({ action }))).not.toMatch(/secret|personal/i)
@@ -305,7 +305,7 @@ describe("Day-2 guardrails, harness presets, and trace forensics", () => {
     const blockedHtml = renderErr(new PortalError(503, "dmg-1", "", "guardrail_policy_unusable", { revision: 7, enforced: "blocked" }))
     expect(blockedHtml).toContain('data-testid="guardrail-repair"')
     expect(blockedHtml).toContain("Every model request is refused until the policy is replaced")
-    expect(blockedHtml).toContain("Replace, and reject requests with a match")
+    expect(blockedHtml).toContain("Replace, and refuse requests with a match")
     expect(blockedHtml).toContain("Replace, and redact what is found")
     expect(blockedHtml).not.toMatch(/revision|7</)
     expect(blockedHtml).not.toContain('data-testid="guardrail-state"')
@@ -327,7 +327,7 @@ describe("Day-2 guardrails, harness presets, and trace forensics", () => {
     const say = (saved?: GuardrailRemains, locale: "en" | "zh-CN" = "en") => remainsLines(saved, t(locale))
     expect(say()).toEqual({ read: [], lost: ["Nothing. If it had custom patterns, they are lost. Add them again afterwards through the API."] })
     expect(say({ action: "block", enable_secrets: true, enable_pii: true, off_kinds: [], exempt_private_channel: false, min_score: 0.8, patterns_kept: 1, patterns_damaged: [2, 4] })).toEqual({
-      read: ["Mode: Block", "Every kind of key and personal data was checked", "1 custom pattern, which stays"],
+      read: ["Mode: Refuse request", "Every kind of key and personal data was checked", "1 custom pattern, which stays"],
       lost: ["The lowest score for a match was 0.8. It is lost, so the new policy counts every match. Set it again afterwards through the API.",
         "Damaged custom patterns, by their place in the list: 2, 4. They are lost. Add them again afterwards through the API."],
     })

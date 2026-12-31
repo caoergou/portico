@@ -295,7 +295,7 @@ export const en = {
   "models.backup": "Backup",
   "models.wrongAPI": "Google Gemini and Chat use different API paths. Check the selected API and provider address.",
   "models.reviewGroups": "Your edits are shown with the latest grants. Review them before saving again.",
-  "models.timing": "Latency starts at the request and ends when Tollarch sends the first bytes. This can precede the first text token.",
+  "models.timing": "First token time starts at the request and ends when Tollarch sends the first bytes. This can precede the first text token.",
   "models.tokensPerSecond": "{0} tok/s",
   "models.cacheSummary": "Cache {0} / {1}",
   "models.maxOutShort": "Max output {0}",
