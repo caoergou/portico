@@ -413,3 +413,58 @@ describe("issue #316 regressions: CLI availability, tier ordering, recent verifi
     expect(chooseClient(demoModels, new URLSearchParams(), [{ status: "ok", capability: "model:demo-gpt-5", client: "cursor" }])).toBe("claude")
   })
 })
+
+describe("unsupported client guidance by role (#24 item 14)", () => {
+  const mockPortal = (table: Record<string, unknown>) => {
+    vi.spyOn(portal, "usePortal").mockImplementation((path: string | null) => ({
+      data: (path && table[path]) ?? { recent: [] },
+      loading: false,
+      error: null,
+      reload: vi.fn(),
+    }))
+  }
+  const view = (me: Record<string, unknown>, locale = "en") => {
+    vi.restoreAllMocks()
+    vi.stubGlobal("localStorage", { getItem: () => locale })
+    mockPortal({
+      "/portal/api/me": { public_url: base, ...me },
+      // The gateway offers only chat models, so Claude Code has no protocol match.
+      "/portal/api/models": { models: [{ id: "chat-only", availability: "ready", client_protocols: ["openai-chat"] }] },
+      "/portal/api/keys": { keys: [] },
+      "/connect/bin/manifest.json": { available: false, targets: [] },
+    })
+    return renderToStaticMarkup(createElement(I18nProvider, {
+      children: createElement(ToolsPage, { hash: "#connect-tools?client=claude", title: "Client setup" }),
+    }))
+  }
+  const memberSession = { principal: { user: "bob", admin: false }, can_administer: false }
+  // A personal key keeps the owner's admin role for data calls but cannot administer.
+  const adminPersonalKey = { principal: { user: "alice", admin: true, key_id: "key-alice", key_name: "alice-laptop" }, can_administer: false }
+  const adminSession = { principal: { user: "alice", admin: true }, can_administer: true }
+
+  it("keeps the member guidance for a member and an administrator personal key", () => {
+    for (const me of [memberSession, adminPersonalKey]) {
+      const html = view(me)
+      expect(html).toContain("Claude Code needs a model that supports Anthropic Messages. Ask your administrator for one.")
+      expect(html).not.toContain("Add one on the Providers page.")
+    }
+  })
+
+  it("points an administrator session to the Providers page", () => {
+    const html = view(adminSession)
+    const plain = html.replace(/<[^>]+>/g, "")
+    expect(plain).toContain("Claude Code needs a model that supports Anthropic Messages. Add one on the Providers page.")
+    expect(html).toMatch(/<a[^>]*href="\/vendors"[^>]*>Providers<\/a>/)
+    expect(html).not.toContain("Ask your administrator")
+  })
+
+  it("renders the administrator and member guidance in Chinese", () => {
+    const admin = view(adminSession, "zh-CN")
+    expect(admin.replace(/<[^>]+>/g, "")).toContain("Claude Code 需要支持 Anthropic Messages 的模型，请在「供应商」页面添加。")
+    expect(admin).toMatch(/<a[^>]*href="\/vendors"[^>]*>供应商<\/a>/)
+    expect(admin).not.toContain("请联系管理员")
+    const member = view(memberSession, "zh-CN")
+    expect(member).toContain("Claude Code 需要支持 Anthropic Messages 的模型，请联系管理员开通。")
+    expect(member).not.toContain("「供应商」页面")
+  })
+})

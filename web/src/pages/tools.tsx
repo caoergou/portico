@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { Fragment, useEffect, useRef, useState } from "react"
 import { ChevronRight, Layers } from "lucide-react"
 import { useNow } from "@/components/time"
 import { Heading } from "@/components/heading"
@@ -8,6 +8,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { PortalErrorView, PortalLoading, PortalPage, PortalTabs } from "@/components/portal"
 import { useI18n } from "@/i18n"
 import { hasPortalKey, useLastGood, usePortal } from "@/lib/portal"
+import { INLINE_LINK } from "@/lib/inline-link"
 import { selectOnArrow } from "@/lib/select-on-arrow"
 import { saveSetupContext } from "@/lib/setup-context"
 import { usePageLeave } from "@/lib/use-page-leave"
@@ -91,8 +92,17 @@ function ClaudeTierPanel({
   )
 }
 
-type ClientSetupProps = { base: string; models: Model[]; hash: string; user?: string; keyChoices?: KeyOptionItem[]; hasExistingKey?: boolean; keyUnknown?: boolean; computers?: Computers; issued?: IssuedKeys; onKeyCreated?: () => void; onVerified?: () => void }
-export function ClientSetup({ base, models, hash, user, keyChoices, hasExistingKey = false, keyUnknown, computers, issued: pageKeys, onKeyCreated, onVerified }: ClientSetupProps) {
+// Addresses an administrator who can add a model on the Providers page.
+function AdminUnsupported({ client, protocol }: { client: string; protocol: string }) {
+  const { t } = useI18n()
+  const page = t("nav.vendors")
+  // Split on the page placeholder so the page name stays a real link.
+  const parts = t("tools.unsupportedAdmin", client, protocol, "\u0000").split("\u0000")
+  return <>{parts.map((part, i) => <Fragment key={i}>{i > 0 && <a href="/vendors" className={INLINE_LINK}>{page}</a>}{part}</Fragment>)}</>
+}
+
+type ClientSetupProps = { base: string; models: Model[]; hash: string; user?: string; keyChoices?: KeyOptionItem[]; hasExistingKey?: boolean; keyUnknown?: boolean; computers?: Computers; issued?: IssuedKeys; canAdminister?: boolean; onKeyCreated?: () => void; onVerified?: () => void }
+export function ClientSetup({ base, models, hash, user, keyChoices, hasExistingKey = false, keyUnknown, computers, issued: pageKeys, canAdminister = false, onKeyCreated, onVerified }: ClientSetupProps) {
   const { t } = useI18n()
   const query = new URLSearchParams(hash.split("?")[1])
   // Set by the page that allowed a sign-in. A reload does not start the check again.
@@ -233,7 +243,13 @@ export function ClientSetup({ base, models, hash, user, keyChoices, hasExistingK
           )}
           <Button variant="link" className="px-0" asChild><a href="/connect">{t("reference.models")}</a></Button>
         </div>
-      ) : <p className="border-t pt-4">{t("tools.unsupported", names[client], protocols[required[client]].name)}</p>}
+      ) : (
+        <p className="border-t pt-4">
+          {canAdminister
+            ? <AdminUnsupported client={names[client]} protocol={protocols[required[client]].name} />
+            : t("tools.unsupported", names[client], protocols[required[client]].name)}
+        </p>
+      )}
     </section>
   )
 }
@@ -249,8 +265,10 @@ export default function ToolsPage({ hash }: PageProps) {
   const [keyRefresh, setKeyRefresh] = useState(0)
   // The shell already holds this profile. Show the MCP and skills tab only when the
   // installation serves them and at least one is available to this member.
-  const mcpProfile = usePortal<Profile & { capability_hub?: boolean }>("/portal/api/me", 0, validOwner)
+  const mcpProfile = usePortal<Profile & { capability_hub?: boolean; can_administer?: boolean }>("/portal/api/me", 0, validOwner)
   const hub = mcpProfile.data?.capability_hub === true && !!resources(mcpProfile.data.capabilities)?.length
+  // A personal key keeps its owner's role for data calls but cannot administer.
+  const canAdminister = mcpProfile.data?.can_administer === true
   const tab = chosen === "mcp" && mcpProfile.data && !hub ? "wizard" : chosen
   const bearer = hasPortalKey()
   const now = useNow()
@@ -323,6 +341,7 @@ export default function ToolsPage({ hash }: PageProps) {
                 keyChoices={keyChoices}
                 hasExistingKey={hasExistingKey}
                 keyUnknown={!hasExistingKey && (!!keys.error || keys.loading)}
+                canAdminister={canAdminister}
                 onKeyCreated={() => {
                   setKeyCreated(true)
                   setKeyRefresh((n) => n + 1)
