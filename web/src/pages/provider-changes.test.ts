@@ -134,7 +134,7 @@ it("names the account's contract multiplier and price source beside the current 
     currency: "USD", source: "provider", cost_factor_bps: 8000, input: 1, output: 2, ...extra,
   })
   const factor: Item = { ...item, effective: { large: source() } }
-  expect(view(h(ReviewDetails, { item: factor }))).toContain("From the provider · contract multiplier 0.8 applied")
+  expect(view(h(ReviewDetails, { item: factor }))).toContain("Price in Tollarch · From the provider · contract multiplier 0.8 applied")
   expect(row(factor)).toContain("From the provider · contract multiplier 0.8 applied")
   const shared: Item = { ...item, effective: { alpha: source(), beta: source() } }
   expect(row(shared)).toContain("From the provider · contract multiplier 0.8 applied")
@@ -162,7 +162,7 @@ it("says the callers list sums every model name of one provider model", () => {
   const price = (input: number) => ({ currency: "USD", source: "rate_card", input, output: 2 })
   const shared: Item = { ...item, effective: { alpha: price(1), beta: price(1) } }
   expect(view(h(ReviewDetails, { item: shared })))
-    .toContain("The list adds up the calls of every model name for this provider model: alpha, beta")
+    .toContain("The list adds up requests to every model name for this provider model: alpha and beta")
   expect(view(h(ReviewDetails, { item }))).not.toContain("every model name")
   expect(view(h(ReviewDetails, { item: { ...shared, callers: [] } }))).toContain("every model name")
 })

@@ -160,7 +160,7 @@ export function ProviderChanges({ inbox, watch, accounts }: { inbox: Inbox; watc
 }
 
 export function ReviewDetails({ item: i }: { item: Item }) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const time = useTime()
   const names = modelNames(i)
   return <div className="space-y-5 text-sm">
@@ -173,7 +173,7 @@ export function ReviewDetails({ item: i }: { item: Item }) {
     {i.kind !== "addition" && <>
       <section className="space-y-2">
         <Heading level={3}>{t("change.used")}</Heading>
-        {names.length > 1 && <p className="text-xs text-muted-foreground">{t("change.callersShared", names.join(", "))}</p>}
+        {names.length > 1 && <p className="text-xs text-muted-foreground">{t("change.callersShared", new Intl.ListFormat(locale).format(names))}</p>}
         {i.callers?.length ? <ul className="divide-y border-y">{i.callers.map((c, index) =>
           <li className="flex justify-between gap-3 py-1.5" key={index}>
             <span>{c.id ? `${c.name} (${c.id})` : c.name || t("models.unknown")} {c.service && <span className="text-muted-foreground">{t("change.service")}</span>}</span>

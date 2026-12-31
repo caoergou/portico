@@ -161,7 +161,9 @@ export function PriceDetails({ item: i }: { item: Item }) {
   const current = i.effective[modelNames(i)[0]]
   return <div className="space-y-2">
     <Rates before={i.before} after={i.after} current={current} />
-    {current && <p className="text-xs text-muted-foreground"><DisplayPriceSource price={current} /></p>}
+    {current && <p className="text-xs text-muted-foreground">
+      {t("change.currentSource")} · <DisplayPriceSource price={current} />
+    </p>}
     {priceTiers(i).map(({ threshold, before, after }) => <div key={threshold}>
       <p>{t("change.tier", threshold.toLocaleString(locale))}</p>
       <Rates before={before} after={after} providerOnly />
