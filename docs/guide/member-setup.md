@@ -94,7 +94,7 @@ Both accounts already exist? [Set a shared group limit](limits-and-billing.md).
 <a id="approve-account"></a>
 
 - **Existing teammate** → **Members** → select their name → **Manage** next to groups → **Add group…** → Research. Changes apply immediately. Organization users must sign in once first.
-- **New password user** → **Members** → **Invite** → enter email and select the group → **Create invite link** (the link is copied automatically; if the browser blocks copying, select **Copy link**). Share it privately.
+- **New password user** → **Members** → **Invite** → enter email and select the group. The panel shows how many models the group can use and the limit for each member; to change that limit without leaving the panel, select **Set limit for each member** and save (the group cannot be switched while its limit edits are unsaved). Then select **Create invite link** (the link is copied automatically; if the browser blocks copying, select **Copy link**). Share it privately.
 - **Service accounts** → **Review** → select Research → **Approve and create**. The applicant becomes the owner. Applicants cannot approve their own requests.
 - To own the account yourself as an admin, select **New service account** → enter a name and group → **Create service account**.
 

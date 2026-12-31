@@ -19,7 +19,8 @@ import {
   amountsWrite, decimal, formPeriods, hasZeroAmountInput, limitsInDisplay, poolInDisplay, linkURL, poolWrite, sameLimits, presetForMonthly, presetsForCurrency, validBudgetPool, validBudgetPoolPreview, validHolds, validLimitEffect, validPausable,
   type BudgetPool, type BudgetPoolPreview, type BudgetPoolWrite, type BudgetPreset, type Group, type Hold, type LimitEffect, type ListedHold, type PausableQuota, type Period, type Quota,
 } from "./data"
-import { EffectText, LimitClockAndCurrency, LimitConfirmDialog, useFocusBack, useNewest } from "./limit-shared"
+import { EachMember, EffectText, LimitClockAndCurrency, LimitConfirmDialog, useFocusBack, useNewest } from "./limit-shared"
+import { laterModels } from "./group-models"
 
 type Write<T> = {
   path: string; label: string; /** Its full name, where a list has several with the same label. */ name?: string; prompt?: string; method?: "POST" | "PUT" | "DELETE"; body?: unknown
@@ -871,6 +872,8 @@ export function AccountLink({
   groupNames,
   reset,
   close,
+  limitsZone,
+  reloadAccess,
 }: {
   groups?: Group[]
   groupNames?: ReadonlyMap<string, string>
@@ -880,6 +883,8 @@ export function AccountLink({
   confirming?: boolean
   onDirtyChange?: (dirty: boolean | "link" | "saving") => void
   close?: () => void
+  limitsZone?: string
+  reloadAccess?: () => void
 }) {
   const formId = React.useId()
   const Footer = onDirtyChange ? PanelFooter : React.Fragment
@@ -889,6 +894,7 @@ export function AccountLink({
   const { state: copyFeedback, copy: copyLink, markCopied, reset: resetCopy } = useCopyFeedback()
   const state = copyFeedback === "copied" ? "copied" : copyFeedback === "failed" ? "manual" : "copy"
   const [busy, lock] = React.useState(false)
+  const [limitsDirty, setLimitsDirty] = React.useState(false)
   const [error, setError] = React.useState<unknown>()
   const pending = React.useRef<AbortController | null>(null)
   React.useEffect(() => {
@@ -907,13 +913,14 @@ export function AccountLink({
     if (document.hidden) return
     setFields({ email: "", name: "" })
     setGroup("")
+    setLimitsDirty(false)
     reveal(value)
   }
   const memberGroups = groups.filter((g) => !g.admin)
   const [chosen, setGroup] = React.useState("")
   const group = chosen || (memberGroups.length === 1 ? memberGroups[0].name : "")
   const [fields, setFields] = React.useState({ email: "", name: "" })
-  const dirty = link ? !link.copied && "link" : !!(fields.email || fields.name || (chosen && memberGroups.length > 1))
+  const dirty = link ? !link.copied && "link" : !!(fields.email || fields.name || (chosen && memberGroups.length > 1) || limitsDirty)
   React.useLayoutEffect(() => { onDirtyChange?.(busy ? "saving" : dirty) }, [busy, dirty, onDirtyChange])
   async function invite(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -957,25 +964,70 @@ export function AccountLink({
     </div>
   </div>
   if (reset) return <Action cancelOnHideRef={pending} path={reset} label={t("people.reset")} primary validate={valid} done={show} />
-  return <form id={formId} onSubmit={invite}>
-    <fieldset disabled={busy} className="flex min-w-0 flex-col gap-3">
-      <label>{t("people.email")}<Input type="email" name="email" value={fields.email} onChange={(e) => setFields({ ...fields, email: e.currentTarget.value })} maxLength={254} required /></label>
-      <label>{t("people.inviteName")}<Input name="name" value={fields.name} onChange={(e) => setFields({ ...fields, name: e.currentTarget.value })} maxLength={120} placeholder={t("people.inviteNamePlaceholder")} /></label>
-      <label>{t("overview.members.group")}
-        <Select value={group} onValueChange={setGroup} disabled={busy}>
-          <SelectTrigger className="w-full" aria-label={t("overview.members.group")}><SelectValue placeholder={t("people.chooseGroup")} /></SelectTrigger>
-          <SelectContent>
-            {memberGroups.map((g) => <SelectItem key={g.name} value={g.name}>{formatPeopleGroupLabel(g.name, t("overview.flow.admin_group"), t("people.defaultGroup"), groupNames)}</SelectItem>)}
-          </SelectContent>
-        </Select>
-      </label>
-      {error != null && <PortalErrorView ref={focusWriteError} error={error} />}
-    </fieldset>
-    <Footer>
-      <div className="flex flex-wrap items-center gap-2">
-        <Button type="submit" form={formId} disabled={busy || !group}>{t("people.create")}</Button>
-        {close && <Button type="button" disabled={busy} variant="outline" onClick={close}>{t("overview.pending.cancel")}</Button>}
-      </div>
-    </Footer>
-  </form>
+  const selectedGroup = memberGroups.find((item) => item.name === group)
+  return <>
+    <form id={formId} onSubmit={invite}>
+      <fieldset disabled={busy} className="flex min-w-0 flex-col gap-3">
+        <label>{t("people.email")}<Input type="email" name="email" value={fields.email} onChange={(e) => setFields({ ...fields, email: e.currentTarget.value })} maxLength={254} required /></label>
+        <label>{t("people.inviteName")}<Input name="name" value={fields.name} onChange={(e) => setFields({ ...fields, name: e.currentTarget.value })} maxLength={120} placeholder={t("people.inviteNamePlaceholder")} /></label>
+        <label>{t("overview.members.group")}
+          <Select value={group} onValueChange={(next) => { if (next !== group && !limitsDirty) setGroup(next) }} disabled={busy || limitsDirty}>
+            <SelectTrigger className="w-full" aria-label={t("overview.members.group")}><SelectValue placeholder={t("people.chooseGroup")} /></SelectTrigger>
+            <SelectContent>
+              {memberGroups.map((g) => <SelectItem key={g.name} value={g.name}>{formatPeopleGroupLabel(g.name, t("overview.flow.admin_group"), t("people.defaultGroup"), groupNames)}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        </label>
+        {error != null && <PortalErrorView ref={focusWriteError} error={error} />}
+      </fieldset>
+      <Footer>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button type="submit" form={formId} disabled={busy || !group || limitsDirty}>{t("people.create")}</Button>
+          {close && <Button type="button" disabled={busy} variant="outline" onClick={close}>{t("overview.pending.cancel")}</Button>}
+        </div>
+      </Footer>
+    </form>
+    {selectedGroup && <InviteGroupAccess key={selectedGroup.name} group={selectedGroup} limitsZone={limitsZone} reloadAccess={reloadAccess} onDirtyChange={setLimitsDirty} />}
+  </>
+}
+
+function InviteGroupAccess({ group, limitsZone, reloadAccess, onDirtyChange }: {
+  group: Group
+  limitsZone?: string
+  reloadAccess?: () => void
+  onDirtyChange?: (dirty: boolean) => void
+}) {
+  const { t } = useI18n()
+  const limitsId = React.useId()
+  const [editing, setEditing] = React.useState(false)
+  const [dirty, setDirty] = React.useState(false)
+  const access = group.access
+  const later = access && !access.all_models ? laterModels(access, t).join(" · ") : ""
+  const models = !access ? t("people.modelsUnread")
+    : access.all_models ? t("people.models")
+      : access.models.length === 1 ? t("people.modelCountOne")
+        : access.models.length ? t("people.modelCount", access.models.length)
+          : later || t("people.noModels")
+  React.useEffect(() => () => onDirtyChange?.(false), [onDirtyChange])
+  const changeDirty = React.useCallback((next: boolean) => {
+    setDirty(next)
+    onDirtyChange?.(next)
+  }, [onDirtyChange])
+  return <section className="space-y-2 rounded-lg border p-3 text-sm" data-testid="invite-group-access">
+    <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+      <span className="text-muted-foreground">{t("people.groupModels")}</span>
+      <span data-testid="invite-group-models">{models}</span>
+    </div>
+    {later && !!access?.models.length && <p className="text-xs text-muted-foreground">{t("people.includes", later)}</p>}
+    <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+      <span className="text-muted-foreground">{t("people.eachMember")}</span>
+      <div data-testid="invite-group-limit" className="text-end"><EachMember limits={group.member_limits} /></div>
+    </div>
+    <Button type="button" variant="outline" size="sm" aria-expanded={editing} aria-controls={editing ? limitsId : undefined} disabled={editing && dirty}
+      onClick={() => setEditing((open) => !open)}>{t(editing ? "people.inviteLimitHide" : "people.inviteLimitEdit")}</Button>
+    {editing && <div id={limitsId} className="border-t pt-2" data-testid="invite-group-limits">
+      <Limits path={"/admin/api/limits/groups/" + encodeURIComponent(group.name)} group={group} limitsZone={limitsZone}
+        updated={reloadAccess} onDirtyChange={changeDirty} />
+    </div>}
+  </section>
 }

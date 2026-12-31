@@ -962,6 +962,37 @@ test('a limit draft survives Cancel and a link to another page until discard', a
   assert.deepEqual(ui.calls.filter(c => c.method === 'PUT'), []);
 });
 
+test('the invitation panel shows group access and saves a per-member limit before closing', async t => {
+  const puts = [];
+  const { api } = gateway({
+    '/admin/api/entitlements': () => Response.json({ groups: [groups[0]], grants: [] }),
+    'GET /admin/api/limits/groups/eng_team': () => Response.json({ revision: 1, paused: false, limits: [] }),
+    '/admin/api/limits/groups/eng_team/preview': () => Response.json({ affected: 0, refused: 0, newly_refused: 0, unlimited: 0, unknown: 0, members: [] }),
+    'PUT /admin/api/limits/groups/eng_team': (store, { body }) => {
+      puts.push(body);
+      return Response.json({ revision: body.revision + 1, paused: false, limits: body.limits });
+    },
+  });
+  const ui = await openWithHistory(t, '/people?panel=invite', api);
+  assert.match(ui.doc.body.textContent, /Models.*1 model/);
+  assert.match(ui.doc.body.textContent, /Limit per member.*\$50\.00.*Monthly/);
+  await ui.doc.body.button('Set limit for each member').click();
+  await act(async () => { await new Promise(done => setTimeout(done, 20)); });
+  const monthly = ui.doc.body.by('data-testid', 'invite-group-limits').all(n => n.name === 'monthlyUSD')[0];
+  await monthly.input('20');
+  await ui.settle();
+  await act(async () => { await new Promise(done => setTimeout(done, 20)); });
+  await ui.back();
+  assert.match(ui.doc.body.textContent, /Discard unsaved changes\?/);
+  await ui.doc.body.button('Keep editing').click();
+  assert.equal(monthly.value, '20');
+  const save = ui.doc.body.by('data-testid', 'invite-group-limits').all(n => n.tagName === 'BUTTON').find(n => n.textContent === 'Save limits');
+  assert.equal(save.disabled, false);
+  await save.closest('form').emit('submit');
+  await act(async () => { await new Promise(done => setTimeout(done, 20)); });
+  assert.deepEqual(puts, [{ revision: 1, limits: [{ period: 'monthly', currency: 'USD', amount: 20e6 }] }]);
+});
+
 test('the member list never opens two tasks from a mixed address', async t => {
   const { api } = gateway();
   const ui = await openWithHistory(t, '/people?limit=bob&panel=invite', api);
