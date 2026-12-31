@@ -363,7 +363,7 @@ export const en = {
   "inbox.takenBackNotice": "Took back {1} for {0}. Access through groups remains.",
   "inbox.nothingTakenBack": "Nothing was taken back. This approval gave {0} no access to {1} that is still there: it existed before, or somebody has removed it.",
   "inbox.unclear": "No clear answer came back, so the change may have been made. The lists were read again; check them before you try again.",
-  "inbox.takeBackUnclear": "No clear answer came back, so the take-back may have happened. Open {0}'s page in Members: under Group and permissions, Individual permissions shows whether {1} is still there. Change history shows whether Revoked access was recorded.",
+  "inbox.takeBackUnclear": "No clear answer came back, so the take-back may have happened. Open {0}'s page in Members: under “Group and permissions”, “Individual permissions” shows whether {1} is still there. “Change history” shows whether “Revoked access” was recorded.",
   "inbox.approveAria": "Approve {1} for {0}",
   "inbox.rejectAria": "Decline {1} for {0}",
   "inbox.selectOwner": "Select a new owner",

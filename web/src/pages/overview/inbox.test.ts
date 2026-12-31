@@ -1001,7 +1001,7 @@ describe("inbox workbench", () => {
 
     answers.push((path, init) => new Response(JSON.stringify(decided(path, init)), { status: 200 }))
     await container.byTestId("inbox-approve-req-1")!.click()
-    const takeBack = "No clear answer came back, so the take-back may have happened. Open Alice Chen's page in Members: under Group and permissions, Individual permissions shows whether gpt-5 is still there. Change history shows whether Revoked access was recorded."
+    const takeBack = "No clear answer came back, so the take-back may have happened. Open Alice Chen's page in Members: under “Group and permissions”, “Individual permissions” shows whether gpt-5 is still there. “Change history” shows whether “Revoked access” was recorded."
     const revoke = vi.spyOn(portal, "portalJSON").mockRejectedValueOnce(new portal.PortalError(200, "")).mockRejectedValueOnce(new portal.PortalError(404, ""))
     await container.byTestId("inbox-take-back")!.click()
     expect(text()).toContain(takeBack)
