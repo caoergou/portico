@@ -2,6 +2,7 @@ import { createElement as h, type ReactNode } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { expect, it } from "vitest"
 import { I18nProvider } from "@/i18n"
+import { setDisplayCurrency } from "@/lib/currency"
 import { nextStep, ProviderChanges, ProviderNotice, ReviewDetails, ReviewPanel, useReviewInbox } from "./provider-changes"
 import type { Price } from "./models/data"
 import type { Item } from "./provider-prices"
@@ -126,6 +127,44 @@ it("shows cache prices, omitted requests, identity and date evidence without gue
   expect(row(retirement)).toContain("Retires 2027-02-01")
   expect(view(h(ReviewDetails, { item: retirement }))).toContain("Provider model list")
   expect(view(h(ReviewDetails, { item: { ...price, cache_unknown: false, estimate_reason: "usage" } }))).toContain("No estimate. Usage")
+})
+
+it("names the account's contract multiplier and price source beside the current price", () => {
+  const source = (extra: Partial<Price> = {}): Price => ({
+    currency: "USD", source: "provider", cost_factor_bps: 8000, input: 1, output: 2, ...extra,
+  })
+  const factor: Item = { ...item, effective: { large: source() } }
+  expect(view(h(ReviewDetails, { item: factor }))).toContain("From the provider · contract multiplier 0.8 applied")
+  expect(row(factor)).toContain("From the provider · contract multiplier 0.8 applied")
+  const shared: Item = { ...item, effective: { alpha: source(), beta: source() } }
+  expect(row(shared)).toContain("From the provider · contract multiplier 0.8 applied")
+  const mixed: Item = {
+    ...item,
+    effective: { alpha: source(), beta: source({ source: "catalog", cost_factor_bps: undefined, read_at: "2026-12-20T00:00:00Z" }) },
+  }
+  expect(row(mixed)).not.toContain("contract multiplier 0.8 applied")
+  setDisplayCurrency({ display: "USD", rates: { CNY: 0.14 } })
+  try {
+    const official: Price = {
+      currency: "CNY", source: "official", cost_factor_bps: 8000, input: 10, output: 20,
+      list: { id: "openai", name: "OpenAI", official: true },
+      official_pricing: { currency: "CNY", rate_micros: 1_000_000, from: "CNY", list_price: { input: 12.5, output: 25 } },
+    }
+    const details = view(h(ReviewDetails, { item: { ...item, effective: { large: official } } }))
+    expect(details).toContain("Official price of OpenAI")
+    expect(details).toContain("= 10.00 / 20.00 CNY · Displayed in USD")
+  } finally {
+    setDisplayCurrency(undefined)
+  }
+})
+
+it("says the callers list sums every model name of one provider model", () => {
+  const price = (input: number) => ({ currency: "USD", source: "rate_card", input, output: 2 })
+  const shared: Item = { ...item, effective: { alpha: price(1), beta: price(1) } }
+  expect(view(h(ReviewDetails, { item: shared })))
+    .toContain("The list adds up the calls of every model name for this provider model: alpha, beta")
+  expect(view(h(ReviewDetails, { item }))).not.toContain("every model name")
+  expect(view(h(ReviewDetails, { item: { ...shared, callers: [] } }))).toContain("every model name")
 })
 
 it("keeps deferred changes on the affected supplier and in the watch group only", () => {

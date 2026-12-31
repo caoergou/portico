@@ -173,6 +173,7 @@ export function ReviewDetails({ item: i }: { item: Item }) {
     {i.kind !== "addition" && <>
       <section className="space-y-2">
         <Heading level={3}>{t("change.used")}</Heading>
+        {names.length > 1 && <p className="text-xs text-muted-foreground">{t("change.callersShared", names.join(", "))}</p>}
         {i.callers?.length ? <ul className="divide-y border-y">{i.callers.map((c, index) =>
           <li className="flex justify-between gap-3 py-1.5" key={index}>
             <span>{c.id ? `${c.name} (${c.id})` : c.name || t("models.unknown")} {c.service && <span className="text-muted-foreground">{t("change.service")}</span>}</span>

@@ -2,7 +2,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { useI18n } from "@/i18n"
 import { money, unitMoney, unitPair } from "@/lib/currency"
 import { Heading } from "@/components/heading"
-import { PriceSource } from "./models/facts"
+import { DisplayPriceSource } from "./models/facts"
 import type { Price } from "./models/data"
 
 type TierRates = {
@@ -36,6 +36,10 @@ export type Item = {
 type T = ReturnType<typeof useI18n>["t"]
 /** The models in Tollarch, first those that still need a step. */
 export const modelNames = (i: Item) => [...new Set([...(i.behind ?? []).filter(name => name in i.effective), ...Object.keys(i.effective)])]
+// The source line stands for a price only while every shown name has the same origin and factor.
+const sourceKey = (p: Price) => JSON.stringify([p.source, p.list, p.read_at, p.base_model, p.cost_factor_bps, p.official_pricing])
+const sameSource = (rates: (Price | null | undefined)[]) =>
+  !!rates[0] && rates.every(r => !!r && sourceKey(r) === sourceKey(rates[0]!))
 const dimensions = ["input", "output", "cache_read", "cache_write", "cache_write_1h", "explicit_cache_read"] as const
 type Dimension = typeof dimensions[number]
 const raw = (q: Quote | undefined, key: Dimension) => q?.[`${key}_microdollars_per_1m`]
@@ -119,7 +123,7 @@ export function PriceFact({ item: i }: { item: Item }) {
     {rates.length > 0 && <p className="text-xs text-muted-foreground">
       {i.applies ? t("change.applies") : same && p.input != null && p.output != null ? <>
         {!!tiers.length && t("change.baseRates") + " · "}
-        {t("change.current", unitPair(p.input, p.output, p.currency))}{rates.length === 1 && <> · <PriceSource price={p} /></>} ·
+        {t("change.current", unitPair(p.input, p.output, p.currency))}{sameSource(rates) && <> · <DisplayPriceSource price={p} /></>} ·
       </> : !!i.behind?.length && t("change.behind", i.behind.join(", ")) + " ·"}
       {" "}<span className="text-warning">{t("change.bill")}</span>
     </p>}
@@ -154,8 +158,10 @@ export function PriceDetails({ item: i }: { item: Item }) {
   const cost = (n: number) => money(n / 1e6, estimate?.currency)
   const difference = estimate?.difference ?? 0
   const change = difference ? t(difference > 0 ? "change.more" : "change.less", cost(Math.abs(difference))) : t("change.equal")
+  const current = i.effective[modelNames(i)[0]]
   return <div className="space-y-2">
-    <Rates before={i.before} after={i.after} current={i.effective[modelNames(i)[0]]} />
+    <Rates before={i.before} after={i.after} current={current} />
+    {current && <p className="text-xs text-muted-foreground"><DisplayPriceSource price={current} /></p>}
     {priceTiers(i).map(({ threshold, before, after }) => <div key={threshold}>
       <p>{t("change.tier", threshold.toLocaleString(locale))}</p>
       <Rates before={before} after={after} providerOnly />
