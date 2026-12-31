@@ -140,14 +140,26 @@ test('admin_3field_minimal_surface', async t => {
 })
 
 test('the API key placeholder fits a phone and keeps the full paste hint below the field', async t => {
-  const assertKeyField = (page, hint, placeholder = 'Paste a key') => {
+  const assertKeyField = (page, hints, placeholder = 'Paste a key') => {
     const key = page.by('id', 'provider-key')
+    const expected = Array.isArray(hints) ? hints : [hints]
     assert.equal(key.getAttribute('placeholder'), placeholder)
     const describedby = key.getAttribute('aria-describedby')
-    assert.ok(describedby, 'the hint describes the key field')
-    assert.equal(page.by('id', describedby)?.textContent, hint)
+    assert.ok(describedby, 'the hints describe the key field')
+    assert.deepEqual(describedby.split(/\s+/).map(id => page.by('id', id)?.textContent ?? null), expected)
   }
   const preset = (id, name) => ({ ...presets[0], id, name })
+  const bedrock = preset('amazon-bedrock', 'Amazon Bedrock')
+  const vertex = preset('google-vertex', 'Google Vertex AI')
+  const bedrockHint = 'Bedrock API key or AWS IAM credentials (AKIA...:secret, JSON, or AWS_ACCESS_KEY_ID block)'
+  const vertexHint = 'Paste Service Account JSON directly'
+  const keepHint = 'Leave blank to keep the saved key.'
+  const credErrHint = 'Existing key cannot be decrypted — enter a new key to overwrite it.'
+  const bedrockAccount = { ...account, provider: 'amazon-bedrock' }
+  const vertexAccount = { ...account, provider: 'google-vertex' }
+  const credErrDirectory = (presetsList) => ({
+    ...directory, presets: presetsList, channel_status: { saved: { state: 'credential_error' } },
+  })
   await t.test('new provider', async t => {
     const { page } = await editor(t)
     assertKeyField(page, 'Paste a key, .env, Claude/Codex config, or cURL')
@@ -157,22 +169,42 @@ test('the API key placeholder fits a phone and keeps the full paste hint below t
     assertKeyField(page, 'Paste a key or cURL command, or leave blank if no key is required')
   })
   await t.test('Bedrock', async t => {
-    const { page } = await editor(t, { directory: { ...directory, presets: [preset('amazon-bedrock', 'Amazon Bedrock')] } })
-    assertKeyField(page, 'Bedrock API key or AWS IAM credentials (AKIA...:secret, JSON, or AWS_ACCESS_KEY_ID block)')
+    const { page } = await editor(t, { directory: { ...directory, presets: [bedrock] } })
+    assertKeyField(page, bedrockHint)
   })
   await t.test('Vertex', async t => {
-    const { page } = await editor(t, { directory: { ...directory, presets: [preset('google-vertex', 'Google Vertex AI')] } })
-    assertKeyField(page, 'Paste Service Account JSON directly')
+    const { page } = await editor(t, { directory: { ...directory, presets: [vertex] } })
+    assertKeyField(page, vertexHint)
   })
   await t.test('saved key', async t => {
     const { page } = await editor(t, { account })
-    assertKeyField(page, 'Leave blank to keep the saved key.')
+    assertKeyField(page, keepHint)
   })
   await t.test('credential error', async t => {
     const { page } = await editor(t, {
       account, directory: { ...directory, channel_status: { saved: { state: 'credential_error' } } },
     })
-    assertKeyField(page, 'Existing key cannot be decrypted — enter a new key to overwrite it.')
+    assertKeyField(page, credErrHint)
+  })
+  await t.test('saved Bedrock key keeps its format hint', async t => {
+    const { page } = await editor(t, { account: bedrockAccount, directory: { ...directory, presets: [bedrock] } })
+    assertKeyField(page, [keepHint, bedrockHint])
+  })
+  await t.test('saved Vertex key keeps its format hint', async t => {
+    const { page } = await editor(t, { account: vertexAccount, directory: { ...directory, presets: [vertex] } })
+    assertKeyField(page, [keepHint, vertexHint])
+  })
+  await t.test('credential-error Bedrock account keeps its format hint', async t => {
+    const { page } = await editor(t, {
+      account: bedrockAccount, directory: credErrDirectory([bedrock]),
+    })
+    assertKeyField(page, [credErrHint, bedrockHint])
+  })
+  await t.test('credential-error Vertex account keeps its format hint', async t => {
+    const { page } = await editor(t, {
+      account: vertexAccount, directory: credErrDirectory([vertex]),
+    })
+    assertKeyField(page, [credErrHint, vertexHint])
   })
   await t.test('Chinese copy', async t => {
     const { LOCALE_KEY } = await load('lib/prefs.ts')
@@ -184,6 +216,20 @@ test('the API key placeholder fits a phone and keeps the full paste hint below t
     const { page } = await editor(t)
     await settle()
     assertKeyField(page, '粘贴密钥、.env、Claude/Codex 配置或 cURL 命令', '粘贴密钥')
+  })
+  await t.test('Chinese saved Bedrock key keeps both hints', async t => {
+    const { LOCALE_KEY } = await load('lib/prefs.ts')
+    const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+      getItem: key => key === LOCALE_KEY ? 'zh-CN' : null, setItem() {}, removeItem() {},
+    } })
+    t.after(() => previous ? Object.defineProperty(globalThis, 'localStorage', previous) : delete globalThis.localStorage)
+    const { page } = await editor(t, { account: bedrockAccount, directory: { ...directory, presets: [bedrock] } })
+    await settle()
+    assertKeyField(page, [
+      '留空可保留已存密钥。',
+      'Bedrock API 密钥或 AWS IAM 凭证（AKIA...:secret、JSON 或粘贴 AWS_ACCESS_KEY_ID 配置块）',
+    ], '粘贴密钥')
   })
 })
 

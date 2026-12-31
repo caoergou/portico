@@ -188,6 +188,10 @@ function Editor({ missing, fullPage, account: current, accounts, directory, grou
       : !preset && !account
         ? t("vendors.keyHintOptional")
         : credentialFormatHint ?? t("vendors.keyHint")
+  // Keep the provider's credential format visible next to a saved-key or error instruction.
+  const keyHints = credentialFormatHint && credentialFormatHint !== keyHint
+    ? [keyHint, credentialFormatHint]
+    : [keyHint]
 
   function updateGroups(next: string[]) {
     const nextSet = new Set(next)
@@ -735,10 +739,10 @@ function Editor({ missing, fullPage, account: current, accounts, directory, grou
         <Input id="provider-key" type="password" ref={password} disabled={reseal} maxLength={4096}
           autoComplete="new-password" placeholder={t("vendors.keyPlaceholder")} spellCheck={false}
           aria-invalid={hasCredErr || invalidField === "key" || undefined}
-          aria-describedby={keyHintId}
+          aria-describedby={keyHints.map((_, i) => `${keyHintId}-${i}`).join(" ")}
           className={hasCredErr || invalidField === "key" ? "border-destructive" : undo ? "border-primary" : ""}
           onInput={() => { clearLive(); extras.current = []; setCount(1); setUndo(undefined); clearFieldError() }} />
-        <p id={keyHintId} className="text-xs text-muted-foreground">{keyHint}</p>
+        {keyHints.map((hint, i) => <p key={i} id={`${keyHintId}-${i}`} className="text-xs text-muted-foreground">{hint}</p>)}
         {preset && (account || base !== endpoint(base)?.origin) && <p className="text-xs wrap-anywhere text-muted-foreground">{base}</p>}
         {account?.subscription?.state === "approved" &&
           <p className="text-sm text-warning">{t("vendors.subRotate")}</p>}
