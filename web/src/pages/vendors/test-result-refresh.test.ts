@@ -73,3 +73,16 @@ it("keeps the refresh failure notice and its retry context when the tested model
   expect(en).toContain("sync-req-3")
   expect(en).toContain("Enabled models (1)")
 })
+
+it("offers inviting a member from the test result page", () => {
+  const page = h(Results, {
+    reports: [report([{ protocol: "openai-chat", status: "enabled", request_id: "probe-req-5" }], undefined)],
+    directory, done: vi.fn(),
+  })
+  const en = render(page)
+  expect(en).toContain('href="/people?panel=invite"')
+  expect(en).toContain("Invite a member")
+  const zh = render(page, "zh-CN")
+  expect(zh).toContain('href="/people?panel=invite"')
+  expect(zh).toContain("邀请成员")
+})

@@ -1,15 +1,14 @@
 import * as React from "react"
-import { ArrowRight, Check, Copy, Download, Eye, EyeOff } from "lucide-react"
+import { Check, Copy, Download, Eye, EyeOff } from "lucide-react"
 
 import { useCopyFeedback } from "@/components/copy-id"
-import { Heading } from "@/components/heading"
 import { Button } from "@/components/ui/button"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { selectOnArrow } from "@/lib/select-on-arrow"
 import { waitDuration, type Translate } from "@/lib/time"
 import { useI18n, type Locale } from "@/i18n"
 import { AccountError, AccountPage, Field, NewPassword, useAccountAction } from "./signin/account"
-import { backupFile, configuredOrigin, createAdmin, markStartup, setupCommands, SetupError, setupMessage, startupSteps } from "./setup/data"
+import { backupFile, configuredOrigin, createAdmin, markStartup, setupCommands, SetupError, setupMessage } from "./setup/data"
 
 const methods = ["docker", "compose", "binary"] as const
 type Method = typeof methods[number]
@@ -176,20 +175,9 @@ export default function Setup() {
               </Button>
             </div>
           )}
-          <section className="space-y-2 border-t pt-4" data-testid="startup-steps">
-            <Heading level={2}>{t("setup.firstRequest")}</Heading>
-            <ol className="space-y-1">
-              {startupSteps.map(({ label, href }, index) => (
-                <li key={href}>
-                  <Button asChild variant={!complete.backup && index === 0 ? "default" : index === 0 ? "outline" : "ghost"}
-                    className="h-auto min-h-9 w-full justify-start whitespace-normal py-2">
-                    <a href={href}><span className="shrink-0 whitespace-nowrap">{index + 1}.</span>{t(label)}<ArrowRight className="ml-auto" /></a>
-                  </Button>
-                </li>
-              ))}
-            </ol>
-          </section>
-          <Button asChild variant="outline"><a href="/" ref={next}>{t("setup.open")}</a></Button>
+          <Button asChild variant={complete.backup ? "outline" : "default"}>
+            <a href="/vendors?add=1" ref={next}>{t("vendors.add")}</a>
+          </Button>
         </>
       )}
       {error && <AccountError error={error} message={setupErrorMessage(error, complete, locale, t)} />}

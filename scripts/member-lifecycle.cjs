@@ -2992,3 +2992,22 @@ test('when both clock headers are missing only a new request ID confirms a check
     assert.ok(ui.el.tags('a').some(n => n.getAttribute('href')?.includes('record=fresh')));
   });
 });
+
+test('after setup the success page goes straight to Add provider without repeating the guide', async t => {
+  const { default: Setup } = await load('pages/setup.tsx');
+  const ui = await mount(t, h(Setup), { api: path => path === '/setup' ? json({ backup_available: false }) : json({}, 404) });
+  const form = ui.find('form');
+  form.querySelectorAll = () => [];
+  for (const [name, value] of [['token', 'setup-code'], ['email', 'alice@example.test'], ['password', 'long-enough-pass'], ['publicURL', 'https://gateway.test']]) {
+    const input = form.tags('input').find(n => (n.name ?? n.getAttribute('name')) === name);
+    assert.ok(input, name);
+    input.value = value;
+  }
+  await form.emit('submit');
+  await act(async () => new Promise(done => setTimeout(done, 20)));
+  assert.equal(ui.el.by('data-testid', 'setup-page').getAttribute('data-state'), 'success', ui.el.textContent + ' ' + JSON.stringify(ui.calls.map(c => [c.url, c.method])));
+  assert.equal(ui.el.by('data-testid', 'startup-steps'), undefined);
+  const next = ui.el.all(n => n.tagName === 'A' && n.getAttribute('href') === '/vendors?add=1');
+  assert.equal(next.length, 1);
+  assert.equal(next[0].textContent, 'Add provider');
+});

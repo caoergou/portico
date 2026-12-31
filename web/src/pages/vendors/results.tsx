@@ -350,8 +350,13 @@ export function Results({ fullPage, reports, directory, added, done }: ResultsPr
         {!!report.results?.length && <Tested report={report} directory={directory} />}
       </section>
     })}
-    <Button ref={button} type="button" onClick={proceed} className="h-auto min-h-9 max-md:min-h-11 whitespace-normal">
-      {next ? t("setup.next", t(next.label)) : t("vendors.done")}
-    </Button>
+    <div className="flex flex-wrap items-center gap-2">
+      <Button ref={button} type="button" onClick={proceed} className="h-auto min-h-9 max-md:min-h-11 whitespace-normal">
+        {next ? t("setup.next", t(next.label)) : t("vendors.done")}
+      </Button>
+      <Button asChild variant="outline" className="h-auto min-h-9 max-md:min-h-11 whitespace-normal">
+        <a href="/people?panel=invite" data-testid="vendor-invite">{t("vendors.inviteMember")}</a>
+      </Button>
+    </div>
   </div>
 }

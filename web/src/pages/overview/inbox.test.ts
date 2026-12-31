@@ -1910,25 +1910,36 @@ describe("inbox workbench", () => {
     await unmount()
   })
 
-  it("warns before losing a link and promotes Close after copying", async () => {
+  it("creating an invitation copies its link and lets Close leave without a warning", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
     vi.stubGlobal("FormData", class { get(key: string) { return key === "name" ? "Alex" : "a@example.org" } })
-    vi.stubGlobal("navigator", { languages: ["en"], clipboard: { writeText: vi.fn() } })
+    vi.stubGlobal("navigator", { languages: ["en"], clipboard: { writeText } })
     vi.spyOn(portal, "portalJSON").mockResolvedValue({ url: "https://portal.invalid/invite/accept#example", expires_at: "2030-01-01T00:00:00Z" })
     const { container, unmount } = await task("panel=invite")
     await container.byTestId("mock-sheet-open")!.all().find(n => n.tagName === "FORM")!.emit("submit")
+    expect(writeText).toHaveBeenCalledWith("https://portal.invalid/invite/accept#example")
     expect.soft(container.byTestId("mock-sheet-open")?.textContent).toContain("Alex · a@example.org")
     expect.soft(container.byTestId("mock-sheet-open")?.textContent).toMatch(/Product Team/i)
     expect.soft(container.byTestId("mock-sheet-open")?.textContent).toContain("You can't view this link again after closing.")
+    expect.soft(document.activeElement?.textContent).toBe("Copied")
+    expect(container.buttonsByText("Close")[0].getAttribute("data-variant")).toBe("default")
+    await container.buttonsByText("Close")[0].click()
+    expect(container.byTestId("sa-create-discard-dialog")).toBeUndefined()
+    await unmount()
+  })
+
+  it("keeps the uncopied-link warning when the automatic copy is refused", async () => {
+    vi.stubGlobal("FormData", class { get(key: string) { return key === "name" ? "Alex" : "a@example.org" } })
+    vi.stubGlobal("navigator", { languages: ["en"], clipboard: { writeText: vi.fn().mockRejectedValue(new Error("denied")) } })
+    vi.spyOn(portal, "portalJSON").mockResolvedValue({ url: "https://portal.invalid/invite/accept#example", expires_at: "2030-01-01T00:00:00Z" })
+    const { container, unmount } = await task("panel=invite")
+    await container.byTestId("mock-sheet-open")!.all().find(n => n.tagName === "FORM")!.emit("submit")
     expect.soft(document.activeElement?.textContent).toBe("Copy link")
     await container.buttonsByText("Close")[0].click()
     const question = container.byTestId("sa-create-discard-dialog")!
     expect.soft(question.textContent).toContain("You haven't copied the invitation link. It won't be shown again.")
     expect.soft(question.getAttribute("data-close")).toBe("Close")
     expect.soft(container.byTestId("sa-create-discard-confirm")!.textContent).toBe("Close anyway")
-    await question.buttonsByText("Cancel")[0].click()
-    expect(container.byTestId("sa-create-discard-dialog")).toBeUndefined()
-    await container.buttonsByText("Copy link")[0].click()
-    expect(container.buttonsByText("Close")[0].getAttribute("data-variant")).toBe("default")
     await unmount()
   })
 
