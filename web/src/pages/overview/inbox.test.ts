@@ -1001,15 +1001,30 @@ describe("inbox workbench", () => {
 
     answers.push((path, init) => new Response(JSON.stringify(decided(path, init)), { status: 200 }))
     await container.byTestId("inbox-approve-req-1")!.click()
+    const takeBack = "No clear answer came back, so the take-back may have happened. Open Alice Chen's page in Members: under Group and permissions, Individual permissions shows whether gpt-5 is still there. Change history shows whether Revoked access was recorded."
     const revoke = vi.spyOn(portal, "portalJSON").mockRejectedValueOnce(new portal.PortalError(200, "")).mockRejectedValueOnce(new portal.PortalError(404, ""))
     await container.byTestId("inbox-take-back")!.click()
-    expect(text()).toContain(unclear)
+    expect(text()).toContain(takeBack)
+    expect(text()).not.toContain(unclear)
     // The approval gave nothing that is still there: no failure, and nothing more to take back.
     await container.byTestId("inbox-take-back")!.click()
     expect(revoke).toHaveBeenCalledTimes(2)
     expect(container.byTestId("inbox-notice")!.textContent).toContain("Nothing was taken back.")
     expect(container.byTestId("inbox-take-back")).toBeUndefined()
     expect(text()).not.toContain(unclear)
+    expect(text()).not.toContain(takeBack)
+    await unmount()
+  })
+
+  it("names where to check in Chinese after an unclear take-back", async () => {
+    vi.spyOn(portal, "usePortal").mockImplementation((path) => ({ data: path ? populated[path] : undefined, error: null, loading: false, refreshing: false, reload: vi.fn() }))
+    vi.spyOn(portal, "portalFetch").mockResolvedValueOnce(new Response(JSON.stringify(decided("/admin/api/requests/req-1", { body: JSON.stringify({ approve: true }) })), { status: 200 }))
+    vi.spyOn(portal, "portalJSON").mockRejectedValueOnce(new portal.PortalError(504, ""))
+    const { container, unmount } = await mountHost(createElement(InboxPage), "zh-CN")
+    await container.byTestId("inbox-approve-req-1")!.click()
+    await container.byTestId("inbox-take-back")!.click()
+    expect(container.textContent).toContain("没有收到明确的答复，这次收回可能已经生效。请打开「成员与预算」中 Alice Chen 的页面：「分组和权限」下的「单独授权」会显示是否还有 gpt-5；「操作审计」会显示是否记录了「撤销使用权限」。")
+    expect(container.textContent).not.toContain("列表已重新读取")
     await unmount()
   })
 
