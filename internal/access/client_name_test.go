@@ -18,6 +18,18 @@ func TestIdentifyClient(t *testing.T) {
 		{"curl/8.5.0", "curl", "8.5.0"},
 		{"Codex Desktop/0.108.0 (Mac OS 26.1)", "codex", "0.108.0"},
 		{"codex-tui/0.90.1", "codex", "0.90.1"},
+		{"GeminiCLI/0.74.1/gemini-2.5-pro (linux; x64; cli)", "gemini-cli", "0.74.1"},
+		{"GeminiCLI/0.74.1/gemini-2.5-pro (linux; x64; cursor)", "gemini-cli", "0.74.1"},
+		{"CloudCodeVSCode/0.74.1 (aidev_client; os_type=linux; arch=x64; host_path=VSCode/1.100.0; proxy_client=geminicli)", "gemini-cli", "0.74.1"},
+		{"GeminiCLI-acp-zed/0.34.0/gemini-pro (linux; x64; zed)", "gemini-cli", "0.34.0"},
+		{"GeminiCLI-a2a-server/0.34.0/gemini-pro (linux; x64; vscode)", "gemini-cli", "0.34.0"},
+		{"opencode/1.19.6", "opencode", "1.19.6"},
+		{"opencode/local/1.19.6/cli", "opencode", "1.19.6"},
+		{"pi/1.10.0 (linux; node/v22.22.0; x64)", "pi", "1.10.0"},
+		{"pi", "pi", ""},
+		{"pi/" + strings.Repeat("9", 100_000), "pi", ""},
+		{"deepseek-harness/0.4.0-rc.1 (+https://github.com/deepseek-ai/deepseek-harness) dsh-profile/desktop", "deepseek-harness", "0.4.0"},
+		{"dsh/0.3.0", "deepseek-harness", "0.3.0"},
 		{"claude-cli/2.1.44 (external) anthropic-sdk/0.3", "claude-code", "2.1.44"},
 		// A tool built around Claude Code is another tool.
 		{"claude-code-router/1.2", "other", ""},
@@ -27,6 +39,9 @@ func TestIdentifyClient(t *testing.T) {
 		{"", "none", ""},
 		{" \t", "none", ""},
 		{"SomeTool/9.9 (secret-marker)", "other", ""},
+		{"Mozilla/5.0 (X11; Linux armv7l) Raspberry Pi", "other", ""},
+		{"windsurf/1.0", "other", ""},
+		{"dsh-profile/desktop", "other", ""},
 		// Another product's version is not the client's.
 		{"codex (node/22.1.0)", "codex", ""},
 		// Forged and oversized values lose everything but a plain, short version.
@@ -44,7 +59,7 @@ func TestIdentifyClient(t *testing.T) {
 }
 
 func TestKnownClientMatchesTheTable(t *testing.T) {
-	for _, ua := range []string{"claude-code/1", "codex/1", "cursor/1", "anthropic/1", "openai/1", "curl/1", "x/1", ""} {
+	for _, ua := range []string{"claude-code/1", "codex/1", "cursor/1", "gemini-cli/1", "opencode/1", "pi/1", "deepseek-harness/1", "anthropic/1", "openai/1", "curl/1", "x/1", ""} {
 		name, version := IdentifyClient(ua)
 		if want := name != ClientOther && name != ClientMissing; KnownClient(name) != want || (version == "1") != want {
 			t.Errorf("%q: %q %q, known %v", ua, name, version, KnownClient(name))
