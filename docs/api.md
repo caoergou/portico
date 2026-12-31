@@ -1653,7 +1653,7 @@ All these endpoints require an administrator browser session in every profile (`
 
 | Method & Path | Request | Response | Audit |
 |---|---|---|---|
-| `GET /admin/api/people/{user}/keys` | — | `200 {"keys": [...]}` with allowlisted fields (`id`, `name`, `prefix`, `created_at`, `last_used_at?`, `last_client?`, `last_used_ip?`, `last_used_ip_location?`, `service_account`); `404` if `{user}` is unknown | — |
+| `GET /admin/api/people/{user}/keys` | — | `200 {"keys": [...]}` with allowlisted fields (`id`, `name`, `prefix`, `created_at`, `last_used_at?`, `last_client?`, `last_used_ip?`, `last_used_ip_location?`, `service_account`, `expires_at?`, `allowed_models?`, `sub_budget_micros?`, `sub_budget_currency?`, `ip_allowlist_cidr?`, `limits_unreadable?`); limit fields are omitted when the key has no such limit, and a key whose saved limits cannot be read returns `limits_unreadable: true` without limit fields; `404` if `{user}` is unknown | — |
 | `POST /admin/api/people/{user}/keys/{id}/revoke` | `{}` | `200 {"revoked": true, "id": "<id>"}` revoking a personal key or a service-account key owned by `{user}`; `404` if unknown or already revoked | `person.key.revoke` |
 | `POST /admin/api/people/{user}/sign-out` | `{}` | `200 {"user": "<user>", "signed_out": true}` invalidating all existing browser sessions and revoking unused connect codes for `{user}` without revoking API keys; `404` if `{user}` is unknown | `person.session.sign_out` |
 | `GET /admin/api/people/{user}/sign-ins` | — | `200` with the browser sessions and computers of `{user}` (see [Sign-ins and devices](#sign-ins-and-devices)); `404` if `{user}` is unknown | — |

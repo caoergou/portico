@@ -5,7 +5,7 @@ import { setDisplayCurrency } from "@/lib/currency"
 import {
   belowName, budgetPresets, decimal, directory, formatMicrosUSD, grantPath, groupPoolMeters, linkURL, memberMonthlyCap, memberMonthlyUSD, membersCSV,
   parseMicros, permissionLabel, poolWrite, presetForMonthly, presetsForCurrency, quotaWrite, validBudgetPools, validEntitlements,
-  validPeople, validQuota, weekStartUTC, type BudgetPool, type Person, type Quota,
+  validKeys, validPeople, validQuota, weekStartUTC, type BudgetPool, type Person, type Quota,
 } from "./data"
 
 const saved: Quota = { revision: 5, limits: [
@@ -258,4 +258,20 @@ it("distinguishes personal override caps from group default caps across currenci
   expect(memberMonthlyCap({ ...dave, monthly_budget: { USD: 120 } }, groups, new Map(), new Map())).toEqual({ amount: 120, currency: "USD", source: "group" })
   expect(memberMonthlyCap({ ...dave, monthly_budget: { USD: 120 }, monthly_budget_source: { USD: "personal" } }, groups, new Map(), new Map())).toEqual({ amount: 120, currency: "USD", source: "personal" })
   expect(memberMonthlyCap({ ...dave, groups: [] }, groups, new Map(), new Map())).toBeNull()
+})
+
+it("accepts scoped key limits and rejects malformed ones", () => {
+  const base = { id: "k", name: "laptop", prefix: "tla_1" }
+  expect(validKeys({ keys: [{ ...base, expires_at: null, sub_budget_micros: null, sub_budget_currency: null }] })).toBe(true)
+  expect(validKeys({ keys: [{ ...base, expires_at: "2027-01-15T00:00:00Z", allowed_models: ["tollarch/coding", "demo-*"], sub_budget_micros: 10_000_000, sub_budget_currency: "USD", ip_allowlist_cidr: "203.0.113.0/24", limits_unreadable: false }] })).toBe(true)
+  expect(validKeys({ keys: [{ ...base, allowed_models: ["tollarch/coding"] }] })).toBe(true)
+  expect(validKeys({ keys: [{ ...base, ip_allowlist_cidr: "203.0.113.0/24" }] })).toBe(true)
+  expect(validKeys({ keys: [{ ...base, limits_unreadable: true }] })).toBe(true)
+  expect(validKeys({ keys: [{ ...base, expires_at: "tomorrow" }] })).toBe(false)
+  expect(validKeys({ keys: [{ ...base, allowed_models: [" "] }] })).toBe(false)
+  expect(validKeys({ keys: [{ ...base, allowed_models: [1] } as never] })).toBe(false)
+  expect(validKeys({ keys: [{ ...base, sub_budget_micros: -1 }] })).toBe(false)
+  expect(validKeys({ keys: [{ ...base, sub_budget_currency: "usd" }] })).toBe(false)
+  expect(validKeys({ keys: [{ ...base, ip_allowlist_cidr: 7 } as never] })).toBe(false)
+  expect(validKeys({ keys: [{ ...base, limits_unreadable: "yes" } as never] })).toBe(false)
 })

@@ -3,14 +3,14 @@ import { KeyRound, MoreHorizontal, Plus } from "lucide-react"
 
 import { Heading } from "@/components/heading"
 import { IPPlace } from "@/components/ip-place"
+import { KeyLimits } from "@/components/key-limits"
 import { focusWriteError, Pager, PortalEmpty, PortalErrorView, PortalLoading, PortalPage, SearchBox } from "@/components/portal"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { useI18n } from "@/i18n"
 import { clientName, namesClient } from "@/lib/client-name"
-import { displayCurrency, formatMoney, money } from "@/lib/currency"
+import { displayCurrency, formatMoney } from "@/lib/currency"
 import { Time, useNow, useRecentZone } from "@/components/time"
 import { useTime } from "@/lib/time-zone"
 import { hasPortalKey, PortalError, portalJSON, setPortalKey, useDebounced, useLastGood, usePortal } from "@/lib/portal"
@@ -35,6 +35,8 @@ import {
 } from "./keys/data"
 import { Resources } from "./keys/tools"
 import { ManagedServices, type ServiceRequestState } from "./keys/managed-services"
+
+export { KeyLimits } from "@/components/key-limits"
 
 type Issuance = { id?: string; revoked: Set<string> }
 
@@ -67,48 +69,6 @@ function ClientLabel({ name }: { name: string }) {
       {client && <ClientIcon client={client} />}
       <span>{clientName(name, t)}</span>
     </span>
-  )
-}
-
-// The limits set on a key, or an explicit "No limit" so an empty cell is never ambiguous.
-export function KeyLimits({ item, now }: { item: Key; now: number }) {
-  const { t } = useI18n()
-  const time = useTime()
-  if (item.limits_unreadable) return <span className="text-destructive">{t("keys.limits_unreadable")}</span>
-  const hasBudget = item.sub_budget_micros != null
-  const models = item.allowed_models ?? []
-  const hasExpiry = !!item.expires_at
-  const expired = hasExpiry && Date.parse(item.expires_at!) <= now
-  const hasIp = !!item.ip_allowlist_cidr?.trim()
-  if (!hasBudget && !models.length && !hasExpiry && !hasIp) return <span className="text-muted-foreground">{t("keys.no_limit")}</span>
-  return (
-    <div className="flex flex-wrap items-center gap-1.5">
-      {hasBudget && (
-        <Badge variant="outline" className="tabular-nums">
-          {t("keys.badge_budget", money(item.sub_budget_micros! / 1_000_000, item.sub_budget_currency || "USD"))}
-        </Badge>
-      )}
-      {models.slice(0, 3).map((modelId) => (
-        <Badge key={modelId} variant="outline" className="font-mono text-xs">
-          {modelId}
-        </Badge>
-      ))}
-      {models.length > 3 && (
-        <Badge variant="outline" title={models.slice(3).join(", ")}>
-          +{models.length - 3}
-        </Badge>
-      )}
-      {hasExpiry && (
-        <Badge variant="outline" className={expired ? "border-destructive/40 text-destructive" : "tabular-nums"}>
-          {expired ? t("keys.badge_expired") : t("keys.badge_expires", time.minute(item.expires_at!))}
-        </Badge>
-      )}
-      {hasIp && (
-        <Badge variant="outline" title={item.ip_allowlist_cidr!}>
-          {t("keys.badge_ip")}
-        </Badge>
-      )}
-    </div>
   )
 }
 

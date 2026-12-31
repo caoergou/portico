@@ -1,6 +1,6 @@
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
-import { expect, it } from "vitest"
+import { afterEach, expect, it, vi } from "vitest"
 import { I18nProvider } from "@/i18n"
 import { keyName, masked, mergeAllowedModels, parseUsdMicros, resolveExpiry, uniqueKeyName, validKeys, validPath, type Key } from "./data"
 import { KeyLimits } from "../keys"
@@ -90,4 +90,19 @@ it("hides the empty tools and skills section when Capability Hub has no entries 
     createElement(I18nProvider, { children: createElement(Resources, { profile: baseProfile, page: "member-tools", search: "open=missing-tool", refresh: () => undefined }) }),
   )
   expect(deepLinked).toContain("Tools and skills")
+})
+
+afterEach(() => { vi.unstubAllGlobals() })
+
+it("shows a key's limit and expiry wording in Chinese", () => {
+  vi.stubGlobal("localStorage", { getItem: () => "zh-CN" })
+  const item: Key = {
+    id: "scoped", name: "scoped", prefix: "tla_1",
+    sub_budget_micros: 12_500_000, sub_budget_currency: "USD", expires_at: "2099-01-15T00:00:00Z",
+  }
+  const shown = renderToStaticMarkup(createElement(I18nProvider, { children: createElement(KeyLimits, { item, now: 0 }) }))
+  expect(shown).toContain("累计上限")
+  expect(shown).toContain("有效期至")
+  expect(renderToStaticMarkup(createElement(I18nProvider, { children: createElement(KeyLimits, { item: { ...item, expires_at: undefined, sub_budget_micros: undefined }, now: 0 }) }))).toContain("不限")
+  expect(renderToStaticMarkup(createElement(I18nProvider, { children: createElement(KeyLimits, { item: { ...item, limits_unreadable: true }, now: 0 }) }))).toContain("读不到这把密钥的限制")
 })
