@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest"
 
 import { I18nProvider } from "@/i18n"
 import { FlowSankey } from "./flow-sankey"
-import { overviewModels } from "./model-colors"
+import { orderedModelColors, overviewModels } from "./model-colors"
 import { buildSankey, type DailyBucket, type FlowRow, type FlowStats } from "./overview-data"
 import { SpendChart } from "./spend-chart"
 
@@ -32,6 +32,14 @@ describe("overview model colors", () => {
       [{ ...day({ alpha: 10 }), by_capability: { "model:managed/alpha": 10, "tool:search": 2 } }],
       [flow("beta", 5), flow("", 1)],
     )).toEqual(["alpha", "beta"])
+  })
+
+  it("reuses the chart colors for models past the sixth instead of the other gray", () => {
+    const colors = orderedModelColors(["a", "b", "c", "d", "e", "f", "g", "h"])
+    expect(colors.get("a")?.color).toBe("var(--chart-1)")
+    expect(colors.get("g")?.color).toBe("var(--chart-1)")
+    expect(colors.get("h")?.color).toBe("var(--chart-2)")
+    expect([...colors.values()].some((entry) => entry.color === "var(--chart-other)")).toBe(false)
   })
 
   it("gives a model the same color in the spend chart and the route diagram", () => {

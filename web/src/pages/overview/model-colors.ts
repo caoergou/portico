@@ -1,7 +1,7 @@
 // Model colors follow a range-wide model list ordered by the range's spend and
 // calls, so switching the measure or requester keeps each model's color and
 // both overview charts agree. The palette has six colors; models after the
-// sixth keep the other color. A date-range change that changes the set or
+// sixth reuse the palette in order. A date-range change that changes the set or
 // order of models in the range can move a model to another color.
 import { isModel, modelName } from "./overview-data"
 
@@ -28,8 +28,8 @@ export type ModelColor = { color: string; dot: string }
 
 export function orderedModelColors(models: readonly string[]): Map<string, ModelColor> {
   return new Map([...new Set(models)].map((model, i) => [model, {
-    color: MODEL_COLORS[i] ?? OTHER_COLOR,
-    dot: MODEL_DOTS[i] ?? OTHER_DOT,
+    color: MODEL_COLORS[i % MODEL_COLORS.length],
+    dot: MODEL_DOTS[i % MODEL_DOTS.length],
   }]))
 }
 
