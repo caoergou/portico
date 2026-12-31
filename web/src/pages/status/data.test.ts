@@ -252,7 +252,7 @@ describe("the provider table", () => {
     const [key, bad, cool, fine, off, ...more] = rows(html)
     expect(more).toEqual([])
     expect(html).toContain("Last 24 hours")
-    expect(words(off)).toContain("Switched off Enabled models 2 Requests 40 Latency P50 120 ms P95 480 ms Disabled")
+    expect(words(off)).toContain("Switched off Enabled models 2 Requests 40 Duration P50 120 ms P95 480 ms Disabled")
     expect(words(key)).toContain("Key Enabled models 2 Requests 0 Credential error 0 — ")
     expect(bad).toContain("R&amp;D &lt;Lab&gt;")
     expect(words(bad)).toContain("Failing often 40 14 (35%)")
@@ -274,7 +274,7 @@ describe("the provider table", () => {
     const [row] = rows(draw(verdict({ ...p, connection: "plugin", name: "From file", from_config: true, models: 0, requests: 3, p50_latency_ms: null, p95_latency_ms: null })))
     expect(row).not.toContain("/vendors/")
     expect(row).not.toContain("Enabled models")
-    expect(words(row)).toContain("Latency Not enough samples")
+    expect(words(row)).toContain("Duration Not enough samples")
   })
 
   it("uses SPA navigation, marks the provider link as the row action, and distinguishes the records icon", () => {

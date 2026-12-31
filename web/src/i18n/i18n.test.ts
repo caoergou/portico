@@ -106,14 +106,22 @@ describe("first-run and gateway terminology", () => {
     for (const [key, enText, zhText] of [
       ["overview.spend.error_rate", "Failure rate", "失败率"], ["overview.live.point_errors", "Failed: {0}", "失败 {0}"], ["status.standby", "Backup available", "有备用线路"], ["status.denied", "Refused", "已拒绝"],
       ["status.quota", "Refused by spending limit", "超额被拒"], ["usage.latency", "Duration", "耗时"], ["sessions.elapsed", "Total request duration", "累计请求耗时"], ["traces.volumePeak", "Peak {0} · each bar is {1}", "峰值 {0} · 每根柱代表 {1}"],
+      ["status.providers.latency", "Duration", "耗时"], ["status.providers.col_latency", "P50 / P95 duration", "P50 / P95 耗时"], ["models.activityTotal", "Duration · median", "耗时中位数"], ["vendors.totalTime", "Duration", "耗时"],
     ] as const) {
       expect(en[key], key).toBe(enText)
       expect(zhCN[key], key).toBe(zhText)
     }
-    for (const [key, value] of Object.entries(en)) expect(value, key).not.toMatch(/\b(standby|buckets)\b/i)
-    for (const [key, value] of Object.entries(zhCN)) expect(value, key).not.toContain("分桶")
+    for (const [key, value] of Object.entries(en)) expect(value, key).not.toMatch(/\b(standby|buckets|latency|total time)\b/i)
+    for (const [key, value] of Object.entries(zhCN)) expect(value, key).not.toMatch(/分桶|延迟|总耗时/)
     for (const messages of [en, zhCN]) expect(messages["cause.short.policy"]).toBe(messages["reason.short.policy_blocked"])
     expect(en["traces.stepDayOne"]).toBe("1 day"); expect(en["traces.stepDay"]).toBe("{0} days")
+    expect(en["models.markRefused"]).toBe("Hidden and refused by spending limits")
+    expect(zhCN["models.markRefused"]).toBe("对有限额的成员隐藏，请求会被拒绝")
+    expect(zhCN["settings.guardrailDesc.audit"]).toBe("只记录找到了哪类内容、几处，不改也不拒绝请求。")
+    expect(zhCN["people.zeroBlocksWarning"]).toBe("填 0 会立即停止这个周期的消费，新请求都会被拒绝。不想设上限请留空。")
+    expect(en["people.serviceDisableNote"]).toContain("refuse new live requests")
+    expect(en["reference.err.secret_detected"]).toContain("refused this attempt")
+    expect(zhCN["reference.err.secret_detected"]).toContain("已拒绝本次尝试")
   })
 })
 

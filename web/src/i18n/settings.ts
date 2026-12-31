@@ -368,7 +368,7 @@ export const zhCN: Record<keyof typeof en, string> = {
   "settings.guardrail.block": "拒绝请求",
   "settings.guardrailDesc.block": "找到就拒绝这次请求，返回 HTTP 400。",
   "settings.guardrail.audit": "仅记录",
-  "settings.guardrailDesc.audit": "只记录找到了哪类内容、几处，不改也不拦请求。",
+  "settings.guardrailDesc.audit": "只记录找到了哪类内容、几处，不改也不拒绝请求。",
   "settings.guardrail.off": "已关闭",
   "settings.guardrailDesc.off": "请求发出前不做检查。",
   "settings.guardrailBadge.redact_restore": "可逆脱敏",
