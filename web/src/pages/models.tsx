@@ -154,9 +154,13 @@ export default function ModelsPage({ hash }: PageProps) {
     reviews.reload()
     dir.reload()
     accounts.reload()
+    pools.reload()
     slots.reload()
+    report.result.reload()
     refreshDetails()
   }
+  const reading = dir.loading || !!dir.refreshing || accounts.loading || !!accounts.refreshing || pools.loading ||
+    slots.loading || reviews.loading || report.result.loading
   const changes = useChanges(refresh)
   const bindingEditor = useBindingEditor()
   const closeBindingEditor = bindingEditor.close
@@ -179,7 +183,7 @@ export default function ModelsPage({ hash }: PageProps) {
     <DraftContext value={{ hold: drafts.hold, error: dir.error ?? accounts.error, retry: refresh }}>
     <TooltipProvider delayDuration={150}>
       <PortalPage ref={scroller} testId="models-page" title={fullDetail ? current?.key ?? selected : t("models.title")}
-        refresh={!fullDetail && { busy: dir.loading || slots.loading, onClick: refresh }} actions={actions}
+        refresh={{ busy: reading, onClick: refresh }} actions={actions}
         back={inboxBack ? { label: t("inbox.back"), href: inboxBack } : fullDetail ? {
           label: t("models.title"), href: tab === "aliases" ? "/models?tab=aliases" : "/models",
           onClick: () => navigate(tab === "aliases" ? { tab: "aliases" } : {}, true),

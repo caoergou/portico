@@ -11,3 +11,10 @@ export function useRefresh(turn: number | undefined, reload: () => void) {
     again()
   }, [turn])
 }
+
+/** Tells the page whether a part is still reading, for the busy state of its refresh button. */
+export function useReadBusy(onBusy: ((busy: boolean) => void) | undefined, busy: boolean) {
+  const report = React.useEffectEvent((value: boolean) => onBusy?.(value))
+  React.useEffect(() => { report(busy) }, [busy])
+  React.useEffect(() => () => { report(false) }, [])
+}

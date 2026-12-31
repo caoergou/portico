@@ -745,6 +745,132 @@ test('the refresh button of Subscriptions reads the reports, too, and keeps what
   assert.equal(source().value, 'team-plan')
 })
 
+const heldAnswer = (base, control, failureId) => path => () => {
+  if (control.fail === path) return failure(503, failureId)
+  const value = base[path]
+  return control.hold === path ? new Promise(resolve => { control.release = () => resolve(value) }) : value
+}
+
+test('the refresh button of Usage and resets stays busy until its reports answer', async t => {
+  const path = '/admin/api/subscription-providers', data = subscriptions[path]
+  let attempts = 0, finish
+  const answer = () => ++attempts === 1 ? data : new Promise(resolve => { finish = () => resolve(data) })
+  const { page } = await open(t, '/vendors?subscriptions=usage', {
+    answers: { ...subscriptions, [path]: answer },
+    prefs: new Map([['tollarch-lang', 'en']]),
+  })
+  await later()
+  const refresh = () => button(page, 'data-refresh')
+  assert.notEqual(refresh().getAttribute('aria-busy'), 'true')
+  await refresh().click()
+  await later()
+  assert.equal(attempts, 2)
+  assert.equal(refresh().getAttribute('aria-busy'), 'true')
+  assert.ok(finish)
+  await act(async () => { finish() })
+  await later()
+  assert.equal(refresh().getAttribute('aria-busy'), 'false')
+})
+
+test('the refresh button of My usage stays busy for every read it starts, also after a failure', async t => {
+  const paths = ['/portal/api/usage', '/portal/api/me/limits', '/portal/api/models']
+  const base = { ...answers, '/portal/api/me/limits': { limits: [] } }
+  const control = { hold: '', fail: '', release: undefined }
+  const { page } = await open(t, '/usage', {
+    prefs: new Map([['tollarch-lang', 'en']]),
+    answers: { ...base, ...Object.fromEntries(paths.map(path => [path, heldAnswer(base, control, 'models-down')(path)])) },
+  })
+  await later()
+  const refresh = () => button(page, 'data-refresh')
+  assert.equal(refresh().getAttribute('aria-busy'), 'false')
+  for (const path of paths) {
+    control.hold = path
+    control.release = undefined
+    await refresh().click()
+    await later()
+    assert.equal(refresh().getAttribute('aria-busy'), 'true', path)
+    assert.ok(control.release, path)
+    await act(async () => { control.release() })
+    await later()
+    assert.equal(refresh().getAttribute('aria-busy'), 'false', path)
+  }
+  control.hold = ''
+  control.fail = '/portal/api/models'
+  await refresh().click()
+  await later()
+  assert.match(page.by('id', 'main').textContent, /models-down/)
+  assert.equal(refresh().getAttribute('aria-busy'), 'false')
+  control.fail = ''
+  control.hold = '/portal/api/models'
+  control.release = undefined
+  await refresh().click()
+  await later()
+  assert.equal(refresh().getAttribute('aria-busy'), 'true')
+  await act(async () => { control.release() })
+  await later()
+  assert.equal(refresh().getAttribute('aria-busy'), 'false')
+  assert.doesNotMatch(page.by('id', 'main').textContent, /models-down/)
+})
+
+test('the refresh button of My usage task sessions waits for the live and session reads', async t => {
+  const paths = ['/portal/api/sessions/live', '/portal/api/sessions']
+  const base = { ...answers, '/portal/api/me/limits': { limits: [] },
+    '/portal/api/sessions': { sessions: [], total: 0 }, '/portal/api/sessions/live': { sessions: [], total: 0 } }
+  const control = { hold: '', fail: '', release: undefined }
+  const { page, calls } = await open(t, '/usage?view=sessions', {
+    prefs: new Map([['tollarch-lang', 'en']]),
+    answers: { ...base, ...Object.fromEntries(paths.map(path => [path, heldAnswer(base, control, 'sessions-down')(path)])) },
+  })
+  await later()
+  const reads = path => calls.filter(c => c.path === path).length
+  const refresh = () => button(page, 'data-refresh')
+  assert.equal(refresh().getAttribute('aria-busy'), 'false')
+  for (const path of paths) {
+    control.hold = path
+    control.release = undefined
+    const before = paths.map(reads)
+    await refresh().click()
+    await later()
+    assert.deepEqual(paths.map(reads), before.map(n => n + 1), path)
+    assert.equal(refresh().getAttribute('aria-busy'), 'true', path)
+    await act(async () => { control.release() })
+    await later()
+    assert.equal(refresh().getAttribute('aria-busy'), 'false', path)
+  }
+  control.hold = ''
+  control.fail = '/portal/api/sessions'
+  await refresh().click()
+  await later()
+  assert.match(page.by('id', 'main').textContent, /sessions-down/)
+  assert.equal(refresh().getAttribute('aria-busy'), 'false')
+})
+
+test('the refresh button of the admin task sessions waits for its list and directory reads', async t => {
+  const paths = ['/admin/api/sessions', '/admin/api/directory/names']
+  const base = { ...answers, '/admin/api/directory/names': { people: [{ user: 'sam', name: 'Sam' }] } }
+  const control = { hold: '', release: undefined }
+  const { page, calls } = await open(t, '/traces?view=sessions', {
+    prefs: new Map([['tollarch-lang', 'en']]),
+    answers: { ...base, ...Object.fromEntries(paths.map(path => [path, heldAnswer(base, control)(path)])) },
+  })
+  await later()
+  const reads = path => calls.filter(c => c.path === path).length
+  const refresh = () => button(page, 'data-refresh')
+  assert.equal(refresh().getAttribute('aria-busy'), 'false')
+  for (const path of paths) {
+    control.hold = path
+    control.release = undefined
+    const before = paths.map(reads)
+    await refresh().click()
+    await later()
+    assert.deepEqual(paths.map(reads), before.map(n => n + 1), path)
+    assert.equal(refresh().getAttribute('aria-busy'), 'true', path)
+    await act(async () => { control.release() })
+    await later()
+    assert.equal(refresh().getAttribute('aria-busy'), 'false', path)
+  }
+})
+
 test('a changed report is read again without the reports of an earlier refresh', async t => {
   const path = '/admin/api/subscription-providers', first = subscriptions[path]
   const of = (account, revision) => ({ ...first, revision, reports: [{ ...first.reports[0], account_ids: [account] }] })
