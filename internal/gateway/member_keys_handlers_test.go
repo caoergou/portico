@@ -196,6 +196,7 @@ func TestLastClientTrackedAcrossDataPlaneRoutesAndNeverStoresRawUA(t *testing.T)
 	allowedFields := map[string]bool{
 		"id": true, "name": true, "prefix": true, "created_at": true,
 		"last_used_at": true, "last_client": true, "last_used_ip": true, "last_used_ip_location": true, "service_account": true,
+		"expires_at": true, "allowed_models": true, "sub_budget_micros": true, "sub_budget_currency": true, "ip_allowlist_cidr": true, "limits_unreadable": true,
 	}
 	if len(rawAdmin.Keys) != 5 {
 		t.Fatalf("管理员视图应返回 5 把 key，实际=%d", len(rawAdmin.Keys))
@@ -769,5 +770,157 @@ func TestDisabledServiceAccountKeyReturns401WithoutMutatingLastClient(t *testing
 	after := fetchSAKey()
 	if after.LastClient != "curl" || after.LastUsedAt == nil || !after.LastUsedAt.Equal(*before.LastUsedAt) {
 		t.Fatalf("停用服务账号 401 改写了使用元数据: before=%+v after=%+v", before, after)
+	}
+}
+
+func TestAdminMemberKeysExposeLimitsAndExpiry(t *testing.T) {
+	g, h, _ := newMemberKeysTestEnv(t, "selfhost")
+	aliceCookie := issueSessionCookie(t, g, "alice", time.Hour)
+	ctx := context.Background()
+
+	expires := time.Date(2027, 1, 15, 0, 0, 0, 0, time.UTC)
+	budget := int64(12_500_000)
+	_, scopedMeta, err := g.Access.CreateScopedKey(ctx, "alice", "scoped", access.ScopedKeyOptions{
+		ExpiresAt: &expires, AllowedModels: []string{"tollarch/coding", "demo-*"}, SubBudgetMicros: &budget, SubBudgetCurrency: "USD", IPAllowlistCIDR: "203.0.113.0/24",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, modelIPMeta, err := g.Access.CreateScopedKey(ctx, "alice", "model-ip", access.ScopedKeyOptions{
+		AllowedModels: []string{"tollarch/coding"}, IPAllowlistCIDR: "198.51.100.0/24",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, plainMeta, err := g.Access.CreateKey("alice", "plain")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rev0 := uint64(0)
+	sa, err := g.Access.SaveServiceAccount(ctx, "", access.ServiceAccountChange{
+		Revision: &rev0, Name: "Deploy Bot", Owner: "alice", Groups: []string{"eng"},
+	}, access.AuditEvent{Actor: "alice", AuthMethod: "oidc_session", RequestID: "seed-sa"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	saRev := sa.Revision
+	_, saKey, _, err := g.Access.IssueServiceKey(ctx, sa.ID, access.ServiceAccountChange{
+		Revision: &saRev, Name: "runner",
+	}, access.AuditEvent{Actor: "alice", AuthMethod: "oidc_session", RequestID: "seed-sa-key"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	list := func() map[string]map[string]any {
+		t.Helper()
+		req := httptest.NewRequest("GET", "/admin/api/people/alice/keys", nil)
+		req.AddCookie(aliceCookie)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		if w.Code != http.StatusOK {
+			t.Fatalf("GET /admin/api/people/alice/keys = %d: %s", w.Code, w.Body.String())
+		}
+		var out struct {
+			Keys []map[string]any `json:"keys"`
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+			t.Fatal(err)
+		}
+		byID := map[string]map[string]any{}
+		for _, row := range out.Keys {
+			id, _ := row["id"].(string)
+			byID[id] = row
+		}
+		return byID
+	}
+
+	got := list()
+	scoped := got[scopedMeta.ID]
+	if scoped == nil {
+		t.Fatalf("scoped key missing: %+v", got)
+	}
+	if scoped["expires_at"] != "2027-01-15T00:00:00Z" {
+		t.Errorf("expires_at = %v, want 2027-01-15T00:00:00Z", scoped["expires_at"])
+	}
+	if scoped["sub_budget_micros"] != float64(budget) {
+		t.Errorf("sub_budget_micros = %v, want %d", scoped["sub_budget_micros"], budget)
+	}
+	if scoped["sub_budget_currency"] != "USD" {
+		t.Errorf("sub_budget_currency = %v, want USD", scoped["sub_budget_currency"])
+	}
+	if _, ok := scoped["limits_unreadable"]; ok {
+		t.Errorf("readable key has limits_unreadable: %v", scoped)
+	}
+	if models, ok := scoped["allowed_models"].([]any); !ok || len(models) != 2 || models[0] != "tollarch/coding" || models[1] != "demo-*" {
+		t.Errorf("allowed_models = %v, want [tollarch/coding demo-*]", scoped["allowed_models"])
+	}
+	if scoped["ip_allowlist_cidr"] != "203.0.113.0/24" {
+		t.Errorf("ip_allowlist_cidr = %v, want 203.0.113.0/24", scoped["ip_allowlist_cidr"])
+	}
+	modelIP := got[modelIPMeta.ID]
+	if modelIP == nil {
+		t.Fatalf("model-ip key missing: %+v", got)
+	}
+	if models, ok := modelIP["allowed_models"].([]any); !ok || len(models) != 1 || models[0] != "tollarch/coding" {
+		t.Errorf("model-ip allowed_models = %v, want [tollarch/coding]", modelIP["allowed_models"])
+	}
+	if modelIP["ip_allowlist_cidr"] != "198.51.100.0/24" {
+		t.Errorf("model-ip ip_allowlist_cidr = %v, want 198.51.100.0/24", modelIP["ip_allowlist_cidr"])
+	}
+	if _, ok := modelIP["limits_unreadable"]; ok {
+		t.Errorf("model-ip key has limits_unreadable: %v", modelIP)
+	}
+	for _, field := range []string{"expires_at", "sub_budget_micros", "sub_budget_currency"} {
+		if _, ok := modelIP[field]; ok {
+			t.Errorf("model-ip key should omit %s: %v", field, modelIP)
+		}
+	}
+	for _, id := range []string{plainMeta.ID, saKey.ID} {
+		row := got[id]
+		if row == nil {
+			t.Fatalf("key %s missing: %+v", id, got)
+		}
+		for _, field := range []string{"expires_at", "allowed_models", "sub_budget_micros", "sub_budget_currency", "ip_allowlist_cidr", "limits_unreadable"} {
+			if _, ok := row[field]; ok {
+				t.Errorf("key %s should omit %s: %v", id, field, row)
+			}
+		}
+	}
+
+	db := g.Access.SQLiteStore().DB()
+	damages := []struct {
+		name string
+		set  string
+	}{
+		{"budget", `sub_budget_micros = 'five'`},
+		{"currency", `sub_budget_currency = '?'`},
+		{"expiry", `expires_at = 'tomorrow'`},
+		{"models", `allowed_models_json = '["pool'`},
+		{"ip", `ip_allowlist_cidr = 'not-a-cidr'`},
+	}
+	for _, damage := range damages {
+		t.Run(damage.name, func(t *testing.T) {
+			_, meta, err := g.Access.CreateScopedKey(ctx, "alice", "damaged-"+damage.name, access.ScopedKeyOptions{
+				ExpiresAt: &expires, SubBudgetMicros: &budget, SubBudgetCurrency: "USD",
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := db.Exec(`UPDATE api_keys SET `+damage.set+` WHERE id = ?`, meta.ID); err != nil {
+				t.Fatal(err)
+			}
+			row := list()[meta.ID]
+			if row == nil {
+				t.Fatal("damaged key missing from the admin list")
+			}
+			if row["limits_unreadable"] != true {
+				t.Errorf("limits_unreadable = %v, want true: %v", row["limits_unreadable"], row)
+			}
+			for _, field := range []string{"expires_at", "allowed_models", "sub_budget_micros", "sub_budget_currency", "ip_allowlist_cidr"} {
+				if _, ok := row[field]; ok {
+					t.Errorf("damaged key shows %s = %v: %v", field, row[field], row)
+				}
+			}
+		})
 	}
 }

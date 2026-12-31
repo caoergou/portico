@@ -2673,7 +2673,7 @@ historical source. Estimates have no effect on <code>settled_micros</code> or
 <tr>
 <td><code>GET /admin/api/people/{user}/keys</code></td>
 <td>—</td>
-<td><code>200 {"keys": [...]}</code> with allowlisted fields (<code>id</code>, <code>name</code>, <code>prefix</code>, <code>created_at</code>, <code>last_used_at?</code>, <code>last_client?</code>, <code>last_used_ip?</code>, <code>last_used_ip_location?</code>, <code>service_account</code>); <code>404</code> if <code>{user}</code> is unknown</td>
+<td><code>200 {"keys": [...]}</code> with allowlisted fields (<code>id</code>, <code>name</code>, <code>prefix</code>, <code>created_at</code>, <code>last_used_at?</code>, <code>last_client?</code>, <code>last_used_ip?</code>, <code>last_used_ip_location?</code>, <code>service_account</code>, <code>expires_at?</code>, <code>allowed_models?</code>, <code>sub_budget_micros?</code>, <code>sub_budget_currency?</code>, <code>ip_allowlist_cidr?</code>, <code>limits_unreadable?</code>); limit fields are omitted when the key has no such limit, and a key whose saved limits cannot be read returns <code>limits_unreadable: true</code> without limit fields; <code>404</code> if <code>{user}</code> is unknown</td>
 <td>—</td>
 </tr>
 <tr>

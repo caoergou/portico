@@ -8,7 +8,7 @@ import { PortalEmpty, PortalErrorView, PortalLoading, PortalPage } from "@/compo
 import { usePageLeave } from "@/lib/use-page-leave"
 import { usePanelAddress } from "@/components/side-panel"
 import { StatusDot } from "@/components/status-dot"
-import { MonthStart, Time } from "@/components/time"
+import { MonthStart, Time, useNow } from "@/components/time"
 import { Button } from "@/components/ui/button"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { useI18n } from "@/i18n"
@@ -190,6 +190,7 @@ export function MemberPage({ user }: { user: string }) {
 
 function Page({ person: p, everyone, back, monthStart, period, peopleError, reloadPeople }: { person: Person; everyone: Person[]; back: React.ReactNode; monthStart?: string; period?: People["usage_period"]; peopleError?: Error | null; reloadPeople: () => void }) {
   const { t } = useI18n()
+  const now = useNow()
   const access = usePortal<Entitlements>("/admin/api/entitlements", 0, validEntitlements)
   const pools = usePortal<{ pools: BudgetPool[] }>("/admin/api/budget-pools", 0, validBudgetPools)
   const self = usePortal<Session>("/portal/api/me", 0, validSession)
@@ -341,7 +342,7 @@ function Page({ person: p, everyone, back, monthStart, period, peopleError, relo
           <Heading level={2} className="border-b pb-2">{t("people.keys")}</Heading>
           <div className="divide-y border-b *:py-3">
             {p.config_keys?.map((key) => <p key={key}>{t("people.config", key)}</p>)}
-            {keys.loading ? <PortalLoading /> : keys.data ? (keys.data.keys.length > 0 || !p.config_keys?.length) && <Keys keys={keys.data.keys} path={keysPath} reload={() => { keys.reload(); signIns.reload() }} />
+            {keys.loading ? <PortalLoading /> : keys.data ? (keys.data.keys.length > 0 || !p.config_keys?.length) && <Keys keys={keys.data.keys} path={keysPath} now={now} reload={() => { keys.reload(); signIns.reload() }} />
               : <PortalErrorView error={keys.error} retry={keys.reload} />}
           </div>
         </section>
