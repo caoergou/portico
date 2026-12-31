@@ -94,6 +94,7 @@ function Account({ item, refresh, onDraft }: DetailProps) {
                 onDraft(present)
               }} />
           </label>
+          <p className="text-muted-foreground">{t("keys.tokenCleared")}</p>
           <Button disabled={save.pending || !filled}>{t(save.pending ? "keys.busy" : "keys.save")}</Button>
         </form>}
       {!!save.error && <PortalErrorView error={save.error} />}
