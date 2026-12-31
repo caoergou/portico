@@ -21,7 +21,7 @@ import { count, Facts } from "./facts"
 
 type Report = { activity: Activity; selection: ModelSelection }
 
-function Trend({ activity: a, selection }: Report) {
+export function Trend({ activity: a, selection }: Report) {
   const { t } = useI18n()
   const time = useTime()
   const [mode, setMode] = React.useState("requests")
@@ -41,7 +41,7 @@ function Trend({ activity: a, selection }: Report) {
     {/* On a phone the bars scroll, from the latest one on, and their dates with them. */}
     <div className="-mx-1 flex flex-row-reverse overflow-x-auto p-1">
       <div className="w-full space-y-2 max-sm:w-max max-sm:min-w-full max-sm:shrink-0">
-        <div className="flex gap-1 border-b">{bins.map(b => {
+        <div className="flex gap-1 border-b max-sm:gap-0.5">{bins.map(b => {
           const range = `${time.axis(Date.parse(b.time))} – ${time.axis(Date.parse(b.end))}`
           const label = cost ? [spend(b.cost), b.pending_cost_rows && t("models.pending", count(b.pending_cost_rows))].filter(Boolean).join(" · ")
             : t("models.activityBar", count(b.calls), count(b.failed))

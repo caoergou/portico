@@ -95,7 +95,7 @@ export function Volume({
       </div>
       {/* On a phone the bars scroll inside the chart, starting at the latest one. */}
       <div className="flex flex-row-reverse overflow-x-auto p-0.5">
-      <div className="flex w-full justify-between gap-1 border-b max-sm:w-max max-sm:min-w-full max-sm:shrink-0">
+      <div className="flex w-full justify-between gap-1 border-b max-sm:w-max max-sm:min-w-full max-sm:shrink-0 max-sm:gap-0.5">
         {bins.map((b) => {
           const stopped = b.stopped ?? 0
           const ok = Math.max(0, b.calls - b.failed - stopped - b.unknown)
