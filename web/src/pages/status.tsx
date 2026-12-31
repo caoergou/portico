@@ -24,13 +24,14 @@ import { HealthHistory } from "./status/history"
 import { LiveStrip } from "./status/live-strip"
 import { heldEvents, useStatusEvents } from "./status/poll"
 import { ProviderHealth } from "./status/upstreams"
+import type { HealthVerdict } from "./status/health"
 import { AlertText, HealthLine } from "./status/verdict"
 import { Outcome } from "./traces/detail"
 
 const MAX_RECENT_EVENTS = 10
 
 /** What keeps requests away from a provider now, those that members feel first. */
-export function Alerts({ alerts }: { alerts: Alert[] }) {
+export function Alerts({ alerts, verdict }: { alerts: Alert[]; /** Carries whether a provider has all its models off. */ verdict?: HealthVerdict }) {
   const { t } = useI18n()
   const [tick, setTick] = React.useState<{ alerts: Alert[]; elapsed: number }>({ alerts, elapsed: 0 })
   const groups = React.useMemo(() => alertGroups(alerts), [alerts])
@@ -76,7 +77,7 @@ export function Alerts({ alerts }: { alerts: Alert[] }) {
           const remaining = Math.max(0, a.remaining_seconds - elapsed)
           return (
             <li key={i} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3 wrap-anywhere">
-              <AlertText alert={a} left={a.remaining_seconds > 0 && <span className="tabular-nums" data-remaining={remaining}> · {t("status.remaining", countdown(remaining))}</span>} />
+              <AlertText alert={a} provider={verdict?.providers.find(p => p.connection === a.connection)} left={a.remaining_seconds > 0 && <span className="tabular-nums" data-remaining={remaining}> · {t("status.remaining", countdown(remaining))}</span>} />
               <span className="flex flex-wrap items-center gap-x-4 gap-y-2">
                 {/* A failed test can be the reason too. */}
                 <a href={recordsPath({ status: "error", ...(a.model && { model: a.model }) })} data-testid="status-alert-traces" className={`${LINK} text-xs`}>{t("status.view_errors")}</a>
@@ -273,7 +274,7 @@ export default function StatusPage() {
     >
       <div className="space-y-8">
         <GuardrailNotice alert={snapshot?.guardrail_alert} />
-        {snapshot && <Alerts alerts={allAlerts} />}
+        {snapshot && <Alerts alerts={allAlerts} verdict={snapshot.health_verdict} />}
         {!allAlerts.length && <section data-testid="status-health-overview" className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm tabular-nums">
           {!snapshot ? (
             <span className="text-muted-foreground">{t("shell.loading")}</span>

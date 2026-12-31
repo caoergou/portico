@@ -10,7 +10,7 @@ import { locationToHash } from "@/lib/routes"
 import { translate } from "@/i18n"
 import { eventCost, filtered, impactText, testsPath, tracePath, validImpact, type RequestEvent } from "./data"
 import { recordsPath } from "../overview/overview-data"
-import { EventList } from "../status"
+import { Alerts, EventList } from "../status"
 import { useHealthHistory } from "./history"
 import { validVerdict, type HealthVerdict, type ProviderHealth as Provider } from "./health"
 import { ProviderHealth } from "./upstreams"
@@ -203,10 +203,34 @@ describe("the state of a route", () => {
 
   it("names the provider and its state, then who is affected, and is red only when somebody is", () => {
     const html = draw(h(AlertText, { alert: { ...alert, state: "disabled" } }))
-    expect(html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()).toBe("Lab Disabled Member requests for m can go to Peer. Service accounts need approval to use subscriptions.")
+    expect(html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim())
+      .toBe("Lab Disabled Member requests for m can go to Peer. Service accounts need approval to use subscriptions. This model is turned off in provider settings. It stays off until turned back on.")
     expect(html).not.toMatch(/text-destructive|text-warning/)
     expect(draw(h(AlertText, { alert: { ...alert, state: "disabled", direct_fails: true, members_affected: true } })))
       .toMatch(/text-destructive[^>]*>Requests to m fail/)
+  })
+
+  it("says why a disabled alert is off and that it stays off until turned back on", () => {
+    const off: Provider = { connection: "a", name: "Lab", state: "disabled", models: 0, failing: 0, requests: 0, failures: 0, failure_rate: 0, p50_latency_ms: null, p95_latency_ms: null }
+    const providerOff = draw(h(AlertText, { alert: { ...alert, state: "disabled" }, provider: off }))
+    expect(providerOff).toContain("All its models are turned off in provider settings.")
+    expect(providerOff).toContain("It stays off until turned back on.")
+    expect(providerOff).not.toContain("This model is turned off")
+    // The same alert while other models of the provider are on names only this model.
+    const modelOff = draw(h(AlertText, { alert: { ...alert, state: "disabled" }, provider: { ...off, state: "working", models: 1 } }))
+    expect(modelOff).toContain("This model is turned off in provider settings.")
+    expect(modelOff).not.toContain("All its models are turned off")
+    // Other states do not get the disabled explanation.
+    expect(draw(h(AlertText, { alert: { ...alert, state: "cooldown" }, provider: off }))).not.toContain("stays off until turned back on")
+    expect(translate("zh-CN", "status.disabled.provider")).toBe("供应商设置中已停用该供应商的全部模型，重新启用前不会恢复。")
+    expect(translate("zh-CN", "status.disabled.route")).toBe("供应商设置中已停用该模型，重新启用前不会恢复。")
+  })
+
+  it("passes the provider's verdict to the alert on System health", () => {
+    const off: Provider = { connection: "a", name: "Lab", state: "disabled", models: 0, failing: 0, requests: 0, failures: 0, failure_rate: 0, p50_latency_ms: null, p95_latency_ms: null }
+    const verdict: HealthVerdict = { state: "unreachable", from: "2026-12-23T08:00:00Z", to: "2026-12-24T08:00:00Z", provider_requests: 0, provider_failures: 0, failure_rate: 0, providers: [off] }
+    const html = draw(h(Alerts, { alerts: [{ ...alert, state: "disabled" }], verdict }))
+    expect(html).toContain("All its models are turned off in provider settings.")
   })
 })
 
@@ -342,6 +366,13 @@ describe("the provider table", () => {
     expect(recordsMod.stopPropagation).toHaveBeenCalledTimes(1)
     expect(recordsMod.preventDefault).not.toHaveBeenCalled()
     expect(pushState).not.toHaveBeenCalled()
+  })
+
+  it("heads the column of request-record icons with its purpose", () => {
+    const html = draw(verdict(p))
+    const head = html.match(/<thead[^>]*>.*?<\/thead>/)?.[0] ?? ""
+    expect(head).toContain('<span class="sr-only">Request records</span>')
+    expect(translate("zh-CN", "status.providers.col_records")).toBe("请求记录")
   })
 
   it("is absent without a verdict", () => {
