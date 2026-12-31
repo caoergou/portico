@@ -17,7 +17,7 @@ The demo simulates providers. No money changes hands. These figures come from a 
 
 ## Check the nine requests yourself
 
-1. On the [demo page](https://eric.run.place/tollarch/#demo), select **Open the hosted demo**, or [run it locally](https://eric.run.place/tollarch/#quickstart). For this example, sign in as **Alice**, the administrator.
+1. On the [demo page](https://tollarch.itseric.dev/#demo), select **Open the hosted demo**, or [run it locally](https://tollarch.itseric.dev/#quickstart). For this example, sign in as **Alice**, the administrator.
 2. Under **Members** → **Service accounts**, find **Weekly report**. Alice owns it. In **Groups & limits**, open **Data** to see the shared monthly limit.
 3. In **Request records**, search for `Weekly report`. Open the refused request, copy its request ID and check the limit, spending and holds at the time.
 4. Close the details and select **Task sessions** → **Last 7 days**. Open the **Weekly report** run with nine requests. Eight settled. Note the run date.
