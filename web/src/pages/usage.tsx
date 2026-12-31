@@ -318,7 +318,7 @@ function History({ hash, rawSearch, admin }: { hash: string; rawSearch: string; 
     // A key is chosen by its ID. A revoked one says so, and a name that several keys have has the start of the key.
     { id: "key", kind: "choice", label: t("usage.key"), value: filter.key, options: [...keyGroups.ungrouped, ...keyGroups.active].map(k => ({ value: k.id, label: k.label }))
       .concat(keyGroups.revoked.map(k => ({ value: k.id, label: k.label, note: t("usage.keys_revoked") }))) },
-    { id: "failed", kind: "choice", label: t("usage.result_label"), value: filter.failed ? "1" : "", options: [{ value: "1", label: t("usage.failed") }] },
+    { id: "failed", kind: "flag", label: t("usage.failed"), value: filter.failed ? "1" : "", on: t("usage.failed") },
   ]
   const readSessions = () => { renew(); reloadLive(); reloadSessions() }
 
@@ -368,7 +368,7 @@ function History({ hash, rawSearch, admin }: { hash: string; rawSearch: string; 
             search={<SearchBox fill inputRef={searchRef} label={t("usage.search")} value={filter.query} onChange={query => change({ query })} />}
             change={(id, value) => change(id === "failed" ? { failed: value === "1" } : { [id]: value })}
             clear={() => change({ model: "", client: "", key: "", failed: false })}
-            plain={t("traces.showAny")} action={!listed ? t("traces.showAny") : matched === 1 ? t("traces.showOne") : t("traces.show", matched.toLocaleString("en-US"))} />
+            plain={t("traces.showAny")} action={!listed ? t("traces.showAny") : matched === 1 ? t("traces.showOne") : t("traces.show", matched.toLocaleString(locale))} />
           {filter.uncounted && <p className="flex flex-wrap items-center gap-x-3 text-muted-foreground" data-testid="usage-uncounted">
             {t("usage.uncounted", time.minute(filter.uncounted.from), time.minute(filter.uncounted.to))}
             <Button variant="link" className="px-0" onClick={clear}>{t("usage.clear")}</Button>
