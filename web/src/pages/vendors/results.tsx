@@ -219,7 +219,7 @@ function ResultRows({ rows, directory, account }: { rows: Outcome[]; directory: 
           })}
           <div className="flex flex-wrap items-center gap-x-2 text-xs">
             {!settled && row.groups_status === "failed" ? <span className="text-destructive">{t("vendors.grantFailure")} {row.groupRequestId}</span> :
-              <span className="text-muted-foreground">{policy ? t(`vendors.${policy}`) : t("vendors.unknown")} {(settled ? grant.policy?.groups : row.groups)?.join(", ")}</span>}
+              <span className="text-muted-foreground">{policy ? t(`vendors.${policy}`) : t("vendors.unknown")} {(settled ? grant.policy?.groups : row.groups)?.map(name => name === "selfhost" ? t("people.defaultGroup") : name).join(", ")}</span>}
             <a className="inline-flex min-h-6 items-center text-primary underline" href={"/models?model=" + encodeURIComponent(row.public_model) + "&groups=1"}>
               {t("vendors.access")}
             </a>

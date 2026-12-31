@@ -12,11 +12,12 @@ import { useI18n } from "@/i18n"
 import { useHeldDraft, useKept } from "@/lib/drafts"
 import { demoMessage, originMismatch, usePortal } from "@/lib/portal"
 import { cn } from "@/lib/utils"
-import { groupLabel, isCredentialErrorState } from "../overview/overview-data"
+import { isCredentialErrorState } from "../overview/overview-data"
 import {
   accountRates, addressConflict, credentialAllowed, defaultBillingModeForEndpoint, defaultPresetPattern, endpoint, expandEndpoint,
   iamAddress, knownCredential, matchingPreset, matchingPresetRegion, parseBillingPolicy, parsePaste, protocolAddress,
-  rateFields, rateInDisplay, rates, regionChoiceValue, sameTerms, serviceAccountAddress, shouldInterceptSmartPaste, priceRequest, validKey, OfficialPricingError, type Draft,
+  rateFields, rateInDisplay, rates, regionChoiceValue, sameTerms, serviceAccountAddress, shouldInterceptSmartPaste, priceRequest, validKey, OfficialPricingError,
+  vendorGroupChoices, vendorGroupDefaults, vendorGroupLabel, type Draft,
 } from "./account"
 import { AccountSaveError, BlockedAddress, RateLimited, directoryPost, publish, save, sync, testExplicit, validCard } from "./actions"
 import { CatalogPicker } from "./catalog"
@@ -108,19 +109,19 @@ function Editor({ missing, fullPage, account: current, accounts, directory, grou
   const [protocol, setProtocol] = React.useState("openai-chat")
 
   const defaultGroups = React.useMemo(
-    () => (account ? account.default_groups ?? [] : entitlements.default_groups),
-    [account, entitlements.default_groups],
+    () => vendorGroupDefaults(entitlements, account),
+    [account, entitlements],
   )
   const adminLabel = t("overview.flow.admin_group")
+  const defaultLabel = t("people.defaultGroup")
   const groupLabels = React.useMemo(() => new Map(entitlements.groups.map(g => {
-    const label = groupNames?.get(g.name) || (g as { label?: string }).label || groupLabel(g.name, adminLabel)
+    const label = groupNames?.get(g.name) || (g as { label?: string }).label || vendorGroupLabel(g.name, adminLabel, defaultLabel)
     return [g.name, label] as const
-  })), [entitlements.groups, groupNames, adminLabel])
-  const groupChoiceList = React.useMemo(() => {
-    const choices = new Set(entitlements.groups.filter(g => !g.admin && g.name !== "selfhost").map(g => g.name))
-    defaultGroups.forEach(groupName => { choices.add(groupName) })
-    return [...choices]
-  }, [entitlements.groups, defaultGroups])
+  })), [entitlements.groups, groupNames, adminLabel, defaultLabel])
+  const groupChoiceList = React.useMemo(
+    () => vendorGroupChoices(entitlements, account),
+    [entitlements, account],
+  )
 
   const [chosen, setChosen] = React.useState<string[]>()
   const [narrowest, setNarrowestGroups] = React.useState<string[]>()
