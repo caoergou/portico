@@ -140,7 +140,7 @@ function presetButtons({
           variant="outline"
           size="sm"
           aria-pressed={chosen?.id === preset.id}
-          className="aria-pressed:border-foreground aria-pressed:bg-muted"
+          className="aria-pressed:border-primary aria-pressed:bg-primary/10 aria-pressed:text-primary"
           data-testid={`budget-preset-${preset.id}`}
           disabled={busy}
           onClick={() => onSelect(preset)}
