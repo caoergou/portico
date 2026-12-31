@@ -86,6 +86,16 @@ it("uses the same disclosure cue for MCP, skills and managed services", () => {
   expect(new Set(cues).size).toBe(1)
 })
 
+it("marks the row expanded when an old plugin link opens its tool", () => {
+  const one: Resource = { kind: "skill", id: "skill:skill-one", name: "Skill one", plugin: "skill-one", available: true, entitled: true }
+  const two: Resource = { ...one, id: "skill:skill-two", name: "Skill two", plugin: "skill-two" }
+  const profile = { principal: { user: "member" }, public_url: "https://gateway.test", capabilities: [one, two] }
+  const html = render(h(Resources, { profile, page: "member-connect", search: "open=skill-one", refresh: noop }))
+  expect(html.match(/<button[^>]*data-tool="skill:skill-one"[^>]*>/)?.[0]).toContain('aria-expanded="true"')
+  expect(html.match(/<button[^>]*data-tool="skill:skill-two"[^>]*>/)?.[0]).toContain('aria-expanded="false"')
+  expect(html).toContain("Skill one")
+})
+
 it("explains a missing token and denied access in Chinese", () => {
   vi.stubGlobal("localStorage", { getItem: () => "zh-CN" })
   const [allowed, denied] = rows(details())

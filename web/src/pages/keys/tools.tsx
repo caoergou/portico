@@ -153,7 +153,7 @@ export function Resources({ profile, refresh, page: owner, search, scroller, sho
         {shown.map((item) => (
           <li key={item.id}>
             <Button variant="ghost" data-tool={item.id} data-row-main="" className={cn("h-auto w-full justify-start gap-3 rounded-none px-0 py-3 text-left font-normal whitespace-normal", item === current && "bg-sidebar-accent!")}
-              {...rows.row(item.id)}>
+              {...rows.row(item.id)} aria-expanded={current?.id === item.id}>
               <span className="min-w-0 grow">
                 <span data-row-title="" className="block font-semibold wrap-anywhere">{name(item)}</span>
                 <span className="text-xs text-muted-foreground">{t(`keys.${item.kind}`)}</span>
