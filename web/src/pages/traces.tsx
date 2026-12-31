@@ -292,6 +292,7 @@ export default function Traces({ hash }: Partial<PageProps>) {
   const [exporting, setExporting] = React.useState(false)
   const [sessionsTurn, readSessions] = React.useReducer((n: number) => n + 1, 0)
   const [sessionsBusy, setSessionsBusy] = React.useState(false)
+  const [billingBusy, setBillingBusy] = React.useState(false)
   const [error, setError] = React.useState<unknown>()
   const [billingTurn, readBilling] = React.useReducer((n: number) => n + 1, 0)
   const [billingRows, setBillingRows] = React.useState<BillingEntry[]>([])
@@ -383,7 +384,7 @@ export default function Traces({ hash }: Partial<PageProps>) {
     } catch (e) { setError(e) } finally { setExporting(false) }
   }
   return <PortalPage ref={scroller} title={t("nav.traces")} testId="traces-page"
-    refresh={active ? { busy: people.loading || sessionsBusy, onClick: () => { people.reload(); readSessions() } } : billing ? { onClick: () => { people.reload(); readBilling() } }
+    refresh={active ? { busy: people.loading || sessionsBusy, onClick: () => { people.reload(); readSessions() } } : billing ? { busy: people.loading || billingBusy, onClick: () => { people.reload(); readBilling() } }
       : { busy: recent.updating, onClick: () => { reload(); people.reload() } }}
     actions={!active && <Button variant="outline" title={t(billing ? "billing.csvScope" : "traces.scope")} disabled={!(billing ? billingCsvPath : path) || exporting} onClick={download}><Download />{t("traces.csv")}</Button>}>
     <TooltipProvider delayDuration={0}>
@@ -401,6 +402,7 @@ export default function Traces({ hash }: Partial<PageProps>) {
         defaultBounds={billingDefaultBounds}
         refresh={billingTurn}
         onRows={setBillingRows}
+        onBusy={setBillingBusy}
         write={write}
         open={open}
       />
