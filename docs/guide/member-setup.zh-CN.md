@@ -114,9 +114,9 @@ Agent 由你运行。[服务账号](../api.md#5-service-accounts)不能登录控
 
 管理员配置了搜索供应商，且你的组有 `tool:web-search` 权限时，可以用自己的密钥向 `POST /v1/search` 发送 `{"query":"example"}`。搜索可能收费。密钥的模型名单不限制搜索，密钥的花费上限仍然生效。网关先按最高费用预留额度，再按实际用量结算。结果未知时，请先凭请求 ID 核对，再决定是否重试。
 
-只要本次请求受花费上限约束，网关就会拒绝供应商托管的搜索，返回 `400 request_cost_unbounded`。即使指定了 `max_uses`，供应商也可能在后续轮次重复计算搜索结果的输入费用，单次上下文窗口无法限定总费用。请在分组获授权后改用 `POST /v1/search`。没有花费上限的调用方或豁免上限的模型仍可使用供应商托管的搜索。
+请求受花费上限约束时，对于已识别、已定价且同协议的供应商托管搜索，网关按有界悲观预留放行（未指定时自动注入 `max_uses` 或 `max_tool_calls` 上限）。未计价中转、自动搜索模型、混合工具、跨协议请求，以及开启 `hosted_search.strict_zero_overdraft: true` 时的无协议上限工具，仍会返回 `400 request_cost_unbounded`。如需更低成本、跨模型使用或故障切换，请改用 `POST /v1/search`。
 
-直连并以美元计费时，网关支持为 Anthropic 的 `web_search_20250305`、`web_search_20260209` 和 OpenAI Responses 的 `web_search` 计价。其他版本（包括 `web_search_20260318` 和 `web_search_preview`）暂未定价。已知 token 费用但缺少搜索费时，`tollarch usage` 会在金额旁显示“Search fee not included”。
+内置目录覆盖直连的 Anthropic（`web_search_20250305`、`web_search_20260209`、`web_search_20260318`）、OpenAI Responses（`web_search`）、DeepSeek Responses（`web_search`，显式 `$0`）、Gemini（`google_search`，按查询计价）及阿里云百炼中国站（`enable_search`，CNY）。管理员也可单独配置 `rate_card.search_per_call_microdollars`。`web_search_preview` 等未识别版本没有内置价格。已知 token 费用但缺少搜索费时，`tollarch usage` 会在金额旁显示“Search fee not included”。
 
 管理员可在「成员」的分组列表中点开模型权限，勾选或取消「联网搜索」并保存。配置文件授予的权限只能在配置文件里撤销。演示中，Alice 可在请求记录查看 Weekly report 服务账号的搜索，Bob 的个人用量不包含这笔费用。
 
@@ -442,7 +442,7 @@ args = ["-c", ". \"$HOME/.codex/tollarch.env\" && printf %s \"$TOLLARCH_API_KEY\
 
 - **模型**　可选已授权的 OpenAI 或 Claude 模型。非 OpenAI 模型用本地上下文压缩。
 - **400**　转为 Messages 时，`previous_response_id`、`conversation` 和后台模式在发送前被拒绝。
-- **联网搜索**　默认关闭。Claude 不支持，花费上限也要求能预估最高费用。无上限且模型支持时可设 `web_search = "live"`。自动配置保留原设置。
+- **联网搜索**　当所选模型的全部线路都支持有界 Responses 联网搜索（如直连且已计价的 OpenAI/DeepSeek Responses 线路，受花费上限约束时自动限制次数），`tollarch setup codex` 会保留原生联网搜索；Claude、跨协议或未计价线路仍写入 `web_search = "disabled"`。手动配置出于安全默认关闭；直连已计价的 OpenAI/DeepSeek Responses 模型或无花费上限时，可设 `web_search = "live"` 开启。自动配置会保留你手动设置的选项。
 - **模型列表**　`codex exec` 可能提示 `failed to refresh available models`，不影响调用。
 
 </details>

@@ -14,17 +14,17 @@
 
 网关搜索（`POST /v1/search`）需要配置搜索供应商并授权。调用方有花费上限时，网关会拒绝无法算出最高费用的搜索。Tavily 没有报告用量时，费用保持待确认。供应商的回复丢失后，网关不会把请求再发给备用供应商。
 
-直连 Anthropic Messages 和 OpenAI Responses 的标准搜索按报告次数计费，每千次 10 美元。中转服务、缺少用量回执或价格不明时，记录和费用 CSV 会标出未计入的搜索费。已知的 token 费用仍计入额度，实际费用可能更高。流式回复中断前报告的次数仍计费。
+内置目录规则覆盖直连的 Anthropic Messages（`web_search_20250305`、`web_search_20260209`、`web_search_20260318`，USD，每千次 10 美元）、OpenAI Responses（`web_search`，USD，每千次 10 美元）、DeepSeek Responses（`web_search`，USD，0 美元）、Gemini（`google_search`，USD，每千次查询 14 美元）及阿里云百炼中国站（`alibaba-cn` / `alibaba-coding-plan-cn` 的 `enable_search`，CNY，每千次 4 元；国际站保持未定价）。Gemini 仅从 `groundingMetadata.webSearchQueries` 提取查询次数，不保存查询正文。未计价中转、缺少回执或不支持的工具会标出 `unpriced_search_fee`。已知的 token 费用仍计入额度，实际费用可能更高。流式回复中断前报告的次数仍计费。
 
-只要本次请求受花费上限约束，网关就会拒绝供应商托管的搜索，返回 `400 request_cost_unbounded`。即使指定了 `max_uses`，供应商也可能在后续轮次重复计算搜索结果的输入费用，单次上下文窗口无法限定总费用。请在分组获授权后改用 `POST /v1/search`。没有花费上限的调用方或豁免上限的模型仍可使用供应商托管的搜索。要求供应商调用 MCP 服务的请求按同样规则处理。允许使用时，Tollarch 只记录 token 费用，供应商收取的工具费请核对供应商账单。[核对额度规则](guide/limits-and-billing.zh-CN.md)
+请求受花费上限约束时，对于已识别、已定价且同协议的供应商托管搜索，网关按有界悲观预留放行（`base_input + cap × context_buffer_tokens_per_search` 加 `cap × copies × unit_fee`）。带协议上限的工具（`max_uses`、`max_tool_calls`）会遵守调用方不超过 `hosted_search.max_cap`（默认 `20`）的设置，仅在受花费上限约束且未传入上限时注入 `default_cap`（默认 `8`）。无协议上限的工具（`google_search`、`enable_search`）默认使用经验上限（`10`，百炼的 `search_options` 或多次查询仍可能超出）；如需严格禁止超支，可设 `hosted_search.strict_zero_overdraft: true` 改以 `400 request_cost_unbounded` 拒绝。为自定义 `openai-responses` 中转配置 `rate_card.search_per_call_microdollars` 时，中转须遵守注入的 `max_tool_calls` 字段。未定价中转、搜索费与 token 币种不一致、混合工具、远程 MCP、服务端历史引用和跨协议搜索仍会以 `400 request_cost_unbounded` 拒绝。如需更低成本、跨模型使用或故障切换，请改用 `POST /v1/search`。[核对额度规则](guide/limits-and-billing.zh-CN.md) · [API 参考](api.md#provider-hosted-web-search)
 
-请求受花费上限约束时，网关也会拒绝 `gpt-5-search-api`、`sonar`（含 `sonar-*`）以及 `openrouter/fusion`、`openrouter/fusion-*` 等搜索模型。网关能识别 OpenRouter 的 `web` 插件、`openrouter:web_search` 和 `openrouter:fusion` 工具，以及 `:online` 后缀。单独传入 `fusion` 插件不会启动 Fusion。单次请求停用 `web` 插件后，`:online` 和 `openrouter/fusion` 仍会启用搜索。
+请求受花费上限约束时，网关也会拒绝 `gpt-5-search-api`、`sonar`（含 `sonar-*`）以及 `openrouter/fusion`、`openrouter/fusion-*` 等自动搜索模型。网关能识别 OpenRouter 的 `web` 插件、`openrouter:web_search` 和 `openrouter:fusion` 工具，以及 `:online` 后缀。单独传入 `fusion` 插件不会启动 Fusion。单次请求停用 `web` 插件后，`:online` 和 `openrouter/fusion` 仍会启用搜索。
 
-有花费上限时，普通请求会跳过自动联网搜索的模型，继续尝试其他可用线路。没有花费上限时，普通模型拒绝请求且未收费时，网关仍可切换到备用搜索模型。搜索模型收到请求后，即使返回 429 且没有报告用量，网关也无法确认搜索是否已执行。为避免重复收费，网关不会再切换模型。
+有花费上限时，普通请求会跳过自动联网搜索的模型，继续尝试其他可用线路。没有花费上限时，普通模型拒绝请求且未收费时，网关仍可切换到备用搜索模型。托管搜索或搜索模型收到请求后，即使返回 429 且没有报告用量，网关也无法确认搜索是否已执行。为避免重复收费，网关不会再切换模型。
 
 请求参数和模型名都没有标明搜索时，网关可能无法事先拦截或标出缺失的费用。
 
-直连并以美元计费时，网关支持为 Anthropic 的 `web_search_20250305`、`web_search_20260209` 和 OpenAI Responses 的 `web_search` 计价。其他版本（包括 `web_search_20260318` 和 `web_search_preview`）暂未定价。标准搜索费和 token 费用使用同一个账号倍率。订阅和免费池账号不另计单次搜索费。暂不支持单独设置搜索价格。
+管理员可为部署或账号单独设置 `rate_card.search_per_call_microdollars`（Gemini `google_search` 按查询次数计价）。`web_search_preview` 等未识别工具版本没有内置价格。内置搜索费和 token 费用使用同一个账号倍率。订阅和免费池账号不另计单次搜索费。
 
 ## 部署与备份
 

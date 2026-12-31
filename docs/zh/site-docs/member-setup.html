@@ -192,8 +192,8 @@
 <h2 id="通过网关搜索">通过网关搜索</h2>
 <p>模型调用和联网搜索使用相同的 <code>X-Tollarch-Session-Id</code> 时，可以在「任务会话」查看合计费用。暂停该会话也会阻止新的搜索。</p>
 <p>管理员配置了搜索供应商，且你的组有 <code>tool:web-search</code> 权限时，可以用自己的密钥向 <code>POST /v1/search</code> 发送 <code>{"query":"example"}</code>。搜索可能收费。密钥的模型名单不限制搜索，密钥的花费上限仍然生效。网关先按最高费用预留额度，再按实际用量结算。结果未知时，请先凭请求 ID 核对，再决定是否重试。</p>
-<p>只要本次请求受花费上限约束，网关就会拒绝供应商托管的搜索，返回 <code>400 request_cost_unbounded</code>。即使指定了 <code>max_uses</code>，供应商也可能在后续轮次重复计算搜索结果的输入费用，单次上下文窗口无法限定总费用。请在分组获授权后改用 <code>POST /v1/search</code>。没有花费上限的调用方或豁免上限的模型仍可使用供应商托管的搜索。</p>
-<p>直连并以美元计费时，网关支持为 Anthropic 的 <code>web_search_20250305</code>、<code>web_search_20260209</code> 和 OpenAI Responses 的 <code>web_search</code> 计价。其他版本（包括 <code>web_search_20260318</code> 和 <code>web_search_preview</code>）暂未定价。已知 token 费用但缺少搜索费时，<code>tollarch usage</code> 会在金额旁显示“Search fee not included”。</p>
+<p>请求受花费上限约束时，对于已识别、已定价且同协议的供应商托管搜索，网关按有界悲观预留放行（未指定时自动注入 <code>max_uses</code> 或 <code>max_tool_calls</code> 上限）。未计价中转、自动搜索模型、混合工具、跨协议请求，以及开启 <code>hosted_search.strict_zero_overdraft: true</code> 时的无协议上限工具，仍会返回 <code>400 request_cost_unbounded</code>。如需更低成本、跨模型使用或故障切换，请改用 <code>POST /v1/search</code>。</p>
+<p>内置目录覆盖直连的 Anthropic（<code>web_search_20250305</code>、<code>web_search_20260209</code>、<code>web_search_20260318</code>）、OpenAI Responses（<code>web_search</code>）、DeepSeek Responses（<code>web_search</code>，显式 <code>$0</code>）、Gemini（<code>google_search</code>，按查询计价）及阿里云百炼中国站（<code>enable_search</code>，CNY）。管理员也可单独配置 <code>rate_card.search_per_call_microdollars</code>。<code>web_search_preview</code> 等未识别版本没有内置价格。已知 token 费用但缺少搜索费时，<code>tollarch usage</code> 会在金额旁显示“Search fee not included”。</p>
 <p>管理员可在「成员」的分组列表中点开模型权限，勾选或取消「联网搜索」并保存。配置文件授予的权限只能在配置文件里撤销。演示中，Alice 可在请求记录查看 Weekly report 服务账号的搜索，Bob 的个人用量不包含这笔费用。</p>
 <h2 id="验证与排障">验证与排障</h2>
 <details>
@@ -514,7 +514,7 @@ args = [&quot;-c&quot;, &quot;. \&quot;$HOME/.codex/tollarch.env\&quot; &amp;&am
 <ul>
 <li><strong>模型</strong>　可选已授权的 OpenAI 或 Claude 模型。非 OpenAI 模型用本地上下文压缩。</li>
 <li><strong>400</strong>　转为 Messages 时，<code>previous_response_id</code>、<code>conversation</code> 和后台模式在发送前被拒绝。</li>
-<li><strong>联网搜索</strong>　默认关闭。Claude 不支持，花费上限也要求能预估最高费用。无上限且模型支持时可设 <code>web_search = "live"</code>。自动配置保留原设置。</li>
+<li><strong>联网搜索</strong>　当所选模型的全部线路都支持有界 Responses 联网搜索（如直连且已计价的 OpenAI/DeepSeek Responses 线路，受花费上限约束时自动限制次数），<code>tollarch setup codex</code> 会保留原生联网搜索；Claude、跨协议或未计价线路仍写入 <code>web_search = "disabled"</code>。手动配置出于安全默认关闭；直连已计价的 OpenAI/DeepSeek Responses 模型或无花费上限时，可设 <code>web_search = "live"</code> 开启。自动配置会保留你手动设置的选项。</li>
 <li><strong>模型列表</strong>　<code>codex exec</code> 可能提示 <code>failed to refresh available models</code>，不影响调用。</li>
 </ul>
 </details>

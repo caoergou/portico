@@ -112,9 +112,9 @@ Send the same `X-Tollarch-Session-Id` on model calls and searches to see their c
 
 If your group has `tool:web-search` and an administrator configured a search provider, send `{"query":"example"}` to `POST /v1/search` with your key. A search can cost money. A key’s model list does not restrict search, but its spending limit applies. Tollarch reserves the maximum charge under each applicable limit and settles the actual cost. If the outcome is unknown, check the request ID before trying again.
 
-When a spending limit applies, Tollarch refuses provider-hosted search with `400 request_cost_unbounded`, even with `max_uses`. The provider can count search results again on later turns, so the context window cannot cap the total input charge. Use `POST /v1/search` with a group grant instead. Callers without a limit and models exempt from limits can use provider-hosted search.
+When a spending limit applies, Tollarch allows recognized, priced, same-protocol provider-hosted search using bounded pessimistic holds (`max_uses` or `max_tool_calls` capped automatically when omitted). Unpriced relays, automatic search models, mixed tools, cross-protocol requests, and non-wire-capped tools under `hosted_search.strict_zero_overdraft: true` are refused with `400 request_cost_unbounded`. Use `POST /v1/search` with a group grant for lower cost, cross-model use, or failover.
 
-Tollarch prices Anthropic `web_search_20250305` and `web_search_20260209` and OpenAI Responses `web_search` on direct USD routes. Other versions, including `web_search_20260318` and `web_search_preview`, have no price in Tollarch. When only the search fee is missing, `tollarch usage` shows “Search fee not included” beside the amount.
+Tollarch includes built-in prices for direct Anthropic (`web_search_20250305`, `web_search_20260209`, `web_search_20260318`), OpenAI Responses (`web_search`), DeepSeek Responses (`web_search`, explicit `$0`), Gemini (`google_search`, per query), and Bailian China (`enable_search`, CNY). Administrators can also set `rate_card.search_per_call_microdollars`. Unrecognized versions such as `web_search_preview` have no built-in price. When only the search fee is missing, `tollarch usage` shows “Search fee not included” beside the amount.
 
 In **Members**, open the model permissions of a group, change **Web search** and save. Only the configuration file can withdraw a grant it supplies. In the demo Alice can see the Weekly report service account’s search in **Request records**. Bob’s own usage excludes that cost.
 
@@ -440,7 +440,7 @@ Remove any old `[profiles.tollarch]` section from `config.toml`. Run `codex --pr
 
 - **Models** — Use an authorized OpenAI or Claude model. For non-OpenAI models, use local context compaction.
 - **400** — When translating to Messages, Tollarch rejects `previous_response_id`, `conversation` and background mode before forwarding.
-- **Web search** — Off by default. Claude rejects it. Spending limits need predictable maximum costs. Set `web_search = "live"` only for supported models without a limit. Automatic setup preserves your choice.
+- **Web search** — `tollarch setup codex` keeps native web search enabled when every route of the selected model supports bounded Responses web search (such as priced direct OpenAI/DeepSeek Responses routes, capped automatically under spending limits), and writes `web_search = "disabled"` for Claude, cross-protocol, or unpriced routes. Manual setup defaults to `web_search = "disabled"` for safety; set `web_search = "live"` for priced direct OpenAI/DeepSeek Responses models or when no spending limit applies. Automatic setup preserves your own manual choice.
 - **Model list** — `codex exec` may report `failed to refresh available models`. This does not affect the request.
 
 </details>
