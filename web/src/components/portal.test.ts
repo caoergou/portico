@@ -52,7 +52,8 @@ describe("PortalPage phone header", () => {
 
   it("keeps refresh ahead of a status line when there are no actions", () => {
     const html = renderPage({ status: "Updated 18:00", refresh: { onClick() {} } })
-    expect(html).toMatch(/<div class="[^"]*max-sm:order-5[^"]*max-sm:min-w-0 max-sm:basis-full[^"]*">Updated 18:00<\/div>/)
+    expect(html).toMatch(/<div class="[^"]*max-sm:order-5[^"]*max-sm:min-w-0[^"]*">Updated 18:00<\/div>/)
+    expect(html).not.toContain("max-sm:basis-full")
     const refresh = html.match(/<button [^>]*data-refresh[^>]*>/)?.[0] ?? ""
     expect(refresh).toContain("max-sm:order-4")
     expect(refresh).not.toContain("max-sm:order-6")

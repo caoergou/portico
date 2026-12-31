@@ -35,6 +35,8 @@ type PageProps = {
 export function PortalPage({ title, titleCopy, back, status, refresh, actions, testId, description, state, children, ...rest }: PageProps) {
   const mobileSlot = React.useContext(PortalMobileSlot)
   const heading = <Heading level={1} className="min-w-0 wrap-anywhere">{title}</Heading>
+  // A page with a back link stacks its status and actions on their own phone rows; other pages keep them beside the title when they fit.
+  const stackRows = !!back
   return (
     <div data-testid={testId} data-state={state} className="h-full min-w-0 overflow-auto scrollbar-gutter-stable text-sm" {...rest}>
       <header className="sticky top-0 z-20 border-b bg-background px-4 py-3 max-sm:py-2 lg:px-6">
@@ -53,11 +55,11 @@ export function PortalPage({ title, titleCopy, back, status, refresh, actions, t
               <div className="min-w-0 max-sm:order-3 max-sm:grow max-sm:basis-0">
                 {titleCopy ? <CopyName key={titleCopy} name={titleCopy} size="icon">{heading}</CopyName> : heading}
               </div>
-              {status && <div className="text-xs text-muted-foreground max-sm:order-5 max-sm:min-w-0 max-sm:basis-full">{status}</div>}
+              {status && <div className={cn("text-xs text-muted-foreground max-sm:order-5 max-sm:min-w-0", stackRows && "max-sm:basis-full")}>{status}</div>}
             </div>
             {refresh && <RefreshButton {...refresh} last={!actions} className="max-sm:order-4 max-sm:ms-auto max-sm:-me-2.5" />}
           </div>
-          {actions && <div className="flex min-w-0 flex-wrap items-center gap-2 max-sm:order-6 max-sm:basis-full [&>[data-variant=ghost]:last-child]:-me-2.5">{actions}</div>}
+          {actions && <div className={cn("flex min-w-0 flex-wrap items-center gap-2 max-sm:order-6", stackRows && "max-sm:basis-full", "[&>[data-variant=ghost]:last-child]:-me-2.5")}>{actions}</div>}
         </div>
       </header>
       <div className="min-w-0 px-4 py-5 lg:px-6">
