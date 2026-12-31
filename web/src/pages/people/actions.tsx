@@ -65,13 +65,16 @@ export function Action<T>({ path, label, name, prompt, method = "POST", body = {
     document.getElementById("main")?.focus({ preventScroll: true })
   }
   function returnAfterClose() {
+    const active = document.activeElement as HTMLElement | null
+    const free = !active || active === document.body || !active.isConnected
     const trigger = triggerRef.current
     if (trigger?.isConnected) {
+      if (!free && active !== trigger) return
       afterClose.current = focusFallback
       trigger.focus()
       return
     }
-    focusFallback()
+    if (free) focusFallback()
   }
   function openConfirm() {
     if (busy) return

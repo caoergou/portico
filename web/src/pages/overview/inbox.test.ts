@@ -1,4 +1,4 @@
-import { act, createContext, createElement, useContext, useState, type ReactElement } from "react"
+import { act, createContext, createElement, useContext, useRef, useState, type ReactElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
@@ -2086,6 +2086,34 @@ describe("inbox workbench", () => {
       expect(after.isConnected).toBe(true)
       expect(after.getAttribute("id")).toBe("main")
       await now.unmount()
+    })
+    it("keeps focus on a status message focused by the action when its trigger unmounts", async () => {
+      vi.spyOn(portal, "portalJSON").mockResolvedValue({ count: 1 })
+      function KeyedAction() {
+        const [count, setCount] = useState(0)
+        const status = useRef<HTMLParagraphElement>(null)
+        return createElement("div", null,
+          createElement("main", { id: "main", tabIndex: -1 }),
+          createElement("p", { ref: status, role: "status", tabIndex: -1 }, "Signed out of other devices"),
+          createElement(Action, {
+            key: count, path: "/portal/api/session/sign-out-others", label: "Sign out others", prompt: "Sign out other devices?",
+            validate: () => true, done: () => { status.current?.focus(); setCount((n) => n + 1) },
+          }),
+        )
+      }
+      const ui = await mountHost(createElement(KeyedAction), "en", "https://portal.invalid/account")
+      const trigger = ui.container.buttonsByText("Sign out others")[0]
+      trigger.focus()
+      await trigger.click()
+      await ui.container.byTestId("action-confirm-submit")!.click()
+      expect(ui.container.byTestId("action-confirm-dialog")).toBeUndefined()
+      const notice = ui.container.all().find((n) => n.getAttribute("role") === "status")!
+      expect(notice).toBeDefined()
+      const preventDefault = vi.fn()
+      closeDialog!({ preventDefault } as unknown as Event)
+      expect(preventDefault).toHaveBeenCalled()
+      expect(document.activeElement).toBe(notice)
+      await ui.unmount()
     })
   })
 })
