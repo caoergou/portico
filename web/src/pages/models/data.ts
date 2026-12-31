@@ -113,8 +113,22 @@ export type Deployment = {
   base_path?: string
 }
 type Transport = { base_url: string; proxy?: string; credential_env?: string }
+export type RateTier = {
+  above_tokens: number
+  input_microdollars_per_1m?: number
+  output_microdollars_per_1m?: number
+  cache_read_microdollars_per_1m?: number
+  cache_write_microdollars_per_1m?: number
+}
+export type RateRules = {
+  tiers?: RateTier[]
+  explicit_cache_read_microdollars_per_1m?: number
+  cache_write_1h_microdollars_per_1m?: number
+  explicit_cache_read_bps?: number
+  cache_write_1h_bps?: number
+}
 export type SavedRate = Partial<Record<"input_microdollars_per_1m" | "output_microdollars_per_1m" |
-  "cache_read_microdollars_per_1m" | "cache_write_microdollars_per_1m", number>> & { currency?: string; context_threshold_tokens?: number | null }
+  "cache_read_microdollars_per_1m" | "cache_write_microdollars_per_1m", number>> & { currency?: string; context_threshold_tokens?: number | null } & RateRules
 export type Route = Deployment & Transport & { rate_card?: SavedRate }
 export type Account = Transport & {
   id: string

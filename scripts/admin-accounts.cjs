@@ -564,6 +564,110 @@ test('#28 ten selected models, one price review across filters, one ordinary sav
   assert.ok(reports[0].results.every(r => r.deployments.every(d => d.status === 'enabled')), 'a new model enabled for the first time says so')
 })
 
+test('#126 a recognized compatible model prefills its catalog price and cache prices', async t => {
+  const card = { id: 'claude-sonnet-4-6', name: 'Claude Sonnet 4.6', release_date: '2025-09-29',
+    suggested_rate_card: { source: 'catalog', currency: 'USD', input_microdollars_per_1m: 3_000_000,
+      output_microdollars_per_1m: 15_000_000, cache_read_microdollars_per_1m: 300_000, cache_write_microdollars_per_1m: 3_750_000 } }
+  const { page, writes, submit } = await offerEditor(t, [card])
+  const row = page.by('data-model-id', card.id)
+  assert.match(row.textContent, /3\.00 \/ 15\.00/)
+  assert.equal(row.by('data-testid', 'vendor-adopt-suggested-rate'), undefined)
+  await row.tags('input')[0].click()
+  await submit()
+  const [, create, stage, edit, publish] = writes()
+  assert.equal(writes().length, 5)
+  assert.equal(create.body.deployments.length, 0)
+  assert.equal(stage.body.probe, false)
+  assert.deepEqual(edit.body.deployments.map(d => [d.upstream_model, d.rate_card]), [[card.id, {
+    currency: 'USD', input_microdollars_per_1m: 3_000_000, output_microdollars_per_1m: 15_000_000,
+    cache_read_microdollars_per_1m: 300_000, cache_write_microdollars_per_1m: 3_750_000 }]])
+  assert.equal(publish.body.probe, true)
+})
+
+test('#126 a removed prefilled price stays removed and can be adopted again', async t => {
+  const card = { id: 'claude-sonnet-4-6', name: 'Claude Sonnet 4.6', release_date: '2025-09-29',
+    suggested_rate_card: { source: 'catalog', currency: 'USD', input_microdollars_per_1m: 3_000_000,
+      output_microdollars_per_1m: 15_000_000, cache_read_microdollars_per_1m: 300_000, cache_write_microdollars_per_1m: 3_750_000 } }
+  const { page, writes, submit } = await offerEditor(t, [card])
+  const row = () => page.by('data-model-id', card.id)
+  assert.ok(row().all(n => n.textContent === 'Custom').length)
+  await row().by('data-testid', 'vendor-price').click()
+  await row().by('data-reset-price', '').click()
+  await settle()
+  assert.equal(row().all(n => n.textContent === 'Custom').length, 0)
+  const adopt = row().by('data-testid', 'vendor-adopt-suggested-rate')
+  assert.ok(adopt, 'removing the prefilled price offers the catalog price again')
+  assert.match(adopt.textContent, /Use detected/)
+  await adopt.click()
+  await settle()
+  assert.ok(row().all(n => n.textContent === 'Custom').length)
+  await row().tags('input')[0].click()
+  await submit()
+  const [, create, stage, edit] = writes()
+  assert.equal(writes().length, 5)
+  assert.equal(create.body.deployments.length, 0)
+  assert.equal(stage.body.probe, false)
+  assert.deepEqual(edit.body.deployments.find(d => d.upstream_model === card.id).rate_card, {
+    currency: 'USD', input_microdollars_per_1m: 3_000_000, output_microdollars_per_1m: 15_000_000,
+    cache_read_microdollars_per_1m: 300_000, cache_write_microdollars_per_1m: 3_750_000 })
+})
+
+test('#126 a provider default withdraws untouched prefilled prices and clearing it restores them', async t => {
+  const card = { id: 'claude-sonnet-4-6', name: 'Claude Sonnet 4.6', release_date: '2025-09-29',
+    suggested_rate_card: { source: 'catalog', currency: 'USD', input_microdollars_per_1m: 3_000_000,
+      output_microdollars_per_1m: 15_000_000, cache_read_microdollars_per_1m: 300_000, cache_write_microdollars_per_1m: 3_750_000 } }
+  const { page, writes, submit } = await offerEditor(t, [card])
+  const row = () => page.by('data-model-id', card.id)
+  const hasCustom = () => row().all(n => n.textContent === 'Custom').length > 0
+  const input = page.tags('input').find(n => n.name === 'input_microdollars_per_1m')
+  const output = page.tags('input').find(n => n.name === 'output_microdollars_per_1m')
+  assert.ok(hasCustom())
+  await input.input('2')
+  await output.input('8')
+  await settle()
+  assert.equal(hasCustom(), false)
+  await input.input('')
+  await output.input('')
+  await settle()
+  assert.equal(hasCustom(), true)
+  await input.input('2')
+  await output.input('8')
+  await settle()
+  assert.equal(hasCustom(), false)
+  await row().tags('input')[0].click()
+  await submit()
+  const [, create, publish] = writes()
+  assert.equal(writes().length, 3, 'an untouched prefilled price is not marked reviewed')
+  assert.deepEqual(create.body.rate_card, { currency: 'USD', input_microdollars_per_1m: 2_000_000, output_microdollars_per_1m: 8_000_000 })
+  assert.equal(publish.body.probe, true)
+})
+
+test('#126 a prefilled catalog price keeps tiers and cache lifetime rules through edits', async t => {
+  const tiers = [{ above_tokens: 200_000, input_microdollars_per_1m: 10_000_000,
+    output_microdollars_per_1m: 37_500_000, cache_read_microdollars_per_1m: 1_000_000, cache_write_microdollars_per_1m: 12_500_000 }]
+  const card = { id: 'claude-opus-5', name: 'Claude Opus 5', release_date: '2026-01-01',
+    suggested_rate_card: { source: 'catalog', currency: 'USD', input_microdollars_per_1m: 5_000_000,
+      output_microdollars_per_1m: 25_000_000, cache_read_microdollars_per_1m: 500_000,
+      cache_write_microdollars_per_1m: 6_250_000, explicit_cache_read_bps: 1_000,
+      cache_write_1h_bps: 20_000, tiers } }
+  const { page, writes, submit } = await offerEditor(t, [card])
+  const row = () => page.by('data-model-id', card.id)
+  assert.ok(row().all(n => n.textContent === 'Custom').length)
+  await row().by('data-testid', 'vendor-price').click()
+  await row().all(n => n.name === 'input')[0].input('6')
+  await row().by('data-testid', 'vendor-save-price').click()
+  await row().tags('input')[0].click()
+  await submit()
+  const [, create, stage, edit] = writes()
+  assert.equal(writes().length, 5)
+  assert.equal(create.body.deployments.length, 0)
+  assert.equal(stage.body.probe, false)
+  assert.deepEqual(edit.body.deployments.find(d => d.upstream_model === card.id).rate_card, {
+    currency: 'USD', input_microdollars_per_1m: 6_000_000, output_microdollars_per_1m: 25_000_000,
+    cache_read_microdollars_per_1m: 500_000, cache_write_microdollars_per_1m: 6_250_000,
+    explicit_cache_read_bps: 1_000, cache_write_1h_bps: 20_000, tiers })
+})
+
 test('#28 later defaults cannot silently change missing or zero cache prices', async t => {
   for (const repair of ['clear', 'edit', 'uncheck']) await t.test(repair, async st => {
     const cards = [detected('a', { cache_read_microdollars_per_1m: 0 }), detected('b'), detected('manual')]

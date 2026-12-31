@@ -68,3 +68,15 @@ it("normalizes historical USD spellings and blocks lossy full-card writes", () =
   expect(editableRate({ cache_write_microdollars_per_1m: Number.MAX_SAFE_INTEGER + 1 })).toBe(false)
   expect(editableRate({ cache_write_microdollars_per_1m: -1 })).toBe(false)
 })
+
+it("validates catalog tiers and cache rules on saved prices", () => {
+  const base = { currency: "USD", input_microdollars_per_1m: 1, output_microdollars_per_1m: 2,
+    explicit_cache_read_bps: 1_000, cache_write_1h_bps: 20_000,
+    tiers: [{ above_tokens: 200_000, input_microdollars_per_1m: 2, output_microdollars_per_1m: 4 }] }
+  expect(editableRate(base)).toBe(true)
+  expect(editableRate({ ...base, cache_write_1h_bps: -1 })).toBe(false)
+  expect(editableRate({ ...base, cache_write_1h_microdollars_per_1m: 2 ** 53 })).toBe(false)
+  expect(editableRate({ ...base, explicit_cache_read_microdollars_per_1m: -1 })).toBe(false)
+  expect(editableRate({ ...base, tiers: [{ above_tokens: 0, input_microdollars_per_1m: 2, output_microdollars_per_1m: 4 }] })).toBe(false)
+  expect(editableRate({ ...base, tiers: [{ above_tokens: 200_000, input_microdollars_per_1m: 2 }] })).toBe(false)
+})

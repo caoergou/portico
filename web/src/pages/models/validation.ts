@@ -1,4 +1,4 @@
-import type { Directory, Price, Route, SavedRate } from "./data"
+import type { Directory, Price, RateTier, Route, SavedRate } from "./data"
 import { maximumPriority, minimumPriority } from "./writes"
 
 export function inheritsGrants(routes: Pick<Route, "public_model">[], alias: string, previous?: string) {
@@ -60,9 +60,15 @@ export function editableRate(saved?: SavedRate) {
   if (threshold != null && (!Number.isSafeInteger(threshold) || threshold <= 0
     || saved?.input_microdollars_per_1m == null || saved.output_microdollars_per_1m == null)) return false
   const currency = saved?.currency?.trim().toUpperCase() || "USD"
+  const amount = (value?: number | null) => value == null || (Number.isSafeInteger(value) && value >= 0)
+  const tier = (value?: RateTier) => !!value && Number.isSafeInteger(value.above_tokens) && value.above_tokens > 0 &&
+    value.input_microdollars_per_1m != null && value.output_microdollars_per_1m != null &&
+    [value.input_microdollars_per_1m, value.output_microdollars_per_1m, value.cache_read_microdollars_per_1m, value.cache_write_microdollars_per_1m].every(amount)
   return /^[A-Z]{3}$/.test(currency) && [saved?.input_microdollars_per_1m, saved?.output_microdollars_per_1m,
-    saved?.cache_read_microdollars_per_1m, saved?.cache_write_microdollars_per_1m]
-    .every(amount => amount == null || (Number.isSafeInteger(amount) && amount >= 0))
+    saved?.cache_read_microdollars_per_1m, saved?.cache_write_microdollars_per_1m,
+    saved?.explicit_cache_read_microdollars_per_1m, saved?.cache_write_1h_microdollars_per_1m,
+    saved?.explicit_cache_read_bps, saved?.cache_write_1h_bps].every(amount) &&
+    (saved?.tiers == null || (Array.isArray(saved.tiers) && saved.tiers.every(tier)))
 }
 
 export function microInput(micros: number | undefined) {

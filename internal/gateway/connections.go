@@ -534,10 +534,15 @@ func encodeRateCard(rc *pricing.RateCard) (*string, error) {
 		rc.CacheReadMicrodollarsPer1M,
 		rc.CacheWriteMicrodollarsPer1M,
 		rc.SearchPerCallMicrodollars,
+		rc.ExplicitCacheReadMicrodollarsPer1M,
+		rc.CacheWrite1hMicrodollarsPer1M,
 	} {
 		if ptr != nil && *ptr < 0 {
 			return nil, badRequestHint("Set non-negative prices in rate_card.")
 		}
+	}
+	if rc.ExplicitCacheReadBps < 0 || rc.CacheWrite1hBps < 0 {
+		return nil, badRequestHint("Set non-negative cache rules in rate_card.")
 	}
 	copyCard := *rc
 	copyCard.Currency = strings.ToUpper(strings.TrimSpace(copyCard.Currency))
