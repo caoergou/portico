@@ -17,7 +17,7 @@
 
 ## 自己核对这九次请求
 
-1. 在[演示页面](https://eric.run.place/tollarch/zh/#demo)点「打开在线演示」，也可以[在本机运行](https://eric.run.place/tollarch/zh/#quickstart)。查看周报时，选择管理员 **Alice** 登录。
+1. 在[演示页面](https://tollarch.itseric.dev/zh/#demo)点「打开在线演示」，也可以[在本机运行](https://tollarch.itseric.dev/zh/#quickstart)。查看周报时，选择管理员 **Alice** 登录。
 2. 在「成员与预算」→「服务账号」中找到 **Weekly report**，负责人是 Alice。再到「分组与上限」打开 **Data**，查看共用的月度上限。
 3. 在「请求记录」中搜索 `Weekly report`，点开被拒绝的请求，复制请求 ID，核对当时的上限、已用金额和预留金额。
 4. 关掉详情，切到「任务会话」，时间范围选「近 7 天」。打开有 9 次请求的 **Weekly report**。前 8 次已结算。记下这次周报的日期。
