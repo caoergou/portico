@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import { en } from "./en"
 import { LOCALES, pickLocale, translate } from "./index"
+import { en as vendorsEn } from "./vendors"
 import { zhCN } from "./zh-CN"
 
 const placeholders = (s: string) => [...s.matchAll(/\{\d+\}/g)].map((m) => m[0]).sort()
@@ -30,6 +31,13 @@ describe("locales", () => {
     }
   })
 
+  it("use straight apostrophes in the English vendor texts", () => {
+    for (const [key, value] of Object.entries(vendorsEn)) expect(value, key).not.toContain("’")
+    expect(vendorsEn["vendors.subRisk"]).not.toContain("’")
+    expect(vendorsEn["vendors.subMissing"]).toContain("account's approval")
+    expect(vendorsEn["vendors.fundEstimateBasis"]).toContain("model's metered rates")
+  })
+
   it("pick the saved language, then the browser's, then English", () => {
     expect(pickLocale(["zh-CN", "en-US"])).toBe("zh-CN")
     expect(pickLocale(["", "zh-TW"])).toBe("zh-CN")
@@ -53,6 +61,15 @@ describe("first-run and gateway terminology", () => {
     expect(en["tools.agentIntro"]).toContain("never asks for a key in chat.")
     expect(zhCN["tools.agentIntro"]).toContain("不会让你在聊天里粘贴密钥。")
     expect(translate("en", "tools.sent", "target")).toBe("New request received for model target.")
+  })
+
+  it("directs an administrator to the Providers page when a client protocol has no model", () => {
+    const enText = translate("en", "tools.unsupportedAdmin", "Codex", "OpenAI Responses", en["nav.vendors"])
+    expect(enText).toBe("Codex needs a model that supports OpenAI Responses. Add one on the Providers page.")
+    expect(enText).not.toContain("administrator")
+    const zhText = translate("zh-CN", "tools.unsupportedAdmin", "Codex", "OpenAI Responses", zhCN["nav.vendors"])
+    expect(zhText).toBe("Codex 需要支持 OpenAI Responses 的模型，请在「供应商」页面添加。")
+    expect(zhText).not.toContain("管理员")
   })
 
   it.each(["tools.start", "tools.secret", "tools.finish"])("omits the retired setup prompt fragment %s", (key) => {
