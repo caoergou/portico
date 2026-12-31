@@ -41,6 +41,7 @@ async function editor(t, props = {}, handle) {
     if (request.path === '/admin/api/entitlements') return {
       groups: [{ name: 'research' }, { name: 'ops' }, { name: 'admins', admin: true }], default_groups: ['research'],
     }
+    if (request.path === '/auth/info') return props.auth ?? { password: true }
     if (request.path === '/admin/api/model-catalog') return { available: true, models: [] }
     return handle(request)
   })
@@ -64,6 +65,7 @@ async function sharedEditor(t, handle) {
   const calls = network(t, request => {
     if (request.path === '/portal/api/me') return me
     if (request.path === '/admin/api/entitlements') return { groups: [], default_groups: [] }
+    if (request.path === '/auth/info') return { password: true }
     if (request.path === '/admin/api/model-catalog') return { available: true, models: [] }
     return handle(request)
   })
@@ -106,6 +108,36 @@ test('shared entitlement refresh allows a saved account to publish and report it
   assert.equal(reports.length, 1)
   assert.equal(reports[0].results[0].deployments[0].status, 'enabled')
   assert.equal(page.by('id', 'provider-key').value, '')
+})
+
+test('#126 provider results offer invitations only for local accounts with a member group', async () => {
+  const { canInviteMembers } = await load('pages/vendors/results.tsx')
+  assert.equal(canInviteMembers({ password: true }, [{ admin: false }]), true)
+  assert.equal(canInviteMembers({ password: true }, [{ admin: true }]), false)
+  assert.equal(canInviteMembers({ password: false }, [{ admin: false }]), false)
+  assert.equal(canInviteMembers({}, [{ admin: false }]), false)
+})
+
+test('#126 provider results hook asks for local auth when a member group exists', async t => {
+  const { useInviteAvailable } = await load('pages/vendors/results.tsx')
+  const calls = network(t, ({ path }) => path === '/auth/info' ? { password: true } : failure(404, 'other'))
+  let seen
+  function LocalProbe({ groups }) { seen = useInviteAvailable({ ...directory, groups }); return null }
+  await mount(t, LocalProbe, { groups: [{ name: 'eng', admin: false }] })
+  await settle()
+  assert.equal(seen, true)
+  assert.deepEqual(calls.map(c => c.path), ['/auth/info'])
+})
+
+test('#126 provider results hook hides invitations for OIDC deployments', async t => {
+  const { useInviteAvailable } = await load('pages/vendors/results.tsx')
+  const calls = network(t, ({ path }) => path === '/auth/info' ? { oidc: true } : failure(404, 'other'))
+  let seen
+  function OidcProbe({ groups }) { seen = useInviteAvailable({ ...directory, groups }); return null }
+  await mount(t, OidcProbe, { groups: [{ name: 'eng', admin: false }] })
+  await settle()
+  assert.equal(seen, false)
+  assert.deepEqual(calls.map(c => c.path), ['/auth/info'])
 })
 
 test('admin_3field_minimal_surface', async t => {
@@ -2181,6 +2213,7 @@ for (const retry of [false, true]) test('vendor continuation stops on window blu
   const expected = retry ? 2 : 1
   network(t, request => {
     if (request.path === '/admin/api/entitlements') return { groups: [], default_groups: [] }
+    if (request.path === '/auth/info') return { password: true }
     if (request.path === '/admin/api/model-catalog') return { available: true, models: [] }
     writes.push(request)
     return writes.length === expected ? ack.wait : rejection('refused')

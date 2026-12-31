@@ -219,7 +219,7 @@ Use the administrator account you just created. You can skip creating groups, se
     - **Command line** (when available) → **Copy** → run in a terminal. If no computer is signed in, copy the install command first. [Installation guide](https://tollarch.itseric.dev/site-docs/member-setup.html#command-line)
 4. **Verify setup** → select the key if asked → follow the prompt to send a short message. Check **My usage** by time and model. One message can create several billable requests.
 
-Later, you can invite a colleague on the same instance. No reinstall or migration is needed. For remote access, set up HTTPS as described below first. Only administrators can use the models you added, so share them first: in **Members** → **Groups & limits**, open the **Models** cell of **Default group**, select the models and save. Close the panel, switch to the **Members** tab and select **Invite**. Enter your colleague’s email, confirm **Default group** and select **Create invite link**.
+Later, you can invite a colleague on the same instance. No reinstall or migration is needed. For remote access, set up HTTPS as described below first. Only administrators can use the models you added, so share them first: in **Members** → **Groups & limits**, open the **Models** cell of **Default group**, select the models and save. Close the panel, switch to the **Members** tab and select **Invite**. Enter your colleague’s email, confirm **Default group** and select **Create invite link**. Creating the link copies it automatically; if the browser blocks copying, select **Copy link** and share it privately.
 
 ## Public URL, HTTPS reverse proxy, and trusted proxies
 
@@ -762,7 +762,7 @@ Both accounts already exist? [Set a shared group limit](https://tollarch.itseric
 <a id="approve-account"></a>
 
 - **Existing teammate** → **Members** → select their name → **Manage** next to groups → **Add group…** → Research. Changes apply immediately. Organization users must sign in once first.
-- **New password user** → **Members** → **Invite** → enter email and select the group → **Create invite link** → **Copy link**. Share it privately.
+- **New password user** → **Members** → **Invite** → enter email and select the group → **Create invite link** (the link is copied automatically; if the browser blocks copying, select **Copy link**). Share it privately.
 - **Service accounts** → **Review** → select Research → **Approve and create**. The applicant becomes the owner. Applicants cannot approve their own requests.
 - To own the account yourself as an admin, select **New service account** → enter a name and group → **Create service account**.
 

@@ -1669,3 +1669,16 @@ test('closing Manage with an unsaved billing group asks once', async t => {
   assert.equal(ui.win.location.pathname + ui.win.location.search, '/people?services');
   assert.equal(!!ui.doc.body.by('data-testid', 'billing-group-select-svc_2'), false);
 });
+
+test('creating an invitation copies its link in the same click', async t => {
+  const { AccountLink } = await load('pages/people/actions.tsx');
+  const link = { url: 'https://portal.invalid/invite/accept#temporary', expires_at: '2030-01-01T00:00:00Z' };
+  const ui = await mount(t, h(AccountLink, { groups: [group] }), { api: () => Response.json(link) });
+  const form = ui.find('form');
+  form.tags('input')[0].value = person.email;
+  form.tags('select')[0].value = group.name;
+  await form.emit('submit');
+  assert.equal(ui.find('code').textContent, link.url);
+  assert.deepEqual(ui.copies, [link.url]);
+  assert.ok(ui.find('button', n => n.textContent === 'Copied'), 'the copy button reports the automatic copy');
+});

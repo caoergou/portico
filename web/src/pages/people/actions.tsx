@@ -2,7 +2,7 @@ import * as React from "react"
 import { usePageLeave } from "@/lib/use-page-leave"
 import { useDraft } from "./use-draft"
 
-import { useCopyFeedback } from "@/components/copy-id"
+import { copyText, useCopyFeedback } from "@/components/copy-id"
 import { PanelFooter } from "@/components/side-panel"
 import { Heading } from "@/components/heading"
 import { focusWriteError, PortalErrorView, PortalLoading } from "@/components/portal"
@@ -886,7 +886,7 @@ export function AccountLink({
   const { t } = useI18n()
   const time = useTime()
   const [link, reveal] = React.useState<LinkResult & { copied?: boolean; recipient?: string }>()
-  const { state: copyFeedback, copy: copyLink, reset: resetCopy } = useCopyFeedback()
+  const { state: copyFeedback, copy: copyLink, markCopied, reset: resetCopy } = useCopyFeedback()
   const state = copyFeedback === "copied" ? "copied" : copyFeedback === "failed" ? "manual" : "copy"
   const [busy, lock] = React.useState(false)
   const [error, setError] = React.useState<unknown>()
@@ -903,7 +903,7 @@ export function AccountLink({
   }, [resetCopy])
   const flow = reset ? "reset" : "accept"
   const valid = (value: LinkResult) => !!linkURL(value?.url, flow) && Number.isFinite(Date.parse(value?.expires_at))
-  const show = (value: LinkResult & { recipient?: string }) => {
+  const show = (value: LinkResult & { copied?: boolean; recipient?: string }) => {
     if (document.hidden) return
     setFields({ email: "", name: "" })
     setGroup("")
@@ -928,8 +928,16 @@ export function AccountLink({
     try {
       const result = await portalJSON<LinkResult>("/admin/api/invites", { body, method: "POST", validate: valid, signal: controller.signal })
       if (!controller.signal.aborted) {
+        const url = linkURL(result.url, flow)
         const label = formatPeopleGroupLabel(group, t("overview.flow.admin_group"), t("people.defaultGroup"), groupNames)
-        show({ ...result, recipient: [name, email, label].filter(Boolean).join(" · ") })
+        // Show the single-use link before waiting on clipboard access, so a stalled browser cannot hide it.
+        show({ ...result, copied: false, recipient: [name, email, label].filter(Boolean).join(" · ") })
+        lock(false)
+        const copied = await copyText(url)
+        if (copied && !controller.signal.aborted) {
+          markCopied()
+          reveal(current => current?.url === result.url ? { ...current, copied: true } : current)
+        }
       }
     } catch (err) { if (!controller.signal.aborted) setError(err) }
     finally { lock(false) }

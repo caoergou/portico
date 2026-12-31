@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from "vitest"
 import { I18nProvider } from "@/i18n"
 import { PortalError } from "@/lib/portal"
 import type { Account, Directory, Outcome } from "./contract"
-import { Results } from "./results"
+import { canInviteMembers, Results } from "./results"
 
 const directory: Directory = { presets: [], protocols: [], groups: [], proxy_profiles: [], channel_status: {} }
 function render(children: ReactElement, locale = "en") {
@@ -72,4 +72,37 @@ it("keeps the refresh failure notice and its retry context when the tested model
   expect(en).toContain("Could not complete the request. Try again.")
   expect(en).toContain("sync-req-3")
   expect(en).toContain("Enabled models (1)")
+})
+
+it("offers inviting a member from the test result page when invitations are available", () => {
+  const page = h(Results, {
+    reports: [report([{ protocol: "openai-chat", status: "enabled", request_id: "probe-req-5" }], undefined)],
+    directory, done: vi.fn(), invite: true,
+  })
+  const en = render(page)
+  expect(en).toContain('href="/people?panel=invite"')
+  expect(en).toContain("Invite a member")
+  expect(en).toContain(">Done<")
+  expect(en).toMatch(/<a href="\/people\?panel=invite"[^>]*data-variant="outline"/)
+  const zh = render(page, "zh-CN")
+  expect(zh).toContain('href="/people?panel=invite"')
+  expect(zh).toContain("邀请成员")
+  expect(zh).toContain(">完成<")
+})
+
+it("hides the invite action when invitations cannot open", () => {
+  const reports = [report([{ protocol: "openai-chat", status: "enabled", request_id: "probe-req-6" }], undefined)]
+  for (const invite of [undefined, false]) {
+    const html = render(h(Results, { reports, directory, done: vi.fn(), invite }))
+    expect(html).not.toContain('href="/people?panel=invite"')
+    expect(html).not.toContain("Invite a member")
+  }
+})
+
+it("only offers invitations to local accounts with a non-admin group", () => {
+  expect(canInviteMembers({ password: true }, [{ admin: false }])).toBe(true)
+  expect(canInviteMembers({ password: true }, [{ admin: true }])).toBe(false)
+  expect(canInviteMembers({ password: false }, [{ admin: false }])).toBe(false)
+  expect(canInviteMembers({}, [{ admin: false }])).toBe(false)
+  expect(canInviteMembers(undefined, [{ admin: false }])).toBe(false)
 })
