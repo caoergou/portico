@@ -244,3 +244,10 @@ export function countdown(seconds: number): string {
   return Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0")
 }
 
+/** Whole-second wait duration such as "2 s" or "1 min 5 s" (for Retry-After). */
+export function waitDuration(seconds: number, locale: string, t: Translate): string {
+  const whole = Math.max(1, Math.ceil(seconds))
+  if (whole < 60) return t("time.s", whole.toLocaleString(locale))
+  return t("time.min_s", Math.floor(whole / 60).toLocaleString(locale), whole % 60)
+}
+

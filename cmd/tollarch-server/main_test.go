@@ -4,6 +4,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -760,4 +761,174 @@ func TestBootOrderDerivesDeterministicKeysFromKeysDirWithoutEnv(t *testing.T) {
 	if r1 == "" || r1 == "token sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGH" || r1 != r2 || v1 != v2 {
 		t.Fatalf("GUARD1b redaction placeholder or key version drifted across boots: r1=%q r2=%q v1=%q v2=%q", r1, r2, v1, v2)
 	}
+}
+
+func TestSetupBackupMatchesCredentialKeyFile(t *testing.T) {
+	t.Setenv(seal.EnvSealKey, "")
+	t.Setenv(seal.EnvSealKeys, "")
+	t.Setenv("TOLLARCH_SESSION_SECRET", "")
+
+	dir := t.TempDir()
+	data := filepath.Join(dir, "data")
+	keys := filepath.Join(dir, "keys")
+	if err := os.MkdirAll(data, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	const origin = "http://localhost:8080"
+	cfg := &config.Config{Profile: "selfhost", PublicURL: origin, Database: filepath.Join(data, "tollarch.db"), CatalogURL: "off"}
+	accessSvc := access.New(cfg)
+	if err := accessSvc.UseStore(cfg.Database, access.UpgradeOptions{ProgramVersion: "test"}); err != nil {
+		t.Fatal(err)
+	}
+	defer accessSvc.Close()
+
+	sessionSecret, backup, err := prepareKeys(cfg, keys, accessSvc.SQLiteStore())
+	if err != nil {
+		t.Fatal(err)
+	}
+	kr, err := seal.NewKeyringFromEnv()
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := gateway.NewWithRuntime(cfg, accessSvc, nil, meter.New(), nil, kr, sessionSecret)
+	defer g.Bus.Wait()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	if err := g.PrepareSetup(ctx, keys, sessionSecret, backup); err != nil {
+		t.Fatal(err)
+	}
+	token, err := setup.ReadToken(keys, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := g.Handler()
+
+	body, _ := json.Marshal(map[string]string{
+		"token": token, "email": "admin@example.test", "password": "fixture-password", "publicURL": origin,
+	})
+	req := httptest.NewRequest(http.MethodPost, origin+"/setup", strings.NewReader(string(body)))
+	req.Header.Set("Origin", origin)
+	req.Header.Set("Content-Type", "application/json")
+	setupResp := httptest.NewRecorder()
+	h.ServeHTTP(setupResp, req)
+	if setupResp.Code != http.StatusOK {
+		t.Fatalf("POST /setup = %d: %s", setupResp.Code, setupResp.Body.String())
+	}
+	cookies := setupResp.Result().Cookies()
+	if len(cookies) == 0 {
+		t.Fatal("missing session cookie after setup")
+	}
+
+	backupReq := httptest.NewRequest(http.MethodPost, origin+"/setup/backup", strings.NewReader("{}"))
+	backupReq.Header.Set("Origin", origin)
+	backupReq.Header.Set("Content-Type", "application/json")
+	backupReq.AddCookie(cookies[0])
+	backupResp := httptest.NewRecorder()
+	h.ServeHTTP(backupResp, backupReq)
+	if backupResp.Code != http.StatusOK {
+		t.Fatalf("POST /setup/backup = %d", backupResp.Code)
+	}
+	fileBytes, err := os.ReadFile(filepath.Join(keys, "credential-key"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if backupResp.Body.String() != string(fileBytes) {
+		t.Fatal("POST /setup/backup did not match /keys/credential-key byte for byte")
+	}
+
+	// Simulate a restart before download: POST /setup/backup returns 404, while
+	// /keys/credential-key on the keys volume still holds the same key.
+	cfg2 := &config.Config{Profile: "selfhost", PublicURL: origin, Database: filepath.Join(data, "tollarch.db"), CatalogURL: "off"}
+	g2 := gateway.NewWithRuntime(cfg2, accessSvc, nil, meter.New(), nil, kr, sessionSecret)
+	defer g2.Bus.Wait()
+	if err := g2.PrepareSetup(ctx, keys, sessionSecret, backup); err != nil {
+		t.Fatal(err)
+	}
+	afterRestart := httptest.NewRequest(http.MethodPost, origin+"/setup/backup", strings.NewReader("{}"))
+	afterRestart.Header.Set("Origin", origin)
+	afterRestart.Header.Set("Content-Type", "application/json")
+	afterRestart.AddCookie(cookies[0])
+	afterRestartResp := httptest.NewRecorder()
+	g2.Handler().ServeHTTP(afterRestartResp, afterRestart)
+	if afterRestartResp.Code != http.StatusNotFound {
+		t.Fatalf("POST /setup/backup after restart = %d, want 404", afterRestartResp.Code)
+	}
+	afterFileBytes, err := os.ReadFile(filepath.Join(keys, "credential-key"))
+	if err != nil || string(afterFileBytes) != string(fileBytes) {
+		t.Fatal("/keys/credential-key changed or disappeared after restart")
+	}
+}
+
+func TestListeningLogPublicURL(t *testing.T) {
+	runStart := func(t *testing.T, extraEnv ...string) string {
+		t.Helper()
+		dir := t.TempDir()
+		addr := freeLoopbackAddress(t)
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		child := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestSetupZeroConfigChild$")
+		child.Dir = dir
+		child.Env = append([]string{
+			"TOLLARCH_SETUP_TEST_CHILD=1",
+			"TOLLARCH_LISTEN=" + addr,
+			"TOLLARCH_DATA_DIR=" + filepath.Join(dir, "data"),
+			"TOLLARCH_KEYS_DIR=" + filepath.Join(dir, "keys"),
+		}, extraEnv...)
+		var stderr bytes.Buffer
+		child.Stderr = &stderr
+		if err := child.Start(); err != nil {
+			t.Fatal(err)
+		}
+		ready := false
+		client := http.Client{Timeout: 100 * time.Millisecond}
+		for ctx.Err() == nil {
+			resp, err := client.Get("http://" + addr + "/v1/models")
+			if err == nil {
+				resp.Body.Close()
+				if resp.StatusCode == http.StatusServiceUnavailable {
+					ready = true
+					break
+				}
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		_ = child.Process.Signal(syscall.SIGTERM)
+		_ = child.Wait()
+		if !ready {
+			t.Fatalf("child did not enter setup mode; stderr:\n%s", stderr.String())
+		}
+		for _, line := range strings.Split(stderr.String(), "\n") {
+			if strings.Contains(line, "tollarch listening") {
+				return line
+			}
+		}
+		t.Fatalf("missing listening log line; stderr:\n%s", stderr.String())
+		return ""
+	}
+
+	t.Run("no public address configured before setup", func(t *testing.T) {
+		line := runStart(t)
+		if strings.Contains(line, "public_url=") {
+			t.Fatalf("listening log printed guessed public_url: %s", line)
+		}
+	})
+
+	t.Run("configured public address is logged", func(t *testing.T) {
+		line := runStart(t, "TOLLARCH_PUBLIC_URL=https://tollarch.example.test")
+		if !strings.Contains(line, "public_url=https://tollarch.example.test") {
+			t.Fatalf("listening log missing configured public_url: %s", line)
+		}
+	})
+
+	t.Run("fixed setup public address on restart is logged", func(t *testing.T) {
+		cfg := &config.Config{Listen: ":8080", PublicURL: "http://localhost:18716"}
+		args := listeningLogArgs(cfg, 0, true)
+		if !slices.Contains(args, any("public_url")) || !slices.Contains(args, any("http://localhost:18716")) {
+			t.Fatalf("expected fixed setup public_url in log args, got %v", args)
+		}
+		omitted := listeningLogArgs(cfg, 0, false)
+		if slices.Contains(omitted, any("public_url")) {
+			t.Fatalf("expected unfixed public_url to be omitted, got %v", omitted)
+		}
+	})
 }

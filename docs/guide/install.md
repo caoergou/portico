@@ -43,7 +43,13 @@ The first public release target is **v0.1.0**. Nothing is released yet, so do no
    If no code appears, check `docker logs tollarch` for startup errors and try again. If setup is complete, sign in. The code expires after one hour. If it has expired before setup, run `docker restart tollarch` and repeat this step.
 
 5. Open [http://localhost:8080/setup](http://localhost:8080/setup) on the host. Enter the setup code, confirm the public URL, and create the first administrator account with a password of at least 10 characters. Until this is done, model calls such as `/v1/models` answer `503 setup_required`.
-6. On the completion screen, download the one-time backup of the credential sealing key and store it in a restricted secret store outside the host and data volume. Without it, saved provider keys and proxy credentials cannot be decrypted after a volume loss.
+6. On the completion screen, download the one-time backup of the credential sealing key (`tollarch-credential-key.txt`) and store it in a restricted secret store outside the host and data volume. Closing the page or restarting Tollarch before downloading ends that one-time download (`POST /setup/backup` returns `404`). If you missed it, copy the same key directly from the `tollarch-keys` volume:
+
+   ```sh
+   docker cp tollarch:/keys/credential-key tollarch-credential-key.txt
+   ```
+
+   With Compose, run `docker compose cp tollarch:/keys/credential-key tollarch-credential-key.txt`. Move the file into your restricted secret store and delete the local copy. Without this key, saved provider keys and proxy credentials cannot be decrypted after a volume loss.
 
 ### Change settings later
 
@@ -224,7 +230,7 @@ Before inviting remote members, place an HTTPS reverse proxy in front of Tollarc
 - Configure trusted proxy IPs or CIDRs (`trusted_proxies` in `tollarch.yaml` or comma-separated `TOLLARCH_TRUSTED_PROXIES` in `.env`, for example `127.0.0.1/32,10.0.0.0/8`) and have your reverse proxy forward `X-Forwarded-For` or `X-Real-IP`. This lets sign-in, setup, and connect-code rate limits count each client separately instead of sharing the proxy's address, and it makes a key's IP allowlist and last-used IP refer to the caller. Without it, both see the proxy. The source address in request records follows the same rule. Forwarded headers from unlisted peers are ignored.
 - If you scrape `/metrics` through a reverse proxy or from any non-loopback address, set `TOLLARCH_METRICS_TOKEN` in `.env` and send `Authorization: Bearer <token>`.
 
-Apply `.env` changes with `docker compose up -d`. Optional settings such as `TOLLARCH_PORT` (default `8080`) and `TOLLARCH_EGRESS_ALLOW_CIDRS` (for private-network providers) are documented in the [self-hosting reference](https://github.com/caoergou/tollarch/blob/main/deploy/selfhost/README.md). Signed plugin packages need an extra Compose file and a directory that Tollarch can read: see [Load signed packages](https://github.com/caoergou/tollarch/blob/main/deploy/selfhost/README.md#load-signed-packages).
+Apply `.env` changes with `docker compose up -d`. Optional settings such as `TOLLARCH_PORT` (default `8080`) and `TOLLARCH_EGRESS_ALLOW_CIDRS` (for private-network providers) are documented in the [self-hosting reference](https://github.com/caoergou/tollarch/blob/main/deploy/selfhost/README.md). If you change `TOLLARCH_PORT` without a reverse proxy in front, open `/setup` on that host port or set `TOLLARCH_PUBLIC_URL` to match (for example `http://localhost:<port>`), because Tollarch inside the container cannot see the mapped host port. Signed plugin packages need an extra Compose file and a directory that Tollarch can read: see [Load signed packages](https://github.com/caoergou/tollarch/blob/main/deploy/selfhost/README.md#load-signed-packages).
 
 **“This address doesn’t match Tollarch’s public URL.”** You may see this before signing in or when Tollarch rejects a change with [`403 origin_mismatch`](../api.md#portal-sign-in-methods). Compare the scheme, host and port in your browser with the address shown. Open that address only if you recognize it. If in doubt, check with your administrator.
 

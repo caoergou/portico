@@ -49,7 +49,13 @@ Source: https://eric.run.place/tollarch/guide/install.zh-CN.md
    若未显示口令，用 `docker logs tollarch` 查看启动报错后重试。若已完成初始化，请直接登录。口令一小时后过期。若还没完成初始化口令就已过期，运行 `docker restart tollarch` 再重做这一步。
 
 5. 在宿主机上打开 [http://localhost:8080/setup](http://localhost:8080/setup)。输入初始化口令、确认公开地址，并创建首位管理员账号（密码至少 10 个字符）。完成之前，`/v1/models` 这类模型接口返回 `503 setup_required`。
-6. 在初始化完成页面下载凭证封存密钥的备份。备份只能下载一次。请将备份存入有访问控制的密钥库。密钥库必须位于宿主机和数据卷之外。如果数据卷丢失，又没有这把密钥，就无法解密已保存的供应商密钥和出站代理凭证。
+6. 在初始化完成页面下载凭证封存密钥的备份（`tollarch-credential-key.txt`），并将其保存在宿主机与数据卷之外、受访问控制的密钥库中。在下载前关闭页面或重启 Tollarch 会结束这次一次性下载（`POST /setup/backup` 会返回 `404`）。如果错过了下载，可以从 `tollarch-keys` 数据卷直接复制出同一把密钥：
+
+   ```sh
+   docker cp tollarch:/keys/credential-key tollarch-credential-key.txt
+   ```
+
+   使用 Compose 时，执行 `docker compose cp tollarch:/keys/credential-key tollarch-credential-key.txt`。将该文件存入受访问控制的密钥库后删除本地副本。缺少该密钥时，数据卷丢失后将无法解密已保存的供应商密钥与出站代理凭证。
 
 ### 以后修改设置
 
@@ -230,7 +236,7 @@ docker compose ps --all
 - 配置可信反向代理的 IP 或 CIDR（在 `tollarch.yaml` 中设置 `trusted_proxies`，或在 `.env` 中以逗号分隔设置 `TOLLARCH_TRUSTED_PROXIES`，例如 `127.0.0.1/32,10.0.0.0/8`），并让反向代理转发 `X-Forwarded-For` 或 `X-Real-IP`。这样登录、首次设置与接入码的速率限制会按各真实客户端分别计数，避免全部流量共享反向代理地址；密钥的 IP 白名单与最近使用 IP 也会指向真实客户端，不配置时两者看到的都是反向代理。请求记录里的来源地址遵循同一规则。来自未列入列表对端的转发头会被直接忽略。
 - 如需经由反向代理或从非回环地址抓取 `/metrics`，请在 `.env` 中设置 `TOLLARCH_METRICS_TOKEN`，并在请求时携带 `Authorization: Bearer <token>`。
 
-修改 `.env` 后执行 `docker compose up -d` 使其生效。其他可选设置（如默认值为 `8080` 的 `TOLLARCH_PORT`、用于放行私网供应商的 `TOLLARCH_EGRESS_ALLOW_CIDRS`）详见[自托管指南](https://github.com/caoergou/tollarch/blob/main/deploy/selfhost/README.zh-CN.md)。加载签名插件包需要另一个 Compose 文件和一个 Tollarch 能读取的目录，见[加载签名插件包](https://github.com/caoergou/tollarch/blob/main/deploy/selfhost/README.zh-CN.md#加载签名插件包)。
+修改 `.env` 后执行 `docker compose up -d` 使其生效。其他可选设置（如默认值为 `8080` 的 `TOLLARCH_PORT`、用于放行私网供应商的 `TOLLARCH_EGRESS_ALLOW_CIDRS`）详见[自托管指南](https://github.com/caoergou/tollarch/blob/main/deploy/selfhost/README.zh-CN.md)。如果修改了 `TOLLARCH_PORT` 且前方没有反向代理，请在该宿主机端口打开 `/setup`，或将 `TOLLARCH_PUBLIC_URL` 设为匹配的地址（例如 `http://localhost:<端口>`），因为容器内的 Tollarch 无法获知宿主机映射端口。加载签名插件包需要另一个 Compose 文件和一个 Tollarch 能读取的目录，见[加载签名插件包](https://github.com/caoergou/tollarch/blob/main/deploy/selfhost/README.zh-CN.md#加载签名插件包)。
 
 **“当前地址与 Tollarch 的对外地址不一致。”** 登录前或保存更改被拒绝时（[`403 origin_mismatch`](https://eric.run.place/tollarch/zh/site-docs/api.html#portal-sign-in-methods)），你可能会看到这条提示。请核对浏览器地址和提示地址的协议、主机名和端口。确认是团队使用的地址后再打开。不确定时，先联系管理员核实。
 

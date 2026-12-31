@@ -386,13 +386,21 @@ func serve(args []string) error {
 		}
 		drained <- err
 	}()
-	slog.Info("tollarch listening", "addr", cfg.Listen, "plugins", len(plugins), "public_url", cfg.PublicURL, "version", gateway.Version)
+	slog.Info("tollarch listening", listeningLogArgs(cfg, len(plugins), g.HasFixedPublicURL())...)
 	if err := srv.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
 	err = <-drained
 	g.FinishBackground()
 	return err
+}
+
+func listeningLogArgs(cfg *config.Config, plugins int, publicURLFixed bool) []any {
+	args := []any{"addr", cfg.Listen, "plugins", plugins}
+	if publicURLFixed && cfg.PublicURL != "" {
+		args = append(args, "public_url", cfg.PublicURL)
+	}
+	return append(args, "version", gateway.Version)
 }
 
 func checkKeyPaths(cfg *config.Config, dir string) error {

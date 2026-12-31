@@ -6,9 +6,10 @@ import { Heading } from "@/components/heading"
 import { Button } from "@/components/ui/button"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { selectOnArrow } from "@/lib/select-on-arrow"
+import { waitDuration } from "@/lib/time"
 import { useI18n } from "@/i18n"
 import { AccountError, AccountPage, Field, NewPassword, useAccountAction } from "./signin/account"
-import { backupFile, configuredOrigin, createAdmin, markStartup, setupCommands, setupMessage, startupSteps } from "./setup/data"
+import { backupFile, configuredOrigin, createAdmin, markStartup, setupCommands, SetupError, setupMessage, startupSteps } from "./setup/data"
 
 const methods = ["docker", "compose", "binary"] as const
 type Method = typeof methods[number]
@@ -59,7 +60,7 @@ function clearSecrets(form: HTMLFormElement | null) {
 }
 
 export default function Setup() {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const [complete, setComplete] = React.useState<{ backup: boolean }>()
   const { pending, error, run } = useAccountAction()
   const [visible, setVisible] = React.useState(false)
@@ -183,7 +184,10 @@ export default function Setup() {
           <Button asChild variant="outline"><a href="/" ref={next}>{t("setup.open")}</a></Button>
         </>
       )}
-      {error && <AccountError error={error} message={t(complete ? "setup.downloadFailed" : setupMessage(error))} />}
+      {error && <AccountError error={error} message={complete ? t("setup.downloadFailed")
+        : error instanceof SetupError && error.status === 429 && error.retryAfter !== undefined
+          ? t("setup.wait", waitDuration(error.retryAfter, locale, t))
+          : t(setupMessage(error))} />}
       {error && !complete && !closed && setupMessage(error) === "setup.closed" && (
         <Button asChild variant="outline"><a href="/signin">{t("signin.submit")}</a></Button>
       )}
