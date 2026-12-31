@@ -157,6 +157,8 @@ test('a full-page provider editor sets the focus margin from the sticky footer h
   assert.equal(form.style['--vendor-footer-space'], 'calc(0px + 0.5rem)')
   assert.match(fieldset.getAttribute('class'), /max-sm:\[&_button\]:scroll-mb-\(--vendor-footer-space\)/)
   assert.match(fieldset.getAttribute('class'), /max-sm:\[&_input\]:scroll-mb-\(--vendor-footer-space\)/)
+  assert.match(fieldset.getAttribute('class'), /max-sm:\[&_button\]:scroll-mt-\(--vendor-focus-top\)/)
+  assert.match(fieldset.getAttribute('class'), /max-sm:\[&_input\]:scroll-mt-\(--vendor-focus-top\)/)
   footer.getBoundingClientRect = () => ({ height: 237.4 })
   await act(async () => notify())
   assert.equal(form.style['--vendor-footer-space'], 'calc(238px + 0.5rem)')

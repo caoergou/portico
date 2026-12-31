@@ -25,7 +25,7 @@ import { presetDisplayName } from "./mainstream"
 import { AccountOptions, BaseAddress, EndpointFields, ProviderPicker, SettlementField, type InvalidVendorField } from "./options"
 import { Results, SaveFailure, type Report } from "./results"
 import { SelectionBar } from "./selection-bar"
-import { FOOTER_SCROLL_CLASS, useStickySpace } from "./sticky-space"
+import { CONTROL_SCROLL_CLASS, useStickySpace } from "./sticky-space"
 import { useVendorWrite } from "./use-vendor-write"
 
 type Props = {
@@ -781,7 +781,7 @@ function Editor({ missing, fullPage, account: current, accounts, directory, grou
         <LatestAccount before={account} current={current} directory={directory} groupNames={groupNames} />
       </DraftReview>
     </div>}
-    <fieldset className={fullPage ? cn("min-w-0 space-y-6", FOOTER_SCROLL_CLASS) : "min-h-0 flex-1 overflow-y-auto px-4 py-4 md:px-6"} disabled={unread || busy}>
+    <fieldset className={fullPage ? cn("min-w-0 space-y-6", CONTROL_SCROLL_CLASS) : "min-h-0 flex-1 overflow-y-auto px-4 py-4 md:px-6"} disabled={unread || busy}>
       {account ? (
         <div className={fullPage ? "max-w-180 space-y-4" : "mx-auto max-w-2xl space-y-4"}>{configSection}</div>
       ) : (
@@ -800,7 +800,7 @@ function Editor({ missing, fullPage, account: current, accounts, directory, grou
                 data-testid="vendor-discover" onClick={discover}><DownloadIcon />{reading ? t("shell.loading") : t("vendors.fetch")}</Button>}
               </div>
               {preset?.model_catalog !== false && !endpoint(base) && <p className="text-xs text-muted-foreground">{t("vendors.fetchAddress")}</p>}
-              <CatalogPicker billing={billing} draft hasDefaultPrice={hasDefaultPrice} prices={prices} setPrices={updatePrices} baseModels={baseModels} setBaseModels={setBaseModels} key={pid + ":" + (draftOrigin(base) ?? "")} preset={preset} base={base} snapshot={live?.model_cards} truncated={live?.truncated} selected={selected} change={pick} onNames={setNames} />
+              <CatalogPicker billing={billing} draft hasDefaultPrice={hasDefaultPrice} prices={prices} setPrices={updatePrices} baseModels={baseModels} setBaseModels={setBaseModels} key={pid + ":" + (draftOrigin(base) ?? "")} preset={preset} base={base} snapshot={live?.model_cards} truncated={live?.truncated} selected={selected} change={pick} onNames={setNames} scrollWithPage={!!fullPage} />
             </section>}
           </div>
         </div>
