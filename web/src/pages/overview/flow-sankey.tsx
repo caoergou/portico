@@ -8,6 +8,7 @@ import { stepChartIndex, useChartSelection } from "@/lib/chart-interaction"
 import { INLINE_LINK } from "@/lib/inline-link"
 import { cn } from "@/lib/utils"
 import { testsPath } from "../status/data"
+import { modelColors, OTHER_COLOR } from "./model-colors"
 import { causeKey, fitLabel, formatCount, formatUSD, LINK, recordsPath, type Measure, type Sankey, type SankeyNode } from "./overview-data"
 import { useWidth } from "./use-width"
 
@@ -15,7 +16,6 @@ const HEIGHT = 380
 const NODE_WIDTH = 10
 const NODE_GAP = 14
 const MARGIN_Y = { top: 12, bottom: 12 }
-const MODEL_COLORS = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-4)", "var(--chart-5)", "var(--chart-6)"]
 
 function sideMargins(width: number) {
   if (!width) return { left: 150, right: 200 }
@@ -34,7 +34,7 @@ function place(model: Sankey, width: number): { nodes: Placed[]; bands: Band[] }
   const plotH = HEIGHT - MARGIN_Y.top - MARGIN_Y.bottom
   const total = model.nodes.filter((node) => node.column === 1).reduce((sum, node) => sum + node.value, 0) || 1
   const scale = (value: number) => (value / total) * plotH
-  let modelIndex = 0
+  const palette = modelColors(model.nodes.filter((node) => node.column === 1 && !node.other).map((node) => node.key))
   const placed: Placed[] = new Array(model.nodes.length)
   for (const column of [0, 1, 2] as const) {
     const entries = model.nodes.map((node, index) => ({ node, index })).filter((entry) => entry.node.column === column)
@@ -44,7 +44,9 @@ function place(model: Sankey, width: number): { nodes: Placed[]; bands: Band[] }
     let y = MARGIN_Y.top
     for (const { node, index } of entries) {
       const height = Math.max(2, (node.value / total) * avail)
-      const color = node.column === 1 ? (node.other ? "var(--chart-other)" : (MODEL_COLORS[modelIndex++] ?? "var(--chart-other)")) : "var(--foreground)"
+      const color = node.column === 1
+        ? (node.other ? OTHER_COLOR : palette.get(node.key)?.color ?? OTHER_COLOR)
+        : "var(--foreground)"
       placed[index] = { ...node, index, x, y, height, color }
       y += height + gap
     }
@@ -125,6 +127,7 @@ export function FlowSankey({ model, measure, outside, tests, period }: { model: 
   const mobile = useIsMobile()
   const value = (amount: number) => (measure === "calls" ? amount === 1 ? t("overview.flow.call_one") : t("overview.flow.calls", formatCount(amount, locale)) : formatUSD(amount))
   const { nodes, bands } = React.useMemo(() => place(model, width), [model, width])
+  const hasFailure = nodes.some((node) => node.failed > 0)
   const range = period ?? (tests ? { from: tests.from, to: tests.to } : undefined)
   const isValidSel = React.useCallback(
     (sel: Selection) =>
@@ -400,6 +403,14 @@ export function FlowSankey({ model, measure, outside, tests, period }: { model: 
             : ""}
         </p>
       </div>
+      {hasFailure && (
+        <ul aria-label={t("overview.flow.legend")} className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t pt-2.5 text-xs text-muted-foreground">
+          <li className="inline-flex items-center gap-1.5">
+            <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full bg-destructive" />
+            <span>{t("overview.flow.failed_legend")}</span>
+          </li>
+        </ul>
+      )}
       {footer}
       {table}
     </div>

@@ -6,16 +6,13 @@ import { useI18n } from "@/i18n"
 import { calloutAlignClass, useChartInteraction } from "@/lib/chart-interaction"
 import { dayText } from "@/lib/time"
 import { formatMoney, inDisplay } from "@/lib/currency"
+import { modelColors, OTHER_COLOR, OTHER_DOT } from "./model-colors"
 import { confirmedUSD, formatCount, formatUSD, isModel, modelName, validSpendDays, type DailyBucket } from "./overview-data"
 import { useWidth } from "./use-width"
 
 const HEIGHT = 176
 const PAD = { top: 10, right: 8, bottom: 24, left: 56 }
 const TOP_MODELS = 5
-const SERIES = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-4)", "var(--chart-5)"] as const
-const SERIES_DOTS = ["bg-chart-1", "bg-chart-2", "bg-chart-3", "bg-chart-4", "bg-chart-5"] as const
-const OTHER_COLOR = "var(--chart-other)"
-const OTHER_DOT = "bg-chart-other"
 const HATCH = "overview-pending-hatch"
 
 function niceAxisMax(rawMax: number): number {
@@ -61,13 +58,12 @@ function seriesOf(days: DailyBucket[], otherLabel: string): Series[] {
     }
   }
   const ranked = [...totals.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-  const series: Series[] = ranked.slice(0, TOP_MODELS).map(([model], i) => ({
-    key: model,
-    label: model,
-    color: SERIES[i],
-    dot: SERIES_DOTS[i],
-    other: false,
-  }))
+  const top = ranked.slice(0, TOP_MODELS).map(([model]) => model)
+  const palette = modelColors(top)
+  const series: Series[] = top.map((model) => {
+    const { color, dot } = palette.get(model)!
+    return { key: model, label: model, color, dot, other: false }
+  })
   rest += ranked.slice(TOP_MODELS).reduce((sum, [, usd]) => sum + usd, 0)
   if (rest > 0) series.push({ key: "", label: otherLabel, color: OTHER_COLOR, dot: OTHER_DOT, other: true })
   return series
@@ -136,6 +132,7 @@ function SpendPlot({ days, bucket }: SpendChartProps) {
   const barW = Math.max(1, Math.min(28, step - Math.min(4, step * 0.25)))
   const y = (value: number) => PAD.top + plotH - (max > 0 ? (value / max) * plotH : 0)
   const active = activeIdx === null ? null : rows[activeIdx]
+  const hasPending = rows.some((row) => row.day.pending_cost_rows > 0)
   const chartLabel = t(bucket === "week" ? "overview.chart.weekly_label" : "overview.chart.daily_label")
 
   return (
@@ -297,7 +294,7 @@ function SpendPlot({ days, bucket }: SpendChartProps) {
           ? `${dayText(active.day.day, locale, "long")} · ${t("overview.chart.tooltip", active.total === null ? t("overview.amount_unknown") : formatUSD(active.total), formatCount(active.day.calls, locale), formatCount(active.day.errors, locale))}`
           : ""}
       </p>
-      {series.length > 0 && (
+      {(series.length > 0 || hasPending) && (
         <ul aria-label={t("overview.chart.legend")} className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t pt-2.5 text-xs text-muted-foreground">
           {series.map((item) => (
             <li key={item.label} className="inline-flex min-w-0 items-center gap-1.5">
@@ -305,8 +302,22 @@ function SpendPlot({ days, bucket }: SpendChartProps) {
               <span className="truncate font-mono text-foreground">{item.label}</span>
             </li>
           ))}
+          {hasPending && (
+            <li className="inline-flex items-center gap-1.5">
+              <svg width={14} height={8} aria-hidden="true" className="shrink-0">
+                <defs>
+                  <pattern id={`${HATCH}-legend`} width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                    <line x1="0" y1="0" x2="0" y2="4" stroke="var(--muted-foreground)" strokeWidth="1.2" />
+                  </pattern>
+                </defs>
+                <rect x={0} y={0} width={14} height={8} rx={1.5} fill={`url(#${HATCH}-legend)`} />
+              </svg>
+              <span>{t("overview.chart.pending_legend")}</span>
+            </li>
+          )}
         </ul>
       )}
+      <p className="mt-2 text-xs text-muted-foreground">{t("time.utc_days")}</p>
       {/* DESIGN.md: a chart carries a tabular alternative. */}
       <table className="sr-only">
         <caption>{t(bucket === "week" ? "overview.chart.weekly_label" : "overview.chart.daily_label")}</caption>
