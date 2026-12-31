@@ -553,7 +553,7 @@ describe("issue #635 Fix 2 & Fix 3: Service account disable confirmation and own
     expect(dialog?.props.closeLabel).toBe("Close")
     const confirmBtn = h.find((el) => el.props?.["data-testid"] === "sa-disable-confirm")!
     expect(confirmBtn.props?.variant).toBe("destructive")
-    expect(h.html()).toContain("live traffic")
+    expect(h.html()).toContain("refuse new live requests")
 
     const preventDefault = vi.fn()
     ;(dialog!.props.onCloseAutoFocus as (e: { preventDefault: () => void }) => void)({ preventDefault })
