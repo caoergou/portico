@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest"
 import { providerPrices } from "./validation"
 import {
-  amount, artwork, catalog, isStandardRoute, matches, median, missingMedian, spend, validDirectory,
-  type Directory,
+  amount, artwork, catalog, groupDisplayName, isStandardRoute, matches, median, missingMedian, selectableGroups, spend,
+  validDirectory, type Directory,
 } from "./data"
 
 describe("administrative model list", () => {
@@ -148,5 +148,22 @@ describe("administrative model list", () => {
     expect(validDirectory({ ...d, model_clients: {} })).toBe(false)
     expect(artwork({ public_model: "https://attacker.invalid" })).toBeUndefined()
     expect(artwork({ public_model: "alpha", family: "Claude" })).toBe("/model-icons/claude.svg")
+  })
+
+  it("offers the default group before it has members and keeps admin groups optional", () => {
+    const groups = [
+      { name: "selfhost", admin: false, member_count: 0 },
+      { name: "newteam", admin: false, member_count: 0 },
+      { name: "admins", admin: true, member_count: 2 },
+    ]
+    expect(selectableGroups(groups).map((g) => g.name)).toEqual(["selfhost", "newteam"])
+    expect(selectableGroups(groups, { includeAdmins: true }).map((g) => g.name)).toEqual(["selfhost", "newteam", "admins"])
+  })
+
+  it("names the default group in the reader's language unless a saved name exists", () => {
+    expect(groupDisplayName("selfhost", "Admins", "Default group")).toBe("Default group")
+    expect(groupDisplayName("selfhost", "管理员", "默认分组")).toBe("默认分组")
+    expect(groupDisplayName("selfhost", "Admins", "Default group", new Map([["selfhost", "Studio"]]))).toBe("Studio")
+    expect(groupDisplayName("eng_team", "Admins", "Default group")).toBe("Eng Team")
   })
 })
