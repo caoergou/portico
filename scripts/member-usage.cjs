@@ -59,6 +59,25 @@ test('a page left open past midnight reads the new day, by the button and by its
   assert.equal(page.to('/portal/api/me/limits').length, 3);
 });
 
+test('the refresh button is busy while an automatic refresh reads the report and limits', async t => {
+  const limits = Promise.withResolvers();
+  let held = false;
+  const page = await open(t, {
+    prefs: { 'tollarch-lang': 'en', 'tollarch-mr-auto': '15' },
+    others: { '/portal/api/me/limits': () => held ? limits.promise : { limits: [] } },
+  });
+  const refresh = () => page.find('button', n => n.getAttribute('data-refresh') !== null);
+  assert.equal(refresh().getAttribute('aria-busy'), 'false');
+  assert.ok(page.ticks.length > 0);
+  held = true;
+  await act(async () => { page.ticks.at(-1)(); });
+  await page.wait(20);
+  assert.equal(refresh().getAttribute('aria-busy'), 'true');
+  await act(async () => { limits.resolve({ limits: [] }); });
+  await page.wait(20);
+  assert.equal(refresh().getAttribute('aria-busy'), 'false');
+});
+
 test('the menu of the period and the menu behind the refresh button change what is read and when', async t => {
   const page = await open(t);
   const period = page.find('button', n => n.getAttribute('data-filter') === 'range');

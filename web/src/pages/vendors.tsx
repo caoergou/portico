@@ -109,6 +109,7 @@ export default function VendorsPage() {
   const [edited, setEdited] = React.useState<Account>()
   // Report readers and fixed name reviews also need fresh evidence when the page is refreshed.
   const [turn, setTurn] = React.useState(0)
+  const [reportsBusy, setReportsBusy] = React.useState(false)
   const open = (value: string, edit = false) => {
     launcher.current = document.activeElement as HTMLElement
     navigate(value, false, edit)
@@ -162,7 +163,11 @@ export default function VendorsPage() {
   </>
   const inboxBack = inboxReturnFrom(loc.split("?")[1] ?? "")
   const back = inboxBack ? { label: t("inbox.back"), href: inboxBack } : fullPage ? { label: t(subscriptions ? "vendors.subHome" : "vendors.back"), href: vendorPath(null), onClick: close } : undefined
-  const refreshAction = { busy: accounts.loading || catalog.loading, onClick: () => { reload(); setTurn(turn + 1) } }
+  const refreshAction = {
+    busy: accounts.loading || !!accounts.refreshing || catalog.loading || !!catalog.refreshing ||
+      history.loading || !!history.refreshing || group.busy || reports.loading || !!reports.refreshing || reportsBusy,
+    onClick: () => { reload(); setTurn(turn + 1) },
+  }
   if (startSubscription) {
     const destination = "/vendors?subscriptions=access"
     return <DraftContext value={{ hold: drafts.hold, error, retry: reload }}>
@@ -176,7 +181,7 @@ export default function VendorsPage() {
   if (subscriptions && id === null) return <PortalPage title={t("vendors.subHome")} testId="vendors-page"
     back={{ label: t("vendors.back"), href: listParams.size ? "/vendors?" + listParams : "/vendors" }} refresh={refreshAction}>
     {error ? <PortalErrorView error={error} retry={reload} /> : !list || !directory ? <PortalLoading /> :
-      <Subscriptions accounts={list} usage={usage} refresh={reload} turn={turn} />}
+      <Subscriptions accounts={list} usage={usage} refresh={reload} turn={turn} onReportsBusy={setReportsBusy} />}
   </PortalPage>
   return <DraftContext value={{ hold: drafts.hold, error, retry: reload }}>
     <ResultRefresh value={{ turn, locked: !!(error || accounts.loading || catalog.loading || accounts.refreshing || catalog.refreshing) }}>

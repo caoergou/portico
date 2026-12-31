@@ -12,6 +12,7 @@ import { useI18n } from "@/i18n"
 import { clientPart } from "@/lib/client-name"
 import { useTime } from "@/lib/time-zone"
 import { hasPortalKey, PortalError, portalJSON, requestId } from "@/lib/portal"
+import { useReadBusy } from "@/lib/use-refresh"
 import { cleanSessionModel, livePath, shortSessionId, size, validLive, type LiveList, type Pause, type Scope, type Summary } from "./data"
 import { Amount, Diagnostics } from "./timeline"
 import { changePause, usePauseChanges, writable } from "./pause"
@@ -189,10 +190,10 @@ function useLive(scope: Scope, refresh: number) {
     void load(false)
     return () => { controller.abort(); window.clearTimeout(timer) }
   }, [key])
-  return { ...(result?.key === key ? result : {}), page, move, reload }
+  return { ...(result?.key === key ? result : {}), page, move, reload, loading: result?.key !== key }
 }
 
-type LiveProps = { scope: Scope; refresh: number; names?: Map<string, string>; onTotal?: (total: number | null) => void; onPauseChange?: () => void; compact?: boolean }
+type LiveProps = { scope: Scope; refresh: number; names?: Map<string, string>; onTotal?: (total: number | null) => void; onPauseChange?: () => void; compact?: boolean; onBusy?: (busy: boolean) => void }
 export function LiveSessions(props: LiveProps) {
   const portalKey = hasPortalKey()
   const { onTotal } = props
@@ -202,9 +203,10 @@ export function LiveSessions(props: LiveProps) {
   return portalKey ? null : <Observed {...props} />
 }
 
-function Observed({ scope, refresh, names, onTotal, onPauseChange, compact = false }: LiveProps) {
+function Observed({ scope, refresh, names, onTotal, onPauseChange, compact = false, onBusy }: LiveProps) {
   const { t, locale } = useI18n()
-  const { data, error, page, move, reload } = useLive(scope, refresh)
+  const { data, error, loading, page, move, reload } = useLive(scope, refresh)
+  useReadBusy(onBusy, loading)
   const { latest, save } = usePauseChanges()
   const root = React.useRef<HTMLElement>(null)
   React.useEffect(() => {

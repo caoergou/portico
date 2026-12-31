@@ -19,7 +19,7 @@ import { clientPart } from "@/lib/client-name"
 import { hasPortalKey, usePortal } from "@/lib/portal"
 import { dayOf, dayText, isDay, startOfDay } from "@/lib/time"
 import { useTime, useZoneChange } from "@/lib/time-zone"
-import { useRefresh } from "@/lib/use-refresh"
+import { useReadBusy, useRefresh } from "@/lib/use-refresh"
 import { presetRange, PRESETS, rangeChoice } from "../overview/overview-data"
 import { cleanSessionModel, ratio, sessionPath, shortSessionId, size, validDetail, validList,
   type Detail, type Filter, type List, type Scope, type Step, type Summary } from "./data"
@@ -119,6 +119,8 @@ type Props = {
   periodControl?: React.ReactNode
   /** Counts up when the list is to be read again. */
   refresh?: number
+  /** Called while the list is reading, for the refresh button of the page. */
+  onBusy?: (busy: boolean) => void
   /** Called after pausing or resuming a session inside the drawer. */
   onPauseChange?: () => void
 }
@@ -349,6 +351,7 @@ export function Sessions(props: Props) {
   const validate = React.useCallback((data: List) => validList(data, effectiveFilter.infer), [effectiveFilter.infer])
   const { data, loading, error, reload } = usePortal<List>(path, 200, validate)
   useRefresh(props.refresh, reload)
+  useReadBusy(props.onBusy, loading)
   const today = dayOf(useNow(), zone)
   const days = { from: effectiveFilter.from, to: effectiveFilter.to }
   const choice = rangeChoice(days, today)
