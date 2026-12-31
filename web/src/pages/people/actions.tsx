@@ -55,8 +55,14 @@ export function Action<T>({ path, label, name, prompt, method = "POST", body = {
   const blocked409 = error instanceof PortalError && error.status === 409 && !!reload
   function focusFallback() {
     const panel = document.querySelector<HTMLElement>('[data-slot="sheet-content"][data-state="open"]')
-    const fallback = panel?.isConnected ? panel : document.getElementById("main")
-    fallback?.focus({ preventScroll: true })
+    if (panel?.isConnected) {
+      const control = panel.querySelector<HTMLElement>(
+        'button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
+      )
+      ;(control ?? panel).focus({ preventScroll: true })
+      return
+    }
+    document.getElementById("main")?.focus({ preventScroll: true })
   }
   function returnAfterClose() {
     const trigger = triggerRef.current
