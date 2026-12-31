@@ -111,3 +111,13 @@ it("explains a missing token and denied access in Chinese", () => {
   expect(allowed).toContain("添加令牌后可用")
   expect(denied).toMatch(/write.*管理员.*复制申请/)
 })
+
+it("says the token field clears when saving, in English and Chinese", () => {
+  const english = details()
+  expect(english).toContain('<p class="text-muted-foreground">For safety, the token field is cleared as soon as you press “Save token”. If saving fails, paste it again.</p>')
+  expect(english).toContain('<span class="block">Personal access token</span>')
+  vi.stubGlobal("localStorage", { getItem: () => "zh-CN" })
+  const chinese = details()
+  expect(chinese).toContain('<p class="text-muted-foreground">为安全起见，点“保存令牌”后，输入框里的令牌会立即清空；如果保存失败，请重新粘贴。</p>')
+  expect(chinese).toContain('<span class="block">个人访问令牌</span>')
+})
