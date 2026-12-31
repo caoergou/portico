@@ -993,13 +993,13 @@ func (g *Gateway) handleAdminUsage(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, err)
 		return
 	}
-	filter := meter.UsageFilter{Evidence: true, UserID: f.user, From: f.from, To: f.to, Capability: f.capability, Status: f.status, RequestID: f.requestID, TeamID: f.teamID, RunID: f.runID}
+	filter := meter.UsageFilter{Evidence: true, UserID: f.user, From: f.from, To: f.to, Capability: f.capability, Status: f.status, RequestID: f.requestID, BillingGroupID: f.billingGroupID, RunID: f.runID}
 	// Retain only the most recent matching references. Never sample the
 	// global tail first: a busy caller could hide the entire selection.
 	var latest [100]meter.RowRef
 	count := 0
 	if err := g.Ledger.EachCostRef(r.Context(), filter, true, func(ref meter.RowRef, row meter.Row) {
-		if !f.includes(row) || f.unallocated && derefString(row.TeamID) != "" || f.excludeTests && meter.IsProbe(row.Capability) {
+		if !f.includes(row) || f.unallocated && derefString(row.BillingGroupID) != "" || f.excludeTests && meter.IsProbe(row.Capability) {
 			return
 		}
 		latest[count%len(latest)] = ref
