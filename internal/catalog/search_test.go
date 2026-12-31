@@ -220,8 +220,8 @@ func TestSearchChineseMakerRealSnapshotRecallAndBoundaries(t *testing.T) {
 	if !googleOR.Truncated && len(googleOR.Models) < 35 {
 		t.Fatalf("Search(谷歌, openrouter): got %d models (truncated=%v), expected broad Google recall", len(googleOR.Models), googleOR.Truncated)
 	}
-	if !slices.ContainsFunc(googleOR.Models, func(e SearchEntry) bool { return e.Model.ID == "google/gemini-2.5-pro-preview" }) {
-		t.Fatalf("Search(谷歌, openrouter): missing google/gemini-2.5-pro-preview")
+	if !slices.ContainsFunc(googleOR.Models, func(e SearchEntry) bool { return e.Model.ID == "google/gemma-3-27b-it" }) {
+		t.Fatalf("Search(谷歌, openrouter): missing google/gemma-3-27b-it")
 	}
 
 	// google-vertex matches "谷歌云" directly and "谷歌" at substring rank (parity with English "google").
