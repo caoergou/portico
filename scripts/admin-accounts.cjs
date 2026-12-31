@@ -38,7 +38,7 @@ const account = {
 
 async function editor(t, props = {}, handle) {
   const calls = network(t, request => {
-    if (request.path === '/admin/api/entitlements') return {
+    if (request.path === '/admin/api/entitlements') return props.entitlements ?? {
       groups: [{ name: 'research' }, { name: 'ops' }, { name: 'admins', admin: true }], default_groups: ['research'],
     }
     if (request.path === '/auth/info') return props.auth ?? { password: true }
@@ -138,6 +138,35 @@ test('#126 provider results hook hides invitations for OIDC deployments', async 
   await settle()
   assert.equal(seen, false)
   assert.deepEqual(calls.map(c => c.path), ['/auth/info'])
+})
+
+test('#126 the Add provider form offers the default group and opens new models to it by default', async t => {
+  let saved
+  const { page, submit, writes, key } = await editor(t, {
+    entitlements: { groups: [{ name: 'selfhost' }, { name: 'ops' }, { name: 'admins', admin: true }], default_groups: [] },
+  }, ({ path, body }) => {
+    if (path === '/admin/api/connections') {
+      saved = { ...account, id: body.id, default_groups: body.default_groups, revision: 1, deployments: [] }
+      return saved
+    }
+    return { connection: { ...saved, revision: 2 }, results: [{ upstream_model: 'suggestion', public_model: 'model',
+      groups_status: 'applied', groups: ['selfhost'], deployments: [{ protocol: 'openai-chat', status: 'enabled' }] }] }
+  })
+  await settle()
+  const trigger = page.by('data-group-picker-trigger', '')
+  assert.match(page.by('data-group-tag', 'selfhost').textContent, /Default group/)
+  assert.match(page.by('data-testid', 'vendor-draft-summary').textContent, /Default group/)
+  assert.equal(page.tags('input').find(i => i.name === 'groups' && i.value === 'selfhost').checked, true)
+  await trigger.click()
+  const options = page.all(n => n.attrs.has('data-group-option')).map(n => [n.getAttribute('data-group-option'), n.textContent])
+  assert.deepEqual(options.map(([id]) => id), ['selfhost', 'ops'])
+  assert.match(options[0][1], /Default group/)
+  await key.input('DRAFT_MARKER')
+  await pick(page)
+  await submit()
+  assert.deepEqual(writes().slice(0, 2).map(({ path }) => path), ['/admin/api/connections', '/admin/api/connections/' + saved.id + '/publish'])
+  assert.deepEqual(writes()[0].body.default_groups, ['selfhost'])
+  assert.deepEqual(writes()[1].body.groups, 'inherit')
 })
 
 test('admin_3field_minimal_surface', async t => {

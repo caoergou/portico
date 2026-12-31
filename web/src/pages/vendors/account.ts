@@ -1,4 +1,5 @@
 import { editableRate } from "../models/validation"
+import { groupLabel } from "../overview/overview-data"
 import { displayCurrency, inCurrency } from "@/lib/currency"
 import { pricePair } from "@/lib/model-price"
 export {
@@ -28,7 +29,26 @@ export {
   type PasteResult,
 } from "./paste-parsers"
 import { endpoint, validModel, validKey, credentialAllowed, serviceAccountAddress, iamAddress } from "./paste-parsers"
-import { type Account, type BillingMode, type Directory, type Form, type Model, type OfficialTerms, type Preset, type Rate, type ResolvedPrice, type Route } from "./contract"
+import { type Account, type BillingMode, type Directory, type Entitlements, type Form, type Model, type OfficialTerms, type Preset, type Rate, type ResolvedPrice, type Route } from "./contract"
+
+/** The label shown for a group in the vendor forms; the built-in default group uses its localized name. */
+export function vendorGroupLabel(name: string, adminLabel: string, defaultLabel: string) {
+  return name === "selfhost" ? defaultLabel : groupLabel(name, adminLabel)
+}
+
+/** Groups preselected on a new account: the configured default groups, or the built-in default group for selfhost. */
+export function vendorGroupDefaults(entitlements: Pick<Entitlements, "groups" | "default_groups">, account?: Account) {
+  const configured = account ? account.default_groups ?? [] : entitlements.default_groups ?? []
+  if (configured.length || account) return configured
+  return entitlements.groups.some(g => !g.admin && g.name === "selfhost") ? ["selfhost"] : []
+}
+
+/** Every group a provider may be opened to, including the built-in default group. */
+export function vendorGroupChoices(entitlements: Pick<Entitlements, "groups" | "default_groups">, account?: Account) {
+  const choices = new Set(entitlements.groups.filter(g => !g.admin).map(g => g.name))
+  for (const name of vendorGroupDefaults(entitlements, account)) choices.add(name)
+  return [...choices]
+}
 
 export function suggested(preset?: Preset) {
   return [...new Set(preset?.deployments.map(item => item.model))].slice(0, 5)

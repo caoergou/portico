@@ -7,8 +7,7 @@ import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useI18n } from "@/i18n"
 import { displayCurrency } from "@/lib/currency"
-import { groupLabel } from "../overview/overview-data"
-import { formatCostFactorInput, knownCredential, officialTerms, rateFields, rateInDisplay, sanitizePastedBaseURL } from "./account"
+import { formatCostFactorInput, knownCredential, officialTerms, rateFields, rateInDisplay, sanitizePastedBaseURL, vendorGroupChoices, vendorGroupDefaults, vendorGroupLabel } from "./account"
 import { IconPicker, Mark } from "./artwork"
 import type { Account, BillingMode, Directory, Entitlements, Preset } from "./contract"
 import { Missing, OfficialPricingFields, sentences } from "./official-pricing"
@@ -162,17 +161,19 @@ export function AccountOptions(props: OptionsProps) {
   const [official, setOfficial] = React.useState(!!account?.official_pricing)
   const [icon, setIcon] = React.useState(account?.icon ?? "")
   const defaults = React.useMemo(
-    () => (account ? account.default_groups ?? [] : entitlements.default_groups),
-    [account, entitlements.default_groups],
+    () => vendorGroupDefaults(entitlements, account),
+    [account, entitlements],
   )
   const adminLabel = t("overview.flow.admin_group")
+  const defaultLabel = t("people.defaultGroup")
   const groupLabels = new Map(entitlements.groups.map((g) => {
-    const label = groupNames?.get(g.name) || (g as { label?: string }).label || groupLabel(g.name, adminLabel)
+    const label = groupNames?.get(g.name) || (g as { label?: string }).label || vendorGroupLabel(g.name, adminLabel, defaultLabel)
     return [g.name, label] as const
   }))
-  const choices = new Set(entitlements.groups.filter((g) => !g.admin && g.name !== "selfhost").map((g) => g.name))
-  defaults.forEach((groupName) => { choices.add(groupName) })
-  const choiceList = [...choices]
+  const choiceList = React.useMemo(
+    () => vendorGroupChoices(entitlements, account),
+    [entitlements, account],
+  )
   const [internalGroups, setInternalGroups] = React.useState<string[]>(() => [...defaults])
   const selectedGroups = controlledGroups ?? internalGroups
   function applyGroups(next: Iterable<string>) {

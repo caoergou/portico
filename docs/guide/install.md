@@ -204,7 +204,7 @@ Wait for `healthy`, sign in with the existing administrator account and check th
 
 Use the administrator account you just created. You can skip creating groups, service accounts, shared limits and OIDC. The tests and requests below may cost money.
 
-1. In **Providers**, [add one provider](connect-provider.md#enter-a-key-manually-and-grant-access), choose one model, check its prices and select **Save and test**. If a price says **Unpriced**, select it to enter one. Otherwise the cost stays unknown. This checks the provider. You still need to send a request of your own.
+1. In **Providers**, [add one provider](connect-provider.md#enter-a-key-manually-and-grant-access), choose one model, check its prices and select **Save and test**. On a new self-hosted instance, **Default group** is already selected under **Open to groups**; keep it selected so members can use the model, or share it later. If a price says **Unpriced**, select it to enter one. Otherwise the cost stays unknown. This checks the provider. You still need to send a request of your own.
 2. In **Models & limits**, open the model and select **Send** under **Try model**. After the reply, open **My usage**. In **Recent requests**, select the row by time and model to check the request ID and cost.
 3. **Client setup** → choose an installed client → **Change**. Check the model and operating system. For a local address, choose a client other than Cursor. Cursor requires public HTTPS.
     - **Create key & copy ready config** → paste it in the file shown.
@@ -213,7 +213,7 @@ Use the administrator account you just created. You can skip creating groups, se
     - **Command line** (when available) → **Copy** → run in a terminal. If no computer is signed in, copy the install command first. [Installation guide](member-setup.md#command-line)
 4. **Verify setup** → select the key if asked → follow the prompt to send a short message. Check **My usage** by time and model. One message can create several billable requests.
 
-Later, you can invite a colleague on the same instance. No reinstall or migration is needed. For remote access, set up HTTPS as described below first. Only administrators can use the models you added, so share them first: in **Members** → **Groups & limits**, open the **Models** cell of **Default group**, select the models and save. Close the panel, switch to the **Members** tab and select **Invite**. Enter your colleague’s email, confirm **Default group** and select **Create invite link**. Creating the link copies it automatically; if the browser blocks copying, select **Copy link** and share it privately.
+Later, you can invite a colleague on the same instance. No reinstall or migration is needed. For remote access, set up HTTPS as described below first. If you kept **Default group** selected under **Open to groups** when adding the provider, members can use those models already. Otherwise share them first: in **Members** → **Groups & limits**, open the **Models** cell of **Default group**, select the models and save. Close the panel, switch to the **Members** tab and select **Invite**. Enter your colleague’s email, confirm **Default group** and select **Create invite link**. Creating the link copies it automatically; if the browser blocks copying, select **Copy link** and share it privately.
 
 ## Public URL, HTTPS reverse proxy, and trusted proxies
 
