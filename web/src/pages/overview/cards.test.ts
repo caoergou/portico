@@ -89,8 +89,10 @@ it("shows a limit as full as Members does, with the held amount", () => {
     expect(html).toMatch(/<rect[^>]*width="99"[^>]*fill-warning/)
   }
   expect(overview).toContain("$1.14 / $2.00")
-  expect(overview).toContain("Another $0.84 is held")
+  expect(overview).toContain("Another $0.84 is held for requests in progress or without a final cost")
   expect(members({ ...person, limits: [{ ...near, held: 0 }] })).not.toContain("is held")
+  vi.stubGlobal("localStorage", { getItem: () => "zh-CN" })
+  expect(members(person)).toContain("另有 $0.84 是为进行中或费用未定的请求暂占的")
 })
 
 it("shows the limit that the gateway puts first, whatever the display currency is", () => {
