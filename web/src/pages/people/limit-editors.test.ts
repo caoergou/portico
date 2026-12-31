@@ -412,6 +412,10 @@ describe("Group Limits editor (#621)", () => {
       "budget-preset-400": false,
       "budget-preset-unlimited": false,
     })
+    const chosen = editor.find((el) => el.props?.["data-testid"] === "budget-preset-50")!
+    for (const cls of ["aria-pressed:border-primary", "aria-pressed:bg-primary/10", "dark:aria-pressed:border-primary", "dark:aria-pressed:bg-primary/10"]) {
+      expect(String(chosen.props.className)).toContain(cls)
+    }
 
     pressEditorPreset(editor, "150")
     expect(editorPressed(editor)["budget-preset-150"]).toBe(true)
@@ -441,6 +445,31 @@ describe("Group Limits editor (#621)", () => {
 
     const none = mountLimits({ revision: 1, paused: false, limits: [] }, noEffect)
     expect(editorPressed(none)["budget-preset-unlimited"]).toBe(true)
+  })
+
+  it("marks a preset chosen while the saved limits are unknown", () => {
+    const clicked = mountLimits({ revision: 1, paused: true, limits: null }, noEffect)
+    expect(editorPressed(clicked)["budget-preset-unlimited"]).toBe(false)
+    pressEditorPreset(clicked, "50")
+    expect(editorInput(clicked, "monthlyUSD")).toBe("50")
+    expect(editorPressed(clicked)["budget-preset-50"]).toBe(true)
+
+    const typed = mountLimits({ revision: 1, paused: true, limits: null }, noEffect)
+    typeEditor(typed, "monthlyUSD", "150")
+    expect(editorPressed(typed)["budget-preset-150"]).toBe(true)
+  })
+
+  it("trims padded amounts so the marked preset and save agree", () => {
+    const editor = mountLimits({ revision: 1, paused: false, limits: [{ period: "monthly", currency: "USD", amount: 100_000_000 }] }, noEffect)
+    typeEditor(editor, "monthlyUSD", " 150.00 ")
+    expect(editorInput(editor, "monthlyUSD")).toBe("150.00")
+    expect(editorPressed(editor)["budget-preset-150"]).toBe(true)
+    expect(editor.find((el) => el.props?.["data-testid"] === "group-limits-save")!.props.disabled).toBe(false)
+
+    typeEditor(editor, "monthlyUSD", " ")
+    expect(editorInput(editor, "monthlyUSD")).toBe("")
+    expect(editorPressed(editor)["budget-preset-unlimited"]).toBe(true)
+    expect(editor.find((el) => el.props?.["data-testid"] === "group-limits-save")!.props.disabled).toBe(false)
   })
 })
 
@@ -532,6 +561,10 @@ describe("SharedPoolLimits (#621)", () => {
       "budget-preset-400": false,
       "budget-preset-unlimited": false,
     })
+    const chosen = pool.find((el) => el.props?.["data-testid"] === "budget-preset-50")!
+    for (const cls of ["dark:aria-pressed:border-primary", "dark:aria-pressed:bg-primary/10"]) {
+      expect(String(chosen.props.className)).toContain(cls)
+    }
 
     pressPoolPreset(pool, "400")
     expect(poolPressed(pool)["budget-preset-400"]).toBe(true)
@@ -557,6 +590,19 @@ describe("SharedPoolLimits (#621)", () => {
     pressPoolPreset(pool, "50")
     expect(poolInput(pool, "pool-monthly")).toBe("50")
     expect(poolPressed(pool)["budget-preset-50"]).toBe(true)
+  })
+
+  it("trims padded amounts so the marked preset and save agree", () => {
+    const pool = mountPool(basePool())
+    typePool(pool, "pool-monthly", " 150.00 ")
+    expect(poolInput(pool, "pool-monthly")).toBe("150.00")
+    expect(poolPressed(pool)["budget-preset-150"]).toBe(true)
+    expect(pool.find((el) => el.props?.["data-testid"] === "shared-pool-save")!.props.disabled).toBe(false)
+
+    typePool(pool, "pool-monthly", " ")
+    expect(poolInput(pool, "pool-monthly")).toBe("")
+    expect(poolPressed(pool)["budget-preset-unlimited"]).toBe(true)
+    expect(pool.find((el) => el.props?.["data-testid"] === "shared-pool-save")!.props.disabled).toBe(false)
   })
 })
 

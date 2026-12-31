@@ -140,7 +140,7 @@ function presetButtons({
           variant="outline"
           size="sm"
           aria-pressed={chosen?.id === preset.id}
-          className="aria-pressed:border-primary aria-pressed:bg-primary/10 aria-pressed:text-primary"
+          className="aria-pressed:border-primary aria-pressed:bg-primary/10 aria-pressed:text-primary dark:aria-pressed:border-primary dark:aria-pressed:bg-primary/10"
           data-testid={`budget-preset-${preset.id}`}
           disabled={busy}
           onClick={() => onSelect(preset)}
@@ -244,8 +244,9 @@ function LimitsEditor({
   function change(period: Period, value: string) {
     const key = period + currency
     const savedVal = savedAmount(period)
-    const next = { ...edits, [key]: value }
-    if (value === savedVal) delete next[key]
+    const trimmed = value.trim()
+    const next = { ...edits, [key]: trimmed }
+    if (trimmed === savedVal) delete next[key]
     edit(next)
     setConfirming(undefined)
     setError(undefined)
@@ -331,7 +332,7 @@ function LimitsEditor({
       </div>
       {presetButtons({
         t, currency, busy,
-        monthly: unknown ? null : (edits["monthly" + currency] ?? savedAmount("monthly")),
+        monthly: edits["monthly" + currency] ?? (unknown ? null : savedAmount("monthly")),
         onSelect: applyPreset,
       })}
       {saved.paused && (
@@ -484,10 +485,11 @@ export function SharedPoolLimits({
 
   function change(period: Period, value: string) {
     const base = savedFor(period)
-    const next = { ...edits, [period]: value }
-    if (value === base) delete next[period]
+    const trimmed = value.trim()
+    const next = { ...edits, [period]: trimmed }
+    if (trimmed === base) delete next[period]
     setEdits(next)
-    if (value.trim() !== "" && value.trim() !== "0" && !enabled && !savedEnabled) setEnabled(true)
+    if (trimmed !== "" && trimmed !== "0" && !enabled && !savedEnabled) setEnabled(true)
     setConfirming(undefined)
     setSaveError(undefined)
     setStatus(undefined)
