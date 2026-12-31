@@ -341,6 +341,16 @@ describe("Members filters", () => {
     bar.clear()
     expect(replace).toHaveBeenLastCalledWith(null, "", "/people?q=alice&show=near")
   })
+
+  it("keeps the spent label on its line beside the administrator test note on a phone card", () => {
+    setupWindowEventTarget()
+    const members = createHarness(Members)
+    members.render({ people: [{ ...people[0], test_cost: { USD: 0.004 } }], groups: [], groupName: g => g, page: { current: null }, openGroups: vi.fn() })
+    const html = members.html()
+    expect(html).toContain('class="shrink-0 text-xs text-muted-foreground @4xl:hidden"')
+    expect(html).toContain("Spent this month</span>")
+    expect(html).toContain('<p class="text-pretty text-xs text-muted-foreground tabular-nums">Administrator tests cost')
+  })
 })
 
 describe("issue #635 Fix 1: personal limit save refreshes Members list and surfaces reload errors", () => {
