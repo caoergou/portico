@@ -65,8 +65,10 @@ if [ "$part" != gateway ]; then
       echo "go list ./... returned no packages outside $pkg" >&2
       others=1
     else
+      # Well below timeout-minutes of test-packages in ci.yml, so that a test
+      # that hangs prints its goroutines before the job is cancelled.
       # shellcheck disable=SC2046,SC2086
-      go test $race -timeout 30m $(cat "$out/pkgs") || others=1
+      go test $race -timeout 20m $(cat "$out/pkgs") || others=1
     fi
   else
     echo "go list ./... failed" >&2
