@@ -20,7 +20,7 @@ export function RefreshButton({ busy, every, last, className, onClick, ...props 
   const { t } = useI18n()
   const button = <Button type="button" variant="ghost" size="icon" data-refresh aria-label={t("status.refresh")} title={t("status.refresh")}
     aria-busy={busy} aria-disabled={busy || undefined} onClick={(event) => { if (!busy) onClick?.(event) }} {...props}
-    className={cn("aria-disabled:opacity-50 max-md:-mx-2", last && !every && "-me-2.5 max-md:-me-2.5", !every && className)}><RefreshCw /></Button>
+    className={cn("aria-disabled:opacity-50 max-md:-mx-2 max-sm:mx-0!", last && !every && "-me-2.5 max-md:-me-2.5", !every && className)}><RefreshCw /></Button>
   if (!every) return button
   const name = (seconds: number) => seconds ? t("refresh.seconds", seconds) : t("refresh.off")
   return <span className={cn("inline-flex items-center", last && "-me-1.5", className)}>

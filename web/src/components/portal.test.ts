@@ -46,27 +46,29 @@ describe("PortalPage phone header", () => {
     expect(html).toMatch(/<div class="[^"]*max-sm:order-6 max-sm:basis-full[^"]*"><button/)
     const refresh = html.match(/<button [^>]*data-refresh[^>]*>/)?.[0] ?? ""
     expect(refresh).toContain("max-sm:order-4")
-    expect(refresh).toContain("max-sm:mx-0")
-    expect(refresh).not.toContain("max-sm:order-6")
-    expect(refresh).not.toContain("max-sm:-me-2.5")
-  })
-
-  it("keeps refresh ahead of a status line and the title at its natural width without a back link", () => {
-    const html = renderPage({ status: "Updated 18:00", refresh: { onClick() {} },
-      actions: createElement("button", { type: "button" }, "Invite") })
-    expect(html).toMatch(/<div class="[^"]*max-sm:order-5[^"]*max-sm:min-w-0[^"]*">Updated 18:00<\/div>/)
-    expect(html).not.toContain("max-sm:basis-full")
-    expect(html).toMatch(/<div class="[^"]*max-sm:order-3 max-sm:grow[^"]*"><h1/)
-    expect(html).not.toContain("max-sm:basis-0")
-    const refresh = html.match(/<button [^>]*data-refresh[^>]*>/)?.[0] ?? ""
-    expect(refresh).toContain("max-sm:order-4")
-    expect(refresh).toContain("max-sm:mx-0")
+    expect(refresh).toContain("max-sm:mx-0!")
     expect(refresh).not.toContain("max-sm:order-6")
   })
 
-  it("passes the phone order to the refresh menu as well", () => {
+  it("keeps the title at its natural width without a back link, with or without actions", () => {
+    for (const actions of [undefined, createElement("button", { type: "button" }, "Invite")]) {
+      const html = renderPage({ status: "Updated 18:00", refresh: { onClick() {} }, actions })
+      expect(html).toMatch(/<div class="[^"]*max-sm:order-5[^"]*max-sm:min-w-0[^"]*">Updated 18:00<\/div>/)
+      expect(html).not.toContain("max-sm:basis-full")
+      expect(html).toMatch(/<div class="[^"]*max-sm:order-3 max-sm:grow[^"]*"><h1/)
+      expect(html).not.toContain("max-sm:basis-0")
+      const refresh = html.match(/<button [^>]*data-refresh[^>]*>/)?.[0] ?? ""
+      expect(refresh).toContain("max-sm:order-4")
+      expect(refresh).toContain("max-sm:mx-0!")
+      expect(refresh).not.toContain("max-sm:order-6")
+    }
+  })
+
+  it("passes the phone order to the refresh menu and resets its phone margins", () => {
     const html = renderPage({ refresh: { onClick() {}, every: { seconds: 30, choices: [30, 60], change() {} } } })
     expect(html).toMatch(/<span class="inline-flex items-center[^"]*max-sm:order-4[^"]*">/)
+    const refresh = html.match(/<button [^>]*data-refresh[^>]*>/)?.[0] ?? ""
+    expect(refresh).toContain("max-sm:mx-0!")
   })
 })
 

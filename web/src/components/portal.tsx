@@ -57,7 +57,7 @@ export function PortalPage({ title, titleCopy, back, status, refresh, actions, t
               </div>
               {status && <div className={cn("text-xs text-muted-foreground max-sm:order-5 max-sm:min-w-0", stackRows && "max-sm:basis-full")}>{status}</div>}
             </div>
-            {refresh && <RefreshButton {...refresh} last={!actions} className="max-sm:order-4 max-sm:mx-0" />}
+            {refresh && <RefreshButton {...refresh} last={!actions} className="max-sm:order-4" />}
           </div>
           {actions && <div className={cn("flex min-w-0 flex-wrap items-center gap-2 max-sm:order-6", stackRows && "max-sm:basis-full", "[&>[data-variant=ghost]:last-child]:-me-2.5")}>{actions}</div>}
         </div>
