@@ -132,7 +132,7 @@ func TestTaskPauseBlocksSkillReads(t *testing.T) {
 					}
 				}
 				row := limitsLedgerEvent(t, e, w)
-				if row.UserID != caller.user || ownerKind(row.PrincipalKind) != caller.kind || derefString(row.TeamID) != "eng" ||
+				if row.UserID != caller.user || ownerKind(row.PrincipalKind) != caller.kind || derefString(row.BillingGroupID) != "eng" ||
 					row.SessionKeyHash != id || derefString(row.RunID) != id || row.SessionSource != "header" || row.Capability != "skill:skill-demo" ||
 					row.Status != "denied" || row.ErrorCode != pauseCode || row.PriceSource != priceNoEgress || row.CostPending || row.Microdollars == nil || *row.Microdollars != 0 {
 					t.Fatalf("wrong skill refusal: %+v", row)
