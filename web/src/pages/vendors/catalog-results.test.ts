@@ -103,6 +103,13 @@ it("lets the model list grow with the page on a phone and keeps its own scroll f
   expect(classes).not.toContain("overflow-y-auto")
 })
 
+it("keeps a family header below the sticky page header on a phone instead of under it", () => {
+  const html = picker({ id: "test", release_date: "2026-01-01", input_per_mtok: 1, output_per_mtok: 2 })
+  const header = html.match(/<div[^>]*class="[^"]*sticky top-0 z-1 flex bg-muted[^"]*"[^>]*>/)?.[0] ?? ""
+  expect(header).toContain("max-sm:top-(--vendor-page-header)")
+  expect(header).not.toContain("max-sm:static")
+})
+
 it("sorts bound models after priced rows when sorting by price", () => {
   const models = [
     { id: "cheap", release_date: "2026-01-01", input_per_mtok: 1, output_per_mtok: 2 },

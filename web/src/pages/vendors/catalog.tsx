@@ -228,9 +228,7 @@ const CatalogRow = React.memo(function CatalogRow({ model: m, checked, full, rol
         {t("vendors.useDetectedPrice", formatRatePair(t, detected, type))}
       </Button>}
     </div>}>
-    {editing && <div className="max-sm:[&_button]:scroll-mb-40 max-sm:[&_input]:scroll-mb-40">
-      {charging ? <PriceWhenAdded account={charging} model={m.id} baseModel={baseModel}>{editor}</PriceWhenAdded> : editor(otherwise)}
-    </div>}
+    {editing && (charging ? <PriceWhenAdded account={charging} model={m.id} baseModel={baseModel}>{editor}</PriceWhenAdded> : editor(otherwise))}
   </ModelRow>
 })
 
@@ -513,12 +511,12 @@ export function CatalogPicker({
           <PriceHead className="w-44 max-w-1/2" unit={!contractOf(account)} />
         </div>
         <div className="scroll-pt-10 border-y sm:max-h-110 sm:overflow-y-auto sm:scrollbar-gutter-stable" data-state="ready" data-testid="vendor-model-list">
-          {groups.map(({ key, label, rows }) => <FamilySection key={key} label={label} count={rows.length}
+          {groups.map(({ key, label, rows }) => <FamilySection key={key} label={label} count={rows.length} headerClassName="max-sm:top-(--vendor-page-header)"
             open={!collapsed.has(key)} fold={() => setCollapsed(toggled(collapsed, key))}>
             {rows.map(renderRow)}
           </FamilySection>)}
           {earlier.length > 0 && <FamilySection label={t("vendors.earlier")} count={earlier.length} accessibleLabel={t("vendors.earlierCount", earlier.length)}
-            open={!!openSelection} fold={() => setOpenSelection(openSelection ? undefined : marked)}>
+            headerClassName="max-sm:top-(--vendor-page-header)" open={!!openSelection} fold={() => setOpenSelection(openSelection ? undefined : marked)}>
             {earlier.map(renderRow)}
           </FamilySection>}
           {retired.length > 0 && <details className="group/retired">

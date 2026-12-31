@@ -102,18 +102,20 @@ export function ModelRow({ id, name, title, pick, muted, mark, notes, facts, det
 }
 
 /** One family of models under a header that stays in view and folds its rows. */
-export function FamilySection({ label, count, accessibleLabel, open, fold, box, children }: {
+export function FamilySection({ label, count, accessibleLabel, open, fold, box, headerClassName, children }: {
   label: string
   accessibleLabel?: string
   count: React.ReactNode
   open: boolean
   fold: () => void
   box?: React.ReactNode
+  /** Overrides the header, for a list whose page scrolls on a phone. */
+  headerClassName?: string
   children: React.ReactNode
 }) {
   const Chevron = open ? ChevronDownIcon : ChevronRightIcon
   return <section aria-label={label || undefined}>
-    {label && <div className="sticky top-0 z-1 flex bg-muted">
+    {label && <div className={cn("sticky top-0 z-1 flex bg-muted", headerClassName)}>
       {box}
       <button type="button" aria-label={accessibleLabel} aria-expanded={open} onClick={fold}
         className={cn("flex min-h-9 min-w-0 grow cursor-pointer items-center gap-1.5 px-2.5 text-start text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden focus-visible:ring-inset max-sm:min-h-11", box && "ps-0")}>
