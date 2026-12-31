@@ -2,6 +2,8 @@
 
 > Tollarch is a self-hosted AI gateway for teams, licensed under Apache-2.0. A single Go binary runs with SQLite by default or PostgreSQL. Built-in OIDC sign-in requires no extra license. The gateway reserves estimated spend before dispatch and refuses requests that exceed the available budget. It settles reported usage and returns X-Tollarch-Request-Id for per-request reconciliation.
 
+[All guides in one file](https://eric.run.place/tollarch/llms-full.txt)
+
 ## Get started
 
 - [Install Tollarch](https://eric.run.place/tollarch/guide/install.md) — Install on one host, configure sign-in, and set up HTTPS.
@@ -12,6 +14,8 @@
 ## Operations
 
 - [Spending limits and costs](https://eric.run.place/tollarch/guide/limits-and-billing.md) — Set a shared group limit for a teammate and an agent. Check the bill.
+- [Claude Code and Codex budgets](https://eric.run.place/tollarch/guide/coding-budget.md) — Share one limit across coding clients and verify the bill.
+- [Stop repeated charges](https://eric.run.place/tollarch/guide/agent-budget.md) — Contain repeated calls and resume only unfinished work.
 - [Investigate a request](https://eric.run.place/tollarch/guide/inspect-request.md) — Check when to retry a 402 or look up a request ID and its cost.
 - [Upgrade and backup](https://eric.run.place/tollarch/guide/upgrade-and-backup.md) — Back up your database and sealing key before upgrading.
 - [Multiple replicas on PostgreSQL](https://eric.run.place/tollarch/guide/multi-replica.md) — Review the 3-replica acceptance bounds, limits and Helm values.
@@ -19,7 +23,11 @@
 ## Evaluate
 
 - [Providers and clients](https://eric.run.place/tollarch/providers-and-clients.md) — Check provider presets, client setup options, and API formats.
+- [Tollarch at a glance](https://eric.run.place/tollarch/facts.md) — Check license, sign-in, storage and spending controls.
+- [Frequently asked questions](https://eric.run.place/tollarch/faq.md) — Understand shared balances, refusals and charges.
 - [Choosing a gateway](https://eric.run.place/tollarch/comparison.md) — Try the same onboarding and cost checks across gateways.
+- [A LiteLLM migration trial](https://eric.run.place/tollarch/litellm-alternative.md) — Test key ownership, shared spending and rollback before changing clients.
+- [Compare four gateways](https://eric.run.place/tollarch/gateway-trial.md) — Plan a trial with New API, Portkey, Bifrost or Tollarch.
 - [Roadmap](https://eric.run.place/tollarch/roadmap.md) — Check what you can try, what needs verification and what comes next.
 - [Known limitations](https://eric.run.place/tollarch/known-limitations.md) — Review deployment, billing, and privacy considerations.
 

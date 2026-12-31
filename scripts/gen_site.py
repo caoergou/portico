@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from html import escape as esc
 from pathlib import Path
 from typing import Final, Literal
-from urllib.parse import quote
+from urllib.parse import quote, urljoin
 
 import markdown
 from markdown.extensions.toc import slugify_unicode
@@ -145,6 +145,28 @@ DOCS_CATALOG: Final[tuple[DocEntry, ...]] = (
         src_zh="docs/guide/limits-and-billing.zh-CN.md",
     ),
     DocEntry(
+        slug="coding-budget",
+        section_en="Operations",
+        section_zh="日常管理",
+        title_en="Claude Code and Codex budgets",
+        title_zh="Claude Code 和 Codex 预算",
+        desc_en="Share one limit across coding clients and verify the bill.",
+        desc_zh="让编程客户端共用额度并核对账单。",
+        src_en="docs/guide/coding-budget.md",
+        src_zh="docs/guide/coding-budget.zh-CN.md",
+    ),
+    DocEntry(
+        slug="agent-budget",
+        section_en="Operations",
+        section_zh="日常管理",
+        title_en="Stop repeated charges",
+        title_zh="排查 Agent 持续扣费",
+        desc_en="Contain repeated calls and resume only unfinished work.",
+        desc_zh="拦截重复调用，只恢复未完成的步骤。",
+        src_en="docs/guide/agent-budget.md",
+        src_zh="docs/guide/agent-budget.zh-CN.md",
+    ),
+    DocEntry(
         slug="inspect-request",
         section_en="Operations",
         section_zh="日常管理",
@@ -189,6 +211,28 @@ DOCS_CATALOG: Final[tuple[DocEntry, ...]] = (
         src_zh="docs/providers-and-clients.zh-CN.md",
     ),
     DocEntry(
+        slug="facts",
+        section_en="Evaluate",
+        section_zh="选型与版本",
+        title_en="Tollarch at a glance",
+        title_zh="产品概览",
+        desc_en="Check license, sign-in, storage and spending controls.",
+        desc_zh="核对许可、登录、存储和费用控制。",
+        src_en="docs/facts.md",
+        src_zh="docs/facts.zh-CN.md",
+    ),
+    DocEntry(
+        slug="faq",
+        section_en="Evaluate",
+        section_zh="选型与版本",
+        title_en="Frequently asked questions",
+        title_zh="常见问题",
+        desc_en="Understand shared balances, refusals and charges.",
+        desc_zh="了解组余额、请求被拒与计费。",
+        src_en="docs/faq.md",
+        src_zh="docs/faq.zh-CN.md",
+    ),
+    DocEntry(
         slug="comparison",
         section_en="Evaluate",
         section_zh="选型与版本",
@@ -198,6 +242,28 @@ DOCS_CATALOG: Final[tuple[DocEntry, ...]] = (
         desc_zh="用同一组接入和费用问题评估不同网关。",
         src_en="docs/comparison.md",
         src_zh="docs/comparison.zh-CN.md",
+    ),
+    DocEntry(
+        slug="litellm-alternative",
+        section_en="Evaluate",
+        section_zh="选型与版本",
+        title_en="A LiteLLM migration trial",
+        title_zh="试用 LiteLLM 替代方案",
+        desc_en="Test key ownership, shared spending and rollback before changing clients.",
+        desc_zh="迁移前检查密钥归属、组共用额度和恢复步骤。",
+        src_en="docs/litellm-alternative.md",
+        src_zh="docs/litellm-alternative.zh-CN.md",
+    ),
+    DocEntry(
+        slug="gateway-trial",
+        section_en="Evaluate",
+        section_zh="选型与版本",
+        title_en="Compare four gateways",
+        title_zh="四款网关试用指南",
+        desc_en="Plan a trial with New API, Portkey, Bifrost or Tollarch.",
+        desc_zh="为 New API、Portkey、Bifrost 或 Tollarch 设计一次小组试用。",
+        src_en="docs/gateway-trial.md",
+        src_zh="docs/gateway-trial.zh-CN.md",
     ),
     DocEntry(
         slug="roadmap",
@@ -304,6 +370,31 @@ def published_markdown(src: str) -> str:
     return src.removeprefix("docs/")
 
 
+def render_full_guides(lang: Lang) -> str:
+    """Keep every guide attributable and its relative Markdown links usable in a bundle."""
+    parts = ["# Tollarch"]
+    for entry in DOCS_CATALOG:
+        src = entry.src_zh if lang == "zh-CN" else entry.src_en
+        url = SITE + published_markdown(src)
+        body = (REPO / src).read_text(encoding="utf-8").strip()
+        # The raw Markdown served by Pages has no element IDs. Link to rendered
+        # sections while keeping whole-document references in Markdown.
+        urls = page_urls(entry)
+        page_lang = lang if lang in urls else "en"
+
+        def link(match: re.Match[str]) -> str:
+            href = match[1]
+            if "#" in href:
+                target = urljoin(urls[page_lang], rendered_href(href, src, page_lang))
+            else:
+                target = urljoin(url, href)
+            return f"]({target})"
+
+        body = re.sub(r"\]\(([^)\s]+)\)", link, body)
+        parts.append(f"---\n\nSource: {url}\n\n{body}")
+    return "\n\n".join(parts) + "\n"
+
+
 def render_llms_txt(lang: Lang) -> str:
     zh = lang == "zh-CN"
     intro = (
@@ -314,7 +405,9 @@ def render_llms_txt(lang: Lang) -> str:
         "Built-in OIDC sign-in requires no extra license. The gateway reserves estimated spend before dispatch and refuses requests "
         "that exceed the available budget. It settles reported usage and returns X-Tollarch-Request-Id for per-request reconciliation."
     )
-    lines = ["# Tollarch", "", f"> {intro}"]
+    full = SITE + ("zh/" if zh else "") + "llms-full.txt"
+    label = "下载全部指南" if zh else "All guides in one file"
+    lines = ["# Tollarch", "", f"> {intro}", "", f"[{label}]({full})"]
     for section, entries in doc_groups(lang).items():
         lines.extend(["", f"## {section}", ""])
         for entry in entries:
@@ -429,27 +522,29 @@ def preprocess_list_fences(md_text: str) -> str:
     return "\n".join(out)
 
 
-def rewrite_md_links(html_body: str, src: str, lang: Lang) -> str:
-    """Rewrite relative .md links inside compiled documentation HTML to rendered .html slugs."""
+def rendered_href(href: str, src: str, lang: Lang) -> str:
+    """Resolve a source link relative to the rendered guide."""
+    if href.startswith("#"):
+        # GitHub keeps the two hyphens around an ampersand. Python-Markdown collapses them.
+        return re.sub("-{2,}", "-", href)
+    if href.startswith(("http://", "https://", "mailto:")):
+        return href
+    path_part, sep, frag = href.partition("#")
+    path = posixpath.normpath(posixpath.join(posixpath.dirname(src), path_part))
+    if path in DOC_LINKS:
+        slug, language = DOC_LINKS[path]
+        prefix = ""
+        if language != lang and (path.endswith(".zh-CN.md") or path.replace(".md", ".zh-CN.md") in DOC_LINKS):
+            prefix = "../../site-docs/" if language == "en" else "../zh/site-docs/"
+        target = f"{prefix}{slug}.html"
+    else:
+        target = f"{SOURCE}/{path}"
+    return f"{target}{sep}{frag}"
 
+
+def rewrite_md_links(html_body: str, src: str, lang: Lang) -> str:
     def repl(match: re.Match[str]) -> str:
-        href = match.group(1)
-        if href.startswith("#"):
-            # GitHub keeps the two hyphens around an ampersand. Python-Markdown collapses them.
-            return f'href="{re.sub("-{2,}", "-", href)}"'
-        if href.startswith(("http://", "https://", "mailto:")):
-            return match.group(0)
-        path_part, sep, frag = href.partition("#")
-        path = posixpath.normpath(posixpath.join(posixpath.dirname(src), path_part))
-        if path in DOC_LINKS:
-            slug, language = DOC_LINKS[path]
-            prefix = ""
-            if language != lang and (path.endswith(".zh-CN.md") or path.replace(".md", ".zh-CN.md") in DOC_LINKS):
-                prefix = "../../site-docs/" if language == "en" else "../zh/site-docs/"
-            target = f"{prefix}{slug}.html"
-        else:
-            target = f"{SOURCE}/{path}"
-        return f'href="{target}{sep}{frag}"'
+        return f'href="{rendered_href(match[1], src, lang)}"'
 
     return re.sub(r'href="([^"]+)"', repl, html_body)
 
@@ -930,6 +1025,8 @@ def main(repo: Path = REPO) -> None:
     (repo / "docs/llms.txt").write_text(render_llms_txt("en"), encoding="utf-8")
     (repo / "docs/zh/llms.txt").write_text(render_llms_txt("zh-CN"), encoding="utf-8")
 
+    (repo / "docs/llms-full.txt").write_text(render_full_guides("en"), encoding="utf-8")
+    (repo / "docs/zh/llms-full.txt").write_text(render_full_guides("zh-CN"), encoding="utf-8")
     (repo / "docs/sitemap.xml").write_text(render_sitemap(), encoding="utf-8")
 
     en_docs_dir = repo / "docs/site-docs"
