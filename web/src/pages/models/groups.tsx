@@ -8,17 +8,18 @@ import { useI18n } from "@/i18n"
 import { useHeldDraft } from "@/lib/drafts"
 import { usePortal } from "@/lib/portal"
 import type { Directory, Model } from "./data"
+import { groupDisplayName, selectableGroups } from "./data"
 import { disclosure } from "./facts"
 import { policyPath, savePolicy, selectedGroups, validPolicy, type Policy } from "./writes"
 import type { Changes } from "./changes"
-import { groupLabel } from "../overview/overview-data"
 
 function Editor({ groups, name, changes, groupNames, hideNote = false }: {
   groups: Directory["groups"]; name: string; changes: Changes; groupNames?: Map<string, string>; hideNote?: boolean
 }) {
   const { t } = useI18n()
-  const adminGroup = t("overview.flow.admin_group")
-  const visibleGroups = groups.filter((g) => !(g.name === "selfhost" && g.member_count === 0))
+  const adminLabel = t("overview.flow.admin_group")
+  const defaultLabel = t("people.defaultGroup")
+  const visibleGroups = selectableGroups(groups, { includeAdmins: true })
   const query = usePortal<Policy>(policyPath(name), 0, validPolicy)
   const [edits, setEdits] = React.useState(new Map<string, boolean>())
   const [review, setReview] = React.useState(false)
@@ -59,7 +60,7 @@ function Editor({ groups, name, changes, groupNames, hideNote = false }: {
 
   const options: GroupTagOption[] = visibleGroups.map(({ name: groupName, member_count }) => {
     const inherited = policy.inherited_groups.includes(groupName)
-    const displayName = groupNames?.get(groupName) || groupLabel(groupName, adminGroup)
+    const displayName = groupDisplayName(groupName, adminLabel, defaultLabel, groupNames)
     const countLabel = t(member_count === 1 ? "people.one" : "people.count", member_count)
     return {
       id: groupName,
@@ -117,7 +118,7 @@ function Editor({ groups, name, changes, groupNames, hideNote = false }: {
       <div className="sr-only">
         {visibleGroups.map(({ name: groupName }) => {
           const inherited = policy.inherited_groups.includes(groupName)
-          const displayName = groupNames?.get(groupName) || groupLabel(groupName, adminGroup)
+          const displayName = groupDisplayName(groupName, adminLabel, defaultLabel, groupNames)
           return (
             <label key={groupName}>
               <input
@@ -139,7 +140,8 @@ export function Groups({ model, d, initial, changes, groupNames, flat = false }:
   model: Model; d: Directory; initial: boolean; changes: Changes; groupNames?: Map<string, string>; flat?: boolean
 }) {
   const { t } = useI18n()
-  const adminGroup = t("overview.flow.admin_group")
+  const adminLabel = t("overview.flow.admin_group")
+  const defaultLabel = t("people.defaultGroup")
   const [open, setOpen] = React.useState(initial)
   // A link can open the editor. When its address goes away, the draft stays.
   const [asked, setAsked] = React.useState(initial)
@@ -148,7 +150,7 @@ export function Groups({ model, d, initial, changes, groupNames, flat = false }:
     if (initial) setOpen(true)
   }
   const { s } = model
-  const labels = s.member_groups.map((g) => groupNames?.get(g) || groupLabel(g, adminGroup))
+  const labels = s.member_groups.map((g) => groupDisplayName(g, adminLabel, defaultLabel, groupNames))
   const scopeHint = s.all_members ? t("models.allMembers") : !s.member_groups.length ? t("models.admins") : ""
   if (flat) {
     return (
@@ -165,7 +167,7 @@ export function Groups({ model, d, initial, changes, groupNames, flat = false }:
               const size = d.groups.find((x) => x.name === g)?.member_count
               return (
                 <React.Fragment key={g}>
-                  {i > 0 && " · "}{groupNames?.get(g) || groupLabel(g, adminGroup)}
+                  {i > 0 && " · "}{groupDisplayName(g, adminLabel, defaultLabel, groupNames)}
                   {size != null && <span className="text-muted-foreground"> {t(size === 1 ? "people.one" : "people.count", size)}</span>}
                 </React.Fragment>
               )

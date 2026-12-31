@@ -7,9 +7,9 @@ import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useI18n } from "@/i18n"
 import { portalJSON } from "@/lib/portal"
-import { groupLabel } from "../overview/overview-data"
 import type { Changes } from "./changes"
 import type { Account, Directory, Model } from "./data"
+import { groupDisplayName, selectableGroups } from "./data"
 import { aliasPattern } from "./rename"
 import { ProviderModel, validProviderModel } from "./supplier-settings"
 import { addSupplier } from "./suppliers"
@@ -40,9 +40,10 @@ export function AddRoute({ d, accounts, initial, model, changes, groupNames }: P
   const name = model?.key ?? (typedName ?? suggestedName(upstream)).trim()
   const existing = !model && inheritsGrants(d.channels, name)
   const adminGroup = t("overview.flow.admin_group")
-  const groupOptions: GroupTagOption[] = d.groups.filter((g) => !g.admin && !(g.name === "selfhost" && g.member_count === 0)).map((g) => ({
+  const defaultGroup = t("people.defaultGroup")
+  const groupOptions: GroupTagOption[] = selectableGroups(d.groups).map((g) => ({
     id: g.name,
-    label: groupNames?.get(g.name) || (g.name === "selfhost" ? t("people.defaultGroup") : groupLabel(g.name, adminGroup)),
+    label: groupDisplayName(g.name, adminGroup, defaultGroup, groupNames),
     meta: t(g.member_count === 1 ? "people.one" : "people.count", g.member_count),
   }))
 
