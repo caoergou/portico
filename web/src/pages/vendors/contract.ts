@@ -89,6 +89,8 @@ export type Route = Deployment & {
   name: string
   revision: number
   upstream_model: string
+  /** Whether the gateway has ever enabled this route; absent on older gateways. */
+  ever_enabled?: boolean
   base_model?: string
   protocol: string
   priority: number

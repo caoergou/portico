@@ -233,7 +233,7 @@ func (g *Gateway) switchSupplier(refs []routeRef, on bool, actor auditActorConte
 		marked := slices.ContainsFunc(routes, func(d *Deployment) bool { return d.offWithSupplier })
 		for _, d := range routes {
 			if !marked || d.offWithSupplier {
-				d.Enabled, d.offWithSupplier = true, false
+				d.Enabled, d.offWithSupplier, d.EverEnabled = true, false, true
 			}
 		}
 		return nil
