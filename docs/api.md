@@ -1590,7 +1590,7 @@ Tollarch gives this diagnostic only when the reported origin matches the request
 
 Tollarch tracks each stored API key's most recent client category in `last_client`, updated alongside `last_used_at` on data-plane authentication. Raw `User-Agent` headers are never stored, logged, or returned.
 
-Allowed `last_client` values are fixed: `claude-code`, `codex`, `cursor`, `openai-sdk`, `anthropic-sdk`, `curl`, `other` (a client Tollarch does not know) and `none` (the request named no client). Request records use the same values; an absent `client` means it was not recorded. Keys that have never been used omit `last_client` (and `last_used_at`).
+Allowed `last_client` values are fixed: `claude-code`, `codex`, `cursor`, `gemini-cli`, `opencode`, `pi`, `deepseek-harness`, `openai-sdk`, `anthropic-sdk`, `curl`, `other` (a client Tollarch does not know) and `none` (the request named no client). Request records use the same values; an absent `client` means it was not recorded. Keys that have never been used omit `last_client` (and `last_used_at`).
 
 ### Member endpoints
 

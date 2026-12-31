@@ -27,6 +27,10 @@ var knownClients = []knownClient{
 	// The editions of the others extend the name: codex_cli_rs, Codex Desktop, AsyncOpenAI.
 	{"codex", regexp.MustCompile(`(?i)codex(?: desktop|[a-z_-]*)(?:` + clientVersion + `)?`)},
 	{"cursor", regexp.MustCompile(`(?i)cursor[a-z_-]*(?:` + clientVersion + `)?`)},
+	{"gemini-cli", regexp.MustCompile(`(?i)(?:^|[^a-z0-9_-])gemini[-_ ]?cli[a-z0-9_-]*(?:` + clientVersion + `|[^a-z0-9_-]|$)`)},
+	{"opencode", regexp.MustCompile(`(?i)(?:^|[^a-z0-9_-])opencode(?:/[a-z][a-z_-]*)?(?:` + clientVersion + `|[^a-z0-9_-]|$)`)},
+	{"pi", regexp.MustCompile(`(?i)(?:^\s*(?:pi|pi-coding-agent)(?:[ \t]|$)|(?:^|[^a-z0-9_-])(?:pi|pi-coding-agent)` + clientVersion + `)`)},
+	{"deepseek-harness", regexp.MustCompile(`(?i)(?:^|[^a-z0-9_-])(?:deepseek[-_ ]?harness|dsh)(?:` + clientVersion + `|[^a-z0-9_-]|$)`)},
 	{"anthropic-sdk", regexp.MustCompile(`(?i)anthropic[a-z_-]*(?:` + clientVersion + `)?`)},
 	{"openai-sdk", regexp.MustCompile(`(?i)openai[a-z_-]*(?:` + clientVersion + `)?`)},
 	{"curl", regexp.MustCompile(`(?i)curl[a-z_-]*(?:` + clientVersion + `)?`)},
