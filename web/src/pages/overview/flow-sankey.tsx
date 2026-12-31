@@ -29,12 +29,12 @@ type Placed = SankeyNode & { index: number; x: number; y: number; height: number
 type Band = { source: number; target: number; value: number; path: string; width: number; color: string }
 
 // Three fixed columns; a node's height follows its share of the column.
-function place(model: Sankey, width: number): { nodes: Placed[]; bands: Band[] } {
+function place(model: Sankey, width: number, models?: readonly string[]): { nodes: Placed[]; bands: Band[] } {
   const { left, right } = sideMargins(width)
   const plotH = HEIGHT - MARGIN_Y.top - MARGIN_Y.bottom
   const total = model.nodes.filter((node) => node.column === 1).reduce((sum, node) => sum + node.value, 0) || 1
   const scale = (value: number) => (value / total) * plotH
-  const palette = modelColors(model.nodes.filter((node) => node.column === 1 && !node.other).map((node) => node.key))
+  const palette = modelColors(models?.length ? models : model.nodes.filter((node) => node.column === 1 && !node.other).map((node) => node.key))
   const placed: Placed[] = new Array(model.nodes.length)
   for (const column of [0, 1, 2] as const) {
     const entries = model.nodes.map((node, index) => ({ node, index })).filter((entry) => entry.node.column === column)
@@ -120,13 +120,13 @@ type Selection = { kind: "node"; index: number } | { kind: "band"; index: number
 
 const sameSel = (a: Selection, b: Selection) => a.kind === b.kind && a.index === b.index
 
-export function FlowSankey({ model, measure, outside, tests, period }: { model: Sankey; measure: Measure; outside: number; tests?: Tests; period?: { from: string; to: string } }) {
+export function FlowSankey({ model, measure, outside, tests, period, models }: { model: Sankey; measure: Measure; outside: number; tests?: Tests; period?: { from: string; to: string }; models?: readonly string[] }) {
   const { t, locale } = useI18n()
   const [ref, width] = useWidth()
   const plotRef = React.useRef<HTMLDivElement>(null)
   const mobile = useIsMobile()
   const value = (amount: number) => (measure === "calls" ? amount === 1 ? t("overview.flow.call_one") : t("overview.flow.calls", formatCount(amount, locale)) : formatUSD(amount))
-  const { nodes, bands } = React.useMemo(() => place(model, width), [model, width])
+  const { nodes, bands } = React.useMemo(() => place(model, width, models), [model, width, models])
   const hasFailure = nodes.some((node) => node.failed > 0)
   const range = period ?? (tests ? { from: tests.from, to: tests.to } : undefined)
   const isValidSel = React.useCallback(

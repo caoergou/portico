@@ -44,7 +44,7 @@ type Series = { key: string; label: string; color: string; dot: string; other: b
 
 // The five models that spent most over the range keep their own colour; every
 // other capability stacks as one series.
-function seriesOf(days: DailyBucket[], otherLabel: string): Series[] {
+function seriesOf(days: DailyBucket[], otherLabel: string, models?: readonly string[]): Series[] {
   const totals = new Map<string, number>()
   let rest = 0
   for (const day of days) {
@@ -59,9 +59,9 @@ function seriesOf(days: DailyBucket[], otherLabel: string): Series[] {
   }
   const ranked = [...totals.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
   const top = ranked.slice(0, TOP_MODELS).map(([model]) => model)
-  const palette = modelColors(top)
+  const palette = modelColors(models?.length ? models : top)
   const series: Series[] = top.map((model) => {
-    const { color, dot } = palette.get(model)!
+    const { color, dot } = palette.get(model) ?? modelColors([model]).get(model)!
     return { key: model, label: model, color, dot, other: false }
   })
   rest += ranked.slice(TOP_MODELS).reduce((sum, [, usd]) => sum + usd, 0)
@@ -69,7 +69,7 @@ function seriesOf(days: DailyBucket[], otherLabel: string): Series[] {
   return series
 }
 
-type SpendChartProps = { days: DailyBucket[]; bucket: "day" | "week" }
+type SpendChartProps = { days: DailyBucket[]; bucket: "day" | "week"; models?: readonly string[] }
 
 // Keep a malformed trend response local to its panel. Validate the entire
 // series before mounting the chart so a missing day cannot become zero spend.
@@ -83,11 +83,11 @@ export function SpendChart(props: SpendChartProps) {
 
 // Spend per bucket, stacked by model. The axes stay when the range is empty so
 // the picture never collapses into a blank box.
-function SpendPlot({ days, bucket }: SpendChartProps) {
+function SpendPlot({ days, bucket, models }: SpendChartProps) {
   const { t, locale } = useI18n()
   const [ref, width] = useWidth()
   const plotRef = React.useRef<HTMLDivElement>(null)
-  const series = React.useMemo(() => seriesOf(days, t("overview.chart.other")), [days, t])
+  const series = React.useMemo(() => seriesOf(days, t("overview.chart.other"), models), [days, models, t])
   const label = (day: string) => dayText(day, locale, "axis")
 
   const rows = React.useMemo(

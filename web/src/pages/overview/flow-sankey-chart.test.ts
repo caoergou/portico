@@ -31,10 +31,10 @@ const stats = (flows: FlowRow[]): FlowStats => ({
   alerts: [],
 })
 
-function renderMeasure(flows: FlowRow[], measure: "calls" | "usd") {
+function renderMeasure(flows: FlowRow[], measure: "calls" | "usd", models?: readonly string[]) {
   vi.stubGlobal("localStorage", { getItem: () => "en" })
   const model = buildSankey(stats(flows), [], "group", measure, LABELS)
-  return renderToStaticMarkup(h(I18nProvider, null, h(FlowSankey, { model, measure, outside: 0 })))
+  return renderToStaticMarkup(h(I18nProvider, null, h(FlowSankey, { model, measure, outside: 0, models })))
 }
 
 const NODE = /<title>([^<·]+?) · [^<]*<\/title><rect [^>]*fill="(var\(--chart-[^"]+\))"/g
@@ -54,5 +54,21 @@ describe("FlowSankey model colors", () => {
     expect(calls.get("beta")).toBe("var(--chart-2)")
     expect(usd.get("alpha"), "alpha").toBe(calls.get("alpha"))
     expect(usd.get("beta"), "beta").toBe(calls.get("beta"))
+  })
+
+  it("keeps a model's color when the measure filter folds a different model into Other", () => {
+    // Calls keep alpha and zzz (aaa is 0.5%); spend keeps aaa and alpha (zzz is 0.5%).
+    const flows = [
+      flow({ model: "aaa", calls: 1, usd: 100 }),
+      flow({ model: "alpha", calls: 100, usd: 100 }),
+      flow({ model: "zzz", calls: 100, usd: 1 }),
+    ]
+    const models = ["aaa", "alpha", "zzz"]
+    const calls = nodeColors(renderMeasure(flows, "calls", models))
+    const usd = nodeColors(renderMeasure(flows, "usd", models))
+    expect(calls.get("alpha")).toBe("var(--chart-2)")
+    expect(usd.get("alpha"), "alpha").toBe(calls.get("alpha"))
+    expect(calls.has("aaa")).toBe(false)
+    expect(usd.has("zzz")).toBe(false)
   })
 })

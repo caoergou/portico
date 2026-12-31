@@ -1,5 +1,9 @@
-// Model colours follow the model's own name, not its place in the filtered
-// list, so reordering or switching the measure keeps a model's colour.
+// Model colors follow the model's own name within one range-wide model list,
+// so reordering by a filter or switching the measure keeps a model's color.
+// The palette has six colors, so a date-range change that adds or removes a
+// model can shift the colors of names sorted after it.
+import { isModel, modelName } from "./overview-data"
+
 export const MODEL_COLORS = [
   "var(--chart-1)",
   "var(--chart-2)",
@@ -27,4 +31,19 @@ export function modelColors(models: readonly string[]): Map<string, ModelColor> 
     color: MODEL_COLORS[i] ?? OTHER_COLOR,
     dot: MODEL_DOTS[i] ?? OTHER_DOT,
   }]))
+}
+
+// Every model seen in the range by either chart, so both charts share one
+// mapping even when a measure folds a different model into "Other".
+export function overviewModels(days: readonly { by_capability?: Record<string, number> }[], flows: readonly { model: string }[]): string[] {
+  const names = new Set<string>()
+  for (const day of days) {
+    for (const capability of Object.keys(day.by_capability ?? {})) {
+      if (isModel(capability)) names.add(modelName(capability))
+    }
+  }
+  for (const flow of flows) {
+    if (flow.model) names.add(flow.model)
+  }
+  return [...names]
 }
