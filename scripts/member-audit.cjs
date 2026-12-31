@@ -1670,6 +1670,61 @@ test('closing Manage with an unsaved billing group asks once', async t => {
   assert.equal(!!ui.doc.body.by('data-testid', 'billing-group-select-svc_2'), false);
 });
 
+test('the invitation panel shows the chosen group models and per-member limit', async t => {
+  const { AccountLink } = await load('pages/people/actions.tsx');
+  const limited = { ...group, access: { all_models: false, providers: [], patterns: [], models: ['managed/a', 'managed/b'], configured: [], other: [], revision: 'r' },
+    member_limits: [
+      { layer: 'group', group: 'product_team', period: 'monthly', currency: 'USD', amount: 20_000_000 },
+      { layer: 'everyone', period: 'daily', currency: 'USD', amount: 5_000_000 },
+    ] };
+  const ui = await mount(t, h(AccountLink, { groups: [limited] }), { api: () => failure(404, 'unused') });
+  const access = ui.el.by('data-testid', 'invite-group-access');
+  assert.match(access.textContent, /Models.*2 models/);
+  assert.match(access.textContent, /Limit per member/);
+  assert.match(ui.el.by('data-testid', 'invite-group-limit').textContent, /\$20\.00\s*Monthly/);
+  assert.match(ui.el.by('data-testid', 'invite-group-limit').textContent, /Daily default for everyone: \$5\.00/);
+  assert.equal(ui.el.button('Set limit for each member').getAttribute('aria-expanded'), 'false');
+  assert.equal(ui.el.by('data-testid', 'invite-group-limits'), undefined);
+});
+
+test('the invitation panel edits and saves a per-member limit in place', async t => {
+  const { AccountLink } = await load('pages/people/actions.tsx');
+  const path = '/admin/api/limits/groups/product_team';
+  let doc = { revision: 1, paused: false, limits: [] };
+  const puts = [];
+  const reload = t.mock.fn();
+  const ui = await mount(t, h(AccountLink, { groups: [group], reloadAccess: reload, close() {} }), {
+    api: (url, { method, body }) => {
+      if (url.startsWith(path + '/preview')) return Response.json({ affected: 0, refused: 0, newly_refused: 0, unlimited: 0, unknown: 0, members: [] });
+      if (url !== path) return failure(404, 'other');
+      if (method === 'GET') return Response.json(doc);
+      const sent = JSON.parse(body);
+      puts.push(sent);
+      doc = { ...doc, revision: 2, limits: sent.limits };
+      return Response.json(doc);
+    },
+  });
+  await ui.el.button('Set limit for each member').click();
+  await act(async () => { await new Promise(done => setTimeout(done, 20)); });
+  assert.ok(ui.el.by('data-testid', 'group-limits-editor'));
+  const editor = ui.el.by('data-testid', 'invite-group-limits');
+  const monthly = editor.tags('input').find(n => n.name === 'monthlyUSD');
+  await monthly.input('15');
+  await act(async () => { await new Promise(done => setTimeout(done, 360)); });
+  await act(async () => { await new Promise(done => setTimeout(done, 20)); });
+  assert.equal(ui.el.button('Create invite link').disabled, true, 'unsaved limit edits wait for Save limits');
+  const hide = ui.el.by('data-testid', 'invite-group-access').button('Hide limit editor');
+  assert.equal(hide.disabled, true);
+  const save = editor.button('Save limits');
+  assert.equal(save.disabled, false);
+  await save.closest('form').emit('submit');
+  await act(async () => { await new Promise(done => setTimeout(done, 20)); });
+  assert.deepEqual(puts, [{ revision: 1, limits: [{ period: 'monthly', currency: 'USD', amount: 15e6 }] }]);
+  assert.equal(reload.mock.callCount(), 1);
+  assert.equal(ui.el.button('Create invite link').disabled, false);
+  assert.equal(hide.disabled, false);
+});
+
 test('creating an invitation copies its link in the same click', async t => {
   const { AccountLink } = await load('pages/people/actions.tsx');
   const link = { url: 'https://portal.invalid/invite/accept#temporary', expires_at: '2030-01-01T00:00:00Z' };

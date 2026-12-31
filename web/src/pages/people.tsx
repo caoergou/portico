@@ -316,7 +316,7 @@ function PeopleTabs({ hash = "" }: Partial<PageProps>) {
     >
       <div className="space-y-4">
         {memberOrGroupPanelId === "invite" ? (
-          <AccountLink onDirtyChange={setDraftDirty} groups={groups} groupNames={groupNames} close={() => taskPanel.select("")} />
+          <AccountLink onDirtyChange={setDraftDirty} groups={groups} groupNames={groupNames} limitsZone={limitsZone} reloadAccess={access.reload} close={() => taskPanel.select("")} />
         ) : memberOrGroupPanelId === "create-group" ? (
           <CreateGroupForm
             groups={groups}
