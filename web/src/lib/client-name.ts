@@ -5,6 +5,7 @@ import type { useI18n } from "@/i18n"
 // search in My usage reads a name as its value with spaces for the hyphens.
 export const names: Record<string, string> = {
   "claude-code": "Claude Code", codex: "Codex", cursor: "Cursor", "anthropic-sdk": "Anthropic SDK", "openai-sdk": "OpenAI SDK", curl: "curl",
+  "gemini-cli": "Gemini CLI", opencode: "OpenCode", pi: "Pi", "deepseek-harness": "DeepSeek Harness",
 }
 
 const knownClient = (client: string) => names[client] ?? client
