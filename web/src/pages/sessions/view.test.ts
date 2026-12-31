@@ -315,9 +315,9 @@ it("pops back instead of leaving two equal requests entries after visiting billi
   const pushedState = pushState.mock.calls[0][0]
   expect(pushedState).toEqual({ billingFromRequests: "https://portal.invalid/traces?user=bob&range=7d" })
 
-  // Switching back to Requests (even after changing billing-only filters like team_id/page) pops history.back().
+  // Switching back to Requests (even after changing billing-only filters like billing_group_id/page) pops history.back().
   vi.stubGlobal("window", {
-    location: { href: "https://portal.invalid/traces?user=bob&range=7d&view=billing&team_id=eng&billing_state=pending&page=2" },
+    location: { href: "https://portal.invalid/traces?user=bob&range=7d&view=billing&billing_group_id=eng&billing_state=pending&page=2" },
     dispatchEvent,
   })
   vi.stubGlobal("history", { state: pushedState, pushState, replaceState, back })
