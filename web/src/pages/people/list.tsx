@@ -78,7 +78,7 @@ function MemberRow({ person: p, now, groups, groupName, showBlockedReason, chang
         <Groups person={p} groupName={groupName} />
       </TableCell>}
       <TableCell role="cell" className="tabular-nums @max-4xl:order-2 @max-4xl:flex @max-4xl:w-full @max-4xl:items-baseline @max-4xl:justify-between @max-4xl:gap-4 @max-4xl:px-0 @max-4xl:pt-0 @4xl:text-right" data-testid={`member-spent-${p.user}`}>
-        <span aria-hidden className="text-xs text-muted-foreground @4xl:hidden">{t("people.spentColumn")}</span>
+        <span aria-hidden className="shrink-0 text-xs text-muted-foreground @4xl:hidden">{t("people.spentColumn")}</span>
         <div className="min-w-0 @max-4xl:text-right"><p className="font-semibold">{spentText(t, p)}</p><TestCost person={p} /></div>
       </TableCell>
       <TableCell role="cell" className="@max-4xl:order-2 @max-4xl:w-full @max-4xl:px-0 @max-4xl:pt-0 @4xl:ps-6" data-testid={`member-usage-${p.user}`}>

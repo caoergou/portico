@@ -130,7 +130,7 @@ export function spentText(t: Translate, person: Person) {
 /** The tests that a member ran as an administrator, which are no part of what they spent. */
 export function TestCost({ person }: { person: Person }) {
   const { t } = useI18n()
-  return hasAmount(person.test_cost) ? <p className="text-xs text-muted-foreground tabular-nums">{t("people.testCost", moneySum(person.test_cost))}</p> : null
+  return hasAmount(person.test_cost) ? <p className="text-pretty text-xs text-muted-foreground tabular-nums">{t("people.testCost", moneySum(person.test_cost))}</p> : null
 }
 
 /** A member's usage against the limit they are closest to, as the gateway judged it.
