@@ -693,10 +693,11 @@ func fetchModelsWithPersonalKey(base, key string) ([]clientcfg.Model, error) {
 			}
 			seen[m.ID] = true
 			out = append(out, clientcfg.Model{
-				ID:         m.ID,
-				Protocols:  protos,
-				ClaudeCode: m.ClaudeCode,
-				Fixed:      m.FixedName,
+				ID:             m.ID,
+				Protocols:      protos,
+				ClaudeCode:     m.ClaudeCode,
+				CodexWebSearch: m.CodexWebSearch,
+				Fixed:          m.FixedName,
 			})
 		}
 		// Prepend visible fixed model names (slots) so e.g. tollarch/coding can be chosen cleanly.
@@ -844,10 +845,22 @@ func saveSetup(homeDir, base, key, client, model string, named, allowHTTP bool, 
 	return saveCredentials(homeDir, next)
 }
 
+func modelSupportsCodexWebSearch(models []clientcfg.Model, id string) bool {
+	if id == "" {
+		return false
+	}
+	for _, m := range models {
+		if m.ID == id {
+			return m.CodexWebSearch
+		}
+	}
+	return false
+}
+
 func buildLocalNativeSnippet(base, client, model string, customSlots map[string]string, models []clientcfg.Model) (string, error) {
 	models = modelsFor(client, models)
 	if client == "codex" {
-		return clientcfg.CodexTOML(base, model, runtime.GOOS == "windows"), nil
+		return clientcfg.CodexTOMLWithWebSearch(base, model, runtime.GOOS == "windows", modelSupportsCodexWebSearch(models, model)), nil
 	}
 	slots := clientcfg.ClaudeSlots{
 		Model:    model,
@@ -1007,10 +1020,11 @@ func runNativeClient(
 	}
 
 	var (
-		personalKey string
-		rawSnippet  string
-		chosenModel string
-		reusedKey   bool
+		personalKey   string
+		rawSnippet    string
+		chosenModel   string
+		reusedKey     bool
+		codexSearchOK bool
 	)
 	if hasKeyFor(cred, base) && (envCode == "" || mode == "preview") {
 		models, mErr := fetchModelsWithPersonalKey(base, cred.Key)
@@ -1029,12 +1043,17 @@ func runNativeClient(
 		rawSnippet = snip
 		chosenModel = chosen
 		reusedKey = true
+		codexSearchOK = client == "codex" && modelSupportsCodexWebSearch(models, chosen)
 		if mode == "preview" {
 			template = strings.TrimSpace(snip)
 		}
 	}
 	ownSearch := client == "codex" && keepsWebSearch(current)
+	manualDisabled := client == "codex" && hasManualWebSearchDisabled(current)
 	note := clientcfg.SetupNote(client, ownSearch)
+	if client == "codex" {
+		note = clientcfg.SetupNoteForCodex(ownSearch, codexSearchOK && !manualDisabled)
+	}
 	if mode == "preview" {
 		if ownSearch {
 			template = strings.Replace(template, clientcfg.CodexWebSearchOff, "", 1)
@@ -1076,9 +1095,17 @@ func runNativeClient(
 		personalKey = reply.Key
 		rawSnippet = cfgReply.Snippet
 		chosenModel = preferredModel
+		if client == "codex" {
+			targetModel := extractModelFromValidatedSnippet(client, rawSnippet)
+			if targetModel == "" {
+				targetModel = chosenModel
+			}
+			codexSearchOK = modelSupportsCodexWebSearch(reply.Models, targetModel)
+			note = clientcfg.SetupNoteForCodex(ownSearch, codexSearchOK && !manualDisabled)
+		}
 	}
 
-	validated, err := validateSnippet(base, client, rawSnippet)
+	validated, err := validateSnippet(base, client, rawSnippet, codexSearchOK)
 	if err != nil {
 		return err
 	}
@@ -1429,7 +1456,7 @@ func exchangeCode(base, code, client, preferredModel string, customSlots map[str
 	return &out, nil
 }
 
-func validateSnippet(base, client, snippet string) (string, error) {
+func validateSnippet(base, client, snippet string, keepCodexWebSearch bool) (string, error) {
 	if client == "claude" {
 		var doc struct {
 			Env map[string]string `json:"env"`
@@ -1466,7 +1493,7 @@ func validateSnippet(base, client, snippet string) (string, error) {
 		return "", setupError{msg: "Gateway returned unsafe client settings. No files changed; revoke the unused key in the portal."}
 	}
 	// Only the model comes from the gateway, so its TOML never reaches the file.
-	return clientcfg.CodexTOML(base, vals["model"], runtime.GOOS == "windows"), nil
+	return clientcfg.CodexTOMLWithWebSearch(base, vals["model"], runtime.GOOS == "windows", keepCodexWebSearch), nil
 }
 
 func mergeClientSnippet(client, marker string, raw []byte, snippet, key string) ([]byte, map[string]string, map[string]string, error) {
@@ -1698,6 +1725,17 @@ func mergeCodexTOML(marker string, raw []byte, snippet string) ([]byte, map[stri
 			lines[old.lineIdx-1] = ""
 		}
 	}
+	// When switching to a model that supports bounded native web search, remove
+	// only a previous Tollarch-written web_search = "disabled" line and its marker.
+	if _, wantsOff := wanted[codexWebSearch]; !wantsOff {
+		if old, exists := found[codexWebSearch]; exists && old.match != nil {
+			if value, err := decodeTOMLString(old.match[4]); err == nil && value == "disabled" &&
+				old.lineIdx > 0 && strings.HasPrefix(lines[old.lineIdx-1], "# tollarch: written by Tollarch") {
+				lines[old.lineIdx] = ""
+				lines[old.lineIdx-1] = ""
+			}
+		}
+	}
 
 	inserts := make(map[string][]string)
 	for _, k := range orderedKeys {
@@ -1769,6 +1807,22 @@ func keepsWebSearch(raw []byte) bool {
 	}
 	value, _ := decodeTOMLString(item.match[4])
 	return value != "disabled"
+}
+
+// hasManualWebSearchDisabled reports whether config.toml contains a member-written
+// web_search = "disabled" setting (not preceded by a Tollarch ownership marker).
+func hasManualWebSearchDisabled(raw []byte) bool {
+	lines := splitLinesPreserveEnd(string(raw))
+	_, found, err := locateTOML(lines)
+	item, ok := found[codexWebSearch]
+	if err != nil || !ok || item.match == nil {
+		return false
+	}
+	value, err := decodeTOMLString(item.match[4])
+	if err != nil || value != "disabled" {
+		return false
+	}
+	return item.lineIdx == 0 || !strings.HasPrefix(lines[item.lineIdx-1], "# tollarch: written by Tollarch")
 }
 
 func decodeTOMLString(raw string) (string, error) {

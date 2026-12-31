@@ -800,3 +800,126 @@ func TestModelsListsEachNameOnce(t *testing.T) {
 		t.Errorf("only a fixed name: %v\n%s", err, out)
 	}
 }
+
+func TestSetupCodexBoundedWebSearch(t *testing.T) {
+	want := recordedSettings(t)
+	modelsJSON := `[
+		{"id": "gpt-5.4", "availability": "ready", "client_protocols": ["openai-responses"], "codex_web_search": true},
+		{"id": "claude-sonnet-4-5", "availability": "ready", "client_protocols": ["anthropic", "openai-responses"], "claude_code": true}
+	]`
+	const code = "abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG"
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/portal/api/models":
+			if r.Header.Get("Authorization") != "Bearer "+want.Key {
+				w.WriteHeader(http.StatusUnauthorized)
+				return
+			}
+			_, _ = w.Write([]byte(`{"models":` + modelsJSON + `}`))
+		case "/portal/api/slots":
+			_, _ = w.Write([]byte(`{"slots":[]}`))
+		case "/v1/models":
+			_, _ = w.Write([]byte(`{"data":[{"id":"gpt-5.4"},{"id":"claude-sonnet-4-5"}]}`))
+		case "/connect/exchange":
+			var in map[string]string
+			if json.NewDecoder(r.Body).Decode(&in) != nil || in["code"] != code {
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			w.WriteHeader(http.StatusCreated)
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"key": want.Key,
+				"models": []map[string]any{
+					{"id": "gpt-5.4", "protocols": []string{"openai-responses"}, "codex_web_search": true},
+					{"id": "claude-sonnet-4-5", "protocols": []string{"anthropic", "openai-responses"}, "claude_code": true},
+				},
+				"codex": map[string]any{
+					"path":    "~/.codex/config.toml",
+					"snippet": "model = \"gpt-5.4\"\nmodel_provider = \"tollarch\"\n\n[model_providers.tollarch]\nname = \"Tollarch\"\nbase_url = \"" + srv.URL + "/v1\"\nenv_key = \"TOLLARCH_API_KEY\"\nwire_api = \"responses\"\n",
+				},
+			})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+
+	home, _ := loginHome(t)
+	if err := saveCredentials(home, &storedCredentials{GatewayURL: srv.URL, Key: want.Key, AllowHTTP: true}); err != nil {
+		t.Fatal(err)
+	}
+	runCmd := func(args ...string) (string, error) {
+		var out bytes.Buffer
+		err := run(args, strings.NewReader(""), &out, &out)
+		return out.String(), err
+	}
+	cfgPath := filepath.Join(home, ".codex", "config.toml")
+
+	// Fresh bounded model: preview & apply omit web_search = "disabled" and print bounded note.
+	preview, err := runCmd("setup", "codex", "--model", "gpt-5.4", "--dry-run")
+	if err != nil || strings.Contains(preview, `web_search = "disabled"`) || !strings.Contains(preview, "Native web search stays enabled") {
+		t.Fatalf("bounded preview unexpected: err=%v\n%s", err, preview)
+	}
+	out, err := runCmd("setup", "codex", "--model", "gpt-5.4")
+	if err != nil || !strings.Contains(out, "Native web search stays enabled") {
+		t.Fatalf("bounded apply unexpected: err=%v\n%s", err, out)
+	}
+	raw, _ := os.ReadFile(cfgPath)
+	if strings.Contains(string(raw), "web_search") {
+		t.Fatalf("bounded apply should omit web_search:\n%s", raw)
+	}
+
+	// Switch to non-bounded model without --force -> restores web_search = "disabled".
+	out, err = runCmd("setup", "codex", "--model", "claude-sonnet-4-5")
+	if err != nil || !strings.Contains(out, "cross-protocol or unpriced") {
+		t.Fatalf("switch to non-bounded failed: err=%v\n%s", err, out)
+	}
+	raw, _ = os.ReadFile(cfgPath)
+	if !strings.Contains(string(raw), "# tollarch: written by Tollarch; undo with tollarch reset codex\nweb_search = \"disabled\"\n") {
+		t.Fatalf("non-bounded model must write marked web_search = \"disabled\":\n%s", raw)
+	}
+
+	// Switch back to bounded model without --force -> removes ONLY Tollarch-marked web_search = "disabled" and marker.
+	out, err = runCmd("setup", "codex", "--model", "gpt-5.4")
+	if err != nil || !strings.Contains(out, "Native web search stays enabled") {
+		t.Fatalf("switch back to bounded failed: err=%v\n%s", err, out)
+	}
+	raw, _ = os.ReadFile(cfgPath)
+	if strings.Contains(string(raw), "web_search") {
+		t.Fatalf("Tollarch-marked web_search = \"disabled\" should be removed for bounded model:\n%s", raw)
+	}
+
+	// Manual web_search = "disabled" (no Tollarch marker above it) must stay untouched and note must NOT say enabled.
+	manualHome, _ := loginHome(t)
+	if err := saveCredentials(manualHome, &storedCredentials{GatewayURL: srv.URL, Key: want.Key, AllowHTTP: true}); err != nil {
+		t.Fatal(err)
+	}
+	manualCfg := filepath.Join(manualHome, ".codex", "config.toml")
+	if err := os.MkdirAll(filepath.Dir(manualCfg), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(manualCfg, []byte("web_search = \"disabled\" # keep off\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, err = runCmd("setup", "codex", "--model", "gpt-5.4")
+	if err != nil || strings.Contains(out, "Native web search stays enabled") {
+		t.Fatalf("manual disabled note unexpected: err=%v\n%s", err, out)
+	}
+	raw, _ = os.ReadFile(manualCfg)
+	if !strings.Contains(string(raw), `web_search = "disabled" # keep off`) {
+		t.Fatalf("manual web_search = \"disabled\" was altered:\n%s", raw)
+	}
+
+	// Connect-code exchange path (!reusedKey) with codex_web_search: true.
+	codeHome, _ := loginHome(t)
+	t.Setenv("TOLLARCH_CONNECT_CODE", code)
+	out, err = runCmd("setup", "codex", "--base", srv.URL, "--allow-http", "--model", "gpt-5.4")
+	if err != nil || !strings.Contains(out, "Native web search stays enabled") {
+		t.Fatalf("connect-code bounded setup unexpected: err=%v\n%s", err, out)
+	}
+	raw, _ = os.ReadFile(filepath.Join(codeHome, ".codex", "config.toml"))
+	if strings.Contains(string(raw), "web_search") {
+		t.Fatalf("connect-code bounded setup should omit web_search:\n%s", raw)
+	}
+}

@@ -1018,3 +1018,166 @@ func TestPortalModelsSendTheModelType(t *testing.T) {
 		t.Errorf("a model that no catalog lists has the type %v (listed %v), want none", got, listed)
 	}
 }
+
+func TestPortalModelsCodexWebSearchCapability(t *testing.T) {
+	g, h, alice, bob := newSelfhostSecurityEnv(t, connectTestURL)
+	t.Cleanup(func() { _ = g.Access.Close() })
+	eng := g.Cfg.Groups["eng"]
+	eng.Allow = []string{"model:managed/*", "model:mock/*"}
+	g.Cfg.Groups["eng"] = eng
+
+	rate := int64(2_000_000)
+	searchFee := int64(10_000)
+	usdCard := &pricing.RateCard{Currency: "USD", InputMicrodollarsPer1M: &rate, OutputMicrodollarsPer1M: &rate}
+	relayPricedCard := &pricing.RateCard{Currency: "USD", InputMicrodollarsPer1M: &rate, OutputMicrodollarsPer1M: &rate, SearchPerCallMicrodollars: &searchFee}
+	cnySearchCard := &pricing.RateCard{Currency: "CNY", SearchPerCallMicrodollars: &searchFee}
+
+	channels := []Channel{
+		{ID: "ws-openai", Name: "OpenAI Direct", Protocol: "openai-responses", BaseURL: "https://api.openai.com/v1", PublicModel: "openai-direct", UpstreamModel: "gpt-5.4", Enabled: true, RateCard: usdCard},
+		{ID: "ws-deepseek", Name: "DeepSeek Direct", Protocol: "openai-responses", BaseURL: "https://api.deepseek.com/v1", PublicModel: "deepseek-direct", UpstreamModel: "deepseek-reasoner", Enabled: true, RateCard: usdCard},
+		{ID: "ws-anthropic", Name: "Anthropic Direct", Protocol: "anthropic", BaseURL: "https://api.anthropic.com", PublicModel: "anthropic-direct", UpstreamModel: "claude-sonnet-4-5", Enabled: true, RateCard: usdCard},
+		{ID: "ws-relay-unpriced", Name: "Unpriced Relay", Protocol: "openai-responses", BaseURL: "https://relay.example/v1", PublicModel: "relay-unpriced", UpstreamModel: "gpt-5.4", Enabled: true, RateCard: usdCard},
+		{ID: "ws-relay-priced", Name: "Priced Relay", Protocol: "openai-responses", BaseURL: "https://relay.example/v1", PublicModel: "relay-priced", UpstreamModel: "gpt-5.4", Enabled: true, RateCard: relayPricedCard},
+		{ID: "ws-auto-search", Name: "Auto Search", Protocol: "openai-responses", BaseURL: "https://api.openai.com/v1", PublicModel: "auto-search", UpstreamModel: "gpt-5-search-api", Enabled: true, RateCard: usdCard},
+		{ID: "ws-mixed-good", Name: "Mixed Good", Protocol: "openai-responses", BaseURL: "https://api.openai.com/v1", PublicModel: "mixed-route", UpstreamModel: "gpt-5.4", Enabled: true, RateCard: usdCard},
+		{ID: "ws-mixed-chat", Name: "Mixed Chat", Protocol: "openai-chat", BaseURL: "https://api.openai.com/v1", PublicModel: "mixed-route", UpstreamModel: "gpt-5.4", Enabled: true, RateCard: usdCard},
+	}
+	for _, ch := range channels {
+		if _, err := g.saveChannel(ch, true); err != nil {
+			t.Fatalf("saveChannel %s: %v", ch.ID, err)
+		}
+	}
+	// Save b5-mismatch via a connection with USD token rates and a CNY search-only override.
+	if _, err := g.saveConnection(Connection{
+		ID: "ws-b5-conn", Name: "B5 Mismatch Conn", BaseURL: "https://api.openai.com/v1", Proxy: "direct",
+		RateCard: usdCard,
+		Deployments: []Deployment{{
+			ID: "ws-b5-mismatch", Name: "CNY Search Relay", Protocol: "openai-responses",
+			PublicModel: "b5-mismatch", UpstreamModel: "gpt-5.4",
+			RateCard: cnySearchCard, Enabled: false,
+		}},
+	}, true); err != nil {
+		t.Fatalf("saveConnection ws-b5-conn: %v", err)
+	}
+	b5 := g.channels.snapshot()
+	var b5Ch Channel
+	for _, ch := range b5 {
+		if ch.ID == "ws-b5-mismatch" {
+			b5Ch = ch
+			break
+		}
+	}
+	b5Ch.Enabled = true
+	if _, err := g.saveChannel(b5Ch, false); err != nil {
+		t.Fatalf("enable ws-b5-mismatch: %v", err)
+	}
+
+	putAdmin := func(path, body string) {
+		t.Helper()
+		r := httptest.NewRequest(http.MethodPut, path, strings.NewReader(body))
+		r.Header.Set("Origin", connectTestURL)
+		r.Header.Set("Content-Type", "application/json")
+		r.AddCookie(alice)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != http.StatusOK {
+			t.Fatalf("PUT %s status=%d body=%s", path, w.Code, w.Body.String())
+		}
+	}
+	putAdmin(adminSlotsPath, `{"name":"tollarch/openai-only","primary_model":"openai-direct","revision":0}`)
+	putAdmin(adminSlotsPath, `{"name":"tollarch/mixed-slot","primary_model":"openai-direct","fallback_models":["anthropic-direct"],"revision":0}`)
+
+	checkPortal := func(label string, hide bool) {
+		t.Helper()
+		r := httptest.NewRequest(http.MethodGet, "/portal/api/models", nil)
+		r.AddCookie(bob)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != http.StatusOK {
+			t.Fatalf("%s GET /portal/api/models status=%d body=%s", label, w.Code, w.Body.String())
+		}
+		raw := w.Body.String()
+		if hide && (strings.Contains(raw, "api.openai.com") || strings.Contains(raw, "api.deepseek.com") || strings.Contains(raw, "relay.example")) {
+			t.Fatalf("%s leaked upstream URLs: %s", label, raw)
+		}
+		var dir struct {
+			Models []map[string]any `json:"models"`
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &dir); err != nil {
+			t.Fatal(err)
+		}
+		got := map[string]bool{}
+		for _, m := range dir.Models {
+			id, _ := m["id"].(string)
+			got[id] = m["codex_web_search"] == true
+		}
+		wants := map[string]bool{
+			"openai-direct":        true,
+			"deepseek-direct":      true,
+			"anthropic-direct":     false,
+			"relay-unpriced":       false,
+			"relay-priced":         true,
+			"b5-mismatch":          false,
+			"auto-search":          false,
+			"mixed-route":          false,
+			"tollarch/openai-only": true,
+			"tollarch/mixed-slot":  false,
+		}
+		for id, want := range wants {
+			if _, ok := got[id]; !ok {
+				t.Errorf("%s: model %q missing from directory (got %v)", label, id, got)
+				continue
+			}
+			if got[id] != want {
+				t.Errorf("%s: %s codex_web_search=%t, want %t", label, id, got[id], want)
+			}
+		}
+	}
+
+	checkPortal("show_providers=true", false)
+	putAdmin("/admin/api/settings/member-visibility", `{"show_providers":false,"revision":0}`)
+	checkPortal("show_providers=false", true)
+
+	// Verify POST /connect/exchange propagates codex_web_search and omits web_search = "disabled" for a bounded model.
+	issue := issueConnectForTest(h, bob, connectTestURL, "application/json", "")
+	var issued struct{ Code string }
+	if issue.Code != http.StatusCreated || json.Unmarshal(issue.Body.Bytes(), &issued) != nil {
+		t.Fatalf("issue connect code: %d %s", issue.Code, issue.Body.String())
+	}
+	payload, _ := json.Marshal(connectExchangeInput{Code: issued.Code, Hostname: "laptop", Client: "codex", Model: "openai-direct"})
+	req := httptest.NewRequest(http.MethodPost, "/connect/exchange", strings.NewReader(string(payload)))
+	req.Header.Set("Content-Type", "application/json")
+	req.RemoteAddr = "192.0.2.55:1234"
+	t.Cleanup(func() {
+		connectAttempts.Lock()
+		delete(connectAttempts.peers, "192.0.2.55")
+		connectAttempts.Unlock()
+	})
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("POST /connect/exchange: %d %s", rec.Code, rec.Body.String())
+	}
+	var ex connectExchangeResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &ex); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(ex.Codex.Snippet, "web_search") {
+		t.Fatalf("bounded connect exchange codex.snippet should omit web_search:\n%s", ex.Codex.Snippet)
+	}
+	foundOpenAI := false
+	for _, m := range ex.Models {
+		if m.ID == "openai-direct" {
+			foundOpenAI = true
+			if !m.CodexWebSearch {
+				t.Errorf("connect exchange openai-direct CodexWebSearch=false, want true")
+			}
+		}
+		if m.ID == "relay-unpriced" && m.CodexWebSearch {
+			t.Errorf("connect exchange relay-unpriced CodexWebSearch=true, want false")
+		}
+	}
+	if !foundOpenAI {
+		t.Fatalf("openai-direct missing from connect exchange models: %+v", ex.Models)
+	}
+}

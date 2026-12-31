@@ -72,3 +72,47 @@ func TestConfigAndExamplesEscapeModel(t *testing.T) {
 		t.Fatal("API examples must support a chat-only grant")
 	}
 }
+
+func TestCodexTOMLWithWebSearchAndNotes(t *testing.T) {
+	for _, windows := range []bool{false, true} {
+		off := CodexTOMLWithWebSearch(testBase, "gpt-5.4", windows, false)
+		if off != CodexTOML(testBase, "gpt-5.4", windows) {
+			t.Fatalf("windows=%t: keepWebSearch=false must match CodexTOML exactly:\n%s", windows, off)
+		}
+		on := CodexTOMLWithWebSearch(testBase, "gpt-5.4", windows, true)
+		if strings.Contains(on, "web_search") {
+			t.Fatalf("windows=%t: keepWebSearch=true must omit web_search:\n%s", windows, on)
+		}
+		if !strings.Contains(on, "model_provider = \"tollarch\"\n\n[model_providers.tollarch]\n") {
+			t.Fatalf("windows=%t: keepWebSearch=true must keep a single blank line before provider table:\n%s", windows, on)
+		}
+	}
+
+	bounded := Codex(testBase, []Model{
+		{ID: "claude-sonnet-4", Protocols: []string{"anthropic"}, ClaudeCode: true},
+		{ID: "gpt-5.4", Protocols: []string{"openai-responses"}, CodexWebSearch: true},
+	})
+	if strings.Contains(bounded.Snippet, "web_search") || !strings.Contains(bounded.Snippet, `env_key = "TOLLARCH_API_KEY"`) {
+		t.Fatalf("bounded Codex model must omit web_search = \"disabled\" and keep env_key:\n%s", bounded.Snippet)
+	}
+	unbounded := Codex(testBase, []Model{{ID: "claude-sonnet-4", Protocols: []string{"openai-responses"}}})
+	if !strings.Contains(unbounded.Snippet, CodexWebSearchOff) {
+		t.Fatalf("non-bounded Codex model must keep web_search = \"disabled\":\n%s", unbounded.Snippet)
+	}
+
+	noteOwn := SetupNoteForCodex(true, true)
+	if strings.Contains(noteOwn, "web_search") || strings.Contains(noteOwn, "Native web search") {
+		t.Fatalf("ownSearch=true should omit search note: %q", noteOwn)
+	}
+	noteBounded := SetupNoteForCodex(false, true)
+	if !strings.Contains(noteBounded, "Native web search stays enabled") || !strings.Contains(noteBounded, "POST /v1/search") {
+		t.Fatalf("boundedSearch=true note missing details: %q", noteBounded)
+	}
+	noteOff := SetupNoteForCodex(false, false)
+	if noteOff != SetupNote("codex", false) {
+		t.Fatalf("SetupNote must match SetupNoteForCodex(false, false):\ngot:  %q\nwant: %q", noteOff, SetupNote("codex", false))
+	}
+	if !strings.Contains(noteOff, "cross-protocol or unpriced") || strings.Contains(noteOff, "because a spending limit needs a maximum cost") {
+		t.Fatalf("off note still uses outdated blanket claim: %q", noteOff)
+	}
+}

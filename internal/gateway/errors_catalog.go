@@ -766,7 +766,7 @@ func unsupportedTranslationItem(err error) translationItem {
 			return unsupportedTranslationItems["citations"]
 		case "text after a tool_use block":
 			return unsupportedTranslationItems["text after tool_use"]
-		case "server tool web_search_20250305", "server tool web_search_20260209", "server tool web_search":
+		case "server tool web_search_20250305", "server tool web_search_20260209", "server tool web_search_20260318", "server tool web_search":
 			return unsupportedTranslationItems["web_search"]
 		case "server tool bash_20250124", "server tool bash",
 			"server tool text_editor_20250124", "server tool text_editor_20250429", "server tool text_editor_20250728",

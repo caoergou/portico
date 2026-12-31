@@ -271,7 +271,7 @@ func (g *Gateway) connectModels(ctx context.Context, p *access.Principal) []clie
 			seen[c.Name] = true
 			protocols := slices.Clone(c.ClientProtocols)
 			slices.Sort(protocols)
-			models = append(models, clientcfg.Model{ID: c.Name, Protocols: protocols, ClaudeCode: c.ClaudeCode, Fixed: c.fixedName})
+			models = append(models, clientcfg.Model{ID: c.Name, Protocols: protocols, ClaudeCode: c.ClaudeCode, CodexWebSearch: c.CodexWebSearch, Fixed: c.fixedName})
 		}
 	}
 	return models

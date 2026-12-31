@@ -489,16 +489,15 @@ func standardSearchReceipt(api modelAPI, kind string) bool {
 	}
 }
 
-func (q *modelRequest) searchTerms(c candidate) hostedSearch {
-	kind := q.searchKind()
+func resolveHostedSearchTerms(c candidate, api modelAPI, kind string) hostedSearch {
 	if searchModel(c.upstream) {
 		kind = automaticSearchKind
 	}
 	if kind == "" {
 		return hostedSearch{}
 	}
-	directProto := c.m != nil && c.m.Upstream.Protocol == string(q.api)
-	provesZero := directProto && standardSearchReceipt(q.api, kind)
+	directProto := c.m != nil && c.m.Upstream.Protocol == string(api)
+	provesZero := directProto && standardSearchReceipt(api, kind)
 	terms := hostedSearch{requested: true}
 	if override := searchRateOverride(c); override != nil {
 		cur := strings.ToUpper(strings.TrimSpace(override.Currency))
@@ -512,7 +511,7 @@ func (q *modelRequest) searchTerms(c candidate) hostedSearch {
 		terms.receiptProvesZero = provesZero
 		terms.currency = cur
 		terms.unit = "per_call"
-		if q.api == geminiAPI && kind == "google_search" {
+		if api == geminiAPI && kind == "google_search" {
 			terms.unit = "per_query"
 		}
 		if c.billingPolicy.Mode == pricing.BillingSubscriptionQuota || c.billingPolicy.Mode == pricing.BillingFreePool {
@@ -529,7 +528,7 @@ func (q *modelRequest) searchTerms(c candidate) hostedSearch {
 	if c.providerID != "" && supplier != c.providerID || !directProto {
 		return terms
 	}
-	if rule, ok := catalog.LookupHostedSearchRule(supplier, catalogID, string(q.api), kind); ok {
+	if rule, ok := catalog.LookupHostedSearchRule(supplier, catalogID, string(api), kind); ok {
 		terms.priced = true
 		terms.receiptProvesZero = provesZero
 		terms.currency = rule.Currency
@@ -538,6 +537,54 @@ func (q *modelRequest) searchTerms(c candidate) hostedSearch {
 		terms.unitMicros = scaleSearchMicros(*rule.UnitMicros, c.billingPolicy.EffectiveFactorBPS())
 	}
 	return terms
+}
+
+func (q *modelRequest) searchTerms(c candidate) hostedSearch {
+	return resolveHostedSearchTerms(c, q.api, q.searchKind())
+}
+
+// routeSupportsCodexWebSearch reports whether a route can accept Codex's native
+// Responses web_search tool under spending limits using bounded holds.
+func (g *Gateway) routeSupportsCodexWebSearch(c candidate) bool {
+	if c.m == nil || c.m.Upstream.Protocol != string(responsesAPI) || searchModel(c.upstream) {
+		return false
+	}
+	terms := resolveHostedSearchTerms(c, responsesAPI, "web_search")
+	if !terms.priced {
+		return false
+	}
+	catalogID := ""
+	if c.revision != 0 {
+		catalogID = g.describeDestination(c.m.Upstream.URL, c.upstream).CatalogID
+	}
+	rates := g.resolveAttemptRates(c, catalogID)
+	if c.revision == 0 {
+		if _, err := quota.StaticAmount(rates.static, 0, 0, 1); err != nil {
+			return false
+		}
+	} else if rates.managed.Source == pricing.SourceUnknown {
+		return false
+	}
+	if terms.unitMicros > 0 {
+		tokenCur := cmp.Or(strings.ToUpper(strings.TrimSpace(rates.currency)), "USD")
+		searchCur := cmp.Or(strings.ToUpper(strings.TrimSpace(terms.currency)), "USD")
+		if tokenCur != searchCur {
+			return false
+		}
+	}
+	return true
+}
+
+func (g *Gateway) routesSupportCodexWebSearch(routes []Channel) bool {
+	if len(routes) == 0 {
+		return false
+	}
+	for _, ch := range routes {
+		if !g.routeSupportsCodexWebSearch(ch.candidate("model:managed/" + ch.PublicModel)) {
+			return false
+		}
+	}
+	return true
 }
 
 // A partial receipt can include both billable actions and an unknown fee.

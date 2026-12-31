@@ -765,3 +765,87 @@ func TestConnectScriptForwardsCustomClaudeSlots(t *testing.T) {
 		t.Fatalf("expected custom subagent slot written to settings.json, got:\n%s", written)
 	}
 }
+
+func TestConnectScriptCodexBoundedWebSearch(t *testing.T) {
+	const code = "abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG"
+	var srv *httptest.Server
+	bounded := true
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/connect/bin/") {
+			http.NotFound(w, r)
+			return
+		}
+		if r.URL.Path != "/connect/exchange" {
+			w.WriteHeader(400)
+			return
+		}
+		ms := []clientcfg.Model{
+			{ID: "gpt-5.4", Protocols: []string{"openai-responses"}, CodexWebSearch: bounded},
+		}
+		writeJSON(w, 201, connectExchangeResponse{
+			Key:    "tla_fixture_codex_search",
+			Models: ms,
+			Codex:  clientcfg.Codex(srv.URL, ms),
+		})
+	}))
+	defer srv.Close()
+
+	runScript := func(home string) (string, error) {
+		cmd := exec.Command("sh", "-s", "--", "--allow-http", "--client", "codex")
+		cmd.Env = append(os.Environ(), "HOME="+home, "TOLLARCH_CONNECT_CODE="+code)
+		cmd.Stdin = strings.NewReader(strings.Replace(connectScript, "@@TOLLARCH_BASE_URL@@", srv.URL, 1))
+		out, err := cmd.CombinedOutput()
+		return string(out), err
+	}
+
+	// 1. Fresh bounded model omits web_search = "disabled" and prints bounded note.
+	home := t.TempDir()
+	out, err := runScript(home)
+	if err != nil || !strings.Contains(out, "Note: "+clientcfg.SetupNoteForCodex(false, true)+"\n") {
+		t.Fatalf("bounded connect.sh unexpected: err=%v\n%s", err, out)
+	}
+	cfgPath := filepath.Join(home, ".codex", "config.toml")
+	raw, _ := os.ReadFile(cfgPath)
+	if strings.Contains(string(raw), "web_search") {
+		t.Fatalf("bounded connect.sh should omit web_search:\n%s", raw)
+	}
+
+	// 2. Non-bounded writes Tollarch-marked disabled line; switching back to bounded removes it.
+	bounded = false
+	out, err = runScript(home)
+	if err != nil || !strings.Contains(out, "Note: "+clientcfg.SetupNoteForCodex(false, false)+"\n") {
+		t.Fatalf("non-bounded connect.sh unexpected: err=%v\n%s", err, out)
+	}
+	raw, _ = os.ReadFile(cfgPath)
+	if !strings.Contains(string(raw), "# tollarch: written by Tollarch; undo with tollarch reset codex\nweb_search = \"disabled\"\n") {
+		t.Fatalf("non-bounded connect.sh must write marked disabled line:\n%s", raw)
+	}
+
+	bounded = true
+	out, err = runScript(home)
+	if err != nil || !strings.Contains(out, "Note: "+clientcfg.SetupNoteForCodex(false, true)+"\n") {
+		t.Fatalf("switching back to bounded failed: err=%v\n%s", err, out)
+	}
+	raw, _ = os.ReadFile(cfgPath)
+	if strings.Contains(string(raw), "web_search") {
+		t.Fatalf("Tollarch-marked disabled line was not removed:\n%s", raw)
+	}
+
+	// 3. Manual web_search = "disabled" (no Tollarch marker) stays untouched.
+	manualHome := t.TempDir()
+	manualCfg := filepath.Join(manualHome, ".codex", "config.toml")
+	if err := os.MkdirAll(filepath.Dir(manualCfg), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(manualCfg, []byte("web_search = \"disabled\" # manual\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, err = runScript(manualHome)
+	if err != nil || strings.Contains(out, "Native web search stays enabled") {
+		t.Fatalf("manual disabled connect.sh unexpected: err=%v\n%s", err, out)
+	}
+	raw, _ = os.ReadFile(manualCfg)
+	if !strings.Contains(string(raw), `web_search = "disabled" # manual`) {
+		t.Fatalf("manual web_search = \"disabled\" altered:\n%s", raw)
+	}
+}
