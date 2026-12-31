@@ -1290,12 +1290,13 @@ describe("inbox workbench", () => {
     await unmount()
   })
 
-  async function task(panel: string, directory: unknown = { service_accounts: [] }, reload = vi.fn()) {
+  async function task(panel: string, directory: unknown = { service_accounts: [] }, reload = vi.fn(), overrides: Record<string, unknown> = {}) {
     const answers: Record<string, unknown> = {
       ...populated, "/auth/info": { password: true }, "/admin/api/budget-pools": { pools: [] },
       "/portal/api/me": { principal: { user: "alice", admin: true } },
       "/admin/api/service-accounts": directory,
       "/admin/api/limits/groups/product_team": { revision: 1, paused: true, limits: [] },
+      ...overrides,
     }
     vi.spyOn(portal, "usePortal").mockImplementation(path => ({
       data: path ? answers[path] : undefined, error: null, loading: false, refreshing: false, reload,
@@ -1489,6 +1490,137 @@ describe("inbox workbench", () => {
     await act(async () => pending.resolve({ revision: 2, paused: true, limits: [] }))
     expect(!!container.byTestId("limit-discard-dialog")).toBe(false)
     await unmount()
+  })
+
+  it("asks before Back with unsaved group limits and keeps or discards the edit", async () => {
+    const ui = await task("groups&budget=product_team&mode=limits")
+    const form = ui.container.byTestId("group-limits-editor")!
+    const input = form.all().find(n => n.tagName === "INPUT")!
+    Object.assign(form, { querySelector: () => input })
+    await input.changeValue("10")
+    const here = ui.win.location.href
+    ui.win.history.replaceState(null, "", "/inbox")
+    ui.win.history.pushState(null, "", here)
+    await act(async () => ui.win.history.back())
+    expect(ui.container.byTestId("limit-discard-dialog")).toBeDefined()
+    expect(ui.win.location.href).toBe(here)
+    expect(input.value).toBe("10")
+    await ui.container.buttonsByText("Keep editing")[0].click()
+    expect(ui.container.byTestId("limit-discard-dialog")).toBeUndefined()
+    expect(input.value).toBe("10")
+    await act(async () => ui.win.history.back())
+    expect(ui.container.byTestId("limit-discard-dialog")).toBeDefined()
+    await ui.container.byTestId("limit-discard-confirm")!.click()
+    expect(ui.container.byTestId("limit-discard-dialog")).toBeUndefined()
+    expect(ui.win.location.pathname).toBe("/inbox")
+    await ui.unmount()
+  })
+
+  it("asks before Back to another address on the People page while group limits are unsaved", async () => {
+    const ui = await task("groups&budget=product_team&mode=limits")
+    const form = ui.container.byTestId("group-limits-editor")!
+    const input = form.all().find(n => n.tagName === "INPUT")!
+    Object.assign(form, { querySelector: () => input })
+    await input.changeValue("10")
+    const here = ui.win.location.href
+    ui.win.history.replaceState(null, "", "/people?groups")
+    ui.win.history.pushState(null, "", here)
+    await act(async () => ui.win.history.back())
+    expect(ui.container.byTestId("limit-discard-dialog")).toBeDefined()
+    expect(ui.win.location.href).toBe(here)
+    await ui.container.byTestId("limit-discard-confirm")!.click()
+    expect(ui.container.byTestId("limit-discard-dialog")).toBeUndefined()
+    expect(ui.win.location.pathname + ui.win.location.search).toBe("/people?groups")
+    await ui.unmount()
+  })
+
+  it("asks before page navigation with unsaved group limits and not when clean or after saving", async () => {
+    const ui = await task("groups&budget=product_team&mode=limits")
+    const close = () => ui.container.byTestId("mock-sheet-open")!.all().find(n => n.getAttribute("aria-label") === "Close details")!.click()
+    await close()
+    expect(ui.container.byTestId("limit-discard-dialog")).toBeUndefined()
+    expect(ui.container.byTestId("mock-sheet-open")).toBeUndefined()
+    await ui.container.byTestId("group-budget-product_team")!.click()
+    const form = ui.container.byTestId("group-limits-editor")!
+    const input = form.all().find(n => n.tagName === "INPUT")!
+    Object.assign(form, { querySelector: () => input })
+    await input.changeValue("10")
+    const go = vi.fn()
+    const leave = async () => {
+      const event = new CustomEvent("tollarch:before-navigate", { cancelable: true, detail: { to: "/inbox", go } })
+      await act(async () => { ui.win.dispatchEvent(event) })
+      return event
+    }
+    expect((await leave()).defaultPrevented).toBe(true)
+    expect(ui.container.byTestId("limit-discard-dialog")).toBeDefined()
+    expect(go).not.toHaveBeenCalled()
+    await ui.container.buttonsByText("Keep editing")[0].click()
+    expect(go).not.toHaveBeenCalled()
+    expect(input.value).toBe("10")
+    await leave()
+    await ui.container.byTestId("limit-discard-confirm")!.click()
+    expect(go).toHaveBeenCalledOnce()
+    expect(ui.container.byTestId("limit-discard-dialog")).toBeUndefined()
+    expect((await leave()).defaultPrevented).toBe(false)
+    await ui.unmount()
+
+    const pending = delayedResponse()
+    vi.spyOn(portal, "portalJSON").mockReturnValue(pending.promise)
+    const saved = await task("groups&budget=product_team&mode=limits")
+    const savedForm = saved.container.byTestId("group-limits-editor")!
+    const savedInput = savedForm.all().find(n => n.tagName === "INPUT")!
+    Object.assign(savedForm, { querySelector: () => savedInput })
+    await savedInput.changeValue("10")
+    await savedForm.emit("submit")
+    await act(async () => pending.resolve({ revision: 2, paused: true, limits: [] }))
+    const clean = new CustomEvent("tollarch:before-navigate", { cancelable: true, detail: { to: "/inbox", go } })
+    await act(async () => { saved.win.dispatchEvent(clean) })
+    expect(clean.defaultPrevented).toBe(false)
+    expect(saved.container.byTestId("limit-discard-dialog")).toBeUndefined()
+    await saved.unmount()
+  })
+
+  it("tracks shared-pool and each-member drafts while switching modes and before Back", async () => {
+    const pool = {
+      group_id: "product_team", name: "Product team", shared_pool_enabled: true, shared_pool_currency: "USD",
+      shared_pool_daily_micros: 0, shared_pool_weekly_micros: 0, shared_pool_monthly_micros: 100_000_000, revision: 1,
+    }
+    const ui = await task("groups&budget=product_team&mode=pool", { service_accounts: [] }, vi.fn(), { "/admin/api/budget-pools": { pools: [pool] } })
+    await ui.container.byTestId("mock-sheet-open")!.all().find(n => n.getAttribute("aria-label") === "Close details")!.click()
+    expect(ui.container.byTestId("limit-discard-dialog")).toBeUndefined()
+    expect(ui.container.byTestId("mock-sheet-open")).toBeUndefined()
+    await ui.container.byTestId("group-budget-product_team")!.click()
+    await ui.container.byTestId("budget-mode-pool")!.click()
+    const poolInput = ui.container.byTestId("shared-pool-editor")!.all().find(n => n.tagName === "INPUT" && ((n as unknown as { name?: string }).name === "pool-monthly" || n.getAttribute("name") === "pool-monthly"))!
+    expect(poolInput.value).toBe("100")
+    await poolInput.changeValue("200")
+    const leave = async () => {
+      const event = new CustomEvent("tollarch:before-navigate", { cancelable: true, detail: { to: "/inbox", go: vi.fn() } })
+      await act(async () => { ui.win.dispatchEvent(event) })
+      return event
+    }
+    expect((await leave()).defaultPrevented).toBe(true)
+    expect(ui.container.byTestId("limit-discard-dialog")).toBeDefined()
+    await ui.container.buttonsByText("Keep editing")[0].click()
+    await ui.container.byTestId("budget-mode-limits")!.click()
+    expect(ui.container.byTestId("limit-discard-dialog")).toBeUndefined()
+    const limitsInput = ui.container.byTestId("group-limits-editor")!.all().find(n => n.tagName === "INPUT")!
+    await limitsInput.changeValue("10")
+    await ui.container.byTestId("budget-mode-pool")!.click()
+    expect(ui.container.byTestId("limit-discard-dialog")).toBeUndefined()
+    expect(poolInput.value).toBe("200")
+    expect((await leave()).defaultPrevented).toBe(true)
+    expect(ui.container.byTestId("limit-discard-dialog")).toBeDefined()
+    await ui.container.buttonsByText("Keep editing")[0].click()
+    await poolInput.changeValue("100")
+    expect((await leave()).defaultPrevented).toBe(true)
+    await ui.container.buttonsByText("Keep editing")[0].click()
+    await ui.container.byTestId("budget-mode-limits")!.click()
+    expect(limitsInput.value).toBe("10")
+    await limitsInput.changeValue("")
+    expect((await leave()).defaultPrevented).toBe(false)
+    expect(ui.container.byTestId("limit-discard-dialog")).toBeUndefined()
+    await ui.unmount()
   })
 
   it("keeps Disable available and forgets a handover back to the owner", async () => {
