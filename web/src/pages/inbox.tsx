@@ -107,12 +107,15 @@ function PoolAlertSection({ alerts }: { alerts: PoolAlert[] }) {
   if (alerts.length === 0) return null
   const adminGroup = t("overview.flow.admin_group")
   return (
-    <section data-testid="inbox-pools" className="space-y-3 border-t pt-4">
-      <div className="flex items-baseline gap-2">
-        <Heading level={3}>{t("inbox.section.pools")}</Heading>
-        <span className={alerts.some((a) => a.worst.tone === "destructive") ? "text-xs font-semibold tabular-nums text-destructive" : "text-xs font-semibold tabular-nums text-warning"}>
-          {formatCount(alerts.length, locale)}
-        </span>
+    <section data-testid="inbox-pools" className="space-y-5">
+      <div className="space-y-1">
+        <div className="flex items-baseline gap-2">
+          <Heading level={2}>{t("inbox.section.pools")}</Heading>
+          <span className={alerts.some((a) => a.worst.tone === "destructive") ? "text-xs font-semibold tabular-nums text-destructive" : "text-xs font-semibold tabular-nums text-warning"}>
+            {formatCount(alerts.length, locale)}
+          </span>
+        </div>
+        <p className="text-xs text-muted-foreground">{t("inbox.watch_hint")}</p>
       </div>
       <ul className="divide-y border-y">
         {alerts.map(({ pool, worst }) => (
@@ -436,8 +439,7 @@ export default function InboxPage() {
     (waiting !== null && waiting.length > 0) ||
     failing.length > 0 ||
     unpriced.length > 0 ||
-    ratelessOnly.length > 0 ||
-    poolAlerts.length > 0
+    ratelessOnly.length > 0
   const hasWatchGroup =
     watching ||
     watchUnknown.length > 0 ||
@@ -626,9 +628,10 @@ export default function InboxPage() {
                 </ul>
               </section>
             )}
-            <PoolAlertSection alerts={poolAlerts} />
           </div>
         )}
+
+        {poolAlerts.length > 0 && <PoolAlertSection alerts={poolAlerts} />}
 
         {hasWatchGroup && (
           <div className="space-y-5" data-testid="inbox-watch">

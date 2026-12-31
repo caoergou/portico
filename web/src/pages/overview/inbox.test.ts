@@ -706,7 +706,7 @@ describe("inbox workbench", () => {
     expect(bothHtml).toMatch(/There is no exchange rate for CNY\..*<a href="\/settings\?from=%2Finbox"/)
   })
 
-  it("puts shared group limit alerts under Needs action instead of For your information", () => {
+  it("shows shared group limit alerts in their own uncounted section", () => {
     const pools = [
       pool("used-up", "Used Up Team", "reached", 10_000_000),
       pool("used-up-2", "Second Used Up Team", "reached", 12_000_000),
@@ -715,41 +715,60 @@ describe("inbox workbench", () => {
       pool("fine", "Fine Team", "ok", 2_000_000),
     ]
     const html = inbox({}, {}, { ...clean, "/admin/api/budget-pools": { pools } })
-    const actionableStart = html.indexOf('data-testid="inbox-actionable"')
-    expect(actionableStart).toBeGreaterThan(-1)
+    expect(html).not.toContain('data-testid="inbox-actionable"')
     expect(html).not.toContain('data-testid="inbox-watch"')
-    const actionableHtml = html.slice(actionableStart)
-    expect(actionableHtml).toContain("Used Up Team")
-    expect(actionableHtml).toContain("Second Used Up Team")
-    expect(actionableHtml).toContain("Mixed Team")
-    expect(actionableHtml).toContain("Nearly Used Team")
-    expect(actionableHtml.match(/Nearly Used Team/g)).toHaveLength(1)
-    expect(actionableHtml).not.toContain("Fine Team")
-
-    const actionablePools = actionableHtml.slice(actionableHtml.indexOf('data-testid="inbox-pools"')).split("</section>")[0]
-    const countOf = (section: string) => /Shared group limit alerts<\/h3><span[^>]*>([^<]+)<\/span>/.exec(section)?.[1]
-    expect(countOf(actionablePools)).toBe("4")
-    expect(actionablePools.match(/data-testid="inbox-jump-budget"/g)).toHaveLength(4)
+    const sectionStart = html.indexOf('data-testid="inbox-pools"')
+    expect(sectionStart).toBeGreaterThan(-1)
+    const poolsHtml = html.slice(sectionStart).split("</section>")[0]
+    for (const name of ["Used Up Team", "Second Used Up Team", "Mixed Team", "Nearly Used Team"]) {
+      expect(poolsHtml).toContain(name)
+      expect(html.match(new RegExp(">" + name + "<", "g"))).toHaveLength(1)
+    }
+    expect(poolsHtml).not.toContain("Fine Team")
+    const countOf = (section: string) => /Shared group limit alerts<\/h2><span[^>]*>([^<]+)<\/span>/.exec(section)?.[1]
+    expect(countOf(poolsHtml)).toBe("4")
+    expect(poolsHtml.match(/data-testid="inbox-jump-budget"/g)).toHaveLength(4)
+    expect(poolsHtml).toContain("These items are not part of that number.")
     expect(html).not.toContain('data-testid="inbox-zero"')
   })
 
-  it("puts a near-limit-only shared group limit alert under Needs action", () => {
+  it("shows a near-only shared group limit alert in the same uncounted section", () => {
     const html = inbox({}, {}, { ...clean, "/admin/api/budget-pools": { pools: [pool("near", "Nearly Used Team", "near", 9_000_000)] } })
-    expect(html).toContain('data-testid="inbox-actionable"')
     expect(html).toContain('data-testid="inbox-pools"')
     expect(html).toContain("Nearly Used Team")
+    expect(html.match(/Nearly Used Team/g)).toHaveLength(1)
+    expect(html).not.toContain('data-testid="inbox-actionable"')
     expect(html).not.toContain('data-testid="inbox-watch"')
     expect(html).not.toContain('data-testid="inbox-zero"')
   })
 
-  it("shows a shared group limit alert without For your information, and keeps sub-warning pools out", () => {
+  it("places the pools section before For your information and keeps sub-warning pools out", () => {
     const fine = inbox({}, {}, { ...clean, "/admin/api/budget-pools": { pools: [pool("fine", "Fine Team", "ok", 2_000_000)] } })
     expect(fine).toContain('data-testid="inbox-zero"')
+    expect(fine).not.toContain('data-testid="inbox-pools"')
     const usedUp = inbox({}, {}, { ...clean, "/admin/api/budget-pools": { pools: [pool("used-up", "Used Up Team", "reached", 10_000_000)] } })
     expect(usedUp).not.toContain('data-testid="inbox-zero"')
-    expect(usedUp).toContain('data-testid="inbox-actionable"')
+    expect(usedUp).toContain('data-testid="inbox-pools"')
     expect(usedUp).toContain("Used Up Team")
+    expect(usedUp).not.toContain('data-testid="inbox-actionable"')
     expect(usedUp).not.toContain('data-testid="inbox-watch"')
+    const watch = inbox({}, {}, {
+      ...clean,
+      "/admin/api/budget-pools": { pools: [pool("near", "Nearly Used Team", "near", 9_000_000)] },
+      "/admin/api/overview": {
+        service_accounts_needing_owner: [],
+        budget: { near_budget: [{ user: "alice", name: "Alice", currency: "USD", spent: 90, limit: 100 }] },
+      },
+    })
+    const poolsStart = watch.indexOf('data-testid="inbox-pools"')
+    const watchStart = watch.indexOf('data-testid="inbox-watch"')
+    expect(poolsStart).toBeGreaterThan(-1)
+    expect(watchStart).toBeGreaterThan(poolsStart)
+    const watchHtml = watch.slice(watchStart)
+    expect(watchHtml).toContain('data-testid="inbox-budget"')
+    expect(watchHtml).not.toContain("Nearly Used Team")
+    expect(watchHtml).toContain("These items are not part of that number.")
+    expect(watch).not.toContain('data-testid="inbox-actionable"')
   })
 
   it("never shows all clear when /admin/api/pending has unknown kinds or fails (#623)", () => {
