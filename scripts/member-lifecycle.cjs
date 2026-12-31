@@ -1520,6 +1520,42 @@ test('a tool trial keeps search terms and image prompts until a member discards 
   }
 });
 
+test('a failed token save leaves the field empty and the page says the token was cleared', async t => {
+  const { default: Keys } = await load('pages/keys.tsx');
+  const { SessionContext, useSessionReads } = await load('lib/portal.ts');
+  const tool = { id: 'tool:web-search', kind: 'tool', name: 'web-search', plugin: 'search', available: true, entitled: true, credential: 'per_user_oauth', connected: false };
+  const profile = { ...me, capabilities: [tool] };
+  const save = Promise.withResolvers();
+  const ui = await mount(t, null, { api(path, options) {
+    if (path === '/portal/api/me') return json(profile);
+    if (path === '/portal/api/vault/search' && options.method === 'PUT') return save.promise;
+    if (path === '/portal/api/keys') return json({ keys: [] });
+    return json({ service_accounts: [], requests: [] });
+  } });
+  keySheetHost(t, ui);
+  panelHistory(ui.win, '/keys?open=');
+  const show = () => {
+    function Page() {
+      return h(SessionContext.Provider, { value: useSessionReads(profile) }, h(Keys, { hash: '#keys' + ui.win.location.search }));
+    }
+    return ui.render(h(Page));
+  };
+  await show();
+  await ui.el.by('data-tool', tool.id).click();
+  await show();
+  const panel = openPanel(ui);
+  const hint = 'For safety, the token field is cleared as soon as you press “Save token”. If saving fails, paste it again.';
+  assert.ok(panel.textContent.includes(hint));
+  const token = panel.by('type', 'password');
+  await token.input('local sample');
+  await token.closest('form').emit('submit');
+  assert.equal(token.value, '', 'the token leaves the field before the save answers');
+  await act(async () => save.resolve(json({}, 500, 'save-failed')));
+  assert.equal(token.value, '');
+  assert.match(panel.textContent, /save-failed/);
+  assert.ok(panel.textContent.includes(hint));
+});
+
 test('a tool trial and a personal token have independent drafts', async t => {
   const { default: Tools } = await load('pages/tools.tsx');
   const tool = { id: 'tool:web-search', kind: 'tool', name: 'web-search', plugin: 'search', available: true, entitled: true, credential: 'per_user_oauth', connected: false };
