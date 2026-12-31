@@ -928,11 +928,15 @@ export function AccountLink({
     try {
       const result = await portalJSON<LinkResult>("/admin/api/invites", { body, method: "POST", validate: valid, signal: controller.signal })
       if (!controller.signal.aborted) {
-        const copied = await copyText(linkURL(result.url, flow))
-        if (!controller.signal.aborted) {
-          if (copied) markCopied()
-          const label = formatPeopleGroupLabel(group, t("overview.flow.admin_group"), t("people.defaultGroup"), groupNames)
-          show({ ...result, copied, recipient: [name, email, label].filter(Boolean).join(" · ") })
+        const url = linkURL(result.url, flow)
+        const label = formatPeopleGroupLabel(group, t("overview.flow.admin_group"), t("people.defaultGroup"), groupNames)
+        // Show the single-use link before waiting on clipboard access, so a stalled browser cannot hide it.
+        show({ ...result, copied: false, recipient: [name, email, label].filter(Boolean).join(" · ") })
+        lock(false)
+        const copied = await copyText(url)
+        if (copied && !controller.signal.aborted) {
+          markCopied()
+          reveal(current => current?.url === result.url ? { ...current, copied: true } : current)
         }
       }
     } catch (err) { if (!controller.signal.aborted) setError(err) }

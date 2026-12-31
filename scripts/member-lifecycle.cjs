@@ -3006,8 +3006,30 @@ test('after setup the success page goes straight to Add provider without repeati
   await form.emit('submit');
   await act(async () => new Promise(done => setTimeout(done, 20)));
   assert.equal(ui.el.by('data-testid', 'setup-page').getAttribute('data-state'), 'success', ui.el.textContent + ' ' + JSON.stringify(ui.calls.map(c => [c.url, c.method])));
+  assert.match(ui.el.textContent, /You're signed in as the first administrator\./);
   assert.equal(ui.el.by('data-testid', 'startup-steps'), undefined);
   const next = ui.el.all(n => n.tagName === 'A' && n.getAttribute('href') === '/vendors?add=1');
   assert.equal(next.length, 1);
   assert.equal(next[0].textContent, 'Add provider');
+});
+
+test('after setup the backup branch still goes straight to Add provider without repeating the guide', async t => {
+  const { default: Setup } = await load('pages/setup.tsx');
+  const ui = await mount(t, h(Setup), { api: path => path === '/setup' ? json({ backup_available: true }) : json({}, 404) });
+  const form = ui.find('form');
+  form.querySelectorAll = () => [];
+  for (const [name, value] of [['token', 'setup-code'], ['email', 'alice2@example.test'], ['password', 'long-enough-pass'], ['publicURL', 'https://gateway.test']]) {
+    const input = form.tags('input').find(n => (n.name ?? n.getAttribute('name')) === name);
+    assert.ok(input, name);
+    input.value = value;
+  }
+  await form.emit('submit');
+  await act(async () => new Promise(done => setTimeout(done, 20)));
+  assert.equal(ui.el.by('data-testid', 'setup-page').getAttribute('data-state'), 'success');
+  assert.match(ui.el.textContent, /Download the credential encryption key before leaving this page/);
+  assert.match(ui.el.textContent, /Download key backup/);
+  assert.equal(ui.el.by('data-testid', 'startup-steps'), undefined);
+  const backupLink = ui.el.all(n => n.tagName === 'A' && n.getAttribute('href') === '/vendors?add=1');
+  assert.equal(backupLink.length, 1);
+  assert.equal(backupLink[0].textContent, 'Add provider');
 });

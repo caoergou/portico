@@ -1928,18 +1928,43 @@ describe("inbox workbench", () => {
     await unmount()
   })
 
-  it("keeps the uncopied-link warning when the automatic copy is refused", async () => {
+  it("shows the invitation link before a stalled clipboard write settles", async () => {
+    let finishCopy: (() => void) | undefined
+    const writeText = vi.fn(() => new Promise<void>(done => { finishCopy = done }))
     vi.stubGlobal("FormData", class { get(key: string) { return key === "name" ? "Alex" : "a@example.org" } })
-    vi.stubGlobal("navigator", { languages: ["en"], clipboard: { writeText: vi.fn().mockRejectedValue(new Error("denied")) } })
+    vi.stubGlobal("navigator", { languages: ["en"], clipboard: { writeText } })
+    vi.spyOn(portal, "portalJSON").mockResolvedValue({ url: "https://portal.invalid/invite/accept#stalled", expires_at: "2030-01-01T00:00:00Z" })
+    const { container, unmount } = await task("panel=invite")
+    await container.byTestId("mock-sheet-open")!.all().find(n => n.tagName === "FORM")!.emit("submit")
+    expect(writeText).toHaveBeenCalledTimes(1)
+    expect(container.byTestId("mock-sheet-open")?.textContent).toContain("https://portal.invalid/invite/accept#stalled")
+    expect(container.buttonsByText("Copy link").length).toBeGreaterThan(0)
+    await act(async () => { finishCopy?.(); await Promise.resolve() })
+    expect(container.buttonsByText("Copied").length).toBeGreaterThan(0)
+    expect(container.buttonsByText("Close")[0].getAttribute("data-variant")).toBe("default")
+    await unmount()
+  })
+
+  it("keeps the uncopied-link warning when the automatic copy is refused and lets the manual copy work", async () => {
+    const writeText = vi.fn().mockRejectedValueOnce(new Error("denied")).mockResolvedValue(undefined)
+    vi.stubGlobal("FormData", class { get(key: string) { return key === "name" ? "Alex" : "a@example.org" } })
+    vi.stubGlobal("navigator", { languages: ["en"], clipboard: { writeText } })
     vi.spyOn(portal, "portalJSON").mockResolvedValue({ url: "https://portal.invalid/invite/accept#example", expires_at: "2030-01-01T00:00:00Z" })
     const { container, unmount } = await task("panel=invite")
     await container.byTestId("mock-sheet-open")!.all().find(n => n.tagName === "FORM")!.emit("submit")
+    expect(writeText).toHaveBeenCalledTimes(1)
     expect.soft(document.activeElement?.textContent).toBe("Copy link")
+    expect(container.byTestId("mock-sheet-open")?.textContent).toContain("https://portal.invalid/invite/accept#example")
     await container.buttonsByText("Close")[0].click()
     const question = container.byTestId("sa-create-discard-dialog")!
     expect.soft(question.textContent).toContain("You haven't copied the invitation link. It won't be shown again.")
     expect.soft(question.getAttribute("data-close")).toBe("Close")
     expect.soft(container.byTestId("sa-create-discard-confirm")!.textContent).toBe("Close anyway")
+    await question.buttonsByText("Cancel")[0].click()
+    await container.buttonsByText("Copy link")[0].click()
+    expect(writeText).toHaveBeenCalledTimes(2)
+    expect(container.buttonsByText("Copied").length).toBeGreaterThan(0)
+    expect(container.buttonsByText("Close")[0].getAttribute("data-variant")).toBe("default")
     await unmount()
   })
 

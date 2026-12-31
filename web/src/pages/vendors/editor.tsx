@@ -23,7 +23,7 @@ import { CatalogPicker } from "./catalog"
 import type { Account, BillingMode, Directory, Entitlements, Model, Preset, Rate } from "./contract"
 import { presetDisplayName } from "./mainstream"
 import { AccountOptions, BaseAddress, EndpointFields, ProviderPicker, SettlementField, type InvalidVendorField } from "./options"
-import { Results, SaveFailure, type Report } from "./results"
+import { Results, SaveFailure, useInviteAvailable, type Report } from "./results"
 import { SelectionBar } from "./selection-bar"
 import { CONTROL_SCROLL_CLASS, useStickySpace } from "./sticky-space"
 import { useVendorWrite } from "./use-vendor-write"
@@ -145,6 +145,7 @@ function Editor({ missing, fullPage, account: current, accounts, directory, grou
   const [reading, setReading] = React.useState(false)
   const [busy, setBusy] = React.useState(false)
   const [interrupted, setInterrupted] = React.useState<Report[]>()
+  const invite = useInviteAvailable(directory, !!interrupted)
   const begin = useVendorWrite("/admin/api/entitlements")
   const [confirm, setConfirm] = React.useState(false)
   const [impact, setImpact] = React.useState({ routes: false, id: false })
@@ -644,7 +645,7 @@ function Editor({ missing, fullPage, account: current, accounts, directory, grou
     completed(reports)
   }
 
-  if (interrupted) return <Results fullPage={fullPage} reports={interrupted} directory={directory} added={!account} done={close} />
+  if (interrupted) return <Results fullPage={fullPage} reports={interrupted} directory={directory} added={!account} done={close} invite={invite} />
 
   function keep() {
     if (!current || !account || !refused) return

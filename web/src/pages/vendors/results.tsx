@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button"
 import { useI18n } from "@/i18n"
 import { useHeldDraft } from "@/lib/drafts"
 import { useRefresh } from "@/lib/use-refresh"
-import { PortalError, portalJSON, requestId } from "@/lib/portal"
+import { PortalError, portalJSON, requestId, usePortal } from "@/lib/portal"
 import { AccountSaveError, BlockedAddress } from "./actions"
 import { GrantReview } from "./grant-review"
 import { unresolvedGrants } from "./grants"
@@ -303,9 +303,23 @@ function Tested({ report, directory }: { report: Report; directory: Directory })
   </>
 }
 
-type ResultsProps = { fullPage?: boolean; reports: Report[]; directory: Directory; added?: boolean; done: () => void }
+type ResultsProps = { fullPage?: boolean; reports: Report[]; directory: Directory; added?: boolean; done: () => void; invite?: boolean }
 
-export function Results({ fullPage, reports, directory, added, done }: ResultsProps) {
+export type AuthInfo = { password?: boolean }
+export const validAuthInfo = (value: AuthInfo) =>
+  !!value && typeof value === "object" && (value.password === undefined || typeof value.password === "boolean")
+
+/** The People page only opens an invitation panel for local accounts with a non-admin group. */
+export function canInviteMembers(auth: AuthInfo | undefined, groups: Pick<Directory["groups"][number], "admin">[]) {
+  return auth?.password === true && groups.some(group => !group.admin)
+}
+
+export function useInviteAvailable(directory: Directory | undefined, enabled = true) {
+  const auth = usePortal<AuthInfo>(enabled && directory ? "/auth/info" : null, 0, validAuthInfo)
+  return canInviteMembers(auth.data, directory?.groups ?? [])
+}
+
+export function Results({ fullPage, reports, directory, added, done, invite }: ResultsProps) {
   const { t } = useI18n()
   const held = useHeldDraft()
   // In the first run, a new provider leads on to the next open step.
@@ -354,9 +368,9 @@ export function Results({ fullPage, reports, directory, added, done }: ResultsPr
       <Button ref={button} type="button" onClick={proceed} className="h-auto min-h-9 max-md:min-h-11 whitespace-normal">
         {next ? t("setup.next", t(next.label)) : t("vendors.done")}
       </Button>
-      <Button asChild variant="outline" className="h-auto min-h-9 max-md:min-h-11 whitespace-normal">
+      {invite && <Button asChild variant="outline" className="h-auto min-h-9 max-md:min-h-11 whitespace-normal">
         <a href="/people?panel=invite" data-testid="vendor-invite">{t("vendors.inviteMember")}</a>
-      </Button>
+      </Button>}
     </div>
   </div>
 }

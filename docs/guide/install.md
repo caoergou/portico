@@ -213,7 +213,7 @@ Use the administrator account you just created. You can skip creating groups, se
     - **Command line** (when available) → **Copy** → run in a terminal. If no computer is signed in, copy the install command first. [Installation guide](member-setup.md#command-line)
 4. **Verify setup** → select the key if asked → follow the prompt to send a short message. Check **My usage** by time and model. One message can create several billable requests.
 
-Later, you can invite a colleague on the same instance. No reinstall or migration is needed. For remote access, set up HTTPS as described below first. Only administrators can use the models you added, so share them first: in **Members** → **Groups & limits**, open the **Models** cell of **Default group**, select the models and save. Close the panel, switch to the **Members** tab and select **Invite**. Enter your colleague’s email, confirm **Default group** and select **Create invite link**.
+Later, you can invite a colleague on the same instance. No reinstall or migration is needed. For remote access, set up HTTPS as described below first. Only administrators can use the models you added, so share them first: in **Members** → **Groups & limits**, open the **Models** cell of **Default group**, select the models and save. Close the panel, switch to the **Members** tab and select **Invite**. Enter your colleague’s email, confirm **Default group** and select **Create invite link**. Creating the link copies it automatically; if the browser blocks copying, select **Copy link** and share it privately.
 
 ## Public URL, HTTPS reverse proxy, and trusted proxies
 
