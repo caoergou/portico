@@ -8,7 +8,7 @@ import { useI18n } from "@/i18n"
 import { pageValue } from "@/lib/list-query"
 import { useLastGood, usePortal } from "@/lib/portal"
 import { useTime, useZoneChange } from "@/lib/time-zone"
-import { useRefresh } from "@/lib/use-refresh"
+import { useReadBusy, useRefresh } from "@/lib/use-refresh"
 import { validBudgetPools, validEntitlements, type BudgetPool, type Entitlements } from "../people/data"
 import { useGroupNames } from "../people/service-writes"
 import { fundingName } from "./funding"
@@ -38,6 +38,8 @@ type Props = {
   /** Counts up when the refresh button of the page was used. */
   refresh: number
   onRows?: (rows: BillingEntry[]) => void
+  /** Called while the report or the budget pools are reading, for the refresh button of the page. */
+  onBusy?: (busy: boolean) => void
   write: (values: Record<string, string>, state?: Record<string, unknown>) => void
   open: (id: string) => void
 }
@@ -50,6 +52,7 @@ export function BillingView({
   defaultBounds,
   refresh,
   onRows,
+  onBusy,
   write,
   open,
 }: Props) {
@@ -64,6 +67,7 @@ export function BillingView({
   const { groupName } = useGroupNames(useLastGood(pools)?.pools)
 
   useRefresh(refresh, () => { report.reload(); pools.reload() })
+  useReadBusy(onBusy, report.loading || !!report.refreshing || pools.loading || !!pools.refreshing)
 
   const data = useLastGood(report)
   const updating = !!data && report.loading
