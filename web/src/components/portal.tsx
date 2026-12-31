@@ -35,29 +35,31 @@ type PageProps = {
 export function PortalPage({ title, titleCopy, back, status, refresh, actions, testId, description, state, children, ...rest }: PageProps) {
   const mobileSlot = React.useContext(PortalMobileSlot)
   const heading = <Heading level={1} className="min-w-0 wrap-anywhere">{title}</Heading>
+  // A page with a back link stacks its status and actions on their own phone rows; other pages keep them beside the title when they fit.
+  const stackRows = !!back
   return (
     <div data-testid={testId} data-state={state} className="h-full min-w-0 overflow-auto scrollbar-gutter-stable text-sm" {...rest}>
-      <header className="sticky top-0 z-20 border-b bg-background px-4 py-3 lg:px-6">
-        <div className="flex min-h-9 w-full max-w-280 flex-wrap items-center gap-3 max-md:gap-x-2">
-          {/* The refresh button stays beside the title: before it moves, the note goes below the title and the actions go below both. */}
-          <div className={cn("flex min-w-0 flex-auto items-center gap-3 max-md:gap-x-2", back && "flex-wrap", back && !status && "max-sm:contents")}>
-            <div className={cn("me-auto flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1", back && !status && "max-sm:contents")}>
+      <header className="sticky top-0 z-20 border-b bg-background px-4 py-3 max-sm:py-2 lg:px-6">
+        <div className="flex min-h-9 w-full max-w-280 flex-wrap items-center gap-3 max-md:gap-x-2 max-sm:gap-x-0.5! max-sm:gap-y-1">
+          {/* On a phone the wrappers step aside: the back link is an icon and shares the first row with the title and refresh, the status follows, and the actions take the last row. */}
+          <div className={cn("flex min-w-0 flex-auto items-center gap-3 max-md:gap-x-2 max-sm:contents", back && "flex-wrap")}>
+            <div className="me-auto flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 max-sm:contents">
               {mobileSlot}
-              {back && <Button variant="link" className={cn("px-0", !status && "max-sm:me-auto")} asChild>
+              {back && <Button variant="link" className="px-0 max-sm:order-2 max-sm:w-11 max-sm:shrink-0 max-sm:justify-center" asChild>
                 <a href={back.href} onClick={back.onClick ? (event => {
                   if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
                   event.preventDefault()
                   back.onClick!()
-                }) : undefined}><ArrowLeftIcon />{back.label}</a>
+                }) : undefined}><ArrowLeftIcon /><span className="max-sm:sr-only">{back.label}</span></a>
               </Button>}
-              <div className={cn("min-w-0", back && "max-sm:order-last max-sm:basis-full")}>
+              <div className={cn("min-w-0 max-sm:order-3 max-sm:grow", stackRows && "max-sm:basis-0")}>
                 {titleCopy ? <CopyName key={titleCopy} name={titleCopy} size="icon">{heading}</CopyName> : heading}
               </div>
-              {status && <div className="text-xs text-muted-foreground">{status}</div>}
+              {status && <div className={cn("text-xs text-muted-foreground max-sm:order-5 max-sm:min-w-0", stackRows && "max-sm:basis-full")}>{status}</div>}
             </div>
-            {refresh && <RefreshButton {...refresh} last={!actions} />}
+            {refresh && <RefreshButton {...refresh} last={!actions} className="max-sm:order-4" />}
           </div>
-          {actions && <div className="flex min-w-0 flex-wrap items-center gap-2 [&>[data-variant=ghost]:last-child]:-me-2.5">{actions}</div>}
+          {actions && <div className={cn("flex min-w-0 flex-wrap items-center gap-2 max-sm:order-6", stackRows && "max-sm:basis-full", "[&>[data-variant=ghost]:last-child]:-me-2.5")}>{actions}</div>}
         </div>
       </header>
       <div className="min-w-0 px-4 py-5 lg:px-6">

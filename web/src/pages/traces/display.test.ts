@@ -265,6 +265,16 @@ describe("the list of requests and its chart", () => {
     expect(render(createElement(Volume, { summary: { ...summary, failed: 0, stopped: 2 } }))).toContain("</span>Canceled / refused<")
   })
 
+  it("keeps a week of daily bars on a phone without a horizontal scrollbar", () => {
+    const at = (day: number) => new Date(Date.UTC(2026, 11, day)).toISOString()
+    const buckets = Array.from({ length: 7 }, (_, i) => ({ time: at(1 + i), end: at(2 + i), calls: i + 1, failed: 0, unknown: 0 }))
+    const html = render(createElement(Volume, { summary: { calls: 28, failed: 0, unknown: 0, buckets } }))
+    const row = html.match(/<div class="flex w-full justify-between[^"]*"/)?.[0] ?? ""
+    expect(row).toContain("max-sm:w-max")
+    // Seven 44px bars and six 2px gaps fit the 329px content width left by the page padding at 375px.
+    expect(row).toContain("max-sm:gap-0.5")
+  })
+
   it("uses the same opaque colors for each request outcome and its legend", () => {
     const counts = { calls: 3, failed: 1, unknown: 1 }
     const html = render(createElement(Volume, { summary: { ...counts, buckets: [{ ...summary.buckets[0], ...counts }] } }))

@@ -35,6 +35,8 @@ it("names the provider in the page header and offers one clear path to add model
   expect(header).toMatch(/<h1[^>]*>Lab A<\/h1>/)
   expect(header).toContain("Working")
   expect(header).toContain("1 of 40 requests failed in the last 24 hours (2.5%)")
+  // The status stays on one line on a phone, where the failure link wraps its text instead of its row.
+  expect(header).toContain('<span class="flex min-w-0 items-center gap-x-3">')
   expect(header).toContain('href="/traces?status=provider_failure&amp;type=model&amp;account=a&amp;from=2026-12-23T08%3A00%3A00Z&amp;to=2026-12-24T08%3A00%3A00Z"')
   expect(header).toContain("Edit provider")
 })
