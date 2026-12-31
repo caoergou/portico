@@ -7,6 +7,7 @@ const { h, load, mount, network, markup, failure, settle, act, plainPages } = re
 plainPages.sheet = new RegExp(plainPages.sheet.source + '|pages/vendors\\.tsx$')
 
 plainPages.dialog = new RegExp(plainPages.dialog.source + '|pages/vendors/catalog\\.tsx$')
+plainPages.select = /\/src\/pages\/(models|tools|cli|reference|keys|people\/(group|panel|member))|pages\/vendors\/catalog\.tsx$/
 
 const presets = Array.from({ length: 24 }, (_, i) => ({
   id: 'lab' + i, name: 'Lab ' + i, model_catalog: true,
@@ -465,7 +466,8 @@ test('#28 a catalog model binding rules out batch adoption for that provider ID'
   await action('apply-suggestions').click()
   const bound = page.by('data-model-id', 'a')
   assert.match(bound.textContent, /gpt-5\.4/)
-  assert.ok(bound.by('data-testid', 'vendor-adopt-suggested-rate'))
+  assert.equal(bound.by('data-testid', 'vendor-adopt-suggested-rate'), undefined)
+  assert.doesNotMatch(bound.textContent, /Use detected/)
 })
 
 test('#28 filtering and folding preserve unsaved edits through a batch, cancel discards them', async t => {
@@ -2460,6 +2462,61 @@ test('earlier models are counted once and can be found, filtered and picked with
   await page.button('Hide added').click()
   assert.equal(earlier(1).getAttribute('aria-expanded'), 'false')
   assert.equal(row('lab-1').tags('input')[0].checked, true)
+})
+
+test('sorting drops the cleared earlier pick and unticked manual entries', async t => {
+  const { AccountDetail } = await load('pages/vendors/detail.tsx')
+  const upstream = ['lab-1', 'lab-2', 'lab-3', 'lab/model'].map(id => ({ id }))
+  const page = await mount(t, AccountDetail, { directory, account: { ...account, deployments: [], sync_state: { upstream } }, changed() {} })
+  const earlier = (n = 2) => page.by('aria-label', 'Earlier models')?.by('aria-label', `Earlier models (${n})`)
+  const row = id => page.by('data-model-id', id)
+  const rows = () => page.all(n => n.attrs.has('data-model-id')).map(n => n.getAttribute('data-model-id'))
+  await earlier().click()
+  await row('lab-1').tags('input')[0].click()
+  await earlier(2).click()
+  assert.equal(earlier(1).textContent, 'Earlier models1')
+  await earlier(1).click()
+  await page.by('data-chip', 'lab-1').click()
+  assert.ok(row('lab-1'))
+  assert.equal(earlier(1).getAttribute('aria-expanded'), 'true')
+  await page.by('data-option', 'newest').click()
+  assert.equal(row('lab-1'), undefined)
+  assert.equal(earlier(2).getAttribute('aria-expanded'), 'false')
+  await page.by('aria-label', 'Model ID at the provider').input('by-hand')
+  await page.button('Add').click()
+  assert.equal(rows()[0], 'by-hand')
+  await row('by-hand').tags('input')[0].click()
+  assert.equal(rows().at(-1), 'by-hand')
+  await page.by('data-option', 'price').click()
+  assert.equal(row('by-hand'), undefined)
+})
+
+test('unchecked preset fallbacks stay below recommended rows and a picked one moves above them', async t => {
+  const { AccountDetail } = await load('pages/vendors/detail.tsx')
+  const qwen = { id: 'qwen', name: 'Qwen', group: 'cloud', model_catalog: true,
+    deployments: [{ model: 'suggested-model', protocol: 'openai-chat', base_url: 'https://lab.invalid/v1' }] }
+  network(t, ({ path }) => {
+    assert.equal(path, '/admin/api/model-catalog')
+    return { available: true, models: [{ provider_id: 'qwen', model: { id: 'qwen4-max', name: 'Qwen 4 Max', release_date: '2026-12-01',
+      context: 1000, max_output: 200, tool_call: true, input_per_mtok: 1, output_per_mtok: 2 } }] }
+  })
+  const page = await mount(t, AccountDetail, {
+    directory: { ...directory, presets: [qwen] },
+    account: { ...account, provider: 'qwen', deployments: [] }, changed() {},
+  })
+  await act(() => new Promise(done => setTimeout(done, 260)))
+  const rows = () => page.all(n => n.attrs.has('data-model-id')).map(n => n.getAttribute('data-model-id'))
+  assert.ok(rows().includes('qwen4-max'))
+  assert.ok(rows().includes('suggested-model'))
+  assert.ok(rows().indexOf('qwen4-max') < rows().indexOf('suggested-model'))
+  assert.match(page.textContent, /Recommended/)
+  const box = () => page.by('data-model-id', 'suggested-model').tags('input')[0]
+  await box().click()
+  assert.equal(rows()[0], 'suggested-model')
+  await box().click()
+  assert.ok(rows().indexOf('qwen4-max') < rows().indexOf('suggested-model'))
+  await page.by('data-option', 'newest').click()
+  assert.ok(rows().indexOf('qwen4-max') < rows().indexOf('suggested-model'))
 })
 
 test('manual binding searches the whole catalog and accepts an unknown ID', async t => {

@@ -3,8 +3,9 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, expect, it, vi } from "vitest"
 import { I18nProvider } from "@/i18n"
 import { CatalogPicker, ModelFacts } from "./catalog"
+import { resetForSort, splitCatalogExtras } from "./catalog-list"
 import type { Account, Directory, Model, Outcome } from "./contract"
-import { AccountDetail } from "./detail"
+import { AccountDetail, savedRouteFallbackRate } from "./detail"
 import { BlockedAddress } from "./actions"
 import type { CatalogModel } from "./mainstream"
 import { mergeOutcomes, needsRetest, verdict } from "./outcome"
@@ -58,6 +59,68 @@ it("names abilities in words, and calls none of them unknown only when that is s
 const picker = (model: CatalogModel, extra = {}, locale = "en") => render(h(CatalogPicker, {
   base: "", snapshot: [model], selected: [], prices: new Map(), setPrices: vi.fn(), change: vi.fn(), ...extra,
 }), locale)
+
+it("clears the earlier group and unticked manual picks when the sort changes", () => {
+  expect(resetForSort(new Set(["kept"]), ["kept", "cleared"])).toEqual({ openSelection: undefined, entered: ["kept"] })
+  expect(resetForSort(new Set(), ["cleared"])).toEqual({ openSelection: undefined, entered: [] })
+  const extras = [{ id: "picked" }, { id: "preset-fallback" }]
+  expect(splitCatalogExtras(extras, new Set(["picked"])))
+    .toEqual({ added: [{ id: "picked" }], remaining: [{ id: "preset-fallback" }] })
+})
+
+it("puts a user-added non-catalog model above recommended rows", () => {
+  const model = (id: string): CatalogModel => ({ id, release_date: "2026-01-01", context: 1000, input_per_mtok: 1, output_per_mtok: 2, tool_call: true })
+  const html = render(h(CatalogPicker, {
+    snapshot: [model("qwen4-max"), model("glm-5")],
+    selected: ["custom-model"], base: "", change: vi.fn(), prices: new Map(), setPrices: vi.fn(),
+  }))
+  const ids = [...html.matchAll(/data-model-id="([^"]+)"/g)].map(match => match[1])
+  const titles = (page: string) => [...page.matchAll(/<section aria-label="([^"]*)"/g)].map(match => match[1])
+  expect(ids.indexOf("custom-model")).toBeLessThan(ids.indexOf("qwen4-max"))
+  expect(titles(html).slice(0, 2)).toEqual(["Not in the catalog", "Recommended"])
+  expect(titles(render(h(CatalogPicker, {
+    snapshot: [model("qwen4-max")], selected: ["custom-model"], base: "", change: vi.fn(), prices: new Map(), setPrices: vi.fn(),
+  }), "zh-CN")).slice(0, 2)).toEqual(["目录之外", "推荐"])
+})
+
+it("hides a bound model's own catalog price and suggested rate while keeping an explicit override", () => {
+  const bound = { id: "ep-bound", release_date: "2026-08-26", input_per_mtok: 0.55, output_per_mtok: 2.19 }
+  const baseModels = new Map([["ep-bound", "base-model"]])
+  const html = picker(bound, { selected: ["ep-bound"], baseModels, setBaseModels: vi.fn() })
+  expect(html).toContain("Base: base-model")
+  expect(html).not.toContain("0.55 / 2.19")
+  expect(html).toContain("—")
+  const own = picker(bound, { selected: ["ep-bound"], baseModels, setBaseModels: vi.fn(),
+    prices: new Map([["ep-bound", { currency: "USD", input_microdollars_per_1m: 3_000_000, output_microdollars_per_1m: 4_000_000 }]]) })
+  expect(own).toContain("3.00 / 4.00")
+  expect(own).not.toContain("0.55 / 2.19")
+  expect(picker(bound)).toContain("0.55 / 2.19")
+  const relay: CatalogModel = { id: "relay-model", name: "Relay", suggested_rate_card: { currency: "USD", input_microdollars_per_1m: 1_500_000, output_microdollars_per_1m: 6_000_000 } }
+  expect(picker(relay)).toContain('data-testid="vendor-adopt-suggested-rate"')
+  const suggestedBound = picker(relay, { selected: ["relay-model"], baseModels: new Map([["relay-model", "base-model"]]), setBaseModels: vi.fn() })
+  expect(suggestedBound).not.toContain('data-testid="vendor-adopt-suggested-rate"')
+  expect(suggestedBound).not.toContain("Use detected")
+})
+
+it("stops a bound route from falling back to its own model's catalog price", () => {
+  const account: Account = {
+    id: "a", name: "A", revision: 4, base_url: "https://provider.invalid", default_groups: [], auto_sync: false,
+    sync_state: { upstream: [{ id: "orig", input_per_mtok: 99, output_per_mtok: 99, context: 8000 }] },
+    deployments: [{ id: "r", name: "R", enabled: true, priority: 1, revision: 1, protocol: "openai-chat",
+      public_model: "alias", upstream_model: "orig", base_model: "base-model" }],
+  }
+  const detail = (route_stats: Directory["route_stats"]) => render(h(AccountDetail, {
+    account, directory: { ...directory, channel_status: { r: { state: "ready" } }, route_stats },
+    edit: vi.fn(), refresh: vi.fn(), complete: vi.fn(), changed: vi.fn(), saved: vi.fn(),
+  }))
+  expect(detail({})).not.toContain("99.00")
+  expect(detail({ r: { price: { currency: "USD", input: 7, output: 9, source: "base_model", base_model: "base-model" } } }))
+    .toContain("$7.00 / $9.00")
+  const card = { id: "orig", input_per_mtok: 99, output_per_mtok: 99 }
+  expect(savedRouteFallbackRate(card, "base-model", "orig")).toEqual({ currency: "USD" })
+  expect(savedRouteFallbackRate(card, undefined, "orig")).toMatchObject({ input_microdollars_per_1m: 99_000_000, output_microdollars_per_1m: 99_000_000 })
+  expect(savedRouteFallbackRate(undefined, undefined, "orig")).toEqual({ currency: "USD" })
+})
 
 it("shows the release date as precisely as it is known, and the price with its unit", () => {
   const priced = picker({ id: "test", release_date: "2026-08-26", input_per_mtok: 0.55, output_per_mtok: 2.19 })

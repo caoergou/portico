@@ -86,6 +86,19 @@ export function sortModels(models: CatalogModel[], sort: Sort): CatalogModel[] {
   return [...models].sort((a, b) => Number(last.get(a)) - Number(last.get(b)) || newestFirst(a, b))
 }
 
+/** Picked non-catalog rows stand above the catalog; unchecked fallbacks stay at its end. */
+export function splitCatalogExtras(extras: CatalogModel[], selected: ReadonlySet<string>) {
+  const added: CatalogModel[] = []
+  const remaining: CatalogModel[] = []
+  for (const model of extras) (selected.has(model.id) ? added : remaining).push(model)
+  return { added, remaining }
+}
+
+/** A sort change closes the earlier group and forgets manual picks that are no longer ticked. */
+export function resetForSort(selected: ReadonlySet<string>, entered: readonly string[]) {
+  return { openSelection: undefined, entered: entered.filter(id => selected.has(id)) }
+}
+
 /** The default view promotes recommendations. Explicit sorts keep their own order within each lifecycle. */
 export function partitionCatalog(sorted: CatalogModel[], sort: Sort, recommended: ReadonlyMap<string, string>,
   selected: ReadonlySet<string> = new Set(), filtered = false) {
