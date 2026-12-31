@@ -45,7 +45,7 @@ docker compose exec tollarch tollarch-server setup-token
 
 邀请远程成员前，先配置 HTTPS 反向代理。代理转发到 `127.0.0.1:8080`，传递公开 `Host` 和协议，并关闭响应缓冲以支持流式输出。Tollarch 的 HTTP 端口应继续只监听回环地址。在 `.env` 中将 `TOLLARCH_PUBLIC_URL` 设为 HTTPS 源地址，例如 `https://ai.example.com`。首次安装且使用本地账号时，从该地址打开 `/setup`。在 `.env` 中将 `TOLLARCH_TRUSTED_PROXIES` 设为 Tollarch 看到的反向代理地址或网段（逗号分隔，例如 `127.0.0.1/32` 或内网反代 CIDR），并让反代传递 `X-Forwarded-For` 或 `X-Real-IP`，使登录、首次设置与接入码限流按真实客户端分别计数，避免所有请求共用反代地址。
 
-可选配置及默认值见 `.env.example`。留空使用默认值。`TOLLARCH_PORT` 可修改主机端口，默认 `8080`。修改后运行 `docker compose up -d` 生效。
+可选配置及默认值见 `.env.example`。留空使用默认值。`TOLLARCH_PORT` 可修改主机端口，默认 `8080`。若修改了 `TOLLARCH_PORT` 且直接通过该宿主机端口访问（前面没有反向代理），请在该端口打开 `/setup` 或将 `TOLLARCH_PUBLIC_URL` 设为匹配的地址（例如 `http://localhost:<端口>`），因为容器内的 Tollarch 无法获知宿主机映射端口。修改后运行 `docker compose up -d` 生效。
 
 ## 使用 OIDC 登录
 
@@ -55,7 +55,7 @@ docker compose exec tollarch tollarch-server setup-token
 
 ## 备份凭证密钥
 
-首次设置成功后，从页面下载凭证密钥，下载机会只有一次。把它保存在主机和数据卷之外、限制访问的密钥库中。若自行设置了 `TOLLARCH_CREDENTIAL_SEAL_KEY`，请备份该值。保留 `tollarch-keys` 和 `tollarch-data` 两个卷：自动生成的密钥位于 `tollarch-keys`，丢失封存密钥后，Tollarch 无法解密已经保存的上游凭证或代理密钥。
+首次设置成功后，从页面下载凭证密钥。下载只有一次：第二次请求 `POST /setup/backup` 会返回 `404`，下载前重启 Tollarch 也会返回 `404`。关闭页面只会隐藏下载按钮，该备份仍可由已登录的管理员会话获取，直到完成下载或重启 Tollarch。如果错过了下载，可用 `docker compose cp tollarch:/keys/credential-key tollarch-credential-key.txt`（使用 `docker run` 时用 `docker cp <container>:/keys/credential-key tollarch-credential-key.txt`）从 `tollarch-keys` 卷复制出同一把密钥，存入主机和数据卷之外、限制访问的密钥库后删除本地副本。若自行设置了 `TOLLARCH_CREDENTIAL_SEAL_KEY`，请备份该值。保留 `tollarch-keys` 和 `tollarch-data` 两个卷：自动生成的密钥位于 `tollarch-keys`，丢失封存密钥后，Tollarch 无法解密已经保存的上游凭证或代理密钥。
 
 ## 接入内网模型
 

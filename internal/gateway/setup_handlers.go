@@ -48,6 +48,16 @@ func setupAssets(fsys fs.FS) map[string]bool {
 	return paths
 }
 
+const setupAttemptCooldown = 2 * time.Second
+
+func setupWaitMessage(wait time.Duration) string {
+	secs := retryAfterSeconds(wait)
+	if secs == "1" {
+		return "Wait 1 second and try again."
+	}
+	return "Wait " + secs + " seconds and try again."
+}
+
 // PrepareSetup must run before HTTP starts.
 func (g *Gateway) PrepareSetup(ctx context.Context, dir, secret, backup string) error {
 	if g.Access.IdentityRepo() == nil {
@@ -103,7 +113,7 @@ func (g *Gateway) PrepareSetup(ctx context.Context, dir, secret, backup string) 
 	if err != nil {
 		return err
 	}
-	s.expires = time.Now().Add(setupfiles.TokenLifetime)
+	s.expires = g.router().nowTime().Add(setupfiles.TokenLifetime)
 	s.attempts = make(map[string]time.Time)
 	s.active.Store(true)
 	s.expiryTimer = time.AfterFunc(time.Until(s.expires), func() {
@@ -122,6 +132,15 @@ func (g *Gateway) localSession(publicURL, secret string) *auth.Manager {
 	mgr := auth.NewLocalSession(publicURL, secret)
 	mgr.UseSessions(g.Access.IdentityRepo().Session)
 	return mgr
+}
+
+// HasFixedPublicURL reports whether a public URL is already fixed by
+// configuration or by completed first-run setup.
+func (g *Gateway) HasFixedPublicURL() bool {
+	if g.Cfg.PublicURLConfigured {
+		return true
+	}
+	return g.setup != nil && !g.setup.active.Load()
 }
 
 func (s *setupState) removeToken() error {
@@ -269,8 +288,11 @@ func (g *Gateway) handleSetup(w http.ResponseWriter, r *http.Request) {
 	}
 	id := w.Header().Get("X-Tollarch-Request-Id")
 	in.Token = strings.TrimSpace(in.Token)
-	status, code, message, user, backup := g.finishSetup(r.Context(), in.Token, publicURL, in.Name, in.Email, in.Password, id, g.clientPeer(r))
+	status, code, message, user, backup, retryAfter := g.finishSetup(r.Context(), in.Token, publicURL, in.Name, in.Email, in.Password, id, g.clientPeer(r))
 	if status != 200 {
+		if status == http.StatusTooManyRequests && retryAfter > 0 {
+			w.Header().Set("Retry-After", retryAfterSeconds(retryAfter))
+		}
 		setupError(w, status, code, message)
 		return
 	}
@@ -279,38 +301,45 @@ func (g *Gateway) handleSetup(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]bool{"backup_available": backup})
 }
 
-func (g *Gateway) finishSetup(ctx context.Context, token, publicURL, name, email, password, id, source string) (int, string, string, string, bool) {
+func (g *Gateway) finishSetup(ctx context.Context, token, publicURL, name, email, password, id, source string) (int, string, string, string, bool, time.Duration) {
 	s := g.setup
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if !s.active.Load() {
-		return 404, "not_found", "Setup is closed.", "", false
+		return 404, "not_found", "Setup is closed.", "", false, 0
 	}
-	now := time.Now()
+	now := g.router().nowTime()
 	if !now.Before(s.expires) || s.token == "" {
 		s.clearToken()
-		return 410, "token_expired", "Restart Tollarch to get a new setup code.", "", false
+		return 410, "token_expired", "Restart Tollarch to get a new setup code.", "", false, 0
 	}
-	if now.Before(s.attempts[source]) {
-		return 429, "try_later", "Wait and try again.", "", false
+	if until := s.attempts[source]; now.Before(until) {
+		wait := until.Sub(now)
+		return 429, "try_later", setupWaitMessage(wait), "", false, wait
 	}
 	if subtle.ConstantTimeCompare([]byte(token), []byte(s.token)) != 1 {
 		if len(s.attempts) >= 4096 {
+			var earliest time.Time
 			for key, until := range s.attempts {
 				if !now.Before(until) {
 					delete(s.attempts, key)
+					continue
+				}
+				if earliest.IsZero() || until.Before(earliest) {
+					earliest = until
 				}
 			}
 			if len(s.attempts) >= 4096 {
-				return 429, "try_later", "Wait and try again.", "", false
+				wait := earliest.Sub(now)
+				return 429, "try_later", setupWaitMessage(wait), "", false, wait
 			}
 		}
-		s.attempts[source] = now.Add(2 * time.Second)
-		return 403, "invalid_token", "Check the setup code and try again.", "", false
+		s.attempts[source] = now.Add(setupAttemptCooldown)
+		return 403, "invalid_token", "Check the setup code and try again.", "", false, 0
 	}
 	user := "local:" + rand.Text()
 	if err := g.Access.IdentityRepo().CreateFirstAdmin(ctx, user, name, email, auth.HashPassword(password), publicURL, id); err != nil {
-		return 500, "setup_failed", "Check storage and try again.", "", false
+		return 500, "setup_failed", "Check storage and try again.", "", false, 0
 	}
 	s.expiryTimer.Stop()
 	s.clearToken()
@@ -319,7 +348,7 @@ func (g *Gateway) finishSetup(ctx context.Context, token, publicURL, name, email
 	g.Auth = g.localSession(publicURL, s.secret)
 	s.owner = user
 	s.active.Store(false)
-	return 200, "", "", user, s.backup != ""
+	return 200, "", "", user, s.backup != "", 0
 }
 
 func (g *Gateway) handleSetupBackup(w http.ResponseWriter, r *http.Request) {

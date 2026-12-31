@@ -6,9 +6,10 @@ import { Heading } from "@/components/heading"
 import { Button } from "@/components/ui/button"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { selectOnArrow } from "@/lib/select-on-arrow"
-import { useI18n } from "@/i18n"
+import { waitDuration, type Translate } from "@/lib/time"
+import { useI18n, type Locale } from "@/i18n"
 import { AccountError, AccountPage, Field, NewPassword, useAccountAction } from "./signin/account"
-import { backupFile, configuredOrigin, createAdmin, markStartup, setupCommands, setupMessage, startupSteps } from "./setup/data"
+import { backupFile, configuredOrigin, createAdmin, markStartup, setupCommands, SetupError, setupMessage, startupSteps } from "./setup/data"
 
 const methods = ["docker", "compose", "binary"] as const
 type Method = typeof methods[number]
@@ -58,8 +59,16 @@ function clearSecrets(form: HTMLFormElement | null) {
   form?.querySelectorAll<HTMLInputElement>('input[name="token"],input[name="password"]').forEach(el => { el.value = "" })
 }
 
+export function setupErrorMessage(error: Error, complete: { backup: boolean } | undefined, locale: Locale, t: Translate): string {
+  if (complete) return t("setup.downloadFailed")
+  if (error instanceof SetupError && error.status === 429 && error.retryAfter !== undefined) {
+    return t("setup.wait", waitDuration(error.retryAfter, locale, t))
+  }
+  return t(setupMessage(error))
+}
+
 export default function Setup() {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const [complete, setComplete] = React.useState<{ backup: boolean }>()
   const { pending, error, run } = useAccountAction()
   const [visible, setVisible] = React.useState(false)
@@ -183,7 +192,7 @@ export default function Setup() {
           <Button asChild variant="outline"><a href="/" ref={next}>{t("setup.open")}</a></Button>
         </>
       )}
-      {error && <AccountError error={error} message={t(complete ? "setup.downloadFailed" : setupMessage(error))} />}
+      {error && <AccountError error={error} message={setupErrorMessage(error, complete, locale, t)} />}
       {error && !complete && !closed && setupMessage(error) === "setup.closed" && (
         <Button asChild variant="outline"><a href="/signin">{t("signin.submit")}</a></Button>
       )}

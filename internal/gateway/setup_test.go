@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -487,4 +488,58 @@ func TestSetupPasswordBackoffBySource(t *testing.T) {
 	if len(g.setup.login.failures) != 1 {
 		t.Fatal("successful logins should not create failure records")
 	}
+}
+
+func TestSetupRateLimitRetryAfter(t *testing.T) {
+	t.Run("per-source cooldown reports remaining seconds and clears after Retry-After", func(t *testing.T) {
+		g, h, _, token := setupFixture(t)
+		now := time.Now()
+		g.SetRouterClock(func() time.Time { return now })
+
+		expectSetupStatus(t, setupSubmit(h, "wrong", setupOrigin), http.StatusForbidden)
+		limited := setupSubmit(h, token, setupOrigin)
+		expectSetupStatus(t, limited, http.StatusTooManyRequests)
+		raw := limited.Header().Get("Retry-After")
+		secs, err := strconv.Atoi(raw)
+		if err != nil || secs <= 0 || time.Duration(secs)*time.Second > 2*time.Second {
+			t.Fatalf("Retry-After = %q, want positive integer seconds <= 2", raw)
+		}
+		if !strings.Contains(limited.Body.String(), "try_later") || !strings.Contains(limited.Body.String(), raw) {
+			t.Fatalf("429 body = %s, want try_later mentioning %s seconds", limited.Body.String(), raw)
+		}
+
+		// Halfway through the cooldown, Retry-After rounds up the remaining wait to 1s.
+		now = now.Add(1500 * time.Millisecond)
+		mid := setupSubmit(h, token, setupOrigin)
+		expectSetupStatus(t, mid, http.StatusTooManyRequests)
+		if got := mid.Header().Get("Retry-After"); got != "1" {
+			t.Fatalf("mid-window Retry-After = %q, want %q", got, "1")
+		}
+
+		// After the reported Retry-After elapses, the correct attempt succeeds.
+		now = now.Add(time.Second)
+		expectSetupStatus(t, setupSubmit(h, token, setupOrigin), http.StatusOK)
+	})
+
+	t.Run("full attempts table still sends positive Retry-After within window", func(t *testing.T) {
+		g, h, _, token := setupFixture(t)
+		now := time.Now()
+		g.SetRouterClock(func() time.Time { return now })
+		g.setup.mu.Lock()
+		for i := range 4096 {
+			g.setup.attempts["peer-"+strconv.Itoa(i)] = now.Add(2 * time.Second)
+		}
+		g.setup.mu.Unlock()
+
+		limited := setupSubmitFrom(h, "wrong", setupOrigin, "192.0.2.99:5000")
+		expectSetupStatus(t, limited, http.StatusTooManyRequests)
+		raw := limited.Header().Get("Retry-After")
+		secs, err := strconv.Atoi(raw)
+		if err != nil || secs <= 0 || time.Duration(secs)*time.Second > 2*time.Second {
+			t.Fatalf("full-table Retry-After = %q, want positive integer seconds <= 2", raw)
+		}
+
+		now = now.Add(time.Duration(secs) * time.Second)
+		expectSetupStatus(t, setupSubmitFrom(h, token, setupOrigin, "192.0.2.99:5000"), http.StatusOK)
+	})
 }
