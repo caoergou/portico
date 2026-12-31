@@ -38,6 +38,13 @@ function isEgressBlockedReport(report: Report) {
   return probeMarkedBlocked || report.syncError instanceof BlockedAddress
 }
 
+// The automatic refresh after a save repeats the provider call that the test
+// just made. Its failure does not explain a failed test, whose own result and
+// request ID already say what happened.
+function testFailed(report: Report) {
+  return !!report.results?.some(r => r.deployments.some(d => d.status === "probe_failed"))
+}
+
 // The gateway returns one row per selected model. A failed test counts
 // the entire model once, even when a sibling protocol passed.
 function PublishSummary({ rows }: { rows: Outcome[] }) {
@@ -319,6 +326,7 @@ export function Results({ fullPage, reports, directory, added, done }: ResultsPr
     {reports.map((report, i) => {
       const savedBlockedEgress = isEgressBlockedReport(report)
       const syncBlocked = report.syncError instanceof BlockedAddress
+      const failedTest = testFailed(report)
       return <section key={i} className="space-y-2">
         <Heading level={3}>{report.name}</Heading>
         {savedBlockedEgress ? (
@@ -335,7 +343,7 @@ export function Results({ fullPage, reports, directory, added, done }: ResultsPr
             {syncBlocked ? (
               <p className="text-warning">{t("vendors.egress")}</p>
             ) : (
-              !!report.syncError && <><p>{t("vendors.syncError")}</p><PortalErrorView error={report.syncError} /></>
+              !!report.syncError && !failedTest && <><p>{t("vendors.syncError")}</p><PortalErrorView error={report.syncError} /></>
             )}
           </>
         )}
