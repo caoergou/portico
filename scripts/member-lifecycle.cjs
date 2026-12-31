@@ -1395,6 +1395,150 @@ test('a link to a model that is gone says so, and closing it leaves the list', a
   assert.ok(ui.el.by('data-model', 'a'));
 });
 
+const trialModels = ['a', 'b', 'c'].map(id => ({ id, name: id, availability: 'ready', client_protocols: ['openai-chat'] }));
+
+test('a model trial prompt asks before closing, keeps it on Cancel and drops it on discard', async t => {
+  const { default: Connect } = await load('pages/connect.tsx');
+  const ui = await mount(t, null, { api: memberApi(trialModels) });
+  keySheetHost(t, ui);
+  panelHistory(ui.win, '/connect?q=');
+  await ui.render(h(Connect, { hash: '#connect' }));
+  const row = id => ui.el.by('data-model', id).all(n => n.getAttribute('aria-haspopup') === 'dialog')[0];
+  const field = () => openPanel(ui).by('aria-label', 'Enter a short message');
+  const dialog = () => ui.doc.body.by('data-dialog', '');
+  const close = () => openPanel(ui).by('aria-label', 'Close').click();
+  await row('a').click();
+  assert.equal(field().value, 'Say hello in one sentence.');
+  await close();
+  await later(5);
+  assert.ok(!openPanel(ui));
+  assert.equal(dialog(), undefined);
+  assert.equal(address(ui), '/connect?q=');
+  await row('a').click();
+  await field().input('a custom prompt');
+  await close();
+  assert.match(dialog()?.textContent ?? '', /Discard your input\?You will lose the message you entered\./);
+  assert.equal(new URLSearchParams(ui.win.location.search).get('details'), 'a');
+  assert.equal(ui.win.dispatchEvent(new Event('beforeunload', { cancelable: true })), false);
+  await ui.doc.body.button('Keep editing').click();
+  assert.equal(dialog(), undefined);
+  assert.equal(field().value, 'a custom prompt');
+  assert.equal(new URLSearchParams(ui.win.location.search).get('details'), 'a');
+  await close();
+  await ui.doc.body.button('Discard changes').click();
+  await later(5);
+  assert.ok(!openPanel(ui));
+  assert.equal(dialog(), undefined);
+  assert.equal(address(ui), '/connect?q=');
+  assert.equal(ui.win.dispatchEvent(new Event('beforeunload', { cancelable: true })), true);
+  await row('a').click();
+  assert.equal(field().value, 'Say hello in one sentence.');
+  // Blanks and the sample again are not a draft, as for the tool trial.
+  await field().input('a custom prompt');
+  await field().input('   ');
+  await close();
+  await later(5);
+  assert.ok(!openPanel(ui));
+  assert.equal(dialog(), undefined);
+  await row('a').click();
+  await field().input('Say hello in one sentence.');
+  await close();
+  await later(5);
+  assert.ok(!openPanel(ui));
+  assert.equal(dialog(), undefined);
+  assert.equal(ui.calls.filter(c => c.url.endsWith('/portal/api/try')).length, 0);
+});
+
+test('a model trial prompt follows the panel guard when switching models, going back or pressing Escape', async t => {
+  const { default: Connect } = await load('pages/connect.tsx');
+  const ui = await mount(t, null, { api: memberApi(trialModels) });
+  keySheetHost(t, ui);
+  panelHistory(ui.win, '/connect?q=');
+  await ui.render(h(Connect, { hash: '#connect' }));
+  const row = id => ui.el.by('data-model', id).all(n => n.getAttribute('aria-haspopup') === 'dialog')[0];
+  const field = () => openPanel(ui).by('aria-label', 'Enter a short message');
+  const dialog = () => ui.doc.body.by('data-dialog', '');
+  await row('a').click();
+  await field().input('custom on a');
+  await openPanel(ui).by('aria-label', 'Next model').click();
+  assert.match(dialog()?.textContent ?? '', /You will lose the message you entered\./);
+  assert.equal(new URLSearchParams(ui.win.location.search).get('details'), 'a');
+  assert.equal(field().value, 'custom on a');
+  await ui.doc.body.button('Keep editing').click();
+  assert.equal(dialog(), undefined);
+  assert.equal(field().value, 'custom on a');
+  await openPanel(ui).by('aria-label', 'Next model').click();
+  await ui.doc.body.button('Discard changes').click();
+  await later(5);
+  assert.equal(new URLSearchParams(ui.win.location.search).get('details'), 'b');
+  assert.equal(field().value, 'Say hello in one sentence.');
+  // A row of the list uses the same guard.
+  await field().input('custom on b');
+  await row('c').click();
+  assert.match(dialog()?.textContent ?? '', /You will lose the message you entered\./);
+  assert.equal(new URLSearchParams(ui.win.location.search).get('details'), 'b');
+  assert.equal(field().value, 'custom on b');
+  await ui.doc.body.button('Keep editing').click();
+  await row('c').click();
+  await ui.doc.body.button('Discard changes').click();
+  await later(5);
+  assert.equal(new URLSearchParams(ui.win.location.search).get('details'), 'c');
+  assert.equal(field().value, 'Say hello in one sentence.');
+  // Back keeps the panel and the text until the member discards.
+  await field().input('custom on c');
+  await goBack(ui);
+  assert.match(dialog()?.textContent ?? '', /You will lose the message you entered\./);
+  assert.equal(new URLSearchParams(ui.win.location.search).get('details'), 'c');
+  await ui.doc.body.button('Keep editing').click();
+  assert.equal(field().value, 'custom on c');
+  assert.equal(new URLSearchParams(ui.win.location.search).get('details'), 'c');
+  await goBack(ui);
+  await ui.doc.body.button('Discard changes').click();
+  await later(5);
+  assert.ok(!openPanel(ui));
+  assert.equal(address(ui), '/connect?q=');
+  // Escape asks on the panel too.
+  await row('a').click();
+  await field().input('escape draft');
+  await act(async () => ui.doc.emit('keydown', { key: 'Escape', isComposing: false, keyCode: 27 }));
+  assert.match(dialog()?.textContent ?? '', /You will lose the message you entered\./);
+  assert.equal(new URLSearchParams(ui.win.location.search).get('details'), 'a');
+  await ui.doc.body.button('Keep editing').click();
+  assert.equal(field().value, 'escape draft');
+  await act(async () => ui.doc.emit('keydown', { key: 'Escape', isComposing: false, keyCode: 27 }));
+  await ui.doc.body.button('Discard changes').click();
+  await later(5);
+  assert.ok(!openPanel(ui));
+  assert.equal(address(ui), '/connect?q=');
+});
+
+test('a model trial prompt asks before leaving the page and keeps it on Cancel', async t => {
+  const { default: Connect } = await load('pages/connect.tsx');
+  const { leavePage } = await load('lib/use-page-leave.ts');
+  const ui = await mount(t, null, { api: memberApi(trialModels) });
+  keySheetHost(t, ui);
+  panelHistory(ui.win, '/connect?q=');
+  await ui.render(h(Connect, { hash: '#connect' }));
+  const row = id => ui.el.by('data-model', id).all(n => n.getAttribute('aria-haspopup') === 'dialog')[0];
+  const field = () => openPanel(ui).by('aria-label', 'Enter a short message');
+  const dialog = () => ui.doc.body.by('data-dialog', '');
+  const leave = () => act(async () => leavePage('/usage', () => ui.win.history.pushState(null, '', '/usage')));
+  await row('a').click();
+  await field().input('leave draft');
+  ui.win.confirm = t.mock.fn(() => false);
+  await leave();
+  assert.equal(ui.win.confirm.mock.calls.length, 0);
+  assert.match(dialog()?.textContent ?? '', /Discard your input\?You will lose the message you entered\./);
+  assert.equal(address(ui), '/connect?q=&details=a');
+  await ui.doc.body.button('Keep editing').click();
+  assert.equal(field().value, 'leave draft');
+  assert.equal(address(ui), '/connect?q=&details=a');
+  await leave();
+  await ui.doc.body.button('Discard changes').click();
+  assert.equal(address(ui), '/usage');
+  assert.equal(dialog(), undefined);
+});
+
 const skills = ['one', 'two'].map(name => ({ id: 'skill:' + name, kind: 'skill', name, plugin: 'skill-' + name, available: true, entitled: false }));
 
 test('a tool of a member has an address in both places, and the list stays after it closes', async t => {
