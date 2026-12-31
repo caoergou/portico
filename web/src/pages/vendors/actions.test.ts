@@ -192,6 +192,26 @@ describe("provider actions", () => {
     expect(network.mock.calls.filter(c => c[1].method === "PUT")).toHaveLength(1)
   })
 
+  it("reports a passing retest as enabled for a never-enabled route and re-enabled for a paused one", async () => {
+    const network = fake((path, body) => {
+      if (path.endsWith("/probe")) return { channel_id: path.split("/")[4], request_id: "pass", revision: 6 }
+      return { ...body, revision: Number(body.revision) + 1 }
+    })
+    const owner = (id: string, everEnabled: boolean) => ({ ...account, deployments: [{
+      id, name: id, public_model: "Alpha", upstream_model: id, priority: 3, revision: 6, enabled: false,
+      protocol: "anthropic", ever_enabled: everEnabled,
+    }] })
+    // A route whose first test failed was never enabled.
+    const fresh = owner("fresh", false)
+    expect((await retestModels(fresh, ["fresh"], [])).results[0].deployments[0].status).toBe("enabled")
+    expect((await retryRoute(fresh, fresh.deployments[0])).results[0].deployments[0].status).toBe("enabled")
+    // A route enabled before and then disabled is re-enabled.
+    const paused = owner("paused", true)
+    expect((await retestModels(paused, ["paused"], [])).results[0].deployments[0].status).toBe("reenabled")
+    expect((await retryRoute(paused, paused.deployments[0])).results[0].deployments[0].status).toBe("reenabled")
+    expect(network).toHaveBeenCalledTimes(8)
+  })
+
   it("prices and turns off every route of a row in one account write", async () => {
     const network = fake((_path, body) => ({ ...body, revision: Number(body.revision) + 1 }))
     const routes = ["a", "b", "c"].map(id => ({ id, name: id, public_model: "Alpha", upstream_model: "same", priority: 3,
