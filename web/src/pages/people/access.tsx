@@ -10,6 +10,7 @@ import { copyText } from "@/components/copy-id"
 import { Heading } from "@/components/heading"
 import { GroupTagPicker, type GroupTagOption } from "@/components/group-tag-picker"
 import { IPPlace } from "@/components/ip-place"
+import { KeyLimits } from "@/components/key-limits"
 import { focusWriteError, PortalEmpty, PortalErrorView, PortalLoading } from "@/components/portal"
 import { neighbors, PanelFooter, SidePanel, usePanelRows, type Panel } from "@/components/side-panel"
 import { StatusDot } from "@/components/status-dot"
@@ -67,8 +68,8 @@ function linkedBudgetKey() {
   return typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("budget_key")
 }
 
-export function Keys({ keys, path, reload, revision, selected = linkedBudgetKey() }: {
-  keys: Key[]; path: string; reload: () => void; revision?: number; selected?: string | null
+export function Keys({ keys, path, reload, now, revision, selected = linkedBudgetKey() }: {
+  keys: Key[]; path: string; reload: () => void; now: number; revision?: number; selected?: string | null
 }) {
   const { t } = useI18n()
   const active = React.useRef<HTMLDivElement>(null)
@@ -83,6 +84,7 @@ export function Keys({ keys, path, reload, revision, selected = linkedBudgetKey(
     <div className="min-w-0 flex-1 wrap-anywhere">{k.service_account && t("people.service") + " · "}{k.name} · <code className="font-mono text-xs">{k.prefix}</code>
       <p className="text-xs text-muted-foreground">{[clientPart(k.last_client, t), k.last_used_ip && <span className="font-mono">{k.last_used_ip}</span>, k.last_used_at && <Time form="relative" value={k.last_used_at} />]
         .filter(Boolean).map((part, i) => <React.Fragment key={i}>{i > 0 && " · "}{part}</React.Fragment>)}<IPPlace value={k.last_used_ip_location} className="block" /></p>
+      <div className="mt-1 text-xs"><KeyLimits item={k} now={now} /></div>
     </div>
     <Action path={path + "/" + encodeURIComponent(k.id) + (revision === undefined ? "/revoke" : "")}
       method={revision === undefined ? "POST" : "DELETE"} body={{ revision }} label={t("people.revoke")} destructive
@@ -731,7 +733,7 @@ export function Services({
                 <summary data-testid={"sa-keys-" + s.id} className="text-sm font-medium">
                   {t("people.keys")} · {s.keys.length}
                 </summary>
-                <Keys keys={s.keys} selected={selectedKey}
+                <Keys keys={s.keys} now={now} selected={selectedKey}
                   path={path + "/" + encodeURIComponent(s.id) + "/keys"} revision={s.revision} reload={reload} />
                 <div className="py-2">
                   <Button

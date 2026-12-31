@@ -10,10 +10,10 @@ import { PortalReads } from "@/lib/portal-reads"
 import * as portal from "@/lib/portal"
 import { TimeZoneProvider } from "@/lib/time-zone"
 import People from "../people"
-import { GrantRow, Services } from "./access"
+import { GrantRow, Keys, Services } from "./access"
 import { Action, Holds, LIMITS_CHANGED, Limits } from "./actions"
 import { ChangeLimit } from "./change-limit"
-import type { Group, Person, Service } from "./data"
+import type { Group, Key, Person, Service } from "./data"
 import { Members } from "./list"
 import { MemberPage } from "./member"
 import { MemberMenu, RestoreAction } from "./member-menu"
@@ -858,5 +858,31 @@ describe("issue #635 Fix 5: disclose owned active service accounts in Offboard d
     const menu = findElement(pageTree, (el) => el.type === MemberMenu)!
     const owned = menu.props.ownedServices as Service[]
     expect(owned.map((s) => s.id)).toEqual(["sa-owned-active"])
+  })
+})
+
+describe("member key limits", () => {
+  const key = (overrides: Partial<Key>): Key => ({ id: "k", name: "laptop", prefix: "tla_1", ...overrides })
+  function renderKeys(keys: Key[]) {
+    setupWindowEventTarget()
+    const h = createHarness(Keys)
+    h.render({ keys, path: "/admin/api/people/alice/keys", now: Date.parse("2026-01-01T00:00:00Z"), reload: vi.fn(), selected: null })
+    return h.html()
+  }
+
+  it("shows each key's limit, expiry, no limit and unreadable limits", () => {
+    mockEnglishI18n()
+    const html = renderKeys([
+      key({ id: "scoped", name: "scoped", sub_budget_micros: 12_500_000, sub_budget_currency: "USD", expires_at: "2099-01-15T00:00:00Z" }),
+      key({ id: "expired", name: "expired", expires_at: "2000-01-01T00:00:00Z" }),
+      key({ id: "plain", name: "plain" }),
+      key({ id: "service", name: "ci", service_account: true }),
+      key({ id: "damaged", name: "damaged", limits_unreadable: true }),
+    ])
+    expect(html).toContain("Total cap $12.50")
+    expect(html).toContain("Expires ")
+    expect(html).toContain("Expired")
+    expect(html).toContain("No limit")
+    expect(html).toContain("cannot be read")
   })
 })

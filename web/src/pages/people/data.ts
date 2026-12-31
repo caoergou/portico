@@ -64,7 +64,8 @@ export type GroupAccess = { web_search?: boolean; search_configured?: boolean; s
 export type ConfiguredModel = { public_model: string; display_name?: string; family?: string; model_type?: string; retired?: boolean; context?: number; price: Price | null }
 export type Grant = { user: string; name?: string; capability: string; by: string; at: string; revision: string }
 export type Entitlements = { groups: Group[]; grants: Grant[]; default_groups?: string[]; configured_models?: ConfiguredModel[] }
-export type Key = { id: string; name: string; prefix: string; service_account?: boolean; last_used_at?: string; last_client?: string; last_used_ip?: string; last_used_ip_location?: Place }
+export type Key = { id: string; name: string; prefix: string; service_account?: boolean; last_used_at?: string; last_client?: string; last_used_ip?: string; last_used_ip_location?: Place
+  expires_at?: string | null; sub_budget_micros?: number | null; sub_budget_currency?: string | null; limits_unreadable?: boolean }
 export type ServiceReview = {
   month_start: string; month_end?: string; last_request_at?: string; calls: number; spent: Record<string, number>; unknown_costs: number
   limits: MemberLimit[]; limit_state: LimitState; billing_group?: { id: string; name: string }
@@ -112,7 +113,11 @@ export const validEntitlements = (d: Entitlements) => Array.isArray(d?.groups) &
     && g.capability.split("/").every(id) && id(g.revision) && typeof g.by === "string" && typeof g.at === "string")
 export const validKeys = (d: { keys: Key[] }) => Array.isArray(d?.keys) && d.keys.every((k) =>
   id(k?.id) && typeof k.name === "string" && typeof k.prefix === "string" && optional(k.last_used_at) && optional(k.last_client)
-  && (k.last_used_ip === undefined || typeof k.last_used_ip === "string") && validPlace(k.last_used_ip_location))
+  && (k.last_used_ip === undefined || typeof k.last_used_ip === "string") && validPlace(k.last_used_ip_location)
+  && (k.expires_at == null || (typeof k.expires_at === "string" && Number.isFinite(Date.parse(k.expires_at))))
+  && (k.sub_budget_micros == null || (Number.isSafeInteger(k.sub_budget_micros) && k.sub_budget_micros >= 0))
+  && (k.sub_budget_currency == null || /^[A-Z]{3}$/.test(k.sub_budget_currency))
+  && (k.limits_unreadable === undefined || typeof k.limits_unreadable === "boolean"))
 export type ServiceApplication = { id: string; name: string; requester: string; status: "pending"; revision: number }
 export type ServiceDirectory = { service_accounts: Service[]; requests?: ServiceApplication[] | null }
 export const validServices = (d: ServiceDirectory) => Array.isArray(d?.service_accounts)
