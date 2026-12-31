@@ -19,6 +19,7 @@ import (
 	"github.com/caoergou/tollarch/internal/auth"
 	"github.com/caoergou/tollarch/internal/catalog"
 	"github.com/caoergou/tollarch/internal/category"
+	"github.com/caoergou/tollarch/internal/config"
 	"github.com/caoergou/tollarch/internal/guardrails"
 	"github.com/caoergou/tollarch/internal/hooks"
 	"github.com/caoergou/tollarch/internal/meter"
@@ -1322,11 +1323,15 @@ func (e *foldedIntentError) mustFail(selfhost bool, slotRevision int64) bool {
 }
 
 func (g *Gateway) reserveModelAttempt(ctx context.Context, q *modelRequest, c candidate, call *Call, rates attemptRates, destination channelDestination, priorUncharged bool) error {
-	return g.tryModelReservation(ctx, q, c, call, rates, destination, priorUncharged, true, nil)
+	return g.tryModelReservation(ctx, q, c, call, rates, destination, priorUncharged, true, nil, nil)
 }
 
 func (g *Gateway) reserveModelAttemptWithIntent(ctx context.Context, q *modelRequest, c candidate, call *Call, rates attemptRates, destination channelDestination, priorUncharged bool, intent *meter.AttemptIntent) error {
-	return g.tryModelReservation(ctx, q, c, call, rates, destination, priorUncharged, true, intent)
+	return g.tryModelReservation(ctx, q, c, call, rates, destination, priorUncharged, true, intent, nil)
+}
+
+func (g *Gateway) reserveModelAttemptWithIntentAndSearchPlan(ctx context.Context, q *modelRequest, c candidate, call *Call, rates attemptRates, destination channelDestination, priorUncharged bool, intent *meter.AttemptIntent, searchPlanOut *hostedSearchBoundPlan) error {
+	return g.tryModelReservation(ctx, q, c, call, rates, destination, priorUncharged, true, intent, searchPlanOut)
 }
 
 var errNotKept = errors.New("reservation not kept")
@@ -1336,10 +1341,10 @@ var errNotKept = errors.New("reservation not kept")
 func (g *Gateway) couldReserve(ctx context.Context, q *modelRequest, c candidate, call *Call) bool {
 	destination := g.describeDestination(c.m.Upstream.URL, c.upstream)
 	rates := g.ratesForRequest(q, c, destination.CatalogID)
-	return errors.Is(g.tryModelReservation(ctx, q, c, call, rates, destination, true, false, nil), errNotKept)
+	return errors.Is(g.tryModelReservation(ctx, q, c, call, rates, destination, true, false, nil, nil), errNotKept)
 }
 
-func (g *Gateway) tryModelReservation(ctx context.Context, q *modelRequest, c candidate, call *Call, rates attemptRates, destination channelDestination, priorUncharged, keep bool, intent *meter.AttemptIntent) error {
+func (g *Gateway) tryModelReservation(ctx context.Context, q *modelRequest, c candidate, call *Call, rates attemptRates, destination channelDestination, priorUncharged, keep bool, intent *meter.AttemptIntent, searchPlanOut *hostedSearchBoundPlan) error {
 	var (
 		exempt          bool
 		held            = call.quotaHeld
@@ -1351,10 +1356,10 @@ func (g *Gateway) tryModelReservation(ctx context.Context, q *modelRequest, c ca
 	// Sizing a request reads its whole body, and the transaction below holds locks
 	// that others wait for. The result, an error included, only matters where
 	// a limit applies: without one, a request with no known maximum goes out.
-	boundVal, boundErr := int64(0), error(quota.ErrNoBound)
+	boundVal, searchPlan, boundErr := int64(0), hostedSearchBoundPlan{}, error(quota.ErrNoBound)
 	hasClip := false
 	if g.quotaRepo() != nil && g.Ledger.HasStore() {
-		boundVal, boundErr = modelAttemptBound(q, c, rates, destination)
+		boundVal, searchPlan, boundErr = modelAttemptBoundWithPlan(q, c, rates, destination)
 		hasClip = !q.retrieval && model.HasClip(q.body)
 	}
 	bound := func() (int64, error) { return boundVal, boundErr }
@@ -1443,6 +1448,9 @@ func (g *Gateway) tryModelReservation(ctx context.Context, q *modelRequest, c ca
 	if err == nil {
 		call.quotaExempt, call.quotaHeld = exempt, held
 		call.holdRates = exchangeRates
+		if searchPlanOut != nil && held && !exempt {
+			*searchPlanOut = searchPlan
+		}
 		if intentID != "" {
 			g.recordFoldedIntent(call, intentID, writtenIntent)
 		}
@@ -1482,18 +1490,18 @@ func (g *Gateway) reserveSpend(ctx context.Context, tx access.QuotaTx, call *Cal
 }
 
 func modelAttemptBound(q *modelRequest, c candidate, rates attemptRates, destination channelDestination) (int64, error) {
+	amount, _, err := modelAttemptBoundWithPlan(q, c, rates, destination)
+	return amount, err
+}
+
+func modelAttemptBoundWithPlan(q *modelRequest, c candidate, rates attemptRates, destination channelDestination) (int64, hostedSearchBoundPlan, error) {
 	if q.retrieval {
-		return retrievalAttemptBound(q.body, c, rates)
+		amount, err := retrievalAttemptBound(q.body, c, rates)
+		return amount, hostedSearchBoundPlan{}, err
 	}
-	// A provider may bill the search results on multiple turns. Neither
-	// the context window nor max_uses bounds cumulative input.
-	if kind := q.searchKind(); kind == automaticSearchKind {
-		return 0, errAutomaticSearch
-	} else if kind != "" {
-		return 0, errProviderTool
-	}
-	if searchModel(c.upstream) {
-		return 0, errAutomaticSearch
+	searchPlan, err := q.planHostedSearchBound(c)
+	if err != nil {
+		return 0, hostedSearchBoundPlan{}, err
 	}
 	body := q.body
 	if translated := q.translatedForCandidate(c); translated != nil {
@@ -1501,29 +1509,44 @@ func modelAttemptBound(q *modelRequest, c candidate, rates attemptRates, destina
 	}
 	if c.revision == 0 {
 		if _, err := quota.StaticAmount(rates.static, 0, 0, 1); err != nil {
-			return 0, err
+			return 0, hostedSearchBoundPlan{}, err
 		}
 	} else if rates.managed.Source == pricing.SourceUnknown {
-		return 0, quota.ErrUnpriced
+		return 0, hostedSearchBoundPlan{}, quota.ErrUnpriced
 	}
-	if !q.costBoundable() {
-		if q.providerRunsTool() {
-			return 0, errProviderTool
+	if searchPlan.active && searchPlan.unitMicros > 0 {
+		tokenCur := strings.ToUpper(strings.TrimSpace(rates.currency))
+		if tokenCur == "" {
+			tokenCur = "USD"
 		}
-		return 0, quota.ErrNoBound
+		if tokenCur != searchPlan.currency {
+			return 0, hostedSearchBoundPlan{}, errProviderTool
+		}
+	}
+	if !searchPlan.active && !q.costBoundable() {
+		if q.providerRunsTool() {
+			return 0, hostedSearchBoundPlan{}, errProviderTool
+		}
+		return 0, hostedSearchBoundPlan{}, quota.ErrNoBound
 	}
 	fallback := q.g.routeMaxOutput(c, destination)
 	// Read the client's cap so a translator's implicit default cannot stand in for a known cap.
 	output, err := quota.Output(q.body, string(q.api), fallback)
 	if err != nil {
-		return 0, err
+		return 0, hostedSearchBoundPlan{}, err
 	}
 	if body != nil && string(q.api) != c.m.Upstream.Protocol && c.m.Upstream.Protocol == string(messagesAPI) {
 		if translated, err := quota.Output(body, string(messagesAPI), fallback); err == nil {
 			output = max(output, translated)
 		}
 	}
-	wire := copyBody(body)
+	var wire map[string]any
+	if searchPlan.active && searchPlan.injectCap > 0 {
+		wire = model.DeepCopyBody(body)
+		applyInjectedSearchCapToBody(wire, searchPlan)
+	} else {
+		wire = copyBody(body)
+	}
 	if c.m.Upstream.Protocol != string(geminiAPI) {
 		wire["model"] = c.upstream
 	}
@@ -1539,18 +1562,38 @@ func modelAttemptBound(q *modelRequest, c candidate, rates attemptRates, destina
 	window := 0
 	if model.HasClip(q.body) {
 		if window = q.g.routeMaxInput(c, destination); window == 0 {
-			return 0, errClipUnbounded
+			return 0, hostedSearchBoundPlan{}, errClipUnbounded
 		}
 	}
-	input, err := quota.InputWithin(wire, c.m.Upstream.Protocol, int64(window))
+	var input int64
+	if searchPlan.active {
+		input, err = quota.InputWithinForHostedSearch(wire, c.m.Upstream.Protocol, int64(window))
+	} else {
+		input, err = quota.InputWithin(wire, c.m.Upstream.Protocol, int64(window))
+	}
 	if err != nil {
-		return 0, err
+		return 0, hostedSearchBoundPlan{}, err
 	}
 	copies, err := quota.ChoicesForProtocol(body, string(q.api))
 	if err != nil {
-		return 0, err
+		return 0, hostedSearchBoundPlan{}, err
 	}
-	return rates.bound(c, input, output, copies)
+	if searchPlan.active {
+		var cfg *config.Config
+		if q.g != nil {
+			cfg = q.g.Cfg
+		}
+		bufferTokens := saturatingMulInt64(searchPlan.searchCap, cfg.HostedSearchContextBufferTokens())
+		totalInput := saturatingAddInt64(input, bufferTokens)
+		tokenHold, err := rates.bound(c, totalInput, output, copies)
+		if err != nil {
+			return 0, hostedSearchBoundPlan{}, err
+		}
+		totalSearches := saturatingMulInt64(searchPlan.searchCap, copies)
+		return quota.WithSearchFee(tokenHold, totalSearches, searchPlan.unitMicros), searchPlan, nil
+	}
+	amount, err := rates.bound(c, input, output, copies)
+	return amount, hostedSearchBoundPlan{}, err
 }
 
 // bound is the most that these tokens can cost.
@@ -1853,7 +1896,8 @@ func (g *Gateway) dispatchModel(w http.ResponseWriter, r *http.Request, q *model
 				}
 				foldedAttempted = true
 			}
-			reserveErr := g.reserveModelAttemptWithIntent(ctx, qAttempt, c, call, rates, destination, noChargeAttempt(status, err), intent)
+			var searchPlan hostedSearchBoundPlan
+			reserveErr := g.reserveModelAttemptWithIntentAndSearchPlan(ctx, qAttempt, c, call, rates, destination, noChargeAttempt(status, err), intent, &searchPlan)
 			if reserveErr != nil {
 				var fie *foldedIntentError
 				if errors.As(reserveErr, &fie) {
@@ -1993,6 +2037,9 @@ func (g *Gateway) dispatchModel(w http.ResponseWriter, r *http.Request, q *model
 			needs := q.slotNeeds(call.slotRevision, pin, pp, r.Header.Get(RequireZDRHeader) != "")
 			if len(call.Attempts) == 0 && call.slotRevision != 0 {
 				g.slots.observe(call, needs, q.stream, string(q.api))
+			}
+			if call.quotaHeld && !call.quotaExempt && searchPlan.injectCap > 0 {
+				qAttempt = qAttempt.withInjectedSearchCap(c, searchPlan)
 			}
 			g.RecordTrafficAdmission(string(trafficClass), "admitted")
 			a = newAttempt(w)

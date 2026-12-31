@@ -49,7 +49,9 @@ type Config struct {
 	// Archive controls the opt-in ARC0 request/response archive plugin (strictly disabled by default; INV-08).
 	Archive *ArchiveConfig `yaml:"archive"`
 	// Upload configures progress-based request body read timeouts for slow links.
-	Upload             *UploadConfig `yaml:"upload"`
+	Upload *UploadConfig `yaml:"upload"`
+	// HostedSearch configures bounded pessimistic spend holds for provider-hosted web search tools.
+	HostedSearch       *HostedSearchConfig `yaml:"hosted_search"`
 	publicURLDefaulted bool
 }
 
@@ -62,6 +64,28 @@ const (
 	MinUploadMaxDuration        = 5 * time.Second
 	MaxUploadMaxDuration        = time.Hour
 )
+
+// Defaults and bounds for bounded pessimistic hosted web search holds.
+const (
+	DefaultHostedSearchCap           = 8
+	DefaultHostedSearchUnboundedCap  = 10
+	MinHostedSearchCap               = 1
+	MaxHostedSearchCap               = 100
+	DefaultHostedSearchMaxCap        = 20
+	DefaultHostedSearchContextBuffer = 8192
+	MinHostedSearchContextBuffer     = 0
+	MaxHostedSearchContextBuffer     = 262144
+)
+
+// HostedSearchConfig configures pessimistic reservation caps and context buffers
+// for recognized priced provider-hosted web search tools under spending limits.
+type HostedSearchConfig struct {
+	DefaultCap                   *int   `yaml:"default_cap"`
+	MaxCap                       *int   `yaml:"max_cap"`
+	ContextBufferTokensPerSearch *int   `yaml:"context_buffer_tokens_per_search"`
+	StrictZeroOverdraft          bool   `yaml:"strict_zero_overdraft"`
+	strictZeroOverdraftRaw       string `yaml:"-"`
+}
 
 // UploadConfig configures progress-based deadlines for inbound model/upload bodies.
 type UploadConfig struct {
@@ -261,6 +285,48 @@ func (c *Config) defaults() {
 		}
 		c.Upload.MaxDuration = raw
 	}
+	if raw := strings.TrimSpace(os.Getenv("TOLLARCH_HOSTED_SEARCH_DEFAULT_CAP")); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil {
+			v = -1 // validateHostedSearch refuses malformed values
+		}
+		if c.HostedSearch == nil {
+			c.HostedSearch = &HostedSearchConfig{}
+		}
+		c.HostedSearch.DefaultCap = &v
+	}
+	if raw := strings.TrimSpace(os.Getenv("TOLLARCH_HOSTED_SEARCH_MAX_CAP")); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil {
+			v = -1 // validateHostedSearch refuses malformed values
+		}
+		if c.HostedSearch == nil {
+			c.HostedSearch = &HostedSearchConfig{}
+		}
+		c.HostedSearch.MaxCap = &v
+	}
+	if raw := strings.TrimSpace(os.Getenv("TOLLARCH_HOSTED_SEARCH_CONTEXT_BUFFER_TOKENS")); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil {
+			v = -1 // validateHostedSearch refuses malformed values
+		}
+		if c.HostedSearch == nil {
+			c.HostedSearch = &HostedSearchConfig{}
+		}
+		c.HostedSearch.ContextBufferTokensPerSearch = &v
+	}
+	if raw := strings.TrimSpace(os.Getenv("TOLLARCH_HOSTED_SEARCH_STRICT_ZERO_OVERDRAFT")); raw != "" {
+		if c.HostedSearch == nil {
+			c.HostedSearch = &HostedSearchConfig{}
+		}
+		b, err := strconv.ParseBool(raw)
+		if err != nil {
+			c.HostedSearch.strictZeroOverdraftRaw = raw
+		} else {
+			c.HostedSearch.StrictZeroOverdraft = b
+			c.HostedSearch.strictZeroOverdraftRaw = ""
+		}
+	}
 }
 
 // parseTrustedProxyPrefix 校验并将单个 IP 或 CIDR 转为掩码对齐的前缀，IPv4-mapped IPv6 先做 Unmap。
@@ -369,6 +435,9 @@ func (c *Config) validate() error {
 		return err
 	}
 	if err := c.validateUpload(); err != nil {
+		return err
+	}
+	if err := c.validateHostedSearch(); err != nil {
 		return err
 	}
 	groupAdmin := false
@@ -537,6 +606,69 @@ func (c *Config) UploadMaxDuration() time.Duration {
 // HasExplicitUploadPolicy reports whether the operator explicitly configured upload progress bounds.
 func (c *Config) HasExplicitUploadPolicy() bool {
 	return c != nil && c.Upload != nil && (c.Upload.MinBytesPerSec != nil || strings.TrimSpace(c.Upload.MaxDuration) != "")
+}
+
+func (c *Config) validateHostedSearch() error {
+	if c.HostedSearch == nil {
+		return nil
+	}
+	if raw := strings.TrimSpace(c.HostedSearch.strictZeroOverdraftRaw); raw != "" {
+		return fmt.Errorf("hosted_search.strict_zero_overdraft requires a boolean value")
+	}
+	maxCap := DefaultHostedSearchMaxCap
+	if c.HostedSearch.MaxCap != nil {
+		if *c.HostedSearch.MaxCap < MinHostedSearchCap || *c.HostedSearch.MaxCap > MaxHostedSearchCap {
+			return fmt.Errorf("hosted_search.max_cap requires a whole number between %d and %d", MinHostedSearchCap, MaxHostedSearchCap)
+		}
+		maxCap = *c.HostedSearch.MaxCap
+	}
+	if c.HostedSearch.DefaultCap != nil {
+		if *c.HostedSearch.DefaultCap < MinHostedSearchCap || *c.HostedSearch.DefaultCap > maxCap {
+			return fmt.Errorf("hosted_search.default_cap requires a whole number between %d and %d", MinHostedSearchCap, maxCap)
+		}
+	}
+	if c.HostedSearch.ContextBufferTokensPerSearch != nil {
+		if buf := *c.HostedSearch.ContextBufferTokensPerSearch; buf < MinHostedSearchContextBuffer || buf > MaxHostedSearchContextBuffer {
+			return fmt.Errorf("hosted_search.context_buffer_tokens_per_search requires a whole number between %d and %d", MinHostedSearchContextBuffer, MaxHostedSearchContextBuffer)
+		}
+	}
+	return nil
+}
+
+// HostedSearchMaxCap returns the maximum allowed hosted web search cap per request.
+func (c *Config) HostedSearchMaxCap() int64 {
+	if c == nil || c.HostedSearch == nil || c.HostedSearch.MaxCap == nil || *c.HostedSearch.MaxCap < MinHostedSearchCap {
+		return DefaultHostedSearchMaxCap
+	}
+	return int64(*c.HostedSearch.MaxCap)
+}
+
+// HostedSearchDefaultCap returns the default pessimistic search cap clamped to HostedSearchMaxCap.
+func (c *Config) HostedSearchDefaultCap(ruleDefault int64, wireCapped bool) int64 {
+	maxCap := c.HostedSearchMaxCap()
+	if c != nil && c.HostedSearch != nil && c.HostedSearch.DefaultCap != nil && *c.HostedSearch.DefaultCap >= MinHostedSearchCap {
+		return min(int64(*c.HostedSearch.DefaultCap), maxCap)
+	}
+	if ruleDefault >= MinHostedSearchCap {
+		return min(ruleDefault, maxCap)
+	}
+	if wireCapped {
+		return min(int64(DefaultHostedSearchCap), maxCap)
+	}
+	return min(int64(DefaultHostedSearchUnboundedCap), maxCap)
+}
+
+// HostedSearchContextBufferTokens returns the pessimistic extra input tokens reserved per search call.
+func (c *Config) HostedSearchContextBufferTokens() int64 {
+	if c == nil || c.HostedSearch == nil || c.HostedSearch.ContextBufferTokensPerSearch == nil || *c.HostedSearch.ContextBufferTokensPerSearch < MinHostedSearchContextBuffer {
+		return DefaultHostedSearchContextBuffer
+	}
+	return int64(*c.HostedSearch.ContextBufferTokensPerSearch)
+}
+
+// HostedSearchStrictZeroOverdraft reports whether non-wire-capped hosted search tools must be refused under spending limits.
+func (c *Config) HostedSearchStrictZeroOverdraft() bool {
+	return c != nil && c.HostedSearch != nil && c.HostedSearch.StrictZeroOverdraft
 }
 
 // LocalDatabasePath returns the local filesystem path when raw configures a SQLite

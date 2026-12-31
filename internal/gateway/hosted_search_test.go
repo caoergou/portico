@@ -3,16 +3,19 @@ package gateway
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/caoergou/tollarch/internal/access"
 	"github.com/caoergou/tollarch/internal/catalog"
+	"github.com/caoergou/tollarch/internal/config"
 	"github.com/caoergou/tollarch/internal/meter"
 	"github.com/caoergou/tollarch/internal/pricing"
 	"github.com/caoergou/tollarch/internal/quota"
@@ -25,12 +28,52 @@ func TestHostedSearchBound(t *testing.T) {
 	c.m.Upstream.Protocol = string(messagesAPI)
 	d := channelDestination{CatalogModel: &catalog.Model{Context: 100000}}
 	rates := e.g.resolveAttemptRates(c, "")
-	for _, maxUses := range []any{2, nil, -1, 0, 1.5} {
-		tool := map[string]any{"type": "web_search_20250305", "name": "web_search", "max_uses": maxUses}
-		q := &modelRequest{g: e.g, api: messagesAPI, body: map[string]any{"model": "sized", "max_tokens": 10, "messages": []any{map[string]any{"role": "user", "content": "test"}}, "tools": []any{tool}}}
-		got, err := modelAttemptBound(q, c, rates, d)
+
+	makeReq := func(tool map[string]any) *modelRequest {
+		return &modelRequest{g: e.g, api: messagesAPI, body: map[string]any{
+			"model":      "sized",
+			"max_tokens": 10,
+			"messages":   []any{map[string]any{"role": "user", "content": "test"}},
+			"tools":      []any{tool},
+		}}
+	}
+	boundWith := func(maxUses any, include bool) (int64, hostedSearchBoundPlan, error) {
+		tool := map[string]any{"type": "web_search_20250305", "name": "web_search"}
+		if include {
+			tool["max_uses"] = maxUses
+		}
+		return modelAttemptBoundWithPlan(makeReq(tool), c, rates, d)
+	}
+	got2, plan2, err2 := boundWith(2, true)
+	if err2 != nil || got2 <= 0 || !plan2.active || plan2.searchCap != 2 || plan2.injectCap != 0 {
+		t.Fatalf("max_uses=2: got=%d plan=%+v err=%v", got2, plan2, err2)
+	}
+	gotNil, planNil, errNil := boundWith(nil, true)
+	if errNil != nil || gotNil <= got2 || !planNil.active || planNil.searchCap != 8 || planNil.injectCap != 8 {
+		t.Fatalf("max_uses=nil: got=%d (want >%d) plan=%+v err=%v", gotNil, got2, planNil, errNil)
+	}
+	gotOmit, planOmit, errOmit := boundWith(nil, false)
+	if errOmit != nil || gotOmit != gotNil || planOmit.searchCap != 8 || planOmit.injectCap != 8 {
+		t.Fatalf("max_uses omitted: got=%d (want %d) plan=%+v err=%v", gotOmit, gotNil, planOmit, errOmit)
+	}
+	// Exact formula check: tokenHold(baseInput + N_cap*8192, 10, 1) + N_cap*10000.
+	q2 := makeReq(map[string]any{"type": "web_search_20250305", "name": "web_search", "max_uses": 2})
+	baseIn2, err := quota.InputWithin(q2.body, string(messagesAPI), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantTok2, err := rates.bound(c, baseIn2+2*8192, 10, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want2 := quota.WithSearchFee(wantTok2, 2, 10000); got2 != want2 {
+		t.Fatalf("max_uses=2 hold=%d, want %d (baseIn=%d tok=%d)", got2, want2, baseIn2, wantTok2)
+	}
+
+	for _, bad := range []any{-1, 0, 1.5, "3", true, 21} {
+		got, _, err := boundWith(bad, true)
 		if !errors.Is(err, errProviderTool) || !errors.Is(err, quota.ErrNoBound) || got != 0 {
-			t.Errorf("max_uses %v: %d %v", maxUses, got, err)
+			t.Errorf("max_uses %v: %d %v", bad, got, err)
 		}
 	}
 	for _, toolType := range []string{"web_search_20250305", "web_search_20260209", "web_search_20260318"} {
@@ -3018,4 +3061,537 @@ func TestMultiRouteMixedSupplierDroppedOfficialAndInheritedRefusal(t *testing.T)
 			t.Errorf("state mutated: d1 rev %d->%d official=%+v account=%+v, d2 rev %d->%d official=%+v", b1.Revision, a1.Revision, a1.OfficialPrice, a1.accountPrice, b2.Revision, a2.Revision, a2.OfficialPrice)
 		}
 	})
+}
+
+func TestHostedSearchAnthropicWireCapInjectionE2E(t *testing.T) {
+	e := limitsFixture(t)
+	var mu sync.Mutex
+	var lastBody map[string]any
+	var hits atomic.Int64
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		raw, _ := io.ReadAll(r.Body)
+		var decoded map[string]any
+		_ = json.Unmarshal(raw, &decoded)
+		mu.Lock()
+		lastBody = decoded
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":"msg_1","type":"message","role":"assistant","model":"claude-sonnet-4-6","content":[{"type":"text","text":"ok"}],"stop_reason":"end_turn","usage":{"input_tokens":10,"output_tokens":5,"server_tool_use":{"web_search_requests":1}}}`))
+	}))
+	t.Cleanup(up.Close)
+
+	ch := Channel{
+		ID: "anth-search", Name: "Anthropic Search", Protocol: string(messagesAPI),
+		BaseURL: up.URL, PublicModel: "anth-search", UpstreamModel: "claude-sonnet-4-6",
+		Enabled: true,
+		RateCard: &pricing.RateCard{
+			Currency:                  "USD",
+			InputMicrodollarsPer1M:    new(int64(1_000_000)),
+			OutputMicrodollarsPer1M:   new(int64(1_000_000)),
+			SearchPerCallMicrodollars: new(int64(10_000)),
+		},
+	}
+	if code, _, raw := e.do("POST", "/admin/api/channels", "ka", ch); code != http.StatusCreated {
+		t.Fatalf("create anth-search: %d %s", code, raw)
+	}
+	getTool := func() map[string]any {
+		mu.Lock()
+		defer mu.Unlock()
+		tools, _ := lastBody["tools"].([]any)
+		if len(tools) != 1 {
+			t.Fatalf("upstream tools=%v, want 1", lastBody["tools"])
+		}
+		tool, _ := tools[0].(map[string]any)
+		return tool
+	}
+
+	reqOmitted := `{"model":"anth-search","max_tokens":10,"messages":[{"role":"user","content":"news"}],"tools":[{"type":"web_search_20250305","name":"web_search"}]}`
+	reqNull := `{"model":"anth-search","max_tokens":10,"messages":[{"role":"user","content":"news"}],"tools":[{"type":"web_search_20260318","name":"web_search","max_uses":null}]}`
+	reqExplicit := `{"model":"anth-search","max_tokens":10,"messages":[{"role":"user","content":"news"}],"tools":[{"type":"web_search_20250305","name":"web_search","max_uses":3}]}`
+
+	// Unlimited caller: MUST NOT inject max_uses.
+	limitsRequest(t, e, "POST", "/v1/messages", "", "kb", reqOmitted, http.StatusOK)
+	if _, exists := getTool()["max_uses"]; exists {
+		t.Fatalf("unlimited call unexpectedly injected max_uses: %+v", getTool())
+	}
+
+	// Enable daily spending limit covering pessimistic hold for 8 searches (~145k micros).
+	limitsRequest(t, e, "PUT", limitsGroup+"eng", "alice", "", `{"revision":0,"limits":[{"period":"daily","currency":"USD","amount":200000}]}`, http.StatusOK)
+
+	// Limited caller with omitted max_uses -> injects max_uses: 8, settles 1 search (10,015 micros).
+	w1 := limitsRequest(t, e, "POST", "/v1/messages", "", "kb", reqOmitted, http.StatusOK)
+	e.g.Bus.Wait()
+	if got := getTool()["max_uses"]; got != float64(8) {
+		t.Fatalf("limited omitted max_uses=%v, want 8", got)
+	}
+	ev1 := limitsLedgerEvent(t, e, w1)
+	if ev1.Microdollars == nil || *ev1.Microdollars != 10_015 || meter.EventRow(ev1).HasUnpricedSearch() {
+		t.Fatalf("anth settlement=%v dims=%s, want 10015", ev1.Microdollars, ev1.DimsJSON)
+	}
+
+	// Limited caller with explicit null max_uses -> injects max_uses: 8 (excess from call 1 was released so 200000-10015=189985 still fits!).
+	limitsRequest(t, e, "POST", "/v1/messages", "", "kb", reqNull, http.StatusOK)
+	e.g.Bus.Wait()
+	if got := getTool()["max_uses"]; got != float64(8) {
+		t.Fatalf("limited null max_uses=%v, want 8", got)
+	}
+
+	// Limited caller with explicit max_uses: 3 -> preserved verbatim.
+	limitsRequest(t, e, "POST", "/v1/messages", "", "kb", reqExplicit, http.StatusOK)
+	e.g.Bus.Wait()
+	if got := getTool()["max_uses"]; got != float64(3) {
+		t.Fatalf("limited explicit max_uses=%v, want 3", got)
+	}
+
+	// Malformed or out-of-range max_uses -> 400 before egress.
+	before := hits.Load()
+	for _, bad := range []string{`0`, `-1`, `1.5`, `"3"`, `true`, `21`} {
+		badBody := `{"model":"anth-search","max_tokens":10,"messages":[{"role":"user","content":"news"}],"tools":[{"type":"web_search_20250305","name":"web_search","max_uses":` + bad + `}]}`
+		w := limitsRequest(t, e, "POST", "/v1/messages", "", "kb", badBody, http.StatusBadRequest)
+		e.g.Bus.Wait()
+		if ev := limitsLedgerEvent(t, e, w); ev.ErrorCode != quota.ErrNoBound.Error() {
+			t.Errorf("max_uses=%s error_code=%q, want %q", bad, ev.ErrorCode, quota.ErrNoBound.Error())
+		}
+	}
+	if hits.Load() != before {
+		t.Fatalf("malformed/out-of-range max_uses reached upstream: before=%d after=%d", before, hits.Load())
+	}
+
+	// quota_exempt model under spend limit -> MUST NOT inject max_uses.
+	limitsRequest(t, e, "PUT", "/admin/api/limits/models/managed/anth-search", "alice", "", `{"revision":0,"quota_exempt":true}`, http.StatusOK)
+	wEx := limitsRequest(t, e, "POST", "/v1/messages", "", "kb", reqOmitted, http.StatusOK)
+	e.g.Bus.Wait()
+	if _, exists := getTool()["max_uses"]; exists {
+		t.Fatalf("quota_exempt call unexpectedly injected max_uses: %+v", getTool())
+	}
+	if ev := limitsLedgerEvent(t, e, wEx); !ev.QuotaExempt {
+		t.Fatalf("expected quota_exempt ledger event: %+v", ev)
+	}
+
+	// Direct unit check: withInjectedSearchCap must not mutate original q.body or q.ir.
+	qOrig := &modelRequest{
+		g: e.g, api: messagesAPI,
+		body: map[string]any{"model": "anth-search", "max_tokens": 10, "messages": []any{map[string]any{"role": "user", "content": "hi"}}, "tools": []any{map[string]any{"type": "web_search_20250305", "name": "web_search"}}},
+	}
+	qOrig.ensureDefaultIR()
+	c := reserveCandidate(e, "USD")
+	c.m.Upstream.URL = "https://api.anthropic.com"
+	c.m.Upstream.Protocol = string(messagesAPI)
+	qInj := qOrig.withInjectedSearchCap(c, hostedSearchBoundPlan{active: true, kind: "web_search_20250305", wireCapField: "max_uses", toolIndex: 0, searchCap: 8, injectCap: 8})
+	if origTool := qOrig.body["tools"].([]any)[0].(map[string]any); origTool["max_uses"] != nil {
+		t.Fatalf("qOrig.body mutated: %+v", origTool)
+	}
+	if qOrig.ir != nil && qOrig.ir.Tools[0].Ext.SafeFields["max_uses"] != nil {
+		t.Fatalf("qOrig.ir mutated: %+v", qOrig.ir.Tools[0].Ext.SafeFields)
+	}
+	if injTool := qInj.body["tools"].([]any)[0].(map[string]any); injTool["max_uses"] != int64(8) {
+		t.Fatalf("qInj.body missing max_uses=8: %+v", injTool)
+	}
+}
+
+func TestHostedSearchResponsesWireCapAndDeepSeekZeroFee(t *testing.T) {
+	e := limitsFixture(t)
+	var mu sync.Mutex
+	var lastBody map[string]any
+	var hits atomic.Int64
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		raw, _ := io.ReadAll(r.Body)
+		var decoded map[string]any
+		_ = json.Unmarshal(raw, &decoded)
+		mu.Lock()
+		lastBody = decoded
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":"resp_1","object":"response","status":"completed","model":"gpt-4.1","output":[{"type":"web_search_call","id":"ws_1","status":"completed"},{"type":"message","role":"assistant","content":[{"type":"output_text","text":"ok"}]}],"usage":{"input_tokens":10,"output_tokens":5,"total_tokens":15}}`))
+	}))
+	t.Cleanup(up.Close)
+
+	ch := Channel{
+		ID: "resp-search", Name: "Responses Search", Protocol: string(responsesAPI),
+		BaseURL: up.URL + "/v1", PublicModel: "resp-search", UpstreamModel: "gpt-4.1",
+		Enabled: true,
+		RateCard: &pricing.RateCard{
+			Currency:                  "USD",
+			InputMicrodollarsPer1M:    new(int64(1_000_000)),
+			OutputMicrodollarsPer1M:   new(int64(1_000_000)),
+			SearchPerCallMicrodollars: new(int64(10_000)),
+		},
+	}
+	if code, _, raw := e.do("POST", "/admin/api/channels", "ka", ch); code != http.StatusCreated {
+		t.Fatalf("create resp-search: %d %s", code, raw)
+	}
+	getMaxToolCalls := func() (any, bool) {
+		mu.Lock()
+		defer mu.Unlock()
+		v, ok := lastBody["max_tool_calls"]
+		return v, ok
+	}
+
+	reqOmit := `{"model":"resp-search","max_output_tokens":10,"input":"news","tools":[{"type":"web_search"}]}`
+	reqNull := `{"model":"resp-search","max_output_tokens":10,"input":"news","max_tool_calls":null,"tools":[{"type":"web_search"}]}`
+	reqExplicit := `{"model":"resp-search","max_output_tokens":10,"input":"news","max_tool_calls":2,"tools":[{"type":"web_search"}]}`
+
+	// Unlimited caller: no max_tool_calls injected.
+	limitsRequest(t, e, "POST", "/v1/responses", "", "kb", reqOmit, http.StatusOK)
+	if v, ok := getMaxToolCalls(); ok {
+		t.Fatalf("unlimited responses call injected max_tool_calls=%v", v)
+	}
+
+	// Limited caller: injects 8 when omitted or null, preserves 2 when explicit, rejects invalid values.
+	limitsRequest(t, e, "PUT", limitsGroup+"eng", "alice", "", `{"revision":0,"limits":[{"period":"daily","currency":"USD","amount":200000}]}`, http.StatusOK)
+	limitsRequest(t, e, "POST", "/v1/responses", "", "kb", reqOmit, http.StatusOK)
+	if v, ok := getMaxToolCalls(); !ok || v != float64(8) {
+		t.Fatalf("limited omitted max_tool_calls=(%v,%t), want (8,true)", v, ok)
+	}
+	limitsRequest(t, e, "POST", "/v1/responses", "", "kb", reqNull, http.StatusOK)
+	if v, ok := getMaxToolCalls(); !ok || v != float64(8) {
+		t.Fatalf("limited null max_tool_calls=(%v,%t), want (8,true)", v, ok)
+	}
+	limitsRequest(t, e, "POST", "/v1/responses", "", "kb", reqExplicit, http.StatusOK)
+	if v, ok := getMaxToolCalls(); !ok || v != float64(2) {
+		t.Fatalf("limited explicit max_tool_calls=(%v,%t), want (2,true)", v, ok)
+	}
+	before := hits.Load()
+	for _, bad := range []string{`0`, `25`, `1.5`} {
+		badBody := `{"model":"resp-search","max_output_tokens":10,"input":"news","max_tool_calls":` + bad + `,"tools":[{"type":"web_search"}]}`
+		limitsRequest(t, e, "POST", "/v1/responses", "", "kb", badBody, http.StatusBadRequest)
+	}
+	if hits.Load() != before {
+		t.Fatalf("invalid max_tool_calls reached upstream")
+	}
+
+	// DeepSeek Responses direct catalog rule ($0 search fee) still holds context buffer + injects max_tool_calls=8.
+	ds := reserveCandidate(e, "USD")
+	ds.m.Upstream.URL = "https://api.deepseek.com"
+	ds.m.Upstream.Protocol = string(responsesAPI)
+	qDS := &modelRequest{g: e.g, api: responsesAPI, body: map[string]any{"model": "sized", "max_output_tokens": 10, "input": "news", "tools": []any{map[string]any{"type": "web_search"}}}}
+	d := channelDestination{CatalogModel: &catalog.Model{Context: 100000}}
+	rates := e.g.resolveAttemptRates(ds, "")
+	gotDS, planDS, errDS := modelAttemptBoundWithPlan(qDS, ds, rates, d)
+	if errDS != nil || !planDS.active || planDS.searchCap != 8 || planDS.injectCap != 8 || planDS.unitMicros != 0 {
+		t.Fatalf("deepseek bound: got=%d plan=%+v err=%v", gotDS, planDS, errDS)
+	}
+	wireDS := map[string]any{"model": ds.upstream, "store": false, "max_output_tokens": 10, "input": "news", "tools": []any{map[string]any{"type": "web_search"}}, "max_tool_calls": int64(8)}
+	baseInDS, err := quota.InputWithin(wireDS, string(responsesAPI), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantDS, err := rates.bound(ds, baseInDS+8*8192, 10, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gotDS != wantDS {
+		t.Fatalf("deepseek hold=%d, want %d (search fee 0 + context buffer)", gotDS, wantDS)
+	}
+}
+
+func TestHostedSearchNonWireCappedAndStrictZeroOverdraft(t *testing.T) {
+	e := limitsFixture(t)
+	e.g.Cfg.ExchangeRates = map[string]float64{"CNY": 0.14}
+	var mu sync.Mutex
+	var lastGemBody map[string]any
+	var gemHits atomic.Int64
+	gemUp := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gemHits.Add(1)
+		raw, _ := io.ReadAll(r.Body)
+		var decoded map[string]any
+		_ = json.Unmarshal(raw, &decoded)
+		mu.Lock()
+		lastGemBody = decoded
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"candidates":[{"content":{"role":"model","parts":[{"text":"ok"}]},"finishReason":"STOP","groundingMetadata":{"webSearchQueries":["q1"]}}],"usageMetadata":{"promptTokenCount":10,"candidatesTokenCount":5}}`))
+	}))
+	t.Cleanup(gemUp.Close)
+	gemCh := Channel{
+		ID: "gem-bound", Name: "Gemini Bound", Protocol: string(geminiAPI),
+		BaseURL: gemUp.URL + "/v1beta", PublicModel: "gem-bound", UpstreamModel: "gemini-2.5-flash",
+		Enabled: true,
+		RateCard: &pricing.RateCard{
+			Currency:                  "USD",
+			InputMicrodollarsPer1M:    new(int64(1_000_000)),
+			OutputMicrodollarsPer1M:   new(int64(1_000_000)),
+			SearchPerCallMicrodollars: new(int64(14_000)),
+		},
+	}
+	if code, _, raw := e.do("POST", "/admin/api/channels", "ka", gemCh); code != http.StatusCreated {
+		t.Fatalf("create gem-bound: %d %s", code, raw)
+	}
+
+	anthUp := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":"msg_s","type":"message","role":"assistant","model":"claude-sonnet-4-6","content":[{"type":"text","text":"ok"}],"stop_reason":"end_turn","usage":{"input_tokens":10,"output_tokens":5,"server_tool_use":{"web_search_requests":1}}}`))
+	}))
+	t.Cleanup(anthUp.Close)
+	anthCh := Channel{
+		ID: "anth-strict", Name: "Anthropic Strict", Protocol: string(messagesAPI),
+		BaseURL: anthUp.URL, PublicModel: "anth-strict", UpstreamModel: "claude-sonnet-4-6",
+		Enabled: true,
+		RateCard: &pricing.RateCard{
+			Currency:                  "USD",
+			InputMicrodollarsPer1M:    new(int64(1_000_000)),
+			OutputMicrodollarsPer1M:   new(int64(1_000_000)),
+			SearchPerCallMicrodollars: new(int64(10_000)),
+		},
+	}
+	if code, _, raw := e.do("POST", "/admin/api/channels", "ka", anthCh); code != http.StatusCreated {
+		t.Fatalf("create anth-strict: %d %s", code, raw)
+	}
+
+	limitsRequest(t, e, "PUT", limitsGroup+"eng", "alice", "", `{"revision":0,"limits":[{"period":"daily","currency":"USD","amount":500000}]}`, http.StatusOK)
+	gemBody := `{"contents":[{"role":"user","parts":[{"text":"news"}]}],"generationConfig":{"maxOutputTokens":10},"tools":[{"googleSearch":{}}]}`
+
+	// Default strict_zero_overdraft=false: Gemini succeeds, no fabricated wire cap field, settles 1 query (14,015 micros).
+	wGem := limitsRequest(t, e, "POST", "/v1beta/models/gem-bound:generateContent", "", "kb", gemBody, http.StatusOK)
+	e.g.Bus.Wait()
+	mu.Lock()
+	_, hasMaxUses := lastGemBody["max_uses"]
+	_, hasMaxToolCalls := lastGemBody["max_tool_calls"]
+	mu.Unlock()
+	if hasMaxUses || hasMaxToolCalls {
+		t.Fatalf("gemini request got fabricated wire cap: %+v", lastGemBody)
+	}
+	evGem := limitsLedgerEvent(t, e, wGem)
+	if evGem.Microdollars == nil || *evGem.Microdollars != 14_015 {
+		t.Fatalf("gemini settlement=%v, want 14015", evGem.Microdollars)
+	}
+
+	// Bailian China enable_search (CNY tokens + CNY search fee) bounded at default_cap=10 under strict_zero_overdraft=false.
+	cn := reserveCandidate(e, "CNY")
+	cn.m.Upstream.URL = "https://dashscope.aliyuncs.com/compatible-mode/v1"
+	cn.m.Upstream.Protocol = string(chatAPI)
+	qBailian := &modelRequest{g: e.g, api: chatAPI, body: map[string]any{"model": "sized", "max_tokens": 10, "messages": []any{map[string]any{"role": "user", "content": "hi"}}, "enable_search": true}}
+	d := channelDestination{CatalogModel: &catalog.Model{Context: 100000}}
+	gotCN, planCN, errCN := modelAttemptBoundWithPlan(qBailian, cn, e.g.resolveAttemptRates(cn, ""), d)
+	if errCN != nil || !planCN.active || planCN.searchCap != 10 || planCN.injectCap != 0 || planCN.currency != "CNY" || planCN.unitMicros != 4000 || gotCN <= 0 {
+		t.Fatalf("bailian cn bound: got=%d plan=%+v err=%v", gotCN, planCN, errCN)
+	}
+
+	// strict_zero_overdraft=true: non-wire-capped Gemini & Bailian refused 400 before egress, while wire-capped Anthropic STILL succeeds.
+	e.g.Cfg.HostedSearch = &config.HostedSearchConfig{StrictZeroOverdraft: true}
+	beforeGem := gemHits.Load()
+	wGemRef := limitsRequest(t, e, "POST", "/v1beta/models/gem-bound:generateContent", "", "kb", gemBody, http.StatusBadRequest)
+	e.g.Bus.Wait()
+	if gemHits.Load() != beforeGem {
+		t.Fatalf("strict_zero_overdraft Gemini reached upstream")
+	}
+	if ev := limitsLedgerEvent(t, e, wGemRef); ev.ErrorCode != quota.ErrNoBound.Error() {
+		t.Fatalf("strict_zero_overdraft Gemini error=%q", ev.ErrorCode)
+	}
+	if _, _, err := modelAttemptBoundWithPlan(qBailian, cn, e.g.resolveAttemptRates(cn, ""), d); !errors.Is(err, errProviderTool) {
+		t.Fatalf("strict_zero_overdraft Bailian err=%v, want errProviderTool", err)
+	}
+	anthBody := `{"model":"anth-strict","max_tokens":10,"messages":[{"role":"user","content":"news"}],"tools":[{"type":"web_search_20250305","name":"web_search"}]}`
+	limitsRequest(t, e, "POST", "/v1/messages", "", "kb", anthBody, http.StatusOK)
+}
+
+func TestHostedSearchCurrencyMismatchAndUnsafeRejections(t *testing.T) {
+	e := limitsFixture(t)
+	d := channelDestination{CatalogModel: &catalog.Model{Context: 100000}}
+
+	// B5: non-zero CNY search override on USD tokens refused; zero CNY override allowed.
+	cUSD := reserveCandidate(e, "USD")
+	cUSD.m.Upstream.URL = "https://relay.example"
+	cUSD.m.Upstream.Protocol = string(messagesAPI)
+	qAnth := &modelRequest{g: e.g, api: messagesAPI, body: map[string]any{"model": "sized", "max_tokens": 10, "messages": []any{map[string]any{"role": "user", "content": "hi"}}, "tools": []any{map[string]any{"type": "web_search_20250305", "name": "web_search", "max_uses": 2}}}}
+	cMismatch := cUSD
+	cMismatch.accountRateCard = cUSD.rateCard
+	cMismatch.rateCard = &pricing.RateCard{Currency: "CNY", SearchPerCallMicrodollars: new(int64(5000))}
+	if _, _, err := modelAttemptBoundWithPlan(qAnth, cMismatch, e.g.resolveAttemptRates(cMismatch, ""), d); !errors.Is(err, errProviderTool) {
+		t.Fatalf("B5 currency mismatch err=%v, want errProviderTool", err)
+	}
+	cZeroCNY := cUSD
+	cZeroCNY.accountRateCard = cUSD.rateCard
+	cZeroCNY.rateCard = &pricing.RateCard{Currency: "CNY", SearchPerCallMicrodollars: new(int64(0))}
+	if got, plan, err := modelAttemptBoundWithPlan(qAnth, cZeroCNY, e.g.resolveAttemptRates(cZeroCNY, ""), d); err != nil || !plan.active || plan.unitMicros != 0 || got <= 0 {
+		t.Fatalf("zero CNY search override on USD tokens: got=%d plan=%+v err=%v", got, plan, err)
+	}
+
+	// Mixed/unsafe requests MUST stay refused with errProviderTool.
+	cAnth := reserveCandidate(e, "USD")
+	cAnth.m.Upstream.URL = "https://api.anthropic.com"
+	cAnth.m.Upstream.Protocol = string(messagesAPI)
+	cResp := reserveCandidate(e, "USD")
+	cResp.m.Upstream.URL = "https://api.openai.com/v1"
+	cResp.m.Upstream.Protocol = string(responsesAPI)
+	cGem := reserveCandidate(e, "USD")
+	cGem.m.Upstream.URL = "https://generativelanguage.googleapis.com/v1beta"
+	cGem.m.Upstream.Protocol = string(geminiAPI)
+
+	cases := []struct {
+		name string
+		api  modelAPI
+		c    candidate
+		body map[string]any
+	}{
+		{"anth_mcp_servers", messagesAPI, cAnth, map[string]any{"model": "sized", "max_tokens": 10, "mcp_servers": []any{map[string]any{"name": "s"}}, "messages": []any{map[string]any{"role": "user", "content": "hi"}}, "tools": []any{map[string]any{"type": "web_search_20250305", "name": "web_search", "max_uses": 1}}}},
+		{"anth_code_exec", messagesAPI, cAnth, map[string]any{"model": "sized", "max_tokens": 10, "messages": []any{map[string]any{"role": "user", "content": "hi"}}, "tools": []any{map[string]any{"type": "web_search_20250305", "name": "web_search"}, map[string]any{"type": "code_execution_20250522", "name": "code_exec"}}}},
+		{"anth_dup_search", messagesAPI, cAnth, map[string]any{"model": "sized", "max_tokens": 10, "messages": []any{map[string]any{"role": "user", "content": "hi"}}, "tools": []any{map[string]any{"type": "web_search_20250305", "name": "s1"}, map[string]any{"type": "web_search_20250305", "name": "s2"}}}},
+		{"resp_code_interp", responsesAPI, cResp, map[string]any{"model": "sized", "max_output_tokens": 10, "input": "hi", "tools": []any{map[string]any{"type": "web_search"}, map[string]any{"type": "code_interpreter"}}}},
+		{"resp_prev_id", responsesAPI, cResp, map[string]any{"model": "sized", "max_output_tokens": 10, "previous_response_id": "resp_0", "input": "hi", "tools": []any{map[string]any{"type": "web_search"}}}},
+		{"resp_conversation", responsesAPI, cResp, map[string]any{"model": "sized", "max_output_tokens": 10, "conversation": "conv_0", "input": "hi", "tools": []any{map[string]any{"type": "web_search"}}}},
+		{"resp_context_mgmt", responsesAPI, cResp, map[string]any{"model": "sized", "max_output_tokens": 10, "context_management": []any{}, "input": "hi", "tools": []any{map[string]any{"type": "web_search"}}}},
+		{"resp_store_true", responsesAPI, cResp, map[string]any{"model": "sized", "max_output_tokens": 10, "store": true, "input": "hi", "tools": []any{map[string]any{"type": "web_search"}}}},
+		{"resp_nested_ns", responsesAPI, cResp, map[string]any{"model": "sized", "max_output_tokens": 10, "input": "hi", "tools": []any{map[string]any{"type": "namespace", "name": "ns", "tools": []any{map[string]any{"type": "web_search"}}}}}},
+		{"gem_code_exec", geminiAPI, cGem, map[string]any{"contents": []any{map[string]any{"parts": []any{map[string]any{"text": "hi"}}}}, "tools": []any{map[string]any{"googleSearch": map[string]any{}}, map[string]any{"codeExecution": map[string]any{}}}}},
+		{"gem_url_context", geminiAPI, cGem, map[string]any{"contents": []any{map[string]any{"parts": []any{map[string]any{"text": "hi"}}}}, "tools": []any{map[string]any{"googleSearch": map[string]any{}}, map[string]any{"urlContext": map[string]any{}}}}},
+		{"gem_cached_content", geminiAPI, cGem, map[string]any{"cachedContent": "cachedContents/1", "contents": []any{map[string]any{"parts": []any{map[string]any{"text": "hi"}}}}, "tools": []any{map[string]any{"googleSearch": map[string]any{}}}}},
+		{"gem_bool_googleSearch", geminiAPI, cGem, map[string]any{"contents": []any{map[string]any{"parts": []any{map[string]any{"text": "hi"}}}}, "tools": []any{map[string]any{"googleSearch": true}}}},
+		{"cross_proto_anth_on_chat", chatAPI, cAnth, map[string]any{"model": "sized", "max_tokens": 10, "messages": []any{map[string]any{"role": "user", "content": "hi"}}, "tools": []any{map[string]any{"type": "web_search_20250305", "name": "web_search"}}}},
+	}
+	cAutoOverride := cResp
+	cAutoOverride.upstream = "gpt-5-search-api"
+	cAutoOverride.accountRateCard = cResp.rateCard
+	cAutoOverride.rateCard = &pricing.RateCard{Currency: "USD", SearchPerCallMicrodollars: new(int64(10_000))}
+	cases = append(cases, struct {
+		name string
+		api  modelAPI
+		c    candidate
+		body map[string]any
+	}{"auto_model_with_override_and_explicit_tool", responsesAPI, cAutoOverride, map[string]any{"model": "sized", "max_output_tokens": 10, "input": "hi", "tools": []any{map[string]any{"type": "web_search"}}}})
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			q := &modelRequest{g: e.g, api: tc.api, body: tc.body}
+			if _, _, err := modelAttemptBoundWithPlan(q, tc.c, e.g.resolveAttemptRates(tc.c, ""), d); !errors.Is(err, errProviderTool) {
+				t.Fatalf("%s: err=%v, want errProviderTool", tc.name, err)
+			}
+		})
+	}
+}
+
+func TestHostedSearchBudgetExhaustionAndCopiesMultiplier(t *testing.T) {
+	e := limitsFixture(t)
+	var hits atomic.Int64
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":"msg_b","type":"message","role":"assistant","model":"claude-sonnet-4-6","content":[{"type":"text","text":"ok"}],"stop_reason":"end_turn","usage":{"input_tokens":10,"output_tokens":5,"server_tool_use":{"web_search_requests":1}}}`))
+	}))
+	t.Cleanup(up.Close)
+
+	ch := Channel{
+		ID: "anth-budget", Name: "Anthropic Budget", Protocol: string(messagesAPI),
+		BaseURL: up.URL, PublicModel: "anth-budget", UpstreamModel: "claude-sonnet-4-6",
+		Enabled: true,
+		RateCard: &pricing.RateCard{
+			Currency:                  "USD",
+			InputMicrodollarsPer1M:    new(int64(1_000_000)),
+			OutputMicrodollarsPer1M:   new(int64(1_000_000)),
+			SearchPerCallMicrodollars: new(int64(10_000)),
+		},
+	}
+	if code, _, raw := e.do("POST", "/admin/api/channels", "ka", ch); code != http.StatusCreated {
+		t.Fatalf("create anth-budget: %d %s", code, raw)
+	}
+	// Limit covers base tokens (~200 micros) but NOT 8*8192 buffer + 8*10000 search fee (~145k micros).
+	limitsRequest(t, e, "PUT", limitsGroup+"eng", "alice", "", `{"revision":0,"limits":[{"period":"daily","currency":"USD","amount":50000}]}`, http.StatusOK)
+	req := `{"model":"anth-budget","max_tokens":10,"messages":[{"role":"user","content":"news"}],"tools":[{"type":"web_search_20250305","name":"web_search"}]}`
+	limitsRequest(t, e, "POST", "/v1/messages", "", "kb", req, http.StatusPaymentRequired)
+	e.g.Bus.Wait()
+	if hits.Load() != 0 {
+		t.Fatalf("budget-exhausted hosted search reached upstream: hits=%d", hits.Load())
+	}
+
+	// Raise limit to cover one pessimistic hold (150k), run two requests sequentially:
+	// first settles to 10,015 and releases excess hold so the second also fits!
+	limitsRequest(t, e, "PUT", limitsGroup+"eng", "alice", "", `{"revision":1,"limits":[{"period":"daily","currency":"USD","amount":170000}]}`, http.StatusOK)
+	limitsRequest(t, e, "POST", "/v1/messages", "", "kb", req, http.StatusOK)
+	e.g.Bus.Wait()
+	limitsRequest(t, e, "POST", "/v1/messages", "", "kb", req, http.StatusOK)
+	e.g.Bus.Wait()
+	if hits.Load() != 2 {
+		t.Fatalf("expected 2 requests after releasing excess hold, got %d", hits.Load())
+	}
+
+	// copies > 1 multiplies both search count and token hold.
+	gem := reserveCandidate(e, "USD")
+	gem.m.Upstream.URL = "https://generativelanguage.googleapis.com/v1beta"
+	gem.m.Upstream.Protocol = string(geminiAPI)
+	d := channelDestination{CatalogModel: &catalog.Model{Context: 100000}}
+	rates := e.g.resolveAttemptRates(gem, "")
+	q1 := &modelRequest{g: e.g, api: geminiAPI, body: map[string]any{"contents": []any{map[string]any{"parts": []any{map[string]any{"text": "hi"}}}}, "generationConfig": map[string]any{"maxOutputTokens": 10}, "tools": []any{map[string]any{"googleSearch": map[string]any{}}}}}
+	q2 := &modelRequest{g: e.g, api: geminiAPI, body: map[string]any{"contents": []any{map[string]any{"parts": []any{map[string]any{"text": "hi"}}}}, "generationConfig": map[string]any{"maxOutputTokens": 10, "candidateCount": 2}, "tools": []any{map[string]any{"googleSearch": map[string]any{}}}}}
+	b1, _, err1 := modelAttemptBoundWithPlan(q1, gem, rates, d)
+	b2, _, err2 := modelAttemptBoundWithPlan(q2, gem, rates, d)
+	if err1 != nil || err2 != nil || b2 < b1*2 {
+		t.Fatalf("gemini copies=2 did not double hold: b1=%d (err=%v) b2=%d (err=%v)", b1, err1, b2, err2)
+	}
+}
+
+func TestHostedSearchGuardrailRedactionAndNoFailover(t *testing.T) {
+	e := limitsFixture(t)
+	secret := "sk-proj-1234567890abcdefghijklmnop"
+
+	var mu sync.Mutex
+	var lastAnthRaw, lastRespRaw string
+	anthUp := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		lastAnthRaw = string(raw)
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":"msg_g","type":"message","role":"assistant","model":"claude-sonnet-4-6","content":[{"type":"text","text":"ok"}],"stop_reason":"end_turn","usage":{"input_tokens":10,"output_tokens":5,"server_tool_use":{"web_search_requests":1}}}`))
+	}))
+	t.Cleanup(anthUp.Close)
+	respUp := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		lastRespRaw = string(raw)
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":"resp_g","object":"response","status":"completed","model":"gpt-4.1","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"ok"}]}],"usage":{"input_tokens":10,"output_tokens":5,"total_tokens":15}}`))
+	}))
+	t.Cleanup(respUp.Close)
+
+	for _, ch := range []Channel{
+		{
+			ID: "anth-guard", Name: "Anth Guard", Protocol: string(messagesAPI),
+			BaseURL: anthUp.URL, PublicModel: "anth-guard", UpstreamModel: "claude-sonnet-4-6", Enabled: true,
+			RateCard: &pricing.RateCard{Currency: "USD", InputMicrodollarsPer1M: new(int64(1_000_000)), OutputMicrodollarsPer1M: new(int64(1_000_000)), SearchPerCallMicrodollars: new(int64(10_000))},
+		},
+		{
+			ID: "resp-guard", Name: "Resp Guard", Protocol: string(responsesAPI),
+			BaseURL: respUp.URL + "/v1", PublicModel: "resp-guard", UpstreamModel: "gpt-4.1", Enabled: true,
+			RateCard: &pricing.RateCard{Currency: "USD", InputMicrodollarsPer1M: new(int64(1_000_000)), OutputMicrodollarsPer1M: new(int64(1_000_000)), SearchPerCallMicrodollars: new(int64(10_000))},
+		},
+	} {
+		if code, _, raw := e.do("POST", "/admin/api/channels", "ka", ch); code != http.StatusCreated {
+			t.Fatalf("create %s: %d %s", ch.ID, code, raw)
+		}
+	}
+
+	limitsRequest(t, e, "PUT", "/admin/api/guardrails", "alice", "", `{"action":"redact_restore","enable_secrets":true,"exempt_private_channel":false,"revision":0}`, http.StatusOK)
+	limitsRequest(t, e, "PUT", limitsGroup+"eng", "alice", "", `{"revision":0,"limits":[{"period":"daily","currency":"USD","amount":500000}]}`, http.StatusOK)
+
+	anthReq := `{"model":"anth-guard","max_tokens":10,"messages":[{"role":"user","content":"search for ` + secret + `"}],"tools":[{"type":"web_search_20250305","name":"web_search"}]}`
+	wAnth := limitsRequest(t, e, "POST", "/v1/messages", "", "kb", anthReq, http.StatusOK)
+	respReq := `{"model":"resp-guard","max_output_tokens":10,"input":"search for ` + secret + `","tools":[{"type":"web_search"}]}`
+	wResp := limitsRequest(t, e, "POST", "/v1/responses", "", "kb", respReq, http.StatusOK)
+
+	mu.Lock()
+	anthBody, respBody := lastAnthRaw, lastRespRaw
+	mu.Unlock()
+	if wAnth.Header().Get(GuardrailActionHeader) != "redact_restore" || strings.Contains(anthBody, secret) || !strings.Contains(anthBody, `"max_uses":8`) {
+		t.Fatalf("anthropic guardrail+cap failed: hdr=%q body=%s", wAnth.Header().Get(GuardrailActionHeader), anthBody)
+	}
+	if wResp.Header().Get(GuardrailActionHeader) != "redact_restore" || strings.Contains(respBody, secret) || !strings.Contains(respBody, `"max_tool_calls":8`) {
+		t.Fatalf("responses guardrail+cap failed: hdr=%q body=%s", wResp.Header().Get(GuardrailActionHeader), respBody)
+	}
+
+	// INV-02: bounded hosted search NEVER replays to backup candidate after 429/500.
+	ch1, first := addPoolDeployment(t, e, "hs-p1", messagesAPI, 20, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusTooManyRequests) })
+	ch2, second := addPoolDeployment(t, e, "hs-p2", messagesAPI, 10, poolReply(messagesAPI))
+	for _, ch := range []Channel{ch1, ch2} {
+		ch.RateCard = &pricing.RateCard{Currency: "USD", InputMicrodollarsPer1M: new(int64(1_000_000)), OutputMicrodollarsPer1M: new(int64(1_000_000)), SearchPerCallMicrodollars: new(int64(10_000))}
+		if code, _, raw := e.do("PUT", "/admin/api/channels/"+ch.ID, "ka", ch); code != http.StatusOK {
+			t.Fatalf("price %s: %d %s", ch.ID, code, raw)
+		}
+	}
+	poolReq := `{"model":"managed/pool","max_tokens":10,"messages":[{"role":"user","content":"news"}],"tools":[{"type":"web_search_20250305","name":"web_search"}]}`
+	limitsRequest(t, e, "POST", "/v1/messages", "", "kb", poolReq, http.StatusTooManyRequests)
+	if first.Load() != 1 || second.Load() != 0 {
+		t.Fatalf("bounded hosted search replayed across pool: first=%d second=%d", first.Load(), second.Load())
+	}
 }

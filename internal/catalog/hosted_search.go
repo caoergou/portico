@@ -51,6 +51,12 @@ func validHostedSearchRule(r HostedSearchRule) bool {
 	if !validSearchCurrency(r.Currency) {
 		return false
 	}
+	if r.WireCapField != "" && r.WireCapField != "max_uses" && r.WireCapField != "max_tool_calls" {
+		return false
+	}
+	if r.DefaultCap < 0 {
+		return false
+	}
 	return r.UnitMicros != nil && *r.UnitMicros >= 0
 }
 
@@ -105,18 +111,25 @@ func LookupHostedSearchRule(providerID, catalogID, protocol, tool string) (Hoste
 	return cloneHostedSearchRule(*fallback), true
 }
 
-// HasRecognizedHostedSearchTool reports whether protocol and tool match at
-// least one valid built-in hosted search pricing rule.
-func HasRecognizedHostedSearchTool(protocol, tool string) bool {
+// HostedSearchCapSpec returns the wire cap field and default cap for a
+// recognized built-in hosted search tool on protocol.
+func HostedSearchCapSpec(protocol, tool string) (wireCapField string, defaultCap int64, ok bool) {
 	protocol = strings.TrimSpace(protocol)
 	tool = strings.TrimSpace(tool)
 	if protocol == "" || tool == "" {
-		return false
+		return "", 0, false
 	}
 	for _, r := range builtinOverlays().HostedSearchRules {
 		if validHostedSearchRule(r) && r.Protocol == protocol && slices.Contains(r.Tools, tool) {
-			return true
+			return r.WireCapField, r.DefaultCap, true
 		}
 	}
-	return false
+	return "", 0, false
+}
+
+// HasRecognizedHostedSearchTool reports whether protocol and tool match at
+// least one valid built-in hosted search pricing rule.
+func HasRecognizedHostedSearchTool(protocol, tool string) bool {
+	_, _, ok := HostedSearchCapSpec(protocol, tool)
+	return ok
 }
