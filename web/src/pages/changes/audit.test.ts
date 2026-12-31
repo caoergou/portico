@@ -89,7 +89,7 @@ describe("audit page", () => {
     expect(auditChangeText(en, { subject: "EMAIL", field: "guardrail_kind", from: "false", to: "true" })).toBe("Email address: Off → On")
     expect(auditChangeText(zh, { subject: "EMAIL", field: "guardrail_kind", from: "false", to: "true" })).toBe("邮箱：关 → 开")
     expect(auditChangeText(en, { field: "enable_pii", from: "unknown", to: "true" })).toBe("Personal data: unknown → On")
-    expect(auditChangeText(zh, { field: "guardrail_action", from: "unknown", to: "block" })).toBe("处理方式：未知 → 拦截")
+    expect(auditChangeText(zh, { field: "guardrail_action", from: "unknown", to: "block" })).toBe("处理方式：未知 → 拒绝请求")
     expect(auditChangeText(zh, { field: "min_score", from: "unknown", to: "0" })).toBe("算作命中的最低分数：未知 → 0")
     expect(auditChangeText(zh, { field: "members_added", to: "bob" })).toBe("加入：bob")
   })
@@ -240,7 +240,7 @@ describe("issue #507: human names, non-empty changes, and paging", async () => {
       [{ field: "billing_mode", from: "paygo", to: "free_pool" }, "赠金池", "billing.free_pool"],
       [{ field: "limit_monthly", to: "unlimited" }, "不限额", "unlimited"],
       [{ field: "guardrail_action", from: "unknown", to: "block" }, "未知", "unknown"],
-      [{ field: "guardrail_action", from: "unknown", to: "block" }, "拦截", "guardrail.block"],
+      [{ field: "guardrail_action", from: "unknown", to: "block" }, "拒绝请求", "guardrail.block"],
       [{ field: "guardrail_kind", subject: "PRIVATE_KEY", from: "true", to: "false" }, zh("guardrail.rule.PRIVATE_KEY"), "rule.PRIVATE_KEY"],
       [{ field: "secret", replaced: true }, "已更换", "replaced"],
       [{ field: "browser_session", from: "unknown" }, "未知设备", "device.unknown"],

@@ -816,14 +816,14 @@ test('pausing is its own write, keeps the limits on screen and needs a review af
   const resume = () => ui.find('button', n => n.textContent === 'Resume spending');
   const writes = () => ui.calls.filter(c => c.method === 'PUT').map(c => [c.url.split(path)[1], JSON.parse(c.body)]);
   const show = key => ui.render(h(Limits, { key, path, group }));
-  assert.doesNotMatch(ui.el.textContent, /blocked|Resume spending/);
+  assert.doesNotMatch(ui.el.textContent, /refused|Resume spending/);
 
   await ui.click('Pause spending');
   assert.match(ui.el.textContent, /The limits are kept/);
   assert.deepEqual(writes(), []);
   await ui.click('Pause spending');
   assert.deepEqual(writes(), [['/pause', { revision: 4, paused: true }]]);
-  assert.match(ui.el.textContent, /New model requests are blocked\. The limits below apply/);
+  assert.match(ui.el.textContent, /New model requests are refused\. The limits below apply/);
   await ui.click('Resume spending');
   assert.deepEqual(writes().at(-1), ['/pause', { revision: 5, paused: false }]);
   assert.deepEqual(doc.limits, kept);

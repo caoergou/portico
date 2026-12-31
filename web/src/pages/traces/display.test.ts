@@ -162,7 +162,7 @@ describe("the list of requests and its chart", () => {
     expect(rows.map((row) => row.notes)).toEqual(["",
       "|2 attempts, switched to a backup| #1 the account · HTTP 429 · 200 ms → #2 the account · HTTP 200 · 950 ms|".replaceAll("the account", en["status.account"]),
       "|Failed: Provider overloaded| · |2 attempts, same provider| #1 OpenAI · HTTP 502 · 800 ms → #2 OpenAI · HTTP 502 · 900 ms|",
-      "|Denied: Limit reached| · Not sent to a provider", "2 redacted", "", "", "|Unconfirmed|",
+      "|Refused: Limit reached| · Not sent to a provider", "2 redacted", "", "", "|Unconfirmed|",
       "|Canceled by the client|", "|In progress|"])
     // Success is a dot with a name for a screen reader. A canceled request has no alarming color.
     expect(rows[0].tr).toMatch(/bg-success"><\/span><span class="sr-only">Succeeded</)
@@ -256,7 +256,10 @@ describe("the list of requests and its chart", () => {
     expect(html).toContain('aria-pressed="true"')
     expect(html).toContain('aria-pressed="false"')
     expect(html).toContain("Peak ")
-    expect(html).toContain("buckets")
+    expect(html).toContain("each bar is 1 hour")
+    expect(html).not.toContain("buckets")
+    const oneDay = render(createElement(Volume, { summary: { ...summary, buckets: [{ ...summary.buckets[0], end: "2026-12-19T01:00:00Z" }] } }))
+    expect(oneDay).toMatch(/each bar is 1 day(?!s)/)
     expect(html).toContain("Clear window")
     expect(html).toContain("Succeeded")
     expect(html).toContain("</span>Failed<")
@@ -315,7 +318,8 @@ describe("the list of requests and its chart", () => {
     expect(html).toContain("2 次尝试，切换到备用")
     expect(html).toContain("2 次尝试，同一供应商")
     expect(html).toContain("峰值 ")
-    expect(html).toContain("分桶")
+    expect(html).toContain("每根柱代表 1 小时")
+    expect(html).not.toContain("分桶")
     expect(html).toContain("清除时段")
   })
 })

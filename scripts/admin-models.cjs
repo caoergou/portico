@@ -541,7 +541,7 @@ test('a test in the list runs at once and shows the first choice in place', asyn
   let opened = 0
   const timed = { ...rowModel, s: { ...rowModel.s, total_p50_ms: 720, non_stream_tps_p50: 138 } }
   const page = await mount(t, ModelRow, { d: rowDirectory, model: timed, accounts, refresh() {}, open() { opened++ } })
-  assert.equal(page.by('data-total-time', '').textContent, 'Total time 720 ms')
+  assert.equal(page.by('data-total-time', '').textContent, 'Duration 720 ms')
   assert.doesNotMatch(page.textContent, /138 tokens|5 of 20 samples/)
   const result = () => page.by('data-row-result', '').textContent
   assert.match(result(), /First choice working, backup failing/)
@@ -1437,7 +1437,7 @@ test('the list marks models without a price and the address from the inbox filte
   await t.test('all', async t => {
     const page = await open(t, '')
     assert.deepEqual(rows(page).sort(), ['alias', 'free'])
-    assert.match(page.by('data-model-row', 'free').textContent, /Unpriced.*Hidden and blocked by spending limits/)
+    assert.match(page.by('data-model-row', 'free').textContent, /Unpriced.*Hidden and refused by spending limits/)
     assert.doesNotMatch(page.by('data-model-row', 'alias').textContent, /Unpriced|blocked/)
   })
   await t.test('filtered', async t => assert.deepEqual(rows(await open(t, '?show=unpriced')), ['free']))

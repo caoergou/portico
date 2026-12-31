@@ -183,7 +183,7 @@ describe("billing reconciliation view", () => {
       expect(html).toContain("3.250000 EUR")
       expect(html).not.toContain("93.25")
       expect(html).not.toContain("Refused")
-      expect(html).not.toContain("已拦截")
+      expect(html).not.toContain("已拒绝")
       expect(html).not.toContain("cost unknown")
       expect(html).not.toContain("费用未知")
       expect(html.replace(/<\/?button\b[^>]*>/g, "")).toMatch(new RegExp(`<p class="[^"]*text-muted-foreground[^"]*" data-testid="billing-no-charge">${want.noCharge}</p>`))

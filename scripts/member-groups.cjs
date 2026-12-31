@@ -442,7 +442,7 @@ test('a lower limit per member asks only when it blocks somebody, and a draft su
   await previewed();
   await submit();
   assert.equal(puts.length, 2, 'the question comes first');
-  assert.match(text(dialog()), /will block 1 member or service account immediately.*Ann · \$60\.00 used this month/);
+  assert.match(text(dialog()), /will refuse 1 member or service account immediately.*Ann · \$60\.00 used this month/);
   await dialog().by('data-testid', 'limit-confirm-submit').click();
   assert.deepEqual(puts.at(-1), { revision: 6, limits: [{ period: 'daily', currency: 'USD', amount: 8e6 }, { period: 'monthly', currency: 'USD', amount: 40e6 }] });
 });
@@ -472,7 +472,7 @@ test('a shared limit shows what the gateway says about it and asks only when it 
   await field('pool-daily').input('20');
   assert.equal(save().disabled, true, 'nothing is saved before the answer');
   await previewed();
-  assert.match(shown(), /Monthly: \$100\.00 used, limit \$200\.00Daily: \$30\.00 used, limit \$20\.00 \(blocks new requests\)$/);
+  assert.match(shown(), /Monthly: \$100\.00 used, limit \$200\.00Daily: \$30\.00 used, limit \$20\.00 \(refuses new requests\)$/);
   assert.equal(save().type, 'submit', 'Enter in a field saves');
   await submit();
   assert.equal(puts.length, 0);
