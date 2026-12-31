@@ -4,13 +4,13 @@
 
 > **早期版本，迭代很快。** 目前还没有安装包，需要从源码构建，不同提交之间行为可能变化。首个正式版本 v0.1.0 会覆盖模型调用和联网搜索。
 
-[English](README.md) · [官网](https://eric.run.place/tollarch/zh/) · [打开演示](https://tollarch-demo.onrender.com) · [用 AI 部署](#用-ai-部署) · [本地体验](#体验-tollarch) · [文档](#文档)
+[English](README.md) · [官网](https://tollarch.itseric.dev/zh/) · [打开演示](https://tollarch-demo.onrender.com) · [用 AI 部署](#用-ai-部署) · [本地体验](#体验-tollarch) · [文档](#文档)
 
 每家供应商只需接入一次，密钥留在网关里。同事在 Claude Code、Codex CLI 等工具里使用自己的 Tollarch 密钥。定时任务使用有负责人的服务账号。
 
-[![团队 AI 预算花在哪儿？跟着一笔请求查清费用。](docs/media/tollarch-cinetic-poster-zh.png)](https://eric.run.place/tollarch/media/tollarch-cinetic-intro-zh.mp4)
+[![团队 AI 预算花在哪儿？跟着一笔请求查清费用。](docs/media/tollarch-cinetic-poster-zh.png)](https://tollarch.itseric.dev/media/tollarch-cinetic-intro-zh.mp4)
 
-[看 31 秒无声演示，了解周报为何停在第九笔请求](https://eric.run.place/tollarch/media/tollarch-cinetic-intro-zh.mp4) · [核对九笔模拟请求](docs/guide/shared-budget.zh-CN.md)
+[看 31 秒无声演示，了解周报为何停在第九笔请求](https://tollarch.itseric.dev/media/tollarch-cinetic-intro-zh.mp4) · [核对九笔模拟请求](docs/guide/shared-budget.zh-CN.md)
 
 ## 能做什么
 

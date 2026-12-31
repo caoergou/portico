@@ -22,7 +22,7 @@ Lang = Literal["en", "zh-CN"]
 
 REPO: Final[Path] = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[1]
 GITHUB: Final[str] = "https://github.com/caoergou/tollarch"
-SITE: Final[str] = "https://eric.run.place/tollarch/"
+SITE: Final[str] = "https://tollarch.itseric.dev/"
 DEMO: Final[str] = "https://tollarch-demo.onrender.com"
 SOURCE: Final[str] = f"{GITHUB}/blob/main"
 RELEASE_TARGET: Final[str] = "v0.1.0"

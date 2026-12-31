@@ -2,19 +2,19 @@
 
 ---
 
-Source: https://eric.run.place/tollarch/guide/install.zh-CN.md
+Source: https://tollarch.itseric.dev/guide/install.zh-CN.md
 
-开始 · 1 / 3 · [English](https://eric.run.place/tollarch/guide/install.md)
+开始 · 1 / 3 · [English](https://tollarch.itseric.dev/guide/install.md)
 
 # 安装
 
-> 本文对应当前源码。首次公开版的验收条件见[路线图](https://eric.run.place/tollarch/roadmap.zh-CN.md)。
+> 本文对应当前源码。首次公开版的验收条件见[路线图](https://tollarch.itseric.dev/roadmap.zh-CN.md)。
 
-部署需要一台装有 Docker 的主机。一个人使用时步骤相同，你自己就是管理员。默认只允许从部署主机访问。**首次启动前先选定登录方式。** 默认使用本地账号。需要公司单点登录时，请在首次启动前配置 [OIDC](https://eric.run.place/tollarch/zh/site-docs/install.html#可选-oidc-登录)。用本地账号初始化后，无法原地切换到 OIDC。
+部署需要一台装有 Docker 的主机。一个人使用时步骤相同，你自己就是管理员。默认只允许从部署主机访问。**首次启动前先选定登录方式。** 默认使用本地账号。需要公司单点登录时，请在首次启动前配置 [OIDC](https://tollarch.itseric.dev/zh/site-docs/install.html#可选-oidc-登录)。用本地账号初始化后，无法原地切换到 OIDC。
 
 ## 新建实例
 
-首个公开版本预计是 **v0.1.0**，目前尚未发布。请按第 1 步在本机构建镜像，暂时不要从镜像仓库拉取。新实例要用全新的卷。已有的数据库和密钥卷请另行保留。若有旧数据，先阅读[备份与兼容性说明](https://eric.run.place/tollarch/guide/upgrade-and-backup.zh-CN.md)再操作。
+首个公开版本预计是 **v0.1.0**，目前尚未发布。请按第 1 步在本机构建镜像，暂时不要从镜像仓库拉取。新实例要用全新的卷。已有的数据库和密钥卷请另行保留。若有旧数据，先阅读[备份与兼容性说明](https://tollarch.itseric.dev/guide/upgrade-and-backup.zh-CN.md)再操作。
 
 1. 构建镜像。首次构建要几分钟。如果运行本地演示时已经构建过 `tollarch`，可以跳过这一步。
 
@@ -28,9 +28,9 @@ Source: https://eric.run.place/tollarch/guide/install.zh-CN.md
    docker volume ls -q --filter 'name=^tollarch-(data|keys)$'
    ```
 
-   没有输出，说明两个卷名都可用。如果有输出，说明以前安装时已用过列出的卷名。请先停在这里，阅读[备份与兼容性说明](https://eric.run.place/tollarch/guide/upgrade-and-backup.zh-CN.md)。本文只适用于新建实例。
+   没有输出，说明两个卷名都可用。如果有输出，说明以前安装时已用过列出的卷名。请先停在这里，阅读[备份与兼容性说明](https://tollarch.itseric.dev/guide/upgrade-and-backup.zh-CN.md)。本文只适用于新建实例。
 
-3. **使用 OIDC 时，不要运行下面这条命令。** 请改用[可选 OIDC 登录](https://eric.run.place/tollarch/zh/site-docs/install.html#可选-oidc-登录)一节的启动命令。使用本地账号时，运行下面的命令启动 Tollarch。
+3. **使用 OIDC 时，不要运行下面这条命令。** 请改用[可选 OIDC 登录](https://tollarch.itseric.dev/zh/site-docs/install.html#可选-oidc-登录)一节的启动命令。使用本地账号时，运行下面的命令启动 Tollarch。
 
    ```sh
    docker run -d --name tollarch -p 127.0.0.1:8080:8080 -v tollarch-data:/var/lib/tollarch -v tollarch-keys:/keys tollarch
@@ -95,16 +95,16 @@ Source: https://eric.run.place/tollarch/guide/install.zh-CN.md
 
 **下文各节以 Compose 为例。** 提到 `.env` 时，改用 `tollarch.env`。提到 `docker compose up -d` 时，重做第 3 步。`TOLLARCH_PORT` 只在 Compose 中有效。
 
-升级或回滚请按[升级单个容器](https://eric.run.place/tollarch/zh/site-docs/upgrade-and-backup.html#升级单个容器)操作。
+升级或回滚请按[升级单个容器](https://tollarch.itseric.dev/zh/site-docs/upgrade-and-backup.html#升级单个容器)操作。
 
 ### 给其他人使用的主机用 Compose
 
-**已经在用 `docker run` 运行 Tollarch？** 请[把已有实例迁到 Compose](https://eric.run.place/tollarch/zh/site-docs/install.html#把已有实例迁到-compose)。下面的步骤会另外创建一个空实例。
+**已经在用 `docker run` 运行 Tollarch？** 请[把已有实例迁到 Compose](https://tollarch.itseric.dev/zh/site-docs/install.html#把已有实例迁到-compose)。下面的步骤会另外创建一个空实例。
 
 Compose v2 使用同一个镜像。它会将容器的根文件系统设为只读，移除全部 Linux capability，并启用自动重启。模型目录和价格会定期更新。
 
-1. 按[新建实例](https://eric.run.place/tollarch/zh/site-docs/install.html#新建实例)的第 1 步构建镜像，把 [compose.yaml](https://github.com/caoergou/tollarch/blob/main/deploy/selfhost/compose.yaml) 复制到新的空目录。
-2. 在新目录创建 `.env`，写入以下两行。选择本机未使用的项目名来隔离数据卷。若终端已设置同名环境变量，先清除或确认值一致。需要 OIDC 时，现在就把[可选 OIDC 登录](https://eric.run.place/tollarch/zh/site-docs/install.html#可选-oidc-登录)一节的配置一并写入。源码仓库的 Compose 文件默认使用本地的 `tollarch` 镜像，并关闭自动拉取。下面明确写出这次构建的镜像名。
+1. 按[新建实例](https://tollarch.itseric.dev/zh/site-docs/install.html#新建实例)的第 1 步构建镜像，把 [compose.yaml](https://github.com/caoergou/tollarch/blob/main/deploy/selfhost/compose.yaml) 复制到新的空目录。
+2. 在新目录创建 `.env`，写入以下两行。选择本机未使用的项目名来隔离数据卷。若终端已设置同名环境变量，先清除或确认值一致。需要 OIDC 时，现在就把[可选 OIDC 登录](https://tollarch.itseric.dev/zh/site-docs/install.html#可选-oidc-登录)一节的配置一并写入。源码仓库的 Compose 文件默认使用本地的 `tollarch` 镜像，并关闭自动拉取。下面明确写出这次构建的镜像名。
 
    ```env
    COMPOSE_PROJECT_NAME=tollarch-pilot
@@ -117,7 +117,7 @@ Compose v2 使用同一个镜像。它会将容器的根文件系统设为只读
    docker compose up -d --wait --pull never
    ```
 
-4. 使用本地账号时，读取初始化口令，再做[新建实例](https://eric.run.place/tollarch/zh/site-docs/install.html#新建实例)的第 5、6 步。使用 OIDC 时，直接打开公开地址。
+4. 使用本地账号时，读取初始化口令，再做[新建实例](https://tollarch.itseric.dev/zh/site-docs/install.html#新建实例)的第 5、6 步。使用 OIDC 时，直接打开公开地址。
 
    ```sh
    docker compose exec tollarch tollarch-server setup-token
@@ -159,7 +159,7 @@ volumes:
     external: true
 ```
 
-Compose 只传递列出的变量。每个额外变量都要在覆盖文件的 `services.tollarch.environment` 下加一行，例如 `TOLLARCH_OPERATOR_SOCKET: ${TOLLARCH_OPERATOR_SOCKET:?required}`。用过 `TOLLARCH_DATABASE_URL` 或 `TOLLARCH_CREDENTIAL_SEAL_KEYS` 也要照此添加。在 `services.tollarch.volumes` 下补齐原来的文件挂载，保留主机绝对路径、容器内路径和读写权限。参见[配置文件示例](https://eric.run.place/tollarch/zh/site-docs/install.html#用配置文件设置-oidc)。
+Compose 只传递列出的变量。每个额外变量都要在覆盖文件的 `services.tollarch.environment` 下加一行，例如 `TOLLARCH_OPERATOR_SOCKET: ${TOLLARCH_OPERATOR_SOCKET:?required}`。用过 `TOLLARCH_DATABASE_URL` 或 `TOLLARCH_CREDENTIAL_SEAL_KEYS` 也要照此添加。在 `services.tollarch.volumes` 下补齐原来的文件挂载，保留主机绝对路径、容器内路径和读写权限。参见[配置文件示例](https://tollarch.itseric.dev/zh/site-docs/install.html#用配置文件设置-oidc)。
 
 **切换前核对。** 只创建新容器，暂不启动。下面的 Python 3 脚本会比较镜像、挂载、端口和所有原环境变量的值，不输出变量值。任一命令失败或没看到 `OK`，都请保持原容器运行，改正文件后重新核对。
 
@@ -197,7 +197,7 @@ print("OK")
 PY
 ```
 
-**切换容器。** 运行 `docker stop -t 30 tollarch` 释放端口。趁停机把[数据库和密钥备份](https://eric.run.place/tollarch/zh/site-docs/upgrade-and-backup.html#需要备份的内容)到主机外。让原容器保持停止状态，只启动刚核对过的新容器。
+**切换容器。** 运行 `docker stop -t 30 tollarch` 释放端口。趁停机把[数据库和密钥备份](https://tollarch.itseric.dev/zh/site-docs/upgrade-and-backup.html#需要备份的内容)到主机外。让原容器保持停止状态，只启动刚核对过的新容器。
 
 ```sh
 docker compose start tollarch
@@ -210,13 +210,13 @@ docker compose ps --all
 
 用刚创建的管理员账号即可。无需另建分组、服务账号，也不用设置共用额度或 OIDC。以下测试和调用都可能产生费用。
 
-1. 在「供应商」里[添加一个供应商](https://eric.run.place/tollarch/zh/site-docs/connect-provider.html#手动录入与模型授权)，选一个模型，核对价格，点击「保存并测试」。显示「未计价」时，点它填写价格，否则费用未知。这一步检查供应商，成功后还要用自己的账号发一次请求。
+1. 在「供应商」里[添加一个供应商](https://tollarch.itseric.dev/zh/site-docs/connect-provider.html#手动录入与模型授权)，选一个模型，核对价格，点击「保存并测试」。显示「未计价」时，点它填写价格，否则费用未知。这一步检查供应商，成功后还要用自己的账号发一次请求。
 2. 打开「模型与额度」，点击模型名，在「试用模型」里点「发送」。收到回复后，打开「我的用量」，在「最近请求」里按时间和模型找到这条记录，点开核对请求 ID 和费用。
 3. **客户端接入** → 选择已安装的客户端 → **更改**，核对模型和操作系统。Cursor 需要公网 HTTPS，本地地址请选择其他客户端。
     - **创建密钥并复制配置** → 粘贴到页面指定的文件。
     - **创建密钥并复制命令** → 在本机运行，保存密钥后再把配置复制到指定文件。
     - 已有密钥？使用模板前，在本机把 `YOUR_TOLLARCH_API_KEY` 换成已保存的密钥。
-    - 如果有**命令行工具**，可点**复制**，在终端运行命令。没有已登录的电脑时，先复制安装命令。[安装说明](https://eric.run.place/tollarch/zh/site-docs/member-setup.html#命令行工具)
+    - 如果有**命令行工具**，可点**复制**，在终端运行命令。没有已登录的电脑时，先复制安装命令。[安装说明](https://tollarch.itseric.dev/zh/site-docs/member-setup.html#命令行工具)
 4. **验证接入** → 如有提示，先选择密钥 → 按页面提示发一条短消息。在**我的用量**里按时间和模型核对费用。一条消息可能产生多次计费请求。
 
 以后可以在同一实例邀请同事，无需重装或迁移。远程访问先按下文配置 HTTPS。你添加的模型目前只有管理员能用，要先分享：打开「成员与预算」的「分组与上限」，点「默认分组」的「可用模型」一栏，勾选模型并保存。关闭面板，切回「成员」标签页，点「邀请成员」。填写同事的邮箱，确认选择了「默认分组」，点「生成邀请链接」。
@@ -238,7 +238,7 @@ docker compose ps --all
 
 修改 `.env` 后执行 `docker compose up -d` 使其生效。其他可选设置（如默认值为 `8080` 的 `TOLLARCH_PORT`、用于放行私网供应商的 `TOLLARCH_EGRESS_ALLOW_CIDRS`）详见[自托管指南](https://github.com/caoergou/tollarch/blob/main/deploy/selfhost/README.zh-CN.md)。如果修改了 `TOLLARCH_PORT` 且前方没有反向代理，请在该宿主机端口打开 `/setup`，或将 `TOLLARCH_PUBLIC_URL` 设为匹配的地址（例如 `http://localhost:<端口>`），因为容器内的 Tollarch 无法获知宿主机映射端口。加载签名插件包需要另一个 Compose 文件和一个 Tollarch 能读取的目录，见[加载签名插件包](https://github.com/caoergou/tollarch/blob/main/deploy/selfhost/README.zh-CN.md#加载签名插件包)。
 
-**“当前地址与 Tollarch 的对外地址不一致。”** 登录前或保存更改被拒绝时（[`403 origin_mismatch`](https://eric.run.place/tollarch/zh/site-docs/api.html#portal-sign-in-methods)），你可能会看到这条提示。请核对浏览器地址和提示地址的协议、主机名和端口。确认是团队使用的地址后再打开。不确定时，先联系管理员核实。
+**“当前地址与 Tollarch 的对外地址不一致。”** 登录前或保存更改被拒绝时（[`403 origin_mismatch`](https://tollarch.itseric.dev/zh/site-docs/api.html#portal-sign-in-methods)），你可能会看到这条提示。请核对浏览器地址和提示地址的协议、主机名和端口。确认是团队使用的地址后再打开。不确定时，先联系管理员核实。
 
 如果提示的地址已过期，管理员可以更正 `.env` 中的 `TOLLARCH_PUBLIC_URL`，然后执行 `docker compose up -d --pull never`。使用配置文件时，请更正 `tollarch.yaml` 中的 `public_url` 并重启 Tollarch。使用 OIDC 时，还要更新已登记的回调地址。请确认反向代理原样转发 `Host` 和 `Origin` 请求头。重新从对外地址登录，再试一次刚才的操作。
 
@@ -258,7 +258,7 @@ docker compose ps --all
 
 > 请在完成首次 `/setup` **之前**选定 OIDC。已经使用本地账号完成初始化的实例无法原地切换为 OIDC。
 
-要通过组织的 OpenID Connect 身份提供商登录，请先完成[新建实例](https://eric.run.place/tollarch/zh/site-docs/install.html#新建实例)的第 1、2 步。如果使用 Compose，请改为执行[改用 Compose](https://eric.run.place/tollarch/zh/site-docs/install.html#给其他人使用的主机用-compose) 的第 1、2 步。然后按以下步骤配置 OIDC。
+要通过组织的 OpenID Connect 身份提供商登录，请先完成[新建实例](https://tollarch.itseric.dev/zh/site-docs/install.html#新建实例)的第 1、2 步。如果使用 Compose，请改为执行[改用 Compose](https://tollarch.itseric.dev/zh/site-docs/install.html#给其他人使用的主机用-compose) 的第 1、2 步。然后按以下步骤配置 OIDC。
 
 1. 在身份提供商处将 `<public_url>/auth/callback`（例如 `https://ai.example.com/auth/callback`）登记为回调地址（redirect URI）。
 2. 生成会话密钥（至少 32 字节，例如 `openssl rand -hex 32`）与凭证封存密钥（例如 `openssl rand -base64 32`）。在首次启动前配置 OIDC 时，Tollarch 会跳过 `/setup`，且不会自动生成这两把密钥，因此必须显式提供。
@@ -283,7 +283,7 @@ docker compose ps --all
    使用 Compose 时，改为运行 `docker compose up -d --wait --pull never`。
 
 5. 等 `docker ps --filter name=tollarch` 显示 `healthy` 后，运行 `docker logs tollarch`（Compose 用 `docker compose logs tollarch`），确认日志里有 `OIDC sign-in enabled`。如果出现的是 `setup required`，说明 Tollarch 没有读到这些设置。这时不要打开初始化页面。改正文件，运行 `docker rm -f tollarch`，再重做第 4 步。使用 Compose 时只需重做第 4 步。
-6. 确认能通过公开地址访问 Tollarch。登录时，身份提供商会将浏览器重定向到这个地址。远程地址需要先配好 [HTTPS 反向代理](https://eric.run.place/tollarch/zh/site-docs/install.html#公开地址https-反向代理与可信代理)。然后打开这个地址，通过身份提供商登录。这时没有初始化口令，也没有初始化页面。
+6. 确认能通过公开地址访问 Tollarch。登录时，身份提供商会将浏览器重定向到这个地址。远程地址需要先配好 [HTTPS 反向代理](https://tollarch.itseric.dev/zh/site-docs/install.html#公开地址https-反向代理与可信代理)。然后打开这个地址，通过身份提供商登录。这时没有初始化口令，也没有初始化页面。
 7. 将 `TOLLARCH_CREDENTIAL_SEAL_KEY` 备份到有访问控制的密钥库。密钥库必须位于宿主机和数据卷之外。没有这把密钥，将无法解密已保存的供应商密钥与出站代理凭证。
 
 #### 用配置文件设置 OIDC
@@ -357,9 +357,9 @@ admin_groups: [platform_admin]
 
 ---
 
-下一篇：[接入第一个供应商 →](https://eric.run.place/tollarch/guide/connect-provider.zh-CN.md) · [English](https://eric.run.place/tollarch/guide/install.md)
+下一篇：[接入第一个供应商 →](https://tollarch.itseric.dev/guide/connect-provider.zh-CN.md) · [English](https://tollarch.itseric.dev/guide/install.md)
 
-参考：[自托管指南](https://github.com/caoergou/tollarch/blob/main/deploy/selfhost/README.zh-CN.md) · [接口参考](https://eric.run.place/tollarch/api.md)
+参考：[自托管指南](https://github.com/caoergou/tollarch/blob/main/deploy/selfhost/README.zh-CN.md) · [接口参考](https://tollarch.itseric.dev/api.md)
 
 ## 用命令行管理密钥
 
@@ -417,13 +417,13 @@ kubectl -n tollarch exec deploy/tollarch -- tollarch-server requests -id "${requ
 
 ---
 
-Source: https://eric.run.place/tollarch/guide/connect-provider.zh-CN.md
+Source: https://tollarch.itseric.dev/guide/connect-provider.zh-CN.md
 
-开始 · 2 / 3 · [English](https://eric.run.place/tollarch/guide/connect-provider.md)
+开始 · 2 / 3 · [English](https://tollarch.itseric.dev/guide/connect-provider.md)
 
 # 接入第一个供应商
 
-> 本文对应当前源码。首次公开版的验收条件见[路线图](https://eric.run.place/tollarch/roadmap.zh-CN.md)。
+> 本文对应当前源码。首次公开版的验收条件见[路线图](https://tollarch.itseric.dev/roadmap.zh-CN.md)。
 
 先用一个模型验证价格、权限和调用结果。**保存并测试**会向供应商发请求，可能产生费用。
 
@@ -437,7 +437,7 @@ Source: https://eric.run.place/tollarch/guide/connect-provider.zh-CN.md
 2. 保存后进入核对页，也可以从**供应商 → 订阅管理 → 账号**重新进入。谁能调用由**模型**页统一管理。核对实际请求地址、上游模型、固定名称和仍会收费的首选线路。展开人数可查看已有权限，后续成员随模型权限生效。
 3. 检查套餐、区域、使用对象、套餐费和到期日。缺少核验资料时，点击**下载核验清单**，请部署管理员按下方说明完成核验，再打开确认页。若服务账号与合同冲突，在**模型**中选择权限合适的模型。确认厂商会在额度用尽时停止，自动增购和余额扣费均已关闭，再点击**批准分发**。
 4. 从**概览**点击成员姓名，在**用量来源**选择一份订阅，查看同一时段的请求。同名订阅可用短编号区分。打开请求，核对调用当时的账号。单次费用为零，不能证明厂商已扣减订阅额度。
-5. 点击**撤回分发**并确认，停止该订阅的新调用。已发出的请求仍可能消耗额度，历史记录仍可查询。更换密钥、请求目标或固定名称后，需要重新核对。详见[接口说明](https://eric.run.place/tollarch/zh/site-docs/api.html#subscription-distribution-consent)。
+5. 点击**撤回分发**并确认，停止该订阅的新调用。已发出的请求仍可能消耗额度，历史记录仍可查询。更换密钥、请求目标或固定名称后，需要重新核对。详见[接口说明](https://tollarch.itseric.dev/zh/site-docs/api.html#subscription-distribution-consent)。
 
 断网后点击**重试**查询原操作。页面刷新后请核对当前状态，再决定是否继续。改动固定名的备用目标也需要重新确认。
 
@@ -459,7 +459,7 @@ Tollarch 单独记录 token 用量，套餐费另计。订阅不会自动转到�
 
 ### 为同一模型增加或暂停账号
 
-再次打开**订阅接入**，选择同一个公开模型。核对双方合同是否[允许切换账号](https://eric.run.place/tollarch/zh/site-docs/api.html#managing-interchangeable-accounts)。批准前看预览。如果可用账号从 1 个变成 2 个，额度仍只有 1 份，说明两个账号共用额度。
+再次打开**订阅接入**，选择同一个公开模型。核对双方合同是否[允许切换账号](https://tollarch.itseric.dev/zh/site-docs/api.html#managing-interchangeable-accounts)。批准前看预览。如果可用账号从 1 个变成 2 个，额度仍只有 1 份，说明两个账号共用额度。
 
 在**订阅管理**打开账号，查看受影响的模型。**暂停账号**会让该账号在所有模型上停止接收新请求。**暂停模型订阅**也会覆盖以后接入该模型的订阅。确认前核对哪些账号会停用或恢复。已发出的请求仍可能消耗额度。恢复模型后，单独暂停的账号仍保持暂停。
 
@@ -467,9 +467,9 @@ Tollarch 单独记录 token 用量，套餐费另计。订阅不会自动转到�
 
 ### 部署管理员如何核验
 
-在所有网关上把 `TOLLARCH_SUBSCRIPTION_DIR` 指向同一个只读目录，例如 `/etc/tollarch/subscriptions`。按[核验文件示例](https://eric.run.place/tollarch/zh/site-docs/api.html#subscription-agreement-file)填写清单，保留文件名、绑定编号和目标，不要写入密钥。核实条款后再填写产品、区域、HTTPS 条款链接、核验日期和到期时间。
+在所有网关上把 `TOLLARCH_SUBSCRIPTION_DIR` 指向同一个只读目录，例如 `/etc/tollarch/subscriptions`。按[核验文件示例](https://tollarch.itseric.dev/zh/site-docs/api.html#subscription-agreement-file)填写清单，保留文件名、绑定编号和目标，不要写入密钥。核实条款后再填写产品、区域、HTTPS 条款链接、核验日期和到期时间。
 
-厂商确认两个账号共用一份订阅时，在两份核验文件中填写[可选的实例字段](https://eric.run.place/tollarch/zh/site-docs/api.html#subscription-agreement-file)。核实续期时沿用订阅编号，更换订阅时使用新编号。缺少实例证明时，Tollarch 按密钥和核验文件分别记录。
+厂商确认两个账号共用一份订阅时，在两份核验文件中填写[可选的实例字段](https://tollarch.itseric.dev/zh/site-docs/api.html#subscription-agreement-file)。核实续期时沿用订阅编号，更换订阅时使用新编号。缺少实例证明时，Tollarch 按密钥和核验文件分别记录。
 
 仅允许成员时，`use` 填 `organization_members`。合同明确允许服务账号时，填 `organization_members_and_services`。只有厂商已强制停用超额调用、关闭增购和余额扣费时，才能将 `overage` 填为 `provider_stop`、`automatic_purchase` 和 `balance_debit` 填为 `off`。清单只记录核验结果，无法更改厂商设置。
 
@@ -477,7 +477,7 @@ Tollarch 单独记录 token 用量，套餐费另计。订阅不会自动转到�
 
 ### 通过供应商插件接入订阅
 
-在**插件 → 供应商**中查找带有**订阅 · 模型调用**的条目。核对发布方、调用地址与条款，安装后选择**接入订阅**，即可打开对应套餐。下载已填入插件标识的核验清单，交给运维[核对授权](https://eric.run.place/tollarch/zh/site-docs/api.html#author-a-provider-preset)。批准分发前，请核对插件和版本。只需查看报告时，选择**仅读用量**即可。
+在**插件 → 供应商**中查找带有**订阅 · 模型调用**的条目。核对发布方、调用地址与条款，安装后选择**接入订阅**，即可打开对应套餐。下载已填入插件标识的核验清单，交给运维[核对授权](https://tollarch.itseric.dev/zh/site-docs/api.html#author-a-provider-preset)。批准分发前，请核对插件和版本。只需查看报告时，选择**仅读用量**即可。
 
 停用插件会停止新调用。点击受影响的账号即可查看或撤销授权。切换版本或重新启用后，需更新插件标识并重新授权。
 
@@ -535,7 +535,7 @@ Tollarch 先核对供应商的模型标识，再核对你已选定的参考模�
 
 ## 手动录入与模型授权
 
-如果已经粘贴了配置，从第 3 步继续。模型启用后，已获授权的成员可在「模型与额度」里看到它。使用新订阅线路还需为这些成员批准分发。如果发布了固定模型名，[检查客户端设置](https://eric.run.place/tollarch/guide/member-setup.zh-CN.md)时请用这个名字。如需限制全组的总花费，可单独设置[组共用额度](https://eric.run.place/tollarch/guide/limits-and-billing.zh-CN.md)。
+如果已经粘贴了配置，从第 3 步继续。模型启用后，已获授权的成员可在「模型与额度」里看到它。使用新订阅线路还需为这些成员批准分发。如果发布了固定模型名，[检查客户端设置](https://tollarch.itseric.dev/guide/member-setup.zh-CN.md)时请用这个名字。如需限制全组的总花费，可单独设置[组共用额度](https://tollarch.itseric.dev/guide/limits-and-billing.zh-CN.md)。
 
 1. 以管理员身份登录，打开**供应商**（`/vendors`），点击**添加供应商 → API 接入**。
 2. **选择供应商并粘贴 API 密钥**：
@@ -549,7 +549,7 @@ Tollarch 先核对供应商的模型标识，再核对你已选定的参考模�
     - 如果账号默认价格会改变已核对的缓存价，Tollarch 会在保存前提示你。要保留核对过的价格，请清空账号默认价格。要用其他价格，请单独修改对应模型的价格。
     - 如果供应商给的是私有标识，展开**手动输入模型标识**并填入标识。按名称、英文供应商名或发布日期搜索对应的目录模型，选好后点**添加**。搜索结果优先显示原厂条目。要找转售商的条目，请输入转售商的完整模型标识。选中条目只会填入模型标识，价格以账号实际配置为准。填写目录外的标识时，请点**使用此标识**。所选模型提供能力和限制。如果已启用按厂商官方价收费，可以在添加模型时预览价格。点**添加**后，可以在模型行内填写价格，也可以先保存，再到供应商页核对 Tollarch 采用的价格。设有支出上限的成员不能使用未计价的模型。
     - 核对自动带出的输入、输出与缓存读取价格（每百万 token）。价格按你填写的币种保存，例如国内供应商可以直接填人民币，汇率在**系统设置**里设置。没有汇率时，支出限额用其他币种的成员用不了这个价格。**修改价格**可以填合同价。
-    - 之后，模型页会写明每个价格的来源：**自定义**、厂商**官方价**、**供应商报价**、**公共目录**，或者**按**另一个模型**计价**。在**设置**里点**移除自定义价格**之前，页面会先写明移除后用哪个价格。点**保存**才会连同其他修改一起移除价格。点**取消**会放弃这些修改。如果有人先保存了设置，请对照已保存的设置和草稿，再决定保留还是放弃自己的修改。选择保留时，只保留你改过的字段，还要点**保存**才会生效。如果已保存价格的币种变了，需要重新填写金额。未启用自动匹配时，转售模型的价格表单会列出可选的厂商官方价。没有价格的模型会写明后果，见[价格从哪里来](https://eric.run.place/tollarch/zh/site-docs/limits-and-billing.html#价格从哪里来)。
+    - 之后，模型页会写明每个价格的来源：**自定义**、厂商**官方价**、**供应商报价**、**公共目录**，或者**按**另一个模型**计价**。在**设置**里点**移除自定义价格**之前，页面会先写明移除后用哪个价格。点**保存**才会连同其他修改一起移除价格。点**取消**会放弃这些修改。如果有人先保存了设置，请对照已保存的设置和草稿，再决定保留还是放弃自己的修改。选择保留时，只保留你改过的字段，还要点**保存**才会生效。如果已保存价格的币种变了，需要重新填写金额。未启用自动匹配时，转售模型的价格表单会列出可选的厂商官方价。没有价格的模型会写明后果，见[价格从哪里来](https://tollarch.itseric.dev/zh/site-docs/limits-and-billing.html#价格从哪里来)。
     - 自己使用时，**对谁开放**留空，已预选的分组也要移除。看到「暂无成员组」也可以继续。要分享新模型时，勾选需要使用它的成员组，也可以以后在「成员与预算」的「分组与上限」里开放。已有模型名保留原有授权。
 4. 点击**保存并测试**。Tollarch 会向本次新增的每个模型发送一次小型验证探测（输出上限为 64 token）。仅当本批次全部模型探测通过时，新保存的模型才会自动启用；若任意模型探测失败，本次新保存的模型均保持停用，待修复并重新测试通过后再启用。
 
@@ -647,11 +647,11 @@ tollarch-server validate -config tollarch.yaml
 
 ---
 
-[← 安装](https://eric.run.place/tollarch/guide/install.zh-CN.md) · [让同事和 Agent 接入 →](https://eric.run.place/tollarch/guide/member-setup.zh-CN.md) · [English](https://eric.run.place/tollarch/guide/connect-provider.md)
+[← 安装](https://tollarch.itseric.dev/guide/install.zh-CN.md) · [让同事和 Agent 接入 →](https://tollarch.itseric.dev/guide/member-setup.zh-CN.md) · [English](https://tollarch.itseric.dev/guide/connect-provider.md)
 
 ---
 
-Source: https://eric.run.place/tollarch/guide/member-setup.zh-CN.md
+Source: https://tollarch.itseric.dev/guide/member-setup.zh-CN.md
 
 # 让同事和服务账号接入
 
@@ -678,9 +678,9 @@ Source: https://eric.run.place/tollarch/guide/member-setup.zh-CN.md
 
 打开 **客户端接入**，选择客户端。还没有密钥，也没有发过请求的成员，登录后会直接进入这一页。需要调整模型、系统或接入方式时，在第 2 步点 **更改**。
 
-- **Cursor** → [手动配置 Cursor](https://eric.run.place/tollarch/zh/site-docs/member-setup.html#cursor)。需公网 HTTPS，直接在 Cursor 里填三项。
+- **Cursor** → [手动配置 Cursor](https://tollarch.itseric.dev/zh/site-docs/member-setup.html#cursor)。需公网 HTTPS，直接在 Cursor 里填三项。
 - **命令行工具**（如有）→ 核对系统 → **复制** → 在终端运行。如果没有已登录的电脑，先复制安装命令。浏览器打开后核对设备和验证码 → **允许登录** → 按那一页的步骤做。
-- **SDK 或 curl** → [创建个人密钥](https://eric.run.place/tollarch/zh/site-docs/member-setup.html#sdk-key)。
+- **SDK 或 curl** → [创建个人密钥](https://tollarch.itseric.dev/zh/site-docs/member-setup.html#sdk-key)。
 
 **请求可能收费。** 用所选模型发一条短消息 → **我的用量** → 确认本次请求显示 **成功**。
 
@@ -701,7 +701,7 @@ Source: https://eric.run.place/tollarch/guide/member-setup.zh-CN.md
 
 **密钥只显示一次。** 存入任务的密钥管理工具。
 
-Agent 由你运行。[服务账号](https://eric.run.place/tollarch/zh/site-docs/api.html#5-service-accounts)不能登录控制台。
+Agent 由你运行。[服务账号](https://tollarch.itseric.dev/zh/site-docs/api.html#5-service-accounts)不能登录控制台。
 
 </details>
 
@@ -716,7 +716,7 @@ Agent 由你运行。[服务账号](https://eric.run.place/tollarch/zh/site-docs
 
 <a id="让同事和-agent-共用部门预算"></a>
 
-同事和服务账号都已存在？[直接设置组共用额度](https://eric.run.place/tollarch/guide/limits-and-billing.zh-CN.md)。
+同事和服务账号都已存在？[直接设置组共用额度](https://tollarch.itseric.dev/guide/limits-and-billing.zh-CN.md)。
 
 **1. 设置调研组额度**
 
@@ -733,7 +733,7 @@ Agent 由你运行。[服务账号](https://eric.run.place/tollarch/zh/site-docs
 
 <a id="grant-model"></a>
 
-- 已有模型可直接复用。新增时点 **供应商** → [**添加供应商**](https://eric.run.place/tollarch/guide/connect-provider.zh-CN.md)。先核对源站和代理，再用获准共用的供应商密钥。
+- 已有模型可直接复用。新增时点 **供应商** → [**添加供应商**](https://tollarch.itseric.dev/guide/connect-provider.zh-CN.md)。先核对源站和代理，再用获准共用的供应商密钥。
 - 支持时点 **读取模型**。选已计价、计入上限的 Chat Completions 模型。**对谁开放** 只留调研组等获批组。
 - **测试可能收费。** 点 **保存并测试**，确认通过且模型已启用。
 - 要运行下方示例，再点 **模型** → **固定模型名** → **添加固定模型名** → 填 `tollarch/research` → 选目标 → **绑定模型**。
@@ -755,7 +755,7 @@ Agent 由你运行。[服务账号](https://eric.run.place/tollarch/zh/site-docs
 - Agent 用 **服务账号** → **审批** → 选组 → **批准并创建**。申请人是负责人，不能自审。
 - 管理员自用时，点 **新建服务账号** → 填名称、选组 → **创建服务账号**，自己负责。
 
-**签发前核对**　点同事姓名，再看服务账号的 **管理** → **用量、上限与计费**。两边要有同一[组共用额度](https://eric.run.place/tollarch/guide/limits-and-billing.zh-CN.md)、周期和金额。
+**签发前核对**　点同事姓名，再看服务账号的 **管理** → **用量、上限与计费**。两边要有同一[组共用额度](https://tollarch.itseric.dev/guide/limits-and-billing.zh-CN.md)、周期和金额。
 
 检查余额和每人上限。额度缺失或未知先查分组和已保存的上限。全员默认上限不覆盖服务账号。
 
@@ -786,7 +786,7 @@ Agent 由你运行。[服务账号](https://eric.run.place/tollarch/zh/site-docs
 
 <a id="分别验证两个身份"></a>
 
-已有客户端？[在控制台核对授权和两笔费用](https://eric.run.place/tollarch/zh/site-docs/limits-and-billing.html#verify-in-console)。以下用 curl 验证。
+已有客户端？[在控制台核对授权和两笔费用](https://tollarch.itseric.dev/zh/site-docs/limits-and-billing.html#verify-in-console)。以下用 curl 验证。
 
 **用两方的客户端请求验证。** 管理员测试可能收费，费用单列，不计入组共用额度。
 
@@ -801,10 +801,10 @@ printf 'Authorization: Bearer %s\n' "$TOLLARCH_API_KEY" |
          "messages":[{"role":"user","content":"Reply OK"}]}'
 ```
 
-3. **请求记录** → **单次请求** → 粘贴完整请求 ID → **Enter**。[逐条核对](https://eric.run.place/tollarch/guide/inspect-request.zh-CN.md)两次成功的 **客户端请求**。调用方分别是同事和「每周调研」，模型都是 `tollarch/research`。
+3. **请求记录** → **单次请求** → 粘贴完整请求 ID → **Enter**。[逐条核对](https://tollarch.itseric.dev/guide/inspect-request.zh-CN.md)两次成功的 **客户端请求**。调用方分别是同事和「每周调研」，模型都是 `tollarch/research`。
 4. 刷新 **分组与上限**。同一周期和币种，成员不变、无其他调用或未结预留时，**新增用量 = 两笔已结算费用之和**。
 
-**一次任务有多笔请求？** 客户端在同一次运行中发送相同的 [`X-Tollarch-Run-Id`](https://eric.run.place/tollarch/zh/site-docs/inspect-request.html#追踪一次任务运行)。网关为每笔请求返回单独的 `X-Tollarch-Request-Id`。
+**一次任务有多笔请求？** 客户端在同一次运行中发送相同的 [`X-Tollarch-Run-Id`](https://tollarch.itseric.dev/zh/site-docs/inspect-request.html#追踪一次任务运行)。网关为每笔请求返回单独的 `X-Tollarch-Request-Id`。
 
 **小额变化看不出来？**
 
@@ -825,11 +825,11 @@ printf 'Authorization: Bearer %s\n' "$TOLLARCH_API_KEY" |
 | API 返回 | 下一步 |
 |---|---|
 | 401 `unauthenticated` | 核对密钥是否有效，服务账号是否停用。 |
-| 402 `budget_exhausted` | 请管理员在 **请求记录** 按 ID [核对上限和重试条件](https://eric.run.place/tollarch/zh/site-docs/inspect-request.html#402-哪个上限拦住了请求)。 |
-| 403 `not_entitled` | 管理员核对分组并[开放模型](https://eric.run.place/tollarch/zh/site-docs/member-setup.html#grant-model)。固定模型名本身不授权。 |
+| 402 `budget_exhausted` | 请管理员在 **请求记录** 按 ID [核对上限和重试条件](https://tollarch.itseric.dev/zh/site-docs/inspect-request.html#402-哪个上限拦住了请求)。 |
+| 403 `not_entitled` | 管理员核对分组并[开放模型](https://tollarch.itseric.dev/zh/site-docs/member-setup.html#grant-model)。固定模型名本身不授权。 |
 | 503 `unpriced_model` | 管理员点 **模型** → **未计价**，核实并补上单价。 |
 
-**只重试失败的一步。** 缺价格或授权时保留原账号和密钥。联网搜索和 MCP 见[工具限制](https://eric.run.place/tollarch/known-limitations.zh-CN.md)。
+**只重试失败的一步。** 缺价格或授权时保留原账号和密钥。联网搜索和 MCP 见[工具限制](https://tollarch.itseric.dev/known-limitations.zh-CN.md)。
 
 </details>
 
@@ -864,7 +864,7 @@ printf 'Authorization: Bearer %s\n' "$TOLLARCH_API_KEY" |
 
 <a id="命令行工具"></a>
 
-没有已登录的电脑时，**客户端接入** 第 2 步先给出安装命令，点 **复制**。再装一台电脑时，点 **先安装**，进入 `/cli` 后点 **复制**。没有对应系统的安装包时，[改用手动配置](https://eric.run.place/tollarch/zh/site-docs/member-setup.html#手动配置)。
+没有已登录的电脑时，**客户端接入** 第 2 步先给出安装命令，点 **复制**。再装一台电脑时，点 **先安装**，进入 `/cli` 后点 **复制**。没有对应系统的安装包时，[改用手动配置](https://tollarch.itseric.dev/zh/site-docs/member-setup.html#手动配置)。
 
 示例中的 `https://ai.example.com` 换成你的网关地址。
 
@@ -1123,7 +1123,7 @@ args = ["-c", ". \"$HOME/.codex/tollarch.env\" && printf %s \"$TOLLARCH_API_KEY\
 | **OpenAI API Key** | 个人密钥 |
 | **Model** | 启用同名模型 ID |
 
-**测试可能收费。** 发一条短消息，在 **我的用量** 确认刚才的模型显示 **成功**。[查不到记录？](https://eric.run.place/tollarch/zh/site-docs/member-setup.html#验证接入)
+**测试可能收费。** 发一条短消息，在 **我的用量** 确认刚才的模型显示 **成功**。[查不到记录？](https://tollarch.itseric.dev/zh/site-docs/member-setup.html#验证接入)
 
 </details>
 
@@ -1370,11 +1370,11 @@ curl -q --max-redirs 0 --retry 0 -fsSL 'https://ai.example.com/v1beta/models/gem
 
 </details>
 
-[接入供应商](https://eric.run.place/tollarch/guide/connect-provider.zh-CN.md) · [上限与账单](https://eric.run.place/tollarch/guide/limits-and-billing.zh-CN.md) · [路线图](https://eric.run.place/tollarch/roadmap.zh-CN.md) · [English](https://eric.run.place/tollarch/guide/member-setup.md)
+[接入供应商](https://tollarch.itseric.dev/guide/connect-provider.zh-CN.md) · [上限与账单](https://tollarch.itseric.dev/guide/limits-and-billing.zh-CN.md) · [路线图](https://tollarch.itseric.dev/roadmap.zh-CN.md) · [English](https://tollarch.itseric.dev/guide/member-setup.md)
 
 ---
 
-Source: https://eric.run.place/tollarch/guide/shared-budget.zh-CN.md
+Source: https://tollarch.itseric.dev/guide/shared-budget.zh-CN.md
 
 # 周报跑到第九步超出预算，前八步还收费吗？
 
@@ -1395,7 +1395,7 @@ Source: https://eric.run.place/tollarch/guide/shared-budget.zh-CN.md
 
 ## 自己核对这九次请求
 
-1. 在[演示页面](https://eric.run.place/tollarch/zh/#demo)点「打开在线演示」，也可以[在本机运行](https://eric.run.place/tollarch/zh/#quickstart)。查看周报时，选择管理员 **Alice** 登录。
+1. 在[演示页面](https://tollarch.itseric.dev/zh/#demo)点「打开在线演示」，也可以[在本机运行](https://tollarch.itseric.dev/zh/#quickstart)。查看周报时，选择管理员 **Alice** 登录。
 2. 在「成员与预算」→「服务账号」中找到 **Weekly report**，负责人是 Alice。再到「分组与上限」打开 **Data**，查看共用的月度上限。
 3. 在「请求记录」中搜索 `Weekly report`，点开被拒绝的请求，复制请求 ID，核对当时的上限、已用金额和预留金额。
 4. 关掉详情，切到「任务会话」，时间范围选「近 7 天」。打开有 9 次请求的 **Weekly report**。前 8 次已结算。记下这次周报的日期。
@@ -1403,11 +1403,11 @@ Source: https://eric.run.place/tollarch/guide/shared-budget.zh-CN.md
 
 请求如果在**发给供应商之后**才失败，仍可能产生费用。供应商尚未报告用量时，费用应保留为待确认，不能按零元算。
 
-[设置组共用额度](https://eric.run.place/tollarch/guide/limits-and-billing.zh-CN.md) · [按请求 ID 排查](https://eric.run.place/tollarch/guide/inspect-request.zh-CN.md) · [体验完整演示](https://eric.run.place/tollarch/demo.zh-CN.md)
+[设置组共用额度](https://tollarch.itseric.dev/guide/limits-and-billing.zh-CN.md) · [按请求 ID 排查](https://tollarch.itseric.dev/guide/inspect-request.zh-CN.md) · [体验完整演示](https://tollarch.itseric.dev/demo.zh-CN.md)
 
 ---
 
-Source: https://eric.run.place/tollarch/guide/limits-and-billing.zh-CN.md
+Source: https://tollarch.itseric.dev/guide/limits-and-billing.zh-CN.md
 
 # 上限与账单
 
@@ -1417,13 +1417,13 @@ Source: https://eric.run.place/tollarch/guide/limits-and-billing.zh-CN.md
 
 1. 管理员点 **成员与预算** → **分组与上限** → **新建分组**。**授权对全组生效**，单建普通组「调研组」→ **创建分组**。
 2. **设置上限** → 从「每人上限」切到 **组共用额度** → 勾选 **启用组共用额度**。在 **每月** 填获批金额，核对币种和影响 → **保存组共用额度**。
-3. 在 **可用模型** 下点 **未开放模型** → 只勾选一个获批模型。确认已计价、[未豁免额度](https://eric.run.place/tollarch/zh/site-docs/limits-and-billing.html#通过-admin-api-管理) → **保存**。其他组原有的授权仍有效。
+3. 在 **可用模型** 下点 **未开放模型** → 只勾选一个获批模型。确认已计价、[未豁免额度](https://tollarch.itseric.dev/zh/site-docs/limits-and-billing.html#通过-admin-api-管理) → **保存**。其他组原有的授权仍有效。
 4. **成员** → 点同事姓名 → 分组旁的 **管理** → 加入调研组，立即生效。
 5. **服务账号** → **管理** → **所属分组** → **编辑分组** → 加入调研组 → 核对负责人 → **保存分组**。
 
 <a id="核对组共用额度"></a>
 
-**核对结果**　成员页的 **同时受限于** 和服务账号的 **管理** → **用量、上限与计费** 应显示同一组、周期和金额。[核对授权和两笔费用](https://eric.run.place/tollarch/zh/site-docs/limits-and-billing.html#verify-in-console)。
+**核对结果**　成员页的 **同时受限于** 和服务账号的 **管理** → **用量、上限与计费** 应显示同一组、周期和金额。[核对授权和两笔费用](https://tollarch.itseric.dev/zh/site-docs/limits-and-billing.html#verify-in-console)。
 
 ## 为什么还有余额却不能再发请求？
 
@@ -1433,7 +1433,7 @@ Source: https://eric.run.place/tollarch/guide/limits-and-billing.zh-CN.md
 
 - **成员**在 **模型与额度** 看余额和重置时间。可调小最大输出长度，或等额度恢复。
 - **求助**时在 **我的用量** 点开请求 → **请管理员查看**。Agent 负责人可发 `X-Tollarch-Request-Id`，不用发密钥或对话。
-- **管理员**用请求 ID [查当时的上限和预留](https://eric.run.place/tollarch/zh/site-docs/inspect-request.html#402-哪个上限拦住了请求)。消费暂停需管理员恢复，密钥总上限不会重置。
+- **管理员**用请求 ID [查当时的上限和预留](https://tollarch.itseric.dev/zh/site-docs/inspect-request.html#402-哪个上限拦住了请求)。消费暂停需管理员恢复，密钥总上限不会重置。
 
 ## 在门户中查看与导出
 
@@ -1454,7 +1454,7 @@ Source: https://eric.run.place/tollarch/guide/limits-and-billing.zh-CN.md
 2. **请求记录** → **单次请求** → **来源** 选 **客户端请求**。按时间、调用方和模型找到两笔记录。点开核对成功状态、费用和请求 ID。
 3. 等两笔结算、预留归零，刷新 **分组与上限**。同币种下，**组用量增量 = 两笔费用之和**。界面金额有舍入误差。
 
-**小额看不出变化？** 在 **请求记录** 点 **导出 CSV**，按请求 ID 核对两笔明细。CSV 没有组余额快照。[精确核对组用量或用 curl 验证](https://eric.run.place/tollarch/zh/site-docs/member-setup.html#分别验证两个身份)。
+**小额看不出变化？** 在 **请求记录** 点 **导出 CSV**，按请求 ID 核对两笔明细。CSV 没有组余额快照。[精确核对组用量或用 curl 验证](https://tollarch.itseric.dev/zh/site-docs/member-setup.html#分别验证两个身份)。
 
 </details>
 
@@ -1472,7 +1472,7 @@ Source: https://eric.run.place/tollarch/guide/limits-and-billing.zh-CN.md
 - 点 **调整上限**，选沿用分组或全员默认值、**单独设置金额** 或 **不设上限**。单个周期点 **改用默认** 可撤销该周期的「不设上限」。保存前看剩余额度和下一次请求能否通过。遇到冲突先载入当前上限。
 - 在 **分组与上限** 修改 **全员默认上限** 或分组的 **每人上限**。先看影响人数和已达到新上限的人数。保存会新增拦截时需要确认。留空可取消对应周期的默认金额。
 
-还没有服务账号？请同事为 Agent [申请服务账号](https://eric.run.place/tollarch/zh/site-docs/member-setup.html#agent)。管理员[审批时选调研组](https://eric.run.place/tollarch/zh/site-docs/member-setup.html#approve-account)，核对额度后再由负责人签发密钥。
+还没有服务账号？请同事为 Agent [申请服务账号](https://tollarch.itseric.dev/zh/site-docs/member-setup.html#agent)。管理员[审批时选调研组](https://tollarch.itseric.dev/zh/site-docs/member-setup.html#approve-account)，核对额度后再由负责人签发密钥。
 
 **暂停与恢复**　成员页 **…** → **暂停消费**。原上限保留。点 **恢复消费** 后按最新保存的上限执行。若原金额丢失，先点 **核对上限**，保存后再恢复。
 
@@ -1594,7 +1594,7 @@ printf 'Authorization: Bearer %s\n' "$TOLLARCH_API_KEY" |
 
 - 组共用额度触发拒绝时，通常不向调用方显示组内金额。周期上限看 `error.resets_at`。密钥总上限 `key.total` 和暂停消费（`error.reason` 为 `paused`）没有重置时间。
 - 每次发给供应商前，包括切换到备用时，网关在同一数据库事务中核对上限并预留。文本请求按输入量上界、最大输出量和本次价格估算。费用确定后，写入费用的同时释放预留。
-- 实际费用可能偏离预估，特别是[带声音的视频](https://eric.run.place/tollarch/known-limitations.zh-CN.md)。视频估价超过整个上限时，提示会给出金额，等待重置也无效。
+- 实际费用可能偏离预估，特别是[带声音的视频](https://tollarch.itseric.dev/known-limitations.zh-CN.md)。视频估价超过整个上限时，提示会给出金额，等待重置也无效。
 
 **成员页**把进行中的请求和已结束但费用未知的请求分开显示。展开后者可查看时间、模型、暂占金额、自动释放时间和请求记录。
 
@@ -1631,7 +1631,7 @@ printf 'Authorization: Bearer %s\n' "$TOLLARCH_API_KEY" |
 模型页显示价格来源。预留、账单和导出采用下列第一个同时有输入价和输出价的来源。
 
 1. **自定义**　按填写的价格计算。点 **移除自定义价格**，核对之后的价格或缺价影响，再保存。
-2. **官方价**　管理员选定或账号[自动匹配](https://eric.run.place/tollarch/zh/site-docs/connect-provider.html#按厂商官方价收费)的厂商报价，随公共目录更新。
+2. **官方价**　管理员选定或账号[自动匹配](https://tollarch.itseric.dev/zh/site-docs/connect-provider.html#按厂商官方价收费)的厂商报价，随公共目录更新。
 3. **供应商报价**　读取 OpenRouter 的模型列表并标注日期。其他供应商的列表缺少文档明确的含币种报价。
 4. **公共目录**　随版本更新。**系统设置** → **模型目录** 可查自动更新状态。设置 `TOLLARCH_CATALOG_URL=https://models.dev/api.json` 可每 6 小时更新。目录无法表达的分时价等沿用内置数据和日期。零价须有明确免费声明。
 5. **按其他模型计价**　如 `model-max-0902` 参考 `model-max`。先核实价格、来源和日期，点 **使用此价格** 才生效。
@@ -1649,7 +1649,7 @@ printf 'Authorization: Bearer %s\n' "$TOLLARCH_API_KEY" |
 
 </summary>
 
-如果启用了[按厂商官方价收费](https://eric.run.place/tollarch/zh/site-docs/connect-provider.html#按厂商官方价收费)，账号会自动匹配价格。匹配的条目消失后，改用下一个可用的价格来源。
+如果启用了[按厂商官方价收费](https://tollarch.itseric.dev/zh/site-docs/connect-provider.html#按厂商官方价收费)，账号会自动匹配价格。匹配的条目消失后，改用下一个可用的价格来源。
 
 未启用时，在供应商页或模型页打开价格，按转售商实际采用的厂商和站点选择。中国站和国际站可能不同。收费有差异时用 **自定义价格** 或 **合同折扣系数**。
 
@@ -1657,7 +1657,7 @@ printf 'Authorization: Bearer %s\n' "$TOLLARCH_API_KEY" |
 - 官方价只用高峰价。供应商未说明最大输入或输出长度时，沿用所选条目的长度，供估算未指定最大输出或含视频的请求。
 - 厂商不明时手填价格。所选条目从目录消失后，模型变为未计价，需重新选择。
 
-未启用自动匹配时，`google/gemini-2.5-pro` 这样的名称不会自动选价。旧版本按名称取得的价格会保留，见[升级说明](https://eric.run.place/tollarch/zh/site-docs/upgrade-and-backup.html#带前缀的模型名的价格)。
+未启用自动匹配时，`google/gemini-2.5-pro` 这样的名称不会自动选价。旧版本按名称取得的价格会保留，见[升级说明](https://tollarch.itseric.dev/zh/site-docs/upgrade-and-backup.html#带前缀的模型名的价格)。
 
 </details>
 
@@ -1703,7 +1703,7 @@ groups:
 
 **组共用额度** 用 `GET` 或 `PUT /admin/api/budget-pools/{group}`。启用 `shared_pool_enabled`，设置 `shared_pool_currency` 和 `shared_pool_monthly_micros`。金额单位为该币种的百万分之一。月额度填正数，填 0 会取消该周期上限。用 `GET /admin/api/budget-pools/{group}/preview?pool=…` 预览影响。
 
-以下路径都以 `/admin/api/limits/` 开头，详见[接口参数（英文）](https://eric.run.place/tollarch/zh/site-docs/api.html#spend-limits)。
+以下路径都以 `/admin/api/limits/` 开头，详见[接口参数（英文）](https://tollarch.itseric.dev/zh/site-docs/api.html#spend-limits)。
 
 - `GET` 或 `PUT`　`settings` 管理时区与汇率，`models/{model}` 管理 `quota_exempt`。
 - `GET` 或 `PUT`　`everyone`、`groups/{group}`、`members/{user}` 分别管理全员默认、分组每人和个人上限。YAML 预算为 0 表示不设限，API 的 `amount: 0` 会拦截受限调用。
@@ -1713,27 +1713,27 @@ groups:
 
 </details>
 
-[接入同事和服务账号](https://eric.run.place/tollarch/guide/member-setup.zh-CN.md) · [排查请求](https://eric.run.place/tollarch/guide/inspect-request.zh-CN.md) · [路线图](https://eric.run.place/tollarch/roadmap.zh-CN.md) · [English](https://eric.run.place/tollarch/guide/limits-and-billing.md)
+[接入同事和服务账号](https://tollarch.itseric.dev/guide/member-setup.zh-CN.md) · [排查请求](https://tollarch.itseric.dev/guide/inspect-request.zh-CN.md) · [路线图](https://tollarch.itseric.dev/roadmap.zh-CN.md) · [English](https://tollarch.itseric.dev/guide/limits-and-billing.md)
 
 ---
 
-Source: https://eric.run.place/tollarch/guide/coding-budget.zh-CN.md
+Source: https://tollarch.itseric.dev/guide/coding-budget.zh-CN.md
 
 # 如何让 Claude Code 和 Codex 共用团队预算？
 
-[English](https://eric.run.place/tollarch/guide/coding-budget.md)
+[English](https://tollarch.itseric.dev/guide/coding-budget.md)
 
 每位开发者使用自己的个人密钥，加入同一个设置了月度共用额度的组。两个客户端通过网关发出的适用请求都计入这个组。无人值守的构建任务使用经批准、有负责人的服务账号。供应商密钥由网关保管。
 
 ## 管理员设置额度
 
-1. [接入供应商](https://eric.run.place/tollarch/guide/connect-provider.zh-CN.md)，核对模型价格和[客户端所用的接口格式](https://eric.run.place/tollarch/providers-and-clients.zh-CN.md)。给每个工具选择兼容的模型。
+1. [接入供应商](https://tollarch.itseric.dev/guide/connect-provider.zh-CN.md)，核对模型价格和[客户端所用的接口格式](https://tollarch.itseric.dev/providers-and-clients.zh-CN.md)。给每个工具选择兼容的模型。
 2. 在**成员与预算** → **分组与上限**中新建试用组。选**组共用额度**，填入批准的每月金额，核对币种。只开放所需模型，同时检查额度豁免和其他分组的授权。
-3. 邀请两名开发者入组，在两人的**同时受限于**中核对组额度。本月入组前符合条件的花费也可能计入余额。先[核对起始金额](https://eric.run.place/tollarch/guide/limits-and-billing.zh-CN.md)。
+3. 邀请两名开发者入组，在两人的**同时受限于**中核对组额度。本月入组前符合条件的花费也可能计入余额。先[核对起始金额](https://tollarch.itseric.dev/guide/limits-and-billing.zh-CN.md)。
 
 ## 开发者配置自己的客户端
 
-在自己的电脑上[安装并登录](https://eric.run.place/tollarch/guide/member-setup.zh-CN.md)，核对网关地址和所选模型。只运行自己所用工具对应的配置命令，然后重启客户端。
+在自己的电脑上[安装并登录](https://tollarch.itseric.dev/guide/member-setup.zh-CN.md)，核对网关地址和所选模型。只运行自己所用工具对应的配置命令，然后重启客户端。
 
 | 工具 | 配置 | 恢复原设置 |
 | --- | --- | --- |
@@ -1744,25 +1744,25 @@ Source: https://eric.run.place/tollarch/guide/coding-budget.zh-CN.md
 
 ## 核对第一笔账单
 
-**真实调用可能收费。** 如需免费演练，可以[核对模拟周报](https://eric.run.place/tollarch/guide/shared-budget.zh-CN.md)。试用时先暂停其他流量，让两个人各发一条短消息。客户端可能发出多笔模型请求。在**我的用量**里逐笔查找，只把请求 ID 私下发给管理员。
+**真实调用可能收费。** 如需免费演练，可以[核对模拟周报](https://tollarch.itseric.dev/guide/shared-budget.zh-CN.md)。试用时先暂停其他流量，让两个人各发一条短消息。客户端可能发出多笔模型请求。在**我的用量**里逐笔查找，只把请求 ID 私下发给管理员。
 
-预留释放后，管理员打开**请求记录**，核对同一周期、同一币种的组花费增量和计入上限的结算金额。排除管理员测试。如果客户端显示成功却找不到记录，先检查调用地址和账号再试。若费用缺失，请先[查看请求详情](https://eric.run.place/tollarch/guide/inspect-request.zh-CN.md)。
+预留释放后，管理员打开**请求记录**，核对同一周期、同一币种的组花费增量和计入上限的结算金额。排除管理员测试。如果客户端显示成功却找不到记录，先检查调用地址和账号再试。若费用缺失，请先[查看请求详情](https://tollarch.itseric.dev/guide/inspect-request.zh-CN.md)。
 
 ---
 
-Source: https://eric.run.place/tollarch/guide/agent-budget.zh-CN.md
+Source: https://tollarch.itseric.dev/guide/agent-budget.zh-CN.md
 
 # Agent 持续产生费用时，怎样止损和查账？
 
-[English](https://eric.run.place/tollarch/guide/agent-budget.md)
+[English](https://tollarch.itseric.dev/guide/agent-budget.md)
 
 发现定时任务反复产生费用时，先在调度器里停止任务。Tollarch 能限制经过网关的新请求，无法终止外部进程，也无法取消供应商已经接受的操作。
 
 ## 先拦住下一笔
 
 - **任务负责人**在源头暂停重试，保留请求 ID、时间和错误码。不要公开密钥或提示词。检查任务是否还会绕过网关直连供应商。
-- **管理员**在**请求记录**里找到调用者。核实负责人后，再停用受影响的[服务账号](https://eric.run.place/tollarch/guide/member-setup.zh-CN.md)。共用这个账号的其他任务也会失去权限。保留无关人员的个人密钥。
-- **重新启动之前**，给该任务单独分配服务账号，只开放需要的模型，确认存在适用的[上限](https://eric.run.place/tollarch/guide/limits-and-billing.zh-CN.md)。面向成员的全员默认上限不覆盖服务账号。
+- **管理员**在**请求记录**里找到调用者。核实负责人后，再停用受影响的[服务账号](https://tollarch.itseric.dev/guide/member-setup.zh-CN.md)。共用这个账号的其他任务也会失去权限。保留无关人员的个人密钥。
+- **重新启动之前**，给该任务单独分配服务账号，只开放需要的模型，确认存在适用的[上限](https://tollarch.itseric.dev/guide/limits-and-billing.zh-CN.md)。面向成员的全员默认上限不覆盖服务账号。
 
 ## 核对已经产生的费用
 
@@ -1776,17 +1776,17 @@ Source: https://eric.run.place/tollarch/guide/agent-budget.zh-CN.md
 
 ## 只恢复尚未完成的工作
 
-[模拟周报](https://eric.run.place/tollarch/guide/shared-budget.zh-CN.md)中，第九次请求被拒时，前八次已花费 0.898 美元。从头运行可能让前八步再次产生费用。解决额度问题并确认前八步已经完成后，如果任务支持断点恢复，就从被拦下的那一步继续。在任务程序里限制重试次数，再[检查下一笔请求](https://eric.run.place/tollarch/guide/inspect-request.zh-CN.md)。
+[模拟周报](https://tollarch.itseric.dev/guide/shared-budget.zh-CN.md)中，第九次请求被拒时，前八次已花费 0.898 美元。从头运行可能让前八步再次产生费用。解决额度问题并确认前八步已经完成后，如果任务支持断点恢复，就从被拦下的那一步继续。在任务程序里限制重试次数，再[检查下一笔请求](https://tollarch.itseric.dev/guide/inspect-request.zh-CN.md)。
 
 ---
 
-Source: https://eric.run.place/tollarch/guide/inspect-request.zh-CN.md
+Source: https://tollarch.itseric.dev/guide/inspect-request.zh-CN.md
 
 # 排查一笔请求
 
 **收到 `402 budget_exhausted`？先别重试。** 被额度拦下的这次尝试**不收费**。若在切换供应商时被拦，先按请求 ID 查之前的尝试。已完成的步骤和重试可能收费。
 
-确认消费已启用、额度够预留，**只重试未完成的步骤**。[怎么判断能否重试？](https://eric.run.place/tollarch/zh/site-docs/inspect-request.html#402-哪个上限拦住了请求)
+确认消费已启用、额度够预留，**只重试未完成的步骤**。[怎么判断能否重试？](https://tollarch.itseric.dev/zh/site-docs/inspect-request.html#402-哪个上限拦住了请求)
 
 私发**完整请求 ID 和错误码**给管理员即可。别发对话、代码、密钥或日志。
 
@@ -1832,7 +1832,7 @@ Source: https://eric.run.place/tollarch/guide/inspect-request.zh-CN.md
 
 **哪个上限？** 查看响应中的 `error.limit_source`（如有）。
 
-- 周期上限可等预留释放或到 `error.resets_at` 重置。也可调低最大输出长度，或请管理员[核对并调整上限](https://eric.run.place/tollarch/guide/limits-and-billing.zh-CN.md)。所有适用上限都要够用。
+- 周期上限可等预留释放或到 `error.resets_at` 重置。也可调低最大输出长度，或请管理员[核对并调整上限](https://tollarch.itseric.dev/guide/limits-and-billing.zh-CN.md)。所有适用上限都要够用。
 - `error.reason` 为 `paused` 时，请管理员核对来源。全员默认值为 0 时调整默认或个人上限。个人或分组暂停时，核对已保存的金额再点 **恢复消费**。
 - `key.total` 是密钥的累计上限，不会定期重置。请核对该密钥的剩余额度。
 
@@ -1858,7 +1858,7 @@ Source: https://eric.run.place/tollarch/guide/inspect-request.zh-CN.md
 可以在靠近团队的地区部署可信的 HTTPS 反向代理，开启**请求缓冲**。代理先收齐正文，再通过更快的线路发给网关。这有助于避免网关读取超时。客户端仍需上传整个请求。
 
 - 按需转发 `/v1/` 和 `/v1beta/`（Gemini）下的模型接口。监控用 `GET /healthz` 检查进程是否存活，用 `GET /readyz` 检查服务是否就绪。登录、使用一次性初始化口令和访问控制台仍走主站。
-- 客户端通过 HTTPS 连接代理，代理再连接网关的 HTTPS 入口。保留请求方法、路径、查询参数、凭据和[网关的 Host 请求头](https://eric.run.place/tollarch/zh/site-docs/install.html#公开地址https-反向代理与可信代理)。日志中不要记录凭据和请求内容。若代理把正文缓冲到磁盘，限制临时文件的访问权限。
+- 客户端通过 HTTPS 连接代理，代理再连接网关的 HTTPS 入口。保留请求方法、路径、查询参数、凭据和[网关的 Host 请求头](https://tollarch.itseric.dev/zh/site-docs/install.html#公开地址https-反向代理与可信代理)。日志中不要记录凭据和请求内容。若代理把正文缓冲到磁盘，限制临时文件的访问权限。
 - 检查客户端和代理的超时设置及正文大小限制。关闭对模型请求的自动重试。**关闭响应缓冲**，让流式输出能及时到达客户端。
 
 用模拟供应商在同一路径上比较一大一小两笔请求。对照客户端等待时间和 Tollarch 记录的上传耗时。
@@ -1875,13 +1875,13 @@ Source: https://eric.run.place/tollarch/guide/inspect-request.zh-CN.md
 | 网关报错 | 下一步 |
 | --- | --- |
 | 401 `unauthenticated` | 核对密钥是否有效、账号是否停用。 |
-| 403 `not_entitled` | 同事可在 **模型与额度** 申请权限。Agent 请管理员核对分组并[开放模型](https://eric.run.place/tollarch/zh/site-docs/member-setup.html#grant-model)。 |
+| 403 `not_entitled` | 同事可在 **模型与额度** 申请权限。Agent 请管理员核对分组并[开放模型](https://tollarch.itseric.dev/zh/site-docs/member-setup.html#grant-model)。 |
 | 429 `quota_exhausted` | 等每日用量上限重置。 |
 | 429 `session_paused` | 在 **任务会话** 点 **恢复**。管理员暂停的请管理员恢复，也可等暂停到期。 |
 | 502 `upstream_outcome_unknown` | 供应商可能已执行并计费，先查记录，避免重复执行。 |
 | 503 `unpriced_model` | 管理员在 **模型** → **未计价** 核实并补上价格。 |
 
-按[网关错误码（英文）](https://eric.run.place/tollarch/zh/site-docs/api.html#gateway-error-codes)判断。模型响应头 `X-Should-Retry` 为 `false` 时，不要自动重发。为 `true` 且带有 `Retry-After` 时，等到指定时间再试。缺少重试提示时先核实执行结果。
+按[网关错误码（英文）](https://tollarch.itseric.dev/zh/site-docs/api.html#gateway-error-codes)判断。模型响应头 `X-Should-Retry` 为 `false` 时，不要自动重发。为 `true` 且带有 `Retry-After` 时，等到指定时间再试。缺少重试提示时先核实执行结果。
 
 </details>
 
@@ -1927,7 +1927,7 @@ Source: https://eric.run.place/tollarch/guide/inspect-request.zh-CN.md
 | `report-42` | 摘要成功 | `req_week_01` |
 | `report-42` | 写周报被拒 | `req_week_02` |
 
-第二步出错，发 `req_week_02` 给管理员。[收到 402？先核对上限](https://eric.run.place/tollarch/zh/site-docs/inspect-request.html#402-哪个上限拦住了请求)。
+第二步出错，发 `req_week_02` 给管理员。[收到 402？先核对上限](https://tollarch.itseric.dev/zh/site-docs/inspect-request.html#402-哪个上限拦住了请求)。
 
 **比较两次周报**　管理员在 **请求记录**、同事在 **我的用量** 查看。Agent 请管理员查。
 
@@ -1957,7 +1957,7 @@ Source: https://eric.run.place/tollarch/guide/inspect-request.zh-CN.md
 
 - 控制台添加的模型切换供应商时共用一个请求 ID。静态配置的模型未预留费用时，每次尝试可能有独立的请求 ID。
 - 每次运行换新标识，只在发送它的成员或服务账号名下有效。网关只存标识的哈希值，排查单笔请保留请求 ID。
-- 每笔只发一次运行请求头，勿与 `X-Tollarch-Session-Id` 同发。标识最长 4096 字节，不含空格、逗号或控制字符。别写人名、密钥或提示词。见[接口参考（英文）](https://eric.run.place/tollarch/api.md)。
+- 每笔只发一次运行请求头，勿与 `X-Tollarch-Session-Id` 同发。标识最长 4096 字节，不含空格、逗号或控制字符。别写人名、密钥或提示词。见[接口参考（英文）](https://tollarch.itseric.dev/api.md)。
 - 在**任务会话**中打开这次运行。除了模型请求和联网搜索，还能看到图片生成、MCP 工具调用和技能读取。用每一步的请求 ID 在 CSV 中核对费用。只有包含模型请求或联网搜索的任务才能暂停。
 - **暂停前**确认任务有独立的运行或会话标识。共用缓存键不能区分任务。按时间估算的分组不能暂停或用于精确分摊。
 - 暂停只拦截后续匹配的请求。已发出的调用仍可能收费。Tollarch 不能停止外部任务。请在运行任务的系统里确认是否完成、结果是否可用。
@@ -2022,7 +2022,7 @@ Source: https://eric.run.place/tollarch/guide/inspect-request.zh-CN.md
 
 - **运行状态**（`/status`）列出告警、状态变化和近期失败原因。点供应商近 24 小时的失败数，查看对应请求。**概览**、**供应商** 列表和详情页显示同一状态。
 - 供应商或其某个模型满 20 笔有效样本后，失败率达到 5% 显示 **部分失败**，达到 20% 显示 **经常失败**。客户端取消、因内容被拒、未发出和管理员测试不计入失败率。
-- 最近一次测试失败，或最近三笔请求都在供应商处失败，模型可能显示 **异常**。详见[状态判定（英文）](https://eric.run.place/tollarch/zh/site-docs/api.html#health-of-the-providers)。
+- 最近一次测试失败，或最近三笔请求都在供应商处失败，模型可能显示 **异常**。详见[状态判定（英文）](https://tollarch.itseric.dev/zh/site-docs/api.html#health-of-the-providers)。
 - **供应商** → 选供应商，按模型看近 30 天的请求量、成功率、**首字时间** 和 **输出速度**。流式测速需 20 个有效样本，非流式估算包含等待时间。
 
 </details>
@@ -2059,7 +2059,7 @@ Source: https://eric.run.place/tollarch/guide/inspect-request.zh-CN.md
 
 </summary>
 
-使用管理员登录会话调用[管理接口（英文）](https://eric.run.place/tollarch/api.md)。
+使用管理员登录会话调用[管理接口（英文）](https://tollarch.itseric.dev/api.md)。
 
 - 单笔请求　`GET /admin/api/audit?request_id=<id>&limit=1`
 - 请求 CSV　`GET /admin/api/audit.csv?from=<YYYY-MM-DD>&to=<YYYY-MM-DD>&model=<name>&status=error`
@@ -2105,7 +2105,7 @@ Tollarch 不把对话、工具参数和模型回答写入用量记录、导出 C
 
 - 记录固定名单中的客户端名称、仅含数字和点的版本号、来源 IP。不会保存、记录或展示原始 `User-Agent`。
 - 只有管理员能看他人地址，包括请求记录、请求 CSV 和成员密钥。服务器上的 `tollarch-server requests` 也能查看。成员能看自己每个密钥的最近地址。成员列表和监控指标不含地址。
-- 反向代理需列入 [`trusted_proxies`](https://eric.run.place/tollarch/guide/install.zh-CN.md)，否则显示代理地址。点地址可看内置数据估算的公网 IPv4 国家、地区、城市和运营商。VPN、代理和云服务器显示出口位置。
+- 反向代理需列入 [`trusted_proxies`](https://tollarch.itseric.dev/guide/install.zh-CN.md)，否则显示代理地址。点地址可看内置数据估算的公网 IPv4 国家、地区、城市和运营商。VPN、代理和云服务器显示出口位置。
 - 私有网络显示 **内网地址**。查不到时显示 **没有位置信息**，包括 IPv6。位置按需计算，不保存，也不向第三方发送 IP。
 
 </details>
@@ -2127,17 +2127,17 @@ Tollarch 不把对话、工具参数和模型回答写入用量记录、导出 C
 
 </details>
 
-[上限与账单](https://eric.run.place/tollarch/guide/limits-and-billing.zh-CN.md) · [升级与备份](https://eric.run.place/tollarch/guide/upgrade-and-backup.zh-CN.md) · [路线图](https://eric.run.place/tollarch/roadmap.zh-CN.md) · [English](https://eric.run.place/tollarch/guide/inspect-request.md)
+[上限与账单](https://tollarch.itseric.dev/guide/limits-and-billing.zh-CN.md) · [升级与备份](https://tollarch.itseric.dev/guide/upgrade-and-backup.zh-CN.md) · [路线图](https://tollarch.itseric.dev/roadmap.zh-CN.md) · [English](https://tollarch.itseric.dev/guide/inspect-request.md)
 
 ---
 
-Source: https://eric.run.place/tollarch/guide/upgrade-and-backup.zh-CN.md
+Source: https://tollarch.itseric.dev/guide/upgrade-and-backup.zh-CN.md
 
-日常管理 · 3 / 3 · [English](https://eric.run.place/tollarch/guide/upgrade-and-backup.md)
+日常管理 · 3 / 3 · [English](https://tollarch.itseric.dev/guide/upgrade-and-backup.md)
 
 # 升级与备份
 
-> 本文对应当前源码。首次公开版的验收条件见[路线图](https://eric.run.place/tollarch/roadmap.zh-CN.md)。
+> 本文对应当前源码。首次公开版的验收条件见[路线图](https://tollarch.itseric.dev/roadmap.zh-CN.md)。
 
 单机使用 SQLite 时，Tollarch 将运行状态存放在一个数据库中，并使用保存在数据卷之外的封存密钥加密供应商凭证。更换镜像前，请先备份数据库和密钥，并核对下文的自动快照条件。
 
@@ -2158,7 +2158,7 @@ Source: https://eric.run.place/tollarch/guide/upgrade-and-backup.zh-CN.md
 
 请将以下两项内容分别保存在宿主机之外：
 
-1. **SQLite 数据卷**（`tollarch-data`，[安装指南](https://eric.run.place/tollarch/guide/install.zh-CN.md)中的两种方式都将它挂载到 Docker 镜像的 `/var/lib/tollarch`，直接运行二进制文件时默认使用 `/data`）：存放当前 SQLite 文件（默认是 `tollarch.db`，升级后可能仍是 `portico.db`），包含成员、密钥元数据、已封存的供应商账号、花费上限、实时预留、审计记录与用量账本。
+1. **SQLite 数据卷**（`tollarch-data`，[安装指南](https://tollarch.itseric.dev/guide/install.zh-CN.md)中的两种方式都将它挂载到 Docker 镜像的 `/var/lib/tollarch`，直接运行二进制文件时默认使用 `/data`）：存放当前 SQLite 文件（默认是 `tollarch.db`，升级后可能仍是 `portico.db`），包含成员、密钥元数据、已封存的供应商账号、花费上限、实时预留、审计记录与用量账本。
 2. **凭证封存密钥**：
    - 若通过首次 `/setup` 完成初始化，请同时保留 `tollarch-keys` 数据卷（`/keys`）以及初始化完成时下载的一次性密钥备份。
    - 若通过环境变量提供封存密钥，请备份 `TOLLARCH_CREDENTIAL_SEAL_KEY`（轮转期间同步备份 `TOLLARCH_PREVIOUS_CREDENTIAL_SEAL_KEY`）。默认 `compose.yaml` 已透传这两个变量；如使用 `TOLLARCH_CREDENTIAL_SEAL_KEYS` 进行多密钥环轮转，请在 `compose.yaml` 的 `services.tollarch.environment` 下显式补充映射 `TOLLARCH_CREDENTIAL_SEAL_KEYS`，并同步备份其值。使用新主密钥与旧密钥启动服务后，请运行 `tollarch-server reseal` 重新封存已保存的供应商与代理凭证，再移除 `TOLLARCH_PREVIOUS_CREDENTIAL_SEAL_KEY`（或 `TOLLARCH_CREDENTIAL_SEAL_KEYS` 中的旧密钥项）。
@@ -2216,7 +2216,7 @@ tollarch-server migrate-to-postgres --sqlite-path /var/lib/tollarch/tollarch.db 
 
 ### 多副本检查
 
-- **部署** → 使用 [`values-postgres-replicas.yaml`](https://github.com/caoergou/tollarch/blob/main/deploy/helm/tollarch/values-postgres-replicas.yaml)。供应商线路、固定模型名、会话暂停和成员可见性仍按 1.5 秒轮询。见[多副本部署](https://eric.run.place/tollarch/guide/multi-replica.zh-CN.md)和[已知限制](https://eric.run.place/tollarch/known-limitations.zh-CN.md)。
+- **部署** → 使用 [`values-postgres-replicas.yaml`](https://github.com/caoergou/tollarch/blob/main/deploy/helm/tollarch/values-postgres-replicas.yaml)。供应商线路、固定模型名、会话暂停和成员可见性仍按 1.5 秒轮询。见[多副本部署](https://tollarch.itseric.dev/guide/multi-replica.zh-CN.md)和[已知限制](https://tollarch.itseric.dev/known-limitations.zh-CN.md)。
 - **验收** → 手动运行 `scripts/multi-replica-acceptance.sh`。三个副本共用 PostgreSQL 16，检查下一请求的授权与护栏、并发额度和流式中断恢复。
 
 <details>
@@ -2224,17 +2224,17 @@ tollarch-server migrate-to-postgres --sqlite-path /var/lib/tollarch/tollarch.db 
 
 - **检查数据库延迟和连接池**。模型尝试、原生 token 计数、本地估算和管理员测试都会读取已保存策略。每条请求最多等 1 秒，含等连接的时间。并发请求可共用读取，一条请求可能连续等两次读取。
 - **先看请求记录**。`503 guardrail_policy_unavailable` 会结束请求，网关不再切换供应商。若已有尝试到达供应商，重试前核对 `X-Should-Retry`。
-- **核对策略**。滚动升级时，旧副本可能沿用缓存的旧策略。已保存策略损坏时，管理员须[替换护栏策略](https://eric.run.place/tollarch/zh/site-docs/api.html#8-safety-guardrails)，否则新副本会拒绝所有受保护的模型请求。
+- **核对策略**。滚动升级时，旧副本可能沿用缓存的旧策略。已保存策略损坏时，管理员须[替换护栏策略](https://tollarch.itseric.dev/zh/site-docs/api.html#8-safety-guardrails)，否则新副本会拒绝所有受保护的模型请求。
 
 </details>
 
 ## 安全升级清单
 
-以下步骤适用于 Compose。用 `docker run` 运行的实例请按[升级单个容器](https://eric.run.place/tollarch/zh/site-docs/upgrade-and-backup.html#升级单个容器)操作。
+以下步骤适用于 Compose。用 `docker run` 运行的实例请按[升级单个容器](https://tollarch.itseric.dev/zh/site-docs/upgrade-and-backup.html#升级单个容器)操作。
 
 以下拉取镜像的步骤仅适用于已核实的发布版本及受支持的数据库。使用本地构建时，先用副本验证，保留本地镜像设置，跳过远程拉取。
 
-1. 先读[各版本的升级步骤](https://eric.run.place/tollarch/zh/site-docs/upgrade-and-backup.html#各版本的升级步骤)中当前版本之后的部分。修改配置前记下当前的 `TOLLARCH_IMAGE` 镜像标签，并确认已在宿主机之外保存了凭证封存密钥副本与近期数据库备份。
+1. 先读[各版本的升级步骤](https://tollarch.itseric.dev/zh/site-docs/upgrade-and-backup.html#各版本的升级步骤)中当前版本之后的部分。修改配置前记下当前的 `TOLLARCH_IMAGE` 镜像标签，并确认已在宿主机之外保存了凭证封存密钥副本与近期数据库备份。
 2. 将 `.env` 中的 `TOLLARCH_IMAGE` 设为已核实的发布镜像。也可以换用新版本发布的 `compose.yaml`，并移除已有的镜像覆盖设置。运行 `docker compose config --images`，如果输出的镜像与核实过的不符，请先停止操作。
 3. 拉取已核实的镜像并重建容器。源码仓库的 Compose 配置关闭了自动拉取，因此仅为这次拉取指定策略。
 
@@ -2254,7 +2254,7 @@ tollarch-server migrate-to-postgres --sqlite-path /var/lib/tollarch/tollarch.db 
 
 ### 升级单个容器
 
-以下步骤适用于用 `docker run` 启动、数据保存在默认 SQLite 数据库里的实例。升级时需要 `tollarch-run.sh` 和 `tollarch.env`。还没有这两个文件时，先做[以后修改设置](https://eric.run.place/tollarch/zh/site-docs/install.html#以后修改设置)的第 1、2 步。所有命令都在这两个文件所在的目录里运行。
+以下步骤适用于用 `docker run` 启动、数据保存在默认 SQLite 数据库里的实例。升级时需要 `tollarch-run.sh` 和 `tollarch.env`。还没有这两个文件时，先做[以后修改设置](https://tollarch.itseric.dev/zh/site-docs/install.html#以后修改设置)的第 1、2 步。所有命令都在这两个文件所在的目录里运行。
 
 1. 先做上面清单的第 1 步。给当前容器使用的镜像再打一个标签，然后构建新镜像。这期间 Tollarch 继续运行。
 
@@ -2279,7 +2279,7 @@ tollarch-server migrate-to-postgres --sqlite-path /var/lib/tollarch/tollarch.db 
    sh tollarch-run.sh
    ```
 
-   运行 `docker logs tollarch`，直到出现 `tollarch listening`。如果日志报错，请[回滚](https://eric.run.place/tollarch/zh/site-docs/upgrade-and-backup.html#回滚单个容器)。
+   运行 `docker logs tollarch`，直到出现 `tollarch listening`。如果日志报错，请[回滚](https://tollarch.itseric.dev/zh/site-docs/upgrade-and-backup.html#回滚单个容器)。
 
 4. 做上面清单的第 5 步。
 
@@ -2296,15 +2296,15 @@ tollarch-server migrate-to-postgres --sqlite-path /var/lib/tollarch/tollarch.db 
 - **组共用额度。** 现在会计入组内的服务账号，包括已停用的，因此有的组升级后可能立刻达到上限。打开 **成员与预算** → **分组与上限**，把每个组的 **组共用额度** 与成员和服务账号的合计花费对比。不够时调高额度，或把服务账号移到单独的组。
 - **属于多个组的成员。** 某个周期如果成员还有一个未暂停的组也设了上限，已暂停的组就不再让他在这个周期暂停，按未暂停的组的上限计算。某个周期只有已暂停的组设了上限时，成员仍然暂停。要停下某个人，请暂停这个成员。未暂停的组在同一周期用多种币种设限、并且配置了汇率时，Tollarch 会换算后比较，这个周期只按其中一个组的上限计算。没有汇率时，按这些组里每种币种的最高金额计算。请在这些成员的页面核对上限。
 - **搜索。** 装有搜索插件时，凡是有 `tool:web-search` 或 `*` 权限的人，升级后就能搜索。请先核对这些授权。
-- **反向代理。** 请设置 [`trusted_proxies`](https://eric.run.place/tollarch/guide/install.zh-CN.md)，否则请求记录和登录记录里没有调用方的真实地址。设置后，IP 白名单只写了代理地址的密钥会拒绝经过代理的调用方，请改填调用方的地址。
+- **反向代理。** 请设置 [`trusted_proxies`](https://tollarch.itseric.dev/guide/install.zh-CN.md)，否则请求记录和登录记录里没有调用方的真实地址。设置后，IP 白名单只写了代理地址的密钥会拒绝经过代理的调用方，请改填调用方的地址。
 - **保存的地址。** Tollarch 会把每笔请求的来源 IP 保存 90 天。需要其他期限时，设置 `ip_retention_days`（Compose 里是 `TOLLARCH_IP_RETENTION_DAYS`）。
 - **发送视频的客户端。** 有些带视频的请求现在会在发往供应商之前被拒绝：上传到供应商的文件 ID、私有网络里的地址或带用户名的地址、不是 base64 或解码后超过 8 MiB 的内联数据，以及 Chat Completions 里放在 system 或 assistant 消息中的视频。请把这些客户端改成在 user 消息里使用公开的网页链接或内联 base64 数据。
-- **视频。** 成员会发送视频时，把 Helm Chart 的 `resources.limits.memory` 设为 `1Gi`。见[视频需要的内存](https://github.com/caoergou/tollarch/blob/main/deploy/selfhost/README.zh-CN.md#视频需要的内存)和[确定不再回退之前](https://eric.run.place/tollarch/zh/site-docs/upgrade-and-backup.html#确定不再回退之前)。
+- **视频。** 成员会发送视频时，把 Helm Chart 的 `resources.limits.memory` 设为 `1Gi`。见[视频需要的内存](https://github.com/caoergou/tollarch/blob/main/deploy/selfhost/README.zh-CN.md#视频需要的内存)和[确定不再回退之前](https://tollarch.itseric.dev/zh/site-docs/upgrade-and-backup.html#确定不再回退之前)。
 - **账本较大的 PostgreSQL。** 请选空闲时段升级。首次启动会创建索引，期间模型请求要等待，旧副本上的请求也一样。记录达到数百万条时可能需要几分钟。
 - **优先使用 CNY 的账号。** 阿里云（北京）、DeepSeek、MiniMax、月之暗面、阶跃星辰、腾讯、火山引擎和智谱有更多模型带上了 CNY 价格。**优先目录币种** 为 CNY 的账号会改用这个价格，不再用 USD 价格；转售商账号里的模型如果用的是这些目录条目的价格，也一样。请先在 **系统设置** 里填好 CNY 汇率。缺少汇率时，如果一次请求要核对其他币种的花费上限，价格为 CNY 的线路就不会处理它。模型没有其他线路能处理这次请求时，调用会被拒绝。所有线路都是因为缺汇率而不能处理时，返回 `503 missing_exchange_rate`；还有线路因为别的原因被拒绝时，返回的可能是那个原因。有两种情况不受影响：模型设置了 `quota_exempt: true`，不做花费检查；模型还有别的线路，价格不需要换算，这时 Tollarch 会跳过缺汇率的线路，改用那一条。
 - **自建目录**（`TOLLARCH_CATALOG_URL`）。`off_peak` 改用新格式，写明高峰时段 `peak`。条目要替换内置价格时，请加上 `prices` 或 `off_peak`。
 
-**滚动升级期间**，请尽快依次替换所有副本。等最后一个副本升级完，再暂停任务会话或接受有变化的 MCP 工具。升级前打开的 **待办** 页面要重新加载后再接受工具。另请留意[安全护栏](https://eric.run.place/tollarch/zh/site-docs/upgrade-and-backup.html#安全护栏的个人信息格式)和[官方价](https://eric.run.place/tollarch/zh/site-docs/upgrade-and-backup.html#带前缀的模型名的价格)的说明。
+**滚动升级期间**，请尽快依次替换所有副本。等最后一个副本升级完，再暂停任务会话或接受有变化的 MCP 工具。升级前打开的 **待办** 页面要重新加载后再接受工具。另请留意[安全护栏](https://tollarch.itseric.dev/zh/site-docs/upgrade-and-backup.html#安全护栏的个人信息格式)和[官方价](https://tollarch.itseric.dev/zh/site-docs/upgrade-and-backup.html#带前缀的模型名的价格)的说明。
 
 等所有副本升级完再移除个人权限。旧副本会忽略授权版本，可能误删刚更新的权限。请重新加载**成员与预算**，再次核对要移除的权限。
 
@@ -2312,7 +2312,7 @@ tollarch-server migrate-to-postgres --sqlite-path /var/lib/tollarch/tollarch.db 
 
 - **组共用额度下出现 `503 ledger_unavailable`。** 请先看网关日志，这个返回有多种原因。只有日志指出某个服务账号所属的组读不到时，才适用下面的做法，这时调高额度没有用。它来自直接改数据库的操作，控制台无法修复：请把 `principals` 表里该账号的 `groups_json` 设为它实际所属的组 ID 列表，例如 `["eng"]`。账号已删除时，恢复它的记录，或者等它有花费或仍有预留的周期结束。
 - **供应商账号。** 较早的构建可能清掉计费设置。对使用套餐、合同折扣系数或优先目录币种的账号，逐个打开 **编辑供应商**，补上缺少的设置：套餐在 **结算方式** 里，另外两项在 **更多设置** 里。
-- **价格。** 在 **待办** 里查看没有价格的模型，以及价格币种与花费上限不同而又缺少汇率的模型，有这类上限的成员无法调用它们。Messages 格式供应商的自定义价格要补上缓存创建价格。使用目录价格的 DeepSeek 现在按官方价计费，最高为原来的两倍，请核对相关成员的上限。**优先目录币种** 为 CNY 的火山引擎账号，调用 `deepseek-v4-1-flash-261017` 和 `deepseek-v4-1-flash-261214` 时，高峰时段每百万 Token 的价格从输入 1 元、输出 4 元、缓存命中 0.02 元改为 2 元、8 元、0.04 元，其余时段不变。有一类模型不同：供应商不在目录里（例如转售商），账号的优先目录币种为 CNY，模型只因名字以 `volcengine/` 开头才有价格，例如 `volcengine/deepseek-v4-1-flash-261214`。这类模型原来全天是 1 元、4 元、0.02 元，升级后全天是 2 元、8 元、0.04 元。供应商实际收费更低时，请设置自定义价格或合同折扣系数，见[带前缀的模型名的价格](https://eric.run.place/tollarch/zh/site-docs/upgrade-and-backup.html#带前缀的模型名的价格)。你自己设置的价格保持不变。
+- **价格。** 在 **待办** 里查看没有价格的模型，以及价格币种与花费上限不同而又缺少汇率的模型，有这类上限的成员无法调用它们。Messages 格式供应商的自定义价格要补上缓存创建价格。使用目录价格的 DeepSeek 现在按官方价计费，最高为原来的两倍，请核对相关成员的上限。**优先目录币种** 为 CNY 的火山引擎账号，调用 `deepseek-v4-1-flash-261017` 和 `deepseek-v4-1-flash-261214` 时，高峰时段每百万 Token 的价格从输入 1 元、输出 4 元、缓存命中 0.02 元改为 2 元、8 元、0.04 元，其余时段不变。有一类模型不同：供应商不在目录里（例如转售商），账号的优先目录币种为 CNY，模型只因名字以 `volcengine/` 开头才有价格，例如 `volcengine/deepseek-v4-1-flash-261214`。这类模型原来全天是 1 元、4 元、0.02 元，升级后全天是 2 元、8 元、0.04 元。供应商实际收费更低时，请设置自定义价格或合同折扣系数，见[带前缀的模型名的价格](https://tollarch.itseric.dev/zh/site-docs/upgrade-and-backup.html#带前缀的模型名的价格)。你自己设置的价格保持不变。
 - **已暂停的消费。** 暂停仍然有效，但暂停前的上限已无法得知。成员点 **核对上限**，分组则直接打开，保存上限后再点 **恢复消费**。只保存上限不再自动恢复。
 - **已暂停的任务会话。** 缓存键不再构成会话。原来按缓存键识别的会话（例如 Codex 的）会变成新会话，对旧会话的暂停不再起作用：仍需停止时，请暂停新会话。只发送缓存键的客户端（例如较早的 OpenCode）没有会话，无法按会话暂停。要停下它，请暂停成员或服务账号。
 - **登录状态。** 对升级前的登录，退出操作不会在服务端结束会话。滚动升级期间仍在运行较早构建的副本也结束不了新会话，所以升级期间退出过的人同样受影响。要立即结束这些会话，请在所有副本替换完之后，在成员页面点 **全部退出登录**。成员也可以自己在 **账号** 里点 **退出其他登录**。
@@ -2348,7 +2348,7 @@ tollarch-server migrate-to-postgres --sqlite-path /var/lib/tollarch/tollarch.db 
 
 ## 带前缀的模型名的价格
 
-旧版本会把模型名中 `/` 前面的部分当成价目表。供应商不在目录里时，`google/gemini-2.5-pro` 会直接使用 Google 的价格，没有人选过它。从这个版本起，这类模型要由你选定价格，见[转售商的模型选用官方价](https://eric.run.place/tollarch/zh/site-docs/limits-and-billing.html#转售商的模型选用官方价)。
+旧版本会把模型名中 `/` 前面的部分当成价目表。供应商不在目录里时，`google/gemini-2.5-pro` 会直接使用 Google 的价格，没有人选过它。从这个版本起，这类模型要由你选定价格，见[转售商的模型选用官方价](https://tollarch.itseric.dev/zh/site-docs/limits-and-billing.html#转售商的模型选用官方价)。
 
 **已经这样取得价格的模型会保留原价。** 首次启动时，Tollarch 为它们选定目录里的同一个条目。除非这个版本的目录更新了该条目的价格，否则金额不变。来源显示为**Google 官方价**；如果名字指向转售商的价目表，则显示为该供应商的**目录价**。操作审计里每个供应商账号有一条记录。这一步只做一次，多个副本同时启动也一样。
 
@@ -2385,7 +2385,7 @@ tollarch-server migrate-to-postgres --sqlite-path /var/lib/tollarch/tollarch.db 
 
 ## 手动离线备份与安全回滚步骤
 
-如需在 schema 或版本变更后回退到先前版本（或从离线备份恢复），使用 Compose 和 SQLite 时按以下步骤操作。使用 PostgreSQL 时请恢复升级前配套的数据库备份与配置，跳过 SQLite 文件替换步骤。使用 `docker run` 和默认的 SQLite 数据库时，请按[回滚单个容器](https://eric.run.place/tollarch/zh/site-docs/upgrade-and-backup.html#回滚单个容器)操作。
+如需在 schema 或版本变更后回退到先前版本（或从离线备份恢复），使用 Compose 和 SQLite 时按以下步骤操作。使用 PostgreSQL 时请恢复升级前配套的数据库备份与配置，跳过 SQLite 文件替换步骤。使用 `docker run` 和默认的 SQLite 数据库时，请按[回滚单个容器](https://tollarch.itseric.dev/zh/site-docs/upgrade-and-backup.html#回滚单个容器)操作。
 
 1. 正常停止 Tollarch，确保没有其他进程打开该数据卷：
 
@@ -2405,7 +2405,7 @@ tollarch-server migrate-to-postgres --sqlite-path /var/lib/tollarch/tollarch.db 
 
 ### 回滚单个容器
 
-以下步骤只适用于默认的 SQLite 数据库，会回到[升级单个容器](https://eric.run.place/tollarch/zh/site-docs/upgrade-and-backup.html#升级单个容器)时保留的镜像和数据副本。请先阅读上文以**回滚之前**开头的说明，以及[确定不再回退之前](https://eric.run.place/tollarch/zh/site-docs/upgrade-and-backup.html#确定不再回退之前)。
+以下步骤只适用于默认的 SQLite 数据库，会回到[升级单个容器](https://tollarch.itseric.dev/zh/site-docs/upgrade-and-backup.html#升级单个容器)时保留的镜像和数据副本。请先阅读上文以**回滚之前**开头的说明，以及[确定不再回退之前](https://tollarch.itseric.dev/zh/site-docs/upgrade-and-backup.html#确定不再回退之前)。
 
 1. 在 `tollarch-run.sh` 里，把最后一行的 `tollarch` 改成 `tollarch:previous`。然后替换容器并查看日志：
 
@@ -2434,15 +2434,15 @@ tollarch-server migrate-to-postgres --sqlite-path /var/lib/tollarch/tollarch.db 
 
 ---
 
-[← 排查一笔请求](https://eric.run.place/tollarch/guide/inspect-request.zh-CN.md) · [English](https://eric.run.place/tollarch/guide/upgrade-and-backup.md)
+[← 排查一笔请求](https://tollarch.itseric.dev/guide/inspect-request.zh-CN.md) · [English](https://tollarch.itseric.dev/guide/upgrade-and-backup.md)
 
-**参考**：[接口参考](https://eric.run.place/tollarch/api.md) · [自托管指南](https://github.com/caoergou/tollarch/blob/main/deploy/selfhost/README.zh-CN.md) · [不变量清单](https://eric.run.place/tollarch/invariants.md)
+**参考**：[接口参考](https://tollarch.itseric.dev/api.md) · [自托管指南](https://github.com/caoergou/tollarch/blob/main/deploy/selfhost/README.zh-CN.md) · [不变量清单](https://tollarch.itseric.dev/invariants.md)
 
 ---
 
-Source: https://eric.run.place/tollarch/guide/multi-replica.zh-CN.md
+Source: https://tollarch.itseric.dev/guide/multi-replica.zh-CN.md
 
-日常管理 · [English](https://eric.run.place/tollarch/guide/multi-replica.md)
+日常管理 · [English](https://tollarch.itseric.dev/guide/multi-replica.md)
 
 # PostgreSQL 多副本部署与验收
 
@@ -2507,7 +2507,7 @@ go test -count=1 -timeout=2m -v ./internal/gateway \
 
 策略正在同一时刻被修改时，请求可能在 3 次读取都与同一副本上的修改重叠后，以 `503 guardrail_policy_unavailable` 被拒绝。负载测试会记录这种情况出现的次数，但不设上限。这类拒绝带 `X-Should-Retry: true`，遵循该响应头的客户端会重新发送请求，除非同一请求更早的供应商尝试排除了重试。
 
-数据库变慢或过载时也可能返回 `503 guardrail_policy_unavailable`。此改动之前的构建会继续用内存里上次读到的有效策略检查请求，而那份策略可能已经过时。详见[升级与备份](https://eric.run.place/tollarch/zh/site-docs/upgrade-and-backup.html#postgresql)与[接口参考](https://eric.run.place/tollarch/zh/site-docs/api.html#8-safety-guardrails)。
+数据库变慢或过载时也可能返回 `503 guardrail_policy_unavailable`。此改动之前的构建会继续用内存里上次读到的有效策略检查请求，而那份策略可能已经过时。详见[升级与备份](https://tollarch.itseric.dev/zh/site-docs/upgrade-and-backup.html#postgresql)与[接口参考](https://tollarch.itseric.dev/zh/site-docs/api.html#8-safety-guardrails)。
 
 ### 并发场景下的花费上限
 
@@ -2537,7 +2537,7 @@ go test -count=1 -timeout=2m -v ./internal/gateway \
 - **两个副本同时被阻断时的安全护栏告警。** 它们不会在 `other_process` 中互相上报，因为请求记录里没有写明是哪个进程拒绝的。因读取太慢而至少每三秒拒绝一条请求的副本也是如此，但它仍会显示自己的告警。
 - **不在范围内：** 跨地域部署、PostgreSQL 自身的自动故障切换、跨副本共享缓存亲和，以及真实 Kubernetes 集群的长期压测。
 
-完整限制清单见[已知限制](https://eric.run.place/tollarch/zh/site-docs/known-limitations.html#部署与备份)。
+完整限制清单见[已知限制](https://tollarch.itseric.dev/zh/site-docs/known-limitations.html#部署与备份)。
 
 ## 用 Helm 部署三个副本
 
@@ -2569,19 +2569,19 @@ helm upgrade --install tollarch deploy/helm/tollarch \
 
 ---
 
-[← 升级与备份](https://eric.run.place/tollarch/guide/upgrade-and-backup.zh-CN.md) · [English](https://eric.run.place/tollarch/guide/multi-replica.md)
+[← 升级与备份](https://tollarch.itseric.dev/guide/upgrade-and-backup.zh-CN.md) · [English](https://tollarch.itseric.dev/guide/multi-replica.md)
 
-**参考：** [已知限制](https://eric.run.place/tollarch/known-limitations.zh-CN.md) · [接口参考](https://eric.run.place/tollarch/api.md) · [Helm Chart](https://github.com/caoergou/tollarch/blob/main/deploy/helm/tollarch/README.md)
+**参考：** [已知限制](https://tollarch.itseric.dev/known-limitations.zh-CN.md) · [接口参考](https://tollarch.itseric.dev/api.md) · [Helm Chart](https://github.com/caoergou/tollarch/blob/main/deploy/helm/tollarch/README.md)
 
 ---
 
-Source: https://eric.run.place/tollarch/providers-and-clients.zh-CN.md
+Source: https://tollarch.itseric.dev/providers-and-clients.zh-CN.md
 
 # 供应商与客户端
 
-[English](https://eric.run.place/tollarch/providers-and-clients.md)
+[English](https://tollarch.itseric.dev/providers-and-clients.md)
 
-[路线图](https://eric.run.place/tollarch/roadmap.zh-CN.md)区分当前源码和待验收的能力。接入定时任务时，先准备[独立的服务账号](https://eric.run.place/tollarch/guide/member-setup.zh-CN.md)。
+[路线图](https://tollarch.itseric.dev/roadmap.zh-CN.md)区分当前源码和待验收的能力。接入定时任务时，先准备[独立的服务账号](https://tollarch.itseric.dev/guide/member-setup.zh-CN.md)。
 
 ## 先看客户端，再选模型
 
@@ -2622,7 +2622,7 @@ Claude Code 使用 Anthropic Messages，Codex 使用 OpenAI Responses，Gemini C
 - **开启或关闭视频**：在**模型**中打开一个模型，进入某个供应商的**设置**，在**允许的输入**中勾选**视频**。图片和视频分别设置。
 - **新添加的模型**：默认接受文本；供应商的模型列表或模型目录写明支持图片或视频时，也接受对应的输入。两处都没有写明输入类型时，Tollarch 不设限制。
 - **测试**：**视频输入**测试会发送一段 6 秒、依次出现三种颜色的视频，并核对回答。供应商可能收费。
-- **不知道最大输入长度的模型**：Tollarch 从供应商的模型列表或模型目录读取这个长度。读不到时，如需让有花费上限的成员向它发送视频，用 `PUT /admin/api/limits/models/{model}` 把这个模型设为不计入额度（[API 参考](https://eric.run.place/tollarch/api.md)）。此后它的花费不受任何额度限制。
+- **不知道最大输入长度的模型**：Tollarch 从供应商的模型列表或模型目录读取这个长度。读不到时，如需让有花费上限的成员向它发送视频，用 `PUT /admin/api/limits/models/{model}` 把这个模型设为不计入额度（[API 参考](https://tollarch.itseric.dev/api.md)）。此后它的花费不受任何额度限制。
 - **内存**：视频比文本占用更多内存，见[视频需要的内存](https://github.com/caoergou/tollarch/blob/main/deploy/selfhost/README.zh-CN.md#视频需要的内存)。
 
 ## 接入供应商
@@ -2631,15 +2631,15 @@ Claude Code 使用 Anthropic Messages，Codex 使用 OpenAI Responses，Gemini C
 
 **自建端点**：可以填入地址来配置兼容 OpenAI 接口的端点，例如 vLLM。认出是 LiteLLM、New-API、Ollama、SGLang 或 GPUStack 时，会尝试补充读取它们各自的模型信息。
 
-另外还有：`POST /v1/decisions`（是非、多选、量表三种结构化判定）、每家供应商独立的出站代理，以及把网关与控制台分开部署的角色（`--role=all|proxy|admin`）。详见[接口参考](https://eric.run.place/tollarch/api.md)。
+另外还有：`POST /v1/decisions`（是非、多选、量表三种结构化判定）、每家供应商独立的出站代理，以及把网关与控制台分开部署的角色（`--role=all|proxy|admin`）。详见[接口参考](https://tollarch.itseric.dev/api.md)。
 
 ---
 
-Source: https://eric.run.place/tollarch/facts.zh-CN.md
+Source: https://tollarch.itseric.dev/facts.zh-CN.md
 
 # Tollarch 产品概览
 
-[English](https://eric.run.place/tollarch/facts.md)
+[English](https://tollarch.itseric.dev/facts.md)
 
 Tollarch 是供团队自托管的 AI 网关。管理员统一接入模型供应商，成员和服务账号分别使用自己的网关密钥。成员可以继续用原来的编程工具，无需领取供应商密钥。
 
@@ -2648,64 +2648,64 @@ Tollarch 是供团队自托管的 AI 网关。管理员统一接入模型供应�
 | 事项 | 当前源码支持的方式 | 核对依据 |
 | --- | --- | --- |
 | 开源协议 | Apache-2.0 | [许可证原文](https://github.com/caoergou/tollarch/blob/main/LICENSE) |
-| 服务端 | 单个 Go 可执行文件内置控制台。首次安装从源码构建。 | [安装步骤](https://eric.run.place/tollarch/guide/install.zh-CN.md) |
-| 存储 | 单机默认使用 SQLite，多副本使用 PostgreSQL。 | [多副本要求](https://eric.run.place/tollarch/guide/multi-replica.zh-CN.md) |
-| 登录 | 默认使用本地账号。内置 OIDC 无需另购 Tollarch 许可，首次启动前选定登录方式。 | [配置 OIDC](https://eric.run.place/tollarch/zh/site-docs/install.html#可选-oidc-登录) |
-| 访问权限 | 按成员和服务账号授权模型，两者可以共用额度。 | [账号与密钥](https://eric.run.place/tollarch/guide/member-setup.zh-CN.md) |
-| 费用 | 每次尝试转发前，先核对适用的上限与预计预留金额。费用可确定时按回报用量结算。 | [上限与账单](https://eric.run.place/tollarch/guide/limits-and-billing.zh-CN.md) |
-| 查账 | 通过响应头 `X-Tollarch-Request-Id` 查找请求，核对每次尝试和未确定的费用。 | [检查请求](https://eric.run.place/tollarch/guide/inspect-request.zh-CN.md) |
+| 服务端 | 单个 Go 可执行文件内置控制台。首次安装从源码构建。 | [安装步骤](https://tollarch.itseric.dev/guide/install.zh-CN.md) |
+| 存储 | 单机默认使用 SQLite，多副本使用 PostgreSQL。 | [多副本要求](https://tollarch.itseric.dev/guide/multi-replica.zh-CN.md) |
+| 登录 | 默认使用本地账号。内置 OIDC 无需另购 Tollarch 许可，首次启动前选定登录方式。 | [配置 OIDC](https://tollarch.itseric.dev/zh/site-docs/install.html#可选-oidc-登录) |
+| 访问权限 | 按成员和服务账号授权模型，两者可以共用额度。 | [账号与密钥](https://tollarch.itseric.dev/guide/member-setup.zh-CN.md) |
+| 费用 | 每次尝试转发前，先核对适用的上限与预计预留金额。费用可确定时按回报用量结算。 | [上限与账单](https://tollarch.itseric.dev/guide/limits-and-billing.zh-CN.md) |
+| 查账 | 通过响应头 `X-Tollarch-Request-Id` 查找请求，核对每次尝试和未确定的费用。 | [检查请求](https://tollarch.itseric.dev/guide/inspect-request.zh-CN.md) |
 
 ## 上限能管住哪些费用？
 
-上限只对经过网关、计入额度的请求生效。用供应商密钥直连的请求不受影响。Tollarch 可以拦截后续调用，但无法终止另一台机器上的进程，也无法撤销已有费用。缺少价格或用量时，供应商的最终收费可能仍然未知。用报表对账前请先阅读[运行限制](https://eric.run.place/tollarch/known-limitations.zh-CN.md)。
+上限只对经过网关、计入额度的请求生效。用供应商密钥直连的请求不受影响。Tollarch 可以拦截后续调用，但无法终止另一台机器上的进程，也无法撤销已有费用。缺少价格或用量时，供应商的最终收费可能仍然未知。用报表对账前请先阅读[运行限制](https://tollarch.itseric.dev/known-limitations.zh-CN.md)。
 
 ## 不花钱调用供应商，能验证什么？
 
-跟着[九次模拟请求](https://eric.run.place/tollarch/guide/shared-budget.zh-CN.md)，按请求 ID 逐笔核对导出记录。这个例子解释了为什么被拒绝的那一步没有收费，任务却仍然有账单。准备安装时可查[常见问题](https://eric.run.place/tollarch/faq.zh-CN.md)，正在选型则可看[网关对比](https://eric.run.place/tollarch/comparison.zh-CN.md)。
+跟着[九次模拟请求](https://tollarch.itseric.dev/guide/shared-budget.zh-CN.md)，按请求 ID 逐笔核对导出记录。这个例子解释了为什么被拒绝的那一步没有收费，任务却仍然有账单。准备安装时可查[常见问题](https://tollarch.itseric.dev/faq.zh-CN.md)，正在选型则可看[网关对比](https://tollarch.itseric.dev/comparison.zh-CN.md)。
 
 ---
 
-Source: https://eric.run.place/tollarch/faq.zh-CN.md
+Source: https://tollarch.itseric.dev/faq.zh-CN.md
 
 # Tollarch 常见问题
 
-[English](https://eric.run.place/tollarch/faq.md)
+[English](https://tollarch.itseric.dev/faq.md)
 
 ## 可以先自己用，再邀请同事吗？
 
-可以。在一台主机上以管理员身份接入供应商，开放一个模型，用个人密钥试用。之后再邀请同事，各自登录并获得模型权限。定时任务使用[有明确负责人的服务账号](https://eric.run.place/tollarch/guide/member-setup.zh-CN.md)。需要停用某个调用方时，可以单独撤销它的密钥。
+可以。在一台主机上以管理员身份接入供应商，开放一个模型，用个人密钥试用。之后再邀请同事，各自登录并获得模型权限。定时任务使用[有明确负责人的服务账号](https://tollarch.itseric.dev/guide/member-setup.zh-CN.md)。需要停用某个调用方时，可以单独撤销它的密钥。
 
 ## 先用本地账号，以后能换成公司单点登录吗？
 
-用本地账号初始化后，无法原地切换到 OIDC。如果公司要求单点登录，请在首次启动前[配置 OIDC](https://eric.run.place/tollarch/zh/site-docs/install.html#可选-oidc-登录)。团队还需要自行维护 HTTPS、备份和升级。
+用本地账号初始化后，无法原地切换到 OIDC。如果公司要求单点登录，请在首次启动前[配置 OIDC](https://tollarch.itseric.dev/zh/site-docs/install.html#可选-oidc-登录)。团队还需要自行维护 HTTPS、备份和升级。
 
 ## 明明还有余额，为什么请求被拒绝？
 
-假设本月额度 100 美元，已花费 90 美元，其他进行中的请求又预留了 8 美元，可用金额只剩 2 美元。新请求需要预留 3 美元，就会在转发前收到 `402 budget_exhausted`。可以等预留释放，或确认能否调低最大输出长度。重试前先[检查被拒时的上限](https://eric.run.place/tollarch/guide/inspect-request.zh-CN.md)。
+假设本月额度 100 美元，已花费 90 美元，其他进行中的请求又预留了 8 美元，可用金额只剩 2 美元。新请求需要预留 3 美元，就会在转发前收到 `402 budget_exhausted`。可以等预留释放，或确认能否调低最大输出长度。重试前先[检查被拒时的上限](https://tollarch.itseric.dev/guide/inspect-request.zh-CN.md)。
 
 ## 请求失败就一定免费吗？
 
-不一定。第一次转发前就被网关拦下，这次请求没有费用。同一请求中较早的尝试可能已经产生费用。流式输出中断、用量缺失时，费用可能一直未知。请按请求 ID 核对每次尝试，结果未明时避免重复执行。详见[计费限制](https://eric.run.place/tollarch/known-limitations.zh-CN.md)。
+不一定。第一次转发前就被网关拦下，这次请求没有费用。同一请求中较早的尝试可能已经产生费用。流式输出中断、用量缺失时，费用可能一直未知。请按请求 ID 核对每次尝试，结果未明时避免重复执行。详见[计费限制](https://tollarch.itseric.dev/known-limitations.zh-CN.md)。
 
 ## 为什么组共用额度和账单导出的数字不同？
 
-组共用额度按**当前组成员**计算，包含他们在本周期入组前已经发生且计入上限的费用。账单保留请求发生时的计费组。成员换组后，实时余额可能变化，历史账单仍然保留原来的归属。请[核对周期、币种和请求 ID](https://eric.run.place/tollarch/guide/limits-and-billing.zh-CN.md)。
+组共用额度按**当前组成员**计算，包含他们在本周期入组前已经发生且计入上限的费用。账单保留请求发生时的计费组。成员换组后，实时余额可能变化，历史账单仍然保留原来的归属。请[核对周期、币种和请求 ID](https://tollarch.itseric.dev/guide/limits-and-billing.zh-CN.md)。
 
 ## Tollarch 能让失控的 Agent 停下来吗？
 
-触发适用的上限后，Tollarch 可以拦下通过网关发出的后续请求。如果程序还在重试，请在运行它的调度器中停止任务。排查时把请求 ID 和错误码私下发给管理员，省略对话、密钥和完整日志。详见[如何追踪任务](https://eric.run.place/tollarch/guide/inspect-request.zh-CN.md)。
+触发适用的上限后，Tollarch 可以拦下通过网关发出的后续请求。如果程序还在重试，请在运行它的调度器中停止任务。排查时把请求 ID 和错误码私下发给管理员，省略对话、密钥和完整日志。详见[如何追踪任务](https://tollarch.itseric.dev/guide/inspect-request.zh-CN.md)。
 
 ---
 
-Source: https://eric.run.place/tollarch/comparison.zh-CN.md
+Source: https://tollarch.itseric.dev/comparison.zh-CN.md
 
 # 怎样为团队选择 AI 网关
 
-[English](https://eric.run.place/tollarch/comparison.md)
+[English](https://tollarch.itseric.dev/comparison.md)
 
 先选一件你每周都要处理的事。给同事开通权限或排查一笔费用时，往往最容易看出不同网关的操作差异。
 
-准备换网关？可以[试迁移一个使用 LiteLLM 的小组](https://eric.run.place/tollarch/litellm-alternative.zh-CN.md)，也可以[用同一个任务试用 New API、Portkey、Bifrost 和 Tollarch](https://eric.run.place/tollarch/gateway-trial.zh-CN.md)。
+准备换网关？可以[试迁移一个使用 LiteLLM 的小组](https://tollarch.itseric.dev/litellm-alternative.zh-CN.md)，也可以[用同一个任务试用 New API、Portkey、Bifrost 和 Tollarch](https://tollarch.itseric.dev/gateway-trial.zh-CN.md)。
 
 ## 按任务选择试用对象
 
@@ -2713,7 +2713,7 @@ Source: https://eric.run.place/tollarch/comparison.zh-CN.md
 
 | 主要需求 | 先看哪些资料 | 建议验证 |
 | --- | --- | --- |
-| 同事和定时任务各用自己的密钥，共用一项支出上限 | [Tollarch 组共用额度](https://eric.run.place/tollarch/guide/limits-and-billing.zh-CN.md)、[LiteLLM 团队预算](https://docs.litellm.ai/docs/proxy/team_budgets) | 哪些请求会计入额度？网关何时会拦下下一次请求？ |
+| 同事和定时任务各用自己的密钥，共用一项支出上限 | [Tollarch 组共用额度](https://tollarch.itseric.dev/guide/limits-and-billing.zh-CN.md)、[LiteLLM 团队预算](https://docs.litellm.ai/docs/proxy/team_budgets) | 哪些请求会计入额度？网关何时会拦下下一次请求？ |
 | 在自己的应用里调用多家模型 | [LiteLLM SDK 与代理](https://github.com/BerriAI/litellm)、[Portkey Gateway](https://github.com/Portkey-AI/gateway) | 当前 SDK 要改哪些调用？流式输出、工具和历史消息是否兼容？ |
 | 管理供应商渠道，分发带额度的令牌 | [New API](https://www.newapi.ai/zh/ai-gateway)、[One API](https://github.com/songquanpeng/one-api) | 额度按令牌、账号还是分组计算？需要充值或兑换码吗？ |
 | 同时管理模型和 MCP 服务 | [Higress](https://higress.cn/ai-gateway/)、[Bifrost](https://www.getmaxim.ai/bifrost) | 所需功能在哪个版本提供？团队能否承担部署和维护工作？ |
@@ -2724,7 +2724,7 @@ Source: https://eric.run.place/tollarch/comparison.zh-CN.md
 
 | 项目与许可 | OIDC 单点登录 | 运行方式与存储 | 预算与逐笔核账 | 接入已有客户端 |
 | --- | --- | --- | --- | --- |
-| [Tollarch](https://github.com/caoergou/tollarch/blob/main/LICENSE) · Apache-2.0 | [内置，无需另购许可](https://eric.run.place/tollarch/guide/install.zh-CN.md) | 单个 Go 程序，默认 SQLite，可选 PostgreSQL | [发出前预留，按实际用量结算](https://eric.run.place/tollarch/guide/limits-and-billing.zh-CN.md)，用请求 ID 对照账单与 CSV | [`tollarch setup`](https://eric.run.place/tollarch/guide/member-setup.zh-CN.md) 写入六种客户端的配置，支持还原 |
+| [Tollarch](https://github.com/caoergou/tollarch/blob/main/LICENSE) · Apache-2.0 | [内置，无需另购许可](https://tollarch.itseric.dev/guide/install.zh-CN.md) | 单个 Go 程序，默认 SQLite，可选 PostgreSQL | [发出前预留，按实际用量结算](https://tollarch.itseric.dev/guide/limits-and-billing.zh-CN.md)，用请求 ID 对照账单与 CSV | [`tollarch setup`](https://tollarch.itseric.dev/guide/member-setup.zh-CN.md) 写入六种客户端的配置，支持还原 |
 | [LiteLLM](https://github.com/BerriAI/litellm/blob/main/LICENSE) · 企业目录外为 MIT | [管理界面从 v1.76.0 起免费支持 5 人，超出需企业许可](https://docs.litellm.ai/docs/proxy/admin_ui_sso) | [代理服务的虚拟密钥需要 PostgreSQL](https://docs.litellm.ai/docs/proxy/virtual_keys) | [可设团队预算](https://docs.litellm.ai/docs/proxy/team_budgets)，预留和逐笔核账流程未核实 | [应用通过 SDK 或代理地址接入](https://github.com/BerriAI/litellm) |
 | [New API](https://github.com/QuantumNous/new-api) · AGPL-3.0，另有附加条款 | [支持 OIDC](https://docs.newapi.pro/en/docs/guide/feature-guide/user/auth)，费用未核实 | 单容器可用 SQLite，Compose 示例用 PostgreSQL 和 Redis | [可按请求 ID 查日志](https://docs.newapi.pro/en/docs/guide/feature-guide/user/log)，预留时点未核实 | 客户端设置 API 地址和令牌 |
 | [Portkey Gateway](https://github.com/Portkey-AI/gateway) · MIT | 独立网关的登录方式与收费未核实 | 可用 npx 启动，默认持久化存储未核实 | 可在本地查看请求日志，预留和账单核对未核实 | 可将 OpenAI SDK 指向网关 |
@@ -2732,9 +2732,9 @@ Source: https://eric.run.place/tollarch/comparison.zh-CN.md
 
 ## 用同一个场景试一遍
 
-在 [Tollarch 的周报案例](https://eric.run.place/tollarch/guide/shared-budget.zh-CN.md)中，任务在第九步被拦下，前八次请求仍计入共用额度。试用其他网关时，也可以用这个场景核对费用。
+在 [Tollarch 的周报案例](https://tollarch.itseric.dev/guide/shared-budget.zh-CN.md)中，任务在第九步被拦下，前八次请求仍计入共用额度。试用其他网关时，也可以用这个场景核对费用。
 
-1. 为同事和定时任务[分别开通同一模型](https://eric.run.place/tollarch/guide/member-setup.zh-CN.md)。记录配置时间、必选项和需要协助的步骤。
+1. 为同事和定时任务[分别开通同一模型](https://tollarch.itseric.dev/guide/member-setup.zh-CN.md)。记录配置时间、必选项和需要协助的步骤。
 2. 设置一项组共用额度。核对谁能查看余额、预留如何影响可用额度，再导出账单，凭请求 ID 核对一笔支出。
 3. 找一笔失败的调用。请同事只发请求 ID，检查管理员能否区分网关拒绝和供应商失败，费用未知时又如何显示。
 4. 在试点组替换模型，记录需要重新配置的客户端数量。先验证一次工具调用，再决定是否扩大范围。
@@ -2745,19 +2745,19 @@ Tollarch 适合想自己部署网关、由一位管理员统一开通模型访�
 
 ---
 
-Source: https://eric.run.place/tollarch/litellm-alternative.zh-CN.md
+Source: https://tollarch.itseric.dev/litellm-alternative.zh-CN.md
 
 # 评估 LiteLLM 替代方案时，如何试用 Tollarch？
 
-[English](https://eric.run.place/tollarch/litellm-alternative.md)
+[English](https://tollarch.itseric.dev/litellm-alternative.md)
 
 团队已经使用 LiteLLM 虚拟密钥，可以先问一个问题。组里明明还有余额，同事下一次请求为什么被拒绝？迁移客户端之前，试着用一个请求 ID 和一份导出账单向同事解释。
 
 ## 先选要验证的工作方式
 
-- **在应用中直接调用库。** [LiteLLM 提供 Python SDK 和代理服务](https://github.com/BerriAI/litellm)。如果应用依赖 SDK 的特定功能，试用期间保留原有调用方式。Tollarch 作为[独立网关服务](https://eric.run.place/tollarch/guide/install.zh-CN.md)运行。
-- **集中保管供应商密钥。** LiteLLM 记录了[虚拟密钥的配置](https://docs.litellm.ai/docs/proxy/virtual_keys)。Tollarch 提供[个人和服务账号密钥](https://eric.run.place/tollarch/guide/member-setup.zh-CN.md)，支持单机使用 SQLite。先确定每个无人值守任务的密钥由谁负责。
-- **共用额度。** 对照 [LiteLLM 团队预算](https://docs.litellm.ai/docs/proxy/team_budgets)和 [Tollarch 组共用额度](https://eric.run.place/tollarch/guide/limits-and-billing.zh-CN.md)，检查正在执行的调用是否影响下一笔、未知费用如何显示、怎样查到某次尝试。
+- **在应用中直接调用库。** [LiteLLM 提供 Python SDK 和代理服务](https://github.com/BerriAI/litellm)。如果应用依赖 SDK 的特定功能，试用期间保留原有调用方式。Tollarch 作为[独立网关服务](https://tollarch.itseric.dev/guide/install.zh-CN.md)运行。
+- **集中保管供应商密钥。** LiteLLM 记录了[虚拟密钥的配置](https://docs.litellm.ai/docs/proxy/virtual_keys)。Tollarch 提供[个人和服务账号密钥](https://tollarch.itseric.dev/guide/member-setup.zh-CN.md)，支持单机使用 SQLite。先确定每个无人值守任务的密钥由谁负责。
+- **共用额度。** 对照 [LiteLLM 团队预算](https://docs.litellm.ai/docs/proxy/team_budgets)和 [Tollarch 组共用额度](https://tollarch.itseric.dev/guide/limits-and-billing.zh-CN.md)，检查正在执行的调用是否影响下一笔、未知费用如何显示、怎样查到某次尝试。
 
 以上依据是 2026 年 12 月 30 日核对的公开文档。我们没有对两款产品做性能测试，也没有验证它们的额度执行方式是否相同。
 
@@ -2765,21 +2765,21 @@ Source: https://eric.run.place/tollarch/litellm-alternative.zh-CN.md
 
 1. 记下原模型名、请求格式和客户端配置。保留原来的调用方式。先用测试组和模拟请求验证。
 2. 在 Tollarch 中给一名成员和一个服务账号开放一个模型。设置组共用额度，确认两个账号都受它限制。供应商密钥保留在网关。
-3. [核对周报的九次请求](https://eric.run.place/tollarch/guide/shared-budget.zh-CN.md)。示例中前八次模拟请求合计 0.898 美元，第九次在转发前被拒。管理员导出的账单应能对应到相同的请求 ID 和金额。
+3. [核对周报的九次请求](https://tollarch.itseric.dev/guide/shared-budget.zh-CN.md)。示例中前八次模拟请求合计 0.898 美元，第九次在转发前被拒。管理员导出的账单应能对应到相同的请求 ID 和金额。
 4. 实际调用前先约定小额预算。让两个客户端各发一个全新的无副作用请求，核对调用身份、模型、结果和费用。一次操作可能产生多次请求。不要让两条路径重复执行生产任务。
 5. 扩大使用范围前，验证流式输出和无副作用的工具调用。如果结果、费用或权限与预期不符，恢复原客户端设置并撤销试用密钥。
 
 ## 何时继续，何时暂停？
 
-如果必需的 SDK 功能、协议或账单导出未通过验证，保留当前方式。如果余额和请求记录可以核对，再让一小组成员试用 [Claude Code 或 Codex](https://eric.run.place/tollarch/guide/coding-budget.zh-CN.md)。还可以查看[其他网关的选型依据](https://eric.run.place/tollarch/comparison.zh-CN.md)。
+如果必需的 SDK 功能、协议或账单导出未通过验证，保留当前方式。如果余额和请求记录可以核对，再让一小组成员试用 [Claude Code 或 Codex](https://tollarch.itseric.dev/guide/coding-budget.zh-CN.md)。还可以查看[其他网关的选型依据](https://tollarch.itseric.dev/comparison.zh-CN.md)。
 
 ---
 
-Source: https://eric.run.place/tollarch/gateway-trial.zh-CN.md
+Source: https://tollarch.itseric.dev/gateway-trial.zh-CN.md
 
 # 用同一个任务试用 New API、Portkey、Bifrost 和 Tollarch
 
-[English](https://eric.run.place/tollarch/gateway-trial.md)
+[English](https://tollarch.itseric.dev/gateway-trial.md)
 
 一位同事和一个周报任务需要使用同一个模型。周报负责人离职时，只想停用任务的访问权限。可以根据最需要解决的问题选择先试哪款网关。
 
@@ -2790,9 +2790,9 @@ Source: https://eric.run.place/tollarch/gateway-trial.zh-CN.md
 | [New API](https://github.com/QuantumNous/new-api) | 管理用户、分组、额度和用量日志。快速上手示例使用 SQLite。 | 限定令牌只能调用测试模型，再找到相应的用量记录。 |
 | [Portkey Gateway](https://github.com/Portkey-AI/gateway) | 用 npx 本地启动，支持从 OpenAI SDK 接入。 | 在测试客户端切换地址，检查模型名、返回格式和流式输出。 |
 | [Bifrost](https://github.com/maximhq/bifrost) | 虚拟密钥和分层预算管理。 | 让两个密钥共用预算，同时发起请求，记录当时生效的上限。 |
-| [Tollarch](https://eric.run.place/tollarch/guide/member-setup.zh-CN.md) | 个人和服务账号可以[共用组额度](https://eric.run.place/tollarch/guide/limits-and-billing.zh-CN.md)。 | 停用测试服务账号，确认成员仍能正常发出新请求。 |
+| [Tollarch](https://tollarch.itseric.dev/guide/member-setup.zh-CN.md) | 个人和服务账号可以[共用组额度](https://tollarch.itseric.dev/guide/limits-and-billing.zh-CN.md)。 | 停用测试服务账号，确认成员仍能正常发出新请求。 |
 
-资料核对日期为 2026 年 12 月 30 日。右栏是试用建议，尚未进行横向实测。选型时请确认所需功能对应的版本和许可，参阅[部署与登录方式对照](https://eric.run.place/tollarch/comparison.zh-CN.md)。
+资料核对日期为 2026 年 12 月 30 日。右栏是试用建议，尚未进行横向实测。选型时请确认所需功能对应的版本和许可，参阅[部署与登录方式对照](https://tollarch.itseric.dev/comparison.zh-CN.md)。
 
 ## 试用时记什么？
 
@@ -2802,25 +2802,25 @@ Source: https://eric.run.place/tollarch/gateway-trial.zh-CN.md
 
 ## 关闭原调用方式之前
 
-只撤销周报任务的试用凭据。确认成员还能调用模型，之前周报产生的费用仍能查到归属。若需要给所有人换密钥，就要把这项影响计入迁移成本。参阅[如何排查任务的意外开销](https://eric.run.place/tollarch/guide/agent-budget.zh-CN.md)。
+只撤销周报任务的试用凭据。确认成员还能调用模型，之前周报产生的费用仍能查到归属。若需要给所有人换密钥，就要把这项影响计入迁移成本。参阅[如何排查任务的意外开销](https://tollarch.itseric.dev/guide/agent-budget.zh-CN.md)。
 
 ---
 
-Source: https://eric.run.place/tollarch/roadmap.zh-CN.md
+Source: https://tollarch.itseric.dev/roadmap.zh-CN.md
 
 # 路线图
 
-[English](https://eric.run.place/tollarch/roadmap.md)
+[English](https://tollarch.itseric.dev/roadmap.md)
 
 Tollarch 帮一个组织管理模型访问：谁能调用，能花多少，发生了什么。优先做两类事：减少管理员要反复处理的工作，缩短一个人从安装到发出第一条请求的时间。
 
 ## 当前源码可体验
 
-用模拟供应商[运行本地演示](https://github.com/caoergou/tollarch/blob/main/README.zh-CN.md#体验-tollarch)，或[新建自托管实例](https://eric.run.place/tollarch/guide/install.zh-CN.md)。从两个角色查看同一次调用。试用个人密钥、有负责人的服务账号、组共用额度、任务会话、按计费分组对账、费用 CSV 和固定模型名。接入真实用户前，请先了解[当前限制](https://eric.run.place/tollarch/known-limitations.zh-CN.md)。
+用模拟供应商[运行本地演示](https://github.com/caoergou/tollarch/blob/main/README.zh-CN.md#体验-tollarch)，或[新建自托管实例](https://tollarch.itseric.dev/guide/install.zh-CN.md)。从两个角色查看同一次调用。试用个人密钥、有负责人的服务账号、组共用额度、任务会话、按计费分组对账、费用 CSV 和固定模型名。接入真实用户前，请先了解[当前限制](https://tollarch.itseric.dev/known-limitations.zh-CN.md)。
 
-- 在待办中[核对供应商变更](https://eric.run.place/tollarch/zh/site-docs/connect-provider.html#供应商调整模型或价格时)，收到调价或停用提醒后先看谁用过该模型。
-- [保留固定模型名，更换模型](https://eric.run.place/tollarch/zh/site-docs/connect-provider.html#保留固定模型名更换模型)。确认前核对客户端需求、权限和备选顺序。
-- 按模型或标注的步骤[比较同一调用方的两次运行](https://eric.run.place/tollarch/zh/site-docs/inspect-request.html#任务-id-从哪来如何比较两次费用)。
+- 在待办中[核对供应商变更](https://tollarch.itseric.dev/zh/site-docs/connect-provider.html#供应商调整模型或价格时)，收到调价或停用提醒后先看谁用过该模型。
+- [保留固定模型名，更换模型](https://tollarch.itseric.dev/zh/site-docs/connect-provider.html#保留固定模型名更换模型)。确认前核对客户端需求、权限和备选顺序。
+- 按模型或标注的步骤[比较同一调用方的两次运行](https://tollarch.itseric.dev/zh/site-docs/inspect-request.html#任务-id-从哪来如何比较两次费用)。
 
 **首次公开发布目标为 v0.1.0，目前没有日期。** 发布前请按源码指南构建。代码合并或议题关闭后，仍需核对安装的版本是否包含这项能力。
 
@@ -2933,8 +2933,8 @@ Tollarch 帮一个组织管理模型访问：谁能调用，能花多少，发�
 **已通过的检查**
 
 - 共用的提示词缓存键不再被当作会话标记。没有任何标记的请求仍可能按时间窗显示为估算分组，估算分组不能暂停。
-- 3 个副本共连同一个 PostgreSQL 16 数据库已通过验收，覆盖权限与安全护栏在下一条请求生效、安全护栏读取失败即拒绝、并发花费上限一致与流式中断恢复，并提供用于 PostgreSQL 三副本的 Helm 配置文件（[PostgreSQL 多副本部署](https://eric.run.place/tollarch/guide/multi-replica.zh-CN.md)）。
-- 各副本每 1.5 秒轮询供应商线路、固定模型名、会话暂停状态和成员可见性。使用 PostgreSQL 时，若固定模型名已缓存，请求在选择线路前还会核对绑定版本。新增名称可能要到下次轮询成功后才出现。按进程维护的缓存亲和、跨地域部署和 PostgreSQL 故障切换仍见[已知限制](https://eric.run.place/tollarch/known-limitations.zh-CN.md)。
+- 3 个副本共连同一个 PostgreSQL 16 数据库已通过验收，覆盖权限与安全护栏在下一条请求生效、安全护栏读取失败即拒绝、并发花费上限一致与流式中断恢复，并提供用于 PostgreSQL 三副本的 Helm 配置文件（[PostgreSQL 多副本部署](https://tollarch.itseric.dev/guide/multi-replica.zh-CN.md)）。
+- 各副本每 1.5 秒轮询供应商线路、固定模型名、会话暂停状态和成员可见性。使用 PostgreSQL 时，若固定模型名已缓存，请求在选择线路前还会核对绑定版本。新增名称可能要到下次轮询成功后才出现。按进程维护的缓存亲和、跨地域部署和 PostgreSQL 故障切换仍见[已知限制](https://tollarch.itseric.dev/known-limitations.zh-CN.md)。
 
 ## 发布之后按节拍做的事
 
@@ -2963,19 +2963,19 @@ Tollarch 不运行、不调度、也不观察 Agent。沙盒、本地工具、�
 
 ---
 
-Source: https://eric.run.place/tollarch/known-limitations.zh-CN.md
+Source: https://tollarch.itseric.dev/known-limitations.zh-CN.md
 
 # 部署前需要知道的限制
 
-[English](https://eric.run.place/tollarch/known-limitations.md)
+[English](https://tollarch.itseric.dev/known-limitations.md)
 
-本文汇总开发分支的主要限制及应对办法。首次公开发布前，请按[源码指南](https://eric.run.place/tollarch/guide/install.zh-CN.md)部署新实例。验收范围见[路线图](https://eric.run.place/tollarch/roadmap.zh-CN.md)。
+本文汇总开发分支的主要限制及应对办法。首次公开发布前，请按[源码指南](https://tollarch.itseric.dev/guide/install.zh-CN.md)部署新实例。验收范围见[路线图](https://tollarch.itseric.dev/roadmap.zh-CN.md)。
 
 ## 任务归属与费用
 
 供应商变更提醒以最近一次成功读取的目录为准，无法确定供应商何时开始按新价收费。影响估算只覆盖近 30 天仍有记录且能归属到该供应商模型的请求。费用未知的请求会单独列出数量，不计入估算。如果一小时缓存写入或显式缓存读取单独定价，记录又无法区分对应的用量，待办不会估算。用量最多延迟 30 秒。旧版本写回目录快照可能丢失提醒，混合版本运行期间请在升级结束后重新核对报价。
 
-任务会话以客户端自己标明的为准：运行或会话请求头、对话 ID，或 Claude Code、Codex 与较新版本 OpenCode 的会话。共用的提示词缓存键不算会话。没有标记的请求可能按时间窗显示为估算分组，估算分组不能暂停，也不应用来精确分摊费用。费用 CSV 记录每笔请求捕获的计费分组（模型、搜索、图像和 HTTP 技能请求在认证后立即读取，MCP 调用在解析并进入计费工具后读取，Token 计数仅在记录拒绝时读取），并为有可识别标记的请求记录任务 ID。没有计费分组记录的旧请求和管理员测试归为未分配。对账范围限于仍保留的请求记录。[按计费分组对账](https://eric.run.place/tollarch/zh/site-docs/api.html#reconciliation-by-billing-group) · [排查请求](https://eric.run.place/tollarch/guide/inspect-request.zh-CN.md)
+任务会话以客户端自己标明的为准：运行或会话请求头、对话 ID，或 Claude Code、Codex 与较新版本 OpenCode 的会话。共用的提示词缓存键不算会话。没有标记的请求可能按时间窗显示为估算分组，估算分组不能暂停，也不应用来精确分摊费用。费用 CSV 记录每笔请求捕获的计费分组（模型、搜索、图像和 HTTP 技能请求在认证后立即读取，MCP 调用在解析并进入计费工具后读取，Token 计数仅在记录拒绝时读取），并为有可识别标记的请求记录任务 ID。没有计费分组记录的旧请求和管理员测试归为未分配。对账范围限于仍保留的请求记录。[按计费分组对账](https://tollarch.itseric.dev/zh/site-docs/api.html#reconciliation-by-billing-group) · [排查请求](https://tollarch.itseric.dev/guide/inspect-request.zh-CN.md)
 
 服务账号在负责人离职后仍可运行。请核对负责人和分组额度。全员默认上限不覆盖服务账号，同一笔支出可能受多个上限约束。组共用额度按当前组成员汇总，调组会带着本期花费一起走。
 
@@ -2983,7 +2983,7 @@ Source: https://eric.run.place/tollarch/known-limitations.zh-CN.md
 
 内置目录规则覆盖直连的 Anthropic Messages（`web_search_20250305`、`web_search_20260209`、`web_search_20260318`，USD，每千次 10 美元）、OpenAI Responses（`web_search`，USD，每千次 10 美元）、DeepSeek Responses（`web_search`，USD，0 美元）、Gemini（`google_search`，USD，每千次查询 14 美元）及阿里云百炼中国站（`alibaba-cn` / `alibaba-coding-plan-cn` 的 `enable_search`，CNY，每千次 4 元；国际站保持未定价）。Gemini 仅从 `groundingMetadata.webSearchQueries` 提取查询次数，不保存查询正文。未计价中转、缺少回执或不支持的工具会标出 `unpriced_search_fee`。已知的 token 费用仍计入额度，实际费用可能更高。流式回复中断前报告的次数仍计费。
 
-请求受花费上限约束时，对于已识别、已定价且同协议的供应商托管搜索，网关按有界悲观预留放行（`token_hold(base_input + cap × context_buffer_tokens_per_search, output, copies)` 加 `cap × copies × unit_fee`）。带协议上限的工具（`max_uses`、`max_tool_calls`）会遵守调用方不超过 `hosted_search.max_cap`（默认 `20`）的设置，仅在受花费上限约束且未传入上限时注入 `default_cap`（默认 `8`）。无协议上限的工具（`google_search`、`enable_search`）默认使用经验上限（`10`，百炼的 `search_options` 或多次查询仍可能超出）；如需严格禁止超支，可设 `hosted_search.strict_zero_overdraft: true` 改以 `400 request_cost_unbounded` 拒绝。为自定义 `openai-responses` 中转配置 `rate_card.search_per_call_microdollars` 时，中转须遵守注入的 `max_tool_calls` 字段。未定价中转、搜索费与 token 币种不一致、混合工具、远程 MCP、服务端历史引用和跨协议搜索仍会以 `400 request_cost_unbounded` 拒绝。如需更低成本、跨模型使用或故障切换，请改用 `POST /v1/search`。[核对额度规则](https://eric.run.place/tollarch/guide/limits-and-billing.zh-CN.md) · [API 参考](https://eric.run.place/tollarch/zh/site-docs/api.html#provider-hosted-web-search)
+请求受花费上限约束时，对于已识别、已定价且同协议的供应商托管搜索，网关按有界悲观预留放行（`token_hold(base_input + cap × context_buffer_tokens_per_search, output, copies)` 加 `cap × copies × unit_fee`）。带协议上限的工具（`max_uses`、`max_tool_calls`）会遵守调用方不超过 `hosted_search.max_cap`（默认 `20`）的设置，仅在受花费上限约束且未传入上限时注入 `default_cap`（默认 `8`）。无协议上限的工具（`google_search`、`enable_search`）默认使用经验上限（`10`，百炼的 `search_options` 或多次查询仍可能超出）；如需严格禁止超支，可设 `hosted_search.strict_zero_overdraft: true` 改以 `400 request_cost_unbounded` 拒绝。为自定义 `openai-responses` 中转配置 `rate_card.search_per_call_microdollars` 时，中转须遵守注入的 `max_tool_calls` 字段。未定价中转、搜索费与 token 币种不一致、混合工具、远程 MCP、服务端历史引用和跨协议搜索仍会以 `400 request_cost_unbounded` 拒绝。如需更低成本、跨模型使用或故障切换，请改用 `POST /v1/search`。[核对额度规则](https://tollarch.itseric.dev/guide/limits-and-billing.zh-CN.md) · [API 参考](https://tollarch.itseric.dev/zh/site-docs/api.html#provider-hosted-web-search)
 
 请求受花费上限约束时，网关也会拒绝 `gpt-5-search-api`、`sonar`（含 `sonar-*`）以及 `openrouter/fusion`、`openrouter/fusion-*` 等自动搜索模型。网关能识别 OpenRouter 的 `web` 插件、`openrouter:web_search` 和 `openrouter:fusion` 工具，以及 `:online` 后缀。单独传入 `fusion` 插件不会启动 Fusion。单次请求停用 `web` 插件后，`:online` 和 `openrouter/fusion` 仍会启用搜索。
 
@@ -2997,20 +2997,20 @@ Source: https://eric.run.place/tollarch/known-limitations.zh-CN.md
 
 - **每 1.5 秒轮询。** `RevisionPoller` 同步供应商线路、固定模型名、会话暂停状态和成员可见性。轮询失败时沿用上次配置。新名称可能要等下一次轮询成功才出现。
 - **已有固定模型名。** 使用 PostgreSQL 时，请求还会核对缓存的绑定版本。版本不符，先刷新再选线路。发出前绑定若再次变化，请求会停止。只在 Tollarch 提示可重试时重试。
-- **[PostgreSQL 16 上的三个副本](https://eric.run.place/tollarch/guide/multi-replica.zh-CN.md)。** 收回授权、吊销密钥、停用服务账号或收紧安全护栏，下一条请求即生效。并发花费上限与单副本一致。
+- **[PostgreSQL 16 上的三个副本](https://tollarch.itseric.dev/guide/multi-replica.zh-CN.md)。** 收回授权、吊销密钥、停用服务账号或收紧安全护栏，下一条请求即生效。并发花费上限与单副本一致。
 - **流式响应中途崩溃。** 账本保留一条 `pending` 记录，额度预留 24 小时。过期后重启，记录转为 `unknown`（`settlement_interrupted`）。
 - **测试范围。** CI 与本地验证均会运行 `scripts/multi-replica-acceptance.sh`。三个网关共用一个 Go 测试进程，崩溃恢复另起子进程。未验证 Kubernetes、跨地域部署和 PostgreSQL 故障切换。
 - **在 PostgreSQL 上，一条请求最多等安全护栏策略 1 秒。** 在 PostgreSQL 上，每次受安全护栏约束的模型尝试、原生 token 计数、本地 token 估算与管理员测试，都会先向数据库确认已保存的安全护栏策略。同时等待的请求共用一次读取，任何请求都不会拿到在它提出之前就已开始的读取结果。因此一条请求可能先等正在进行的读取，再等下一次读取，两者合计不超过它自己的 1 秒（含等待数据库连接）。所以，数据库单次读取策略超过半秒时，请求可能被拒绝；同一副本正在保存策略修改时，超过三分之一秒就可能被拒绝，因为与修改重叠的读取会再读一次。若读取失败或 1 秒用完、已保存的策略损坏、该副本曾读过的策略消失，或连续 3 次读取与策略激活重叠，副本会以 `503 guardrail_policy_unavailable` 拒绝请求，不向供应商发请求。若 PostgreSQL 完全不可达，密钥检查会先失败并返回 `503 ledger_unavailable`。数据库里没有已保存的策略、且该副本此前也没读到过时，使用默认策略。因此数据库变慢或过载时可能返回 `503 guardrail_policy_unavailable`。策略正在同一时刻被修改时，请求也可能在 3 次读取都与同一副本上的修改重叠后被拒绝；`TestPostgresReplicaGuardrailReadsUnderLoad` 会在两个副本上记录这种情况出现的次数，并断言无人修改策略时不会发生。这类拒绝带 `X-Should-Retry: true`，除非同一请求更早的供应商尝试排除了重试。
 - **跨副本安全护栏告警与测试边界。** 请求记录里没有写明是哪个进程拒绝的，因此当回答请求的副本自己读不到策略或发现策略损坏时，`guardrail_alert` 不带 `other_process` 字段，两个这样的副本不会互相上报。副本每次都能读到策略、但对部分请求来说太慢时，也会显示告警，直到连续一分钟没有请求超时为止。若它至少每三秒就拒绝一条请求，这条告警不会说明另一个进程也在拒绝请求。管理员连通性测试若在读取策略期间被取消，或到达 30 秒总时限，会返回 `502 upstream_error` 即使并未调用供应商；发布前测试中，`502 upstream_error` 会记在发布结果里该模型对应的状态中，而不是整个响应的状态码（两种情况下请求记录都为 `denied`、无费用、无尝试，线路也不会启用；能力测试会将其映射为已取消）。使用 SQLite 时，返回本地 token 估算前不会再检查一次策略：该计数请求在到达时和每次调用供应商之前已经检查过。
 - **提示词缓存粘性亲和按进程保存在内存中。** 加权路由在各副本间确定一致，但动态粘性缓存会话跟踪（`internal/affinity`）只存在各副本进程内存里。在验收套件（12 个会话 × 6 轮、2 条模拟线路）中，进程内亲和复用率从单副本的 60/72（83.3%）降至轮询三副本的 36/72（50.0%）。没有任何正确性结论依赖缓存亲和。
-- **备份数据和密钥。** SQLite 在满足版本条件时生成升级快照，恢复需要手动操作。PostgreSQL 升级前请自行执行 `pg_dump`。保留凭证封存密钥的独立备份。详见[升级与备份](https://eric.run.place/tollarch/guide/upgrade-and-backup.zh-CN.md)。
+- **备份数据和密钥。** SQLite 在满足版本条件时生成升级快照，恢复需要手动操作。PostgreSQL 升级前请自行执行 `pg_dump`。保留凭证封存密钥的独立备份。详见[升级与备份](https://tollarch.itseric.dev/guide/upgrade-and-backup.zh-CN.md)。
 - **流式请求**连续 90 秒没有数据可能被关闭。已经开始输出、已经报告用量或无法确认是否受理时，网关不会自动重发。
 
 ## 花费与额度
 
 - **可用额度受预留影响。** 长上下文和大量缓存命中的请求可能预留较多。并发任务暂时占满额度时，请先查看进行中的请求。
 - **未知费用不能当作零。** 客户端在收到用量前取消请求，预留通常在结束 2 分钟后释放。其他结果未知的请求通常从开始算起 24 小时后释放。供应商仍可能收费。PostgreSQL 的进程中断记录还可能等到后续启动才恢复，在此之前页面一直显示为进行中：运行中的请求要到 23 小时后才第一次续期预留，更早时数据库里没有能区分两者的信息。
-- **阿里云百炼。** 采用[分时目录价](https://eric.run.place/tollarch/zh/site-docs/limits-and-billing.html#分时段的价格)的 DeepSeek 模型，按账号倍率调整后的高峰价预留。响应在闲时结束，按**该高峰价的一半**记账。自定义价格不分时段。账单对比待完成。
+- **阿里云百炼。** 采用[分时目录价](https://tollarch.itseric.dev/zh/site-docs/limits-and-billing.html#分时段的价格)的 DeepSeek 模型，按账号倍率调整后的高峰价预留。响应在闲时结束，按**该高峰价的一半**记账。自定义价格不分时段。账单对比待完成。
 - **节假日。** 内置中国法定节假日表覆盖 2027 年。其他年份的工作日假期可能按高峰价计费。DeepSeek 直连未公布计价时点，网关采用响应结束时间。
 - **Anthropic 缓存写入。** 对目录中列有一小时写入价的直连 Claude 模型，Tollarch 按较高的写入价预留额度。Messages 回执分列两种时长的用量时，按五分钟和一小时分别计费。两种时长的价格不同却只收到总数，或分项与总数不符时，费用保留为未知。自定义价格只设一个写入价时，两种时长都按该价计费。有写入用量却缺少适用价格时，费用保留为未知。
 - **其他价格。** 时段折扣可能与账单不同。供应商未声明免费的零价格显示为未计价。订阅内单次费用为零不代表订阅免费。
@@ -3021,13 +3021,13 @@ Source: https://eric.run.place/tollarch/known-limitations.zh-CN.md
 
 - **离职时主动收回权限。** 组信息在登录时更新，移出身份提供商的组后，已有会话和密钥可能继续生效。请执行离职操作，必要时强制退出，核对密钥已撤销。
 - **密钥检查有范围。** 护栏按配置的格式检查受支持的对话字段。自定义凭据、附件、元数据、媒体地址以及部分非对话接口可能不受保护。不要在请求中放入真实密钥做测试。
-- **请求记录与诊断内容不同。** 常规记录不保存对话正文。管理员可能看到经过处理的供应商错误详情，改写或过短的输入片段仍可能残留。请限制管理员范围，并确认供应商自己的数据保留政策。[查看隐私边界](https://eric.run.place/tollarch/guide/inspect-request.zh-CN.md)
+- **请求记录与诊断内容不同。** 常规记录不保存对话正文。管理员可能看到经过处理的供应商错误详情，改写或过短的输入片段仍可能残留。请限制管理员范围，并确认供应商自己的数据保留政策。[查看隐私边界](https://tollarch.itseric.dev/guide/inspect-request.zh-CN.md)
 
-其他协议、存储与身份限制见[英文完整清单](https://eric.run.place/tollarch/known-limitations.md)。
+其他协议、存储与身份限制见[英文完整清单](https://tollarch.itseric.dev/known-limitations.md)。
 
 ---
 
-Source: https://eric.run.place/tollarch/api.md
+Source: https://tollarch.itseric.dev/api.md
 
 # API Reference
 
@@ -3142,7 +3142,7 @@ out:
 | `billing_mode` | `paygo`, `subscription_quota` (usage tracked, plan fee separate), `free_pool` | `"paygo"` |
 | `cost_factor_bps` | Contract multiplier in basis points, `0` to `1000000`; `8000` is 0.80 of the price of the catalog or of the provider's list. A price set by an administrator is not multiplied | `10000` |
 | `preferred_currency` | Three-letter code of the catalog price to prefer, such as `CNY` | `""` |
-| `official_pricing` | `{"currency":"CNY","rate_micros":7200000}`: the account charges the makers' official prices, see [below](https://eric.run.place/tollarch/site-docs/api.html#an-account-that-charges-official-prices) | `null` |
+| `official_pricing` | `{"currency":"CNY","rate_micros":7200000}`: the account charges the makers' official prices, see [below](https://tollarch.itseric.dev/site-docs/api.html#an-account-that-charges-official-prices) | `null` |
 | `rate_card`, also of a route | Price of the account, or of one route | `"clear_rate_card": true` |
 | `icon` | Brand, shape or PNG data URL | `""` |
 | `api_key` | Provider key; `GET` never returns it | `""` |
@@ -3217,7 +3217,7 @@ apply. A personal seat is unsuitable for this workflow.
    access. `changed_targets` and `changed_slots` flag changes. No recipient list
    is accepted. A response with `can_approve: false` requires checking model
    access, `needs_saved_key`, `restricted_target` and `blocked`. The deployment
-   operator uses `review_scope` to verify [the agreement](https://eric.run.place/tollarch/site-docs/api.html#subscription-agreement-file).
+   operator uses `review_scope` to verify [the agreement](https://tollarch.itseric.dev/site-docs/api.html#subscription-agreement-file).
    Read the preview again after installing the file. Check `agreement` and
    `changed_agreement` before approving.
 4. Check the provider agreement for this endpoint, region, product, intended
@@ -3328,7 +3328,7 @@ terms, date of review, region, expiry and billing settings.
 #### Managing interchangeable accounts
 
 To approve a second source for a public model, verify the provider agreement
-for each source. Include the [instance](https://eric.run.place/tollarch/site-docs/api.html#checking-the-actual-usage-source)
+for each source. Include the [instance](https://tollarch.itseric.dev/site-docs/api.html#checking-the-actual-usage-source)
 and a top-level `"shared_routing":{"authorized":true,"data_policy":"standard"}`
 in each record only when permitted. Use an opaque policy identifier that
 represents the actual handling requirements. The issuer, organization,
@@ -3401,7 +3401,7 @@ Use the timestamps unchanged. The end instant is excluded.
   fields with `x_tollarch_`.
 
 The deployment operator may include an optional `instance` in the
-[agreement file](https://eric.run.place/tollarch/site-docs/api.html#subscription-agreement-file) when the provider has
+[agreement file](https://tollarch.itseric.dev/site-docs/api.html#subscription-agreement-file) when the provider has
 verified these relationships.
 
 ```json
@@ -3816,7 +3816,7 @@ Every model API error response (across OpenAI Chat Completions, OpenAI Responses
 - **`X-Should-Retry`** says whether to send the same request again. The OpenAI and Anthropic SDKs and Claude Code obey it.
   - `true`: no provider accepted the request, and waiting is enough.
   - `false`: a provider accepted the request, may have begun an answer or reported usage, so a second one could run and cost twice; or the answer stays the same until somebody changes something.
-  - No header: Tollarch cannot tell. The client decides by the HTTP status, as with any other API; the SDKs send 408, 409, 429 and every 5xx again. The table [Depends on what happened](https://eric.run.place/tollarch/site-docs/api.html#depends-on-what-happened) gives the reason for each such case.
+  - No header: Tollarch cannot tell. The client decides by the HTTP status, as with any other API; the SDKs send 408, 409, 429 and every 5xx again. The table [Depends on what happened](https://tollarch.itseric.dev/site-docs/api.html#depends-on-what-happened) gives the reason for each such case.
 - **`Retry-After`** is the number of seconds to wait, whenever Tollarch knows it: a provider named it, the services rest, too many requests run at once, or a daily limit or a pause ends at a known time. An HTTP date from a provider is passed on as it is. A `false` comes with a time in one case only: `quota_exhausted` and `session_paused` end later than an automatic retry should wait, which is more than five minutes. Send the request again after that time.
 - **`X-Tollarch-Request-Id`** is the unique identifier for trace lookup.
 
@@ -4001,7 +4001,7 @@ An empty array means no spend limit applies. A positive `remaining` amount may s
 
 **Admin provider tests** appear in the ledger separately. Their costs do not count toward personal or shared group limits. These tests are excluded from `unpriced_requests`.
 
-**Unknown costs.** `unpriced_requests` counts finished requests whose costs remain unknown. It excludes running requests, exempt model calls and calls that could not have been charged. See [Known and unknown costs](https://eric.run.place/tollarch/site-docs/api.html#known-and-unknown-costs).
+**Unknown costs.** `unpriced_requests` counts finished requests whose costs remain unknown. It excludes running requests, exempt model calls and calls that could not have been charged. See [Known and unknown costs](https://tollarch.itseric.dev/site-docs/api.html#known-and-unknown-costs).
 
 - When these requests exist, `spent` excludes them and is a lower bound. Both `held` and `remaining` reflect live holds.
 - Holds normally expire 24 hours after the request starts. Running requests renew them. A client cancellation with no reported usage and an unknown cost leaves a hold for two minutes after the request ends.
@@ -4030,19 +4030,19 @@ One rule decides the token price of a managed model for holds, settlement, the c
 | Order | `price_source` | Price |
 | --- | --- | --- |
 | 1 | `rate_card` | Set by an administrator for the route, or else for the account. The one of the account does not count for a route with a chosen official price, nor while the account charges official prices. Nothing else changes it. The ledger and the billing CSV also use it for a price that contains the cost factor of the account |
-| 2 | `official:<list>` | The price that the maker of the model publishes, after an administrator chose it for the model or stated that the [account charges official prices](https://eric.run.place/tollarch/site-docs/api.html#an-account-that-charges-official-prices). A choice for the model comes first. `<list>` is the maker's list in the public catalog, such as `official:openai` |
+| 2 | `official:<list>` | The price that the maker of the model publishes, after an administrator chose it for the model or stated that the [account charges official prices](https://tollarch.itseric.dev/site-docs/api.html#an-account-that-charges-official-prices). A choice for the model comes first. `<list>` is the maker's list in the public catalog, such as `official:openai` |
 | 3 | `provider` | Stated by the provider's own model list. `read_at` is when the list was read |
 | 4 | `catalog` | The public catalog, bundled or synced. `read_at` is the date of the catalog; a price in another currency than USD has none |
 | 5 | `base_model` | The price of another model of the same provider, after an administrator accepted it. `base_model` names it |
 | 6 | `unknown` | None of them. The cost stays unknown |
 
-An official price is a link to an entry of the catalog, not a copy: a change of the catalog changes the price of later requests. It never applies without a choice for the model or for the account, because a reseller can charge another amount. It is always the peak price, contains the cost factor of the account and keeps its name when it does. When an entry that was chosen for a model leaves the catalog, the price is unknown, and no other source takes its place. A model that an account matched by itself goes on with the next source, which can have another amount and currency. Nothing announces that; the `source` of the route and `price_source` in the ledger and the billing CSV show it. `catalog:<list>` stands for a link to a list that is not the maker's; only the upgrade from a version without official prices creates one. The part of a model name before `/`, as in `google/gemini-2.5-pro`, does not choose a list, except on an [account that charges official prices](https://eric.run.place/tollarch/site-docs/api.html#an-account-that-charges-official-prices) when it is the maker of the model.
+An official price is a link to an entry of the catalog, not a copy: a change of the catalog changes the price of later requests. It never applies without a choice for the model or for the account, because a reseller can charge another amount. It is always the peak price, contains the cost factor of the account and keeps its name when it does. When an entry that was chosen for a model leaves the catalog, the price is unknown, and no other source takes its place. A model that an account matched by itself goes on with the next source, which can have another amount and currency. Nothing announces that; the `source` of the route and `price_source` in the ledger and the billing CSV show it. `catalog:<list>` stands for a link to a list that is not the maker's; only the upgrade from a version without official prices creates one. The part of a model name before `/`, as in `google/gemini-2.5-pro`, does not choose a list, except on an [account that charges official prices](https://tollarch.itseric.dev/site-docs/api.html#an-account-that-charges-official-prices) when it is the maker of the model.
 
 A provider's list is used only where the provider documents its prices with their currency: OpenRouter. A price with an unknown unit, billing item or condition, such as an hour of the day, is unknown as a whole, and the catalog's price applies. Reading the list again changes the price of later requests only; a failed read, or a list that no longer states a price, keeps the last one. A changed price is written to the change history as `list_price` and `list_cache_price`. For an account that charges official prices, a daily refresh of its model list also writes the makers' changes, as `official_list_price` (input and output), `official_list_cache_price` (ordinary reads and writes) and `official_list_explicit_cache_price` (explicit reads and one-hour writes), in the currency of the source quote. Cache prices that the list leaves out come from the catalog only when both state the same input and output prices. A price is in USD unless the account asks for another currency that the catalog has.
 
 Some catalog prices depend on the hour, for example those of DeepSeek. The price is then the peak price, and `off_peak` in `model_summaries` holds the `peak` hours in UTC, the calendar of public `holidays` that count as off-peak, the factors in basis points and a `label` in English and Chinese. A request is settled by the time its response ended, and its hold uses the peak price. A settled request keeps its cost.
 
-In `model_summaries`, `price`, `off_peak`, `supplier_status` and `supplier_note` describe one supplier of the model, and `first_supplier` names it by `connection_id` and `upstream_model`. It is the first supplier in routing order that is on and that no setting stops, such as a missing key; it stays the same while requests pass over it for a time. A format that is off does not count for the order. `suppliers` lists the suppliers of each model in that order. `health_verdict` sums them up for each provider account (see [Health of the providers](https://eric.run.place/tollarch/site-docs/api.html#health-of-the-providers)).
+In `model_summaries`, `price`, `off_peak`, `supplier_status` and `supplier_note` describe one supplier of the model, and `first_supplier` names it by `connection_id` and `upstream_model`. It is the first supplier in routing order that is on and that no setting stops, such as a missing key; it stays the same while requests pass over it for a time. A format that is off does not count for the order. `suppliers` lists the suppliers of each model in that order. `health_verdict` sums them up for each provider account (see [Health of the providers](https://tollarch.itseric.dev/site-docs/api.html#health-of-the-providers)).
 
 The bundled catalog holds the price of a standard request: no batch, the standard service tier, the provider's global endpoint. A model whose price depends on a condition that Tollarch does not know has no price. An announced price applies from its date on, 00:00 UTC. A synced catalog in the models.dev v1 format cannot state hours, announced prices and some models. For those, the bundled price stays; an entry with its own `off_peak` or `prices` replaces it.
 
@@ -4073,7 +4073,7 @@ retains only the ID in tab storage.
 
 **Direct edit.** Omitting both `review_token` and `acknowledged_checks` on an ordinary PUT skips the replacement review. The revision and target checks still apply. Removing a target leaves conversations pinned to it unable to continue (`400 invalid_session_pin`).
 
-`GET /admin/api/channels` returns the price of every route with its source. When the amounts contain the cost factor of the account, `cost_factor_bps` holds it, and `source`, `read_at` and `base_model` still say where the price comes from; `base_model` is present only while the price of that model applies. In `suppliers`, `unpriced` marks a provider without a price, `price_offer` is the price of the model without its date (`model-max` for `model-max-0902`) that an administrator can accept, with its own `source` (`provider` or `catalog`) and `read_at`, and `own_price` with `price_without_own` says which price applies after the own or the official one is removed. `official_offers` lists the prices that the maker publishes for the provider model: `list` with `id`, `name`, `display_names`, `site` (`china` or `global`, when the maker has a list for each) and `official`, the `model` on that list, `undated` when the maker has a price only for the model without the date, `peak_only` when the entry has prices by the hour that a chosen official price does not use, and `price` with the cost factor. It is absent when the maker is not certain, when no price is complete, for an account at the maker itself, for an [account that charges official prices](https://eric.run.place/tollarch/site-docs/api.html#an-account-that-charges-official-prices), and for a subscription or a free pool. `official_price` is the current choice in the same form (also absent on a subscription or a free pool); its `price` is `null` when the entry left the catalog. A `price` with a link has `source` `official` or `catalog`, its `list` and, as `base_model`, the model on it. `unpriced_effect` of a provider says what follows while it has no price, or would have none without its own; it has the values below. In `model_summaries`, `unpriced_effect` is set while a model is on and one of its providers has no price: `refused` (members with a spend limit do not see the model in their lists and get `503 unpriced_model`), `skipped` (their requests pass over that provider) or `unknown_cost` (the model is exempt from limits). `missing_rate`, in both, is the currency of a price in use that has no exchange rate, while a limit in another currency applies to somebody and the model is not exempt from limits: such a provider answers these callers with `503 missing_exchange_rate`, or their requests pass over it. A limit in the currency of the price needs no rate. In `model_summaries`, `missing_rates` lists each such currency once in routing order, for example `["EUR", "CNY"]`. The singular `missing_rate` keeps the first entry for older clients. Both fields are omitted when no rate is missing. `missing_rate_unknown` is `true` when the rates, the limits or the exemption of a model with such a price could not be read. An absent `missing_rate` then says nothing, and a model whose exemption could not be read keeps its `missing_rate`. A model that a caller cannot use because of a missing rate is left out of the caller's lists, like one without a price. `PUT /admin/api/suppliers` accepts `base_model` in `settings`; an empty text removes it, and a model without a known price at that provider returns `400`. `official_price` (`{"list":"openai","model":"gpt-5.5"}`) chooses one of the offers and removes an own price; anything else than an offer returns `400`, and so does a `rate_card` beside it (`POST /admin/api/suppliers/test` applies the same check). `PUT /admin/api/suppliers/official-prices` chooses for 1 to 200 models of one provider: `{"models":[{"routes":[{"id":"…","revision":3}],"official_price":{"list":"openai","model":"gpt-5.5"}}]}`, where `routes` names every API format of the model, as in `PUT /admin/api/suppliers`. It saves all of them or none, with one record in the change history. Routes that already have the same official price link are left out; a model with another price by then, or that changed since its revision, returns `409`. `clear_official_price` removes the choice, and so do an own price and another provider model. The other writes of an account or a route keep the choice; they can repeat it in `official_price` but not change it. `inputs` in `settings` turns single kinds of input on or off, such as `{"video": true}`; `image` and `video` are possible, and a kind that is left out stays as it is.
+`GET /admin/api/channels` returns the price of every route with its source. When the amounts contain the cost factor of the account, `cost_factor_bps` holds it, and `source`, `read_at` and `base_model` still say where the price comes from; `base_model` is present only while the price of that model applies. In `suppliers`, `unpriced` marks a provider without a price, `price_offer` is the price of the model without its date (`model-max` for `model-max-0902`) that an administrator can accept, with its own `source` (`provider` or `catalog`) and `read_at`, and `own_price` with `price_without_own` says which price applies after the own or the official one is removed. `official_offers` lists the prices that the maker publishes for the provider model: `list` with `id`, `name`, `display_names`, `site` (`china` or `global`, when the maker has a list for each) and `official`, the `model` on that list, `undated` when the maker has a price only for the model without the date, `peak_only` when the entry has prices by the hour that a chosen official price does not use, and `price` with the cost factor. It is absent when the maker is not certain, when no price is complete, for an account at the maker itself, for an [account that charges official prices](https://tollarch.itseric.dev/site-docs/api.html#an-account-that-charges-official-prices), and for a subscription or a free pool. `official_price` is the current choice in the same form (also absent on a subscription or a free pool); its `price` is `null` when the entry left the catalog. A `price` with a link has `source` `official` or `catalog`, its `list` and, as `base_model`, the model on it. `unpriced_effect` of a provider says what follows while it has no price, or would have none without its own; it has the values below. In `model_summaries`, `unpriced_effect` is set while a model is on and one of its providers has no price: `refused` (members with a spend limit do not see the model in their lists and get `503 unpriced_model`), `skipped` (their requests pass over that provider) or `unknown_cost` (the model is exempt from limits). `missing_rate`, in both, is the currency of a price in use that has no exchange rate, while a limit in another currency applies to somebody and the model is not exempt from limits: such a provider answers these callers with `503 missing_exchange_rate`, or their requests pass over it. A limit in the currency of the price needs no rate. In `model_summaries`, `missing_rates` lists each such currency once in routing order, for example `["EUR", "CNY"]`. The singular `missing_rate` keeps the first entry for older clients. Both fields are omitted when no rate is missing. `missing_rate_unknown` is `true` when the rates, the limits or the exemption of a model with such a price could not be read. An absent `missing_rate` then says nothing, and a model whose exemption could not be read keeps its `missing_rate`. A model that a caller cannot use because of a missing rate is left out of the caller's lists, like one without a price. `PUT /admin/api/suppliers` accepts `base_model` in `settings`; an empty text removes it, and a model without a known price at that provider returns `400`. `official_price` (`{"list":"openai","model":"gpt-5.5"}`) chooses one of the offers and removes an own price; anything else than an offer returns `400`, and so does a `rate_card` beside it (`POST /admin/api/suppliers/test` applies the same check). `PUT /admin/api/suppliers/official-prices` chooses for 1 to 200 models of one provider: `{"models":[{"routes":[{"id":"…","revision":3}],"official_price":{"list":"openai","model":"gpt-5.5"}}]}`, where `routes` names every API format of the model, as in `PUT /admin/api/suppliers`. It saves all of them or none, with one record in the change history. Routes that already have the same official price link are left out; a model with another price by then, or that changed since its revision, returns `409`. `clear_official_price` removes the choice, and so do an own price and another provider model. The other writes of an account or a route keep the choice; they can repeat it in `official_price` but not change it. `inputs` in `settings` turns single kinds of input on or off, such as `{"video": true}`; `image` and `video` are possible, and a kind that is left out stays as it is.
 
 YAML `timezone` and `exchange_rates` supply the gateway defaults. These defaults have revision `0`. A saved runtime document takes precedence for that target across restarts and YAML edits. An empty group list replaces its YAML limits with an empty list. A member starts with no personal limits. Saving an empty member list restores the defaults for every period.
 
@@ -4168,7 +4168,7 @@ Both endpoints require an admin session. Anonymous callers get `401`; member ses
 | `POST /connect/login` | JSON `{"name":"laptop","system":"Ubuntu 24.04"}`, no credentials | `201` with `code` (for the link `/cli/login?code=…`), `secret` (for the terminal only), `expires_at`, `expires_in` and `interval` in seconds. `429` when 30 sign-ins from one source or 1000 overall are less than ten minutes old. |
 | `POST /connect/login/poll` | JSON `{"secret":"…"}` | `200` with `status`: `pending`, `denied`, `expired`, `cancelled` or `used`. After the member allows it, `201` once with `status`, `key` and `account`. `404` for an unknown secret. |
 | `POST /connect/login/cancel` | JSON `{"secret":"…"}` | `200` with the final `status`. The link stops working. |
-| `POST /portal/api/cli-login/lookup` | Signed-in portal session and same-origin JSON `{"code":"K7QF-29XM"}` | `200` with `status` set to `pending`, `name`, `system`, `address` (the terminal's IP address, absent when the gateway cannot tell), `address_same` (compared with the caller), `address_location` (see [Location of an address](https://eric.run.place/tollarch/site-docs/api.html#location-of-an-address)), `started_at`, `expires_at` and `expires_in`. `404` for any unknown or closed code. |
+| `POST /portal/api/cli-login/lookup` | Signed-in portal session and same-origin JSON `{"code":"K7QF-29XM"}` | `200` with `status` set to `pending`, `name`, `system`, `address` (the terminal's IP address, absent when the gateway cannot tell), `address_same` (compared with the caller), `address_location` (see [Location of an address](https://tollarch.itseric.dev/site-docs/api.html#location-of-an-address)), `started_at`, `expires_at` and `expires_in`. `404` for any unknown or closed code. |
 | `POST /portal/api/cli-login/allow`, `…/deny` | Signed-in portal session and same-origin JSON `{"code":"K7QF-29XM"}` | `204`. Only a successful `allow` returns `X-Tollarch-Cli-Key-Id`, the 32-character lowercase hexadecimal ID of the key that this terminal can collect. Use it to filter your own usage. The ID cannot sign in, collect a key or authorize a request. The same `404` as lookup for any unknown or closed code. |
 | `POST /connect/exchange` | JSON `{"code":"…","hostname":"laptop","client":"codex"}`; client is `claude`, `codex`, or `api` | `201` with `key`, `models` (callable IDs, protocols, and `codex_web_search`), `claude` and `codex` (paths, snippets and omission reasons), and `examples` (curl, Python OpenAI SDK and Node). `model` and, for Claude Code, `opus_model`, `sonnet_model`, `haiku_model` and `subagent_model` are optional. What is not named gets the model that **Client setup** recommends. |
 | `GET /connect.sh` | No credentials | POSIX shell setup. `--dry-run` shows a credential-free preview, `--client claude` or `--client codex` selects a client, and `--restore` restores the original files. `--install-only` installs `tollarch` without setting up a client. |
@@ -4212,7 +4212,7 @@ For manual setup, replace `<TOLLARCH_API_KEY>` in the Claude Code snippet before
 |---|---|---|
 | `GET /admin/api/usage/export.csv` | Admin session | Streams a **FinOps FOCUS v1.3** compatible billing CSV from a consistent SQLite snapshot. `BilledCost` and `EffectiveCost` use `BillingCurrency`. Proven-unbilled refusals and unpriced skill reads export `0.000000` with `x_tollarch_cost_pending=false`; unconfirmed calls, failed MCP tool calls, missing prices and damaged records stay pending (`INV-03`). |
 | `GET /admin/api/first-request` | Admin session | `guide_open` is true until a client gets a model answer or a successful model request with no recorded origin is found, regardless of the period or administrator. A missing origin closes the guide without making `answered` true. With `?guide=1` a cached closure returns `guide_open: false` and omits `latest`. It includes `answered: true` only for a known client answer. If only a legacy answer is known, it omits `answered`. Omit the parameter to read the current client records. Concurrent readers share in-flight client reads and searches for legacy answers. If the caller that started a read disconnects, the remaining callers share a new attempt. The guide reuses a negative result for up to one minute, so a newly restored legacy answer can take that long to close it. New client answers are checked on every uncached read. Each process remembers a closed guide independently until restart, including across a backup restore without a restart. Default limits are optional. The console uses `preference` to remember who hid the guide in this browser. Administrators get the same value as `guide_preference` in `GET /portal/api/me`, so a hidden guide checks once when Overview opens and offers to reopen only while setup is unfinished. The guide asks about model requests of clients (`origin=client`, `type=model`), at any time. `answered` is `true` when one was answered, as with `status=answered` of the request records. `latest`, absent without such a request, has its `request_id`, its `outcome` (`answered`, `unanswered`, `rejected`, `canceled`, `unsent` or `pending`) and `canceled`. It reads only as many records as it needs. A record that cannot be read gives `503`, never `answered: false`. |
-| `GET /admin/api/audit` & `GET /admin/api/audit.csv` | Admin session | Queries request traces and configuration audit records. Both apply the same request filters to every record: `request_id`, `user`, `type` (see [Type of a request](https://eric.run.place/tollarch/site-docs/api.html#type-of-a-request)), `capability` (part of the name, for example `model:`, which includes the tests of a model), `status` (`ok`, `error`, `denied`, `pending`, `unknown`, or one recorded status such as `aborted`, or `failure` for what the overview counts as failed: `error` without requests that the client canceled, and `unknown`; `unsent` for requests that reached no provider; or `provider_failure` for requests that failed at a provider, or at the one in `account`, also when another provider answered them, see [Health of the providers](https://eric.run.place/tollarch/site-docs/api.html#health-of-the-providers); or `answered`, `unanswered`, `canceled` or `rejected`, see [Administrator model metrics](https://eric.run.place/tollarch/site-docs/api.html#administrator-model-metrics)), `cost` (see [Known and unknown costs](https://eric.run.place/tollarch/site-docs/api.html#known-and-unknown-costs)), `model` (exact name), `account` (provider account ID), `provider_model` (exact model ID at the provider), `client` (one `client` value), `origin` (`client`, `trial`, `test` or `all`; see [Origin of a request](https://eric.run.place/tollarch/site-docs/api.html#origin-of-a-request)), `ip` (one complete address, in any notation; anything else returns `400` with `param` set to `ip`), `multiple=1` (more than one attempt), `q` (part of a request ID, model, member or name of a service account), `from` and `to`, and `since` and `until` (RFC 3339, end excluded). `from` and `to` each accept a UTC date, which is a whole day (`to` includes it), or an RFC 3339 time, which is exact (`to` excludes it). Send exact times to select a day of another time zone: 23 December in UTC+8 is `from=2026-12-22T16:00:00Z&to=2026-12-23T16:00:00Z`. Any other value returns `400`. The chart intervals are counted from `from`; without it from `day_start` (RFC 3339, a moment at which a day starts for the reader), else they follow UTC. The CSV writes UTC timestamps in its first column, `time_utc`. Both take `limit` (at most 500 for the JSON list) and `offset`. The JSON list also returns `matched` (records on all pages), `hidden_tests` and `unknown_origin` (see [Origin of a request](https://eric.run.place/tollarch/site-docs/api.html#origin-of-a-request)), `summary` (counts and chart intervals of the selection, not narrowed by `since` and `until`: `calls`, `failed`, `stopped` for requests that were canceled, refused or never sent, and `unknown` for those that still run; a request to a model counts by the table in [Administrator model metrics](https://eric.run.place/tollarch/site-docs/api.html#administrator-model-metrics), another one by its status, where an unknown outcome is a failure, as on the overview) and `choices` (the models, accounts and clients recorded in the period for that `capability` and `origin`, whatever the other filters are, and `service_account` with its `id` when `user` is one). `search_incomplete` is `true` when the names of service accounts could not be read for `q` and requests of service accounts were left out, so that some may be missing; the CSV cannot say so and returns `503` instead. Each request trace carries `client`, `client_version` and `client_ip`, also when it was refused; in the JSON, `client_ip_location` comes with the address (see [Location of an address](https://eric.run.place/tollarch/site-docs/api.html#location-of-an-address)). `service_account` says who sent it when that was a service account (see [Who a service account is](https://eric.run.place/tollarch/site-docs/api.html#who-a-service-account-is)). `client` is one of the values in [Member Keys & Session Sign-Out](https://eric.run.place/tollarch/site-docs/api.html#6-member-keys-session-sign-out), `client_version` holds only digits and dots, and a field that is not known is absent. Records written by earlier versions have no `client_ip`, and it is removed after `ip_retention_days` (default 90). The CSV has the same three, followed by `cost_status`, `origin`, `tested`, `funding_mode`, `subscription_id` and `subscription_label`. A request trace that did not succeed carries `cause` (see [Why a request did not succeed](https://eric.run.place/tollarch/site-docs/api.html#why-a-request-did-not-succeed)). `kind=config` returns only the records of the change history (see [Change history](https://eric.run.place/tollarch/site-docs/api.html#change-history)). Without `kind`, the JSON list also returns records of the change history as `config_events`, with their number in `config_matched`; `include_config=0` (or `false`) leaves both out and does not read them. The CSV and `kind=config` ignore `include_config`. |
+| `GET /admin/api/audit` & `GET /admin/api/audit.csv` | Admin session | Queries request traces and configuration audit records. Both apply the same request filters to every record: `request_id`, `user`, `type` (see [Type of a request](https://tollarch.itseric.dev/site-docs/api.html#type-of-a-request)), `capability` (part of the name, for example `model:`, which includes the tests of a model), `status` (`ok`, `error`, `denied`, `pending`, `unknown`, or one recorded status such as `aborted`, or `failure` for what the overview counts as failed: `error` without requests that the client canceled, and `unknown`; `unsent` for requests that reached no provider; or `provider_failure` for requests that failed at a provider, or at the one in `account`, also when another provider answered them, see [Health of the providers](https://tollarch.itseric.dev/site-docs/api.html#health-of-the-providers); or `answered`, `unanswered`, `canceled` or `rejected`, see [Administrator model metrics](https://tollarch.itseric.dev/site-docs/api.html#administrator-model-metrics)), `cost` (see [Known and unknown costs](https://tollarch.itseric.dev/site-docs/api.html#known-and-unknown-costs)), `model` (exact name), `account` (provider account ID), `provider_model` (exact model ID at the provider), `client` (one `client` value), `origin` (`client`, `trial`, `test` or `all`; see [Origin of a request](https://tollarch.itseric.dev/site-docs/api.html#origin-of-a-request)), `ip` (one complete address, in any notation; anything else returns `400` with `param` set to `ip`), `multiple=1` (more than one attempt), `q` (part of a request ID, model, member or name of a service account), `from` and `to`, and `since` and `until` (RFC 3339, end excluded). `from` and `to` each accept a UTC date, which is a whole day (`to` includes it), or an RFC 3339 time, which is exact (`to` excludes it). Send exact times to select a day of another time zone: 23 December in UTC+8 is `from=2026-12-22T16:00:00Z&to=2026-12-23T16:00:00Z`. Any other value returns `400`. The chart intervals are counted from `from`; without it from `day_start` (RFC 3339, a moment at which a day starts for the reader), else they follow UTC. The CSV writes UTC timestamps in its first column, `time_utc`. Both take `limit` (at most 500 for the JSON list) and `offset`. The JSON list also returns `matched` (records on all pages), `hidden_tests` and `unknown_origin` (see [Origin of a request](https://tollarch.itseric.dev/site-docs/api.html#origin-of-a-request)), `summary` (counts and chart intervals of the selection, not narrowed by `since` and `until`: `calls`, `failed`, `stopped` for requests that were canceled, refused or never sent, and `unknown` for those that still run; a request to a model counts by the table in [Administrator model metrics](https://tollarch.itseric.dev/site-docs/api.html#administrator-model-metrics), another one by its status, where an unknown outcome is a failure, as on the overview) and `choices` (the models, accounts and clients recorded in the period for that `capability` and `origin`, whatever the other filters are, and `service_account` with its `id` when `user` is one). `search_incomplete` is `true` when the names of service accounts could not be read for `q` and requests of service accounts were left out, so that some may be missing; the CSV cannot say so and returns `503` instead. Each request trace carries `client`, `client_version` and `client_ip`, also when it was refused; in the JSON, `client_ip_location` comes with the address (see [Location of an address](https://tollarch.itseric.dev/site-docs/api.html#location-of-an-address)). `service_account` says who sent it when that was a service account (see [Who a service account is](https://tollarch.itseric.dev/site-docs/api.html#who-a-service-account-is)). `client` is one of the values in [Member Keys & Session Sign-Out](https://tollarch.itseric.dev/site-docs/api.html#6-member-keys-session-sign-out), `client_version` holds only digits and dots, and a field that is not known is absent. Records written by earlier versions have no `client_ip`, and it is removed after `ip_retention_days` (default 90). The CSV has the same three, followed by `cost_status`, `origin`, `tested`, `funding_mode`, `subscription_id` and `subscription_label`. A request trace that did not succeed carries `cause` (see [Why a request did not succeed](https://tollarch.itseric.dev/site-docs/api.html#why-a-request-did-not-succeed)). `kind=config` returns only the records of the change history (see [Change history](https://tollarch.itseric.dev/site-docs/api.html#change-history)). Without `kind`, the JSON list also returns records of the change history as `config_events`, with their number in `config_matched`; `include_config=0` (or `false`) leaves both out and does not read them. The CSV and `kind=config` ignore `include_config`. |
 | `GET /admin/api/directory/names` | Admin session | The names for the IDs in request traces: `people` (`user` and `name` of every member) and `service_accounts` (`id` and `name` of every service account, disabled ones included). `name` is the same as in `GET /admin/api/people`. `service_accounts` is absent when it could not be read. When the members could not all be read, the answer is `503` with the type `ledger_unavailable` instead of a shorter list. It reads no usage and no limits, and is sent with `Cache-Control: no-store`. |
 | `GET /metrics` | Prometheus / OTel collector | Exposes OpenTelemetry GenAI `v0.1.0` metrics (`gen_ai_client_token_usage`, `gen_ai_client_operation_duration_seconds`), and Tollarch's own metrics (`tollarch_*`). Cooldowns and soft budgets are counters: `tollarch_channel_cooldowns_total`, and `tollarch_soft_budget_alerts_total` for each successful model request of a member who has used 80% or more of a soft monthly budget in USD in this UTC month. A soft budget in another currency is not counted here. |
 | `GET /admin/api/stats/upstreams?from=&to=` | Admin session | Attempt counts, success rates, latency, costs, current cooldown, and daily series by upstream account. |
@@ -4228,7 +4228,7 @@ Both endpoints accept one `billing_state` value. Choose `settled`, `zero`, `not_
 
 On this billing endpoint, `subscription_estimate_micros` on a request,
 a group or the overall totals is a map of currency to integer micro-units.
-It follows the [subscription estimate](https://eric.run.place/tollarch/site-docs/api.html#subscription-distribution-consent)
+It follows the [subscription estimate](https://tollarch.itseric.dev/site-docs/api.html#subscription-distribution-consent)
 rules and uses the same selection as the billed totals. For example,
 `{"USD":284}` matches `0.000284` in the FOCUS estimate column.
 `subscription_zero_requests` counts subscription requests with a known
@@ -4240,7 +4240,7 @@ historical source. Estimates have no effect on `settled_micros` or
 
 Use `billing_group_id` for one billing group or `unallocated=true` for requests without recorded attribution. The `by_group` object uses the empty string key (`""`) for Unallocated requests. Add `user` for a member or service-account ID, `run_id` for a recorded task correlation ID, or `request_id` for one request. Known amounts are summed within their stored billing currency. A request in the state `unpriced_search_fee` counts with its token amount. A task can span billing groups and currencies, so keep the same filters when comparing its totals.
 
-The Tollarch CSV columns, in order, are `x_tollarch_request_id`, `x_tollarch_user_id`, `x_tollarch_key_id`, `x_tollarch_deployment_id`, `x_tollarch_status`, `x_tollarch_price_source`, `x_tollarch_cost_pending`, `x_tollarch_principal_kind`, `x_tollarch_billing_group_id`, `x_tollarch_run_id`, `x_tollarch_native_cost`, `x_tollarch_native_currency`, `x_tollarch_fx_rate`, `x_tollarch_funding_mode`, `x_tollarch_subscription_id`, `x_tollarch_subscription_label`, `x_tollarch_subscription_estimate`, `x_tollarch_subscription_estimate_currency`, `x_tollarch_subscription_ids`, `x_tollarch_selected_subscription_id`, `x_tollarch_selected_deployment_ids`, `x_tollarch_charge`, `x_tollarch_admin_test`, and `x_tollarch_quota_exempt`. Read fields by header. Eight funding fields precede the final charge and test flags. The native columns give the original amount, its currency and the billing currency per native unit. `x_tollarch_cost_pending` is `false` for a settled charge (including `unpriced_search_fee`, where the settled token amount is exported and `x_tollarch_charge` flags the excluded search fee) and for every `not_billed` request whose record proves that nothing can have been charged: a request that was never sent (such as one refused at a spending limit or an MCP server that could not be reached), a request that never connected to a provider or that a provider refused without usage (for example with `400`, `429`, a classified `503`/`529` or a classified inline error in HTTP `200` before any first byte and without client cancellation), and an unpriced skill file served by Tollarch itself. Each of these has the known cost zero: its cost cells hold `0.000000` with its currency, `x_tollarch_charge` is `not_billed`, its subscription estimate cells stay blank, and `GET /admin/api/usage/billing` reports it with `cost_micros` `0`, `currency` and `state` `not_billed`. It adds nothing to `settled_micros`, not even a currency, and never enters `subscription_estimate_micros` or `subscription_zero_requests`. Its `x_tollarch_price_source` stays as recorded. For every other request without a settled charge, `x_tollarch_cost_pending` is `true`, the cost cells are empty and the JSON request omits the amount fields. That includes a call that an MCP server or its tool answered with an error (also when the client left after that answer), an unclassified `5xx`, an attempt that had its first byte or was ended by the client, a request with status `unknown` or `pending`, and any record whose stored attempts, skipped routes or quantities cannot be read or contradict a zero charge (such as a recorded token count or non-zero amount). `x_tollarch_charge` gives the reason (see [Known and unknown costs](https://eric.run.place/tollarch/site-docs/api.html#known-and-unknown-costs)).
+The Tollarch CSV columns, in order, are `x_tollarch_request_id`, `x_tollarch_user_id`, `x_tollarch_key_id`, `x_tollarch_deployment_id`, `x_tollarch_status`, `x_tollarch_price_source`, `x_tollarch_cost_pending`, `x_tollarch_principal_kind`, `x_tollarch_billing_group_id`, `x_tollarch_run_id`, `x_tollarch_native_cost`, `x_tollarch_native_currency`, `x_tollarch_fx_rate`, `x_tollarch_funding_mode`, `x_tollarch_subscription_id`, `x_tollarch_subscription_label`, `x_tollarch_subscription_estimate`, `x_tollarch_subscription_estimate_currency`, `x_tollarch_subscription_ids`, `x_tollarch_selected_subscription_id`, `x_tollarch_selected_deployment_ids`, `x_tollarch_charge`, `x_tollarch_admin_test`, and `x_tollarch_quota_exempt`. Read fields by header. Eight funding fields precede the final charge and test flags. The native columns give the original amount, its currency and the billing currency per native unit. `x_tollarch_cost_pending` is `false` for a settled charge (including `unpriced_search_fee`, where the settled token amount is exported and `x_tollarch_charge` flags the excluded search fee) and for every `not_billed` request whose record proves that nothing can have been charged: a request that was never sent (such as one refused at a spending limit or an MCP server that could not be reached), a request that never connected to a provider or that a provider refused without usage (for example with `400`, `429`, a classified `503`/`529` or a classified inline error in HTTP `200` before any first byte and without client cancellation), and an unpriced skill file served by Tollarch itself. Each of these has the known cost zero: its cost cells hold `0.000000` with its currency, `x_tollarch_charge` is `not_billed`, its subscription estimate cells stay blank, and `GET /admin/api/usage/billing` reports it with `cost_micros` `0`, `currency` and `state` `not_billed`. It adds nothing to `settled_micros`, not even a currency, and never enters `subscription_estimate_micros` or `subscription_zero_requests`. Its `x_tollarch_price_source` stays as recorded. For every other request without a settled charge, `x_tollarch_cost_pending` is `true`, the cost cells are empty and the JSON request omits the amount fields. That includes a call that an MCP server or its tool answered with an error (also when the client left after that answer), an unclassified `5xx`, an attempt that had its first byte or was ended by the client, a request with status `unknown` or `pending`, and any record whose stored attempts, skipped routes or quantities cannot be read or contradict a zero charge (such as a recorded token count or non-zero amount). `x_tollarch_charge` gives the reason (see [Known and unknown costs](https://tollarch.itseric.dev/site-docs/api.html#known-and-unknown-costs)).
 
 `GET /admin/api/billing-groups/{id}` reads a person's or service account's primary billing group and revision. `PUT` to that path with `{"primary_billing_group_id":"eng","revision":"<revision>"}` to assign a known group. Use an empty group ID to allocate future charges to Unallocated. A stale revision returns 409. Tollarch snapshots the caller's primary billing group before metering a request — right after authentication for model, decision, embedding, rerank, audio, search, image, console trial, and HTTP skill requests — and leaves past rows untouched when the assignment changes. Exceptions: `POST /mcp` resolves it once after the call is parsed and reaches a metered tool; token counting (`POST /v1/messages/count_tokens`, `POST /v1beta/models/{model}:countTokens`) resolves it only when recording a refusal; and administrator tests (`POST /admin/api/channels/{id}/probe`, `POST /admin/api/channels/{id}/feature-probes`, `POST /admin/api/connections/{id}/publish`, `POST /admin/api/suppliers/test`) and older requests without a recorded billing group appear in Unallocated. Group membership and `primary_billing_group_id` are managed independently. Moving a caller between groups leaves the billing group as assigned. Upgrades preserve existing values, including ones that older group-assignment flows may have filled automatically. Those values have the same stored form as explicit administrator assignments.
 
@@ -4254,7 +4254,7 @@ In the CSV exports of the request records and of the bill, a text cell that star
 
 | `type` | What the request used |
 |---|---|
-| `model` | A model, including a trial or a provider test when the [origin filter](https://eric.run.place/tollarch/site-docs/api.html#origin-of-a-request) includes it. |
+| `model` | A model, including a trial or a provider test when the [origin filter](https://tollarch.itseric.dev/site-docs/api.html#origin-of-a-request) includes it. |
 | `images` | Image generation. |
 | `search` | Web search. |
 | `mcp` | An MCP server. |
@@ -4295,7 +4295,7 @@ Use the live window for polling. Historical queries stream an indexed SQLite sna
 
 | Field | Meaning |
 |---|---|
-| `requests`, `succeeded`, `failed`, `success_rate` | Actual attempts in the interval, and which of them succeeded and failed among those that say something about the provider: an attempt that the client ended, or a refusal of the request itself, counts on neither side (see [Health of the providers](https://eric.run.place/tollarch/site-docs/api.html#health-of-the-providers)). `null` without such attempts. A request can contribute to multiple upstreams. |
+| `requests`, `succeeded`, `failed`, `success_rate` | Actual attempts in the interval, and which of them succeeded and failed among those that say something about the provider: an attempt that the client ended, or a refusal of the request itself, counts on neither side (see [Health of the providers](https://tollarch.itseric.dev/site-docs/api.html#health-of-the-providers)). `null` without such attempts. A request can contribute to multiple upstreams. |
 | `p50_latency_ms`, `p95_latency_ms` | Nearest-rank percentiles over positive millisecond samples. No usable sample yields `null`; recorded `0` cannot distinguish missing latency from a sub-millisecond measurement. |
 | `failovers_out` | Transitions from this account after an unsuccessful attempt. Matches the total of outgoing routing pairs for the same interval. |
 | `cost`, `pending_cost_rows` | Known subtotals by currency and the number of attempts with unknown cost, such as attempts with missing usage, a missing price, or an unknown outcome. A refused call does not count, also before a switch. The rule is that of `not_billed` in the request records. Known free usage contributes zero in its currency. A pending attempt can still contribute known dimensions. |
@@ -4355,7 +4355,7 @@ Cooldown seconds are rounded up to the next whole second and use the longest act
 - Only the first 50 people in `by_person` get `limits`. The deciding limit comes first, followed by other reached limits, monthly member limits and the shared group limit closest to its ceiling.
 - `budget.near_budget` lists active members' monthly limits in state `near` or `reached`. Its `spent` includes holds. Readable limits still appear when `limit_state` is `unknown`.
 
-`GET /admin/api/overview/status` returns what the overview shows besides the figures of a range, without reading the request records of a period: `channels` and `channel_status` (state and cooldown of each route), `preset_credentials`, `accounts` with their models, `people` with their groups and `monthly_budget`, `groups`, the counts `pending_requests` and `drifted_count` (tools whose definition changed), and `guardrail_alert` while the stored guardrail policy is not in order (see [Safety guardrails](https://eric.run.place/tollarch/site-docs/api.html#8-safety-guardrails)). It never returns a credential. A count that could not be read is absent, not `0`. `groups_unknown` marks a member whose groups could not be read, so `groups` may be incomplete; when the monthly limit depends on them, `monthly_budget_unknown` is `true` and `monthly_budget` is absent. Each entry in `groups` keeps its ID in `name` and includes `display_name` when a nonblank name is stored. Group totals use the ID, since two groups can share a display name. If the limits or the stored group list cannot be read, the answer is `503 ledger_unavailable`. Only an administrator session can call it.
+`GET /admin/api/overview/status` returns what the overview shows besides the figures of a range, without reading the request records of a period: `channels` and `channel_status` (state and cooldown of each route), `preset_credentials`, `accounts` with their models, `people` with their groups and `monthly_budget`, `groups`, the counts `pending_requests` and `drifted_count` (tools whose definition changed), and `guardrail_alert` while the stored guardrail policy is not in order (see [Safety guardrails](https://tollarch.itseric.dev/site-docs/api.html#8-safety-guardrails)). It never returns a credential. A count that could not be read is absent, not `0`. `groups_unknown` marks a member whose groups could not be read, so `groups` may be incomplete; when the monthly limit depends on them, `monthly_budget_unknown` is `true` and `monthly_budget` is absent. Each entry in `groups` keeps its ID in `name` and includes `display_name` when a nonblank name is stored. Group totals use the ID, since two groups can share a display name. If the limits or the stored group list cannot be read, the answer is `503 ledger_unavailable`. Only an administrator session can call it.
 
 Without `from` and `to` the response is the one the endpoint has always given: every figure covers the current UTC month up to today, and `daily` keeps its fixed trend of the last 14 days. A caller that wants one range to drive the whole page sends both bounds.
 
@@ -4444,12 +4444,12 @@ The failure rate of `GET /admin/api/overview` is about its own range and counts 
 
 ### Known and unknown costs
 
-The gateway decides once per request whether its cost is known. `pending_cost_rows` in `GET /admin/api/overview`, `GET /admin/api/people` and in `by_user` and `by_service_account` of `GET /admin/api/usage` counts requests with any unknown part of the cost, and `cost=unknown` in `GET /admin/api/audit` lists exactly those. `status=unsent` in `GET /admin/api/audit` lists requests that never reached a provider (matching the unsent count in `GET /admin/api/stats/flows`). Administrators' tests are in neither: the counts leave them out, and so does the list without `origin` (see [Origin of a request](https://eric.run.place/tollarch/site-docs/api.html#origin-of-a-request)). The two lists by capability in `GET /admin/api/usage` do count tests, in rows of their own whose `capability` starts with `channel:probe/`.
+The gateway decides once per request whether its cost is known. `pending_cost_rows` in `GET /admin/api/overview`, `GET /admin/api/people` and in `by_user` and `by_service_account` of `GET /admin/api/usage` counts requests with any unknown part of the cost, and `cost=unknown` in `GET /admin/api/audit` lists exactly those. `status=unsent` in `GET /admin/api/audit` lists requests that never reached a provider (matching the unsent count in `GET /admin/api/stats/flows`). Administrators' tests are in neither: the counts leave them out, and so does the list without `origin` (see [Origin of a request](https://tollarch.itseric.dev/site-docs/api.html#origin-of-a-request)). The two lists by capability in `GET /admin/api/usage` do count tests, in rows of their own whose `capability` starts with `channel:probe/`.
 
 | `cost` | Requests |
 | --- | --- |
 | `known` | The amount is known. A known free price counts too. |
-| `not_billed` | Nothing can have been charged: refused by Tollarch, never connected to a provider, or refused by the provider without usage, for example with HTTP `429`. A status from `500` on counts only with an error that the provider documents as a refusal, and not after content has arrived. A failed call of an MCP tool costs nothing too (see [Calls of MCP tools](https://eric.run.place/tollarch/site-docs/api.html#calls-of-mcp-tools)). Skill files count too, because Tollarch serves them itself. In the billing CSV and `GET /admin/api/usage/billing`, these export a known zero (`0.000000`, `x_tollarch_cost_pending=false`, `cost_micros: 0`) except a failed MCP tool call that reached its server and any damaged or contradictory record, which stay pending. |
+| `not_billed` | Nothing can have been charged: refused by Tollarch, never connected to a provider, or refused by the provider without usage, for example with HTTP `429`. A status from `500` on counts only with an error that the provider documents as a refusal, and not after content has arrived. A failed call of an MCP tool costs nothing too (see [Calls of MCP tools](https://tollarch.itseric.dev/site-docs/api.html#calls-of-mcp-tools)). Skill files count too, because Tollarch serves them itself. In the billing CSV and `GET /admin/api/usage/billing`, these export a known zero (`0.000000`, `x_tollarch_cost_pending=false`, `cost_micros: 0`) except a failed MCP tool call that reached its server and any damaged or contradictory record, which stay pending. |
 | `unknown` | Any of the five reasons below. |
 | `unpriced_search_fee` | The subtotal excludes a provider-hosted search fee. Known token charges still count toward limits. |
 | `unpriced` | The model or tool has no price. |
@@ -4512,7 +4512,7 @@ With none of these parameters except `key`, the response keeps its earlier form:
 
 The gateway decides one cause per request, and the overview, the request record and the member's usage read the same verdict. A cause is one of `limit`, `price`, `bound` (no maximum charge under a limit), `rate` (a limit needs a missing exchange rate), `access`, `policy`, `guardrail` (the guardrail policy could not be loaded, so nothing was checked or sent), `paused`, `format` (the request cannot be converted to the provider's API format), `input`, `history` (signed history belongs to another provider), `credential`, `no_route`, `busy`, `canceled`, `unreachable`, `uncertain`, `provider`, `tool_failed` (an MCP server or its tool answered with an error), `tool_not_opened` (an MCP server did not open a session) or `unknown`. A provider's own error text never selects a limit or access cause.
 
-`GET /portal/api/usage` gives the member a `reason` they can act on: `request_refused` (the provider answered 400 or 422), `budget_exceeded`, `spending_paused`, `policy_blocked`, `guardrail_unavailable`, `not_entitled`, `unsupported_format`, `unsupported_input`, `video_input_disabled`, `video_link_unsupported`, `video_type_unsupported`, `video_too_large`, `history_unavailable`, `temporarily_unavailable`, `canceled`, `provider_failed`, `tool_failed` (an MCP tool reported an error), `tool_unavailable` (the call was not sent to the MCP server) or `outcome_unknown`, and for a refusal `session_paused` or `unpriced_model`. Other causes carry no `reason`. The recorded error text is never sent to the member. With `cost=uncounted` the endpoint lists only the caller's requests that are missing from `spent` of a limit (see [Known and unknown costs](https://eric.run.place/tollarch/site-docs/api.html#known-and-unknown-costs)); any other `cost` returns `400`. Each row also has `sent` (whether a provider was called; for an MCP tool only when it answered with an error) and facts of the call when they were measured: `stream`, `first_token_ms` (only when one provider call was made), `output_tps` (answers of at least one second), `tries` (the number of provider calls, when more than one) and `cache_saved` (what the cache saved compared with the input price, by currency).
+`GET /portal/api/usage` gives the member a `reason` they can act on: `request_refused` (the provider answered 400 or 422), `budget_exceeded`, `spending_paused`, `policy_blocked`, `guardrail_unavailable`, `not_entitled`, `unsupported_format`, `unsupported_input`, `video_input_disabled`, `video_link_unsupported`, `video_type_unsupported`, `video_too_large`, `history_unavailable`, `temporarily_unavailable`, `canceled`, `provider_failed`, `tool_failed` (an MCP tool reported an error), `tool_unavailable` (the call was not sent to the MCP server) or `outcome_unknown`, and for a refusal `session_paused` or `unpriced_model`. Other causes carry no `reason`. The recorded error text is never sent to the member. With `cost=uncounted` the endpoint lists only the caller's requests that are missing from `spent` of a limit (see [Known and unknown costs](https://tollarch.itseric.dev/site-docs/api.html#known-and-unknown-costs)); any other `cost` returns `400`. Each row also has `sent` (whether a provider was called; for an MCP tool only when it answered with an error) and facts of the call when they were measured: `stream`, `first_token_ms` (only when one provider call was made), `output_tps` (answers of at least one second), `tries` (the number of provider calls, when more than one) and `cache_saved` (what the cache saved compared with the input price, by currency).
 
 ### Change history
 
@@ -4532,9 +4532,9 @@ The response contains `as_of` (UTC), `alerts`, `events` and `truncated`. Each al
 
 The latest 100 matching requests in the 24 hours ending at `as_of` appear newest first, with ties ordered by ascending `request_id`. More matches set `truncated` to true. Unfinished requests, rows without a request ID and ordinary successes are excluded.
 
-- Each event includes `request_id`, `time`, `model`, `kind`, final `status` (`ok`, `error`, `denied` or `unknown`), `cost`, `pending` and `attempts`, and when recorded the ID of the caller (`user`) and the `client`. `user_name` is the present name of the member; it is absent when no member has this ID any more. For a service account, `service_account` stands in its place (see [Who a service account is](https://eric.run.place/tollarch/site-docs/api.html#who-a-service-account-is)).
+- Each event includes `request_id`, `time`, `model`, `kind`, final `status` (`ok`, `error`, `denied` or `unknown`), `cost`, `pending` and `attempts`, and when recorded the ID of the caller (`user`) and the `client`. `user_name` is the present name of the member; it is absent when no member has this ID any more. For a service account, `service_account` stands in its place (see [Who a service account is](https://tollarch.itseric.dev/site-docs/api.html#who-a-service-account-is)).
 - `failover` means a failed model attempt followed by an attempt on a different upstream. The final result can still be `ok`. Unsuccessful channel probes are `probe`. Model refusals are `quota` for exhausted budgets or quotas and `denied` otherwise. If a quota blocks a standby after a failed attempt, the event is `quota` with final status `error` and the actual attempt and billing state intact. Other unsuccessful model calls are `failure`.
-- `cost` holds known request totals by currency in ordinary units. `charge` says why the amount is not known (see [Known and unknown costs](https://eric.run.place/tollarch/site-docs/api.html#known-and-unknown-costs)). `unbilled` (the request cannot have been charged) and `pending` (incomplete accounting) say less and stay for older clients. Each recorded attempt has `name` (current account, recorded supplier or empty), `status`, optional `http_status` and `latency_ms` in dispatch order. Skipped candidates do not appear.
+- `cost` holds known request totals by currency in ordinary units. `charge` says why the amount is not known (see [Known and unknown costs](https://tollarch.itseric.dev/site-docs/api.html#known-and-unknown-costs)). `unbilled` (the request cannot have been charged) and `pending` (incomplete accounting) say less and stay for older clients. Each recorded attempt has `name` (current account, recorded supplier or empty), `status`, optional `http_status` and `latency_ms` in dispatch order. Skipped candidates do not appear.
 
 ### Route health history
 
@@ -4625,9 +4625,9 @@ Allowed `last_client` values are fixed: `claude-code`, `codex`, `cursor`, `opena
 
 ### Member endpoints
 
-- `GET /portal/api/keys` returns the signed-in member's active personal keys. `cli_computers` counts the computers whose `tollarch login` key is still valid; it is absent when the gateway cannot tell. Each item includes `id`, `user`, `name`, `prefix`, `created`, optional `last_used`, optional `last_client` and `last_used_ip` (both may be absent), and `last_used_ip_location` together with the address (see [Location of an address](https://eric.run.place/tollarch/site-docs/api.html#location-of-an-address)). A limit of a key (`expires_at`, `allowed_models`, `sub_budget_micros` with `sub_budget_currency`, `ip_allowlist_cidr`) is absent when it is not set. `limits_unreadable: true` means that the saved limits are damaged: none of them is returned, and every request with the key gets `503 ledger_unavailable` until the member revokes it and creates a new one. Key hashes and plaintext secrets are never returned.
+- `GET /portal/api/keys` returns the signed-in member's active personal keys. `cli_computers` counts the computers whose `tollarch login` key is still valid; it is absent when the gateway cannot tell. Each item includes `id`, `user`, `name`, `prefix`, `created`, optional `last_used`, optional `last_client` and `last_used_ip` (both may be absent), and `last_used_ip_location` together with the address (see [Location of an address](https://tollarch.itseric.dev/site-docs/api.html#location-of-an-address)). A limit of a key (`expires_at`, `allowed_models`, `sub_budget_micros` with `sub_budget_currency`, `ip_allowlist_cidr`) is absent when it is not set. `limits_unreadable: true` means that the saved limits are damaged: none of them is returned, and every request with the key gets `503 ledger_unavailable` until the member revokes it and creates a new one. Key hashes and plaintext secrets are never returned.
 - `POST /portal/api/session/sign-out-others` requires an active browser session cookie with same-origin JSON (`{}`). Anonymous requests return `401`; API keys return `403` in every profile without authenticating or updating key usage metadata. Every response, including refusals, carries `Cache-Control: no-store` and `X-Tollarch-Request-Id`. It advances the caller's session version, cancels unused connect codes and approved command-line sign-ins, writes one `session.sign_out_others` audit record with both, and reissues the current browser's session cookie preserving its exact original expiration timestamp (never extending expiry). Previously issued browser sessions immediately return `401`; personal API keys remain active. A session that somebody else ends while the request runs gets `401` and ends nothing. Response: `200 {"signed_out_others": true}`.
-- `GET /portal/api/sign-ins` lists the caller's own browser sessions and signed-in computers (see [Sign-ins and devices](https://eric.run.place/tollarch/site-docs/api.html#sign-ins-and-devices)). `POST /portal/api/sign-ins/{id}/end` with `{}` ends one of them, also the one that asks, cancels the caller's unused connect codes and writes one `session.end` audit record, which names `connect_codes` when some were cancelled: `200 {"ended": true, "id": "<id>"}`; `404` for a session that is over, unknown or someone else's. Both need a browser session and refuse API keys like `sign-out-others`.
+- `GET /portal/api/sign-ins` lists the caller's own browser sessions and signed-in computers (see [Sign-ins and devices](https://tollarch.itseric.dev/site-docs/api.html#sign-ins-and-devices)). `POST /portal/api/sign-ins/{id}/end` with `{}` ends one of them, also the one that asks, cancels the caller's unused connect codes and writes one `session.end` audit record, which names `connect_codes` when some were cancelled: `200 {"ended": true, "id": "<id>"}`; `404` for a session that is over, unknown or someone else's. Both need a browser session and refuse API keys like `sign-out-others`.
 
 ### Sign-ins and devices
 
@@ -4687,7 +4687,7 @@ All these endpoints require an administrator browser session in every profile (`
 | `GET /admin/api/people/{user}/keys` | — | `200 {"keys": [...]}` with allowlisted fields (`id`, `name`, `prefix`, `created_at`, `last_used_at?`, `last_client?`, `last_used_ip?`, `last_used_ip_location?`, `service_account`); `404` if `{user}` is unknown | — |
 | `POST /admin/api/people/{user}/keys/{id}/revoke` | `{}` | `200 {"revoked": true, "id": "<id>"}` revoking a personal key or a service-account key owned by `{user}`; `404` if unknown or already revoked | `person.key.revoke` |
 | `POST /admin/api/people/{user}/sign-out` | `{}` | `200 {"user": "<user>", "signed_out": true}` invalidating all existing browser sessions and revoking unused connect codes for `{user}` without revoking API keys; `404` if `{user}` is unknown | `person.session.sign_out` |
-| `GET /admin/api/people/{user}/sign-ins` | — | `200` with the browser sessions and computers of `{user}` (see [Sign-ins and devices](https://eric.run.place/tollarch/site-docs/api.html#sign-ins-and-devices)); `404` if `{user}` is unknown | — |
+| `GET /admin/api/people/{user}/sign-ins` | — | `200` with the browser sessions and computers of `{user}` (see [Sign-ins and devices](https://tollarch.itseric.dev/site-docs/api.html#sign-ins-and-devices)); `404` if `{user}` is unknown | — |
 | `POST /admin/api/people/{user}/sign-ins/{id}/end` | `{}` | `200 {"ended": true, "id": "<id>"}` ending one browser session of `{user}` and revoking their unused connect codes; `404` if it is over, unknown or belongs to someone else | `person.session.end` |
 
 `GET /admin/api/people` returns `people`, `everyone_limit_set`, `limits_timezone` (the IANA name of the zone whose days, weeks and months the limits count) and `service_accounts` (the `id` and `name` of every service account, disabled ones included). `name` is what every page calls a member: the name, else the email, else the ID. A name or an email saved at sign-in comes before that of the configuration file. `everyone_limit_set` and `service_accounts` are absent when they could not be read; `limits_timezone` is then `UTC`, the zone that the amounts of this month use in that case. `month_start` is there only when this month does not start with its first day, as in `GET /admin/api/overview`. For each person, `admin` says whether they administer Tollarch, by a group or by the sign-in settings. `joined` says how they came to be here: `config` (the configuration file), `local_account` (first setup or an invitation) or `single_sign_on`, and is absent when no record tells; `added_at` says when, if that is known. `limits` lists every limit that applies, the closest to being reached first. An entry has the fields of `GET /v1/me/limits` except `source`, plus `group` (the ID of the group that sets it), `used_percent` (spent and held; `null` when unknown), `used_is_lower_bound` (`true` when a request in `unpriced_requests` holds no money any more, so that `used_percent` leaves it out) and `state`: `paused`, `reached`, `near` (from 80%), `ok` or `unknown`. `GET /admin/api/audit` with `user`, `cost=uncounted`, `from` as `starts_at` and `to` as `resets_at` lists exactly the requests that `unpriced_requests` of an entry counts. A `group_pool` entry counts the whole group, which that list cannot select. `limit_state` is the state of the first entry; without any limit it is `none`, `exempt` (an administrator chose no limit for this person) or `unknown` (the limits could not be read). When the saved limits of one of their groups are damaged, requests of its members are refused, and only what their personal limits say is certain: `paused` or `reached` by one of these stands, and everything else is `unknown`. `spent` is what the person's requests of this month are known to have cost, in the zone of `limits_timezone`, and `test_cost` is the cost of their provider tests, which `spent` leaves out. The `unpriced_requests` of the person counts the requests of the same month whose cost is unknown, running ones included. `last_seen` is the time of the latest request and `last_client` its client. When a limit refused that request, `last_refusal` has its `request_id` and `cause`: `limit`, `key_limit` (the limit of a key) or `spending_paused`. If the last request failed and its attempt list is unreadable, `last_refusal.cause` is `unknown` when the recorded error alone cannot establish whether a limit blocked it. Use `request_id` to inspect that request. This says nothing about the current limit. The list has no addresses. `monthly_budget_unknown` is `true` when the limits of a member could not be read, or when their groups or the limits of a group could not be read and no monthly limit of their own decides; `monthly_budget` is then absent, which does not mean that there is no limit.
@@ -4799,7 +4799,7 @@ their cached input, and `cache_input_reports` counts them. `failovers` is how
 often a request was sent on to a backup.
 
 Each request is in exactly one of these counts. They read a call as
-[Health of the providers](https://eric.run.place/tollarch/site-docs/api.html#health-of-the-providers) does, and the last call that
+[Health of the providers](https://tollarch.itseric.dev/site-docs/api.html#health-of-the-providers) does, and the last call that
 says something about a provider decides:
 
 | Count | Requests | `status` in `GET /admin/api/audit` |
@@ -4879,7 +4879,7 @@ A kind that is off is not redacted, refused or counted, in any API format, with 
 
 While the stored policy cannot be read or is not valid, `GET` and the trial return `503` instead of a policy that may differ from it. The gateway logs the reason once, without the content of the policy. With SQLite, a process that has read a valid policy continues to enforce it; a process without a previously valid policy refuses model attempts subject to the guardrail. On PostgreSQL, the gateway confirms the stored policy before each guarded model attempt, including native token counts and administrator probes that send a prompt, retrieval input or tool result. Each request waits for the policy for at most one second, which includes waiting for a database connection. Requests that wait at the same time share a read. A request never gets the result of a read that began before the request asked, so it can wait for a read in progress and then for the next one. PostgreSQL also confirms the policy before returning a local token estimate. With SQLite, a token count is checked when it arrives and before each provider, but not again before a local estimate. If the gateway cannot confirm the policy or finds it damaged, it returns HTTP `503` with `guardrail_policy_unavailable`. No provider call is made for the refused attempt. A locally refused probe records its request ID without a provider charge and preserves earlier capability results.
 
-The retry advice takes earlier attempts into account, as described under [Gateway error codes](https://eric.run.place/tollarch/site-docs/api.html#gateway-error-codes). A damaged policy rules out an automatic retry. An Anthropic counting response accepted without a count stops provider fallback. If the gateway can return an estimate, it marks it with `X-Tollarch-Token-Count-Source: estimate` and `X-Should-Retry: false`. A non-2xx provider answer with reported usage, or a result whose acceptance is unknown, cannot become an estimate. Neither can a 2xx answer that has an error, a count that is not valid, or a body that cannot be read, also when another provider answered `404` before: the client gets `502 upstream_error` with `X-Should-Retry: false`. Both counting formats check the policy before they pass over a route that is paused, as other model requests do.
+The retry advice takes earlier attempts into account, as described under [Gateway error codes](https://tollarch.itseric.dev/site-docs/api.html#gateway-error-codes). A damaged policy rules out an automatic retry. An Anthropic counting response accepted without a count stops provider fallback. If the gateway can return an estimate, it marks it with `X-Tollarch-Token-Count-Source: estimate` and `X-Should-Retry: false`. A non-2xx provider answer with reported usage, or a result whose acceptance is unknown, cannot become an estimate. Neither can a 2xx answer that has an error, a count that is not valid, or a body that cannot be read, also when another provider answered `404` before: the client gets `502 upstream_error` with `X-Should-Retry: false`. Both counting formats check the policy before they pass over a route that is paused, as other model requests do.
 
 When the saved policy is damaged, unreadable or read too slowly for some requests, `GET /admin/api/channels`, `/admin/api/overview`, `/admin/api/overview/status`, `/admin/api/stats/flows` and `/admin/api/stats/events` have a `guardrail_alert`, and the inbox, the overview and the system health page show it. `state` is `unusable` (damaged) or `unreadable`, and `enforced` is `blocked` or `previous_valid`. A PostgreSQL replica reporting its own guardrail failure always reports `enforced: "blocked"`. With several processes on one database, `other_process` is `true` when another one refuses requests; Tollarch knows that from the requests it recorded in the last five minutes. A record does not name the process that refused, so `other_process` is left out while the answering process itself cannot read the policy or finds it damaged. A refusal recorded before the answering process last refused a request for want of the policy, or less than three seconds after that, is not counted. When a request on a PostgreSQL replica is refused because its second ends, the replica reports `unreadable` and `blocked` even if every read succeeds. Requests that get the policy in time are still served, and the alert ends when no request has run out of time for one minute. When reads overlap, the alert follows the one that started last. Overlapping reads of a healthy store can be refused without raising an alert.
 
@@ -4891,13 +4891,13 @@ In `GET /admin/api/audit`, `guardrail_unchecked` lists the kinds that were off w
 
 ---
 
-Source: https://eric.run.place/tollarch/architecture.md
+Source: https://tollarch.itseric.dev/architecture.md
 
 # Architecture
 
 This guide helps contributors trace a request through the gateway and find the code that handles each step. Tollarch is a self-hosted AI gateway for managing model access across an organization. It manages calls that pass through it and does not run or observe agents. A person uses a personal key. An unattended job uses a service account with an owner, its own credentials and group-based access. Administrators manage providers, permissions, budgets and diagnostics.
 
-This page describes the source tree. For release scope see the [roadmap](https://eric.run.place/tollarch/roadmap.md). Start with one instance and SQLite, or read [Multiple replicas on PostgreSQL](https://eric.run.place/tollarch/guide/multi-replica.md) and [Known limitations](https://eric.run.place/tollarch/known-limitations.md) before running several PostgreSQL-backed replicas. Search requires a configured vendor and a grant. Image generation and MCP require the experimental capability hub, disabled by default. Shared skills are served to callers that hold a grant.
+This page describes the source tree. For release scope see the [roadmap](https://tollarch.itseric.dev/roadmap.md). Start with one instance and SQLite, or read [Multiple replicas on PostgreSQL](https://tollarch.itseric.dev/guide/multi-replica.md) and [Known limitations](https://tollarch.itseric.dev/known-limitations.md) before running several PostgreSQL-backed replicas. Search requires a configured vendor and a grant. Image generation and MCP require the experimental capability hub, disabled by default. Shared skills are served to callers that hold a grant.
 
 ## What each identifier answers
 
@@ -4905,14 +4905,14 @@ This page describes the source tree. For release scope see the [roadmap](https:/
 | --- | --- | --- |
 | Who can call? | Authenticated person or service account, grants and key scope | A task marker cannot grant access. An agent owner can change. |
 | What can they spend? | Applicable limits, settled spend and outstanding reservations | Several shared limits can cover the same call. Adding them can double count spend. |
-| What happened in a run? | Caller-scoped session, logical request IDs and provider attempts | The gateway sees calls that cross it. Read [task attribution limits](https://eric.run.place/tollarch/guide/inspect-request.md) before using inferred groups. |
+| What happened in a run? | Caller-scoped session, logical request IDs and provider attempts | The gateway sees calls that cross it. Read [task attribution limits](https://tollarch.itseric.dev/guide/inspect-request.md) before using inferred groups. |
 | Which model served it? | Requested name, selected target and recorded attempts | Keeping the public name stable cannot guarantee compatibility of tools or bound history. |
 
-For new integrations, keep provider adaptation, task recognition and export formatting separate from mandatory access, reservation, egress and settlement decisions. Claim a plugin capability only after an actual gateway request demonstrates its effect and its failure behavior. See [invariants](https://eric.run.place/tollarch/invariants.md).
+For new integrations, keep provider adaptation, task recognition and export formatting separate from mandatory access, reservation, egress and settlement decisions. Claim a plugin capability only after an actual gateway request demonstrates its effect and its failure behavior. See [invariants](https://tollarch.itseric.dev/invariants.md).
 
 ## The request path
 
-For a model call, follow the request ID from authentication to settlement. An OIDC sign-in establishes a console session. The client uses a gateway key for model requests. The review order comes from [INV-01](https://eric.run.place/tollarch/site-docs/invariants.html#inv-01-pipeline-order).
+For a model call, follow the request ID from authentication to settlement. An OIDC sign-in establishes a console session. The client uses a gateway key for model requests. The review order comes from [INV-01](https://tollarch.itseric.dev/site-docs/invariants.html#inv-01-pipeline-order).
 
 1. Identify the person or service account and authorize the requested model.
 2. Check the daily quota of the caller. The candidate routes can be looked up before this check, and a request without one ends there.
@@ -4941,7 +4941,7 @@ Tollarch is organized into five internal dependency layers (`L0`–`L4`):
 | `L3` Routing & Capabilities | Two-level health cooldown, smooth WRR, HRW Prompt Cache affinity, experimental Capability Hub & MCP | `internal/gateway/routing.go`, `internal/affinity`, `internal/category`, `internal/mcp` |
 | `L4` Edge & Embedded UI | Data plane (`/v1/*`, `/v1beta/*`, `/v1/decisions`), control plane (`/admin/api/*`, `/portal/api/*`) & React console | `internal/gateway`, `web/` |
 
-- **Storage:** SQLite WAL uses a single-writer directory lock and pre-upgrade snapshots. PostgreSQL supports several replicas and separate admin and proxy roles: access and guardrail checks read PostgreSQL per request/attempt (guardrail reads have a 1-second budget and fail closed), while routes, fixed model names, and session pauses still refresh on the 1.5-second poll interval. See [Multiple replicas on PostgreSQL](https://eric.run.place/tollarch/guide/multi-replica.md) and [Upgrade and backup](https://eric.run.place/tollarch/guide/upgrade-and-backup.md).
+- **Storage:** SQLite WAL uses a single-writer directory lock and pre-upgrade snapshots. PostgreSQL supports several replicas and separate admin and proxy roles: access and guardrail checks read PostgreSQL per request/attempt (guardrail reads have a 1-second budget and fail closed), while routes, fixed model names, and session pauses still refresh on the 1.5-second poll interval. See [Multiple replicas on PostgreSQL](https://tollarch.itseric.dev/guide/multi-replica.md) and [Upgrade and backup](https://tollarch.itseric.dev/guide/upgrade-and-backup.md).
 - **Logical separation of planes (INV-10)** keeps portal sessions separate from data-plane authentication. A personal key cannot authorize an administrator operation, even when issued to an administrator.
 
 ## Portal delivery
@@ -4958,7 +4958,7 @@ Tollarch is an OIDC relying party. A dedicated provider client signs people into
 
 ## Plugins
 
-A plugin is a manifest plus, when needed, an adapter. See [plugin-manifest.md](https://eric.run.place/tollarch/plugin-manifest.md) for the manifest and [plugin-model.md](https://eric.run.place/tollarch/plugin-model.md) for trust rings, extension stages and which of them are connected.
+A plugin is a manifest plus, when needed, an adapter. See [plugin-manifest.md](https://tollarch.itseric.dev/plugin-manifest.md) for the manifest and [plugin-model.md](https://tollarch.itseric.dev/plugin-model.md) for trust rings, extension stages and which of them are connected.
 
 Of the extension stages only the meter event is connected. The builtin ledger listener sends one event for each request record whose write the ledger acknowledged; the seeded records of the demo have none. When the write that creates a record is not acknowledged, the gateway sends no event and logs the request ID. When only the outcome of the settlement is unknown, it tries to read the record back: when it finds the row, the event describes it, and otherwise the gateway sends no event and logs the request ID. A normal HTTP shutdown tries to deliver the queued events for at most ten seconds and drops the rest. The sinks and the extensions together delay the exit by at most eleven seconds, also when a sink ignores cancellation or an extension does not finish its cleanup. The gateway's own log writes about them come on top.
 
@@ -4990,7 +4990,7 @@ One MCP endpoint aggregates every MCP server a person is entitled to.
 - Tool annotations are treated as untrusted hints; admins own the read/write classification.
 - Tool descriptions are hashed at listing time; a changed description pulls the tool until reviewed.
 
-Section 3 of [api.md](https://eric.run.place/tollarch/api.md) describes the endpoint, and [plugin-manifest.md](https://eric.run.place/tollarch/plugin-manifest.md) the manifest of a server.
+Section 3 of [api.md](https://tollarch.itseric.dev/api.md) describes the endpoint, and [plugin-manifest.md](https://tollarch.itseric.dev/plugin-manifest.md) the manifest of a server.
 
 ## Skills
 
@@ -5016,7 +5016,7 @@ Storage access is segmented behind narrow interfaces in `internal/access/reposit
 
 ---
 
-Source: https://eric.run.place/tollarch/invariants.md
+Source: https://tollarch.itseric.dev/invariants.md
 
 # Invariants
 
@@ -5148,7 +5148,7 @@ Rules for this file:
 
 - **Statement:** An extension can only narrow authorization. Every extension point declares what happens when it fails.
 - **Guard:** The runners and adapters, called directly: `TestAuthzNarrowCannotElevateCoreDenial`, `TestFailClosedPanicAndTimeoutContainment`, `TestInputGuardCopyOnWritePreservesExactBytes`, `TestRouteNarrowDropsInjectedUnentitledCandidates`, `TestWebhookRequiresEgressClientAndBlocksSecretsAndRedirects`, `TestOTLPMeterSinkExportsContentFreeJSON` (`internal/ext/ext_test.go`). The meter event, on real requests: `TestMeterSinkFailureStaysOutOfTheRequest` (`internal/gateway/meter_event_isolation_test.go`). known gap — X3 (no request runs `AuthzNarrow`, `InputGuard` or `RouteNarrow` yet; `internal/gateway/ext_wiring_test.go` only calls their wiring functions directly).
-- **Applies to:** `internal/ext`, `internal/gateway/ext_wiring.go`. Of the extension stages, only the meter event is connected ([plugin model](https://eric.run.place/tollarch/plugin-model.md)). Core authorization and quota run on `internal/hooks`.
+- **Applies to:** `internal/ext`, `internal/gateway/ext_wiring.go`. Of the extension stages, only the meter event is connected ([plugin model](https://tollarch.itseric.dev/plugin-model.md)). Core authorization and quota run on `internal/hooks`.
 - **Why:** An extension that can grant access, or that fails open on a security check, bypasses the one decision of INV-09.
 
 ## INV-17 CREDENTIAL-BOUND
