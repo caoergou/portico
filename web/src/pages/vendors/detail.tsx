@@ -742,7 +742,7 @@ export function AccountDetail({ edited, fullPage, back, refreshAction, stats, ac
     return content
   }
   return <PortalPage testId="vendors-page" title={account.name} back={back} refresh={refreshAction} actions={controls}
-    status={<span className="flex flex-wrap items-center gap-x-3"><AccountDot account={account} directory={directory} />
+    status={<span className="flex min-w-0 items-center gap-x-3"><AccountDot account={account} directory={directory} />
       {health?.state !== "disabled" && <ProviderFailures period={directory.health_verdict} health={health} />}</span>}>
     {content}
   </PortalPage>

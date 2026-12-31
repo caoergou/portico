@@ -26,6 +26,42 @@ it("uses a standard copy button in the page header and a compact one in a row", 
   expect(buttons?.[1]).toContain('data-size="icon-sm"')
 })
 
+describe("PortalPage phone header", () => {
+  const renderPage = (props: Record<string, unknown>) => renderToStaticMarkup(createElement(I18nProvider, null,
+    createElement(PortalPage, { title: "Demo Anthropic", children: null, ...props } as never)))
+
+  it("puts the title beside the back link and the refresh button with the actions", () => {
+    const html = renderPage({ back: { href: "/vendors", label: "All providers" }, status: "Working",
+      refresh: { onClick() {} }, actions: createElement("button", { type: "button" }, "Edit provider") })
+    const header = html.match(/<header[^>]*>/)?.[0] ?? ""
+    expect(header).toContain("max-sm:py-2")
+    expect(html).toContain("max-sm:contents")
+    const back = html.match(/<a [^>]*href="\/vendors"[^>]*>/)?.[0] ?? ""
+    expect(back).toContain("max-sm:order-2")
+    expect(html).toMatch(/<div class="[^"]*max-sm:order-3 max-sm:grow[^"]*"><h1/)
+    expect(html).not.toContain("max-sm:order-last")
+    expect(html).not.toContain("max-sm:basis-full")
+    expect(html).toMatch(/<div class="[^"]*max-sm:min-w-0 max-sm:order-4[^"]*">Working<\/div>/)
+    expect(html).toMatch(/<div class="[^"]*max-sm:order-5[^"]*"><button/)
+    const refresh = html.match(/<button [^>]*data-refresh[^>]*>/)?.[0] ?? ""
+    expect(refresh).toContain("max-sm:order-6")
+    expect(refresh).toContain("max-sm:ms-auto")
+  })
+
+  it("keeps refresh ahead of a status line when there are no actions", () => {
+    const html = renderPage({ status: "Updated 18:00", refresh: { onClick() {} } })
+    expect(html).toMatch(/<div class="[^"]*max-sm:min-w-0 max-sm:order-5[^"]*">Updated 18:00<\/div>/)
+    const refresh = html.match(/<button [^>]*data-refresh[^>]*>/)?.[0] ?? ""
+    expect(refresh).toContain("max-sm:order-4")
+    expect(refresh).not.toContain("max-sm:order-6")
+  })
+
+  it("passes the phone order to the refresh menu as well", () => {
+    const html = renderPage({ refresh: { onClick() {}, every: { seconds: 30, choices: [30, 60], change() {} } } })
+    expect(html).toMatch(/<span class="inline-flex items-center[^"]*max-sm:order-4[^"]*">/)
+  })
+})
+
 describe("TableRow hover hygiene", () => {
   it("does not apply unconditional hover background to read-only rows or headers", () => {
     const html = renderToStaticMarkup(
