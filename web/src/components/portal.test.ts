@@ -30,7 +30,7 @@ describe("PortalPage phone header", () => {
   const renderPage = (props: Record<string, unknown>) => renderToStaticMarkup(createElement(I18nProvider, null,
     createElement(PortalPage, { title: "Demo Anthropic", children: null, ...props } as never)))
 
-  it("puts the title beside the back link and the refresh button with the actions", () => {
+  it("keeps the back icon, title and refresh on the first row, with status and actions below", () => {
     const html = renderPage({ back: { href: "/vendors", label: "All providers" }, status: "Working",
       refresh: { onClick() {} }, actions: createElement("button", { type: "button" }, "Edit provider") })
     const header = html.match(/<header[^>]*>/)?.[0] ?? ""
@@ -38,19 +38,21 @@ describe("PortalPage phone header", () => {
     expect(html).toContain("max-sm:contents")
     const back = html.match(/<a [^>]*href="\/vendors"[^>]*>/)?.[0] ?? ""
     expect(back).toContain("max-sm:order-2")
+    expect(back).toContain("max-sm:size-11")
+    expect(html).toContain('<span class="max-sm:sr-only">All providers</span>')
     expect(html).toMatch(/<div class="[^"]*max-sm:order-3 max-sm:grow[^"]*"><h1/)
     expect(html).not.toContain("max-sm:order-last")
-    expect(html).not.toContain("max-sm:basis-full")
-    expect(html).toMatch(/<div class="[^"]*max-sm:min-w-0 max-sm:order-4[^"]*">Working<\/div>/)
-    expect(html).toMatch(/<div class="[^"]*max-sm:order-5[^"]*"><button/)
+    expect(html).toMatch(/<div class="[^"]*max-sm:order-5[^"]*max-sm:min-w-0 max-sm:basis-full[^"]*">Working<\/div>/)
+    expect(html).toMatch(/<div class="[^"]*max-sm:order-6 max-sm:basis-full[^"]*"><button/)
     const refresh = html.match(/<button [^>]*data-refresh[^>]*>/)?.[0] ?? ""
-    expect(refresh).toContain("max-sm:order-6")
+    expect(refresh).toContain("max-sm:order-4")
     expect(refresh).toContain("max-sm:ms-auto")
+    expect(refresh).not.toContain("max-sm:order-6")
   })
 
   it("keeps refresh ahead of a status line when there are no actions", () => {
     const html = renderPage({ status: "Updated 18:00", refresh: { onClick() {} } })
-    expect(html).toMatch(/<div class="[^"]*max-sm:min-w-0 max-sm:order-5[^"]*">Updated 18:00<\/div>/)
+    expect(html).toMatch(/<div class="[^"]*max-sm:order-5[^"]*max-sm:min-w-0 max-sm:basis-full[^"]*">Updated 18:00<\/div>/)
     const refresh = html.match(/<button [^>]*data-refresh[^>]*>/)?.[0] ?? ""
     expect(refresh).toContain("max-sm:order-4")
     expect(refresh).not.toContain("max-sm:order-6")
