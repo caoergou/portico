@@ -358,6 +358,8 @@ function PersonalKeys({ refresh, owner, verified, search, highlightKeyId, creati
   const issuance = useRef<Issuance | null>(null)
   const revoke = useWrite()
   const [deleted, setDeleted] = useState(false)
+  const deletedNotice = useRef<HTMLParagraphElement>(null)
+  useEffect(() => { if (deleted) deletedNotice.current?.focus() }, [deleted])
   const [replacement, setReplacement] = useState<Key>()
   const [target, setTarget] = useState<Key>()
   const opener = useRef<HTMLButtonElement>(null)
@@ -455,7 +457,7 @@ function PersonalKeys({ refresh, owner, verified, search, highlightKeyId, creati
         onClose={closeDialog}
         onCreate={issue}
       />
-      {deleted && <p role="status" className="text-success">{t("keys.deleted")}</p>}
+      {deleted && <p ref={deletedNotice} tabIndex={-1} role="status" className="text-success outline-none focus-visible:ring-2 focus-visible:ring-ring">{t("keys.deleted")}</p>}
       {bearer && owner.key_name && keys && !keys.some((k) => k.id === current) &&
         <p>{owner.key_name} · {t("keys.current")}</p>}
       {list.loading ? <PortalLoading /> : list.error ? <PortalErrorView error={list.error} retry={list.reload} /> :
