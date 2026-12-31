@@ -6,6 +6,7 @@ import { confirmGrants, reviewGrants, type Grant } from "./grants"
 
 export function GrantReview({ items, change }: { items: Grant[]; change: (items: Grant[]) => void }) {
   const { t } = useI18n()
+  const groupList = (groups?: string[]) => groups?.map(name => name === "selfhost" ? t("people.defaultGroup") : name).join(", ") || "—"
   const [manualBusy, setManualBusy] = React.useState(false)
   const [preloaded, setPreloaded] = React.useState(false)
   const request = React.useRef<AbortController | undefined>(undefined)
@@ -46,9 +47,9 @@ export function GrantReview({ items, change }: { items: Grant[]; change: (items:
     <p className="text-xs text-muted-foreground">{t("vendors.confirmHint")}</p>
     {ready.map(({ model, policy, add }) => <div className="space-y-1 text-xs" key={model}>
       <code>{model}</code>
-      <p>{t("vendors.currentGroups", policy?.groups.join(", ") || "—")}</p>
-      <p>{t("vendors.inherited", policy?.inherited_groups.join(", ") || "—")}</p>
-      <p className="font-medium">{t("vendors.addGroups", add?.join(", ") || "—")}</p>
+      <p>{t("vendors.currentGroups", groupList(policy?.groups))}</p>
+      <p>{t("vendors.inherited", groupList(policy?.inherited_groups))}</p>
+      <p className="font-medium">{t("vendors.addGroups", groupList(add))}</p>
     </div>)}
     {pending.filter(item => !!item.error).map(item => <div key={item.model}>
       <code>{item.model}</code>

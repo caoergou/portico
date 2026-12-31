@@ -14,7 +14,6 @@ import { Pager, PortalErrorView, PortalPage, PortalTabs, type PageBackLink } fro
 import { useI18n } from "@/i18n"
 import { useTime } from "@/lib/time-zone"
 import { cn } from "@/lib/utils"
-import { groupLabel } from "../overview/overview-data"
 import { ProviderFailures, RecentFailures } from "../status/verdict"
 
 import { AccountDot, accountHealth } from "./account-state"
@@ -33,7 +32,7 @@ import { OfficialPrices } from "./official-prices"
 import { sentences, whyUnpriced } from "./official-pricing"
 import type { Account as ModelAccount, Directory as ModelsDirectory, Price, Route as ModelRoute } from "../models/data"
 import { pricePair } from "@/lib/model-price"
-import { catalogRate, contractOf, defaultRate, formatRatePair, modelRef, resolvedRate } from "./account"
+import { catalogRate, contractOf, defaultRate, formatRatePair, modelRef, resolvedRate, vendorGroupLabel } from "./account"
 import { AlreadyAdded, AccountSaveError, BlockedAddress, RateLimited, publish, retryRoute, setPaused, sync } from "./actions"
 import { CatalogPicker, ModelFacts } from "./catalog"
 import { boundRate } from "./catalog-list"
@@ -509,7 +508,7 @@ export function AccountDetail({ edited, fullPage, back, refreshAction, stats, ac
     } catch (e) { setDirectoryError(e) } finally { setBusy(undefined) }
   }
 
-  const groupName = (name: string) => groupNames?.get(name) || groupLabel(name, t("overview.flow.admin_group"))
+  const groupName = (name: string) => groupNames?.get(name) || vendorGroupLabel(name, t("overview.flow.admin_group"), t("people.defaultGroup"))
   const scopes = [...new Set([...defaults, ...directory.groups.filter(g => !g.admin && g.name !== "selfhost").map(g => g.name)])]
   const groupOptions: GroupTagOption[] = scopes.map(name => ({ id: name, label: groupName(name) }))
   const groups = chosenGroups?.filter(g => scopes.includes(g)) ?? defaults

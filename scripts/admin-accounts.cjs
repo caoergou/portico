@@ -169,6 +169,22 @@ test('#126 the Add provider form offers the default group and opens new models t
   assert.deepEqual(writes()[1].body.groups, 'inherit')
 })
 
+test('#126 provider results and draft review name the built-in default group', async () => {
+  const { Results } = await load('pages/vendors/results.tsx')
+  const { LatestAccount } = await load('pages/vendors/latest-account.tsx')
+  const reports = [{ name: account.name, account, results: [{ public_model: 'model', upstream_model: 'model',
+    groups_status: 'applied', groups: ['selfhost'], deployments: [{ protocol: 'openai-chat', status: 'enabled' }] }] }]
+  const en = markup(Results, { directory, reports })
+  assert.match(en, /Default group/)
+  assert.doesNotMatch(en, /selfhost/)
+  const zh = markup(Results, { directory, reports }, 'zh-CN')
+  assert.match(zh, /默认分组/)
+  assert.doesNotMatch(zh, /selfhost/)
+  const latest = markup(LatestAccount, { before: { ...account, default_groups: [] }, current: { ...account, default_groups: ['selfhost'] }, directory })
+  assert.match(latest, /Default group/)
+  assert.doesNotMatch(latest, /Selfhost/)
+})
+
 test('admin_3field_minimal_surface', async t => {
   const { page, key, inputs, writes } = await editor(t)
   await act(() => new Promise(done => setTimeout(done, 230)))

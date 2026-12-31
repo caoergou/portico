@@ -204,7 +204,7 @@ Wait for `healthy`, sign in with the existing administrator account and check th
 
 Use the administrator account you just created. You can skip creating groups, service accounts, shared limits and OIDC. The tests and requests below may cost money.
 
-1. In **Providers**, [add one provider](connect-provider.md#enter-a-key-manually-and-grant-access), choose one model, check its prices and select **Save and test**. On a new self-hosted instance, **Default group** is already selected under **Open to groups**; keep it selected so members can use the model, or share it later. If a price says **Unpriced**, select it to enter one. Otherwise the cost stays unknown. This checks the provider. You still need to send a request of your own.
+1. In **Providers**, [add one provider](connect-provider.md#enter-a-key-manually-and-grant-access), choose one model, check its prices and select **Save and test**. Unless the instance configures other default groups, **Default group** is already selected under **Open to groups** on a new self-hosted instance; keep it selected so members can use the model, or share it later. If a price says **Unpriced**, select it to enter one. Otherwise the cost stays unknown. This checks the provider. You still need to send a request of your own.
 2. In **Models & limits**, open the model and select **Send** under **Try model**. After the reply, open **My usage**. In **Recent requests**, select the row by time and model to check the request ID and cost.
 3. **Client setup** → choose an installed client → **Change**. Check the model and operating system. For a local address, choose a client other than Cursor. Cursor requires public HTTPS.
     - **Create key & copy ready config** → paste it in the file shown.
