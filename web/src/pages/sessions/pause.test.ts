@@ -1,7 +1,7 @@
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, expect, it, vi } from "vitest"
-import { I18nProvider } from "@/i18n"
+import { I18nProvider, translate } from "@/i18n"
 import { PortalError, setPortalKey } from "@/lib/portal"
 import { LiveSessions, PauseControl } from "./control"
 import { changePause, withPause } from "./pause"
@@ -43,11 +43,14 @@ it("hides missing and inferred controls and refuses writes with a personal key",
   const render = (row: Summary) => renderToStaticMarkup(createElement(I18nProvider, {
     children: createElement(PauseControl, { focusOnRefresh: vi.fn(), row, scope: "portal", save: vi.fn(), reload: vi.fn() }),
   }))
-  expect(render(session)).toContain("Pause new requests")
+  expect(render(session)).toContain("Pause new requests for 15 minutes")
+  expect(render(session)).toContain("Pause 15 min")
   expect(render({ ...session, pause: paused })).toContain("Resume requests")
+  expect(translate("zh-CN", "sessions.pause_short")).toBe("暂停 15 分钟")
+  expect(translate("zh-CN", "sessions.pause")).toBe("暂停后续请求 15 分钟")
   // Two sessions of one client, or of none, have names of their own: the client or else the model, and the ID.
   for (const [client, named] of [["codex", "Codex"], [undefined, "m-1"], ["none", "m-1"]] as const)
-    expect(render({ ...session, client }), named).toContain(`aria-label="Pause new requests · ${named} · #aaaaaaaa"`)
+    expect(render({ ...session, client }), named).toContain(`aria-label="Pause new requests for 15 minutes · ${named} · #aaaaaaaa"`)
   const lockedHtml = render({ ...session, pause: { ...paused, admin_paused: true } })
   expect(lockedHtml).toContain("Paused by policy")
   expect(lockedHtml).toContain("resumes automatically when the timer expires")
