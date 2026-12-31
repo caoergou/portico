@@ -211,10 +211,7 @@ for (const file of Object.keys(pages)) visit(file, [file.startsWith('zh/') ? 'en
         for language, suffix in (("", ""), ("zh/", ".zh-CN")):
             with self.subTest(language=language):
                 base = DOCS / language
-                home = (base / "index.html").read_text(encoding="utf-8")
-                demo = home.split('id="demo"', 1)[1].split("</section>", 1)[0]
                 target = "site-docs/shared-budget.html"
-                self.assertIn(f'href="{target}"', demo)
                 path = base / target
                 page = Page(path)
                 self.assertTrue(page.source_link and page.source_link.endswith(f"/guide/shared-budget{suffix}.md"))
@@ -226,6 +223,8 @@ for (const file of Object.keys(pages)) visit(file, [file.startsWith('zh/') ? 'en
                 root, = Page(base / "index.html").urls("canonical")
                 for section in ("demo", "quickstart"):
                     self.assertIn(f'href="{root}#{section}"', article)
+                demo = (base / "index.html").read_text(encoding="utf-8").split('id="demo"', 1)[1].split("</section>", 1)[0]
+                self.assertNotIn(f'href="{target}"', demo)
 
     def test_operator_commands_copy_one_action(self):
         # Compare the whole clipboard payload without running a command from the guide.
@@ -275,16 +274,8 @@ for (const file of Object.keys(pages)) visit(file, [file.startsWith('zh/') ? 'en
                 home = DOCS / language / "index.html"
                 landing = home.read_text(encoding="utf-8")
                 pictures = re.findall(r'(?:<img src|srcset)="([^"]*media/[^"]+)"', landing)
-                video, = re.findall(r"<video [^>]+>", landing)
-                self.assertIn("controls", video)
-                self.assertNotIn("autoplay", video)
-                for attr, stem, ext in (("poster", "poster", "png"), ("src", "intro", "mp4")):
-                    name = f"tollarch-cinetic-{stem}{'-zh' if language else ''}.{ext}"
-                    self.assertIn(f'{attr}="{"../" if language else ""}media/{name}"', video)
-                    file = DOCS / "media" / name
-                    self.assertGreater(file.stat().st_size, 0)
-                    if ext == "png":
-                        self.assertLess(file.stat().st_size, 300_000)
+                self.assertNotIn("<video", landing)
+                self.assertNotIn("story-caption", landing)
                 names = ("console-overview", "landing-overview-phone", "landing-provider", "landing-groups",
                          "landing-refused", "landing-member", "landing-admin")
                 self.assertCountEqual(pictures, [f"{'../' if language else ''}media/{name}-{suffix}.png" for name in names])

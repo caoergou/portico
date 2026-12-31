@@ -786,11 +786,6 @@ X-Tollarch-Request-Id: 8f72723272d184bb"""
       <a class="btn btn-secondary" href="#ai-deploy">{tr('用 AI 部署', 'Deploy with AI')}</a>
     </div>
     <p class="note">{tr('按 Apache-2.0 开源。目前是早期版本，还没有安装包，需要从源码构建。', 'Open source, Apache-2.0. Early version: there is no packaged release yet, so you build it from source.')} <a href="site-docs/member-setup.html#{tr('在门户中操作', 'in-the-portal')}">{tr('收到同事邀请？查看接入步骤', 'Invited by a colleague? See the setup steps')}</a></p>
-    <figure class="shot story">
-      <video controls playsinline preload="metadata" width="1920" height="1080" poster="{root}media/tollarch-cinetic-poster{tr('-zh', '')}.png"
-        src="{root}media/tollarch-cinetic-intro{tr('-zh', '')}.mp4" aria-labelledby="story-caption"></video>
-      <figcaption id="story-caption">{tr('周报的第九笔请求为什么被拦下？这笔收费吗？31 秒无声演示，使用模拟数据。', 'Why did the weekly report stop at request nine? Did it cost anything? A 31-second silent demo with simulated data.')} <a href="site-docs/shared-budget.html">{tr('核对周报的九笔请求', 'Check the weekly report’s nine requests')}</a></figcaption>
-    </figure>
     {picture("console-overview", tr("管理员概览：本月已确认花费、请求数、失败数、活跃成员数和各模型每日花费", "Administrator overview: confirmed spend this month, requests, failures, active members and daily spend by model"),
              tr("管理员的「概览」页。本页截图均来自演示环境，成员是虚构的，供应商由程序模拟。", "The administrator's overview. All pictures on this page show the demo, with invented people and simulated providers."),
              phone="landing-overview-phone", lazy=False)}
@@ -862,7 +857,6 @@ claude -p "Hello"</code></pre>
   <section class="section-block" id="demo">
     <div class="section-head"><h2>{tr('在线演示', 'The hosted demo')}</h2>
     <p>{tr('演示使用示例数据，团队成员是虚构的，供应商由程序模拟。无需注册或提供 API 密钥，也不收费。', 'An invented team with sample data and simulated providers. No sign-up, no API key, nothing to pay.')}</p></div>
-    <p class="note"><a href="site-docs/shared-budget.html">{tr('周报在第九步被拦下，前八步还收费吗？', 'What does a job cost if step nine is refused?')}</a> {tr('不用登录也能核对这笔模拟账单。', 'Check the sample bill without signing in.')}</p>
     <div class="demo">
       <ol>
         <li>{tr('在登录页选择成员 <strong>Bob</strong>，无需密码。打开「我的用量」，点开一条请求，复制请求 ID。', 'On the sign-in page choose <strong>Bob</strong>, a member. There is no password. In <strong>My usage</strong>, open a request and copy its ID.')}</li>
