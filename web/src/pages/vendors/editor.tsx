@@ -175,6 +175,7 @@ function Editor({ missing, fullPage, account: current, accounts, directory, grou
   const billingMismatch = !planAddress && billingTouched && billingMode !== inferredBillingMode
   const expandedGroups = groups.filter(g => !defaultGroups.includes(g) || (narrowest && !narrowest.includes(g)))
   const hasCredErr = !!account?.deployments.some(d => d.enabled && isCredentialErrorState(directory.channel_status[d.id]?.state))
+  const keyHintId = React.useId()
   const credentialFormatHint = preset?.id === "amazon-bedrock"
     ? t("vendors.keyHintBedrock")
     : preset?.id === "google-vertex"
@@ -732,11 +733,12 @@ function Editor({ missing, fullPage, account: current, accounts, directory, grou
             className="inline-flex items-center gap-1 text-xs text-primary underline">{t("vendors.getKey")}<ArrowUpRightIcon className="size-3" /></a>}
         </div>
         <Input id="provider-key" type="password" ref={password} disabled={reseal} maxLength={4096}
-          autoComplete="new-password" placeholder={keyHint} spellCheck={false}
+          autoComplete="new-password" placeholder={t("vendors.keyPlaceholder")} spellCheck={false}
           aria-invalid={hasCredErr || invalidField === "key" || undefined}
+          aria-describedby={keyHintId}
           className={hasCredErr || invalidField === "key" ? "border-destructive" : undo ? "border-primary" : ""}
           onInput={() => { clearLive(); extras.current = []; setCount(1); setUndo(undefined); clearFieldError() }} />
-        {credentialFormatHint && <p className="text-xs text-muted-foreground">{credentialFormatHint}</p>}
+        <p id={keyHintId} className="text-xs text-muted-foreground">{keyHint}</p>
         {preset && (account || base !== endpoint(base)?.origin) && <p className="text-xs wrap-anywhere text-muted-foreground">{base}</p>}
         {account?.subscription?.state === "approved" &&
           <p className="text-sm text-warning">{t("vendors.subRotate")}</p>}

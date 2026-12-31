@@ -139,6 +139,54 @@ test('admin_3field_minimal_surface', async t => {
   assert.deepEqual(writes(), [])
 })
 
+test('the API key placeholder fits a phone and keeps the full paste hint below the field', async t => {
+  const assertKeyField = (page, hint, placeholder = 'Paste a key') => {
+    const key = page.by('id', 'provider-key')
+    assert.equal(key.getAttribute('placeholder'), placeholder)
+    const describedby = key.getAttribute('aria-describedby')
+    assert.ok(describedby, 'the hint describes the key field')
+    assert.equal(page.by('id', describedby)?.textContent, hint)
+  }
+  const preset = (id, name) => ({ ...presets[0], id, name })
+  await t.test('new provider', async t => {
+    const { page } = await editor(t)
+    assertKeyField(page, 'Paste a key, .env, Claude/Codex config, or cURL')
+  })
+  await t.test('custom endpoint', async t => {
+    const { page } = await editor(t, { directory: { ...directory, presets: [] } })
+    assertKeyField(page, 'Paste a key or cURL command, or leave blank if no key is required')
+  })
+  await t.test('Bedrock', async t => {
+    const { page } = await editor(t, { directory: { ...directory, presets: [preset('amazon-bedrock', 'Amazon Bedrock')] } })
+    assertKeyField(page, 'Bedrock API key or AWS IAM credentials (AKIA...:secret, JSON, or AWS_ACCESS_KEY_ID block)')
+  })
+  await t.test('Vertex', async t => {
+    const { page } = await editor(t, { directory: { ...directory, presets: [preset('google-vertex', 'Google Vertex AI')] } })
+    assertKeyField(page, 'Paste Service Account JSON directly')
+  })
+  await t.test('saved key', async t => {
+    const { page } = await editor(t, { account })
+    assertKeyField(page, 'Leave blank to keep the saved key.')
+  })
+  await t.test('credential error', async t => {
+    const { page } = await editor(t, {
+      account, directory: { ...directory, channel_status: { saved: { state: 'credential_error' } } },
+    })
+    assertKeyField(page, 'Existing key cannot be decrypted — enter a new key to overwrite it.')
+  })
+  await t.test('Chinese copy', async t => {
+    const { LOCALE_KEY } = await load('lib/prefs.ts')
+    const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+      getItem: key => key === LOCALE_KEY ? 'zh-CN' : null, setItem() {}, removeItem() {},
+    } })
+    t.after(() => previous ? Object.defineProperty(globalThis, 'localStorage', previous) : delete globalThis.localStorage)
+    const { page } = await editor(t)
+    await settle()
+    assertKeyField(page, '粘贴密钥、.env、Claude/Codex 配置或 cURL 命令', '粘贴密钥')
+  })
+})
+
 test('Escape and Tab close the list of groups and leave from the picker', async t => {
   const { page } = await editor(t)
   const trigger = page.by('data-group-picker-trigger', '')
