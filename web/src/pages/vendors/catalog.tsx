@@ -228,7 +228,9 @@ const CatalogRow = React.memo(function CatalogRow({ model: m, checked, full, rol
         {t("vendors.useDetectedPrice", formatRatePair(t, detected, type))}
       </Button>}
     </div>}>
-    {editing && (charging ? <PriceWhenAdded account={charging} model={m.id} baseModel={baseModel}>{editor}</PriceWhenAdded> : editor(otherwise))}
+    {editing && <div className="max-sm:[&_button]:scroll-mb-40 max-sm:[&_input]:scroll-mb-40">
+      {charging ? <PriceWhenAdded account={charging} model={m.id} baseModel={baseModel}>{editor}</PriceWhenAdded> : editor(otherwise)}
+    </div>}
   </ModelRow>
 })
 
@@ -510,7 +512,7 @@ export function CatalogPicker({
           </div>
           <PriceHead className="w-44 max-w-1/2" unit={!contractOf(account)} />
         </div>
-        <div className="max-h-110 scroll-pt-10 overflow-y-auto border-y sm:scrollbar-gutter-stable" data-state="ready" data-testid="vendor-model-list">
+        <div className="scroll-pt-10 border-y sm:max-h-110 sm:overflow-y-auto sm:scrollbar-gutter-stable" data-state="ready" data-testid="vendor-model-list">
           {groups.map(({ key, label, rows }) => <FamilySection key={key} label={label} count={rows.length}
             open={!collapsed.has(key)} fold={() => setCollapsed(toggled(collapsed, key))}>
             {rows.map(renderRow)}

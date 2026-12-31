@@ -91,6 +91,18 @@ it("lets a saved binding win over a draft one", () => {
   expect(html).not.toContain("Base: stale-base")
 })
 
+it("lets the model list grow with the page on a phone and keeps its own scroll from 640 px", () => {
+  const html = picker({ id: "test", release_date: "2026-01-01", input_per_mtok: 1, output_per_mtok: 2 })
+  const list = html.match(/<div[^>]*data-testid="vendor-model-list"[^>]*>/)?.[0] ?? ""
+  expect(list).toContain('data-state="ready"')
+  const classes = (list.match(/class="([^"]*)"/)?.[1] ?? "").split(/\s+/)
+  expect(classes).toContain("border-y")
+  expect(classes).toContain("sm:max-h-110")
+  expect(classes).toContain("sm:overflow-y-auto")
+  expect(classes).not.toContain("max-h-110")
+  expect(classes).not.toContain("overflow-y-auto")
+})
+
 it("sorts bound models after priced rows when sorting by price", () => {
   const models = [
     { id: "cheap", release_date: "2026-01-01", input_per_mtok: 1, output_per_mtok: 2 },
