@@ -6,7 +6,7 @@ import { useI18n } from "@/i18n"
 import { calloutAlignClass, useChartInteraction } from "@/lib/chart-interaction"
 import { dayText } from "@/lib/time"
 import { formatMoney, inDisplay } from "@/lib/currency"
-import { modelColors, OTHER_COLOR, OTHER_DOT } from "./model-colors"
+import { modelColors, orderedModelColors, OTHER_COLOR, OTHER_DOT } from "./model-colors"
 import { confirmedUSD, formatCount, formatUSD, isModel, modelName, validSpendDays, type DailyBucket } from "./overview-data"
 import { useWidth } from "./use-width"
 
@@ -59,7 +59,7 @@ function seriesOf(days: DailyBucket[], otherLabel: string, models?: readonly str
   }
   const ranked = [...totals.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
   const top = ranked.slice(0, TOP_MODELS).map(([model]) => model)
-  const palette = modelColors(models?.length ? models : top)
+  const palette = models?.length ? orderedModelColors(models) : modelColors(top)
   const series: Series[] = top.map((model) => {
     const { color, dot } = palette.get(model) ?? modelColors([model]).get(model)!
     return { key: model, label: model, color, dot, other: false }

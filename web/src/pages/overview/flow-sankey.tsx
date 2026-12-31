@@ -8,7 +8,7 @@ import { stepChartIndex, useChartSelection } from "@/lib/chart-interaction"
 import { INLINE_LINK } from "@/lib/inline-link"
 import { cn } from "@/lib/utils"
 import { testsPath } from "../status/data"
-import { modelColors, OTHER_COLOR } from "./model-colors"
+import { modelColors, orderedModelColors, OTHER_COLOR } from "./model-colors"
 import { causeKey, fitLabel, formatCount, formatUSD, LINK, recordsPath, type Measure, type Sankey, type SankeyNode } from "./overview-data"
 import { useWidth } from "./use-width"
 
@@ -34,7 +34,7 @@ function place(model: Sankey, width: number, models?: readonly string[]): { node
   const plotH = HEIGHT - MARGIN_Y.top - MARGIN_Y.bottom
   const total = model.nodes.filter((node) => node.column === 1).reduce((sum, node) => sum + node.value, 0) || 1
   const scale = (value: number) => (value / total) * plotH
-  const palette = modelColors(models?.length ? models : model.nodes.filter((node) => node.column === 1 && !node.other).map((node) => node.key))
+  const palette = models?.length ? orderedModelColors(models) : modelColors(model.nodes.filter((node) => node.column === 1 && !node.other).map((node) => node.key))
   const placed: Placed[] = new Array(model.nodes.length)
   for (const column of [0, 1, 2] as const) {
     const entries = model.nodes.map((node, index) => ({ node, index })).filter((entry) => entry.node.column === column)

@@ -29,8 +29,8 @@ const day = (models: Record<string, number>): DailyBucket => ({
 describe("overview model colors", () => {
   it("collects every model of the range from both charts and ignores non-model capabilities", () => {
     expect(overviewModels(
-      [{ ...day({ alpha: 1 }), by_capability: { "model:managed/alpha": 1, "tool:search": 2 } }],
-      [flow("beta", 1), flow("", 1)],
+      [{ ...day({ alpha: 10 }), by_capability: { "model:managed/alpha": 10, "tool:search": 2 } }],
+      [flow("beta", 5), flow("", 1)],
     )).toEqual(["alpha", "beta"])
   })
 

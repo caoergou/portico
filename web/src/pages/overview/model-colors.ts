@@ -1,7 +1,8 @@
-// Model colors follow the model's own name within one range-wide model list,
-// so reordering by a filter or switching the measure keeps a model's color.
-// The palette has six colors, so a date-range change that adds or removes a
-// model can shift the colors of names sorted after it.
+// Model colors follow a range-wide model list ordered by the range's spend and
+// calls, so switching the measure or requester keeps each model's color and
+// both overview charts agree. The palette has six colors; models after the
+// sixth keep the other color. A date-range change that changes the set or
+// order of models in the range can move a model to another color.
 import { isModel, modelName } from "./overview-data"
 
 export const MODEL_COLORS = [
@@ -25,25 +26,35 @@ export const OTHER_DOT = "bg-chart-other"
 
 export type ModelColor = { color: string; dot: string }
 
-export function modelColors(models: readonly string[]): Map<string, ModelColor> {
-  const sorted = [...new Set(models)].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
-  return new Map(sorted.map((model, i) => [model, {
+export function orderedModelColors(models: readonly string[]): Map<string, ModelColor> {
+  return new Map([...new Set(models)].map((model, i) => [model, {
     color: MODEL_COLORS[i] ?? OTHER_COLOR,
     dot: MODEL_DOTS[i] ?? OTHER_DOT,
   }]))
 }
 
+export function modelColors(models: readonly string[]): Map<string, ModelColor> {
+  const sorted = [...new Set(models)].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+  return orderedModelColors(sorted)
+}
+
 // Every model seen in the range by either chart, so both charts share one
-// mapping even when a measure folds a different model into "Other".
-export function overviewModels(days: readonly { by_capability?: Record<string, number> }[], flows: readonly { model: string }[]): string[] {
-  const names = new Set<string>()
+// mapping even when a measure folds a different model into "Other". The order
+// follows the whole range, not the current measure or requester filter.
+export function overviewModels(days: readonly { by_capability?: Record<string, number> }[], flows: readonly { model: string; calls?: number; usd?: number }[]): string[] {
+  const spend = new Map<string, number>()
+  const calls = new Map<string, number>()
+  const add = (map: Map<string, number>, key: string, amount: number) => map.set(key, (map.get(key) ?? 0) + (Number.isFinite(amount) ? amount : 0))
   for (const day of days) {
-    for (const capability of Object.keys(day.by_capability ?? {})) {
-      if (isModel(capability)) names.add(modelName(capability))
+    for (const [capability, usd] of Object.entries(day.by_capability ?? {})) {
+      if (isModel(capability)) add(spend, modelName(capability), usd)
     }
   }
   for (const flow of flows) {
-    if (flow.model) names.add(flow.model)
+    if (!flow.model) continue
+    add(spend, flow.model, flow.usd ?? 0)
+    add(calls, flow.model, flow.calls ?? 0)
   }
-  return [...names]
+  return [...new Set([...spend.keys(), ...calls.keys()])].sort((a, b) =>
+    (spend.get(b) ?? 0) - (spend.get(a) ?? 0) || (calls.get(b) ?? 0) - (calls.get(a) ?? 0) || (a < b ? -1 : a > b ? 1 : 0))
 }
