@@ -781,7 +781,13 @@ func TestAdminMemberKeysExposeLimitsAndExpiry(t *testing.T) {
 	expires := time.Date(2027, 1, 15, 0, 0, 0, 0, time.UTC)
 	budget := int64(12_500_000)
 	_, scopedMeta, err := g.Access.CreateScopedKey(ctx, "alice", "scoped", access.ScopedKeyOptions{
-		ExpiresAt: &expires, SubBudgetMicros: &budget, SubBudgetCurrency: "USD",
+		ExpiresAt: &expires, AllowedModels: []string{"tollarch/coding", "demo-*"}, SubBudgetMicros: &budget, SubBudgetCurrency: "USD", IPAllowlistCIDR: "203.0.113.0/24",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, modelIPMeta, err := g.Access.CreateScopedKey(ctx, "alice", "model-ip", access.ScopedKeyOptions{
+		AllowedModels: []string{"tollarch/coding"}, IPAllowlistCIDR: "198.51.100.0/24",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -845,12 +851,36 @@ func TestAdminMemberKeysExposeLimitsAndExpiry(t *testing.T) {
 	if _, ok := scoped["limits_unreadable"]; ok {
 		t.Errorf("readable key has limits_unreadable: %v", scoped)
 	}
+	if models, ok := scoped["allowed_models"].([]any); !ok || len(models) != 2 || models[0] != "tollarch/coding" || models[1] != "demo-*" {
+		t.Errorf("allowed_models = %v, want [tollarch/coding demo-*]", scoped["allowed_models"])
+	}
+	if scoped["ip_allowlist_cidr"] != "203.0.113.0/24" {
+		t.Errorf("ip_allowlist_cidr = %v, want 203.0.113.0/24", scoped["ip_allowlist_cidr"])
+	}
+	modelIP := got[modelIPMeta.ID]
+	if modelIP == nil {
+		t.Fatalf("model-ip key missing: %+v", got)
+	}
+	if models, ok := modelIP["allowed_models"].([]any); !ok || len(models) != 1 || models[0] != "tollarch/coding" {
+		t.Errorf("model-ip allowed_models = %v, want [tollarch/coding]", modelIP["allowed_models"])
+	}
+	if modelIP["ip_allowlist_cidr"] != "198.51.100.0/24" {
+		t.Errorf("model-ip ip_allowlist_cidr = %v, want 198.51.100.0/24", modelIP["ip_allowlist_cidr"])
+	}
+	if _, ok := modelIP["limits_unreadable"]; ok {
+		t.Errorf("model-ip key has limits_unreadable: %v", modelIP)
+	}
+	for _, field := range []string{"expires_at", "sub_budget_micros", "sub_budget_currency"} {
+		if _, ok := modelIP[field]; ok {
+			t.Errorf("model-ip key should omit %s: %v", field, modelIP)
+		}
+	}
 	for _, id := range []string{plainMeta.ID, saKey.ID} {
 		row := got[id]
 		if row == nil {
 			t.Fatalf("key %s missing: %+v", id, got)
 		}
-		for _, field := range []string{"expires_at", "sub_budget_micros", "sub_budget_currency", "limits_unreadable"} {
+		for _, field := range []string{"expires_at", "allowed_models", "sub_budget_micros", "sub_budget_currency", "ip_allowlist_cidr", "limits_unreadable"} {
 			if _, ok := row[field]; ok {
 				t.Errorf("key %s should omit %s: %v", id, field, row)
 			}
@@ -866,6 +896,7 @@ func TestAdminMemberKeysExposeLimitsAndExpiry(t *testing.T) {
 		{"currency", `sub_budget_currency = '?'`},
 		{"expiry", `expires_at = 'tomorrow'`},
 		{"models", `allowed_models_json = '["pool'`},
+		{"ip", `ip_allowlist_cidr = 'not-a-cidr'`},
 	}
 	for _, damage := range damages {
 		t.Run(damage.name, func(t *testing.T) {
@@ -885,7 +916,7 @@ func TestAdminMemberKeysExposeLimitsAndExpiry(t *testing.T) {
 			if row["limits_unreadable"] != true {
 				t.Errorf("limits_unreadable = %v, want true: %v", row["limits_unreadable"], row)
 			}
-			for _, field := range []string{"expires_at", "sub_budget_micros", "sub_budget_currency"} {
+			for _, field := range []string{"expires_at", "allowed_models", "sub_budget_micros", "sub_budget_currency", "ip_allowlist_cidr"} {
 				if row[field] != nil {
 					t.Errorf("damaged key shows %s = %v: %v", field, row[field], row)
 				}

@@ -30,8 +30,10 @@ type AdminMemberKey struct {
 	LastUsedIP        string     `json:"last_used_ip,omitempty"`
 	ServiceAccount    bool       `json:"service_account"`
 	ExpiresAt         *time.Time `json:"expires_at,omitempty"`
+	AllowedModels     []string   `json:"allowed_models,omitempty"`
 	SubBudgetMicros   *int64     `json:"sub_budget_micros,omitempty"`
 	SubBudgetCurrency string     `json:"sub_budget_currency,omitempty"`
+	IPAllowlistCIDR   string     `json:"ip_allowlist_cidr,omitempty"`
 	LimitsUnreadable  bool       `json:"limits_unreadable,omitempty"`
 }
 
@@ -112,7 +114,7 @@ func (s *Service) ListMemberKeysForAdmin(ctx context.Context, user string) ([]Ad
 				if saved.setLimits(limits) != nil {
 					item.LimitsUnreadable = true
 				} else {
-					item.ExpiresAt, item.SubBudgetMicros, item.SubBudgetCurrency = saved.ExpiresAt, saved.SubBudgetMicros, saved.SubBudgetCurrency
+					item.ExpiresAt, item.AllowedModels, item.SubBudgetMicros, item.SubBudgetCurrency, item.IPAllowlistCIDR = saved.ExpiresAt, saved.AllowedModels, saved.SubBudgetMicros, saved.SubBudgetCurrency, saved.IPAllowlistCIDR
 				}
 				out = append(out, item)
 			}

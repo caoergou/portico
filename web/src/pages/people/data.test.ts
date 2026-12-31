@@ -263,10 +263,15 @@ it("distinguishes personal override caps from group default caps across currenci
 it("accepts scoped key limits and rejects malformed ones", () => {
   const base = { id: "k", name: "laptop", prefix: "tla_1" }
   expect(validKeys({ keys: [{ ...base, expires_at: null, sub_budget_micros: null, sub_budget_currency: null }] })).toBe(true)
-  expect(validKeys({ keys: [{ ...base, expires_at: "2027-01-15T00:00:00Z", sub_budget_micros: 10_000_000, sub_budget_currency: "USD", limits_unreadable: false }] })).toBe(true)
+  expect(validKeys({ keys: [{ ...base, expires_at: "2027-01-15T00:00:00Z", allowed_models: ["tollarch/coding", "demo-*"], sub_budget_micros: 10_000_000, sub_budget_currency: "USD", ip_allowlist_cidr: "203.0.113.0/24", limits_unreadable: false }] })).toBe(true)
+  expect(validKeys({ keys: [{ ...base, allowed_models: ["tollarch/coding"] }] })).toBe(true)
+  expect(validKeys({ keys: [{ ...base, ip_allowlist_cidr: "203.0.113.0/24" }] })).toBe(true)
   expect(validKeys({ keys: [{ ...base, limits_unreadable: true }] })).toBe(true)
   expect(validKeys({ keys: [{ ...base, expires_at: "tomorrow" }] })).toBe(false)
+  expect(validKeys({ keys: [{ ...base, allowed_models: [" "] }] })).toBe(false)
+  expect(validKeys({ keys: [{ ...base, allowed_models: [1] } as never] })).toBe(false)
   expect(validKeys({ keys: [{ ...base, sub_budget_micros: -1 }] })).toBe(false)
   expect(validKeys({ keys: [{ ...base, sub_budget_currency: "usd" }] })).toBe(false)
+  expect(validKeys({ keys: [{ ...base, ip_allowlist_cidr: 7 } as never] })).toBe(false)
   expect(validKeys({ keys: [{ ...base, limits_unreadable: "yes" } as never] })).toBe(false)
 })

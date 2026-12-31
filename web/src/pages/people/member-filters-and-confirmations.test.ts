@@ -875,6 +875,8 @@ describe("member key limits", () => {
     const html = renderKeys([
       key({ id: "scoped", name: "scoped", sub_budget_micros: 12_500_000, sub_budget_currency: "USD", expires_at: "2099-01-15T00:00:00Z" }),
       key({ id: "expired", name: "expired", expires_at: "2000-01-01T00:00:00Z" }),
+      key({ id: "models", name: "models", allowed_models: ["tollarch/coding", "demo-*"] }),
+      key({ id: "ip", name: "ip", ip_allowlist_cidr: "203.0.113.0/24" }),
       key({ id: "plain", name: "plain" }),
       key({ id: "service", name: "ci", service_account: true }),
       key({ id: "damaged", name: "damaged", limits_unreadable: true }),
@@ -882,6 +884,9 @@ describe("member key limits", () => {
     expect(html).toContain("Total cap $12.50")
     expect(html).toContain("Expires ")
     expect(html).toContain("Expired")
+    expect(html).toContain("tollarch/coding")
+    expect(html).toContain("demo-*")
+    expect(html).toContain("IP restricted")
     expect(html).toContain("No limit")
     expect(html).toContain("cannot be read")
   })
