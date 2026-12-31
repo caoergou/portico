@@ -49,8 +49,13 @@ func newH2CClient(t *testing.T) (*http.Client, *atomic.Int32) {
 	protocols.SetUnencryptedHTTP2(true)
 	var dialCount atomic.Int32
 	var dialer net.Dialer
+	// Go's http.Transport does not coalesce cold unencrypted HTTP/2 dials and
+	// registers a dialed connection in its idle pool only after handing it to
+	// the request that started the dial. Cap connections per host so concurrent
+	// requests wait for that one connection instead of opening extra TCP dials.
 	tr := &http.Transport{
-		Protocols: protocols,
+		Protocols:       protocols,
+		MaxConnsPerHost: 1,
 		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
 			dialCount.Add(1)
 			return dialer.DialContext(ctx, network, addr)
@@ -131,8 +136,11 @@ func TestNewHTTPServerServesH2CAndHTTP1(t *testing.T) {
 		t.Fatalf("HTTP/1.1 chat got status=%d proto=%s reqID=%q body=%s", h1Resp.StatusCode, h1Resp.Proto, h1Resp.Header.Get("X-Tollarch-Request-Id"), h1Body)
 	}
 
-	// Establish the single h2c connection (http.Transport does not coalesce cold unencrypted h2c dials),
-	// then verify four concurrent requests multiplex simultaneously over that one TCP connection.
+	// Establish the single h2c connection, then verify four concurrent requests
+	// multiplex simultaneously over that one TCP connection. newH2CClient caps
+	// connections per host, so the dial count proves the server kept that
+	// connection alive and carried every stream instead of a client-side race
+	// opening extra dials.
 	h2c, dialCount := newH2CClient(t)
 	h2cHealth, err := h2c.Get(baseURL + "/healthz")
 	if err != nil {
@@ -209,6 +217,48 @@ func TestNewHTTPServerServesH2CAndHTTP1(t *testing.T) {
 	defer cancel()
 	if err := srv.Shutdown(ctx); err != nil {
 		t.Fatalf("graceful Shutdown after h2c traffic failed: %v", err)
+	}
+}
+
+// TestNewH2CClientKeepsOneDialForConcurrentRequests guards the single-connection
+// client setup the h2c dial checks rely on. Go's http.Transport does not
+// coalesce cold unencrypted HTTP/2 dials: without the per-host connection cap,
+// four requests started together on a cold client open four TCP connections
+// even though HTTP/2 multiplexes them on one.
+func TestNewH2CClientKeepsOneDialForConcurrentRequests(t *testing.T) {
+	e := setup(t)
+	baseURL, _ := startH2CGatewayServer(t, e.g, nil)
+	h2c, dialCount := newH2CClient(t)
+
+	const wantConcurrent = 4
+	start := make(chan struct{})
+	errs := make(chan error, wantConcurrent)
+	var wg sync.WaitGroup
+	for range wantConcurrent {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			resp, err := h2c.Get(baseURL + "/healthz")
+			if err != nil {
+				errs <- fmt.Errorf("GET /healthz: %w", err)
+				return
+			}
+			raw, _ := io.ReadAll(resp.Body)
+			resp.Body.Close()
+			if resp.StatusCode != http.StatusOK || resp.ProtoMajor != 2 || string(raw) != "ok" {
+				errs <- fmt.Errorf("GET /healthz got status=%d proto=%s body=%q", resp.StatusCode, resp.Proto, raw)
+			}
+		}()
+	}
+	close(start)
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Fatal(err)
+	}
+	if got := dialCount.Load(); got != 1 {
+		t.Fatalf("expected 1 TCP dial for %d concurrent h2c requests on a cold client, got %d", wantConcurrent, got)
 	}
 }
 
