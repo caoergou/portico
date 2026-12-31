@@ -365,6 +365,7 @@ test('#28 ten selected models, one price review across filters, one ordinary sav
   assert.deepEqual(edit.body.deployments.map(d => [d.upstream_model, d.rate_card]), cards.map(m => [m.id, m.suggested_rate_card]))
   assert.deepEqual(publish.body, { ...stage.body, revision: 3, probe: true })
   assert.equal(reports[0].results.filter(r => r.groups_status === 'review').length, 10)
+  assert.ok(reports[0].results.every(r => r.deployments.every(d => d.status === 'enabled')), 'a new model enabled for the first time says so')
 })
 
 test('#28 later defaults cannot silently change missing or zero cache prices', async t => {
