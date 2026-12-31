@@ -5,8 +5,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
+
+	"gopkg.in/yaml.v3"
 )
 
 func TestTestGoScriptFailsWhenDiscoveryExitsNonZero(t *testing.T) {
@@ -169,4 +173,33 @@ exit 0
 			t.Fatalf("expected clear empty-package error, got:\n%s", out)
 		}
 	})
+}
+
+// A Go timeout prints the stacks of a test that hangs. It has to come before the
+// limit of the CI job, with room for the setup and the build before the tests.
+func TestPackageTimeoutComesBeforeTheJobLimit(t *testing.T) {
+	script, err := os.ReadFile(filepath.Join("..", "..", "scripts", "test_go.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := regexp.MustCompile(`(?m)^\s*go test \$race -timeout (\d+)m `).FindSubmatch(script)
+	if m == nil {
+		t.Fatal("test_go.sh sets no timeout in minutes for the other packages")
+	}
+	timeout, _ := strconv.Atoi(string(m[1]))
+	raw, err := os.ReadFile(filepath.Join("..", "..", ".github", "workflows", "ci.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ci struct {
+		Jobs map[string]struct {
+			Limit int `yaml:"timeout-minutes"`
+		}
+	}
+	if err := yaml.Unmarshal(raw, &ci); err != nil {
+		t.Fatal(err)
+	}
+	if limit := ci.Jobs["test-packages"].Limit; timeout > limit-10 {
+		t.Fatalf("go test stops after %dm, the job after %dm: want at least 10m between them", timeout, limit)
+	}
 }
