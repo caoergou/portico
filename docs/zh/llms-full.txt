@@ -49,7 +49,7 @@ Source: https://eric.run.place/tollarch/guide/install.zh-CN.md
    若未显示口令，用 `docker logs tollarch` 查看启动报错后重试。若已完成初始化，请直接登录。口令一小时后过期。若还没完成初始化口令就已过期，运行 `docker restart tollarch` 再重做这一步。
 
 5. 在宿主机上打开 [http://localhost:8080/setup](http://localhost:8080/setup)。输入初始化口令、确认公开地址，并创建首位管理员账号（密码至少 10 个字符）。完成之前，`/v1/models` 这类模型接口返回 `503 setup_required`。
-6. 在初始化完成页面下载凭证封存密钥的备份（`tollarch-credential-key.txt`），并将其保存在宿主机与数据卷之外、受访问控制的密钥库中。在下载前关闭页面或重启 Tollarch 会结束这次一次性下载（`POST /setup/backup` 会返回 `404`）。如果错过了下载，可以从 `tollarch-keys` 数据卷直接复制出同一把密钥：
+6. 在初始化完成页面下载凭证封存密钥的备份（`tollarch-credential-key.txt`），并将其保存在宿主机与数据卷之外、受访问控制的密钥库中。下载只有一次：第二次请求 `POST /setup/backup` 会返回 `404`，下载前重启 Tollarch 也会返回 `404`。关闭页面只会隐藏下载按钮，该备份仍可由已登录的管理员会话获取，直到完成下载或重启 Tollarch。如果错过了下载，可以从 `tollarch-keys` 数据卷直接复制出同一把密钥：
 
    ```sh
    docker cp tollarch:/keys/credential-key tollarch-credential-key.txt
@@ -3056,9 +3056,9 @@ Without a config file, `tollarch-server serve` listens on `:8080`. In the Docker
 
 - `GET /setup` serves the setup page. Before installation, `/admin/api/*`, `/portal/api/*`, `/v1/*` and `/v1beta/*` return `503` with error type `setup_required`.
 - `POST /setup` accepts same-origin JSON with `token`, `publicURL`, `name` (optional), `email` and `password` (at least 10 characters). Success creates the first administrator, sets a session cookie, and returns `backup_available`. The setup page then closes to new visits.
-- `POST /setup/backup` accepts same-origin JSON (`{}`) and the administrator session. It returns the generated credential key as a one-time download. Keep it outside the data volume. Keys supplied by configuration are not available through this endpoint.
+- `POST /setup/backup` accepts same-origin JSON (`{}`) and the administrator session. It returns the generated credential key as a one-time download. A second download or a request after a restart returns `404`; closing the page only hides the download button, and the backup stays available to that signed-in administrator session until it is downloaded or Tollarch restarts. Keep it outside the data volume. Keys supplied by configuration are not available through this endpoint.
 - `POST /auth/password/login` accepts same-origin JSON with `email` and `password`. It returns `204` with a session cookie, `401` for invalid credentials, `429` when attempts are limited, or `503` while the accounts cannot be read.
-- On **`429 try_later`**, wait the number of seconds in **`Retry-After`** before retrying a login, accepting an invite or resetting a password.
+- On **`429 try_later`**, wait the number of seconds in **`Retry-After`** before retrying the first-run setup (`POST /setup`), a login, accepting an invite or resetting a password.
 - `POST /auth/logout` also works for local sessions. For a cookie with a session ID, it ends that session on the server, cancels the member's unused connect codes and approved command-line sign-ins, writes one `session.end` audit record and answers `204` (also without a session). A cookie issued before sign-in recording has no session ID, so `POST /auth/logout` removes the cookie and cancels unused connect codes (writing `connect_code.revoke_unused` when any were cancelled) but cannot end that session on the server: copies work for up to 12 hours unless ended at once with `POST /portal/api/session/sign-out-others` (**Sign out everywhere else**) or **Sign out everywhere**. `POST /auth/logout` always removes the cookie of a same-origin request. `503 session_not_ended` means that this browser is signed out, but Tollarch could not read or write its records: a copy of the cookie works until the session is over or somebody ends it, and unused connect codes stay valid until they expire.
 
 To verify a locally built image, choose two unused volume names for an isolated check. For example, run `docker run --rm -p 127.0.0.1:8080:8080 -v tollarch-check-data:/var/lib/tollarch -v tollarch-check-keys:/keys <image>`. Open `http://localhost:8080/setup`; `/healthz` should return `200` and `/v1/models` should return `503 setup_required` before setup.

@@ -43,7 +43,7 @@
    若未显示口令，用 `docker logs tollarch` 查看启动报错后重试。若已完成初始化，请直接登录。口令一小时后过期。若还没完成初始化口令就已过期，运行 `docker restart tollarch` 再重做这一步。
 
 5. 在宿主机上打开 [http://localhost:8080/setup](http://localhost:8080/setup)。输入初始化口令、确认公开地址，并创建首位管理员账号（密码至少 10 个字符）。完成之前，`/v1/models` 这类模型接口返回 `503 setup_required`。
-6. 在初始化完成页面下载凭证封存密钥的备份（`tollarch-credential-key.txt`），并将其保存在宿主机与数据卷之外、受访问控制的密钥库中。在下载前关闭页面或重启 Tollarch 会结束这次一次性下载（`POST /setup/backup` 会返回 `404`）。如果错过了下载，可以从 `tollarch-keys` 数据卷直接复制出同一把密钥：
+6. 在初始化完成页面下载凭证封存密钥的备份（`tollarch-credential-key.txt`），并将其保存在宿主机与数据卷之外、受访问控制的密钥库中。下载只有一次：第二次请求 `POST /setup/backup` 会返回 `404`，下载前重启 Tollarch 也会返回 `404`。关闭页面只会隐藏下载按钮，该备份仍可由已登录的管理员会话获取，直到完成下载或重启 Tollarch。如果错过了下载，可以从 `tollarch-keys` 数据卷直接复制出同一把密钥：
 
    ```sh
    docker cp tollarch:/keys/credential-key tollarch-credential-key.txt

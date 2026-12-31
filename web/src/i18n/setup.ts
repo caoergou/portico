@@ -141,7 +141,7 @@ export const zhCN: Record<keyof typeof en, string> = {
   "setup.code": "初始化口令不正确。请在服务器上查看当前口令后重试。",
   "setup.expired": "口令已过期。请重启 Tollarch 并在服务器上查看新口令。",
   "setup.closed": "初始化已完成。请打开 Tollarch 登录。",
-  "setup.wait": "尝试次数过多。请等待 {0} 后重试。",
+  "setup.wait": "尝试次数过多。请等待 {0}后重试。",
   "setup.failed": "无法确认初始化结果。请检查网络并刷新，确认账号是否已创建。",
   "setup.downloadFailed": "无法确认下载结果。请检查下载记录后再重试。",
 }

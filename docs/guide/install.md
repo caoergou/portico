@@ -43,7 +43,7 @@ The first public release target is **v0.1.0**. Nothing is released yet, so do no
    If no code appears, check `docker logs tollarch` for startup errors and try again. If setup is complete, sign in. The code expires after one hour. If it has expired before setup, run `docker restart tollarch` and repeat this step.
 
 5. Open [http://localhost:8080/setup](http://localhost:8080/setup) on the host. Enter the setup code, confirm the public URL, and create the first administrator account with a password of at least 10 characters. Until this is done, model calls such as `/v1/models` answer `503 setup_required`.
-6. On the completion screen, download the one-time backup of the credential sealing key (`tollarch-credential-key.txt`) and store it in a restricted secret store outside the host and data volume. Closing the page or restarting Tollarch before downloading ends that one-time download (`POST /setup/backup` returns `404`). If you missed it, copy the same key directly from the `tollarch-keys` volume:
+6. On the completion screen, download the one-time backup of the credential sealing key (`tollarch-credential-key.txt`) and store it in a restricted secret store outside the host and data volume. The download works once; a second `POST /setup/backup` returns `404`, and restarting Tollarch before downloading ends it with `404` too. Closing the page only hides the download button; the backup stays available to that signed-in administrator session until it is downloaded or Tollarch restarts. If you missed it, copy the same key directly from the `tollarch-keys` volume:
 
    ```sh
    docker cp tollarch:/keys/credential-key tollarch-credential-key.txt

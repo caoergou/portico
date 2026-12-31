@@ -4,7 +4,7 @@ import type { MessageKey } from "@/i18n/en"
 // argument: nothing below reads the zone of the machine except browserZone().
 
 export type Instant = string | number | Date
-type Translate = (key: MessageKey, ...args: (string | number)[]) => string
+export type Translate = (key: MessageKey, ...args: (string | number)[]) => string
 
 export const UTC = "UTC"
 const utcNames = /^(?:(?:Etc\/)?(?:UTC|UCT|Universal|Zulu|Greenwich|GMT(?:[+-]?0)?)|Etc\/Unknown)$/

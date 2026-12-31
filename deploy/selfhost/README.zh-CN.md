@@ -55,7 +55,7 @@ docker compose exec tollarch tollarch-server setup-token
 
 ## 备份凭证密钥
 
-首次设置成功后，从页面下载凭证密钥，下载机会只有一次；在下载前离开页面或重启 Tollarch 也会结束此次下载。如果错过了下载，可用 `docker compose cp tollarch:/keys/credential-key tollarch-credential-key.txt`（使用 `docker run` 时用 `docker cp <container>:/keys/credential-key tollarch-credential-key.txt`）从 `tollarch-keys` 卷复制出同一把密钥，存入主机和数据卷之外、限制访问的密钥库后删除本地副本。若自行设置了 `TOLLARCH_CREDENTIAL_SEAL_KEY`，请备份该值。保留 `tollarch-keys` 和 `tollarch-data` 两个卷：自动生成的密钥位于 `tollarch-keys`，丢失封存密钥后，Tollarch 无法解密已经保存的上游凭证或代理密钥。
+首次设置成功后，从页面下载凭证密钥。下载只有一次：第二次请求 `POST /setup/backup` 会返回 `404`，下载前重启 Tollarch 也会返回 `404`。关闭页面只会隐藏下载按钮，该备份仍可由已登录的管理员会话获取，直到完成下载或重启 Tollarch。如果错过了下载，可用 `docker compose cp tollarch:/keys/credential-key tollarch-credential-key.txt`（使用 `docker run` 时用 `docker cp <container>:/keys/credential-key tollarch-credential-key.txt`）从 `tollarch-keys` 卷复制出同一把密钥，存入主机和数据卷之外、限制访问的密钥库后删除本地副本。若自行设置了 `TOLLARCH_CREDENTIAL_SEAL_KEY`，请备份该值。保留 `tollarch-keys` 和 `tollarch-data` 两个卷：自动生成的密钥位于 `tollarch-keys`，丢失封存密钥后，Tollarch 无法解密已经保存的上游凭证或代理密钥。
 
 ## 接入内网模型
 
