@@ -21,6 +21,8 @@ func TestIdentifyClient(t *testing.T) {
 		{"GeminiCLI/0.74.1/gemini-2.5-pro (linux; x64; cli)", "gemini-cli", "0.74.1"},
 		{"GeminiCLI/0.74.1/gemini-2.5-pro (linux; x64; cursor)", "gemini-cli", "0.74.1"},
 		{"CloudCodeVSCode/0.74.1 (aidev_client; os_type=linux; arch=x64; host_path=VSCode/1.100.0; proxy_client=geminicli)", "gemini-cli", "0.74.1"},
+		{"GeminiCLI-acp-zed/0.34.0/gemini-pro (linux; x64; zed)", "gemini-cli", "0.34.0"},
+		{"GeminiCLI-a2a-server/0.34.0/gemini-pro (linux; x64; vscode)", "gemini-cli", "0.34.0"},
 		{"opencode/1.19.6", "opencode", "1.19.6"},
 		{"opencode/local/1.19.6/cli", "opencode", "1.19.6"},
 		{"pi/1.10.0 (linux; node/v22.22.0; x64)", "pi", "1.10.0"},

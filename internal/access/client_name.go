@@ -32,7 +32,7 @@ var knownClients = []knownClient{
 	// Gemini CLI in a Cursor terminal names its surface "cursor", so it has to
 	// be checked before the cursor rule.
 	{"gemini-cli", regexp.MustCompile(`(?i)(?:^|[^a-z0-9_-])gemini[-_ ]?cli[a-z0-9_-]*(?:` + clientVersion + `|[^a-z0-9_-]|$)`),
-		regexp.MustCompile(`(?i)(?:cloudcodevscode|geminicli|gemini[-_ ]?cli)(?:/[a-z][a-z_-]*)?` + clientVersion)},
+		regexp.MustCompile(`(?i)(?:cloudcodevscode|geminicli|gemini[-_ ]?cli)(?:[-/][a-z0-9][a-z0-9_-]*)?` + clientVersion)},
 	{"cursor", regexp.MustCompile(`(?i)cursor[a-z_-]*(?:` + clientVersion + `)?`), nil},
 	{"opencode", regexp.MustCompile(`(?i)(?:^|[^a-z0-9_-])opencode(?:/[a-z][a-z_-]*)?(?:` + clientVersion + `|[^a-z0-9_-]|$)`), nil},
 	{"pi", regexp.MustCompile(`(?i)(?:^\s*(?:pi|pi-coding-agent)(?:[ \t]|$)|(?:^|[^a-z0-9_-])(?:pi|pi-coding-agent)(?:` + clientVersion + `|/))`), nil},
@@ -52,7 +52,6 @@ func IdentifyClient(userAgent string) (name, version string) {
 		if m := c.ua.FindStringSubmatch(userAgent); m != nil {
 			version := m[1]
 			if c.version != nil {
-				version = ""
 				if vm := c.version.FindStringSubmatch(userAgent); vm != nil {
 					version = vm[1]
 				}
