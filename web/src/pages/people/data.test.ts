@@ -1,9 +1,10 @@
 import { expect, it } from "vitest"
 
 import { translate } from "@/i18n"
+import { setDisplayCurrency } from "@/lib/currency"
 import {
   belowName, budgetPresets, decimal, directory, formatMicrosUSD, grantPath, groupPoolMeters, linkURL, memberMonthlyCap, memberMonthlyUSD, membersCSV,
-  parseMicros, permissionLabel, poolWrite, quotaWrite, suggestPeriodBudgets, validBudgetPools, validEntitlements,
+  parseMicros, permissionLabel, poolWrite, presetForMonthly, presetsForCurrency, quotaWrite, validBudgetPools, validEntitlements,
   validPeople, validQuota, weekStartUTC, type BudgetPool, type Person, type Quota,
 } from "./data"
 
@@ -144,15 +145,30 @@ it("resolves member monthly USD caps and UTC week starts", () => {
   expect(weekStartUTC("2026-12-13")).toBe("2026-12-07")
 })
 
-it("suggests proportional period budgets and clears values cleanly for unlimited presets", () => {
-  expect(suggestPeriodBudgets(150)).toEqual({ daily: "15", weekly: "60", monthly: "150" })
-  expect(suggestPeriodBudgets(null)).toEqual({ daily: "", weekly: "", monthly: "" })
-  expect(suggestPeriodBudgets(0)).toEqual({ daily: "", weekly: "", monthly: "" })
+it("offers monthly-only presets and matches the monthly value to a preset", () => {
   expect(budgetPresets.map((p) => p.id)).toEqual(["50", "150", "400", "unlimited"])
-  const unlimited = budgetPresets.find((p) => p.id === "unlimited")!
-  expect(unlimited.daily).toBe("")
-  expect(unlimited.weekly).toBe("")
-  expect(unlimited.monthly).toBe("")
+  expect(budgetPresets.map((p) => p.monthly)).toEqual(["50", "150", "400", ""])
+  expect(budgetPresets.every((p) => !("daily" in p) && !("weekly" in p))).toBe(true)
+
+  const presets = presetsForCurrency("USD")
+  expect(presetForMonthly(presets, "50")?.id).toBe("50")
+  expect(presetForMonthly(presets, " 150.00 ")?.id).toBe("150")
+  expect(presetForMonthly(presets, "400")?.id).toBe("400")
+  expect(presetForMonthly(presets, "")?.id).toBe("unlimited")
+  expect(presetForMonthly(presets, "60")).toBeUndefined()
+  expect(presetForMonthly(presets, "0")).toBeUndefined()
+  expect(presetForMonthly(presets, "abc")).toBeUndefined()
+
+  setDisplayCurrency({ display: "CNY", rates: { CNY: 0.125 } })
+  try {
+    const cny = presetsForCurrency("CNY")
+    expect(cny.map((p) => p.id)).toEqual(["50", "150", "400", "unlimited"])
+    expect(cny.map((p) => p.monthly)).toEqual(["400", "1200", "3200", ""])
+    expect(cny.map((p) => p.label)).toEqual(["400 CNY", "1,200 CNY", "3,200 CNY", undefined])
+    expect(presetForMonthly(cny, "1200")?.id).toBe("150")
+  } finally {
+    setDisplayCurrency(undefined)
+  }
 })
 
 import { isValidIpAllowlist } from "../keys/data"
