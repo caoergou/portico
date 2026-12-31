@@ -137,6 +137,7 @@ export default function InboxPage() {
   const reviewInbox = useReviewInbox(reviews, pendingRead.reload, setNotice, page)
   const historyTrigger = React.useRef<HTMLButtonElement>(null)
   const driftTrigger = React.useRef<HTMLButtonElement | null>(null)
+  const driftSubmitted = React.useRef(false)
   const historyPanel = usePanelAddress("history", { scroller: page, ready: !pendingRead.loading && !requests.loading && !drift.loading })
   const showHistory = !reviewInbox.panel.id && historyPanel.id === "1"
   const [historyLoaded, setHistoryLoaded] = React.useState(showHistory)
@@ -287,12 +288,14 @@ export default function InboxPage() {
   }
 
   function startConfirm(next: Confirm) {
+    driftSubmitted.current = false
     setConfirm(next)
     setFailure(null)
     setNotice(null)
   }
 
   function cancelConfirm() {
+    driftSubmitted.current = false
     setConfirm(null)
     setFailure(null)
   }
@@ -453,7 +456,7 @@ export default function InboxPage() {
         </Button>
       }
     >
-      <section ref={content} tabIndex={-1} aria-label={t("nav.inbox")} data-testid="inbox-content" className="flex flex-col gap-6 outline-none">
+      <section ref={content} tabIndex={-1} aria-label={t("nav.inbox")} data-testid="inbox-content" className="flex flex-col gap-6 outline-none focus-visible:ring-2 focus-visible:ring-ring">
         <ReviewPanel inbox={reviewInbox} accounts={accounts} />
         {visibleErrors.map((read, idx) => (
           <PortalErrorView key={idx} error={read.error} retry={read.reload} message={read === drift ? t("inbox.drift_unread") : undefined} />
@@ -796,7 +799,7 @@ export default function InboxPage() {
       <Dialog open={!!confirmingDrift} onOpenChange={(open) => { if (!open && !busy) cancelConfirm() }}>
         {confirmingDrift && (
           <DialogContent data-testid="inbox-drift-dialog" showCloseButton={!busy} closeLabel={t("keys.close")}
-            onCloseAutoFocus={(e) => { e.preventDefault(); restoreFocus(driftTrigger.current) }}>
+            onCloseAutoFocus={(e) => { e.preventDefault(); if (driftSubmitted.current) restoreFocus(null); else restoreFocus(driftTrigger.current) }}>
             <DialogHeader>
               <DialogTitle>{t("overview.pending.confirm_drift")}</DialogTitle>
               <DialogDescription>{t("overview.pending.confirm_drift_body")}</DialogDescription>
@@ -826,7 +829,7 @@ export default function InboxPage() {
             <DialogFooter className="flex-row justify-end">
               <Button type="button" variant="outline" disabled={busy} onClick={cancelConfirm}>{t("overview.pending.cancel")}</Button>
               <Button type="button" data-testid="inbox-drift-confirm" disabled={busy}
-                onClick={() => run(() => approveDrift(confirmingDrift), true)}>
+                onClick={() => { driftSubmitted.current = true; void run(() => approveDrift(confirmingDrift), true) }}>
                 {t("overview.pending.allow_version")}
               </Button>
             </DialogFooter>

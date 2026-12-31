@@ -1955,22 +1955,29 @@ describe("inbox workbench", () => {
   })
 
   describe("focus fallbacks when the opened row is gone (#24 item 5)", () => {
-    it("keeps focus in the Inbox after approving a tool version that removes its row", async () => {
+    it("keeps focus in the Inbox after approving a tool version while its row is still present", async () => {
       const data: Record<string, unknown> = {
         ...populated, "/admin/api/drift": { drifted: { "mcp-docs/search": { pending_description: "Updated search parameter schema" } } },
       }
       vi.spyOn(portal, "usePortal").mockImplementation((path) => ({
-        data: path ? data[path] : undefined, error: null, loading: false, refreshing: false,
-        reload: path === "/admin/api/drift" ? () => { data["/admin/api/drift"] = { drifted: {} } } : vi.fn(),
+        data: path ? data[path] : undefined, error: null, loading: false, refreshing: false, reload: vi.fn(),
       }))
       vi.spyOn(portal, "portalFetch").mockResolvedValue(new Response("{}", { status: 200 }))
       const { container, unmount } = await mountHost(createElement(InboxPage), "en")
       const allow = container.byTestId("inbox-drift-allow-mcp-docs/search")!
       allow.focus()
       await allow.click()
+      await container.buttonsByText("Cancel")[0].click()
+      const cancelPrevent = vi.fn()
+      closeDialog!({ preventDefault: cancelPrevent } as unknown as Event)
+      expect(cancelPrevent).toHaveBeenCalled()
+      expect(document.activeElement).toBe(allow)
+
+      await allow.click()
       await container.byTestId("inbox-drift-confirm")!.click()
       expect(container.byTestId("inbox-drift-dialog")).toBeUndefined()
-      expect(container.byTestId("inbox-drift-allow-mcp-docs/search")).toBeUndefined()
+      // The drift list reloads asynchronously, so the row and its button can still be present here.
+      expect(container.byTestId("inbox-drift-allow-mcp-docs/search")).toBeDefined()
       const preventDefault = vi.fn()
       closeDialog!({ preventDefault } as unknown as Event)
       expect(preventDefault).toHaveBeenCalled()
@@ -2026,47 +2033,59 @@ describe("inbox workbench", () => {
       await unmount()
     })
 
-    it("returns focus to a still-present Action trigger and falls back to the page after its row is revoked", async () => {
+    it("returns focus to a still-present Action trigger and recovers when its row is removed by a later reload", async () => {
       vi.spyOn(portal, "portalJSON").mockResolvedValue({ revoked: true, id: "k1" })
-      const { container, unmount } = await mountHost(createElement(Action, {
-        path: "/admin/api/people/alice/keys/k1/revoke", label: "Revoke", prompt: "Revoke key?", destructive: true, validate: () => true, done: vi.fn(),
-      }), "en", "https://portal.invalid/people")
-      const trigger = container.buttonsByText("Revoke")[0]
-      trigger.focus()
-      await trigger.click()
-      await container.byTestId("action-confirm-submit")!.click()
-      expect(container.byTestId("action-confirm-dialog")).toBeUndefined()
-      const preventDefault = vi.fn()
-      closeDialog!({ preventDefault } as unknown as Event)
-      expect(preventDefault).toHaveBeenCalled()
-      expect(document.activeElement).toBe(trigger)
-      await unmount()
-
       function RevokeRow() {
         const [shown, setShown] = useState(true)
         return createElement("div", null,
           createElement("main", { id: "main", tabIndex: -1 }),
+          createElement("button", { type: "button", "data-testid": "drop-action-row", onClick: () => setShown(false) }, "drop"),
           shown && createElement(Action, {
-            path: "/admin/api/people/alice/keys/k1/revoke", label: "Revoke", prompt: "Revoke key?", destructive: true, validate: () => true,
-            done: () => setShown(false),
+            path: "/admin/api/people/alice/keys/k1/revoke", label: "Revoke", prompt: "Revoke key?", destructive: true, validate: () => true, done: vi.fn(),
           }),
         )
       }
       const ui = await mountHost(createElement(RevokeRow), "en", "https://portal.invalid/people")
-      const rowTrigger = ui.container.buttonsByText("Revoke")[0]
-      rowTrigger.focus()
-      await rowTrigger.click()
+      const trigger = ui.container.buttonsByText("Revoke")[0]
+      trigger.focus()
+      await trigger.click()
       await ui.container.byTestId("action-confirm-submit")!.click()
       expect(ui.container.byTestId("action-confirm-dialog")).toBeUndefined()
-      expect(ui.container.buttonsByText("Revoke")).toHaveLength(0)
-      const rowPreventDefault = vi.fn()
-      closeDialog!({ preventDefault: rowPreventDefault } as unknown as Event)
-      expect(rowPreventDefault).toHaveBeenCalled()
+      const preventDefault = vi.fn()
+      closeDialog!({ preventDefault } as unknown as Event)
+      expect(preventDefault).toHaveBeenCalled()
+      expect(document.activeElement).toBe(trigger)
+      await ui.container.byTestId("drop-action-row")!.click()
       const active = document.activeElement as unknown as HostNode
       expect(active).not.toBe(document.body)
       expect(active.isConnected).toBe(true)
       expect(active.getAttribute("id")).toBe("main")
       await ui.unmount()
+
+      function RevokeNow() {
+        const [shown, setShown] = useState(true)
+        return createElement("div", null,
+          createElement("main", { id: "main", tabIndex: -1 }),
+          shown && createElement(Action, {
+            path: "/admin/api/people/alice/keys/k1/revoke", label: "Revoke", prompt: "Revoke key?", destructive: true, validate: () => true, done: () => setShown(false),
+          }),
+        )
+      }
+      const now = await mountHost(createElement(RevokeNow), "en", "https://portal.invalid/people")
+      const rowTrigger = now.container.buttonsByText("Revoke")[0]
+      rowTrigger.focus()
+      await rowTrigger.click()
+      await now.container.byTestId("action-confirm-submit")!.click()
+      expect(now.container.byTestId("action-confirm-dialog")).toBeUndefined()
+      expect(now.container.buttonsByText("Revoke")).toHaveLength(0)
+      const rowPreventDefault = vi.fn()
+      closeDialog!({ preventDefault: rowPreventDefault } as unknown as Event)
+      expect(rowPreventDefault).toHaveBeenCalled()
+      const after = document.activeElement as unknown as HostNode
+      expect(after).not.toBe(document.body)
+      expect(after.isConnected).toBe(true)
+      expect(after.getAttribute("id")).toBe("main")
+      await now.unmount()
     })
   })
 })
