@@ -305,21 +305,24 @@ export function CatalogPicker({
   // model at a compatible API does not need its price typed.
   const canPrefill = !contractOf(account) && !hasDefaultPrice && !billing?.rate_card && (billing?.billing_mode ?? "paygo") === "paygo"
   // Prices this effect filled in, and models it must stop filling: an edited or
-  // removed price is the administrator's decision.
-  const autoPrefilled = React.useRef(new Map<string, Rate>())
+  // removed price is the administrator's decision. from names the price map the
+  // fill started from, so a development StrictMode replay before the update
+  // commits is not mistaken for a removal.
+  const autoPrefilled = React.useRef(new Map<string, { rate: Rate; from: Map<string, Rate> }>())
   const prefillBlocked = React.useRef(new Set<string>())
   React.useEffect(() => {
     const next = new Map(prices)
     let changed = false
-    for (const [id, rate] of autoPrefilled.current) {
-      if (next.get(id) !== rate) {
+    for (const [id, auto] of autoPrefilled.current) {
+      if (prices === auto.from && !prices.has(id)) continue
+      if (next.get(id) !== auto.rate) {
         autoPrefilled.current.delete(id)
         prefillBlocked.current.add(id)
       }
     }
     if (!canPrefill) {
-      for (const [id, rate] of autoPrefilled.current) {
-        if (next.get(id) === rate) {
+      for (const [id, auto] of autoPrefilled.current) {
+        if (next.get(id) === auto.rate) {
           next.delete(id)
           changed = true
         }
@@ -337,7 +340,7 @@ export function CatalogPicker({
       const rate = suggestedRate(model)
       if (!rate) continue
       next.set(model.id, rate)
-      autoPrefilled.current.set(model.id, rate)
+      autoPrefilled.current.set(model.id, { rate, from: prices })
       changed = true
     }
     if (changed) setPrices(next)

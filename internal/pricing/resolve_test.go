@@ -283,6 +283,19 @@ func TestResolveModelRatesKeepsTiersAndCacheRules(t *testing.T) {
 	if pending || micro == nil || *micro != 1_230_006 || tier != 200_000 {
 		t.Fatalf("tier billing from own card: micro=%v pending=%v tier=%d", micro, pending, tier)
 	}
+	// A compatible API that reports only a cache-write total must settle at the
+	// saved five-minute rate instead of waiting for a duration breakdown.
+	plainUsage := Usage{"input_tokens": 1_000, "output_tokens": 1_000, "cache_write_tokens": 1_000}
+	if cost, _, pending := ComputeMicrodollars(got, plainUsage); pending || cost == nil || *cost != 21_750 {
+		t.Fatalf("total-only cache write from own card: cost=%v pending=%v", cost, pending)
+	}
+	if cost, _, pending := ComputeMicrodollars(got.WithExplicitCache(true, true), plainUsage); pending || cost == nil || *cost != 24_000 {
+		t.Fatalf("one-hour marker cache write from own card: cost=%v pending=%v", cost, pending)
+	}
+	splitUsage := Usage{"input_tokens": 1_000, "output_tokens": 1_000, "cache_write_tokens": 1_000, Write5m: 600, Write1h: 400}
+	if cost, _, pending := ComputeMicrodollars(got, splitUsage); pending || cost == nil || *cost != 22_650 {
+		t.Fatalf("split cache write from own card: cost=%v pending=%v", cost, pending)
+	}
 	exactRead, exactHour := int64(450_000), int64(7_500_000)
 	exact := ResolveModelRates(&RateCard{
 		Currency: "USD", InputMicrodollarsPer1M: &in, OutputMicrodollarsPer1M: &out,

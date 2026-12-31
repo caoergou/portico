@@ -371,7 +371,6 @@ func ResolveModelRates(own *RateCard, cat *catalog.Catalog, providerID, modelID 
 		CacheWrite1hBps:                    own.CacheWrite1hBps,
 		ExplicitCacheReadMicrodollarsPer1M: copyInt64Ptr(own.ExplicitCacheReadMicrodollarsPer1M),
 		CacheWrite1hMicrodollarsPer1M:      copyInt64Ptr(own.CacheWrite1hMicrodollarsPer1M),
-		splitWrites:                        own.CacheWrite1hBps > 0 || own.CacheWrite1hMicrodollarsPer1M != nil,
 	}
 }
 
