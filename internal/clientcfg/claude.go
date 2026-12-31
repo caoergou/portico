@@ -7,10 +7,11 @@ import (
 )
 
 type Model struct {
-	ID         string   `json:"id"`
-	Protocols  []string `json:"protocols"`
-	ClaudeCode bool     `json:"claude_code"`
-	Fixed      bool     `json:"-"` // a name that the administrator points at a model
+	ID             string   `json:"id"`
+	Protocols      []string `json:"protocols"`
+	ClaudeCode     bool     `json:"claude_code"`
+	CodexWebSearch bool     `json:"codex_web_search,omitempty"`
+	Fixed          bool     `json:"-"` // a name that the administrator points at a model
 }
 
 type Config struct {

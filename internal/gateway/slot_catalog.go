@@ -12,10 +12,11 @@ import (
 )
 
 type visibleSlot struct {
-	name      string
-	target    Capability
-	viaBackup bool
-	routes    []Channel // fixed-name grants may differ from grants for the direct spelling
+	name           string
+	target         Capability
+	viaBackup      bool
+	codexWebSearch bool
+	routes         []Channel // fixed-name grants may differ from grants for the direct spelling
 }
 
 // A vendor catalog can refresh after a slot has been registered. Reserve
@@ -122,7 +123,30 @@ func (g *Gateway) visibleSlotsAt(p *access.Principal, caps []Capability, reach *
 			}
 		}
 		if allowed {
-			visible = append(visible, visibleSlot{name: slot.Name, target: sc, viaBackup: served != slot.PrimaryModel, routes: scoped})
+			slotCodex := sc.CodexWebSearch && !searchModel(slot.Name)
+			if slotCodex {
+				slotRows := scoped
+				if slotRows == nil {
+					if p != nil {
+						slotRows = g.memberSubscriptionRoutes(p, rows, "")
+					} else {
+						slotRows = rows
+					}
+				}
+				for _, targetModel := range append([]string{slot.PrimaryModel}, slot.FallbackModels...) {
+					var enabled []Channel
+					for _, ch := range slotRows {
+						if ch.PublicModel == targetModel && ch.Enabled {
+							enabled = append(enabled, ch)
+						}
+					}
+					if !g.routesSupportCodexWebSearch(enabled) {
+						slotCodex = false
+						break
+					}
+				}
+			}
+			visible = append(visible, visibleSlot{name: slot.Name, target: sc, viaBackup: served != slot.PrimaryModel, codexWebSearch: slotCodex, routes: scoped})
 		}
 	}
 	return visible
@@ -133,7 +157,7 @@ func appendSlotModels(caps []Capability, slots []visibleSlot) []Capability {
 	for _, s := range slots {
 		caps = append(caps, Capability{
 			ID: "model:" + s.name, Kind: "model", Name: s.name, Model: s.name, Plugin: "managed",
-			Entitled: true, Available: true, ClientProtocols: s.target.ClientProtocols, ClaudeCode: s.target.ClaudeCode, fixedName: true,
+			Entitled: true, Available: true, ClientProtocols: s.target.ClientProtocols, ClaudeCode: s.target.ClaudeCode, CodexWebSearch: s.codexWebSearch, fixedName: true,
 		})
 	}
 	return caps

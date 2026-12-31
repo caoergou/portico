@@ -65,10 +65,11 @@ func memberProfile(record *catalog.Model, policy []string) *memberModelProfile {
 }
 
 type modelClients struct {
-	Model      string   `json:"model"`
-	Protocols  []string `json:"protocols"`
-	ClaudeCode bool     `json:"claude_code"`
-	ready      []*Channel
+	Model          string   `json:"model"`
+	Protocols      []string `json:"protocols"`
+	ClaudeCode     bool     `json:"claude_code"`
+	CodexWebSearch bool     `json:"codex_web_search,omitempty"`
+	ready          []*Channel
 }
 
 // Both portals use the same snapshot and effective credentials/egress checks.
@@ -95,6 +96,19 @@ func (g *Gateway) channelModelClients(channels []Channel) map[string]modelClient
 			}
 		}
 		out[c.PublicModel] = m
+	}
+	for k, m := range out {
+		if len(m.ready) > 0 {
+			supported := true
+			for _, route := range m.ready {
+				if !g.routeSupportsCodexWebSearch(route.candidate("model:managed/" + route.PublicModel)) {
+					supported = false
+					break
+				}
+			}
+			m.CodexWebSearch = supported
+			out[k] = m
+		}
 	}
 	return out
 }
@@ -171,6 +185,7 @@ type portalModelCard struct {
 	Modalities       *catalog.Modalities    `json:"modalities,omitempty"`
 	ClientProtocols  []string               `json:"client_protocols,omitempty"`
 	ClaudeCode       bool                   `json:"claude_code,omitempty"`
+	CodexWebSearch   bool                   `json:"codex_web_search,omitempty"`
 	FixedName        bool                   `json:"fixed_name,omitempty"`
 	ViaBackup        bool                   `json:"via_backup,omitempty"`
 	Availability     string                 `json:"availability"` // ready | cooldown | failed | disabled
@@ -293,6 +308,7 @@ func (g *Gateway) handlePortalModels(w http.ResponseWriter, r *http.Request) {
 				if showProviders {
 					card.PricesByProvider = g.portalManagedPricesByProvider(readyRoutes)
 				}
+				card.CodexWebSearch = g.routesSupportCodexWebSearch(readyRoutes)
 			}
 			applyCatalogToPortalCard(&card, g.resolveDisplayCatalogModel(readyRoutes, c.Model))
 			card.Video = videoCapability(&card, g.videoRoutes(readyRoutes))
@@ -310,6 +326,7 @@ func (g *Gateway) handlePortalModels(w http.ResponseWriter, r *http.Request) {
 				sanitizeHiddenModelCard(&card, c.Model, supplierTokens)
 			}
 		} else {
+			card.CodexWebSearch = c.CodexWebSearch
 			switch {
 			case c.Available && len(c.ClientProtocols) > 0:
 				card.Availability = "ready"
@@ -359,6 +376,7 @@ func (g *Gateway) handlePortalModels(w http.ResponseWriter, r *http.Request) {
 			card.DataLeavesRegion = mergeDataLeavesRegion(card.DataLeavesRegion, c.DataLeavesRegion)
 			if !showProviders && c.Available {
 				card.ClaudeCode = card.ClaudeCode || c.ClaudeCode
+				card.CodexWebSearch = card.CodexWebSearch && c.CodexWebSearch
 				card.ClientProtocols = unionClientProtocols(card.ClientProtocols, c.ClientProtocols)
 			}
 			continue
@@ -383,6 +401,7 @@ func (g *Gateway) handlePortalModels(w http.ResponseWriter, r *http.Request) {
 		}
 		card.ID, card.Name = slot.name, slot.name
 		card.FixedName, card.ViaBackup = true, slot.viaBackup
+		card.CodexWebSearch = slot.codexWebSearch
 		cards = append(cards, card)
 	}
 
@@ -937,6 +956,7 @@ func mergeHiddenCapability(dst *Capability, src Capability) {
 		return
 	}
 	dst.ClaudeCode = dst.ClaudeCode || src.ClaudeCode
+	dst.CodexWebSearch = dst.CodexWebSearch && src.CodexWebSearch
 	dst.ClientProtocols = unionClientProtocols(dst.ClientProtocols, src.ClientProtocols)
 	dst.DataLeavesRegion = mergeDataLeavesRegion(dst.DataLeavesRegion, src.DataLeavesRegion)
 	dst.Request = mergeHiddenRequest(dst.Request, src.Request, dst.Entitled)

@@ -26,12 +26,25 @@ func CodexKeyCommand(windows bool) (command string, args []string) {
 // request under a spending limit. Setup leaves a choice of the member alone.
 const CodexWebSearchOff = "web_search = \"disabled\"\n"
 
-// CodexTOML is a complete Codex configuration for one model of the gateway.
+// CodexTOML is a complete Codex configuration for one model of the gateway,
+// with web search disabled by default for compatibility with cross-protocol
+// and unpriced routes.
 func CodexTOML(base, model string, windows bool) string {
+	return CodexTOMLWithWebSearch(base, model, windows, false)
+}
+
+// CodexTOMLWithWebSearch builds a complete Codex configuration, omitting
+// web_search = "disabled" when keepWebSearch is true for a model whose routes
+// all support bounded native Responses web search under spending limits.
+func CodexTOMLWithWebSearch(base, model string, windows, keepWebSearch bool) string {
 	command, args := CodexKeyCommand(windows)
 	list := make([]string, len(args))
 	for i, arg := range args {
 		list[i] = quoted(arg)
+	}
+	searchLine := CodexWebSearchOff
+	if keepWebSearch {
+		searchLine = ""
 	}
 	out := fmt.Sprintf(`model = %s
 model_provider = "tollarch"
@@ -44,7 +57,7 @@ wire_api = "responses"
 [model_providers.tollarch.auth]
 command = %s
 args = [%s]
-`, quoted(model), CodexWebSearchOff, quoted(base+"/v1"), quoted(command), strings.Join(list, ", "))
+`, quoted(model), searchLine, quoted(base+"/v1"), quoted(command), strings.Join(list, ", "))
 	if windows {
 		// PowerShell can take longer to start than the five seconds Codex waits.
 		out += "timeout_ms = 15000\n"
@@ -135,16 +148,24 @@ func VerifyCommand(client, model string) string {
 	return ""
 }
 
+// SetupNoteForCodex explains Codex setup caveats and native web search status.
+func SetupNoteForCodex(ownSearch, boundedSearch bool) string {
+	note := `Needs Codex 0.118 or later. If codex exec prints "failed to refresh available models", ignore it; the answer still comes.`
+	if ownSearch {
+		return note
+	}
+	if boundedSearch {
+		return note + ` Native web search stays enabled; under a spending limit Tollarch caps search calls automatically. For lower cost or cross-model failover, use POST /v1/search.`
+	}
+	return note + ` Web search is off unless you set web_search = "live" in ~/.codex/config.toml (cross-protocol or unpriced search routes reject it under a spending limit; priced direct OpenAI/DeepSeek Responses models allow it).`
+}
+
 // SetupNote says what a member has to know before the client works as expected.
 // Codex keeps the web search that the member chose, so ownSearch leaves that part out.
 func SetupNote(client string, ownSearch bool) string {
 	switch client {
 	case "codex":
-		note := `Needs Codex 0.118 or later. If codex exec prints "failed to refresh available models", ignore it; the answer still comes.`
-		if !ownSearch {
-			note += ` Web search is off unless you set web_search = "live" in ~/.codex/config.toml, because a spending limit needs a maximum cost.`
-		}
-		return note
+		return SetupNoteForCodex(ownSearch, false)
 	case "pi":
 		return "Choose a model of Tollarch with /model in Pi."
 	case "gemini-cli":

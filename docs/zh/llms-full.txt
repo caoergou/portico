@@ -538,11 +538,13 @@ Tollarch 先核对供应商的模型标识，再核对你已选定的参考模�
    - 内置预设使用保留的供应商 ID。选择自定义兼容接口时，门户会根据账号名称自动推导小写供应商 ID；如需指定特定的自定义 ID（`[a-z0-9-]{2,32}`），请通过 Admin API 设置 `provider` 字段。
    - **原生 Google Gemini**：**Google Gemini** 预设同时知道 OpenAI 兼容地址（`/v1beta/openai`）和原生地址（`/v1beta`）。发布模型时，供应商支持的每种接口格式各建一条线路，页面上合成一行显示。因此 Gemini CLI 和 Google GenAI SDK 不用额外设置，就能走原生的 `/v1beta/models*` 路径。
 3. **选择模型、核对价格并设置组授权**：
-   - 从供应商探测结果或 `models.dev` 公开模型目录中勾选模型，也可以手动填写供应商模型 ID。每条产品线默认展示最新一代。如果整条产品线比同类最新型号早一年以上，就会折叠。**全选当前型号**不包含**较早的型号**，展开后也一样。可搜索或筛选旧款。已下架的模型单独列出。
-   - 如果供应商给的是私有标识，展开**手动输入模型标识**并填入标识。按名称、英文供应商名或发布日期搜索对应的目录模型，选好后点**添加**。搜索结果优先显示原厂条目。要找转售商的条目，请输入转售商的完整模型标识。选中条目只会填入模型标识，价格以账号实际配置为准。填写目录外的标识时，请点**使用此标识**。所选模型提供能力和限制。如果已启用按厂商官方价收费，可以在添加模型时预览价格。点**添加**后，可以在模型行内填写价格，也可以先保存，再到供应商页核对 Tollarch 采用的价格。设有支出上限的成员不能使用未计价的模型。
-   - 核对自动带出的输入、输出与缓存读取价格（每百万 token）。价格按你填写的币种保存，例如国内供应商可以直接填人民币，汇率在**系统设置**里设置。没有汇率时，支出限额用其他币种的成员用不了这个价格。**修改价格**可以填合同价。
-   - 之后，模型页会写明每个价格的来源：**自定义**、厂商**官方价**、**供应商报价**、**公共目录**，或者**按**另一个模型**计价**。在**设置**里点**移除自定义价格**之前，页面会先写明移除后用哪个价格。点**保存**才会连同其他修改一起移除价格。点**取消**会放弃这些修改。如果有人先保存了设置，请对照已保存的设置和草稿，再决定保留还是放弃自己的修改。选择保留时，只保留你改过的字段，还要点**保存**才会生效。如果已保存价格的币种变了，需要重新填写金额。未启用自动匹配时，转售模型的价格表单会列出可选的厂商官方价。没有价格的模型会写明后果，见[价格从哪里来](https://eric.run.place/tollarch/zh/site-docs/limits-and-billing.html#价格从哪里来)。
-   - 自己使用时，**对谁开放**留空，已预选的分组也要移除。看到「暂无成员组」也可以继续。要分享新模型时，勾选需要使用它的成员组，也可以以后在「成员与预算」的「分组与上限」里开放。已有模型名保留原有授权。
+    - 从供应商探测结果或 `models.dev` 公开模型目录中勾选模型，也可以手动填写供应商模型 ID。每条产品线默认展示最新一代。如果整条产品线比同类最新型号早一年以上，就会折叠。**全选当前型号**不包含**较早的型号**，展开后也一样。可搜索或筛选旧款。已下架的模型单独列出。
+    - 添加按量付费账号时，如果没有填写账号默认价格，勾选至少两个有建议价但尚未定价的模型，就能点**核对建议价**。列表包含被筛选条件隐藏的已选模型，会跳过已关联目录模型的私有标识。请对照供应商报价，逐一核对模型、币种和单价。点**应用到草稿**会填入自定义价格，保留已有价格和正在编辑的价格。自定义价格不会跟随供应商调价，也不套用合同倍率或低峰折扣。点**保存并测试**后，再核对分组授权。
+    - 如果账号默认价格会改变已核对的缓存价，Tollarch 会在保存前提示你。要保留核对过的价格，请清空账号默认价格。要用其他价格，请单独修改对应模型的价格。
+    - 如果供应商给的是私有标识，展开**手动输入模型标识**并填入标识。按名称、英文供应商名或发布日期搜索对应的目录模型，选好后点**添加**。搜索结果优先显示原厂条目。要找转售商的条目，请输入转售商的完整模型标识。选中条目只会填入模型标识，价格以账号实际配置为准。填写目录外的标识时，请点**使用此标识**。所选模型提供能力和限制。如果已启用按厂商官方价收费，可以在添加模型时预览价格。点**添加**后，可以在模型行内填写价格，也可以先保存，再到供应商页核对 Tollarch 采用的价格。设有支出上限的成员不能使用未计价的模型。
+    - 核对自动带出的输入、输出与缓存读取价格（每百万 token）。价格按你填写的币种保存，例如国内供应商可以直接填人民币，汇率在**系统设置**里设置。没有汇率时，支出限额用其他币种的成员用不了这个价格。**修改价格**可以填合同价。
+    - 之后，模型页会写明每个价格的来源：**自定义**、厂商**官方价**、**供应商报价**、**公共目录**，或者**按**另一个模型**计价**。在**设置**里点**移除自定义价格**之前，页面会先写明移除后用哪个价格。点**保存**才会连同其他修改一起移除价格。点**取消**会放弃这些修改。如果有人先保存了设置，请对照已保存的设置和草稿，再决定保留还是放弃自己的修改。选择保留时，只保留你改过的字段，还要点**保存**才会生效。如果已保存价格的币种变了，需要重新填写金额。未启用自动匹配时，转售模型的价格表单会列出可选的厂商官方价。没有价格的模型会写明后果，见[价格从哪里来](https://eric.run.place/tollarch/zh/site-docs/limits-and-billing.html#价格从哪里来)。
+    - 自己使用时，**对谁开放**留空，已预选的分组也要移除。看到「暂无成员组」也可以继续。要分享新模型时，勾选需要使用它的成员组，也可以以后在「成员与预算」的「分组与上限」里开放。已有模型名保留原有授权。
 4. 点击**保存并测试**。Tollarch 会向本次新增的每个模型发送一次小型验证探测（输出上限为 64 token）。仅当本批次全部模型探测通过时，新保存的模型才会自动启用；若任意模型探测失败，本次新保存的模型均保持停用，待修复并重新测试通过后再启用。
 
 ## 多家供应商、切换到备用与 `<provider>/<model>`
@@ -761,9 +763,9 @@ Agent 由你运行。[服务账号](https://eric.run.place/tollarch/zh/site-docs
 
 管理员配置了搜索供应商，且你的组有 `tool:web-search` 权限时，可以用自己的密钥向 `POST /v1/search` 发送 `{"query":"example"}`。搜索可能收费。密钥的模型名单不限制搜索，密钥的花费上限仍然生效。网关先按最高费用预留额度，再按实际用量结算。结果未知时，请先凭请求 ID 核对，再决定是否重试。
 
-只要本次请求受花费上限约束，网关就会拒绝供应商托管的搜索，返回 `400 request_cost_unbounded`。即使指定了 `max_uses`，供应商也可能在后续轮次重复计算搜索结果的输入费用，单次上下文窗口无法限定总费用。请在分组获授权后改用 `POST /v1/search`。没有花费上限的调用方或豁免上限的模型仍可使用供应商托管的搜索。
+请求受花费上限约束时，对于已识别、已定价且同协议的供应商托管搜索，网关按有界悲观预留放行（未指定时自动注入 `max_uses` 或 `max_tool_calls` 上限）。未计价中转、自动搜索模型、混合工具、跨协议请求，以及开启 `hosted_search.strict_zero_overdraft: true` 时的无协议上限工具，仍会返回 `400 request_cost_unbounded`。如需更低成本、跨模型使用或故障切换，请改用 `POST /v1/search`。
 
-直连并以美元计费时，网关支持为 Anthropic 的 `web_search_20250305`、`web_search_20260209` 和 OpenAI Responses 的 `web_search` 计价。其他版本（包括 `web_search_20260318` 和 `web_search_preview`）暂未定价。已知 token 费用但缺少搜索费时，`tollarch usage` 会在金额旁显示“Search fee not included”。
+内置目录覆盖直连的 Anthropic（`web_search_20250305`、`web_search_20260209`、`web_search_20260318`）、OpenAI Responses（`web_search`）、DeepSeek Responses（`web_search`，显式 `$0`）、Gemini（`google_search`，按查询计价）及阿里云百炼中国站（`enable_search`，CNY）。管理员也可单独配置 `rate_card.search_per_call_microdollars`。`web_search_preview` 等未识别版本没有内置价格。已知 token 费用但缺少搜索费时，`tollarch usage` 会在金额旁显示“Search fee not included”。
 
 管理员可在「成员」的分组列表中点开模型权限，勾选或取消「联网搜索」并保存。配置文件授予的权限只能在配置文件里撤销。演示中，Alice 可在请求记录查看 Weekly report 服务账号的搜索，Bob 的个人用量不包含这笔费用。
 
@@ -1089,7 +1091,7 @@ args = ["-c", ". \"$HOME/.codex/tollarch.env\" && printf %s \"$TOLLARCH_API_KEY\
 
 - **模型**　可选已授权的 OpenAI 或 Claude 模型。非 OpenAI 模型用本地上下文压缩。
 - **400**　转为 Messages 时，`previous_response_id`、`conversation` 和后台模式在发送前被拒绝。
-- **联网搜索**　默认关闭。Claude 不支持，花费上限也要求能预估最高费用。无上限且模型支持时可设 `web_search = "live"`。自动配置保留原设置。
+- **联网搜索**　当所选模型的全部线路都支持有界 Responses 联网搜索（如直连且已计价的 OpenAI/DeepSeek Responses 线路，受花费上限约束时自动限制次数），`tollarch setup codex` 会保留原生联网搜索；Claude、跨协议或未计价线路仍写入 `web_search = "disabled"`。手动配置出于安全默认关闭；直连已计价的 OpenAI/DeepSeek Responses 模型或无花费上限时，可设 `web_search = "live"` 开启。自动配置会保留你手动设置的选项。
 - **模型列表**　`codex exec` 可能提示 `failed to refresh available models`，不影响调用。
 
 </details>
@@ -1845,7 +1847,7 @@ Source: https://eric.run.place/tollarch/guide/inspect-request.zh-CN.md
 
 #### 客户端和网关跨地区部署
 
-以 20 KiB/s 上传 2 MiB 约需 102 秒。Tollarch 的 HTTP/1.1 服务默认在 10 秒内读完请求头，读取请求头和正文合计限时 60 秒。长对话每一轮都可能超时。
+以 20 KiB/s 上传 2 MiB 约需 102 秒。Tollarch 默认在 10 秒内读完请求头，随后只要上传持续达到每秒 4096 字节就会保持连接（默认初始宽限 15 秒，总时长上限 15 分钟），可通过 `upload.min_bytes_per_sec` / `TOLLARCH_UPLOAD_MIN_BYTES_PER_SEC` 和 `upload.max_duration` / `TOLLARCH_UPLOAD_MAX_DURATION` 调整。模型 POST 请求也接受 `Content-Encoding: gzip`，明文 HTTP/2（`h2c`）可复用单条连接并发多路传输。默认进度规则下 20 KiB/s 上传 2 MiB 可以完成；在高丢包链路或客户端/代理超时较紧时，附近的请求缓冲代理仍能改善稳定性。
 
 可以在靠近团队的地区部署可信的 HTTPS 反向代理，开启**请求缓冲**。代理先收齐正文，再通过更快的线路发给网关。这有助于避免网关读取超时。客户端仍需上传整个请求。
 
@@ -2153,7 +2155,7 @@ Source: https://eric.run.place/tollarch/guide/upgrade-and-backup.zh-CN.md
 1. **SQLite 数据卷**（`tollarch-data`，[安装指南](https://eric.run.place/tollarch/guide/install.zh-CN.md)中的两种方式都将它挂载到 Docker 镜像的 `/var/lib/tollarch`，直接运行二进制文件时默认使用 `/data`）：存放当前 SQLite 文件（默认是 `tollarch.db`，升级后可能仍是 `portico.db`），包含成员、密钥元数据、已封存的供应商账号、花费上限、实时预留、审计记录与用量账本。
 2. **凭证封存密钥**：
    - 若通过首次 `/setup` 完成初始化，请同时保留 `tollarch-keys` 数据卷（`/keys`）以及初始化完成时下载的一次性密钥备份。
-   - 若通过环境变量提供封存密钥，请备份 `TOLLARCH_CREDENTIAL_SEAL_KEY`（轮转期间同步备份 `TOLLARCH_PREVIOUS_CREDENTIAL_SEAL_KEY`）。默认 `compose.yaml` 已透传这两个变量；如使用 `TOLLARCH_CREDENTIAL_SEAL_KEYS` 进行多密钥环轮转，请在 `compose.yaml` 的 `services.tollarch.environment` 下显式补充映射 `TOLLARCH_CREDENTIAL_SEAL_KEYS`，并同步备份其值。
+   - 若通过环境变量提供封存密钥，请备份 `TOLLARCH_CREDENTIAL_SEAL_KEY`（轮转期间同步备份 `TOLLARCH_PREVIOUS_CREDENTIAL_SEAL_KEY`）。默认 `compose.yaml` 已透传这两个变量；如使用 `TOLLARCH_CREDENTIAL_SEAL_KEYS` 进行多密钥环轮转，请在 `compose.yaml` 的 `services.tollarch.environment` 下显式补充映射 `TOLLARCH_CREDENTIAL_SEAL_KEYS`，并同步备份其值。使用新主密钥与旧密钥启动服务后，请运行 `tollarch-server reseal` 重新封存已保存的供应商与代理凭证，再移除 `TOLLARCH_PREVIOUS_CREDENTIAL_SEAL_KEY`（或 `TOLLARCH_CREDENTIAL_SEAL_KEYS` 中的旧密钥项）。
    - 务必将封存密钥存放在**宿主机与数据卷之外**、受访问控制的密钥库中。缺失该密钥时，Tollarch 无法解密已保存的供应商 API Key 或出站代理密码。
 
 ## 升级前自动快照与防回退保护
@@ -2972,17 +2974,17 @@ Source: https://eric.run.place/tollarch/known-limitations.zh-CN.md
 
 网关搜索（`POST /v1/search`）需要配置搜索供应商并授权。调用方有花费上限时，网关会拒绝无法算出最高费用的搜索。Tavily 没有报告用量时，费用保持待确认。供应商的回复丢失后，网关不会把请求再发给备用供应商。
 
-直连 Anthropic Messages 和 OpenAI Responses 的标准搜索按报告次数计费，每千次 10 美元。中转服务、缺少用量回执或价格不明时，记录和费用 CSV 会标出未计入的搜索费。已知的 token 费用仍计入额度，实际费用可能更高。流式回复中断前报告的次数仍计费。
+内置目录规则覆盖直连的 Anthropic Messages（`web_search_20250305`、`web_search_20260209`、`web_search_20260318`，USD，每千次 10 美元）、OpenAI Responses（`web_search`，USD，每千次 10 美元）、DeepSeek Responses（`web_search`，USD，0 美元）、Gemini（`google_search`，USD，每千次查询 14 美元）及阿里云百炼中国站（`alibaba-cn` / `alibaba-coding-plan-cn` 的 `enable_search`，CNY，每千次 4 元；国际站保持未定价）。Gemini 仅从 `groundingMetadata.webSearchQueries` 提取查询次数，不保存查询正文。未计价中转、缺少回执或不支持的工具会标出 `unpriced_search_fee`。已知的 token 费用仍计入额度，实际费用可能更高。流式回复中断前报告的次数仍计费。
 
-只要本次请求受花费上限约束，网关就会拒绝供应商托管的搜索，返回 `400 request_cost_unbounded`。即使指定了 `max_uses`，供应商也可能在后续轮次重复计算搜索结果的输入费用，单次上下文窗口无法限定总费用。请在分组获授权后改用 `POST /v1/search`。没有花费上限的调用方或豁免上限的模型仍可使用供应商托管的搜索。要求供应商调用 MCP 服务的请求按同样规则处理。允许使用时，Tollarch 只记录 token 费用，供应商收取的工具费请核对供应商账单。[核对额度规则](https://eric.run.place/tollarch/guide/limits-and-billing.zh-CN.md)
+请求受花费上限约束时，对于已识别、已定价且同协议的供应商托管搜索，网关按有界悲观预留放行（`token_hold(base_input + cap × context_buffer_tokens_per_search, output, copies)` 加 `cap × copies × unit_fee`）。带协议上限的工具（`max_uses`、`max_tool_calls`）会遵守调用方不超过 `hosted_search.max_cap`（默认 `20`）的设置，仅在受花费上限约束且未传入上限时注入 `default_cap`（默认 `8`）。无协议上限的工具（`google_search`、`enable_search`）默认使用经验上限（`10`，百炼的 `search_options` 或多次查询仍可能超出）；如需严格禁止超支，可设 `hosted_search.strict_zero_overdraft: true` 改以 `400 request_cost_unbounded` 拒绝。为自定义 `openai-responses` 中转配置 `rate_card.search_per_call_microdollars` 时，中转须遵守注入的 `max_tool_calls` 字段。未定价中转、搜索费与 token 币种不一致、混合工具、远程 MCP、服务端历史引用和跨协议搜索仍会以 `400 request_cost_unbounded` 拒绝。如需更低成本、跨模型使用或故障切换，请改用 `POST /v1/search`。[核对额度规则](https://eric.run.place/tollarch/guide/limits-and-billing.zh-CN.md) · [API 参考](https://eric.run.place/tollarch/zh/site-docs/api.html#provider-hosted-web-search)
 
-请求受花费上限约束时，网关也会拒绝 `gpt-5-search-api`、`sonar`（含 `sonar-*`）以及 `openrouter/fusion`、`openrouter/fusion-*` 等搜索模型。网关能识别 OpenRouter 的 `web` 插件、`openrouter:web_search` 和 `openrouter:fusion` 工具，以及 `:online` 后缀。单独传入 `fusion` 插件不会启动 Fusion。单次请求停用 `web` 插件后，`:online` 和 `openrouter/fusion` 仍会启用搜索。
+请求受花费上限约束时，网关也会拒绝 `gpt-5-search-api`、`sonar`（含 `sonar-*`）以及 `openrouter/fusion`、`openrouter/fusion-*` 等自动搜索模型。网关能识别 OpenRouter 的 `web` 插件、`openrouter:web_search` 和 `openrouter:fusion` 工具，以及 `:online` 后缀。单独传入 `fusion` 插件不会启动 Fusion。单次请求停用 `web` 插件后，`:online` 和 `openrouter/fusion` 仍会启用搜索。
 
-有花费上限时，普通请求会跳过自动联网搜索的模型，继续尝试其他可用线路。没有花费上限时，普通模型拒绝请求且未收费时，网关仍可切换到备用搜索模型。搜索模型收到请求后，即使返回 429 且没有报告用量，网关也无法确认搜索是否已执行。为避免重复收费，网关不会再切换模型。
+有花费上限时，普通请求会跳过自动联网搜索的模型，继续尝试其他可用线路。没有花费上限时，普通模型拒绝请求且未收费时，网关仍可切换到备用搜索模型。托管搜索或搜索模型收到请求后，即使返回 429 且没有报告用量，网关也无法确认搜索是否已执行。为避免重复收费，网关不会再切换模型。
 
 请求参数和模型名都没有标明搜索时，网关可能无法事先拦截或标出缺失的费用。
 
-直连并以美元计费时，网关支持为 Anthropic 的 `web_search_20250305`、`web_search_20260209` 和 OpenAI Responses 的 `web_search` 计价。其他版本（包括 `web_search_20260318` 和 `web_search_preview`）暂未定价。标准搜索费和 token 费用使用同一个账号倍率。订阅和免费池账号不另计单次搜索费。暂不支持单独设置搜索价格。
+管理员可为部署或账号单独设置 `rate_card.search_per_call_microdollars`（Gemini `google_search` 按查询次数计价）。`web_search_preview` 等未识别工具版本没有内置价格。内置搜索费和 token 费用使用同一个账号倍率。订阅和免费池账号不另计单次搜索费。
 
 ## 部署与备份
 
@@ -3724,6 +3726,8 @@ All four wire protocols share one authorization check, resilient candidate route
 | `POST /v1beta/models/{model}:countTokens` | Google Gemini Token Counting | `x-goog-api-key: <key>` or `Authorization: Bearer <key>` | Forwards native token counting for authorized Gemini models |
 | `GET /v1beta/models` | Google Gemini Model List | `x-goog-api-key: <key>` or `Authorization: Bearer <key>` | Lists only authorized, routable models that support the native `gemini` protocol |
 
+`POST /v1/chat/completions`, `POST /v1/responses`, `POST /v1/messages`, `POST /v1/messages/count_tokens`, `POST /v1/embeddings`, `POST /v1/rerank`, `POST /v1/decisions`, and `POST /v1beta/models/*` accept a single `Content-Encoding: gzip` (or `x-gzip`) or `identity` header. Wire bytes stay metered in `body_bytes`. Both wire and decoded bodies enforce the endpoint limit (16 MiB, 1 MiB for `/v1/decisions`, or 256 KiB in the public demo), and decoded bodies enforce a 100:1 expansion ratio bound above 64 KiB (`413 request_too_large`). Corrupt or truncated `gzip` payloads return `400 invalid_request`; unsupported, empty, malformed, or stacked encodings return `415 unsupported_content_encoding` with `Accept-Encoding: gzip`.
+
 ### Native Gemini request rules
 
 - Send your personal key in the `x-goog-api-key` or `Authorization: Bearer` header. Any `/v1beta/*` request carrying a `?key=` query parameter (including an empty `?key=`) is rejected with `400` and an `X-Tollarch-Request-Id` before authentication so personal keys never appear in URLs or logs.
@@ -3888,6 +3892,7 @@ For embeddings and reranking, Tollarch uses the price it read before sending the
 | 409 | `conflict` | — | The limits settings revision is stale. Reload the settings before reapplying the change. |
 | 413 | `request_too_large` | — | The request body exceeds the size limit. |
 | 413 | `video_too_large` | — | The clip is larger than 8 MiB. |
+| 415 | `unsupported_content_encoding` | — | The `Content-Encoding` header is not supported on this endpoint. Send the body uncompressed or compressed with `gzip`. |
 | 429 | `quota_exhausted` | Yes | The daily usage limit has been reached. `true` in the last five minutes before the reset. |
 | 429 | `session_paused` | Yes | This task is paused and no request was sent to the provider. `true` in the last five minutes of the pause. |
 | 502 | `upstream_outcome_unknown` | — | A provider may have accepted the request, but its answer broke off or was unclear. It may have run and been charged. |
@@ -3910,13 +3915,42 @@ For `unsupported_request_format`, the message names the unsupported request item
 
 ### Provider-hosted web search
 
-For standard search on direct USD routes, Tollarch adds $0.01 per reported search to the token bill. [Anthropic Messages](https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool) reports a cumulative `usage.server_tool_use.web_search_requests`. [OpenAI Responses](https://developers.openai.com/api/docs/guides/tools-web-search) reports completed `web_search_call` items with action `search`. Repeated item IDs count once. See [OpenAI prices](https://developers.openai.com/api/docs/pricing?submit=Search). Sources checked 2026-12-27.
+Tollarch includes built-in catalog pricing rules for verified direct supplier endpoints:
 
-When a spending limit applies, Tollarch refuses provider-hosted search with `400 request_cost_unbounded`, even with `max_uses`. The provider can count search results again on later turns, so the context window cannot cap the total input charge. Use `POST /v1/search` with a group grant instead. Callers without a limit and models exempt from limits can use provider-hosted search.
+| Supplier | Protocol | Tool(s) | Unit & price | Wire cap field | Default cap |
+| --- | --- | --- | --- | --- | --- |
+| [Anthropic](https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool) | `anthropic` | `web_search_20250305`, `web_search_20260209`, `web_search_20260318` | `per_call`, `$0.01` (`$10 / 1,000`, USD) | `max_uses` | `8` |
+| [OpenAI](https://developers.openai.com/api/docs/guides/tools-web-search) | `openai-responses` | `web_search` | `per_call`, `$0.01` (`$10 / 1,000`, USD) | `max_tool_calls` | `8` |
+| [DeepSeek](https://api-docs.deepseek.com/) | `openai-responses` | `web_search` | `per_call`, `$0` (explicit USD) | `max_tool_calls` | `8` |
+| [Gemini](https://ai.google.dev/gemini-api/docs/pricing) | `gemini` | `google_search` | `per_query`, `$0.014` (`$14 / 1,000`, USD) | none | `10` |
+| [Alibaba Cloud Model Studio (China)](https://help.aliyun.com/zh/model-studio/web-search) (`alibaba-cn`, `alibaba-coding-plan-cn`) | `openai-chat` | `enable_search` | `per_call`, `¥0.004` (`¥4 / 1,000`, CNY) | none | `10` |
 
-Tollarch prices Anthropic `web_search_20250305` and `web_search_20260209` and OpenAI Responses `web_search` on direct USD routes. Other versions, including `web_search_20260318` and `web_search_preview`, have no price in Tollarch. The account’s cost factor applies to the standard fee just as it does to tokens. Subscription and free-pool accounts count no additional per-search charge. There is no separate search price setting.
+Sources checked 2026-12-30. Global Alibaba Cloud endpoints stay unpriced by default. The account’s cost factor applies to catalog search fees just as it does to tokens. Subscription and free-pool accounts settle search at zero marginal charge.
 
-A missing report, a relay or an unsupported price leaves a separate `unpriced_search_fee` marker in the dimensions. When token costs are settled, `charge`, `cost_status` and the billing CSV’s `x_tollarch_charge` show that marker. Otherwise they describe the missing token usage or price. Known token costs still count toward limits. Totals count these requests among incomplete costs. On an interrupted stream, reported searches still contribute to the subtotal. A zero at the start of a Messages stream needs a final `message_stop`. If some Responses search calls failed or lack an action, Tollarch charges the completed searches and flags the missing fee. Opening a page or finding text on it adds no search fee. A complete Responses output without a `web_search_call` and a complete Messages reply with `server_tool_use: null` also count as zero. In management request records, read `cost_status` even when `cost_pending` is false. The value `unpriced_search_fee` means the settled amount excludes the search fee.
+Administrators can also set a per-deployment or per-account `rate_card.search_per_call_microdollars` override (for Gemini `google_search`, the override applies per query, matching `per_query` billing). On custom `openai-responses` relays with a search rate override, Tollarch injects `max_tool_calls` under spending limits; the relay must honor that field to prevent overdraft.
+
+When a spending limit applies, Tollarch allows recognized, priced, same-protocol hosted search tools using a bounded pessimistic hold:
+
+`hold = token_hold(base_input + cap × context_buffer_tokens_per_search, output, copies) + cap × copies × unit_fee`
+
+- For wire-capped tools (`max_uses`, `max_tool_calls`), Tollarch honors a caller-supplied cap up to `hosted_search.max_cap`, or injects `default_cap` only when a spending limit holds the request.
+- For non-wire-capped tools (`google_search`, `enable_search`), Tollarch reserves using the empirical default cap (`10`, or `hosted_search.default_cap`) when `hosted_search.strict_zero_overdraft` is `false` (default), or refuses with `400 request_cost_unbounded` when `true`. On Bailian, `search_options` can affect actual upstream call counts, so enable `strict_zero_overdraft` if you require a hard provider-enforced cap.
+- Token rates and positive search fees must share the same currency; mismatches fail closed with `400 request_cost_unbounded`.
+- Automatic search models (`sonar`, `sonar-*`, `:online`, `openrouter/fusion`, `openrouter/fusion-*`, `gpt-4o-search`, `gpt-4o-mini-search`, `gpt-5-search-api`, `*-search-api`, `*-search-preview`), unpriced relays or tool versions (such as `web_search_preview`), mixed or vendor-specific search declarations, server-state handles, remote MCP servers, and cross-protocol search requests are refused with `400 request_cost_unbounded`. Use `POST /v1/search` with a group grant for lower cost, cross-model use, or failover.
+- Once a hosted search attempt leaves the gateway, Tollarch never replays or fails over to another candidate.
+
+Configure bounds under `hosted_search` in YAML or via environment variables:
+
+| Setting (YAML / env) | Default | Allowed range |
+| --- | --- | --- |
+| `hosted_search.default_cap` / `TOLLARCH_HOSTED_SEARCH_DEFAULT_CAP` | `8` (wire-capped) / `10` (non-wire-capped) | `1`–`max_cap` |
+| `hosted_search.max_cap` / `TOLLARCH_HOSTED_SEARCH_MAX_CAP` | `20` | `1`–`100` |
+| `hosted_search.context_buffer_tokens_per_search` / `TOLLARCH_HOSTED_SEARCH_CONTEXT_BUFFER_TOKENS` | `8192` | `0`–`262144` |
+| `hosted_search.strict_zero_overdraft` / `TOLLARCH_HOSTED_SEARCH_STRICT_ZERO_OVERDRAFT` | `false` | `true` / `false` |
+
+Anthropic Messages reports a cumulative `usage.server_tool_use.web_search_requests`. OpenAI Responses reports completed `web_search_call` items with action `search` (repeated item IDs count once). Gemini extracts the query count from `groundingMetadata.webSearchQueries` without storing query text.
+
+A missing report, a relay without a price, or an unsupported price leaves a separate `unpriced_search_fee` marker in the dimensions. When token costs are settled, `charge`, `cost_status` and the billing CSV’s `x_tollarch_charge` show that marker. Otherwise they describe the missing token usage or price. Known token costs still count toward limits. Totals count these requests among incomplete costs. On an interrupted stream, reported searches still contribute to the subtotal. A zero at the start of a Messages stream needs a final `message_stop`. If some Responses search calls failed or lack an action, Tollarch charges the completed searches and flags the missing fee. Opening a page or finding text on it adds no search fee. A complete Responses output without a `web_search_call` and a complete Messages reply with `server_tool_use: null` also count as zero. In management request records, read `cost_status` even when `cost_pending` is false. The value `unpriced_search_fee` means the settled amount excludes the search fee.
 
 ## 3. Member Self-Inspection, Tools, MCP & Skills
 
@@ -4122,14 +4156,14 @@ Both endpoints require an admin session. Anonymous callers get `401`; member ses
 
 | Method & Path | Request | Response |
 |---|---|---|
-| `GET /portal/api/models` | Signed-in portal session | `200` with the member's granted `models`, `soft_budget` summary, and `show_providers`. When a spending limit leaves the list empty for lack of a usable price, administrator sessions and administrator keys from the configuration file get `price_blocked: true` and `price_block_reason`. Set a model price in Models for `price`, set an exchange rate in Settings for `exchange_rate`, or edit the provider configuration for `config_price`. Members get neither field. Each model includes its `model_type`, when a catalog knows it, and its token `price` (and `prices_by_provider` for multi-provider managed models when `show_providers` is `true`). A model whose price is missing, or has no exchange rate, is left out while a limit of the member or of a group needs the price. `video` says whether the member can send a clip to the model; see below. `GET /v1/models` also counts the amount of the key that asks, so such a key can list fewer models than this page shows. |
+| `GET /portal/api/models` | Signed-in portal session | `200` with the member's granted `models`, `soft_budget` summary, and `show_providers`. When a spending limit leaves the list empty for lack of a usable price, administrator sessions and administrator keys from the configuration file get `price_blocked: true` and `price_block_reason`. Set a model price in Models for `price`, set an exchange rate in Settings for `exchange_rate`, or edit the provider configuration for `config_price`. Members get neither field. Each model includes its `model_type`, when a catalog knows it, and its token `price` (and `prices_by_provider` for multi-provider managed models when `show_providers` is `true`). `codex_web_search` is `true` when every ready route (and every primary and fallback target of a fixed slot, failing closed when any target has no enabled route) supports bounded direct or search-priced Responses `web_search` under spending limits. A model whose price is missing, or has no exchange rate, is left out while a limit of the member or of a group needs the price. `video` says whether the member can send a clip to the model; see below. `GET /v1/models` also counts the amount of the key that asks, so such a key can list fewer models than this page shows. |
 | `POST /portal/api/connect-codes` | Signed-in portal session and same-origin JSON request (`{}`) | `201` with `code`, `expires_at`, and the HTTPS setup `command` when available. Codes expire after ten minutes; a member can have up to three unredeemed codes (`429` at the limit). |
 | `POST /connect/login` | JSON `{"name":"laptop","system":"Ubuntu 24.04"}`, no credentials | `201` with `code` (for the link `/cli/login?code=…`), `secret` (for the terminal only), `expires_at`, `expires_in` and `interval` in seconds. `429` when 30 sign-ins from one source or 1000 overall are less than ten minutes old. |
 | `POST /connect/login/poll` | JSON `{"secret":"…"}` | `200` with `status`: `pending`, `denied`, `expired`, `cancelled` or `used`. After the member allows it, `201` once with `status`, `key` and `account`. `404` for an unknown secret. |
 | `POST /connect/login/cancel` | JSON `{"secret":"…"}` | `200` with the final `status`. The link stops working. |
 | `POST /portal/api/cli-login/lookup` | Signed-in portal session and same-origin JSON `{"code":"K7QF-29XM"}` | `200` with `status` set to `pending`, `name`, `system`, `address` (the terminal's IP address, absent when the gateway cannot tell), `address_same` (compared with the caller), `address_location` (see [Location of an address](https://eric.run.place/tollarch/site-docs/api.html#location-of-an-address)), `started_at`, `expires_at` and `expires_in`. `404` for any unknown or closed code. |
 | `POST /portal/api/cli-login/allow`, `…/deny` | Signed-in portal session and same-origin JSON `{"code":"K7QF-29XM"}` | `204`. Only a successful `allow` returns `X-Tollarch-Cli-Key-Id`, the 32-character lowercase hexadecimal ID of the key that this terminal can collect. Use it to filter your own usage. The ID cannot sign in, collect a key or authorize a request. The same `404` as lookup for any unknown or closed code. |
-| `POST /connect/exchange` | JSON `{"code":"…","hostname":"laptop","client":"codex"}`; client is `claude`, `codex`, or `api` | `201` with `key`, `models` (callable IDs and protocols), `claude` and `codex` (paths, snippets and omission reasons), and `examples` (curl, Python OpenAI SDK and Node). `model` and, for Claude Code, `opus_model`, `sonnet_model`, `haiku_model` and `subagent_model` are optional. What is not named gets the model that **Client setup** recommends. |
+| `POST /connect/exchange` | JSON `{"code":"…","hostname":"laptop","client":"codex"}`; client is `claude`, `codex`, or `api` | `201` with `key`, `models` (callable IDs, protocols, and `codex_web_search`), `claude` and `codex` (paths, snippets and omission reasons), and `examples` (curl, Python OpenAI SDK and Node). `model` and, for Claude Code, `opus_model`, `sonnet_model`, `haiku_model` and `subagent_model` are optional. What is not named gets the model that **Client setup** recommends. |
 | `GET /connect.sh` | No credentials | POSIX shell setup. `--dry-run` shows a credential-free preview, `--client claude` or `--client codex` selects a client, and `--restore` restores the original files. `--install-only` installs `tollarch` without setting up a client. |
 | `GET /connect.ps1` | No credentials | The same for PowerShell. |
 | `GET /install.sh` | No credentials | The same script with another entry: installs `tollarch`, adds its folder to `PATH` once and signs in. Options: `--no-login`, `--no-modify-path` and `--allow-http`. |
@@ -4161,7 +4195,7 @@ Sign-out and account offboarding revoke unused connect codes. To find keys creat
 
 For automatic setup, copy the returned command (for example, `curl --proto '=https' -fsS 'https://tollarch.example/connect.sh' | sh -s 3</dev/tty`) which signs in through the browser when it installs the current `tollarch`. To use the code instead, download the script and pass the code through stdin, or provide `TOLLARCH_CONNECT_CODE` through the environment. Without `/dev/tty` (for example, with `ssh -T` or in CI), download the script and pass the code on stdin. Do not include the code in argv. For local HTTP setup, download the script and explicitly pass `--allow-http` only on a trusted network. If both clients are installed, append `-- --client claude` or `-- --client codex` to the command. The installer uses Python 3, backs up existing files before writing, and stops if it detects edited Tollarch settings unless `--force` is set. For Codex, the key is in `~/.codex/tollarch.env`, and Codex 0.118 or later reads it from there in every terminal. JSON files do not support marker comments; the installer tracks managed JSON keys in its local state file.
 
-For manual setup, replace `<TOLLARCH_API_KEY>` in the Claude Code snippet before saving it. The Codex snippet of the exchange and the API examples read `TOLLARCH_API_KEY` from the environment; `tollarch setup codex` writes settings that do not need it. Both turn web search off, because a spending limit needs a maximum cost. Codex configuration is omitted if none of the member's granted models can serve the Responses API.
+For manual setup, replace `<TOLLARCH_API_KEY>` in the Claude Code snippet before saving it. The Codex snippet of the exchange and the API examples read `TOLLARCH_API_KEY` from the environment; `tollarch setup codex` writes settings that do not need it. Both keep native web search enabled when every route of the selected model supports bounded direct or search-priced Responses `web_search` under spending limits, and otherwise write `web_search = "disabled"`. Codex configuration is omitted if none of the member's granted models can serve the Responses API.
 
 ---
 

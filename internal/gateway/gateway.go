@@ -1554,6 +1554,7 @@ type Capability struct {
 	Provider         string              `json:"provider,omitempty"` // models: who serves it
 	Model            string              `json:"model,omitempty"`    // models: name without the provider
 	ClaudeCode       bool                `json:"claude_code,omitempty"`
+	CodexWebSearch   bool                `json:"codex_web_search,omitempty"`
 	ClientProtocols  []string            `json:"client_protocols,omitempty"`
 	ModelProfile     *memberModelProfile `json:"model_profile,omitempty"`
 	Priority         int                 `json:"priority,omitempty"`
@@ -1679,7 +1680,7 @@ func (g *Gateway) Capabilities(ctx context.Context, p *access.Principal) []Capab
 						profile = memberProfile(&record, nil)
 					}
 				}
-				out = append(out, Capability{ID: cid, Kind: "model", Name: id, Plugin: m.ID, Available: len(protocols) > 0, ClientProtocols: protocols, ClaudeCode: len(protocols) > 0 && m.Upstream.Protocol == "anthropic", Missing: miss,
+				out = append(out, Capability{ID: cid, Kind: "model", Name: id, Plugin: m.ID, Available: len(protocols) > 0, ClientProtocols: protocols, ClaudeCode: len(protocols) > 0 && m.Upstream.Protocol == "anthropic", CodexWebSearch: len(protocols) > 0 && g.routeSupportsCodexWebSearch(candidate{id: cid, m: m, upstream: name, providerID: m.Provider()}), Missing: miss,
 					Entitled: entitled, ModelProfile: profile, Limits: g.Access.Limits(p, cid), Credential: credentialOf(m),
 					Provider: m.Provider(), Model: name, Priority: m.Priority, Context: contextSize, Prices: prices,
 					DataLeavesRegion: leaves(m), Egress: m.SupplyString("egress")})

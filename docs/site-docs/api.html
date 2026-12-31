@@ -1407,10 +1407,106 @@ The two supplier response headers now return supplier IDs.</p>
 <p><strong>Request lookup:</strong> Use <code>X-Tollarch-Request-Id</code> to find recorded model refusals such as budget exhaustion in member usage or the administrator's Requests page. Authentication failures, unknown model names that cannot be resolved, malformed bodies rejected before recording, and setup refusals receive a response ID but have no usage or Requests entry. Errors handled outside the catalog, such as a failure after a stream starts, may have a different response shape.</p>
 <hr />
 <h3 id="provider-hosted-web-search">Provider-hosted web search</h3>
-<p>For standard search on direct USD routes, Tollarch adds $0.01 per reported search to the token bill. <a href="https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool">Anthropic Messages</a> reports a cumulative <code>usage.server_tool_use.web_search_requests</code>. <a href="https://developers.openai.com/api/docs/guides/tools-web-search">OpenAI Responses</a> reports completed <code>web_search_call</code> items with action <code>search</code>. Repeated item IDs count once. See <a href="https://developers.openai.com/api/docs/pricing?submit=Search">OpenAI prices</a>. Sources checked 2026-12-27.</p>
-<p>When a spending limit applies, Tollarch refuses provider-hosted search with <code>400 request_cost_unbounded</code>, even with <code>max_uses</code>. The provider can count search results again on later turns, so the context window cannot cap the total input charge. Use <code>POST /v1/search</code> with a group grant instead. Callers without a limit and models exempt from limits can use provider-hosted search.</p>
-<p>Tollarch prices Anthropic <code>web_search_20250305</code> and <code>web_search_20260209</code> and OpenAI Responses <code>web_search</code> on direct USD routes. Other versions, including <code>web_search_20260318</code> and <code>web_search_preview</code>, have no price in Tollarch. The account’s cost factor applies to the standard fee just as it does to tokens. Subscription and free-pool accounts count no additional per-search charge. There is no separate search price setting.</p>
-<p>A missing report, a relay or an unsupported price leaves a separate <code>unpriced_search_fee</code> marker in the dimensions. When token costs are settled, <code>charge</code>, <code>cost_status</code> and the billing CSV’s <code>x_tollarch_charge</code> show that marker. Otherwise they describe the missing token usage or price. Known token costs still count toward limits. Totals count these requests among incomplete costs. On an interrupted stream, reported searches still contribute to the subtotal. A zero at the start of a Messages stream needs a final <code>message_stop</code>. If some Responses search calls failed or lack an action, Tollarch charges the completed searches and flags the missing fee. Opening a page or finding text on it adds no search fee. A complete Responses output without a <code>web_search_call</code> and a complete Messages reply with <code>server_tool_use: null</code> also count as zero. In management request records, read <code>cost_status</code> even when <code>cost_pending</code> is false. The value <code>unpriced_search_fee</code> means the settled amount excludes the search fee.</p>
+<p>Tollarch includes built-in catalog pricing rules for verified direct supplier endpoints:</p>
+<table>
+<thead>
+<tr>
+<th>Supplier</th>
+<th>Protocol</th>
+<th>Tool(s)</th>
+<th>Unit &amp; price</th>
+<th>Wire cap field</th>
+<th>Default cap</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool">Anthropic</a></td>
+<td><code>anthropic</code></td>
+<td><code>web_search_20250305</code>, <code>web_search_20260209</code>, <code>web_search_20260318</code></td>
+<td><code>per_call</code>, <code>$0.01</code> (<code>$10 / 1,000</code>, USD)</td>
+<td><code>max_uses</code></td>
+<td><code>8</code></td>
+</tr>
+<tr>
+<td><a href="https://developers.openai.com/api/docs/guides/tools-web-search">OpenAI</a></td>
+<td><code>openai-responses</code></td>
+<td><code>web_search</code></td>
+<td><code>per_call</code>, <code>$0.01</code> (<code>$10 / 1,000</code>, USD)</td>
+<td><code>max_tool_calls</code></td>
+<td><code>8</code></td>
+</tr>
+<tr>
+<td><a href="https://api-docs.deepseek.com/">DeepSeek</a></td>
+<td><code>openai-responses</code></td>
+<td><code>web_search</code></td>
+<td><code>per_call</code>, <code>$0</code> (explicit USD)</td>
+<td><code>max_tool_calls</code></td>
+<td><code>8</code></td>
+</tr>
+<tr>
+<td><a href="https://ai.google.dev/gemini-api/docs/pricing">Gemini</a></td>
+<td><code>gemini</code></td>
+<td><code>google_search</code></td>
+<td><code>per_query</code>, <code>$0.014</code> (<code>$14 / 1,000</code>, USD)</td>
+<td>none</td>
+<td><code>10</code></td>
+</tr>
+<tr>
+<td><a href="https://help.aliyun.com/zh/model-studio/web-search">Alibaba Cloud Model Studio (China)</a> (<code>alibaba-cn</code>, <code>alibaba-coding-plan-cn</code>)</td>
+<td><code>openai-chat</code></td>
+<td><code>enable_search</code></td>
+<td><code>per_call</code>, <code>¥0.004</code> (<code>¥4 / 1,000</code>, CNY)</td>
+<td>none</td>
+<td><code>10</code></td>
+</tr>
+</tbody>
+</table>
+<p>Sources checked 2026-12-30. Global Alibaba Cloud endpoints stay unpriced by default. The account’s cost factor applies to catalog search fees just as it does to tokens. Subscription and free-pool accounts settle search at zero marginal charge.</p>
+<p>Administrators can also set a per-deployment or per-account <code>rate_card.search_per_call_microdollars</code> override (for Gemini <code>google_search</code>, the override applies per query, matching <code>per_query</code> billing). On custom <code>openai-responses</code> relays with a search rate override, Tollarch injects <code>max_tool_calls</code> under spending limits; the relay must honor that field to prevent overdraft.</p>
+<p>When a spending limit applies, Tollarch allows recognized, priced, same-protocol hosted search tools using a bounded pessimistic hold:</p>
+<p><code>hold = token_hold(base_input + cap × context_buffer_tokens_per_search, output, copies) + cap × copies × unit_fee</code></p>
+<ul>
+<li>For wire-capped tools (<code>max_uses</code>, <code>max_tool_calls</code>), Tollarch honors a caller-supplied cap up to <code>hosted_search.max_cap</code>, or injects <code>default_cap</code> only when a spending limit holds the request.</li>
+<li>For non-wire-capped tools (<code>google_search</code>, <code>enable_search</code>), Tollarch reserves using the empirical default cap (<code>10</code>, or <code>hosted_search.default_cap</code>) when <code>hosted_search.strict_zero_overdraft</code> is <code>false</code> (default), or refuses with <code>400 request_cost_unbounded</code> when <code>true</code>. On Bailian, <code>search_options</code> can affect actual upstream call counts, so enable <code>strict_zero_overdraft</code> if you require a hard provider-enforced cap.</li>
+<li>Token rates and positive search fees must share the same currency; mismatches fail closed with <code>400 request_cost_unbounded</code>.</li>
+<li>Automatic search models (<code>sonar</code>, <code>sonar-*</code>, <code>:online</code>, <code>openrouter/fusion</code>, <code>openrouter/fusion-*</code>, <code>gpt-4o-search</code>, <code>gpt-4o-mini-search</code>, <code>gpt-5-search-api</code>, <code>*-search-api</code>, <code>*-search-preview</code>), unpriced relays or tool versions (such as <code>web_search_preview</code>), mixed or vendor-specific search declarations, server-state handles, remote MCP servers, and cross-protocol search requests are refused with <code>400 request_cost_unbounded</code>. Use <code>POST /v1/search</code> with a group grant for lower cost, cross-model use, or failover.</li>
+<li>Once a hosted search attempt leaves the gateway, Tollarch never replays or fails over to another candidate.</li>
+</ul>
+<p>Configure bounds under <code>hosted_search</code> in YAML or via environment variables:</p>
+<table>
+<thead>
+<tr>
+<th>Setting (YAML / env)</th>
+<th>Default</th>
+<th>Allowed range</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>hosted_search.default_cap</code> / <code>TOLLARCH_HOSTED_SEARCH_DEFAULT_CAP</code></td>
+<td><code>8</code> (wire-capped) / <code>10</code> (non-wire-capped)</td>
+<td><code>1</code>–<code>max_cap</code></td>
+</tr>
+<tr>
+<td><code>hosted_search.max_cap</code> / <code>TOLLARCH_HOSTED_SEARCH_MAX_CAP</code></td>
+<td><code>20</code></td>
+<td><code>1</code>–<code>100</code></td>
+</tr>
+<tr>
+<td><code>hosted_search.context_buffer_tokens_per_search</code> / <code>TOLLARCH_HOSTED_SEARCH_CONTEXT_BUFFER_TOKENS</code></td>
+<td><code>8192</code></td>
+<td><code>0</code>–<code>262144</code></td>
+</tr>
+<tr>
+<td><code>hosted_search.strict_zero_overdraft</code> / <code>TOLLARCH_HOSTED_SEARCH_STRICT_ZERO_OVERDRAFT</code></td>
+<td><code>false</code></td>
+<td><code>true</code> / <code>false</code></td>
+</tr>
+</tbody>
+</table>
+<p>Anthropic Messages reports a cumulative <code>usage.server_tool_use.web_search_requests</code>. OpenAI Responses reports completed <code>web_search_call</code> items with action <code>search</code> (repeated item IDs count once). Gemini extracts the query count from <code>groundingMetadata.webSearchQueries</code> without storing query text.</p>
+<p>A missing report, a relay without a price, or an unsupported price leaves a separate <code>unpriced_search_fee</code> marker in the dimensions. When token costs are settled, <code>charge</code>, <code>cost_status</code> and the billing CSV’s <code>x_tollarch_charge</code> show that marker. Otherwise they describe the missing token usage or price. Known token costs still count toward limits. Totals count these requests among incomplete costs. On an interrupted stream, reported searches still contribute to the subtotal. A zero at the start of a Messages stream needs a final <code>message_stop</code>. If some Responses search calls failed or lack an action, Tollarch charges the completed searches and flags the missing fee. Opening a page or finding text on it adds no search fee. A complete Responses output without a <code>web_search_call</code> and a complete Messages reply with <code>server_tool_use: null</code> also count as zero. In management request records, read <code>cost_status</code> even when <code>cost_pending</code> is false. The value <code>unpriced_search_fee</code> means the settled amount excludes the search fee.</p>
 <h2 id="3-member-self-inspection-tools-mcp-skills">3. Member Self-Inspection, Tools, MCP &amp; Skills</h2>
 <table>
 <thead>
@@ -1688,7 +1784,7 @@ retains only the ID in tab storage.</p>
 <tr>
 <td><code>GET /portal/api/models</code></td>
 <td>Signed-in portal session</td>
-<td><code>200</code> with the member's granted <code>models</code>, <code>soft_budget</code> summary, and <code>show_providers</code>. When a spending limit leaves the list empty for lack of a usable price, administrator sessions and administrator keys from the configuration file get <code>price_blocked: true</code> and <code>price_block_reason</code>. Set a model price in Models for <code>price</code>, set an exchange rate in Settings for <code>exchange_rate</code>, or edit the provider configuration for <code>config_price</code>. Members get neither field. Each model includes its <code>model_type</code>, when a catalog knows it, and its token <code>price</code> (and <code>prices_by_provider</code> for multi-provider managed models when <code>show_providers</code> is <code>true</code>). A model whose price is missing, or has no exchange rate, is left out while a limit of the member or of a group needs the price. <code>video</code> says whether the member can send a clip to the model; see below. <code>GET /v1/models</code> also counts the amount of the key that asks, so such a key can list fewer models than this page shows.</td>
+<td><code>200</code> with the member's granted <code>models</code>, <code>soft_budget</code> summary, and <code>show_providers</code>. When a spending limit leaves the list empty for lack of a usable price, administrator sessions and administrator keys from the configuration file get <code>price_blocked: true</code> and <code>price_block_reason</code>. Set a model price in Models for <code>price</code>, set an exchange rate in Settings for <code>exchange_rate</code>, or edit the provider configuration for <code>config_price</code>. Members get neither field. Each model includes its <code>model_type</code>, when a catalog knows it, and its token <code>price</code> (and <code>prices_by_provider</code> for multi-provider managed models when <code>show_providers</code> is <code>true</code>). <code>codex_web_search</code> is <code>true</code> when every ready route (and every primary and fallback target of a fixed slot, failing closed when any target has no enabled route) supports bounded direct or search-priced Responses <code>web_search</code> under spending limits. A model whose price is missing, or has no exchange rate, is left out while a limit of the member or of a group needs the price. <code>video</code> says whether the member can send a clip to the model; see below. <code>GET /v1/models</code> also counts the amount of the key that asks, so such a key can list fewer models than this page shows.</td>
 </tr>
 <tr>
 <td><code>POST /portal/api/connect-codes</code></td>
@@ -1723,7 +1819,7 @@ retains only the ID in tab storage.</p>
 <tr>
 <td><code>POST /connect/exchange</code></td>
 <td>JSON <code>{"code":"…","hostname":"laptop","client":"codex"}</code>; client is <code>claude</code>, <code>codex</code>, or <code>api</code></td>
-<td><code>201</code> with <code>key</code>, <code>models</code> (callable IDs and protocols), <code>claude</code> and <code>codex</code> (paths, snippets and omission reasons), and <code>examples</code> (curl, Python OpenAI SDK and Node). <code>model</code> and, for Claude Code, <code>opus_model</code>, <code>sonnet_model</code>, <code>haiku_model</code> and <code>subagent_model</code> are optional. What is not named gets the model that <strong>Client setup</strong> recommends.</td>
+<td><code>201</code> with <code>key</code>, <code>models</code> (callable IDs, protocols, and <code>codex_web_search</code>), <code>claude</code> and <code>codex</code> (paths, snippets and omission reasons), and <code>examples</code> (curl, Python OpenAI SDK and Node). <code>model</code> and, for Claude Code, <code>opus_model</code>, <code>sonnet_model</code>, <code>haiku_model</code> and <code>subagent_model</code> are optional. What is not named gets the model that <strong>Client setup</strong> recommends.</td>
 </tr>
 <tr>
 <td><code>GET /connect.sh</code></td>
@@ -1793,7 +1889,7 @@ retains only the ID in tab storage.</p>
 <p>A connect code is a bearer credential for the member who issued it. Keep it private, send it only in the exchange body, and use HTTPS. Exchange returns the new key once with <code>Cache-Control: no-store</code>; its display name is <code>&lt;hostname&gt;-&lt;client&gt;</code>. Invalid, expired and redeemed codes return <code>401</code>. After 20 failed exchanges in a minute, the gateway returns <code>429</code> for that IPv4 address or IPv6 <code>/64</code>. Clients behind one proxy may share the limit. Successful exchanges do not count. Script download and exchange require an explicit <code>public_url</code>; HTTP exchange responses include a warning.</p>
 <p>Sign-out and account offboarding revoke unused connect codes. To find keys created by exchange in the configuration audit, filter by <code>action=connect_code.exchange</code> and <code>target_kind=api_key</code>; <code>target_id</code> is the personal key ID.</p>
 <p>For automatic setup, copy the returned command (for example, <code>curl --proto '=https' -fsS 'https://tollarch.example/connect.sh' | sh -s 3&lt;/dev/tty</code>) which signs in through the browser when it installs the current <code>tollarch</code>. To use the code instead, download the script and pass the code through stdin, or provide <code>TOLLARCH_CONNECT_CODE</code> through the environment. Without <code>/dev/tty</code> (for example, with <code>ssh -T</code> or in CI), download the script and pass the code on stdin. Do not include the code in argv. For local HTTP setup, download the script and explicitly pass <code>--allow-http</code> only on a trusted network. If both clients are installed, append <code>-- --client claude</code> or <code>-- --client codex</code> to the command. The installer uses Python 3, backs up existing files before writing, and stops if it detects edited Tollarch settings unless <code>--force</code> is set. For Codex, the key is in <code>~/.codex/tollarch.env</code>, and Codex 0.118 or later reads it from there in every terminal. JSON files do not support marker comments; the installer tracks managed JSON keys in its local state file.</p>
-<p>For manual setup, replace <code>&lt;TOLLARCH_API_KEY&gt;</code> in the Claude Code snippet before saving it. The Codex snippet of the exchange and the API examples read <code>TOLLARCH_API_KEY</code> from the environment; <code>tollarch setup codex</code> writes settings that do not need it. Both turn web search off, because a spending limit needs a maximum cost. Codex configuration is omitted if none of the member's granted models can serve the Responses API.</p>
+<p>For manual setup, replace <code>&lt;TOLLARCH_API_KEY&gt;</code> in the Claude Code snippet before saving it. The Codex snippet of the exchange and the API examples read <code>TOLLARCH_API_KEY</code> from the environment; <code>tollarch setup codex</code> writes settings that do not need it. Both keep native web search enabled when every route of the selected model supports bounded direct or search-priced Responses <code>web_search</code> under spending limits, and otherwise write <code>web_search = "disabled"</code>. Codex configuration is omitted if none of the member's granted models can serve the Responses API.</p>
 <hr />
 <h2 id="4-finops-billing-export-observability">4. FinOps Billing Export &amp; Observability</h2>
 <table>

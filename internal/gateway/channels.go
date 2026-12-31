@@ -593,7 +593,7 @@ func (g *Gateway) capabilitiesForRoutes(p *access.Principal, rows []Channel) []C
 		}
 		out = append(out, Capability{ID: id, Kind: "model", Name: clients.Model, Model: c.PublicModel,
 			Plugin: "managed", Provider: "managed", Credential: "org", Available: len(clients.Protocols) != 0,
-			ClientProtocols: clients.Protocols, ClaudeCode: clients.ClaudeCode, Entitled: entitled, ModelProfile: profile, Limits: g.Access.Limits(p, id)})
+			ClientProtocols: clients.Protocols, ClaudeCode: clients.ClaudeCode, CodexWebSearch: clients.CodexWebSearch, Entitled: entitled, ModelProfile: profile, Limits: g.Access.Limits(p, id)})
 	}
 	return out
 }

@@ -2,6 +2,7 @@ package clientcfg
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -9,10 +10,20 @@ import (
 // for env_key and build the settings themselves; what they write is CodexTOML.
 func Codex(base string, models []Model) Config {
 	out := Config{Path: "~/.codex/config.toml"}
-	model := modelFor(models, "openai-responses")
-	if model == "" {
+	var selected *Model
+	for i := range models {
+		if slices.Contains(models[i].Protocols, "openai-responses") {
+			selected = &models[i]
+			break
+		}
+	}
+	if selected == nil {
 		out.Omitted = map[string]string{"client": "No granted model has an available Responses route for Codex."}
 		return out
+	}
+	searchLine := CodexWebSearchOff
+	if selected.CodexWebSearch {
+		searchLine = ""
 	}
 	out.Snippet = fmt.Sprintf(`model = %s
 model_provider = "tollarch"
@@ -22,7 +33,7 @@ name = "Tollarch"
 base_url = %s
 env_key = "TOLLARCH_API_KEY"
 wire_api = "responses"
-`, quoted(model), CodexWebSearchOff, quoted(base+"/v1"))
+`, quoted(selected.ID), searchLine, quoted(base+"/v1"))
 	return out
 }
 

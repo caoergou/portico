@@ -205,6 +205,7 @@ type portalModelDTO struct {
 	CooldownUntil   *time.Time           `json:"cooldown_until,omitempty"`
 	ClientProtocols []string             `json:"client_protocols,omitempty"`
 	ClaudeCode      bool                 `json:"claude_code,omitempty"`
+	CodexWebSearch  bool                 `json:"codex_web_search,omitempty"`
 	FixedName       bool                 `json:"fixed_name,omitempty"`
 	Price           *portalModelPriceDTO `json:"price"`
 }

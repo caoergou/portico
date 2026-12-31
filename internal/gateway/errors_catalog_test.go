@@ -343,6 +343,7 @@ func TestActionableUnsupportedItemAllowlist(t *testing.T) {
 		{"cannot translate server_tool_use content to OpenAI Chat Completions", "服务端工具调用块（server_tool_use）"},
 		{"cannot translate tool_result image content to OpenAI Chat Completions", "工具结果中的图片（tool_result）"},
 		{"cannot translate invalid image source to OpenAI Chat Completions", "无效的图片来源"},
+		{"cannot translate server tool web_search_20260318 to OpenAI Chat Completions", "联网搜索工具（web_search）"},
 		{"cannot translate server tool web_search_PRIVATE to OpenAI Chat Completions", ""},
 		{"cannot translate image content PRIVATE to OpenAI Chat Completions", ""},
 	} {
@@ -350,9 +351,22 @@ func TestActionableUnsupportedItemAllowlist(t *testing.T) {
 		writeActionableError(&statusWriter{ResponseWriter: w, errorLang: "zh-CN"}, 400,
 			"unsupported_request_format", "invalid_request_error", false, errors.New(tc.diagnostic))
 		body := readActionable(t, w, 400, "unsupported_request_format")
+		wantParam := "messages"
+		if tc.diagnostic == "cannot translate server tool web_search_20260318 to OpenAI Chat Completions" {
+			wantParam = "tools"
+		}
 		if strings.Contains(w.Body.String(), "PRIVATE") || (tc.want == "" && body["param"] != nil) ||
-			(tc.want != "" && (body["param"] != "messages" || !strings.Contains(body["message"].(string), tc.want))) {
+			(tc.want != "" && (body["param"] != wantParam || !strings.Contains(body["message"].(string), tc.want))) {
 			t.Fatalf("incorrect unsupported item: %s", w.Body)
+		}
+		if tc.diagnostic == "cannot translate server tool web_search_20260318 to OpenAI Chat Completions" {
+			wen := httptest.NewRecorder()
+			writeActionableError(&statusWriter{ResponseWriter: wen, errorLang: "en"}, 400,
+				"unsupported_request_format", "invalid_request_error", false, errors.New(tc.diagnostic))
+			enBody := readActionable(t, wen, 400, "unsupported_request_format")
+			if enBody["param"] != "tools" || !strings.Contains(enBody["message"].(string), "web_search") {
+				t.Fatalf("incorrect English unsupported item for web_search_20260318: %s", wen.Body)
+			}
 		}
 		if tc.want != "" {
 			t.Logf("unsupported response: %s", w.Body)

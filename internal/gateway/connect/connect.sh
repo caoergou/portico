@@ -417,17 +417,18 @@ claude_keys = {'ANTHROPIC_BASE_URL', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_MODEL',
                'ANTHROPIC_DEFAULT_HAIKU_MODEL', 'CLAUDE_CODE_SUBAGENT_MODEL'}
 
 
-# Codex adds web search to every request. Its cost has no maximum, so a spending limit refuses it.
+# Codex disables web search by default for cross-protocol and unpriced routes.
 web_search_off = 'web_search = "disabled"\n'
 
 
-def codex_toml(model):
-    """The same text as CodexTOML in internal/clientcfg; a test compares them."""
+def codex_toml(model, keep_web_search=False):
+    """The same text as CodexTOML/CodexTOMLWithWebSearch in internal/clientcfg; a test compares them."""
     command, args, wait = 'sh', ['-c', '. "$HOME/.codex/tollarch.env" && printf %s "$TOLLARCH_API_KEY"'], ''
     if windows:
         command, wait = 'powershell', 'timeout_ms = 15000\n'
         args = ['-NoProfile', '-NonInteractive', '-Command', 'Get-Content -Raw (Join-Path $HOME .codex/tollarch.env)']
-    return (f'model = {json.dumps(model)}\nmodel_provider = "tollarch"\n{web_search_off}\n[model_providers.tollarch]\nname = "Tollarch"\n'
+    search_line = '' if keep_web_search else web_search_off
+    return (f'model = {json.dumps(model)}\nmodel_provider = "tollarch"\n{search_line}\n[model_providers.tollarch]\nname = "Tollarch"\n'
             f'base_url = {json.dumps(base + "/v1")}\nwire_api = "responses"\n\n[model_providers.tollarch.auth]\n'
             f'command = {json.dumps(command)}\nargs = {json.dumps(args)}\n{wait}')
 
@@ -539,6 +540,18 @@ def keeps_web_search(raw):
     return web_search in found and not (match and match[4][1:-1] == 'disabled')
 
 
+def manual_web_search_disabled(raw):
+    """Whether config.toml has a member-written web_search = disabled line without a Tollarch marker."""
+    lines = (raw or b'').decode().splitlines(keepends=True)
+    _, found = toml_locations(lines)
+    if web_search not in found:
+        return False
+    i, match = found[web_search]
+    if not match or match[4][1:-1] != 'disabled':
+        return False
+    return not (i and lines[i-1].startswith('# tollarch: written by Tollarch'))
+
+
 def toml_merge(raw, snippet):
     lines = (raw or b'').decode().splitlines(keepends=True)
     starts, found = toml_locations(lines)
@@ -550,6 +563,12 @@ def toml_merge(raw, snippet):
         i, _ = found['model_providers.tollarch', 'env_key']
         lines[i] = ''
         if i and lines[i-1] == marker:
+            lines[i-1] = ''
+    # Remove only a previous Tollarch-written web_search = "disabled" line when switching to a bounded model.
+    if web_search not in wanted and web_search in found:
+        i, old = found[web_search]
+        if old and old[4][1:-1] == 'disabled' and i and lines[i-1].startswith('# tollarch: written by Tollarch'):
+            lines[i] = ''
             lines[i-1] = ''
     inserts = {}
     for (section, key), (_, new) in wanted.items():
@@ -632,7 +651,7 @@ def read_code():
             print(file=sys.stderr)
 
 
-def validate_snippet(snippet):
+def validate_snippet(snippet, keep_web_search=False):
     def model_name(value):
         return isinstance(value, str) and re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._:/-]{0,254}', value)
 
@@ -653,7 +672,7 @@ def validate_snippet(snippet):
     if client == 'claude':
         return snippet
     # 只合并校验后的值，避免将响应里的 TOML 语法写入配置。
-    return codex_toml(values['model'])
+    return codex_toml(values['model'], keep_web_search)
 
 
 def write_group(changes, before):
@@ -710,7 +729,20 @@ def main():
     snippet = response[client].get('snippet')
     if not snippet or not re.fullmatch(r'tla_[A-Za-z0-9_-]+', key):
         raise SetupError('No usable config returned. Check model grants and revoke the unused key in the portal.')
-    snippet = validate_snippet(snippet)
+    bounded_search = False
+    if client == 'codex':
+        _, prelim_found = toml_locations(snippet.splitlines(keepends=True))
+        m_entry = prelim_found.get(('', 'model'))
+        chosen_id = ''
+        if m_entry and m_entry[1]:
+            raw_m = m_entry[1][4]
+            chosen_id = raw_m[1:-1] if raw_m[0] == "'" else json.loads(raw_m)
+        models_list = response.get('models')
+        bounded_search = any(
+            isinstance(m, dict) and m.get('id') == chosen_id and m.get('codex_web_search') is True
+            for m in (models_list if isinstance(models_list, list) else [])
+        )
+    snippet = validate_snippet(snippet, bounded_search)
     merged, _, managed = merge(old[config], snippet, key)
     changes = {config: merged}
     if client == 'codex':
@@ -740,8 +772,13 @@ def main():
         note = ('Needs Codex 0.118 or later. If codex exec prints "failed to refresh available models", ignore it; '
                 'the answer still comes.')
         if not keeps_web_search(old[config]):
-            note += (' Web search is off unless you set web_search = "live" in ~/.codex/config.toml, '
-                     'because a spending limit needs a maximum cost.')
+            if bounded_search and not manual_web_search_disabled(old[config]):
+                note += (' Native web search stays enabled; under a spending limit Tollarch caps search calls '
+                         'automatically. For lower cost or cross-model failover, use POST /v1/search.')
+            else:
+                note += (' Web search is off unless you set web_search = "live" in ~/.codex/config.toml '
+                         '(cross-protocol or unpriced search routes reject it under a spending limit; priced direct '
+                         'OpenAI/DeepSeek Responses models allow it).')
         print('Note:', note)
         print('Verify: codex exec --skip-git-repo-check "hi"')
 
