@@ -91,8 +91,15 @@ async function publishWithPrices(account: Account, models: string[], priced: str
   checkWrite(current)
   const final = await nativePublish(updated, models, true, baseModels, groups)
   for (const item of final.results) {
-    if (priced.includes(item.upstream_model) && item.deployments.some(d => d.status === "reenabled") &&
-        item.groups_status === "unchanged" && (groups ?? final.connection.default_groups)?.length) item.groups_status = "review"
+    if (!priced.includes(item.upstream_model)) continue
+    const passed = item.deployments.some(d => d.status === "enabled" || d.status === "reenabled")
+    // The staging publish above created these routes disabled only to set their
+    // prices. The probe publish sees them as existing disabled routes and calls
+    // them re-enabled; for the administrator this is their first enable.
+    for (const deployment of item.deployments) {
+      if (deployment.status === "reenabled") deployment.status = "enabled"
+    }
+    if (passed && item.groups_status === "unchanged" && (groups ?? final.connection.default_groups)?.length) item.groups_status = "review"
   }
   return final
 }

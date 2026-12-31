@@ -45,18 +45,51 @@ describe("provider actions", () => {
   it("sets cache-preserving prices on staged routes before probing, without altering other models", async () => {
     const price = { currency: "USD", input_microdollars_per_1m: 5, output_microdollars_per_1m: 7, cache_read_microdollars_per_1m: 0 }
     const deployment = { id: "one", upstream_model: "first", public_model: "first", enabled: false, revision: 1 }
+    const staged = new Set<string>()
     const network = fake((path, body) => {
       if (!path.endsWith("/publish")) return { ...body, revision: 6 }
-      return { connection: { ...account, revision: body.probe ? 7 : 5, deployments: [{ ...deployment, enabled: body.probe }] },
-        results: (body.models as string[]).map(name => ({ upstream_model: name, public_model: name, groups_status: "unchanged",
-          deployments: [{ status: body.probe ? "reenabled" : "staged" }] })) }
+      const probe = body.probe === true
+      return { connection: { ...account, revision: probe ? 7 : 5, deployments: [{ ...deployment, enabled: probe }] },
+        results: (body.models as string[]).map(name => {
+          const existed = staged.has(name)
+          if (!probe) staged.add(name)
+          return { upstream_model: name, public_model: name, groups_status: "unchanged",
+            deployments: [{ status: probe ? (existed ? "reenabled" : "enabled") : "staged" }] }
+        }) }
     })
     const result = await publish(account, ["first", "second"], new Map([["first", price]]))
     expect(network.mock.calls.map(c => c[1].method)).toEqual(["POST", "PUT", "POST"])
     expect(JSON.parse(network.mock.calls[0][1].body)).toMatchObject({ revision: 4, models: ["first"], probe: false })
     expect(JSON.parse(network.mock.calls[1][1].body)).toMatchObject({ revision: 5, deployments: [{ ...deployment, rate_card: price }] })
     expect(JSON.parse(network.mock.calls[2][1].body)).toMatchObject({ revision: 6, models: ["first", "second"], probe: true })
+    // The route staged for its price is enabled for the first time in this save.
+    expect(result.results.map(r => [r.upstream_model, r.deployments[0].status])).toEqual([["first", "enabled"], ["second", "enabled"]])
     expect(result.results.map(r => r.groups_status)).toEqual(["review", "unchanged"])
+  })
+
+  it("keeps a saved disabled route reported as re-enabled beside a priced new one", async () => {
+    const price = { currency: "USD", input_microdollars_per_1m: 5, output_microdollars_per_1m: 7 }
+    const saved = { id: "saved", name: "saved", public_model: "saved", upstream_model: "saved", protocol: "openai-chat", priority: 0, revision: 3, enabled: false }
+    const owner = { ...account, deployments: [saved] }
+    const staged = new Set<string>()
+    const network = fake((path, body) => {
+      if (!path.endsWith("/publish")) return { ...body, revision: 9 }
+      const probe = body.probe === true
+      return { connection: { ...owner, revision: probe ? 10 : 5, deployments: [...owner.deployments,
+          { id: "fresh", name: "fresh", public_model: "fresh", upstream_model: "fresh", protocol: "openai-chat", priority: 0, revision: probe ? 2 : 1, enabled: probe }] },
+        results: (body.models as string[]).map(name => {
+          const existed = staged.has(name) || name === "saved"
+          if (!probe) staged.add(name)
+          return { upstream_model: name, public_model: name, groups_status: "unchanged",
+            deployments: [{ protocol: "openai-chat", status: probe ? (existed ? "reenabled" : "enabled") : "staged" }] }
+        }) }
+    })
+    const result = await publish(owner, ["fresh", "saved"], new Map([["fresh", price]]))
+    expect(result.results.map(r => [r.upstream_model, r.deployments[0].status, r.groups_status])).toEqual([
+      ["fresh", "enabled", "review"],
+      ["saved", "reenabled", "unchanged"],
+    ])
+    expect(network).toHaveBeenCalledTimes(3)
   })
 
   it("exposes only a blocked-address classification and request ID, allowing an explicit sync retry", async () => {
