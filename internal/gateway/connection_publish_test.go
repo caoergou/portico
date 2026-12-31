@@ -199,9 +199,10 @@ func TestPublishExplicitGroupsAndExistingNamesKeepGrants(t *testing.T) {
 			}
 			deps, _ := result["deployments"].([]any)
 			dep, _ := deps[0].(map[string]any)
-			// The fixture's deployment exists but is disabled, so publishing re-enables it.
-			if len(deps) != 1 || dep["status"] != "reenabled" {
-				t.Fatalf("existing deployment must be re-enabled, not recreated: %s", raw)
+			// The fixture's deployment exists but was never enabled, so publishing
+			// enables it for the first time instead of recreating it.
+			if len(deps) != 1 || dep["status"] != "enabled" {
+				t.Fatalf("existing deployment must be enabled, not recreated: %s", raw)
 			}
 		case "model-c":
 			if result["groups_status"] != "applied" {

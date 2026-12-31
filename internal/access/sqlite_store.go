@@ -272,6 +272,7 @@ type DeploymentRecord struct {
 	RateCardID             *string
 	SoftBudgetMicrodollars *int64
 	Enabled                bool
+	EverEnabled            bool // enabled at least once; see Deployment.EverEnabled
 	OffWithSupplier        bool // turned off together with its supplier, not on its own
 	// OfficialList and OfficialModel name the entry of a price list that an
 	// administrator chose. PriceOpen marks a route that a version without this
@@ -1637,6 +1638,13 @@ func upsertChannelDialectTx(ctx context.Context, dialect db.Dialect, tx *sql.Tx,
 		if _, err := tx.ExecContext(ctx, db.Rebind(dialect, offWrite), d.ID); err != nil {
 			return err
 		}
+		everWrite := `DELETE FROM deployments_ever_enabled WHERE deployment_id = ?`
+		if d.EverEnabled || d.Enabled {
+			everWrite = `INSERT INTO deployments_ever_enabled (deployment_id) VALUES (?) ON CONFLICT(deployment_id) DO NOTHING`
+		}
+		if _, err := tx.ExecContext(ctx, db.Rebind(dialect, everWrite), d.ID); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -1769,6 +1777,7 @@ func (s *SQLiteStore) ListChannels(ctx context.Context) ([]ChannelRecord, error)
 		SELECT d.id, d.channel_id, d.name, d.protocol, d.public_model, d.upstream_model, COALESCE(bm.base_model, ''), d.base_path,
 		       d.priority, d.weight, d.input_modalities_json, d.rate_card_id, d.soft_budget_microdollars,
 		       d.enabled, CASE WHEN so.deployment_id IS NULL THEN 0 ELSE 1 END,
+		       CASE WHEN ee.deployment_id IS NULL THEN 0 ELSE 1 END,
 		       CASE WHEN op.deployment_id IS NULL THEN 1 ELSE 0 END, COALESCE(op.list, ''), COALESCE(op.model, ''),
 		       d.revision, d.archived_at, d.created_at, d.updated_at
 		FROM deployments d
@@ -1776,6 +1785,7 @@ func (s *SQLiteStore) ListChannels(ctx context.Context) ([]ChannelRecord, error)
 		LEFT JOIN deployment_official_prices op ON op.deployment_id = d.id
 			AND op.upstream_model = d.upstream_model AND op.base_model = COALESCE(bm.base_model, '')
 		LEFT JOIN deployments_off_with_supplier so ON so.deployment_id = d.id
+		LEFT JOIN deployments_ever_enabled ee ON ee.deployment_id = d.id
 		ORDER BY d.channel_id ASC, d.priority DESC, d.id ASC
 	`)
 	if err != nil {
@@ -1790,6 +1800,7 @@ func (s *SQLiteStore) ListChannels(ctx context.Context) ([]ChannelRecord, error)
 			rateID                     sql.NullString
 			softBudget                 sql.NullInt64
 			enabled, offWithSupplier   int
+			everEnabled                int
 			priceOpen                  int
 			rev                        int64
 			archived, created, updated sql.NullString
@@ -1797,11 +1808,14 @@ func (s *SQLiteStore) ListChannels(ctx context.Context) ([]ChannelRecord, error)
 		if err := dRows.Scan(
 			&d.ID, &d.ChannelID, &d.Name, &d.Protocol, &d.PublicModel, &d.UpstreamModel, &d.BaseModel, &d.BasePath,
 			&d.Priority, &d.Weight, &modsRaw, &rateID, &softBudget,
-			&enabled, &offWithSupplier, &priceOpen, &d.OfficialList, &d.OfficialModel, &rev, &archived, &created, &updated,
+			&enabled, &offWithSupplier, &everEnabled, &priceOpen, &d.OfficialList, &d.OfficialModel, &rev, &archived, &created, &updated,
 		); err != nil {
 			return nil, err
 		}
 		d.OffWithSupplier, d.PriceOpen = offWithSupplier != 0, priceOpen != 0
+		// A route that is on now has been enabled at least once, even when it
+		// was saved before deployments_ever_enabled existed.
+		d.EverEnabled = everEnabled != 0 || enabled != 0
 		if modsRaw != "" {
 			if err := json.Unmarshal([]byte(modsRaw), &d.InputModalities); err != nil {
 				return nil, fmt.Errorf("invalid deployment %q input_modalities_json: %w", d.ID, err)

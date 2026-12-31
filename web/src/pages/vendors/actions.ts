@@ -9,7 +9,8 @@ export const validSnapshot = (s: Snapshot) => Array.isArray(s.upstream) && s.ups
 export const validAccount = (a: Account) =>
   typeof a.id === "string" && !!a.id && typeof a.name === "string" && typeof a.base_url === "string" &&
   Number.isSafeInteger(a.revision) && a.revision > 0 && Array.isArray(a.deployments) &&
-  a.deployments.every(d => !!d.id && !!d.public_model && !!d.upstream_model && Number.isSafeInteger(d.revision)) &&
+  a.deployments.every(d => !!d.id && !!d.public_model && !!d.upstream_model && Number.isSafeInteger(d.revision) &&
+    (d.ever_enabled === undefined || typeof d.ever_enabled === "boolean")) &&
   (a.default_groups === null || Array.isArray(a.default_groups)) && (!a.sync_state || validSnapshot(a.sync_state))
 
 export const validDirectory = (data: Directory) =>
@@ -272,6 +273,10 @@ async function activate(account: Account, deployments: Route[], results: Outcome
   }
 }
 
+// A route the gateway reports as never enabled is enabled for the first time.
+// Older gateways do not send ever_enabled and keep their re-enabled wording.
+const enabledStatus = (route: Route) => route.ever_enabled === false ? "enabled" : "reenabled"
+
 // Test the disabled routes of one provider row and enable those that pass, without
 // touching other rows or changing grants. Each API format reports its own result,
 // so a row where only some formats pass says so.
@@ -288,7 +293,7 @@ export async function retryRoute(account: Account, route: Route | Route[], curre
   return activate(account, deployments, [{ public_model: routes[0].public_model, upstream_model: routes[0].upstream_model,
     groups_status: "unchanged", deployments: routes.map(r => {
       const result = results.get(r)!
-      return { ...result, status: result.status === "enabled" ? "reenabled" : result.status }
+      return { ...result, status: result.status === "enabled" ? enabledStatus(r) : result.status }
     }) }])
 }
 
@@ -316,7 +321,7 @@ export async function retestModels(account: Account, models: string[], desired: 
       groups_status: desired.length && own.some(r => passed.has(r)) ? "review" : "unchanged",
       deployments: own.map(r => {
         const result = probes[routes.indexOf(r)]
-        return result.status === "enabled" ? { ...result, status: "reenabled" } : result
+        return result.status === "enabled" ? { ...result, status: enabledStatus(r) } : result
       }) }
   })
   return activate(account, account.deployments.map(d => passed.has(d) ? { ...d, enabled: true } : d), results)

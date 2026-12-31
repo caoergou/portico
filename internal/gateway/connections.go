@@ -246,8 +246,11 @@ type Deployment struct {
 	OfficialPrice   *pricing.OfficialLink `json:"official_price,omitempty"`
 	InputModalities []string              `json:"input_modalities,omitempty"`
 	Enabled         bool                  `json:"enabled"`
-	Revision        uint64                `json:"revision"`
-	BasePath        string                `json:"base_path,omitempty"`
+	// EverEnabled records that the route has been enabled at least once, so a
+	// retest can tell a route that never ran from one that was paused.
+	EverEnabled bool   `json:"ever_enabled"`
+	Revision    uint64 `json:"revision"`
+	BasePath    string `json:"base_path,omitempty"`
 }
 
 type secretUpdate struct {
@@ -753,7 +756,7 @@ func (c Connection) channel(d Deployment) (Channel, error) {
 
 func deploymentFromChannel(c Channel) Deployment {
 	return Deployment{OfficialPrice: c.OfficialPrice, priceOpen: c.priceOpen, ID: c.ID, Name: c.Name, Protocol: c.Protocol, PublicModel: c.PublicModel, UpstreamModel: c.UpstreamModel, BaseModel: strings.TrimSpace(c.BaseModel),
-		Priority: c.Priority, Weight: c.Weight, RateCard: c.RateCard, InputModalities: slices.Clone(c.InputModalities), Enabled: c.Enabled, Revision: c.Revision}
+		Priority: c.Priority, Weight: c.Weight, RateCard: c.RateCard, InputModalities: slices.Clone(c.InputModalities), Enabled: c.Enabled, EverEnabled: c.Enabled, Revision: c.Revision}
 }
 
 func singleConnection(id string, rev uint64, c Channel) Connection {
@@ -858,6 +861,7 @@ func persistedConnection(rec access.ChannelRecord, later laterValues) Connection
 			InputModalities:        inputs,
 			laterInputs:            laterInputs,
 			Enabled:                d.Enabled,
+			EverEnabled:            d.EverEnabled || d.Enabled,
 			Revision:               d.Revision,
 			BasePath:               d.BasePath,
 		})
@@ -1632,6 +1636,7 @@ func commitRenameRepo(ctx context.Context, repo access.ConfigRepository, expecte
 				RateCardID:             cloneStrPtr(d.rateCardID),
 				SoftBudgetMicrodollars: cloneInt64Ptr(d.softBudgetMicrodollars),
 				Enabled:                d.Enabled,
+				EverEnabled:            d.EverEnabled || d.Enabled,
 				OffWithSupplier:        d.offWithSupplier && !d.Enabled,
 				Revision:               d.Revision,
 				ArchivedAt:             cloneTimePtr(d.archivedAt),
@@ -2120,6 +2125,9 @@ func (g *Gateway) prepareDeploymentsWithProxies(c *Connection, previous Connecti
 			d.archivedAt = cloneTimePtr(prior.archivedAt)
 			d.offWithSupplier = prior.offWithSupplier && !d.Enabled
 			d.laterInputs = prior.laterInputs
+			d.EverEnabled = prior.EverEnabled || d.Enabled
+		} else {
+			d.EverEnabled = d.Enabled
 		}
 		d.BaseModel = strings.TrimSpace(d.BaseModel)
 		var peer *pricing.OfficialLink
@@ -2278,6 +2286,7 @@ func (g *Gateway) saveChannelWithSecretAndAudit(c Channel, create bool, upd secr
 		d.createdAt = conn.Deployments[di].createdAt
 		d.offWithSupplier = conn.Deployments[di].offWithSupplier && !d.Enabled
 		d.laterInputs = conn.Deployments[di].laterInputs
+		d.EverEnabled = prevDep.EverEnabled || d.Enabled
 
 		endpointChanged := c.BaseURL != existing.BaseURL
 		secretChanged := upd.apiKey != nil
