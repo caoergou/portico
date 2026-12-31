@@ -451,7 +451,7 @@ func (h *demoHistory) runTasks(ctx context.Context, ledger *meter.Ledger, store 
 		m, row := demoModelNamed(t.model), h.row(t, now())
 		a := m.provider()
 		id, err := ledger.BeginAttempt(meter.WithSource(ctx, meter.Source{IP: row.ClientIP, Version: row.ClientVersion, Origin: row.Origin}), meter.AttemptIntent{
-			RequestID: row.RequestID, UserID: row.User, TeamID: row.TeamID, KeyID: row.KeyID, KeyName: row.Key, Client: row.Client, Capability: row.Capability,
+			RequestID: row.RequestID, UserID: row.User, BillingGroupID: row.BillingGroupID, KeyID: row.KeyID, KeyName: row.Key, Client: row.Client, Capability: row.Capability,
 			Plugin: "channel-" + m.deployment(), ChannelID: a.id, DeploymentID: m.deployment(), RequestedModel: row.RequestedModel, SlotRevision: row.SlotRevision,
 			SessionKeyHash: row.SessionKeyHash, SessionSource: row.SessionSource, UpstreamModel: m.upstream, Protocol: a.protocol, CreatedAt: row.Time})
 		if errors.Is(err, access.ErrSlotConflict) {

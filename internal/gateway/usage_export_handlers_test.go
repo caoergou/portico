@@ -194,6 +194,9 @@ func TestW2C_FocusCSVExportColumnsTruthAndFormulaGuard(t *testing.T) {
 		"/admin/api/usage/export.csv?from=invalid-date",
 		"/admin/api/usage/export.csv?unallocated=1",
 		"/admin/api/usage/export.csv?unallocated=treu",
+		"/admin/api/usage/export.csv?team_id=eng",
+		"/admin/api/usage/billing?month=2026-12&team_id=eng",
+		"/admin/api/usage?team_id=eng",
 	} {
 		badReq := httptest.NewRequest(http.MethodGet, badURL, nil)
 		badReq.AddCookie(aliceCookie)
@@ -209,7 +212,7 @@ func TestW2C_FocusCSVExportColumnsTruthAndFormulaGuard(t *testing.T) {
 	st := e.g.Access.Store()
 	baseTime := time.Date(2026, 12, 3, 14, 0, 0, 0, time.UTC)
 	kindHuman := "human"
-	teamMal := "=CMD|' /C calc'!A0"
+	groupMal := "=CMD|' /C calc'!A0"
 	runMal := "\t=IMPORTXML(\"https://example.com\",\"//a\")"
 
 	// Paid rate_card row: 1,234,567 microdollars -> "1.234567"
@@ -225,7 +228,7 @@ func TestW2C_FocusCSVExportColumnsTruthAndFormulaGuard(t *testing.T) {
 		UpstreamModel:  "gpt-4o",
 		Protocol:       "openai-chat",
 		PrincipalKind:  &kindHuman,
-		TeamID:         &teamMal,
+		BillingGroupID: &groupMal,
 		RunID:          &runMal,
 		CreatedAt:      baseTime,
 	})
@@ -340,6 +343,9 @@ func TestW2C_FocusCSVExportColumnsTruthAndFormulaGuard(t *testing.T) {
 		t.Fatalf("FOCUS column order: %v", records[0])
 	}
 	cols := indexCSVColumns(records[0])
+	if _, ok := cols["x_tollarch_team_id"]; ok {
+		t.Fatalf("FOCUS CSV still exports the old billing group column: %v", records[0])
+	}
 	for _, required := range []string{
 		"BillingPeriodStart", "BillingPeriodEnd", "ChargePeriodStart", "ChargePeriodEnd",
 		"ChargeCategory", "ServiceCategory", "ServiceName", "ProviderName", "PublisherName",
@@ -347,7 +353,7 @@ func TestW2C_FocusCSVExportColumnsTruthAndFormulaGuard(t *testing.T) {
 		"ListCost", "BilledCost", "EffectiveCost", "BillingCurrency",
 		"x_tollarch_request_id", "x_tollarch_user_id", "x_tollarch_key_id", "x_tollarch_deployment_id",
 		"x_tollarch_status", "x_tollarch_price_source", "x_tollarch_cost_pending",
-		"x_tollarch_principal_kind", "x_tollarch_team_id", "x_tollarch_run_id",
+		"x_tollarch_principal_kind", "x_tollarch_billing_group_id", "x_tollarch_run_id",
 		"x_tollarch_native_cost", "x_tollarch_native_currency", "x_tollarch_fx_rate",
 	} {
 		if _, ok := cols[required]; !ok {
@@ -375,7 +381,7 @@ func TestW2C_FocusCSVExportColumnsTruthAndFormulaGuard(t *testing.T) {
 		{"x_tollarch_user_id", "'+SUM(1,2)"},
 		{"x_tollarch_deployment_id", "'-dep-evil"},
 		{"ResourceName", "' =HYPERLINK"},
-		{"x_tollarch_team_id", "'=CMD|"},
+		{"x_tollarch_billing_group_id", "'=CMD|"},
 		{"x_tollarch_run_id", "'\t=IMPORTXML"},
 	} {
 		got := paidRow[cols[injected.col]]
@@ -847,8 +853,8 @@ func TestBillingGroupRequestSnapshot(t *testing.T) {
 		t.Fatalf("model request: %d %s", w.Code, w.Body)
 	}
 	event := limitsLedgerEvent(t, e, w)
-	if derefString(event.TeamID) != "eng" || event.SessionKeyHash == "" || derefString(event.RunID) != event.SessionKeyHash {
-		t.Fatalf("recorded team=%q run=%q, want eng and the task correlation ID", derefString(event.TeamID), derefString(event.RunID))
+	if derefString(event.BillingGroupID) != "eng" || event.SessionKeyHash == "" || derefString(event.RunID) != event.SessionKeyHash {
+		t.Fatalf("recorded billing_group=%q run=%q, want eng and the task correlation ID", derefString(event.BillingGroupID), derefString(event.RunID))
 	}
 }
 
@@ -1080,19 +1086,19 @@ func TestBillingGroupReconcilesGatewayAndFOCUS(t *testing.T) {
 		t.Fatalf("CSV exemption, test or unknown cost missing: %v", byID)
 	}
 	reconcile(all+"&tests=exclude", 90_000_000, 7)
-	if byID[third.RequestID] == nil || derefString(first.TeamID) != "eng" || derefString(second.TeamID) != "design" ||
+	if byID[third.RequestID] == nil || derefString(first.BillingGroupID) != "eng" || derefString(second.BillingGroupID) != "design" ||
 		derefString(first.RunID) == "" || derefString(first.RunID) != derefString(second.RunID) {
 		t.Fatalf("attribution did not survive transfer: %v", byID)
 	}
 	selection := "&user=" + url.QueryEscape(agent) + "&run_id=" + derefString(first.RunID)
-	reconcile(window(start, second.CreatedAt)+selection+"&team_id=eng", 4_800_000, 1)
-	reconcile(window(second.CreatedAt, end)+selection+"&team_id=design", 84_200_000, 1)
+	reconcile(window(start, second.CreatedAt)+selection+"&billing_group_id=eng", 4_800_000, 1)
+	reconcile(window(second.CreatedAt, end)+selection+"&billing_group_id=design", 84_200_000, 1)
 	reconcile(all+"&unallocated=true", 1_000_000, 6)
 	assign("bob", "eng")
 	close(release)
 	released = true
 	settled := <-done
-	if settled.Code != 200 || derefString(limitsLedgerEvent(t, e, settled).TeamID) != "" {
+	if settled.Code != 200 || derefString(limitsLedgerEvent(t, e, settled).BillingGroupID) != "" {
 		t.Fatalf("in-flight request changed billing group: %d %s", settled.Code, settled.Body)
 	}
 	for _, path := range []string{"/admin/api/usage/billing" + all, "/admin/api/billing-groups/" + agent} {
@@ -1294,8 +1300,8 @@ func TestBillingGroupOnPaidMCPCall(t *testing.T) {
 		if w.Code != http.StatusOK || ev.Status != "ok" || ev.Microdollars == nil || *ev.Microdollars <= 0 {
 			t.Fatalf("%s did not settle a charge: %d %s, event %+v", tool, w.Code, w.Body, ev)
 		}
-		if team, run := derefString(ev.TeamID), derefString(ev.RunID); team != "design" || run == "" || run != ev.SessionKeyHash {
-			t.Errorf("paid %s team_id = %q, run_id = %q, want design and a task ID", tool, team, run)
+		if group, run := derefString(ev.BillingGroupID), derefString(ev.RunID); group != "design" || run == "" || run != ev.SessionKeyHash {
+			t.Errorf("paid %s billing_group_id = %q, run_id = %q, want design and a task ID", tool, group, run)
 		}
 	}
 }
@@ -1347,9 +1353,9 @@ func TestBillingGroupOnPaidSkillGET(t *testing.T) {
 			row.Status != "ok" || row.Currency != "USD" || row.Microdollars == nil || *row.Microdollars != charge {
 			t.Fatalf("expected a charged skill request for %s, got %+v", user, row)
 		}
-		teamID, runID := derefString(row.TeamID), derefString(row.RunID)
-		if teamID != wantGroup || runID == "" || runID != row.SessionKeyHash || row.SessionSource != "header" {
-			t.Errorf("ledger team_id = %q, run_id = %q, want team_id %q and a task ID from the header", teamID, runID, wantGroup)
+		groupID, runID := derefString(row.BillingGroupID), derefString(row.RunID)
+		if groupID != wantGroup || runID == "" || runID != row.SessionKeyHash || row.SessionSource != "header" {
+			t.Errorf("ledger billing_group_id = %q, run_id = %q, want billing_group_id %q and a task ID from the header", groupID, runID, wantGroup)
 		}
 		query := "?month=" + row.CreatedAt.UTC().Format("2006-01") + "&request_id=" + url.QueryEscape(row.RequestID)
 		report := svcJSON[struct {
@@ -1365,8 +1371,8 @@ func TestBillingGroupOnPaidSkillGET(t *testing.T) {
 		}
 		cols := indexCSVColumns(records[0])
 		values := records[1]
-		if team, run := values[cols["x_tollarch_team_id"]], values[cols["x_tollarch_run_id"]]; values[cols["x_tollarch_request_id"]] != row.RequestID || team != wantGroup || run == "" || run != runID {
-			t.Errorf("CSV team_id = %q, run_id = %q, want %q and the ledger task ID for %s", team, run, wantGroup, row.RequestID)
+		if group, run := values[cols["x_tollarch_billing_group_id"]], values[cols["x_tollarch_run_id"]]; values[cols["x_tollarch_request_id"]] != row.RequestID || group != wantGroup || run == "" || run != runID {
+			t.Errorf("CSV billing_group_id = %q, run_id = %q, want %q and the ledger task ID for %s", group, run, wantGroup, row.RequestID)
 		}
 	}
 	t.Run("unallocated", func(t *testing.T) {
@@ -1559,16 +1565,16 @@ func TestFOCUSCSVDistinguishesFormulaAndQuotedBillingGroups(t *testing.T) {
 		g := tc.group
 		micros := int64(100_000)
 		if err := e.g.Ledger.RecordDurable(meter.Row{
-			Time:         created,
-			RequestID:    tc.id,
-			User:         "bob",
-			Capability:   "model:fixture",
-			Status:       "ok",
-			PriceSource:  "rate_card",
-			Microdollars: &micros,
-			Currency:     "USD",
-			TeamID:       &g,
-			Dims:         []meter.Dim{{Dim: "input_tokens", Quantity: 1, Currency: "USD", PriceStatus: "known"}},
+			Time:           created,
+			RequestID:      tc.id,
+			User:           "bob",
+			Capability:     "model:fixture",
+			Status:         "ok",
+			PriceSource:    "rate_card",
+			Microdollars:   &micros,
+			Currency:       "USD",
+			BillingGroupID: &g,
+			Dims:           []meter.Dim{{Dim: "input_tokens", Quantity: 1, Currency: "USD", PriceStatus: "known"}},
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -1582,13 +1588,13 @@ func TestFOCUSCSVDistinguishesFormulaAndQuotedBillingGroups(t *testing.T) {
 	cols := indexCSVColumns(rows[0])
 	got := map[string]string{}
 	for _, row := range rows[1:] {
-		got[row[cols["x_tollarch_request_id"]]] = row[cols["x_tollarch_team_id"]]
+		got[row[cols["x_tollarch_request_id"]]] = row[cols["x_tollarch_billing_group_id"]]
 	}
 	if got["req-dash-sales"] != "'-sales" || got["req-quote-dash-sales"] != "''-sales" {
-		t.Fatalf("exported x_tollarch_team_id = %v, want req-dash-sales=%q and req-quote-dash-sales=%q", got, "'-sales", "''-sales")
+		t.Fatalf("exported x_tollarch_billing_group_id = %v, want req-dash-sales=%q and req-quote-dash-sales=%q", got, "'-sales", "''-sales")
 	}
 	if got["req-dash-sales"] == got["req-quote-dash-sales"] {
-		t.Fatalf("collision in x_tollarch_team_id: both exported %q", got["req-dash-sales"])
+		t.Fatalf("collision in x_tollarch_billing_group_id: both exported %q", got["req-dash-sales"])
 	}
 	if strings.TrimPrefix(got["req-dash-sales"], "'") != "-sales" || strings.TrimPrefix(got["req-quote-dash-sales"], "'") != "'-sales" {
 		t.Fatalf("restoring leading apostrophe failed: %v", got)
@@ -1800,15 +1806,15 @@ func TestBillingTotalsLeaveOutRefusals(t *testing.T) {
 	e := limitsFixture(t)
 	created := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
 	for _, row := range []meter.Row{
-		{RequestID: "charged", Capability: "model:managed/demo", Status: "ok", PriceSource: "rate_card", Microdollars: new(int64(4_800_000)), Currency: "CNY", TeamID: new("eng"),
+		{RequestID: "charged", Capability: "model:managed/demo", Status: "ok", PriceSource: "rate_card", Microdollars: new(int64(4_800_000)), Currency: "CNY", BillingGroupID: new("eng"),
 			Dims: []meter.Dim{{Dim: "input_tokens", Quantity: 1, Currency: "CNY", PriceStatus: "known"}}},
-		{RequestID: "refused-beside", Capability: "model:managed/demo", Status: "denied", Error: "budget exhausted", PriceSource: "unknown", CostPending: true, TeamID: new("eng")},
-		{RequestID: "provider-429-beside", Capability: "model:managed/demo", Status: "error", Error: errModelFailure.Error(), PriceSource: "unknown", CostPending: true, TeamID: new("eng"),
+		{RequestID: "refused-beside", Capability: "model:managed/demo", Status: "denied", Error: "budget exhausted", PriceSource: "unknown", CostPending: true, BillingGroupID: new("eng")},
+		{RequestID: "provider-429-beside", Capability: "model:managed/demo", Status: "error", Error: errModelFailure.Error(), PriceSource: "unknown", CostPending: true, BillingGroupID: new("eng"),
 			Attempts: []meter.Attempt{{Status: "error", HTTPStatus: http.StatusTooManyRequests}}},
-		{RequestID: "skill-beside", Capability: "skill:notes", Status: "ok", CostPending: true, TeamID: new("eng"),
+		{RequestID: "skill-beside", Capability: "skill:notes", Status: "ok", CostPending: true, BillingGroupID: new("eng"),
 			Dims: []meter.Dim{{Dim: "read", Quantity: 1, PriceStatus: "unknown"}}},
-		{RequestID: "refused-alone", Capability: "model:managed/demo", Status: "denied", PriceSource: priceNoEgress, Microdollars: new(int64), Currency: "USD", TeamID: new("ops")},
-		{RequestID: "provider-503-alone", Capability: "model:managed/demo", Status: "error", Error: errModelFailure.Error(), PriceSource: "unknown", CostPending: true, TeamID: new("ops"),
+		{RequestID: "refused-alone", Capability: "model:managed/demo", Status: "denied", PriceSource: priceNoEgress, Microdollars: new(int64), Currency: "USD", BillingGroupID: new("ops")},
+		{RequestID: "provider-503-alone", Capability: "model:managed/demo", Status: "error", Error: errModelFailure.Error(), PriceSource: "unknown", CostPending: true, BillingGroupID: new("ops"),
 			Attempts: []meter.Attempt{{Status: "error", HTTPStatus: http.StatusServiceUnavailable, FailureClass: "overloaded"}}},
 	} {
 		row.Time, row.User = created, "bob"
@@ -2775,7 +2781,7 @@ func TestBillingReconciliationAcrossPeriodBoundaryAndCSVAgreement(t *testing.T) 
 		csvTotals := map[string]int64{}
 		csvByGroup := map[string]map[string]int64{}
 		for _, row := range rows[1:] {
-			g := row[cols["x_tollarch_team_id"]]
+			g := row[cols["x_tollarch_billing_group_id"]]
 			if csvByGroup[g] == nil {
 				csvByGroup[g] = map[string]int64{}
 			}

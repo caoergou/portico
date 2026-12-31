@@ -146,7 +146,7 @@ CREATE TABLE IF NOT EXISTS ledger_events (
 	skipped_json TEXT NOT NULL DEFAULT '[]',
 	raw_json TEXT NOT NULL DEFAULT '',
 	principal_kind TEXT NULL,
-	team_id TEXT NULL,
+	billing_group_id TEXT NULL,
 	run_id TEXT NULL,
 	created_at TEXT NOT NULL,
 	settled_at TEXT NULL,
@@ -259,7 +259,7 @@ func TestW2C_PreIntentSyncSettlementAndRestartRehydrate(t *testing.T) {
 	}
 
 	kindBot := "service_account"
-	teamEng := "team-platform"
+	groupEng := "team-platform"
 	runID := "run-w2c-1"
 	now := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
 
@@ -276,7 +276,7 @@ func TestW2C_PreIntentSyncSettlementAndRestartRehydrate(t *testing.T) {
 		UpstreamModel:  "claude-sonnet-4-5",
 		Protocol:       "anthropic",
 		PrincipalKind:  &kindBot,
-		TeamID:         &teamEng,
+		BillingGroupID: &groupEng,
 		RunID:          &runID,
 		CreatedAt:      now,
 	})

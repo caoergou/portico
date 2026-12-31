@@ -15,7 +15,7 @@ export type BillingTotals = {
 
 export type BillingEntry = {
   request_id: string
-  team_id: string
+  billing_group_id: string
   run_id?: string
   user_id: string
   principal_kind: string
@@ -69,7 +69,7 @@ export function validBillingReport(data: BillingReport | undefined): data is Bil
     && nonNegInt(data.count)
     && Array.isArray(data.requests)
     && data.requests.every((r) =>
-      !!r && typeof r.request_id === "string" && typeof r.team_id === "string"
+      !!r && typeof r.request_id === "string" && typeof r.billing_group_id === "string"
       && typeof r.user_id === "string" && typeof r.principal_kind === "string"
       && typeof r.state === "string" && typeof r.started_at === "string"
       && Number.isFinite(Date.parse(r.started_at))
@@ -142,8 +142,8 @@ export function billingQueryPath(
   }
   if (q.get("unallocated") === "true") {
     params.set("unallocated", "true")
-  } else if (q.get("team_id")) {
-    params.set("team_id", q.get("team_id")!)
+  } else if (q.get("billing_group_id")) {
+    params.set("billing_group_id", q.get("billing_group_id")!)
   }
   for (const key of ["user", "funding", "subscription", "model", "billing_state"]) {
     const value = key === "model" ? queryModelFilter(q) : q.get(key)

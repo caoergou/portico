@@ -78,7 +78,7 @@ export function SessionSwitch({ active, billing = false, showBilling = false, sc
       }
     }
     if (billing || value === "billing") {
-      for (const key of ["team_id", "unallocated", "run_id", "billing_state", "tests", "page", "id", "since", "until"]) url.searchParams.delete(key)
+      for (const key of ["billing_group_id", "unallocated", "run_id", "billing_state", "tests", "page", "id", "since", "until"]) url.searchParams.delete(key)
     }
     if (value === "requests") {
       url.searchParams.delete("view")

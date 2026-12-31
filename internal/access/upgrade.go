@@ -37,6 +37,7 @@ var (
 		// v0.1.0 is the first public release target. The withdrawn private
 		// preview with that label predates data version 2.
 		{version: 2, minimumProgram: "v0.1.0", apply: migrateV2LimitCurrencies},
+		{version: 3, minimumProgram: "v0.1.0", apply: migrateV3BillingGroupID},
 	}
 )
 
@@ -73,6 +74,37 @@ func migrateV2LimitCurrencies(tx *sql.Tx) error {
 		}
 	}
 	return nil
+}
+
+// migrateV3BillingGroupID renames the billing-group columns of the existing
+// tables. New databases already have the new name and skip each rename.
+func migrateV3BillingGroupID(tx *sql.Tx) error {
+	ctx := context.Background()
+	for _, table := range []string{"principals", "api_keys", "ledger_events", "audit_events"} {
+		if err := renameSQLiteColumnTx(ctx, tx, table, "team_id", "billing_group_id"); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func renameSQLiteColumnTx(ctx context.Context, tx *sql.Tx, table, from, to string) error {
+	hasOld, err := sqliteTableHasColumnTx(ctx, tx, table, from)
+	if err != nil {
+		return err
+	}
+	if !hasOld {
+		return nil
+	}
+	hasNew, err := sqliteTableHasColumnTx(ctx, tx, table, to)
+	if err != nil {
+		return err
+	}
+	if hasNew {
+		return nil
+	}
+	_, err = tx.ExecContext(ctx, fmt.Sprintf(`ALTER TABLE %s RENAME COLUMN %s TO %s`, table, from, to))
+	return err
 }
 
 // UpgradeOptions controls backups for a persistent SQLite store. BackupDir is a directory name inside the data volume.

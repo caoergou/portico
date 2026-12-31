@@ -256,8 +256,8 @@ func (h *demoHistory) row(t *demoTask, at time.Time) meter.Row {
 	// The seeded rows go straight to RecordDurable. Give them the same
 	// billing attribution as later requests that go through BeginAttempt.
 	ctx := meter.WithBillingGroup(context.Background(), demoPerson(t.who.id).team())
-	team, run := meter.BillingAttribution(ctx, t.key)
-	return meter.Row{PrincipalKind: &kind, TeamID: team, RunID: run, Time: at.UTC(), RequestID: h.id()[:16], User: t.who.id, KeyID: "key-demo-" + t.who.id, Key: key,
+	group, run := meter.BillingAttribution(ctx, t.key)
+	return meter.Row{PrincipalKind: &kind, BillingGroupID: group, RunID: run, Time: at.UTC(), RequestID: h.id()[:16], User: t.who.id, KeyID: "key-demo-" + t.who.id, Key: key,
 		Client: t.who.client, ClientVersion: t.who.version, ClientIP: fmt.Sprintf("192.0.2.%d", 10+person), Origin: meter.OriginClient,
 		Capability: "model:managed/" + m.public, RequestedModel: t.model, SlotRevision: revision, SessionKeyHash: t.key, SessionSource: "header"}
 }
@@ -672,7 +672,7 @@ func (h *demoHistory) examples() error {
 			a.Test = true
 			a.Funding = nil // A route probe has no caller billing decision.
 			a.Stream, a.FirstByteMS, a.ClientProtocol = nil, nil, ""
-			r.TeamID = nil // a test of a provider is booked to no billing group
+			r.BillingGroupID = nil // a test of a provider is booked to no billing group
 			r.Capability, r.Tested = meter.ProbeCapability+m.deployment(), meter.TestedRoute
 		} else {
 			a.ClientProtocol = "openai-chat"

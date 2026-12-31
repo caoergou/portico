@@ -34,7 +34,7 @@ Keep off-host backups of two separate things:
 Every time Tollarch starts with a different program version or detects pending database migrations, it protects your data before executing any DDL:
 
 - **Numbered migrations.** The current source tracks migrations in `schema_migrations` and mirrors the version in SQLite's `PRAGMA user_version`. A build made before the first public release can lack that table. Startup refuses an untracked or newer database. Preserve the old image, database and key volume together. Do not invent migration rows or assume an in-place upgrade based on a version label.
-- **Data version 2**. Use the current source or a release that supports version 2. The minimum program label `v0.1.0` refers to the first public release target. The withdrawn private preview used the same number and predates this migration.
+- **Data version 3**. Use the current source or a release that supports version 3. The minimum program label `v0.1.0` refers to the first public release target. The withdrawn private preview used the same number and predates these migrations.
 - **Automatic `VACUUM INTO` snapshot**: Before applying any schema changes, Tollarch writes a consistent SQLite snapshot to `<data_dir>/backups/pre-<old-version>-<UTC>.db` (directory mode `0700`, file mode `0600`). Sealed credentials remain encrypted inside the snapshot.
 - **Fail-closed on backup error**: If the snapshot cannot be written (for example due to permissions or disk space), Tollarch exits without modifying the active database.
 - **Retention and location**: After a successful start, Tollarch keeps the 5 most recent snapshots by default. Override in `.env`:
@@ -199,6 +199,7 @@ Wait until every replica is upgraded before removing individual permissions. An 
 | `GET /admin/api/channels` | `account_results` is gone. Read `health_verdict`, which has a state and figures for each provider. |
 | `GET /admin/api/audit` and its CSV | Add `origin=all` to include the tests of administrators. The first CSV column, `time`, is now named `time_utc`. A `from` or `to` that is neither a date nor an RFC 3339 time returns `400`. In the JSON of `kind=config`, new `billing_group.update` events have the `target_kind` `person` or `service_account` and new `oidc.sign_in` events have `person`; earlier events keep `principal`. |
 | `GET /admin/api/usage` | `cost` and `pending_cost_rows` in `by_user` leave out the tests of administrators. Add `test_cost` to `cost` for the earlier sum. |
+| `GET /admin/api/usage`, `GET /admin/api/usage/billing` and `GET /admin/api/usage/export.csv` | The billing group query parameter and response field are `billing_group_id`, and the CSV column is `x_tollarch_billing_group_id`. A `team_id` parameter returns `400`; the old response field `team_id` and CSV column `x_tollarch_team_id` are gone, without an alias. Update scripts before upgrading; the first start renames the stored column in SQLite and in PostgreSQL. |
 
 ## Guardrail personal data formats
 

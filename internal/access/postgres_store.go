@@ -31,7 +31,7 @@ func schemaDomainDDL(d db.Dialect) []string {
 			source TEXT NOT NULL DEFAULT 'sign-in',
 			provisioned INTEGER NOT NULL DEFAULT 1,
 			principal_kind TEXT NOT NULL DEFAULT 'human',
-			team_id TEXT NULL,
+			billing_group_id TEXT NULL,
 			run_id TEXT NULL,
 			soft_budget_microdollars BIGINT NULL,
 			disabled_at TEXT NULL,
@@ -59,7 +59,7 @@ func schemaDomainDDL(d db.Dialect) []string {
 			crc32_valid INTEGER NOT NULL DEFAULT 0,
 			scopes_json TEXT NOT NULL DEFAULT '[]',
 			principal_kind TEXT NOT NULL DEFAULT 'human',
-			team_id TEXT NULL,
+			billing_group_id TEXT NULL,
 			created_at TEXT NOT NULL,
 			last_used_at TEXT NULL,
 			expires_at TEXT NULL,
@@ -226,7 +226,7 @@ func schemaDomainDDL(d db.Dialect) []string {
 			skipped_json TEXT NOT NULL DEFAULT '[]',
 			raw_json TEXT NOT NULL DEFAULT '',
 			principal_kind TEXT NULL,
-			team_id TEXT NULL,
+			billing_group_id TEXT NULL,
 			run_id TEXT NULL,
 			created_at TEXT NOT NULL,
 			settled_at TEXT NULL,
@@ -289,7 +289,7 @@ func schemaDomainDDL(d db.Dialect) []string {
 			changed_fields TEXT NOT NULL DEFAULT '[]',
 			summary TEXT NOT NULL DEFAULT '',
 			principal_kind TEXT NULL,
-			team_id TEXT NULL,
+			billing_group_id TEXT NULL,
 			run_id TEXT NULL,
 			created_at TEXT NOT NULL
 		)`,
@@ -535,6 +535,34 @@ func postgresMigrationsDDL() []string {
 		END
 		$v2$`,
 		`INSERT INTO tollarch_upgrade_metadata(name, value) VALUES ('minimum_program_2', 'v0.1.0') ON CONFLICT (name) DO NOTHING`,
+		// Version 3 renames the billing group column. New databases already
+		// have billing_group_id, so check the old column before each rename.
+		`DO $v3$
+		BEGIN
+			IF (SELECT version FROM schema_migrations WHERE id = 1) = 2 THEN
+				IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'principals' AND column_name = 'team_id')
+					AND NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'principals' AND column_name = 'billing_group_id') THEN
+					ALTER TABLE principals RENAME COLUMN team_id TO billing_group_id;
+				END IF;
+				IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'api_keys' AND column_name = 'team_id')
+					AND NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'api_keys' AND column_name = 'billing_group_id') THEN
+					ALTER TABLE api_keys RENAME COLUMN team_id TO billing_group_id;
+				END IF;
+				IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'ledger_events' AND column_name = 'team_id')
+					AND NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'ledger_events' AND column_name = 'billing_group_id') THEN
+					ALTER TABLE ledger_events RENAME COLUMN team_id TO billing_group_id;
+				END IF;
+				IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'audit_events' AND column_name = 'team_id')
+					AND NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'audit_events' AND column_name = 'billing_group_id') THEN
+					ALTER TABLE audit_events RENAME COLUMN team_id TO billing_group_id;
+				END IF;
+				INSERT INTO tollarch_upgrade_metadata(name, value) VALUES ('minimum_program_3', 'v0.1.0')
+					ON CONFLICT (name) DO UPDATE SET value = excluded.value;
+				UPDATE schema_migrations SET version = 3 WHERE id = 1 AND version = 2;
+			END IF;
+		END
+		$v3$`,
+		`INSERT INTO tollarch_upgrade_metadata(name, value) VALUES ('minimum_program_3', 'v0.1.0') ON CONFLICT (name) DO NOTHING`,
 	}
 }
 
@@ -702,6 +730,32 @@ func applyTargetMigrations(ctx context.Context, d db.Dialect, exec db.TxExecer) 
 		}
 		if _, err := exec.ExecContext(ctx, `PRAGMA user_version = 2`); err != nil {
 			return fmt.Errorf("advance target user_version v2: %w", err)
+		}
+	}
+	if ver < 3 {
+		for _, table := range []string{"principals", "api_keys", "ledger_events", "audit_events"} {
+			hasOld, err := sqliteTableHasColumnTx(ctx, q, table, "team_id")
+			if err != nil {
+				return fmt.Errorf("inspect target column %s.team_id: %w", table, err)
+			}
+			hasNew, err := sqliteTableHasColumnTx(ctx, q, table, "billing_group_id")
+			if err != nil {
+				return fmt.Errorf("inspect target column %s.billing_group_id: %w", table, err)
+			}
+			if hasOld && !hasNew {
+				if _, err := exec.ExecContext(ctx, fmt.Sprintf(`ALTER TABLE %s RENAME COLUMN team_id TO billing_group_id`, table)); err != nil {
+					return fmt.Errorf("apply target migration v3 (%s): %w", table, err)
+				}
+			}
+		}
+		if _, err := exec.ExecContext(ctx, `INSERT INTO tollarch_upgrade_metadata(name, value) VALUES ('minimum_program_3', 'v0.1.0') ON CONFLICT(name) DO UPDATE SET value = excluded.value`); err != nil {
+			return fmt.Errorf("record target minimum_program_3: %w", err)
+		}
+		if _, err := exec.ExecContext(ctx, `UPDATE schema_migrations SET version = 3 WHERE id = 1 AND version < 3`); err != nil {
+			return fmt.Errorf("advance target schema_migrations v3: %w", err)
+		}
+		if _, err := exec.ExecContext(ctx, `PRAGMA user_version = 3`); err != nil {
+			return fmt.Errorf("advance target user_version v3: %w", err)
 		}
 	}
 	return nil

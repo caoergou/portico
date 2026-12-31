@@ -103,8 +103,8 @@ func TestFailedUploadRecordsTaskIDAndBillingGroup(t *testing.T) {
 	}
 	okRunEv := limitsLedgerEvent(t, e, okRun)
 	wantRunID := derefString(okRunEv.RunID)
-	if wantRunID == "" || derefString(okRunEv.TeamID) != wantGroup {
-		t.Fatalf("reference call missing attribution: run_id=%q team_id=%q", wantRunID, derefString(okRunEv.TeamID))
+	if wantRunID == "" || derefString(okRunEv.BillingGroupID) != wantGroup {
+		t.Fatalf("reference call missing attribution: run_id=%q billing_group_id=%q", wantRunID, derefString(okRunEv.BillingGroupID))
 	}
 	okSess := pinCall(e, "kb", "/v1/chat/completions", pinChat, map[string]string{"X-Tollarch-Session-Id": taskMarker})
 	if okSess.Code != http.StatusOK {
@@ -145,8 +145,8 @@ func TestFailedUploadRecordsTaskIDAndBillingGroup(t *testing.T) {
 				if ev.SessionKeyHash != wantRunID || ev.SessionSource != "header" {
 					t.Errorf("%s (%s): session=(%q, %q), want (%q, %q)", tc.path, hdr, ev.SessionKeyHash, ev.SessionSource, wantRunID, "header")
 				}
-				if got := derefString(ev.TeamID); got != wantGroup {
-					t.Errorf("%s (%s): team_id = %q, want %q", tc.path, hdr, got, wantGroup)
+				if got := derefString(ev.BillingGroupID); got != wantGroup {
+					t.Errorf("%s (%s): billing_group_id = %q, want %q", tc.path, hdr, got, wantGroup)
 				}
 			})
 		}
@@ -206,8 +206,8 @@ func TestFailedUploadRecordsTaskIDForServiceAccount(t *testing.T) {
 	if derefString(ev.RunID) != wantRunID || ev.SessionKeyHash != wantRunID || ev.SessionSource != "header" {
 		t.Errorf("service-account run_id=%q session=(%q,%q), want %q/header", derefString(ev.RunID), ev.SessionKeyHash, ev.SessionSource, wantRunID)
 	}
-	if derefString(ev.TeamID) != wantGroup {
-		t.Errorf("service-account team_id=%q, want %q", derefString(ev.TeamID), wantGroup)
+	if derefString(ev.BillingGroupID) != wantGroup {
+		t.Errorf("service-account billing_group_id=%q, want %q", derefString(ev.BillingGroupID), wantGroup)
 	}
 }
 
@@ -257,11 +257,11 @@ func TestFailedUploadAppearsInBillingReportAndCSVByRunID(t *testing.T) {
 	var report struct {
 		Count    int `json:"count"`
 		Requests []struct {
-			RequestID  string `json:"request_id"`
-			TeamID     string `json:"team_id"`
-			RunID      string `json:"run_id"`
-			CostMicros *int64 `json:"cost_micros"`
-			State      string `json:"state"`
+			RequestID      string `json:"request_id"`
+			BillingGroupID string `json:"billing_group_id"`
+			RunID          string `json:"run_id"`
+			CostMicros     *int64 `json:"cost_micros"`
+			State          string `json:"state"`
 		} `json:"requests"`
 	}
 	wReport := limitsRequest(t, e, http.MethodGet, "/admin/api/usage/billing"+query, "alice", "", "", http.StatusOK)
@@ -274,8 +274,8 @@ func TestFailedUploadAppearsInBillingReportAndCSVByRunID(t *testing.T) {
 	seenReport := map[string]bool{}
 	for _, req := range report.Requests {
 		seenReport[req.RequestID] = true
-		if req.RunID != wantRunID || req.TeamID != wantGroup {
-			t.Errorf("billing report entry %s: run_id=%q team_id=%q, want %q/%q", req.RequestID, req.RunID, req.TeamID, wantRunID, wantGroup)
+		if req.RunID != wantRunID || req.BillingGroupID != wantGroup {
+			t.Errorf("billing report entry %s: run_id=%q billing_group_id=%q, want %q/%q", req.RequestID, req.RunID, req.BillingGroupID, wantRunID, wantGroup)
 		}
 	}
 	for _, id := range failedIDs {
@@ -313,8 +313,8 @@ func TestFailedUploadAppearsInBillingReportAndCSVByRunID(t *testing.T) {
 		if rec[cols["x_tollarch_run_id"]] != wantRunID {
 			t.Errorf("CSV %s x_tollarch_run_id = %q, want %q", id, rec[cols["x_tollarch_run_id"]], wantRunID)
 		}
-		if rec[cols["x_tollarch_team_id"]] != wantGroup {
-			t.Errorf("CSV %s x_tollarch_team_id = %q, want %q", id, rec[cols["x_tollarch_team_id"]], wantGroup)
+		if rec[cols["x_tollarch_billing_group_id"]] != wantGroup {
+			t.Errorf("CSV %s x_tollarch_billing_group_id = %q, want %q", id, rec[cols["x_tollarch_billing_group_id"]], wantGroup)
 		}
 		if rec[cols["BilledCost"]] != "0.000000" || rec[cols["x_tollarch_cost_pending"]] != "false" || rec[cols["x_tollarch_charge"]] != chargeNotBilled {
 			t.Errorf("CSV %s cost cells = (%q, pending=%q, charge=%q), want (0.000000, false, not_billed)",
@@ -349,8 +349,8 @@ func TestFailedUploadWithoutTaskHeaderHasNoRunID(t *testing.T) {
 			if ev.RunID != nil || ev.SessionKeyHash != "" || ev.SessionSource != "" {
 				t.Errorf("%s: got run_id=%v session=(%q,%q), want none", tc.path, ev.RunID, ev.SessionKeyHash, ev.SessionSource)
 			}
-			if derefString(ev.TeamID) != "eng" {
-				t.Errorf("%s: team_id = %q, want eng", tc.path, derefString(ev.TeamID))
+			if derefString(ev.BillingGroupID) != "eng" {
+				t.Errorf("%s: billing_group_id = %q, want eng", tc.path, derefString(ev.BillingGroupID))
 			}
 		})
 	}
@@ -391,8 +391,8 @@ func TestFailedUploadWithInvalidTaskHeaderIsAmbiguous(t *testing.T) {
 				if ev.SessionSource != "ambiguous" {
 					t.Errorf("%s (%s): session_source = %q, want ambiguous", path, tc.name, ev.SessionSource)
 				}
-				if derefString(ev.TeamID) != "eng" {
-					t.Errorf("%s (%s): team_id = %q, want eng", path, tc.name, derefString(ev.TeamID))
+				if derefString(ev.BillingGroupID) != "eng" {
+					t.Errorf("%s (%s): billing_group_id = %q, want eng", path, tc.name, derefString(ev.BillingGroupID))
 				}
 			})
 		}
