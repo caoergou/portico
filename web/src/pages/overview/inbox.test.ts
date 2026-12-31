@@ -648,6 +648,12 @@ describe("inbox workbench", () => {
     return renderToStaticMarkup(createElement(I18nProvider, { children: createElement(InboxPage) }))
   }
 
+  const pool = (group_id: string, name: string, state: string, used: number, extra: Record<string, unknown> = {}) => ({
+    group_id, name, shared_pool_enabled: true, shared_pool_currency: "USD",
+    shared_pool_daily_micros: 10_000_000, shared_pool_weekly_micros: 0, shared_pool_monthly_micros: 0,
+    spent_daily_micros: used, held_daily_micros: 0, daily_state: state, ...extra,
+  })
+
   it("shows an administrator the price of a requested model as the other pages do (#513)", () => {
     const show = (model_type: string, output: number) =>
       inbox({ "gpt-5": { public_model: "gpt-5", model_type, price: { currency: "USD", input: 0.02, output } } }, {}, populated)
@@ -698,6 +704,52 @@ describe("inbox workbench", () => {
     expect(bothHtml.match(/data-unpriced-model="lab\/both"/g)).toHaveLength(1)
     expect(bothHtml).not.toContain('data-testid="inbox-rates"')
     expect(bothHtml).toMatch(/There is no exchange rate for CNY\..*<a href="\/settings\?from=%2Finbox"/)
+  })
+
+  it("puts shared group limit alerts under Needs action instead of For your information", () => {
+    const pools = [
+      pool("used-up", "Used Up Team", "reached", 10_000_000),
+      pool("used-up-2", "Second Used Up Team", "reached", 12_000_000),
+      pool("mixed", "Mixed Team", "near", 9_000_000, { shared_pool_monthly_micros: 50_000_000, spent_monthly_micros: 50_000_000, monthly_state: "reached" }),
+      pool("near", "Nearly Used Team", "near", 9_000_000),
+      pool("fine", "Fine Team", "ok", 2_000_000),
+    ]
+    const html = inbox({}, {}, { ...clean, "/admin/api/budget-pools": { pools } })
+    const actionableStart = html.indexOf('data-testid="inbox-actionable"')
+    expect(actionableStart).toBeGreaterThan(-1)
+    expect(html).not.toContain('data-testid="inbox-watch"')
+    const actionableHtml = html.slice(actionableStart)
+    expect(actionableHtml).toContain("Used Up Team")
+    expect(actionableHtml).toContain("Second Used Up Team")
+    expect(actionableHtml).toContain("Mixed Team")
+    expect(actionableHtml).toContain("Nearly Used Team")
+    expect(actionableHtml.match(/Nearly Used Team/g)).toHaveLength(1)
+    expect(actionableHtml).not.toContain("Fine Team")
+
+    const actionablePools = actionableHtml.slice(actionableHtml.indexOf('data-testid="inbox-pools"')).split("</section>")[0]
+    const countOf = (section: string) => /Shared group limit alerts<\/h3><span[^>]*>([^<]+)<\/span>/.exec(section)?.[1]
+    expect(countOf(actionablePools)).toBe("4")
+    expect(actionablePools.match(/data-testid="inbox-jump-budget"/g)).toHaveLength(4)
+    expect(html).not.toContain('data-testid="inbox-zero"')
+  })
+
+  it("puts a near-limit-only shared group limit alert under Needs action", () => {
+    const html = inbox({}, {}, { ...clean, "/admin/api/budget-pools": { pools: [pool("near", "Nearly Used Team", "near", 9_000_000)] } })
+    expect(html).toContain('data-testid="inbox-actionable"')
+    expect(html).toContain('data-testid="inbox-pools"')
+    expect(html).toContain("Nearly Used Team")
+    expect(html).not.toContain('data-testid="inbox-watch"')
+    expect(html).not.toContain('data-testid="inbox-zero"')
+  })
+
+  it("shows a shared group limit alert without For your information, and keeps sub-warning pools out", () => {
+    const fine = inbox({}, {}, { ...clean, "/admin/api/budget-pools": { pools: [pool("fine", "Fine Team", "ok", 2_000_000)] } })
+    expect(fine).toContain('data-testid="inbox-zero"')
+    const usedUp = inbox({}, {}, { ...clean, "/admin/api/budget-pools": { pools: [pool("used-up", "Used Up Team", "reached", 10_000_000)] } })
+    expect(usedUp).not.toContain('data-testid="inbox-zero"')
+    expect(usedUp).toContain('data-testid="inbox-actionable"')
+    expect(usedUp).toContain("Used Up Team")
+    expect(usedUp).not.toContain('data-testid="inbox-watch"')
   })
 
   it("never shows all clear when /admin/api/pending has unknown kinds or fails (#623)", () => {

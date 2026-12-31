@@ -38,7 +38,7 @@ import {
   type Routes,
   type ServiceOwnerPending,
 } from "./overview/overview-data"
-import { formatPoolMicros, grantPath, groupPoolMeters, validBudgetPools, validServices, type BudgetPool, type Service, type ServiceDirectory } from "./people/data"
+import { formatPoolMicros, grantPath, groupPoolMeters, validBudgetPools, validServices, type BudgetPool, type PoolMeter, type Service, type ServiceDirectory } from "./people/data"
 import { ServiceReviewInfo } from "./people/service-review"
 import { activeServiceOwners } from "./people/service-writes"
 import { routeState, StateDot } from "./status/verdict"
@@ -98,6 +98,50 @@ function DecisionFailure({ failure: { error, newer }, ref }: { failure: Failure;
     <p>{t(demoMessage(error.code) ?? (newer ? "inbox.drift_newer" : error.status === 400 || error.status === 404 ? "overview.pending.failed_changed" : unclear(error) ? "inbox.unclear" : "overview.pending.failed"))}</p>
     {error.requestId && <p className="mt-1 font-mono text-xs">{t("shell.request_id", error.requestId)}</p>}
   </div>
+}
+
+type PoolAlert = { pool: BudgetPool; worst: PoolMeter }
+
+function PoolAlertSection({ alerts }: { alerts: PoolAlert[] }) {
+  const { t, locale } = useI18n()
+  if (alerts.length === 0) return null
+  const adminGroup = t("overview.flow.admin_group")
+  return (
+    <section data-testid="inbox-pools" className="space-y-3 border-t pt-4">
+      <div className="flex items-baseline gap-2">
+        <Heading level={3}>{t("inbox.section.pools")}</Heading>
+        <span className={alerts.some((a) => a.worst.tone === "destructive") ? "text-xs font-semibold tabular-nums text-destructive" : "text-xs font-semibold tabular-nums text-warning"}>
+          {formatCount(alerts.length, locale)}
+        </span>
+      </div>
+      <ul className="divide-y border-y">
+        {alerts.map(({ pool, worst }) => (
+          <li key={pool.group_id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+            <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+              <span className="font-semibold text-foreground">{pool.name || groupLabel(pool.group_id, adminGroup)}</span>
+              <StatusDot
+                tone={worst.tone === "destructive" ? "danger" : "warn"}
+                className={worst.tone === "destructive" ? "text-xs text-destructive tabular-nums" : "text-xs text-warning tabular-nums"}
+                label={`${t(`people.${worst.period}`)} · ${Math.round(worst.pct)}%`}
+              />
+              <span className="w-full text-xs text-muted-foreground tabular-nums">
+                {formatPoolMicros(worst.usedMicros, pool.shared_pool_currency)} / {formatPoolMicros(worst.capMicros, pool.shared_pool_currency)}
+              </span>
+            </div>
+            <Button asChild variant="outline">
+              <a
+                data-testid="inbox-jump-budget"
+                href={withInboxReturn(`/people?groups&budget=${encodeURIComponent(pool.group_id)}&mode=pool`)}
+              >
+                {t("inbox.viewPools")}
+                <ArrowRight />
+              </a>
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
 }
 
 export default function InboxPage() {
@@ -215,7 +259,7 @@ export default function InboxPage() {
   const monthZone = namedZone(overview.data?.budget?.month_timezone ?? UTC)
 
   const poolAlerts = React.useMemo(() => {
-    const out: { pool: BudgetPool; worst: ReturnType<typeof groupPoolMeters>[number] }[] = []
+    const out: PoolAlert[] = []
     for (const pool of pools.data?.pools ?? []) {
       const meters = groupPoolMeters(pool)
       const hot = meters.filter((m) => m.tone !== "success").sort((a, b) => b.pct - a.pct)
@@ -242,7 +286,6 @@ export default function InboxPage() {
 
   if (expired) return null
 
-  const adminGroup = t("overview.flow.admin_group")
   const amount = (value: number, currency: string) =>
     money(value, currency || "USD")
 
@@ -393,13 +436,13 @@ export default function InboxPage() {
     (waiting !== null && waiting.length > 0) ||
     failing.length > 0 ||
     unpriced.length > 0 ||
-    ratelessOnly.length > 0
+    ratelessOnly.length > 0 ||
+    poolAlerts.length > 0
   const hasWatchGroup =
     watching ||
     watchUnknown.length > 0 ||
     (driftList !== null && driftList.length > 0) ||
     ownersNeeded.length > 0 ||
-    poolAlerts.length > 0 ||
     nearBudget.length > 0
 
   const confirmingDrift = confirm?.kind === "drift"
@@ -583,6 +626,7 @@ export default function InboxPage() {
                 </ul>
               </section>
             )}
+            <PoolAlertSection alerts={poolAlerts} />
           </div>
         )}
 
@@ -666,43 +710,6 @@ export default function InboxPage() {
                       </li>
                     )
                   })}
-                </ul>
-              </section>
-            )}
-
-            {poolAlerts.length > 0 && (
-              <section data-testid="inbox-pools" className="space-y-3 border-t pt-4">
-                <div className="flex items-baseline gap-2">
-                  <Heading level={3}>{t("inbox.section.pools")}</Heading>
-                  <span className={poolAlerts.some((a) => a.worst.tone === "destructive") ? "text-xs font-semibold tabular-nums text-destructive" : "text-xs font-semibold tabular-nums text-warning"}>
-                    {formatCount(poolAlerts.length, locale)}
-                  </span>
-                </div>
-                <ul className="divide-y border-y">
-                  {poolAlerts.map(({ pool, worst }) => (
-                    <li key={pool.group_id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-                      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-                        <span className="font-semibold text-foreground">{pool.name || groupLabel(pool.group_id, adminGroup)}</span>
-                        <StatusDot
-                          tone={worst.tone === "destructive" ? "danger" : "warn"}
-                          className={worst.tone === "destructive" ? "text-xs text-destructive tabular-nums" : "text-xs text-warning tabular-nums"}
-                          label={`${t(`people.${worst.period}`)} · ${Math.round(worst.pct)}%`}
-                        />
-                        <span className="w-full text-xs text-muted-foreground tabular-nums">
-                          {formatPoolMicros(worst.usedMicros, pool.shared_pool_currency)} / {formatPoolMicros(worst.capMicros, pool.shared_pool_currency)}
-                        </span>
-                      </div>
-                      <Button asChild variant="outline">
-                        <a
-                          data-testid="inbox-jump-budget"
-                          href={withInboxReturn(`/people?groups&budget=${encodeURIComponent(pool.group_id)}&mode=pool`)}
-                        >
-                          {t("inbox.viewPools")}
-                          <ArrowRight />
-                        </a>
-                      </Button>
-                    </li>
-                  ))}
                 </ul>
               </section>
             )}
