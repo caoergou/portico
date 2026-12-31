@@ -86,16 +86,23 @@ async function transferService({ id, revision }: Service, owner: string): Promis
   if (result?.id !== id || result.owner !== owner || !Number.isSafeInteger(result.revision) || result.revision <= revision) throw responseError(res)
 }
 
-type Failure = { error: PortalError; newer: boolean }
+type TakeBack = { name: string; capability: string }
+type Failure = { error: PortalError; newer: boolean; takeBack?: TakeBack }
 
 // No answer, a broken one, or one from a proxy that lost the gateway: the change may be made.
 const unclear = ({ status }: PortalError) => status < 300 || status === 502 || status === 504
 
-function DecisionFailure({ failure: { error, newer }, ref }: { failure: Failure; ref?: React.Ref<HTMLDivElement> }) {
+function DecisionFailure({ failure: { error, newer, takeBack }, ref }: { failure: Failure; ref?: React.Ref<HTMLDivElement> }) {
   const { t } = useI18n()
   if (originMismatch(error)) return <PortalErrorView ref={ref} error={error} />
+  const message = demoMessage(error.code)
+    ?? (newer ? "inbox.drift_newer"
+      : error.status === 400 || error.status === 404 ? "overview.pending.failed_changed"
+      : unclear(error) ? (takeBack ? "inbox.takeBackUnclear" : "inbox.unclear")
+      : "overview.pending.failed")
+  const args = takeBack && message === "inbox.takeBackUnclear" ? [takeBack.name, takeBack.capability] : []
   return <div ref={ref} tabIndex={ref ? -1 : undefined} role="alert" className="rounded-lg border border-destructive/30 bg-destructive-soft px-4 py-3 text-sm text-destructive">
-    <p>{t(demoMessage(error.code) ?? (newer ? "inbox.drift_newer" : error.status === 400 || error.status === 404 ? "overview.pending.failed_changed" : unclear(error) ? "inbox.unclear" : "overview.pending.failed"))}</p>
+    <p>{t(message, ...args)}</p>
     {error.requestId && <p className="mt-1 font-mono text-xs">{t("shell.request_id", error.requestId)}</p>}
   </div>
 }
@@ -354,7 +361,7 @@ export default function InboxPage() {
     else if (historyTrigger.current?.isConnected) historyTrigger.current.focus()
   }
 
-  async function run(action: () => Promise<void>, versioned = false) {
+  async function run(action: () => Promise<void>, versioned = false, takeBack?: TakeBack) {
     setBusy(true)
     setFailure(null)
     try {
@@ -362,7 +369,7 @@ export default function InboxPage() {
       setConfirm(null)
     } catch (err: unknown) {
       const error = err instanceof ApiError ? err : new ApiError(0, "")
-      setFailure({ error, newer: versioned && error.status === 409 })
+      setFailure({ error, newer: versioned && error.status === 409, takeBack })
       // The lists say what is true now.
       if (unclear(error)) readAgain()
     } finally {
@@ -519,7 +526,7 @@ export default function InboxPage() {
           >
             <span className="inline-flex min-w-0 items-center gap-2 wrap-anywhere">{!notice.unchanged && <CheckCircle2 aria-hidden className="size-4 shrink-0" />}{notice.text}</span>
             {notice.approved && <Button type="button" variant="link" className="h-auto px-0" data-testid="inbox-take-back" disabled={busy}
-              onClick={() => run(() => takeBack(notice.approved!))}>{t("inbox.takeBack")}</Button>}
+              onClick={() => run(() => takeBack(notice.approved!), false, { name: nameOf(notice.approved!.user), capability: capabilityLabel(notice.approved!.capability) })}>{t("inbox.takeBack")}</Button>}
           </div>
         )}
 
