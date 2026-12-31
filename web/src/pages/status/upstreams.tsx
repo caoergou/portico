@@ -40,7 +40,7 @@ export function ProviderHealth({ verdict }: { verdict?: HealthVerdict }) {
             <TableHead className="hidden text-end sm:table-cell sm:w-2/12">{t("status.providers.col_requests")}</TableHead>
             <TableHead className="w-1/4 text-end max-sm:pr-0 sm:w-2/12">{t("status.providers.col_failed")}</TableHead>
             <TableHead className="hidden text-end lg:table-cell lg:w-2/12">{t("status.providers.col_latency")}</TableHead>
-            <TableHead className="hidden w-10 sm:table-cell" />
+            <TableHead className="hidden w-10 sm:table-cell"><span className="sr-only">{t("status.providers.col_records")}</span></TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>

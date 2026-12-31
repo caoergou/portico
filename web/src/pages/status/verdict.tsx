@@ -26,8 +26,9 @@ export const routeState = (state?: string): ProviderState =>
 
 const shownReasons = ["balance_exhausted", "key_invalid", "model_not_found", "region_refused", "overloaded", "rate_limited"]
 
-/** What an alert means: which provider is in which state, then who answers in its place or what fails. */
-export function AlertText({ alert, left }: { alert: Alert; /** The rest of a cooldown. */ left?: React.ReactNode }) {
+/** What an alert means: which provider is in which state, then who answers in its place or what fails.
+ * A disabled route says it was turned off in provider settings; the provider's verdict names the whole account when every model is off. */
+export function AlertText({ alert, left, provider }: { alert: Alert; /** The rest of a cooldown. */ left?: React.ReactNode; /** The provider's verdict, which carries whether all of its models are off. */ provider?: ProviderHealth }) {
   const { t, locale } = useI18n()
   return <div className="min-w-0 space-y-0.5">
     <p className="flex flex-wrap items-center gap-x-2">
@@ -39,6 +40,9 @@ export function AlertText({ alert, left }: { alert: Alert; /** The rest of a coo
       </StateDot>
     </p>
     <p className={cn(alert.members_affected && "font-semibold text-destructive")}>{impactText(alert, t, locale).join(" · ")}</p>
+    {alert.state === "disabled" && <p className="text-xs text-muted-foreground">
+      {t(provider?.state === "disabled" ? "status.disabled.provider" : "status.disabled.route")}
+    </p>}
   </div>
 }
 
