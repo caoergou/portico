@@ -4,7 +4,7 @@ import { translate, type Locale } from "@/i18n"
 import {
   addDays, axisTime, browserZone, countdown, dayBounds, dayHeading, dayOf, dayStarts, dayText,
   exactDuration, formatDuration, fullTime, hourTime, listTime, midnights,
-  minuteTime, relativeTime, rowTime, startOfDay, startsDay, zoneName, zoneNames,
+  minuteTime, relativeTime, rowTime, startOfDay, startsDay, waitDuration, zoneName, zoneNames,
   namedZone,
 } from "./time"
 
@@ -191,6 +191,13 @@ describe("durations", () => {
 
   it("counts down in minutes and seconds", () => {
     expect([42, 62, 3541, 0, -3].map(countdown)).toEqual(["0:42", "1:02", "59:01", "0:00", "0:00"])
+  })
+
+  it("formats whole-second waits in both languages", () => {
+    const wait = (s: number) => (["en", "zh-CN"] as const).map((locale) => waitDuration(s, locale, say(locale)))
+    expect(wait(1)).toEqual(["1 s", "1 秒"])
+    expect(wait(2)).toEqual(["2 s", "2 秒"])
+    expect(wait(65)).toEqual(["1 min 5 s", "1 分 5 秒"])
   })
 })
 

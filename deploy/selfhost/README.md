@@ -45,7 +45,7 @@ The repository copy of `compose.yaml` uses the local `tollarch` image and never 
 
 Put an HTTPS reverse proxy in front of Tollarch before inviting remote members. Point the proxy at `127.0.0.1:8080`, preserve the public `Host` and scheme, and disable response buffering for streaming. Keep Tollarch's own HTTP port on loopback. Set `TOLLARCH_PUBLIC_URL` in `.env` to the HTTPS origin, such as `https://ai.example.com`, and, with local accounts, open `/setup` at that address for a new installation. Set `TOLLARCH_TRUSTED_PROXIES` in `.env` to the reverse proxy's address or CIDR as seen by Tollarch (comma-separated, for example `127.0.0.1/32` or the internal proxy network CIDR) and have the proxy forward `X-Forwarded-For` or `X-Real-IP`, so sign-in, setup and connect-code rate limits count each client separately instead of sharing the proxy's address.
 
-Optional settings and their defaults are listed in `.env.example`. Empty overrides retain the defaults. `TOLLARCH_PORT` changes the host port (default `8080`). Apply changes with `docker compose up -d`.
+Optional settings and their defaults are listed in `.env.example`. Empty overrides retain the defaults. `TOLLARCH_PORT` changes the host port (default `8080`). If you change `TOLLARCH_PORT` and access Tollarch directly on that host port (without a reverse proxy), open `/setup` on that port or set `TOLLARCH_PUBLIC_URL` to match (for example `http://localhost:<port>`), because Tollarch inside the container cannot see the mapped host port. Apply changes with `docker compose up -d`.
 
 ## Use OIDC instead of local accounts
 
@@ -55,7 +55,7 @@ Choose OIDC before first setup. An initialized local installation cannot switch 
 
 ## Back up the credential key
 
-Download the credential key from the setup success page. That download is available once. Store it in a restricted secret store outside the Tollarch host and data volume. If you supply `TOLLARCH_CREDENTIAL_SEAL_KEY`, back up that value instead. Keep the `tollarch-keys` volume as well as `tollarch-data`: the keys volume holds the generated keys, and without the sealing key Tollarch cannot decrypt saved upstream credentials or proxy secrets.
+Download the credential key from the setup success page. That download works once; a second `POST /setup/backup` returns `404`, and restarting Tollarch before downloading ends it with `404` too. Closing the page only hides the download button; the backup stays available to that signed-in administrator session until it is downloaded or Tollarch restarts. If you missed it, copy the same key out of the `tollarch-keys` volume with `docker compose cp tollarch:/keys/credential-key tollarch-credential-key.txt` (or `docker cp <container>:/keys/credential-key tollarch-credential-key.txt` with `docker run`), then store it in a restricted secret store outside the Tollarch host and data volume and remove the local copy. If you supply `TOLLARCH_CREDENTIAL_SEAL_KEY`, back up that value instead. Keep the `tollarch-keys` volume as well as `tollarch-data`: the keys volume holds the generated keys, and without the sealing key Tollarch cannot decrypt saved upstream credentials or proxy secrets.
 
 ## Connect a private upstream
 

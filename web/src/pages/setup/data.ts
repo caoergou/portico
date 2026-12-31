@@ -4,10 +4,20 @@ import type { ProviderHealth } from "../status/health"
 
 export class SetupError extends PortalError {
   readonly origin: boolean
-  constructor(status: number, id: string, origin = false) {
+  readonly retryAfter?: number
+  constructor(status: number, id: string, origin = false, retryAfter?: number) {
     super(status, id)
     this.origin = origin
+    this.retryAfter = retryAfter
   }
+}
+
+function parseRetryAfterSeconds(raw: string | null) {
+  if (!raw) return undefined
+  const trimmed = raw.trim()
+  if (!/^[1-9]\d*$/.test(trimmed)) return undefined
+  const seconds = Number(trimmed)
+  return Number.isSafeInteger(seconds) && seconds > 0 ? seconds : undefined
 }
 
 function post(path: string, body: unknown, signal: AbortSignal) {
@@ -25,7 +35,8 @@ export async function createAdmin(fields: FormData, signal: AbortSignal) {
   const body = await response.json().catch(() => null)
   const id = response.headers.get("X-Tollarch-Request-Id") ?? ""
   if (!response.ok || typeof body?.backup_available !== "boolean") {
-    throw new SetupError(response.status, id, body?.error?.type === "invalid_origin")
+    const retryAfter = response.status === 429 ? parseRetryAfterSeconds(response.headers.get("Retry-After")) : undefined
+    throw new SetupError(response.status, id, body?.error?.type === "invalid_origin", retryAfter)
   }
   return body.backup_available as boolean
 }
@@ -44,7 +55,7 @@ export function setupMessage(error: Error) {
     if (error.status === 400) return "setup.invalid"
     if (error.status === 403) return error.origin ? "setup.origin" : "setup.code"
     if (error.status === 410) return "setup.expired"
-    if (error.status === 429) return "signin.wait"
+    if (error.status === 429) return error.retryAfter !== undefined ? "setup.wait" : "signin.wait"
     if (error.status === 404) return "setup.closed"
   }
   return "setup.failed"

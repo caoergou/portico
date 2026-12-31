@@ -152,8 +152,11 @@
 <p>若未显示口令，用 <code>docker logs tollarch</code> 查看启动报错后重试。若已完成初始化，请直接登录。口令一小时后过期。若还没完成初始化口令就已过期，运行 <code>docker restart tollarch</code> 再重做这一步。</p>
 <ol start="5">
 <li>在宿主机上打开 <a href="http://localhost:8080/setup">http://localhost:8080/setup</a>。输入初始化口令、确认公开地址，并创建首位管理员账号（密码至少 10 个字符）。完成之前，<code>/v1/models</code> 这类模型接口返回 <code>503 setup_required</code>。</li>
-<li>在初始化完成页面下载凭证封存密钥的备份。备份只能下载一次。请将备份存入有访问控制的密钥库。密钥库必须位于宿主机和数据卷之外。如果数据卷丢失，又没有这把密钥，就无法解密已保存的供应商密钥和出站代理凭证。</li>
+<li>在初始化完成页面下载凭证封存密钥的备份（<code>tollarch-credential-key.txt</code>），并将其保存在宿主机与数据卷之外、受访问控制的密钥库中。下载只有一次：第二次请求 <code>POST /setup/backup</code> 会返回 <code>404</code>，下载前重启 Tollarch 也会返回 <code>404</code>。关闭页面只会隐藏下载按钮，该备份仍可由已登录的管理员会话获取，直到完成下载或重启 Tollarch。如果错过了下载，可以从 <code>tollarch-keys</code> 数据卷直接复制出同一把密钥：</li>
 </ol>
+<pre><code class="language-sh">docker cp tollarch:/keys/credential-key tollarch-credential-key.txt</code></pre>
+
+<p>使用 Compose 时，执行 <code>docker compose cp tollarch:/keys/credential-key tollarch-credential-key.txt</code>。将该文件存入受访问控制的密钥库后删除本地副本。缺少该密钥时，数据卷丢失后将无法解密已保存的供应商密钥与出站代理凭证。</p>
 <h3 id="以后修改设置">以后修改设置</h3>
 <p>修改设置后，需要重新创建容器。除了这次修改的选项，其他启动选项都要保持不变。数据保留在卷里。请把启动选项保存在下面两个文件里，避免遗漏。这样还会启用与 Compose 相同的保护措施。</p>
 <ol>
@@ -286,7 +289,7 @@ docker compose ps --all
 <li>配置可信反向代理的 IP 或 CIDR（在 <code>tollarch.yaml</code> 中设置 <code>trusted_proxies</code>，或在 <code>.env</code> 中以逗号分隔设置 <code>TOLLARCH_TRUSTED_PROXIES</code>，例如 <code>127.0.0.1/32,10.0.0.0/8</code>），并让反向代理转发 <code>X-Forwarded-For</code> 或 <code>X-Real-IP</code>。这样登录、首次设置与接入码的速率限制会按各真实客户端分别计数，避免全部流量共享反向代理地址；密钥的 IP 白名单与最近使用 IP 也会指向真实客户端，不配置时两者看到的都是反向代理。请求记录里的来源地址遵循同一规则。来自未列入列表对端的转发头会被直接忽略。</li>
 <li>如需经由反向代理或从非回环地址抓取 <code>/metrics</code>，请在 <code>.env</code> 中设置 <code>TOLLARCH_METRICS_TOKEN</code>，并在请求时携带 <code>Authorization: Bearer &lt;token&gt;</code>。</li>
 </ul>
-<p>修改 <code>.env</code> 后执行 <code>docker compose up -d</code> 使其生效。其他可选设置（如默认值为 <code>8080</code> 的 <code>TOLLARCH_PORT</code>、用于放行私网供应商的 <code>TOLLARCH_EGRESS_ALLOW_CIDRS</code>）详见<a href="https://github.com/caoergou/tollarch/blob/main/deploy/selfhost/README.zh-CN.md">自托管指南</a>。加载签名插件包需要另一个 Compose 文件和一个 Tollarch 能读取的目录，见<a href="https://github.com/caoergou/tollarch/blob/main/deploy/selfhost/README.zh-CN.md#加载签名插件包">加载签名插件包</a>。</p>
+<p>修改 <code>.env</code> 后执行 <code>docker compose up -d</code> 使其生效。其他可选设置（如默认值为 <code>8080</code> 的 <code>TOLLARCH_PORT</code>、用于放行私网供应商的 <code>TOLLARCH_EGRESS_ALLOW_CIDRS</code>）详见<a href="https://github.com/caoergou/tollarch/blob/main/deploy/selfhost/README.zh-CN.md">自托管指南</a>。如果修改了 <code>TOLLARCH_PORT</code> 且前方没有反向代理，请在该宿主机端口打开 <code>/setup</code>，或将 <code>TOLLARCH_PUBLIC_URL</code> 设为匹配的地址（例如 <code>http://localhost:&lt;端口&gt;</code>），因为容器内的 Tollarch 无法获知宿主机映射端口。加载签名插件包需要另一个 Compose 文件和一个 Tollarch 能读取的目录，见<a href="https://github.com/caoergou/tollarch/blob/main/deploy/selfhost/README.zh-CN.md#加载签名插件包">加载签名插件包</a>。</p>
 <p><strong>“当前地址与 Tollarch 的对外地址不一致。”</strong> 登录前或保存更改被拒绝时（<a href="api.html#portal-sign-in-methods"><code>403 origin_mismatch</code></a>），你可能会看到这条提示。请核对浏览器地址和提示地址的协议、主机名和端口。确认是团队使用的地址后再打开。不确定时，先联系管理员核实。</p>
 <p>如果提示的地址已过期，管理员可以更正 <code>.env</code> 中的 <code>TOLLARCH_PUBLIC_URL</code>，然后执行 <code>docker compose up -d --pull never</code>。使用配置文件时，请更正 <code>tollarch.yaml</code> 中的 <code>public_url</code> 并重启 Tollarch。使用 OIDC 时，还要更新已登记的回调地址。请确认反向代理原样转发 <code>Host</code> 和 <code>Origin</code> 请求头。重新从对外地址登录，再试一次刚才的操作。</p>
 <h2 id="可选的出站连接上限">可选的出站连接上限</h2>
