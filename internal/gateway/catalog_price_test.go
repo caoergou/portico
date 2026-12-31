@@ -2,7 +2,9 @@ package gateway
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -163,5 +165,78 @@ func TestEnrichProviderModelCardMixedCaseVertexPrefix(t *testing.T) {
 		custom.CatalogRateCard.Source != string(pricing.SourceUnknown) ||
 		custom.CatalogRateCard.InputMicrodollarsPer1M != nil {
 		t.Fatalf("custom endpoint leaked foreign vertex price: %+v (rate=%+v)", custom, custom.CatalogRateCard)
+	}
+}
+
+func TestEnrichProviderModelCardSuggestsCatalogRateForRecognizedCompatibleModel(t *testing.T) {
+	e := setup(t)
+	cm := priced("sonnet-9", 3, 15)
+	cm.Name, cm.ReleaseDate = "Sonnet 9", "2025-09-29"
+	cacheRead, cacheWrite := 0.3, 3.75
+	cm.Cache, cm.CacheWrite = &cacheRead, &cacheWrite
+	e.g.Catalog.SetModels("anthropic", cm)
+	const baseURL = "https://relay.example/v1"
+	for _, modelID := range []string{"sonnet-9", "Pro/sonnet-9", "anthropic/sonnet-9"} {
+		card := e.g.enrichProviderModelCard("", baseURL, modelID)
+		if card.Name != "Sonnet 9" || card.ReleaseDate != "2025-09-29" {
+			t.Fatalf("%s: recognized metadata lost: %+v", modelID, card)
+		}
+		if card.CatalogRateCard == nil || card.CatalogRateCard.Source != string(pricing.SourceUnknown) || card.CatalogRateCard.InputMicrodollarsPer1M != nil {
+			t.Fatalf("%s: foreign price must stay unattributed: %+v", modelID, card.CatalogRateCard)
+		}
+		rate := card.SuggestedRateCard
+		if rate == nil || rate.Source != string(pricing.SourceCatalog) || rate.Currency != "USD" ||
+			rate.InputMicrodollarsPer1M == nil || *rate.InputMicrodollarsPer1M != 3_000_000 ||
+			rate.OutputMicrodollarsPer1M == nil || *rate.OutputMicrodollarsPer1M != 15_000_000 ||
+			rate.CacheReadMicrodollarsPer1M == nil || *rate.CacheReadMicrodollarsPer1M != 300_000 ||
+			rate.CacheWriteMicrodollarsPer1M == nil || *rate.CacheWriteMicrodollarsPer1M != 3_750_000 {
+			t.Fatalf("%s: catalog suggestion incomplete: %+v", modelID, rate)
+		}
+	}
+	unknown := e.g.enrichProviderModelCard("", baseURL, "house-model-9")
+	if unknown.SuggestedRateCard != nil || unknown.CatalogRateCard == nil || unknown.CatalogRateCard.Source != string(pricing.SourceUnknown) {
+		t.Fatalf("unrecognized model got a price: %+v", unknown)
+	}
+}
+
+func TestProviderModelsCustomRelaySuggestsCatalogRateWithCachePrices(t *testing.T) {
+	t.Setenv("TOLLARCH_ALLOW_LOOPBACK_EGRESS", "1")
+	e := setup(t)
+	e.g.Catalog = catalog.NewEmbedded()
+	cm := priced("sonnet-9", 3, 15)
+	cm.Name, cm.ReleaseDate = "Sonnet 9", "2025-09-29"
+	cacheRead, cacheWrite := 0.3, 3.75
+	cm.Cache, cm.CacheWrite = &cacheRead, &cacheWrite
+	e.g.Catalog.SetModels("anthropic", cm)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		io.WriteString(w, `{"data":[{"id":"Pro/sonnet-9"}]}`)
+	}))
+	defer srv.Close()
+	code, _, raw := e.do(http.MethodPost, "/admin/api/provider-models/custom", "ka", map[string]any{
+		"proxy": "direct", "base_url": srv.URL + "/v1",
+	})
+	if code != http.StatusOK {
+		t.Fatalf("custom relay discovery: %d %s", code, raw)
+	}
+	var resp struct {
+		Models     []string            `json:"models"`
+		ModelCards []providerModelCard `json:"model_cards"`
+	}
+	if err := json.Unmarshal([]byte(raw), &resp); err != nil || len(resp.ModelCards) != 1 || resp.Models[0] != "Pro/sonnet-9" {
+		t.Fatalf("unexpected discovery response: %v %s", err, raw)
+	}
+	card := resp.ModelCards[0]
+	if card.Name != "Sonnet 9" || card.ReleaseDate != "2025-09-29" || card.CatalogRateCard == nil ||
+		card.CatalogRateCard.Source != string(pricing.SourceUnknown) || card.CatalogRateCard.InputMicrodollarsPer1M != nil {
+		t.Fatalf("recognized relay card has wrong price attribution: %+v", card)
+	}
+	rate := card.SuggestedRateCard
+	if rate == nil || rate.Source != string(pricing.SourceCatalog) || rate.Currency != "USD" ||
+		rate.InputMicrodollarsPer1M == nil || *rate.InputMicrodollarsPer1M != 3_000_000 ||
+		rate.OutputMicrodollarsPer1M == nil || *rate.OutputMicrodollarsPer1M != 15_000_000 ||
+		rate.CacheReadMicrodollarsPer1M == nil || *rate.CacheReadMicrodollarsPer1M != 300_000 ||
+		rate.CacheWriteMicrodollarsPer1M == nil || *rate.CacheWriteMicrodollarsPer1M != 3_750_000 {
+		t.Fatalf("custom relay catalog suggestion incomplete: %+v", rate)
 	}
 }

@@ -379,6 +379,29 @@ func (card *providerModelCard) dropPrice() {
 	card.CatalogRateCard = &catalogRateCard{Source: string(pricing.SourceUnknown)}
 }
 
+// suggestCatalogRate keeps the public catalog price of a recognized model as a
+// suggestion when it cannot be attributed to this endpoint. The price includes
+// the catalog's cache prices and tiers so a saved route can price cached tokens.
+func (g *Gateway) suggestCatalogRate(card *providerModelCard, catalogProviderID, modelID string) {
+	if g.Catalog == nil || card.SuggestedRateCard != nil ||
+		card.CatalogRateCard == nil || card.CatalogRateCard.Source != string(pricing.SourceUnknown) {
+		return
+	}
+	ref := pricing.CatalogReferenceRates(g.Catalog, catalogProviderID, modelID)
+	if ref.Source == pricing.SourceUnknown || ref.InputMicrodollarsPer1M == nil || ref.OutputMicrodollarsPer1M == nil {
+		return
+	}
+	card.SuggestedRateCard = &catalogRateCard{
+		Source:                      string(ref.Source),
+		Currency:                    ref.Currency,
+		InputMicrodollarsPer1M:      ref.InputMicrodollarsPer1M,
+		OutputMicrodollarsPer1M:     ref.OutputMicrodollarsPer1M,
+		CacheReadMicrodollarsPer1M:  ref.CacheReadMicrodollarsPer1M,
+		CacheWriteMicrodollarsPer1M: ref.CacheWriteMicrodollarsPer1M,
+		Tiers:                       ref.Tiers,
+	}
+}
+
 func (g *Gateway) catalogFallbackModels(providerID, baseURL string) ([]string, []providerModelCard) {
 	if g.Catalog == nil {
 		return []string{}, []providerModelCard{}
@@ -453,6 +476,7 @@ func (g *Gateway) enrichProviderModelCard(providerID, baseURL, modelID string) p
 					card := g.buildProviderModelCard(providerID, lookupProvider, cm)
 					card.ID = modelID
 					g.dropForeignPrice(&card, lookupProvider, baseURL)
+					g.suggestCatalogRate(&card, lookupProvider, cm.ID)
 					return card
 				}
 			}
@@ -467,17 +491,20 @@ func (g *Gateway) enrichProviderModelCard(providerID, baseURL, modelID string) p
 			if _, registered := provider.Lookup(providerID); !registered {
 				g.dropForeignPrice(&card, e.ProviderID, baseURL)
 			}
+			g.suggestCatalogRate(&card, e.ProviderID, e.Model.ID)
 			return card
 		}
 		cleaned := catalog.CleanRelayModelSlug(modelID)
-		if cm, ok := g.Catalog.LookupCanonicalDisplay(providerID, cleaned); ok {
+		if matchedProvider, cm, ok := g.Catalog.LookupCanonicalDisplayEntry(providerID, cleaned); ok {
 			card := g.buildProviderModelCard(providerID, providerID, cm)
 			card.ID = modelID
 			if providerID == "" {
 				card.ProviderID = "custom"
 				card.dropPrice()
+				g.suggestCatalogRate(&card, matchedProvider, cm.ID)
 			} else if _, exact := g.Catalog.Lookup(providerID, cm.ID); !exact {
 				card.dropPrice()
+				g.suggestCatalogRate(&card, matchedProvider, cm.ID)
 			}
 			return card
 		}

@@ -300,6 +300,26 @@ export function CatalogPicker({
     }
     return offers
   }, [models, prices, account, savedBaseModels, baseModels])
+  // A catalog price from another provider is only a suggestion. Fill it in as
+  // the draft custom price, cache prices included, so a recognized model at a
+  // compatible API does not need its price typed.
+  const canPrefill = !contractOf(account) && !hasDefaultPrice && !billing?.rate_card && (billing?.billing_mode ?? "paygo") === "paygo"
+  React.useEffect(() => {
+    if (!canPrefill) return
+    const next = new Map(prices)
+    const added: Rate[] = []
+    for (const model of models) {
+      if (!canPick(model) || next.has(model.id) || boundBaseModel(savedBaseModels, baseModels, model.id)) continue
+      if (model.suggested_rate_card?.source !== "catalog") continue
+      const listed = catalogRate(model)
+      if (listed.input_microdollars_per_1m != null || listed.output_microdollars_per_1m != null) continue
+      const rate = suggestedRate(model)
+      if (!rate) continue
+      next.set(model.id, rate)
+      added.push(rate)
+    }
+    if (added.length) setPrices(next, added)
+  }, [canPrefill, models, prices, savedBaseModels, baseModels, setPrices])
   const batch: Suggestion[] = []
   if (draft && snapshot && !account && !hasDefaultPrice && !billing?.rate_card && (billing?.billing_mode ?? "paygo") === "paygo") {
     for (const id of marked) {
