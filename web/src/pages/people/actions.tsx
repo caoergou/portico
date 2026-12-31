@@ -441,6 +441,16 @@ function LimitsEditor({
   )
 }
 
+type PoolConfirm = {
+  body: BudgetPoolWrite
+  lines: string[]
+  title: string
+  description: string
+  confirmLabel?: string
+  /** Extra sentence when a blocking change also removes a limit. */
+  removal?: string
+}
+
 export function SharedPoolLimits({
   group,
   displayName,
@@ -482,7 +492,7 @@ export function SharedPoolLimits({
   const conflict = revision === stale
   const [saveError, setSaveError] = React.useState<unknown>()
   const form = React.useRef<HTMLFormElement>(null)
-  const [confirming, setConfirming] = React.useState<{ body: BudgetPoolWrite; lines: string[] }>()
+  const [confirming, setConfirming] = React.useState<PoolConfirm>()
   const focusBack = useFocusBack(form, busy, !!confirming, !!loading || !!error)
   const body = poolWrite(pool?.name || displayName, enabled, edits, shown, currency)
   const hasEdits = enabled !== savedEnabled || Object.keys(edits).length > 0
@@ -519,6 +529,45 @@ export function SharedPoolLimits({
     if (spent === undefined || held === undefined) return [{ period, state: "unknown", text: t("people.poolPeriodUnknown", label, limit) }]
     return [{ period, state, text: t(state === "reached" ? "people.poolPeriodBlocked" : "people.poolPeriodOk", label, formatMoney((spent + held) / 1_000_000, currency), limit) }]
   })
+  // Turning the limit off, clearing a period or emptying its field removes what was saved.
+  const savedCaps: Record<Period, number> = {
+    daily: shown?.shared_pool_daily_micros ?? 0,
+    weekly: shown?.shared_pool_weekly_micros ?? 0,
+    monthly: shown?.shared_pool_monthly_micros ?? 0,
+  }
+  const proposedCaps: Record<Period, number> = {
+    daily: body?.shared_pool_daily_micros ?? 0,
+    weekly: body?.shared_pool_weekly_micros ?? 0,
+    monthly: body?.shared_pool_monthly_micros ?? 0,
+  }
+  const removedPeriods = formPeriods.filter((period) => savedCaps[period] > 0 && proposedCaps[period] === 0)
+  const turningOff = savedEnabled && !enabled && formPeriods.some((period) => savedCaps[period] > 0)
+  const removal = !body ? null
+    : turningOff ? {
+      title: t("people.confirmPoolOffTitle"),
+      description: t("people.confirmPoolOff"),
+      action: t("people.confirmPoolOffAction"),
+    }
+      : !removedPeriods.length ? null
+        : !formPeriods.some((period) => proposedCaps[period] > 0) ? {
+          title: t("people.confirmPoolRemoveTitle"),
+          description: t("people.confirmPoolRemove"),
+          action: t("people.confirmPoolRemoveAction"),
+        }
+          : removedPeriods.length === 1 ? {
+            title: t("people.confirmPoolRemoveOneTitle", t(`people.${removedPeriods[0]}`)),
+            description: t("people.confirmPoolRemoveOne", t(`people.${removedPeriods[0]}`)),
+            action: t("people.confirmPoolRemovePartialAction"),
+          }
+            : {
+              title: t("people.confirmPoolRemoveManyTitle"),
+              description: t("people.confirmPoolRemoveMany"),
+              action: t("people.confirmPoolRemovePartialAction"),
+            }
+  const saveReason = ready || conflict || status ? ""
+    : busy ? t("people.poolSaving")
+      : !hasEdits ? t("people.noChanges")
+        : ""
 
   function change(period: Period, value: string) {
     const base = savedFor(period)
@@ -574,7 +623,18 @@ export function SharedPoolLimits({
     const write = { ...body, revision }
     if (checks && preview.data?.blocks) {
       setSaveError(undefined)
-      setConfirming({ body: write, lines: rows.filter((r) => r.state === "reached").map((r) => r.text) })
+      setConfirming({
+        body: write,
+        lines: rows.filter((r) => r.state === "reached").map((r) => r.text),
+        title: t("people.confirmBlockTitle"),
+        description: t("people.confirmBlockPool"),
+        removal: removal?.description,
+      })
+      return
+    }
+    if (removal) {
+      setSaveError(undefined)
+      setConfirming({ body: write, lines: [], title: removal.title, description: removal.description, confirmLabel: removal.action })
       return
     }
     void saveSnapshot(write)
@@ -633,6 +693,9 @@ export function SharedPoolLimits({
       ) : !body ? (
         <p role="alert" className="text-xs text-destructive">{t("people.limitHint")}</p>
       ) : null}
+      {removal && !conflict && (
+        <p role="status" className="text-xs text-warning" data-testid="shared-pool-removal">{removal.description}</p>
+      )}
       {conflict ? (
         <div role="alert" className="space-y-2 rounded-lg bg-warning-soft p-3 text-sm" data-testid="shared-pool-conflict">
           <p>{t("people.previewConflict")}</p>
@@ -651,20 +714,27 @@ export function SharedPoolLimits({
         </div>
       )}
       {status && !conflict && <p role="status" className="text-xs text-success">{t(`people.${status}`)}</p>}
+      {saveReason && <p role="status" className="text-xs text-muted-foreground" data-testid="shared-pool-save-reason">{saveReason}</p>}
       {!confirming && saveError != null && <PortalErrorView error={saveError} retry={loadCurrent} />}
       <Button type="submit" disabled={!ready} data-testid="shared-pool-save">
         {t("people.poolSave")}
       </Button>
       <LimitConfirmDialog
         open={!!confirming}
-        title={t("people.confirmBlockTitle")}
-        description={t("people.confirmBlockPool")}
+        title={confirming?.title ?? t("people.confirmBlockTitle")}
+        description={confirming?.description ?? t("people.confirmBlockPool")}
         busy={busy}
         error={saveError}
+        confirmLabel={confirming?.confirmLabel}
         onConfirm={() => { if (confirming) void saveSnapshot(confirming.body) }}
         onCancel={() => { setConfirming(undefined); setSaveError(undefined) }}
       >
-        {confirming?.lines.map((line) => <p key={line} className="font-semibold text-destructive tabular-nums">{line}</p>)}
+        {confirming && (confirming.removal || confirming.lines.length > 0) ? (
+          <>
+            {confirming.removal && <p className="font-semibold text-destructive">{confirming.removal}</p>}
+            {confirming.lines.map((line) => <p key={line} className="font-semibold text-destructive tabular-nums">{line}</p>)}
+          </>
+        ) : null}
       </LimitConfirmDialog>
     </form>
   )
