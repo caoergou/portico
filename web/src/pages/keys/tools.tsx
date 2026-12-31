@@ -93,7 +93,9 @@ export function Resources({ profile, refresh, page: owner, search, scroller, sho
   const ids = shown.map((r) => r.id)
   const rows = usePanelRows(ids, panel)
   // An old link names the plugin. It may now point to a different tool.
-  const current = items?.find((r) => r.id === selected) ?? items?.find((r) => r.plugin === selected && selected !== "managed")
+  const current = selected
+    ? items?.find((r) => r.id === selected) ?? items?.find((r) => r.plugin === selected && selected !== "managed")
+    : undefined
   if (draft && (!current || current.id !== draft.id || status(current) !== draft.form ||
     (draft.form === "account" && current.plugin !== draft.plugin))) setDraft(undefined)
   // A tool's plugin lists the current vendors, not the identity of the tool.
