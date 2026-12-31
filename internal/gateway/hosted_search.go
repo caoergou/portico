@@ -546,7 +546,8 @@ func (q *modelRequest) searchTerms(c candidate) hostedSearch {
 // routeSupportsCodexWebSearch reports whether a route can accept Codex's native
 // Responses web_search tool under spending limits using bounded holds.
 func (g *Gateway) routeSupportsCodexWebSearch(c candidate) bool {
-	if c.m == nil || c.m.Upstream.Protocol != string(responsesAPI) || searchModel(c.upstream) {
+	publicModel := strings.TrimPrefix(strings.TrimPrefix(c.id, "model:"), "managed/")
+	if c.m == nil || c.m.Upstream.Protocol != string(responsesAPI) || searchModel(c.upstream) || searchModel(publicModel) {
 		return false
 	}
 	terms := resolveHostedSearchTerms(c, responsesAPI, "web_search")

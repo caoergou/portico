@@ -737,9 +737,10 @@ def main():
         if m_entry and m_entry[1]:
             raw_m = m_entry[1][4]
             chosen_id = raw_m[1:-1] if raw_m[0] == "'" else json.loads(raw_m)
+        models_list = response.get('models')
         bounded_search = any(
             isinstance(m, dict) and m.get('id') == chosen_id and m.get('codex_web_search') is True
-            for m in (response.get('models') or [])
+            for m in (models_list if isinstance(models_list, list) else [])
         )
     snippet = validate_snippet(snippet, bounded_search)
     merged, _, managed = merge(old[config], snippet, key)

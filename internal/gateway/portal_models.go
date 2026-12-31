@@ -376,11 +376,7 @@ func (g *Gateway) handlePortalModels(w http.ResponseWriter, r *http.Request) {
 			card.DataLeavesRegion = mergeDataLeavesRegion(card.DataLeavesRegion, c.DataLeavesRegion)
 			if !showProviders && c.Available {
 				card.ClaudeCode = card.ClaudeCode || c.ClaudeCode
-				if card.Availability == "ready" {
-					card.CodexWebSearch = card.CodexWebSearch && c.CodexWebSearch
-				} else {
-					card.CodexWebSearch = c.CodexWebSearch
-				}
+				card.CodexWebSearch = card.CodexWebSearch && c.CodexWebSearch
 				card.ClientProtocols = unionClientProtocols(card.ClientProtocols, c.ClientProtocols)
 			}
 			continue

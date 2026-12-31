@@ -1039,6 +1039,7 @@ func TestPortalModelsCodexWebSearchCapability(t *testing.T) {
 		{ID: "ws-relay-unpriced", Name: "Unpriced Relay", Protocol: "openai-responses", BaseURL: "https://relay.example/v1", PublicModel: "relay-unpriced", UpstreamModel: "gpt-5.4", Enabled: true, RateCard: usdCard},
 		{ID: "ws-relay-priced", Name: "Priced Relay", Protocol: "openai-responses", BaseURL: "https://relay.example/v1", PublicModel: "relay-priced", UpstreamModel: "gpt-5.4", Enabled: true, RateCard: relayPricedCard},
 		{ID: "ws-auto-search", Name: "Auto Search", Protocol: "openai-responses", BaseURL: "https://api.openai.com/v1", PublicModel: "auto-search", UpstreamModel: "gpt-5-search-api", Enabled: true, RateCard: usdCard},
+		{ID: "ws-public-auto", Name: "Public Auto Alias", Protocol: "openai-responses", BaseURL: "https://api.openai.com/v1", PublicModel: "gpt-5-search-api", UpstreamModel: "gpt-5.4", Enabled: true, RateCard: usdCard},
 		{ID: "ws-mixed-good", Name: "Mixed Good", Protocol: "openai-responses", BaseURL: "https://api.openai.com/v1", PublicModel: "mixed-route", UpstreamModel: "gpt-5.4", Enabled: true, RateCard: usdCard},
 		{ID: "ws-mixed-chat", Name: "Mixed Chat", Protocol: "openai-chat", BaseURL: "https://api.openai.com/v1", PublicModel: "mixed-route", UpstreamModel: "gpt-5.4", Enabled: true, RateCard: usdCard},
 	}
@@ -1047,6 +1048,17 @@ func TestPortalModelsCodexWebSearchCapability(t *testing.T) {
 			t.Fatalf("saveChannel %s: %v", ch.ID, err)
 		}
 	}
+	// Static openrouter/fusion model must be rejected even though upstream name alone ("fusion") does not match.
+	tokPrice := 1.0
+	g.plugins = append(g.plugins, &manifest.Manifest{
+		ID: "openrouter-fusion", Kind: manifest.KindModel,
+		Catalog:  &manifest.Catalog{Provider: "openrouter"},
+		Models:   []string{"fusion"},
+		Upstream: manifest.Upstream{Protocol: "openai-responses", URL: "https://openrouter.ai/api/v1"},
+		Meter:    []manifest.MeterDim{{Dim: "input_tokens", Price: manifest.Price{Currency: "USD", InputPerMTok: &tokPrice}}, {Dim: "output_tokens", Price: manifest.Price{Currency: "USD", OutputPerMTok: &tokPrice}}},
+	})
+	eng.Allow = append(eng.Allow, "model:openrouter/fusion")
+	g.Cfg.Groups["eng"] = eng
 	// Save b5-mismatch via a connection with USD token rates and a CNY search-only override.
 	if _, err := g.saveConnection(Connection{
 		ID: "ws-b5-conn", Name: "B5 Mismatch Conn", BaseURL: "https://api.openai.com/v1", Proxy: "direct",
@@ -1084,8 +1096,13 @@ func TestPortalModelsCodexWebSearchCapability(t *testing.T) {
 			t.Fatalf("PUT %s status=%d body=%s", path, w.Code, w.Body.String())
 		}
 	}
+	if _, err := g.saveChannel(Channel{ID: "ws-disabled-fallback", Name: "Disabled Fallback", Protocol: "openai-responses", BaseURL: "https://api.openai.com/v1", PublicModel: "disabled-fallback", UpstreamModel: "gpt-5.4", Enabled: false, RateCard: usdCard}, true); err != nil {
+		t.Fatalf("saveChannel ws-disabled-fallback: %v", err)
+	}
 	putAdmin(adminSlotsPath, `{"name":"tollarch/openai-only","primary_model":"openai-direct","revision":0}`)
 	putAdmin(adminSlotsPath, `{"name":"tollarch/mixed-slot","primary_model":"openai-direct","fallback_models":["anthropic-direct"],"revision":0}`)
+	putAdmin(adminSlotsPath, `{"name":"tollarch/sonar","primary_model":"openai-direct","revision":0}`)
+	putAdmin(adminSlotsPath, `{"name":"tollarch/missing-fallback","primary_model":"openai-direct","fallback_models":["disabled-fallback"],"revision":0}`)
 
 	checkPortal := func(label string, hide bool) {
 		t.Helper()
@@ -1112,16 +1129,22 @@ func TestPortalModelsCodexWebSearchCapability(t *testing.T) {
 			got[id] = m["codex_web_search"] == true
 		}
 		wants := map[string]bool{
-			"openai-direct":        true,
-			"deepseek-direct":      true,
-			"anthropic-direct":     false,
-			"relay-unpriced":       false,
-			"relay-priced":         true,
-			"b5-mismatch":          false,
-			"auto-search":          false,
-			"mixed-route":          false,
-			"tollarch/openai-only": true,
-			"tollarch/mixed-slot":  false,
+			"openai-direct":             true,
+			"deepseek-direct":           true,
+			"anthropic-direct":          false,
+			"relay-unpriced":            false,
+			"relay-priced":              true,
+			"b5-mismatch":               false,
+			"auto-search":               false,
+			"gpt-5-search-api":          false,
+			"mixed-route":               false,
+			"tollarch/openai-only":      true,
+			"tollarch/mixed-slot":       false,
+			"tollarch/sonar":            false,
+			"tollarch/missing-fallback": false,
+		}
+		if !hide {
+			wants["openrouter/fusion"] = false
 		}
 		for id, want := range wants {
 			if _, ok := got[id]; !ok {
@@ -1138,46 +1161,65 @@ func TestPortalModelsCodexWebSearchCapability(t *testing.T) {
 	putAdmin("/admin/api/settings/member-visibility", `{"show_providers":false,"revision":0}`)
 	checkPortal("show_providers=false", true)
 
-	// Verify POST /connect/exchange propagates codex_web_search and omits web_search = "disabled" for a bounded model.
-	issue := issueConnectForTest(h, bob, connectTestURL, "application/json", "")
-	var issued struct{ Code string }
-	if issue.Code != http.StatusCreated || json.Unmarshal(issue.Body.Bytes(), &issued) != nil {
-		t.Fatalf("issue connect code: %d %s", issue.Code, issue.Body.String())
+	// Verify POST /connect/exchange propagates codex_web_search accurately for bounded, non-bounded, and slot selections.
+	exchangeModel := func(peer, modelName string) connectExchangeResponse {
+		t.Helper()
+		issue := issueConnectForTest(h, bob, connectTestURL, "application/json", "")
+		var issued struct{ Code string }
+		if issue.Code != http.StatusCreated || json.Unmarshal(issue.Body.Bytes(), &issued) != nil {
+			t.Fatalf("issue connect code: %d %s", issue.Code, issue.Body.String())
+		}
+		payload, _ := json.Marshal(connectExchangeInput{Code: issued.Code, Hostname: "laptop", Client: "codex", Model: modelName})
+		req := httptest.NewRequest(http.MethodPost, "/connect/exchange", strings.NewReader(string(payload)))
+		req.Header.Set("Content-Type", "application/json")
+		req.RemoteAddr = peer + ":1234"
+		t.Cleanup(func() {
+			connectAttempts.Lock()
+			delete(connectAttempts.peers, peer)
+			connectAttempts.Unlock()
+		})
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("POST /connect/exchange (%s): %d %s", modelName, rec.Code, rec.Body.String())
+		}
+		var ex connectExchangeResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &ex); err != nil {
+			t.Fatal(err)
+		}
+		return ex
 	}
-	payload, _ := json.Marshal(connectExchangeInput{Code: issued.Code, Hostname: "laptop", Client: "codex", Model: "openai-direct"})
-	req := httptest.NewRequest(http.MethodPost, "/connect/exchange", strings.NewReader(string(payload)))
-	req.Header.Set("Content-Type", "application/json")
-	req.RemoteAddr = "192.0.2.55:1234"
-	t.Cleanup(func() {
-		connectAttempts.Lock()
-		delete(connectAttempts.peers, "192.0.2.55")
-		connectAttempts.Unlock()
-	})
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, req)
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("POST /connect/exchange: %d %s", rec.Code, rec.Body.String())
-	}
-	var ex connectExchangeResponse
-	if err := json.Unmarshal(rec.Body.Bytes(), &ex); err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(ex.Codex.Snippet, "web_search") {
-		t.Fatalf("bounded connect exchange codex.snippet should omit web_search:\n%s", ex.Codex.Snippet)
+
+	exBounded := exchangeModel("192.0.2.55", "openai-direct")
+	if strings.Contains(exBounded.Codex.Snippet, "web_search") {
+		t.Fatalf("bounded connect exchange codex.snippet should omit web_search:\n%s", exBounded.Codex.Snippet)
 	}
 	foundOpenAI := false
-	for _, m := range ex.Models {
+	for _, m := range exBounded.Models {
 		if m.ID == "openai-direct" {
 			foundOpenAI = true
 			if !m.CodexWebSearch {
 				t.Errorf("connect exchange openai-direct CodexWebSearch=false, want true")
 			}
 		}
-		if m.ID == "relay-unpriced" && m.CodexWebSearch {
-			t.Errorf("connect exchange relay-unpriced CodexWebSearch=true, want false")
+		if (m.ID == "relay-unpriced" || m.ID == "gpt-5-search-api" || m.ID == "tollarch/sonar") && m.CodexWebSearch {
+			t.Errorf("connect exchange %s CodexWebSearch=true, want false", m.ID)
 		}
 	}
 	if !foundOpenAI {
-		t.Fatalf("openai-direct missing from connect exchange models: %+v", ex.Models)
+		t.Fatalf("openai-direct missing from connect exchange models: %+v", exBounded.Models)
+	}
+
+	exUnbounded := exchangeModel("192.0.2.56", "relay-unpriced")
+	if !strings.Contains(exUnbounded.Codex.Snippet, `web_search = "disabled"`) {
+		t.Fatalf("unbounded connect exchange codex.snippet must disable web_search:\n%s", exUnbounded.Codex.Snippet)
+	}
+	exSlot := exchangeModel("192.0.2.57", "tollarch/openai-only")
+	if strings.Contains(exSlot.Codex.Snippet, "web_search") {
+		t.Fatalf("bounded slot connect exchange codex.snippet should omit web_search:\n%s", exSlot.Codex.Snippet)
+	}
+	exSonarSlot := exchangeModel("192.0.2.58", "tollarch/sonar")
+	if !strings.Contains(exSonarSlot.Codex.Snippet, `web_search = "disabled"`) {
+		t.Fatalf("sonar slot connect exchange codex.snippet must disable web_search:\n%s", exSonarSlot.Codex.Snippet)
 	}
 }

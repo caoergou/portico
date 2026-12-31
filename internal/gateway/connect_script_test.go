@@ -344,9 +344,15 @@ func TestConnectScriptWritesTheSameCodexSettings(t *testing.T) {
 		t.Fatal("embedded Python not found")
 	}
 	for _, system := range []string{"pipe", "windows"} {
-		out, err := exec.Command("python3", "-I", "-c", program+"\nprint(codex_toml('tollarch/coding'), end='')\n", connectTestURL, "codex", "apply", "no", "-", system).CombinedOutput()
-		if want := clientcfg.CodexTOML(connectTestURL, "tollarch/coding", system == "windows"); err != nil || string(out) != want {
-			t.Errorf("%s: %v\n%s\nwant:\n%s", system, err, out, want)
+		for _, keep := range []bool{false, true} {
+			pyKeep := "False"
+			if keep {
+				pyKeep = "True"
+			}
+			out, err := exec.Command("python3", "-I", "-c", program+"\nprint(codex_toml('tollarch/coding', "+pyKeep+"), end='')\n", connectTestURL, "codex", "apply", "no", "-", system).CombinedOutput()
+			if want := clientcfg.CodexTOMLWithWebSearch(connectTestURL, "tollarch/coding", system == "windows", keep); err != nil || string(out) != want {
+				t.Errorf("%s keep=%t: %v\n%s\nwant:\n%s", system, keep, err, out, want)
+			}
 		}
 	}
 	// A choice of the member about web search stays, and the preview leaves the line out.

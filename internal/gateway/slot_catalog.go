@@ -123,7 +123,7 @@ func (g *Gateway) visibleSlotsAt(p *access.Principal, caps []Capability, reach *
 			}
 		}
 		if allowed {
-			slotCodex := sc.CodexWebSearch
+			slotCodex := sc.CodexWebSearch && !searchModel(slot.Name)
 			if slotCodex {
 				slotRows := scoped
 				if slotRows == nil {

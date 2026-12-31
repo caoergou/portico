@@ -890,25 +890,31 @@ func TestSetupCodexBoundedWebSearch(t *testing.T) {
 		t.Fatalf("Tollarch-marked web_search = \"disabled\" should be removed for bounded model:\n%s", raw)
 	}
 
-	// Manual web_search = "disabled" (no Tollarch marker above it) must stay untouched and note must NOT say enabled.
-	manualHome, _ := loginHome(t)
-	if err := saveCredentials(manualHome, &storedCredentials{GatewayURL: srv.URL, Key: want.Key, AllowHTTP: true}); err != nil {
-		t.Fatal(err)
-	}
-	manualCfg := filepath.Join(manualHome, ".codex", "config.toml")
-	if err := os.MkdirAll(filepath.Dir(manualCfg), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(manualCfg, []byte("web_search = \"disabled\" # keep off\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	out, err = runCmd("setup", "codex", "--model", "gpt-5.4")
-	if err != nil || strings.Contains(out, "Native web search stays enabled") {
-		t.Fatalf("manual disabled note unexpected: err=%v\n%s", err, out)
-	}
-	raw, _ = os.ReadFile(manualCfg)
-	if !strings.Contains(string(raw), `web_search = "disabled" # keep off`) {
-		t.Fatalf("manual web_search = \"disabled\" was altered:\n%s", raw)
+	// Manual web_search = "disabled" (and single-quoted 'disabled', no Tollarch marker) must stay untouched and note must NOT say enabled.
+	for _, manualLine := range []string{`web_search = "disabled" # keep off` + "\n", `web_search = 'disabled'` + "\n"} {
+		manualHome, _ := loginHome(t)
+		if err := saveCredentials(manualHome, &storedCredentials{GatewayURL: srv.URL, Key: want.Key, AllowHTTP: true}); err != nil {
+			t.Fatal(err)
+		}
+		manualCfg := filepath.Join(manualHome, ".codex", "config.toml")
+		if err := os.MkdirAll(filepath.Dir(manualCfg), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(manualCfg, []byte(manualLine), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		prev, err := runCmd("setup", "codex", "--model", "gpt-5.4", "--dry-run")
+		if err != nil || strings.Contains(prev, "Native web search stays enabled") {
+			t.Fatalf("manual disabled preview unexpected for %q: err=%v\n%s", manualLine, err, prev)
+		}
+		out, err = runCmd("setup", "codex", "--model", "gpt-5.4")
+		if err != nil || strings.Contains(out, "Native web search stays enabled") {
+			t.Fatalf("manual disabled note unexpected for %q: err=%v\n%s", manualLine, err, out)
+		}
+		raw, _ = os.ReadFile(manualCfg)
+		if !strings.Contains(string(raw), manualLine) {
+			t.Fatalf("manual line %q was altered:\n%s", manualLine, raw)
+		}
 	}
 
 	// Connect-code exchange path (!reusedKey) with codex_web_search: true.

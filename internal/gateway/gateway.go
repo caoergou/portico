@@ -1680,7 +1680,7 @@ func (g *Gateway) Capabilities(ctx context.Context, p *access.Principal) []Capab
 						profile = memberProfile(&record, nil)
 					}
 				}
-				out = append(out, Capability{ID: cid, Kind: "model", Name: id, Plugin: m.ID, Available: len(protocols) > 0, ClientProtocols: protocols, ClaudeCode: len(protocols) > 0 && m.Upstream.Protocol == "anthropic", CodexWebSearch: len(protocols) > 0 && g.routeSupportsCodexWebSearch(candidate{m: m, upstream: name, providerID: m.Provider()}), Missing: miss,
+				out = append(out, Capability{ID: cid, Kind: "model", Name: id, Plugin: m.ID, Available: len(protocols) > 0, ClientProtocols: protocols, ClaudeCode: len(protocols) > 0 && m.Upstream.Protocol == "anthropic", CodexWebSearch: len(protocols) > 0 && g.routeSupportsCodexWebSearch(candidate{id: cid, m: m, upstream: name, providerID: m.Provider()}), Missing: miss,
 					Entitled: entitled, ModelProfile: profile, Limits: g.Access.Limits(p, cid), Credential: credentialOf(m),
 					Provider: m.Provider(), Model: name, Priority: m.Priority, Context: contextSize, Prices: prices,
 					DataLeavesRegion: leaves(m), Egress: m.SupplyString("egress")})
