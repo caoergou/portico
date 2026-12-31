@@ -38,9 +38,9 @@ describe("PortalPage phone header", () => {
     expect(html).toContain("max-sm:contents")
     const back = html.match(/<a [^>]*href="\/vendors"[^>]*>/)?.[0] ?? ""
     expect(back).toContain("max-sm:order-2")
-    expect(back).toContain("max-sm:size-11")
+    expect(back).toContain("max-sm:w-11")
     expect(html).toContain('<span class="max-sm:sr-only">All providers</span>')
-    expect(html).toMatch(/<div class="[^"]*max-sm:order-3 max-sm:grow[^"]*"><h1/)
+    expect(html).toMatch(/<div class="[^"]*max-sm:order-3 max-sm:grow max-sm:basis-0[^"]*"><h1/)
     expect(html).not.toContain("max-sm:order-last")
     expect(html).toMatch(/<div class="[^"]*max-sm:order-5[^"]*max-sm:min-w-0 max-sm:basis-full[^"]*">Working<\/div>/)
     expect(html).toMatch(/<div class="[^"]*max-sm:order-6 max-sm:basis-full[^"]*"><button/)

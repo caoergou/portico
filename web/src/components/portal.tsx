@@ -34,23 +34,23 @@ type PageProps = {
 
 export function PortalPage({ title, titleCopy, back, status, refresh, actions, testId, description, state, children, ...rest }: PageProps) {
   const mobileSlot = React.useContext(PortalMobileSlot)
-  const heading = <Heading level={1} className="min-w-0 wrap-anywhere max-sm:text-xl">{title}</Heading>
+  const heading = <Heading level={1} className="min-w-0 wrap-anywhere">{title}</Heading>
   return (
     <div data-testid={testId} data-state={state} className="h-full min-w-0 overflow-auto scrollbar-gutter-stable text-sm" {...rest}>
       <header className="sticky top-0 z-20 border-b bg-background px-4 py-3 max-sm:py-2 lg:px-6">
-        <div className="flex min-h-9 w-full max-w-280 flex-wrap items-center gap-3 max-md:gap-x-2 max-sm:gap-y-1">
+        <div className="flex min-h-9 w-full max-w-280 flex-wrap items-center gap-3 max-md:gap-x-2 max-sm:gap-x-1! max-sm:gap-y-1">
           {/* On a phone the wrappers step aside: the back link is an icon and shares the first row with the title and refresh, the status follows, and the actions take the last row. */}
           <div className={cn("flex min-w-0 flex-auto items-center gap-3 max-md:gap-x-2 max-sm:contents", back && "flex-wrap")}>
             <div className="me-auto flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 max-sm:contents">
               {mobileSlot}
-              {back && <Button variant="link" className="px-0 max-sm:order-2 max-sm:size-11 max-sm:shrink-0 max-sm:justify-center" asChild>
+              {back && <Button variant="link" className="px-0 max-sm:order-2 max-sm:w-11 max-sm:shrink-0 max-sm:justify-center" asChild>
                 <a href={back.href} onClick={back.onClick ? (event => {
                   if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
                   event.preventDefault()
                   back.onClick!()
                 }) : undefined}><ArrowLeftIcon /><span className="max-sm:sr-only">{back.label}</span></a>
               </Button>}
-              <div className="min-w-0 max-sm:order-3 max-sm:grow">
+              <div className="min-w-0 max-sm:order-3 max-sm:grow max-sm:basis-0">
                 {titleCopy ? <CopyName key={titleCopy} name={titleCopy} size="icon">{heading}</CopyName> : heading}
               </div>
               {status && <div className="text-xs text-muted-foreground max-sm:order-5 max-sm:min-w-0 max-sm:basis-full">{status}</div>}
