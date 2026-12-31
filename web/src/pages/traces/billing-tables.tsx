@@ -178,12 +178,12 @@ function ServiceCaller({ id, name }: { id: string; name?: string }) {
 
 export function BillingGroupsTable({
   rows,
-  teamValue,
+  billingGroupValue,
   displayGroup,
   onSelectGroup,
 }: {
   rows: readonly [string, BillingTotals][]
-  teamValue: string
+  billingGroupValue: string
   displayGroup: (id: string) => string
   onSelectGroup: (next: string) => void
 }) {
@@ -205,7 +205,7 @@ export function BillingGroupsTable({
           <TableBody className="@max-4xl:block">
             {rows.map(([groupId, totalsRow]) => {
               const label = displayGroup(groupId)
-              const isSelected = groupId === "" ? teamValue === UNALLOCATED_VALUE : teamValue === groupId
+              const isSelected = groupId === "" ? billingGroupValue === UNALLOCATED_VALUE : billingGroupValue === groupId
               const reqCount = totalRequests(totalsRow)
               const breakdown = [...noChargeItems(totalsRow, t, locale), ...outsideTotalItems(totalsRow, t, locale)].map(item => item.text)
               const searchFee = totalsRow.requests.unpriced_search_fee ?? 0
@@ -362,7 +362,7 @@ export function BillingRequestsTable({
                   <TableCell className="@max-4xl:order-1 @max-4xl:p-0 @max-4xl:font-semibold">{caller}</TableCell>
                   <TableCell className={cn(stackedRow, "@max-4xl:order-3")}>
                     <span className="text-muted-foreground @4xl:hidden">{t("billing.colGroup")}</span>
-                    <span>{displayGroup(r.team_id)}</span>
+                    <span>{displayGroup(r.billing_group_id)}</span>
                   </TableCell>
                   <TableCell className={cn(stackedRow, "@max-4xl:order-4", !r.run_id && "@max-4xl:hidden")}>
                     <span className="text-muted-foreground @4xl:hidden">{t("billing.colTask")}</span>

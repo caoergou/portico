@@ -3,6 +3,7 @@ package access
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -13,8 +14,8 @@ import (
 func TestPostgresMigrationsDDLRecordsMinimumProgramAndGatesAlter792(t *testing.T) {
 	t.Parallel()
 	stmts := postgresMigrationsDDL()
-	if len(stmts) != 2 {
-		t.Fatalf("expected 2 PostgreSQL v2 migration statements (gated DO block + minimum_program_2 backfill), got %d", len(stmts))
+	if len(stmts) != 4 {
+		t.Fatalf("expected 4 PostgreSQL migration statements (v2 and v3 gated DO blocks + minimum_program backfills), got %d", len(stmts))
 	}
 	if !strings.Contains(stmts[0], "IF (SELECT version FROM schema_migrations WHERE id = 1) = 1 THEN") {
 		t.Fatalf("expected version-1 guard before ALTER TABLE in postgresMigrationsDDL[0], got:\n%s", stmts[0])
@@ -25,12 +26,20 @@ func TestPostgresMigrationsDDLRecordsMinimumProgramAndGatesAlter792(t *testing.T
 	if strings.Contains(strings.ToUpper(stmts[1]), "ALTER TABLE") || !strings.Contains(stmts[1], "ON CONFLICT (name) DO NOTHING") {
 		t.Fatalf("expected DML-only minimum_program_2 backfill in postgresMigrationsDDL[1], got:\n%s", stmts[1])
 	}
+	if !strings.Contains(stmts[2], "IF (SELECT version FROM schema_migrations WHERE id = 1) = 2 THEN") ||
+		!strings.Contains(stmts[2], "RENAME COLUMN team_id TO billing_group_id") ||
+		!strings.Contains(stmts[2], "'minimum_program_3', 'v0.1.0'") {
+		t.Fatalf("expected version-2 guard, column rename and minimum_program_3 in postgresMigrationsDDL[2], got:\n%s", stmts[2])
+	}
+	if strings.Contains(strings.ToUpper(stmts[3]), "ALTER TABLE") || !strings.Contains(stmts[3], "ON CONFLICT (name) DO NOTHING") {
+		t.Fatalf("expected DML-only minimum_program_3 backfill in postgresMigrationsDDL[3], got:\n%s", stmts[3])
+	}
 }
 
 func TestUpgradeMinimumProgramParityAcrossSQLiteAndPostgres792(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	// 1. SQLite path: migrate to data version 2, recording minimum_program_2 = "v0.1.0".
+	// 1. SQLite path: migrate to the latest data version, recording minimum_program_3 = "v0.1.0".
 	s := startUpgradeService(t, dir, UpgradeOptions{ProgramVersion: "v0.1.0"})
 	mustUpgrade(t, s.Close())
 
@@ -47,7 +56,7 @@ func TestUpgradeMinimumProgramParityAcrossSQLiteAndPostgres792(t *testing.T) {
 		t.Fatalf("SQLite refusal must not tell a binary already named v0.1.0 that it requires Tollarch v0.1.0: %v", err)
 	}
 
-	// Older ProgramVersion ("v0.0.9") MUST name minimum_program_2 ("requires Tollarch v0.1.0").
+	// Older ProgramVersion ("v0.0.9") MUST name minimum_program_3 ("requires Tollarch v0.1.0").
 	refusedOlder, err := openSQLiteDB(dir, "", UpgradeOptions{ProgramVersion: "v0.0.9", migrations: []sqliteMigration{}})
 	if refusedOlder != nil {
 		mustUpgrade(t, refusedOlder.Close())
@@ -61,17 +70,19 @@ func TestUpgradeMinimumProgramParityAcrossSQLiteAndPostgres792(t *testing.T) {
 	raw, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "pg_ver.db"))
 	mustUpgrade(t, err)
 	defer raw.Close()
-	_, err = raw.Exec(`
-		CREATE TABLE schema_migrations (id INTEGER PRIMARY KEY CHECK (id = 1), version INTEGER NOT NULL CHECK (version > 0));
-		INSERT INTO schema_migrations (id, version) VALUES (1, 3);
-		CREATE TABLE tollarch_upgrade_metadata (name TEXT PRIMARY KEY, value TEXT NOT NULL);
-		INSERT INTO tollarch_upgrade_metadata (name, value) VALUES ('minimum_program_3', 'v0.1.0');
-	`)
+	newer := TargetSchemaVersion() + 1
+	_, err = raw.Exec(`CREATE TABLE schema_migrations (id INTEGER PRIMARY KEY CHECK (id = 1), version INTEGER NOT NULL CHECK (version > 0))`)
+	mustUpgrade(t, err)
+	_, err = raw.Exec(`INSERT INTO schema_migrations (id, version) VALUES (1, ?)`, newer)
+	mustUpgrade(t, err)
+	_, err = raw.Exec(`CREATE TABLE tollarch_upgrade_metadata (name TEXT PRIMARY KEY, value TEXT NOT NULL)`)
+	mustUpgrade(t, err)
+	_, err = raw.Exec(`INSERT INTO tollarch_upgrade_metadata (name, value) VALUES (?, 'v0.1.0')`, fmt.Sprintf("minimum_program_%d", newer))
 	mustUpgrade(t, err)
 
 	pgSameErr := verifyTargetSchemaVersionForProgram(ctx, db.DialectSQLite, raw, "v0.1.0")
 	if pgSameErr == nil {
-		t.Fatal("expected target schema version 3 refusal")
+		t.Fatalf("expected target schema version %d refusal", newer)
 	}
 	if strings.Contains(pgSameErr.Error(), "requires Tollarch v0.1.0") {
 		t.Fatalf("target schema refusal must not tell a binary already named v0.1.0 that it requires Tollarch v0.1.0: %v", pgSameErr)

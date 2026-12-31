@@ -45,7 +45,7 @@ var focusCSVColumns = []string{
 	"x_tollarch_price_source",
 	"x_tollarch_cost_pending",
 	"x_tollarch_principal_kind",
-	"x_tollarch_team_id",
+	"x_tollarch_billing_group_id",
 	"x_tollarch_run_id",
 	"x_tollarch_native_cost",
 	"x_tollarch_native_currency",
@@ -66,7 +66,7 @@ type focusQuery struct {
 	billingState                 string
 	excludeSubscriptionZeros     bool
 	requestID                    string
-	teamID                       string
+	billingGroupID               string
 	runID                        string
 	unallocated                  bool
 	excludeTests                 bool
@@ -103,14 +103,17 @@ func parseBillingQuery(r *http.Request) (focusQuery, error) {
 func parseFOCUSQuery(r *http.Request) (focusQuery, error) {
 	const maxLegacyLimit = 1_000_000
 	q := r.URL.Query()
+	if q.Has("team_id") {
+		return focusQuery{}, badRequestHint("Use billing_group_id instead of team_id.")
+	}
 	out := focusQuery{
 		funding: q.Get("funding"), subscription: q.Get("subscription"), model: q.Get("model"),
-		user:       q.Get("user"),
-		capability: q.Get("capability"),
-		status:     q.Get("status"),
-		requestID:  q.Get("request_id"),
-		teamID:     q.Get("team_id"),
-		runID:      q.Get("run_id"),
+		user:           q.Get("user"),
+		capability:     q.Get("capability"),
+		status:         q.Get("status"),
+		requestID:      q.Get("request_id"),
+		billingGroupID: q.Get("billing_group_id"),
+		runID:          q.Get("run_id"),
 	}
 	switch q.Get("unallocated") {
 	case "", "false":
@@ -119,7 +122,7 @@ func parseFOCUSQuery(r *http.Request) (focusQuery, error) {
 	default:
 		return focusQuery{}, badRequestHint("Set unallocated to true or false.")
 	}
-	if out.unallocated && out.teamID != "" {
+	if out.unallocated && out.billingGroupID != "" {
 		return focusQuery{}, badRequestHint("Choose a billing group or Unallocated.")
 	}
 	switch q.Get("tests") {
@@ -370,7 +373,7 @@ func (g *Gateway) handleBillingReconciliation(w http.ResponseWriter, r *http.Req
 		Funding              *meter.FundingSource `json:"funding,omitempty"`
 		SubscriptionEstimate meter.Amounts        `json:"subscription_estimate_micros,omitempty"`
 		RequestID            string               `json:"request_id"`
-		TeamID               string               `json:"team_id"`
+		BillingGroupID       string               `json:"billing_group_id"`
 		RunID                string               `json:"run_id,omitempty"`
 		UserID               string               `json:"user_id"`
 		Kind                 string               `json:"principal_kind"`
@@ -390,12 +393,12 @@ func (g *Gateway) handleBillingReconciliation(w http.ResponseWriter, r *http.Req
 	totals, byGroup := newTotals(), map[string]*billingTotals{}
 	entries, count := []entry{}, 0
 	err = g.visitUsageEventsForExport(r, filter, func(ev meter.LedgerEvent, bill billingResult) error {
-		team, run := derefString(ev.TeamID), derefString(ev.RunID)
+		group, run := derefString(ev.BillingGroupID), derefString(ev.RunID)
 		amount, currency, state := bill.amount, bill.currency, bill.state
-		groupTotals := byGroup[team]
+		groupTotals := byGroup[group]
 		if groupTotals == nil {
 			groupTotals = newTotals()
-			byGroup[team] = groupTotals
+			byGroup[group] = groupTotals
 		}
 		var source *meter.FundingSource
 		var estimate meter.Amounts
@@ -430,7 +433,7 @@ func (g *Gateway) handleBillingReconciliation(w http.ResponseWriter, r *http.Req
 			}
 		}
 		if count >= offset && len(entries) < 100 {
-			e := entry{Funding: source, SubscriptionEstimate: estimate, RequestID: ev.RequestID, TeamID: team, RunID: run, UserID: ev.UserID, Kind: usagePrincipalKind(ev.PrincipalKind, ev.UserID),
+			e := entry{Funding: source, SubscriptionEstimate: estimate, RequestID: ev.RequestID, BillingGroupID: group, RunID: run, UserID: ev.UserID, Kind: usagePrincipalKind(ev.PrincipalKind, ev.UserID),
 				Started: ev.CreatedAt, State: state, AdminTest: meter.IsProbe(ev.Capability), QuotaExempt: ev.QuotaExempt}
 			if bill.known {
 				e.Cost, e.Currency = &amount, currency
@@ -496,7 +499,7 @@ func usageErrorReason(err error) (reason string, scan bool) {
 
 func (g *Gateway) visitUsageEventsForExport(r *http.Request, f focusQuery, visit func(meter.LedgerEvent, billingResult) error) error {
 	selected := func(ev meter.LedgerEvent) error {
-		if f.unallocated && derefString(ev.TeamID) != "" || f.excludeTests && meter.IsProbe(ev.Capability) {
+		if f.unallocated && derefString(ev.BillingGroupID) != "" || f.excludeTests && meter.IsProbe(ev.Capability) {
 			return nil
 		}
 		projected, ok := f.selectedEvent(ev)
@@ -523,19 +526,19 @@ func (g *Gateway) visitUsageEventsForExport(r *http.Request, f focusQuery, visit
 			return store.VisitExportRows(r.Context(), access.UsageFilter{
 				FundingEvidence: true,
 				UserID:          f.user, RequestID: f.requestID, Capability: f.capability, Status: f.status,
-				TeamID: f.teamID, RunID: f.runID, From: f.from, To: f.to,
+				BillingGroupID: f.billingGroupID, RunID: f.runID, From: f.from, To: f.to,
 			}, func(ev access.LedgerEvent) error { return selected(meter.LedgerEvent(ev)) })
 		}
 	}
 	rows, err := g.Ledger.QueryHistory(r.Context(), meter.UsageFilter{
-		UserID:     f.user,
-		RequestID:  f.requestID,
-		Capability: f.capability,
-		Status:     f.status,
-		TeamID:     f.teamID,
-		RunID:      f.runID,
-		From:       f.from,
-		To:         f.to,
+		UserID:         f.user,
+		RequestID:      f.requestID,
+		Capability:     f.capability,
+		Status:         f.status,
+		BillingGroupID: f.billingGroupID,
+		RunID:          f.runID,
+		From:           f.from,
+		To:             f.to,
 	})
 	if err != nil {
 		return err
@@ -645,7 +648,7 @@ func formatFOCUSSelection(ev meter.LedgerEvent, bill billingResult, subscription
 		sanitizeCSVCell(priceSource),
 		strconv.FormatBool(!settled),
 		sanitizeCSVCell(usagePrincipalKind(ev.PrincipalKind, ev.UserID)),
-		sanitizeCSVCell(derefString(ev.TeamID)),
+		sanitizeCSVCell(derefString(ev.BillingGroupID)),
 		sanitizeCSVCell(derefString(ev.RunID)),
 		nativeCost,
 		sanitizeCSVCell(nativeCurrency),

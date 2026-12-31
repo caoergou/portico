@@ -31,9 +31,9 @@ func TestSchemaBootstrap(t *testing.T) {
 	for _, root := range []string{"", dir, dir} {
 		s, err := OpenSQLiteStore(root)
 		mustUpgrade(t, err)
-		checkSchemaVersion(t, s.DB(), 2)
+		checkSchemaVersion(t, s.DB(), 3)
 		if root == "" {
-			_, err = s.DB().Exec("UPDATE schema_migrations SET version=3")
+			_, err = s.DB().Exec("UPDATE schema_migrations SET version=?", TargetSchemaVersion()+1)
 			mustUpgrade(t, err)
 			if _, err := s.SchemaVersion(); err == nil {
 				t.Fatal("reported a version despite conflicting records")
@@ -68,7 +68,7 @@ func TestSchemaBootstrap(t *testing.T) {
 
 var invalidSchemaVersions = map[string]string{
 	"mismatch":      "CREATE TABLE schema_migrations(id, version); INSERT INTO schema_migrations VALUES(1, 2)",
-	"newer":         "CREATE TABLE schema_migrations(id, version); INSERT INTO schema_migrations VALUES(1, 3); PRAGMA user_version=3",
+	"newer":         "CREATE TABLE schema_migrations(id, version); INSERT INTO schema_migrations VALUES(1, 4); PRAGMA user_version=4",
 	"negative":      "PRAGMA user_version=-1",
 	"zero":          "CREATE TABLE schema_migrations(id, version); INSERT INTO schema_migrations VALUES(1, 0); PRAGMA user_version=0",
 	"empty":         "CREATE TABLE schema_migrations(id, version)",
@@ -180,9 +180,9 @@ func TestSchemaSymlinkWAL(t *testing.T) {
 	for _, action := range []string{"open", "reject-open"} {
 		t.Run(action, func(t *testing.T) {
 			valid := action == "open"
-			version := 2
+			version := TargetSchemaVersion()
 			if !valid {
-				version = 3
+				version = TargetSchemaVersion() + 1
 			}
 			_, err := raw.Exec("UPDATE schema_migrations SET version=?", version)
 			mustUpgrade(t, err)
@@ -275,7 +275,7 @@ func TestOpenSQLStoreRefusesNewerSchemaVersion(t *testing.T) {
 		// On SQLite harness without PRAGMA user_version sync, verify MigrationVersion directly.
 		_ = ver
 	}
-	_, err = pool.Exec(`UPDATE schema_migrations SET version = 3 WHERE id = 1`)
+	_, err = pool.Exec(`UPDATE schema_migrations SET version = ? WHERE id = 1`, TargetSchemaVersion()+1)
 	mustUpgrade(t, err)
 	if refused, err := OpenSQLStoreWithDB(t.Context(), pool, "sqlite"); err == nil || !strings.Contains(err.Error(), "newer than supported version") {
 		if refused != nil {

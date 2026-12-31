@@ -363,8 +363,8 @@ func (g *Gateway) handleOverview(w http.ResponseWriter, r *http.Request) {
 		groups[gi.Name] = &groupTotal{Group: gi.Name, People: len(gi.Members), CostSummary: meter.CostSummary{Cost: map[string]float64{}}}
 	}
 	type groupCallerKey struct {
-		teamID string
-		user   string
+		billingGroupID string
+		user           string
 	}
 	type groupCallerTotal struct {
 		calls int
@@ -432,7 +432,7 @@ func (g *Gateway) handleOverview(w http.ResponseWriter, r *http.Request) {
 		}
 		pp.Calls++
 		pp.Add(cost)
-		gk := groupCallerKey{teamID: derefString(row.TeamID), user: row.User}
+		gk := groupCallerKey{billingGroupID: derefString(row.BillingGroupID), user: row.User}
 		gc := groupCallers[gk]
 		if gc == nil {
 			gc = &groupCallerTotal{CostSummary: meter.CostSummary{Cost: map[string]float64{}}}
@@ -454,7 +454,7 @@ func (g *Gateway) handleOverview(w http.ResponseWriter, r *http.Request) {
 	// group leaves the breakdown incomplete but never reduces the total.
 	lookup := g.callerGroupsOf(r.Context(), directory, groupList)
 	for gk, gc := range groupCallers {
-		group, unknown := lookup.groupFor(gk.teamID, callerKinds[gk.user], gk.user)
+		group, unknown := lookup.groupFor(gk.billingGroupID, callerKinds[gk.user], gk.user)
 		if unknown {
 			byGroupIncomplete = true
 			continue

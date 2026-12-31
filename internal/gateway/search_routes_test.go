@@ -84,7 +84,7 @@ func TestMissingSearchQueryIsRecorded(t *testing.T) {
 			if tc.key != "" && (event.SessionSource != "header" || event.SessionKeyHash == "" || derefString(event.RunID) != event.SessionKeyHash) {
 				t.Error("missing task attribution")
 			}
-			if tc.user == "bob" && derefString(event.TeamID) != "eng" {
+			if tc.user == "bob" && derefString(event.BillingGroupID) != "eng" {
 				t.Error("missing billing group")
 			}
 			if raw, err := json.Marshal(event); err != nil || strings.Contains(string(raw), "private-search") || strings.Contains(w.Body.String(), "private-search") {

@@ -148,7 +148,7 @@
 <p>每当 Tollarch 以不同的程序版本启动，或检测到存在待执行的数据库迁移时，都会在执行任何 DDL 变更前自动保护数据：</p>
 <ul>
 <li><strong>按编号迁移。</strong> 当前源码用 <code>schema_migrations</code> 记录迁移版本，在 SQLite 中同步 <code>PRAGMA user_version</code>。首次公开发布之前的构建可能缺少该表。程序会拒绝启动未跟踪或版本过新的数据库。请一起保留旧镜像、数据库和密钥卷。请勿手动补表，或仅凭版本号判断可原地升级。</li>
-<li><strong>数据版本 2</strong>。请使用当前源码或明确支持版本 2 的发行版。最低程序版本 <code>v0.1.0</code> 指计划中的首个公开版。同名的私测版已撤回，早于这次迁移。</li>
+<li><strong>数据版本 3</strong>。请使用当前源码或明确支持版本 3 的发行版。最低程序版本 <code>v0.1.0</code> 指计划中的首个公开版。同名的私测版已撤回，早于这些迁移。</li>
 <li><strong>自动 <code>VACUUM INTO</code> 快照</strong>：在应用任何 schema 变更之前，Tollarch 会将一致性 SQLite 快照写入 <code>&lt;data_dir&gt;/backups/pre-&lt;old-version&gt;-&lt;UTC&gt;.db</code>（目录权限 <code>0700</code>，文件权限 <code>0600</code>）。快照中的已封存凭证仍保持密文状态。</li>
 <li><strong>备份失败即拒绝启动（fail-closed）</strong>：若快照无法写入（例如权限不足或磁盘空间耗尽），Tollarch 会直接退出，不会修改当前数据库。</li>
 <li><strong>保留份数与目录位置</strong>：成功启动后，Tollarch 默认保留最近 5 份快照。可在 <code>.env</code> 中覆盖默认设置：</li>
@@ -325,6 +325,10 @@ tollarch-server migrate-to-postgres --sqlite-path /var/lib/tollarch/tollarch.db 
 <tr>
 <td><code>GET /admin/api/usage</code></td>
 <td><code>by_user</code> 的 <code>cost</code> 和 <code>pending_cost_rows</code> 不含管理员测试。要得到原来的合计，请把 <code>test_cost</code> 加到 <code>cost</code> 上。</td>
+</tr>
+<tr>
+<td><code>GET /admin/api/usage</code>、<code>GET /admin/api/usage/billing</code> 和 <code>GET /admin/api/usage/export.csv</code></td>
+<td>计费分组的查询参数和返回字段由 <code>team_id</code> 改为 <code>billing_group_id</code>，CSV 列由 <code>x_tollarch_team_id</code> 改为 <code>x_tollarch_billing_group_id</code>。继续传 <code>team_id</code> 会返回 <code>400</code>；旧的返回字段 <code>team_id</code> 和 CSV 列 <code>x_tollarch_team_id</code> 不再存在，也不保留别名。升级前请更新读取这些字段的脚本；首次启动会同时重命名 SQLite 和 PostgreSQL 中保存该值的列。</td>
 </tr>
 </tbody>
 </table>

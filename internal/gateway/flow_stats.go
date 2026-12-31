@@ -320,7 +320,7 @@ func (g *Gateway) handleFlowStats(w http.ResponseWriter, r *http.Request) {
 		} else {
 			conn = resolveConnID(row.DeploymentID, row.Plugin, row.ChannelID, depToConn, knownConns)
 		}
-		k := flowKey{Group: derefString(row.TeamID), User: row.User, Client: row.Client, Model: model, Connection: conn, Outcome: outcome}
+		k := flowKey{Group: derefString(row.BillingGroupID), User: row.User, Client: row.Client, Model: model, Connection: conn, Outcome: outcome}
 		if k.Outcome == "unsent" {
 			k.Cause = rowCause(row)
 		}

@@ -49,6 +49,15 @@ type migrationTableSpec struct {
 	AllowedCols []string
 }
 
+// migrationLegacyColumns maps a renamed target column to the source name that
+// databases written before data version 3 still use.
+var migrationLegacyColumns = map[string]string{
+	"principals.billing_group_id":    "team_id",
+	"api_keys.billing_group_id":      "team_id",
+	"ledger_events.billing_group_id": "team_id",
+	"audit_events.billing_group_id":  "team_id",
+}
+
 var migrationTables = []migrationTableSpec{
 	{"schema_migrations", []string{"id"}, "id ASC", []string{"id", "version"}},
 	{"tollarch_upgrade_metadata", []string{"name"}, "name ASC", []string{"name", "value"}},
@@ -59,7 +68,7 @@ var migrationTables = []migrationTableSpec{
 	}},
 	{"principals", []string{"id"}, "id ASC", []string{
 		"id", "name", "email", "groups_json", "source", "provisioned", "principal_kind",
-		"team_id", "run_id", "soft_budget_microdollars", "disabled_at", "created_at",
+		"billing_group_id", "run_id", "soft_budget_microdollars", "disabled_at", "created_at",
 		"updated_at", "primary_billing_group_id",
 	}},
 	{"local_accounts", []string{"subject"}, "subject ASC", []string{"subject", "email", "password_hash"}},
@@ -78,7 +87,7 @@ var migrationTables = []migrationTableSpec{
 	}},
 	{"api_keys", []string{"id"}, "id ASC", []string{
 		"id", "user_id", "name", "prefix", "key_hash", "crc32_valid", "scopes_json", "principal_kind",
-		"team_id", "created_at", "last_used_at", "expires_at", "revoked_at", "allowed_models_json",
+		"billing_group_id", "created_at", "last_used_at", "expires_at", "revoked_at", "allowed_models_json",
 		"sub_budget_micros", "sub_budget_currency", "ip_allowlist_cidr", "last_used_ip", "last_used_ua",
 	}},
 	{"api_key_grace", []string{"key_id"}, "key_id ASC", []string{"key_id", "key_hash", "until_ms"}},
@@ -146,7 +155,7 @@ var migrationTables = []migrationTableSpec{
 	}},
 	{"audit_events", []string{"id"}, "created_at ASC, id ASC", []string{
 		"id", "request_id", "actor", "auth_method", "action", "target_kind", "target_id",
-		"changed_fields", "summary", "principal_kind", "team_id", "run_id", "created_at",
+		"changed_fields", "summary", "principal_kind", "billing_group_id", "run_id", "created_at",
 	}},
 	{"ledger_events", []string{"id"}, "created_at ASC, id ASC", []string{
 		"id", "request_id", "user_id", "key_id", "key_name", "client", "capability", "plugin",
@@ -155,7 +164,7 @@ var migrationTables = []migrationTableSpec{
 		"input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens",
 		"microdollars", "currency", "price_source", "cost_pending", "quota_exempt",
 		"latency_ms", "error_code", "dims_json", "attempts_json", "skipped_json", "raw_json",
-		"principal_kind", "team_id", "run_id", "created_at", "settled_at",
+		"principal_kind", "billing_group_id", "run_id", "created_at", "settled_at",
 		"pricing_version", "billed_service_tier", "context_tier_applied", "native_currency",
 		"native_cost_micros", "fx_rate_bps", "settled_cost_micros", "org_share_bps",
 	}},
@@ -369,9 +378,11 @@ func MigrateSQLiteToPostgres(ctx context.Context, opts MigrateOptions) (Migratio
 			continue
 		}
 		if spec.Name == "tollarch_upgrade_metadata" {
-			var srcMin2 int64
-			_ = srcDB.QueryRowContext(ctx, `SELECT COUNT(*) FROM tollarch_upgrade_metadata WHERE name = 'minimum_program_2'`).Scan(&srcMin2)
-			want += 1 - srcMin2
+			for _, name := range []string{"minimum_program_2", "minimum_program_3"} {
+				var srcHas int64
+				_ = srcDB.QueryRowContext(ctx, `SELECT COUNT(*) FROM tollarch_upgrade_metadata WHERE name = ?`, name).Scan(&srcHas)
+				want += 1 - srcHas
+			}
 		}
 		if got != want {
 			return MigrationReport{}, fmt.Errorf("migration row count parity mismatch on %s: source=%d target=%d", spec.Name, want, got)
@@ -425,20 +436,19 @@ func rejectUnknownSourceTables(ctx context.Context, srcDB *sql.DB) error {
 	return nil
 }
 
-func inspectSQLiteTableCols(ctx context.Context, srcDB *sql.DB, spec migrationTableSpec) ([]string, bool, error) {
+func sqliteSourceColumns(ctx context.Context, srcDB *sql.DB, table string) (map[string]bool, bool, error) {
 	var exists bool
-	if err := srcDB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name=?)`, spec.Name).Scan(&exists); err != nil {
+	if err := srcDB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name=?)`, table).Scan(&exists); err != nil {
 		return nil, false, err
 	}
 	if !exists {
 		return nil, false, nil
 	}
-	rows, err := srcDB.QueryContext(ctx, fmt.Sprintf(`PRAGMA table_info('%s')`, spec.Name))
+	rows, err := srcDB.QueryContext(ctx, fmt.Sprintf(`PRAGMA table_info('%s')`, table))
 	if err != nil {
 		return nil, false, err
 	}
 	defer rows.Close()
-
 	present := make(map[string]bool)
 	for rows.Next() {
 		var cid, notNull, pk int
@@ -452,9 +462,19 @@ func inspectSQLiteTableCols(ctx context.Context, srcDB *sql.DB, spec migrationTa
 	if err := rows.Err(); err != nil {
 		return nil, false, err
 	}
+	return present, true, nil
+}
+
+func inspectSQLiteTableCols(ctx context.Context, srcDB *sql.DB, spec migrationTableSpec) ([]string, bool, error) {
+	present, exists, err := sqliteSourceColumns(ctx, srcDB, spec.Name)
+	if err != nil || !exists {
+		return nil, exists, err
+	}
 	var cols []string
 	for _, allowed := range spec.AllowedCols {
 		if present[allowed] {
+			cols = append(cols, allowed)
+		} else if legacy, ok := migrationLegacyColumns[spec.Name+"."+allowed]; ok && present[legacy] {
 			cols = append(cols, allowed)
 		}
 	}
@@ -462,8 +482,21 @@ func inspectSQLiteTableCols(ctx context.Context, srcDB *sql.DB, spec migrationTa
 }
 
 func copyTableTx(ctx context.Context, srcDB *sql.DB, tx *sql.Tx, dialect db.Dialect, spec migrationTableSpec, cols []string) error {
+	present, _, err := sqliteSourceColumns(ctx, srcDB, spec.Name)
+	if err != nil {
+		return fmt.Errorf("inspect source %s: %w", spec.Name, err)
+	}
+	selectCols := make([]string, len(cols))
+	for i, col := range cols {
+		selectCols[i] = col
+		if !present[col] {
+			if legacy, ok := migrationLegacyColumns[spec.Name+"."+col]; ok && present[legacy] {
+				selectCols[i] = legacy
+			}
+		}
+	}
 	colList := strings.Join(cols, ", ")
-	selectSQL := fmt.Sprintf(`SELECT %s FROM %s ORDER BY %s`, colList, spec.Name, spec.OrderBy)
+	selectSQL := fmt.Sprintf(`SELECT %s FROM %s ORDER BY %s`, strings.Join(selectCols, ", "), spec.Name, spec.OrderBy)
 	rows, err := srcDB.QueryContext(ctx, selectSQL)
 	if err != nil {
 		return fmt.Errorf("read source %s: %w", spec.Name, err)

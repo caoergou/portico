@@ -29,12 +29,12 @@ const FULL_RUN_HASH = "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6
 
 const row = (
   request_id: string,
-  team_id: string,
+  billing_group_id: string,
   state: string,
   extra: Partial<BillingEntry> = {},
 ): BillingEntry => ({
   request_id,
-  team_id,
+  billing_group_id,
   user_id: "bob",
   principal_kind: "human",
   state,
@@ -342,17 +342,17 @@ describe("billing reconciliation view", () => {
       view: "billing",
       from: "2026-12-01T00:00:00Z",
       to: "2027-01-01T00:00:00Z",
-      team_id: "eng",
+      billing_group_id: "eng",
       run_id: FULL_RUN_HASH,
       tests: "exclude",
     })
     const jsonURL = billingQueryPath(query, { defaultBounds })
     const csvURL = billingQueryPath(query, { defaultBounds, csv: true })
     expect(jsonURL).toBe(
-      `/admin/api/usage/billing?from=2026-12-01T00%3A00%3A00Z&to=2027-01-01T00%3A00%3A00Z&team_id=eng&run_id=${FULL_RUN_HASH}&tests=exclude`,
+      `/admin/api/usage/billing?from=2026-12-01T00%3A00%3A00Z&to=2027-01-01T00%3A00%3A00Z&billing_group_id=eng&run_id=${FULL_RUN_HASH}&tests=exclude`,
     )
     expect(csvURL).toBe(
-      `/admin/api/usage/export.csv?from=2026-12-01T00%3A00%3A00Z&to=2027-01-01T00%3A00%3A00Z&team_id=eng&run_id=${FULL_RUN_HASH}&tests=exclude`,
+      `/admin/api/usage/export.csv?from=2026-12-01T00%3A00%3A00Z&to=2027-01-01T00%3A00%3A00Z&billing_group_id=eng&run_id=${FULL_RUN_HASH}&tests=exclude`,
     )
     expect(jsonURL!.split("?")[1]).toBe(csvURL!.split("?")[1])
     // No control of the page shows a request ID, so one in the address does not narrow the bill.
@@ -578,7 +578,7 @@ it("forwards billing_state identically to report and CSV and marks active summar
 
 it("keeps the selected scope on later pages and exports all matches, including only the displayed known zeros", () => {
   for (const state of ["settled", "zero", "not_billed", "unpriced", "unpriced_search_fee", "pending", "running"]) {
-    const query = new URLSearchParams({ range: "all", user: "bob", team_id: "eng", tests: "exclude", billing_state: state })
+    const query = new URLSearchParams({ range: "all", user: "bob", billing_group_id: "eng", tests: "exclude", billing_state: state })
     const report = new URL(billingQueryPath(query, { defaultBounds, page: 2 })!, "https://portal.invalid")
     const csv = new URL(billingQueryPath(query, { defaultBounds, csv: true, page: 2 })!, "https://portal.invalid")
     expect(report.searchParams.get("offset")).toBe("200")

@@ -86,7 +86,7 @@ export function BillingView({
     if (moved) update(moved)
   }, true)
 
-  const teamValue = query.get("unallocated") === "true" ? UNALLOCATED_VALUE : (query.get("team_id") ?? "")
+  const billingGroupValue = query.get("unallocated") === "true" ? UNALLOCATED_VALUE : (query.get("billing_group_id") ?? "")
   const userValue = query.get("user") ?? ""
   const runValue = query.get("run_id") ?? ""
   const stateValue = query.get("billing_state") ?? ""
@@ -97,9 +97,9 @@ export function BillingView({
     const ids = new Set<string>()
     for (const g of entitlements.data?.groups ?? []) if (isAssignableBillingGroup(g.name)) ids.add(g.name)
     for (const key of Object.keys(data?.by_group ?? {})) if (key) ids.add(key)
-    if (teamValue && teamValue !== UNALLOCATED_VALUE) ids.add(teamValue)
+    if (billingGroupValue && billingGroupValue !== UNALLOCATED_VALUE) ids.add(billingGroupValue)
     return [...ids].sort((a, b) => groupName(a).localeCompare(groupName(b), locale))
-  }, [entitlements.data, data, teamValue, groupName, locale])
+  }, [entitlements.data, data, billingGroupValue, groupName, locale])
 
   const serviceNames = React.useMemo(() => new Map(services.map((s) => [s.id, s.name])), [services])
 
@@ -114,7 +114,7 @@ export function BillingView({
       id: "team",
       kind: "choice",
       label: t("billing.group"),
-      value: teamValue,
+      value: billingGroupValue,
       options: [
         ...groupIds.map((id) => ({ value: id, label: groupName(id) })),
         { value: UNALLOCATED_VALUE, label: t("billing.unallocated") },
@@ -158,8 +158,8 @@ export function BillingView({
 
   function handleFilterChange(id: string, value: string) {
     if (id === "team") {
-      if (value === UNALLOCATED_VALUE) update({ unallocated: "true", team_id: "" })
-      else update({ unallocated: "", team_id: value })
+      if (value === UNALLOCATED_VALUE) update({ unallocated: "true", billing_group_id: "" })
+      else update({ unallocated: "", billing_group_id: value })
       return
     }
     if (id === "model") update({ model: value, capability: "" })
@@ -167,7 +167,7 @@ export function BillingView({
   }
 
   function clearFilters() {
-    update({ team_id: "", unallocated: "", user: "", run_id: "", billing_state: "", tests: "", subscription: "", funding: "", model: "", capability: "" })
+    update({ billing_group_id: "", unallocated: "", user: "", run_id: "", billing_state: "", tests: "", subscription: "", funding: "", model: "", capability: "" })
   }
 
   const savedPeriod = period(query)
@@ -232,7 +232,7 @@ export function BillingView({
             <>
               <BillingGroupsTable
                 rows={groupRows}
-                teamValue={teamValue}
+                billingGroupValue={billingGroupValue}
                 displayGroup={displayGroup}
                 onSelectGroup={(next) => handleFilterChange("team", next)}
               />

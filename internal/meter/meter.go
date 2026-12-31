@@ -226,7 +226,7 @@ type Row struct {
 	Currency       string           `json:"currency,omitempty"`
 	PriceSource    string           `json:"price_source,omitempty"`
 	PrincipalKind  *string          `json:"principal_kind,omitempty"`
-	TeamID         *string          `json:"team_id,omitempty"`
+	BillingGroupID *string          `json:"billing_group_id,omitempty"`
 	RunID          *string          `json:"run_id,omitempty"`
 	Dims           []Dim            `json:"dims,omitempty"`
 	Attempts       []Attempt        `json:"attempts,omitempty"`
