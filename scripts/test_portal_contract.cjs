@@ -1289,8 +1289,8 @@ test('System health puts the alert first, titles a session by its person, and on
   assert.equal(page.by('data-testid', 'status-health-overview'), undefined)
   const row = () => page.by('data-testid', 'live-sessions').tags('li')[0]
   const pause = row().by('data-pause-id', session.id)
-  assert.equal(pause.textContent, 'Pause')
-  assert.equal(pause.getAttribute('title'), 'Pause new requests')
+  assert.equal(pause.textContent, 'Pause 15 min')
+  assert.equal(pause.getAttribute('title'), 'Pause new requests for 15 minutes')
   assert.equal(row().by('data-row-title', '').textContent, 'sam · Claude Code')
   named = true
   const reads = part => globalThis.fetch.mock.calls.filter(call => String(call.arguments[0]).includes(part)).length
@@ -1299,7 +1299,7 @@ test('System health puts the alert first, titles a session by its person, and on
   await settle()
   assert.deepEqual(parts.map(reads), before.map(n => n + 1))
   assert.equal(row().by('data-row-title', '').textContent, 'Sam Lee · Claude Code')
-  assert.equal(row().by('data-pause-id', session.id).getAttribute('aria-label'), 'Pause new requests · Sam Lee · Claude Code · #task-1')
+  assert.equal(row().by('data-pause-id', session.id).getAttribute('aria-label'), 'Pause new requests for 15 minutes · Sam Lee · Claude Code · #task-1')
 })
 
 test('plugins page and report connection name each package and report load failure cause (#48)', async t => {
