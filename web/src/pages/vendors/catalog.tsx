@@ -20,7 +20,7 @@ import { PriceWhenAdded } from "./official-pricing"
 import { PriceEditor, type PriceEdit } from "./price"
 import { canPick, catalogQuery, catalogRate, contractOf, formatRatePair, normalizeModel, priceBeforeSaving, rateFields, suggested, suggestedRate, validModel, type Billing } from "./account"
 import { validCard } from "./actions"
-import { SORTS, modelFamilies, partitionCatalog, releaseDate, shownPrice, sortModels, type Sort } from "./catalog-list"
+import { SORTS, boundBaseModel, boundRate, modelFamilies, partitionCatalog, releaseDate, resetForSort, shownPrice, sortModels, splitCatalogExtras, type Sort } from "./catalog-list"
 import { MAX_SELECTION, type Account, type Catalog, type Model, type Preset, type Rate } from "./contract"
 import { type CatalogModel, type CatalogModelType, type Role, MODEL_TYPES, classifyModelType, recommendModels } from "./mainstream"
 
@@ -34,8 +34,11 @@ type PickerProps = {
   change: (selected: string[]) => void
   prices: Map<string, Rate>
   setPrices: (prices: Map<string, Rate>, reviewed?: Rate[]) => void
+  /** Bindings not yet saved on the account. */
   baseModels?: Map<string, string>
   setBaseModels?: (baseModels: Map<string, string>) => void
+  /** Bindings already saved on the account; they win over draft entries. */
+  savedBaseModels?: ReadonlyMap<string, string>
   configured?: Set<string>
   billing?: Billing
   /** The saved account that gets the models. */
@@ -177,7 +180,8 @@ const CatalogRow = React.memo(function CatalogRow({ model: m, checked, full, rol
   const pickable = canPick(m)
   const added = m.status === "configured"
   const contract = contractOf(charging)
-  const official = contract ? { currency: contract.currency } : catalogRate(m)
+  // A model bound to another one takes its price from that model, not its own catalog entry.
+  const official = contract ? { currency: contract.currency } : boundRate(catalogRate(m), !!baseModel)
   const rate = override ?? official
   const type = m.model_type // the saved row has no other source
   const shown = shownPrice(rate, !!contract)
@@ -229,7 +233,7 @@ const CatalogRow = React.memo(function CatalogRow({ model: m, checked, full, rol
 })
 
 export function CatalogPicker({
-  initialQuery, preset, base, billing, account, draft, hasDefaultPrice, snapshot, truncated, selected, change, prices, setPrices, baseModels, setBaseModels, configured, hideLocalNotice, onNames,
+  initialQuery, preset, base, billing, account, draft, hasDefaultPrice, snapshot, truncated, selected, change, prices, setPrices, baseModels, setBaseModels, savedBaseModels, configured, hideLocalNotice, onNames,
 }: PickerProps) {
   const { t } = useI18n()
   const [query, setQuery] = React.useState(initialQuery ?? "")
@@ -271,7 +275,11 @@ export function CatalogPicker({
   const known = React.useMemo(() => new Map(models.map(m => [m.id, m])), [models])
   const recommended = React.useMemo(() => recommendModels(models, preset), [models, preset])
   const families = React.useMemo(() => modelFamilies(pool, preset), [pool, preset])
-  const sorted = React.useMemo(() => sortModels(models, sort), [models, sort])
+  const bound = React.useMemo(
+    () => new Set([...(savedBaseModels?.keys() ?? []), ...(baseModels?.keys() ?? [])]),
+    [savedBaseModels, baseModels],
+  )
+  const sorted = React.useMemo(() => sortModels(models, sort, bound), [models, sort, bound])
   const marked = React.useMemo(() => new Set(selected), [selected])
   // Filtering and collapsing unmount rows. Keep open drafts by provider model ID.
   const [editing, setEditing] = React.useState<ReadonlyMap<string, PriceEdit | undefined>>(new Map())
@@ -281,19 +289,20 @@ export function CatalogPicker({
     const offers = new Map<string, Suggestion>()
     if (contractOf(account)) return offers
     for (const model of models) {
-      if (!model.suggested_rate_card || !canPick(model) || prices.has(model.id)) continue
+      // A bound base model has a price of that model, not the detected price of its own name.
+      if (!model.suggested_rate_card || !canPick(model) || prices.has(model.id) || boundBaseModel(savedBaseModels, baseModels, model.id)) continue
       const listed = catalogRate(model)
       if (listed.input_microdollars_per_1m != null || listed.output_microdollars_per_1m != null) continue
       const rate = suggestedRate(model)
       if (rate) offers.set(model.id, { model, rate })
     }
     return offers
-  }, [models, prices, account])
+  }, [models, prices, account, savedBaseModels, baseModels])
   const batch: Suggestion[] = []
   if (draft && snapshot && !account && !hasDefaultPrice && !billing?.rate_card && (billing?.billing_mode ?? "paygo") === "paygo") {
     for (const id of marked) {
       const offer = suggestions.get(id)
-      if (!offer || editing.has(id) || baseModels?.has(id)) continue
+      if (!offer || editing.has(id)) continue
       // A partial catalog price can include a cache amount even without a pair.
       const listed = catalogRate(offer.model)
       if (listed.cache_read_microdollars_per_1m == null && listed.cache_write_microdollars_per_1m == null) batch.push(offer)
@@ -328,18 +337,21 @@ export function CatalogPicker({
     (typeFilter === "all" || classifyModelType(m) === typeFilter)
   const list = sorted.filter(matches)
   const extraRows = extras.filter(matches)
+  const { added: addedRows, remaining: otherExtraRows } = splitCatalogExtras(extraRows, marked)
   const total = list.length + extraRows.length
   const filtered = !!term || recommendedOnly || hideAdded || typeFilter !== "all"
   // Keep the rows in place while the group is open, including the focused checkbox.
   const [openSelection, setOpenSelection] = React.useState<ReadonlySet<string>>()
   const { featured, regular, earlier, retired } = partitionCatalog(list, sort, recommended, openSelection ?? marked, filtered)
+  const extraLabel = unread ? "" : t("vendors.notInCatalog")
   const groups = sort === "family"
     ? [
+        { key: "added", label: extraLabel, rows: addedRows },
         { key: "featured", label: t("vendors.recommendedBadge"), rows: featured },
         ...families.map(f => ({ key: "family:" + f.key, label: f.label || t("vendors.otherFamilies"), rows: regular.filter(m => f.ids.has(m.id)) })),
-        { key: "entered", label: unread ? "" : t("vendors.notInCatalog"), rows: extraRows },
+        { key: "entered", label: extraLabel, rows: otherExtraRows },
       ].filter(g => g.rows.length > 0)
-    : [{ key: "all", label: "", rows: [...regular, ...extraRows] }]
+    : [{ key: "all", label: "", rows: [...addedRows, ...regular, ...otherExtraRows] }]
   // The open group keeps a model in place that is no longer picked. Selecting all leaves it out.
   const present = openSelection ? partitionCatalog(list, sort, recommended, marked, filtered) : { featured, regular }
   const remaining = [...present.featured, ...present.regular].filter(m => canPick(m) && !marked.has(m.id))
@@ -348,7 +360,7 @@ export function CatalogPicker({
 
   function renderRow(m: CatalogModel) {
     return <CatalogRow key={m.id} model={m} checked={marked.has(m.id)} full={full}
-      role={recommended.get(m.id)} override={prices.get(m.id)} baseModel={baseModels?.get(m.id)} actions={actions} unread={unread && !known.has(m.id)} billing={billing} draft={draft}
+      role={recommended.get(m.id)} override={prices.get(m.id)} baseModel={boundBaseModel(savedBaseModels, baseModels, m.id)} actions={actions} unread={unread && !known.has(m.id)} billing={billing} draft={draft}
       charging={contractOf(account) && account} editingDraft={editing.has(m.id)} pending={editing.get(m.id)} detected={suggestions.get(m.id)?.rate} />
   }
 
@@ -383,6 +395,12 @@ export function CatalogPicker({
   function regroup() {
     setOpenSelection(undefined)
     setCollapsed(new Set())
+  }
+  function changeSort(value: Sort) {
+    setSort(value)
+    const next = resetForSort(marked, entered)
+    setOpenSelection(next.openSelection)
+    setEntered(next.entered)
   }
   function search(value: string) {
     setQuery(value)
@@ -432,7 +450,7 @@ export function CatalogPicker({
             {types.map(kind => <SelectItem key={kind} value={kind}>{t(`vendors.type.${kind}`)} ({typeCounts.get(kind)})</SelectItem>)}
           </SelectContent>
         </Select>}
-        <Select value={sort} onValueChange={value => setSort(value as Sort)}>
+        <Select value={sort} onValueChange={value => changeSort(value as Sort)}>
           <SelectTrigger prefix={t("vendors.sort")} data-testid="vendor-model-sort"><SelectValue /></SelectTrigger>
           <SelectContent>
             {SORTS.map(key => <SelectItem key={key} value={key} description={key === "family" ? t("vendors.sort.familyHint") : undefined}>
