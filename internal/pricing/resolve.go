@@ -347,7 +347,9 @@ func ResolveModelRates(own *RateCard, cat *catalog.Catalog, providerID, modelID 
 	if !ValidCurrency(cur) || !validTiers ||
 		own.InputMicrodollarsPer1M == nil || own.OutputMicrodollarsPer1M == nil ||
 		!validMicrodollarPtr(own.InputMicrodollarsPer1M) || !validMicrodollarPtr(own.OutputMicrodollarsPer1M) ||
-		!validMicrodollarPtr(own.CacheReadMicrodollarsPer1M) || !validMicrodollarPtr(own.CacheWriteMicrodollarsPer1M) {
+		!validMicrodollarPtr(own.CacheReadMicrodollarsPer1M) || !validMicrodollarPtr(own.CacheWriteMicrodollarsPer1M) ||
+		!validMicrodollarPtr(own.ExplicitCacheReadMicrodollarsPer1M) || !validMicrodollarPtr(own.CacheWrite1hMicrodollarsPer1M) ||
+		own.ExplicitCacheReadBps < 0 || own.CacheWrite1hBps < 0 {
 		return ResolvedRates{Source: SourceUnknown}
 	}
 	// The context threshold only annotates a complete, explicit quote. It
@@ -357,14 +359,19 @@ func ResolveModelRates(own *RateCard, cat *catalog.Catalog, providerID, modelID 
 		threshold = *p
 	}
 	return ResolvedRates{
-		ContextThresholdTokens:      threshold,
-		Source:                      SourceRateCard,
-		Currency:                    cur,
-		InputMicrodollarsPer1M:      copyInt64Ptr(own.InputMicrodollarsPer1M),
-		OutputMicrodollarsPer1M:     copyInt64Ptr(own.OutputMicrodollarsPer1M),
-		CacheReadMicrodollarsPer1M:  copyInt64Ptr(own.CacheReadMicrodollarsPer1M),
-		CacheWriteMicrodollarsPer1M: copyInt64Ptr(own.CacheWriteMicrodollarsPer1M),
-		Tiers:                       tiers,
+		ContextThresholdTokens:             threshold,
+		Source:                             SourceRateCard,
+		Currency:                           cur,
+		InputMicrodollarsPer1M:             copyInt64Ptr(own.InputMicrodollarsPer1M),
+		OutputMicrodollarsPer1M:            copyInt64Ptr(own.OutputMicrodollarsPer1M),
+		CacheReadMicrodollarsPer1M:         copyInt64Ptr(own.CacheReadMicrodollarsPer1M),
+		CacheWriteMicrodollarsPer1M:        copyInt64Ptr(own.CacheWriteMicrodollarsPer1M),
+		Tiers:                              tiers,
+		ExplicitCacheReadBps:               own.ExplicitCacheReadBps,
+		CacheWrite1hBps:                    own.CacheWrite1hBps,
+		ExplicitCacheReadMicrodollarsPer1M: copyInt64Ptr(own.ExplicitCacheReadMicrodollarsPer1M),
+		CacheWrite1hMicrodollarsPer1M:      copyInt64Ptr(own.CacheWrite1hMicrodollarsPer1M),
+		splitWrites:                        own.CacheWrite1hBps > 0 || own.CacheWrite1hMicrodollarsPer1M != nil,
 	}
 }
 
@@ -381,6 +388,8 @@ func (c *RateCard) HasOwnTokenPrice() bool {
 		c.OutputMicrodollarsPer1M != nil ||
 		c.CacheReadMicrodollarsPer1M != nil ||
 		c.CacheWriteMicrodollarsPer1M != nil ||
+		c.ExplicitCacheReadBps != 0 || c.CacheWrite1hBps != 0 ||
+		c.ExplicitCacheReadMicrodollarsPer1M != nil || c.CacheWrite1hMicrodollarsPer1M != nil ||
 		len(c.Tiers) > 0 {
 		return true
 	}

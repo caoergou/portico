@@ -174,6 +174,9 @@ func TestEnrichProviderModelCardSuggestsCatalogRateForRecognizedCompatibleModel(
 	cm.Name, cm.ReleaseDate = "Sonnet 9", "2025-09-29"
 	cacheRead, cacheWrite := 0.3, 3.75
 	cm.Cache, cm.CacheWrite = &cacheRead, &cacheWrite
+	tierIn, tierOut := 6.0, 30.0
+	cm.Tiers = []catalog.CostTier{{AboveTokens: 200_000, Input: &tierIn, Output: &tierOut}}
+	cm.ExplicitCacheReadBps, cm.CacheWrite1hBps = 1_000, 20_000
 	e.g.Catalog.SetModels("anthropic", cm)
 	const baseURL = "https://relay.example/v1"
 	for _, modelID := range []string{"sonnet-9", "Pro/sonnet-9", "anthropic/sonnet-9"} {
@@ -189,7 +192,11 @@ func TestEnrichProviderModelCardSuggestsCatalogRateForRecognizedCompatibleModel(
 			rate.InputMicrodollarsPer1M == nil || *rate.InputMicrodollarsPer1M != 3_000_000 ||
 			rate.OutputMicrodollarsPer1M == nil || *rate.OutputMicrodollarsPer1M != 15_000_000 ||
 			rate.CacheReadMicrodollarsPer1M == nil || *rate.CacheReadMicrodollarsPer1M != 300_000 ||
-			rate.CacheWriteMicrodollarsPer1M == nil || *rate.CacheWriteMicrodollarsPer1M != 3_750_000 {
+			rate.CacheWriteMicrodollarsPer1M == nil || *rate.CacheWriteMicrodollarsPer1M != 3_750_000 ||
+			rate.ExplicitCacheReadBps != 1_000 || rate.CacheWrite1hBps != 20_000 ||
+			len(rate.Tiers) != 1 || rate.Tiers[0].AboveTokens != 200_000 ||
+			rate.Tiers[0].InputMicrodollarsPer1M == nil || *rate.Tiers[0].InputMicrodollarsPer1M != 6_000_000 ||
+			rate.Tiers[0].OutputMicrodollarsPer1M == nil || *rate.Tiers[0].OutputMicrodollarsPer1M != 30_000_000 {
 			t.Fatalf("%s: catalog suggestion incomplete: %+v", modelID, rate)
 		}
 	}
@@ -207,6 +214,9 @@ func TestProviderModelsCustomRelaySuggestsCatalogRateWithCachePrices(t *testing.
 	cm.Name, cm.ReleaseDate = "Sonnet 9", "2025-09-29"
 	cacheRead, cacheWrite := 0.3, 3.75
 	cm.Cache, cm.CacheWrite = &cacheRead, &cacheWrite
+	explicitRead := 0.45
+	cm.ExplicitCacheRead = &explicitRead
+	cm.CacheWrite1hBps = 20_000
 	e.g.Catalog.SetModels("anthropic", cm)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -236,7 +246,68 @@ func TestProviderModelsCustomRelaySuggestsCatalogRateWithCachePrices(t *testing.
 		rate.InputMicrodollarsPer1M == nil || *rate.InputMicrodollarsPer1M != 3_000_000 ||
 		rate.OutputMicrodollarsPer1M == nil || *rate.OutputMicrodollarsPer1M != 15_000_000 ||
 		rate.CacheReadMicrodollarsPer1M == nil || *rate.CacheReadMicrodollarsPer1M != 300_000 ||
-		rate.CacheWriteMicrodollarsPer1M == nil || *rate.CacheWriteMicrodollarsPer1M != 3_750_000 {
+		rate.CacheWriteMicrodollarsPer1M == nil || *rate.CacheWriteMicrodollarsPer1M != 3_750_000 ||
+		rate.ExplicitCacheReadMicrodollarsPer1M == nil || *rate.ExplicitCacheReadMicrodollarsPer1M != 450_000 ||
+		rate.CacheWrite1hBps != 20_000 {
 		t.Fatalf("custom relay catalog suggestion incomplete: %+v", rate)
+	}
+}
+
+func TestEnrichProviderModelCardSuggestsPriceFromOtherCatalogList(t *testing.T) {
+	e := setup(t)
+	e.g.Catalog.SetModels("alibaba", priced("only-global", 1, 1))
+	e.g.Catalog.SetModels("alibaba-cn", priced("qwen-x", 1.5, 4.5))
+	const beijing = "https://ws-demo.cn-beijing.maas.aliyuncs.com/compatible-mode/v1"
+	card := e.g.enrichProviderModelCard("qwen", beijing, "only-global")
+	if card.CatalogRateCard == nil || card.CatalogRateCard.Source != string(pricing.SourceUnknown) || card.CatalogRateCard.InputMicrodollarsPer1M != nil {
+		t.Fatalf("another region's price must stay unattributed: %+v", card)
+	}
+	rate := card.SuggestedRateCard
+	if rate == nil || rate.Source != string(pricing.SourceCatalog) || rate.InputMicrodollarsPer1M == nil ||
+		*rate.InputMicrodollarsPer1M != 1_000_000 || rate.OutputMicrodollarsPer1M == nil || *rate.OutputMicrodollarsPer1M != 1_000_000 {
+		t.Fatalf("other-region catalog price was not suggested: %+v", rate)
+	}
+	_, cards := e.g.catalogFallbackModels("qwen", beijing)
+	var fallback *providerModelCard
+	for i := range cards {
+		if cards[i].ID == "only-global" {
+			fallback = &cards[i]
+		}
+	}
+	if fallback == nil || fallback.CatalogRateCard == nil || fallback.CatalogRateCard.InputMicrodollarsPer1M != nil ||
+		fallback.SuggestedRateCard == nil || fallback.SuggestedRateCard.InputMicrodollarsPer1M == nil ||
+		*fallback.SuggestedRateCard.InputMicrodollarsPer1M != 1_000_000 {
+		t.Fatalf("fallback card suggestion missing: %+v", fallback)
+	}
+}
+
+func TestEncodeRateCardKeepsCacheRulesAndTiers(t *testing.T) {
+	tierIn, tierOut := int64(6_000_000), int64(30_000_000)
+	exactRead, exactHour := int64(450_000), int64(6_000_000)
+	raw, err := encodeRateCard(&pricing.RateCard{
+		Currency: "usd", InputMicrodollarsPer1M: new(int64(3_000_000)), OutputMicrodollarsPer1M: new(int64(15_000_000)),
+		Tiers:                []pricing.PriceTier{{AboveTokens: 200_000, InputMicrodollarsPer1M: &tierIn, OutputMicrodollarsPer1M: &tierOut}},
+		ExplicitCacheReadBps: 1_000, CacheWrite1hBps: 20_000,
+		ExplicitCacheReadMicrodollarsPer1M: &exactRead, CacheWrite1hMicrodollarsPer1M: &exactHour,
+	})
+	if err != nil || raw == nil {
+		t.Fatalf("encode rate card: %v", err)
+	}
+	stored := parseRateCard(raw)
+	if stored == nil || stored.Currency != "USD" || len(stored.Tiers) != 1 ||
+		stored.ExplicitCacheReadBps != 1_000 || stored.CacheWrite1hBps != 20_000 ||
+		stored.ExplicitCacheReadMicrodollarsPer1M == nil || *stored.ExplicitCacheReadMicrodollarsPer1M != exactRead ||
+		stored.CacheWrite1hMicrodollarsPer1M == nil || *stored.CacheWrite1hMicrodollarsPer1M != exactHour {
+		t.Fatalf("rate card round trip lost fields: %s", *raw)
+	}
+	for name, bad := range map[string]*pricing.RateCard{
+		"negative explicit read": {Currency: "USD", ExplicitCacheReadMicrodollarsPer1M: new(int64(-1))},
+		"negative hourly write":  {Currency: "USD", CacheWrite1hMicrodollarsPer1M: new(int64(-1))},
+		"negative explicit bps":  {Currency: "USD", ExplicitCacheReadBps: -1},
+		"negative hourly bps":    {Currency: "USD", CacheWrite1hBps: -1},
+	} {
+		if _, err := encodeRateCard(bad); err == nil {
+			t.Fatalf("%s accepted", name)
+		}
 	}
 }

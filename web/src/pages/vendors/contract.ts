@@ -1,5 +1,5 @@
 import type { PriceList } from "@/lib/model-price"
-import type { OffPeakSchedule, Price } from "../models/data"
+import type { OffPeakSchedule, Price, RateRules } from "../models/data"
 import type { SupplierStatus } from "../models/suppliers"
 import type { Deployment, Group, RouteStatus } from "../overview/overview-data"
 import type { HealthVerdict } from "../status/health"
@@ -82,7 +82,7 @@ export type ResolvedPrice = {
 }
 /** The account charges official prices in this currency: rate_micros / 1e6 of it for one USD. */
 export type OfficialTerms = { currency: string; rate_micros: number }
-export type Rate = { currency: string } & Partial<Record<RateField, number>>
+export type Rate = { currency: string } & Partial<Record<RateField, number>> & RateRules
 export type RateField = "input_microdollars_per_1m" | "output_microdollars_per_1m" | "cache_read_microdollars_per_1m" | "cache_write_microdollars_per_1m"
 
 export type Route = Deployment & {

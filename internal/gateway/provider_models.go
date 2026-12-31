@@ -17,13 +17,17 @@ import (
 )
 
 type catalogRateCard struct {
-	Source                      string              `json:"source"`
-	Currency                    string              `json:"currency,omitempty"`
-	InputMicrodollarsPer1M      *int64              `json:"input_microdollars_per_1m,omitempty"`
-	OutputMicrodollarsPer1M     *int64              `json:"output_microdollars_per_1m,omitempty"`
-	CacheReadMicrodollarsPer1M  *int64              `json:"cache_read_microdollars_per_1m,omitempty"`
-	CacheWriteMicrodollarsPer1M *int64              `json:"cache_write_microdollars_per_1m,omitempty"`
-	Tiers                       []pricing.PriceTier `json:"tiers,omitempty"`
+	Source                             string              `json:"source"`
+	Currency                           string              `json:"currency,omitempty"`
+	InputMicrodollarsPer1M             *int64              `json:"input_microdollars_per_1m,omitempty"`
+	OutputMicrodollarsPer1M            *int64              `json:"output_microdollars_per_1m,omitempty"`
+	CacheReadMicrodollarsPer1M         *int64              `json:"cache_read_microdollars_per_1m,omitempty"`
+	CacheWriteMicrodollarsPer1M        *int64              `json:"cache_write_microdollars_per_1m,omitempty"`
+	ExplicitCacheReadBps               int64               `json:"explicit_cache_read_bps,omitempty"`
+	CacheWrite1hBps                    int64               `json:"cache_write_1h_bps,omitempty"`
+	ExplicitCacheReadMicrodollarsPer1M *int64              `json:"explicit_cache_read_microdollars_per_1m,omitempty"`
+	CacheWrite1hMicrodollarsPer1M      *int64              `json:"cache_write_1h_microdollars_per_1m,omitempty"`
+	Tiers                              []pricing.PriceTier `json:"tiers,omitempty"`
 }
 
 type providerModelCard struct {
@@ -381,7 +385,8 @@ func (card *providerModelCard) dropPrice() {
 
 // suggestCatalogRate keeps the public catalog price of a recognized model as a
 // suggestion when it cannot be attributed to this endpoint. The price includes
-// the catalog's cache prices and tiers so a saved route can price cached tokens.
+// the catalog's cache prices, cache lifetime rules and tiers so a saved route
+// can price cached tokens alike.
 func (g *Gateway) suggestCatalogRate(card *providerModelCard, catalogProviderID, modelID string) {
 	if g.Catalog == nil || card.SuggestedRateCard != nil ||
 		card.CatalogRateCard == nil || card.CatalogRateCard.Source != string(pricing.SourceUnknown) {
@@ -392,13 +397,17 @@ func (g *Gateway) suggestCatalogRate(card *providerModelCard, catalogProviderID,
 		return
 	}
 	card.SuggestedRateCard = &catalogRateCard{
-		Source:                      string(ref.Source),
-		Currency:                    ref.Currency,
-		InputMicrodollarsPer1M:      ref.InputMicrodollarsPer1M,
-		OutputMicrodollarsPer1M:     ref.OutputMicrodollarsPer1M,
-		CacheReadMicrodollarsPer1M:  ref.CacheReadMicrodollarsPer1M,
-		CacheWriteMicrodollarsPer1M: ref.CacheWriteMicrodollarsPer1M,
-		Tiers:                       ref.Tiers,
+		Source:                             string(ref.Source),
+		Currency:                           ref.Currency,
+		InputMicrodollarsPer1M:             ref.InputMicrodollarsPer1M,
+		OutputMicrodollarsPer1M:            ref.OutputMicrodollarsPer1M,
+		CacheReadMicrodollarsPer1M:         ref.CacheReadMicrodollarsPer1M,
+		CacheWriteMicrodollarsPer1M:        ref.CacheWriteMicrodollarsPer1M,
+		ExplicitCacheReadBps:               ref.ExplicitCacheReadBps,
+		CacheWrite1hBps:                    ref.CacheWrite1hBps,
+		ExplicitCacheReadMicrodollarsPer1M: ref.ExplicitCacheReadMicrodollarsPer1M,
+		CacheWrite1hMicrodollarsPer1M:      ref.CacheWrite1hMicrodollarsPer1M,
+		Tiers:                              ref.Tiers,
 	}
 }
 
@@ -420,6 +429,7 @@ func (g *Gateway) catalogFallbackModels(providerID, baseURL string) ([]string, [
 			card := g.buildProviderModelCard(providerID, entry.ProviderID, entry.Model)
 			if i > 0 {
 				card.dropPrice()
+				g.suggestCatalogRate(&card, pid, entry.Model.ID)
 			}
 			card.GatewaySupported = g.supportsModel(card)
 			cards = append(cards, card)
@@ -448,6 +458,7 @@ func (g *Gateway) enrichProviderModelCard(providerID, baseURL, modelID string) p
 				card.ID = modelID
 				if i > 0 {
 					card.dropPrice()
+					g.suggestCatalogRate(&card, pid, cm.ID)
 				}
 				return card
 			}
@@ -457,6 +468,7 @@ func (g *Gateway) enrichProviderModelCard(providerID, baseURL, modelID string) p
 					card.ID = modelID
 					if i > 0 {
 						card.dropPrice()
+						g.suggestCatalogRate(&card, pid, cm.ID)
 					}
 					return card
 				}

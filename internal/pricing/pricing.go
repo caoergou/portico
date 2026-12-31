@@ -339,14 +339,19 @@ type PriceTier struct {
 // RateCard specifies deployment-level per-1M-token rates in integer millionths
 // of Currency. The field names predate prices in other currencies.
 type RateCard struct {
-	ContextThresholdTokens      *int64      `json:"context_threshold_tokens,omitempty"`
-	Currency                    string      `json:"currency,omitempty"`
-	InputMicrodollarsPer1M      *int64      `json:"input_microdollars_per_1m,omitempty"`
-	OutputMicrodollarsPer1M     *int64      `json:"output_microdollars_per_1m,omitempty"`
-	CacheReadMicrodollarsPer1M  *int64      `json:"cache_read_microdollars_per_1m,omitempty"`
-	CacheWriteMicrodollarsPer1M *int64      `json:"cache_write_microdollars_per_1m,omitempty"`
-	SearchPerCallMicrodollars   *int64      `json:"search_per_call_microdollars,omitempty"`
-	Tiers                       []PriceTier `json:"tiers,omitempty"`
+	ContextThresholdTokens      *int64 `json:"context_threshold_tokens,omitempty"`
+	Currency                    string `json:"currency,omitempty"`
+	InputMicrodollarsPer1M      *int64 `json:"input_microdollars_per_1m,omitempty"`
+	OutputMicrodollarsPer1M     *int64 `json:"output_microdollars_per_1m,omitempty"`
+	CacheReadMicrodollarsPer1M  *int64 `json:"cache_read_microdollars_per_1m,omitempty"`
+	CacheWriteMicrodollarsPer1M *int64 `json:"cache_write_microdollars_per_1m,omitempty"`
+	// Cache lifetime rules, kept when a catalog price is saved as an own price.
+	ExplicitCacheReadBps               int64       `json:"explicit_cache_read_bps,omitempty"`
+	CacheWrite1hBps                    int64       `json:"cache_write_1h_bps,omitempty"`
+	ExplicitCacheReadMicrodollarsPer1M *int64      `json:"explicit_cache_read_microdollars_per_1m,omitempty"`
+	CacheWrite1hMicrodollarsPer1M      *int64      `json:"cache_write_1h_microdollars_per_1m,omitempty"`
+	SearchPerCallMicrodollars          *int64      `json:"search_per_call_microdollars,omitempty"`
+	Tiers                              []PriceTier `json:"tiers,omitempty"`
 }
 
 // ResolvedRates holds integer rates per 1M tokens, in millionths of Currency,

@@ -301,24 +301,46 @@ export function CatalogPicker({
     return offers
   }, [models, prices, account, savedBaseModels, baseModels])
   // A catalog price from another provider is only a suggestion. Fill it in as
-  // the draft custom price, cache prices included, so a recognized model at a
-  // compatible API does not need its price typed.
+  // the draft custom price, cache prices and rules included, so a recognized
+  // model at a compatible API does not need its price typed.
   const canPrefill = !contractOf(account) && !hasDefaultPrice && !billing?.rate_card && (billing?.billing_mode ?? "paygo") === "paygo"
+  // Prices this effect filled in, and models it must stop filling: an edited or
+  // removed price is the administrator's decision.
+  const autoPrefilled = React.useRef(new Map<string, Rate>())
+  const prefillBlocked = React.useRef(new Set<string>())
   React.useEffect(() => {
-    if (!canPrefill) return
     const next = new Map(prices)
-    const added: Rate[] = []
+    let changed = false
+    for (const [id, rate] of autoPrefilled.current) {
+      if (next.get(id) !== rate) {
+        autoPrefilled.current.delete(id)
+        prefillBlocked.current.add(id)
+      }
+    }
+    if (!canPrefill) {
+      for (const [id, rate] of autoPrefilled.current) {
+        if (next.get(id) === rate) {
+          next.delete(id)
+          changed = true
+        }
+      }
+      autoPrefilled.current.clear()
+      if (changed) setPrices(next)
+      return
+    }
     for (const model of models) {
-      if (!canPick(model) || next.has(model.id) || boundBaseModel(savedBaseModels, baseModels, model.id)) continue
+      if (!canPick(model) || next.has(model.id) || autoPrefilled.current.has(model.id) ||
+          prefillBlocked.current.has(model.id) || boundBaseModel(savedBaseModels, baseModels, model.id)) continue
       if (model.suggested_rate_card?.source !== "catalog") continue
       const listed = catalogRate(model)
       if (listed.input_microdollars_per_1m != null || listed.output_microdollars_per_1m != null) continue
       const rate = suggestedRate(model)
       if (!rate) continue
       next.set(model.id, rate)
-      added.push(rate)
+      autoPrefilled.current.set(model.id, rate)
+      changed = true
     }
-    if (added.length) setPrices(next, added)
+    if (changed) setPrices(next)
   }, [canPrefill, models, prices, savedBaseModels, baseModels, setPrices])
   const batch: Suggestion[] = []
   if (draft && snapshot && !account && !hasDefaultPrice && !billing?.rate_card && (billing?.billing_mode ?? "paygo") === "paygo") {
