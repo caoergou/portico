@@ -34,7 +34,7 @@
 每当 Tollarch 以不同的程序版本启动，或检测到存在待执行的数据库迁移时，都会在执行任何 DDL 变更前自动保护数据：
 
 - **按编号迁移。** 当前源码用 `schema_migrations` 记录迁移版本，在 SQLite 中同步 `PRAGMA user_version`。首次公开发布之前的构建可能缺少该表。程序会拒绝启动未跟踪或版本过新的数据库。请一起保留旧镜像、数据库和密钥卷。请勿手动补表，或仅凭版本号判断可原地升级。
-- **数据版本 2**。请使用当前源码或明确支持版本 2 的发行版。最低程序版本 `v0.1.0` 指计划中的首个公开版。同名的私测版已撤回，早于这次迁移。
+- **数据版本 3**。请使用当前源码或明确支持版本 3 的发行版。最低程序版本 `v0.1.0` 指计划中的首个公开版。同名的私测版已撤回，早于这些迁移。
 - **自动 `VACUUM INTO` 快照**：在应用任何 schema 变更之前，Tollarch 会将一致性 SQLite 快照写入 `<data_dir>/backups/pre-<old-version>-<UTC>.db`（目录权限 `0700`，文件权限 `0600`）。快照中的已封存凭证仍保持密文状态。
 - **备份失败即拒绝启动（fail-closed）**：若快照无法写入（例如权限不足或磁盘空间耗尽），Tollarch 会直接退出，不会修改当前数据库。
 - **保留份数与目录位置**：成功启动后，Tollarch 默认保留最近 5 份快照。可在 `.env` 中覆盖默认设置：
@@ -199,6 +199,7 @@ tollarch-server migrate-to-postgres --sqlite-path /var/lib/tollarch/tollarch.db 
 | `GET /admin/api/channels` | `account_results` 已移除。请读取 `health_verdict`，里面有每个供应商的状态和数字。 |
 | `GET /admin/api/audit` 及其 CSV | 要包含管理员测试，请加 `origin=all`。CSV 第一列由 `time` 改名为 `time_utc`。`from` 或 `to` 既不是日期也不是 RFC 3339 时间时返回 `400`。在 `kind=config` 的 JSON 里，新的 `billing_group.update` 事件的 `target_kind` 是 `person` 或 `service_account`，新的 `oidc.sign_in` 事件是 `person`；以前的事件仍是 `principal`。 |
 | `GET /admin/api/usage` | `by_user` 的 `cost` 和 `pending_cost_rows` 不含管理员测试。要得到原来的合计，请把 `test_cost` 加到 `cost` 上。 |
+| `GET /admin/api/usage`、`GET /admin/api/usage/billing` 和 `GET /admin/api/usage/export.csv` | 计费分组的查询参数和返回字段由 `team_id` 改为 `billing_group_id`，CSV 列由 `x_tollarch_team_id` 改为 `x_tollarch_billing_group_id`。继续传 `team_id` 会返回 `400`；旧的返回字段 `team_id` 和 CSV 列 `x_tollarch_team_id` 不再存在，也不保留别名。升级前请更新读取这些字段的脚本；首次启动会同时重命名 SQLite 和 PostgreSQL 中保存该值的列。 |
 
 ## 安全护栏的个人信息格式
 

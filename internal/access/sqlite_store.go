@@ -78,7 +78,7 @@ type AttemptIntent struct {
 	Protocol       string
 	QuotaExempt    bool
 	PrincipalKind  *string
-	TeamID         *string
+	BillingGroupID *string
 	RunID          *string
 	CreatedAt      time.Time
 }
@@ -121,16 +121,16 @@ type UsageFilter struct {
 	FundingEvidence bool
 	// ActiveSince applies only to VisitSessionRows. Select active identities
 	// before fetching their history so early settled charges are retained.
-	ActiveSince time.Time
-	UserID      string
-	RequestID   string
-	Capability  string
-	Status      string
-	TeamID      string
-	RunID       string
-	From        time.Time
-	To          time.Time
-	Limit       int
+	ActiveSince    time.Time
+	UserID         string
+	RequestID      string
+	Capability     string
+	Status         string
+	BillingGroupID string
+	RunID          string
+	From           time.Time
+	To             time.Time
+	Limit          int
 }
 
 // LedgerEvent represents a persisted row in ledger_events.
@@ -168,7 +168,7 @@ type LedgerEvent struct {
 	AttemptsJSON     string     `json:"attempts_json"`
 	SkippedJSON      string     `json:"skipped_json"`
 	PrincipalKind    *string    `json:"principal_kind,omitempty"`
-	TeamID           *string    `json:"team_id,omitempty"`
+	BillingGroupID   *string    `json:"billing_group_id,omitempty"`
 	RunID            *string    `json:"run_id,omitempty"`
 	CreatedAt        time.Time  `json:"created_at"`
 	SettledAt        *time.Time `json:"settled_at,omitempty"`
@@ -198,15 +198,15 @@ type AuditEvent struct {
 	Summary       string   `json:"summary,omitempty"`
 	// TargetName is the display name at the time of the change. Failure is a
 	// stable code for a write that did not succeed.
-	TargetName    string        `json:"target_name,omitempty"`
-	Failure       string        `json:"failure,omitempty"`
-	Changes       []AuditChange `json:"changes,omitempty"`
-	MoreChanges   int           `json:"more_changes,omitempty"`
-	PrincipalKind *string       `json:"principal_kind,omitempty"`
-	TeamID        *string       `json:"team_id,omitempty"`
-	RunID         *string       `json:"run_id,omitempty"`
-	CreatedAt     time.Time     `json:"created_at"`
-	retiredSlots  map[string]retiredSlotGrants
+	TargetName     string        `json:"target_name,omitempty"`
+	Failure        string        `json:"failure,omitempty"`
+	Changes        []AuditChange `json:"changes,omitempty"`
+	MoreChanges    int           `json:"more_changes,omitempty"`
+	PrincipalKind  *string       `json:"principal_kind,omitempty"`
+	BillingGroupID *string       `json:"billing_group_id,omitempty"`
+	RunID          *string       `json:"run_id,omitempty"`
+	CreatedAt      time.Time     `json:"created_at"`
+	retiredSlots   map[string]retiredSlotGrants
 }
 
 // AuditQuery filters audit_events records.
@@ -743,12 +743,12 @@ func (s *SQLiteStore) InsertAttemptIntent(ctx context.Context, intent AttemptInt
 				id, request_id, user_id, key_id, key_name, client, capability, plugin,
 				channel_id, deployment_id, requested_model, slot_revision, session_key_hash, session_source, upstream_model, protocol,
 				status, microdollars, price_source, cost_pending,
-				principal_kind, team_id, run_id, created_at, quota_exempt
+				principal_kind, billing_group_id, run_id, created_at, quota_exempt
 			) VALUES (?, ?, ?, ?, ?, NULLIF(?, ''), ?, ?, ?, ?, ?, ?, NULLIF(?, ''), NULLIF(?, ''), ?, ?, 'pending', NULL, 'unknown', 1, ?, ?, ?, ?, ?)
 		`),
 			intent.ID, intent.RequestID, intent.UserID, intent.KeyID, intent.KeyName, intent.Client, intent.Capability, intent.Plugin,
 			intent.ChannelID, intent.DeploymentID, intent.RequestedModel, intent.SlotRevision, intent.SessionKeyHash, intent.SessionSource, intent.UpstreamModel, intent.Protocol,
-			intent.PrincipalKind, intent.TeamID, intent.RunID, formatTimeRFC3339Nano(intent.CreatedAt), boolToInt(intent.QuotaExempt),
+			intent.PrincipalKind, intent.BillingGroupID, intent.RunID, formatTimeRFC3339Nano(intent.CreatedAt), boolToInt(intent.QuotaExempt),
 		)
 		return err
 	})
@@ -1096,9 +1096,9 @@ func usageHistoryQueryForDialect(d db.Dialect, filter UsageFilter, mode historyR
 		conds = append(conds, "status = ?")
 		args = append(args, filter.Status)
 	}
-	if filter.TeamID != "" {
-		conds = append(conds, "team_id = ?")
-		args = append(args, filter.TeamID)
+	if filter.BillingGroupID != "" {
+		conds = append(conds, "billing_group_id = ?")
+		args = append(args, filter.BillingGroupID)
 	}
 	if filter.RunID != "" {
 		conds = append(conds, "run_id = ?")
@@ -1173,7 +1173,7 @@ func usageHistoryQueryForDialect(d db.Dialect, filter UsageFilter, mode historyR
 		       status, http_status, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens,
 		       microdollars, currency, price_source, cost_pending, latency_ms, error_code,
 		       dims_json, ` + historyJSON + `,
-		       principal_kind, team_id, run_id, created_at, settled_at, quota_exempt,
+		       principal_kind, billing_group_id, run_id, created_at, settled_at, quota_exempt,
 		       COALESCE(pricing_version, ''), COALESCE(billed_service_tier, 'standard'), COALESCE(context_tier_applied, 0),
 		       COALESCE(native_currency, 'USD'), COALESCE(native_cost_micros, 0), COALESCE(fx_rate_bps, 10000),
 		       COALESCE(settled_cost_micros, 0), COALESCE(org_share_bps, 10000)
@@ -1210,11 +1210,11 @@ func walkUsageHistory(ctx context.Context, d db.Dialect, pool *sql.DB, filter Us
 
 	for rows.Next() {
 		var (
-			ev                                     LedgerEvent
-			httpStatus                             sql.NullInt64
-			inTok, outTok, crTok, cwTok, micro     sql.NullInt64
-			costPending                            int
-			pKind, teamID, runID, created, settled sql.NullString
+			ev                                             LedgerEvent
+			httpStatus                                     sql.NullInt64
+			inTok, outTok, crTok, cwTok, micro             sql.NullInt64
+			costPending                                    int
+			pKind, billingGroupID, runID, created, settled sql.NullString
 		)
 		if err := rows.Scan(
 			&ev.ID, &ev.RequestID, &ev.UserID, &ev.KeyID, &ev.KeyName, &ev.Client, &ev.Capability, &ev.Plugin,
@@ -1222,7 +1222,7 @@ func walkUsageHistory(ctx context.Context, d db.Dialect, pool *sql.DB, filter Us
 			&ev.Status, &httpStatus, &inTok, &outTok, &crTok, &cwTok,
 			&micro, &ev.Currency, &ev.PriceSource, &costPending, &ev.LatencyMS, &ev.ErrorCode,
 			&ev.DimsJSON, &ev.AttemptsJSON, &ev.SkippedJSON,
-			&pKind, &teamID, &runID, &created, &settled, &ev.QuotaExempt,
+			&pKind, &billingGroupID, &runID, &created, &settled, &ev.QuotaExempt,
 			&ev.PricingVersion, &ev.BilledServiceTier, &ev.ContextTierApplied,
 			&ev.NativeCurrency, &ev.NativeCostMicros, &ev.FXRateBps,
 			&ev.SettledCostMicros, &ev.OrgShareBps,
@@ -1237,7 +1237,7 @@ func walkUsageHistory(ctx context.Context, d db.Dialect, pool *sql.DB, filter Us
 		ev.Microdollars = nullInt64Ptr(micro)
 		ev.CostPending = costPending != 0
 		ev.PrincipalKind = nullStringPtr(pKind)
-		ev.TeamID = nullStringPtr(teamID)
+		ev.BillingGroupID = nullStringPtr(billingGroupID)
 		ev.RunID = nullStringPtr(runID)
 		if created.Valid && created.String != "" {
 			if t, err := parseTimeFlexible(created.String); err == nil {
@@ -1293,12 +1293,12 @@ func (s *SQLiteStore) InsertAuditEventTx(ctx context.Context, tx *sql.Tx, ev Aud
 		INSERT INTO audit_events (
 			id, request_id, actor, auth_method, action,
 			target_kind, target_id, changed_fields, summary,
-			principal_kind, team_id, run_id, created_at
+			principal_kind, billing_group_id, run_id, created_at
 		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`),
 		ev.ID, ev.RequestID, ev.Actor, ev.AuthMethod, ev.Action,
 		ev.TargetKind, ev.TargetID, string(fieldsJSON), summary,
-		ev.PrincipalKind, ev.TeamID, ev.RunID, formatTimeRFC3339Nano(ev.CreatedAt),
+		ev.PrincipalKind, ev.BillingGroupID, ev.RunID, formatTimeRFC3339Nano(ev.CreatedAt),
 	)
 	if err != nil {
 		return "", err
@@ -1387,7 +1387,7 @@ func (s *SQLiteStore) EachAuditEvent(ctx context.Context, query AuditQuery, visi
 	q := `
 		SELECT id, request_id, actor, auth_method, action,
 		       target_kind, target_id, changed_fields, summary,
-		       principal_kind, team_id, run_id, created_at
+		       principal_kind, billing_group_id, run_id, created_at
 		FROM audit_events`
 	if len(conds) > 0 {
 		q += " WHERE " + strings.Join(conds, " AND ")
@@ -1406,14 +1406,14 @@ func (s *SQLiteStore) EachAuditEvent(ctx context.Context, query AuditQuery, visi
 
 	for rows.Next() {
 		var (
-			ev                            AuditEvent
-			fieldsRaw                     string
-			pKind, teamID, runID, created sql.NullString
+			ev                                    AuditEvent
+			fieldsRaw                             string
+			pKind, billingGroupID, runID, created sql.NullString
 		)
 		if err := rows.Scan(
 			&ev.ID, &ev.RequestID, &ev.Actor, &ev.AuthMethod, &ev.Action,
 			&ev.TargetKind, &ev.TargetID, &fieldsRaw, &ev.Summary,
-			&pKind, &teamID, &runID, &created,
+			&pKind, &billingGroupID, &runID, &created,
 		); err != nil {
 			return err
 		}
@@ -1422,7 +1422,7 @@ func (s *SQLiteStore) EachAuditEvent(ctx context.Context, query AuditQuery, visi
 		}
 		decodeAuditSummary(&ev)
 		ev.PrincipalKind = nullStringPtr(pKind)
-		ev.TeamID = nullStringPtr(teamID)
+		ev.BillingGroupID = nullStringPtr(billingGroupID)
 		ev.RunID = nullStringPtr(runID)
 		if created.Valid && created.String != "" {
 			if t, err := parseTimeFlexible(created.String); err == nil {

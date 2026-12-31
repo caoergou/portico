@@ -345,9 +345,9 @@ func (g *Gateway) installBuiltins() {
 		if c.ledgerIntentID == "" {
 			task := taskFromContext(ctx)
 			source := meter.SourceFrom(ctx)
-			teamID, runID := meter.BillingAttribution(ctx, task.hash)
+			billingGroupID, runID := meter.BillingAttribution(ctx, task.hash)
 			row = meter.Row{
-				TeamID: teamID, RunID: runID,
+				BillingGroupID: billingGroupID, RunID: runID,
 				Refusal:  c.refusal,
 				ClientIP: source.IP, ClientVersion: source.Version, Origin: source.Origin, Tested: c.tested,
 				SessionKeyHash: task.hash, SessionSource: task.source,

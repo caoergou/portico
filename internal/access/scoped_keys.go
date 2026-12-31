@@ -332,7 +332,7 @@ func (s *Service) CreateScopedKey(ctx context.Context, user, name string, opts S
 		if _, execErr := tx.ExecContext(ctx, st.sql.rebind(`
 			INSERT INTO api_keys (
 				id, user_id, name, prefix, key_hash, crc32_valid,
-				scopes_json, principal_kind, team_id, created_at,
+				scopes_json, principal_kind, billing_group_id, created_at,
 				expires_at, allowed_models_json, sub_budget_micros, sub_budget_currency, ip_allowlist_cidr
 			) VALUES (?, ?, ?, ?, ?, 1, '[]', 'human', NULL, ?, ?, ?, ?, ?, ?)
 		`), k.ID, k.User, k.Name, k.Prefix, k.Hash, formatTimeRFC3339Nano(k.Created),

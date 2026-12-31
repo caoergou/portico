@@ -1079,12 +1079,12 @@ test('billing by group reconciles totals per currency, drills into a group, filt
     },
     requests: [
       {
-        request_id: 'req-1', team_id: 'eng', run_id: fullRun, user_id: 'svc_1', principal_kind: 'service',
+        request_id: 'req-1', billing_group_id: 'eng', run_id: fullRun, user_id: 'svc_1', principal_kind: 'service',
         state: 'settled', started_at: '2026-12-10T10:00:00Z', cost_micros: 84_200_000, currency: 'USD',
         native_cost_micros: 673_600_000, native_currency: 'CNY', fx_rate_bps: 1250, admin_test: false, quota_exempt: false,
       },
       {
-        request_id: 'req-2', team_id: 'design', run_id: fullRun, user_id: 'svc_1', principal_kind: 'service',
+        request_id: 'req-2', billing_group_id: 'design', run_id: fullRun, user_id: 'svc_1', principal_kind: 'service',
         state: 'settled', started_at: '2026-12-10T10:05:00Z', cost_micros: 4_800_000, currency: 'USD',
         native_cost_micros: 4_800_000, native_currency: 'USD', fx_rate_bps: 10000, admin_test: false, quota_exempt: false,
       },
@@ -1096,7 +1096,7 @@ test('billing by group reconciles totals per currency, drills into a group, filt
   let dirStatus = 200;
   let omitServices = false;
   let serviceNames = [{ id: 'svc_1', name: 'Runner' }];
-  const csvBody = 'BilledCost,BillingCurrency,x_tollarch_request_id,x_tollarch_team_id\r\n84.200000,USD,req-1,eng\r\n';
+  const csvBody = 'BilledCost,BillingCurrency,x_tollarch_request_id,x_tollarch_billing_group_id\r\n84.200000,USD,req-1,eng\r\n';
   const ui = await mount(t, null, {
     api: path => {
       if (path === '/admin/api/directory/names') {
@@ -1131,13 +1131,13 @@ test('billing by group reconciles totals per currency, drills into a group, filt
   assert.equal(filter().tagName, 'BUTTON');
   assert.equal(filter().getAttribute('aria-pressed'), 'false');
 
-  // Clicking the group row filters both JSON and CSV by team_id=eng, keeping last good data mounted during load.
+  // Clicking the group row filters both JSON and CSV by billing_group_id=eng, keeping last good data mounted during load.
   holdNextBilling = true;
   await ui.el.by('data-billing-group', 'eng').click();
   assert.ok(ui.el.by('data-testid', 'billing-groups-table'), 'last good data stays visible while next loads');
   assert.equal(ui.el.by('data-state', 'ready').getAttribute('aria-busy'), 'true');
   await act(async () => { releasePending(); });
-  assert.equal(new URL(ui.win.location.href).searchParams.get('team_id'), 'eng');
+  assert.equal(new URL(ui.win.location.href).searchParams.get('billing_group_id'), 'eng');
   assert.equal(filter().getAttribute('aria-pressed'), 'true');
 
   await ui.click('Export CSV');
@@ -1145,8 +1145,8 @@ test('billing by group reconciles totals per currency, drills into a group, filt
   const latestBilling = billingCalls.at(-1);
   const csvCall = ui.calls.find(c => c.url.includes('/admin/api/usage/export.csv?'));
   assert.ok(latestBilling && csvCall, 'expected both billing JSON and FOCUS CSV requests');
-  assert.equal(new URL(latestBilling.url).searchParams.get('team_id'), 'eng');
-  assert.equal(new URL(csvCall.url).searchParams.get('team_id'), 'eng');
+  assert.equal(new URL(latestBilling.url).searchParams.get('billing_group_id'), 'eng');
+  assert.equal(new URL(csvCall.url).searchParams.get('billing_group_id'), 'eng');
   assert.equal(new URL(csvCall.url).search, new URL(latestBilling.url).search);
 
   // Summary counts narrow the same selection as the chip, including the export.
@@ -1158,7 +1158,7 @@ test('billing by group reconciles totals per currency, drills into a group, filt
     assert.equal(ui.el.by('data-filter', 'billing_state').getAttribute('data-value'), state);
     const report = new URL(ui.calls.filter(c => c.url.includes('/admin/api/usage/billing?')).at(-1).url);
     assert.equal(report.searchParams.get('billing_state'), state);
-    assert.equal(report.searchParams.get('team_id'), 'eng');
+    assert.equal(report.searchParams.get('billing_group_id'), 'eng');
     assert.equal(report.searchParams.get('subscription_zeros'), state === 'zero' ? 'exclude' : null);
     await ui.click('Export CSV');
     const csv = new URL(ui.calls.filter(c => c.url.includes('/admin/api/usage/export.csv?')).at(-1).url);
@@ -1333,17 +1333,17 @@ test('a service account billing group guards unsaved edits, re-reads on revision
 async function billingTab(t, { address = '', first = {}, later = first, pools }) {
   const { default: Traces } = await load('pages/traces.tsx');
   const report = change => {
-    const request = { request_id: 'req-1', team_id: 'eng_team', user_id: 'svc_1', principal_kind: 'service', state: 'settled', started_at: '2026-12-10T10:00:00Z',
+    const request = { request_id: 'req-1', billing_group_id: 'eng_team', user_id: 'svc_1', principal_kind: 'service', state: 'settled', started_at: '2026-12-10T10:00:00Z',
       cost_micros: 5_000_000, currency: 'USD', admin_test: false, quota_exempt: false, ...change };
     const totals = { settled_micros: { USD: 5_000_000 }, requests: { settled: 1 } };
-    return { totals, by_group: { [request.team_id]: totals }, requests: [request], count: 1 };
+    return { totals, by_group: { [request.billing_group_id]: totals }, requests: [request], count: 1 };
   };
   const ui = await mount(t, null, {
     api: path => {
       if (path === '/admin/api/directory/names') return Response.json({ people: [person], service_accounts: [{ id: 'svc_1', name: 'Runner' }] });
       if (path === '/admin/api/entitlements') return Response.json({ groups: [{ name: 'eng_team', admin: false, members: [], allow: [] }], grants: [] });
       if (path === '/admin/api/budget-pools') return pools();
-      if (path.startsWith('/admin/api/usage/billing?')) return Response.json(report(path.includes('team_id=') ? later : first));
+      if (path.startsWith('/admin/api/usage/billing?')) return Response.json(report(path.includes('billing_group_id=') ? later : first));
       return Response.json({}, { status: 404 });
     },
   });
@@ -1366,7 +1366,7 @@ test('billing calls a group by the name it was given, in the totals, the request
   const pool = { group_id: 'eng_team', name: 'Platform crew', shared_pool_enabled: false, shared_pool_daily_micros: 0, shared_pool_weekly_micros: 0, shared_pool_monthly_micros: 0 };
   let name = 'Platform crew';
   let status = 200;
-  const ui = await billingTab(t, { address: '&team_id=eng_team', pools: () => Response.json({ pools: [{ ...pool, name }] }, { status }) });
+  const ui = await billingTab(t, { address: '&billing_group_id=eng_team', pools: () => Response.json({ pools: [{ ...pool, name }] }, { status }) });
   assert.match(ui.part('billing-groups-table').textContent, /Platform crew/);
   assert.match(ui.part('billing-requests-table').textContent, /Platform crew/);
   const chip = () => ui.find('button', n => n.getAttribute('data-filter') === 'team');

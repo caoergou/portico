@@ -220,7 +220,7 @@ func (s *Service) EnsureUser(user, name, email string, defaultGroups []string) (
 		if _, err := tx.ExecContext(ctx, st.sql.rebind(`
 			INSERT INTO principals (
 				id, name, email, groups_json, source, provisioned,
-				principal_kind, team_id, run_id, created_at, updated_at
+				principal_kind, billing_group_id, run_id, created_at, updated_at
 			) VALUES (?, ?, ?, ?, 'sign-in', 1, 'human', NULL, NULL, ?, ?)
 			ON CONFLICT(id) DO UPDATE SET
 				name = excluded.name,
@@ -362,7 +362,7 @@ func insertAPIKeyDialectTx(ctx context.Context, d db.Dialect, tx *sql.Tx, k Stor
 	_, err := tx.ExecContext(ctx, db.Rebind(d, `
 		INSERT INTO api_keys (
 			id, user_id, name, prefix, key_hash, crc32_valid,
-			scopes_json, principal_kind, team_id, created_at
+			scopes_json, principal_kind, billing_group_id, created_at
 		) VALUES (?, ?, ?, ?, ?, 1, '[]', ?, NULL, ?)
 	`), k.ID, k.User, k.Name, k.Prefix, k.Hash, kind, createdAt)
 	return err

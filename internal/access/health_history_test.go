@@ -49,7 +49,7 @@ func TestRouteHealthV1RetentionAndRestart(t *testing.T) {
 	s = open()
 	var keys, count int
 	ver, err := s.SchemaVersion()
-	if err != nil || ver != 2 {
+	if err != nil || ver != TargetSchemaVersion() {
 		t.Fatalf("version %d: %v", ver, err)
 	}
 	if err := s.db.QueryRow(`SELECT (SELECT COUNT(*) FROM api_keys WHERE user_id='alice'), COUNT(*) FROM route_health_history WHERE request_id IS NULL`).Scan(&keys, &count); err != nil || keys != 1 || count != 2 {

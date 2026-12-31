@@ -327,8 +327,8 @@ func TestSessionPauseCountTokensBillingGroup(t *testing.T) {
 							t.Errorf("wrong pause response: %v %s", w.Header(), w.Body)
 						}
 						row := limitsLedgerEvent(t, e, w)
-						if team, task := derefString(row.TeamID), derefString(row.RunID); team != mode.group || task != run {
-							t.Errorf("ledger team_id = %q, run_id = %q; want %q, %q", team, task, mode.group, run)
+						if group, task := derefString(row.BillingGroupID), derefString(row.RunID); group != mode.group || task != run {
+							t.Errorf("ledger billing_group_id = %q, run_id = %q; want %q, %q", group, task, mode.group, run)
 						}
 
 						export := limitsRequest(t, e, "GET", "/admin/api/usage/export.csv"+query+"&request_id="+row.RequestID, "alice", "", "", 200)
@@ -337,15 +337,15 @@ func TestSessionPauseCountTokensBillingGroup(t *testing.T) {
 							t.Fatalf("CSV has %d records, want header and one row, error = %v", len(rows), err)
 						}
 						cols := indexCSVColumns(rows[0])
-						team, task := rows[1][cols["x_tollarch_team_id"]], rows[1][cols["x_tollarch_run_id"]]
-						if team != mode.group || task != run || rows[1][cols["x_tollarch_request_id"]] != row.RequestID {
-							t.Errorf("CSV team_id = %q, run_id = %q; want %q, %q for %s", team, task, mode.group, run, row.RequestID)
+						group, task := rows[1][cols["x_tollarch_billing_group_id"]], rows[1][cols["x_tollarch_run_id"]]
+						if group != mode.group || task != run || rows[1][cols["x_tollarch_request_id"]] != row.RequestID {
+							t.Errorf("CSV billing_group_id = %q, run_id = %q; want %q, %q for %s", group, task, mode.group, run, row.RequestID)
 						}
 					})
 				}
 			}
 			all := report(t, "")
-			eng := report(t, "&team_id=eng")
+			eng := report(t, "&billing_group_id=eng")
 			wantCount, wantGroups := 5, 1
 			if mode.group == "" {
 				wantCount, wantGroups = 9, 2
