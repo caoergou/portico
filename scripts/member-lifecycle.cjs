@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const { getEventListeners } = require('node:events');
 const test = require('node:test');
-const { act, choose, h, load, mount, options, pickFilter } = require('./member-fixture.cjs');
+const { act, choose, h, load, mount, options } = require('./member-fixture.cjs');
 const { panelHistory } = require('./portal-react.cjs');
 
 const me = { public_url: 'https://gateway.test', principal: { user: 'member' }, capabilities: [] };
@@ -1136,9 +1136,13 @@ test('My usage keeps its filters under an open record, and forgets them when the
   await ui.render(h(Shell));
   const asked = () => new URL(ui.calls.filter(c => c.url.includes('/portal/api/usage?')).at(-1).url).searchParams.get('failed');
   const settle = () => act(async () => { await new Promise(r => setTimeout(r, 5)); });
+  const flag = () => ui.find('button', n => n.getAttribute('data-filter') === 'failed');
   const choose = async () => {
-    await pickFilter(ui, 'failed', '1');
+    assert.equal(flag().getAttribute('aria-pressed'), 'false');
+    assert.equal(flag().getAttribute('aria-haspopup'), null, 'the result filter is a flag, not a menu');
+    await flag().click();
     await settle();
+    assert.equal(flag().getAttribute('aria-pressed'), 'true');
     assert.equal(ui.win.location.search, '?failed=1');
     assert.equal(asked(), '1');
   };

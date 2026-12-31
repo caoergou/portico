@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import { en } from "./en"
 import { LOCALES, pickLocale, translate } from "./index"
+import { en as vendorsEn } from "./vendors"
 import { zhCN } from "./zh-CN"
 
 const placeholders = (s: string) => [...s.matchAll(/\{\d+\}/g)].map((m) => m[0]).sort()
@@ -28,6 +29,13 @@ describe("locales", () => {
     for (const [key, value] of Object.entries(zhCN)) {
       expect(value, key).not.toMatch(/[一-鿿][,.;:!?]|[,;:!?][一-鿿]/)
     }
+  })
+
+  it("use straight apostrophes in the English vendor texts", () => {
+    for (const [key, value] of Object.entries(vendorsEn)) expect(value, key).not.toContain("’")
+    expect(vendorsEn["vendors.subRisk"]).not.toContain("’")
+    expect(vendorsEn["vendors.subMissing"]).toContain("account's approval")
+    expect(vendorsEn["vendors.fundEstimateBasis"]).toContain("model's metered rates")
   })
 
   it("pick the saved language, then the browser's, then English", () => {
