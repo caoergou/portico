@@ -1215,7 +1215,7 @@ for (const overview of [false, true]) {
         assert.equal(new URL(href, window.location.origin).searchParams.get('model'), model)
       }
     }
-    assert.match(current.textContent, /beta \/ 2.*Standby available/)
+    assert.match(current.textContent, /beta \/ 2.*Backup available/)
     await page.render(View, props([...pausedModels]))
     assert.match(page.textContent, /model-6/)
     await page.button('Show fewer models').click()

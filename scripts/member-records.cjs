@@ -281,7 +281,7 @@ test('request details retain client, latency, cache, and a precise refusal reaso
   const detail = row => markup(Sheet, { children: h(Details, { row, cost: '—' }) });
   const dims = [{ dim: 'cache_read_tokens', quantity: 25 }, { dim: 'input_tokens', quantity: 75 }];
   assert.match(detail(make({ client: 'codex', latency_ms: 85, dims })), /85 ms.*25%.*Codex/);
-  assert.doesNotMatch(detail(make({})), /Client|Latency|Cache hits|Cache hit rate/);
+  assert.doesNotMatch(detail(make({})), /Client|Duration|Cache hits|Cache hit rate/);
   // The charge verdict comes from the gateway.
   const denied = make({ status: 'denied', reason: 'unpriced_model', charge: 'not_billed', dims });
   const failed = make({ request_id: 'other', status: 'error', reason: 'unpriced_model', cost_pending: true, charge: 'pending' });
@@ -293,7 +293,7 @@ test('request details retain client, latency, cache, and a precise refusal reaso
   for (const utc of [true, false]) {
     const table = markup(Requests, { rows: [denied, failed], utc });
     assert.doesNotMatch(table, /no price yet|This request failed/);
-    assert.match(table, /Denied.*No price.*Not billed.*Pending/);
+    assert.match(table, /Refused.*No price.*Not billed.*Pending/);
   }
   const notes = { pending: 'Pending', unpriced: 'Unpriced' };
   for (const [cost, expected] of [[.04, '$0.04'], [undefined, 'Unpriced'], [0, '$0.00'], [.001, '< $0.01']]) {

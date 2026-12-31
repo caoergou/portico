@@ -910,7 +910,7 @@ test('Models & limits names a pause and who can end it', async t => {
   assert.match(ui.el.by('data-period', 'monthly').textContent, /Spending paused.*Ask an administrator to resume spending/);
   limits = [month];
   await ui.render(page('used-up'));
-  assert.match(banner(), /A spending limit is blocking new requests.*The first limit below/);
+  assert.match(banner(), /A spending limit is refusing new requests.*The first limit below/);
   assert.doesNotMatch(banner(), /paused/i);
 });
 
