@@ -500,6 +500,18 @@ describe("SharedPoolLimits (#621)", () => {
     ;(pool.find((el) => el.props?.name === name)!.props.onChange as (e: { currentTarget: { value: string } }) => void)({ currentTarget: { value } })
     pool.render()
   }
+  const togglePool = (pool: ReturnType<typeof mountPool>, checked: boolean) => {
+    ;(pool.find((el) => el.type === "input" && el.props?.type === "checkbox")!.props.onChange as (e: { target: { checked: boolean } }) => void)({ target: { checked } })
+    pool.render()
+  }
+  const submitPool = async (pool: ReturnType<typeof mountPool>) => {
+    await (pool.find((el) => el.type === "form")!.props.onSubmit as (e: { preventDefault: () => void }) => Promise<void>)({ preventDefault: vi.fn() })
+    pool.render()
+  }
+  const openDialog = (pool: ReturnType<typeof mountPool>) => pool.find((el) => el.props?.open === true)
+  const removalNote = (pool: ReturnType<typeof mountPool>) => pool.find((el) => el.props?.["data-testid"] === "shared-pool-removal")
+  const saveReason = (pool: ReturnType<typeof mountPool>) => pool.find((el) => el.props?.["data-testid"] === "shared-pool-save-reason")
+  const saveButton = (pool: ReturnType<typeof mountPool>) => pool.find((el) => el.props?.["data-testid"] === "shared-pool-save")!
 
   const basePool = (overrides: Partial<BudgetPool> = {}): BudgetPool => ({
     group_id: "eng",
@@ -597,12 +609,114 @@ describe("SharedPoolLimits (#621)", () => {
     typePool(pool, "pool-monthly", " 150.00 ")
     expect(poolInput(pool, "pool-monthly")).toBe("150.00")
     expect(poolPressed(pool)["budget-preset-150"]).toBe(true)
-    expect(pool.find((el) => el.props?.["data-testid"] === "shared-pool-save")!.props.disabled).toBe(false)
+    expect(saveButton(pool).props.disabled).toBe(false)
 
     typePool(pool, "pool-monthly", " ")
     expect(poolInput(pool, "pool-monthly")).toBe("")
     expect(poolPressed(pool)["budget-preset-unlimited"]).toBe(true)
-    expect(pool.find((el) => el.props?.["data-testid"] === "shared-pool-save")!.props.disabled).toBe(false)
+    expect(saveButton(pool).props.disabled).toBe(false)
+  })
+
+  it("asks before saving when turning off or clearing the shared limit and names the effect", async () => {
+    const put = vi.spyOn(portal, "portalJSON").mockResolvedValue(basePool({ shared_pool_enabled: false }))
+    const pool = mountPool(basePool())
+    expect(saveButton(pool).props.disabled).toBe(true)
+    expect(saveReason(pool)!.props.children).toBe("No unsaved changes")
+
+    togglePool(pool, false)
+    expect(removalNote(pool)!.props.children).toBe("Saving turns off the shared group limit for this group. Members and service accounts will no longer share a cap.")
+    expect(saveButton(pool).props.disabled).toBe(false)
+    await submitPool(pool)
+    expect(put).not.toHaveBeenCalled()
+    const off = openDialog(pool)!
+    expect(off.props.title).toBe("Turn off shared group limit?")
+    expect(off.props.confirmLabel).toBe("Turn off shared group limit")
+    ;(off.props.onCancel as () => void)()
+    pool.render()
+    expect(openDialog(pool)).toBeUndefined()
+
+    togglePool(pool, true)
+    expect(removalNote(pool)).toBeUndefined()
+    pressPoolPreset(pool, "unlimited")
+    expect(removalNote(pool)!.props.children).toBe("Saving removes the shared group limit for this group. Members and service accounts will no longer share a cap.")
+    await submitPool(pool)
+    expect(put).not.toHaveBeenCalled()
+    const remove = openDialog(pool)!
+    expect(remove.props.title).toBe("Remove shared group limit?")
+    expect(remove.props.confirmLabel).toBe("Remove shared group limit")
+    await (remove.props.onConfirm as () => Promise<void>)()
+    expect(put).toHaveBeenCalledWith(
+      "/admin/api/budget-pools/eng",
+      expect.objectContaining({ method: "PUT", body: expect.objectContaining({
+        shared_pool_enabled: true, shared_pool_daily_micros: 0, shared_pool_weekly_micros: 0, shared_pool_monthly_micros: 0,
+      }) }),
+    )
+  })
+
+  it("asks before saving when an empty field removes one shared limit and keeps the others", async () => {
+    const put = vi.spyOn(portal, "portalJSON").mockResolvedValue(basePool({ shared_pool_weekly_micros: 20_000_000, shared_pool_monthly_micros: 0 }))
+    const pool = mountPool(basePool({ shared_pool_weekly_micros: 20_000_000 }))
+    typePool(pool, "pool-monthly", "")
+    expect(removalNote(pool)!.props.children).toBe("Saving removes the Monthly shared limit. Other periods stay.")
+    expect(saveButton(pool).props.disabled).toBe(false)
+    await submitPool(pool)
+    expect(put).not.toHaveBeenCalled()
+    const dialog = openDialog(pool)!
+    expect(dialog.props.title).toBe("Remove the Monthly shared limit?")
+    expect(dialog.props.description).toBe("Saving removes the Monthly shared limit. Other periods stay.")
+    expect(dialog.props.confirmLabel).toBe("Remove shared limit")
+    await (dialog.props.onConfirm as () => Promise<void>)()
+    expect(put).toHaveBeenCalledWith(
+      "/admin/api/budget-pools/eng",
+      expect.objectContaining({ method: "PUT", body: expect.objectContaining({
+        shared_pool_enabled: true, shared_pool_weekly_micros: 20_000_000, shared_pool_monthly_micros: 0,
+      }) }),
+    )
+  })
+
+  it("asks once when several periods are cleared and names the shared limits", async () => {
+    const put = vi.spyOn(portal, "portalJSON").mockResolvedValue(basePool())
+    const pool = mountPool(basePool({ shared_pool_daily_micros: 5_000_000, shared_pool_weekly_micros: 20_000_000 }))
+    typePool(pool, "pool-monthly", "")
+    typePool(pool, "pool-weekly", "")
+    expect(removalNote(pool)!.props.children).toBe("Saving removes the shared limits for the periods you cleared. Other periods stay.")
+    await submitPool(pool)
+    expect(put).not.toHaveBeenCalled()
+    const dialog = openDialog(pool)!
+    expect(dialog.props.title).toBe("Remove shared limits?")
+    expect(dialog.props.confirmLabel).toBe("Remove shared limit")
+    await (dialog.props.onConfirm as () => Promise<void>)()
+    expect(put).toHaveBeenCalledWith(
+      "/admin/api/budget-pools/eng",
+      expect.objectContaining({ method: "PUT", body: expect.objectContaining({
+        shared_pool_daily_micros: 5_000_000, shared_pool_weekly_micros: 0, shared_pool_monthly_micros: 0,
+      }) }),
+    )
+  })
+
+  it("says why Save is unavailable while nothing changed or a save runs", async () => {
+    let finish!: (pool: BudgetPool) => void
+    const put = vi.spyOn(portal, "portalJSON").mockReturnValue(new Promise<BudgetPool>((resolve) => { finish = resolve }))
+    const pool = mountPool(basePool())
+    expect(saveButton(pool).props.disabled).toBe(true)
+    expect(saveReason(pool)!.props.children).toBe("No unsaved changes")
+
+    typePool(pool, "pool-monthly", "100")
+    expect(saveButton(pool).props.disabled).toBe(false)
+    expect(saveReason(pool)).toBeUndefined()
+    await submitPool(pool)
+    expect(put).toHaveBeenCalledWith(
+      "/admin/api/budget-pools/eng",
+      expect.objectContaining({ method: "PUT", body: expect.objectContaining({ shared_pool_monthly_micros: 100_000_000 }) }),
+    )
+    expect(saveButton(pool).props.disabled).toBe(true)
+    expect(saveReason(pool)!.props.children).toBe("Saving…")
+    finish(basePool({ shared_pool_monthly_micros: 100_000_000, revision: 1 }))
+    await Promise.resolve()
+    await Promise.resolve()
+    pool.render()
+    expect(saveButton(pool).props.disabled).toBe(true)
+    expect(saveReason(pool)).toBeUndefined()
   })
 })
 

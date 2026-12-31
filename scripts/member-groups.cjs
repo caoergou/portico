@@ -383,7 +383,7 @@ test('the limits panel says which amount each member has and which the group sha
   assert.equal(puts.length, 1, 'the draft waits for Save');
   // The short placeholder fits, and what an empty period means stands once below the fields.
   assert.equal(field('pool-weekly').getAttribute('placeholder'), 'Not set');
-  assert.equal(text(sheet()).match(/An empty period has no shared group limit/g).length, 1);
+  assert.equal(text(sheet()).match(/Leave a period blank to remove that period's shared limit when you save/g).length, 1);
 });
 
 test('a lower limit per member asks only when it blocks somebody, and a draft survives a save by someone else', async t => {
@@ -543,6 +543,8 @@ test('a group deep link waits for the shared limit and keeps personal limits usa
   const sheet = () => ui.el.by('data-sheet', '');
   const field = name => sheet().tags('input').find(n => n.name === name);
   const enabled = () => sheet().tags('input').find(n => n.type === 'checkbox');
+  const dialog = () => document.body.by('data-testid', 'limit-confirm-dialog') ?? ui.el.by('data-testid', 'limit-confirm-dialog');
+  openable(t);
   const unread = () => {
     assert.ok(!enabled());
     assert.ok(!field('pool-monthly'));
@@ -567,21 +569,21 @@ test('a group deep link waits for the shared limit and keeps personal limits usa
   await field('pool-daily').input('7');
   await enabled().click();
   await field('pool-daily').closest('form').emit('submit');
+  assert.equal(writes.length, 0, 'turning off the limit asks first');
+  assert.match(text(dialog()), /Turn off shared group limit\?/);
+  assert.match(text(dialog()), /Saving turns off the shared group limit/);
+  await dialog().by('data-testid', 'limit-confirm-submit').click();
   assert.equal(writes.length, 1);
   assert.equal(writes[0][0], path + '/staff');
   assert.equal(writes[0][1].shared_pool_monthly_micros, 200e6);
   assert.equal(writes[0][1].shared_pool_enabled, false);
-  await sheet().button('Try again').click();
-  unread();
-  await act(async () => { finish(failure(503, 'pool-offline')); });
-  unread();
-  await sheet().button('Try again').click();
-  await act(async () => { finish(Response.json({ pools: [saved] })); });
+  assert.match(text(dialog()), /limit-offline/, 'the error stays in the question');
+  await dialog().button('Cancel').click();
   assert.equal(enabled().checked, false);
   assert.equal(field('pool-daily').value, '7');
   await ui.el.by('data-testid', 'budget-mode-limits').click();
   assert.equal(field('weeklyUSD').value, '9');
-  assert.equal(writes.length, 1, 'a retry only reads');
+  assert.equal(writes.length, 1, 'a draft keeps its values after a failed save');
 });
 
 // A group with a shared limit, on a stand-in for the gateway. The reads of the pools can be held back or fail.
@@ -605,6 +607,53 @@ async function poolPanel(t, { read } = {}) {
   const field = name => ui.el.tags('input').find(n => n.name === name);
   return { ui, server, puts, field, submit: () => field('pool-daily').closest('form').emit('submit') };
 }
+
+test('clearing a shared limit says what saving will do and asks first', async t => {
+  const { ui, puts, field, submit } = await poolPanel(t);
+  const sheet = () => ui.el.by('data-sheet', '');
+  const dialog = () => document.body.by('data-testid', 'limit-confirm-dialog') ?? ui.el.by('data-testid', 'limit-confirm-dialog');
+  const removal = () => text(sheet().by('data-testid', 'shared-pool-removal'));
+
+  await sheet().button('Clear').click();
+  assert.equal(field('pool-monthly').value, '');
+  assert.match(removal(), /Saving removes the shared group limit.*no longer share a cap/);
+  await previewed();
+  await submit();
+  assert.equal(puts.length, 0, 'the question comes first');
+  assert.match(text(dialog()), /Remove shared group limit\?/);
+  await dialog().button('Cancel').click();
+  assert.ok(!dialog());
+  assert.equal(puts.length, 0);
+
+  await field('pool-monthly').input('200');
+  assert.equal(sheet().button('Save shared group limit').disabled, true);
+  assert.equal(text(sheet().by('data-testid', 'shared-pool-save-reason')), 'No unsaved changes');
+  await field('pool-monthly').input('');
+  assert.match(removal(), /Saving removes the shared group limit/);
+  await previewed();
+  await submit();
+  assert.match(text(dialog()), /Remove shared group limit\?/);
+  await dialog().by('data-testid', 'limit-confirm-submit').click();
+  assert.equal(puts.length, 1);
+  assert.deepEqual([puts[0].shared_pool_enabled, puts[0].shared_pool_monthly_micros], [true, 0]);
+});
+
+test('turning off a shared limit names the effect and asks before saving', async t => {
+  const { ui, puts, submit } = await poolPanel(t);
+  const sheet = () => ui.el.by('data-sheet', '');
+  const enabled = () => sheet().tags('input').find(n => n.type === 'checkbox');
+  const dialog = () => document.body.by('data-testid', 'limit-confirm-dialog') ?? ui.el.by('data-testid', 'limit-confirm-dialog');
+
+  await enabled().click();
+  assert.equal(enabled().checked, false);
+  assert.match(text(sheet().by('data-testid', 'shared-pool-removal')), /Saving turns off the shared group limit/);
+  await submit();
+  assert.equal(puts.length, 0, 'the question comes first');
+  assert.match(text(dialog()), /Turn off shared group limit\?/);
+  assert.match(text(dialog()), /Saving turns off the shared group limit/);
+  await dialog().by('data-testid', 'limit-confirm-submit').click();
+  assert.deepEqual(puts.map(p => [p.shared_pool_enabled, p.shared_pool_monthly_micros, p.revision]), [[false, 200e6, 5]]);
+});
 
 test('a shared limit is not saved over the change of someone else, and the draft stays', async t => {
   const { ui, server, puts, field, submit } = await poolPanel(t);
@@ -678,10 +727,14 @@ test('a repeated read of the shared limits keeps the drafts on the page', async 
   // The draft of a refused save cannot be seen while the current limits cannot be read, and closing still asks.
   hold = false;
   const enabled = () => field('pool-daily').closest('form').tags('input').find(n => n.type === 'checkbox');
+  const dialog = () => document.body.by('data-testid', 'limit-confirm-dialog') ?? ui.el.by('data-testid', 'limit-confirm-dialog');
   await enabled().click();
   assert.equal(enabled().checked, false);
   server.pool = { ...server.pool, revision: 9 };
   await submit();
+  assert.equal(puts.length, 1, 'the question comes first');
+  assert.match(text(dialog()), /Turn off shared group limit\?/);
+  await dialog().by('data-testid', 'limit-confirm-submit').click();
   assert.deepEqual(puts.map(p => p.revision), [5, 6]);
   down = true;
   await ui.el.by('data-testid', 'shared-pool-conflict').button('Load current limits').click();
