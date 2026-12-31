@@ -33,7 +33,7 @@ func TestEachCostReadsBillingGroup(t *testing.T) {
 	micros := int64(250_000)
 	team := "data"
 	for _, row := range []Row{
-		{Time: now, RequestID: "with-team", User: "bob", TeamID: &team, Capability: "model:m", Status: "ok", Microdollars: &micros, Currency: "USD", PriceSource: "rate_card"},
+		{Time: now, RequestID: "with-team", User: "bob", BillingGroupID: &team, Capability: "model:m", Status: "ok", Microdollars: &micros, Currency: "USD", PriceSource: "rate_card"},
 		{Time: now.Add(time.Second), RequestID: "without-team", User: "bob", Capability: "model:m", Status: "ok", Microdollars: &micros, Currency: "USD", PriceSource: "rate_card"},
 	} {
 		if err := l.RecordDurable(row); err != nil {
@@ -42,16 +42,16 @@ func TestEachCostReadsBillingGroup(t *testing.T) {
 	}
 	var got []string
 	if err := l.EachCost(t.Context(), UsageFilter{}, false, func(r Row) {
-		if r.TeamID == nil {
+		if r.BillingGroupID == nil {
 			got = append(got, "")
 		} else {
-			got = append(got, *r.TeamID)
+			got = append(got, *r.BillingGroupID)
 		}
 	}); err != nil {
 		t.Fatal(err)
 	}
 	if !reflect.DeepEqual(got, []string{"data", ""}) {
-		t.Fatalf("EachCost TeamIDs = %v, want [data \"\"]", got)
+		t.Fatalf("EachCost BillingGroupIDs = %v, want [data \"\"]", got)
 	}
 }
 

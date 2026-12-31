@@ -320,6 +320,54 @@ func TestMigrateToPostgres_CopiesSpendAndRoutePolicies(t *testing.T) {
 	}
 }
 
+// A source database written before data version 3 stores the billing group in
+// team_id. The copy keeps those values under billing_group_id.
+func TestMigrateToPostgresCopiesLegacyTeamIDColumn(t *testing.T) {
+	src := seedMigrationFixtureSQLite(t, t.TempDir())
+	srcDB, err := sql.Open("sqlite", "file:"+src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer srcDB.Close()
+	for _, table := range []string{"principals", "api_keys", "ledger_events", "audit_events"} {
+		if _, err := srcDB.Exec(`ALTER TABLE ` + table + ` RENAME COLUMN billing_group_id TO team_id`); err != nil {
+			t.Fatalf("rename %s: %v", table, err)
+		}
+	}
+	for _, q := range []string{
+		`UPDATE schema_migrations SET version = 2 WHERE id = 1`,
+		`PRAGMA user_version = 2`,
+		`DELETE FROM tollarch_upgrade_metadata WHERE name = 'minimum_program_3'`,
+		`UPDATE principals SET team_id = 'eng' WHERE id = 'alice'`,
+		`UPDATE api_keys SET team_id = 'eng' WHERE id = 'key-alice-1'`,
+		`INSERT INTO ledger_events (id, request_id, user_id, status, created_at, team_id) VALUES ('led-legacy', 'req-legacy', 'alice', 'ok', '2026-12-14T10:00:00Z', 'eng')`,
+		`INSERT INTO audit_events (id, actor, action, created_at, team_id) VALUES ('aud-legacy', 'alice', 'slot.write', '2026-12-14T10:00:00Z', 'eng')`,
+	} {
+		if _, err := srcDB.Exec(q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	target, err := sql.Open("sqlite", "file:"+filepath.Join(t.TempDir(), "target.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer target.Close()
+	if _, err := MigrateSQLiteToPostgres(context.Background(), MigrateOptions{SQLitePath: src, TargetDB: target, TargetDialect: db.DialectSQLite}); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	for q, want := range map[string]string{
+		`SELECT billing_group_id FROM principals WHERE id = 'alice'`:         "eng",
+		`SELECT billing_group_id FROM api_keys WHERE id = 'key-alice-1'`:     "eng",
+		`SELECT billing_group_id FROM ledger_events WHERE id = 'led-legacy'`: "eng",
+		`SELECT billing_group_id FROM audit_events WHERE id = 'aud-legacy'`:  "eng",
+	} {
+		var got string
+		if err := target.QueryRow(q).Scan(&got); err != nil || got != want {
+			t.Errorf("%s = %q, err=%v, want %q", q, got, err, want)
+		}
+	}
+}
+
 func TestMigrateToPostgres_RejectsInvalidFlagsAndRedactsDSN(t *testing.T) {
 	srcDir := t.TempDir()
 	srcDB := seedMigrationFixtureSQLite(t, srcDir)

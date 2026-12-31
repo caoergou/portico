@@ -362,8 +362,8 @@ func TestClassifyKeyClientAndStorage(t *testing.T) {
 	t.Cleanup(func() { _ = svc.Close() })
 
 	// 核验加性建表不改动 user_version 也不改动 api_keys 表结构。
-	if ver, err := svc.SQLiteStore().SchemaVersion(); err != nil || ver != 2 {
-		t.Fatalf("SchemaVersion = %d err=%v, want 2", ver, err)
+	if ver, err := svc.SQLiteStore().SchemaVersion(); err != nil || ver != TargetSchemaVersion() {
+		t.Fatalf("SchemaVersion = %d err=%v, want %d", ver, err, TargetSchemaVersion())
 	}
 	var hasLastClientCol bool
 	if err := svc.SQLiteStore().DB().QueryRow(`SELECT EXISTS(SELECT 1 FROM pragma_table_info('api_keys') WHERE name='last_client')`).Scan(&hasLastClientCol); err != nil {

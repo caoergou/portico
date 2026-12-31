@@ -73,7 +73,7 @@ func TestConnectAndPortalPersonalKeyRowsMatch(t *testing.T) {
 		var kind, scopes string
 		var crc int
 		var noTeam bool
-		if err := s.SQLiteStore().DB().QueryRow(`SELECT principal_kind, scopes_json, crc32_valid, team_id IS NULL FROM api_keys WHERE key_hash=?`, hashKey(secret)).Scan(&kind, &scopes, &crc, &noTeam); err != nil || kind != "human" || scopes != "[]" || crc != 1 || !noTeam {
+		if err := s.SQLiteStore().DB().QueryRow(`SELECT principal_kind, scopes_json, crc32_valid, billing_group_id IS NULL FROM api_keys WHERE key_hash=?`, hashKey(secret)).Scan(&kind, &scopes, &crc, &noTeam); err != nil || kind != "human" || scopes != "[]" || crc != 1 || !noTeam {
 			t.Fatalf("not a standard personal key row: %v", err)
 		}
 		if p, err := s.Authenticate(secret); err != nil || p.User != "alice" {

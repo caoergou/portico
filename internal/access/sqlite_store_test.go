@@ -172,9 +172,9 @@ func TestW1B_ReservedEvolutionColumns(t *testing.T) {
 	}
 
 	checkColumns("principals", map[string]colSpec{
-		"principal_kind": {notNull: true, dflt: "'human'"},
-		"team_id":        {notNull: false},
-		"run_id":         {notNull: false},
+		"principal_kind":   {notNull: true, dflt: "'human'"},
+		"billing_group_id": {notNull: false},
+		"run_id":           {notNull: false},
 	})
 	checkColumns("groups", map[string]colSpec{
 		"shared_pool_currency": {notNull: true, dflt: "'USD'"},
@@ -184,7 +184,7 @@ func TestW1B_ReservedEvolutionColumns(t *testing.T) {
 		"crc32_valid":         {notNull: true, dflt: "0"},
 		"revoked_at":          {notNull: false},
 		"expires_at":          {notNull: false},
-		"team_id":             {notNull: false},
+		"billing_group_id":    {notNull: false},
 		"principal_kind":      {notNull: true, dflt: "'human'"},
 		"sub_budget_currency": {notNull: true, dflt: "'USD'"},
 	})
@@ -199,24 +199,24 @@ func TestW1B_ReservedEvolutionColumns(t *testing.T) {
 		"soft_budget_microdollars": {notNull: false},
 	})
 	checkColumns("ledger_events", map[string]colSpec{
-		"id":             {notNull: true},
-		"request_id":     {notNull: true},
-		"status":         {notNull: true},
-		"microdollars":   {notNull: false},
-		"principal_kind": {notNull: false},
-		"team_id":        {notNull: false},
-		"run_id":         {notNull: false},
+		"id":               {notNull: true},
+		"request_id":       {notNull: true},
+		"status":           {notNull: true},
+		"microdollars":     {notNull: false},
+		"principal_kind":   {notNull: false},
+		"billing_group_id": {notNull: false},
+		"run_id":           {notNull: false},
 	})
 	checkColumns("audit_events", map[string]colSpec{
-		"id":             {notNull: true},
-		"actor":          {notNull: true},
-		"action":         {notNull: true},
-		"principal_kind": {notNull: false},
-		"team_id":        {notNull: false},
-		"run_id":         {notNull: false},
+		"id":               {notNull: true},
+		"actor":            {notNull: true},
+		"action":           {notNull: true},
+		"principal_kind":   {notNull: false},
+		"billing_group_id": {notNull: false},
+		"run_id":           {notNull: false},
 	})
 
-	// Insert principal with NULL team_id and run_id (must not error) and default principal_kind.
+	// Insert principal with NULL billing_group_id and run_id (must not error) and default principal_kind.
 	now := time.Now().UTC().Format(time.RFC3339Nano)
 	if _, err := store.DB().Exec(`
 		INSERT INTO principals (id, name, created_at, updated_at) VALUES ('alice', 'Alice', ?, ?)
@@ -224,12 +224,12 @@ func TestW1B_ReservedEvolutionColumns(t *testing.T) {
 		t.Fatalf("insert principal with null reserved columns: %v", err)
 	}
 	var pKind string
-	var teamID, runID sql.NullString
-	if err := store.DB().QueryRow(`SELECT principal_kind, team_id, run_id FROM principals WHERE id='alice'`).Scan(&pKind, &teamID, &runID); err != nil {
+	var billingGroupID, runID sql.NullString
+	if err := store.DB().QueryRow(`SELECT principal_kind, billing_group_id, run_id FROM principals WHERE id='alice'`).Scan(&pKind, &billingGroupID, &runID); err != nil {
 		t.Fatal(err)
 	}
-	if pKind != "human" || teamID.Valid || runID.Valid {
-		t.Fatalf("unexpected principal defaults: kind=%q team=%v run=%v", pKind, teamID, runID)
+	if pKind != "human" || billingGroupID.Valid || runID.Valid {
+		t.Fatalf("unexpected principal defaults: kind=%q billing_group=%v run=%v", pKind, billingGroupID, runID)
 	}
 
 	// Test two-phase ledger intent/settlement with NULL reserved columns vs populated columns,
@@ -291,13 +291,13 @@ func TestW1B_ReservedEvolutionColumns(t *testing.T) {
 		t.Fatalf("negative token count must keep InputTokens nil, got %+v err=%v", negRows, err)
 	}
 
-	// Schema version advances to 2 after applying forward migration v2.
-	if ver, err := store.SchemaVersion(); err != nil || ver != 2 {
-		t.Fatalf("expected SchemaVersion=2, got ver=%d err=%v", ver, err)
+	// Schema version advances to 3 after applying forward migrations v2 and v3.
+	if ver, err := store.SchemaVersion(); err != nil || ver != 3 {
+		t.Fatalf("expected SchemaVersion=3, got ver=%d err=%v", ver, err)
 	}
 
 	kindBot := "service_account"
-	teamEng := "team_platform"
+	groupEng := "team_platform"
 	runSub := "run_subagent_01"
 	idPopulated, err := store.InsertAttemptIntent(ctx, AttemptIntent{
 		RequestID:      "req-populated-cols",
@@ -305,7 +305,7 @@ func TestW1B_ReservedEvolutionColumns(t *testing.T) {
 		Capability:     "model:managed/chat",
 		RequestedModel: "chat",
 		PrincipalKind:  &kindBot,
-		TeamID:         &teamEng,
+		BillingGroupID: &groupEng,
 		RunID:          &runSub,
 	})
 	if err != nil {
@@ -328,11 +328,11 @@ func TestW1B_ReservedEvolutionColumns(t *testing.T) {
 	if err != nil || len(nullRows) != 1 {
 		t.Fatalf("QueryUsageHistory(null): len=%d err=%v", len(nullRows), err)
 	}
-	if nullRows[0].Microdollars != nil || !nullRows[0].CostPending || *nullRows[0].InputTokens != 100 || nullRows[0].TeamID != nil || nullRows[0].RunID != nil {
+	if nullRows[0].Microdollars != nil || !nullRows[0].CostPending || *nullRows[0].InputTokens != 100 || nullRows[0].BillingGroupID != nil || nullRows[0].RunID != nil {
 		t.Fatalf("unexpected null-col ledger row: %+v", nullRows[0])
 	}
 
-	popRows, err := store.QueryUsageHistory(ctx, UsageFilter{TeamID: teamEng, RunID: runSub})
+	popRows, err := store.QueryUsageHistory(ctx, UsageFilter{BillingGroupID: groupEng, RunID: runSub})
 	if err != nil || len(popRows) != 1 {
 		t.Fatalf("QueryUsageHistory(populated): len=%d err=%v", len(popRows), err)
 	}

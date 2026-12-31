@@ -32,9 +32,9 @@ func TestFinOpsGroupSharedPoolsAndBatchMembership(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = svc.Close() })
 
-	// Forward migration v2 advances SchemaVersion to 2 with native limit currency columns.
-	if ver, err := svc.SQLiteStore().SchemaVersion(); err != nil || ver != 2 {
-		t.Fatalf("SchemaVersion = (%d, %v), want (2, nil)", ver, err)
+	// Forward migrations advance SchemaVersion to the latest data version.
+	if ver, err := svc.SQLiteStore().SchemaVersion(); err != nil || ver != TargetSchemaVersion() {
+		t.Fatalf("SchemaVersion = (%d, %v), want (%d, nil)", ver, err, TargetSchemaVersion())
 	}
 
 	ctx := context.Background()
@@ -385,8 +385,8 @@ func TestMigrationV2LimitCurrencies_PreservesExistingUSDAndStoresNativeCurrency(
 	}
 	t.Cleanup(func() { _ = v2Svc.Close() })
 
-	if ver, err := v2Svc.SQLiteStore().SchemaVersion(); err != nil || ver != 2 {
-		t.Fatalf("upgraded SchemaVersion = (%d, %v), want (2, nil)", ver, err)
+	if ver, err := v2Svc.SQLiteStore().SchemaVersion(); err != nil || ver != TargetSchemaVersion() {
+		t.Fatalf("upgraded SchemaVersion = (%d, %v), want (%d, nil)", ver, err, TargetSchemaVersion())
 	}
 	snap := openUpgradeSnapshot(t, onlyUpgradeBackup(t, dir, "v0.1.0"))
 	assertUpgradeVersion(t, snap, 1)
