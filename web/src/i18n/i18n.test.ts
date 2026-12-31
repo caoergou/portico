@@ -63,6 +63,15 @@ describe("first-run and gateway terminology", () => {
     expect(translate("en", "tools.sent", "target")).toBe("New request received for model target.")
   })
 
+  it("directs an administrator to the Providers page when a client protocol has no model", () => {
+    const enText = translate("en", "tools.unsupportedAdmin", "Codex", "OpenAI Responses", en["nav.vendors"])
+    expect(enText).toBe("Codex needs a model that supports OpenAI Responses. Add one on the Providers page.")
+    expect(enText).not.toContain("administrator")
+    const zhText = translate("zh-CN", "tools.unsupportedAdmin", "Codex", "OpenAI Responses", zhCN["nav.vendors"])
+    expect(zhText).toBe("Codex 需要支持 OpenAI Responses 的模型，请在「供应商」页面添加。")
+    expect(zhText).not.toContain("管理员")
+  })
+
   it.each(["tools.start", "tools.secret", "tools.finish"])("omits the retired setup prompt fragment %s", (key) => {
     for (const [code, messages] of Object.entries(LOCALES)) {
       expect(Object.hasOwn(messages, key), code).toBe(false)
