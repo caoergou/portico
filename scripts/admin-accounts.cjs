@@ -139,6 +139,31 @@ test('admin_3field_minimal_surface', async t => {
   assert.deepEqual(writes(), [])
 })
 
+test('a full-page provider editor sets the focus margin from the sticky footer height', async t => {
+  let observed, notify
+  const Observer = globalThis.ResizeObserver
+  globalThis.ResizeObserver = class {
+    constructor(callback) { notify = callback }
+    observe(node) { observed = node }
+    disconnect() { observed = undefined }
+  }
+  t.after(() => { globalThis.ResizeObserver = Observer })
+  const { page } = await editor(t, { fullPage: true })
+  await settle()
+  const form = page.tags('form')[0]
+  const fieldset = page.tags('fieldset')[0]
+  const footer = page.tags('footer')[0]
+  assert.equal(observed, footer)
+  assert.equal(form.style['--vendor-footer-space'], 'calc(0px + 0.5rem)')
+  assert.match(fieldset.getAttribute('class'), /max-sm:\[&_button\]:scroll-mb-\(--vendor-footer-space\)/)
+  assert.match(fieldset.getAttribute('class'), /max-sm:\[&_input\]:scroll-mb-\(--vendor-footer-space\)/)
+  assert.match(fieldset.getAttribute('class'), /max-sm:\[&_button\]:scroll-mt-\(--vendor-focus-top\)/)
+  assert.match(fieldset.getAttribute('class'), /max-sm:\[&_input\]:scroll-mt-\(--vendor-focus-top\)/)
+  footer.getBoundingClientRect = () => ({ height: 237.4 })
+  await act(async () => notify())
+  assert.equal(form.style['--vendor-footer-space'], 'calc(238px + 0.5rem)')
+})
+
 test('the API key placeholder fits a phone and keeps the full paste hint below the field', async t => {
   const assertKeyField = (page, hints, placeholder = 'Paste a key') => {
     const key = page.by('id', 'provider-key')

@@ -91,6 +91,37 @@ it("lets a saved binding win over a draft one", () => {
   expect(html).not.toContain("Base: stale-base")
 })
 
+it("lets the editor model list grow with the page on a phone and keeps its own scroll from 640 px", () => {
+  const html = picker({ id: "test", release_date: "2026-01-01", input_per_mtok: 1, output_per_mtok: 2 }, { scrollWithPage: true })
+  const list = html.match(/<div[^>]*data-testid="vendor-model-list"[^>]*>/)?.[0] ?? ""
+  expect(list).toContain('data-state="ready"')
+  const classes = (list.match(/class="([^"]*)"/)?.[1] ?? "").split(/\s+/)
+  expect(classes).toContain("border-y")
+  expect(classes).toContain("sm:max-h-110")
+  expect(classes).toContain("sm:overflow-y-auto")
+  expect(classes).not.toContain("max-h-110")
+  expect(classes).not.toContain("overflow-y-auto")
+})
+
+it("keeps the provider detail catalog's own scroll and sticky header on a phone", () => {
+  const html = picker({ id: "test", release_date: "2026-01-01", input_per_mtok: 1, output_per_mtok: 2 })
+  const list = html.match(/<div[^>]*data-testid="vendor-model-list"[^>]*>/)?.[0] ?? ""
+  const classes = (list.match(/class="([^"]*)"/)?.[1] ?? "").split(/\s+/)
+  expect(classes).toContain("max-h-110")
+  expect(classes).toContain("overflow-y-auto")
+  expect(classes).not.toContain("sm:max-h-110")
+  const header = html.match(/<div[^>]*class="[^"]*sticky top-0 z-1 flex bg-muted[^"]*"[^>]*>/)?.[0] ?? ""
+  expect(header).toContain("sticky top-0 z-1 flex bg-muted")
+  expect(header).not.toContain("max-sm:top-(--vendor-page-header)")
+})
+
+it("keeps a family header below the sticky page header on a phone instead of under it", () => {
+  const html = picker({ id: "test", release_date: "2026-01-01", input_per_mtok: 1, output_per_mtok: 2 }, { scrollWithPage: true })
+  const header = html.match(/<div[^>]*class="[^"]*sticky top-0 z-1 flex bg-muted[^"]*"[^>]*>/)?.[0] ?? ""
+  expect(header).toContain("max-sm:top-(--vendor-page-header)")
+  expect(header).not.toContain("max-sm:static")
+})
+
 it("sorts bound models after priced rows when sorting by price", () => {
   const models = [
     { id: "cheap", release_date: "2026-01-01", input_per_mtok: 1, output_per_mtok: 2 },

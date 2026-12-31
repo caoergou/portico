@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input"
 import { useI18n } from "@/i18n"
 import { useHeldDraft, useKept } from "@/lib/drafts"
 import { demoMessage, originMismatch, usePortal } from "@/lib/portal"
+import { cn } from "@/lib/utils"
 import { groupLabel, isCredentialErrorState } from "../overview/overview-data"
 import {
   accountRates, addressConflict, credentialAllowed, defaultBillingModeForEndpoint, defaultPresetPattern, endpoint, expandEndpoint,
@@ -24,6 +25,7 @@ import { presetDisplayName } from "./mainstream"
 import { AccountOptions, BaseAddress, EndpointFields, ProviderPicker, SettlementField, type InvalidVendorField } from "./options"
 import { Results, SaveFailure, type Report } from "./results"
 import { SelectionBar } from "./selection-bar"
+import { CONTROL_SCROLL_CLASS, useStickySpace } from "./sticky-space"
 import { useVendorWrite } from "./use-vendor-write"
 
 type Props = {
@@ -88,6 +90,8 @@ function Editor({ missing, fullPage, account: current, accounts, directory, grou
   const held = useHeldDraft(false)
   const lock = refused && lockOf(readFailed, current?.revision !== account?.revision, true)
   const { form: editor, message } = useLockFocus<HTMLFormElement>(lock)
+  const footerRef = React.useRef<HTMLElement>(null)
+  useStickySpace(!!fullPage, editor, footerRef)
   const unread = readFailed || !!lock
   const { presets } = directory
   const [pid, setPid] = React.useState(() => account ? account.provider ?? "" : presets.find(p => !accounts.some(a => a.provider === p.id))?.id ?? "")
@@ -783,7 +787,7 @@ function Editor({ missing, fullPage, account: current, accounts, directory, grou
         <LatestAccount before={account} current={current} directory={directory} groupNames={groupNames} />
       </DraftReview>
     </div>}
-    <fieldset className={fullPage ? "min-w-0 space-y-6" : "min-h-0 flex-1 overflow-y-auto px-4 py-4 md:px-6"} disabled={unread || busy}>
+    <fieldset className={fullPage ? cn("min-w-0 space-y-6", CONTROL_SCROLL_CLASS) : "min-h-0 flex-1 overflow-y-auto px-4 py-4 md:px-6"} disabled={unread || busy}>
       {account ? (
         <div className={fullPage ? "max-w-180 space-y-4" : "mx-auto max-w-2xl space-y-4"}>{configSection}</div>
       ) : (
@@ -802,13 +806,13 @@ function Editor({ missing, fullPage, account: current, accounts, directory, grou
                 data-testid="vendor-discover" onClick={discover}><DownloadIcon />{reading ? t("shell.loading") : t("vendors.fetch")}</Button>}
               </div>
               {preset?.model_catalog !== false && !endpoint(base) && <p className="text-xs text-muted-foreground">{t("vendors.fetchAddress")}</p>}
-              <CatalogPicker billing={billing} draft hasDefaultPrice={hasDefaultPrice} prices={prices} setPrices={updatePrices} baseModels={baseModels} setBaseModels={setBaseModels} key={pid + ":" + (draftOrigin(base) ?? "")} preset={preset} base={base} snapshot={live?.model_cards} truncated={live?.truncated} selected={selected} change={pick} onNames={setNames} />
+              <CatalogPicker billing={billing} draft hasDefaultPrice={hasDefaultPrice} prices={prices} setPrices={updatePrices} baseModels={baseModels} setBaseModels={setBaseModels} key={pid + ":" + (draftOrigin(base) ?? "")} preset={preset} base={base} snapshot={live?.model_cards} truncated={live?.truncated} selected={selected} change={pick} onNames={setNames} scrollWithPage={!!fullPage} />
             </section>}
           </div>
         </div>
       )}
     </fieldset>
-    <footer className={fullPage ? "sticky bottom-0 z-10 mt-auto space-y-2 border-t bg-background/95 py-3 backdrop-blur" : "space-y-2 border-t bg-popover p-4"}>
+    <footer ref={footerRef} className={fullPage ? "sticky bottom-0 z-10 mt-auto space-y-2 border-t bg-background/95 py-3 backdrop-blur" : "space-y-2 border-t bg-popover p-4"}>
       {conflict && <p role="alert" className="text-warning">{t("models.wrongAPI")}</p>}
       {error instanceof BlockedAddress && <p className="text-xs text-warning">{t("vendors.egress")}</p>}
       {refused || missing ? null : error instanceof AccountSaveError ? <SaveFailure error={error} /> :

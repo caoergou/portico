@@ -49,6 +49,8 @@ type PickerProps = {
   hideLocalNotice?: boolean
   /** Display names of the loaded directory, for the selection bar. */
   onNames?: (names: ReadonlyMap<string, string>) => void
+  /** The page scrolls the list on phones instead of the list scrolling inside itself. */
+  scrollWithPage?: boolean
 }
 
 const validCatalog = (c: Catalog) => typeof c.available === "boolean" && Array.isArray(c.models) && c.models.every(row => validCard(row.model))
@@ -233,7 +235,7 @@ const CatalogRow = React.memo(function CatalogRow({ model: m, checked, full, rol
 })
 
 export function CatalogPicker({
-  initialQuery, preset, base, billing, account, draft, hasDefaultPrice, snapshot, truncated, selected, change, prices, setPrices, baseModels, setBaseModels, savedBaseModels, configured, hideLocalNotice, onNames,
+  initialQuery, preset, base, billing, account, draft, hasDefaultPrice, snapshot, truncated, selected, change, prices, setPrices, baseModels, setBaseModels, savedBaseModels, configured, hideLocalNotice, onNames, scrollWithPage,
 }: PickerProps) {
   const { t } = useI18n()
   const [query, setQuery] = React.useState(initialQuery ?? "")
@@ -510,13 +512,13 @@ export function CatalogPicker({
           </div>
           <PriceHead className="w-44 max-w-1/2" unit={!contractOf(account)} />
         </div>
-        <div className="max-h-110 scroll-pt-10 overflow-y-auto border-y sm:scrollbar-gutter-stable" data-state="ready" data-testid="vendor-model-list">
-          {groups.map(({ key, label, rows }) => <FamilySection key={key} label={label} count={rows.length}
+        <div className={cn("scroll-pt-10 border-y", scrollWithPage ? "sm:max-h-110 sm:overflow-y-auto sm:scrollbar-gutter-stable" : "max-h-110 overflow-y-auto sm:scrollbar-gutter-stable")} data-state="ready" data-testid="vendor-model-list">
+          {groups.map(({ key, label, rows }) => <FamilySection key={key} label={label} count={rows.length} headerClassName={scrollWithPage ? "max-sm:top-(--vendor-page-header)" : undefined}
             open={!collapsed.has(key)} fold={() => setCollapsed(toggled(collapsed, key))}>
             {rows.map(renderRow)}
           </FamilySection>)}
           {earlier.length > 0 && <FamilySection label={t("vendors.earlier")} count={earlier.length} accessibleLabel={t("vendors.earlierCount", earlier.length)}
-            open={!!openSelection} fold={() => setOpenSelection(openSelection ? undefined : marked)}>
+            headerClassName={scrollWithPage ? "max-sm:top-(--vendor-page-header)" : undefined} open={!!openSelection} fold={() => setOpenSelection(openSelection ? undefined : marked)}>
             {earlier.map(renderRow)}
           </FamilySection>}
           {retired.length > 0 && <details className="group/retired">
