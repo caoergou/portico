@@ -16,7 +16,7 @@ import { displayCurrency, formatMoney, inDisplay, money } from "@/lib/currency"
 import { PortalError, portalJSON, useDebounced, usePortal } from "@/lib/portal"
 import { deriveGroupId, formatPeopleGroupLabel } from "./service-writes"
 import {
-  amountsWrite, decimal, formPeriods, hasZeroAmountInput, limitsInDisplay, poolInDisplay, linkURL, poolWrite, sameLimits, presetsForCurrency, validBudgetPool, validBudgetPoolPreview, validHolds, validLimitEffect, validPausable,
+  amountsWrite, decimal, formPeriods, hasZeroAmountInput, limitsInDisplay, poolInDisplay, linkURL, poolWrite, sameLimits, presetForMonthly, presetsForCurrency, validBudgetPool, validBudgetPoolPreview, validHolds, validLimitEffect, validPausable,
   type BudgetPool, type BudgetPoolPreview, type BudgetPoolWrite, type BudgetPreset, type Group, type Hold, type LimitEffect, type ListedHold, type PausableQuota, type Period, type Quota,
 } from "./data"
 import { EffectText, LimitClockAndCurrency, LimitConfirmDialog, useFocusBack, useNewest } from "./limit-shared"
@@ -116,6 +116,41 @@ export function Action<T>({ path, label, name, prompt, method = "POST", body = {
 }
 
 export const LIMITS_CHANGED = "tollarch:limits-changed"
+
+/** Shortcuts that set the monthly limit only, marked when the form matches one. */
+function presetButtons({
+  t, currency, monthly, busy, onSelect,
+}: {
+  t: ReturnType<typeof useI18n>["t"]
+  currency: string
+  /** The current monthly value, or null when it is unknown. */
+  monthly: string | null
+  busy: boolean
+  onSelect: (preset: BudgetPreset) => void
+}) {
+  const presets = presetsForCurrency(currency)
+  const chosen = monthly === null ? undefined : presetForMonthly(presets, monthly)
+  return (
+    <div className="flex flex-wrap items-center gap-1.5" aria-label={t("people.presetsLabel")}>
+      <span className="text-xs text-muted-foreground">{t("people.presetsLabel")}</span>
+      {presets.map((preset) => (
+        <Button
+          key={preset.id}
+          type="button"
+          variant="outline"
+          size="sm"
+          aria-pressed={chosen?.id === preset.id}
+          className="aria-pressed:border-foreground aria-pressed:bg-muted"
+          data-testid={`budget-preset-${preset.id}`}
+          disabled={busy}
+          onClick={() => onSelect(preset)}
+        >
+          {preset.monthlyUSD !== null ? t("people.presetMonthly", preset.label ?? `$${preset.monthlyUSD}`) : t("people.presetUnlimited")}
+        </Button>
+      ))}
+    </div>
+  )
+}
 
 /** The default of a group for each of its members. */
 export function Limits({ path, limitsZone, updated, onDirtyChange }: { path: string; group: Group; limitsZone?: string; updated?: () => void; onDirtyChange?: (dirty: boolean) => void }) {
@@ -217,13 +252,10 @@ function LimitsEditor({
     setStatus(undefined)
   }
   function applyPreset(preset: BudgetPreset) {
-    const values: Record<Period, string> = { daily: preset.daily, weekly: preset.weekly, monthly: preset.monthly }
-    const next: Record<string, string> = {}
-    for (const period of formPeriods) {
-      const key = `${period}${currency}`
-      const savedVal = savedAmount(period, currency)
-      if (values[period] !== savedVal) next[key] = values[period]
-    }
+    const key = "monthly" + currency
+    const next = { ...edits }
+    if (preset.monthly === savedAmount("monthly")) delete next[key]
+    else next[key] = preset.monthly
     edit(next)
     setConfirming(undefined)
     setError(undefined)
@@ -297,22 +329,11 @@ function LimitsEditor({
           />
         </div>
       </div>
-      <div className="flex flex-wrap items-center gap-1.5" aria-label={t("people.presetsLabel")}>
-        <span className="text-xs text-muted-foreground">{t("people.presetsLabel")}</span>
-        {presetsForCurrency(currency).map((preset) => (
-          <Button
-            key={preset.id}
-            type="button"
-            variant="outline"
-            size="sm"
-            data-testid={`budget-preset-${preset.id}`}
-            disabled={busy}
-            onClick={() => applyPreset(preset)}
-          >
-            {preset.monthlyUSD !== null ? t("people.presetMonthly", preset.label ?? `$${preset.monthlyUSD}`) : t("people.presetUnlimited")}
-          </Button>
-        ))}
-      </div>
+      {presetButtons({
+        t, currency, busy,
+        monthly: unknown ? null : (edits["monthly" + currency] ?? savedAmount("monthly")),
+        onSelect: applyPreset,
+      })}
       {saved.paused && (
         <p role="status" className="rounded-md border border-destructive/30 bg-destructive/10 p-2.5 text-xs text-destructive">
           {t(unknown ? "people.pausedUnknown" : "people.pausedHint")}
@@ -472,11 +493,9 @@ export function SharedPoolLimits({
     setStatus(undefined)
   }
   function applyPreset(preset: BudgetPreset) {
-    const values: Record<Period, string> = { daily: preset.daily, weekly: preset.weekly, monthly: preset.monthly }
-    const next: Partial<Record<Period, string>> = {}
-    for (const period of formPeriods) {
-      if (values[period] !== savedFor(period)) next[period] = values[period]
-    }
+    const next = { ...edits }
+    if (preset.monthly === savedFor("monthly")) delete next.monthly
+    else next.monthly = preset.monthly
     setEdits(next)
     if (preset.monthlyUSD !== null) setEnabled(true)
     setConfirming(undefined)
@@ -542,22 +561,11 @@ export function SharedPoolLimits({
           {t("people.poolEnable")}
         </label>
       </div>
-      <div className="flex flex-wrap items-center gap-1.5" aria-label={t("people.presetsLabel")}>
-        <span className="text-xs text-muted-foreground">{t("people.presetsLabel")}</span>
-        {presetsForCurrency(currency).map((preset) => (
-          <Button
-            key={preset.id}
-            type="button"
-            variant="outline"
-            size="sm"
-            data-testid={`budget-preset-${preset.id}`}
-            disabled={busy}
-            onClick={() => applyPreset(preset)}
-          >
-            {preset.monthlyUSD !== null ? t("people.presetMonthly", preset.label ?? `$${preset.monthlyUSD}`) : t("people.presetUnlimited")}
-          </Button>
-        ))}
-      </div>
+      {presetButtons({
+        t, currency, busy,
+        monthly: edits.monthly ?? savedFor("monthly"),
+        onSelect: applyPreset,
+      })}
       <fieldset disabled={busy} className="grid min-w-0 grid-cols-1 gap-2 md:grid-cols-3">
         {formPeriods.map((period) => {
           const base = savedFor(period)

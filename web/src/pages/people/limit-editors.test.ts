@@ -342,6 +342,21 @@ describe("Group Limits editor (#621)", () => {
     return editor
   }
 
+  const noEffect = () => ({ affected: 0, refused: 0, newly_refused: 0, unlimited: 0, unknown: 0, members: [] })
+  const editorInput = (editor: ReturnType<typeof mountLimits>, name: string) =>
+    editor.find((el) => el.props?.name === name)!.props.value
+  const editorPressed = (editor: ReturnType<typeof mountLimits>) =>
+    Object.fromEntries(editor.findAll((el) => typeof el.props?.["data-testid"] === "string" && String(el.props["data-testid"]).startsWith("budget-preset-"))
+      .map((el) => [String(el.props["data-testid"]), el.props["aria-pressed"]]))
+  const pressEditorPreset = (editor: ReturnType<typeof mountLimits>, id: string) => {
+    ;(editor.find((el) => el.props?.["data-testid"] === `budget-preset-${id}`)!.props.onClick as () => void)()
+    editor.render()
+  }
+  const typeEditor = (editor: ReturnType<typeof mountLimits>, name: string, value: string) => {
+    ;(editor.find((el) => el.props?.name === name)!.props.onChange as (e: { currentTarget: { value: string } }) => void)({ currentTarget: { value } })
+    editor.render()
+  }
+
   it("saves directly when nobody is blocked anew, confirms when somebody is, and closes confirm on edit", async () => {
     const put = vi.spyOn(portal, "portalJSON").mockResolvedValue({ revision: 2, paused: false, limits: [] })
     const editor = mountLimits({ revision: 1, paused: false, limits: [{ period: "monthly", currency: "USD", amount: 100_000_000 }] },
@@ -367,6 +382,66 @@ describe("Group Limits editor (#621)", () => {
     editor.render()
     expect(editor.find((el) => el.props?.open === true)).toBeUndefined()
   })
+
+  it("fills only the monthly limit and keeps saved and typed daily and weekly values", () => {
+    const typed = { daily: "5", weekly: "20" }
+    const editor = mountLimits({
+      revision: 1, paused: false, limits: [
+        { period: "monthly", currency: "USD", amount: 100_000_000 },
+        { period: "weekly", currency: "USD", amount: 20_000_000 },
+        { period: "daily", currency: "USD", amount: 5_000_000 },
+      ],
+    }, noEffect)
+    pressEditorPreset(editor, "50")
+    expect(editorInput(editor, "monthlyUSD")).toBe("50")
+    expect(editorInput(editor, "weeklyUSD")).toBe(typed.weekly)
+    expect(editorInput(editor, "dailyUSD")).toBe(typed.daily)
+
+    typeEditor(editor, "dailyUSD", "7")
+    pressEditorPreset(editor, "150")
+    expect(editorInput(editor, "monthlyUSD")).toBe("150")
+    expect(editorInput(editor, "weeklyUSD")).toBe("20")
+    expect(editorInput(editor, "dailyUSD")).toBe("7")
+  })
+
+  it("marks the preset matching the monthly value and moves or clears the mark", () => {
+    const editor = mountLimits({ revision: 1, paused: false, limits: [{ period: "monthly", currency: "USD", amount: 50_000_000 }] }, noEffect)
+    expect(editorPressed(editor)).toEqual({
+      "budget-preset-50": true,
+      "budget-preset-150": false,
+      "budget-preset-400": false,
+      "budget-preset-unlimited": false,
+    })
+
+    pressEditorPreset(editor, "150")
+    expect(editorPressed(editor)["budget-preset-150"]).toBe(true)
+    expect(editorPressed(editor)["budget-preset-50"]).toBe(false)
+
+    typeEditor(editor, "monthlyUSD", "60")
+    expect(Object.values(editorPressed(editor))).toEqual([false, false, false, false])
+
+    typeEditor(editor, "monthlyUSD", "400")
+    expect(editorPressed(editor)["budget-preset-400"]).toBe(true)
+  })
+
+  it("clears only the monthly limit with the unlimited preset and marks it", () => {
+    const editor = mountLimits({
+      revision: 1, paused: false, limits: [
+        { period: "monthly", currency: "USD", amount: 100_000_000 },
+        { period: "weekly", currency: "USD", amount: 20_000_000 },
+        { period: "daily", currency: "USD", amount: 5_000_000 },
+      ],
+    }, noEffect)
+    pressEditorPreset(editor, "unlimited")
+    expect(editorInput(editor, "monthlyUSD")).toBe("")
+    expect(editorInput(editor, "weeklyUSD")).toBe("20")
+    expect(editorInput(editor, "dailyUSD")).toBe("5")
+    expect(editorPressed(editor)["budget-preset-unlimited"]).toBe(true)
+    expect(editorPressed(editor)["budget-preset-50"]).toBe(false)
+
+    const none = mountLimits({ revision: 1, paused: false, limits: [] }, noEffect)
+    expect(editorPressed(none)["budget-preset-unlimited"]).toBe(true)
+  })
 })
 
 describe("SharedPoolLimits (#621)", () => {
@@ -381,6 +456,20 @@ describe("SharedPoolLimits (#621)", () => {
     const harness = createHarness(SharedPoolLimits)
     harness.render({ group: testGroup, displayName: "Engineering", pool, limitsZone: "UTC", updated: vi.fn() })
     return harness
+  }
+
+  const poolInput = (pool: ReturnType<typeof mountPool>, name: string) =>
+    pool.find((el) => el.props?.name === name)!.props.value
+  const poolPressed = (pool: ReturnType<typeof mountPool>) =>
+    Object.fromEntries(pool.findAll((el) => typeof el.props?.["data-testid"] === "string" && String(el.props["data-testid"]).startsWith("budget-preset-"))
+      .map((el) => [String(el.props["data-testid"]), el.props["aria-pressed"]]))
+  const pressPoolPreset = (pool: ReturnType<typeof mountPool>, id: string) => {
+    ;(pool.find((el) => el.props?.["data-testid"] === `budget-preset-${id}`)!.props.onClick as () => void)()
+    pool.render()
+  }
+  const typePool = (pool: ReturnType<typeof mountPool>, name: string, value: string) => {
+    ;(pool.find((el) => el.props?.name === name)!.props.onChange as (e: { currentTarget: { value: string } }) => void)({ currentTarget: { value } })
+    pool.render()
   }
 
   const basePool = (overrides: Partial<BudgetPool> = {}): BudgetPool => ({
@@ -419,6 +508,55 @@ describe("SharedPoolLimits (#621)", () => {
     const preview = pool.find((el) => el.props?.["data-testid"] === "shared-pool-preview")
     expect(preview).toBeDefined()
     expect(pool.text()).toContain("Current usage is unknown")
+  })
+
+  it("fills only the monthly shared limit and keeps saved and typed daily and weekly values", () => {
+    const pool = mountPool(basePool({ shared_pool_daily_micros: 5_000_000, shared_pool_weekly_micros: 20_000_000 }))
+    pressPoolPreset(pool, "50")
+    expect(poolInput(pool, "pool-monthly")).toBe("50")
+    expect(poolInput(pool, "pool-weekly")).toBe("20")
+    expect(poolInput(pool, "pool-daily")).toBe("5")
+
+    typePool(pool, "pool-daily", "7")
+    pressPoolPreset(pool, "150")
+    expect(poolInput(pool, "pool-monthly")).toBe("150")
+    expect(poolInput(pool, "pool-weekly")).toBe("20")
+    expect(poolInput(pool, "pool-daily")).toBe("7")
+  })
+
+  it("marks the shared preset matching the monthly value and moves or clears the mark", () => {
+    const pool = mountPool(basePool({ shared_pool_monthly_micros: 50_000_000 }))
+    expect(poolPressed(pool)).toEqual({
+      "budget-preset-50": true,
+      "budget-preset-150": false,
+      "budget-preset-400": false,
+      "budget-preset-unlimited": false,
+    })
+
+    pressPoolPreset(pool, "400")
+    expect(poolPressed(pool)["budget-preset-400"]).toBe(true)
+    expect(poolPressed(pool)["budget-preset-50"]).toBe(false)
+
+    typePool(pool, "pool-monthly", "60")
+    expect(Object.values(poolPressed(pool))).toEqual([false, false, false, false])
+  })
+
+  it("clears only the monthly shared limit with the unlimited preset and keeps the others", () => {
+    const pool = mountPool(basePool({
+      shared_pool_enabled: false,
+      shared_pool_daily_micros: 5_000_000,
+      shared_pool_weekly_micros: 20_000_000,
+    }))
+    pressPoolPreset(pool, "unlimited")
+    expect(poolInput(pool, "pool-monthly")).toBe("")
+    expect(poolInput(pool, "pool-weekly")).toBe("20")
+    expect(poolInput(pool, "pool-daily")).toBe("5")
+    expect(poolPressed(pool)["budget-preset-unlimited"]).toBe(true)
+    expect(poolPressed(pool)["budget-preset-50"]).toBe(false)
+
+    pressPoolPreset(pool, "50")
+    expect(poolInput(pool, "pool-monthly")).toBe("50")
+    expect(poolPressed(pool)["budget-preset-50"]).toBe(true)
   })
 })
 

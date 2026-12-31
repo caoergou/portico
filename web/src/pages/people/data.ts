@@ -440,28 +440,15 @@ export type BudgetPreset = {
   monthlyUSD: number | null
   monthlyAmount?: number | null
   label?: string
-  daily: string
-  weekly: string
+  /** The monthly limit this preset sets; empty clears it. */
   monthly: string
 }
 
-export function suggestPeriodBudgets(monthlyUSD: number | null): { daily: string; weekly: string; monthly: string } {
-  if (monthlyUSD === null || !Number.isFinite(monthlyUSD) || monthlyUSD <= 0) {
-    return { daily: "", weekly: "", monthly: "" }
-  }
-  const clean = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/\.?0+$/, ""))
-  return {
-    daily: clean(monthlyUSD / 10),
-    weekly: clean((monthlyUSD * 2) / 5),
-    monthly: clean(monthlyUSD),
-  }
-}
-
 export const budgetPresets: readonly BudgetPreset[] = [
-  { id: "50", monthlyUSD: 50, monthlyAmount: 50, label: "$50", ...suggestPeriodBudgets(50) },
-  { id: "150", monthlyUSD: 150, monthlyAmount: 150, label: "$150", ...suggestPeriodBudgets(150) },
-  { id: "400", monthlyUSD: 400, monthlyAmount: 400, label: "$400", ...suggestPeriodBudgets(400) },
-  { id: "unlimited", monthlyUSD: null, monthlyAmount: null, ...suggestPeriodBudgets(null) },
+  { id: "50", monthlyUSD: 50, monthlyAmount: 50, label: "$50", monthly: "50" },
+  { id: "150", monthlyUSD: 150, monthlyAmount: 150, label: "$150", monthly: "150" },
+  { id: "400", monthlyUSD: 400, monthlyAmount: 400, label: "$400", monthly: "400" },
+  { id: "unlimited", monthlyUSD: null, monthlyAmount: null, monthly: "" },
 ]
 
 function roundPresetAmount(raw: number): number {
@@ -485,11 +472,20 @@ export function presetsForCurrency(currency = displayCurrency()): readonly Budge
         monthlyUSD: bases[idx],
         monthlyAmount: amt,
         label: `${amt.toLocaleString("en-US")} ${code}`,
-        ...suggestPeriodBudgets(amt),
+        monthly: String(amt),
       }
     }),
-    { id: "unlimited", monthlyUSD: null, monthlyAmount: null, ...suggestPeriodBudgets(null) },
+    { id: "unlimited", monthlyUSD: null, monthlyAmount: null, monthly: "" },
   ]
+}
+
+/** The preset whose monthly amount the entered value equals, or none. */
+export function presetForMonthly(presets: readonly BudgetPreset[], monthly: string): BudgetPreset | undefined {
+  const text = monthly.trim()
+  if (text === "") return presets.find((p) => p.monthly === "")
+  const amount = parseMicros(text)
+  if (amount === null || amount <= 0) return undefined
+  return presets.find((p) => p.monthly !== "" && parseMicros(p.monthly) === amount)
 }
 
 export function groupPoolMeters(
