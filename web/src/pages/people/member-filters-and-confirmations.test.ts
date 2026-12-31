@@ -887,7 +887,7 @@ describe("member key limits", () => {
     expect(html).toContain("tollarch/coding")
     expect(html).toContain("demo-*")
     expect(html).toContain("IP restricted")
-    expect(html).toContain("No limit")
+    expect(html.match(/No limit/g)).toHaveLength(1)
     expect(html).toContain("cannot be read")
   })
 })
