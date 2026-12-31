@@ -483,6 +483,52 @@ func TestReaderQueriesARC0RecordsByTimeAndIdentity(t *testing.T) {
 	}
 }
 
+func TestReaderRedactsRawARC0RecordOnRead(t *testing.T) {
+	dir := t.TempDir()
+	recordDir := filepath.Join(dir, "p=alice", "k=k-old", "dt=2026-11-01")
+	if err := os.MkdirAll(recordDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	raw := `{
+  "schema_version": "arc0/v1",
+  "request_id": "req-raw-1",
+  "timestamp": "2026-11-01T09:00:00Z",
+  "principal": "alice",
+  "key_id": "k-old",
+  "tier": "best_effort",
+  "status": "complete",
+  "request_headers": {
+    "Authorization": "Bearer raw-secret-token",
+    "Content-Type": "application/json"
+  },
+  "messages": [
+    {"role": "user", "content": "raw prompt with sk-rawsecret1234567890"}
+  ],
+  "response_text": "raw reply"
+}`
+	if err := os.WriteFile(filepath.Join(recordDir, "req-raw-1.json"), []byte(raw), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	reader := NewReader(dir)
+	got, err := reader.Query(Query{Principal: "alice", View: ViewFull})
+	if err != nil {
+		t.Fatalf("raw ARC0 query failed: %v", err)
+	}
+	if len(got) != 1 || got[0].RequestID != "req-raw-1" {
+		t.Fatalf("expected 1 raw ARC0 record, got %+v", got)
+	}
+	if strings.Contains(got[0].Messages[0].Content, "sk-rawsecret1234567890") {
+		t.Fatalf("raw ARC0 prompt was not redacted on read: %q", got[0].Messages[0].Content)
+	}
+	if got[0].RequestHeaders["Authorization"] != RedactedValue {
+		t.Fatalf("raw ARC0 Authorization header was not redacted on read: %q", got[0].RequestHeaders["Authorization"])
+	}
+	if got[0].RequestHeaders["Content-Type"] != "application/json" {
+		t.Fatalf("raw ARC0 non-sensitive header should be preserved, got %q", got[0].RequestHeaders["Content-Type"])
+	}
+}
+
 func TestReaderRejectsRecordsWithoutSchemaVersion(t *testing.T) {
 	cases := []struct {
 		name string
@@ -495,6 +541,10 @@ func TestReaderRejectsRecordsWithoutSchemaVersion(t *testing.T) {
 		{
 			name: "ARC0 fields without schema_version",
 			body: `{"request_id":"req-unversioned-2","principal":"alice","key_id":"k-old","status":"complete"}`,
+		},
+		{
+			name: "shared-field type error without schema_version",
+			body: `{"request_id":"req-unversioned-3","principal":"alice","timestamp":"not-a-time"}`,
 		},
 	}
 	for _, tc := range cases {

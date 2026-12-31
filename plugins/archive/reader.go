@@ -153,12 +153,18 @@ func (r *Reader) Get(principal, requestID string, view View) (Record, error) {
 }
 
 func decodeRecord(data []byte) (Record, error) {
+	var probe struct {
+		SchemaVersion string `json:"schema_version"`
+	}
+	if err := json.Unmarshal(data, &probe); err != nil {
+		return Record{}, err
+	}
+	if probe.SchemaVersion == "" {
+		return Record{}, ErrMissingSchemaVersion
+	}
 	var rec Record
 	if err := json.Unmarshal(data, &rec); err != nil {
 		return Record{}, err
-	}
-	if rec.SchemaVersion == "" {
-		return Record{}, ErrMissingSchemaVersion
 	}
 	return rec, nil
 }

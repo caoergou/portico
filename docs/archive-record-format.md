@@ -29,7 +29,7 @@ On local directories (`LocalDirSink`):
 
 ## Record Schema (`arc0/v1`)
 
-`arc0/v1` is a versioned JSON object. Unknown fields from future versions may be ignored by older readers; missing fields remain empty/omitted rather than coerced to fabricated zeros (`INV-03`).
+`arc0/v1` is a versioned JSON object. Unknown fields from future versions may be ignored by older readers; missing fields remain empty/omitted rather than coerced to fabricated zeros (`INV-03`). A record without `schema_version` is rejected on read with `ErrMissingSchemaVersion`.
 
 ```json
 {

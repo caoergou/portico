@@ -54,7 +54,7 @@ var (
 	ErrInvalidView          = errors.New("archive: invalid view")
 	ErrPrincipalRequired    = errors.New("archive: principal scope is required")
 	ErrOverlapProtected     = errors.New("archive: directory must be separate from gateway data and keys directories")
-	ErrMissingSchemaVersion = errors.New("archive: record has no schema_version")
+	ErrMissingSchemaVersion = errors.New("record has no schema_version")
 )
 
 // Message represents a single conversation turn in an archived call.
