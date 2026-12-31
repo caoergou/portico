@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <script id="site-language">
+(() => {
+  const key = 'tollarch.site.language';
+  const directory = location.pathname.endsWith('/');
+  if (directory && document.documentElement.lang === 'en') {
+    let choice;
+    try {
+      choice = localStorage.getItem(key);
+    } catch { /* Storage is optional. */ }
+    const languages = navigator.languages?.length ? navigator.languages : [navigator.language];
+    if (choice !== 'en' && choice !== 'zh-CN') {
+      choice = languages.find(tag => /^(en|zh)(-|$)/i.test(tag));
+    }
+    if (/^zh(-|$)/i.test(choice)) {
+      location.replace('zh/' + location.search + location.hash);
+      return;
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    const link = document.querySelector('a.lang-pill');
+    // Guides can link to their translation in the article as well as the header.
+    for (const anchor of document.links) {
+      if (anchor.href !== link.href) continue;
+      anchor.addEventListener('click', () => {
+        try {
+          localStorage.setItem(key, link.getAttribute('hreflang'));
+        } catch { /* The explicit link still works. */ }
+      });
+    }
+    // Homepage sections share IDs across languages. Guide headings can differ.
+    if (directory || location.pathname.endsWith('/index.html')) {
+      const target = new URL(link.href);
+      const sync = () => {
+        target.search = location.search;
+        target.hash = location.hash;
+        link.href = target.href;
+      };
+      sync();
+      window.addEventListener('hashchange', sync);
+    }
+  });
+})();
+</script>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="让编程客户端共用额度并核对账单。">
+  <title>Claude Code 和 Codex 预算 — Tollarch 文档</title>
+  <link rel="canonical" href="https://eric.run.place/tollarch/zh/site-docs/coding-budget.html">
+  <link rel="sitemap" type="application/xml" href="https://eric.run.place/tollarch/sitemap.xml">
+  <link rel="alternate" hreflang="en" href="https://eric.run.place/tollarch/site-docs/coding-budget.html">
+  <link rel="alternate" hreflang="zh-CN" href="https://eric.run.place/tollarch/zh/site-docs/coding-budget.html">
+  <link rel="describedby" href="../llms.txt">
+  <link rel="alternate" type="text/markdown" href="../../guide/coding-budget.zh-CN.md">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%3Afirst-of-type%7Bfill%3A%23231f42%3Bstroke%3A%236d64b8%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%231b1833%22%2F%3E%3Cpath%20fill%3D%22%23fff%22%20d%3D%22M5.5%2020.4V12.6a7.5%207.5%200%200%201%2015%200h-3.75a3.75%203.75%200%200%200-7.5%200v7.8H5.5Z%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2214.1%22%20width%3D%223.75%22%20height%3D%222.4%22%20rx%3D%220.55%22%20fill%3D%22%23b6adff%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2217.9%22%20width%3D%223.75%22%20height%3D%222.5%22%20rx%3D%220.55%22%20fill%3D%22%23fff%22%2F%3E%3C%2Fsvg%3E">
+  <link rel="stylesheet" href="../../assets/landing.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="bar">
+      <a class="mark" href="../../zh/index.html"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2226%22%20height%3D%2226%22%20viewBox%3D%220%200%2026%2026%22%3E%3Cstyle%3E%40media%28prefers-color-scheme%3Adark%29%7Brect%3Afirst-of-type%7Bfill%3A%23231f42%3Bstroke%3A%236d64b8%7D%7D%3C%2Fstyle%3E%3Crect%20x%3D%22.5%22%20y%3D%22.5%22%20width%3D%2225%22%20height%3D%2225%22%20rx%3D%227%22%20fill%3D%22%231b1833%22%2F%3E%3Cpath%20fill%3D%22%23fff%22%20d%3D%22M5.5%2020.4V12.6a7.5%207.5%200%200%201%2015%200h-3.75a3.75%203.75%200%200%200-7.5%200v7.8H5.5Z%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2214.1%22%20width%3D%223.75%22%20height%3D%222.4%22%20rx%3D%220.55%22%20fill%3D%22%23b6adff%22%2F%3E%3Crect%20x%3D%2216.75%22%20y%3D%2217.9%22%20width%3D%223.75%22%20height%3D%222.5%22%20rx%3D%220.55%22%20fill%3D%22%23fff%22%2F%3E%3C%2Fsvg%3E" alt="">Tollarch</a>
+      <nav>
+        <a class="wide-nav" href="../../zh/index.html#quickstart">快速开始</a>
+        <a class="wide-nav" href="../../zh/index.html#why-tollarch">主要功能</a>
+        <a href="../../zh/index.html#docs" class="active">文档</a>
+        <a href="https://github.com/caoergou/tollarch">GitHub</a>
+        <a class="lang-pill" href="../../site-docs/coding-budget.html" hreflang="en" lang="en">English</a>
+      </nav>
+    </div>
+  </header>
+  <div class="docs-shell">
+    <a class="mobile-index" href="#guide-index">浏览文档目录</a>
+    <aside id="guide-index" tabindex="-1" class="docs-sidebar" aria-label="文档导航">
+      <div class="nav-group">
+        <p class="nav-group-title">快速上手</p>
+        <ul class="nav-list">
+          <li><a href="install.html">安装与登录</a></li>
+          <li><a href="connect-provider.html">接入供应商</a></li>
+          <li><a href="member-setup.html">接入同事和服务账号</a></li>
+          <li><a href="shared-budget.html">核对共用额度下的周报费用</a></li>
+        </ul>
+      </div>
+      <div class="nav-group">
+        <p class="nav-group-title">日常管理</p>
+        <ul class="nav-list">
+          <li><a href="limits-and-billing.html">花费上限与费用</a></li>
+          <li><a href="coding-budget.html" class="active">Claude Code 和 Codex 预算</a></li>
+          <li><a href="agent-budget.html">排查 Agent 持续扣费</a></li>
+          <li><a href="inspect-request.html">排查请求</a></li>
+          <li><a href="upgrade-and-backup.html">升级与备份</a></li>
+          <li><a href="multi-replica.html">PostgreSQL 多副本部署</a></li>
+        </ul>
+      </div>
+      <div class="nav-group">
+        <p class="nav-group-title">选型与版本</p>
+        <ul class="nav-list">
+          <li><a href="providers-and-clients.html">供应商与客户端</a></li>
+          <li><a href="facts.html">产品概览</a></li>
+          <li><a href="faq.html">常见问题</a></li>
+          <li><a href="comparison.html">网关选型</a></li>
+          <li><a href="litellm-alternative.html">试用 LiteLLM 替代方案</a></li>
+          <li><a href="gateway-trial.html">四款网关试用指南</a></li>
+          <li><a href="roadmap.html">路线图</a></li>
+          <li><a href="known-limitations.html">已知限制</a></li>
+        </ul>
+      </div>
+      <div class="nav-group">
+        <p class="nav-group-title">技术参考</p>
+        <ul class="nav-list">
+          <li><a href="api.html">HTTP 接口参考（英文）</a></li>
+          <li><a href="architecture.html">系统架构（英文）</a></li>
+          <li><a href="invariants.html">工程约束（英文）</a></li>
+        </ul>
+      </div>
+    </aside>
+    <article class="docs-article">
+      <div class="docs-breadcrumb">日常管理 · <a href="https://github.com/caoergou/tollarch/blob/main/docs/guide/coding-budget.zh-CN.md">docs/guide/coding-budget.zh-CN.md</a></div>
+      <h1 id="如何让-claude-code-和-codex-共用团队预算">如何让 Claude Code 和 Codex 共用团队预算？</h1>
+<p><a href="../../site-docs/coding-budget.html">English</a></p>
+<p>每位开发者使用自己的个人密钥，加入同一个设置了月度共用额度的组。两个客户端通过网关发出的适用请求都计入这个组。无人值守的构建任务使用经批准、有负责人的服务账号。供应商密钥由网关保管。</p>
+<h2 id="管理员设置额度">管理员设置额度</h2>
+<ol>
+<li><a href="connect-provider.html">接入供应商</a>，核对模型价格和<a href="providers-and-clients.html">客户端所用的接口格式</a>。给每个工具选择兼容的模型。</li>
+<li>在<strong>成员与预算</strong> → <strong>分组与上限</strong>中新建试用组。选<strong>组共用额度</strong>，填入批准的每月金额，核对币种。只开放所需模型，同时检查额度豁免和其他分组的授权。</li>
+<li>邀请两名开发者入组，在两人的<strong>同时受限于</strong>中核对组额度。本月入组前符合条件的花费也可能计入余额。先<a href="limits-and-billing.html">核对起始金额</a>。</li>
+</ol>
+<h2 id="开发者配置自己的客户端">开发者配置自己的客户端</h2>
+<p>在自己的电脑上<a href="member-setup.html">安装并登录</a>，核对网关地址和所选模型。只运行自己所用工具对应的配置命令，然后重启客户端。</p>
+<table>
+<thead>
+<tr>
+<th>工具</th>
+<th>配置</th>
+<th>恢复原设置</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Claude Code</td>
+<td><code>tollarch setup claude</code></td>
+<td><code>tollarch reset claude</code></td>
+</tr>
+<tr>
+<td>Codex 0.118 及以上</td>
+<td><code>tollarch setup codex</code></td>
+<td><code>tollarch reset codex</code></td>
+</tr>
+</tbody>
+</table>
+<p>运行 <code>tollarch status</code> 检查上限。恢复设置后，下一笔请求可能发往原来的供应商。停用试用密钥时还需在<strong>个人密钥</strong>里单独撤销。</p>
+<h2 id="核对第一笔账单">核对第一笔账单</h2>
+<p><strong>真实调用可能收费。</strong> 如需免费演练，可以<a href="shared-budget.html">核对模拟周报</a>。试用时先暂停其他流量，让两个人各发一条短消息。客户端可能发出多笔模型请求。在<strong>我的用量</strong>里逐笔查找，只把请求 ID 私下发给管理员。</p>
+<p>预留释放后，管理员打开<strong>请求记录</strong>，核对同一周期、同一币种的组花费增量和计入上限的结算金额。排除管理员测试。如果客户端显示成功却找不到记录，先检查调用地址和账号再试。若费用缺失，请先<a href="inspect-request.html">查看请求详情</a>。</p>
+      <nav class="docs-pager" aria-label="文章导航">
+      <a class="pager-link" href="limits-and-billing.html"><small>上一篇</small><strong>← 花费上限与费用</strong></a>
+      <a class="pager-link pager-next" href="agent-budget.html"><small>下一篇</small><strong>排查 Agent 持续扣费 →</strong></a>
+      </nav>
+    </article>
+    <aside class="docs-toc" aria-label="本页目录">
+      <p class="docs-toc-title">本页目录</p>
+      <div class="toc">
+<ul>
+<li><a href="#管理员设置额度">管理员设置额度</a></li>
+<li><a href="#开发者配置自己的客户端">开发者配置自己的客户端</a></li>
+<li><a href="#核对第一笔账单">核对第一笔账单</a></li>
+</ul>
+</div>
+
+    </aside>
+  </div>
+  <footer class="site-footer">
+    <div>Tollarch · 团队共用的自托管 AI 网关</div>
+    <div class="footer-links">
+      <a href="../../zh/index.html#docs">文档</a>
+      <a href="../../zh/site-docs/invariants.html">工程约束</a>
+      <a href="../../zh/site-docs/known-limitations.html">已知限制</a>
+      <a href="../../sitemap.xml">网站地图</a>
+      <a href="https://github.com/caoergou/tollarch/releases">发布记录</a>
+      <a href="https://github.com/caoergou/tollarch/blob/main/SECURITY.md">安全政策</a>
+      <a href="https://github.com/caoergou/tollarch/blob/main/LICENSE">Apache-2.0</a>
+    </div>
+  </footer>
+<script>
+document.querySelectorAll('pre > code').forEach(code => {
+  const btn = document.createElement('button');
+  const zh = document.documentElement.lang === 'zh-CN';
+  const label = zh ? '复制' : 'Copy';
+  btn.className = 'copy-btn';
+  btn.type = 'button';
+  btn.textContent = label;
+  btn.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(code.textContent.trim());
+      btn.textContent = zh ? '已复制' : 'Copied';
+    } catch {
+      btn.textContent = zh ? '请手动复制' : 'Copy manually';
+    }
+    setTimeout(() => { btn.textContent = label; }, 1800);
+  });
+  code.parentElement.appendChild(btn);
+});
+</script>
+</body>
+</html>

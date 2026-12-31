@@ -37,6 +37,18 @@
     <loc>https://eric.run.place/tollarch/zh/site-docs/limits-and-billing.html</loc>
   </url>
   <url>
+    <loc>https://eric.run.place/tollarch/site-docs/coding-budget.html</loc>
+  </url>
+  <url>
+    <loc>https://eric.run.place/tollarch/zh/site-docs/coding-budget.html</loc>
+  </url>
+  <url>
+    <loc>https://eric.run.place/tollarch/site-docs/agent-budget.html</loc>
+  </url>
+  <url>
+    <loc>https://eric.run.place/tollarch/zh/site-docs/agent-budget.html</loc>
+  </url>
+  <url>
     <loc>https://eric.run.place/tollarch/site-docs/inspect-request.html</loc>
   </url>
   <url>
@@ -61,10 +73,34 @@
     <loc>https://eric.run.place/tollarch/zh/site-docs/providers-and-clients.html</loc>
   </url>
   <url>
+    <loc>https://eric.run.place/tollarch/site-docs/facts.html</loc>
+  </url>
+  <url>
+    <loc>https://eric.run.place/tollarch/zh/site-docs/facts.html</loc>
+  </url>
+  <url>
+    <loc>https://eric.run.place/tollarch/site-docs/faq.html</loc>
+  </url>
+  <url>
+    <loc>https://eric.run.place/tollarch/zh/site-docs/faq.html</loc>
+  </url>
+  <url>
     <loc>https://eric.run.place/tollarch/site-docs/comparison.html</loc>
   </url>
   <url>
     <loc>https://eric.run.place/tollarch/zh/site-docs/comparison.html</loc>
+  </url>
+  <url>
+    <loc>https://eric.run.place/tollarch/site-docs/litellm-alternative.html</loc>
+  </url>
+  <url>
+    <loc>https://eric.run.place/tollarch/zh/site-docs/litellm-alternative.html</loc>
+  </url>
+  <url>
+    <loc>https://eric.run.place/tollarch/site-docs/gateway-trial.html</loc>
+  </url>
+  <url>
+    <loc>https://eric.run.place/tollarch/zh/site-docs/gateway-trial.html</loc>
   </url>
   <url>
     <loc>https://eric.run.place/tollarch/site-docs/roadmap.html</loc>
