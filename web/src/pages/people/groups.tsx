@@ -13,6 +13,7 @@ import { money } from "@/lib/currency"
 import { cn } from "@/lib/utils"
 import { usePortal } from "@/lib/portal"
 import { selectOnArrow } from "@/lib/select-on-arrow"
+import { usePageLeave } from "@/lib/use-page-leave"
 import { FamilyCount } from "../models/model-list"
 import { Grants } from "./access"
 import { Limits, SharedPoolLimits } from "./actions"
@@ -227,13 +228,17 @@ export function GroupPanel({ target, name, groupName, read, readError, reloadRea
   const guardRef: LeaveGuard = React.useRef(null)
   const [poolDirty, setPoolDirty] = React.useState(false)
   const [limitsDirty, setLimitsDirty] = React.useState(false)
-  const [askDiscard, setAskDiscard] = React.useState(false)
-  if (askDiscard && !poolDirty && !limitsDirty) setAskDiscard(false)
+  const [pending, setPending] = React.useState<(() => void) | null>(null)
+  const dirty = poolDirty || limitsDirty
+  const ask = React.useCallback((go: () => void) => { setPending(() => go) }, [])
+  // Any address change closes this panel, so the draft must ask before it.
+  usePageLeave("people", dirty ? ask : undefined, "dialog")
+  if (pending && !dirty) setPending(null)
   // The panel keeps its content while it slides out.
   const [last, keep] = React.useState(target)
   if (target && target !== last) {
     keep(target)
-    setAskDiscard(false)
+    setPending(null)
   }
   const shown = target ?? last
   const models = shown?.kind === "models"
@@ -248,8 +253,8 @@ export function GroupPanel({ target, name, groupName, read, readError, reloadRea
       if (!guardRef.current?.(close)) close()
       return
     }
-    if (poolDirty || limitsDirty) {
-      setAskDiscard(true)
+    if (dirty) {
+      setPending(() => close)
       return
     }
     close()
@@ -295,9 +300,15 @@ export function GroupPanel({ target, name, groupName, read, readError, reloadRea
         </SheetContent>}
       </Sheet>
       <DiscardDraftDialog
-        open={askDiscard}
-        onKeep={() => setAskDiscard(false)}
-        onDiscard={() => { setPoolDirty(false); setLimitsDirty(false); setAskDiscard(false); close() }}
+        open={pending !== null}
+        onKeep={() => setPending(null)}
+        onDiscard={() => {
+          const go = pending
+          setPoolDirty(false)
+          setLimitsDirty(false)
+          setPending(null)
+          go?.()
+        }}
       />
     </>
   )
