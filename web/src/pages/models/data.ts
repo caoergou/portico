@@ -1,6 +1,7 @@
 import type { PriceList } from "@/lib/model-price"
 import type { Speed } from "../vendors/history-data"
 import { displayCurrency, inDisplay, money, unitMoney } from "@/lib/currency"
+import { groupLabel } from "../overview/overview-data"
 import { validVerdict, type HealthVerdict } from "../status/health"
 import { validSupplier, type SupplierState, type SupplierStatus } from "./suppliers"
 
@@ -211,6 +212,17 @@ export function validDirectory(d: Directory) {
         && (c.converted_protocols == null || strings(c.converted_protocols))
         && typeof d.channel_status?.[r.id]?.state === "string" && !!d.route_stats?.[r.id]
     })
+}
+
+// The groups a model may be opened to. The built-in default group stays in the
+// list before it has members, so a new model can be opened to new members.
+export function selectableGroups(groups: Directory["groups"], { includeAdmins = false }: { includeAdmins?: boolean } = {}) {
+  return groups.filter((g) => includeAdmins || !g.admin)
+}
+
+// A saved name wins; the built-in default group uses its localized name.
+export function groupDisplayName(name: string, adminLabel: string, defaultLabel: string, groupNames?: Map<string, string>) {
+  return groupNames?.get(name) || (name === "selfhost" ? defaultLabel : groupLabel(name, adminLabel))
 }
 
 export function catalog(d: Directory, accounts: Account[]) {

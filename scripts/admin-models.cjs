@@ -1,6 +1,7 @@
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
-const { h, load, mount, network, markup, failure, settle, panelHistory, act } = require('./portal-react.cjs')
+const { h, load, mount, network, markup, failure, settle, panelHistory, act, plainPages } = require('./portal-react.cjs')
+plainPages.popover = new RegExp(plainPages.popover.source + '|components/filters\\.tsx$')
 
 const owner = { id: 'team<1>', name: 'R&D <Lab>' }
 const price = { currency: 'USD', input: 1.25, output: 10, cache_read: .125, cache_write: 0, source: 'rate_card' }
@@ -2198,4 +2199,89 @@ test('#675 useModelSlots reports a shared refresh even with a cached list', asyn
   assert.equal(slots.loading, true)
   await act(async () => next.resolve({ slots: [] }))
   assert.equal(slots.loading, false)
+})
+
+// #125 item 3: the built-in default group is offered before anyone is in it.
+const zeroGroups = [
+  { name: 'selfhost', admin: false, member_count: 0 },
+  { name: 'design', admin: false, member_count: 0 },
+  { name: 'root', admin: true, member_count: 1 },
+]
+
+test('#125 the model page offers the default group with no members and saves it', async t => {
+  let policy = { revision: 4, groups: ['design'], inherited_groups: [] }
+  const { page, writes } = await openPage(t, (request, directory) => {
+    if (request.path.endsWith('/channels')) return { ...directory, groups: zeroGroups }
+    if (request.path === '/admin/api/model-access/alias') {
+      if (request.method === 'PUT') policy = { groups: request.body.groups, inherited_groups: [], revision: request.body.revision + 1 }
+      return policy
+    }
+  })
+  const boxes = page.tags('input').filter(n => n.type === 'checkbox')
+  assert.deepEqual(boxes.map(n => n.parentNode.textContent.trim()), ['Default group', 'Design', 'Root'])
+  await page.by('data-group-picker-trigger', '').click()
+  const listed = page.all(n => n.attrs.has('data-group-option')).map(n => [n.getAttribute('data-group-option'), n.textContent])
+  assert.deepEqual(listed.map(([id]) => id), ['selfhost', 'design', 'root'])
+  assert.match(listed[0][1], /Default group.*0 members/)
+  await page.by('data-group-option', 'selfhost').click()
+  assert.match(page.by('data-group-tag', 'selfhost').textContent, /Default group/)
+  await page.by('data-save-groups', '').click()
+  await settle()
+  assert.deepEqual(writes().map(({ path, body }) => [path, body]), [
+    ['/admin/api/model-access/alias', { groups: ['design', 'selfhost'], revision: 4 }],
+  ])
+  assert.match(page.textContent, /Saved/)
+})
+
+test('#125 the add model picker lists the default group and hides admin groups', async t => {
+  const reply = { results: [{ public_model: 'lab:new-model', groups_status: 'applied', deployments: [] }] }
+  const { page, requests } = await workspace(t, 'add', 'AddRoute', () => reply, {
+    d: { ...rowDirectory, groups: zeroGroups }, model: undefined, accounts, initial: owner.id,
+  })
+  await page.by('data-group-picker-trigger', '').click()
+  const listed = page.all(n => n.attrs.has('data-group-option')).map(n => [n.getAttribute('data-group-option'), n.textContent])
+  assert.deepEqual(listed.map(([id]) => id), ['selfhost', 'design'])
+  assert.match(listed[0][1], /Default group.*0 members/)
+  await page.by('data-group-option', 'selfhost').click()
+  assert.match(page.by('data-group-tag', 'selfhost').textContent, /Default group/)
+  const upstream = page.tags('input').find(i => i.name === 'upstream_model')
+  await upstream.input('lab/new-model')
+  await page.tags('form')[0].emit('submit')
+  await settle()
+  const publish = requests.find(r => r.path.endsWith('/publish'))
+  assert.ok(publish, 'publish request')
+  assert.deepEqual(publish.body, { revision: 7, groups: ['selfhost'], models: [{ upstream_model: 'lab/new-model', public_model: 'lab:new-model' }] })
+})
+
+test('#125 the models list offers the default group in its group filter', async t => {
+  const { default: Models } = await load('pages/models.tsx')
+  const directory = { ...rowDirectory, groups: zeroGroups, model_summaries: { alias: rowModel.s } }
+  network(t, ({ path }) => path.endsWith('/channels') || path.includes('/channels?') ? directory
+    : path.endsWith('/connections') ? { connections: accounts }
+    : path.endsWith('/budget-pools') ? { pools: [] }
+    : path.endsWith('/slots') ? { slots: [] }
+    : failure(503, 'other'))
+  const page = await mount(t, Models, { hash: '#models' })
+  await settle()
+  await page.by('data-filter', 'group').click()
+  const listed = page.tags('button').filter(n => n.attrs.has('data-value') && n.attrs.has('aria-selected'))
+    .map(n => [n.getAttribute('data-value'), n.textContent.trim()])
+  assert.deepEqual(listed, [['selfhost', 'Default group'], ['design', 'Design']])
+})
+
+test('#125 the default group is named in the reader language', async t => {
+  const { LOCALE_KEY } = await load('lib/prefs.ts')
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+    getItem: key => key === LOCALE_KEY ? 'zh-CN' : null, setItem() {}, removeItem() {},
+  } })
+  t.after(() => previous ? Object.defineProperty(globalThis, 'localStorage', previous) : delete globalThis.localStorage)
+  const { page } = await workspace(t, 'add', 'AddRoute', () => ({}), {
+    d: { ...rowDirectory, groups: zeroGroups }, model: undefined, accounts, initial: owner.id,
+  })
+  await settle()
+  await page.by('data-group-picker-trigger', '').click()
+  const listed = page.all(n => n.attrs.has('data-group-option')).map(n => [n.getAttribute('data-group-option'), n.textContent])
+  assert.deepEqual(listed.map(([id]) => id), ['selfhost', 'design'])
+  assert.match(listed[0][1], /默认分组.*0 位成员/)
 })

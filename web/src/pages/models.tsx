@@ -15,7 +15,6 @@ import { inputOnly } from "@/lib/model-price"
 import { DraftContext, useKept, useOpenDrafts } from "@/lib/drafts"
 import { useDebounced, useLastGood, usePortal } from "@/lib/portal"
 import type { PageProps } from "./index"
-import { groupLabel } from "./overview/overview-data"
 import { testsPath } from "./status/data"
 import { validBudgetPools, type BudgetPool } from "./people/data"
 import { navigate, parseModelTab, useChanges } from "./models/changes"
@@ -30,7 +29,7 @@ import { SupplierRow } from "./models/supplier-row"
 import { rowName, suppliersOf, supplierStates, trouble, troubleFirst, works } from "./models/suppliers"
 import { SlotsPanel, useModelSlots } from "./models/slots"
 import {
-  accountsPath, catalog, directoryPath, matches, spend, validAccounts, validDirectory,
+  accountsPath, catalog, directoryPath, groupDisplayName, matches, selectableGroups, spend, validAccounts, validDirectory,
   type Account, type Accounts, type Directory, type Model,
 } from "./models/data"
 import { ModelActivity, useActivityReport } from "./models/activity"
@@ -120,7 +119,7 @@ export default function ModelsPage({ hash }: PageProps) {
   const query = useDebounced(filter.query)
   const filtered = models.filter((m) => matches(m, query, filter.state, filter.group, ""))
   const page = Math.min(filter.page, Math.max(0, Math.ceil(filtered.length / size) - 1))
-  const groups = d?.groups.filter((g) => !g.admin && !(g.name === "selfhost" && g.member_count === 0)) ?? []
+  const groups = d ? selectableGroups(d.groups) : []
   const visibleRows = filtered.slice(page * size, (page + 1) * size)
   const fullDetail = !!selected
   const listReady = !fullDetail && !!d
@@ -275,7 +274,7 @@ export default function ModelsPage({ hash }: PageProps) {
                       { id: "state", kind: "choice", label: t("models.status"), value: filter.state,
                         options: (["unpriced", ...supplierStates] as const).map((state) => ({ value: state, label: t(state === "unpriced" ? "models.unpriced" : `models.s_${state}`) })) },
                       ...groups.length ? [{ id: "group", kind: "choice" as const, label: t("models.groups"), value: filter.group,
-                        options: groups.map((group) => ({ value: group.name, label: groupNames.get(group.name) || groupLabel(group.name, t("overview.flow.admin_group")) })) }] : [],
+                        options: groups.map((group) => ({ value: group.name, label: groupDisplayName(group.name, t("overview.flow.admin_group"), t("people.defaultGroup"), groupNames) })) }] : [],
                     ]}
                     change={(id, value) => setFilter({ ...filter, [id]: value, page: 0 })}
                     clear={() => setFilter({ ...filter, state: "", group: "", page: 0 })}
