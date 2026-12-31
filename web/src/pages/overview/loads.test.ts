@@ -105,6 +105,15 @@ it("drops the old chart on refusal and exposes the request ID", () => {
   expect(html).toContain("range-denied")
 })
 
+it("keeps the rest of Overview usable when the daily trend is malformed", () => {
+  for (const daily of [[null], [undefined], 2, {}]) {
+    const { html } = page({ ...responses, [summary + first]: { ...overview, daily: daily as never } })
+    expect(html).toContain('data-testid="overview-page"')
+    expect(html).toContain("Could not display the spending chart.")
+    expect(html).toContain("$14.00")
+  }
+})
+
 it("keeps the chart and inbox banner usable when compact status projection fails", () => {
   const { html } = page({
     ...responses,

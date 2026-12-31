@@ -80,6 +80,25 @@ it("exposes a single tab stop and group semantics on desktop", () => {
   expect(html).not.toContain("focus:outline-hidden")
 })
 
+it("explains the red dots on failed nodes in both languages", () => {
+  const failed = buildSankey({
+    flows: [flow(sender, 1), { ...flow("Bob", 2), outcome: "error" }],
+    accounts: [{ id: "p", name: "Provider" }],
+  } as unknown as FlowStats, [], "user", "calls",
+  { other: "Other", noGroup: "None", unknownClient: "Unknown", adminGroup: "Admins" })
+  mobileView = false
+  const show = (locale: string, data = failed) => {
+    vi.stubGlobal("localStorage", { getItem: () => locale })
+    return renderToStaticMarkup(h(I18nProvider, null, h(FlowSankey, { model: data, measure: "calls", outside: 0 })))
+  }
+  const html = show("en")
+  expect(html).toContain('aria-label="Request routes legend"')
+  expect(html).toContain("Failed requests")
+  expect(html).toMatch(/aria-hidden="true" class="size-2\.5 shrink-0 rounded-full bg-destructive"/)
+  expect(show("zh-CN")).toContain("失败请求")
+  expect(show("en", model)).not.toContain("Failed requests")
+})
+
 // Minimal DOM host to exercise React desktop SVG interactions without jsdom.
 class TestNode {
   children: TestNode[] = []
