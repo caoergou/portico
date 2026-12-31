@@ -35,12 +35,50 @@ export function Action<T>({ path, label, name, prompt, method = "POST", body = {
   const [error, setError] = React.useState<unknown>()
   const [saved, setSaved] = React.useState(false)
   const triggerRef = React.useRef<HTMLButtonElement>(null)
+  // A reload can remove the row after the dialog has already returned focus to its button.
+  const afterClose = React.useRef<(() => void) | null>(null)
+  React.useEffect(() => {
+    function clear(event: FocusEvent) {
+      if (event.target !== triggerRef.current) afterClose.current = null
+    }
+    document.addEventListener("focusin", clear, true)
+    return () => document.removeEventListener("focusin", clear, true)
+  }, [])
+  React.useEffect(() => () => {
+    const fallback = afterClose.current
+    afterClose.current = null
+    if (fallback && (document.activeElement === document.body || !document.activeElement)) fallback()
+  }, [])
   usePageLeave(path.startsWith("/portal/") ? "account" : "people", busy && confirm ? go => {
     if (window.confirm(t("people.leaveSaving"))) go()
   } : undefined, "dialog")
   const blocked409 = error instanceof PortalError && error.status === 409 && !!reload
+  function focusFallback() {
+    const panel = document.querySelector<HTMLElement>('[data-slot="sheet-content"][data-state="open"]')
+    if (panel?.isConnected) {
+      const control = panel.querySelector<HTMLElement>(
+        'button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
+      )
+      ;(control ?? panel).focus({ preventScroll: true })
+      return
+    }
+    document.getElementById("main")?.focus({ preventScroll: true })
+  }
+  function returnAfterClose() {
+    const active = document.activeElement as HTMLElement | null
+    const free = !active || active === document.body || !active.isConnected
+    const trigger = triggerRef.current
+    if (trigger?.isConnected) {
+      if (!free && active !== trigger) return
+      afterClose.current = focusFallback
+      trigger.focus()
+      return
+    }
+    if (free) focusFallback()
+  }
   function openConfirm() {
     if (busy) return
+    afterClose.current = null
     setSaved(false)
     setError(undefined)
     ask(true)
@@ -75,9 +113,8 @@ export function Action<T>({ path, label, name, prompt, method = "POST", body = {
           showCloseButton={!busy}
           closeLabel={t("keys.close")}
           onCloseAutoFocus={(e) => {
-            if (!triggerRef.current?.isConnected) return
             e.preventDefault()
-            triggerRef.current.focus()
+            returnAfterClose()
           }}
         >
           <DialogHeader>

@@ -28,8 +28,8 @@ vi.mock("@/components/ui/dropdown-menu", async () => {
     DropdownMenu: pass,
     DropdownMenuTrigger: pass,
     DropdownMenuContent: pass,
-    DropdownMenuItem: ({ children, ...props }: { children?: React.ReactNode } & Record<string, unknown>) =>
-      h("button", { type: "button", ...props }, children),
+    DropdownMenuItem: ({ children, onSelect, ...props }: { children?: React.ReactNode; onSelect?: () => void } & Record<string, unknown>) =>
+      h("button", { type: "button", ...props, onClick: () => onSelect?.() }, children),
   }
 })
 
@@ -204,6 +204,7 @@ async function mountKeys(initial = { profile: () => json(me), keys: () => json({
     calls.push({ path: pathname, method })
     if (pathname === "/portal/api/keys") return answer.keys()
     if (pathname === "/portal/api/me") return answer.profile()
+    if (method === "DELETE" && pathname.startsWith("/portal/api/keys/")) return new Response(null, { status: 204 })
     return json({}, 404)
   })
 
@@ -298,5 +299,22 @@ it.each([401, 403] as const)("ends the session and drops the loaded keys on a %i
   expect(ui.rejected).toHaveBeenCalledWith(expect.objectContaining({ status }))
   expect(ui.text()).not.toContain("Laptop key")
   expect(ui.alerts().some((n) => n.textContent.includes(status === 401 ? "Your session expired" : "You don't have access"))).toBe(true)
+  await ui.unmount()
+})
+
+it("moves focus to the deleted notice after revoking a key from the list", async () => {
+  const ui = await mountKeys({ profile: () => json(me), keys: () => json({ keys: [laptop] }) })
+  await ui.container.buttons("Actions for Laptop key")[0].click()
+  const menuRevoke = ui.container.buttons("Revoke")[0]
+  expect(menuRevoke).toBeDefined()
+  ui.answer.keys = () => json({ keys: [] })
+  await menuRevoke.click()
+  const confirmRevoke = ui.container.buttons("Revoke")
+  await confirmRevoke[confirmRevoke.length - 1].click()
+  await ui.settle()
+  expect(ui.text()).toContain("Key revoked.")
+  const active = document.activeElement as unknown as HostNode
+  expect(active.getAttribute("role")).toBe("status")
+  expect(active.textContent).toBe("Key revoked.")
   await ui.unmount()
 })
