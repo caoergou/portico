@@ -84,7 +84,7 @@ export function Keys({ keys, path, reload, now, revision, selected = linkedBudge
     <div className="min-w-0 flex-1 wrap-anywhere">{k.service_account && t("people.service") + " · "}{k.name} · <code className="font-mono text-xs">{k.prefix}</code>
       <p className="text-xs text-muted-foreground">{[clientPart(k.last_client, t), k.last_used_ip && <span className="font-mono">{k.last_used_ip}</span>, k.last_used_at && <Time form="relative" value={k.last_used_at} />]
         .filter(Boolean).map((part, i) => <React.Fragment key={i}>{i > 0 && " · "}{part}</React.Fragment>)}<IPPlace value={k.last_used_ip_location} className="block" /></p>
-      {!k.service_account && <div className="mt-1 text-xs"><KeyLimits item={k} now={now} /></div>}
+      {k.service_account === false && <div className="mt-1 text-xs"><KeyLimits item={k} now={now} /></div>}
     </div>
     <Action path={path + "/" + encodeURIComponent(k.id) + (revision === undefined ? "/revoke" : "")}
       method={revision === undefined ? "POST" : "DELETE"} body={{ revision }} label={t("people.revoke")} destructive

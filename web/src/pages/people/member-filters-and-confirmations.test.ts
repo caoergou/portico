@@ -862,7 +862,7 @@ describe("issue #635 Fix 5: disclose owned active service accounts in Offboard d
 })
 
 describe("member key limits", () => {
-  const key = (overrides: Partial<Key>): Key => ({ id: "k", name: "laptop", prefix: "tla_1", ...overrides })
+  const key = (overrides: Partial<Key>): Key => ({ id: "k", name: "laptop", prefix: "tla_1", service_account: false, ...overrides })
   function renderKeys(keys: Key[]) {
     setupWindowEventTarget()
     const h = createHarness(Keys)
@@ -879,6 +879,7 @@ describe("member key limits", () => {
       key({ id: "ip", name: "ip", ip_allowlist_cidr: "203.0.113.0/24" }),
       key({ id: "plain", name: "plain" }),
       key({ id: "service", name: "ci", service_account: true }),
+      { id: "service-api", name: "report-job", prefix: "tla_2" },
       key({ id: "damaged", name: "damaged", limits_unreadable: true }),
     ])
     expect(html).toContain("Total cap $12.50")
@@ -887,6 +888,7 @@ describe("member key limits", () => {
     expect(html).toContain("tollarch/coding")
     expect(html).toContain("demo-*")
     expect(html).toContain("IP restricted")
+    expect(html).toContain("report-job")
     expect(html.match(/No limit/g)).toHaveLength(1)
     expect(html).toContain("cannot be read")
   })

@@ -196,7 +196,7 @@ func TestLastClientTrackedAcrossDataPlaneRoutesAndNeverStoresRawUA(t *testing.T)
 	allowedFields := map[string]bool{
 		"id": true, "name": true, "prefix": true, "created_at": true,
 		"last_used_at": true, "last_client": true, "last_used_ip": true, "last_used_ip_location": true, "service_account": true,
-		"expires_at": true, "sub_budget_micros": true, "sub_budget_currency": true, "limits_unreadable": true,
+		"expires_at": true, "allowed_models": true, "sub_budget_micros": true, "sub_budget_currency": true, "ip_allowlist_cidr": true, "limits_unreadable": true,
 	}
 	if len(rawAdmin.Keys) != 5 {
 		t.Fatalf("管理员视图应返回 5 把 key，实际=%d", len(rawAdmin.Keys))
@@ -917,7 +917,7 @@ func TestAdminMemberKeysExposeLimitsAndExpiry(t *testing.T) {
 				t.Errorf("limits_unreadable = %v, want true: %v", row["limits_unreadable"], row)
 			}
 			for _, field := range []string{"expires_at", "allowed_models", "sub_budget_micros", "sub_budget_currency", "ip_allowlist_cidr"} {
-				if row[field] != nil {
+				if _, ok := row[field]; ok {
 					t.Errorf("damaged key shows %s = %v: %v", field, row[field], row)
 				}
 			}
