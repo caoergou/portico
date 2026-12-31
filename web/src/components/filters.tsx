@@ -219,7 +219,7 @@ function FilterSheet({ fields, change, clear, action, plain, button, stay, class
   return <Sheet open={open} onOpenChange={(next) => { setOpen(next); setTyped(false); setLeaving(false) }}>
     {!!fields.length && <SheetTrigger asChild><Button ref={button} type="button" variant="outline" data-filter-sheet className={cn("md:hidden", className)}>{count ? t("filters.count", count) : t("filters.label")}</Button></SheetTrigger>}
     <SheetContent aria-describedby={undefined} closeLabel={t("filters.close")} className="w-full! gap-0 md:hidden"
-      onCloseAutoFocus={(e) => { if (!button.current) { e.preventDefault(); stay() } }}>
+      onCloseAutoFocus={(e) => { if (!phone || !button.current?.getClientRects().length) { e.preventDefault(); stay() } }}>
       <SheetHeader className="border-b py-5"><SheetTitle>{t("filters.label")}</SheetTitle></SheetHeader>
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
         {fields.map((field) => <div key={field.id} className="space-y-1.5">
