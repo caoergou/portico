@@ -230,3 +230,46 @@ func (r *routeReach) impact(model string) (directFails bool, fixed []fixedNameRe
 func membersAffected(directFails bool, fixed []fixedNameReach) bool {
 	return directFails || slices.ContainsFunc(fixed, func(f fixedNameReach) bool { return f.ServedBy == "" })
 }
+
+// A route can leave a model or an account without being switched off. For
+// example, a change of address can move the last enabled route elsewhere.
+// At the routing write, record transitions of the sets that still exist.
+// Route timestamps themselves stay with their routes.
+func trackDisabledSets(before, after []Connection, now time.Time) {
+	enabled := func(c Connection) map[string]bool {
+		sets := make(map[string]bool)
+		for _, d := range c.Deployments {
+			if d.archivedAt != nil {
+				continue
+			}
+			sets[""] = sets[""] || d.Enabled
+			sets[d.PublicModel] = sets[d.PublicModel] || d.Enabled
+		}
+		return sets
+	}
+	prior := make(map[string]Connection, len(before))
+	for _, c := range before {
+		prior[c.ID] = c
+	}
+	for i, c := range after {
+		old := prior[c.ID]
+		was := enabled(old)
+		var times map[string]time.Time
+		for key, on := range enabled(c) {
+			if on {
+				continue
+			}
+			at, known := old.disabledSince[key]
+			if prev, exists := was[key]; !exists || prev {
+				at, known = now, true
+			}
+			if known {
+				if times == nil {
+					times = make(map[string]time.Time)
+				}
+				times[key] = at
+			}
+		}
+		after[i].disabledSince = times
+	}
+}

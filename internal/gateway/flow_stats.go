@@ -402,14 +402,22 @@ func (g *Gateway) handleFlowStats(w http.ResponseWriter, r *http.Request) {
 // flowAlerts reports, per account and public model, the worst state that keeps
 // routing away from a route, and which member requests fail because of it.
 func (g *Gateway) flowAlerts(conns []Connection, now time.Time, recentFailed map[string]int) []flowAlert {
+	since := map[string]map[string]time.Time{}
 	names := map[string]string{}
 	for _, c := range conns {
+		since[c.ID] = c.disabledSince
 		names[c.ID] = c.Name
 	}
 	rows := g.channels.snapshot()
 	reach := newRouteReach(channelRoutes(rows), g.routerHealth(rows, true), g.slotList())
 	reach.permitted = g.routeAvailability(context.Background(), rows)
-	return buildFlowAlerts(reach, names, now, recentFailed)
+	alerts := buildFlowAlerts(reach, names, now, recentFailed)
+	for i, a := range alerts {
+		if at, ok := since[a.Connection][a.Model]; ok && a.State == "disabled" {
+			alerts[i].DisabledAt = &at
+		}
+	}
+	return alerts
 }
 
 // alertSeverity orders the states an alert can report so it names the worst.

@@ -109,6 +109,13 @@ func schemaDomainDDL(d db.Dialect) []string {
 			auto_sync INTEGER NOT NULL DEFAULT 1,
 			sync_state_json TEXT NULL
 		)`,
+		// Empty public_model identifies the account as a whole.
+		`CREATE TABLE IF NOT EXISTS channel_disabled_at (
+			channel_id TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
+			public_model TEXT NOT NULL,
+			disabled_at TEXT NOT NULL,
+			PRIMARY KEY(channel_id, public_model)
+		)`,
 		`CREATE TABLE IF NOT EXISTS channel_providers (
 			channel_id TEXT PRIMARY KEY REFERENCES channels(id) ON DELETE CASCADE,
 			provider_id TEXT NOT NULL

@@ -35,6 +35,7 @@ var (
 
 // Connection owns the transport and credential shared by its model deployments.
 type Connection struct {
+	disabledSince          map[string]time.Time // immutable timestamps by public model, "" for the account
 	preset                 *presetSelection
 	presetReceipt          *subscription.ProviderPlugin
 	prepareSubscription    bool // one write only, never a routing or consent property
@@ -886,6 +887,7 @@ func persistedConnection(rec access.ChannelRecord, later laterValues) Connection
 		syncStateRaw = cloneStrPtr(rec.SyncStateJSON)
 	}
 	c := Connection{
+		disabledSince:          maps.Clone(rec.DisabledSince),
 		sealedSecret:           derefStr(rec.SealedSecret),
 		secretMaskedHint:       derefStr(rec.SecretMaskedHint),
 		secretKeyVersion:       derefStr(rec.SecretKeyVersion),
@@ -1466,6 +1468,7 @@ func (g *Gateway) commitRoutingRename(conns []Connection, proxies map[string]sav
 	}
 	// A new account gets its creation time before its routes take it.
 	now := g.clockUTC()
+	trackDisabledSets(g.channels.connections, conns, now)
 	for i := range conns {
 		if conns[i].createdAt.IsZero() {
 			conns[i].createdAt = now
@@ -1587,6 +1590,7 @@ func commitRenameRepo(ctx context.Context, repo access.ConfigRepository, expecte
 			weight = 1
 		}
 		rec := access.ChannelRecord{
+			DisabledSince:          maps.Clone(c.disabledSince),
 			PrepareSubscription:    c.prepareSubscription,
 			ID:                     c.ID,
 			ProviderID:             derefStr(c.ProviderID),

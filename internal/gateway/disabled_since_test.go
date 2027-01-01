@@ -467,3 +467,63 @@ func TestProviderDisabledAtSurvivesArchivingLastModel(t *testing.T) {
 		})
 	}
 }
+
+func TestProviderDisabledAtSurvivesRouteSplit(t *testing.T) {
+	catalogTestSealKey(t)
+	dir := t.TempDir()
+	e, admin, _ := newVaultTestEnv(t, dir, true)
+	now := time.Date(2026, 12, 31, 8, 0, 0, 0, time.UTC)
+	e.g.SetRouterClock(func() time.Time { return now })
+	up := newSupplierUpstream(t)
+	rowAccount(t, e, admin, "rows", up.URL+"/v1")
+	first, last := now.Add(time.Hour), now.Add(2*time.Hour)
+	now = first
+	dsPutEnabled(t, e, admin, "rows", "rows-a-resp", false)
+	if err := e.g.switchSupplier(refsOf(t, e, "rows", "model-b"), false, e.g.defaultAuditActor()); err != nil {
+		t.Fatal(err)
+	}
+	now = last
+	other := newSupplierUpstream(t)
+	code, _, raw := e.doAdminCookie(http.MethodPut, "/admin/api/channels/rows-a-chat", admin, map[string]any{
+		"id": "rows-a-chat", "name": "model-a", "protocol": "openai-chat", "base_url": other.URL + "/v1",
+		"public_model": "model-a", "upstream_model": "model-a", "enabled": true, "revision": 2, "api_key": "test-split",
+	})
+	if code != http.StatusOK {
+		t.Fatalf("split: %d %s", code, raw)
+	}
+	check := func(body map[string]any) {
+		dsCheckDisabledAt(t, "provider", dsProvider(t, body, "rows"), &last)
+		dsCheckDisabledAt(t, "model A", dsAlert(body, "rows", "model-a"), &last)
+		dsCheckDisabledAt(t, "model B", dsAlert(body, "rows", "model-b"), &first)
+	}
+	check(dsFlowBody(t, e, admin))
+	if err := e.g.Access.Close(); err != nil {
+		t.Fatal(err)
+	}
+	restarted, admin2, _ := newVaultTestEnv(t, dir, true)
+	restarted.g.SetRouterClock(func() time.Time { return now })
+	check(dsFlowBody(t, restarted, admin2))
+}
+
+func TestModelDisabledAtSurvivesRenamingLastActiveRoute(t *testing.T) {
+	catalogTestSealKey(t)
+	e, admin, _ := newVaultTestEnv(t, t.TempDir(), true)
+	now := time.Date(2026, 12, 31, 8, 0, 0, 0, time.UTC)
+	e.g.SetRouterClock(func() time.Time { return now })
+	rowAccount(t, e, admin, "rows", newSupplierUpstream(t).URL+"/v1")
+	now = now.Add(time.Hour)
+	dsPutEnabled(t, e, admin, "rows", "rows-a-chat", false)
+	now = now.Add(time.Hour)
+	conn := mustConnection(t, e, "rows")
+	for i, d := range conn.Deployments {
+		if d.ID == "rows-a-resp" {
+			conn.Deployments[i].PublicModel = "renamed-a"
+		}
+	}
+	if _, err := e.g.saveConnection(conn, false); err != nil {
+		t.Fatal(err)
+	}
+	body := dsFlowBody(t, e, admin)
+	dsCheckDisabledAt(t, "model A", dsAlert(body, "rows", "model-a"), &now)
+	dsCheckDisabledAt(t, "still active provider", dsProvider(t, body, "rows"), nil)
+}

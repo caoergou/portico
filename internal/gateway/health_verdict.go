@@ -395,6 +395,9 @@ func accountState(account string, rows []Channel, statuses map[string]channelSta
 // The last active route may have been archived. It no longer appears in
 // routing or model alerts, but still records when the account went off.
 func accountDisabledSince(c Connection) *time.Time {
+	if at, ok := c.disabledSince[""]; ok {
+		return &at
+	}
 	routes := make([]reachRoute, 0, len(c.Deployments))
 	for _, d := range c.Deployments {
 		routes = append(routes, reachRoute{Enabled: d.Enabled, DisabledAt: d.DisabledAt, everEnabled: d.EverEnabled})
