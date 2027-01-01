@@ -217,6 +217,7 @@ type Row struct {
 	Protocol       string           `json:"protocol,omitempty"`
 	Status         string           `json:"status"` // ok | error | denied | unknown | pending | succeeded | failed | aborted
 	CostPending    bool             `json:"cost_pending,omitempty"`
+	CostEstimated  bool             `json:"cost_estimated,omitempty"`
 	QuotaExempt    bool             `json:"quota_exempt,omitempty"`
 	Error          string           `json:"error,omitempty"`
 	Refusal        *cost.Refusal    `json:"-"` // shared limits require a role-specific projection
@@ -324,6 +325,9 @@ func (r *Row) prepareCost() {
 		if a.Status == "unknown" || (a.HTTPStatus >= 200 && a.HTTPStatus < 300 && strings.HasPrefix(r.Capability, "model:") && !hasSettledModelDims(a.Dims, explicitSettled)) {
 			r.CostPending = true
 		}
+	}
+	if r.CostEstimated {
+		_, _, r.CostEstimated = r.SettledAmount()
 	}
 }
 
@@ -545,13 +549,13 @@ func (s *CostSummary) Add(amount CostSummary) {
 // A legacy row can have a final status and a cleared pending flag even
 // though its currency does not identify a usable amount. Leave the stored
 // evidence intact while reporting the same verdict on reduced reads.
-func recordedCost(currency string, amount *int64, source, status string, pending bool) (string, bool) {
+func recordedCost(currency string, amount *int64, source, status string, pending, estimated bool) (string, bool, bool) {
 	code := cost.SettlementCurrency(currency)
 	pending = pending || status == "pending" || code == ""
 	if pending || amount == nil || *amount < 0 || source == "unknown" {
-		return currency, pending
+		return currency, pending, false
 	}
-	return code, false
+	return code, false, estimated && status != "unknown" && strings.TrimSpace(source) != "unknown"
 }
 
 // CostSettled reports whether the whole cost of a request is known. It is the one
