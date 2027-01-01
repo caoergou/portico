@@ -825,6 +825,26 @@ func TestDemoTime(t *testing.T) {
 		t.Fatalf("sign-in on the demo clock: %+v", account)
 	}
 	alice := login("alice")
+	// The reserve account and its model were turned off together at
+	// 06:01, the time of the switch in the demo audit log.
+	type disabled struct {
+		Connection, State, Model string
+		At                       string `json:"disabled_at"`
+	}
+	for _, path := range []string{"flows", "events"} {
+		var stats struct {
+			Verdict struct{ Providers []disabled } `json:"health_verdict"`
+			Alerts  []disabled
+		}
+		getJSON(t, alice, address+"/admin/api/stats/"+path, &stats)
+		for kind, entries := range map[string][]disabled{"account": stats.Verdict.Providers, "model": stats.Alerts} {
+			if !slices.ContainsFunc(entries, func(d disabled) bool {
+				return d.Connection == reserveAccount && d.State == "disabled" && d.At == "2020-12-15T06:01:00Z" && (kind == "account" || d.Model == "demo-qwen4-max")
+			}) {
+				t.Errorf("%s: missing %s switch at 06:01: %+v", path, kind, entries)
+			}
+		}
+	}
 	// No new requests run on the demo clock. Follow Maya's task into billing.
 	type task struct {
 		ID, User string
