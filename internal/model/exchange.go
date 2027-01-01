@@ -164,7 +164,7 @@ func (ex *Exchange) trace() *httptrace.ClientTrace {
 
 // fail records a call that returned no response. result is the classified
 // error and cause the transport's own.
-func (ex *Exchange) fail(result, cause error) {
+func (ex *Exchange) fail(result, cause error, dialFailed bool) {
 	if ex == nil {
 		return
 	}
@@ -182,7 +182,7 @@ func (ex *Exchange) fail(result, cause error) {
 	ex.timedOut = errors.Is(result, context.DeadlineExceeded)
 	// The caller can leave after a real connection failure. The classified
 	// error alone can include that later cancellation.
-	ex.canceled = errors.Is(cause, context.Canceled) && errors.Is(result, context.Canceled)
+	ex.canceled = !dialFailed && errors.Is(cause, context.Canceled) && errors.Is(result, context.Canceled)
 }
 
 func (ex *Exchange) reply(resp *http.Response) {

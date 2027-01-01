@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/csv"
 	"net/http"
 	"net/http/httptest"
@@ -21,6 +22,7 @@ func TestSearchDialCancellation(t *testing.T) {
 	}{
 		{"client canceled", "aborted", causeCanceled, meter.EndedByClient, 0},
 		{"connection failed", "error", causeUnreachable, "", 1},
+		{"canceled after handshake failure", "error", causeUnreachable, "", 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			eachLedger(t, func(t *testing.T, e *env) {
@@ -34,7 +36,14 @@ func TestSearchDialCancellation(t *testing.T) {
 				m.ProxyProfile = "direct"
 				ctx, cancel := context.WithCancel(t.Context())
 				defer cancel()
-				if tc.endedBy == meter.EndedByClient {
+				late := tc.name == "canceled after handshake failure"
+				if late {
+					ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{TLSHandshakeDone: func(_ tls.ConnectionState, err error) {
+						if err != nil {
+							cancel()
+						}
+					}})
+				} else if tc.endedBy == meter.EndedByClient {
 					ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{TLSHandshakeStart: cancel})
 				}
 				r := httptest.NewRequestWithContext(ctx, http.MethodPost, "/v1/search", strings.NewReader(searchBody))
@@ -44,6 +53,9 @@ func TestSearchDialCancellation(t *testing.T) {
 				e.requestHandler().ServeHTTP(w, r)
 				e.g.Bus.Wait()
 
+				if late && ctx.Err() != context.Canceled {
+					t.Fatal("did not cancel after a failed handshake")
+				}
 				if w.Code != http.StatusBadGateway {
 					t.Fatalf("search status %d, want 502", w.Code)
 				}

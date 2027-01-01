@@ -193,6 +193,12 @@ func (g *Gateway) dispatchSearch(ctx context.Context, c *Call, req category.Sear
 	}
 	status := finishAttempt(err)
 	recordedErr := err
+	clientCanceled := clientLeft(ctx)
+	if errors.Is(err, model.ErrProviderNotReached) {
+		// A cancellation after a failed dial must not change a stored
+		// provider failure to an aborted request.
+		clientCanceled = len(c.Attempts) > 0 && c.Attempts[len(c.Attempts)-1].EndedBy == meter.EndedByClient
+	}
 	if n := len(c.Attempts); n > 0 {
 		last := &c.Attempts[n-1]
 		last.Status, last.Dims = c.Status, c.Dims
@@ -206,7 +212,7 @@ func (g *Gateway) dispatchSearch(ctx context.Context, c *Call, req category.Sear
 	if denied != nil {
 		c.rememberRefusal(denied)
 	}
-	g.settleCallAttempt(ctx, c.Principal, c, status, c.microdollars, c.currency, c.priceSource, c.costPending, clientLeft(ctx), recordedErr)
+	g.settleCallAttempt(ctx, c.Principal, c, status, c.microdollars, c.currency, c.priceSource, c.costPending, clientCanceled, recordedErr)
 	if err != nil && !c.costPending && len(at.Usage) == 0 {
 		g.releaseModelReservation(ctx, c) // also when the ledger could not settle it
 	}
