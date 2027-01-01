@@ -14,8 +14,8 @@ import (
 func TestPostgresMigrationsDDLRecordsMinimumProgramAndGatesAlter792(t *testing.T) {
 	t.Parallel()
 	stmts := postgresMigrationsDDL()
-	if len(stmts) != 4 {
-		t.Fatalf("expected 4 PostgreSQL migration statements (v2 and v3 gated DO blocks + minimum_program backfills), got %d", len(stmts))
+	if len(stmts) != 6 {
+		t.Fatalf("expected 6 PostgreSQL migration statements (v2 through v4 gated DO blocks + minimum_program backfills), got %d", len(stmts))
 	}
 	if !strings.Contains(stmts[0], "IF (SELECT version FROM schema_migrations WHERE id = 1) = 1 THEN") {
 		t.Fatalf("expected version-1 guard before ALTER TABLE in postgresMigrationsDDL[0], got:\n%s", stmts[0])
@@ -34,12 +34,23 @@ func TestPostgresMigrationsDDLRecordsMinimumProgramAndGatesAlter792(t *testing.T
 	if strings.Contains(strings.ToUpper(stmts[3]), "ALTER TABLE") || !strings.Contains(stmts[3], "ON CONFLICT (name) DO NOTHING") {
 		t.Fatalf("expected DML-only minimum_program_3 backfill in postgresMigrationsDDL[3], got:\n%s", stmts[3])
 	}
+	gate := strings.Index(stmts[4], "IF (SELECT version FROM schema_migrations WHERE id = 1) = 3 THEN")
+	alter := strings.Index(stmts[4], "ALTER TABLE ledger_events ADD COLUMN IF NOT EXISTS cost_estimated")
+	advance := strings.Index(stmts[4], "UPDATE schema_migrations SET version = 4 WHERE id = 1 AND version = 3")
+	if gate < 0 || alter <= gate || advance <= alter || advance >= strings.Index(stmts[4], "END IF;") ||
+		!strings.Contains(stmts[4], "'minimum_program_4', 'v0.1.0'") {
+		t.Fatalf("expected version-3 guard, ledger column and minimum_program_4 in postgresMigrationsDDL[4], got:\n%s", stmts[4])
+	}
+	if strings.Contains(strings.ToUpper(stmts[5]), "ALTER TABLE") || !strings.Contains(stmts[5], "'minimum_program_4', 'v0.1.0'") ||
+		!strings.Contains(stmts[5], "ON CONFLICT (name) DO NOTHING") {
+		t.Fatalf("expected DML-only minimum_program_4 backfill in postgresMigrationsDDL[5], got:\n%s", stmts[5])
+	}
 }
 
 func TestUpgradeMinimumProgramParityAcrossSQLiteAndPostgres792(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	// 1. SQLite path: migrate to the latest data version, recording minimum_program_3 = "v0.1.0".
+	// 1. SQLite path: migrate to the latest data version, recording minimum_program_4 = "v0.1.0".
 	s := startUpgradeService(t, dir, UpgradeOptions{ProgramVersion: "v0.1.0"})
 	mustUpgrade(t, s.Close())
 
@@ -50,13 +61,13 @@ func TestUpgradeMinimumProgramParityAcrossSQLiteAndPostgres792(t *testing.T) {
 		mustUpgrade(t, refusedSame.Close())
 	}
 	if err == nil {
-		t.Fatal("expected schema version 2 refusal on a version-1 SQLite binary")
+		t.Fatal("expected schema version 4 refusal on a version-1 SQLite binary")
 	}
 	if strings.Contains(err.Error(), "requires Tollarch v0.1.0") {
 		t.Fatalf("SQLite refusal must not tell a binary already named v0.1.0 that it requires Tollarch v0.1.0: %v", err)
 	}
 
-	// Older ProgramVersion ("v0.0.9") MUST name minimum_program_3 ("requires Tollarch v0.1.0").
+	// Older ProgramVersion ("v0.0.9") MUST name minimum_program_4 ("requires Tollarch v0.1.0").
 	refusedOlder, err := openSQLiteDB(dir, "", UpgradeOptions{ProgramVersion: "v0.0.9", migrations: []sqliteMigration{}})
 	if refusedOlder != nil {
 		mustUpgrade(t, refusedOlder.Close())
