@@ -165,7 +165,7 @@ var migrationTables = []migrationTableSpec{
 		"channel_id", "deployment_id", "requested_model", "slot_revision", "session_key_hash",
 		"session_source", "upstream_model", "protocol", "status", "http_status",
 		"input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens",
-		"microdollars", "currency", "price_source", "cost_pending", "quota_exempt",
+		"microdollars", "currency", "price_source", "cost_pending", "cost_estimated", "quota_exempt",
 		"latency_ms", "error_code", "dims_json", "attempts_json", "skipped_json", "raw_json",
 		"principal_kind", "billing_group_id", "run_id", "created_at", "settled_at",
 		"pricing_version", "billed_service_tier", "context_tier_applied", "native_currency",
@@ -381,7 +381,7 @@ func MigrateSQLiteToPostgres(ctx context.Context, opts MigrateOptions) (Migratio
 			continue
 		}
 		if spec.Name == "tollarch_upgrade_metadata" {
-			for _, name := range []string{"minimum_program_2", "minimum_program_3"} {
+			for _, name := range []string{"minimum_program_2", "minimum_program_3", "minimum_program_4"} {
 				var srcHas int64
 				_ = srcDB.QueryRowContext(ctx, `SELECT COUNT(*) FROM tollarch_upgrade_metadata WHERE name = ?`, name).Scan(&srcHas)
 				want += 1 - srcHas

@@ -23,7 +23,7 @@ func TestRequestEventRowsProjection(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []string{"created_at", "request_id", "user_id", "principal_kind", "client", "capability", "requested_model", "status", "error_code",
-		"microdollars", "currency", "price_source", "cost_pending", "deployment_id", "plugin", "dims_json", "attempts_json", "skipped_json"}
+		"microdollars", "currency", "price_source", "cost_pending", "cost_estimated", "deployment_id", "plugin", "dims_json", "attempts_json", "skipped_json"}
 	if !slices.Equal(columns, want) {
 		t.Fatalf("unexpected request event columns: %q", columns)
 	}

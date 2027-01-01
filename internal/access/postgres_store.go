@@ -237,6 +237,7 @@ func schemaDomainDDL(d db.Dialect) []string {
 			currency TEXT NOT NULL DEFAULT '',
 			price_source TEXT NOT NULL DEFAULT 'unknown',
 			cost_pending INTEGER NOT NULL DEFAULT 0,
+			` + costEstimatedColumn + `,
 			quota_exempt INTEGER NOT NULL DEFAULT 0 CHECK (quota_exempt IN (0, 1)),
 			latency_ms BIGINT NOT NULL DEFAULT 0,
 			error_code TEXT NOT NULL DEFAULT '',
@@ -539,8 +540,8 @@ func schemaDomainDDL(d db.Dialect) []string {
 
 func postgresMigrationsDDL() []string {
 	// PostgreSQL locks the table before checking ADD COLUMN IF NOT EXISTS.
-	// Test the version before either ALTER, including in exported schema SQL.
-	// Keep both columns and their version advance in one atomic statement.
+	// Gate each ALTER by the prior version, including in exported schema SQL.
+	// Keep schema changes and their version advance in one atomic statement.
 	return []string{
 		`DO $v2$
 		BEGIN
@@ -582,6 +583,17 @@ func postgresMigrationsDDL() []string {
 		END
 		$v3$`,
 		`INSERT INTO tollarch_upgrade_metadata(name, value) VALUES ('minimum_program_3', 'v0.1.0') ON CONFLICT (name) DO NOTHING`,
+		`DO $v4$
+		BEGIN
+			IF (SELECT version FROM schema_migrations WHERE id = 1) = 3 THEN
+				ALTER TABLE ledger_events ADD COLUMN IF NOT EXISTS ` + costEstimatedColumn + `;
+				INSERT INTO tollarch_upgrade_metadata(name, value) VALUES ('minimum_program_4', 'v0.1.0')
+					ON CONFLICT (name) DO UPDATE SET value = excluded.value;
+				UPDATE schema_migrations SET version = 4 WHERE id = 1 AND version = 3;
+			END IF;
+		END
+		$v4$`,
+		`INSERT INTO tollarch_upgrade_metadata(name, value) VALUES ('minimum_program_4', 'v0.1.0') ON CONFLICT (name) DO NOTHING`,
 	}
 }
 
@@ -775,6 +787,20 @@ func applyTargetMigrations(ctx context.Context, d db.Dialect, exec db.TxExecer) 
 		}
 		if _, err := exec.ExecContext(ctx, `PRAGMA user_version = 3`); err != nil {
 			return fmt.Errorf("advance target user_version v3: %w", err)
+		}
+	}
+	if ver < 4 {
+		if err := addSQLiteCostEstimated(ctx, q, exec); err != nil {
+			return fmt.Errorf("apply target migration v4 (ledger_events.cost_estimated): %w", err)
+		}
+		if _, err := exec.ExecContext(ctx, `INSERT INTO tollarch_upgrade_metadata(name, value) VALUES ('minimum_program_4', 'v0.1.0') ON CONFLICT(name) DO UPDATE SET value = excluded.value`); err != nil {
+			return fmt.Errorf("record target minimum_program_4: %w", err)
+		}
+		if _, err := exec.ExecContext(ctx, `UPDATE schema_migrations SET version = 4 WHERE id = 1 AND version < 4`); err != nil {
+			return fmt.Errorf("advance target schema_migrations v4: %w", err)
+		}
+		if _, err := exec.ExecContext(ctx, `PRAGMA user_version = 4`); err != nil {
+			return fmt.Errorf("advance target user_version v4: %w", err)
 		}
 	}
 	return nil

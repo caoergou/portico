@@ -21,5 +21,14 @@ func RecordedSettlement(intent AttemptIntent, s AttemptSettlement) LedgerEvent {
 	}
 	applySettlementAttribution(&ev, s)
 	ev.Microdollars, ev.Currency, ev.PriceSource, ev.CostPending = resolveSettlementCost(s, false)
+	if s.CostEstimated && !ev.CostPending && isValidSettlementStatus(s.Status) {
+		ev.CostEstimated = true
+		for _, count := range []*int64{s.InputTokens, s.OutputTokens, s.CacheReadTokens, s.CacheWriteTokens} {
+			if _, _, bad := sanitizeTokenInput(count); bad {
+				ev.CostEstimated = false
+				break
+			}
+		}
+	}
 	return ev
 }

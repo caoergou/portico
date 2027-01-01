@@ -227,6 +227,52 @@ func TestMigrateToPostgres_DryRunAndFullParity(t *testing.T) {
 
 // Every table and column of the current schema must be copied. A new one that is
 // missing from migrationTables would otherwise be dropped while parity still passes.
+func TestMigrateEstimatedCostMarker(t *testing.T) {
+	for _, legacy := range []bool{false, true} {
+		name := "marked"
+		if legacy {
+			name = "before estimates"
+		}
+		t.Run(name, func(t *testing.T) {
+			src := seedMigrationFixtureSQLite(t, t.TempDir())
+			source, err := sql.Open("sqlite", "file:"+src)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer source.Close()
+			want := 1
+			q := `UPDATE ledger_events SET cost_estimated = 1 WHERE id = 'led-1'`
+			if legacy {
+				want = 0
+				q = `ALTER TABLE ledger_events DROP COLUMN cost_estimated;
+				UPDATE schema_migrations SET version = 3 WHERE id = 1;
+				PRAGMA user_version = 3;
+				DELETE FROM tollarch_upgrade_metadata WHERE name = 'minimum_program_4'`
+			}
+			if _, err := source.Exec(q); err != nil {
+				t.Fatal(err)
+			}
+			target, err := sql.Open("sqlite", "file:"+filepath.Join(t.TempDir(), "target.db"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer target.Close()
+			for range 2 {
+				report, err := MigrateSQLiteToPostgres(context.Background(), MigrateOptions{SQLitePath: src, TargetDB: target, TargetDialect: db.DialectSQLite})
+				if err != nil || !report.ParityVerified || report.TargetSettledCostMicrosTotal != 58800 {
+					t.Fatalf("migration report = %+v, err = %v", report, err)
+				}
+				for id, flag := range map[string]int{"led-1": want, "led-2": 0} {
+					var got int
+					if err := target.QueryRow("SELECT cost_estimated FROM ledger_events WHERE id = ?", id).Scan(&got); err != nil || got != flag {
+						t.Fatalf("%s estimate marker = %d, want %d, err = %v", id, got, flag, err)
+					}
+				}
+			}
+		})
+	}
+}
+
 func TestMigrationTablesCoverSchema(t *testing.T) {
 	store, err := access.OpenSQLiteStore(t.TempDir())
 	if err != nil {

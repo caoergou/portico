@@ -49,8 +49,8 @@ func TestMigrationV3BillingGroupIDPreservesSQLiteData(t *testing.T) {
 
 	// Starting the current build renames the columns in place and keeps every value.
 	current := startUpgradeService(t, dir, UpgradeOptions{ProgramVersion: upgradeNew})
-	if ver, err := current.SQLiteStore().SchemaVersion(); err != nil || ver != 3 {
-		t.Fatalf("SchemaVersion = (%d, %v), want (3, nil)", ver, err)
+	if ver, err := current.SQLiteStore().SchemaVersion(); err != nil || ver != TargetSchemaVersion() {
+		t.Fatalf("SchemaVersion = (%d, %v), want (%d, nil)", ver, err, TargetSchemaVersion())
 	}
 	db := current.SQLiteStore().DB()
 	for table, want := range map[string]string{

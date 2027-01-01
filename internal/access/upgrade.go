@@ -38,6 +38,7 @@ var (
 		// preview with that label predates data version 2.
 		{version: 2, minimumProgram: "v0.1.0", apply: migrateV2LimitCurrencies},
 		{version: 3, minimumProgram: "v0.1.0", apply: migrateV3BillingGroupID},
+		{version: 4, minimumProgram: "v0.1.0", apply: migrateV4CostEstimated},
 	}
 )
 
@@ -104,6 +105,21 @@ func renameSQLiteColumnTx(ctx context.Context, tx *sql.Tx, table, from, to strin
 		return nil
 	}
 	_, err = tx.ExecContext(ctx, fmt.Sprintf(`ALTER TABLE %s RENAME COLUMN %s TO %s`, table, from, to))
+	return err
+}
+
+const costEstimatedColumn = `cost_estimated INTEGER NOT NULL DEFAULT 0 CHECK (cost_estimated IN (0, 1))`
+
+func migrateV4CostEstimated(tx *sql.Tx) error {
+	return addSQLiteCostEstimated(context.Background(), tx, tx)
+}
+
+func addSQLiteCostEstimated(ctx context.Context, q db.RowQuerier, exec db.TxExecer) error {
+	has, err := sqliteTableHasColumnTx(ctx, q, "ledger_events", "cost_estimated")
+	if err != nil || has {
+		return err
+	}
+	_, err = exec.ExecContext(ctx, `ALTER TABLE ledger_events ADD COLUMN `+costEstimatedColumn)
 	return err
 }
 

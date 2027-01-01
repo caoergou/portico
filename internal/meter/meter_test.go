@@ -138,6 +138,7 @@ CREATE TABLE IF NOT EXISTS ledger_events (
 	currency TEXT NOT NULL DEFAULT '',
 	price_source TEXT NOT NULL DEFAULT 'unknown',
 	cost_pending INTEGER NOT NULL DEFAULT 0,
+	cost_estimated INTEGER NOT NULL DEFAULT 0 CHECK (cost_estimated IN (0, 1)),
 	quota_exempt INTEGER NOT NULL DEFAULT 0 CHECK (quota_exempt IN (0, 1)),
 	latency_ms INTEGER NOT NULL DEFAULT 0,
 	error_code TEXT NOT NULL DEFAULT '',
