@@ -34,14 +34,6 @@ export type AuditFilters = {
   page: number
 }
 
-export const defaultAuditFilters: AuditFilters = {
-  search: "",
-  action: "",
-  targetKind: "",
-  period: "all",
-  page: 0,
-}
-
 type Translate = ReturnType<typeof useI18n>["t"]
 type LabelGroup = "action" | "kind" | "field" | "method" | "failure"
 

@@ -51,7 +51,6 @@ export type Capability = {
   request?: { status: string; created: string; reason: string; decided_at?: string; note?: string; decided_by?: string }
 }
 export type Account = { principal: { user: string; key_name?: string }; capabilities: Capability[] | null }
-export type Devices = { keys: { name: string; last_client?: string; last_used?: string }[] }
 export type Limit = {
   layer: "group" | "person" | "everyone" | "group_pool" | "key"; label?: string; group_name?: string; default_group?: boolean; period: "daily" | "weekly" | "monthly" | "total"; currency: string; limit: number
   remaining: number | null; spent: number | null; held: number | null; unpriced_requests?: number; used_is_lower_bound?: boolean; not_counted?: Record<string, number>; starts_at?: string; resets_at?: string
