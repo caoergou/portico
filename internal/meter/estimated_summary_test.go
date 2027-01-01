@@ -2,6 +2,7 @@ package meter
 
 import (
 	"encoding/json"
+	"strconv"
 	"testing"
 	"time"
 )
@@ -59,6 +60,41 @@ func TestEstimatedUsageGroupsRespectPrincipalFilter(t *testing.T) {
 			for _, b := range []*UsageAggregateBucket{&sum.Total, sum.ByPrincipal["bob"], sum.ByModel["demo"], sum.ByChannel["provider"]} {
 				if b == nil || b.EstimatedRequests != 1 || b.RequestCount != 2 || b.MicrosByCurrency["EUR"] != 350 || b.MicrosByCurrency["USD"] != 350 {
 					t.Errorf("estimated totals after filtering: %+v", b)
+				}
+			}
+		})
+	}
+}
+
+func TestEstimatedZeroSettlement(t *testing.T) {
+	stored, _ := openSpendLedger(t)
+	for name, ledger := range map[string]*Ledger{"memory": New(), "SQLite": stored} {
+		t.Run(name, func(t *testing.T) {
+			for _, status := range []int{200, 429} {
+				ctx := t.Context()
+				intent := AttemptIntent{UserID: "bob", Capability: "model:demo", CreatedAt: time.Now().UTC(), RequestID: strconv.Itoa(status)}
+				id, err := ledger.BeginAttempt(ctx, intent)
+				if err != nil {
+					t.Fatal(err)
+				}
+				s := AttemptSettlement{ID: id, Status: "error", CostEstimated: true, Microdollars: new(int64), Currency: "USD", PriceSource: "rate_card",
+					Attempts: []Attempt{{HTTPStatus: status, Status: "error"}}}
+				if status == 200 {
+					s.Dims = []Dim{{Dim: "output_tokens", Quantity: 1, PriceStatus: "known", Currency: "USD"}}
+					s.Attempts[0].Dims = s.Dims
+				}
+				if err := ledger.SettleAttempt(ctx, s); err != nil {
+					t.Fatal(err)
+				}
+				ev := RecordedSettlement(intent, s)
+				rows, err := ledger.QueryHistory(ctx, UsageFilter{RequestID: intent.RequestID})
+				if err != nil || len(rows) != 1 {
+					t.Fatalf("read %d rows: %v", len(rows), err)
+				}
+				for _, got := range []LedgerEvent{ev, rows[0]} {
+					if got.CostEstimated != (status == 200) || got.CostPending || got.Microdollars == nil || *got.Microdollars != 0 {
+						t.Errorf("HTTP %d: estimated=%t pending=%t amount=%v", status, got.CostEstimated, got.CostPending, got.Microdollars)
+					}
 				}
 			}
 		})

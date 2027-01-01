@@ -211,3 +211,64 @@ func TestEstimatedCostAfterInterruption(t *testing.T) {
 		}
 	}
 }
+
+func TestEstimatedCostAccountScope(t *testing.T) {
+	eachLedger(t, func(t *testing.T, e *env) {
+		row := estimateRows()[1]
+		row.Attempts[0].ConnectionID = "backup"
+		row.Attempts = append([]meter.Attempt{{Status: "error", HTTPStatus: 429, ConnectionID: "first"}}, row.Attempts...)
+		recordRequests(t, e, row)
+		for _, q := range []string{"attempt_account=first", "attempt_account=first&cost=not_billed"} {
+			page := listRequests(t, e, q)
+			if !slices.Equal(requestIDs(page.Rows), []string{"canceled"}) || page.Summary.EstimatedRequests != 0 {
+				t.Errorf("%s: filtered %v, estimates %d", q, requestIDs(page.Rows), page.Summary.EstimatedRequests)
+			}
+			for _, b := range page.Summary.Buckets {
+				if b.EstimatedRequests != 0 {
+					t.Errorf("unexpected estimate for refused attempt: %+v", b)
+				}
+			}
+		}
+		if page := listRequests(t, e, "attempt_account=first&cost=estimated"); page.Matched != 0 {
+			t.Error("the refused attempt matched an estimate")
+		}
+		if page := listRequests(t, e, "cost=estimated"); page.Matched != 1 || page.Summary.EstimatedRequests != 1 {
+			t.Error("the request lost its estimate")
+		}
+	})
+}
+
+func TestEstimatedCostRefusal(t *testing.T) {
+	eachLedger(t, func(t *testing.T, e *env) {
+		rows, _ := wordRows(time.Now().UTC().Add(-time.Minute))
+		for _, row := range rows {
+			if row.RequestID != "provider-429" && row.RequestID != "imported" {
+				continue
+			}
+			if row.RequestID == "provider-429" {
+				row.Microdollars, row.Currency, row.PriceSource, row.CostPending = new(int64), "USD", "rate_card", false
+			}
+			row.CostEstimated = true
+			recordRequests(t, e, row)
+		}
+		if page := listRequests(t, e, "cost=not_billed"); page.Matched != 2 || page.Summary.EstimatedRequests != 0 {
+			t.Errorf("not billed: matched %d, estimates %d", page.Matched, page.Summary.EstimatedRequests)
+		}
+		statsSession(t, e)
+		for path, prefix := range map[string]string{"/admin/api/usage/export.csv": "x_tollarch_", "/admin/api/audit.csv": ""} {
+			response := limitsResponse(e, "GET", path, "alice", "", "")
+			lines, err := csv.NewReader(strings.NewReader(response.Body.String())).ReadAll()
+			if response.Code != 200 || err != nil || len(lines) != 3 {
+				t.Fatalf("%s: HTTP %d, %d lines, %v", path, response.Code, len(lines), err)
+			}
+			col, ok := indexCSVColumns(lines[0])[prefix+"cost_estimated"]
+			if !ok || lines[1][col] != "false" || lines[2][col] != "false" {
+				t.Errorf("%s: expected two unmarked refusals", path)
+			}
+		}
+		usage, err := e.g.Ledger.AggregateUsage(t.Context(), meter.UsageFilter{UserIDs: []string{"bob"}})
+		if err != nil || usage.Total.RequestCount != 2 || usage.Total.EstimatedRequests != 0 {
+			t.Errorf("summed %d estimates among %d refusals, %v", usage.Total.EstimatedRequests, usage.Total.RequestCount, err)
+		}
+	})
+}

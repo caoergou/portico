@@ -479,7 +479,13 @@ func (g *Gateway) audit(ctx context.Context, f auditFilter) (auditPage, error) {
 			if f.inWindow(whole.Time) {
 				funding.add(measures, false)
 			}
-			estimated := measures.CostEstimated && costVerdict(measures) == costEstimated
+			// Count estimates on the same selection as the cost filter. A
+			// refusal by one account cannot inherit a backup's estimate.
+			selected := r
+			if f.subscription != "" {
+				selected = measures
+			}
+			estimated := selected.CostEstimated && costVerdict(selected) == costEstimated
 			all = append(all, auditMatch{ref, r.Time, auditResult(whole, f.attemptAccount), estimated})
 		} else if unread && usagePrincipalKind(r.PrincipalKind, r.User) == access.PrincipalKindService {
 			incomplete = true

@@ -327,8 +327,23 @@ func (r *Row) prepareCost() {
 		}
 	}
 	if r.CostEstimated {
-		_, _, r.CostEstimated = r.SettledAmount()
+		micros, _, ok := r.SettledAmount()
+		r.CostEstimated = ok && canMarkEstimate(micros, r.Status, r.PriceSource, r.Dims, r.Attempts)
 	}
+}
+
+// A measured output can round to zero. A local refusal or a series of
+// unsuccessful responses without usage has no output to estimate.
+func canMarkEstimate(micros int64, status, source string, dims []Dim, attempts []Attempt) bool {
+	if status == "denied" || source == "no_egress" || (Row{Dims: dims}).HasUnpricedSearch() {
+		return false
+	}
+	if micros != 0 || len(dims) > 0 || len(attempts) == 0 {
+		return true
+	}
+	return slices.ContainsFunc(attempts, func(a Attempt) bool {
+		return len(a.Dims) > 0 || a.HTTPStatus >= 200 && a.HTTPStatus < 300
+	})
 }
 
 // KnownPriceSource reports whether a stored price source names a real price.

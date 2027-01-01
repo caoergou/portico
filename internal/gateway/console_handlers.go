@@ -902,6 +902,7 @@ func (g *Gateway) handleAuditCSV(w http.ResponseWriter, r *http.Request) {
 				rec = append(rec, "")
 			}
 		}
+		verdict := costVerdict(row)
 		rec = append(rec,
 			sanitizeCSVCell(row.RequestedModel),
 			sanitizeCSVCell(row.UpstreamModel),
@@ -909,13 +910,13 @@ func (g *Gateway) handleAuditCSV(w http.ResponseWriter, r *http.Request) {
 			sanitizeCSVCell(row.Client),
 			sanitizeCSVCell(row.ClientVersion),
 			sanitizeCSVCell(row.ClientIP),
-			sanitizeCSVCell(costVerdict(row)),
+			sanitizeCSVCell(verdict),
 			sanitizeCSVCell(row.Origin),
 			sanitizeCSVCell(row.Tested),
 		)
 		src := requestFunding(row)
 		estimate, estimateCurrency := subscriptionEstimateCSV(row, src)
-		rec = append(rec, sanitizeCSVCell(src.Mode), sanitizeCSVCell(src.SubscriptionID), sanitizeCSVCell(src.Label), estimate, estimateCurrency, subscriptionIDs(row), sanitizeCSVCell(f.subscription), selectedDeployments(row, f.subscription), strconv.FormatBool(row.CostEstimated))
+		rec = append(rec, sanitizeCSVCell(src.Mode), sanitizeCSVCell(src.SubscriptionID), sanitizeCSVCell(src.Label), estimate, estimateCurrency, subscriptionIDs(row), sanitizeCSVCell(f.subscription), selectedDeployments(row, f.subscription), strconv.FormatBool(verdict == costEstimated))
 		_ = cw.Write(rec)
 	}
 	cw.Flush()

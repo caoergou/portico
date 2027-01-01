@@ -682,7 +682,7 @@ func (l *Ledger) SettleAttempt(ctx context.Context, s AttemptSettlement) error {
 			// the ordinary settlement write, including on SQLite where
 			// each updated column requires an authorization callback.
 			mark := ""
-			if s.CostEstimated && !costPending {
+			if s.markEstimate(microPtr, costPending) {
 				mark = ", cost_estimated = 1"
 			}
 			args := []any{
@@ -917,7 +917,7 @@ func (l *Ledger) SettleAttempt(ctx context.Context, s AttemptSettlement) error {
 	cur.Currency = currency
 	cur.PriceSource = priceSource
 	cur.CostPending = costPending
-	cur.CostEstimated = s.CostEstimated && !costPending
+	cur.CostEstimated = s.markEstimate(microPtr, costPending)
 	cur.LatencyMS = s.LatencyMS
 	cur.ErrorCode = s.ErrorCode
 	cur.Refusal = s.Refusal
@@ -932,6 +932,10 @@ func (l *Ledger) SettleAttempt(ctx context.Context, s AttemptSettlement) error {
 	l.keep(row)
 	l.keepExchanges(cur.RequestID, s.Attempts)
 	return nil
+}
+
+func (s AttemptSettlement) markEstimate(micros *int64, pending bool) bool {
+	return s.CostEstimated && !pending && micros != nil && canMarkEstimate(*micros, s.Status, s.PriceSource, s.Dims, s.Attempts)
 }
 
 func isValidSettlementStatus(status string) bool {
