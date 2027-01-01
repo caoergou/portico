@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"net/http"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -136,4 +137,54 @@ func TestModelDisabledAtStaysUnknownAfterReplacingLegacyRoute(t *testing.T) {
 		t.Fatal("no time for a new disable")
 	}
 	dsCheckDisabledAt(t, "after a real switch", dsAlert(dsFlowBody(t, e, admin), "rows", "model-b"), route.DisabledAt)
+}
+
+func TestProviderDisabledAtMatchesArchiveOnAdvancingClock(t *testing.T) {
+	catalogTestSealKey(t)
+	e, admin, _ := newVaultTestEnv(t, t.TempDir(), true)
+	var ticks atomic.Int64
+	start := time.Date(2026, 12, 31, 9, 0, 0, 0, time.UTC)
+	e.g.SetRouterClock(func() time.Time { return start.Add(time.Duration(ticks.Add(1)) * time.Minute) })
+	rowAccount(t, e, admin, "rows", newSupplierUpstream(t).URL+"/v1")
+	actor := e.g.defaultAuditActor()
+	if err := e.g.switchSupplier(refsOf(t, e, "rows", "model-a"), false, actor); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.g.archiveRoutes(refsOf(t, e, "rows", "model-b"), actor); err != nil {
+		t.Fatal(err)
+	}
+	var archived *time.Time
+	for _, d := range mustConnection(t, e, "rows").Deployments {
+		if d.ID == "rows-b-chat" {
+			archived = d.archivedAt
+		}
+	}
+	if archived == nil {
+		t.Fatal("last route missing archive time")
+	}
+	dsCheckDisabledAt(t, "after archive", dsProvider(t, dsFlowBody(t, e, admin), "rows"), archived)
+}
+
+func TestProviderDisabledAtMatchesCreationOnAdvancingClock(t *testing.T) {
+	catalogTestSealKey(t)
+	e, admin, _ := newVaultTestEnv(t, t.TempDir(), true)
+	var ticks atomic.Int64
+	start := time.Date(2026, 12, 31, 9, 0, 0, 0, time.UTC)
+	e.g.SetRouterClock(func() time.Time { return start.Add(time.Duration(ticks.Add(1)) * time.Minute) })
+	code, view, raw := e.doAdminCookie(http.MethodPost, "/admin/api/connections", admin, map[string]any{
+		"id": "created-off", "name": "Created off", "base_url": "https://relay.example.test/v1", "provider": "custom-relay",
+		"proxy": "direct", "api_key": "test-off-only",
+		"deployments": []map[string]any{{"id": "route-off", "name": "Off", "public_model": "model-a", "upstream_model": "model-a", "protocol": "openai-chat", "enabled": false}},
+	})
+	if code != http.StatusCreated {
+		t.Fatal(code, raw)
+	}
+	c := mustConnection(t, e, "created-off")
+	if c.createdAt.IsZero() {
+		t.Fatal("missing account creation time")
+	}
+	dsCheckDisabledAt(t, "route created off", viewDeployment(t, view, "route-off"), &c.createdAt)
+	body := dsFlowBody(t, e, admin)
+	dsCheckDisabledAt(t, "account created off", dsProvider(t, body, c.ID), &c.createdAt)
+	dsCheckDisabledAt(t, "model created off", dsAlert(body, c.ID, "model-a"), &c.createdAt)
 }

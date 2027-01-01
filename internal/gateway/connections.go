@@ -1478,7 +1478,12 @@ func (g *Gateway) commitRoutingRename(conns []Connection, proxies map[string]sav
 	trackDisabledSets(g.channels.connections, conns, now)
 	for i := range conns {
 		if conns[i].createdAt.IsZero() {
+			// A new account created off starts at the same instant as
+			// its initial routes, even if validation crossed a clock tick.
 			conns[i].createdAt = now
+			if at, ok := conns[i].disabledSince[""]; ok {
+				conns[i].createdAt = at
+			}
 		}
 	}
 	rows, err := projectChannels(conns, proxies)

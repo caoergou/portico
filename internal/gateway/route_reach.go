@@ -259,11 +259,12 @@ func trackDisabledSets(before, after []Connection, now time.Time) {
 		old := prior[c.ID]
 		was := enabled(old)
 		// An ordinary switch has already stamped the route. Use that same
-		// instant for all affected sets. A route that merely moved retains
+		// instant for all affected sets, including when archiving the last
+		// live route. A route that merely moved retains
 		// its own older timestamp and cannot date the set transition.
 		stopped := make(map[string]time.Time)
 		for _, d := range c.Deployments {
-			if d.Enabled || d.archivedAt != nil || d.DisabledAt == nil {
+			if d.Enabled || d.DisabledAt == nil {
 				continue
 			}
 			if on, existed := previouslyOn[d.ID]; existed && !on {
