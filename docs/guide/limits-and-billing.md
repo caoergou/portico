@@ -117,6 +117,8 @@ Open **Request records** → **Billing** (`/traces?view=billing`) to reconcile a
 
 Choose **Billing state** or select a count below **Settled total**. For example, select **Not settled yet** to find finished requests whose charges are still unknown. Select the same count again to remove that filter. The group totals and **Export CSV** cover all matching requests across every page. **Known zero** excludes requests covered by subscriptions.
 
+If a stream stops after you receive output, Tollarch uses the provider's counts first. When a count is missing, it can estimate the charge from measurable input and the output delivered so far at the model's price. An estimate counts toward spending limits and releases the hold. Your request still shows that it was interrupted. Hidden reasoning, cache discounts and output generated after you disconnect can make the provider's bill differ. If no output arrived or a missing count or price cannot be established, there is no estimate. Earlier requests are unchanged.
+
 Choose **Estimated** to see which charges in the settled total include an estimate. Match each request ID to the CSV column `x_tollarch_cost_estimated`. A value of `true` means the amount already counts toward the total. Do not add it again. Request records, My usage, member details and Task sessions also identify estimates. A charge that is still unknown stays outside the settled total.
 
 **Subscription estimate** shows the metered value of subscription use alongside the settled amount. It stays separate from the bill. Check the same estimate for a billing group or an individual request. The group and period estimates cover every page. An incomplete estimate is unavailable. The FOCUS CSV has separate columns for the estimated amount and currency.

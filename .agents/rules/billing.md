@@ -24,6 +24,9 @@ Terms: **usage** is what an upstream reported (`pricing.Usage`); a **dim** is on
 
 - Price it, record it on its own attempt, set `X-Should-Retry: false`, and leave the attempt loop.
 - A usage object in unknown units, a truncated error body, or a transport failure after connecting is `unknown`: status `unknown`, cost pending, no further attempt.
+- For the interrupted stream exception in INV-03, count output only after a successful downstream write. Keep no content after parsing. Preserve the original receipt for routing and retry decisions. Fill only absent token counts in a separate pricing input, using measurable text and the rates of the actual attempt. Reported zero counts remain zero.
+- Mark the settled amount `cost_estimated` only when the local counts contributed. Keep the failed or aborted outcome. Use the same settlement, hold release, currency, rollups and limit checks as a reported charge. No output means no estimate. An unmeasurable input without an input receipt, a missing price, or an uncertain acceptance cannot justify an estimate.
+- Check: `TestInterruptedUsageAcrossProtocols`, `TestInterruptedUsageReceipts`, `TestInterruptedEstimateCountsAgainstLimits`.
 - Check: `TestManagedFailoverHonorsErrorUsageAcrossProtocols`, `TestErrorReceiptBoundsAndUnknownUsage`, `TestManagedFailoverPreservesUnconfirmedAcceptance`.
 
 ## B4 One request, one row
