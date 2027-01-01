@@ -532,8 +532,9 @@ func (l *Ledger) EachPersonalKey(ctx context.Context, user, key string, from, to
 
 // CostSummary preserves known subtotals when some requests still lack prices or usage.
 type CostSummary struct {
-	Cost            map[string]float64 `json:"cost"`
-	PendingCostRows int                `json:"pending_cost_rows"`
+	Cost              map[string]float64 `json:"cost"`
+	PendingCostRows   int                `json:"pending_cost_rows"`
+	EstimatedRequests int                `json:"estimated_requests,omitempty"`
 }
 
 func (s *CostSummary) Add(amount CostSummary) {
@@ -544,6 +545,7 @@ func (s *CostSummary) Add(amount CostSummary) {
 		s.Cost[currency] += cost
 	}
 	s.PendingCostRows += amount.PendingCostRows
+	s.EstimatedRequests += amount.EstimatedRequests
 }
 
 // A legacy row can have a final status and a cleared pending flag even
@@ -600,6 +602,8 @@ func (r Row) CostSummary() CostSummary {
 	s := CostSummary{Cost: map[string]float64{}}
 	if !r.CostSettled() || r.HasUnpricedSearch() {
 		s.PendingCostRows = 1
+	} else if r.CostEstimated {
+		s.EstimatedRequests = 1
 	}
 	if r.Status == "pending" {
 		return s
