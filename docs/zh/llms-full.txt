@@ -4442,12 +4442,14 @@ Requests that Tollarch did not send do not count, and neither do administrators'
 | `working` | The latest result of its models is a success. |
 | `untested` | No result in 30 days. |
 
-While `state` is `disabled`, `disabled_at` holds when the account last became
-fully off: the latest recorded disable time among its routes that were ever
-enabled. A route created off later does not move it. An account whose routes
-were never enabled uses the oldest recorded disable time. The field is absent
-when the time is unknown, for example for disabled routes saved by an older
-version.
+While `state` is `disabled`, `disabled_at` gives the start of the account's
+current period with all routes off. This can be the time the last active
+route was disabled, archived or moved to another account. For an account
+created with all routes off it is the creation time. Adding an inactive
+route or removing a route that was already off does not reset the time.
+The field is absent if the transition was never recorded, even if all the
+original routes have since been replaced. The same rule applies to a model
+on an account.
 
 `requests`, `failures`, `failure_rate`, `top_cause` and `top_cause_count` are the figures of the last 24 hours, and `p50_latency_ms` and `p95_latency_ms` how long the calls took, from 20 requests on. `status=provider_failure` in `GET /admin/api/audit`, with the `account`, `type=model` and the `from` and `to` of the verdict, lists exactly the requests of `failures`; `provider_model` narrows the list to one model of the account. A model provider from the configuration file has `from_config: true`. Removing a required key leaves the provider visible as `credential_error` while it has results in the last 30 days, unless its manifest is removed from the configuration. Without a counted request in the last 24 hours, the gateway uses the last 30 days of results for the state alone. No result in 30 days means `untested`. If the records cannot be read it is `unknown`.
 

@@ -392,17 +392,13 @@ func accountState(account string, rows []Channel, statuses map[string]channelSta
 	return state, until
 }
 
-// The last active route may have been archived. It no longer appears in
-// routing or model alerts, but still records when the account went off.
-func accountDisabledSince(c Connection) *time.Time {
-	if at, ok := c.disabledSince[""]; ok {
+// An absent entry can mean the account was already off before the
+// gateway started recording transitions. Its current routes cannot date it.
+func (c Connection) disabledAt(model string) *time.Time {
+	if at, ok := c.disabledSince[model]; ok {
 		return &at
 	}
-	routes := make([]reachRoute, 0, len(c.Deployments))
-	for _, d := range c.Deployments {
-		routes = append(routes, reachRoute{Enabled: d.Enabled, DisabledAt: d.DisabledAt, everEnabled: d.EverEnabled})
-	}
-	return routesDisabledSince(routes)
+	return nil
 }
 
 // judgeProviders gives the verdict. rows are the routes with their statuses,
@@ -422,7 +418,7 @@ func (g *Gateway) judgeProviders(conns []Connection, rows []Channel, statuses ma
 		if p.State, p.CooldownUntil = accountState(c.ID, rows, statuses); p.State == "" {
 			p.judge(cmp.Or(result.Status, supplierUnknown), views)
 		} else if p.State == supplierDisabled {
-			p.DisabledAt = accountDisabledSince(c)
+			p.DisabledAt = c.disabledAt("")
 		}
 		v.Providers = append(v.Providers, p)
 	}

@@ -80,3 +80,60 @@ func TestProviderDisabledAtSharesRouteSnapshot(t *testing.T) {
 		})
 	}
 }
+
+func TestModelDisabledAtStaysUnknownAfterReplacingLegacyRoute(t *testing.T) {
+	catalogTestSealKey(t)
+	dir := t.TempDir()
+	e, admin, _ := newVaultTestEnv(t, dir, true)
+	rowAccount(t, e, admin, "rows", newSupplierUpstream(t).URL+"/v1")
+	dsPutEnabled(t, e, admin, "rows", "rows-b-chat", false)
+	// Simulate an upgrade from before gateway timestamps were recorded.
+	store := e.g.Access.SQLiteStore()
+	for _, query := range []string{"DELETE FROM deployments_disabled_at", "DELETE FROM channel_disabled_at"} {
+		if _, err := store.DB().Exec(query); err != nil {
+			t.Fatal(err)
+		}
+	}
+	restart := func() {
+		t.Helper()
+		if err := e.g.Access.Close(); err != nil {
+			t.Fatal(err)
+		}
+		e, admin, _ = newVaultTestEnv(t, dir, true)
+	}
+	check := func(label string) {
+		t.Helper()
+		alert := dsAlert(dsFlowBody(t, e, admin), "rows", "model-b")
+		if alert["state"] != "disabled" {
+			t.Fatalf("%s: missing disabled alert: %v", label, alert)
+		}
+		dsCheckDisabledAt(t, label, alert, nil)
+	}
+	restart()
+	check("upgraded")
+	conn := mustConnection(t, e, "rows")
+	conn.Deployments = append(conn.Deployments, Deployment{ID: "other-format", Name: "model-b", Protocol: "openai-responses", PublicModel: "model-b", UpstreamModel: "model-b"})
+	if _, err := e.g.saveConnection(conn, false); err != nil {
+		t.Fatal(err)
+	}
+	check("another route created off")
+	conn = mustConnection(t, e, "rows")
+	for i, d := range conn.Deployments {
+		if d.ID == "rows-b-chat" {
+			conn.Deployments[i].PublicModel = "other"
+		}
+	}
+	if _, err := e.g.saveConnection(conn, false); err != nil {
+		t.Fatal(err)
+	}
+	check("original route moved")
+	restart()
+	check("restarted")
+	dsPutEnabled(t, e, admin, "rows", "other-format", true)
+	dsPutEnabled(t, e, admin, "rows", "other-format", false)
+	route := liveDeployments(t, e, "rows", "model-b")[0]
+	if route.DisabledAt == nil {
+		t.Fatal("no time for a new disable")
+	}
+	dsCheckDisabledAt(t, "after a real switch", dsAlert(dsFlowBody(t, e, admin), "rows", "model-b"), route.DisabledAt)
+}

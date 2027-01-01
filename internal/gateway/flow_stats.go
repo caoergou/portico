@@ -401,18 +401,21 @@ func (g *Gateway) handleFlowStats(w http.ResponseWriter, r *http.Request) {
 // flowAlerts reports, per account and public model, the worst state that keeps
 // routing away from a route, and which member requests fail because of it.
 func (g *Gateway) flowAlerts(conns []Connection, rows []Channel, now time.Time, recentFailed map[string]int) []flowAlert {
-	since := map[string]map[string]time.Time{}
+	accounts := map[string]*Connection{}
 	names := map[string]string{}
-	for _, c := range conns {
-		since[c.ID] = c.disabledSince
+	for i := range conns {
+		c := &conns[i]
+		accounts[c.ID] = c
 		names[c.ID] = c.Name
 	}
 	reach := newRouteReach(channelRoutes(rows), g.routerHealth(rows, true), g.slotList())
 	reach.permitted = g.routeAvailability(context.Background(), rows)
 	alerts := buildFlowAlerts(reach, names, now, recentFailed)
 	for i, a := range alerts {
-		if at, ok := since[a.Connection][a.Model]; ok && a.State == "disabled" {
-			alerts[i].DisabledAt = &at
+		if account := accounts[a.Connection]; account != nil && a.State == "disabled" {
+			// A continuously disabled legacy model can lose its oldest
+			// route to an archive or rename. Its start is still unknown.
+			alerts[i].DisabledAt = account.disabledAt(a.Model)
 		}
 	}
 	return alerts
