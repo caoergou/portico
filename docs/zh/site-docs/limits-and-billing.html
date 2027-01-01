@@ -202,6 +202,7 @@
 </summary>
 <p>在 <strong>请求记录</strong> → <strong>计费</strong>（<code>/traces?view=billing</code>）中按所选时区核对账期。选择时间范围和筛选条件（计费分组、<strong>未分配</strong>、成员或服务账号，以及是否包含管理员测试）。只看一个任务时，在 <strong>请求明细</strong> 表中点击它的 ID，CSV 的 <code>x_tollarch_run_id</code> 列是同一个值。查看各计费分组按计费币种分列的已结算合计，再点 <strong>导出 CSV</strong> 下载与当前筛选完全一致的 FinOps FOCUS v1.3 账单。<strong>系统设置</strong> → <strong>实例与认证</strong> → <strong>导出 CSV</strong> → <strong>账单（FOCUS）</strong> 则导出整个网关不按月份筛选的全量账单。仅向获准人员提供相应明细。</p>
 <p>打开 <strong>计费状态</strong> 筛选，或直接点 <strong>已结算合计</strong> 下方的笔数。例如，点 <strong>待确认</strong> 的笔数，就能找到已结束但费用仍未知的请求。再点一次可取消该筛选。分组汇总和 <strong>导出 CSV</strong> 都包含所有符合条件的请求，涵盖全部分页。<strong>已知零费用</strong> 不含订阅覆盖的请求。</p>
+<p>收到输出后流式请求中断时，Tollarch 优先使用供应商已报告的用量。缺少用量时，可以按能计量的输入、已经转发的输出和模型价格估算费用。估算费用计入适用的消费限额，预留随结算释放，请求仍显示中断。隐藏推理、缓存折扣和断开后继续生成的内容都可能让实际账单与估算有差异。没有收到输出、无法计量缺失的用量或缺少价格时，不做估算。历史记录保持不变。</p>
 <p>选择<strong>估算</strong>，可查看已结算合计里哪些费用含有估算金额。按请求 ID 核对 CSV 的 <code>x_tollarch_cost_estimated</code> 列。值为 <code>true</code> 表示金额已经计入合计，无需再加一次。请求记录、我的用量、成员详情和任务会话也会标明估算。仍未知的费用不计入已结算合计。</p>
 <p><strong>订阅预估</strong>按当时的模型按量价折算订阅用量，与已结算金额分开显示。选择计费分组或打开一笔请求，可核对相应的预估值。分组和账期小计覆盖全部页面，资料不完整时不显示部分金额。FOCUS CSV 的预估金额和币种各有独立列。</p>
 <ol>

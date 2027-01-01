@@ -1807,6 +1807,7 @@ func (geminiProtocolCodec) DecodeStream(ctx context.Context, r io.Reader, state 
 	}
 
 	err := readSSE(tracker, 32<<20, func(data, frame []byte) (bool, error) {
+		searchReport(ctx).observeStreamReceipt(ProtocolGemini, data)
 		if len(data) == 0 {
 			ev := CanonicalStreamEvent{Kind: StreamEventKeepAlive, OriginProtocol: ProtocolGemini, RawFrame: slices.Clone(frame)}
 			verifier.Observe(ev)

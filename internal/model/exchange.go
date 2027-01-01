@@ -35,8 +35,9 @@ const exchangeBodyLimit = 64 << 10
 // attempt is recorded. It leaves this type through Evidence, cleaned, and
 // through ProviderMessage for tests.
 type Exchange struct {
-	keepAll  bool
-	searches searchReceipt
+	keepAll       bool
+	searches      searchReceipt
+	streamReceipt streamReceiptCheck
 
 	mu          sync.Mutex
 	memberText  any      // the client's request, for comparison only
@@ -125,6 +126,7 @@ func (ex *Exchange) start(m *manifest.Manifest, req *http.Request) {
 	ex.canceled = false
 	ex.connected, ex.sent, ex.replied, ex.proto, ex.header = nil, nil, nil, "", nil
 	ex.searches = searchReceipt{}
+	ex.streamReceipt = streamReceiptCheck{}
 	ex.started = time.Now()
 	ex.outbound = newOutbound(m, req)
 	ex.endpoint = ex.outbound.path

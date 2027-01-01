@@ -2129,6 +2129,7 @@ func (messagesProtocolCodec) DecodeStream(ctx context.Context, r io.Reader, stat
 	sameDialect := state != nil && state.OriginProtocol == ProtocolMessages && state.TargetProtocol == ProtocolMessages
 
 	err := readSSE(r, maxMessagesSSEFrameBytes, func(data, frame []byte) (bool, error) {
+		searchReport(ctx).observeStreamReceipt(ProtocolMessages, data)
 		if len(data) == 0 {
 			ev := CanonicalStreamEvent{Kind: StreamEventKeepAlive, OriginProtocol: ProtocolMessages, RawFrame: slices.Clone(frame)}
 			verifier.Observe(ev)

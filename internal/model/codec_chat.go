@@ -1197,6 +1197,7 @@ func (chatProtocolCodec) DecodeStream(ctx context.Context, r io.Reader, state *I
 	}
 
 	err := readSSE(r, 32<<20, func(data, frame []byte) (bool, error) {
+		searchReport(ctx).observeStreamReceipt(ProtocolChat, data)
 		if len(data) == 0 {
 			ev := CanonicalStreamEvent{Kind: StreamEventKeepAlive, OriginProtocol: ProtocolChat, RawFrame: slices.Clone(frame)}
 			verifier.Observe(ev)

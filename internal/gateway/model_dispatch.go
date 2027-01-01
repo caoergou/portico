@@ -2043,6 +2043,11 @@ func (g *Gateway) dispatchModel(w http.ResponseWriter, r *http.Request, q *model
 			}
 			g.RecordTrafficAdmission(string(trafficClass), "admitted")
 			a = newAttempt(w)
+			var delivered *model.StreamOutputCounter
+			if qAttempt.stream {
+				delivered = model.NewStreamOutputCounter(string(qAttempt.api))
+				a.w = countedStream{ResponseWriter: w, output: delivered}
+			}
 			a.hideProviders = !showProviders
 			a.guardResult = guardRes
 			a.restoreMap = restoreMap
@@ -2115,9 +2120,19 @@ func (g *Gateway) dispatchModel(w http.ResponseWriter, r *http.Request, q *model
 				}
 			}
 			finishedAt := g.router().nowTime()
-			dims, microPtr, currency, priceSource, costPending, tierApplied := priceAttemptWithTier(c, rates.at(finishedAt), u)
 			terms := qAttempt.searchTerms(c)
 			count, reported := exchange.Searches()
+			effective := rates.at(finishedAt)
+			priced, estimated := u, false
+			if delivered != nil && err != nil && a.status >= 200 && a.status < 300 && !terms.requested && count == 0 && !errors.Is(err, model.ErrAcceptanceUnknown) && exchange.CanEstimateStreamUsage(u) {
+				priced, estimated = qAttempt.interruptedUsage(u, delivered.Tokens())
+			}
+			dims, microPtr, currency, priceSource, costPending, tierApplied := priceAttemptWithTier(c, effective, priced)
+			if estimated && (costPending || microPtr == nil) {
+				dims, microPtr, currency, priceSource, costPending, tierApplied = priceAttemptWithTier(c, effective, u)
+				estimated = false
+			}
+			call.costEstimated = estimated
 			if count > 0 || reported || len(u) > 0 || !noChargeAttempt(status, err) {
 				dims, microPtr = terms.settleReceipt(dims, microPtr, currency, count, reported)
 			}
@@ -2644,6 +2659,7 @@ func (g *Gateway) settleCallAttempt(ctx context.Context, p *access.Principal, ca
 		Currency:           currency,
 		PriceSource:        priceSource,
 		CostPending:        costPending,
+		CostEstimated:      call.costEstimated,
 		ContextTierApplied: call.contextTierApplied,
 		LatencyMS:          time.Since(call.Started).Milliseconds(),
 		ErrorCode:          errCode,

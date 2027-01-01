@@ -103,6 +103,7 @@ func readMessagesStream(r io.Reader, emit func(messageEvent, []byte) error) (pri
 func readMessagesStreamWithReport(r io.Reader, report *Exchange, emit func(messageEvent, []byte) error) (pricing.Usage, error) {
 	var usage anthropicUsage
 	err := readSSE(r, maxMessagesSSEFrameBytes, func(data, frame []byte) (bool, error) {
+		report.observeStreamReceipt(ProtocolMessages, data)
 		var e messageEvent
 		if len(data) > 0 {
 			if err := json.Unmarshal(data, &e); err != nil || e.Type == "" {

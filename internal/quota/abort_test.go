@@ -31,8 +31,16 @@ func (w abortOnFrame) Write(b []byte) (int, error) {
 }
 
 func TestCanceledStreamSettlesKnownUsage(t *testing.T) {
-	for _, known := range []bool{true, false} {
-		t.Run(fmt.Sprintf("usage=%t", known), func(t *testing.T) {
+	for _, tc := range []struct {
+		name, frame string
+		amount      sql.NullInt64
+		estimated   bool
+	}{
+		{"reported", `{"choices":[],"usage":{"prompt_tokens":75,"completion_tokens":25}}`, sql.NullInt64{Int64: 100, Valid: true}, false},
+		{"before text", `{"choices":[{"index":0,"delta":{"role":"assistant"}}]}`, sql.NullInt64{}, false},
+		{"estimated", `{"choices":[{"index":0,"delta":{"content":"first"}}]}`, sql.NullInt64{Int64: 4, Valid: true}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			var hits atomic.Int64
 			release := make(chan struct{})
 			up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -41,11 +49,7 @@ func TestCanceledStreamSettlesKnownUsage(t *testing.T) {
 					return
 				}
 				w.Header().Set("Content-Type", "text/event-stream")
-				frame := `{"choices":[{"index":0,"delta":{"content":"first"}}]}`
-				if known {
-					frame = `{"choices":[],"usage":{"prompt_tokens":75,"completion_tokens":25}}`
-				}
-				fmt.Fprintf(w, "data: %s\n\n", frame)
+				fmt.Fprintf(w, "data: %s\n\n", tc.frame)
 				w.(http.Flusher).Flush()
 				<-release
 			}))
@@ -67,18 +71,23 @@ func TestCanceledStreamSettlesKnownUsage(t *testing.T) {
 			st := g.Access.SQLiteStore()
 			var amount sql.NullInt64
 			var status string
-			var pending bool
+			var pending, estimated bool
 			var held int
-			if err := st.DB().QueryRow(`SELECT microdollars,status,cost_pending,(SELECT count(*) FROM quota_reservations WHERE request_id=?) FROM ledger_events WHERE request_id=?`, id, id).Scan(&amount, &status, &pending, &held); err != nil {
+			if err := st.DB().QueryRow(`SELECT microdollars,status,cost_pending,cost_estimated,(SELECT count(*) FROM quota_reservations WHERE request_id=?) FROM ledger_events WHERE request_id=?`, id, id).Scan(&amount, &status, &pending, &estimated, &held); err != nil {
 				t.Fatal(err)
 			}
-			if status != "aborted" || amount.Valid != known || known && amount.Int64 != 100 || pending == known || (held == 0) != known {
-				t.Fatalf("status=%s amount=%v pending=%t held=%d", status, amount, pending, held)
+			if status != "aborted" || amount != tc.amount || estimated != tc.estimated || pending == tc.amount.Valid || (held == 0) != tc.amount.Valid {
+				t.Fatalf("status=%s amount=%v pending=%t estimated=%t held=%d", status, amount, pending, estimated, held)
 			}
-			if next := send(h, nextBody, ctx); next.Code != 402 || hits.Load() != 1 {
+			wantCode, wantHits := http.StatusPaymentRequired, int64(1)
+			if tc.estimated {
+				// The same request fits after the smaller estimated charge.
+				wantCode, wantHits = http.StatusOK, 2
+			}
+			if next := send(h, nextBody, ctx); next.Code != wantCode || hits.Load() != wantHits {
 				t.Fatalf("next status=%d, hits=%d, body=%s", next.Code, hits.Load(), next.Body)
 			}
-			if !known {
+			if !tc.amount.Valid {
 				var settled string
 				if err := st.DB().QueryRow(`SELECT settled_at FROM ledger_events WHERE request_id=?`, id).Scan(&settled); err != nil {
 					t.Fatal(err)

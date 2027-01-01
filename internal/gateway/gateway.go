@@ -147,6 +147,7 @@ type Call struct {
 	native             nativeCost
 	priceSource        string
 	costPending        bool
+	costEstimated      bool
 	quotaUse           map[string]float64 // what a failed call takes from the daily quotas
 	contextTierApplied int
 	archiveSession     *archive.CaptureSession
@@ -356,7 +357,7 @@ func (g *Gateway) installBuiltins() {
 				RequestedModel: c.RequestedModel, SlotRevision: c.slotRevision, UpstreamModel: c.UpstreamModel,
 				LatencyMS: time.Since(c.Started).Milliseconds(), Upload: meter.UploadFrom(ctx), Dims: c.Dims, Attempts: c.Attempts, Skipped: c.Skipped,
 				PrincipalKind: c.Principal.LedgerKind(), QuotaExempt: c.quotaExempt,
-				Microdollars: c.microdollars, Currency: c.currency, PriceSource: c.priceSource, CostPending: c.costPending,
+				Microdollars: c.microdollars, Currency: c.currency, PriceSource: c.priceSource, CostPending: c.costPending, CostEstimated: c.costEstimated,
 				ContextTierApplied: c.contextTierApplied,
 			}
 			if g.PublicDemo != nil {
