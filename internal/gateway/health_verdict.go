@@ -392,12 +392,12 @@ func accountState(account string, rows []Channel, statuses map[string]channelSta
 	return state, until
 }
 
-func accountDisabledSince(account string, rows []Channel) *time.Time {
-	var routes []reachRoute
-	for _, c := range rows {
-		if c.ConnectionID == account {
-			routes = append(routes, reachRoute{Enabled: c.Enabled, DisabledAt: c.DisabledAt, everEnabled: c.everEnabled})
-		}
+// The last active route may have been archived. It no longer appears in
+// routing or model alerts, but still records when the account went off.
+func accountDisabledSince(c Connection) *time.Time {
+	routes := make([]reachRoute, 0, len(c.Deployments))
+	for _, d := range c.Deployments {
+		routes = append(routes, reachRoute{Enabled: d.Enabled, DisabledAt: d.DisabledAt, everEnabled: d.EverEnabled})
 	}
 	return routesDisabledSince(routes)
 }
@@ -419,7 +419,7 @@ func (g *Gateway) judgeProviders(conns []Connection, rows []Channel, statuses ma
 		if p.State, p.CooldownUntil = accountState(c.ID, rows, statuses); p.State == "" {
 			p.judge(cmp.Or(result.Status, supplierUnknown), views)
 		} else if p.State == supplierDisabled {
-			p.DisabledAt = accountDisabledSince(c.ID, rows)
+			p.DisabledAt = accountDisabledSince(c)
 		}
 		v.Providers = append(v.Providers, p)
 	}

@@ -425,3 +425,45 @@ func TestLegacyChannelDisabledAt(t *testing.T) {
 	}
 	dsCheckDisabledAt(t, "legacy disabled again", obj, &t4)
 }
+
+func TestProviderDisabledAtSurvivesArchivingLastModel(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		stopFirst bool
+	}{{"archive while on", false}, {"archive after stopping", true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			catalogTestSealKey(t)
+			dir := t.TempDir()
+			e, admin, _ := newVaultTestEnv(t, dir, true)
+			now := time.Date(2026, 12, 31, 8, 0, 0, 0, time.UTC)
+			e.g.SetRouterClock(func() time.Time { return now })
+			up := newSupplierUpstream(t)
+			rowAccount(t, e, admin, "rows", up.URL+"/v1")
+			actor := e.g.defaultAuditActor()
+			first, last := now.Add(time.Hour), now.Add(2*time.Hour)
+			now = first
+			if err := e.g.switchSupplier(refsOf(t, e, "rows", "model-a"), false, actor); err != nil {
+				t.Fatal(err)
+			}
+			now = last
+			if tc.stopFirst {
+				if err := e.g.switchSupplier(refsOf(t, e, "rows", "model-b"), false, actor); err != nil {
+					t.Fatal(err)
+				}
+				now = now.Add(time.Hour)
+			}
+			if err := e.g.archiveRoutes(refsOf(t, e, "rows", "model-b"), actor); err != nil {
+				t.Fatal(err)
+			}
+			body := dsFlowBody(t, e, admin)
+			dsCheckDisabledAt(t, "provider", dsProvider(t, body, "rows"), &last)
+			dsCheckDisabledAt(t, "remaining model", dsAlert(body, "rows", "model-a"), &first)
+			if err := e.g.Access.Close(); err != nil {
+				t.Fatal(err)
+			}
+			restarted, admin2, _ := newVaultTestEnv(t, dir, true)
+			restarted.g.SetRouterClock(func() time.Time { return now })
+			dsCheckDisabledAt(t, "after restart", dsProvider(t, dsFlowBody(t, restarted, admin2), "rows"), &last)
+		})
+	}
+}
