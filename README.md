@@ -6,6 +6,8 @@
 
 [简体中文](README.zh-CN.md) · [Website](https://tollarch.itseric.dev/) · [Open the demo](https://tollarch-demo.onrender.com) · [Deploy with AI](#deploy-with-ai) · [Try it locally](#try-tollarch) · [Documentation](#documentation)
 
+The shared demo may take a minute to wake up. Others can see your changes. Data resets regularly. Never enter real keys or personal information.
+
 Connect each provider once and keep its key on the gateway. Teammates use their own Tollarch keys in tools like Claude Code and Codex CLI. A scheduled job uses a service account with an owner.
 
 [![Where does your AI budget go? Follow a request through Tollarch.](docs/media/tollarch-cinetic-poster.png)](https://tollarch.itseric.dev/media/tollarch-cinetic-intro.mp4)
