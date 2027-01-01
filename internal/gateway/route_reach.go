@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"slices"
+	"time"
 
 	"github.com/caoergou/tollarch/internal/pricing"
 )
@@ -12,20 +13,22 @@ import (
 
 // reachRoute is one route as routing sees it.
 type reachRoute struct {
-	ID       string
-	Account  string // the account the route belongs to; its own ID when it has none
-	Name     string
-	Model    string // the public model name members call
-	Enabled  bool
-	Problem  string // a configuration problem that stops the route
-	mode     pricing.BillingMode
-	priority int32
+	ID          string
+	Account     string // the account the route belongs to; its own ID when it has none
+	Name        string
+	Model       string // the public model name members call
+	Enabled     bool
+	DisabledAt  *time.Time
+	everEnabled bool   // see Deployment.EverEnabled
+	Problem     string // a configuration problem that stops the route
+	mode        pricing.BillingMode
+	priority    int32
 }
 
 func channelRoutes(rows []Channel) []reachRoute {
 	out := make([]reachRoute, 0, len(rows))
 	for _, ch := range rows {
-		r := reachRoute{ID: ch.ID, Account: ch.ConnectionID, Name: ch.Name, Model: ch.PublicModel, Enabled: ch.Enabled, mode: ch.billingPolicy.Mode, priority: ch.Priority}
+		r := reachRoute{ID: ch.ID, Account: ch.ConnectionID, Name: ch.Name, Model: ch.PublicModel, Enabled: ch.Enabled, DisabledAt: cloneTimePtr(ch.DisabledAt), everEnabled: ch.everEnabled, mode: ch.billingPolicy.Mode, priority: ch.Priority}
 		if r.Account == "" {
 			r.Account = ch.ID
 		}
@@ -35,6 +38,49 @@ func channelRoutes(rows []Channel) []reachRoute {
 		out = append(out, r)
 	}
 	return out
+}
+
+// routesDisabledSince is when every route in the set became off. Routes that
+// were ever on decide it: the latest recorded disable time counts, and a legacy
+// route without a time was already off before the recorded ones. A set whose
+// routes were all created off has been off since its oldest recorded route.
+// A route still on, or an all-off set with no usable time, has no answer.
+func routesDisabledSince(routes []reachRoute) *time.Time {
+	var latest time.Time
+	anyEver, haveKnown := false, false
+	for _, r := range routes {
+		if r.Enabled {
+			return nil
+		}
+		if !r.everEnabled {
+			continue
+		}
+		anyEver = true
+		if r.DisabledAt != nil && !r.DisabledAt.IsZero() && (!haveKnown || r.DisabledAt.After(latest)) {
+			latest, haveKnown = *r.DisabledAt, true
+		}
+	}
+	if anyEver {
+		if !haveKnown {
+			return nil
+		}
+		at := latest
+		return &at
+	}
+	var earliest time.Time
+	for _, r := range routes {
+		if r.DisabledAt == nil || r.DisabledAt.IsZero() {
+			return nil
+		}
+		if earliest.IsZero() || r.DisabledAt.Before(earliest) {
+			earliest = *r.DisabledAt
+		}
+	}
+	if earliest.IsZero() {
+		return nil
+	}
+	at := earliest
+	return &at
 }
 
 type routeReach struct {
@@ -183,4 +229,72 @@ func (r *routeReach) impact(model string) (directFails bool, fixed []fixedNameRe
 // membersAffected is true when a member's request fails now.
 func membersAffected(directFails bool, fixed []fixedNameReach) bool {
 	return directFails || slices.ContainsFunc(fixed, func(f fixedNameReach) bool { return f.ServedBy == "" })
+}
+
+// A route can leave a model or an account without being switched off. For
+// example, a change of address can move the last enabled route elsewhere.
+// At the routing write, record transitions of the sets that still exist.
+// Route timestamps themselves stay with their routes.
+func trackDisabledSets(before, after []Connection, now time.Time) {
+	enabled := func(c Connection) map[string]bool {
+		sets := make(map[string]bool)
+		for _, d := range c.Deployments {
+			if d.archivedAt != nil {
+				continue
+			}
+			sets[""] = sets[""] || d.Enabled
+			sets[d.PublicModel] = sets[d.PublicModel] || d.Enabled
+		}
+		return sets
+	}
+	prior := make(map[string]Connection, len(before))
+	previouslyOn := make(map[string]bool)
+	for _, c := range before {
+		prior[c.ID] = c
+		for _, d := range c.Deployments {
+			previouslyOn[d.ID] = d.Enabled
+		}
+	}
+	for i, c := range after {
+		old := prior[c.ID]
+		was := enabled(old)
+		// An ordinary switch has already stamped the route. Use that same
+		// instant for all affected sets, including when archiving the last
+		// live route. A route that merely moved retains
+		// its own older timestamp and cannot date the set transition.
+		stopped := make(map[string]time.Time)
+		for _, d := range c.Deployments {
+			if d.Enabled || d.DisabledAt == nil {
+				continue
+			}
+			if on, existed := previouslyOn[d.ID]; existed && !on {
+				continue
+			}
+			for _, key := range []string{"", d.PublicModel} {
+				if d.DisabledAt.After(stopped[key]) {
+					stopped[key] = *d.DisabledAt
+				}
+			}
+		}
+		var times map[string]time.Time
+		for key, on := range enabled(c) {
+			if on {
+				continue
+			}
+			at, known := old.disabledSince[key]
+			if prev, exists := was[key]; !exists || prev {
+				at, known = now, true
+				if stamp, ok := stopped[key]; ok {
+					at = stamp
+				}
+			}
+			if known {
+				if times == nil {
+					times = make(map[string]time.Time)
+				}
+				times[key] = at
+			}
+		}
+		after[i].disabledSince = times
+	}
 }

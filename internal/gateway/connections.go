@@ -35,6 +35,7 @@ var (
 
 // Connection owns the transport and credential shared by its model deployments.
 type Connection struct {
+	disabledSince          map[string]time.Time // immutable timestamps by public model, "" for the account
 	preset                 *presetSelection
 	presetReceipt          *subscription.ProviderPlugin
 	prepareSubscription    bool // one write only, never a routing or consent property
@@ -248,9 +249,12 @@ type Deployment struct {
 	Enabled         bool                  `json:"enabled"`
 	// EverEnabled records that the route has been enabled at least once, so a
 	// retest can tell a route that never ran from one that was paused.
-	EverEnabled bool   `json:"ever_enabled"`
-	Revision    uint64 `json:"revision"`
-	BasePath    string `json:"base_path,omitempty"`
+	EverEnabled bool `json:"ever_enabled"`
+	// DisabledAt records when the route became off. It is read-only: writes
+	// keep the saved time while the route stays off and clear it on enable.
+	DisabledAt *time.Time `json:"disabled_at,omitempty"`
+	Revision   uint64     `json:"revision"`
+	BasePath   string     `json:"base_path,omitempty"`
 }
 
 type secretUpdate struct {
@@ -602,6 +606,7 @@ func (c Connection) clone() Connection {
 		deployments[i].rateCardID = cloneStrPtr(deployments[i].rateCardID)
 		deployments[i].softBudgetMicrodollars = cloneInt64Ptr(deployments[i].softBudgetMicrodollars)
 		deployments[i].archivedAt = cloneTimePtr(deployments[i].archivedAt)
+		deployments[i].DisabledAt = cloneTimePtr(deployments[i].DisabledAt)
 	}
 	c.Deployments = deployments
 	return c
@@ -638,13 +643,20 @@ func loadedProvider(endpoint, saved, name, accountID string) string {
 }
 
 func (g *Gateway) listConnections() []Connection {
+	conns, _ := g.routingSnapshot()
+	return conns
+}
+
+// Read the route state and its account and model timestamps under the same
+// lock. A ledger scan can take long enough for routing to change again.
+func (g *Gateway) routingSnapshot() ([]Connection, []Channel) {
 	g.channels.mu.RLock()
 	defer g.channels.mu.RUnlock()
 	result := make([]Connection, len(g.channels.connections))
 	for i, conn := range g.channels.connections {
 		result[i] = conn.clone()
 	}
-	return result
+	return result, g.channels.rows
 }
 
 func (g *Gateway) configRepo() access.ConfigRepository {
@@ -755,13 +767,13 @@ func (c Connection) channel(d Deployment) (Channel, error) {
 		ConnectionID:     c.ID, ID: d.ID, Name: d.Name, Protocol: d.Protocol, BaseURL: base,
 		CredentialEnv: c.CredentialEnv, Proxy: c.Proxy, PublicModel: d.PublicModel, UpstreamModel: d.UpstreamModel, BaseModel: strings.TrimSpace(d.BaseModel),
 		offWithSupplier: d.offWithSupplier, Priority: d.Priority, Weight: weight, RateCard: rc,
-		InputModalities: d.InputModalities, Enabled: d.Enabled, Revision: d.Revision,
+		InputModalities: d.InputModalities, Enabled: d.Enabled, DisabledAt: cloneTimePtr(d.DisabledAt), everEnabled: d.EverEnabled || d.Enabled, Revision: d.Revision,
 	}, nil
 }
 
 func deploymentFromChannel(c Channel) Deployment {
 	return Deployment{OfficialPrice: c.OfficialPrice, priceOpen: c.priceOpen, ID: c.ID, Name: c.Name, Protocol: c.Protocol, PublicModel: c.PublicModel, UpstreamModel: c.UpstreamModel, BaseModel: strings.TrimSpace(c.BaseModel),
-		Priority: c.Priority, Weight: c.Weight, RateCard: c.RateCard, InputModalities: slices.Clone(c.InputModalities), Enabled: c.Enabled, EverEnabled: c.Enabled, Revision: c.Revision}
+		Priority: c.Priority, Weight: c.Weight, RateCard: c.RateCard, InputModalities: slices.Clone(c.InputModalities), Enabled: c.Enabled, DisabledAt: cloneTimePtr(c.DisabledAt), EverEnabled: c.Enabled, Revision: c.Revision}
 }
 
 func singleConnection(id string, rev uint64, c Channel) Connection {
@@ -847,6 +859,10 @@ func persistedConnection(rec access.ChannelRecord, later laterValues) Connection
 		if d.OfficialList != "" && !parseRateCard(d.RateCardID).HasOwnTokenPrice() { // an earlier version can have set an own price since
 			official = &pricing.OfficialLink{List: d.OfficialList, Model: d.OfficialModel}
 		}
+		var disabledAt *time.Time
+		if !d.Enabled {
+			disabledAt = cloneTimePtr(d.DisabledAt)
+		}
 		deps = append(deps, Deployment{
 			OfficialPrice:          official,
 			priceOpen:              d.PriceOpen,
@@ -867,6 +883,7 @@ func persistedConnection(rec access.ChannelRecord, later laterValues) Connection
 			laterInputs:            laterInputs,
 			Enabled:                d.Enabled,
 			EverEnabled:            d.EverEnabled || d.Enabled,
+			DisabledAt:             disabledAt,
 			Revision:               d.Revision,
 			BasePath:               d.BasePath,
 		})
@@ -877,6 +894,7 @@ func persistedConnection(rec access.ChannelRecord, later laterValues) Connection
 		syncStateRaw = cloneStrPtr(rec.SyncStateJSON)
 	}
 	c := Connection{
+		disabledSince:          maps.Clone(rec.DisabledSince),
 		sealedSecret:           derefStr(rec.SealedSecret),
 		secretMaskedHint:       derefStr(rec.SecretMaskedHint),
 		secretKeyVersion:       derefStr(rec.SecretKeyVersion),
@@ -1457,9 +1475,15 @@ func (g *Gateway) commitRoutingRename(conns []Connection, proxies map[string]sav
 	}
 	// A new account gets its creation time before its routes take it.
 	now := g.clockUTC()
+	trackDisabledSets(g.channels.connections, conns, now)
 	for i := range conns {
 		if conns[i].createdAt.IsZero() {
+			// A new account created off starts at the same instant as
+			// its initial routes, even if validation crossed a clock tick.
 			conns[i].createdAt = now
+			if at, ok := conns[i].disabledSince[""]; ok {
+				conns[i].createdAt = at
+			}
 		}
 	}
 	rows, err := projectChannels(conns, proxies)
@@ -1578,6 +1602,7 @@ func commitRenameRepo(ctx context.Context, repo access.ConfigRepository, expecte
 			weight = 1
 		}
 		rec := access.ChannelRecord{
+			DisabledSince:          maps.Clone(c.disabledSince),
 			PrepareSubscription:    c.prepareSubscription,
 			ID:                     c.ID,
 			ProviderID:             derefStr(c.ProviderID),
@@ -1623,6 +1648,10 @@ func commitRenameRepo(ctx context.Context, repo access.ConfigRepository, expecte
 				dWeight = 1
 			}
 			official := cmp.Or(d.OfficialPrice, &pricing.OfficialLink{})
+			var disabledAt *time.Time
+			if !d.Enabled {
+				disabledAt = cloneTimePtr(d.DisabledAt)
+			}
 			rec.Deployments = append(rec.Deployments, access.DeploymentRecord{
 				OfficialList:           official.List,
 				OfficialModel:          official.Model,
@@ -1643,6 +1672,7 @@ func commitRenameRepo(ctx context.Context, repo access.ConfigRepository, expecte
 				Enabled:                d.Enabled,
 				EverEnabled:            d.EverEnabled || d.Enabled,
 				OffWithSupplier:        d.offWithSupplier && !d.Enabled,
+				DisabledAt:             disabledAt,
 				Revision:               d.Revision,
 				ArchivedAt:             cloneTimePtr(d.archivedAt),
 				CreatedAt:              d.createdAt,
@@ -2085,7 +2115,22 @@ func (g *Gateway) prepareDeployments(c *Connection, previous Connection) error {
 	return g.prepareDeploymentsWithProxies(c, previous, g.channels.proxies)
 }
 
+// stampDisabledAt records when a route became off and clears the time when it
+// is on. A route that stays off keeps its saved time, including an unknown one.
+func stampDisabledAt(d *Deployment, prior *Deployment, now time.Time) {
+	switch {
+	case d.Enabled:
+		d.DisabledAt = nil
+	case prior != nil && !prior.Enabled:
+		d.DisabledAt = cloneTimePtr(prior.DisabledAt)
+	default:
+		at := now.UTC()
+		d.DisabledAt = &at
+	}
+}
+
 func (g *Gateway) prepareDeploymentsWithProxies(c *Connection, previous Connection, proxies map[string]savedProxy) error {
+	now := g.clockUTC()
 	old := make(map[string]Deployment, len(previous.Deployments))
 	var removed []Deployment
 	for _, d := range previous.Deployments {
@@ -2131,8 +2176,10 @@ func (g *Gateway) prepareDeploymentsWithProxies(c *Connection, previous Connecti
 			d.offWithSupplier = prior.offWithSupplier && !d.Enabled
 			d.laterInputs = prior.laterInputs
 			d.EverEnabled = prior.EverEnabled || d.Enabled
+			stampDisabledAt(d, &prior, now)
 		} else {
 			d.EverEnabled = d.Enabled
+			stampDisabledAt(d, nil, now)
 		}
 		d.BaseModel = strings.TrimSpace(d.BaseModel)
 		var peer *pricing.OfficialLink
@@ -2238,6 +2285,7 @@ func (g *Gateway) saveChannelWithSecretAndAudit(c Channel, create bool, upd secr
 	if c.Revision, err = nextRevision(c.Revision); err != nil {
 		return c, err
 	}
+	now := g.clockUTC()
 
 	detach, sameAddress, cleared := false, false, false
 	var splitRoute Deployment
@@ -2292,6 +2340,8 @@ func (g *Gateway) saveChannelWithSecretAndAudit(c Channel, create bool, upd secr
 		d.offWithSupplier = conn.Deployments[di].offWithSupplier && !d.Enabled
 		d.laterInputs = conn.Deployments[di].laterInputs
 		d.EverEnabled = prevDep.EverEnabled || d.Enabled
+		stampDisabledAt(&d, &prevDep, now)
+		c.DisabledAt = cloneTimePtr(d.DisabledAt)
 
 		endpointChanged := c.BaseURL != existing.BaseURL
 		secretChanged := upd.apiKey != nil
@@ -2350,6 +2400,8 @@ func (g *Gateway) saveChannelWithSecretAndAudit(c Channel, create bool, upd secr
 			}
 			conn := conns[ci].clone()
 			d := deploymentFromChannel(c)
+			stampDisabledAt(&d, nil, now)
+			c.DisabledAt = cloneTimePtr(d.DisabledAt)
 			if c.Weight < 0 {
 				return c, badRequestHint("Weight must be positive.")
 			}
@@ -2389,7 +2441,10 @@ func (g *Gateway) saveChannelWithSecretAndAudit(c Channel, create bool, upd secr
 		conn := singleConnection(id, 1, c)
 		if detach {
 			conn.Deployments[0] = splitRoute
+		} else {
+			stampDisabledAt(&conn.Deployments[0], nil, now)
 		}
+		c.DisabledAt = cloneTimePtr(conn.Deployments[0].DisabledAt)
 		if sameAddress {
 			conn.continueAs(splitFrom)
 		}

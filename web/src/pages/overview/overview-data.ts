@@ -91,6 +91,7 @@ export type FlowAlert = AlertImpact & {
   name: string
   state: string
   reason?: string
+  disabled_at?: string
   remaining_seconds: number
   recent_failures: number
   members_affected: boolean

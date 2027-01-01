@@ -105,6 +105,7 @@ var migrationTables = []migrationTableSpec{
 		"secret_key_version", "secret_updated_at", "proxy", "rate_card_id", "weight", "soft_budget_microdollars",
 		"revision", "archived_at", "created_at", "updated_at", "default_groups_json", "auto_sync", "sync_state_json",
 	}},
+	{"channel_disabled_at", []string{"channel_id", "public_model"}, "channel_id ASC, public_model ASC", []string{"channel_id", "public_model", "disabled_at"}},
 	{"channel_providers", []string{"channel_id"}, "channel_id ASC", []string{"channel_id", "provider_id"}},
 	{"channel_billing_policies", []string{"channel_id"}, "channel_id ASC", []string{
 		"channel_id", "billing_mode", "cost_factor_bps", "preferred_currency",
@@ -119,6 +120,7 @@ var migrationTables = []migrationTableSpec{
 	{"deployment_official_prices", []string{"deployment_id"}, "deployment_id ASC", []string{"deployment_id", "list", "model", "upstream_model", "base_model"}},
 	{"deployments_off_with_supplier", []string{"deployment_id"}, "deployment_id ASC", []string{"deployment_id"}},
 	{"deployments_ever_enabled", []string{"deployment_id"}, "deployment_id ASC", []string{"deployment_id"}},
+	{"deployments_disabled_at", []string{"deployment_id"}, "deployment_id ASC", []string{"deployment_id", "disabled_at"}},
 	{"channel_feature_probes", []string{"deployment_id"}, "deployment_id ASC", []string{"deployment_id", "probes_json"}},
 	{"model_slots", []string{"name"}, "name ASC", []string{
 		"name", "primary_model", "fallback_models_json", "allow_member_override", "revision", "updated_by", "updated_at",

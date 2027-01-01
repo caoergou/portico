@@ -336,8 +336,9 @@ type providerHealth struct {
 	Name          string     `json:"name"`
 	State         string     `json:"state"`
 	CooldownUntil *time.Time `json:"cooldown_until,omitempty"`
-	Models        int        `json:"models"`  // that are on
-	Failing       int        `json:"failing"` // of these
+	DisabledAt    *time.Time `json:"disabled_at,omitempty"` // when every model became off
+	Models        int        `json:"models"`                // that are on
+	Failing       int        `json:"failing"`               // of these
 	callFigures
 	P50        *int64      `json:"p50_latency_ms"`
 	P95        *int64      `json:"p95_latency_ms"`
@@ -391,6 +392,15 @@ func accountState(account string, rows []Channel, statuses map[string]channelSta
 	return state, until
 }
 
+// An absent entry can mean the account was already off before the
+// gateway started recording transitions. Its current routes cannot date it.
+func (c Connection) disabledAt(model string) *time.Time {
+	if at, ok := c.disabledSince[model]; ok {
+		return &at
+	}
+	return nil
+}
+
 // judgeProviders gives the verdict. rows are the routes with their statuses,
 // views the suppliers they make up. calls is nil when the records could not be read.
 func (g *Gateway) judgeProviders(conns []Connection, rows []Channel, statuses map[string]channelStatusEntry, views []supplierView, calls *recentCalls, now time.Time, alerts int) healthVerdict {
@@ -407,6 +417,8 @@ func (g *Gateway) judgeProviders(conns []Connection, rows []Channel, statuses ma
 		p.Models, p.Failing = result.Models, result.Failing
 		if p.State, p.CooldownUntil = accountState(c.ID, rows, statuses); p.State == "" {
 			p.judge(cmp.Or(result.Status, supplierUnknown), views)
+		} else if p.State == supplierDisabled {
+			p.DisabledAt = c.disabledAt("")
 		}
 		v.Providers = append(v.Providers, p)
 	}
@@ -493,7 +505,7 @@ func (v healthVerdict) overall(known bool) string {
 // currentHealth is the verdict for an answer that has no suppliers of its own.
 // calls is nil when the records could not be read.
 func (g *Gateway) currentHealth(conns []Connection, rows []Channel, calls *recentCalls, now time.Time, alerts int) healthVerdict {
-	health := g.RouterHealth()
+	health := g.routerHealth(rows, false)
 	reach := newRouteReach(channelRoutes(rows), health, nil)
 	statuses := make(map[string]channelStatusEntry, len(rows))
 	for i, c := range rows {

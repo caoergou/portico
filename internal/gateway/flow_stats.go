@@ -127,6 +127,7 @@ type flowAlert struct {
 	Model            string       `json:"model"`
 	State            HealthState  `json:"state"`
 	Reason           string       `json:"reason,omitempty"`
+	DisabledAt       *time.Time   `json:"disabled_at,omitempty"` // when this model became off on this account
 	LastHTTPStatus   int          `json:"last_http_status,omitempty"`
 	RemainingSeconds int64        `json:"remaining_seconds"`
 	RecentFailures   int          `json:"recent_failures"` // member requests for the model that failed in the last 15 minutes
@@ -284,7 +285,7 @@ func (g *Gateway) handleFlowStats(w http.ResponseWriter, r *http.Request) {
 	probes := 0 // admin route tests count in the overview total but are not member traffic
 
 	// Aggregate as rows stream by; group lookups take the access lock, so they wait.
-	conns := g.listConnections()
+	conns, rows := g.routingSnapshot()
 	depToConn := connectionDeploymentMap(conns)
 	knownConns := knownConnectionSet(conns)
 	agg := map[flowKey]*flowRow{}
@@ -379,8 +380,7 @@ func (g *Gateway) handleFlowStats(w http.ResponseWriter, r *http.Request) {
 	for _, c := range conns {
 		accounts = append(accounts, flowAccount{c.ID, c.Name})
 	}
-	alerts := g.flowAlerts(conns, now, recentFailed)
-	rows := g.channels.snapshot()
+	alerts := g.flowAlerts(conns, rows, now, recentFailed)
 	out := map[string]any{
 		"from": from, "to": to,
 		"flows": flows, "failovers": fo, "accounts": accounts, "probes": probes,
@@ -400,15 +400,25 @@ func (g *Gateway) handleFlowStats(w http.ResponseWriter, r *http.Request) {
 
 // flowAlerts reports, per account and public model, the worst state that keeps
 // routing away from a route, and which member requests fail because of it.
-func (g *Gateway) flowAlerts(conns []Connection, now time.Time, recentFailed map[string]int) []flowAlert {
+func (g *Gateway) flowAlerts(conns []Connection, rows []Channel, now time.Time, recentFailed map[string]int) []flowAlert {
+	accounts := map[string]*Connection{}
 	names := map[string]string{}
-	for _, c := range conns {
+	for i := range conns {
+		c := &conns[i]
+		accounts[c.ID] = c
 		names[c.ID] = c.Name
 	}
-	rows := g.channels.snapshot()
 	reach := newRouteReach(channelRoutes(rows), g.routerHealth(rows, true), g.slotList())
 	reach.permitted = g.routeAvailability(context.Background(), rows)
-	return buildFlowAlerts(reach, names, now, recentFailed)
+	alerts := buildFlowAlerts(reach, names, now, recentFailed)
+	for i, a := range alerts {
+		if account := accounts[a.Connection]; account != nil && a.State == "disabled" {
+			// A continuously disabled legacy model can lose its oldest
+			// route to an archive or rename. Its start is still unknown.
+			alerts[i].DisabledAt = account.disabledAt(a.Model)
+		}
+	}
+	return alerts
 }
 
 // alertSeverity orders the states an alert can report so it names the worst.
@@ -516,12 +526,19 @@ func buildFlowAlerts(reach *routeReach, names map[string]string, now time.Time, 
 			if name == "" {
 				name = x.Name
 			}
+			var accountRoutes []reachRoute
+			for _, y := range allByModel[model] {
+				if y.Account == x.Account {
+					accountRoutes = append(accountRoutes, y)
+				}
+			}
 			worst[x.Account] = &flowAlert{
 				Connection:     x.Account,
 				Name:           name,
 				Model:          model,
 				Deployment:     x.ID,
 				State:          "disabled",
+				DisabledAt:     routesDisabledSince(accountRoutes),
 				NeedsAdmin:     true,
 				Backups:        []flowBackup{},
 				RecentFailures: recentFailed[model],

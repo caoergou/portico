@@ -103,6 +103,7 @@ export const en = {
   "status.providers.col_records": "Request records",
   "status.disabled.provider": "All its models are turned off in provider settings. It stays off until turned back on.",
   "status.disabled.route": "This model is turned off in provider settings. It stays off until turned back on.",
+  "status.disabled.since": "Off since {0}.",
   "status.recent_window_24h": "Last 24 hours",
   "status.member": "Member",
   "status.client": "Client",

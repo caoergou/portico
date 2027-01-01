@@ -117,6 +117,12 @@ out:
 | `api_key` | Provider key; `GET` never returns it | `""` |
 | `provider`, `auto_sync`, and `weight`, also of a route | | Send the value you want |
 
+A route in `GET /admin/api/connections` and `GET /admin/api/channels` has
+`disabled_at` while it is off and the gateway knows when it became off,
+either turned off or created off. Editing the route while it stays off keeps
+that time; enabling it clears the field. Writes cannot set it. Routes saved
+disabled by an older version omit it until they are turned off again.
+
 `null` also returns the first three to their default.
 
 ### An account that charges official prices
@@ -1403,6 +1409,15 @@ Requests that Tollarch did not send do not count, and neither do administrators'
 | `working` | The latest result of its models is a success. |
 | `untested` | No result in 30 days. |
 
+While `state` is `disabled`, `disabled_at` gives the start of the account's
+current period with all routes off. This can be the time the last active
+route was disabled, archived or moved to another account. For an account
+created with all routes off it is the creation time. Adding an inactive
+route or removing a route that was already off does not reset the time.
+The field is absent if the transition was never recorded, even if all the
+original routes have since been replaced. The same rule applies to a model
+on an account.
+
 `requests`, `failures`, `failure_rate`, `top_cause` and `top_cause_count` are the figures of the last 24 hours, and `p50_latency_ms` and `p95_latency_ms` how long the calls took, from 20 requests on. `status=provider_failure` in `GET /admin/api/audit`, with the `account`, `type=model` and the `from` and `to` of the verdict, lists exactly the requests of `failures`; `provider_model` narrows the list to one model of the account. A model provider from the configuration file has `from_config: true`. Removing a required key leaves the provider visible as `credential_error` while it has results in the last 30 days, unless its manifest is removed from the configuration. Without a counted request in the last 24 hours, the gateway uses the last 30 days of results for the state alone. No result in 30 days means `untested`. If the records cannot be read it is `unknown`.
 
 `state` of the whole verdict is `unreachable` while an alert is active (`alert_count`, and `reachable` is `false`), else the state of the worst account while that is `failing`, `degraded` or `warning`. While no account has 20 requests, all accounts are judged together by the same thresholds, and with fewer than 20 requests in total the state is `insufficient_samples`. Otherwise it is `healthy`, or `unknown` when the request records could not be read. One damaged record of the last 30 days is enough for that. The rest of the three answers does not depend on it, and all three keep the last results they could read for up to one hour. `provider_requests`, `provider_failures`, `failure_rate`, `top_cause` and `top_cause_count` count each request once over all accounts. `unsent_requests` is how many model requests reached no provider.
@@ -1497,7 +1512,7 @@ A record may carry `target_name` (the name at that time), `changes` (each with `
 
 `GET /admin/api/stats/events` requires an administrator session. Anonymous callers receive `401`, member sessions and API keys receive `403`. A ledger read failure returns `503 ledger_unavailable`. Responses carry `X-Tollarch-Request-Id` and `Cache-Control: no-store`.
 
-The response contains `as_of` (UTC), `alerts`, `events` and `truncated`. Each alert reports the current account `name`, public `model`, routing `state`, `remaining_seconds`, `backups` and `members_affected` from the overview. `backups` lists the accounts that answer the model now (`connection` and `name`). It contains the account of the alert itself when another of its endpoints answers. An account that routing keeps from the request is not a backup: a paid route behind a subscription, or a subscription without a valid approval. `direct_fails` and `fixed_names` follow the same rules. Alerts do not establish the cause or time of a past incident.
+The response contains `as_of` (UTC), `alerts`, `events` and `truncated`. Each alert reports the current account `name`, public `model`, routing `state`, `remaining_seconds`, `backups` and `members_affected` from the overview. `backups` lists the accounts that answer the model now (`connection` and `name`). It contains the account of the alert itself when another of its endpoints answers. An account that routing keeps from the request is not a backup: a paid route behind a subscription, or a subscription without a valid approval. `direct_fails` and `fixed_names` follow the same rules. An alert with `state: disabled` has `disabled_at` when the time is known: when this model became off on this account. When every model of the account is off, the provider's own time is `disabled_at` in `health_verdict`. System health and Overview use these times to say why a disabled provider or model is off and since when. Alerts do not establish the cause or time of a past incident.
 
 The latest 100 matching requests in the 24 hours ending at `as_of` appear newest first, with ties ordered by ascending `request_id`. More matches set `truncated` to true. Unfinished requests, rows without a request ID and ordinary successes are excluded.
 

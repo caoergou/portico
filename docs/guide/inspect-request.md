@@ -237,6 +237,7 @@ Use the button beside the request ID to copy it. **Copy link** at the top shares
 </summary>
 
 - **System health** (`/status`) shows alerts, status changes and recent failures with their causes. Select a provider’s 24-hour failure count for the matching requests. **Overview**, **Providers** and the provider page show the same status.
+- An alert for a provider or model that is turned off says why it is off and, when known, since when.
 - With 20 counted requests for a provider or one of its models, failure rates of 5% and 20% trigger **Some failures** and **Failing often** respectively. Client cancellations, content refusals, unsent requests and administrator tests stay out of this rate.
 - A model can show **Failing** after the latest test failed or the last three requests failed at the provider. See [provider health rules](../api.md#health-of-the-providers).
 - Open a provider in **Providers** for each model’s request count, success rate, **First token** and **Output speed** over 30 days. Streaming speed needs 20 measured samples. Non-streaming estimates include waiting time.

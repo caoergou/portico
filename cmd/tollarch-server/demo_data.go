@@ -160,6 +160,7 @@ func (s demoSeed) models(base string, h *demoHistory) error {
 		record.SealedSecret, record.SecretMaskedHint, record.SecretKeyVersion, record.SecretUpdatedAt = &cred.Envelope, &cred.MaskedHint, &cred.KeyVersion, &setUp
 		if a.id == reserveAccount {
 			record.Proxy, record.PreferredCurrency = "proxy-demo", "CNY"
+			record.DisabledSince = map[string]time.Time{"": s.now.Add(-4*time.Hour + time.Minute)}
 		}
 		for _, m := range demoModels {
 			if m.account != a.id {
@@ -173,8 +174,14 @@ func (s demoSeed) models(base string, h *demoHistory) error {
 			}
 			// Routes accept a subset of the catalog's input types.
 			inputs := slices.DeleteFunc(slices.Clone(h.cards[m.deployment()].Modalities.Input), func(v string) bool { return v != "text" && v != "image" && v != "video" })
+			var disabledAt *time.Time
+			if a.id == reserveAccount {
+				at := record.DisabledSince[""]
+				record.DisabledSince[m.public] = at
+				disabledAt = &at
+			}
 			record.Deployments = append(record.Deployments, access.DeploymentRecord{ID: m.deployment(), ChannelID: a.id, Name: m.name, Protocol: a.protocol, PublicModel: m.public,
-				UpstreamModel: m.upstream, Priority: a.priority, Weight: a.weight, InputModalities: inputs, OfficialList: list, OfficialModel: model, RateCardID: rate, Enabled: a.id != reserveAccount, OffWithSupplier: a.id == reserveAccount, Revision: 1, CreatedAt: setUp, UpdatedAt: setUp})
+				UpstreamModel: m.upstream, Priority: a.priority, Weight: a.weight, InputModalities: inputs, OfficialList: list, OfficialModel: model, RateCardID: rate, Enabled: a.id != reserveAccount, EverEnabled: true, OffWithSupplier: a.id == reserveAccount, DisabledAt: disabledAt, Revision: 1, CreatedAt: setUp, UpdatedAt: setUp})
 			if a.id == reserveAccount { // same public model and group policy
 				continue
 			}

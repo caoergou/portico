@@ -109,6 +109,13 @@ func schemaDomainDDL(d db.Dialect) []string {
 			auto_sync INTEGER NOT NULL DEFAULT 1,
 			sync_state_json TEXT NULL
 		)`,
+		// Empty public_model identifies the account as a whole.
+		`CREATE TABLE IF NOT EXISTS channel_disabled_at (
+			channel_id TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
+			public_model TEXT NOT NULL,
+			disabled_at TEXT NOT NULL,
+			PRIMARY KEY(channel_id, public_model)
+		)`,
 		`CREATE TABLE IF NOT EXISTS channel_providers (
 			channel_id TEXT PRIMARY KEY REFERENCES channels(id) ON DELETE CASCADE,
 			provider_id TEXT NOT NULL
@@ -169,6 +176,13 @@ func schemaDomainDDL(d db.Dialect) []string {
 		// route that never carried traffic can be told apart from a paused one.
 		`CREATE TABLE IF NOT EXISTS deployments_ever_enabled (
 			deployment_id TEXT PRIMARY KEY REFERENCES deployments(id) ON DELETE CASCADE
+		)`,
+		// A row records when the route became off: turned off, or created off.
+		// An enabled route, and an older disabled route with no recorded time,
+		// has no row.
+		`CREATE TABLE IF NOT EXISTS deployments_disabled_at (
+			deployment_id TEXT PRIMARY KEY REFERENCES deployments(id) ON DELETE CASCADE,
+			disabled_at TEXT NOT NULL
 		)`,
 		`CREATE TABLE IF NOT EXISTS proxies (
 			id TEXT PRIMARY KEY NOT NULL,

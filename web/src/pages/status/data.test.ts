@@ -2,6 +2,7 @@ import { Children, isValidElement, type MouseEvent, type ReactNode } from "react
 import { createElement as h } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { I18nProvider } from "@/i18n"
+import { TimeZoneProvider } from "@/lib/time-zone"
 import { act, createElement, useEffect } from "react"
 import { createRoot } from "react-dom/client"
 import { afterEach, describe, expect, it, vi } from "vitest"
@@ -157,6 +158,8 @@ describe("an alert's impact", () => {
     expect(impactText({ ...alert, direct_fails: false, backups: [{ connection: "b", name: "Peer" }], fixed_names: [{ name: "tollarch/fast" }] }, zh, "zh-CN"))
       .toEqual(["调用 tollarch/fast 会失败", "直接调用 claude-sonnet 有可用线路"])
     expect(validImpact({ ...alert, fixed_names: [{ name: "tollarch/coding", served_by: 1 }] } as never)).toBe(false)
+    expect(validImpact({ ...alert, disabled_at: "2026-12-31T17:20:00Z" })).toBe(true)
+    expect(validImpact({ ...alert, disabled_at: "not-a-time" } as never)).toBe(false)
   })
 
   it("describes the backup without granting a service account access to a subscription", () => {
@@ -210,20 +213,37 @@ describe("the state of a route", () => {
       .toMatch(/text-destructive[^>]*>Requests to m fail/)
   })
 
-  it("says why a disabled alert is off and that it stays off until turned back on", () => {
+  it("says why a disabled alert is off, since when and that it stays off until turned back on", () => {
     const off: Provider = { connection: "a", name: "Lab", state: "disabled", models: 0, failing: 0, requests: 0, failures: 0, failure_rate: 0, p50_latency_ms: null, p95_latency_ms: null }
+    const drawUTC = (node: ReactNode) => renderToStaticMarkup(h(I18nProvider, null, h(TimeZoneProvider, { local: "UTC", children: node })))
+    const since = "2026-12-31T17:20:00Z"
     const providerOff = draw(h(AlertText, { alert: { ...alert, state: "disabled" }, provider: off }))
     expect(providerOff).toContain("All its models are turned off in provider settings.")
     expect(providerOff).toContain("It stays off until turned back on.")
     expect(providerOff).not.toContain("This model is turned off")
+    expect(providerOff).not.toContain("Off since")
     // The same alert while other models of the provider are on names only this model.
     const modelOff = draw(h(AlertText, { alert: { ...alert, state: "disabled" }, provider: { ...off, state: "working", models: 1 } }))
     expect(modelOff).toContain("This model is turned off in provider settings.")
     expect(modelOff).not.toContain("All its models are turned off")
+    // A disabled route states when it became off; a provider that is wholly off
+    // uses its own time rather than the time of this model.
+    expect(drawUTC(h(AlertText, { alert: { ...alert, state: "disabled", disabled_at: since } })))
+      .toContain("This model is turned off in provider settings. It stays off until turned back on.")
+    expect(drawUTC(h(AlertText, { alert: { ...alert, state: "disabled", disabled_at: since } })))
+      .toContain("Off since 2026-12-31 17:20 UTC.")
+    const providerSince = drawUTC(h(AlertText, { alert: { ...alert, state: "disabled", disabled_at: "2026-12-30T01:00:00Z" }, provider: { ...off, disabled_at: since } }))
+    expect(providerSince).toContain("All its models are turned off in provider settings. It stays off until turned back on.")
+    expect(providerSince).toContain("Off since 2026-12-31 17:20 UTC.")
+    expect(providerSince).not.toContain("2026-12-30")
+    // An unknown provider time is omitted, not replaced by a model's time.
+    expect(drawUTC(h(AlertText, { alert: { ...alert, state: "disabled", disabled_at: since }, provider: off }))).not.toContain("Off since")
     // Other states do not get the disabled explanation.
-    expect(draw(h(AlertText, { alert: { ...alert, state: "cooldown" }, provider: off }))).not.toContain("stays off until turned back on")
+    expect(draw(h(AlertText, { alert: { ...alert, state: "cooldown", disabled_at: since }, provider: off }))).not.toContain("stays off until turned back on")
+    expect(drawUTC(h(AlertText, { alert: { ...alert, state: "cooldown", disabled_at: since }, provider: off }))).not.toContain("Off since")
     expect(translate("zh-CN", "status.disabled.provider")).toBe("供应商设置中已停用该供应商的全部模型，重新启用前不会恢复。")
     expect(translate("zh-CN", "status.disabled.route")).toBe("供应商设置中已停用该模型，重新启用前不会恢复。")
+    expect(translate("zh-CN", "status.disabled.since", "2026-12-31 17:20 UTC")).toBe("自 2026-12-31 17:20 UTC 起停用。")
   })
 
   it("passes the provider's verdict to the alert on System health", () => {
@@ -421,9 +441,9 @@ describe("the line about all providers", () => {
   })
 
   it("accepts a verdict only when it is complete", () => {
-    const full = { ...verdict, providers: [{ ...few, worst_model: { model: "m", upstream_model: "u", requests: 1, failures: 1, failure_rate: 1 } }] }
+    const full = { ...verdict, providers: [{ ...few, worst_model: { model: "m", upstream_model: "u", requests: 1, failures: 1, failure_rate: 1 }, disabled_at: "2026-12-31T17:20:00Z" }] }
     expect(validVerdict(full)).toBe(true)
-    for (const broken of [undefined, { ...full, from: "x" }, { ...full, providers: null }, { ...full, provider_failures: undefined }, { ...full, providers: [{ ...few, state: "great" }] }, { ...full, providers: [{ ...few, failures: null }] }]) {
+    for (const broken of [undefined, { ...full, from: "x" }, { ...full, providers: null }, { ...full, provider_failures: undefined }, { ...full, providers: [{ ...few, state: "great" }] }, { ...full, providers: [{ ...few, failures: null }] }, { ...full, providers: [{ ...few, disabled_at: "not-a-time" }] }]) {
       expect(validVerdict(broken as never)).toBe(false)
     }
   })
