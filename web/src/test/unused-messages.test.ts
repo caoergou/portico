@@ -6,10 +6,35 @@ import { en } from "@/i18n/en"
 import { ERROR_CODES } from "@/pages/reference/errors"
 import { repoRoot, walk, webRoot } from "./source"
 
-function choices(type: ts.Type) {
-  const members = type.isUnion() ? type.types : [type]
-  if (members.every((t) => t.isStringLiteral() || t.isNumberLiteral())) return new Set(members.map((t) => String(t.value)))
+// Keep JavaScript's spelling of each finite alternative, including nullish values.
+// A wider type leaves this slot open, subject to the namespace checks below.
+function choices(type: ts.Type, checker: ts.TypeChecker) {
+  const values = new Set<string>()
+  for (const member of type.isUnion() ? type.types : [type]) {
+    if (member.isLiteral()) {
+      const value = member.value
+      values.add(typeof value === "object" ? String(BigInt((value.negative ? "-" : "") + value.base10Value)) : String(value))
+    } else if (member.flags & ts.TypeFlags.BooleanLiteral) {
+      values.add(checker.isTypeAssignableTo(member, checker.getTrueType()) ? "true" : "false")
+    } else if (member.flags & ts.TypeFlags.Null) values.add("null")
+    else if (member.flags & ts.TypeFlags.Undefined) values.add("undefined")
+    else if (!(member.flags & ts.TypeFlags.Never)) return
+  }
+  return values
 }
+
+it("keeps finite primitive slots distinct from open strings", () => {
+  const checker = ts.createProgram([], { strict: true, noLib: true, types: [] }).getTypeChecker()
+  const values = (type: ts.Type) => choices(type, checker)
+  expect(values(checker.getStringLiteralType("fixed"))).toEqual(new Set(["fixed"]))
+  expect(values(checker.getNumberLiteralType(-23))).toEqual(new Set(["-23"]))
+  expect(values(checker.getBigIntLiteralType({ negative: true, base10Value: "90071992547409931" }))).toEqual(new Set(["-90071992547409931"]))
+  expect(values(checker.getBooleanType())).toEqual(new Set(["true", "false"]))
+  expect(values(checker.getFalseType())).toEqual(new Set(["false"]))
+  expect(values(checker.getNullType())).toEqual(new Set(["null"]))
+  expect(values(checker.getUndefinedType())).toEqual(new Set(["undefined"]))
+  expect(values(checker.getStringType())).toBeUndefined()
+})
 
 type Slot = { values?: Set<string>; suffix: string }
 
@@ -62,7 +87,7 @@ it("accepts only the namespaces built by the finite slots before a server value"
   expect(matches("reference.err.retired", "", [mixed, server], codes)).toBe(false)
 })
 
-it("every message has a consumer outside the dictionaries", () => {
+it("every message has a literal or template reference outside the dictionaries", () => {
   const src = join(webRoot, "src")
   const files = [
     ...walk(src, (name) => /\.tsx?$/.test(name)).filter((file) => file !== import.meta.filename &&
@@ -91,7 +116,7 @@ it("every message has a consumer outside the dictionaries", () => {
     const candidates = [...missing].filter((key) => key.startsWith(head) && parts.every((part) => key.includes(part)))
     if (!candidates.length) continue
     const slots = template.templateSpans.map(({ expression, literal }) => ({
-      values: choices(checker.getNonNullableType(checker.getTypeAtLocation(expression))),
+      values: choices(checker.getTypeAtLocation(expression), checker),
       suffix: literal.text,
     }))
     for (const key of candidates) if (matches(key, head, slots, errorCodes)) missing.delete(key)
