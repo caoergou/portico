@@ -106,9 +106,7 @@ func TestEstimatedCostAcrossPages(t *testing.T) {
 		if len(usage.ByUser) != 1 || usage.ByUser[0].Estimated != 1 {
 			t.Errorf("usage totals %+v", usage.ByUser)
 		}
-		if !e.g.Ledger.HasStore() {
-			return
-		}
+		useRecordedLedgerForExport(t, e)
 		const bill = "/admin/api/usage/billing?range=all"
 		var summary struct {
 			Totals   billingTotals
@@ -255,6 +253,7 @@ func TestEstimatedCostRefusal(t *testing.T) {
 			t.Errorf("not billed: matched %d, estimates %d", page.Matched, page.Summary.EstimatedRequests)
 		}
 		statsSession(t, e)
+		useRecordedLedgerForExport(t, e)
 		for path, prefix := range map[string]string{"/admin/api/usage/export.csv": "x_tollarch_", "/admin/api/audit.csv": ""} {
 			response := limitsResponse(e, "GET", path, "alice", "", "")
 			lines, err := csv.NewReader(strings.NewReader(response.Body.String())).ReadAll()
@@ -271,4 +270,16 @@ func TestEstimatedCostRefusal(t *testing.T) {
 			t.Errorf("summed %d estimates among %d refusals, %v", usage.Total.EstimatedRequests, usage.Total.RequestCount, err)
 		}
 	})
+}
+
+// setup gives the in-memory ledger a separate, empty access store. Detach
+// that store so the export reads the same ledger as the request list.
+// Session authentication still runs against the configured administrator.
+func useRecordedLedgerForExport(t *testing.T, e *env) {
+	t.Helper()
+	if !e.g.Ledger.HasStore() {
+		if err := e.g.Access.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
 }
