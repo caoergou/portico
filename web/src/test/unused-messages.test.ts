@@ -10,26 +10,40 @@ function escape(text: string) {
   return text.replace(/[.*+?^$(){}|[\]\\]/g, "\\$&")
 }
 
-// Server values can be open-ended. Keep those slots inside a named namespace,
-// but narrow each finite slot to the values the caller can actually supply.
-function pattern(template: ts.TemplateExpression, checker: ts.TypeChecker) {
-  let source = escape(template.head.text)
-  for (const span of template.templateSpans) {
-    const type = checker.getNonNullableType(checker.getTypeAtLocation(span.expression))
-    const members = type.isUnion() ? type.types : [type]
-    if (members.every((t) => t.isStringLiteral() || t.isNumberLiteral())) {
-      source += "(?:" + members.map((t) => escape(String(t.value))).join("|") + ")"
-    } else if (template.head.text === "reference.err." && span === template.templateSpans[0]) {
-      // ErrorCodeEntry.code is a string, but the reference page only iterates this catalog.
-      source += "(?:" + ERROR_CODES.map(({ code }) => escape(code)).join("|") + ")"
+function choices(type: ts.Type) {
+  const members = type.isUnion() ? type.types : [type]
+  if (members.every((t) => t.isStringLiteral() || t.isNumberLiteral())) return members.map((t) => String(t.value))
+}
+
+type Slot = { values?: string[]; suffix: string }
+
+function pattern(head: string, slots: Slot[], errorCodes: string[]) {
+  let source = escape(head)
+  for (const [i, slot] of slots.entries()) {
+    // ErrorCodeEntry.code is a string, but the reference page only iterates its catalog.
+    const values = slot.values ?? (head === "reference.err." && i === 0 ? errorCodes : undefined)
+    if (values) {
+      source += "(?:" + values.map(escape).join("|") + ")"
     } else {
-      if (!template.head.text.includes(".")) return
+      // Open-ended server values still need a named namespace.
+      if (!head.includes(".")) return
       source += ".*"
     }
-    source += escape(span.literal.text)
+    source += escape(slot.suffix)
   }
   return new RegExp("^" + source + "$")
 }
+
+it("narrows catalog lookups but keeps server values open", () => {
+  const slot = [{ suffix: "" }]
+  const codes = ["listed", "example.code"]
+  const catalog = pattern("reference.err.", slot, codes)
+  expect(catalog?.test("reference.err.listed")).toBe(true)
+  expect(catalog?.test("reference.err.retired")).toBe(false)
+  expect(catalog?.test("reference.err.exampleXcode")).toBe(false)
+  expect(pattern("request.stage.", slot, codes)?.test("request.stage.new_stage")).toBe(true)
+  expect(pattern("", slot, codes)).toBeUndefined()
+})
 
 it("every message has a consumer outside the dictionaries", () => {
   const src = join(webRoot, "src")
@@ -42,12 +56,8 @@ it("every message has a consumer outside the dictionaries", () => {
   const { options } = ts.parseJsonConfigFileContent(config.config, ts.sys, webRoot)
   const program = ts.createProgram(files, { ...options, allowJs: true })
   const checker = program.getTypeChecker()
-  // This file is excluded above so the probes can't count as consumers.
-  const messages = Object.keys(en)
-  const listed = "reference.err.rate_limited"
-  const retired = "reference.err.retired_route_not_found"
-  const serverStage = "request.stage.example_stage"
-  const missing = new Set([...messages, listed, retired, serverStage])
+  const missing = new Set<string>(Object.keys(en))
+  const errorCodes = ERROR_CODES.map(({ code }) => code)
   const templates: ts.TemplateExpression[] = []
 
   // Keys also travel through arrays, maps and helpers before reaching t().
@@ -64,12 +74,13 @@ it("every message has a consumer outside the dictionaries", () => {
     if (!head && !parts.some(Boolean)) continue
     const candidates = [...missing].filter((key) => key.startsWith(head) && parts.every((part) => key.includes(part)))
     if (!candidates.length) continue
-    const match = pattern(template, checker)
+    const slots = template.templateSpans.map(({ expression, literal }) => ({
+      values: choices(checker.getNonNullableType(checker.getTypeAtLocation(expression))),
+      suffix: literal.text,
+    }))
+    const match = pattern(head, slots, errorCodes)
     if (!match) continue
     for (const key of candidates) if (match.test(key)) missing.delete(key)
   }
-  expect(missing.has(listed)).toBe(false)
-  expect(missing.has(retired)).toBe(true)
-  expect(missing.has(serverStage)).toBe(false)
-  expect(messages.filter((key) => missing.has(key)).sort()).toEqual([])
+  expect([...missing].sort()).toEqual([])
 }, 60_000)
