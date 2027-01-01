@@ -46,7 +46,7 @@ func getStats(t *testing.T, e *env, path, user, key string, want int, out any) {
 		r.Header.Set("Authorization", "Bearer "+key)
 	}
 	w := httptest.NewRecorder()
-	e.g.Handler().ServeHTTP(w, r)
+	e.requestHandler().ServeHTTP(w, r)
 	if w.Code != want || w.Header().Get("X-Tollarch-Request-Id") == "" || w.Header().Get("Cache-Control") != "no-store" {
 		t.Fatalf("%s: HTTP %d, headers %v, body %s", path, w.Code, w.Header(), w.Body)
 	}
