@@ -244,6 +244,13 @@ describe("the list of requests and its chart", () => {
     }
   })
 
+  it("labels estimated charges for the full selection and the individual time bucket", () => {
+    const buckets = [{ ...summary.buckets[0], estimated_requests: 1 }, { ...summary.buckets[1], estimated_requests: 1 }]
+    const html = render(createElement(Volume, { summary: { ...summary, estimated_requests: 2, buckets } }))
+    expect(html).toContain("Includes 2 estimated charges")
+    expect(html).toContain("Includes 1 estimated charge")
+  })
+
   it("renders interactive Volume histogram bars with peak/granularity label, legend, and active window clear control", () => {
     const html = render(
       createElement(Volume, {

@@ -1,5 +1,6 @@
 import { HairlineBar } from "@/components/hairline-bar"
 import { useI18n } from "@/i18n"
+import { estimatedCharges } from "@/lib/charge"
 import { hasAmount, moneySum } from "@/lib/currency"
 import { cn } from "@/lib/utils"
 import { LINK } from "../overview/overview-data"
@@ -124,7 +125,7 @@ export function LastRefusal({ refusal: r, className }: { refusal?: Refusal; clas
 /** What a member spent this month. */
 export function spentText(t: Translate, person: Person) {
   const spent = moneySum(person.spent)
-  return person.unpriced_requests ? t("people.known", spent) : spent
+  return [person.unpriced_requests ? t("people.known", spent) : spent, estimatedCharges(person.estimated_requests, t)].filter(Boolean).join(" · ")
 }
 
 /** The tests that a member ran as an administrator, which are no part of what they spent. */

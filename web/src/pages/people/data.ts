@@ -30,6 +30,7 @@ export type Person = {
   group_sources?: Record<string, ("sign_in" | "manual")[]>; groups_unknown?: boolean
   admin?: boolean; calls: number; spent: Record<string, number>; monthly_budget?: Record<string, number>; monthly_budget_source?: Record<string, "personal" | "group" | "everyone">; pending_cost_rows: number; last_seen?: string; config_keys?: string[]
   limits?: MemberLimit[]; limit_state?: LimitState; last_client?: string; unpriced_requests?: number
+  estimated_requests?: number
   last_refusal?: Refusal
   /** What administrator tests of this person cost, which is no part of spent. */
   test_cost?: Record<string, number>
@@ -97,7 +98,7 @@ export const validPeople = (d: People) => Array.isArray(d?.people)
   id(p?.user) && typeof p.name === "string" && typeof p.source === "string" && (p.admin === undefined || typeof p.admin === "boolean") && [p.email, p.last_seen, p.disabled, p.last_client, p.added_at].every(optional) && (p.joined === undefined || joinedBy.includes(p.joined))
   && (p.groups === null || strings(p.groups)) && (!p.group_sources || Object.values(p.group_sources).every(strings)) && (!p.config_keys || strings(p.config_keys))
   && (!p.limits || (Array.isArray(p.limits) && p.limits.every(validLimitRow)))
-  && (p.limit_state === undefined || limitStates.includes(p.limit_state)) && optionalCount(p.unpriced_requests) && validRefusal(p.last_refusal)
+  && (p.limit_state === undefined || limitStates.includes(p.limit_state)) && optionalCount(p.unpriced_requests) && optionalCount(p.estimated_requests) && validRefusal(p.last_refusal)
   && count(p.calls) && count(p.pending_cost_rows) && !!p.spent && typeof p.spent === "object" && !Array.isArray(p.spent)
   && Object.values(p.spent).every(Number.isFinite) && validCost(p.test_cost)
   && (!p.monthly_budget || (typeof p.monthly_budget === "object" && !Array.isArray(p.monthly_budget) && Object.values(p.monthly_budget).every((v) => Number.isFinite(v) && v >= 0)))

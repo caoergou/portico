@@ -11,6 +11,7 @@ import { calloutAlignClass, useChartInteraction } from "@/lib/chart-interaction"
 import { selectOnArrow } from "@/lib/select-on-arrow"
 import { dayText, isDay } from "@/lib/time"
 import { displayCurrency, formatMoney, inDisplay } from "@/lib/currency"
+import { estimatedCharges } from "@/lib/charge"
 import { incompleteCosts, metrics, spent, unitPrice, type Bucket, type Metric } from "./data"
 
 // Lower on a phone, where the requests below start on the first screen.
@@ -125,7 +126,7 @@ export function Trend({ buckets, zone, daily = false }: { buckets: Bucket[]; zon
   const detail = (b: Bucket, i: number) => {
     if (b.missing) return "—"
     if (metric !== "cost") return amounts[i]?.toLocaleString(locale) ?? "—"
-    return spent(b, notes, formatMoney(0, currency))
+    return [spent(b, notes, formatMoney(0, currency)), estimatedCharges(b.estimated_requests, t)].filter(Boolean).join(" · ")
   }
 
   const knownCost = (i: number) => metric === "cost" && amounts[i] != null ? format(amounts[i]!) : "—"
@@ -367,6 +368,7 @@ export function Trend({ buckets, zone, daily = false }: { buckets: Bucket[]; zon
                   <span>{activeBucket.tokens.toLocaleString(locale)}</span>
                 </div>
               )}
+              {!!activeBucket.estimated_requests && <div className="pt-0.5 text-muted-foreground">{estimatedCharges(activeBucket.estimated_requests, t)}</div>}
               {(activeBucket.unpriced_rows || activeBucket.pending_cost_rows) ? (
                 <div className="pt-0.5 text-warning">{incompleteCosts(activeBucket, t, locale)}</div>
               ) : null}

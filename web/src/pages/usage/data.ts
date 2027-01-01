@@ -2,14 +2,14 @@ import type { useI18n } from "@/i18n"
 import { validBudgetRefusal, type BudgetRefusal } from "@/components/budget-refusal"
 import { addDays, dayOf, isDay, startOfMonth } from "@/lib/time"
 import { eventCost } from "../status/data"
-import { costWords, type Charge as Verdict } from "@/lib/charge"
+import { costWords, estimatedCharges, type Charge as Verdict } from "@/lib/charge"
 import { displayCurrency, formatMoney, inDisplay, toDisplay, unitMoney } from "@/lib/currency"
 import type { Limit } from "../connect/data"
 
 export type Amounts = Record<string, number>
 // unpriced_rows: requests with at least one unpriced item. pending_cost_rows: requests
 // still running or whose usage is not known yet. Neither is ever counted as zero.
-type Charge = { unknown_search_fees?: number; cost: Amounts; pending_cost_rows: number; unpriced_rows?: number }
+type Charge = { estimated_requests?: number; unknown_search_fees?: number; cost: Amounts; pending_cost_rows: number; unpriced_rows?: number }
 export type Bill = Charge & { calls: number }
 export type Day = Bill & { day: string; errors: number; by_capability?: Amounts }
 export type Daily = { daily: Day[]; by_capability: (Bill & { capability: string })[]; slot_names?: string[]
@@ -34,6 +34,7 @@ export type Recent = {
   dims?: Dimension[]
   cost?: Amounts
   cost_pending?: boolean
+  cost_estimated?: boolean
   // The gateway's verdict when the cost is not a known amount.
   charge?: Verdict
   // Facts of the call. Each is absent when the gateway did not measure it.
@@ -74,6 +75,7 @@ export type Filter = {
   client: string
   key: string
   failed: boolean
+  estimated?: boolean
   query: string
   sort?: SortBy
   dir?: SortDir
@@ -86,6 +88,7 @@ const count = (v: number) => Number.isSafeInteger(v) && v >= 0
 const validAmounts = (a: Amounts) => a && typeof a === "object" && !Array.isArray(a) &&
   Object.entries(a).every(([k, v]) => currency(k) && Number.isFinite(v))
 const validBill = (b: Bill) => b && count(b.calls) && validAmounts(b.cost) && count(b.pending_cost_rows) &&
+  (b.estimated_requests === undefined || count(b.estimated_requests) && b.estimated_requests <= b.calls) &&
   (b.unknown_search_fees === undefined || count(b.unknown_search_fees) && b.unknown_search_fees <= b.pending_cost_rows) &&
   (b.unpriced_rows === undefined || count(b.unpriced_rows))
 
@@ -112,6 +115,7 @@ const validRow = (r: Recent) => !!r && validSlotMarker(r) && typeof r.request_id
   (r.dims == null || (Array.isArray(r.dims) && r.dims.every(d => d && typeof d.dim === "string" && Number.isFinite(d.quantity)))) &&
   [r.first_token_ms, r.output_tps, r.tries].every(n => n == null || (Number.isFinite(n) && n >= 0)) &&
   (r.cache_saved == null || validAmounts(r.cache_saved)) &&
+  (r.cost_estimated === undefined || typeof r.cost_estimated === "boolean") &&
   (r.cost == null || validAmounts(r.cost)) && (r.charge == null || charges.includes(r.charge))
 
 export function validRecent(data?: Usage): data is Usage {
@@ -165,7 +169,7 @@ export function spent(b: Charge, notes: Notes, none: string) {
 
 // What one request cost, as precise as the parts it is made of.
 export const requestCost = (r: Entry, t: Parameters<typeof costWords>[3]) =>
-  costWords(knownParts(r.cost, unitMoney), r.charge, !r.unjudged, t)
+  costWords(knownParts(r.cost, unitMoney), r.charge, !r.unjudged, t, r.cost_estimated)
 
 // The known total alone, for a headline. Zero when every request is known and free.
 export function knownTotal(b: Bill) {
@@ -188,6 +192,7 @@ export function sumBills(bills: Bill[]): Bill {
   const total: Bill = { calls: 0, cost: {}, pending_cost_rows: 0, unpriced_rows: 0 }
   for (const bill of bills) {
     total.calls += bill.calls
+    if (bill.estimated_requests) total.estimated_requests = (total.estimated_requests ?? 0) + bill.estimated_requests
     total.pending_cost_rows += bill.pending_cost_rows
     total.unpriced_rows! += bill.unpriced_rows ?? 0
     addAmounts(total.cost, bill.cost)
@@ -240,6 +245,7 @@ export function record(row: Recent, display: ReturnType<typeof publicNames>) {
   const unjudged = !row.charge && (!!row.cost_pending || row.status === "pending" || !!row.dims?.some(d => d.price_status === "unknown") || !Object.keys(cost).length)
   return { ...row, model: display(row.capability, row.requested_model, row.is_slot === true), date: new Date(row.time), input, output, tokens,
     hit: input && read != null ? read / input : null, calls: 1, cost: unbilled ? {} : cost, unbilled, unjudged,
+    estimated_requests: Number(!!row.cost_estimated && !unjudged && !row.charge),
     pending_cost_rows: Number(row.charge === "pending" || row.charge === "unpriced_search_fee" || unjudged), unpriced_rows: Number(row.charge === "unpriced"), result: outcome(row) }
 }
 export type Entry = ReturnType<typeof record>
@@ -349,6 +355,10 @@ export function tightestLimits(limits: Limit[] | undefined): Limit[] {
   }
   const order = (e: { limit: Limit; currency: string }) => Number(e.currency !== displayCurrency()) * 2 + Number(e.limit.remaining == null)
   return [...tightest.values()].sort((a, b) => order(a) - order(b)).map(e => e.limit)
+}
+
+export function costNotes(b: Bill, t: ReturnType<typeof useI18n>["t"], locale: string) {
+  return [estimatedCharges(b.estimated_requests, t), incompleteCosts(b, t, locale)].filter((note): note is string => !!note)
 }
 
 export function incompleteCosts(b: Bill, t: ReturnType<typeof useI18n>["t"], locale: string) {

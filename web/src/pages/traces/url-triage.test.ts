@@ -230,6 +230,13 @@ describe("Cross-page pre-filtered triage deep-links and URL state hydration", ()
       }),
     ).toBe("")
 
+    const estimated = parseUsageFilter("?cost=estimated&failed=1&key=laptop")
+    const saved = serializeUsageSearch(estimated)
+    expect(new URLSearchParams(saved).get("cost")).toBe("estimated")
+    expect(serializeUsageSearch({ ...estimated, estimated: false }, saved)).not.toContain("cost=")
+    const page = buildUsageParams(estimated, "", 1, "UTC", { from: "2026-12-24", to: "2026-12-24" })
+    expect(Object.fromEntries(new URLSearchParams(page))).toMatchObject({ cost: "estimated", failed: "1", key: "laptop" })
+
     // The number beside a limit opens its requests in the exact period of the limit.
     const uncounted = { from: "2026-12-01T00:00:00+08:00", to: "2027-01-01T00:00:00+08:00" }
     const search = "?" + new URLSearchParams({ cost: "uncounted", ...uncounted })

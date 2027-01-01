@@ -42,7 +42,7 @@ export function costKnown(row: Trace) {
 }
 
 export function planSettlement(row: Trace) {
-  return row.funding?.mode === "subscription_quota" && costKnown(row) && Object.values(exactBill(row).cost).every(amount => amount === 0)
+  return !row.cost_estimated && row.funding?.mode === "subscription_quota" && costKnown(row) && Object.values(exactBill(row).cost).every(amount => amount === 0)
 }
 
 /** The cost of a request in words, the same in the list and in the record. */
@@ -52,7 +52,7 @@ export function costText(row: Trace, t: T): string {
     return row.subscription_estimate ? t("vendors.fundEstimated", estimateAmount(row.subscription_estimate)) : t("vendors.fundEstimateMissing")
   }
   const known = Object.entries(inDisplay(amounts)).map(([code, amount]) => unitMoney(amount, code))
-  return costWords(known, row.charge, costKnown(row), t)
+  return costWords(known, row.charge, costKnown(row), t, row.cost_estimated)
 }
 
 /** Why the cost of a finished request is pending, as the reasons above the list say it. */

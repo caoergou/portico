@@ -3,7 +3,7 @@ import { period, queryModelFilter, validFunding, type DefaultBounds, type Fundin
 
 export const BILLING_PAGE_SIZE = 100
 export const DEFAULT_BILLING_RANGE = "month" as const
-export const BILLING_STATES = ["settled", "zero", "not_billed", "unpriced", "unpriced_search_fee", "pending", "running"] as const
+export const BILLING_STATES = ["settled", "estimated", "zero", "not_billed", "unpriced", "unpriced_search_fee", "pending", "running"] as const
 export type BillingState = (typeof BILLING_STATES)[number]
 
 export type BillingTotals = {
@@ -75,6 +75,7 @@ export function validBillingReport(data: BillingReport | undefined): data is Bil
       && Number.isFinite(Date.parse(r.started_at))
       && (r.run_id === undefined || typeof r.run_id === "string")
       && (r.cost_micros === undefined || nonNegInt(r.cost_micros))
+      && (r.state !== "estimated" || (r.cost_micros !== undefined && !!r.currency))
       && (r.funding === undefined || validFunding(r.funding))
       && (r.subscription_estimate_micros === undefined || (r.funding?.mode === "subscription_quota"
         && r.cost_micros === 0 && r.state === "zero" && validMicros(r.subscription_estimate_micros)

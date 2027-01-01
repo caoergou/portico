@@ -11,6 +11,7 @@ import { NativeSelect } from "@/components/ui/native-select"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { en } from "@/i18n/en"
 import { useI18n } from "@/i18n"
+import { estimatedCharges } from "@/lib/charge"
 import { clientPart } from "@/lib/client-name"
 import { formatDuration } from "@/lib/time"
 import { useTime } from "@/lib/time-zone"
@@ -31,7 +32,7 @@ function costLabel(micro: number, code: string, format = formatUnitMoney) {
   return format(normalizedCost(value), code)
 }
 
-export function Amount({ values, pending }: { values: Amounts; pending: number }) {
+export function Amount({ values, pending, estimated }: { values: Amounts; pending: number; estimated?: number }) {
   const { t } = useI18n()
   // Micro-units convert like whole units; amounts without a rate keep their currency.
   const items = Object.entries(inDisplay(values ?? {}))
@@ -44,6 +45,7 @@ export function Amount({ values, pending }: { values: Amounts; pending: number }
       const shown = tiny ? costLabel(micro, code, formatMoney) : formatMoney(micro / 1e6, code)
       return <div key={code} title={exact !== shown ? exact : undefined}>{shown}</div>
     }) : "—"}
+    {!!estimated && <div className="text-xs font-normal text-muted-foreground">{estimatedCharges(estimated, t)}</div>}
     {pending > 0 && <div className="text-xs text-warning">{t("sessions.pending", pending)}</div>}
   </>
 }
@@ -115,7 +117,7 @@ function Totals({ row: r, failed }: { row: Summary; failed: number }) {
     </div>
     <dl className="my-3 grid grid-cols-3 gap-2 text-xs wrap-anywhere">
       <div><dt>{t("sessions.known")}</dt>
-        <dd className="text-base font-semibold"><Amount values={r.cost_microdollars} pending={r.pending_cost_rows} /></dd>
+        <dd className="text-base font-semibold"><Amount values={r.cost_microdollars} pending={r.pending_cost_rows} estimated={r.estimated_requests} /></dd>
         {r.unpriced_rows > 0 && <dd className="text-warning">{t("sessions.unpriced", r.unpriced_rows)}</dd>}
       </div>
       <div><dt>{t("usage.calls")}</dt><dd className="text-base font-semibold">{r.requests.toLocaleString(locale)}</dd>
