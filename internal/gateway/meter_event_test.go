@@ -325,11 +325,12 @@ func TestMeterEventFollowsFailedLedgerWrites(t *testing.T) {
 		return nil, nil
 	})
 	events := logMeterEvents(g)
-	if rec := ledgerTestRequest(g); rec.Code != 200 {
+	handler := g.Handler()
+	if rec := sendLedgerTestRequest(g, handler); rec.Code != 200 {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
 	g.Cfg.Groups["test"] = config.Group{}
-	if rec := ledgerTestRequest(g); rec.Code != 403 {
+	if rec := sendLedgerTestRequest(g, handler); rec.Code != 403 {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
 	if rows := events.compare(t, g); len(rows) != 1 || rows[0].Status != "pending" {

@@ -51,7 +51,7 @@ func studioCall(e *consentEnv, key, pin string) *httptest.ResponseRecorder {
 		r.Header.Set(sessionPinHeader, pin)
 	}
 	w := httptest.NewRecorder()
-	e.g.Handler().ServeHTTP(w, r)
+	e.requestHandler().ServeHTTP(w, r)
 	return w
 }
 
@@ -119,7 +119,7 @@ func TestSubscriptionSharesAndAffinity(t *testing.T) {
 			r.Header.Set("X-Subagent-Id", agent)
 		}
 		w := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, r)
+		e.requestHandler().ServeHTTP(w, r)
 		if w.Code != 200 {
 			t.Fatalf("status %d", w.Code)
 		}

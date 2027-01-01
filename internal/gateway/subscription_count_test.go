@@ -79,7 +79,7 @@ func TestTokenCountingRespectsSubscriptionScope(t *testing.T) {
 						req.Header.Set(sessionPinHeader, binding)
 					}
 					w := httptest.NewRecorder()
-					e.g.Handler().ServeHTTP(w, req)
+					e.requestHandler().ServeHTTP(w, req)
 					return w.Code
 				}
 				if code := count(""); code != 400 || a.Load() != 0 || b.Load() != 0 {
@@ -131,7 +131,7 @@ func TestTokenCountingRespectsSubscriptionScope(t *testing.T) {
 				req.Header.Set("Authorization", "Bearer "+consentBob)
 				req.Header.Set("Content-Type", "application/json")
 				w := httptest.NewRecorder()
-				e.g.Handler().ServeHTTP(w, req)
+				e.requestHandler().ServeHTTP(w, req)
 				if name == "team/subscription_quota" && (w.Header().Get("X-Tollarch-Request-Id") == "" || w.Header().Get("X-Request-Id") != "" || strings.Contains(w.Body.String(), "private-count")) {
 					t.Error("missing gateway ID or exposed upstream count metadata")
 				}
@@ -215,7 +215,7 @@ func TestPostgresSubscriptionRecheckBeforeCounting(t *testing.T) {
 			done := make(chan struct{})
 			go func() {
 				defer close(done)
-				e.g.Handler().ServeHTTP(w, req)
+				e.requestHandler().ServeHTTP(w, req)
 			}()
 			func() {
 				defer close(resume)
