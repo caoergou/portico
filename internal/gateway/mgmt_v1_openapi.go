@@ -336,7 +336,8 @@ func openAPIObsModule() openAPIModule {
 					"upstream_model":      map[string]any{"type": "string"},
 					"status":              map[string]any{"type": "string"},
 					"settled":             map[string]any{"type": "boolean"},
-					"cost_status":         map[string]any{"type": "string", "description": "Console cost verdict. unpriced_search_fee means the amount excludes a search fee, even when cost_pending is false."},
+					"cost_status":         map[string]any{"type": "string", "description": "Console cost verdict. estimated means the settled amount includes an estimate. unpriced_search_fee means the amount excludes a search fee, even when cost_pending is false."},
+					"cost_estimated":      map[string]any{"type": "boolean", "description": "True when the settled amount includes an estimate."},
 					"cost_pending":        map[string]any{"type": "boolean"},
 					"input_tokens":        map[string]any{"type": "integer"},
 					"output_tokens":       map[string]any{"type": "integer"},
@@ -360,6 +361,7 @@ func openAPIObsModule() openAPIModule {
 				"type": "object",
 				"properties": map[string]any{
 					"request_count":      map[string]any{"type": "integer"},
+					"estimated_requests": map[string]any{"type": "integer", "description": "Number of estimated requests included in the settled totals."},
 					"settled_count":      map[string]any{"type": "integer"},
 					"pending_count":      map[string]any{"type": "integer"},
 					"cost_pending_count": map[string]any{"type": "integer"},

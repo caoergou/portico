@@ -499,9 +499,10 @@ func (g *Gateway) handleOverview(w http.ResponseWriter, r *http.Request) {
 	}
 	// monthSpend has every member, so that a member without an entry is unknown.
 	type monthSpend struct {
-		User            string             `json:"user"`
-		Spent           map[string]float64 `json:"spent"`
-		PendingCostRows int                `json:"pending_cost_rows"`
+		User              string             `json:"user"`
+		Spent             map[string]float64 `json:"spent"`
+		PendingCostRows   int                `json:"pending_cost_rows"`
+		EstimatedRequests int                `json:"estimated_requests,omitempty"`
 		// Limits: see memberLimits.forOverview. Only the people that the page can
 		// show have it, so that the answer stays small.
 		Limits     []memberLimitRow `json:"limits,omitempty"`
@@ -517,7 +518,7 @@ func (g *Gateway) handleOverview(w http.ResponseWriter, r *http.Request) {
 		}
 		own := months[person.User]
 		limits := own.limits.forOverview()
-		members = append(members, monthSpend{person.User, own.spend.Spent.Cost(), own.unknown, limits, own.limits.state})
+		members = append(members, monthSpend{person.User, own.spend.Spent.Cost(), own.unknown, own.spend.Estimated, limits, own.limits.state})
 		if person.Disabled != nil {
 			continue
 		}
@@ -548,7 +549,7 @@ func (g *Gateway) handleOverview(w http.ResponseWriter, r *http.Request) {
 	month.nameStart(budget)
 	overviewResp := map[string]any{
 		"from": span.fromDay(), "to": span.toDay(), "bucket": span.bucketName(),
-		"calls": calls, "errors": errs, "error_rate": rate, "failure_level": rateState(calls, errs), "cost": total.Cost, "pending_cost_rows": total.PendingCostRows,
+		"calls": calls, "errors": errs, "error_rate": rate, "failure_level": rateState(calls, errs), "cost": total.Cost, "pending_cost_rows": total.PendingCostRows, "estimated_requests": total.EstimatedRequests,
 		"test_cost":     tests.Cost,
 		"active_people": len(activeMembers), "daily": days,
 		"by_group": nonNil(gl), "by_group_incomplete": byGroupIncomplete,
@@ -872,7 +873,7 @@ func (g *Gateway) handleAuditCSV(w http.ResponseWriter, r *http.Request) {
 	for _, c := range curs {
 		head = append(head, "cost_"+c)
 	}
-	head = append(head, "requested_model", "upstream_model", "cost_pending", "client", "client_version", "client_ip", "cost_status", "origin", "tested", "funding_mode", "subscription_id", "subscription_label", "subscription_estimate", "subscription_estimate_currency", "subscription_ids", "selected_subscription_id", "selected_deployment_ids")
+	head = append(head, "requested_model", "upstream_model", "cost_pending", "client", "client_version", "client_ip", "cost_status", "origin", "tested", "funding_mode", "subscription_id", "subscription_label", "subscription_estimate", "subscription_estimate_currency", "subscription_ids", "selected_subscription_id", "selected_deployment_ids", "cost_estimated")
 	_ = cw.Write(head)
 	for _, row := range rows {
 		var qs []string
@@ -914,7 +915,7 @@ func (g *Gateway) handleAuditCSV(w http.ResponseWriter, r *http.Request) {
 		)
 		src := requestFunding(row)
 		estimate, estimateCurrency := subscriptionEstimateCSV(row, src)
-		rec = append(rec, sanitizeCSVCell(src.Mode), sanitizeCSVCell(src.SubscriptionID), sanitizeCSVCell(src.Label), estimate, estimateCurrency, subscriptionIDs(row), sanitizeCSVCell(f.subscription), selectedDeployments(row, f.subscription))
+		rec = append(rec, sanitizeCSVCell(src.Mode), sanitizeCSVCell(src.SubscriptionID), sanitizeCSVCell(src.Label), estimate, estimateCurrency, subscriptionIDs(row), sanitizeCSVCell(f.subscription), selectedDeployments(row, f.subscription), strconv.FormatBool(row.CostEstimated))
 		_ = cw.Write(rec)
 	}
 	cw.Flush()
@@ -938,8 +939,9 @@ func (g *Gateway) handlePeople(w http.ResponseWriter, r *http.Request) {
 		LastSeen             *time.Time `json:"last_seen,omitempty"`
 		LastClient           string     `json:"last_client,omitempty"` // of the request at LastSeen
 		// LastRefusal links that request for a known or unverifiable limit refusal.
-		LastRefusal     *lastRefusal `json:"last_refusal,omitempty"`
-		PendingCostRows int          `json:"pending_cost_rows"`
+		LastRefusal       *lastRefusal `json:"last_refusal,omitempty"`
+		PendingCostRows   int          `json:"pending_cost_rows"`
+		EstimatedRequests int          `json:"estimated_requests,omitempty"`
 		// Limits lists every limit that applies, the closest to being reached first.
 		Limits     []memberLimitRow `json:"limits"`
 		LimitState string           `json:"limit_state"`
@@ -979,6 +981,7 @@ func (g *Gateway) handlePeople(w http.ResponseWriter, r *http.Request) {
 			MonthlyBudgetSource:  monthlyBudgetSource,
 			MonthlyBudgetUnknown: budgetUnknown,
 			PendingCostRows:      own.unknown,
+			EstimatedRequests:    own.spend.Estimated,
 			Limits:               nonNil(own.limits.rows),
 			LimitState:           own.limits.state,
 			Unpriced:             own.unknown,

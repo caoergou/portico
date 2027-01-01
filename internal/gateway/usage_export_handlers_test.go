@@ -338,7 +338,7 @@ func TestW2C_FocusCSVExportColumnsTruthAndFormulaGuard(t *testing.T) {
 	if len(records) != 4 {
 		t.Fatalf("expected header + 3 rows, got %d rows: %+v", len(records), records)
 	}
-	last := []string{"x_tollarch_charge", "x_tollarch_admin_test", "x_tollarch_quota_exempt"}
+	last := []string{"x_tollarch_charge", "x_tollarch_admin_test", "x_tollarch_quota_exempt", "x_tollarch_cost_estimated"}
 	if !slices.Equal(records[0][len(records[0])-len(last):], last) {
 		t.Fatalf("FOCUS column order: %v", records[0])
 	}

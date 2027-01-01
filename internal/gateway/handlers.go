@@ -755,6 +755,7 @@ type memberUsageRow struct {
 	Dims           []meter.Dim        `json:"dims,omitempty"`
 	Cost           map[string]float64 `json:"cost,omitempty"`
 	CostPending    bool               `json:"cost_pending,omitempty"`
+	CostEstimated  bool               `json:"cost_estimated,omitempty"`
 	// Charge says why the cost is not a known amount: not_billed, unpriced or
 	// pending. It is empty when the cost is known.
 	Charge string `json:"charge,omitempty"`
@@ -1019,6 +1020,7 @@ func (g *Gateway) handleAdminUsage(w http.ResponseWriter, r *http.Request) {
 				// The name of a capability says that it is a test.
 				t.cost.AddCost(cost.Cost)
 				t.PendingCostRows += cost.PendingCostRows
+				t.EstimatedRequests += cost.EstimatedRequests
 			} else {
 				t.tests.AddCost(cost.Cost)
 			}

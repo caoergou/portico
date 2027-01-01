@@ -1,0 +1,213 @@
+package gateway
+
+import (
+	"encoding/csv"
+	"encoding/json"
+	"maps"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/caoergou/tollarch/internal/meter"
+)
+
+func estimateRows() []meter.Row {
+	rows, _ := wordRows(time.Now().UTC().Truncate(time.Minute))
+	marked := rows[1] // canceled after a provider answered
+	marked.Microdollars, marked.Currency, marked.PriceSource = obsInt64Ptr(7_000), "EUR", "rate_card"
+	marked.CostEstimated, marked.CostPending = true, false
+	marked.Dims = []meter.Dim{{Dim: "input_tokens", Quantity: 2, Cost: 0.004, Currency: "EUR", PriceStatus: "known"}, {Dim: "output_tokens", Quantity: 1, Cost: 0.003, Currency: "EUR", PriceStatus: "known"}}
+	marked.Attempts[0].Dims = marked.Dims
+	return []meter.Row{rows[0], marked, rows[2], rows[6]}
+}
+
+type estimateRecord struct {
+	ID        string `json:"request_id"`
+	Estimated bool   `json:"cost_estimated"`
+	Charge    string
+	State     string
+	Verdict   string `json:"cost_status"`
+	Cost      *int64 `json:"cost_micros"`
+}
+
+type estimateCount struct {
+	User      string
+	Estimated int              `json:"estimated_requests"`
+	Pending   int              `json:"pending_cost_rows"`
+	Amounts   map[string]int64 `json:"cost_microdollars"`
+}
+
+func checkEstimateIDs(t *testing.T, path string, rows []estimateRecord, ids ...string) {
+	t.Helper()
+	var got []string
+	for _, r := range rows {
+		got = append(got, r.ID)
+		if r.Estimated != (r.ID == "canceled") || r.Estimated && (r.Charge != "" || (path == "requests" || strings.Contains(path, "audit")) && r.Verdict != "estimated") {
+			t.Errorf("%s: wrong cost label for %+v", path, r)
+		}
+	}
+	slices.Sort(got)
+	if !slices.Equal(got, ids) {
+		t.Errorf("%s: got %v, want %v", path, got, ids)
+	}
+}
+
+func TestEstimatedCostAcrossPages(t *testing.T) {
+	eachLedger(t, func(t *testing.T, e *env) {
+		statsSession(t, e)
+		recordRequests(t, e, estimateRows()...)
+		all := []string{"canceled", "known", "limit", "lost"}
+		read := func(path, user string, dst any) {
+			t.Helper()
+			w := limitsResponse(e, "GET", path, user, "", "")
+			if w.Code != 200 {
+				t.Errorf("%s: HTTP %d", path, w.Code)
+				return
+			}
+			if err := json.Unmarshal(w.Body.Bytes(), dst); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for _, test := range []struct{ path, user string }{
+			{"/admin/api/audit", "alice"}, {"/portal/api/usage?limit=10", "bob"},
+			{"/admin/api/sessions/" + taskHash, "alice"}, {"/portal/api/sessions/" + taskHash, "bob"},
+		} {
+			var page struct {
+				Rows, Recent, Steps []estimateRecord
+				Summary, Session    estimateCount
+			}
+			read(test.path, test.user, &page)
+			checkEstimateIDs(t, test.path, slices.Concat(page.Rows, page.Recent, page.Steps), all...)
+			if page.Summary.Estimated+page.Session.Estimated != 1 {
+				t.Errorf("%s: wrong estimate count: %+v %+v", test.path, page.Summary, page.Session)
+			}
+			if len(page.Steps) > 0 && (page.Session.Pending != 1 || !maps.Equal(page.Session.Amounts, map[string]int64{"USD": 20000, "EUR": 7000})) {
+				t.Errorf("%s: wrong task totals: %+v", test.path, page.Session)
+			}
+		}
+		for path, user := range map[string]string{"/admin/api/audit?cost=estimated": "alice", "/portal/api/usage?cost=estimated&status=failed": "bob"} {
+			var page struct{ Rows, Recent []estimateRecord }
+			read(path, user, &page)
+			checkEstimateIDs(t, path, slices.Concat(page.Rows, page.Recent), "canceled")
+		}
+		var people struct{ People []estimateCount }
+		read("/admin/api/people", "alice", &people)
+		if !slices.ContainsFunc(people.People, func(p estimateCount) bool { return p.User == "bob" && p.Estimated == 1 && p.Pending == 1 }) {
+			t.Errorf("member totals %+v", people.People)
+		}
+		var usage struct {
+			ByUser []estimateCount `json:"by_user"`
+			Recent []estimateRecord
+		}
+		read("/admin/api/usage", "alice", &usage)
+		checkEstimateIDs(t, "admin usage", usage.Recent, all...)
+		if len(usage.ByUser) != 1 || usage.ByUser[0].Estimated != 1 {
+			t.Errorf("usage totals %+v", usage.ByUser)
+		}
+		if !e.g.Ledger.HasStore() {
+			return
+		}
+		const bill = "/admin/api/usage/billing?range=all"
+		var summary struct {
+			Totals   billingTotals
+			ByGroup  map[string]billingTotals `json:"by_group"`
+			Requests []estimateRecord
+		}
+		read(bill, "alice", &summary)
+		if len(summary.Requests) != 4 || !maps.Equal(summary.Totals.SettledMicros, map[string]int64{"USD": 20000, "EUR": 7000}) ||
+			!maps.Equal(summary.Totals.Requests, map[string]int64{"estimated": 1, "settled": 1, "pending": 1, "not_billed": 1}) ||
+			!maps.Equal(summary.Totals.Requests, summary.ByGroup[""].Requests) {
+			t.Errorf("billing: %+v", summary)
+		}
+		read(bill+"&billing_state=estimated", "alice", &summary)
+		if len(summary.Requests) != 1 || summary.Requests[0].ID != "canceled" || summary.Requests[0].State != "estimated" || summary.Requests[0].Cost == nil || *summary.Requests[0].Cost != 7000 {
+			t.Errorf("filtered bill: %+v", summary.Requests)
+		}
+		for path, prefix := range map[string]string{"/admin/api/usage/export.csv": "x_tollarch_", "/admin/api/audit.csv": ""} {
+			response := limitsResponse(e, "GET", path, "alice", "", "")
+			if response.Code != 200 {
+				t.Fatalf("%s: HTTP %d", path, response.Code)
+			}
+			raw := response.Body.String()
+			lines, err := csv.NewReader(strings.NewReader(raw)).ReadAll()
+			if err != nil || len(lines) != 5 {
+				t.Fatalf("%s: %d lines, %v", path, len(lines), err)
+			}
+			cols := indexCSVColumns(lines[0])
+			var seen []string
+			for _, line := range lines[1:] {
+				id := line[cols[prefix+"request_id"]]
+				seen = append(seen, id)
+				if line[cols[prefix+"cost_estimated"]] != strconv.FormatBool(id == "canceled") {
+					t.Errorf("%s: wrong marker for %s", path, id)
+				}
+				if prefix != "" && (line[cols["BilledCost"]] != map[string]string{"known": "0.020000", "limit": "0.000000", "canceled": "0.007000"}[id] ||
+					line[cols[prefix+"cost_pending"]] != strconv.FormatBool(id == "lost")) {
+					t.Errorf("%s: wrong bill for %s", path, id)
+				}
+				if prefix == "" && id == "canceled" && line[cols["cost_status"]] != "estimated" {
+					t.Errorf("%s: wrong status", path)
+				}
+			}
+			slices.Sort(seen)
+			if !slices.Equal(seen, all) {
+				t.Errorf("%s: wrong IDs %v", path, seen)
+			}
+			query := "?cost=estimated"
+			if prefix != "" {
+				query = "?billing_state=estimated"
+			}
+			response = limitsResponse(e, "GET", path+query, "alice", "", "")
+			selected, err := csv.NewReader(strings.NewReader(response.Body.String())).ReadAll()
+			if response.Code != 200 || err != nil || len(selected) != 2 || selected[1][indexCSVColumns(selected[0])[prefix+"request_id"]] != "canceled" {
+				t.Errorf("%s%s: HTTP %d selected %v, %v", path, query, response.Code, selected, err)
+			}
+		}
+	})
+}
+
+func TestEstimatedCostManagementAPI(t *testing.T) {
+	f := newSvcFixture(t)
+	for _, row := range estimateRows() {
+		if err := f.g.Ledger.Record(row); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var list struct{ Requests []estimateRecord }
+	read := func(path string, dst any) {
+		w := f.req("GET", path, "", "", f.admin, 200)
+		if err := json.Unmarshal(w.Body.Bytes(), dst); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read("/api/v1/requests", &list)
+	checkEstimateIDs(t, "requests", list.Requests, "canceled", "known", "limit", "lost")
+	var usage struct {
+		estimateCount
+		ByPrincipal []estimateCount `json:"by_principal"`
+	}
+	read("/api/v1/usage", &usage)
+	if usage.Estimated != 1 || len(usage.ByPrincipal) != 1 || usage.ByPrincipal[0].Estimated != 1 {
+		t.Errorf("usage %+v", usage)
+	}
+}
+
+// The outcome of delivery does not decide whether the marked cost is known.
+func TestEstimatedCostAfterInterruption(t *testing.T) {
+	for _, status := range []string{"aborted", "error", "failed"} {
+		for _, amount := range []int64{0, 7000} {
+			ev := meter.LedgerEvent{Status: status, Capability: "model:echo", Currency: "EUR", PriceSource: "rate_card",
+				Microdollars: &amount, CostEstimated: true, AttemptsJSON: `[{"status":"error","http_status":200}]`, DimsJSON: `[{"dim":"output_tokens","quantity":1}]`}
+			bill := billingRowState(ev)
+			if !bill.known || bill.amount != amount || bill.currency != "EUR" || bill.state != "estimated" || bill.charge != "" || costVerdict(meter.EventRow(ev)) != "estimated" {
+				t.Errorf("%s %d: wrong verdict %+v", status, amount, bill)
+			}
+			ev.CostPending = true
+			if b := billingRowState(ev); b.known || b.state == "estimated" {
+				t.Errorf("%s %d: stale marker caused charge %+v", status, amount, b)
+			}
+		}
+	}
+}

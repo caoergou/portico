@@ -190,6 +190,7 @@ func (totals fundingTotals) add(row meter.Row, byUser bool) {
 	cost := requestCost(row)
 	t.amounts.AddCost(cost.Cost)
 	t.PendingCostRows += cost.PendingCostRows
+	t.EstimatedRequests += cost.EstimatedRequests
 	for _, d := range row.Dims {
 		if d.Counted() {
 			t.Quantities[d.Dim] += d.Quantity

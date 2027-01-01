@@ -74,6 +74,7 @@ type activityRecord struct {
 	Currency       string            `json:"currency,omitempty"`
 	PriceSource    string            `json:"price_source,omitempty"`
 	CostPending    bool              `json:"cost_pending,omitempty"`
+	CostEstimated  bool              `json:"cost_estimated,omitempty"`
 	Charge         string            `json:"charge,omitempty"`
 	CostStatus     string            `json:"cost_status"`
 	Attempts       []activityAttempt `json:"attempts,omitempty"`
@@ -107,7 +108,7 @@ func recentActivity(rows []meter.Row, names, people map[string]string, service f
 	for _, r := range rows {
 		record := activityRecord{ServiceAccount: service(r.PrincipalKind, r.User), RequestID: r.RequestID, User: r.User, Name: people[r.User], Time: r.Time, Capability: r.Capability, RequestedModel: r.RequestedModel,
 			Status: r.Status, Cause: rowCause(r), Client: r.Client, Origin: r.Origin, LatencyMS: r.LatencyMS, Dims: r.Dims, Microdollars: r.Microdollars, Currency: shownCurrency(r), PriceSource: r.PriceSource,
-			CostPending: r.CostPending, Charge: memberCharge(r), CostStatus: costVerdict(r)}
+			CostPending: r.CostPending, CostEstimated: r.CostEstimated, Charge: memberCharge(r), CostStatus: costVerdict(r)}
 		for _, a := range r.Attempts {
 			record.Attempts = append(record.Attempts, activityAttempt{auditAccount(a), attemptAccountName(a, names), a.HTTPStatus, a.Status, a.LatencyMS})
 		}

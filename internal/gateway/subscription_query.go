@@ -108,6 +108,8 @@ func subscriptionMeasures(row meter.Row, id string) meter.Row {
 		return row
 	}
 	amount, currency, ok := attemptSubtotal(row, id)
+	// The marker describes the whole request, never an attempt subtotal.
+	row.CostEstimated = false
 	row.Dims = nil
 	row.NativeCostMicros, row.NativeCurrency, row.SettledCostMicros, row.FXRateBps, row.OrgShareBps = 0, "", 0, 0, 0
 	row.Microdollars, row.Currency, row.CostPending = nil, "", !ok
@@ -146,6 +148,7 @@ func (f focusQuery) selectedEvent(ev meter.LedgerEvent) (meter.LedgerEvent, bool
 		r = subscriptionMeasures(r, f.subscription)
 		dims, _ := json.Marshal(r.Dims)
 		ev.DimsJSON = string(dims)
+		ev.CostEstimated = r.CostEstimated
 		ev.InputTokens, ev.OutputTokens, ev.CacheReadTokens, ev.CacheWriteTokens = nil, nil, nil, nil
 		ev.Microdollars, ev.Currency, ev.CostPending, ev.PriceSource = r.Microdollars, r.Currency, r.CostPending, r.PriceSource
 		ev.NativeCostMicros, ev.NativeCurrency = 0, ""

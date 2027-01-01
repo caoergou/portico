@@ -56,6 +56,7 @@ var focusCSVColumns = []string{
 	"x_tollarch_charge",
 	"x_tollarch_admin_test",
 	"x_tollarch_quota_exempt",
+	"x_tollarch_cost_estimated",
 }
 
 type focusQuery struct {
@@ -87,7 +88,7 @@ func parseBillingQuery(r *http.Request) (focusQuery, error) {
 		return focusQuery{}, badRequestHint("Choose one billing_state.")
 	}
 	switch out.billingState {
-	case "", "settled", "zero", chargeNotBilled, chargeUnpriced, chargeSearchFee, chargePending, "running":
+	case "", "settled", costEstimated, "zero", chargeNotBilled, chargeUnpriced, chargeSearchFee, chargePending, "running":
 	default:
 		return focusQuery{}, badRequestHint("Choose a valid billing_state.")
 	}
@@ -658,6 +659,7 @@ func formatFOCUSSelection(ev meter.LedgerEvent, bill billingResult, subscription
 		bill.charge,
 		strconv.FormatBool(meter.IsProbe(ev.Capability)),
 		strconv.FormatBool(ev.QuotaExempt),
+		strconv.FormatBool(bill.state == costEstimated),
 	}
 }
 
@@ -678,6 +680,8 @@ func billingRowState(ev meter.LedgerEvent) billingResult {
 		b.state = "running"
 	case b.charge != "":
 		b.state = b.charge
+	case ev.CostEstimated:
+		b.state = costEstimated
 	case b.amount == 0:
 		b.state = "zero"
 	default:

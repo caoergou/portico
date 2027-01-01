@@ -94,7 +94,7 @@ func TestMemberUsageRowFieldAllowlist(t *testing.T) {
 		{Dim: "cache_read_tokens", Quantity: 100, UnitPrice: 3e-7, Currency: "USD", Cost: 3e-5}, {Dim: "output_tokens", Quantity: 90, UnitPrice: 1e-5, Currency: "USD", Cost: 9e-4}}
 	for i, row := range []meter.Row{
 		{RequestID: "legacy", Status: "denied", Error: access.ErrBudget.Error()},
-		{RequestID: "once", Status: "ok", Dims: dims, Attempts: []meter.Attempt{call}},
+		{RequestID: "once", Status: "ok", CostEstimated: true, Microdollars: obsInt64Ptr(960), Currency: "USD", PriceSource: "rate_card", Dims: dims, Attempts: []meter.Attempt{call}},
 		{RequestID: "twice", Status: "ok", Dims: dims, Attempts: []meter.Attempt{failed, call}},
 		{RequestID: "failed", Status: "error", Error: errModelFailure.Error() + ": " + secret, Attempts: []meter.Attempt{failed}},
 	} {
@@ -115,7 +115,7 @@ func TestMemberUsageRowFieldAllowlist(t *testing.T) {
 		t.Fatalf("member usage: %v %s", err, w.Body)
 	}
 	allowed := map[string]bool{"time": true, "request_id": true, "user": true, "key": true, "key_id": true, "client": true, "capability": true,
-		"requested_model": true, "is_slot": true, "status": true, "latency_ms": true, "dims": true, "cost": true, "cost_pending": true, "charge": true,
+		"requested_model": true, "is_slot": true, "status": true, "latency_ms": true, "dims": true, "cost": true, "cost_pending": true, "cost_estimated": true, "charge": true,
 		"reason": true, "sent": true, "stream": true, "first_token_ms": true, "output_tps": true, "tries": true, "cache_saved": true, "budget_refusal": true}
 	dimFields := map[string]bool{"dim": true, "quantity": true, "unit_price": true, "currency": true, "cost": true, "price_status": true}
 	rows := map[string]map[string]any{}
@@ -142,6 +142,9 @@ func TestMemberUsageRowFieldAllowlist(t *testing.T) {
 		}
 	}
 	once, twice := rows["once"], rows["twice"]
+	if once["cost_estimated"] != true || twice["cost_estimated"] != nil {
+		t.Errorf("wrong estimate marker: %v, %v", once, twice)
+	}
 	if once["first_token_ms"] != 300.0 || once["output_tps"] != 30.0 || once["tries"] != nil || once["stream"] != true || once["cache_saved"] == nil {
 		t.Errorf("one call: %v", once)
 	}
