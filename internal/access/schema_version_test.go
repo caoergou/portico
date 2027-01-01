@@ -31,7 +31,7 @@ func TestSchemaBootstrap(t *testing.T) {
 	for _, root := range []string{"", dir, dir} {
 		s, err := OpenSQLiteStore(root)
 		mustUpgrade(t, err)
-		checkSchemaVersion(t, s.DB(), 3)
+		checkSchemaVersion(t, s.DB(), 4)
 		if root == "" {
 			_, err = s.DB().Exec("UPDATE schema_migrations SET version=?", TargetSchemaVersion()+1)
 			mustUpgrade(t, err)
@@ -68,7 +68,7 @@ func TestSchemaBootstrap(t *testing.T) {
 
 var invalidSchemaVersions = map[string]string{
 	"mismatch":      "CREATE TABLE schema_migrations(id, version); INSERT INTO schema_migrations VALUES(1, 2)",
-	"newer":         "CREATE TABLE schema_migrations(id, version); INSERT INTO schema_migrations VALUES(1, 4); PRAGMA user_version=4",
+	"newer":         "CREATE TABLE schema_migrations(id, version); INSERT INTO schema_migrations VALUES(1, 5); PRAGMA user_version=5",
 	"negative":      "PRAGMA user_version=-1",
 	"zero":          "CREATE TABLE schema_migrations(id, version); INSERT INTO schema_migrations VALUES(1, 0); PRAGMA user_version=0",
 	"empty":         "CREATE TABLE schema_migrations(id, version)",
@@ -281,6 +281,6 @@ func TestOpenSQLStoreRefusesNewerSchemaVersion(t *testing.T) {
 		if refused != nil {
 			_ = refused.Close()
 		}
-		t.Fatalf("expected downgrade refusal for schema version 3, got store=%v err=%v", refused, err)
+		t.Fatalf("expected downgrade refusal for schema version %d, got store=%v err=%v", TargetSchemaVersion()+1, refused, err)
 	}
 }

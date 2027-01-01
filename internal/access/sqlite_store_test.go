@@ -291,9 +291,9 @@ func TestW1B_ReservedEvolutionColumns(t *testing.T) {
 		t.Fatalf("negative token count must keep InputTokens nil, got %+v err=%v", negRows, err)
 	}
 
-	// Schema version advances to 3 after applying forward migrations v2 and v3.
-	if ver, err := store.SchemaVersion(); err != nil || ver != 3 {
-		t.Fatalf("expected SchemaVersion=3, got ver=%d err=%v", ver, err)
+	// All numbered forward migrations must run.
+	if ver, err := store.SchemaVersion(); err != nil || ver != TargetSchemaVersion() {
+		t.Fatalf("expected SchemaVersion=%d, got ver=%d err=%v", TargetSchemaVersion(), ver, err)
 	}
 
 	kindBot := "service_account"
