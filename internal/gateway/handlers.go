@@ -10,7 +10,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/caoergou/tollarch/internal/access"
 	"github.com/caoergou/tollarch/internal/category"
@@ -566,25 +565,7 @@ func estimateContentValueTokens(v any) int {
 }
 
 func estimateTextTokens(s string) int {
-	if s == "" {
-		return 0
-	}
-	asciiBytes := 0
-	nonASCIIRunes := 0
-	for i := 0; i < len(s); {
-		r, width := utf8.DecodeRuneInString(s[i:])
-		if width == 1 && r < utf8.RuneSelf {
-			asciiBytes++
-		} else {
-			nonASCIIRunes++
-		}
-		i += width
-	}
-	tokens := (asciiBytes+3)/4 + nonASCIIRunes
-	if tokens < 1 {
-		return 1
-	}
-	return tokens
+	return model.EstimateTextTokens(s)
 }
 
 func (g *Gateway) handleSearch(w http.ResponseWriter, r *http.Request) {
