@@ -678,6 +678,13 @@ func (l *Ledger) SettleAttempt(ctx context.Context, s AttemptSettlement) error {
 		requestID := ""
 		settleInTx := func(ctx context.Context, tx *sql.Tx, expectedUserID string) error {
 			where := `WHERE id = ? AND status = 'pending'`
+			// New pending rows have no estimate. Leave the column out of
+			// the ordinary settlement write, including on SQLite where
+			// each updated column requires an authorization callback.
+			mark := ""
+			if s.CostEstimated && !costPending {
+				mark = ", cost_estimated = 1"
+			}
 			args := []any{
 				s.Capability, s.Capability,
 				s.Plugin, s.Plugin,
@@ -691,7 +698,7 @@ func (l *Ledger) SettleAttempt(ctx context.Context, s AttemptSettlement) error {
 				hasOut, outVal, outVal,
 				hasCR, crVal, crVal,
 				hasCW, cwVal, cwVal,
-				microPtr, currency, priceSource, boolToInt(costPending), boolToInt(s.CostEstimated && !costPending),
+				microPtr, currency, priceSource, boolToInt(costPending),
 				s.LatencyMS, s.ErrorCode,
 				string(dimsJSON), string(attemptsJSON), string(skippedJSON),
 				refusalEnc,
@@ -727,8 +734,7 @@ func (l *Ledger) SettleAttempt(ctx context.Context, s AttemptSettlement) error {
 				    microdollars = ?,
 				    currency = ?,
 				    price_source = ?,
-				    cost_pending = ?,
-				    cost_estimated = ?,
+				    cost_pending = ?`+mark+`,
 				    latency_ms = ?,
 				    error_code = ?,
 				    dims_json = ?,
