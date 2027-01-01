@@ -100,7 +100,8 @@ docker build -t tollarch https://github.com/caoergou/tollarch.git && docker run 
 
 2. 运行 `docker exec tollarch tollarch-server setup-token` 读取初始化口令。该命令最多等 10 秒，让服务器写入口令。打开[初始化页面](http://localhost:8080/setup)，创建管理员账号并下载凭证封存密钥。请将密钥保存在这台主机之外。
 3. [接入供应商](docs/guide/connect-provider.zh-CN.md)，核对模型价格。测试和调用都可能收费。
-4. 在「客户端接入」里选用 Claude Code、Codex CLI 等客户端。配好后发一条短消息，到「我的用量」核对请求和费用。
+4. 打开「模型与额度」，点击模型名，在「试用模型」里点「发送」。收到回复后，到「我的用量」核对请求 ID 和费用。只测试供应商不会产生这条个人请求记录。
+5. 在「客户端接入」里选择已安装的 Claude Code、Codex CLI 等客户端。复制「命令行工具」里的接入命令并运行。如果页面提示安装命令行工具，请先安装。按「验证接入」的提示从客户端发一条短消息。回到「我的用量」，按时间和模型核对新增请求的费用。一条消息可能产生多次请求。
 
 以后修改设置或升级，请看[安装指南](docs/guide/install.zh-CN.md#以后修改设置)。如果这台主机要为其他人提供 Tollarch 服务，请用 [Compose](docs/guide/install.zh-CN.md#给其他人使用的主机用-compose) 部署。Compose 会将容器的根文件系统设为只读，移除 Linux capability，并启用自动重启。
 

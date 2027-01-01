@@ -102,7 +102,8 @@ You can be your own administrator and invite colleagues later. **To sign in thro
 
 2. Run `docker exec tollarch tollarch-server setup-token` to read the setup code. It waits up to 10 seconds for the server to write it. Open the [setup page](http://localhost:8080/setup), create the administrator and download the credential sealing key. Store it away from this host.
 3. [Connect a provider](docs/guide/connect-provider.md) and check the model price. Tests and calls can cost money.
-4. In **Client setup**, choose a client such as Claude Code or Codex CLI. Follow the setup instructions and send a short message, then check **My usage** for the request and its cost.
+4. In **Models & limits**, open the model. Under **Try model**, select **Send**. After the reply, open **My usage** and check the request ID and cost. The provider test alone leaves no personal request here.
+5. In **Client setup**, choose an installed client such as Claude Code or Codex CLI. Under **Command line**, copy and run the setup command. If prompted, install the CLI first. Follow **Verify setup** to send a short message from the client. Return to **My usage** and check the cost of the new requests by time and model. One message can produce several requests.
 
 To change a setting or upgrade later, follow the [installation guide](docs/guide/install.md#change-settings-later). On a host that runs for other people, use [Compose](docs/guide/install.md#use-compose-when-the-host-runs-for-other-people): it adds a read-only root file system, dropped capabilities and automatic restarts.
 
