@@ -3,6 +3,7 @@ import ts from "typescript"
 import { expect, it } from "vitest"
 
 import { en } from "@/i18n/en"
+import { ERROR_CODES } from "@/pages/reference/errors"
 import { repoRoot, walk, webRoot } from "./source"
 
 function escape(text: string) {
@@ -18,6 +19,9 @@ function pattern(template: ts.TemplateExpression, checker: ts.TypeChecker) {
     const members = type.isUnion() ? type.types : [type]
     if (members.every((t) => t.isStringLiteral() || t.isNumberLiteral())) {
       source += "(?:" + members.map((t) => escape(String(t.value))).join("|") + ")"
+    } else if (template.head.text === "reference.err." && span === template.templateSpans[0]) {
+      // ErrorCodeEntry.code is a string, but the reference page only iterates this catalog.
+      source += "(?:" + ERROR_CODES.map(({ code }) => escape(code)).join("|") + ")"
     } else {
       if (!template.head.text.includes(".")) return
       source += ".*"
@@ -30,15 +34,20 @@ function pattern(template: ts.TemplateExpression, checker: ts.TypeChecker) {
 it("every message has a consumer outside the dictionaries", () => {
   const src = join(webRoot, "src")
   const files = [
-    ...walk(src, (name) => /\.tsx?$/.test(name)).filter((file) =>
-      !file.startsWith(join(src, "i18n")) || /\.test\.tsx?$/.test(file)),
+    ...walk(src, (name) => /\.tsx?$/.test(name)).filter((file) => file !== import.meta.filename &&
+      (!file.startsWith(join(src, "i18n")) || /\.test\.tsx?$/.test(file))),
     ...walk(join(repoRoot, "scripts"), (name) => /\.[cm]?js$/.test(name)),
   ]
   const config = ts.readConfigFile(join(webRoot, "tsconfig.app.json"), ts.sys.readFile)
   const { options } = ts.parseJsonConfigFileContent(config.config, ts.sys, webRoot)
   const program = ts.createProgram(files, { ...options, allowJs: true })
   const checker = program.getTypeChecker()
-  const missing = new Set<string>(Object.keys(en))
+  // This file is excluded above so the probes can't count as consumers.
+  const messages = Object.keys(en)
+  const listed = "reference.err.rate_limited"
+  const retired = "reference.err.retired_route_not_found"
+  const serverStage = "request.stage.example_stage"
+  const missing = new Set([...messages, listed, retired, serverStage])
   const templates: ts.TemplateExpression[] = []
 
   // Keys also travel through arrays, maps and helpers before reaching t().
@@ -59,5 +68,8 @@ it("every message has a consumer outside the dictionaries", () => {
     if (!match) continue
     for (const key of candidates) if (match.test(key)) missing.delete(key)
   }
-  expect([...missing].sort()).toEqual([])
+  expect(missing.has(listed)).toBe(false)
+  expect(missing.has(retired)).toBe(true)
+  expect(missing.has(serverStage)).toBe(false)
+  expect(messages.filter((key) => missing.has(key)).sort()).toEqual([])
 }, 60_000)
