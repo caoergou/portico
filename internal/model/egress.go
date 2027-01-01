@@ -825,7 +825,31 @@ func DoChannelRequest(m *manifest.Manifest, req *http.Request) (*http.Response, 
 		outReq = outReq.WithContext(origCtx)
 	}
 	exchange.start(m, outReq)
-	trace := &httptrace.ClientTrace{GotConn: func(httptrace.GotConnInfo) { connected.Store(true) }}
+	// Transport can replace a connection error with a later cancellation
+	// while waiting for a dial. Capture the order in the per-call trace.
+	// A new address attempt supersedes a failed one.
+	var dialFailed, connectedTCP atomic.Bool
+	var dialing atomic.Int32
+	done := func(err error) {
+		dialFailed.Store(err != nil && reqCtx.Err() == nil && !errors.Is(err, context.Canceled))
+	}
+	trace := &httptrace.ClientTrace{
+		DNSDone:      func(info httptrace.DNSDoneInfo) { done(info.Err) },
+		ConnectStart: func(string, string) { dialing.Add(1); dialFailed.Store(false) },
+		ConnectDone: func(_, _ string, err error) {
+			// IPv4 and IPv6 can race. A failed alternative does not
+			// establish that the request failed.
+			if err == nil {
+				connectedTCP.Store(true)
+			}
+			if dialing.Add(-1) == 0 && !connectedTCP.Load() {
+				done(err)
+			}
+		},
+		TLSHandshakeStart: func() { dialFailed.Store(false) },
+		TLSHandshakeDone:  func(_ tls.ConnectionState, err error) { done(err) },
+		GotConn:           func(httptrace.GotConnInfo) { connected.Store(true) },
+	}
 	traced := httptrace.WithClientTrace(httptrace.WithClientTrace(reqCtx, exchange.trace()), trace)
 	resp, err := c.Do(outReq.WithContext(traced))
 	headersDone.CompareAndSwap(false, true)
@@ -855,7 +879,7 @@ func DoChannelRequest(m *manifest.Manifest, req *http.Request) (*http.Response, 
 	}
 	cancelReq(nil)
 	result := classifyTransportFailure(err, connected.Load(), origCtx, hdrTimedOut.Load())
-	exchange.fail(result, err)
+	exchange.fail(result, err, dialFailed.Load())
 	return nil, result
 }
 
