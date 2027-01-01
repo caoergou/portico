@@ -88,7 +88,6 @@ export type Alert = AlertImpact & {
   remaining_seconds: number
   members_affected: boolean
 }
-export type AlertItem = Alert
 
 // Keep the gateway's priority order, including when another alert separates
 // two models. Only a paused key ties alerts to the same account-wide problem.

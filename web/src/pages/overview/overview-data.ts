@@ -607,7 +607,6 @@ export const isCredentialErrorState = (state?: string) => !!state && CREDENTIAL_
 
 // --- member limits ----------------------------------------------------------
 
-export type MemberLimit = { limit: number | null; source: string; otherCurrency: boolean }
 export type MemberMonthlyLimit = { limit: number | null; currency: string; source: string; unknown?: boolean }
 
 export function memberMonthlyLimits(people: Person[], groups: Group[]) {
