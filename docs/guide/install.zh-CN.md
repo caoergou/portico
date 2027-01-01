@@ -8,7 +8,11 @@
 
 ## 新建实例
 
-首个公开版本预计是 **v0.1.0**，目前尚未发布。请按第 1 步在本机构建镜像，暂时不要从镜像仓库拉取。新实例要用全新的卷。已有的数据库和密钥卷请另行保留。若有旧数据，先阅读[备份与兼容性说明](upgrade-and-backup.zh-CN.md)再操作。
+首个公开版本预计是 **v0.1.0**，目前尚未发布。请按第 1 步在本机构建镜像，暂时不要从镜像仓库拉取。
+
+从 `main` 发布[预览镜像](https://github.com/caoergou/tollarch/issues/30)的工作流已停用。维护者需启用工作流并授予软件包写入权限，将镜像发布到 GitHub Container Registry，公开软件包，再确认无需登录即可拉取镜像。
+
+新实例要用全新的卷。已有的数据库和密钥卷请另行保留。若有旧数据，先阅读[备份与兼容性说明](upgrade-and-backup.zh-CN.md)再操作。
 
 1. 构建镜像。首次构建要几分钟。如果运行本地演示时已经构建过 `tollarch`，可以跳过这一步。
 
@@ -29,6 +33,8 @@
    ```sh
    docker run -d --pull=never --name tollarch -p 127.0.0.1:8080:8080 -v tollarch-data:/var/lib/tollarch -v tollarch-keys:/keys tollarch
    ```
+
+   这条命令采用 Docker 默认的安全、重启和停止设置。主机要给其他人使用时，请改用 [Compose](#给其他人使用的主机用-compose)。
 
    `tollarch-data` 存放数据库，`tollarch-keys` 存放自动生成的密钥。请保留这两个卷。不挂载卷时，删除容器会一并删掉数据。
 
@@ -75,8 +81,6 @@
      tollarch
    ```
 
-   这些选项会将容器的根文件系统设为只读，移除全部 Linux capability，并启用自动重启。
-
 3. 替换容器。以后每次改动这两个文件中的任何一个，都要重做这一步。
 
    ```sh
@@ -95,7 +99,7 @@
 
 **已经在用 `docker run` 运行 Tollarch？** 请[把已有实例迁到 Compose](#把已有实例迁到-compose)。下面的步骤会另外创建一个空实例。
 
-Compose v2 使用同一个镜像。它会将容器的根文件系统设为只读，移除全部 Linux capability，并启用自动重启。模型目录和价格会定期更新。
+Compose v2 和 `tollarch-run.sh` 示例使用同一个本地镜像。两者都将容器的根文件系统设为只读，移除全部 Linux capability，并禁止进程在执行程序时获得额外权限（`no-new-privileges`）。停止容器时，Docker 最多等待 20 秒。除非你手动停止容器，否则 Docker 会自动重启它。两个示例都启用了模型目录和价格的定期更新。
 
 1. 按[新建实例](#新建实例)的第 1 步构建镜像，把 [compose.yaml](https://github.com/caoergou/tollarch/blob/main/deploy/selfhost/compose.yaml) 复制到新的空目录。
 2. 在新目录创建 `.env`，写入以下两行。选择本机未使用的项目名来隔离数据卷。若终端已设置同名环境变量，先清除或确认值一致。需要 OIDC 时，现在就把[可选 OIDC 登录](#可选-oidc-登录)一节的配置一并写入。源码仓库的 Compose 文件默认使用本地的 `tollarch` 镜像，并关闭自动拉取。下面明确写出这次构建的镜像名。

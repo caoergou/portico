@@ -14,7 +14,11 @@ Use Docker on one host. The steps are the same for one person, who is then the a
 
 ## Start a new instance
 
-The first public release target is **v0.1.0**. Nothing is released yet, so do not pull an image from the registry. Until one is published, step 1 builds it on your machine. A new instance needs new volumes. Keep existing databases and key volumes separate. If you have older data, read [backup and compatibility](https://tollarch.itseric.dev/guide/upgrade-and-backup.md) before making changes.
+The first public release target is **v0.1.0**. Nothing is released yet, so build locally in step 1 and do not pull an image from the registry.
+
+The workflow for [preview images](https://github.com/caoergou/tollarch/issues/30) from `main` is disabled. Maintainers must enable it with package write access, publish the image to GitHub Container Registry, make the package public and verify a pull without signing in.
+
+A new instance needs new volumes. Keep existing databases and key volumes separate. If you have older data, read [backup and compatibility](https://tollarch.itseric.dev/guide/upgrade-and-backup.md) before making changes.
 
 1. Build the image. The first build takes a few minutes. Skip this step if you built `tollarch` for the local demo.
 
@@ -35,6 +39,8 @@ The first public release target is **v0.1.0**. Nothing is released yet, so do no
    ```sh
    docker run -d --pull=never --name tollarch -p 127.0.0.1:8080:8080 -v tollarch-data:/var/lib/tollarch -v tollarch-keys:/keys tollarch
    ```
+
+   This command uses Docker's default security, restart and shutdown settings. For a shared host, use [Compose](https://tollarch.itseric.dev/site-docs/install.html#use-compose-when-the-host-runs-for-other-people).
 
    `tollarch-data` holds the database and `tollarch-keys` the generated keys. Keep both volumes. Without them, removing the container deletes your data.
 
@@ -81,8 +87,6 @@ To change a setting, you create the container again with the same options plus t
      tollarch
    ```
 
-   The container gets a read-only root file system, no Linux capabilities and automatic restarts.
-
 3. Replace the container. Repeat this step after every change to one of the two files.
 
    ```sh
@@ -101,7 +105,7 @@ To upgrade or roll back, follow [Upgrade a single container](https://tollarch.it
 
 **Already running Tollarch with `docker run`?** [Move the existing instance to Compose](https://tollarch.itseric.dev/site-docs/install.html#move-an-existing-instance-to-compose). The steps below create a separate, empty instance.
 
-Compose v2 runs the same image with a read-only root file system, no Linux capabilities, automatic restarts and regular updates of the model catalog and its prices.
+Compose v2 and the `tollarch-run.sh` example use the same local image with a read-only root file system. Both drop all Linux capabilities and prevent processes from gaining privileges when they run a program (`no-new-privileges`). Docker allows up to 20 seconds for shutdown and restarts the container unless you stop it. Both examples enable regular updates of the model catalog and its prices.
 
 1. Build the image as in step 1 of [Start a new instance](https://tollarch.itseric.dev/site-docs/install.html#start-a-new-instance). Copy [compose.yaml](https://github.com/caoergou/tollarch/blob/main/deploy/selfhost/compose.yaml) into a new, empty directory.
 2. In that directory create a new `.env` with these settings. Choose a project name unused on this host to isolate the volumes. If the shell already sets either variable, unset it or use the intended value. For OIDC, add the settings from [Optional OIDC sign-in](https://tollarch.itseric.dev/site-docs/install.html#optional-oidc-sign-in) now. The source Compose file defaults to the local `tollarch` image and disables automatic pulls. The explicit image setting below matches this build.
