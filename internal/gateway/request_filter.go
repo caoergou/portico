@@ -67,10 +67,10 @@ func parseAudit(r *http.Request, maxLimit int) (auditFilter, error) {
 		return f, badRequestError{hint: "Send type as model, images, search, mcp, skill or other.", param: "type"}
 	}
 	switch f.cost {
-	case "", costKnown, costNotBilled, costUnknown, costUncounted:
+	case "", costKnown, costEstimated, costNotBilled, costUnknown, costUncounted:
 	default:
 		if !isCostUnknown(f.cost) {
-			return f, badRequestError{hint: "Send cost as known, unknown, uncounted, not_billed, unpriced, unpriced_search_fee, no_usage, ended or running.", param: "cost"}
+			return f, badRequestError{hint: "Send cost as known, estimated, unknown, uncounted, not_billed, unpriced, unpriced_search_fee, no_usage, ended or running.", param: "cost"}
 		}
 	}
 	switch f.origin {
@@ -277,14 +277,14 @@ func (f auditFilter) failedAtProvider(r meter.Row) (failed bool) {
 }
 
 // hasCost applies the cost to a request with the verdict of costVerdict.
-func (f auditFilter) hasCost(r meter.Row, verdict string) bool {
-	switch f.cost {
+func hasCost(filter string, r meter.Row, verdict string) bool {
+	switch filter {
 	case costUnknown:
 		return isCostUnknown(verdict)
 	case costUncounted:
 		return missingFromLimits(r, verdict)
 	}
-	return f.cost == "" || f.cost == verdict
+	return filter == "" || filter == verdict
 }
 
 // matches applies every filter except the address, the search, the cost and the
@@ -328,6 +328,8 @@ type auditBucket struct {
 	Failed  int       `json:"failed"`
 	Stopped int       `json:"stopped"` // canceled, refused or never sent
 	Unknown int       `json:"unknown"` // still running
+
+	EstimatedRequests int `json:"estimated_requests,omitempty"`
 }
 
 // auditSummary describes every matching request, not only the listed page.
@@ -337,6 +339,8 @@ type auditSummary struct {
 	Stopped int           `json:"stopped"`
 	Unknown int           `json:"unknown"`
 	Buckets []auditBucket `json:"buckets"`
+
+	EstimatedRequests int `json:"estimated_requests,omitempty"`
 }
 
 type auditChoice struct {
@@ -437,12 +441,14 @@ func (g *Gateway) audit(ctx context.Context, f auditFilter) (auditPage, error) {
 			return
 		}
 		if f.finds(r, names) {
-			if !matchesFunding(whole, f.funding, f.subscription) {
+			// A funding group belongs to the request. A subscription filter
+			// must also match the selected account's attempt.
+			if !matchesFunding(whole, f.funding, "") || !matchesFunding(r, "", f.subscription) {
 				return
 			}
-			measures := subscriptionMeasures(whole, f.subscription)
+			measures := subscriptionMeasures(r, f.subscription)
 			if f.cost != "" {
-				if f.subscription != "" {
+				if f.subscription != "" && f.attemptAccount == "" {
 					r = measures
 					r.Attempts = nil
 					for _, a := range whole.Attempts {
@@ -452,7 +458,7 @@ func (g *Gateway) audit(ctx context.Context, f auditFilter) (auditPage, error) {
 					}
 				}
 				verdict := costVerdict(r)
-				asked := f.hasCost(r, verdict)
+				asked := hasCost(f.cost, r, verdict)
 				// The reasons are about the origin that is listed, so that they add up to the list.
 				// One selected reason does not hide the others.
 				if listed && f.explainCosts && isCostUnknown(verdict) && (asked || isCostUnknown(f.cost)) {
@@ -473,9 +479,10 @@ func (g *Gateway) audit(ctx context.Context, f auditFilter) (auditPage, error) {
 				return
 			}
 			if f.inWindow(whole.Time) {
-				funding.add(measures, false)
+				funding.addSelection(whole, measures, false)
 			}
-			all = append(all, auditMatch{ref, r.Time, auditResult(whole, f.attemptAccount)})
+			estimated := measures.CostEstimated && costVerdict(measures) == costEstimated
+			all = append(all, auditMatch{ref, r.Time, auditResult(whole, f.attemptAccount), estimated})
 		} else if unread && usagePrincipalKind(r.PrincipalKind, r.User) == access.PrincipalKindService {
 			incomplete = true
 		}
@@ -527,9 +534,10 @@ func (g *Gateway) audit(ctx context.Context, f auditFilter) (auditPage, error) {
 
 // auditMatch is a matching request. Its complete record is read only for the page.
 type auditMatch struct {
-	ref     meter.RowRef
-	at      time.Time
-	outcome string
+	ref       meter.RowRef
+	at        time.Time
+	outcome   string
+	estimated bool
 }
 
 // auditResult counts a request to a model as the page of that model does. Another
@@ -590,6 +598,10 @@ func summarizeAudit(rows []auditMatch, anchor time.Time) auditSummary {
 	for _, r := range rows {
 		b := &s.Buckets[(r.at.UnixMilli()-start)/size]
 		b.Calls++
+		if r.estimated {
+			b.EstimatedRequests++
+			s.EstimatedRequests++
+		}
 		switch r.outcome {
 		case statusUnanswered:
 			b.Failed++

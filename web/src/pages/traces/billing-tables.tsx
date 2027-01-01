@@ -8,6 +8,7 @@ import { Time } from "@/components/time"
 import { Button } from "@/components/ui/button"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { useI18n } from "@/i18n"
+import { estimatedCharges } from "@/lib/charge"
 import { opensRow, plainClick } from "@/lib/rows"
 import { useTime } from "@/lib/time-zone"
 import { cn } from "@/lib/utils"
@@ -31,6 +32,7 @@ export const UNALLOCATED_VALUE = "__unallocated__"
 export function stateLabelKey(state: string) {
   switch (state) {
     case "settled": return "billing.state.settled" as const
+    case "estimated": return "billing.state.estimated" as const
     case "zero": return "billing.state.zero" as const
     case "not_billed": return "billing.state.not_billed" as const
     case "unpriced": return "billing.state.unpriced" as const
@@ -132,7 +134,7 @@ export function BillingSummary({ data, billingState, onSelectState }: {
     ))
   }
 
-  const { unpriced_search_fee: searchFee = 0 } = data.totals.requests
+  const { unpriced_search_fee: searchFee = 0, estimated = 0 } = data.totals.requests
   const noCharge = noChargeItems(data.totals, t, locale)
   const outside = outsideTotalItems(data.totals, t, locale)
   return (
@@ -141,6 +143,9 @@ export function BillingSummary({ data, billingState, onSelectState }: {
       <div className="mt-1 text-lg font-semibold" data-testid="billing-stat-settled">
         <CurrencyLines settled={data.totals.settled_micros} empty={t("billing.noSettled")} />
       </div>
+      {estimated > 0 && <p className="mt-0.5 text-xs text-muted-foreground">
+        {toggle({ state: "estimated", text: estimatedCharges(estimated, t) })}
+      </p>}
       <PlanEstimate totals={data.totals} />
       <p className="mt-0.5 text-xs text-muted-foreground">
         {data.count === 1 ? t("billing.requestsOne") : t("billing.requestsTotal", data.count.toLocaleString(locale))}
@@ -240,6 +245,9 @@ export function BillingGroupsTable({
                     <span className="shrink-0 text-xs font-normal text-muted-foreground @4xl:hidden">{t("billing.colSettled")}</span>
                     <div className="min-w-0">
                       <CurrencyLines settled={totalsRow.settled_micros} empty="—" />
+                      {!!totalsRow.requests.estimated && <div className="text-xs font-normal text-muted-foreground">
+                        {estimatedCharges(totalsRow.requests.estimated, t)}
+                      </div>}
                       <PlanEstimate totals={totalsRow} />
                     </div>
                   </TableCell>

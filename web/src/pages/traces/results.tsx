@@ -121,7 +121,7 @@ export function Results({ rows, names, open }: { rows: Trace[]; names: Map<strin
                 links[links.indexOf(e.currentTarget) + (e.key === "ArrowDown" ? 1 : -1)]?.focus()
               }}>{requestName(r, t) || <span className="font-sans">{t("request.model_unrecorded")}</span>}</a>
             </Button>
-            <span className={r.charge === "unpriced_search_fee" ? "basis-full whitespace-normal pb-1 @4xl:hidden" : "ms-auto shrink-0 ps-2 text-right max-md:leading-11 @4xl:hidden"}>{cost}</span>
+            <span className={r.cost_estimated || r.charge === "unpriced_search_fee" ? "basis-full whitespace-normal pb-1 @4xl:hidden" : "ms-auto shrink-0 ps-2 text-right max-md:leading-11 @4xl:hidden"}>{cost}</span>
           </div>
           {r.funding && ["subscription_quota", "paygo", "mixed", "free_pool"].includes(r.funding.mode) && <p className="text-xs font-medium wrap-anywhere">
             <FundingLabel source={r.funding} names={sources} />

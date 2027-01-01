@@ -133,6 +133,7 @@ type mgmtObsRequestRow struct {
 	PriceSource       string     `json:"price_source"`
 	CostStatus        string     `json:"cost_status"`
 	CostPending       bool       `json:"cost_pending"`
+	CostEstimated     bool       `json:"cost_estimated,omitempty"`
 	QuotaExempt       bool       `json:"quota_exempt,omitempty"`
 	LatencyMS         int64      `json:"latency_ms"`
 	ErrorCode         string     `json:"error_code,omitempty"`
@@ -187,6 +188,7 @@ func ledgerEventToMgmtObsRow(ev meter.LedgerEvent) mgmtObsRequestRow {
 		PriceSource:       ev.PriceSource,
 		CostStatus:        costVerdict(meter.VerdictRow(ev, true)),
 		CostPending:       ev.CostPending,
+		CostEstimated:     ev.CostEstimated,
 		QuotaExempt:       ev.QuotaExempt,
 		LatencyMS:         ev.LatencyMS,
 		ErrorCode:         ev.ErrorCode,
@@ -336,16 +338,17 @@ type mgmtObsCurrencyTotal struct {
 }
 
 type mgmtObsUsageBucket struct {
-	Key              string                          `json:"key"`
-	RequestCount     int64                           `json:"request_count"`
-	SettledCount     int64                           `json:"settled_count"`
-	PendingCount     int64                           `json:"pending_count"`
-	CostPendingCount int64                           `json:"cost_pending_count"`
-	InputTokens      int64                           `json:"input_tokens"`
-	OutputTokens     int64                           `json:"output_tokens"`
-	CacheReadTokens  int64                           `json:"cache_read_tokens"`
-	CacheWriteTokens int64                           `json:"cache_write_tokens"`
-	TotalsByCurrency map[string]mgmtObsCurrencyTotal `json:"totals_by_currency"`
+	Key               string                          `json:"key"`
+	RequestCount      int64                           `json:"request_count"`
+	SettledCount      int64                           `json:"settled_count"`
+	PendingCount      int64                           `json:"pending_count"`
+	CostPendingCount  int64                           `json:"cost_pending_count"`
+	EstimatedRequests int64                           `json:"estimated_requests,omitempty"`
+	InputTokens       int64                           `json:"input_tokens"`
+	OutputTokens      int64                           `json:"output_tokens"`
+	CacheReadTokens   int64                           `json:"cache_read_tokens"`
+	CacheWriteTokens  int64                           `json:"cache_write_tokens"`
+	TotalsByCurrency  map[string]mgmtObsCurrencyTotal `json:"totals_by_currency"`
 }
 
 func toMgmtObsBucket(src meter.UsageAggregateBucket) mgmtObsUsageBucket {
@@ -357,16 +360,17 @@ func toMgmtObsBucket(src meter.UsageAggregateBucket) mgmtObsUsageBucket {
 		}
 	}
 	return mgmtObsUsageBucket{
-		Key:              src.Key,
-		RequestCount:     src.RequestCount,
-		SettledCount:     src.SettledCount,
-		PendingCount:     src.PendingCount,
-		CostPendingCount: src.CostPendingCount,
-		InputTokens:      src.InputTokens,
-		OutputTokens:     src.OutputTokens,
-		CacheReadTokens:  src.CacheReadTokens,
-		CacheWriteTokens: src.CacheWriteTokens,
-		TotalsByCurrency: totals,
+		Key:               src.Key,
+		RequestCount:      src.RequestCount,
+		SettledCount:      src.SettledCount,
+		PendingCount:      src.PendingCount,
+		CostPendingCount:  src.CostPendingCount,
+		EstimatedRequests: src.EstimatedRequests,
+		InputTokens:       src.InputTokens,
+		OutputTokens:      src.OutputTokens,
+		CacheReadTokens:   src.CacheReadTokens,
+		CacheWriteTokens:  src.CacheWriteTokens,
+		TotalsByCurrency:  totals,
 	}
 }
 
@@ -396,6 +400,7 @@ func (g *Gateway) handleMgmtGetUsage(w http.ResponseWriter, r *http.Request) {
 			"settled_count":      int64(0),
 			"pending_count":      int64(0),
 			"cost_pending_count": int64(0),
+			"estimated_requests": int64(0),
 			"input_tokens":       int64(0),
 			"output_tokens":      int64(0),
 			"cache_read_tokens":  int64(0),
@@ -421,6 +426,7 @@ func (g *Gateway) handleMgmtGetUsage(w http.ResponseWriter, r *http.Request) {
 		"settled_count":      total.SettledCount,
 		"pending_count":      total.PendingCount,
 		"cost_pending_count": total.CostPendingCount,
+		"estimated_requests": total.EstimatedRequests,
 		"input_tokens":       total.InputTokens,
 		"output_tokens":      total.OutputTokens,
 		"cache_read_tokens":  total.CacheReadTokens,

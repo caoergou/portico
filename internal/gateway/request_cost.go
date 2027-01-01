@@ -17,6 +17,7 @@ import (
 // stands for all of unknownCosts.
 const (
 	costKnown     = "known"
+	costEstimated = "estimated"
 	costNotBilled = chargeNotBilled
 	costUnknown   = "unknown"
 	costUnpriced  = chargeUnpriced // the model or tool has no price
@@ -36,6 +37,9 @@ var unknownCosts = []string{chargeSearchFee, costUnpriced, costNoUsage, costEnde
 func costVerdict(row meter.Row) string {
 	switch memberCharge(row) {
 	case "":
+		if row.CostEstimated {
+			return costEstimated
+		}
 		return costKnown
 	case chargeNotBilled:
 		return costNotBilled

@@ -6,6 +6,7 @@ import { Pager, PortalEmpty, PortalErrorView, PortalLoading, PortalPage, PortalR
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import { useI18n } from "@/i18n"
+import { estimatedCharges } from "@/lib/charge"
 import { pageValue, useListQuery } from "@/lib/list-query"
 import { portalFetch, portalJSON, PortalError, responseError, SessionContext, usePortal } from "@/lib/portal"
 import { addDays, dayBounds, dayOf, midnights, startOfDay, startsDay } from "@/lib/time"
@@ -65,6 +66,9 @@ export function Volume({
 }) {
   const { t } = useI18n()
   const time = useTime()
+  const describe = (b: Omit<Summary, "buckets">) => [
+    t("traces.bucket", b.calls, b.failed, b.stopped ?? 0, b.unknown), estimatedCharges(b.estimated_requests, t),
+  ].filter(Boolean).join(" · ")
   const bins = summary.buckets.map((b) => ({ ...b, time: Date.parse(b.time), end: Date.parse(b.end) }))
   if (!bins.length) return null
   const peak = Math.max(1, ...bins.map((b) => b.calls))
@@ -83,7 +87,7 @@ export function Volume({
     <figure aria-label={t("traces.volume")} className="space-y-2 py-4 text-xs text-muted-foreground tabular-nums">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <figcaption className="flex flex-wrap items-center gap-2">
-          <span>{t("traces.bucket", summary.calls, summary.failed, summary.stopped ?? 0, summary.unknown)}</span>
+          <span>{describe(summary)}</span>
           {activeWindow && (
             <span className="inline-flex items-center gap-1.5 rounded-md border border-primary/40 bg-primary/10 px-2 py-0.5 text-foreground">
               <span>{t("traces.volumeFilterActive", activePeriod)}</span>
@@ -108,7 +112,7 @@ export function Volume({
           const stopped = b.stopped ?? 0
           const ok = Math.max(0, b.calls - b.failed - stopped - b.unknown)
           const period = span(b.time, b.end)
-          const summary = t("traces.bucket", b.calls, b.failed, stopped, b.unknown)
+          const summary = describe(b)
           const label = `${period} · ${summary}`
           const selected = !!activeWindow && activeWindow.start === b.time && activeWindow.end === b.end
           // Showing tests can change the width of the bars, so the period may be part of one or cover several.

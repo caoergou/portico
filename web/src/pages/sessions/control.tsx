@@ -249,7 +249,7 @@ function Observed({ scope, refresh, names, onTotal, onPauseChange, compact = fal
                     {row.in_flight > 0 && ` · ${t("sessions.inflight", row.in_flight)}`}
                   </p>
                   {!compact && <div className="flex items-baseline gap-2">{t("sessions.known")}
-                    <div className="text-foreground"><Amount values={row.cost_microdollars} pending={row.pending_cost_rows} /></div></div>}
+                    <div className="text-foreground"><Amount values={row.cost_microdollars} pending={row.pending_cost_rows} estimated={row.estimated_requests} /></div></div>}
                   {locked ? control : <PauseDeadline row={row} scope={scope} />}
                 </div>
                 {!locked && <div className="shrink-0">{control}</div>}

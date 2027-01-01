@@ -682,7 +682,7 @@ func (l *Ledger) SettleAttempt(ctx context.Context, s AttemptSettlement) error {
 			// the ordinary settlement write, including on SQLite where
 			// each updated column requires an authorization callback.
 			mark := ""
-			if s.CostEstimated && !costPending {
+			if s.markEstimate(microPtr, costPending) {
 				mark = ", cost_estimated = 1"
 			}
 			args := []any{
@@ -917,7 +917,7 @@ func (l *Ledger) SettleAttempt(ctx context.Context, s AttemptSettlement) error {
 	cur.Currency = currency
 	cur.PriceSource = priceSource
 	cur.CostPending = costPending
-	cur.CostEstimated = s.CostEstimated && !costPending
+	cur.CostEstimated = s.markEstimate(microPtr, costPending)
 	cur.LatencyMS = s.LatencyMS
 	cur.ErrorCode = s.ErrorCode
 	cur.Refusal = s.Refusal
@@ -932,6 +932,10 @@ func (l *Ledger) SettleAttempt(ctx context.Context, s AttemptSettlement) error {
 	l.keep(row)
 	l.keepExchanges(cur.RequestID, s.Attempts)
 	return nil
+}
+
+func (s AttemptSettlement) markEstimate(micros *int64, pending bool) bool {
+	return s.CostEstimated && !pending && micros != nil && canMarkEstimate(*micros, s.Status, s.PriceSource, s.Dims, s.Attempts)
 }
 
 func isValidSettlementStatus(status string) bool {
@@ -1080,16 +1084,17 @@ func (l *Ledger) QueryHistoryAsc(ctx context.Context, filter UsageFilter) ([]Led
 
 // UsageAggregateBucket holds aggregated usage counts, tokens, and per-currency microdollar totals.
 type UsageAggregateBucket struct {
-	Key              string
-	RequestCount     int64
-	SettledCount     int64
-	PendingCount     int64
-	CostPendingCount int64
-	InputTokens      int64
-	OutputTokens     int64
-	CacheReadTokens  int64
-	CacheWriteTokens int64
-	MicrosByCurrency map[string]int64
+	Key               string
+	RequestCount      int64
+	SettledCount      int64
+	PendingCount      int64
+	CostPendingCount  int64
+	EstimatedRequests int64
+	InputTokens       int64
+	OutputTokens      int64
+	CacheReadTokens   int64
+	CacheWriteTokens  int64
+	MicrosByCurrency  map[string]int64
 }
 
 // UsageAggregateSummary holds overall and grouped usage aggregations.
@@ -1100,11 +1105,12 @@ type UsageAggregateSummary struct {
 	ByChannel   map[string]*UsageAggregateBucket
 }
 
-func (b *UsageAggregateBucket) addGroup(reqCnt, settledCnt, pendingCnt, costPendingCnt, inTok, outTok, crTok, cwTok int64, cur string, micros int64) {
+func (b *UsageAggregateBucket) addGroup(reqCnt, settledCnt, pendingCnt, costPendingCnt, estimatedCnt, inTok, outTok, crTok, cwTok int64, cur string, micros int64) {
 	b.RequestCount += reqCnt
 	b.SettledCount += settledCnt
 	b.PendingCount += pendingCnt
 	b.CostPendingCount += costPendingCnt
+	b.EstimatedRequests += estimatedCnt
 	b.InputTokens += inTok
 	b.OutputTokens += outTok
 	b.CacheReadTokens += crTok
@@ -1129,23 +1135,23 @@ func (l *Ledger) AggregateUsage(ctx context.Context, filter UsageFilter) (UsageA
 		ByModel:     map[string]*UsageAggregateBucket{},
 		ByChannel:   map[string]*UsageAggregateBucket{},
 	}
-	applyGroup := func(userID, model, channelID string, reqCnt, settledCnt, pendingCnt, costPendingCnt, inTok, outTok, crTok, cwTok int64, cur string, micros int64) {
-		sum.Total.addGroup(reqCnt, settledCnt, pendingCnt, costPendingCnt, inTok, outTok, crTok, cwTok, cur, micros)
+	applyGroup := func(userID, model, channelID string, reqCnt, settledCnt, pendingCnt, costPendingCnt, estimatedCnt, inTok, outTok, crTok, cwTok int64, cur string, micros int64) {
+		sum.Total.addGroup(reqCnt, settledCnt, pendingCnt, costPendingCnt, estimatedCnt, inTok, outTok, crTok, cwTok, cur, micros)
 		if sum.ByPrincipal[userID] == nil {
 			sum.ByPrincipal[userID] = &UsageAggregateBucket{Key: userID, MicrosByCurrency: map[string]int64{}}
 		}
-		sum.ByPrincipal[userID].addGroup(reqCnt, settledCnt, pendingCnt, costPendingCnt, inTok, outTok, crTok, cwTok, cur, micros)
+		sum.ByPrincipal[userID].addGroup(reqCnt, settledCnt, pendingCnt, costPendingCnt, estimatedCnt, inTok, outTok, crTok, cwTok, cur, micros)
 		if model != "" {
 			if sum.ByModel[model] == nil {
 				sum.ByModel[model] = &UsageAggregateBucket{Key: model, MicrosByCurrency: map[string]int64{}}
 			}
-			sum.ByModel[model].addGroup(reqCnt, settledCnt, pendingCnt, costPendingCnt, inTok, outTok, crTok, cwTok, cur, micros)
+			sum.ByModel[model].addGroup(reqCnt, settledCnt, pendingCnt, costPendingCnt, estimatedCnt, inTok, outTok, crTok, cwTok, cur, micros)
 		}
 		if channelID != "" {
 			if sum.ByChannel[channelID] == nil {
 				sum.ByChannel[channelID] = &UsageAggregateBucket{Key: channelID, MicrosByCurrency: map[string]int64{}}
 			}
-			sum.ByChannel[channelID].addGroup(reqCnt, settledCnt, pendingCnt, costPendingCnt, inTok, outTok, crTok, cwTok, cur, micros)
+			sum.ByChannel[channelID].addGroup(reqCnt, settledCnt, pendingCnt, costPendingCnt, estimatedCnt, inTok, outTok, crTok, cwTok, cur, micros)
 		}
 	}
 
@@ -1161,6 +1167,7 @@ func (l *Ledger) AggregateUsage(ctx context.Context, filter UsageFilter) (UsageA
 				SUM(CASE WHEN status = 'pending' THEN 0 ELSE 1 END),
 				SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END),
 				SUM(CASE WHEN ` + unsettledCostSQL + ` THEN 1 ELSE 0 END),
+				SUM(CASE WHEN ` + estimatedCostSQL + ` THEN 1 ELSE 0 END),
 				COALESCE(SUM(COALESCE(input_tokens, 0)), 0),
 				COALESCE(SUM(COALESCE(output_tokens, 0)), 0),
 				COALESCE(SUM(COALESCE(cache_read_tokens, 0)), 0),
@@ -1179,13 +1186,13 @@ func (l *Ledger) AggregateUsage(ctx context.Context, filter UsageFilter) (UsageA
 			defer rows.Close()
 			for rows.Next() {
 				var (
-					userID, effModel, channelID                    string
-					reqCnt, settledCnt, pendingCnt, costPendingCnt int64
-					inTok, outTok, crTok, cwTok, settledMicros     int64
-					settledCur, damaged                            sql.NullString
+					userID, effModel, channelID                                  string
+					reqCnt, settledCnt, pendingCnt, costPendingCnt, estimatedCnt int64
+					inTok, outTok, crTok, cwTok, settledMicros                   int64
+					settledCur, damaged                                          sql.NullString
 				)
 				if err := rows.Scan(&userID, &effModel, &channelID, &settledCur,
-					&reqCnt, &settledCnt, &pendingCnt, &costPendingCnt,
+					&reqCnt, &settledCnt, &pendingCnt, &costPendingCnt, &estimatedCnt,
 					&inTok, &outTok, &crTok, &cwTok, &settledMicros, &damaged); err != nil {
 					return err
 				}
@@ -1196,7 +1203,7 @@ func (l *Ledger) AggregateUsage(ctx context.Context, filter UsageFilter) (UsageA
 				if settledCur.Valid {
 					cur = cost.SettlementCurrency(settledCur.String)
 				}
-				applyGroup(userID, effModel, channelID, reqCnt, settledCnt, pendingCnt, costPendingCnt, inTok, outTok, crTok, cwTok, cur, settledMicros)
+				applyGroup(userID, effModel, channelID, reqCnt, settledCnt, pendingCnt, costPendingCnt, estimatedCnt, inTok, outTok, crTok, cwTok, cur, settledMicros)
 			}
 			return rows.Err()
 		}
@@ -1231,7 +1238,7 @@ func (l *Ledger) AggregateUsage(ctx context.Context, filter UsageFilter) (UsageA
 		return UsageAggregateSummary{}, err
 	}
 	for _, ev := range events {
-		var settledCnt, pendingCnt, costPendingCnt, inTok, outTok, crTok, cwTok, micros int64
+		var settledCnt, pendingCnt, costPendingCnt, estimatedCnt, inTok, outTok, crTok, cwTok, micros int64
 		if ev.Status == "pending" {
 			pendingCnt = 1
 		} else {
@@ -1256,12 +1263,15 @@ func (l *Ledger) AggregateUsage(ctx context.Context, filter UsageFilter) (UsageA
 		if ev.Status != "pending" && !ev.CostPending && ev.Microdollars != nil && ev.PriceSource != "unknown" {
 			cur = cost.SettlementCurrency(ev.Currency)
 			micros = *ev.Microdollars
+			if ev.CostEstimated && costPendingCnt == 0 {
+				estimatedCnt = 1
+			}
 		}
 		model := ev.RequestedModel
 		if model == "" {
 			model = ev.UpstreamModel
 		}
-		applyGroup(ev.UserID, model, ev.ChannelID, 1, settledCnt, pendingCnt, costPendingCnt, inTok, outTok, crTok, cwTok, cur, micros)
+		applyGroup(ev.UserID, model, ev.ChannelID, 1, settledCnt, pendingCnt, costPendingCnt, estimatedCnt, inTok, outTok, crTok, cwTok, cur, micros)
 	}
 	return sum, nil
 }
@@ -1290,6 +1300,7 @@ const (
 	excludedFeeMarker = `"dim":"` + UnpricedSearchFee + `"`
 	excludedFeeSQL    = `dims_json LIKE '%` + excludedFeeMarker + `%'`
 	unsettledCostSQL  = "(cost_pending <> 0 OR status = 'pending' OR " + cost.InvalidCurrencySQL + " OR " + excludedFeeSQL + ")"
+	estimatedCostSQL  = `cost_estimated = 1 AND status <> 'unknown' AND microdollars >= 0 AND TRIM(price_source) <> 'unknown' AND ` + hold.KnownSQL + ` AND NOT (` + excludedFeeSQL + `)`
 	knownSuccessSQL   = `cost_pending = 0 AND status IN ('ok', 'succeeded') AND NOT ` + cost.InvalidCurrencySQL
 	ownAmountSQL      = `microdollars IS NOT NULL AND price_source NOT IN ('unknown', 'dims')`
 )

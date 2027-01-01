@@ -167,7 +167,7 @@ function Results({ rows, names, scope, open }: Pick<Props, "names" | "scope"> & 
         <TableCell className="hidden text-right text-xs text-muted-foreground lg:table-cell">{time.list(r.last_at)}</TableCell>
         <TableCell className="text-right whitespace-normal">
           <div className="flex items-center justify-end gap-1"><div>
-            <Amount values={r.cost_microdollars} pending={r.pending_cost_rows} /></div>
+            <Amount values={r.cost_microdollars} pending={r.pending_cost_rows} estimated={r.estimated_requests} /></div>
             <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" /></div>
           <div className="mt-1 text-xs text-muted-foreground md:hidden">
             {t("usage.calls")} {r.requests} · {t("usage.cache")} {ratio(r, locale)}

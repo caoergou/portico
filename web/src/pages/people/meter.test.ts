@@ -34,6 +34,12 @@ describe("member usage", () => {
   beforeEach(() => { LOCALES["zh-CN"] = zhCN; setDisplayCurrency({ display: "CNY", rates: { CNY: 0.125 } }) })
   afterEach(() => { vi.unstubAllGlobals(); setDisplayCurrency(undefined) })
 
+  it("identifies the estimated part of personal spending even with another request unpriced", () => {
+    const mixed = { ...person, estimated_requests: 1, unpriced_requests: 1 }
+    expect(spentText(translate, mixed)).toBe("31.20 CNY，不完整 · 含 1 笔估算费用")
+    expect(validPeople({ people: [{ ...mixed, estimated_requests: -1 }] })).toBe(false)
+  })
+
   it("shows used and limit with held money, the percentage and the source", () => {
     const { text, label } = render(MemberUsage, person)
     expect(text).toBe("|128.81 / 500.00 CNY|25%|本月 · 个人上限|其中 8.81 CNY 是为进行中或费用未定的请求暂占的|")

@@ -53,7 +53,8 @@ it("sends the cost to the list and to the CSV, and offers the reason in effect",
     expect(Object.fromEntries(sent)).toEqual({ ...(csv ? {} : { limit: "50", include_config: "0" }), cost: "ended", status: "failure", user: "bob" })
   }
   const t = (key: Parameters<typeof translate>[1], ...args: (string | number)[]) => translate("en", key, ...args)
-  expect(costOptions("", t).map((o) => o.value)).toEqual(["known", "unknown", "not_billed"])
+  expect(costOptions("", t).map((o) => o.value)).toEqual(["known", "estimated", "unknown", "not_billed"])
+  expect(costLabel("estimated", t)).toBe("Estimated")
   expect(costOptions("ended", t).at(-1)).toEqual({ value: "ended", label: "Unknown: Ended early" })
   expect(costOptions("uncounted", t).at(-1)).toEqual({ value: "uncounted", label: "Unknown, not in spent" })
   expect(costLabel("something-new", t)).toBe("something-new")

@@ -48,6 +48,7 @@ type requestEvent struct {
 	Status         string             `json:"status"`
 	Cost           map[string]float64 `json:"cost"`
 	Pending        bool               `json:"pending"`
+	CostEstimated  bool               `json:"cost_estimated,omitempty"`
 	Unbilled       bool               `json:"unbilled"`
 	// Charge is the verdict of memberCharge, empty when the cost is a known amount.
 	// Pending and Unbilled say less and stay for older pages.
@@ -175,7 +176,7 @@ func (g *Gateway) handleRequestEvents(w http.ResponseWriter, r *http.Request) {
 			RequestID: row.RequestID, Time: row.Time.UTC(), Model: row.RequestedModel,
 			User: row.User, ServiceAccount: accounts(row.PrincipalKind, row.User), Client: row.Client,
 			Kind: m.kind, Status: m.status,
-			Unbilled: unbilled, Charge: charge,
+			Unbilled: unbilled, Charge: charge, CostEstimated: row.CostEstimated && charge == "",
 			Cost: cost.Cost, Pending: !unbilled && cost.PendingCostRows > 0, Attempts: []eventAttempt{},
 		}
 		if event.ServiceAccount == nil {

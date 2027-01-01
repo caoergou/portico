@@ -327,8 +327,23 @@ func (r *Row) prepareCost() {
 		}
 	}
 	if r.CostEstimated {
-		_, _, r.CostEstimated = r.SettledAmount()
+		micros, _, ok := r.SettledAmount()
+		r.CostEstimated = ok && canMarkEstimate(micros, r.Status, r.PriceSource, r.Dims, r.Attempts)
 	}
+}
+
+// A measured output can round to zero. A local refusal or a series of
+// unsuccessful responses without usage has no output to estimate.
+func canMarkEstimate(micros int64, status, source string, dims []Dim, attempts []Attempt) bool {
+	if status == "denied" || source == "no_egress" || (Row{Dims: dims}).HasUnpricedSearch() {
+		return false
+	}
+	if micros != 0 || len(dims) > 0 || len(attempts) == 0 {
+		return true
+	}
+	return slices.ContainsFunc(attempts, func(a Attempt) bool {
+		return len(a.Dims) > 0 || a.HTTPStatus >= 200 && a.HTTPStatus < 300 && a.FirstByteMS != nil
+	})
 }
 
 // KnownPriceSource reports whether a stored price source names a real price.
@@ -532,8 +547,9 @@ func (l *Ledger) EachPersonalKey(ctx context.Context, user, key string, from, to
 
 // CostSummary preserves known subtotals when some requests still lack prices or usage.
 type CostSummary struct {
-	Cost            map[string]float64 `json:"cost"`
-	PendingCostRows int                `json:"pending_cost_rows"`
+	Cost              map[string]float64 `json:"cost"`
+	PendingCostRows   int                `json:"pending_cost_rows"`
+	EstimatedRequests int                `json:"estimated_requests,omitempty"`
 }
 
 func (s *CostSummary) Add(amount CostSummary) {
@@ -544,6 +560,7 @@ func (s *CostSummary) Add(amount CostSummary) {
 		s.Cost[currency] += cost
 	}
 	s.PendingCostRows += amount.PendingCostRows
+	s.EstimatedRequests += amount.EstimatedRequests
 }
 
 // A legacy row can have a final status and a cleared pending flag even
@@ -600,6 +617,8 @@ func (r Row) CostSummary() CostSummary {
 	s := CostSummary{Cost: map[string]float64{}}
 	if !r.CostSettled() || r.HasUnpricedSearch() {
 		s.PendingCostRows = 1
+	} else if r.CostEstimated {
+		s.EstimatedRequests = 1
 	}
 	if r.Status == "pending" {
 		return s

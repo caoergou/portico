@@ -11,6 +11,7 @@ export type Funding = {
 }
 export type FundingTotal = Funding & {
   subscription_estimate?: Record<string, number>
+  estimated_requests?: number
   calls: number; quantities?: Record<string, number>; cost?: Record<string, number>; pending_cost_rows: number
 }
 
@@ -69,6 +70,7 @@ export type Trace = Bill & {
   // that the cost filter selects by. The second also says why a cost is pending.
   charge?: string
   cost_status?: string
+  cost_estimated?: boolean
   slot_revision?: number
   // How long the client took to send the request. latency_ms starts after it.
   upload?: { bytes: number; ms: number }
@@ -81,7 +83,7 @@ export type Trace = Bill & {
 }
 export type Audit = { rows: Trace[]; matched: number }
 /** stopped: canceled, refused or never sent. unknown: still running. */
-type Counts = { calls: number; failed: number; stopped?: number; unknown: number }
+type Counts = { calls: number; estimated_requests?: number; failed: number; stopped?: number; unknown: number }
 export type Bucket = Counts & { time: string; end: string }
 export type Summary = Counts & { buckets: Bucket[] }
 // One page of the list. The summary and the choices describe every matching
@@ -146,6 +148,7 @@ export function validAudit(data?: Audit): data is Audit {
         && Array.isArray(c?.items) && c.items.every((a) => typeof a?.kind === "string" && typeof a.effect === "string"
           && Array.isArray(a.codes) && optionalStringArray(a.codes) && optionalStringArray(a.names)))))
       && (r.cache_saved === undefined || (!!r.cache_saved && Object.values(r.cache_saved).every(Number.isFinite))) && (r.guardrail_matches === undefined || Object.values(r.guardrail_matches).every((n) => nonNegInt(n))) && optionalStringArray(r.guardrail_unchecked) && validDetails(r)
+      && (r.cost_estimated === undefined || typeof r.cost_estimated === "boolean")
       && (r.cost_pending === undefined || typeof r.cost_pending === "boolean") && duration(r.latency_ms) && validUsage(r)
       && (r.attempts === undefined || (Array.isArray(r.attempts) && r.attempts.every((a) => validRoute(a) && validUsage(a) && (a.funding === undefined || validFunding(a.funding))
         && typeof a.status === "string" && duration(a.latency_ms) && duration(a.first_byte_ms) && duration(a.http_status)
@@ -160,12 +163,12 @@ const count = (n: unknown): n is number => Number.isSafeInteger(n) && (n as numb
 const validReasons = (list?: CostReason[]) => list === undefined || (Array.isArray(list) && list.every((r) => typeof r?.reason === "string"
   && count(r.requests) && nonNegInt(r.held) && Array.isArray(r.items) && r.items.every((i) => typeof i?.model === "string" && count(i.requests)
     && optionalStrings(i.type, i.tool_name, i.account) && (i.can_set_price === undefined || typeof i.can_set_price === "boolean"))))
-const counts = (v?: Counts) => !!v && [v.calls, v.failed, v.stopped ?? 0, v.unknown].every(count)
+const counts = (v?: Counts) => !!v && nonNegInt(v.estimated_requests) && [v.calls, v.failed, v.stopped ?? 0, v.unknown].every(count)
 
 export function validRequests(data?: RequestList): data is RequestList {
   return validAudit(data) && validEstimate(data.subscription_estimate) && (data.funding === undefined || Array.isArray(data.funding) &&
     data.funding.every(item => validFunding(item) && (item.subscription_estimate === undefined ||
-      (item.mode === "subscription_quota" && validEstimate(item.subscription_estimate))) && count(item.calls) && count(item.pending_cost_rows) &&
+      (item.mode === "subscription_quota" && validEstimate(item.subscription_estimate))) && count(item.calls) && count(item.pending_cost_rows) && nonNegInt(item.estimated_requests) &&
       [item.quantities, item.cost].every(values => values == null || typeof values === "object" && !Array.isArray(values) && Object.values(values).every(Number.isFinite))))
     && counts(data.summary) && Array.isArray(data.summary.buckets)
     && data.summary.buckets.every((b) => counts(b) && Date.parse(b.end) > Date.parse(b.time))

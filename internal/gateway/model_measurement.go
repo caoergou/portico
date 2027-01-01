@@ -148,6 +148,7 @@ func forModelAccount(r meter.Row, id string) (meter.Row, bool) {
 			r.Error = ""
 		}
 		if len(r.Attempts) > 1 {
+			r.CostEstimated = false
 			r.Microdollars, r.Currency, r.PriceSource = nil, "", "dims"
 			r.Dims = a.Dims
 			r.CostPending = attemptCost(a, false).PendingCostRows > 0

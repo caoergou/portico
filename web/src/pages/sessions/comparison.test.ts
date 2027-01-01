@@ -52,6 +52,20 @@ it("explains the entire increase with four summaries, counting the failed reques
   expect(compareRuns(now, old)!.rank("USD")[0].change).toEqual(exact(-2400000))
 })
 
+it("distinguishes estimates in a comparison without changing the difference or combining currencies", () => {
+  const old = report(17, 300000), now = report(24, 2700000)
+  now.steps[4].cost_estimated = true
+  now.steps[5].cost_estimated = true
+  now.steps[5].currency = "EUR"
+  now.session.estimated_requests = 2
+  now.session.cost_microdollars = { USD: 4125000, EUR: 675000 }
+  const html = render(old, now)
+  expect(html).toContain("Includes 1 estimated charge")
+  expect(html).not.toContain("Includes 2 estimated charges")
+  expect(html).toContain("$0.675 · Estimated")
+  expect(compareRuns(old, now)!.rank("USD")[0].change).toEqual(exact(1725000))
+})
+
 it("keeps incomplete charges visible, currencies separate and supplied labels distinct from models", () => {
   const old = report(17, 300000), now = report(24, 2700000)
   now.steps[0] = { ...now.steps[0], microdollars: null, cost_pending: true, charge: "unpriced",

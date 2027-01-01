@@ -270,6 +270,30 @@ describe("billing reconciliation view", () => {
     expect(html).toContain(`data-remove="run_id"`)
   })
 
+  it("includes estimated charges in settled totals, with a separate state for filtering", () => {
+    const totals = { settled_micros: { USD: 2_500_000 }, requests: { settled: 1, estimated: 1, pending: 1, not_billed: 1 } }
+    const report = { totals, by_group: { eng: totals }, count: 4, requests: [
+      row("known", "eng", "settled", { currency: "USD", cost_micros: 1_250_000 }),
+      row("0123456789abcdef", "eng", "estimated", { currency: "USD", cost_micros: 1_250_000 }),
+      row("limit", "eng", "not_billed"), row("lost", "eng", "pending"),
+    ] }
+    expect(validBillingReport(report)).toBe(true)
+    expect(validBillingReport({ ...report, requests: [row("bad", "eng", "estimated")] })).toBe(false)
+    mockPortal({ "/admin/api/usage/billing": { data: report }, "/admin/api/entitlements": { data: sampleEntitlements } })
+    for (const locale of ["en", "zh-CN"] as const) {
+      const label = locale === "en" ? "Estimated" : "估算"
+      const count = locale === "en" ? "Includes 1 estimated charge" : "含 1 笔估算费用"
+      const html = renderBilling(locale, new URLSearchParams("view=billing&billing_state=estimated"))
+      expect(html).toContain('data-billing-state="estimated" aria-pressed="true"')
+      expect(html.split('data-billing-request="0123456789abcdef"')[1].split("</tr>")[0]).toContain(`>${label}<`)
+      expect(html.split('data-billing-request="known"')[1].split("</tr>")[0]).not.toContain(label)
+      expect(html.split('data-testid="billing-stat-settled"')[1]).toContain("2.500000 USD")
+      expect(html.split('data-billing-group="eng"')[1].split("</tr>")[0]).toContain(count)
+      expect(html.split('data-testid="billing-groups-section"')[0]).toContain(count)
+      expect(html.split('data-testid="billing-not-in-total"')[1].split("</p>")[0]).not.toContain(count)
+    }
+  })
+
   it("names a request whose search fee is not in its settled amount, in the row, the summary and the group", () => {
     const report = (n: number): BillingReport => ({
       totals: { settled_micros: { USD: 101 * n }, requests: { unpriced_search_fee: n } },
@@ -577,7 +601,7 @@ it("forwards billing_state identically to report and CSV and marks active summar
 })
 
 it("keeps the selected scope on later pages and exports all matches, including only the displayed known zeros", () => {
-  for (const state of ["settled", "zero", "not_billed", "unpriced", "unpriced_search_fee", "pending", "running"]) {
+  for (const state of ["settled", "estimated", "zero", "not_billed", "unpriced", "unpriced_search_fee", "pending", "running"]) {
     const query = new URLSearchParams({ range: "all", user: "bob", billing_group_id: "eng", tests: "exclude", billing_state: state })
     const report = new URL(billingQueryPath(query, { defaultBounds, page: 2 })!, "https://portal.invalid")
     const csv = new URL(billingQueryPath(query, { defaultBounds, csv: true, page: 2 })!, "https://portal.invalid")

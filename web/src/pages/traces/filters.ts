@@ -32,9 +32,10 @@ export const clientChoices = (recorded: string[] = [], active: string | null, na
  * the list, and "uncounted" by the number beside a limit. They join the options
  * while they are in effect. */
 export const costOptions = (active: string, t: T) =>
-  [...new Set(["known", "unknown", "not_billed", active])].filter(Boolean).map((value) => ({ value, label: costLabel(value, t) }))
+  [...new Set(["known", "estimated", "unknown", "not_billed", active])].filter(Boolean).map((value) => ({ value, label: costLabel(value, t) }))
 
 export function costLabel(value: string, t: T) {
+  if (value === "estimated") return t("billing.state.estimated")
   const reason = costReasonName(value, t)
   return reason ? t("traces.reason", t("traces.cost.unknown"), reason) : value === "known" || value === "unknown" || value === "uncounted" || value === "not_billed" ? t(`traces.cost.${value}`) : value
 }

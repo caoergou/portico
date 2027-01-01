@@ -160,6 +160,12 @@ func uncertainPlan(src meter.FundingSource, row meter.Row) bool {
 }
 
 func (totals fundingTotals) add(row meter.Row, byUser bool) {
+	totals.addSelection(row, row, byUser)
+}
+
+// A selected attempt contributes its own quantities and costs. Only the
+// full receipt can establish the source and a single-attempt plan value.
+func (totals fundingTotals) addSelection(row, measures meter.Row, byUser bool) {
 	if !fundingModel(row) {
 		return
 	}
@@ -187,10 +193,11 @@ func (totals fundingTotals) add(row meter.Row, byUser bool) {
 			t.estimated++
 		}
 	}
-	cost := requestCost(row)
+	cost := requestCost(measures)
 	t.amounts.AddCost(cost.Cost)
 	t.PendingCostRows += cost.PendingCostRows
-	for _, d := range row.Dims {
+	t.EstimatedRequests += cost.EstimatedRequests
+	for _, d := range measures.Dims {
 		if d.Counted() {
 			t.Quantities[d.Dim] += d.Quantity
 		}
