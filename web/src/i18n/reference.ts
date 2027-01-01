@@ -104,11 +104,6 @@ export const en = {
   "reference.lookups": "Models and limits",
   "reference.format": "Language",
   "reference.auth": "The same key works for every API format. Keep it out of URLs.",
-  "reference.invalid": "Check the model ID, fields and request format.",
-  "reference.key": "Check that your personal key is valid.",
-  "reference.access": "Ask your administrator for access.",
-  "reference.limit": "Check your spending limit or request rate before trying again.",
-  "reference.failed": "The model is temporarily unavailable. Check My usage before retrying.",
   "reference.help": "For help, share the request_id or X-Tollarch-Request-Id response header with your administrator.",
   "reference.http": "HTTP leaves your key visible on the network. Use a trusted private network or switch to HTTPS.",
 } as const
@@ -219,11 +214,6 @@ export const zhCN: Record<keyof typeof en, string> = {
   "reference.lookups": "模型和限额",
   "reference.format": "语言",
   "reference.auth": "所有接口格式共用一把密钥。不要把密钥写进网址。",
-  "reference.invalid": "请检查模型 ID、字段和请求格式。",
-  "reference.key": "请确认个人密钥是否有效。",
-  "reference.access": "请联系管理员开通权限。",
-  "reference.limit": "请检查费用或请求频率是否超限。",
-  "reference.failed": "模型暂不可用。重试前，请先在「我的用量」里查看这次请求。",
   "reference.help": "需要帮助时，请把 request_id 或响应头 X-Tollarch-Request-Id 发给管理员。",
   "reference.http": "HTTP 会在网络中明文传输密钥。请使用可信的专用网络，或改用 HTTPS。",
 }

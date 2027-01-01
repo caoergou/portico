@@ -70,8 +70,6 @@ export const en = {
   "status.updated": "Updated {0}",
   "status.health": "Current alerts",
   "status.remaining": "{0} left",
-  "status.one_key_paused": "1 key paused",
-  "status.keys_paused": "{0} keys paused",
   "status.one_model_affected": "Direct calls fail for 1 model",
   "status.models_affected": "Direct calls fail for {0} models",
   "status.pause_remaining": "Pause ends in {0}",

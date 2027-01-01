@@ -72,8 +72,6 @@ export const zhCN: Record<MessageKey, string> = {
   "status.updated": "更新于 {0}",
   "status.health": "当前告警",
   "status.remaining": "剩余 {0}",
-  "status.one_key_paused": "1 个密钥已暂停",
-  "status.keys_paused": "{0} 个密钥已暂停",
   "status.one_model_affected": "1 个模型直接调用失败",
   "status.models_affected": "{0} 个模型直接调用失败",
   "status.pause_remaining": "暂停剩余 {0}",
