@@ -101,8 +101,9 @@ func (e *HookError) Error() string {
 func (e *HookError) Unwrap() error { return e.Err }
 
 var (
-	errHookPanicked   = errors.New("hook panicked")
-	errSnapshotClosed = errors.New("extension snapshot closed")
+	errHookPanicked          = errors.New("hook panicked")
+	errModuleCleanupPanicked = errors.New("module cleanup panicked")
+	errSnapshotClosed        = errors.New("extension snapshot closed")
 )
 
 type hookResult[T any] struct {
@@ -247,19 +248,37 @@ func (s *Snapshot) Acquire() func() {
 	return release
 }
 
+// Recover one module at a time so the others still run. A panic value can
+// contain private data and must not reach the host's cleanup callback.
+func cleanupModule(m Module) (err error) {
+	defer func() {
+		if recover() != nil {
+			err = errModuleCleanupPanicked
+		}
+	}()
+	return m.Cleanup()
+}
+
+func cleanupModules(modules []Module) error {
+	var errs []error
+	for i := len(modules) - 1; i >= 0; i-- {
+		if modules[i] == nil {
+			continue
+		}
+		if err := cleanupModule(modules[i]); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
+}
+
 func (s *Snapshot) release() {
 	if s == nil {
 		return
 	}
 	if s.refs.Add(-1) == 0 {
 		s.cleanupOnce.Do(func() {
-			var errs []error
-			for i := len(s.modules) - 1; i >= 0; i-- {
-				if err := s.modules[i].Cleanup(); err != nil {
-					errs = append(errs, err)
-				}
-			}
-			s.cleanupErr = errors.Join(errs...)
+			s.cleanupErr = cleanupModules(s.modules)
 			if s.onCleanup != nil {
 				s.onCleanup(s.cleanupErr)
 			}
