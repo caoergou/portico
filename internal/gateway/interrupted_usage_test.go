@@ -68,7 +68,7 @@ func interruptedRequest(t *testing.T, api modelAPI, path, body string, priced bo
 	req.Header.Set("Authorization", "Bearer kb")
 	req.Header.Set("anthropic-version", "2023-06-01")
 	w := httptest.NewRecorder()
-	e.g.Handler().ServeHTTP(w, req)
+	e.requestHandler().ServeHTTP(w, req)
 	e.g.Bus.Wait()
 	rows := mustLedgerRecent(t, e.g.Ledger, "bob", 10)
 	if w.Code != wantStatus || hits.Load() != 1 || backup.Load() != 0 || len(rows) != 1 || len(rows[0].Attempts) != 1 || rows[0].RequestID != w.Header().Get("X-Tollarch-Request-Id") {
@@ -152,7 +152,7 @@ func TestInterruptedUsageClientCancellation(t *testing.T) {
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer kb")
 	w := streamCancelWriter{httptest.NewRecorder(), cancel}
-	e.g.Handler().ServeHTTP(w, req)
+	e.requestHandler().ServeHTTP(w, req)
 	e.g.Bus.Wait()
 	rows := mustLedgerRecent(t, e.g.Ledger, "bob", 10)
 	if ctx.Err() == nil || hits.Load() != 1 || backup.Load() != 0 || len(rows) != 1 || len(rows[0].Attempts) != 1 || rows[0].RequestID != w.Header().Get("X-Tollarch-Request-Id") || !rows[0].CostEstimated {

@@ -125,7 +125,7 @@ func waitForAuditRow(t *testing.T, e *env, id string) meter.Row {
 		req := httptest.NewRequest("GET", "/admin/api/audit?request_id="+id, nil)
 		req.Header.Set("Authorization", "Bearer ka")
 		w := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, req)
+		e.requestHandler().ServeHTTP(w, req)
 		var result struct {
 			Matched int
 			Rows    []meter.Row

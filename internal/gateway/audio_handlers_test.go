@@ -371,7 +371,7 @@ func TestIncompleteAudioUploadIsNotSent(t *testing.T) {
 		_, _ = io.WriteString(w, `{"text":"hi","duration":1}`)
 	}))
 	defer upstream.Close()
-	_, g, ledger := newAudioTestEnv(t, []*manifest.Manifest{{
+	srv, g, ledger := newAudioTestEnv(t, []*manifest.Manifest{{
 		ID: "model-openai-audio", Kind: manifest.KindModel, Name: "OpenAI Audio", Catalog: &manifest.Catalog{Provider: "openai"},
 		Models: []string{"whisper-1"}, Upstream: manifest.Upstream{Protocol: "openai", URL: upstream.URL + "/v1"},
 	}})
@@ -395,7 +395,7 @@ func TestIncompleteAudioUploadIsNotSent(t *testing.T) {
 			r.Header.Set("Authorization", "Bearer pk-alice-audio")
 			r.Header.Set("Content-Type", ct)
 			w := httptest.NewRecorder()
-			g.Handler().ServeHTTP(w, r)
+			srv.Config.Handler.ServeHTTP(w, r)
 			g.Bus.Wait()
 			if w.Code != tc.status || calls.Load() != tc.calls {
 				t.Fatalf("%d after %d calls: %s", w.Code, calls.Load(), w.Body)

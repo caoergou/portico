@@ -114,7 +114,7 @@ func TestProviderUsageAndCacheSettlement(t *testing.T) {
 				req.Header.Set("Authorization", "Bearer kb")
 			}
 			w := httptest.NewRecorder()
-			e.g.Handler().ServeHTTP(w, req)
+			e.requestHandler().ServeHTTP(w, req)
 			e.g.Bus.Wait()
 			if w.Code != http.StatusOK {
 				t.Fatalf("%s status=%d body=%s", clientPath.name, w.Code, w.Body.String())
@@ -140,7 +140,7 @@ func TestProviderUsageAndCacheSettlement(t *testing.T) {
 		req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"model":"pool","messages":[{"role":"user","content":"hi"}]}`))
 		req.Header.Set("Authorization", "Bearer kb")
 		w := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, req)
+		e.requestHandler().ServeHTTP(w, req)
 		e.g.Bus.Wait()
 		if w.Code != http.StatusOK {
 			t.Fatalf("moonshot cached completion status=%d body=%s", w.Code, w.Body.String())
@@ -236,7 +236,7 @@ func TestProviderUsageAndCacheSettlement(t *testing.T) {
 		req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"model":"pool","messages":[{"role":"user","content":"summarise"}]}`))
 		req.Header.Set("Authorization", "Bearer kb")
 		w := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, req)
+		e.requestHandler().ServeHTTP(w, req)
 		e.g.Bus.Wait()
 		if w.Code != http.StatusOK {
 			t.Fatalf("alibaba status=%d body=%s", w.Code, w.Body.String())
@@ -262,7 +262,7 @@ func TestProviderUsageAndCacheSettlement(t *testing.T) {
 		req3 := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"model":"pool","stream":true,"messages":[{"role":"user","content":"hi"}]}`))
 		req3.Header.Set("Authorization", "Bearer kb")
 		w3 := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w3, req3)
+		e.requestHandler().ServeHTTP(w3, req3)
 		e.g.Bus.Wait()
 		if w3.Code != http.StatusOK {
 			t.Fatalf("no-usage stream status=%d body=%s", w3.Code, w3.Body.String())
@@ -306,7 +306,7 @@ func TestProviderUsageAndCacheSettlement(t *testing.T) {
 		req2 := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"model":"pool","messages":[{"role":"user","content":"summarise"}]}`))
 		req2.Header.Set("Authorization", "Bearer kb")
 		w2 := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w2, req2)
+		e.requestHandler().ServeHTTP(w2, req2)
 		e.g.Bus.Wait()
 		if w2.Code != http.StatusOK {
 			t.Fatalf("unquoted status=%d body=%s", w2.Code, w2.Body.String())

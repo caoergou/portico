@@ -436,7 +436,7 @@ func TestVideoRefusalsNameTheReason(t *testing.T) {
 						req.Header.Set("Authorization", "Bearer kb")
 						req.Header.Set("Accept-Language", lang)
 						w := httptest.NewRecorder()
-						e.g.Handler().ServeHTTP(w, req)
+						e.requestHandler().ServeHTTP(w, req)
 						got := readActionable(t, w, status, code)
 						if text, _ := got["message"].(string); !strings.Contains(text, word) {
 							t.Errorf("%s, %s, %s: %q does not say %q", path, code, lang, text, word)

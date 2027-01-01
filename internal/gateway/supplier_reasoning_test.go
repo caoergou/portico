@@ -201,7 +201,7 @@ func TestGatewaySupplierReasoningRewritesWarningsAndRefusals(t *testing.T) {
 			req.Header.Set("Authorization", "Bearer kb")
 			req.Header.Set("Content-Type", "application/json")
 			w := httptest.NewRecorder()
-			e.g.Handler().ServeHTTP(w, req)
+			e.requestHandler().ServeHTTP(w, req)
 			e.g.Bus.Wait()
 
 			if w.Code != http.StatusOK || hits.Load() != 1 {
@@ -253,7 +253,7 @@ func TestGatewaySupplierReasoningRewritesWarningsAndRefusals(t *testing.T) {
 			req.Header.Set("Authorization", "Bearer kb")
 			req.Header.Set("Content-Type", "application/json")
 			w := httptest.NewRecorder()
-			e.g.Handler().ServeHTTP(w, req)
+			e.requestHandler().ServeHTTP(w, req)
 			e.g.Bus.Wait()
 			if w.Code != http.StatusBadRequest || tc.hits.Load() != 0 {
 				t.Fatalf("path=%s expected 400 with 0 upstream hits, got code=%d hits=%d body=%s", tc.path, w.Code, tc.hits.Load(), w.Body.String())
@@ -270,7 +270,7 @@ func TestGatewaySupplierReasoningRewritesWarningsAndRefusals(t *testing.T) {
 		reqHidden.Header.Set("Authorization", "Bearer kb")
 		reqHidden.Header.Set("Content-Type", "application/json")
 		wHidden := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(wHidden, reqHidden)
+		e.requestHandler().ServeHTTP(wHidden, reqHidden)
 		e.g.Bus.Wait()
 		if wHidden.Code != http.StatusOK || qwenHits.Load() != 1 {
 			t.Fatalf("hidden qwen status=%d hits=%d body=%s", wHidden.Code, qwenHits.Load(), wHidden.Body.String())
@@ -359,7 +359,7 @@ func TestGatewayMultiTurnResponsesToolCallRestoresReasoningOnDeepSeekAndMoonshot
 				req1.Header.Set("Authorization", "Bearer kb")
 				req1.Header.Set("Content-Type", "application/json")
 				w1 := httptest.NewRecorder()
-				e.g.Handler().ServeHTTP(w1, req1)
+				e.requestHandler().ServeHTTP(w1, req1)
 				e.g.Bus.Wait()
 				if w1.Code != http.StatusOK {
 					t.Fatalf("turn 1 failed: %d %s", w1.Code, w1.Body.String())
@@ -426,7 +426,7 @@ func TestGatewayMultiTurnResponsesToolCallRestoresReasoningOnDeepSeekAndMoonshot
 					req2.Header.Set(sessionPinHeader, pin)
 				}
 				w2 := httptest.NewRecorder()
-				e.g.Handler().ServeHTTP(w2, req2)
+				e.requestHandler().ServeHTTP(w2, req2)
 				e.g.Bus.Wait()
 				if w2.Code != http.StatusOK || !strings.Contains(w2.Body.String(), "Final answer") {
 					t.Fatalf("turn 2 failed: code=%d body=%s", w2.Code, w2.Body.String())
@@ -447,7 +447,7 @@ func TestGatewayMultiTurnResponsesToolCallRestoresReasoningOnDeepSeekAndMoonshot
 				reqMissing.Header.Set("Authorization", "Bearer kb")
 				reqMissing.Header.Set("Content-Type", "application/json")
 				wMissing := httptest.NewRecorder()
-				e.g.Handler().ServeHTTP(wMissing, reqMissing)
+				e.requestHandler().ServeHTTP(wMissing, reqMissing)
 				e.g.Bus.Wait()
 				if wMissing.Code != http.StatusBadRequest || !strings.Contains(wMissing.Body.String(), "session_pin_required") || turn.Load() != hitsBefore {
 					t.Fatalf("expected 400 session_pin_required with 0 extra upstream hits, got code=%d hitsDelta=%d body=%s",
@@ -496,7 +496,7 @@ func TestGatewayMultiTurnResponsesToolCallRestoresReasoningOnDeepSeekAndMoonshot
 			req.Header.Set("Authorization", "Bearer kb")
 			req.Header.Set("Content-Type", "application/json")
 			w := httptest.NewRecorder()
-			e.g.Handler().ServeHTTP(w, req)
+			e.requestHandler().ServeHTTP(w, req)
 			e.g.Bus.Wait()
 			if w.Code != http.StatusOK || !strings.Contains(w.Header().Get("X-Tollarch-Warning"), "disabled thinking") {
 				t.Fatalf("expected 200 OK with disabled-thinking warning, got code=%d hdr=%v body=%s", w.Code, w.Header(), w.Body.String())

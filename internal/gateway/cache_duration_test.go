@@ -86,7 +86,7 @@ func TestAnthropicCacheWriteSettlement(t *testing.T) {
 			req.Header.Set("Authorization", "Bearer kb")
 			req.Header.Set("Content-Type", "application/json")
 			w := httptest.NewRecorder()
-			e.g.Handler().ServeHTTP(w, req)
+			e.requestHandler().ServeHTTP(w, req)
 			e.g.Bus.Wait()
 			id := w.Header().Get("X-Tollarch-Request-Id")
 			if w.Code != 200 || id == "" || hits.Load() != 1 || !strings.Contains(w.Body.String(), "ok") {

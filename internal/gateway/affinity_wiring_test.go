@@ -80,7 +80,7 @@ func TestAffinityLiveHRWSignalsLocalityAndCacheBreakTelemetry(t *testing.T) {
 			req.Header.Set(k, v)
 		}
 		w := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, req)
+		e.requestHandler().ServeHTTP(w, req)
 		e.g.Bus.Wait()
 		if w.Code != http.StatusOK {
 			t.Fatalf("call failed: %d %s", w.Code, w.Body)

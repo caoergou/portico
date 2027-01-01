@@ -180,7 +180,7 @@ func TestSessionAffinityFailoverAndHigherTierRecovery(t *testing.T) {
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("X-Session-Id", sessID)
 		w := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, req)
+		e.requestHandler().ServeHTTP(w, req)
 		e.g.Bus.Wait()
 		return w.Code
 	}
@@ -285,7 +285,7 @@ func TestSessionAffinityReleaseAndSkipReasons(t *testing.T) {
 			req.Header.Set(k, v)
 		}
 		w := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, req)
+		e.requestHandler().ServeHTTP(w, req)
 		e.g.Bus.Wait()
 		if w.Code != http.StatusOK {
 			t.Fatalf("call failed: %d %s", w.Code, w.Body)

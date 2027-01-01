@@ -101,7 +101,7 @@ func TestWaitSurvivesARefusalBeforeTheThirdProvider(t *testing.T) {
 				answer(401, `{"error":{}}`, "Retry-After", "86400")(w, r)
 			})
 			third := addStaticPoolDeployment(t, e, "c", c.api, 10, nil, answer(500, `{}`))
-			w := actionableRequest(e.g.Handler(), c.path, "kb", "en", c.body)
+			w := actionableRequest(e.requestHandler(), c.path, "kb", "en", c.body)
 			if w.Code != 400 || !strings.Contains(w.Body.String(), secretDetected) || first.Load() != 1 || second.Load() != 1 || third.Load() != 0 {
 				t.Fatalf("calls %d, %d, %d; HTTP %d: %s", first.Load(), second.Load(), third.Load(), w.Code, w.Body)
 			}
@@ -176,7 +176,7 @@ func TestCountGuardrailRefusalsAfterPrivateRateLimit(t *testing.T) {
 					standbySupply = map[string]any{"retention_policy": "in_house"}
 				}
 				standby := addStaticPoolDeployment(t, e, "standby", call.api, 10, standbySupply, answer(500, `{}`))
-				w := actionableRequest(e.g.Handler(), call.path, "kb", "en", call.body)
+				w := actionableRequest(e.requestHandler(), call.path, "kb", "en", call.body)
 				if first.Load() != 1 || standby.Load() != 0 || w.Code != 400 || !strings.Contains(w.Body.String(), secretDetected) {
 					t.Fatalf("calls %d/%d, HTTP %d: %s", first.Load(), standby.Load(), w.Code, w.Body)
 				}

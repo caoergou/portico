@@ -317,7 +317,7 @@ func TestGroupModelsCredentials(t *testing.T) {
 			r.AddCookie(c.Result().Cookies()[0])
 		}
 		w := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, r)
+		e.requestHandler().ServeHTTP(w, r)
 		if granted := len(e.g.Access.ModelGroups("model:managed/one").Groups) > 0; w.Code != tc.status || granted != (tc.status == 200) {
 			t.Errorf("%q as %q: %d, granted %v, %s", tc.header, tc.user, w.Code, granted, w.Body)
 		}
@@ -330,7 +330,7 @@ func TestGroupModelsCredentials(t *testing.T) {
 	setSession(e.g, c, "alice", time.Hour)
 	r.AddCookie(c.Result().Cookies()[0])
 	w := httptest.NewRecorder()
-	if e.g.Handler().ServeHTTP(w, r); w.Code != 403 {
+	if e.requestHandler().ServeHTTP(w, r); w.Code != 403 {
 		t.Errorf("another origin: %d", w.Code)
 	}
 }

@@ -215,7 +215,7 @@ func TestProbeCancelsUpstreamOnDisconnect(t *testing.T) {
 	r.Header.Set("Authorization", "Bearer ka")
 	r.Header.Set("Content-Type", "application/json")
 	result := httptest.NewRecorder()
-	e.g.Handler().ServeHTTP(result, r)
+	e.requestHandler().ServeHTTP(result, r)
 	e.g.Bus.Wait()
 	rows := mustLedgerRecent(t, e.g.Ledger, "", 1)
 	if result.Code != http.StatusBadGateway || len(rows) != 1 || rows[0].Error != "The probe was canceled." {

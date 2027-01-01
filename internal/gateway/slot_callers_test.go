@@ -125,7 +125,7 @@ func TestSlotCallerAccessUsesOriginalKeys(t *testing.T) {
 		req.Header.Set("Authorization", "Bearer "+key)
 		req.Header.Set("User-Agent", client+"/1.2 private-marker")
 		w := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, req)
+		e.requestHandler().ServeHTTP(w, req)
 		e.g.Bus.Wait()
 		if w.Code != 200 {
 			t.Fatal("fixture call", w.Code)

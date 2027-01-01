@@ -201,6 +201,6 @@ func postModelRequest(t *testing.T, e *env, model string) *httptest.ResponseReco
 	request.Header.Set("Authorization", "Bearer kb")
 	request.Header.Set("Content-Type", "application/json")
 	resp := httptest.NewRecorder()
-	e.g.Handler().ServeHTTP(resp, request)
+	e.requestHandler().ServeHTTP(resp, request)
 	return resp
 }

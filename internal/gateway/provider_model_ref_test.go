@@ -25,7 +25,7 @@ func qualifiedChat(e *env, key, model, prefs string) *httptest.ResponseRecorder 
 	r := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(body))
 	r.Header.Set("Authorization", "Bearer "+key)
 	w := httptest.NewRecorder()
-	e.g.Handler().ServeHTTP(w, r)
+	e.requestHandler().ServeHTTP(w, r)
 	e.g.Bus.Wait()
 	return w
 }

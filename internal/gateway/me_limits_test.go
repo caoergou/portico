@@ -263,7 +263,7 @@ func TestStableKeyIDEndToEndAcceptanceMatrix(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.g.Auth = mgr
-	handler := e.g.Handler()
+	handler := e.requestHandler()
 
 	bobCookie := issueSessionCookie(t, e.g, "bob", time.Hour)
 	adminCookie := issueSessionCookie(t, e.g, "alice", time.Hour)
@@ -642,7 +642,7 @@ func TestStableKeyIDEndToEndAcceptanceMatrix(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = led2.Close() })
 	e.g.Ledger = led2
-	handler = e.g.Handler()
+	handler = e.requestHandler()
 	if c, _ := callChat(plain1, nil, "/v1/chat/completions"); c != http.StatusUnauthorized {
 		t.Fatalf("重启后已吊销旧 key 仍应返回 401，实际 %d", c)
 	}

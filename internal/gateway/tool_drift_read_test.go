@@ -168,7 +168,7 @@ func TestUnreadableToolVersionsRefuseCalls(t *testing.T) {
 			r.Header.Set("Authorization", "Bearer ka")
 			r.Header.Set("Accept-Language", language)
 			w := httptest.NewRecorder()
-			e.g.Handler().ServeHTTP(w, r)
+			e.requestHandler().ServeHTTP(w, r)
 			if got := w.Body.String(); !strings.Contains(got, says) || !strings.Contains(got, "request_id: ") {
 				t.Errorf("%s: %s", language, got)
 			}

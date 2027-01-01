@@ -65,7 +65,7 @@ func pinnedChatRequest(t *testing.T, e *env, deploymentID string) *httptest.Resp
 	request.Header.Set("Authorization", "Bearer kb")
 	request.Header.Set("X-Tollarch-Channel", memberPin(t, e, "kb", "pool", deploymentID))
 	response := httptest.NewRecorder()
-	e.g.Handler().ServeHTTP(response, request)
+	e.requestHandler().ServeHTTP(response, request)
 	e.g.Bus.Wait()
 	return response
 }

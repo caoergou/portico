@@ -136,9 +136,10 @@ func newVaultTestEnv(t *testing.T, dir string, selfhost bool) (*env, *http.Cooki
 	if err := g.LoadChannels(); err != nil {
 		t.Fatal(err)
 	}
-	srv := httptest.NewServer(g.Handler())
-	t.Cleanup(srv.Close)
-	return &env{t: t, srv: srv, g: g}, aliceCookie, bobCookie
+	e := &env{t: t, g: g}
+	e.srv = httptest.NewServer(e.requestHandler())
+	t.Cleanup(e.srv.Close)
+	return e, aliceCookie, bobCookie
 }
 
 func (e *env) doAdminCookie(method, path string, cookie *http.Cookie, body any) (int, map[string]any, string) {

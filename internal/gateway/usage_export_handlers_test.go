@@ -793,7 +793,7 @@ func TestFOCUS_FailoverExportAttributesStandbyDeploymentAndProvider(t *testing.T
 	}
 
 	statePath := filepath.Join(t.TempDir(), "state.json")
-	var current *Gateway
+	var current *reconciliationGateway
 	t.Cleanup(func() {
 		if current != nil {
 			current.Bus.Wait()
@@ -810,7 +810,7 @@ func TestFOCUS_FailoverExportAttributesStandbyDeploymentAndProvider(t *testing.T
 	reqID := callFailureReconciliationModel(t, g, memberKey, "managed/focus-failover", http.StatusOK)
 	month := time.Now().UTC().Format("2006-01")
 
-	assertExport := func(gw *Gateway, stage string) {
+	assertExport := func(gw *reconciliationGateway, stage string) {
 		t.Helper()
 		rows, cols := failureReconciliationFOCUSCSV(t, gw, month)
 		row, ok := rows[reqID]

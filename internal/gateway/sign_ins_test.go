@@ -68,7 +68,7 @@ func browse(e *env, method, path string, cookie *http.Cookie) *httptest.Response
 		r.AddCookie(cookie)
 	}
 	w := httptest.NewRecorder()
-	e.g.Handler().ServeHTTP(w, r)
+	e.requestHandler().ServeHTTP(w, r)
 	e.g.Bus.Wait()
 	return w
 }
@@ -406,7 +406,7 @@ func TestMembersReachOnlyTheirOwnSignIns(t *testing.T) {
 				r.Header.Set(header[0], header[1])
 				r.AddCookie(alice)
 				w := httptest.NewRecorder()
-				e.g.Handler().ServeHTTP(w, r)
+				e.requestHandler().ServeHTTP(w, r)
 				if w.Code != 403 || w.Header().Get("Cache-Control") != "no-store" {
 					t.Errorf("%s %s with a key = %d", method, path, w.Code)
 				}
@@ -416,7 +416,7 @@ func TestMembersReachOnlyTheirOwnSignIns(t *testing.T) {
 				r.Header.Set("Origin", "https://other.example")
 				r.AddCookie(alice)
 				w := httptest.NewRecorder()
-				e.g.Handler().ServeHTTP(w, r)
+				e.requestHandler().ServeHTTP(w, r)
 				if w.Code != 403 {
 					t.Errorf("%s from another site = %d", path, w.Code)
 				}
@@ -680,7 +680,7 @@ func TestSingleSignOnIsRecorded(t *testing.T) {
 	mgr, sign := groupLoginIDP(t, e.g.Cfg.PublicURL, "en_name")
 	mgr.UseSessions(e.g.Access.SQLiteStore().Session)
 	e.g.Auth = mgr
-	h := e.g.Handler()
+	h := e.requestHandler()
 	callback := func() *httptest.ResponseRecorder {
 		t.Helper()
 		w := httptest.NewRecorder()

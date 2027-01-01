@@ -359,7 +359,7 @@ func TestTheRecordSaysWhoEndedTheRequest(t *testing.T) {
 			r := httptest.NewRequestWithContext(ctx, "POST", "/v1/chat/completions", strings.NewReader(`{"model":"team-code","messages":[{"role":"user","content":"hi"}]}`))
 			r.Header.Set("Authorization", "Bearer kb")
 			w := httptest.NewRecorder()
-			e.g.Handler().ServeHTTP(w, r)
+			e.requestHandler().ServeHTTP(w, r)
 			e.g.Bus.Wait()
 			row, record := auditRecord(t, e, w.Header().Get("X-Tollarch-Request-Id"))
 			if len(row.Attempts) != 1 {

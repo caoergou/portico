@@ -61,7 +61,7 @@ func parallelCall(e *env, key string) int {
 	r := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(`{"model":"pg-fixture","max_tokens":10,"messages":[{"role":"user","content":"hi"}]}`))
 	r.Header.Set("Authorization", "Bearer "+key)
 	w := httptest.NewRecorder()
-	e.g.Handler().ServeHTTP(w, r)
+	e.requestHandler().ServeHTTP(w, r)
 	return w.Code
 }
 

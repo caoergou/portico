@@ -293,7 +293,7 @@ func TestManagedChannelAuditBeforeSelectingUpstream(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	handler := e.g.Handler()
+	handler := e.requestHandler()
 	check := func(path, key, model string, code int, user, status string) {
 		t.Helper()
 		before := len(mustLedgerRecent(t, e.g.Ledger, "", 20))

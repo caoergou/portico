@@ -180,7 +180,7 @@ func TestSlotFallbackChainAndPin(t *testing.T) {
 		r.Header.Set("Authorization", "Bearer kb")
 		r.Header.Set(sessionPinHeader, pin)
 		out := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(out, r)
+		e.requestHandler().ServeHTTP(out, r)
 		e.g.Bus.Wait()
 		if out.Code != want {
 			t.Fatalf("pin: %d %s", out.Code, out.Body)

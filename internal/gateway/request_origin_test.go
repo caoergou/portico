@@ -120,7 +120,7 @@ func TestClientCannotChooseTheOrigin(t *testing.T) {
 		r.Header.Set("User-Agent", origin+"/1.0")
 		r.Header.Set("Authorization", "Bearer kb")
 		w := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, r)
+		e.requestHandler().ServeHTTP(w, r)
 		e.g.Bus.Wait()
 		if w.Code != http.StatusOK {
 			t.Fatalf("%d %s", w.Code, w.Body)

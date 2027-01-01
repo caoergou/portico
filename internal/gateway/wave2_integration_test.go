@@ -282,7 +282,7 @@ func TestPricedFailureReconcilesAcrossUsageViews(t *testing.T) {
 		channel("unknown", "priced-unknown", unknown.URL, 20),
 	}
 	state := filepath.Join(t.TempDir(), "state.json")
-	var current *Gateway
+	var current *reconciliationGateway
 	t.Cleanup(func() {
 		if current != nil {
 			current.Bus.Wait()
@@ -290,11 +290,11 @@ func TestPricedFailureReconcilesAcrossUsageViews(t *testing.T) {
 			_ = current.Access.Close()
 		}
 	})
-	open := func() *Gateway {
+	open := func() *reconciliationGateway {
 		current = newFailureReconciliationGateway(t, state, channels)
 		return current
 	}
-	restart := func() *Gateway {
+	restart := func() *reconciliationGateway {
 		current.Bus.Wait()
 		if err := current.Ledger.Close(); err != nil {
 			t.Fatal(err)
@@ -336,7 +336,13 @@ func TestPricedFailureReconcilesAcrossUsageViews(t *testing.T) {
 	}
 }
 
-func newFailureReconciliationGateway(t *testing.T, state string, channels []Channel) *Gateway {
+// Each restart creates a new gateway with its own routes.
+type reconciliationGateway struct {
+	*Gateway
+	handler http.Handler
+}
+
+func newFailureReconciliationGateway(t *testing.T, state string, channels []Channel) *reconciliationGateway {
 	t.Helper()
 	g := newOIDCTestGateway(t, oidcTestGatewayOpts{
 		Profile: "selfhost", PublicURL: "https://portal.example.test", DatabasePath: state,
@@ -345,14 +351,14 @@ func newFailureReconciliationGateway(t *testing.T, state string, channels []Chan
 		DefaultGroups: []string{"admins"}, SessionSecret: strings.Repeat("r", 32), AttachLedger: true,
 	})
 	g.channels.rows = channels
-	return g
+	return &reconciliationGateway{Gateway: g, handler: g.Handler()}
 }
 
-func failureReconciliationCookie(t *testing.T, g *Gateway) *http.Cookie {
-	return issueSessionCookie(t, g, "alice", time.Hour)
+func failureReconciliationCookie(t *testing.T, g *reconciliationGateway) *http.Cookie {
+	return issueSessionCookie(t, g.Gateway, "alice", time.Hour)
 }
 
-func failureReconciliationRequest(t *testing.T, g *Gateway, method, path string, cookie *http.Cookie, bearer, body string) *httptest.ResponseRecorder {
+func failureReconciliationRequest(t *testing.T, g *reconciliationGateway, method, path string, cookie *http.Cookie, bearer, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
 	if body != "" {
@@ -366,12 +372,12 @@ func failureReconciliationRequest(t *testing.T, g *Gateway, method, path string,
 		req.Header.Set("Authorization", "Bearer "+bearer)
 	}
 	rec := httptest.NewRecorder()
-	g.Handler().ServeHTTP(rec, req)
+	g.handler.ServeHTTP(rec, req)
 	g.Bus.Wait()
 	return rec
 }
 
-func callFailureReconciliationModel(t *testing.T, g *Gateway, key, model string, wantStatus int) string {
+func callFailureReconciliationModel(t *testing.T, g *reconciliationGateway, key, model string, wantStatus int) string {
 	t.Helper()
 	body := fmt.Sprintf(`{"model":%q,"max_tokens":64,"messages":[{"role":"user","content":"hello"}]}`, model)
 	rec := failureReconciliationRequest(t, g, http.MethodPost, "/v1/chat/completions", nil, key, body)
@@ -381,7 +387,7 @@ func callFailureReconciliationModel(t *testing.T, g *Gateway, key, model string,
 	return rec.Header().Get("X-Tollarch-Request-Id")
 }
 
-func assertFullPricedFailureViews(t *testing.T, g *Gateway, key, requestID string) {
+func assertFullPricedFailureViews(t *testing.T, g *reconciliationGateway, key, requestID string) {
 	t.Helper()
 	rows, err := g.Access.QueryUsageHistory(context.Background(), access.UsageFilter{RequestID: requestID})
 	if err != nil || len(rows) != 1 {
@@ -437,7 +443,7 @@ func assertFullPricedFailureViews(t *testing.T, g *Gateway, key, requestID strin
 	}
 }
 
-func assertPartialFailureViews(t *testing.T, g *Gateway, key, fullID, partialID, unknownID string) {
+func assertPartialFailureViews(t *testing.T, g *reconciliationGateway, key, fullID, partialID, unknownID string) {
 	t.Helper()
 	rows, err := g.Access.QueryUsageHistory(context.Background(), access.UsageFilter{UserID: "alice", Limit: 10})
 	if err != nil || len(rows) != 3 {
@@ -518,13 +524,13 @@ func assertPartialFailureViews(t *testing.T, g *Gateway, key, fullID, partialID,
 	}
 }
 
-func failureReconciliationAuditCSV(t *testing.T, g *Gateway) (map[string][]string, map[string]int) {
+func failureReconciliationAuditCSV(t *testing.T, g *reconciliationGateway) (map[string][]string, map[string]int) {
 	t.Helper()
 	rec := failureReconciliationRequest(t, g, http.MethodGet, "/admin/api/audit.csv", failureReconciliationCookie(t, g), "", "")
 	return failureReconciliationCSVRows(t, rec, "request_id")
 }
 
-func failureReconciliationFOCUSCSV(t *testing.T, g *Gateway, month string) (map[string][]string, map[string]int) {
+func failureReconciliationFOCUSCSV(t *testing.T, g *reconciliationGateway, month string) (map[string][]string, map[string]int) {
 	t.Helper()
 	rec := failureReconciliationRequest(t, g, http.MethodGet, "/admin/api/usage/export.csv?month="+month, failureReconciliationCookie(t, g), "", "")
 	return failureReconciliationCSVRows(t, rec, "x_tollarch_request_id")
@@ -630,11 +636,15 @@ func newLedgerTestGateway(t *testing.T, state, upstream string, fault *ledgerTes
 }
 
 func ledgerTestRequest(g *Gateway) *httptest.ResponseRecorder {
+	return sendLedgerTestRequest(g, g.Handler())
+}
+
+func sendLedgerTestRequest(g *Gateway, handler http.Handler) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"model":"managed/ledger-test","messages":[{"role":"user","content":"test"}]}`))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer test-member-key")
 	rec := httptest.NewRecorder()
-	g.Handler().ServeHTTP(rec, req)
+	handler.ServeHTTP(rec, req)
 	g.Bus.Wait()
 	return rec
 }
@@ -830,7 +840,7 @@ func TestWave2_ManagedFailoverCostAttributionAndRestart(t *testing.T) {
 			defer standbySrv.Close()
 
 			statePath := filepath.Join(t.TempDir(), "state.json")
-			var currentGW *Gateway
+			var currentGW *reconciliationGateway
 			t.Cleanup(func() {
 				if currentGW != nil {
 					currentGW.Bus.Wait()
@@ -838,7 +848,7 @@ func TestWave2_ManagedFailoverCostAttributionAndRestart(t *testing.T) {
 					_ = currentGW.Access.Close()
 				}
 			})
-			openGW := func() (*Gateway, *http.Cookie) {
+			openGW := func() (*reconciliationGateway, *http.Cookie) {
 				gw := newFailureReconciliationGateway(t, statePath, nil)
 				if err := gw.LoadChannels(); err != nil {
 					t.Fatalf("LoadChannels: %v", err)
@@ -889,7 +899,7 @@ func TestWave2_ManagedFailoverCostAttributionAndRestart(t *testing.T) {
 			}
 
 			const wantMicro, wantUSD = int64(810), "0.000810"
-			verifyAllViews := func(gw *Gateway, stage string) {
+			verifyAllViews := func(gw *reconciliationGateway, stage string) {
 				t.Helper()
 				ctx := context.Background()
 				allRows, err := gw.Access.QueryUsageHistory(ctx, access.UsageFilter{})

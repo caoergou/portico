@@ -85,7 +85,7 @@ func TestBalanceAdminActionNeverTouchesRoutingOrLedger(t *testing.T) {
 		r.Header.Set("Authorization", "Bearer "+key)
 		r.Header.Set("Content-Type", contentType)
 		w := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, r)
+		e.requestHandler().ServeHTTP(w, r)
 		return w
 	}
 	if w := act("kb", "application/json"); w.Code != 403 {

@@ -55,7 +55,7 @@ func TestMetricsLowCardinalityGuardAfterRequestsAndErrors(t *testing.T) {
 			req.Header.Set(k, v)
 		}
 		w := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, req)
+		e.requestHandler().ServeHTTP(w, req)
 		e.g.Bus.Wait()
 		return w
 	}
@@ -100,7 +100,7 @@ func TestMetricsLowCardinalityGuardAfterRequestsAndErrors(t *testing.T) {
 	mReq := httptest.NewRequest(http.MethodGet, "/metrics", nil)
 	mReq.RemoteAddr = "127.0.0.1:41234"
 	mW := httptest.NewRecorder()
-	e.g.Handler().ServeHTTP(mW, mReq)
+	e.requestHandler().ServeHTTP(mW, mReq)
 	if mW.Code != http.StatusOK {
 		t.Fatalf("GET /metrics = %d: %s", mW.Code, mW.Body)
 	}

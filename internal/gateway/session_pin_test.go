@@ -235,7 +235,7 @@ func TestSessionPinRequiredForBoundHistoryUnderOneSupplier(t *testing.T) {
 	zh.Header.Set("Authorization", "Bearer kb")
 	zh.Header.Set("Accept-Language", "zh")
 	zw := httptest.NewRecorder()
-	e.g.Handler().ServeHTTP(zw, zh)
+	e.requestHandler().ServeHTTP(zw, zh)
 	if zw.Code != http.StatusBadRequest || !strings.Contains(zw.Body.String(), "带上那次回复的 "+sessionPinHeader) {
 		t.Fatalf("missing Chinese pin guidance: %s", zw.Body)
 	}

@@ -38,7 +38,7 @@ func TestWaveADecisionsBodyBoundsRubricEnumAndHiddenProviderIsolation(t *testing
 	reqBig.Header.Set("Authorization", "Bearer kb")
 	reqBig.Header.Set("Content-Type", "application/json")
 	wBig := httptest.NewRecorder()
-	e.g.Handler().ServeHTTP(wBig, reqBig)
+	e.requestHandler().ServeHTTP(wBig, reqBig)
 	if wBig.Code != http.StatusRequestEntityTooLarge {
 		t.Fatalf("expected 413 for >1MiB /v1/decisions request, got %d %s", wBig.Code, wBig.Body.String())
 	}
@@ -75,7 +75,7 @@ func TestWaveADecisionsBodyBoundsRubricEnumAndHiddenProviderIsolation(t *testing
 	reqChat.Header.Set("Authorization", "Bearer kb")
 	reqChat.Header.Set("Content-Type", "application/json")
 	wChat := httptest.NewRecorder()
-	e.g.Handler().ServeHTTP(wChat, reqChat)
+	e.requestHandler().ServeHTTP(wChat, reqChat)
 	e.g.Bus.Wait()
 	if wChat.Code != http.StatusOK {
 		t.Fatalf("hidden chat failed: %d %s", wChat.Code, wChat.Body.String())

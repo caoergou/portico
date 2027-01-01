@@ -370,7 +370,7 @@ func TestLimitsRechecksStandbyAfterAdminLowersOrAddsLimit(t *testing.T) {
 				r := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(strings.Replace(limitsChat, "mock/echo", "echo", 1))).WithContext(ctx)
 				r.Header.Set("Authorization", "Bearer kb")
 				w := httptest.NewRecorder()
-				e.g.Handler().ServeHTTP(w, r)
+				e.requestHandler().ServeHTTP(w, r)
 				done <- w
 			}()
 			select {
@@ -776,7 +776,7 @@ func startPoolLimitCall(t *testing.T, e *env, entered <-chan struct{}) <-chan *h
 		r := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(strings.Replace(limitsChat, "mock/echo", "managed/pool", 1))).WithContext(ctx)
 		r.Header.Set("Authorization", "Bearer kb")
 		w := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, r)
+		e.requestHandler().ServeHTTP(w, r)
 		done <- w
 	}()
 	select {
@@ -1016,7 +1016,7 @@ func TestQuotaHoldsListAndManualRelease(t *testing.T) {
 		cross.AddCookie(cookie)
 	}
 	crossed := httptest.NewRecorder()
-	e.g.Handler().ServeHTTP(crossed, cross)
+	e.requestHandler().ServeHTTP(crossed, cross)
 	if crossed.Code != 403 || crossed.Header().Get("X-Tollarch-Request-Id") == "" || len(holdAuditEvents(t, e)) != 0 || len(readHolds(t, e)) != 1 {
 		t.Fatalf("cross-origin release was not refused cleanly: %d %s", crossed.Code, crossed.Body)
 	}

@@ -77,7 +77,7 @@ func TestResponsesMessagesDispatchNonStreaming(t *testing.T) {
 		req := httptest.NewRequest(http.MethodPost, "/v1/responses", strings.NewReader(reqBody))
 		req.Header.Set("Authorization", "Bearer kb")
 		w := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, req)
+		e.requestHandler().ServeHTTP(w, req)
 		e.g.Bus.Wait()
 
 		if w.Code != http.StatusOK {
@@ -193,7 +193,7 @@ func TestResponsesMessagesDispatchNonStreaming(t *testing.T) {
 		req := httptest.NewRequest(http.MethodPost, "/v1/responses", strings.NewReader(`{"model":"pool","input":"hi","store":false}`))
 		req.Header.Set("Authorization", "Bearer kb")
 		w := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, req)
+		e.requestHandler().ServeHTTP(w, req)
 		e.g.Bus.Wait()
 
 		if w.Code != http.StatusOK || hits.Load() != 1 || gotMaxTokens != 8192 {
@@ -335,7 +335,7 @@ func TestResponsesMessagesDispatchStreaming(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/v1/responses", strings.NewReader(reqBody))
 	req.Header.Set("Authorization", "Bearer kb")
 	w := httptest.NewRecorder()
-	e.g.Handler().ServeHTTP(w, req)
+	e.requestHandler().ServeHTTP(w, req)
 	e.g.Bus.Wait()
 
 	if w.Code != http.StatusOK || hits.Load() != 1 {
@@ -462,7 +462,7 @@ func TestResponsesMessagesDispatchThinkingAndApplyPatchRoundtrip(t *testing.T) {
 	r1 := httptest.NewRequest(http.MethodPost, "/v1/responses", strings.NewReader(turn1Req))
 	r1.Header.Set("Authorization", "Bearer kb")
 	w1 := httptest.NewRecorder()
-	e.g.Handler().ServeHTTP(w1, r1)
+	e.requestHandler().ServeHTTP(w1, r1)
 	e.g.Bus.Wait()
 
 	if w1.Code != http.StatusOK {
@@ -519,7 +519,7 @@ func TestResponsesMessagesDispatchThinkingAndApplyPatchRoundtrip(t *testing.T) {
 		r2.Header.Set(sessionPinHeader, pin)
 	}
 	w2 := httptest.NewRecorder()
-	e.g.Handler().ServeHTTP(w2, r2)
+	e.requestHandler().ServeHTTP(w2, r2)
 	e.g.Bus.Wait()
 
 	if w2.Code != http.StatusOK || hits.Load() != 2 {
@@ -583,7 +583,7 @@ func TestResponsesMessagesDispatchUnsupportedFeaturesNoFailover(t *testing.T) {
 			req := httptest.NewRequest(http.MethodPost, "/v1/responses", strings.NewReader(tc.body))
 			req.Header.Set("Authorization", "Bearer kb")
 			w := httptest.NewRecorder()
-			e.g.Handler().ServeHTTP(w, req)
+			e.requestHandler().ServeHTTP(w, req)
 			e.g.Bus.Wait()
 
 			if w.Code != http.StatusBadRequest {

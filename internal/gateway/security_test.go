@@ -775,10 +775,9 @@ func TestAdminCredentialBoundary(t *testing.T) {
 		{"selfhost", "selfhost", http.StatusForbidden},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			g, _, admin, member := newSelfhostSecurityEnv(t, origin)
+			g, h, admin, member := newSelfhostSecurityEnv(t, origin)
 			t.Cleanup(func() { _ = g.Access.Close() })
 			g.Cfg.Profile = tc.profile
-			h := g.Handler()
 			// Use the configured key's owner and display name. Neither identifies a credential.
 			personal, _, err := g.Access.CreateKey("alice", "alice-key")
 			if err != nil {

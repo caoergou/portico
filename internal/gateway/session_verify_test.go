@@ -249,7 +249,7 @@ func TestSessionVerifyDemoProfileParity(t *testing.T) {
 	t.Parallel()
 
 	e := setup(t)
-	h := e.g.Handler()
+	h := e.requestHandler()
 
 	send := func(path, key string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(http.MethodGet, path, nil)

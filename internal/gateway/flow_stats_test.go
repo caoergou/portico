@@ -34,7 +34,7 @@ func TestFlowStatsTraceRequesterModelAndAccount(t *testing.T) {
 	r := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"model":"pool","messages":[{"role":"user","content":"hi"}]}`))
 	r.Header.Set("Authorization", "Bearer kb")
 	w := httptest.NewRecorder()
-	e.g.Handler().ServeHTTP(w, r)
+	e.requestHandler().ServeHTTP(w, r)
 	e.g.Bus.Wait()
 	if w.Code != 200 {
 		t.Fatalf("failover request: HTTP %d: %s", w.Code, w.Body)
@@ -126,7 +126,7 @@ func TestFlowAlertWithoutStandbyAffectsMembers(t *testing.T) {
 	})
 	r := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"model":"pool","messages":[{"role":"user","content":"hi"}]}`))
 	r.Header.Set("Authorization", "Bearer kb")
-	e.g.Handler().ServeHTTP(httptest.NewRecorder(), r)
+	e.requestHandler().ServeHTTP(httptest.NewRecorder(), r)
 	e.g.Bus.Wait()
 	statsSession(t, e)
 	var got flowStatsResult
@@ -296,7 +296,7 @@ func TestFlowStatsRangeInsteadOfWindow(t *testing.T) {
 	r := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"model":"pool","messages":[{"role":"user","content":"hi"}]}`))
 	r.Header.Set("Authorization", "Bearer kb")
 	w := httptest.NewRecorder()
-	e.g.Handler().ServeHTTP(w, r)
+	e.requestHandler().ServeHTTP(w, r)
 	e.g.Bus.Wait()
 	if w.Code != 200 {
 		t.Fatalf("failover request: HTTP %d: %s", w.Code, w.Body)

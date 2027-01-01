@@ -51,7 +51,7 @@ func TestSlowUploadIsMeasured(t *testing.T) {
 	r := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", body)
 	r.Header.Set("Authorization", "Bearer kb")
 	w := httptest.NewRecorder()
-	e.g.Handler().ServeHTTP(w, r)
+	e.requestHandler().ServeHTTP(w, r)
 	e.g.Bus.Wait()
 	if w.Code != http.StatusOK {
 		t.Fatalf("%d %s", w.Code, w.Body)
@@ -94,7 +94,7 @@ func TestIncompleteUploadIsRecorded(t *testing.T) {
 			e := limitsFixture(t)
 			west, east := pinPool(t, e, chatAPI)
 			e.g.experimentalCapabilityHub.Store(true)
-			srv := httptest.NewUnstartedServer(e.g.Handler())
+			srv := httptest.NewUnstartedServer(e.requestHandler())
 			srv.Config.ReadTimeout = 300 * time.Millisecond
 			if !tc.timeout {
 				srv.Config.ReadTimeout = 20 * time.Second
@@ -189,7 +189,7 @@ func TestIncompleteTrialIsNotSent(t *testing.T) {
 				r.Header.Set("Authorization", "Bearer "+tc.key)
 				r.Header.Set("Content-Type", "application/json")
 				w := httptest.NewRecorder()
-				e.g.Handler().ServeHTTP(w, r)
+				e.requestHandler().ServeHTTP(w, r)
 				e.g.Bus.Wait()
 				return w
 			}

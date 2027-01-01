@@ -176,7 +176,7 @@ func TestGatewayCanonicalIR_4x4MatrixAndDeclarativeAllowedParams(t *testing.T) {
 					req := httptest.NewRequest(http.MethodPost, path, bytes.NewReader(rawReq))
 					req.Header = hdr
 					rec := httptest.NewRecorder()
-					e.g.Handler().ServeHTTP(rec, req)
+					e.requestHandler().ServeHTTP(rec, req)
 					e.g.Bus.Wait()
 
 					if rec.Code != http.StatusOK {
@@ -220,7 +220,7 @@ func TestGatewayCanonicalIR_4x4MatrixAndDeclarativeAllowedParams(t *testing.T) {
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("Authorization", "Bearer kb")
 		rec := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(rec, req)
+		e.requestHandler().ServeHTTP(rec, req)
 		e.g.Bus.Wait()
 		if rec.Code != http.StatusOK {
 			t.Fatalf("declared allowed_params rejected: status=%d body=%s", rec.Code, rec.Body.String())
@@ -242,7 +242,7 @@ func TestGatewayCanonicalIR_4x4MatrixAndDeclarativeAllowedParams(t *testing.T) {
 			bReq.Header.Set("Content-Type", "application/json")
 			bReq.Header.Set("Authorization", "Bearer kb")
 			bRec := httptest.NewRecorder()
-			e.g.Handler().ServeHTTP(bRec, bReq)
+			e.requestHandler().ServeHTTP(bRec, bReq)
 			e.g.Bus.Wait()
 			if bRec.Code != http.StatusBadRequest || !strings.Contains(bRec.Body.String(), "unsupported_model_input") {
 				t.Fatalf("expected 400 unsupported_model_input for %s, got %d %s", blockedReq, bRec.Code, bRec.Body.String())
@@ -267,7 +267,7 @@ func TestGatewayCanonicalIR_4x4MatrixAndDeclarativeAllowedParams(t *testing.T) {
 		crossReq.Header.Set("Content-Type", "application/json")
 		crossReq.Header.Set("Authorization", "Bearer kb")
 		crossRec := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(crossRec, crossReq)
+		e.requestHandler().ServeHTTP(crossRec, crossReq)
 		e.g.Bus.Wait()
 		if crossRec.Code != http.StatusOK {
 			t.Fatalf("vendor_only_params cross-dialect failed: %d %s", crossRec.Code, crossRec.Body.String())

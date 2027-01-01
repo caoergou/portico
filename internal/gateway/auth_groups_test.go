@@ -38,7 +38,7 @@ func TestGatewayOIDCGroupLogin(t *testing.T) {
 	mgr, sign := groupLoginIDP(t, e.g.Cfg.PublicURL, e.g.Cfg.OIDC.UserClaim)
 	mgr.UseSessions(e.g.Access.SQLiteStore().Session)
 	e.g.Auth = mgr
-	handler := e.g.Handler()
+	handler := e.requestHandler()
 
 	login := func(t *testing.T, groups any, present bool) *http.Cookie {
 		t.Helper()

@@ -32,11 +32,9 @@ const (
 )
 
 type consentEnv struct {
-	t      *testing.T
+	*env
 	cfg    *config.Config
 	db     string
-	g      *Gateway
-	srv    *httptest.Server
 	up     *httptest.Server
 	mu     sync.Mutex
 	hits   map[string]int         // upstream calls by the account's key
@@ -52,7 +50,7 @@ func newConsentEnvOn(t *testing.T, db string) *consentEnv {
 	t.Helper()
 	t.Setenv("TOLLARCH_ALLOW_LOOPBACK_EGRESS", "1")
 	t.Setenv("TOLLARCH_CREDENTIAL_SEAL_KEY", "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=")
-	e := &consentEnv{t: t, hits: map[string]int{}, onCall: map[string]func() bool{}, db: db}
+	e := &consentEnv{env: &env{t: t}, hits: map[string]int{}, onCall: map[string]func() bool{}, db: db}
 	e.cfg = &config.Config{
 		Listen: ":0",
 		Users: map[string]config.User{
@@ -120,7 +118,8 @@ func (e *consentEnv) start() {
 	if err := g.LoadChannels(); err != nil {
 		e.t.Fatalf("LoadChannels: %v", err)
 	}
-	e.g, e.srv = g, httptest.NewServer(g.Handler())
+	e.g = g
+	e.srv = httptest.NewServer(e.requestHandler())
 	e.t.Cleanup(e.srv.Close)
 }
 
@@ -134,7 +133,7 @@ func (e *consentEnv) replica() *consentEnv {
 			e.t.Fatal(err)
 		}
 	}
-	other := &consentEnv{t: e.t, cfg: e.cfg, db: link, up: e.up}
+	other := &consentEnv{env: &env{t: e.t}, cfg: e.cfg, db: link, up: e.up}
 	other.start()
 	return other
 }
@@ -318,7 +317,7 @@ func TestMemberModelAndUsageOmitAccountFunding(t *testing.T) {
 	req.Header.Set("Authorization", "Bearer "+consentBob)
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
-	e.g.Handler().ServeHTTP(w, req)
+	e.requestHandler().ServeHTTP(w, req)
 	if w.Code != http.StatusOK || e.calls("private-supply") != 1 {
 		t.Fatalf("model call = %d", w.Code)
 	}

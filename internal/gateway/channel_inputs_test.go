@@ -36,7 +36,7 @@ func TestChannelInputPolicyAcrossProtocols(t *testing.T) {
 					fmt.Sprintf(`{"model":"trial-model","max_tokens":16,"messages":[%s]}`, turn)))
 				req.Header.Set("Authorization", "Bearer kb")
 				rec := httptest.NewRecorder()
-				e.g.Handler().ServeHTTP(rec, req)
+				e.requestHandler().ServeHTTP(rec, req)
 				e.g.Bus.Wait()
 				return rec
 			}
@@ -125,7 +125,7 @@ func TestChannelInputPolicyPersistence(t *testing.T) {
 		req.Header.Set("Authorization", "Bearer ka")
 		req.Header.Set("Content-Type", "application/json")
 		w := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, req)
+		e.requestHandler().ServeHTTP(w, req)
 		if w.Code != http.StatusBadRequest {
 			t.Fatalf("invalid policy %s: %d %s", policy, w.Code, w.Body.String())
 		}

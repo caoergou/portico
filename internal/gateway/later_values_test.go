@@ -143,7 +143,7 @@ func TestValuesOfALaterReleaseDoNotStopTheGateway(t *testing.T) {
 					t.Errorf("%s accepts %v, want text only", stored, got)
 				}
 				before := calls
-				w := actionableRequest(next.g.Handler(), "/v1/chat/completions", "kb", "en",
+				w := actionableRequest(next.requestHandler(), "/v1/chat/completions", "kb", "en",
 					`{"model":"`+c.PublicModel+`","messages":[{"role":"user","content":[{"type":"image_url","image_url":{"url":"data:image/png;base64,aW1n"}}]}]}`)
 				if readActionable(t, w, 400, "image_input_disabled"); calls != before {
 					t.Errorf("%s: a picture reached the provider", stored)

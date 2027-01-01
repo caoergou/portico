@@ -26,7 +26,7 @@ func poolClientRequest(t *testing.T, e *env, client modelAPI) *httptest.Response
 	request := httptest.NewRequest("POST", path, strings.NewReader(body))
 	request.Header.Set("Authorization", "Bearer kb")
 	response := httptest.NewRecorder()
-	e.g.Handler().ServeHTTP(response, request)
+	e.requestHandler().ServeHTTP(response, request)
 	e.g.Bus.Wait()
 	return response
 }
@@ -192,7 +192,7 @@ func TestGeminiRegisteredServerErrorFailover(t *testing.T) {
 				}
 			}
 			setRouteProvider(t, e, "gem-a", "gemini")
-			rec := doGeminiReq(t, e.g.Handler(), http.MethodPost, tc.path, map[string]string{"X-Goog-Api-Key": "kb"}, body)
+			rec := doGeminiReq(t, e.requestHandler(), http.MethodPost, tc.path, map[string]string{"X-Goog-Api-Key": "kb"}, body)
 			if tc.failover {
 				if rec.Code != http.StatusOK || primary.Load() != 1 || standby.Load() != 1 {
 					t.Fatalf("code=%d primary=%d standby=%d body=%s", rec.Code, primary.Load(), standby.Load(), rec.Body)
