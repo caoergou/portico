@@ -27,7 +27,7 @@
 3. **使用 OIDC 时，不要运行下面这条命令。** 请改用[可选 OIDC 登录](#可选-oidc-登录)一节的启动命令。使用本地账号时，运行下面的命令启动 Tollarch。
 
    ```sh
-   docker run -d --name tollarch -p 127.0.0.1:8080:8080 -v tollarch-data:/var/lib/tollarch -v tollarch-keys:/keys tollarch
+   docker run -d --pull=never --name tollarch -p 127.0.0.1:8080:8080 -v tollarch-data:/var/lib/tollarch -v tollarch-keys:/keys tollarch
    ```
 
    `tollarch-data` 存放数据库，`tollarch-keys` 存放自动生成的密钥。请保留这两个卷。不挂载卷时，删除容器会一并删掉数据。
@@ -66,7 +66,7 @@
 2. 在同一目录里，把完整命令存为 `tollarch-run.sh`。如果启动 Tollarch 时用的端口与示例不同，请在命令中换成实际的端口。原来用过的额外选项也要保留。
 
    ```sh
-   docker run -d --name tollarch \
+   docker run -d --pull=never --name tollarch \
      --read-only --cap-drop ALL --security-opt no-new-privileges \
      --restart unless-stopped --stop-timeout 20 \
      --env-file tollarch.env \
@@ -271,7 +271,7 @@ docker compose ps --all
 4. 首次启动 Tollarch。在 `tollarch.env` 所在的目录运行：
 
    ```sh
-   docker run -d --name tollarch --env-file tollarch.env -p 127.0.0.1:8080:8080 -v tollarch-data:/var/lib/tollarch -v tollarch-keys:/keys tollarch
+   docker run -d --pull=never --name tollarch --env-file tollarch.env -p 127.0.0.1:8080:8080 -v tollarch-data:/var/lib/tollarch -v tollarch-keys:/keys tollarch
    ```
 
    使用 Compose 时，改为运行 `docker compose up -d --wait --pull never`。
@@ -316,7 +316,7 @@ TOLLARCH_CREDENTIAL_SEAL_KEY=replace-with-32-byte-base64-key
 第 4 步还要挂载 `tollarch.yaml`。Tollarch 以用户 `65532` 运行，必须能读取这个文件。
 
 ```sh
-docker run -d --name tollarch --env-file tollarch.env -v "$PWD/tollarch.yaml:/etc/tollarch/tollarch.yaml:ro" -p 127.0.0.1:8080:8080 -v tollarch-data:/var/lib/tollarch -v tollarch-keys:/keys tollarch
+docker run -d --pull=never --name tollarch --env-file tollarch.env -v "$PWD/tollarch.yaml:/etc/tollarch/tollarch.yaml:ro" -p 127.0.0.1:8080:8080 -v tollarch-data:/var/lib/tollarch -v tollarch-keys:/keys tollarch
 ```
 
 使用 Compose 时，在 `compose.yaml` 所在目录的 `compose.override.yaml` 中添加这项挂载。

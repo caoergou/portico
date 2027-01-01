@@ -97,7 +97,7 @@ You can be your own administrator and invite colleagues later. **To sign in thro
 1. Stop the demo and start your own instance from the same image. If you skipped the demo, run the `docker build` part of the command in [Try Tollarch](#try-tollarch) first. The two volumes keep your data and keys. A first installation needs new ones: if `docker volume ls` already lists `tollarch-data` or `tollarch-keys`, they belong to an earlier installation, so read the [installation guide](docs/guide/install.md#start-a-new-instance) first.
 
    ```sh
-   docker run -d --name tollarch -p 127.0.0.1:8080:8080 -v tollarch-data:/var/lib/tollarch -v tollarch-keys:/keys tollarch
+   docker run -d --pull=never --name tollarch -p 127.0.0.1:8080:8080 -v tollarch-data:/var/lib/tollarch -v tollarch-keys:/keys tollarch
    ```
 
 2. Run `docker exec tollarch tollarch-server setup-token` to read the setup code. It waits up to 10 seconds for the server to write it. Open the [setup page](http://localhost:8080/setup), create the administrator and download the credential sealing key. Store it away from this host.
