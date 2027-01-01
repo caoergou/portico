@@ -91,3 +91,31 @@ func TestStreamReceiptGuardSplit(t *testing.T) {
 		t.Fatal("a subsequent snapshot must not re-enable estimation")
 	}
 }
+
+func TestStreamReceiptLargeDelta(t *testing.T) {
+	for _, tc := range []struct {
+		name, first, receipt string
+		allow                bool
+	}{
+		{"plain", "a", "", true},
+		{"usage prefix", "u", "", true},
+		{"reported input", "a", `,"usage":{"prompt_tokens":7}`, true},
+		{"invalid input", "a", `,"usage":{"prompt_tokens":-1}`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, report := ObserveExchange(t.Context(), false)
+			content := tc.first + strings.Repeat("a", 1<<20)
+			frame := "data: " + `{"choices":[{"index":0,"delta":{"content":"` + content + `"}}]` + tc.receipt + "}\n\n"
+			w := httptest.NewRecorder()
+			usage, err := relayWithHooks(report, strings.NewReader(frame), w, nil, string(ProtocolChat), "")
+			if err == nil || w.Body.String() != frame {
+				t.Fatal("expected the whole delta before the interruption")
+			}
+			count := NewStreamOutputCounter(string(ProtocolChat))
+			count.Feed(w.Body.Bytes())
+			if count.Tokens() != 262145 || report.CanEstimateStreamUsage(usage) != tc.allow {
+				t.Fatalf("tokens=%d, allowed=%v, want 262145 and %v", count.Tokens(), report.CanEstimateStreamUsage(usage), tc.allow)
+			}
+		})
+	}
+}

@@ -45,8 +45,9 @@ func (ex *Exchange) observeStreamReceipt(protocol Protocol, data []byte) {
 	ex.mu.Lock()
 	defer ex.mu.Unlock()
 	check := &ex.streamReceipt
-	if check.invalid || len(data) > failureBodyLimit {
-		check.invalid = true
+	// readSSE already bounds each frame by the protocol limit. A large
+	// text delta says nothing about the validity of its receipt.
+	if check.invalid {
 		return
 	}
 	if check.validate == nil {
