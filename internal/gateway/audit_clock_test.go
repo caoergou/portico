@@ -398,13 +398,13 @@ func TestOfficialUpgradeSubscriptionAndResealUseGatewayClock(t *testing.T) {
 			t.Fatalf("create proxy: %d %s", code, raw)
 		}
 		t.Setenv(seal.EnvSealKeys, "k2:"+testSealKey(72)+",k1:"+k1)
-		// Deliberately pass a zero-now auditActorContext to prove ResealAllCredentials
+		// Deliberately pass a zero-now auditActorContext to prove resealAllCredentials
 		// reads g.clockUTC() directly.
-		n, err := e.g.ResealAllCredentials(context.Background(), auditActorContext{
+		n, _, err := e.g.resealAllCredentials(context.Background(), auditActorContext{
 			requestID: "req-reseal-clock", actor: "alice", authMethod: "oidc_session",
 		})
 		if err != nil || n != 1 {
-			t.Fatalf("ResealAllCredentials n=%d err=%v", n, err)
+			t.Fatalf("resealAllCredentials n=%d err=%v", n, err)
 		}
 		code, out, raw := e.doAdminCookie(http.MethodGet, "/admin/api/audit?kind=config&action=vault.keyring.reseal", admin, nil)
 		if code != http.StatusOK {

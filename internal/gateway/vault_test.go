@@ -792,7 +792,7 @@ func TestW2B_SQLiteCutoverAndAtomicAuditFailure(t *testing.T) {
 		t.Fatalf("cutover import failed: %+v", conns)
 	}
 
-	// 2. Test ResealAllCredentials across channels + proxies and proxy delete audit.
+	// 2. Test resealAllCredentials across channels + proxies and proxy delete audit.
 	createdProxy, err := e.g.saveProxy("proxy-vault", proxyInput{
 		proxySpec: proxySpec{Name: "P", Scheme: "http", Address: "proxy.example:8080"},
 		Auth:      &proxyAuth{Username: "u", Password: "tla_test_proxy_secret_777"},
@@ -810,9 +810,9 @@ func TestW2B_SQLiteCutoverAndAtomicAuditFailure(t *testing.T) {
 		t.Fatalf("connection secret set failed: %d %s", code, raw)
 	}
 	t.Setenv(seal.EnvSealKeys, "k3:"+testSealKey(73)+",k2:"+k2+",k1:"+k1)
-	n, err := e.g.ResealAllCredentials(context.Background(), auditActorContext{requestID: "req-reseal-all", actor: "alice", authMethod: "oidc_session"})
+	n, _, err := e.g.resealAllCredentials(context.Background(), auditActorContext{requestID: "req-reseal-all", actor: "alice", authMethod: "oidc_session"})
 	if err != nil || n != 2 {
-		t.Fatalf("ResealAllCredentials got n=%d err=%v", n, err)
+		t.Fatalf("resealAllCredentials got n=%d err=%v", n, err)
 	}
 	if code, _, raw := e.doAdminCookie("DELETE", "/admin/api/proxies/proxy-vault", aliceCookie, map[string]any{
 		"revision": createdProxy.Revision + 1,

@@ -820,7 +820,7 @@ func TestSubscriptionApprovalEndsWithItsCredential(t *testing.T) {
 			e.admin(http.MethodPut, "/admin/api/connections/plan", map[string]any{"id": "plan", "revision": e.conn("plan")["revision"], "reseal": true}, http.StatusOK)
 			t.Setenv(seal.EnvPreviousSealKey, os.Getenv(seal.EnvSealKey))
 			t.Setenv(seal.EnvSealKey, testSealKey(9))
-			if n, err := e.g.ResealAllCredentials(context.Background(), e.g.defaultAuditActor()); err != nil || n != 1 {
+			if n, _, err := e.g.resealAllCredentials(context.Background(), e.g.defaultAuditActor()); err != nil || n != 1 {
 				t.Fatalf("reseal = %d, %v", n, err)
 			}
 			e.start()
