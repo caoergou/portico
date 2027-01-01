@@ -352,6 +352,7 @@
 </summary>
 <ul>
 <li><strong>运行状态</strong>（<code>/status</code>）列出告警、状态变化和近期失败原因。点供应商近 24 小时的失败数，查看对应请求。<strong>概览</strong>、<strong>供应商</strong> 列表和详情页显示同一状态。</li>
+<li>停用的供应商或模型告警会说明停用原因，并在已知时显示从何时起停用。</li>
 <li>供应商或其某个模型满 20 笔有效样本后，失败率达到 5% 显示 <strong>部分失败</strong>，达到 20% 显示 <strong>经常失败</strong>。客户端取消、因内容被拒、未发出和管理员测试不计入失败率。</li>
 <li>最近一次测试失败，或最近三笔请求都在供应商处失败，模型可能显示 <strong>异常</strong>。详见<a href="api.html#health-of-the-providers">状态判定（英文）</a>。</li>
 <li><strong>供应商</strong> → 选供应商，按模型看近 30 天的请求量、成功率、<strong>首字时间</strong> 和 <strong>输出速度</strong>。流式测速需 20 个有效样本，非流式估算包含等待时间。</li>

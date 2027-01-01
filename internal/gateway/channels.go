@@ -45,6 +45,7 @@ type Channel struct {
 	ownPrice         bool                   // RateCard belongs to the route itself
 	priceOpen        bool                   // see Deployment.priceOpen
 	offWithSupplier  bool                   // see Deployment.offWithSupplier
+	everEnabled      bool                   // see Deployment.EverEnabled
 	ConnectionID     string                 `json:"-"`
 	Proxy            string                 `json:"proxy,omitempty"`
 	ID               string                 `json:"id"`
@@ -62,6 +63,7 @@ type Channel struct {
 	OfficialPrice    *pricing.OfficialLink  `json:"official_price,omitempty"`  // read only; see supplierSettings
 	InputModalities  []string               `json:"input_modalities,omitempty"`
 	Enabled          bool                   `json:"enabled"`
+	DisabledAt       *time.Time             `json:"disabled_at,omitempty"`
 	Revision         uint64                 `json:"revision"`
 
 	plan        access.SubscriptionPlan // of the account, for subscriptionGate

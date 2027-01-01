@@ -248,9 +248,12 @@ type Deployment struct {
 	Enabled         bool                  `json:"enabled"`
 	// EverEnabled records that the route has been enabled at least once, so a
 	// retest can tell a route that never ran from one that was paused.
-	EverEnabled bool   `json:"ever_enabled"`
-	Revision    uint64 `json:"revision"`
-	BasePath    string `json:"base_path,omitempty"`
+	EverEnabled bool `json:"ever_enabled"`
+	// DisabledAt records when the route became off. It is read-only: writes
+	// keep the saved time while the route stays off and clear it on enable.
+	DisabledAt *time.Time `json:"disabled_at,omitempty"`
+	Revision   uint64     `json:"revision"`
+	BasePath   string     `json:"base_path,omitempty"`
 }
 
 type secretUpdate struct {
@@ -602,6 +605,7 @@ func (c Connection) clone() Connection {
 		deployments[i].rateCardID = cloneStrPtr(deployments[i].rateCardID)
 		deployments[i].softBudgetMicrodollars = cloneInt64Ptr(deployments[i].softBudgetMicrodollars)
 		deployments[i].archivedAt = cloneTimePtr(deployments[i].archivedAt)
+		deployments[i].DisabledAt = cloneTimePtr(deployments[i].DisabledAt)
 	}
 	c.Deployments = deployments
 	return c
@@ -755,13 +759,13 @@ func (c Connection) channel(d Deployment) (Channel, error) {
 		ConnectionID:     c.ID, ID: d.ID, Name: d.Name, Protocol: d.Protocol, BaseURL: base,
 		CredentialEnv: c.CredentialEnv, Proxy: c.Proxy, PublicModel: d.PublicModel, UpstreamModel: d.UpstreamModel, BaseModel: strings.TrimSpace(d.BaseModel),
 		offWithSupplier: d.offWithSupplier, Priority: d.Priority, Weight: weight, RateCard: rc,
-		InputModalities: d.InputModalities, Enabled: d.Enabled, Revision: d.Revision,
+		InputModalities: d.InputModalities, Enabled: d.Enabled, DisabledAt: cloneTimePtr(d.DisabledAt), everEnabled: d.EverEnabled || d.Enabled, Revision: d.Revision,
 	}, nil
 }
 
 func deploymentFromChannel(c Channel) Deployment {
 	return Deployment{OfficialPrice: c.OfficialPrice, priceOpen: c.priceOpen, ID: c.ID, Name: c.Name, Protocol: c.Protocol, PublicModel: c.PublicModel, UpstreamModel: c.UpstreamModel, BaseModel: strings.TrimSpace(c.BaseModel),
-		Priority: c.Priority, Weight: c.Weight, RateCard: c.RateCard, InputModalities: slices.Clone(c.InputModalities), Enabled: c.Enabled, EverEnabled: c.Enabled, Revision: c.Revision}
+		Priority: c.Priority, Weight: c.Weight, RateCard: c.RateCard, InputModalities: slices.Clone(c.InputModalities), Enabled: c.Enabled, DisabledAt: cloneTimePtr(c.DisabledAt), EverEnabled: c.Enabled, Revision: c.Revision}
 }
 
 func singleConnection(id string, rev uint64, c Channel) Connection {
@@ -847,6 +851,10 @@ func persistedConnection(rec access.ChannelRecord, later laterValues) Connection
 		if d.OfficialList != "" && !parseRateCard(d.RateCardID).HasOwnTokenPrice() { // an earlier version can have set an own price since
 			official = &pricing.OfficialLink{List: d.OfficialList, Model: d.OfficialModel}
 		}
+		var disabledAt *time.Time
+		if !d.Enabled {
+			disabledAt = cloneTimePtr(d.DisabledAt)
+		}
 		deps = append(deps, Deployment{
 			OfficialPrice:          official,
 			priceOpen:              d.PriceOpen,
@@ -867,6 +875,7 @@ func persistedConnection(rec access.ChannelRecord, later laterValues) Connection
 			laterInputs:            laterInputs,
 			Enabled:                d.Enabled,
 			EverEnabled:            d.EverEnabled || d.Enabled,
+			DisabledAt:             disabledAt,
 			Revision:               d.Revision,
 			BasePath:               d.BasePath,
 		})
@@ -1623,6 +1632,10 @@ func commitRenameRepo(ctx context.Context, repo access.ConfigRepository, expecte
 				dWeight = 1
 			}
 			official := cmp.Or(d.OfficialPrice, &pricing.OfficialLink{})
+			var disabledAt *time.Time
+			if !d.Enabled {
+				disabledAt = cloneTimePtr(d.DisabledAt)
+			}
 			rec.Deployments = append(rec.Deployments, access.DeploymentRecord{
 				OfficialList:           official.List,
 				OfficialModel:          official.Model,
@@ -1643,6 +1656,7 @@ func commitRenameRepo(ctx context.Context, repo access.ConfigRepository, expecte
 				Enabled:                d.Enabled,
 				EverEnabled:            d.EverEnabled || d.Enabled,
 				OffWithSupplier:        d.offWithSupplier && !d.Enabled,
+				DisabledAt:             disabledAt,
 				Revision:               d.Revision,
 				ArchivedAt:             cloneTimePtr(d.archivedAt),
 				CreatedAt:              d.createdAt,
@@ -2085,7 +2099,22 @@ func (g *Gateway) prepareDeployments(c *Connection, previous Connection) error {
 	return g.prepareDeploymentsWithProxies(c, previous, g.channels.proxies)
 }
 
+// stampDisabledAt records when a route became off and clears the time when it
+// is on. A route that stays off keeps its saved time, including an unknown one.
+func stampDisabledAt(d *Deployment, prior *Deployment, now time.Time) {
+	switch {
+	case d.Enabled:
+		d.DisabledAt = nil
+	case prior != nil && !prior.Enabled:
+		d.DisabledAt = cloneTimePtr(prior.DisabledAt)
+	default:
+		at := now.UTC()
+		d.DisabledAt = &at
+	}
+}
+
 func (g *Gateway) prepareDeploymentsWithProxies(c *Connection, previous Connection, proxies map[string]savedProxy) error {
+	now := g.clockUTC()
 	old := make(map[string]Deployment, len(previous.Deployments))
 	var removed []Deployment
 	for _, d := range previous.Deployments {
@@ -2131,8 +2160,10 @@ func (g *Gateway) prepareDeploymentsWithProxies(c *Connection, previous Connecti
 			d.offWithSupplier = prior.offWithSupplier && !d.Enabled
 			d.laterInputs = prior.laterInputs
 			d.EverEnabled = prior.EverEnabled || d.Enabled
+			stampDisabledAt(d, &prior, now)
 		} else {
 			d.EverEnabled = d.Enabled
+			stampDisabledAt(d, nil, now)
 		}
 		d.BaseModel = strings.TrimSpace(d.BaseModel)
 		var peer *pricing.OfficialLink
@@ -2238,6 +2269,7 @@ func (g *Gateway) saveChannelWithSecretAndAudit(c Channel, create bool, upd secr
 	if c.Revision, err = nextRevision(c.Revision); err != nil {
 		return c, err
 	}
+	now := g.clockUTC()
 
 	detach, sameAddress, cleared := false, false, false
 	var splitRoute Deployment
@@ -2292,6 +2324,8 @@ func (g *Gateway) saveChannelWithSecretAndAudit(c Channel, create bool, upd secr
 		d.offWithSupplier = conn.Deployments[di].offWithSupplier && !d.Enabled
 		d.laterInputs = conn.Deployments[di].laterInputs
 		d.EverEnabled = prevDep.EverEnabled || d.Enabled
+		stampDisabledAt(&d, &prevDep, now)
+		c.DisabledAt = cloneTimePtr(d.DisabledAt)
 
 		endpointChanged := c.BaseURL != existing.BaseURL
 		secretChanged := upd.apiKey != nil
@@ -2350,6 +2384,8 @@ func (g *Gateway) saveChannelWithSecretAndAudit(c Channel, create bool, upd secr
 			}
 			conn := conns[ci].clone()
 			d := deploymentFromChannel(c)
+			stampDisabledAt(&d, nil, now)
+			c.DisabledAt = cloneTimePtr(d.DisabledAt)
 			if c.Weight < 0 {
 				return c, badRequestHint("Weight must be positive.")
 			}
@@ -2389,7 +2425,10 @@ func (g *Gateway) saveChannelWithSecretAndAudit(c Channel, create bool, upd secr
 		conn := singleConnection(id, 1, c)
 		if detach {
 			conn.Deployments[0] = splitRoute
+		} else {
+			stampDisabledAt(&conn.Deployments[0], nil, now)
 		}
+		c.DisabledAt = cloneTimePtr(conn.Deployments[0].DisabledAt)
 		if sameAddress {
 			conn.continueAs(splitFrom)
 		}

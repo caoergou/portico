@@ -127,6 +127,7 @@ type flowAlert struct {
 	Model            string       `json:"model"`
 	State            HealthState  `json:"state"`
 	Reason           string       `json:"reason,omitempty"`
+	DisabledAt       *time.Time   `json:"disabled_at,omitempty"` // when this model became off on this account
 	LastHTTPStatus   int          `json:"last_http_status,omitempty"`
 	RemainingSeconds int64        `json:"remaining_seconds"`
 	RecentFailures   int          `json:"recent_failures"` // member requests for the model that failed in the last 15 minutes
@@ -516,12 +517,19 @@ func buildFlowAlerts(reach *routeReach, names map[string]string, now time.Time, 
 			if name == "" {
 				name = x.Name
 			}
+			var accountRoutes []reachRoute
+			for _, y := range allByModel[model] {
+				if y.Account == x.Account {
+					accountRoutes = append(accountRoutes, y)
+				}
+			}
 			worst[x.Account] = &flowAlert{
 				Connection:     x.Account,
 				Name:           name,
 				Model:          model,
 				Deployment:     x.ID,
 				State:          "disabled",
+				DisabledAt:     routesDisabledSince(accountRoutes),
 				NeedsAdmin:     true,
 				Backups:        []flowBackup{},
 				RecentFailures: recentFailed[model],

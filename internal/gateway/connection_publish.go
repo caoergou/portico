@@ -420,7 +420,7 @@ func (g *Gateway) enablePublishDeployments(connID string, revision uint64, ids [
 		if !passed[d.ID] || d.Enabled {
 			continue
 		}
-		d.Enabled, d.EverEnabled = true, true
+		d.Enabled, d.EverEnabled, d.DisabledAt = true, true, nil
 		enabledUpstream[d.UpstreamModel] = true
 		if name := access.CleanCapabilityLabel(d.PublicModel); name != "" && !slices.Contains(enabledModels, name) {
 			enabledModels = append(enabledModels, name)

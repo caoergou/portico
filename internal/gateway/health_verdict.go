@@ -336,8 +336,9 @@ type providerHealth struct {
 	Name          string     `json:"name"`
 	State         string     `json:"state"`
 	CooldownUntil *time.Time `json:"cooldown_until,omitempty"`
-	Models        int        `json:"models"`  // that are on
-	Failing       int        `json:"failing"` // of these
+	DisabledAt    *time.Time `json:"disabled_at,omitempty"` // when every model became off
+	Models        int        `json:"models"`                // that are on
+	Failing       int        `json:"failing"`               // of these
 	callFigures
 	P50        *int64      `json:"p50_latency_ms"`
 	P95        *int64      `json:"p95_latency_ms"`
@@ -391,6 +392,16 @@ func accountState(account string, rows []Channel, statuses map[string]channelSta
 	return state, until
 }
 
+func accountDisabledSince(account string, rows []Channel) *time.Time {
+	var routes []reachRoute
+	for _, c := range rows {
+		if c.ConnectionID == account {
+			routes = append(routes, reachRoute{Enabled: c.Enabled, DisabledAt: c.DisabledAt, everEnabled: c.everEnabled})
+		}
+	}
+	return routesDisabledSince(routes)
+}
+
 // judgeProviders gives the verdict. rows are the routes with their statuses,
 // views the suppliers they make up. calls is nil when the records could not be read.
 func (g *Gateway) judgeProviders(conns []Connection, rows []Channel, statuses map[string]channelStatusEntry, views []supplierView, calls *recentCalls, now time.Time, alerts int) healthVerdict {
@@ -407,6 +418,8 @@ func (g *Gateway) judgeProviders(conns []Connection, rows []Channel, statuses ma
 		p.Models, p.Failing = result.Models, result.Failing
 		if p.State, p.CooldownUntil = accountState(c.ID, rows, statuses); p.State == "" {
 			p.judge(cmp.Or(result.Status, supplierUnknown), views)
+		} else if p.State == supplierDisabled {
+			p.DisabledAt = accountDisabledSince(c.ID, rows)
 		}
 		v.Providers = append(v.Providers, p)
 	}

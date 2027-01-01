@@ -147,6 +147,7 @@ func (g *Gateway) archiveConfirmedRoutes(refs []routeRef, actor auditActorContex
 			continue
 		}
 		d.Enabled, d.archivedAt = false, &now
+		d.DisabledAt = &now
 		if d.Revision, err = nextRevision(d.Revision); err != nil {
 			return err
 		}

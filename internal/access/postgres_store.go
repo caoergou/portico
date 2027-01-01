@@ -170,6 +170,13 @@ func schemaDomainDDL(d db.Dialect) []string {
 		`CREATE TABLE IF NOT EXISTS deployments_ever_enabled (
 			deployment_id TEXT PRIMARY KEY REFERENCES deployments(id) ON DELETE CASCADE
 		)`,
+		// A row records when the route became off: turned off, or created off.
+		// An enabled route, and an older disabled route with no recorded time,
+		// has no row.
+		`CREATE TABLE IF NOT EXISTS deployments_disabled_at (
+			deployment_id TEXT PRIMARY KEY REFERENCES deployments(id) ON DELETE CASCADE,
+			disabled_at TEXT NOT NULL
+		)`,
 		`CREATE TABLE IF NOT EXISTS proxies (
 			id TEXT PRIMARY KEY NOT NULL,
 			name TEXT NOT NULL,

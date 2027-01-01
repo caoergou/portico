@@ -105,6 +105,7 @@ export const zhCN: Record<MessageKey, string> = {
   "status.providers.col_records": "请求记录",
   "status.disabled.provider": "供应商设置中已停用该供应商的全部模型，重新启用前不会恢复。",
   "status.disabled.route": "供应商设置中已停用该模型，重新启用前不会恢复。",
+  "status.disabled.since": "自 {0} 起停用。",
   "status.recent_window_24h": "最近 24 小时",
   "status.member": "成员",
   "status.client": "客户端",

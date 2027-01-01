@@ -272,8 +272,9 @@ type DeploymentRecord struct {
 	RateCardID             *string
 	SoftBudgetMicrodollars *int64
 	Enabled                bool
-	EverEnabled            bool // enabled at least once; see Deployment.EverEnabled
-	OffWithSupplier        bool // turned off together with its supplier, not on its own
+	EverEnabled            bool       // enabled at least once; see Deployment.EverEnabled
+	OffWithSupplier        bool       // turned off together with its supplier, not on its own
+	DisabledAt             *time.Time // when the route became off; nil when on or unknown
 	// OfficialList and OfficialModel name the entry of a price list that an
 	// administrator chose. PriceOpen marks a route that a version without this
 	// choice saved; see SettleOfficialPrices.
@@ -1645,6 +1646,19 @@ func upsertChannelDialectTx(ctx context.Context, dialect db.Dialect, tx *sql.Tx,
 		if _, err := tx.ExecContext(ctx, db.Rebind(dialect, everWrite), d.ID); err != nil {
 			return err
 		}
+		switch {
+		case d.Enabled:
+			if _, err := tx.ExecContext(ctx, db.Rebind(dialect, `DELETE FROM deployments_disabled_at WHERE deployment_id = ?`), d.ID); err != nil {
+				return err
+			}
+		case d.DisabledAt != nil && !d.DisabledAt.IsZero():
+			if _, err := tx.ExecContext(ctx, db.Rebind(dialect, `
+				INSERT INTO deployments_disabled_at (deployment_id, disabled_at) VALUES (?, ?)
+				ON CONFLICT(deployment_id) DO UPDATE SET disabled_at = excluded.disabled_at
+			`), d.ID, formatTimeRFC3339Nano(*d.DisabledAt)); err != nil {
+				return err
+			}
+		}
 	}
 	return nil
 }
@@ -1779,13 +1793,14 @@ func (s *SQLiteStore) ListChannels(ctx context.Context) ([]ChannelRecord, error)
 		       d.enabled, CASE WHEN so.deployment_id IS NULL THEN 0 ELSE 1 END,
 		       CASE WHEN ee.deployment_id IS NULL THEN 0 ELSE 1 END,
 		       CASE WHEN op.deployment_id IS NULL THEN 1 ELSE 0 END, COALESCE(op.list, ''), COALESCE(op.model, ''),
-		       d.revision, d.archived_at, d.created_at, d.updated_at
+		       d.revision, d.archived_at, d.created_at, d.updated_at, da.disabled_at
 		FROM deployments d
 		LEFT JOIN deployment_base_models bm ON bm.deployment_id = d.id
 		LEFT JOIN deployment_official_prices op ON op.deployment_id = d.id
 			AND op.upstream_model = d.upstream_model AND op.base_model = COALESCE(bm.base_model, '')
 		LEFT JOIN deployments_off_with_supplier so ON so.deployment_id = d.id
 		LEFT JOIN deployments_ever_enabled ee ON ee.deployment_id = d.id
+		LEFT JOIN deployments_disabled_at da ON da.deployment_id = d.id
 		ORDER BY d.channel_id ASC, d.priority DESC, d.id ASC
 	`)
 	if err != nil {
@@ -1804,11 +1819,12 @@ func (s *SQLiteStore) ListChannels(ctx context.Context) ([]ChannelRecord, error)
 			priceOpen                  int
 			rev                        int64
 			archived, created, updated sql.NullString
+			disabledAt                 sql.NullString
 		)
 		if err := dRows.Scan(
 			&d.ID, &d.ChannelID, &d.Name, &d.Protocol, &d.PublicModel, &d.UpstreamModel, &d.BaseModel, &d.BasePath,
 			&d.Priority, &d.Weight, &modsRaw, &rateID, &softBudget,
-			&enabled, &offWithSupplier, &everEnabled, &priceOpen, &d.OfficialList, &d.OfficialModel, &rev, &archived, &created, &updated,
+			&enabled, &offWithSupplier, &everEnabled, &priceOpen, &d.OfficialList, &d.OfficialModel, &rev, &archived, &created, &updated, &disabledAt,
 		); err != nil {
 			return nil, err
 		}
@@ -1824,6 +1840,9 @@ func (s *SQLiteStore) ListChannels(ctx context.Context) ([]ChannelRecord, error)
 		d.RateCardID = nullStringPtr(rateID)
 		d.SoftBudgetMicrodollars = nullInt64Ptr(softBudget)
 		d.Enabled = enabled != 0
+		if !d.Enabled {
+			d.DisabledAt, _ = parseNullTime(disabledAt)
+		}
 		if rev > 0 {
 			d.Revision = uint64(rev)
 		}

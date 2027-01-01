@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"slices"
+	"time"
 
 	"github.com/caoergou/tollarch/internal/pricing"
 )
@@ -12,20 +13,22 @@ import (
 
 // reachRoute is one route as routing sees it.
 type reachRoute struct {
-	ID       string
-	Account  string // the account the route belongs to; its own ID when it has none
-	Name     string
-	Model    string // the public model name members call
-	Enabled  bool
-	Problem  string // a configuration problem that stops the route
-	mode     pricing.BillingMode
-	priority int32
+	ID          string
+	Account     string // the account the route belongs to; its own ID when it has none
+	Name        string
+	Model       string // the public model name members call
+	Enabled     bool
+	DisabledAt  *time.Time
+	everEnabled bool   // see Deployment.EverEnabled
+	Problem     string // a configuration problem that stops the route
+	mode        pricing.BillingMode
+	priority    int32
 }
 
 func channelRoutes(rows []Channel) []reachRoute {
 	out := make([]reachRoute, 0, len(rows))
 	for _, ch := range rows {
-		r := reachRoute{ID: ch.ID, Account: ch.ConnectionID, Name: ch.Name, Model: ch.PublicModel, Enabled: ch.Enabled, mode: ch.billingPolicy.Mode, priority: ch.Priority}
+		r := reachRoute{ID: ch.ID, Account: ch.ConnectionID, Name: ch.Name, Model: ch.PublicModel, Enabled: ch.Enabled, DisabledAt: cloneTimePtr(ch.DisabledAt), everEnabled: ch.everEnabled, mode: ch.billingPolicy.Mode, priority: ch.Priority}
 		if r.Account == "" {
 			r.Account = ch.ID
 		}
@@ -35,6 +38,49 @@ func channelRoutes(rows []Channel) []reachRoute {
 		out = append(out, r)
 	}
 	return out
+}
+
+// routesDisabledSince is when every route in the set became off. Routes that
+// were ever on decide it: the latest recorded disable time counts, and a legacy
+// route without a time was already off before the recorded ones. A set whose
+// routes were all created off has been off since its oldest recorded route.
+// A route still on, or an all-off set with no usable time, has no answer.
+func routesDisabledSince(routes []reachRoute) *time.Time {
+	var latest time.Time
+	anyEver, haveKnown := false, false
+	for _, r := range routes {
+		if r.Enabled {
+			return nil
+		}
+		if !r.everEnabled {
+			continue
+		}
+		anyEver = true
+		if r.DisabledAt != nil && !r.DisabledAt.IsZero() && (!haveKnown || r.DisabledAt.After(latest)) {
+			latest, haveKnown = *r.DisabledAt, true
+		}
+	}
+	if anyEver {
+		if !haveKnown {
+			return nil
+		}
+		at := latest
+		return &at
+	}
+	var earliest time.Time
+	for _, r := range routes {
+		if r.DisabledAt == nil || r.DisabledAt.IsZero() {
+			return nil
+		}
+		if earliest.IsZero() || r.DisabledAt.Before(earliest) {
+			earliest = *r.DisabledAt
+		}
+	}
+	if earliest.IsZero() {
+		return nil
+	}
+	at := earliest
+	return &at
 }
 
 type routeReach struct {

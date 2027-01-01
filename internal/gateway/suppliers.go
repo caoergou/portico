@@ -219,10 +219,13 @@ func (g *Gateway) switchSupplier(refs []routeRef, on bool, actor auditActorConte
 		action = "supplier.enable"
 	}
 	return g.changeSuppliers([]supplierChange{{refs, func(_ *Connection, _ Deployment, routes []*Deployment) error {
+		now := g.clockUTC()
 		if !on {
 			for _, d := range routes {
 				if d.Enabled {
 					d.Enabled, d.offWithSupplier = false, true
+					at := now
+					d.DisabledAt = &at
 				}
 			}
 			return nil
@@ -233,7 +236,7 @@ func (g *Gateway) switchSupplier(refs []routeRef, on bool, actor auditActorConte
 		marked := slices.ContainsFunc(routes, func(d *Deployment) bool { return d.offWithSupplier })
 		for _, d := range routes {
 			if !marked || d.offWithSupplier {
-				d.Enabled, d.offWithSupplier, d.EverEnabled = true, false, true
+				d.Enabled, d.offWithSupplier, d.EverEnabled, d.DisabledAt = true, false, true, nil
 			}
 		}
 		return nil

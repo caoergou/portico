@@ -352,6 +352,7 @@
 </summary>
 <ul>
 <li><strong>System health</strong> (<code>/status</code>) shows alerts, status changes and recent failures with their causes. Select a provider’s 24-hour failure count for the matching requests. <strong>Overview</strong>, <strong>Providers</strong> and the provider page show the same status.</li>
+<li>An alert for a provider or model that is turned off says why it is off and, when known, since when.</li>
 <li>With 20 counted requests for a provider or one of its models, failure rates of 5% and 20% trigger <strong>Some failures</strong> and <strong>Failing often</strong> respectively. Client cancellations, content refusals, unsent requests and administrator tests stay out of this rate.</li>
 <li>A model can show <strong>Failing</strong> after the latest test failed or the last three requests failed at the provider. See <a href="api.html#health-of-the-providers">provider health rules</a>.</li>
 <li>Open a provider in <strong>Providers</strong> for each model’s request count, success rate, <strong>First token</strong> and <strong>Output speed</strong> over 30 days. Streaming speed needs 20 measured samples. Non-streaming estimates include waiting time.</li>

@@ -119,6 +119,7 @@ var migrationTables = []migrationTableSpec{
 	{"deployment_official_prices", []string{"deployment_id"}, "deployment_id ASC", []string{"deployment_id", "list", "model", "upstream_model", "base_model"}},
 	{"deployments_off_with_supplier", []string{"deployment_id"}, "deployment_id ASC", []string{"deployment_id"}},
 	{"deployments_ever_enabled", []string{"deployment_id"}, "deployment_id ASC", []string{"deployment_id"}},
+	{"deployments_disabled_at", []string{"deployment_id"}, "deployment_id ASC", []string{"deployment_id", "disabled_at"}},
 	{"channel_feature_probes", []string{"deployment_id"}, "deployment_id ASC", []string{"deployment_id", "probes_json"}},
 	{"model_slots", []string{"name"}, "name ASC", []string{
 		"name", "primary_model", "fallback_models_json", "allow_member_override", "revision", "updated_by", "updated_at",
