@@ -286,8 +286,6 @@ export function toolLabel(row: Pick<Trace, "type" | "tool_name">, t: T) {
 
 export const requestName = (row: Trace, t: T) => toolLabel(row, t) || model(row)
 
-export const account = (a: Route) => a.connection_id || a.deployment_id || a.plugin || ""
-
 export function outcome(status: string) {
   switch (status) {
     case "ok": case "succeeded": case "success": return "ok"

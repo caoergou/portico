@@ -24,7 +24,7 @@ func sendTask(e *env, key string, stream bool) *httptest.ResponseRecorder {
 	r.Header.Set("Authorization", "Bearer "+key)
 	r.Header.Set("X-Tollarch-Run-Id", "private-run-1024")
 	w := httptest.NewRecorder()
-	e.g.Handler().ServeHTTP(w, r)
+	e.requestHandler().ServeHTTP(w, r)
 	e.g.Bus.Wait()
 	return w
 }
@@ -188,7 +188,7 @@ func TestSessionPauseExpiryAndProtocolScope(t *testing.T) {
 			req.AddCookie(c)
 		}
 		rec := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(rec, req)
+		e.requestHandler().ServeHTTP(rec, req)
 		if rec.Code != tc.want {
 			t.Fatalf("cookie guard %d want %d", rec.Code, tc.want)
 		}
@@ -216,14 +216,14 @@ func TestSessionPauseExpiryAndProtocolScope(t *testing.T) {
 		t.Fatal(err)
 	}
 	count := func() *httptest.ResponseRecorder {
-		return doGeminiReq(t, e.g.Handler(), "POST", "/v1beta/models/team-gemini:countTokens",
+		return doGeminiReq(t, e.requestHandler(), "POST", "/v1beta/models/team-gemini:countTokens",
 			map[string]string{"X-Goog-Api-Key": "kb", "X-Tollarch-Run-Id": "private-run-1024"},
 			map[string]any{"contents": []any{map[string]any{"role": "user", "parts": []any{map[string]any{"text": "count"}}}}})
 	}
 	if r := count(); r.Code != 429 || counts.Load() != 0 || !strings.Contains(r.Body.String(), "session_paused") {
 		t.Fatalf("count tokens %d %s", r.Code, r.Body)
 	}
-	msg := doGeminiReq(t, e.g.Handler(), "POST", "/v1/messages", map[string]string{
+	msg := doGeminiReq(t, e.requestHandler(), "POST", "/v1/messages", map[string]string{
 		"Authorization": "Bearer kb", "X-Tollarch-Run-Id": "private-run-1024", "Anthropic-Version": "2023-06-01"}, slotChat)
 	var envelope struct {
 		Type  string
@@ -315,7 +315,7 @@ func TestSessionPauseCountTokensBillingGroup(t *testing.T) {
 					{"invalid_session_pin", http.StatusBadRequest, "invalid-pin"},
 				} {
 					t.Run(route.name+"/"+refusal.code, func(t *testing.T) {
-						w := doGeminiReq(t, e.g.Handler(), "POST", route.path, map[string]string{
+						w := doGeminiReq(t, e.requestHandler(), "POST", route.path, map[string]string{
 							"Authorization": "Bearer kb", "X-Tollarch-Run-Id": "private-run-1024",
 							"X-Tollarch-Channel": refusal.pin,
 						}, route.body)
@@ -401,7 +401,7 @@ func TestSessionPausePreservesStaticAccessDenial(t *testing.T) {
 		r.Header.Set("Authorization", "Bearer kc")
 		r.Header.Set("X-Tollarch-Run-Id", "refused-static")
 		w := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, r)
+		e.requestHandler().ServeHTTP(w, r)
 		e.g.Bus.Wait()
 		if w.Code != 403 || w.Header().Get("Retry-After") != "" || strings.Contains(w.Body.String(), "session_paused") {
 			t.Fatalf("disclosed pause %d %s", w.Code, w.Body)
@@ -452,7 +452,7 @@ func TestSessionPauseRevocationDuringDecode(t *testing.T) {
 			r.Header.Set("Authorization", "Bearer kb")
 			r.Header.Set("X-Tollarch-Run-Id", "private-run-1024")
 			rec := httptest.NewRecorder()
-			e.g.Handler().ServeHTTP(rec, r)
+			e.requestHandler().ServeHTTP(rec, r)
 			e.g.Bus.Wait()
 			reqID := rec.Header().Get("X-Tollarch-Request-Id")
 			rows, err := e.g.Ledger.QueryHistory(t.Context(), meter.UsageFilter{RequestID: reqID})
@@ -492,7 +492,7 @@ func TestSharedCacheKeyDoesNotJoinRuns(t *testing.T) {
 				r.Header.Set(header, value)
 			}
 			w := httptest.NewRecorder()
-			e.g.Handler().ServeHTTP(w, r)
+			e.requestHandler().ServeHTTP(w, r)
 			e.g.Bus.Wait()
 			if w.Code != want {
 				t.Fatalf("%s %q: %d, want %d: %s", header, value, w.Code, want, w.Body)

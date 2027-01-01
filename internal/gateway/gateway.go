@@ -1769,11 +1769,12 @@ func (g *Gateway) Capabilities(ctx context.Context, p *access.Principal) []Capab
 // checkBudget fails when a caller has no headroom under any effective limit.
 func (g *Gateway) checkBudget(ctx context.Context, p *access.Principal) error {
 	return g.withQuotaPolicy(ctx, p, func(tx access.QuotaTx, policy quotaPolicy) error {
+		now := g.router().nowTime()
 		if len(policy.limits) > 0 {
 			if tx == nil || !g.Ledger.HasStore() {
 				return errLedgerUnavailable
 			}
-			err := quota.CheckAvailableInTx(ctx, tx, p.User, time.Now(), policy.calendar, policy.limits, policy.rates)
+			err := quota.CheckAvailableInTx(ctx, tx, p.User, now, policy.calendar, policy.limits, policy.rates)
 			if err != nil && !errors.Is(err, access.ErrBudget) && !errors.Is(err, quota.ErrMissingExchangeRate) {
 				return errLedgerUnavailable
 			}
@@ -1781,7 +1782,7 @@ func (g *Gateway) checkBudget(ctx context.Context, p *access.Principal) error {
 				return err
 			}
 		}
-		_, err := g.checkScopedKeyAndSharedPoolsTx(ctx, tx, &Call{Principal: p, Started: g.router().nowTime()}, "USD", func() (int64, error) { return 0, nil }, policy)
+		_, err := g.checkScopedKeyAndSharedPoolsTx(ctx, tx, &Call{Principal: p, Started: now}, "USD", func() (int64, error) { return 0, nil }, policy)
 		if err != nil && !errors.Is(err, access.ErrBudget) && !errors.Is(err, quota.ErrMissingExchangeRate) {
 			return errLedgerUnavailable
 		}

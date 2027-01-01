@@ -44,6 +44,7 @@ vi.mock("@/components/ui/dialog", () => ({
 }))
 
 afterEach(() => {
+  vi.useRealTimers()
   setDisplayCurrency(undefined)
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
@@ -443,6 +444,7 @@ function assertNoUSDLeak(html: string, context: string, allowExchangeRateLabel =
 
 describe("full-portal CNY display currency acceptance", () => {
   it("walks every admin and member page in PAGES with CNY display currency and emits zero USD amounts or USD-default inputs", () => {
+    vi.useFakeTimers({ now: new Date(`${TODAY}T12:00:00Z`), toFake: ["Date"] })
     setDisplayCurrency({ display: "CNY", rates: { CNY: 0.125 } })
 
     vi.spyOn(portal, "usePortal").mockImplementation((path: string | null) => {
