@@ -12,7 +12,7 @@ import (
 // case permits a local estimate. Keep the observation separate from pricing,
 // forwarding and retry decisions.
 type streamReceiptCheck struct {
-	invalid  bool
+	blocked  bool
 	seen     pricing.Usage
 	validate func([]byte) (pricing.Usage, bool)
 }
@@ -25,7 +25,7 @@ func (ex *Exchange) CanEstimateStreamUsage(usage pricing.Usage) bool {
 	}
 	ex.mu.Lock()
 	defer ex.mu.Unlock()
-	if ex.streamReceipt.invalid {
+	if ex.streamReceipt.blocked {
 		return false
 	}
 	for key := range ex.streamReceipt.seen {
@@ -45,11 +45,6 @@ func (ex *Exchange) observeStreamReceipt(protocol Protocol, data []byte) {
 	ex.mu.Lock()
 	defer ex.mu.Unlock()
 	check := &ex.streamReceipt
-	// readSSE already bounds each frame by the protocol limit. A large
-	// text delta says nothing about the validity of its receipt.
-	if check.invalid {
-		return
-	}
 	if check.validate == nil {
 		switch protocol {
 		case ProtocolChat:
@@ -61,11 +56,11 @@ func (ex *Exchange) observeStreamReceipt(protocol Protocol, data []byte) {
 		case ProtocolGemini:
 			check.validate = newStreamFrameCheck("usageMetadata", (*geminiUsage).toUsage)
 		default:
-			check.invalid = true
+			check.blocked = true
 			return
 		}
 	}
-	check.seen, check.invalid = check.validate(data)
+	check.seen, check.blocked = check.validate(data)
 }
 
 func mightContainUsage(data []byte) bool {
@@ -95,6 +90,11 @@ func newStreamFrameCheck[T failureCounts](field string, quantities func(*T) pric
 		}
 	}
 	return func(data []byte) (pricing.Usage, bool) {
+		// readSSE bounds the frame. Damage persists, but a later snapshot
+		// can supply the parent count for a valid partial breakdown.
+		if r.unknown {
+			return nil, true
+		}
 		r.object(bytes.TrimSpace(data), func(key string, value json.RawMessage) {
 			switch strings.ToLower(key) {
 			case "message", "response", "error":
@@ -117,21 +117,32 @@ func newStreamFrameCheck[T failureCounts](field string, quantities func(*T) pric
 				receipt(key, value)
 			}
 		})
+		incomplete := false
 		// Visible text cannot measure a missing completion count when
 		// the provider reports hidden reasoning in that completion.
 		if chat, ok := any(&r.total).(*openAIUsage); ok {
 			reasoning := chat.CompletionTokensDetails.ReasoningTokens
-			if reasoning != nil && *reasoning > 0 && (chat.CompletionTokens == nil || *reasoning > *chat.CompletionTokens) {
-				r.unknown = true
+			if reasoning != nil && *reasoning > 0 {
+				incomplete = chat.CompletionTokens == nil
+				if !incomplete && *reasoning > *chat.CompletionTokens {
+					r.unknown = true
+				}
 			}
 		}
-		// Gemini reports candidate and thought counts independently. Even
-		// individually valid counters can overflow the exact range together.
-		if g, ok := any(&r.total).(*geminiUsage); ok && (g.CandidatesTokenCount != nil || g.ThoughtsTokenCount != nil) {
-			if _, hasOutput := r.usage["output_tokens"]; !hasOutput {
-				r.unknown = true
+		// Gemini's adapter preserves partial tool and thought counts.
+		// Neither alone accounts for the prompt or the visible candidates.
+		if g, ok := any(&r.total).(*geminiUsage); ok {
+			incomplete = g.ThoughtsTokenCount != nil && g.CandidatesTokenCount == nil ||
+				g.ToolUsePromptTokenCount != nil && g.PromptTokenCount == nil
+			if g.CandidatesTokenCount != nil || g.ThoughtsTokenCount != nil {
+				if _, hasOutput := r.usage["output_tokens"]; !hasOutput {
+					r.unknown = true // Sum exceeds the exact range.
+				}
 			}
 		}
-		return r.usage, r.unknown || r.usage[pricing.InvalidCacheRead] != 0 || r.usage[pricing.InvalidCacheWrite] != 0
+		if r.usage[pricing.InvalidCacheRead] != 0 || r.usage[pricing.InvalidCacheWrite] != 0 {
+			r.unknown = true
+		}
+		return r.usage, r.unknown || incomplete
 	}
 }

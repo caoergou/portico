@@ -162,3 +162,18 @@ func TestInterruptedUsageClientCancellation(t *testing.T) {
 		t.Fatalf("canceled stream: %+v", rows[0])
 	}
 }
+
+func TestInterruptedUsageGeminiBreakdown(t *testing.T) {
+	const body = `{"contents":[{"role":"user","parts":[{"text":"ping"}]}],"generationConfig":{"maxOutputTokens":64}}`
+	for _, receipt := range []string{`{"thoughtsTokenCount":0}`, `{"thoughtsTokenCount":2}`, `{"toolUsePromptTokenCount":3}`} {
+		row := interruptedRequest(t, geminiAPI, "/v1beta/models/pool:streamGenerateContent?alt=sse", body, true, 200, func(w http.ResponseWriter) {
+			for range 3 {
+				fmt.Fprint(w, "data: "+`{"candidates":[{"content":{"role":"model","parts":[{"text":"test"}]}}]}`+"\n\n")
+			}
+			fmt.Fprintf(w, "data: {\"usageMetadata\":%s}\n\n", receipt)
+		})
+		if _, _, ok := row.SettledAmount(); ok || row.CostEstimated || !row.CostPending {
+			t.Fatalf("settled an incomplete Gemini breakdown: %+v", row)
+		}
+	}
+}

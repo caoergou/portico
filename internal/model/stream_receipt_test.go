@@ -38,6 +38,8 @@ func TestStreamReceiptGuard(t *testing.T) {
 		{"broken string", ProtocolMessages, `{"type":"message_delta","usage":{"output_tokens":"?"}}`, false},
 		{"partial response", ProtocolResponses, `{"type":"response.created","response":{"id":"r","status":"in_progress","usage":{"input_tokens":7}}}`, true},
 		{"bad response", ProtocolResponses, `{"type":"response.created","response":{"usage":{"output_tokens":null}}}`, false},
+		{"thoughts without candidates", ProtocolGemini, `{"usageMetadata":{"thoughtsTokenCount":0}}`, false},
+		{"tools without prompt", ProtocolGemini, `{"usageMetadata":{"toolUsePromptTokenCount":3}}`, false},
 		{"partial Gemini", ProtocolGemini, `{"usageMetadata":{"promptTokenCount":8}}`, true},
 		{"overflow Gemini", ProtocolGemini, `{"usageMetadata":{"promptTokenCount":9007199254740992}}`, false},
 		{"overflow sum", ProtocolGemini, `{"usageMetadata":{"promptTokenCount":1,"thoughtsTokenCount":1,"candidatesTokenCount":9007199254740991}}`, false},
@@ -121,6 +123,31 @@ func TestStreamReceiptLargeDelta(t *testing.T) {
 			count.Feed(w.Body.Bytes())
 			if count.Tokens() != 262145 || report.CanEstimateStreamUsage(usage) != tc.allow {
 				t.Fatalf("tokens=%d, allowed=%v, want 262145 and %v", count.Tokens(), report.CanEstimateStreamUsage(usage), tc.allow)
+			}
+		})
+	}
+}
+
+func TestStreamReceiptBreakdown(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		protocol      Protocol
+		first, second string
+		usage         pricing.Usage
+	}{
+		{"thoughts", ProtocolGemini, `{"usageMetadata":{"thoughtsTokenCount":2}}`, `{"usageMetadata":{"candidatesTokenCount":4}}`, pricing.Usage{"output_tokens": 6}},
+		{"tool input", ProtocolGemini, `{"usageMetadata":{"toolUsePromptTokenCount":3}}`, `{"usageMetadata":{"promptTokenCount":4}}`, pricing.Usage{"input_tokens": 7}},
+		{"reasoning", ProtocolChat, `{"usage":{"completion_tokens_details":{"reasoning_tokens":2}}}`, `{"usage":{"completion_tokens":4}}`, pricing.Usage{"output_tokens": 4}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, report := ObserveExchange(t.Context(), false)
+			report.observeStreamReceipt(tc.protocol, []byte(tc.first))
+			if report.CanEstimateStreamUsage(tc.usage) {
+				t.Error("a breakdown alone was treated as a complete count")
+			}
+			report.observeStreamReceipt(tc.protocol, []byte(tc.second))
+			if !report.CanEstimateStreamUsage(tc.usage) {
+				t.Error("a subsequent complete count should allow estimating the other dimension")
 			}
 		})
 	}
