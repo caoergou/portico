@@ -85,6 +85,9 @@ func TestInterruptedUsageReceipts(t *testing.T) {
 		amount                           int64
 	}{
 		{"invalid receipt", chat, `{"prompt_tokens":-1}`, true, false, false, false, 0},
+		{"contradictory total", chat, `{"prompt_tokens":17,"total_tokens":0}`, true, false, false, false, 0},
+		{"consistent total", chat, `{"total_tokens":18,"prompt_tokens":17}`, true, false, true, true, 18},
+		{"hidden output", chat, `{"prompt_tokens":17,"completion_tokens_details":{"reasoning_tokens":9}}`, true, false, false, false, 0},
 		{"unknown units", chat, `{"compute":87}`, true, false, false, false, 0},
 		{"reported input", chat, `{"prompt_tokens":17}`, true, false, true, true, 18},
 		{"reported zero", chat, `{"prompt_tokens":0}`, true, false, true, true, 1},

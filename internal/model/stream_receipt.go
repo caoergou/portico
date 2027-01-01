@@ -72,6 +72,16 @@ func mightContainUsage(data []byte) bool {
 	return bytes.Contains(data, []byte(`"u`)) || bytes.Contains(data, []byte(`"U`)) || bytes.Contains(data, []byte(`\u`))
 }
 
+func streamTotalKey(frame any, name string) bool {
+	switch frame.(type) {
+	case *openAIUsage, *responsesUsage:
+		return name == "total_tokens"
+	case *geminiUsage:
+		return name == "totalTokenCount"
+	}
+	return false
+}
+
 // Use the existing receipt validator for counts, duplicates and cache splits.
 // Unlike a non-2xx rejection, a stream frame can contain real output. Examine
 // only the receipt locations, including per-choice Chat counts.
@@ -107,6 +117,14 @@ func newStreamFrameCheck[T failureCounts](field string, quantities func(*T) pric
 				receipt(key, value)
 			}
 		})
+		// Visible text cannot measure a missing completion count when
+		// the provider reports hidden reasoning in that completion.
+		if chat, ok := any(&r.total).(*openAIUsage); ok {
+			reasoning := chat.CompletionTokensDetails.ReasoningTokens
+			if reasoning != nil && *reasoning > 0 && (chat.CompletionTokens == nil || *reasoning > *chat.CompletionTokens) {
+				r.unknown = true
+			}
+		}
 		// Gemini reports candidate and thought counts independently. Even
 		// individually valid counters can overflow the exact range together.
 		if g, ok := any(&r.total).(*geminiUsage); ok && (g.CandidatesTokenCount != nil || g.ThoughtsTokenCount != nil) {

@@ -275,6 +275,7 @@ func mergeReceiptCount(slot **float64, n *float64) {
 // Decode one counter at a time using the adapter's JSON tags. Keep the
 // frame separate so a larger prior prompt cannot hide an impossible split.
 func (r *failureReceipt[T]) counts(raw json.RawMessage, frame, total reflect.Value) (found, nonempty, badDetails bool) {
+	var aggregate *float64
 	r.object(raw, func(name string, value json.RawMessage) {
 		nonempty = true
 		for i := 0; i < frame.NumField(); i++ {
@@ -324,14 +325,20 @@ func (r *failureReceipt[T]) counts(raw json.RawMessage, frame, total reflect.Val
 			return
 		}
 		if r.requireKnownUnits {
-			// Stream estimates cannot fill in an unsupported dimension.
-			// An aggregate on its own is not an input or output count.
-			var n *float64
-			if (name != "total_tokens" && name != "totalTokenCount") || json.Unmarshal(value, &n) != nil || !validCount(n) {
+			// Only a top-level receipt may carry an aggregate. It is a
+			// consistency check, never a replacement for a missing count.
+			if !streamTotalKey(frame.Addr().Interface(), name) || json.Unmarshal(value, &aggregate) != nil || !validCount(aggregate) {
 				r.unknown = true
 			}
 		}
 	})
+	if aggregate != nil {
+		// Check this snapshot, not the cumulative counts from other frames.
+		known := r.quantities(frame.Addr().Interface().(*T))
+		if known["input_tokens"]+known["cache_read_tokens"]+known["cache_write_tokens"]+known["output_tokens"] > *aggregate {
+			r.unknown = true
+		}
+	}
 	return found, nonempty, badDetails
 }
 
