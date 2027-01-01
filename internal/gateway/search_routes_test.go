@@ -180,7 +180,7 @@ func TestSearchTaskSession(t *testing.T) {
 			r.Header.Set("Authorization", "Bearer kb")
 			r.Header.Set("X-Tollarch-Run-Id", "private-run-1024")
 			w := httptest.NewRecorder()
-			e.g.Handler().ServeHTTP(w, r)
+			e.requestHandler().ServeHTTP(w, r)
 			e.g.Bus.Wait()
 			if w.Code != want {
 				t.Fatal(w.Code, w.Body)
@@ -252,7 +252,7 @@ func TestSearchTaskSession(t *testing.T) {
 		r.Header.Set("Authorization", "Bearer kb")
 		r.Header.Set("X-Tollarch-Run-Id", "private-run-1024")
 		w = httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, r)
+		e.requestHandler().ServeHTTP(w, r)
 		e.g.Bus.Wait()
 		if !strings.Contains(w.Body.String(), errorCatalog[pauseCode]["en"].message) || !strings.Contains(w.Body.String(), `"isError":true`) || hits.Load() != 2 {
 			t.Fatal(hits.Load(), w.Body)
