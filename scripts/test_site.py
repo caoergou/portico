@@ -279,6 +279,22 @@ for (const file of Object.keys(pages)) visit(file, [file.startsWith('zh/') ? 'en
                              'docker exec tollarch tollarch-server setup-token'):
                     self.assertIn(part, prompt)
 
+    def test_first_personal_requests(self):
+        for filename, title, steps in (
+            ("README.md", "Make your first real call",
+             ("Try model", "Send", "My usage", "cost", "Client setup", "Command line",
+              "Install command", "Allow", "Setup command", "Verify setup", "My usage", "cost")),
+            ("README.zh-CN.md", "发出第一次真实请求",
+             ("试用模型", "发送", "我的用量", "费用", "客户端接入", "命令行工具",
+              "安装命令", "允许登录", "配置命令", "验证接入", "我的用量", "费用")),
+        ):
+            with self.subTest(filename=filename):
+                readme = (DOCS.parent / filename).read_text(encoding="utf-8")
+                section = readme.split(f"## {title}\n", 1)[1].split("\n## ", 1)[0]
+                for step in steps:
+                    _, found, section = section.partition(step)
+                    self.assertTrue(found, f"Missing or out of order: {step}")
+
     def test_landing_pictures_and_demo_warning(self):
         for language, suffix in (("", "en"), ("zh/", "zh")):
             with self.subTest(language=language):
