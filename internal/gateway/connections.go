@@ -2564,12 +2564,6 @@ func (g *Gateway) rotateOrResealChannel(id string, revision uint64, upd secretUp
 	return updated, nil
 }
 
-// ResealAllCredentials re-wraps every sealed channel and proxy credential onto the active primary keyring key atomically.
-func (g *Gateway) ResealAllCredentials(ctx context.Context, actor auditActorContext) (int, error) {
-	n, _, err := g.resealAllCredentials(ctx, actor)
-	return n, err
-}
-
 func (g *Gateway) resealAllCredentials(_ context.Context, actor auditActorContext) (int, string, error) {
 	kr, err := seal.NewKeyringFromEnv()
 	if err != nil {
