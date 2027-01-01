@@ -29,7 +29,7 @@ func TestAlertNamesOnlyABackupThatRoutingUses(t *testing.T) {
 	// check compares the alert of the account with what a request of Bob meets.
 	check := func(e *consentEnv, account, model string, directFails bool, backups []string, fixed ...fixedNameReach) {
 		e.t.Helper()
-		alerts := e.g.flowAlerts(e.g.listConnections(), time.Now(), nil)
+		alerts := e.g.flowAlerts(e.g.listConnections(), e.g.channels.snapshot(), time.Now(), nil)
 		i := slices.IndexFunc(alerts, func(a flowAlert) bool { return a.Connection == account && a.Model == model })
 		if i < 0 {
 			e.t.Fatalf("no alert for %s: %+v", account, alerts)

@@ -19,7 +19,7 @@ func TestSharedCredentialAlertSubscriptionAvailability(t *testing.T) {
 				e.g.router().finishAttempt(e.g, c.ConnectionID, c.ID, c.Revision, e.g.channelRuntimeTag(c), false, http.StatusUnauthorized, nil, "", false)
 			}
 		}
-		alerts := e.g.flowAlerts(nil, e.g.router().nowTime(), nil)
+		alerts := e.g.flowAlerts(nil, e.g.channels.snapshot(), e.g.router().nowTime(), nil)
 		if len(alerts) != 1 || alerts[0].Connection != "alpha" || alerts[0].State != HealthCredentialPaused {
 			t.Fatalf("%s: expected a single paused key: %+v", step, alerts)
 		}

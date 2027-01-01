@@ -643,13 +643,20 @@ func loadedProvider(endpoint, saved, name, accountID string) string {
 }
 
 func (g *Gateway) listConnections() []Connection {
+	conns, _ := g.routingSnapshot()
+	return conns
+}
+
+// Read the route state and its account and model timestamps under the same
+// lock. A ledger scan can take long enough for routing to change again.
+func (g *Gateway) routingSnapshot() ([]Connection, []Channel) {
 	g.channels.mu.RLock()
 	defer g.channels.mu.RUnlock()
 	result := make([]Connection, len(g.channels.connections))
 	for i, conn := range g.channels.connections {
 		result[i] = conn.clone()
 	}
-	return result
+	return result, g.channels.rows
 }
 
 func (g *Gateway) configRepo() access.ConfigRepository {

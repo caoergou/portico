@@ -243,7 +243,7 @@ func TestSharedCredentialAlertDuringOverlappingCooldown(t *testing.T) {
 		t.Fatalf("beta did not recover: %+v", skip)
 	}
 	done(http.StatusOK, nil, "", false)
-	if got := e.g.flowAlerts(nil, clock.at(), nil); len(got) != 0 {
+	if got := e.g.flowAlerts(nil, e.g.channels.snapshot(), clock.at(), nil); len(got) != 0 {
 		t.Fatalf("alerts after recovery: %+v", got)
 	}
 }
@@ -266,7 +266,7 @@ func TestSharedCredentialAlertAfterPaidReprioritization(t *testing.T) {
 			e.g.router().finishAttempt(e.g, ch.ConnectionID, ch.ID, ch.Revision, e.g.channelRuntimeTag(ch), false, http.StatusUnauthorized, nil, "", false)
 		}
 	}
-	got := e.g.flowAlerts(nil, e.g.router().nowTime(), nil)
+	got := e.g.flowAlerts(nil, e.g.channels.snapshot(), e.g.router().nowTime(), nil)
 	if len(got) != 1 || got[0].Model != "studio" || !got[0].DirectFails || !got[0].MembersAffected || len(got[0].Backups) > 0 || e.calls("paid") != 0 {
 		t.Fatalf("a priority edit cannot approve paid standby: %+v", got)
 	}
@@ -292,7 +292,7 @@ func TestSharedCredentialAlertWhenOnlyDirectCallsAreApproved(t *testing.T) {
 		}
 	}
 	e.call(consentBob, "studio", "old", http.StatusOK, 1)
-	got := e.g.flowAlerts(nil, e.g.router().nowTime(), nil)
+	got := e.g.flowAlerts(nil, e.g.channels.snapshot(), e.g.router().nowTime(), nil)
 	if len(got) != 1 || got[0].DirectFails || !got[0].MembersAffected || !slices.Equal(got[0].FixedNames, []fixedNameReach{{Name: slot.Name}}) {
 		t.Fatalf("approval for a direct call cannot cover the fixed name: %+v", got)
 	}
@@ -335,7 +335,7 @@ func TestSharedCredentialAlertFixedNameBoundaries(t *testing.T) {
 			} else {
 				e.call(consentBob, slot.Name, "backup", http.StatusOK, 1)
 			}
-			alerts := e.g.flowAlerts(nil, e.g.router().nowTime(), nil)
+			alerts := e.g.flowAlerts(nil, e.g.channels.snapshot(), e.g.router().nowTime(), nil)
 			if len(alerts) != 1 || !slices.Equal(alerts[0].FixedNames, []fixedNameReach{{Name: slot.Name, ServedBy: want}}) {
 				t.Errorf("expected %q to answer %s, got %+v", want, slot.Name, alerts)
 			}

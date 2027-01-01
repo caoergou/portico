@@ -248,12 +248,33 @@ func trackDisabledSets(before, after []Connection, now time.Time) {
 		return sets
 	}
 	prior := make(map[string]Connection, len(before))
+	previouslyOn := make(map[string]bool)
 	for _, c := range before {
 		prior[c.ID] = c
+		for _, d := range c.Deployments {
+			previouslyOn[d.ID] = d.Enabled
+		}
 	}
 	for i, c := range after {
 		old := prior[c.ID]
 		was := enabled(old)
+		// An ordinary switch has already stamped the route. Use that same
+		// instant for all affected sets. A route that merely moved retains
+		// its own older timestamp and cannot date the set transition.
+		stopped := make(map[string]time.Time)
+		for _, d := range c.Deployments {
+			if d.Enabled || d.archivedAt != nil || d.DisabledAt == nil {
+				continue
+			}
+			if on, existed := previouslyOn[d.ID]; existed && !on {
+				continue
+			}
+			for _, key := range []string{"", d.PublicModel} {
+				if d.DisabledAt.After(stopped[key]) {
+					stopped[key] = *d.DisabledAt
+				}
+			}
+		}
 		var times map[string]time.Time
 		for key, on := range enabled(c) {
 			if on {
@@ -262,6 +283,9 @@ func trackDisabledSets(before, after []Connection, now time.Time) {
 			at, known := old.disabledSince[key]
 			if prev, exists := was[key]; !exists || prev {
 				at, known = now, true
+				if stamp, ok := stopped[key]; ok {
+					at = stamp
+				}
 			}
 			if known {
 				if times == nil {

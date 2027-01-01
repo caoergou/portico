@@ -117,7 +117,7 @@ func (g *Gateway) handleRequestEvents(w http.ResponseWriter, r *http.Request) {
 		kind, status string
 	}
 	var latest []*match
-	routes := g.channels.snapshot()
+	conns, routes := g.routingSnapshot()
 	calls := newRecentCalls(routes, now)
 	err := g.Ledger.VisitRequestEvents(r.Context(), calls.from, now, func(row meter.Row) {
 		calls.add(row)
@@ -147,12 +147,11 @@ func (g *Gateway) handleRequestEvents(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	conns := g.listConnections()
 	names := map[string]string{}
 	for _, c := range conns {
 		names[c.ID] = c.Name
 	}
-	for _, a := range g.flowAlerts(conns, now, nil) {
+	for _, a := range g.flowAlerts(conns, routes, now, nil) {
 		out.Alerts = append(out.Alerts, requestAlert{
 			Connection: a.Connection, Name: a.Name, Model: a.Model, State: a.State, Reason: a.Reason,
 			DisabledAt: a.DisabledAt, RemainingSeconds: a.RemainingSeconds, Backups: a.Backups,

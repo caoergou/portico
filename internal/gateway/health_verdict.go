@@ -509,7 +509,7 @@ func (v healthVerdict) overall(known bool) string {
 // currentHealth is the verdict for an answer that has no suppliers of its own.
 // calls is nil when the records could not be read.
 func (g *Gateway) currentHealth(conns []Connection, rows []Channel, calls *recentCalls, now time.Time, alerts int) healthVerdict {
-	health := g.RouterHealth()
+	health := g.routerHealth(rows, false)
 	reach := newRouteReach(channelRoutes(rows), health, nil)
 	statuses := make(map[string]channelStatusEntry, len(rows))
 	for i, c := range rows {

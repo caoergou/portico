@@ -285,7 +285,7 @@ func (g *Gateway) handleFlowStats(w http.ResponseWriter, r *http.Request) {
 	probes := 0 // admin route tests count in the overview total but are not member traffic
 
 	// Aggregate as rows stream by; group lookups take the access lock, so they wait.
-	conns := g.listConnections()
+	conns, rows := g.routingSnapshot()
 	depToConn := connectionDeploymentMap(conns)
 	knownConns := knownConnectionSet(conns)
 	agg := map[flowKey]*flowRow{}
@@ -380,8 +380,7 @@ func (g *Gateway) handleFlowStats(w http.ResponseWriter, r *http.Request) {
 	for _, c := range conns {
 		accounts = append(accounts, flowAccount{c.ID, c.Name})
 	}
-	alerts := g.flowAlerts(conns, now, recentFailed)
-	rows := g.channels.snapshot()
+	alerts := g.flowAlerts(conns, rows, now, recentFailed)
 	out := map[string]any{
 		"from": from, "to": to,
 		"flows": flows, "failovers": fo, "accounts": accounts, "probes": probes,
@@ -401,14 +400,13 @@ func (g *Gateway) handleFlowStats(w http.ResponseWriter, r *http.Request) {
 
 // flowAlerts reports, per account and public model, the worst state that keeps
 // routing away from a route, and which member requests fail because of it.
-func (g *Gateway) flowAlerts(conns []Connection, now time.Time, recentFailed map[string]int) []flowAlert {
+func (g *Gateway) flowAlerts(conns []Connection, rows []Channel, now time.Time, recentFailed map[string]int) []flowAlert {
 	since := map[string]map[string]time.Time{}
 	names := map[string]string{}
 	for _, c := range conns {
 		since[c.ID] = c.disabledSince
 		names[c.ID] = c.Name
 	}
-	rows := g.channels.snapshot()
 	reach := newRouteReach(channelRoutes(rows), g.routerHealth(rows, true), g.slotList())
 	reach.permitted = g.routeAvailability(context.Background(), rows)
 	alerts := buildFlowAlerts(reach, names, now, recentFailed)

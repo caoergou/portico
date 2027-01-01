@@ -337,7 +337,7 @@ func (g *Gateway) adminModelClients(rows []Channel) map[string]adminModelClient 
 
 func (g *Gateway) handleListChannels(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	rows := g.channels.snapshot()
+	conns, rows := g.routingSnapshot()
 	if rows == nil {
 		rows = []Channel{}
 	}
@@ -347,7 +347,7 @@ func (g *Gateway) handleListChannels(w http.ResponseWriter, r *http.Request) {
 	for _, preset := range channelPresets {
 		credentials[preset.CredentialEnv] = os.Getenv(preset.CredentialEnv) != ""
 	}
-	health := g.RouterHealth()
+	health := g.routerHealth(rows, false)
 	now := g.router().nowTime()
 	routes := channelRoutes(rows)
 	reach := newRouteReach(routes, health, g.slotList())
@@ -381,7 +381,6 @@ func (g *Gateway) handleListChannels(w http.ResponseWriter, r *http.Request) {
 		entry.Failing = true
 		statuses[id] = entry
 	}
-	conns := g.listConnections()
 	includeModelMetrics := r.URL.Query().Get("model_metrics") == "1"
 	modelSummaries, routeStats, overview30d, groupBriefs, log, calls := g.adminModelSummariesShared(
 		r.Context(), rows, conns, statuses, now, includeModelMetrics,
@@ -419,7 +418,7 @@ func (g *Gateway) handleListChannels(w http.ResponseWriter, r *http.Request) {
 		"presets": channelPresets, "preset_credentials": credentials, "credential_encryption": credentialEncryptionReady(), "model_clients": g.adminModelClients(rows), "channel_status": statuses,
 		"channels": views, "suppliers": suppliers, "protocols": channelProtocols, "proxy_profiles": g.proxyProfiles(), "proxy_labels": g.proxyLabels(),
 		"model_summaries": modelSummaries, "route_stats": routeStats, "stats_30d": overview30d, "groups": groupBriefs,
-		"health_verdict": g.judgeProviders(conns, rows, statuses, suppliers, calls, now.UTC(), len(g.flowAlerts(conns, now, nil))),
+		"health_verdict": g.judgeProviders(conns, rows, statuses, suppliers, calls, now.UTC(), len(g.flowAlerts(conns, rows, now, nil))),
 	}
 	if alert := g.GuardrailAlert(r.Context()); alert != nil {
 		resp["guardrail_alert"] = alert // the inbox, the overview and the sidebar read it here
