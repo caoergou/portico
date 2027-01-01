@@ -2,6 +2,7 @@
 // the other end here, with the real shell, lazy pages and sign-in callback.
 const assert = require('node:assert/strict')
 const { test } = require('node:test')
+const { setImmediate: nextTurn } = require('node:timers/promises')
 const { load, network, mount, failure, act, h } = require('./portal-react.cjs')
 const { paths, retiredMessages, returns } = require('./fixtures/portal-contract.json')
 
@@ -447,6 +448,106 @@ test('the sidebar switch names the zone in use, moves the page at once and survi
   assert.equal(page.textContent, utc)
 })
 
+// Keep the full observation window, including for pages that must not start a
+// second read. Advance through debounced loads, then let React flush the answers.
+// A held answer stays pending until the test releases it. Polls are much later.
+function mockReadDelays(t, now) {
+  t.mock.timers.enable({ apis: ['Date'], now: now ?? Date.now() })
+  // Node's mock timers run callbacks due together without a promise checkpoint.
+  // Keep the browser timers in insertion order so one answer can cancel another
+  // or start a new read before the next callback, even at the same deadline.
+  const pending = new Map()
+  let id = 0
+  function schedule(repeat) {
+    return (fn, delay, ...args) => {
+      // A long time to a subscription reset can overflow Node's signed delay.
+      if (typeof fn !== 'function') throw new TypeError('Expected a timer callback')
+      const value = +delay
+      const ms = value >= 1 && value <= 2 ** 31 - 1 ? Math.trunc(value) : 1
+      pending.set(++id, { at: Date.now() + ms, repeat: repeat ? ms : 0, run: () => fn(...args) })
+      return id
+    }
+  }
+  t.mock.method(globalThis, 'setTimeout', schedule(false))
+  t.mock.method(globalThis, 'setInterval', schedule(true))
+  t.mock.method(globalThis, 'clearTimeout', key => { pending.delete(key) })
+  t.mock.method(globalThis, 'clearInterval', key => { pending.delete(key) })
+
+  return () => act(async () => {
+    const end = Date.now() + 260
+    await nextTurn()
+    for (;;) {
+      const [key, timer] = [...pending].sort((a, b) => a[1].at - b[1].at)[0] ?? []
+      if (!timer || timer.at > end) break
+      t.mock.timers.setTime(timer.at)
+      pending.delete(key)
+      if (timer.repeat) {
+        timer.at += timer.repeat
+        pending.set(key, timer)
+      }
+      timer.run()
+      await nextTurn()
+    }
+    t.mock.timers.setTime(end)
+  })
+}
+
+test('the read window includes a second delay scheduled by an async answer', async t => {
+  const settle = mockReadDelays(t)
+  let reads = 0
+  setTimeout(async () => {
+    await Promise.resolve()
+    setTimeout(() => { reads++ }, 100)
+  }, 100)
+  await settle()
+  assert.equal(reads, 1)
+})
+
+test('the read window runs promise continuations between timers due together', async t => {
+  const settle = mockReadDelays(t)
+  const order = []
+  setTimeout(async () => {
+    await Promise.resolve()
+    order.push('answer')
+  }, 100)
+  setTimeout(() => order.push('check'), 100)
+  await settle()
+  assert.deepEqual(order, ['answer', 'check'])
+})
+
+test('the read window honors cancellation and leaves later timers pending', async t => {
+  const settle = mockReadDelays(t)
+  const reads = []
+  setTimeout(() => clearInterval(poll), 100)
+  const poll = setInterval(() => reads.push('cancelled'), 100)
+  setTimeout(() => reads.push('now'), 260)
+  setTimeout(() => reads.push('later'), 261)
+  await settle()
+  assert.deepEqual(reads, ['now'])
+  await settle()
+  assert.deepEqual(reads, ['now', 'later'])
+})
+
+test('the read window keeps the maximum delay but observes overflowing timers', async t => {
+  const settle = mockReadDelays(t)
+  const reads = []
+  setTimeout(() => reads.push('maximum'), 2 ** 31 - 1)
+  setTimeout(() => reads.push('overflow'), 2 ** 31)
+  setTimeout(() => reads.push('month'), 30 * 86_400_000)
+  setTimeout(() => reads.push('infinite'), Infinity)
+  await settle()
+  assert.deepEqual(reads, ['overflow', 'month', 'infinite'])
+})
+
+test('the read window observes intervals and stops at its deadline', async t => {
+  const settle = mockReadDelays(t)
+  let polls = 0
+  const timer = setInterval(() => { polls++ }, 100)
+  await settle()
+  clearInterval(timer)
+  assert.equal(polls, 2)
+})
+
 for (const [url, before, after] of [
   ['/traces?view=sessions', 'Last active (UTC+8)', 'Last active (UTC)'],
   ['/traces?view=sessions', '2026-12-23 02:41:07', '2026-12-22 18:41:07'],
@@ -463,10 +564,8 @@ for (const [url, before, after] of [
   ['/usage', '02:41:07', '18:41:07'],
 ]) {
   test('the switch leaves no other zone on ' + url + ': ' + before, async t => {
-    t.mock.timers.enable({ apis: ['Date'], now: clock })
+    const settle = mockReadDelays(t, clock)
     const { page } = await open(t, url, { answers, prefs: new Map([['tollarch-lang', 'en']]) })
-    // Some reads start after a short delay.
-    const settle = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 260)) })
     await settle()
     const text = () => document.body.textContent
     assert.ok(text().includes(before), text())
@@ -485,8 +584,9 @@ for (const [url, reads] of Object.entries({
   '/models': 1, '/models?model=m': 1, '/vendors': 1, '/vendors?connection=a': 1, '/inbox': 1,
 })) {
   test(url + ' reads the list of models ' + (reads ? 'once' : 'never') + ', and the number in the sidebar comes from its own read', async t => {
+    const settle = mockReadDelays(t)
     const { page, calls } = await open(t, url, { answers, prefs: new Map([['tollarch-lang', 'en']]) })
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 260)) })
+    await settle()
     const count = path => calls.filter(c => c.path === path).length
     assert.equal(count('/admin/api/channels'), reads)
     assert.equal(count('/admin/api/pending'), 1)
@@ -496,7 +596,6 @@ for (const [url, reads] of Object.entries({
 }
 
 const button = (page, name, value) => page.tags('button').find(n => value === undefined ? n.getAttribute(name) !== null : n.getAttribute(name) === value)
-const later = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 260)) })
 const plan = (id, state) => ({ id, name: 'Plan ' + id, provider: 'lab', base_url: 'https://lab.invalid/v1', revision: 1, default_groups: [], auto_sync: false,
   deployments: [], subscription: { state, revision: 1, notice: '', current_notice_sha256: '', subscription_id: 's-' + id, plan: { provider: 'lab', plan: 'Pro' } } })
 const subscriptions = {
@@ -510,6 +609,7 @@ const subscriptions = {
 }
 
 test('provider labels distinguish account health, subscription review and the paused report', async t => {
+  const later = mockReadDelays(t)
   const { page } = await open(t, '/vendors', { answers: subscriptions, prefs: new Map([['tollarch-lang', 'en']]) })
   await later()
   const rows = page.tags('tr').filter(n => n.getAttribute('data-testid') === 'vendor-account')
@@ -525,6 +625,7 @@ test('provider labels distinguish account health, subscription review and the pa
 })
 
 test('report labels distinguish a paused reader from adding another report', async t => {
+  const later = mockReadDelays(t)
   const path = '/admin/api/subscription-providers', data = subscriptions[path]
   const reports = [
     { ...data.reports[0], plugin: 'legacy.usage' },
@@ -544,6 +645,7 @@ test('report labels distinguish a paused reader from adding another report', asy
 })
 
 test('plugin labels show only the exact paused reader, even with a similar identifier', async t => {
+  const later = mockReadDelays(t)
   const reader = { name: 'Studio', kind: 'provider', subtype: 'subscription', version: '1.0', enabled: false, origin: 'staged', digest: 'reviewed' }
   const installed = { 'legacy.usage': reader, 'legacy.usage-next': { ...reader, name: 'Studio new' } }
   const data = { revision: 2, unavailable: false, installed, bindings: { 'legacy.usage': 1 },
@@ -576,6 +678,7 @@ test('plugin labels show only the exact paused reader, even with a similar ident
 })
 
 test('plugin labels make a legacy reader removable without suggesting a similar plugin', async t => {
+  const later = mockReadDelays(t)
   const legacy = { kind: 'subscription', name: 'Old Studio', digest: 'old', enabled: true }
   const similar = { kind: 'provider', subtype: 'subscription', name: 'New Studio', digest: 'new', origin: 'key', enabled: false }
   const data = { revision: 2, unavailable: false, installed: { plan: legacy, 'plan.usage': similar },
@@ -593,6 +696,7 @@ test('plugin labels make a legacy reader removable without suggesting a similar 
 })
 
 test('plugin labels let a disconnected legacy reader be removed', async t => {
+  const later = mockReadDelays(t)
   const data = { revision: 3, unavailable: false, installed: { plan: { kind: 'subscription', name: 'Old Studio', digest: 'old', enabled: true } },
     bindings: {}, managed: [], catalog: { configured: true, rejected: 0, offers: [] } }
   const { page, calls } = await open(t, '/plugins?kind=provider&subtype=subscription&plugin=plan', {
@@ -610,6 +714,7 @@ test('plugin labels let a disconnected legacy reader be removed', async t => {
 })
 
 test('plugin labels preserve missing inference preset and approval controls', async t => {
+  const later = mockReadDelays(t)
   const id = 'studio.plan', digest = 'd'.repeat(64), origin = 'a'.repeat(64)
   const data = { revision: 2, unavailable: false, installed: { [id]: { name: 'Plan', kind: 'provider', subtype: 'subscription', digest, origin,
     enabled: true, permission: 'inference', activation: 1 } }, bindings: {}, managed: [],
@@ -627,6 +732,7 @@ test('plugin labels preserve missing inference preset and approval controls', as
 })
 
 test('plugin labels preserve review and binding protection for a new reader version', async t => {
+  const later = mockReadDelays(t)
   const offer = { id: 'studio.usage', package: 'studio', entry_id: 'usage', kind: 'provider', subtype: 'subscription', name: 'Studio', publisher: 'Example',
     vendor: 'vendor', product: 'team', regions: ['global'], version: '2.0', contract: 1, terms: 'https://example.org/terms', reviewed: '2026-12-01',
     digest: 'd'.repeat(64), origin: 'a'.repeat(64), capabilities: { 'usage.read': { driver: 'local-report-v1', source: 'export' } } }
@@ -645,6 +751,7 @@ test('plugin labels preserve review and binding protection for a new reader vers
 })
 
 test('plugin labels do not suggest the demo reader for a different linked plugin', async t => {
+  const later = mockReadDelays(t)
   const data = { revision: 0, demo: true, unavailable: false, installed: {}, bindings: {}, managed: [],
     catalog: { configured: false, rejected: 0, offers: [] } }
   const { page } = await open(t, '/plugins?kind=provider&subtype=subscription&plugin=demo', {
@@ -658,6 +765,7 @@ test('plugin labels do not suggest the demo reader for a different linked plugin
 })
 
 test('plugin labels give a disabled reader a visible way to resume linked reports', async t => {
+  const later = mockReadDelays(t)
   const reader = {
     id: 'studio.usage', package: 'studio', entry_id: 'usage', kind: 'provider', subtype: 'subscription',
     name: 'Studio', publisher: 'Example', vendor: 'vendor', product: 'team', regions: ['standalone'],
@@ -678,6 +786,7 @@ test('plugin labels give a disabled reader a visible way to resume linked report
 })
 
 test('plugin labels keep a populated list free of empty catalog instructions', async t => {
+  const later = mockReadDelays(t)
   const catalog = { revision: 0, unavailable: false, installed: {}, bindings: {}, catalog: { configured: false, rejected: 0, offers: [] },
     managed: [{ id: 'docs', name: 'Docs server', kind: 'mcp' }, { id: 'search', name: 'Web search', kind: 'tool' }] }
   const { page } = await open(t, '/plugins', { prefs: new Map([['tollarch-lang', 'en']]),
@@ -691,6 +800,7 @@ test('plugin labels keep a populated list free of empty catalog instructions', a
 })
 
 test('the filters of the providers stay when their account pool is left', async t => {
+  const later = mockReadDelays(t)
   const { page } = await open(t, '/vendors?inPool=team&state=working&q=plan', { answers: subscriptions, prefs: new Map([['tollarch-lang', 'en']]) })
   await later()
   assert.equal(button(page, 'data-filter', 'inPool').textContent, 'Account poolTeam plans')
@@ -709,6 +819,7 @@ test('the filters of the providers stay when their account pool is left', async 
 })
 
 test('an account pool that is newer than the last answer is not called gone', async t => {
+  const later = mockReadDelays(t)
   const path = '/admin/api/account-pools', { pools: [team] } = subscriptions[path]
   let held = { revision: 1, pools: [team] }
   const { page } = await open(t, '/vendors?inPool=team', { answers: { ...subscriptions, [path]: () => held }, prefs: new Map([['tollarch-lang', 'en']]) })
@@ -731,6 +842,7 @@ test('an account pool that is newer than the last answer is not called gone', as
 })
 
 test('the refresh button of Subscriptions reads the reports, too, and keeps what is typed', async t => {
+  const later = mockReadDelays(t)
   const { page, calls } = await open(t, '/vendors?subscriptions=usage', { answers: subscriptions, prefs: new Map([['tollarch-lang', 'en']]) })
   await later()
   const reads = path => calls.filter(c => c.path === path).length
@@ -752,6 +864,7 @@ const heldAnswer = (base, control, failureId) => path => () => {
 }
 
 test('the refresh button of Usage and resets stays busy until its reports answer', async t => {
+  const later = mockReadDelays(t)
   const path = '/admin/api/subscription-providers', data = subscriptions[path]
   let attempts = 0, finish
   const answer = () => ++attempts === 1 ? data : new Promise(resolve => { finish = () => resolve(data) })
@@ -773,6 +886,7 @@ test('the refresh button of Usage and resets stays busy until its reports answer
 })
 
 test('the refresh button of My usage stays busy for every read it starts, also after a failure', async t => {
+  const later = mockReadDelays(t)
   const paths = ['/portal/api/usage', '/portal/api/me/limits', '/portal/api/models']
   const base = { ...answers, '/portal/api/me/limits': { limits: [] } }
   const control = { hold: '', fail: '', release: undefined }
@@ -813,6 +927,7 @@ test('the refresh button of My usage stays busy for every read it starts, also a
 })
 
 test('the refresh button of My usage task sessions waits for the live and session reads', async t => {
+  const later = mockReadDelays(t)
   const paths = ['/portal/api/sessions/live', '/portal/api/sessions']
   const base = { ...answers, '/portal/api/me/limits': { limits: [] },
     '/portal/api/sessions': { sessions: [], total: 0 }, '/portal/api/sessions/live': { sessions: [], total: 0 } }
@@ -846,6 +961,7 @@ test('the refresh button of My usage task sessions waits for the live and sessio
 })
 
 test('the refresh button of the admin task sessions waits for its list and directory reads', async t => {
+  const later = mockReadDelays(t)
   const paths = ['/admin/api/sessions', '/admin/api/directory/names']
   const base = { ...answers, '/admin/api/directory/names': { people: [{ user: 'sam', name: 'Sam' }] } }
   const control = { hold: '', release: undefined }
@@ -872,6 +988,7 @@ test('the refresh button of the admin task sessions waits for its list and direc
 })
 
 test('a changed report is read again without the reports of an earlier refresh', async t => {
+  const later = mockReadDelays(t)
   const path = '/admin/api/subscription-providers', first = subscriptions[path]
   const of = (account, revision) => ({ ...first, revision, reports: [{ ...first.reports[0], account_ids: [account] }] })
   let held = of('a', 1)
@@ -895,6 +1012,7 @@ test('a changed report is read again without the reports of an earlier refresh',
 })
 
 test('a provider entry needs a fresh review when the same payload is signed by a different key', async t => {
+  const later = mockReadDelays(t)
   const path = '/admin/api/extensions'
   const offer = {
     id: 'studio.usage', package: 'studio', entry_id: 'usage', kind: 'provider', subtype: 'subscription',
@@ -928,6 +1046,7 @@ test('a provider entry needs a fresh review when the same payload is signed by a
 })
 
 test('the plugins filter like the other lists, and stay while they are read again', async t => {
+  const later = mockReadDelays(t)
   let held
   const catalog = { revision: 0, unavailable: false, installed: {}, bindings: {}, catalog: { configured: true, rejected: 0, offers: [] },
     managed: [{ id: 'docs', name: 'Docs server', kind: 'mcp' }, { id: 'search', name: 'Web search', kind: 'tool' }] }
@@ -952,7 +1071,7 @@ test('the plugins filter like the other lists, and stay while they are read agai
 })
 
 test('Today asks for the day of the selected zone, and a switch asks again for that day on the other clock', async t => {
-  t.mock.timers.enable({ apis: ['Date'], now: clock })
+  const settle = mockReadDelays(t, clock)
   const link = '/traces?range=today&from=2026-12-22T16%3A00%3A00Z&to=2026-12-23T16%3A00%3A00Z'
   const { page, calls } = await open(t, link, { answers, prefs: new Map([['tollarch-lang', 'en']]) })
   const range = () => page.all(n => n.getAttribute('data-filter') === 'range')[0].getAttribute('data-value')
@@ -960,7 +1079,7 @@ test('Today asks for the day of the selected zone, and a switch asks again for t
   assert.equal(range(), 'today')
   assert.match(page.by('id', 'main').textContent, /02:41:07/)
   await zoneSwitch(page).click()
-  await act(async () => { await new Promise(resolve => setTimeout(resolve, 260)) })
+  await settle()
   assert.equal(range(), 'today')
   assert.equal(window.location.searchParams.get('from'), '2026-12-23T00:00:00Z')
   assert.equal(window.location.searchParams.get('to'), '2026-12-24T00:00:00Z')
@@ -981,10 +1100,8 @@ test('the overview says that its days are UTC days while another zone is selecte
   assert.deepEqual([...new Set(asked())], ['?from=2026-12-01&to=2026-12-22'])
 })
 
-const settle = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 260)) })
-
 test('a switch on the sessions tab keeps the session filters, and moves the hidden request filter when it is shown again', async t => {
-  t.mock.timers.enable({ apis: ['Date'], now: clock })
+  const settle = mockReadDelays(t, clock)
   const link = '/traces?view=sessions&range=today&from=2026-12-22T16%3A00%3A00Z&to=2026-12-23T16%3A00%3A00Z'
   const { page, calls } = await open(t, link, { answers, prefs: new Map([['tollarch-lang', 'en']]) })
   await settle()
@@ -1012,7 +1129,7 @@ for (const [name, picked, moved] of [
   ['12/19 – 12/20', ['2026-12-19', '2026-12-20'], ['2026-12-19T00:00:00Z', '2026-12-21T00:00:00Z']],
 ]) test('a switch of the zone keeps the period of the task sessions: ' + name, async t => {
   // It is the 23rd in UTC+8 and still the 22nd in UTC.
-  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-22T18:00:00Z') })
+  const settle = mockReadDelays(t, Date.parse('2026-12-22T18:00:00Z'))
   const { page, calls } = await open(t, '/traces?view=sessions', { answers, prefs: new Map([['tollarch-lang', 'en']]) })
   await settle()
   const [from, to] = picked
@@ -1052,7 +1169,7 @@ test('the member list needs no zone beside the same one', async t => {
 })
 
 test('the models page names the month that it counts', async t => {
-  t.mock.timers.enable({ apis: ['Date'], now: clock })
+  const settle = mockReadDelays(t, clock)
   const daily = { daily: [], month_timezone: 'Asia/Shanghai', by_capability: [{ capability: 'model:m', calls: 1, cost: { USD: 1.23 }, pending_cost_rows: 0 }] }
   const { page } = await open(t, '/connect', { answers: { ...answers, '/portal/api/usage/daily': daily }, prefs: new Map([['tollarch-lang', 'en']]) })
   await settle()
@@ -1060,7 +1177,7 @@ test('the models page names the month that it counts', async t => {
 })
 
 test('My usage says so when its month starts at another time than that of the limits', async t => {
-  t.mock.timers.enable({ apis: ['Date'], now: clock })
+  const settle = mockReadDelays(t, clock)
   const usage = { recent: [], matched: 0, month_start: '2026-11-30T16:00:00Z' }
   const { page } = await open(t, '/usage?range=month', { answers: { ...answers, '/portal/api/usage': usage }, prefs: new Map([['tollarch-lang', 'en']]) })
   await settle()
@@ -1071,14 +1188,14 @@ test('My usage says so when its month starts at another time than that of the li
 })
 
 test('the personal month on the models page says that it is the UTC month', async t => {
-  t.mock.timers.enable({ apis: ['Date'], now: clock })
+  const settle = mockReadDelays(t, clock)
   const { page } = await open(t, '/connect', { answers, prefs: new Map([['tollarch-lang', 'en']]) })
   await settle()
   assert.match(page.by('id', 'main').textContent, /No requests yet this month \(UTC\)/)
 })
 
 test('a list of events names its zone once', async t => {
-  t.mock.timers.enable({ apis: ['Date'], now: clock })
+  const settle = mockReadDelays(t, clock)
   const event = answers['/admin/api/stats/events'].events[0], change = answers['/admin/api/stats/health-history'].events[0]
   const { page } = await open(t, '/status', { prefs: new Map([['tollarch-lang', 'en']]), answers: { ...answers,
     '/admin/api/stats/events': { as_of: at, truncated: false, alerts: [], events: ['a', 'b', 'c'].map(request_id => ({ ...event, request_id })) },
@@ -1107,7 +1224,7 @@ for (const [name, link, bounds] of [
   // The bar wrote the days of the default period, which move to the other clock.
   ['the default period', '/traces', { from: '2026-12-17T00:00:00Z', day_start: null }],
 ]) test('with ' + name + ', a switch lets go of the bar that no longer exists', async t => {
-  t.mock.timers.enable({ apis: ['Date'], now: clock })
+  const settle = mockReadDelays(t, clock)
   const { page, calls } = await open(t, link, { answers, prefs: new Map([['tollarch-lang', 'en']]) })
   await settle()
   const asked = () => new URLSearchParams(calls.filter(c => c.path === '/admin/api/audit').at(-1).search)
@@ -1129,7 +1246,7 @@ test('a browser in UTC has one clock: no switch, and no note that days are UTC d
 })
 
 test('a request in My usage and its time are two buttons, side by side', async t => {
-  t.mock.timers.enable({ apis: ['Date'], now: clock })
+  const settle = mockReadDelays(t, clock)
   const { page } = await open(t, '/usage', { answers, prefs: new Map([['tollarch-lang', 'en']]) })
   await settle()
   const time = page.tags('time').find(n => n.textContent === '02:41:07').parentNode
@@ -1138,8 +1255,8 @@ test('a request in My usage and its time are two buttons, side by side', async t
 })
 
 test('the list of keys has one clock, and names the month it counts on a phone', async t => {
-  t.mock.timers.enable({ apis: ['Date'], now: clock })
-  const start = t.mock.method(globalThis, 'setInterval')
+  const settle = mockReadDelays(t, clock)
+  const start = globalThis.setInterval
   const keys = ['a', 'b', 'c'].map(id => ({ id, name: id, prefix: id, last_used: at, month: { calls: 0, cost: {}, pending_cost_rows: 0 } }))
   const { page } = await open(t, '/keys', { answers: { ...answers, '/portal/api/keys': { keys } }, prefs: new Map([['tollarch-lang', 'en']]) })
   await settle()
@@ -1163,6 +1280,7 @@ test('a failed comparison of page nodes names them and prints no page', async t 
 })
 
 test('System health counts a configured provider even without console accounts or routes', async t => {
+  const settle = mockReadDelays(t)
   const health_verdict = { state: 'insufficient_samples', from: at, to: at, provider_requests: 0, provider_failures: 0, failure_rate: 0,
     providers: [{ connection: 'file', name: 'File AI', from_config: true, state: 'untested', requests: 0, failures: 0, failure_rate: 0 }] }
   const { page } = await open(t, '/status', { prefs: new Map([['tollarch-lang', 'en']]), answers: { ...answers,
@@ -1227,6 +1345,7 @@ for (const overview of [false, true]) {
 }
 
 test('#795 System health counts one key problem and keeps working backups out of red', async t => {
+  const settle = mockReadDelays(t)
   const { page } = await open(t, '/status', { prefs: new Map([['tollarch-lang', 'en']]), answers: { ...answers,
     '/admin/api/stats/events': { ...answers['/admin/api/stats/events'], alerts: pausedModels } } })
   await settle()
@@ -1237,6 +1356,7 @@ test('#795 System health counts one key problem and keeps working backups out of
 })
 
 test('#795 an account with a backup for its only model keeps its impact line out of red on System health', async t => {
+  const settle = mockReadDelays(t)
   const { page } = await open(t, '/status', { prefs: new Map([['tollarch-lang', 'en']]), answers: { ...answers,
     '/admin/api/stats/events': { ...answers['/admin/api/stats/events'], alerts: [pausedModels.at(-1)] } } })
   await settle()
@@ -1382,7 +1502,7 @@ test('console shots cover every route and menu entry with the right role', async
 })
 
 test('the changes of state come in short pages, without a box that scrolls by itself', async t => {
-  t.mock.timers.enable({ apis: ['Date'], now: clock })
+  const settle = mockReadDelays(t, clock)
   const change = answers['/admin/api/stats/health-history'].events[0]
   let length = 12
   const { page } = await open(t, '/status', { prefs: new Map([['tollarch-lang', 'en']]), answers: { ...answers,
@@ -1402,6 +1522,7 @@ test('the changes of state come in short pages, without a box that scrolls by it
 })
 
 test('System health puts the alert first, titles a session by its person, and one refresh reads all of it', async t => {
+  const settle = mockReadDelays(t)
   let named = false
   const events = { ...answers['/admin/api/stats/events'], alerts: [{ connection: 'a', name: 'Lab', model: 'm', state: 'disabled', remaining_seconds: 0, direct_fails: false, fixed_names: [], backups: [{ connection: 'b', name: 'Peer' }], members_affected: false }] }
   const buckets = Array.from({ length: 60 }, () => ({ requests: 1, errors: 0, failovers: 0 }))
@@ -1429,6 +1550,7 @@ test('System health puts the alert first, titles a session by its person, and on
 })
 
 test('plugins page and report connection name each package and report load failure cause (#48)', async t => {
+  const later = mockReadDelays(t)
   let held = {
     revision: 0, unavailable: true, installed: {}, bindings: {}, managed: [],
     catalog: { configured: true, load_error: 'invalid_public_key', unreadable: 0, bad_signature: 0, rejected: 0, offers: [] },
