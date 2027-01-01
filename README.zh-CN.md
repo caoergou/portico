@@ -6,6 +6,8 @@
 
 [English](README.md) · [官网](https://tollarch.itseric.dev/zh/) · [打开演示](https://tollarch-demo.onrender.com) · [用 AI 部署](#用-ai-部署) · [本地体验](#体验-tollarch) · [文档](#文档)
 
+共享演示休眠后，首次打开可能要等一分钟。其他人能看到你的修改。数据定期重置。请勿输入真实密钥或个人信息。
+
 每家供应商只需接入一次，密钥留在网关里。同事在 Claude Code、Codex CLI 等工具里使用自己的 Tollarch 密钥。定时任务使用有负责人的服务账号。
 
 [![团队 AI 预算花在哪儿？跟着一笔请求查清费用。](docs/media/tollarch-cinetic-poster-zh.png)](https://tollarch.itseric.dev/media/tollarch-cinetic-intro-zh.mp4)
