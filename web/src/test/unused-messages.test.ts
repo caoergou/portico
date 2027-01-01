@@ -6,43 +6,60 @@ import { en } from "@/i18n/en"
 import { ERROR_CODES } from "@/pages/reference/errors"
 import { repoRoot, walk, webRoot } from "./source"
 
-function escape(text: string) {
-  return text.replace(/[.*+?^$(){}|[\]\\]/g, "\\$&")
-}
-
 function choices(type: ts.Type) {
   const members = type.isUnion() ? type.types : [type]
-  if (members.every((t) => t.isStringLiteral() || t.isNumberLiteral())) return members.map((t) => String(t.value))
+  if (members.every((t) => t.isStringLiteral() || t.isNumberLiteral())) return new Set(members.map((t) => String(t.value)))
 }
 
-type Slot = { values?: string[]; suffix: string }
+type Slot = { values?: Set<string>; suffix: string }
 
-function pattern(head: string, slots: Slot[], errorCodes: string[]) {
-  let source = escape(head)
-  for (const [i, slot] of slots.entries()) {
-    // ErrorCodeEntry.code is a string, but the reference page only iterates its catalog.
-    const values = slot.values ?? (head === "reference.err." && i === 0 ? errorCodes : undefined)
-    if (values) {
-      source += "(?:" + values.map(escape).join("|") + ")"
-    } else {
-      // Open-ended server values still need a named namespace.
-      if (!head.includes(".")) return
-      source += ".*"
+function matches(key: string, head: string, slots: Slot[], errorCodes: Set<string>) {
+  if (!key.startsWith(head)) return false
+  // Keep each possible end of the matched prefix. A finite slot can supply
+  // part or all of the namespace, even when adjacent slots have no separator.
+  let offsets = new Set([head.length])
+  for (const { values, suffix } of slots) {
+    const next = new Set<number>()
+    for (const start of offsets) {
+      const prefix = key.slice(0, start)
+      // The reference page only iterates its catalog despite code being a string.
+      const allowed = values ?? (prefix === "reference.err." ? errorCodes : undefined)
+      if (!allowed && prefix.indexOf(".") < 1) continue
+      for (let end = start; end <= key.length - suffix.length; end++) {
+        if (!key.startsWith(suffix, end)) continue
+        if (!allowed || allowed.has(key.slice(start, end))) next.add(end + suffix.length)
+      }
     }
-    source += escape(slot.suffix)
+    if (!next.size) return false
+    offsets = next
   }
-  return new RegExp("^" + source + "$")
+  return offsets.has(key.length)
 }
 
 it("narrows catalog lookups but keeps server values open", () => {
   const slot = [{ suffix: "" }]
-  const codes = ["listed", "example.code"]
-  const catalog = pattern("reference.err.", slot, codes)
-  expect(catalog?.test("reference.err.listed")).toBe(true)
-  expect(catalog?.test("reference.err.retired")).toBe(false)
-  expect(catalog?.test("reference.err.exampleXcode")).toBe(false)
-  expect(pattern("request.stage.", slot, codes)?.test("request.stage.new_stage")).toBe(true)
-  expect(pattern("", slot, codes)).toBeUndefined()
+  const codes = new Set(["listed", "example.code"])
+  expect(matches("reference.err.listed", "reference.err.", slot, codes)).toBe(true)
+  expect(matches("reference.err.retired", "reference.err.", slot, codes)).toBe(false)
+  expect(matches("reference.err.exampleXcode", "reference.err.", slot, codes)).toBe(false)
+  expect(matches("request.stage.new_stage", "request.stage.", slot, codes)).toBe(true)
+  expect(matches("unrelated.key", "", slot, codes)).toBe(false)
+})
+
+it("accepts only the namespaces built by the finite slots before a server value", () => {
+  const codes = new Set(["listed"])
+  const server = { suffix: "" }
+  const group = { values: new Set(["state"]), suffix: "." }
+  const mixed = { values: new Set(["state.", "bare", "reference.err."]), suffix: "" }
+  const ready = { values: new Set(["ready"]), suffix: "" }
+  expect(matches("state.ready", "", [group, server], codes)).toBe(true)
+  expect(matches("other.ready", "", [group, server], codes)).toBe(false)
+  expect(matches("state.ready", "", [mixed, ready], codes)).toBe(true)
+  expect(matches("state.other", "", [mixed, ready], codes)).toBe(false)
+  expect(matches("state.other", "", [mixed, server], codes)).toBe(true)
+  expect(matches("bare.other", "", [mixed, server], codes)).toBe(false)
+  expect(matches("reference.err.listed", "", [mixed, server], codes)).toBe(true)
+  expect(matches("reference.err.retired", "", [mixed, server], codes)).toBe(false)
 })
 
 it("every message has a consumer outside the dictionaries", () => {
@@ -57,7 +74,7 @@ it("every message has a consumer outside the dictionaries", () => {
   const program = ts.createProgram(files, { ...options, allowJs: true })
   const checker = program.getTypeChecker()
   const missing = new Set<string>(Object.keys(en))
-  const errorCodes = ERROR_CODES.map(({ code }) => code)
+  const errorCodes = new Set(ERROR_CODES.map(({ code }) => code))
   const templates: ts.TemplateExpression[] = []
 
   // Keys also travel through arrays, maps and helpers before reaching t().
@@ -71,16 +88,13 @@ it("every message has a consumer outside the dictionaries", () => {
   for (const template of templates) {
     const head = template.head.text
     const parts = template.templateSpans.map((span) => span.literal.text)
-    if (!head && !parts.some(Boolean)) continue
     const candidates = [...missing].filter((key) => key.startsWith(head) && parts.every((part) => key.includes(part)))
     if (!candidates.length) continue
     const slots = template.templateSpans.map(({ expression, literal }) => ({
       values: choices(checker.getNonNullableType(checker.getTypeAtLocation(expression))),
       suffix: literal.text,
     }))
-    const match = pattern(head, slots, errorCodes)
-    if (!match) continue
-    for (const key of candidates) if (match.test(key)) missing.delete(key)
+    for (const key of candidates) if (matches(key, head, slots, errorCodes)) missing.delete(key)
   }
   expect([...missing].sort()).toEqual([])
 }, 60_000)
