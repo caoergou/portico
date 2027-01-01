@@ -8,6 +8,7 @@ import (
 	"io"
 	"log"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"runtime"
@@ -392,6 +393,66 @@ func TestMeterSinksKeepUnknownApartFromZero(t *testing.T) {
 		if _, ok := unknown["cost_incomplete"]; ok || known["cost_incomplete"] != "true" {
 			t.Errorf("%T: cost_incomplete is %q and %q", sink, unknown["cost_incomplete"], known["cost_incomplete"])
 		}
+	}
+}
+
+func TestMeterDispatcherIsolatesSinkAttributes(t *testing.T) {
+	for name, attrs := range map[string]map[string]string{
+		"nil":       nil,
+		"empty":     {},
+		"populated": {"region": "east", "source": "gateway"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			want := maps.Clone(attrs)
+			zero, count, cache, cost := int64(0), int64(4), int64(1), int64(15)
+			event := MeterEvent{
+				RequestID: "r1", OccurredAt: time.Unix(123, 456), LatencyMS: 12, Attributes: attrs,
+				InputTokens: &zero, OutputTokens: &count, CacheWrite: &cache, CostMicros: &cost,
+			}
+			var order []string
+			kept := make(map[string]map[string]string)
+			sink := func(id string) MeterSink {
+				return meterSinkFunc{id: id, fn: func(_ context.Context, got MeterEvent) error {
+					order = append(order, id)
+					if (got.Attributes == nil) != (want == nil) || !maps.Equal(got.Attributes, want) {
+						t.Errorf("%s received attributes %#v, want %#v", id, got.Attributes, want)
+					}
+					if got.RequestID != event.RequestID || got.OccurredAt != event.OccurredAt || got.LatencyMS != event.LatencyMS ||
+						got.InputTokens != &zero || got.OutputTokens != &count || got.CacheRead != nil || got.CacheWrite != &cache || got.CostMicros != &cost {
+						t.Errorf("%s received different event metadata or read-only counts", id)
+					}
+					if got.Attributes != nil {
+						kept[id] = got.Attributes
+						got.Attributes["region"] = id
+						got.Attributes["private"] = id
+						delete(got.Attributes, "source")
+					}
+					switch id {
+					case "first":
+						return errors.New("sink unavailable")
+					case "second":
+						panic("sink failed")
+					}
+					return nil
+				}}
+			}
+			d := NewMeterDispatcher(1, 1, sink("first"), nil, sink("second"), sink("last"), nil)
+			accepted := d.Emit(event)
+			if abandoned := d.Close(); !accepted || abandoned != 0 || d.Dropped() != 0 || d.Errors() != 2 {
+				t.Fatalf("accepted=%t abandoned=%d dropped=%d errors=%d", accepted, abandoned, d.Dropped(), d.Errors())
+			}
+			if strings.Join(order, ",") != "first,second,last" || !maps.Equal(attrs, want) {
+				t.Errorf("delivery order %v, caller attributes %#v", order, attrs)
+			}
+			if zero != 0 || count != 4 || cache != 1 || cost != 15 {
+				t.Errorf("read-only values changed to %d, %d, %d, %d", zero, count, cache, cost)
+			}
+			for id, retained := range kept {
+				if retained["private"] != id {
+					t.Errorf("%s retained another sink's attributes: %#v", id, retained)
+				}
+			}
+		})
 	}
 }
 
