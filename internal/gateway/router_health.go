@@ -140,16 +140,6 @@ func (g *Gateway) SetRouterClock(now func() time.Time) {
 	rs.now = now
 }
 
-// DeploymentWeight returns the configured Smooth WRR weight for id (default 1).
-func (g *Gateway) DeploymentWeight(id string) int {
-	rows := g.channels.snapshot()
-	rs := g.router()
-	rs.mu.Lock()
-	defer rs.mu.Unlock()
-	rs.syncChannelWeightsLocked(rows)
-	return rs.deploymentWeightLocked(id)
-}
-
 func (rs *routerState) syncChannelWeightsLocked(rows []Channel) {
 	if len(rows) == 0 && len(rs.persistedWeights) == 0 {
 		return
