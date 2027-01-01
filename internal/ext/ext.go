@@ -209,6 +209,7 @@ type Snapshot struct {
 	streamXforms    []streamTransformEntry
 	modules         []Module
 
+	unpublished atomic.Bool
 	refs        atomic.Int64
 	cleanupOnce sync.Once
 	cleanupErr  error
@@ -217,7 +218,8 @@ type Snapshot struct {
 
 func newSnapshot(modules []Module) *Snapshot {
 	s := &Snapshot{modules: append([]Module(nil), modules...)}
-	s.refs.Store(1) // owned by Pipeline until replaced
+	s.refs.Store(1) // transferred to one Pipeline on the first Swap
+	s.unpublished.Store(true)
 	return s
 }
 
@@ -273,7 +275,7 @@ type Pipeline struct {
 // NewPipeline creates a Pipeline initialized with an empty Snapshot.
 func NewPipeline() *Pipeline {
 	p := &Pipeline{}
-	p.cur.Store(newSnapshot(nil))
+	_ = p.Swap(nil)
 	return p
 }
 
@@ -301,12 +303,19 @@ func (p *Pipeline) Acquire() (*Snapshot, func()) {
 
 // Swap atomically replaces the active Snapshot. The previous Snapshot's modules
 // are cleaned up only after its last in-flight reference is released.
+// Pass a fresh snapshot from Builder.Build or nil to reset the pipeline.
+// A snapshot can be installed only once, even across different pipelines.
 func (p *Pipeline) Swap(next *Snapshot) error {
 	if p == nil {
 		return errors.New("ext: nil pipeline")
 	}
 	if next == nil {
 		next = newSnapshot(nil)
+	}
+	// A retired snapshot may still have request references. They do not
+	// confer ownership of the original reference on another pipeline.
+	if !next.unpublished.CompareAndSwap(true, false) {
+		return errors.New("ext: swap requires a fresh snapshot")
 	}
 	prev := p.cur.Swap(next)
 	if prev != nil {
