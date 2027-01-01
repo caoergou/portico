@@ -441,12 +441,14 @@ func (g *Gateway) audit(ctx context.Context, f auditFilter) (auditPage, error) {
 			return
 		}
 		if f.finds(r, names) {
-			if !matchesFunding(whole, f.funding, f.subscription) {
+			// Match and total only the selected account's attempt. Keep
+			// the full request for the record and its CSV export.
+			if !matchesFunding(r, f.funding, f.subscription) {
 				return
 			}
-			measures := subscriptionMeasures(whole, f.subscription)
+			measures := subscriptionMeasures(r, f.subscription)
 			if f.cost != "" {
-				if f.subscription != "" {
+				if f.subscription != "" && f.attemptAccount == "" {
 					r = measures
 					r.Attempts = nil
 					for _, a := range whole.Attempts {
@@ -479,13 +481,7 @@ func (g *Gateway) audit(ctx context.Context, f auditFilter) (auditPage, error) {
 			if f.inWindow(whole.Time) {
 				funding.add(measures, false)
 			}
-			// Count estimates on the same selection as the cost filter. A
-			// refusal by one account cannot inherit a backup's estimate.
-			selected := r
-			if f.subscription != "" {
-				selected = measures
-			}
-			estimated := selected.CostEstimated && costVerdict(selected) == costEstimated
+			estimated := measures.CostEstimated && costVerdict(measures) == costEstimated
 			all = append(all, auditMatch{ref, r.Time, auditResult(whole, f.attemptAccount), estimated})
 		} else if unread && usagePrincipalKind(r.PrincipalKind, r.User) == access.PrincipalKindService {
 			incomplete = true

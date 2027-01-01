@@ -283,3 +283,35 @@ func useRecordedLedgerForExport(t *testing.T, e *env) {
 		}
 	}
 }
+
+func TestEstimatedCostFundingByAccount(t *testing.T) {
+	eachLedger(t, func(t *testing.T, e *env) {
+		row := estimateRows()[1]
+		row.Attempts[0].ConnectionID = "backup"
+		plan := &meter.FundingSource{Mode: "subscription_quota", SubscriptionID: "sub_0123456789abcdef0123456789abcdef"}
+		row.Attempts[0].Funding = plan
+		first := meter.Attempt{Status: "error", HTTPStatus: 429, ConnectionID: "first", Funding: plan}
+		row.Attempts = append([]meter.Attempt{first}, row.Attempts...)
+		recordRequests(t, e, row)
+		for _, q := range []string{"attempt_account=first", "attempt_account=first&subscription=" + plan.SubscriptionID, "attempt_account=first&subscription=" + plan.SubscriptionID + "&cost=not_billed", "subscription=" + plan.SubscriptionID + "&cost=estimated"} {
+			code, _, raw := e.do("GET", "/admin/api/audit?"+q, "ka", nil)
+			var got struct {
+				Matched int
+				Summary estimateCount
+				Funding []estimateCount
+				Rows    []estimateRecord
+			}
+			if err := json.Unmarshal([]byte(raw), &got); err != nil || code != 200 || got.Matched != 1 || len(got.Funding) != 1 || len(got.Rows) != 1 || !got.Rows[0].Estimated {
+				t.Errorf("%s: HTTP %d, matched %d, funding %d, records %+v, %v", q, code, got.Matched, len(got.Funding), got.Rows, err)
+				continue
+			}
+			want := 0
+			if !strings.Contains(q, "attempt_account") {
+				want = 1
+			}
+			if got.Summary.Estimated != want || got.Funding[0].Estimated != want {
+				t.Errorf("%s: summary %d, funding %d estimates, want %d", q, got.Summary.Estimated, got.Funding[0].Estimated, want)
+			}
+		}
+	})
+}
