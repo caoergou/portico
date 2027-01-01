@@ -100,3 +100,28 @@ func TestEstimatedZeroSettlement(t *testing.T) {
 		})
 	}
 }
+
+func TestEstimatedZeroNeedsOutputAfterRefusal(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		firstByte *int64
+		want      bool
+	}{
+		{"inline refusal", nil, false},
+		{"interrupted after output", new(int64), true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := Attempt{Status: "error", HTTPStatus: 200, FailureClass: "overloaded", FirstByteMS: tc.firstByte}
+			r := Row{Status: "error", Capability: "model:m", Microdollars: new(int64), PriceSource: "rate_card", Currency: "USD", CostEstimated: true, Attempts: []Attempt{a}}
+			s := AttemptSettlement{Status: r.Status, Microdollars: r.Microdollars, PriceSource: r.PriceSource, Currency: r.Currency, CostEstimated: true, Attempts: r.Attempts}
+			// A direct record with no quantities on a 200 stays pending.
+			if direct := RecordedRow(r); direct.CostEstimated || !direct.CostPending {
+				t.Errorf("incomplete direct record: estimated=%t pending=%t", direct.CostEstimated, direct.CostPending)
+			}
+			ev := RecordedSettlement(AttemptIntent{Capability: r.Capability}, s)
+			if ev.CostEstimated != tc.want || ev.CostPending || ev.Microdollars == nil || *ev.Microdollars != 0 {
+				t.Errorf("wrong zero verdict: estimated=%t pending=%t", ev.CostEstimated, ev.CostPending)
+			}
+		})
+	}
+}

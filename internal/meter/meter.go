@@ -342,7 +342,7 @@ func canMarkEstimate(micros int64, status, source string, dims []Dim, attempts [
 		return true
 	}
 	return slices.ContainsFunc(attempts, func(a Attempt) bool {
-		return len(a.Dims) > 0 || a.HTTPStatus >= 200 && a.HTTPStatus < 300
+		return len(a.Dims) > 0 || a.HTTPStatus >= 200 && a.HTTPStatus < 300 && a.FirstByteMS != nil
 	})
 }
 
