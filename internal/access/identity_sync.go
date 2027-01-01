@@ -152,20 +152,3 @@ func (s *Service) applyOIDCClaims(p *Principal, claims []string, session bool) {
 	p.oidcAdminChecked = true
 	p.oidcAdmin = m.admin
 }
-
-func (s *Service) applyOIDCAssignment(p *Principal, session bool) error {
-	oidc := s.cfg.OIDC
-	if oidc == nil || oidc.GroupsClaim == "" {
-		return nil
-	}
-	st := s.activeStore()
-	if st == nil {
-		return nil
-	}
-	claims, err := readOIDCGroupClaims(context.Background(), st.sql.readDB(), p.User)
-	if err != nil {
-		return unreadable("groups from sign-in", err)
-	}
-	s.applyOIDCClaims(p, claims, session)
-	return nil
-}

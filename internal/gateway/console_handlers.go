@@ -1201,19 +1201,6 @@ func (g *Gateway) recordConsoleEvent(w http.ResponseWriter, r *http.Request, ev 
 	return err
 }
 
-// auditPersonName names a member for the change history. The change is already
-// saved, so a failed lookup is logged and the record is written without a name.
-func (g *Gateway) auditPersonName(ctx context.Context, user string) string {
-	if g.Access == nil || g.Access.Store() == nil {
-		return ""
-	}
-	name, err := g.Access.PrincipalName(ctx, user)
-	if err != nil {
-		slog.Error("could not read a member name for the change history", "err", err)
-	}
-	return name
-}
-
 // grantTargetName is "" without a member name: the page then finds the member by ID.
 func grantTargetName(person, capability string) string {
 	if person == "" || capability == "" {

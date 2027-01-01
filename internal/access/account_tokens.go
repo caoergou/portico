@@ -441,11 +441,6 @@ func (s *SQLiteStore) AccountTokenInfo(ctx context.Context, digest, kind string,
 	return out, nil
 }
 
-func (s *SQLiteStore) RedeemAccountToken(ctx context.Context, digest, kind, hash, requestID string, now time.Time) error {
-	_, _, err := s.RedeemAccountTokenWithSession(ctx, digest, kind, hash, "", requestID, now)
-	return err
-}
-
 func (s *SQLiteStore) RedeemAccountTokenWithSession(ctx context.Context, digest, kind, hash, displayName, requestID string, now time.Time) (redeemedUser, sessionVersion string, err error) {
 	err = s.WithTx(ctx, func(tx *sql.Tx) error {
 		var target, groups string

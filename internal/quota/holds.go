@@ -119,15 +119,3 @@ func ReleaseHoldTx(ctx context.Context, tx *sql.Tx, user, requestID string, now 
 
 // deleteOldReleases removes the marks of holds that an administrator released.
 const deleteOldReleases = `DELETE FROM quota_released WHERE released_at <= ?`
-
-// releasedTx refuses a request whose hold an administrator released.
-func releasedTx(ctx context.Context, tx *sql.Tx, requestID string) error {
-	var released bool
-	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM quota_released WHERE request_id=?)`, requestID).Scan(&released); err != nil {
-		return err
-	}
-	if released {
-		return ErrReservationReleased
-	}
-	return nil
-}
