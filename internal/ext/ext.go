@@ -251,11 +251,10 @@ func (s *Snapshot) Acquire() func() {
 // Recover one module at a time so the others still run. A panic value can
 // contain private data and must not reach the host's cleanup callback.
 func cleanupModule(m Module) (err error) {
-	defer func() {
-		if recover() != nil {
-			err = errModuleCleanupPanicked
-		}
-	}()
+	// With GODEBUG=panicnil=1 even a recovered panic can yield nil.
+	// Only a normal return from Cleanup replaces the failure.
+	err = errModuleCleanupPanicked
+	defer func() { _ = recover() }()
 	return m.Cleanup()
 }
 

@@ -131,3 +131,30 @@ func TestModuleCleanupOnBuildFailure(t *testing.T) {
 		})
 	}
 }
+
+type nilPanicModule struct{ testModule }
+
+func (*nilPanicModule) Cleanup() error { panic(nil) }
+
+func TestModuleCleanupReportsNilPanic(t *testing.T) {
+	for _, mode := range []string{"panicnil=0", "panicnil=1"} {
+		t.Run(mode, func(t *testing.T) {
+			t.Setenv("GODEBUG", mode)
+			var reported error
+			s, err := NewBuilder(&nilPanicModule{}).OnCleanup(func(err error) {
+				reported = err
+			}).Build(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			p := NewPipeline()
+			if err := p.Swap(s); err != nil {
+				t.Fatal(err)
+			}
+			p.Close()
+			if !errors.Is(reported, errModuleCleanupPanicked) {
+				t.Fatalf("cleanup callback received %v, want the fixed panic error", reported)
+			}
+		})
+	}
+}
