@@ -15,8 +15,7 @@ import (
 
 func TestUXWave1PortalSharedPoolPauseUsageAndRedirect(t *testing.T) {
 	e := limitsFixture(t)
-	now := time.Now().UTC()
-	e.g.SetRouterClock(func() time.Time { return now })
+	now := midMonth(e)
 
 	// 1. 验证 /portal 与 /portal/ 302 重定向到 /，且 /portal/api/* 仍受路由保护。
 	for _, p := range []string{"/portal", "/portal/"} {
