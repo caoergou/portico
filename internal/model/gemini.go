@@ -334,6 +334,7 @@ func relayGemini(r io.Reader, w http.ResponseWriter, statusCode int, srcHeader h
 		return err
 	}
 	err := readSSE(tracker, 32<<20, func(data, frame []byte) (bool, error) {
+		report.observeStreamReceipt(ProtocolGemini, data)
 		if len(data) == 0 {
 			// 首字节前不透传空注释帧，确保首帧前断流不提前向客户端提交 200 状态码。
 			if !wroteClient {

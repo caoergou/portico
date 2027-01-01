@@ -1,0 +1,93 @@
+package model
+
+import (
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/caoergou/tollarch/internal/pricing"
+)
+
+func TestStreamReceiptGuard(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		protocol Protocol
+		frame    string
+		allow    bool
+	}{
+		{"absent", ProtocolChat, `{"choices":[{"delta":{"content":"ok"}}]}`, true},
+		{"null", ProtocolChat, `{"choices":[],"usage":null}`, true},
+		{"empty", ProtocolChat, `{"choices":[],"usage":{}}`, true},
+		{"reported zero", ProtocolChat, `{"choices":[],"usage":{"prompt_tokens":0}}`, true},
+		{"negative", ProtocolChat, `{"choices":[],"usage":{"completion_tokens":-1}}`, false},
+		{"fraction", ProtocolChat, `{"choices":[{"usage":{"prompt_tokens":0.1}}]}`, false},
+		{"unknown", ProtocolChat, `{"choices":[],"usage":{"credits":2}}`, false},
+		{"mixed units", ProtocolChat, `{"choices":[],"usage":{"prompt_tokens":2,"credits":3}}`, false},
+		{"escaped key", ProtocolChat, `{"\u0075sage":{"prompt_tokens":-2}}`, false},
+		{"broken object", ProtocolChat, `{"usage":{"prompt_tokens":3`, false},
+		{"duplicate", ProtocolChat, `{"choices":[],"usage":{"completion_tokens":-2,"completion_tokens":3}}`, false},
+		{"impossible cache", ProtocolChat, `{"choices":[],"usage":{"prompt_tokens":2,"cached_tokens":3}}`, false},
+		{"partial message", ProtocolMessages, `{"type":"message_start","message":{"id":"m","usage":{"input_tokens":7}}}`, true},
+		{"unknown message", ProtocolMessages, `{"type":"message_start","message":{"id":"m","usage":{"credits":2}}}`, false},
+		{"broken string", ProtocolMessages, `{"type":"message_delta","usage":{"output_tokens":"?"}}`, false},
+		{"partial response", ProtocolResponses, `{"type":"response.created","response":{"id":"r","status":"in_progress","usage":{"input_tokens":7}}}`, true},
+		{"bad response", ProtocolResponses, `{"type":"response.created","response":{"usage":{"output_tokens":null}}}`, false},
+		{"partial Gemini", ProtocolGemini, `{"usageMetadata":{"promptTokenCount":8}}`, true},
+		{"overflow Gemini", ProtocolGemini, `{"usageMetadata":{"promptTokenCount":9007199254740992}}`, false},
+		{"overflow sum", ProtocolGemini, `{"usageMetadata":{"promptTokenCount":1,"thoughtsTokenCount":1,"candidatesTokenCount":9007199254740991}}`, false},
+		{"unknown Gemini", ProtocolGemini, `{"usageMetadata":{"credits":1}}`, false},
+	} {
+		for _, path := range []string{"relay", "codec"} {
+			t.Run(tc.name+"/"+path, func(t *testing.T) {
+				ctx, report := ObserveExchange(t.Context(), false)
+				r := strings.NewReader("data: " + tc.frame + "\n\n")
+				w := httptest.NewRecorder()
+				var u pricing.Usage
+				if path == "codec" {
+					codec, _ := LookupProtocolCodec(tc.protocol)
+					state := &IRCodecState{OriginProtocol: ProtocolChat, TargetProtocol: tc.protocol, Stream: true}
+					u, _ = codec.DecodeStream(ctx, r, state, func(CanonicalStreamEvent) error { return nil })
+				} else {
+					switch tc.protocol {
+					case ProtocolChat:
+						u, _ = relayWithHooks(report, r, w, nil, string(tc.protocol), "")
+					case ProtocolMessages:
+						u, _ = readMessagesStreamWithReport(r, report, func(messageEvent, []byte) error { return nil })
+					case ProtocolResponses:
+						u, _ = relayResponsesWithHooks(report, r, w, false, nil, "")
+					case ProtocolGemini:
+						u, _ = relayGemini(r, w, 200, nil, report)
+					}
+				}
+				if got := report.CanEstimateStreamUsage(u); got != tc.allow {
+					t.Errorf("allow estimate=%v, want %v", got, tc.allow)
+				}
+			})
+		}
+	}
+}
+
+func TestStreamReceiptGuardUntrusted(t *testing.T) {
+	ctx, report := ObserveExchange(t.Context(), false)
+	codec, _ := LookupProtocolCodec(ProtocolMessages)
+	state := &IRCodecState{OriginProtocol: ProtocolChat, TargetProtocol: ProtocolMessages, Stream: true}
+	// The cross-protocol decoder rejects message_start without a message ID.
+	r := strings.NewReader("data: " + `{"type":"message_start","message":{"usage":{"input_tokens":7}}}` + "\n\n")
+	u, err := codec.DecodeStream(ctx, r, state, func(CanonicalStreamEvent) error { return nil })
+	if err == nil || report.CanEstimateStreamUsage(u) {
+		t.Fatal("a discarded input receipt must not be replaced by an estimate")
+	}
+}
+
+func TestStreamReceiptGuardSplit(t *testing.T) {
+	_, report := ObserveExchange(t.Context(), false)
+	report.observeStreamReceipt(ProtocolChat, []byte(`{"usage":{"prompt_tokens":4}}`))
+	report.observeStreamReceipt(ProtocolChat, []byte(`{"usage":{"cached_tokens":9}}`))
+	if report.CanEstimateStreamUsage(pricing.Usage{"input_tokens": 4, "cache_read_tokens": 9}) {
+		t.Fatal("an impossible cumulative cache split allowed an estimate")
+	}
+	report.observeStreamReceipt(ProtocolChat, []byte(`{"usage":{"prompt_tokens":10}}`))
+	if report.CanEstimateStreamUsage(pricing.Usage{"input_tokens": 1, "cache_read_tokens": 9}) {
+		t.Fatal("a subsequent snapshot must not re-enable estimation")
+	}
+}

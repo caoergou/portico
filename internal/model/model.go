@@ -121,7 +121,7 @@ func Proxy(ctx context.Context, m *manifest.Manifest, upstreamModel string, body
 		return usage, resp.StatusCode, err
 	}
 	w.WriteHeader(resp.StatusCode)
-	usage, err := relayWithHooks(resp.Body, w, m, "openai-chat", upstreamModel)
+	usage, err := relayWithHooks(searchReport(ctx), resp.Body, w, m, "openai-chat", upstreamModel)
 	if err != nil {
 		_, _ = io.WriteString(w, chatStreamError)
 	}
@@ -225,6 +225,7 @@ type failureReceipt[T failureCounts] struct {
 
 	// Nested and repeated usage objects belong to the same receipt.
 	damagedReadInEnvelope bool
+	requireKnownUnits     bool
 }
 
 // Visit every member in wire order. Decoding straight into a map would
@@ -321,6 +322,14 @@ func (r *failureReceipt[T]) counts(raw json.RawMessage, frame, total reflect.Val
 			}
 			mergeReceiptCount(total.Field(i).Addr().Interface().(**float64), n)
 			return
+		}
+		if r.requireKnownUnits {
+			// Stream estimates cannot fill in an unsupported dimension.
+			// An aggregate on its own is not an input or output count.
+			var n *float64
+			if (name != "total_tokens" && name != "totalTokenCount") || json.Unmarshal(value, &n) != nil || !validCount(n) {
+				r.unknown = true
+			}
 		}
 	})
 	return found, nonempty, badDetails
@@ -593,13 +602,14 @@ const chatStreamError = "data: {\"error\":{\"type\":\"upstream_error\",\"message
 
 // relay copies an SSE stream and captures the usage object from any chunk.
 func relay(r io.Reader, w http.ResponseWriter) (pricing.Usage, error) {
-	return relayWithHooks(r, w, nil, "", "")
+	return relayWithHooks(nil, r, w, nil, "", "")
 }
 
-func relayWithHooks(r io.Reader, w http.ResponseWriter, m *manifest.Manifest, protocol, upstreamModel string) (pricing.Usage, error) {
+func relayWithHooks(report *Exchange, r io.Reader, w http.ResponseWriter, m *manifest.Manifest, protocol, upstreamModel string) (pricing.Usage, error) {
 	fl, _ := w.(http.Flusher)
 	var usage openAIUsage
 	err := readSSE(r, 4<<20, func(data, frame []byte) (bool, error) {
+		report.observeStreamReceipt(ProtocolChat, data)
 		done := bytes.Equal(bytes.TrimSpace(data), []byte("[DONE]"))
 		if len(data) > 0 && !done {
 			normData, normFrame, hookErr := ApplySupplierStreamFrameHooks(m, protocol, upstreamModel, data, frame)
