@@ -42,14 +42,14 @@ func checkKeysSurvive(t *testing.T, e *env, away func(t *testing.T), back func(t
 		r.Header.Set("Content-Type", "application/json")
 		r.AddCookie(signedIn)
 		w := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, r)
+		e.requestHandler().ServeHTTP(w, r)
 		return w
 	}
 	readable := func(when string) {
 		t.Helper()
 		before := sent.Load()
 		for _, key := range []string{"kb", stored} {
-			if w := actionableRequest(e.g.Handler(), retryFormats[0].path, key, "en", retryFormats[0].body); w.Code != 200 {
+			if w := actionableRequest(e.requestHandler(), retryFormats[0].path, key, "en", retryFormats[0].body); w.Code != 200 {
 				t.Fatalf("%s: %d %s", when, w.Code, w.Body)
 			}
 		}
@@ -58,7 +58,7 @@ func checkKeysSurvive(t *testing.T, e *env, away func(t *testing.T), back func(t
 		}
 		for _, f := range retryFormats {
 			for name, key := range map[string]string{"revoked": revoked, "unknown": unknown} {
-				w := actionableRequest(e.g.Handler(), f.path, key, "en", f.body)
+				w := actionableRequest(e.requestHandler(), f.path, key, "en", f.body)
 				if w.Code != 401 {
 					t.Fatalf("%s, %s key, %s: %d %s", when, name, f.api, w.Code, w.Body)
 				}
@@ -76,7 +76,7 @@ func checkKeysSurvive(t *testing.T, e *env, away func(t *testing.T), back func(t
 	for _, f := range retryFormats {
 		for name, key := range map[string]string{"configured": "kb", "stored": stored, "revoked": revoked, "unknown": unknown} {
 			t.Run(string(f.api)+"/"+name, func(t *testing.T) {
-				w := actionableRequest(e.g.Handler(), f.path, key, "en", f.body)
+				w := actionableRequest(e.requestHandler(), f.path, key, "en", f.body)
 				unreadableAnswer(t, w)
 				checkRetryHeaders(t, w, "true", "")
 			})
@@ -86,7 +86,7 @@ func checkKeysSurvive(t *testing.T, e *env, away func(t *testing.T), back func(t
 		r := httptest.NewRequest("GET", path, nil)
 		r.Header.Set("Authorization", "Bearer "+stored)
 		w := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, r)
+		e.requestHandler().ServeHTTP(w, r)
 		unreadableAnswer(t, w)
 	}
 	for _, c := range [][2]string{
@@ -103,7 +103,7 @@ func checkKeysSurvive(t *testing.T, e *env, away func(t *testing.T), back func(t
 		r := httptest.NewRequest("GET", "/admin/api/service-accounts", nil)
 		r.Header.Set("Authorization", "Bearer "+key)
 		w := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, r)
+		e.requestHandler().ServeHTTP(w, r)
 		if w.Code != 503 {
 			t.Errorf("service accounts with the %s key: HTTP %d %s", name, w.Code, w.Body)
 		}
@@ -126,7 +126,7 @@ func checkSignOut(t *testing.T, e *env, session *http.Cookie, want int) {
 		r.Header.Set("Content-Type", "application/json")
 		r.AddCookie(session)
 		w := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, r)
+		e.requestHandler().ServeHTTP(w, r)
 		cookies := w.Result().Cookies()
 		if w.Code != status || status == 503 && !strings.Contains(w.Body.String(), `"session_not_ended"`) {
 			t.Errorf("sign-out from %s: HTTP %d, want %d: %s", origin, w.Code, status, w.Body)
