@@ -338,22 +338,18 @@ func (b *Builder) Build(ctx context.Context) (*Snapshot, error) {
 	if len(b.errList) > 0 {
 		return nil, errors.Join(b.errList...)
 	}
-	var provisioned []Module
-	for _, m := range b.snap.modules {
+	// Format the original failure before rollback can discard a module's ID.
+	// Only a successful Provision puts the module in the cleanup list.
+	for i, m := range b.snap.modules {
 		if m == nil {
 			continue
 		}
 		if err := m.Provision(ctx); err != nil {
-			for i := len(provisioned) - 1; i >= 0; i-- {
-				_ = provisioned[i].Cleanup()
-			}
+			defer cleanupModules(b.snap.modules[:i])
 			return nil, fmt.Errorf("ext: provision module %q: %w", m.ID(), err)
 		}
-		provisioned = append(provisioned, m)
 		if err := m.Validate(); err != nil {
-			for i := len(provisioned) - 1; i >= 0; i-- {
-				_ = provisioned[i].Cleanup()
-			}
+			defer cleanupModules(b.snap.modules[:i+1])
 			return nil, fmt.Errorf("ext: validate module %q: %w", m.ID(), err)
 		}
 	}
