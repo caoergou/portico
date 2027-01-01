@@ -2094,6 +2094,9 @@ for (const events of [[failure('a')], []]) {
 
 test('a panel that closes leaves an empty surface at once, and the next record never waits for it', async t => {
   const { SidePanel, usePanelAddress } = await load('components/side-panel.tsx');
+  // Mount copies the timers to window. Keep Radix focus and the 150 ms exit on the same clock.
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const advance = ms => act(async () => t.mock.timers.tick(ms));
   const ui = await mount(t, null);
   keySheetHost(t, ui);
   panelHistory(ui.win, '/usage');
@@ -2115,16 +2118,18 @@ test('a panel that closes leaves an empty surface at once, and the next record n
   assert.equal(closing().textContent, '');
   assert.match(closing().getAttribute('class'), /pointer-events-none.*motion-reduce:hidden/);
   assert.doesNotMatch(ui.doc.body.textContent, /secret|Title/);
-  await later(5);
+  await advance(5);
   assert.ok(ui.doc.activeElement === ui.el.by('data-testid', 'row'), 'the focus does not wait for the end');
   assert.ok(closing());
   await open('b');
   assert.ok(!closing(), 'the next record replaces it');
   assert.match(openPanel(ui).textContent, /secret-b/);
-  await later(250);
+  await advance(250);
   assert.match(openPanel(ui).textContent, /secret-b/);
-  await goBack(ui);
-  await later(250);
+  await act(async () => ui.win.history.back());
+  await advance(149);
+  assert.ok(closing());
+  await advance(1);
   assert.ok(!closing());
 });
 
