@@ -612,7 +612,7 @@ func TestModelRequestClientReachesUsageAndTrace(t *testing.T) {
 			req.Header.Set("Content-Type", "application/json")
 			req.Header.Set("User-Agent", tc.userAgent)
 			rec := httptest.NewRecorder()
-			e.g.Handler().ServeHTTP(rec, req)
+			e.requestHandler().ServeHTTP(rec, req)
 			e.g.Bus.Wait()
 			id := rec.Header().Get("X-Tollarch-Request-Id")
 			rows := mustLedgerRecent(t, e.g.Ledger, "bob", 1)

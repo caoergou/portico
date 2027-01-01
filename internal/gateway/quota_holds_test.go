@@ -240,7 +240,7 @@ func TestCanceledRequestHoldByCause(t *testing.T) {
 				req.Header.Set("Authorization", "Bearer kb")
 				req.Header.Set("Content-Type", "application/json")
 				rec := httptest.NewRecorder()
-				e.g.Handler().ServeHTTP(rec, req)
+				e.requestHandler().ServeHTTP(rec, req)
 				if hits.Load() != 1 {
 					t.Fatalf("hits=%d status=%d %s", hits.Load(), rec.Code, rec.Body)
 				}

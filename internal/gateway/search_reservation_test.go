@@ -333,7 +333,7 @@ func TestFailedSearchIsNotBilled(t *testing.T) {
 				r.Header.Set("Authorization", "Bearer "+key)
 				r.Header.Set("X-Tollarch-Run-Id", "failed-search")
 				w := httptest.NewRecorder()
-				e.g.Handler().ServeHTTP(w, r)
+				e.requestHandler().ServeHTTP(w, r)
 				e.g.Bus.Wait()
 				if w.Code != want {
 					t.Fatalf("got %d, want %d: %s", w.Code, want, w.Body)

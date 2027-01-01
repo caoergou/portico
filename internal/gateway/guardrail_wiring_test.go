@@ -171,7 +171,7 @@ func TestGuardrailDefaultRedactRestoreAllProtocolsAndSSE(t *testing.T) {
 		}
 	}
 
-	srv := httptest.NewServer(e.g.Handler())
+	srv := httptest.NewServer(e.requestHandler())
 	t.Cleanup(srv.Close)
 
 	cases := []struct {

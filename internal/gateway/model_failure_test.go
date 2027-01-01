@@ -161,7 +161,7 @@ func TestUpstream401And403And404RedactionAndCredentialPause(t *testing.T) {
 						req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
 						req.Header.Set("Authorization", "Bearer kb")
 						w := httptest.NewRecorder()
-						e.g.Handler().ServeHTTP(w, req)
+						e.requestHandler().ServeHTTP(w, req)
 						e.g.Bus.Wait()
 						return w
 					}
@@ -250,7 +250,7 @@ func TestUpstream401And403And404RedactionAndCredentialPause(t *testing.T) {
 			req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"model":"pool","messages":[{"role":"user","content":"hi"}]}`))
 			req.Header.Set("Authorization", "Bearer kb")
 			w := httptest.NewRecorder()
-			e.g.Handler().ServeHTTP(w, req)
+			e.requestHandler().ServeHTTP(w, req)
 			e.g.Bus.Wait()
 			return w.Code, w.Header(), w.Body.String()
 		}

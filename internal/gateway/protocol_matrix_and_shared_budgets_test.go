@@ -75,7 +75,7 @@ func TestWave2_Full16CellHTTPProtocolMatrix(t *testing.T) {
 						req.Header.Set(k, v)
 					}
 					rec := httptest.NewRecorder()
-					e.g.Handler().ServeHTTP(rec, req)
+					e.requestHandler().ServeHTTP(rec, req)
 					e.g.Bus.Wait()
 
 					if rec.Code != http.StatusOK || hits.Load() != 1 {
@@ -239,7 +239,7 @@ func TestWave2_CompatWarningsAndForeignReasoningFailoverStripHTTP(t *testing.T) 
 	req1.Header.Set("x-api-key", "kb")
 	req1.Header.Set("anthropic-version", "2023-06-01")
 	w1 := httptest.NewRecorder()
-	e.g.Handler().ServeHTTP(w1, req1)
+	e.requestHandler().ServeHTTP(w1, req1)
 	e.g.Bus.Wait()
 
 	if w1.Code != http.StatusOK {
@@ -279,7 +279,7 @@ func TestWave2_CompatWarningsAndForeignReasoningFailoverStripHTTP(t *testing.T) 
 	req2.Header.Set("Content-Type", "application/json")
 	req2.Header.Set("Authorization", "Bearer kb")
 	w2 := httptest.NewRecorder()
-	e.g.Handler().ServeHTTP(w2, req2)
+	e.requestHandler().ServeHTTP(w2, req2)
 	e.g.Bus.Wait()
 
 	if w2.Code != http.StatusOK {
@@ -375,7 +375,7 @@ func TestWave2_ScopedAPIKeysAndGroupSharedBudgetPoolsHTTP(t *testing.T) {
 		req.Header.Set("Authorization", "Bearer "+apiKey)
 		req.RemoteAddr = remoteAddr
 		w := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, req)
+		e.requestHandler().ServeHTTP(w, req)
 		e.g.Bus.Wait()
 		return w
 	}

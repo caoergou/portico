@@ -269,7 +269,7 @@ func (f svcFixture) sendAs(key string) string {
 	r.Header.Set("Authorization", "Bearer "+key)
 	r.Header.Set("X-Tollarch-Session-Id", fmt.Sprintf("nightly-%x", sha256.Sum256([]byte(key))))
 	w := httptest.NewRecorder()
-	f.g.Handler().ServeHTTP(w, r)
+	f.requestHandler().ServeHTTP(w, r)
 	f.g.Bus.Wait()
 	if w.Code != 200 {
 		f.t.Fatalf("%d %s", w.Code, w.Body)

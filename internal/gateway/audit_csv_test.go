@@ -37,7 +37,7 @@ func TestAuditCSVNeutralizesFormulasAndSetsNoSniff(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/admin/api/audit.csv", nil)
 	req.Header.Set("Authorization", "Bearer ka")
 	rec := httptest.NewRecorder()
-	e.g.Handler().ServeHTTP(rec, req)
+	e.requestHandler().ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
@@ -101,7 +101,7 @@ func TestAuditCSVFilenameUsesRouterClock(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/admin/api/audit.csv", nil)
 		req.Header.Set("Authorization", "Bearer ka")
 		rec := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(rec, req)
+		e.requestHandler().ServeHTTP(rec, req)
 		if rec.Code != http.StatusOK {
 			t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
 		}

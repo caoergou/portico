@@ -295,7 +295,7 @@ func TestToolAnswersOfTheEndpointHideTheServer(t *testing.T) {
 		r.Header.Set("Authorization", "Bearer kb")
 		r.Header.Set("Accept-Language", language)
 		w := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, r)
+		e.requestHandler().ServeHTTP(w, r)
 		e.g.Bus.Wait()
 		for _, secret := range []string{where.Host, vendor.URL, "marker-upstream", "private-search"} {
 			if strings.Contains(w.Body.String(), secret) {

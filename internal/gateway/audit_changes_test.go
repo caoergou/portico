@@ -201,7 +201,7 @@ func TestSessionViewsStripManagedPrefixAndIncludeNamedKeyContext(t *testing.T) {
 		r.Header.Set("X-Tollarch-Session-Id", sess[0])
 		r.Header.Set("User-Agent", sess[1])
 		w := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, r)
+		e.requestHandler().ServeHTTP(w, r)
 		e.g.Bus.Wait()
 		if w.Code != http.StatusOK {
 			t.Fatalf("direct managed call (%s): %d %s", sess[0], w.Code, w.Body.String())

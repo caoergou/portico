@@ -209,7 +209,7 @@ func TestAdminProbePolicyReadUsesRequestContext(t *testing.T) {
 				r.AddCookie(cookie)
 			}
 			w := httptest.NewRecorder()
-			e.g.Handler().ServeHTTP(w, r)
+			e.requestHandler().ServeHTTP(w, r)
 			if reads == 0 {
 				t.Error("the probe did not pass its request context to the policy read")
 			}

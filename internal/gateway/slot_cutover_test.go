@@ -95,7 +95,7 @@ func TestSlotCutoverBeforeIntent(t *testing.T) {
 			r.Header.Set("Authorization", "Bearer kb")
 			r.Header.Set("Content-Type", contentType)
 			w := httptest.NewRecorder()
-			e.g.Handler().ServeHTTP(w, r)
+			e.requestHandler().ServeHTTP(w, r)
 			e.g.Bus.Wait()
 			if !changed || a.Load() != 0 || b.Load() != 0 {
 				t.Fatalf("switch = %v, hits %d/%d, status %d", changed, a.Load(), b.Load(), w.Code)

@@ -87,7 +87,7 @@ func TestManagedModelRecheckWritesKeyTelemetryOnce(t *testing.T) {
 			req.Header.Set("Content-Type", "application/json")
 			req.Header.Set("User-Agent", "curl/8.5.0")
 			rec := httptest.NewRecorder()
-			e.g.Handler().ServeHTTP(rec, req)
+			e.requestHandler().ServeHTTP(rec, req)
 			e.g.Bus.Wait()
 			if rec.Code != tc.wantStatus || primary.Load() != 1 || standby.Load() != tc.wantStandby {
 				t.Errorf("HTTP %d, primary/standby hits %d/%d, want %d and 1/%d: %s",

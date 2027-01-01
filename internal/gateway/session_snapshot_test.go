@@ -35,7 +35,7 @@ func TestSessionQueryDoesNotInferConflictingHeaders(t *testing.T) {
 	r.Header.Set("X-Tollarch-Session-Id", "two")
 	r.Header.Set("User-Agent", "codex")
 	w := httptest.NewRecorder()
-	e.g.Handler().ServeHTTP(w, r)
+	e.requestHandler().ServeHTTP(w, r)
 	e.g.Bus.Wait()
 	row := limitsLedgerEvent(t, e, w)
 	if w.Code != 200 || row.SessionKeyHash != "" || row.Client == "" || row.KeyID == "" {

@@ -38,7 +38,7 @@ func requestIn(e *env, lang, path, body string) *httptest.ResponseRecorder {
 	req.Header.Set("Authorization", "Bearer kb")
 	req.Header.Set("Accept-Language", lang)
 	w := httptest.NewRecorder()
-	e.g.Handler().ServeHTTP(w, req)
+	e.requestHandler().ServeHTTP(w, req)
 	return w
 }
 

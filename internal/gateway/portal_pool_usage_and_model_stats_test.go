@@ -21,7 +21,7 @@ func TestUXWave1PortalSharedPoolPauseUsageAndRedirect(t *testing.T) {
 	for _, p := range []string{"/portal", "/portal/"} {
 		req := httptest.NewRequest(http.MethodGet, p, nil)
 		rec := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(rec, req)
+		e.requestHandler().ServeHTTP(rec, req)
 		if rec.Code != http.StatusFound || rec.Header().Get("Location") != "/" {
 			t.Fatalf("GET %s: got %d loc=%q", p, rec.Code, rec.Header().Get("Location"))
 		}

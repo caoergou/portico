@@ -10,7 +10,7 @@ func modelNameRefusal(t *testing.T, e *env, key, name string) string {
 	t.Helper()
 	message := ""
 	for _, path := range []string{"/v1/chat/completions", "/v1/messages"} {
-		w := actionableRequest(e.g.Handler(), path, key, "en", `{"model":"`+name+`","max_tokens":8,"messages":[{"role":"user","content":"hi"}]}`)
+		w := actionableRequest(e.requestHandler(), path, key, "en", `{"model":"`+name+`","max_tokens":8,"messages":[{"role":"user","content":"hi"}]}`)
 		body := readActionable(t, w, http.StatusBadRequest, "invalid_request")
 		checkRetryHeaders(t, w, "false", "")
 		got, _ := body["message"].(string)

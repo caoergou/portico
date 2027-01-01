@@ -88,7 +88,7 @@ func TestActionableProtocolShape(t *testing.T) {
 			if err := json.Unmarshal([]byte(tc.fixture), &fixture); err != nil {
 				t.Fatal(err)
 			}
-			w := actionableRequest(e.g.Handler(), tc.path, "invalid", tc.lang, `{}`)
+			w := actionableRequest(e.requestHandler(), tc.path, "invalid", tc.lang, `{}`)
 			var envelope struct{ Type string }
 			if err := json.Unmarshal(w.Body.Bytes(), &envelope); err != nil || envelope.Type != fixture.Type {
 				t.Fatalf("incorrect outer envelope: %s", w.Body)
@@ -112,7 +112,7 @@ func TestActionableProtocolShape(t *testing.T) {
 
 func TestActionableMemberPages(t *testing.T) {
 	e := setup(t)
-	h := e.g.Handler()
+	h := e.requestHandler()
 	for _, tc := range []struct {
 		path, key, input string
 		status           int
@@ -201,7 +201,7 @@ func TestActionableBudgetDetailAndRequestID(t *testing.T) {
 	if err := e.g.Ledger.AttachStore(e.g.Access.Store()); err != nil {
 		t.Fatal(err)
 	}
-	h := e.g.Handler()
+	h := e.requestHandler()
 	model := `{"model":"mock/echo","max_tokens":10,"messages":[{"role":"user","content":"hello"}]}`
 	readActionable(t, actionableRequest(h, "/v1/messages", "bad-key", "", model), 401, "unauthenticated")
 	readActionable(t, actionableRequest(h, "/v1/chat/completions", "kb", "", `{"model":"unknown-model"}`), 400, "invalid_request")
@@ -429,7 +429,7 @@ func TestActionableProviderToolBound(t *testing.T) {
 				r.Header.Set("Content-Type", "application/json")
 				r.Header.Set("Accept-Language", lang)
 				w := httptest.NewRecorder()
-				e.g.Handler().ServeHTTP(w, r)
+				e.requestHandler().ServeHTTP(w, r)
 				out := readActionable(t, w, 400, "request_cost_unbounded")
 				msg, next := fmt.Sprint(out["message"]), fmt.Sprint(out["next_step"])
 				if strings.Contains(next, "/v1/search") != tc.tool || strings.Contains(msg, words[0]) != tc.tool || strings.Contains(next, words[1]) != tc.tool || strings.Contains(next, words[2]) != tc.tool || !strings.HasSuffix(msg, next) {
@@ -466,7 +466,7 @@ func TestActionableUnpricedModelAndSetup(t *testing.T) {
 
 func TestActionableConsoleHints(t *testing.T) {
 	e := setup(t)
-	h := e.g.Handler()
+	h := e.requestHandler()
 	w := actionableRequest(h, "/portal/api/requests", "kb", "", `{}`)
 	body := readActionable(t, w, 400, "invalid_request")
 	if body["next_step"] != "Say what you need it for." || !strings.HasSuffix(body["message"].(string), "Say what you need it for.") {
@@ -602,7 +602,7 @@ func TestBadRequestHintsAreSourceLiterals(t *testing.T) {
 
 func TestActionableAdminValidationHints(t *testing.T) {
 	e := setup(t)
-	h := e.g.Handler()
+	h := e.requestHandler()
 	for _, tc := range []struct{ method, path, input, want string }{
 		{http.MethodDelete, "/portal/api/keys/nokey", "", "No such key; refresh your personal keys and try again."},
 		{http.MethodGet, "/admin/api/usage/export.csv?month=PRIVATE", "", "Enter month as YYYY-MM."},

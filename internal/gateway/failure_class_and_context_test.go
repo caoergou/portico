@@ -139,7 +139,7 @@ func TestBalanceExhaustedStopsChoosingAccountAndExplainsWhy(t *testing.T) {
 				req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(payload))
 				req.Header.Set("Authorization", "Bearer kb")
 				rec := httptest.NewRecorder()
-				e.g.Handler().ServeHTTP(rec, req)
+				e.requestHandler().ServeHTTP(rec, req)
 				e.g.Bus.Wait()
 				return rec
 			}
@@ -222,7 +222,7 @@ func TestFailureClassesRoutingAndINV02Invariants(t *testing.T) {
 		req1 := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"model":"m-retired","messages":[{"role":"user","content":"hi"}]}`))
 		req1.Header.Set("Authorization", "Bearer kb")
 		w1 := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w1, req1)
+		e.requestHandler().ServeHTTP(w1, req1)
 		e.g.Bus.Wait()
 
 		if strings.Contains(w1.Body.String(), secretMarker) {
@@ -241,7 +241,7 @@ func TestFailureClassesRoutingAndINV02Invariants(t *testing.T) {
 		req2 := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"model":"m-alive","messages":[{"role":"user","content":"hi"}]}`))
 		req2.Header.Set("Authorization", "Bearer kb")
 		w2 := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w2, req2)
+		e.requestHandler().ServeHTTP(w2, req2)
 		e.g.Bus.Wait()
 		if w2.Code != http.StatusOK || siblingHits.Load() != 1 {
 			t.Fatalf("sibling model on same account was wrongly blocked: status=%d hits=%d body=%s", w2.Code, siblingHits.Load(), w2.Body.String())
@@ -280,7 +280,7 @@ func TestFailureClassesRoutingAndINV02Invariants(t *testing.T) {
 		reqSib := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"model":"other-model","messages":[{"role":"user","content":"hi"}]}`))
 		reqSib.Header.Set("Authorization", "Bearer kb")
 		wSib := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(wSib, reqSib)
+		e.requestHandler().ServeHTTP(wSib, reqSib)
 		e.g.Bus.Wait()
 		if wSib.Code != http.StatusOK || siblingHits.Load() != 1 {
 			t.Fatalf("sibling model on same account was wrongly paused by region_refused: status=%d hits=%d body=%s", wSib.Code, siblingHits.Load(), wSib.Body.String())
@@ -449,7 +449,7 @@ func TestContextTooLongClientExpectedFormatsIssue286(t *testing.T) {
 				req.Header.Set("Content-Type", "application/json")
 
 				w := httptest.NewRecorder()
-				e.g.Handler().ServeHTTP(w, req)
+				e.requestHandler().ServeHTTP(w, req)
 				e.g.Bus.Wait()
 
 				raw := w.Body.String()

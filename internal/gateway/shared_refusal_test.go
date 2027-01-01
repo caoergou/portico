@@ -59,7 +59,7 @@ func TestSharedAndKeyRefusalsNameTheirLimit(t *testing.T) {
 				}
 			}
 			if i == 0 {
-				zh := readActionable(t, actionableRequest(e.g.Handler(), "/v1/messages", "kb", "zh-CN", limitsChat), 402, "budget_exhausted")
+				zh := readActionable(t, actionableRequest(e.requestHandler(), "/v1/messages", "kb", "zh-CN", limitsChat), 402, "budget_exhausted")
 				if want := "组的每日共用额度已用完，将于 " + end.Format(time.RFC3339) + " 重置。"; !strings.HasPrefix(zh["message"].(string), want) {
 					t.Errorf("in Chinese: %v", zh["message"])
 				}

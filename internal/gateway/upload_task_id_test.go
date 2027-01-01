@@ -47,7 +47,7 @@ func sendBrokenUpload(e *env, path, authHeader, authValue, contentType, prefix s
 		}
 	}
 	w := httptest.NewRecorder()
-	e.g.Handler().ServeHTTP(w, r)
+	e.requestHandler().ServeHTTP(w, r)
 	e.g.Bus.Wait()
 	return w
 }

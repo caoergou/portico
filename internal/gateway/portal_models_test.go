@@ -356,7 +356,7 @@ func TestPortalModelsDirectoryAndRedaction(t *testing.T) {
 	authReq := httptest.NewRequest(http.MethodGet, "/portal/api/models", nil)
 	authReq.Header.Set("Authorization", "Bearer kb")
 	authRec := httptest.NewRecorder()
-	e.g.Handler().ServeHTTP(authRec, authReq)
+	e.requestHandler().ServeHTTP(authRec, authReq)
 	if authRec.Code != http.StatusOK || authRec.Header().Get("Cache-Control") != "no-store" {
 		t.Fatalf("expected 200 with Cache-Control: no-store, got %d cc=%q", authRec.Code, authRec.Header().Get("Cache-Control"))
 	}
@@ -644,7 +644,7 @@ func TestPortalTryEndpoint(t *testing.T) {
 	req.Header.Set("Authorization", "Bearer kb")
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
-	e.g.Handler().ServeHTTP(rec, req)
+	e.requestHandler().ServeHTTP(rec, req)
 	if rec.Code != http.StatusBadRequest || rec.Header().Get("X-Tollarch-Request-Id") == "" {
 		t.Fatalf("expected 400 + X-Tollarch-Request-Id, got %d", rec.Code)
 	}
@@ -655,7 +655,7 @@ func TestPortalTryEndpoint(t *testing.T) {
 	bigReq.Header.Set("Authorization", "Bearer kb")
 	bigReq.Header.Set("Content-Type", "application/json")
 	bigRec := httptest.NewRecorder()
-	e.g.Handler().ServeHTTP(bigRec, bigReq)
+	e.requestHandler().ServeHTTP(bigRec, bigReq)
 	if bigRec.Code != http.StatusBadRequest || bigRec.Header().Get("X-Tollarch-Request-Id") == "" {
 		t.Fatalf("expected 400 + X-Tollarch-Request-Id for oversized prompt, got %d: %s", bigRec.Code, bigRec.Body.String())
 	}
@@ -696,7 +696,7 @@ func TestPortalTryBodyTooLarge(t *testing.T) {
 	t.Run("normal mode", func(t *testing.T) {
 		e := setup(t)
 		_, hits := addPoolDeployment(t, e, "sample", chatAPI, 10, poolReply(chatAPI))
-		h := e.g.Handler()
+		h := e.requestHandler()
 		const limit = 64 << 10
 		const valid = `{"model":"pool","prompt":"hello"}`
 		large := valid + strings.Repeat(" ", limit+1-len(valid))

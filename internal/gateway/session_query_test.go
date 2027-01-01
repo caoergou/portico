@@ -34,7 +34,7 @@ func TestSessionQueryScopesAndCharges(t *testing.T) {
 		r.Header.Set("X-Tollarch-Session-Id", "internal-task-key")
 		r.Header.Set("User-Agent", "codex/1")
 		w := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, r)
+		e.requestHandler().ServeHTTP(w, r)
 		e.g.Bus.Wait()
 		if w.Code != 200 {
 			t.Fatalf("inference %d %s", w.Code, w.Body)

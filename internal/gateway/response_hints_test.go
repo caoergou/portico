@@ -62,7 +62,7 @@ func TestMCPBodyErrorsCarryRequestID(t *testing.T) {
 		r := httptest.NewRequest(http.MethodPost, "/mcp", tc.body)
 		r.Header.Set("Authorization", "Bearer kb")
 		w := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, r)
+		e.requestHandler().ServeHTTP(w, r)
 		id := w.Result().Header.Get("X-Tollarch-Request-Id")
 		if w.Code != tc.status || id == "" || seen[id] {
 			t.Errorf("MCP response %d, want %d with a distinct request ID", w.Code, tc.status)

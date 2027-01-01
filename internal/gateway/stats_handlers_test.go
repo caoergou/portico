@@ -108,7 +108,7 @@ func TestStatsPerUpstreamAndRoutingFlow(t *testing.T) {
 	request := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"model":"pool","messages":[{"role":"user","content":"PRIVATE_STATS_MARKER"}]}`))
 	request.Header.Set("Authorization", "Bearer kb")
 	w := httptest.NewRecorder()
-	e.g.Handler().ServeHTTP(w, request)
+	e.requestHandler().ServeHTTP(w, request)
 	e.g.Bus.Wait()
 	second := w.Header().Get("X-Tollarch-Request-Id")
 	if w.Code != 504 || second == "" || primary.Load() != 2 || backup.Load() != 1 {
@@ -603,7 +603,7 @@ func TestLiveStatsBucketBoundaries(t *testing.T) {
 	r := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"model":"pool","messages":[{"role":"user","content":"test"}]}`))
 	r.Header.Set("Authorization", "Bearer kb")
 	cooling := httptest.NewRecorder()
-	e.g.Handler().ServeHTTP(cooling, r)
+	e.requestHandler().ServeHTTP(cooling, r)
 	e.g.Bus.Wait()
 	if cooling.Code != 429 {
 		t.Fatalf("seed cooldown: HTTP %d: %s", cooling.Code, cooling.Body)

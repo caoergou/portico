@@ -35,7 +35,7 @@ func TestExplicitCacheReadIsPricedByTheRequest(t *testing.T) {
 		req := httptest.NewRequest(http.MethodPost, "/v1/messages", strings.NewReader(`{"model":"pool","max_tokens":2000,`+tc.body+`}`))
 		req.Header.Set("Authorization", "Bearer kb")
 		w := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, req)
+		e.requestHandler().ServeHTTP(w, req)
 		e.g.Bus.Wait()
 		if w.Code != http.StatusOK {
 			t.Fatalf("%s: %d %s", tc.name, w.Code, w.Body)

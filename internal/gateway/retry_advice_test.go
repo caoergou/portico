@@ -126,7 +126,7 @@ func TestRetryHeaderSaysWhatTheProviderDid(t *testing.T) {
 				if tc.provider != nil {
 					setRouteProvider(t, e, "a", tc.provider[f.api])
 				}
-				w := actionableRequest(e.g.Handler(), f.path, "kb", "en", f.body)
+				w := actionableRequest(e.requestHandler(), f.path, "kb", "en", f.body)
 				if w.Code != status {
 					t.Fatalf("HTTP %d, want %d: %s", w.Code, status, w.Body)
 				}
@@ -301,7 +301,7 @@ func TestRetryHeaderOfRequestsWithoutEffect(t *testing.T) {
 				}
 				e := setup(t)
 				addPoolDeployment(t, e, "a", f.api, 0, answer(status, `{}`))
-				w := actionableRequest(e.g.Handler(), path, "kb", "en", f.body)
+				w := actionableRequest(e.requestHandler(), path, "kb", "en", f.body)
 				if w.Code != status {
 					t.Fatalf("%s: HTTP %d: %s", path, w.Code, w.Body)
 				}
@@ -313,7 +313,7 @@ func TestRetryHeaderOfRequestsWithoutEffect(t *testing.T) {
 
 func TestRetryHeaderOfOwnRefusals(t *testing.T) {
 	e := setup(t)
-	h := e.g.Handler()
+	h := e.requestHandler()
 	call := func() *httptest.ResponseRecorder {
 		return actionableRequest(h, retryFormats[0].path, "kb", "en", retryFormats[0].body)
 	}
@@ -385,7 +385,7 @@ func TestRetryHeaderOfRefusedFields(t *testing.T) {
 		"invalid_request_error": `{"model":"pool","max_output_tokens":32,"input":"hello","stream":"x"}`,
 		"unsupported_feature":   `{"model":"pool","max_output_tokens":32,"input":"hello","text":{"format":{"type":"grammar"}}}`,
 	} {
-		w := actionableRequest(e.g.Handler(), "/v1/responses", "kb", "en", body)
+		w := actionableRequest(e.requestHandler(), "/v1/responses", "kb", "en", body)
 		if w.Code != 400 || !strings.Contains(w.Body.String(), `"`+code+`"`) {
 			t.Errorf("%s: HTTP %d: %s", code, w.Code, w.Body)
 			continue

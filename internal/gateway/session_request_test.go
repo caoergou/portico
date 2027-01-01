@@ -29,7 +29,7 @@ func TestTaskRequestSettlementAndDenial(t *testing.T) {
 			r.Header.Set(header, marker)
 		}
 		w := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, r)
+		e.requestHandler().ServeHTTP(w, r)
 		e.g.Bus.Wait()
 		if w.Code != want {
 			t.Fatalf("request %d want %d: %s", w.Code, want, w.Body)

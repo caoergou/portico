@@ -292,7 +292,7 @@ func TestRefusalWithoutPolicyIsNotAFinding(t *testing.T) {
 			w := pinCall(e, "kb", "/v1/chat/completions", `{"model":"on-openai-chat","messages":[{"role":"user","content":"hello"}]}`, nil)
 			readActionable(t, w, 503, "guardrail_policy_unavailable")
 			checkRetryHeaders(t, w, tc.advice, "")
-			zh := actionableRequest(e.g.Handler(), "/v1/chat/completions", "kb", "zh", `{"model":"on-openai-chat","messages":[{"role":"user","content":"hello"}]}`)
+			zh := actionableRequest(e.requestHandler(), "/v1/chat/completions", "kb", "zh", `{"model":"on-openai-chat","messages":[{"role":"user","content":"hello"}]}`)
 			if !strings.Contains(w.Body.String(), tc.en) || !strings.Contains(zh.Body.String(), tc.zh) || strings.Contains(w.Body.String(), "replace") != (tc.name == "damaged") {
 				t.Errorf("the next step does not fit: %s %s", w.Body, zh.Body)
 			}
@@ -309,7 +309,7 @@ func TestRefusalWithoutPolicyIsNotAFinding(t *testing.T) {
 			r := httptest.NewRequest("GET", "/metrics", nil)
 			r.RemoteAddr = "127.0.0.1:1"
 			mw := httptest.NewRecorder()
-			e.g.Handler().ServeHTTP(mw, r)
+			e.requestHandler().ServeHTTP(mw, r)
 			metrics := mw.Body.String()
 			for _, line := range strings.Split(metrics, "\n") {
 				if strings.HasPrefix(line, "tollarch_guardrail_actions_total") && !strings.Contains(line, `outcome="policy_unavailable"`) {

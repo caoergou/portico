@@ -71,7 +71,7 @@ func callFrom(t *testing.T, e *env, ip, userAgent, key, path, body string, want 
 		r.Header.Set("User-Agent", userAgent)
 	}
 	w := httptest.NewRecorder()
-	e.g.Handler().ServeHTTP(w, r)
+	e.requestHandler().ServeHTTP(w, r)
 	e.g.Bus.Wait()
 	id := w.Header().Get("X-Tollarch-Request-Id")
 	if w.Code != want || id == "" {
@@ -155,7 +155,7 @@ func TestRecordedAddressFollowsTrustedProxies(t *testing.T) {
 		r.Header.Set("X-Forwarded-For", "198.51.100.4")
 		r.Header.Set("Authorization", "Bearer kb")
 		w := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, r)
+		e.requestHandler().ServeHTTP(w, r)
 		e.g.Bus.Wait()
 		if got := sourceOf(t, e, w.Header().Get("X-Tollarch-Request-Id"))[0]; got != want {
 			t.Errorf("from %s: recorded %q, want %q", remote, got, want)
@@ -372,7 +372,7 @@ func TestAddressesStayWithAdministrators(t *testing.T) {
 		w := httptest.NewRecorder()
 		scrape := httptest.NewRequest(http.MethodGet, "/metrics", nil)
 		scrape.RemoteAddr = "127.0.0.1:9"
-		e.g.Handler().ServeHTTP(w, scrape)
+		e.requestHandler().ServeHTTP(w, scrape)
 		if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "tollarch_requests_total{") || strings.Contains(w.Body.String(), own) || strings.Contains(w.Body.String(), theirs) {
 			t.Errorf("metrics: %d %s", w.Code, w.Body)
 		}

@@ -142,7 +142,7 @@ func TestGeminiGenerateStreamCountTokensAndModels(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	h := e.g.Handler()
+	h := e.requestHandler()
 	basicBody := map[string]any{
 		"contents": []any{map[string]any{"role": "user", "parts": []any{map[string]any{"text": "hi"}}}},
 	}
@@ -295,7 +295,7 @@ func TestGeminiPreAuthQueryKeyRejected(t *testing.T) {
 	if _, err := e.g.saveChannel(newGeminiTestChannel("gem-q", "team-gemini", "gemini-2.5-flash", up.URL, 10), true); err != nil {
 		t.Fatal(err)
 	}
-	h := e.g.Handler()
+	h := e.requestHandler()
 	const leaked = "tla_secret_query_key_marker"
 
 	cases := []struct {
@@ -344,7 +344,7 @@ func TestGeminiSharedResourcesRejectedBeforeEgress(t *testing.T) {
 	if _, err := e.g.saveChannel(newGeminiTestChannel("gem-s7", "team-gemini", "gemini-2.5-flash", up.URL, 10), true); err != nil {
 		t.Fatal(err)
 	}
-	h := e.g.Handler()
+	h := e.requestHandler()
 	authHdr := map[string]string{"X-Goog-Api-Key": "kb"}
 
 	cases := []struct {
@@ -454,7 +454,7 @@ func TestGeminiFailoverAndNoReplayInvariants(t *testing.T) {
 			w.WriteHeader(http.StatusTooManyRequests)
 			_, _ = w.Write([]byte(`{"error":{"code":429,"message":"UPSTREAM_RATE_LIMIT_MARKER"}}`))
 		}, okReply)
-		rec := doGeminiReq(t, e.g.Handler(), http.MethodPost, "/v1beta/models/team-gemini:generateContent", hdr, basicBody)
+		rec := doGeminiReq(t, e.requestHandler(), http.MethodPost, "/v1beta/models/team-gemini:generateContent", hdr, basicBody)
 		if rec.Code != http.StatusOK || pHits.Load() != 1 || sHits.Load() != 1 || rec.Header().Get("X-Tollarch-Fallback-From") == "" {
 			t.Fatalf("code=%d pHits=%d sHits=%d fb=%q body=%s", rec.Code, pHits.Load(), sHits.Load(), rec.Header().Get("X-Tollarch-Fallback-From"), rec.Body)
 		}
@@ -466,7 +466,7 @@ func TestGeminiFailoverAndNoReplayInvariants(t *testing.T) {
 			w.WriteHeader(http.StatusTooManyRequests)
 			_, _ = w.Write([]byte(`{"error":{"code":429,"message":"UPSTREAM_SECRET_MARKER"},"usageMetadata":{"promptTokenCount":33,"candidatesTokenCount":7}}`))
 		}, okReply)
-		rec := doGeminiReq(t, e.g.Handler(), http.MethodPost, "/v1beta/models/team-gemini:generateContent", hdr, basicBody)
+		rec := doGeminiReq(t, e.requestHandler(), http.MethodPost, "/v1beta/models/team-gemini:generateContent", hdr, basicBody)
 		if rec.Code != http.StatusTooManyRequests || pHits.Load() != 1 || sHits.Load() != 0 {
 			t.Fatalf("code=%d pHits=%d sHits=%d body=%s", rec.Code, pHits.Load(), sHits.Load(), rec.Body)
 		}
@@ -494,7 +494,7 @@ func TestGeminiFailoverAndNoReplayInvariants(t *testing.T) {
 			}
 			// 提前结束流而不发送 finishReason，模拟中途断流。
 		}, okReply)
-		rec := doGeminiReq(t, e.g.Handler(), http.MethodPost, "/v1beta/models/team-gemini:streamGenerateContent?alt=sse", hdr, basicBody)
+		rec := doGeminiReq(t, e.requestHandler(), http.MethodPost, "/v1beta/models/team-gemini:streamGenerateContent?alt=sse", hdr, basicBody)
 		if pHits.Load() != 1 || sHits.Load() != 0 {
 			t.Fatalf("stream replayed after first frame: pHits=%d sHits=%d", pHits.Load(), sHits.Load())
 		}
@@ -525,7 +525,7 @@ func TestGeminiFailoverAndNoReplayInvariants(t *testing.T) {
 			"contents": []any{map[string]any{"role": "user", "parts": []any{map[string]any{"text": "latest news"}}}},
 			"tools":    []any{map[string]any{"googleSearch": map[string]any{}}},
 		}
-		rec := doGeminiReq(t, e.g.Handler(), http.MethodPost, "/v1beta/models/team-gemini:generateContent", hdr, hostedBody)
+		rec := doGeminiReq(t, e.requestHandler(), http.MethodPost, "/v1beta/models/team-gemini:generateContent", hdr, hostedBody)
 		if rec.Code != http.StatusTooManyRequests || pHits.Load() != 1 || sHits.Load() != 0 {
 			t.Fatalf("hosted tool replayed: code=%d pHits=%d sHits=%d", rec.Code, pHits.Load(), sHits.Load())
 		}
@@ -536,7 +536,7 @@ func TestGeminiFailoverAndNoReplayInvariants(t *testing.T) {
 			w.WriteHeader(http.StatusInternalServerError)
 			_, _ = w.Write([]byte(`{"error":{"code":500,"message":"internal"}}`))
 		}, okReply)
-		rec := doGeminiReq(t, e.g.Handler(), http.MethodPost, "/v1beta/models/team-gemini:generateContent", hdr, basicBody)
+		rec := doGeminiReq(t, e.requestHandler(), http.MethodPost, "/v1beta/models/team-gemini:generateContent", hdr, basicBody)
 		if pHits.Load() != 1 || sHits.Load() != 0 || rec.Header().Get("X-Should-Retry") != "false" {
 			t.Fatalf("500 replayed or missing X-Should-Retry: code=%d pHits=%d sHits=%d", rec.Code, pHits.Load(), sHits.Load())
 		}
@@ -550,7 +550,7 @@ func TestGeminiFailoverAndNoReplayInvariants(t *testing.T) {
 				"parts": []any{map[string]any{"text": "prior", "thoughtSignature": "opaque-sig"}},
 			}},
 		}
-		rec := doGeminiReq(t, e.g.Handler(), http.MethodPost, "/v1beta/models/team-gemini:generateContent", hdr, boundBody)
+		rec := doGeminiReq(t, e.requestHandler(), http.MethodPost, "/v1beta/models/team-gemini:generateContent", hdr, boundBody)
 		if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "session_pin_required") || pHits.Load() != 0 || sHits.Load() != 0 {
 			t.Fatalf("bound history without pin: code=%d pHits=%d sHits=%d body=%s", rec.Code, pHits.Load(), sHits.Load(), rec.Body)
 		}
@@ -854,7 +854,7 @@ func TestGeminiUnauthorizedMemberAndEntitlementOrder(t *testing.T) {
 	if _, err := e.g.saveChannel(newGeminiTestChannel("gem-authz", "team-gemini", "gemini-2.5-flash", up.URL, 10), true); err != nil {
 		t.Fatal(err)
 	}
-	h := e.g.Handler()
+	h := e.requestHandler()
 	kcHdr := map[string]string{"X-Goog-Api-Key": "kc"} // design 组无 model:* 权限
 
 	// 1. 未授权成员即使携带 S7 字段 cachedContent，也须先按鉴权返回 403 not_entitled（INV-01）。
@@ -896,7 +896,7 @@ func TestGeminiDuplicateJSONKeysSmugglingRejected(t *testing.T) {
 	if _, err := e.g.saveChannel(newGeminiTestChannel("gem-dup", "team-gemini", "gemini-2.5-flash", up.URL, 10), true); err != nil {
 		t.Fatal(err)
 	}
-	h := e.g.Handler()
+	h := e.requestHandler()
 	hdr := map[string]string{"X-Goog-Api-Key": "kb"}
 
 	payloads := []struct {
@@ -938,7 +938,7 @@ func TestGeminiDeepS7ToolsModalitiesAndTraceability(t *testing.T) {
 	if _, err := e.g.saveChannel(ch, true); err != nil {
 		t.Fatal(err)
 	}
-	h := e.g.Handler()
+	h := e.requestHandler()
 	hdr := map[string]string{"X-Goog-Api-Key": "kb"}
 
 	cases := []struct {
@@ -1008,7 +1008,7 @@ func TestGeminiSnakeCaseNoReplayAndSessionPinRoundtrip(t *testing.T) {
 	if _, err := e.g.saveChannel(newGeminiTestChannel("gem-s", "team-gemini", "gemini-2.5-flash", sSrv.URL, 10), true); err != nil {
 		t.Fatal(err)
 	}
-	h := e.g.Handler()
+	h := e.requestHandler()
 	hdr := map[string]string{"X-Goog-Api-Key": "kb"}
 
 	// 1. snake_case 托管工具在主备池遇 429 绝不重放。
@@ -1082,7 +1082,7 @@ func TestGeminiQueryKeyMiddlewareStrictAltAndNoLogLeak(t *testing.T) {
 	t.Cleanup(func() { slog.SetDefault(oldLogger) })
 
 	e := setup(t)
-	h := e.g.Handler()
+	h := e.requestHandler()
 	const secret = "tla_never_log_or_redirect_secret"
 
 	// 1. OPTIONS、// 路径规范化及 .. 归一化带 ?key= 均在 ServeMux 重定向前返回 400 + 请求 ID，且无 Location 与日志泄露。
@@ -1149,7 +1149,7 @@ func TestGeminiUpstreamRedactionAndBodyLimit(t *testing.T) {
 	if _, err := e.g.saveChannel(newGeminiTestChannel("gem-err", "team-gemini", "gemini-2.5-flash", up.URL, 10), true); err != nil {
 		t.Fatal(err)
 	}
-	h := e.g.Handler()
+	h := e.requestHandler()
 	hdr := map[string]string{"X-Goog-Api-Key": "kb"}
 	basic := map[string]any{"contents": []any{map[string]any{"role": "user", "parts": []any{map[string]any{"text": "hi"}}}}}
 
@@ -1211,7 +1211,7 @@ func TestGeminiCountTokensNoLedgerPollutionAndModelRewrite(t *testing.T) {
 	if _, err := e.g.saveChannel(newGeminiTestChannel("gem-cnt", "team-gemini", "gemini-2.5-pro-exp", up.URL, 10), true); err != nil {
 		t.Fatal(err)
 	}
-	h := e.g.Handler()
+	h := e.requestHandler()
 
 	rec := doGeminiReq(t, h, http.MethodPost, "/v1beta/models/team-gemini:countTokens",
 		map[string]string{"X-Goog-Api-Key": "kb"},

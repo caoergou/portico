@@ -107,7 +107,7 @@ func TestDeniedAdminAndMgmtRoutesDoNotWriteKeyTelemetry(t *testing.T) {
 			r.Header.Set("X-Forwarded-For", clientIP)
 		}
 		w := httptest.NewRecorder()
-		f.g.Handler().ServeHTTP(w, r)
+		f.requestHandler().ServeHTTP(w, r)
 		f.g.Bus.Wait()
 		if w.Code != want {
 			t.Fatalf("GET %s (ip=%q): status=%d, want %d; body=%s", path, clientIP, w.Code, want, w.Body.String())

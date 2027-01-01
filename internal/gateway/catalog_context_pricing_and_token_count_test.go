@@ -120,7 +120,7 @@ func TestIssue291EndToEndTieredContextSettlement(t *testing.T) {
 		req.Header.Set("Authorization", "Bearer ka")
 		req.Header.Set("Content-Type", "application/json")
 		w := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, req)
+		e.requestHandler().ServeHTTP(w, req)
 		if w.Code != http.StatusOK {
 			t.Fatalf("chat %s status=%d body=%s", modelName, w.Code, w.Body.String())
 		}
@@ -347,7 +347,7 @@ func TestIssue291CountTokensForwardsToProviderOrMarksEstimate(t *testing.T) {
 		}
 		req.Header.Set("Content-Type", "application/json")
 		w := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, req)
+		e.requestHandler().ServeHTTP(w, req)
 		return w
 	}
 
@@ -467,7 +467,7 @@ func TestIssue291CountTokensHardeningAndStaticTierBound(t *testing.T) {
 		}
 		req.Header.Set("Content-Type", "application/json")
 		w := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, req)
+		e.requestHandler().ServeHTTP(w, req)
 		return w
 	}
 
@@ -514,7 +514,7 @@ func TestIssue291CountTokensHardeningAndStaticTierBound(t *testing.T) {
 	msgReq.Header.Set("anthropic-version", "2023-06-01")
 	msgReq.Header.Set("Content-Type", "application/json")
 	msgRec := httptest.NewRecorder()
-	e.g.Handler().ServeHTTP(msgRec, msgReq)
+	e.requestHandler().ServeHTTP(msgRec, msgReq)
 	if msgRec.Code != http.StatusOK {
 		t.Fatalf("/v1/messages failed after count_tokens 429s (circuit breaker not isolated): %d %s", msgRec.Code, msgRec.Body.String())
 	}

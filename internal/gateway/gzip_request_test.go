@@ -153,7 +153,7 @@ func newGzipTestEnv(t *testing.T) (*env, *atomic.Int32, func() ([]byte, string))
 
 func TestGzipValidEncodingsAllRoutesAndWireMetering(t *testing.T) {
 	e, _, getLast := newGzipTestEnv(t)
-	h := e.g.Handler()
+	h := e.requestHandler()
 
 	var logBuf bytes.Buffer
 	old := slog.Default()
@@ -229,7 +229,7 @@ func TestGzipValidEncodingsAllRoutesAndWireMetering(t *testing.T) {
 
 func TestGzipSizeLimitsAndDecisionsAbove64KiB(t *testing.T) {
 	e, hits, _ := newGzipTestEnv(t)
-	h := e.g.Handler()
+	h := e.requestHandler()
 
 	// Decoded > 16 MiB with pseudo-random alphanumeric payload (ratio < 100:1, wire < 16 MiB).
 	bigRand := string(randomAlphaNum((16 << 20) + 1024))
@@ -312,7 +312,7 @@ func TestGzipSizeLimitsAndDecisionsAbove64KiB(t *testing.T) {
 
 func TestGzipZipBombAndSmallRepetitiveFloor(t *testing.T) {
 	e, hits, _ := newGzipTestEnv(t)
-	h := e.g.Handler()
+	h := e.requestHandler()
 
 	// Zip bomb: 512 KiB of spaces inside JSON compresses to < 2 KiB (> 250:1, above 64 KiB floor).
 	bombBody := jsonWithInput(`{"model":"gz-model","messages":[{"role":"user","content":"`, strings.Repeat(" ", 512<<10), `"}]}`)
@@ -362,7 +362,7 @@ func TestGzipZipBombAndSmallRepetitiveFloor(t *testing.T) {
 
 func TestGzipCorruptTruncatedAndBadCRC(t *testing.T) {
 	e, hits, _ := newGzipTestEnv(t)
-	h := e.g.Handler()
+	h := e.requestHandler()
 
 	valid := gzipBytes(t, []byte(`{"model":"gz-model","messages":[{"role":"user","content":"hello gzip"}]}`))
 	badCRC := append([]byte(nil), valid...)
@@ -414,7 +414,7 @@ func TestGzipCorruptTruncatedAndBadCRC(t *testing.T) {
 
 func TestGzipUnsupportedAndMalformedEncodings(t *testing.T) {
 	e, hits, _ := newGzipTestEnv(t)
-	h := e.g.Handler()
+	h := e.requestHandler()
 
 	badEncodings := []struct {
 		name string
@@ -476,7 +476,7 @@ func TestGzipUnsupportedAndMalformedEncodings(t *testing.T) {
 
 func TestGzipAuthOrderAndNonPostGemini(t *testing.T) {
 	e, hits, _ := newGzipTestEnv(t)
-	h := e.g.Handler()
+	h := e.requestHandler()
 
 	// Unauthenticated request with unsupported or corrupt encoding must return 401 first (INV-01).
 	for _, enc := range []string{"br", "gzip"} {
@@ -678,7 +678,7 @@ func TestGzipIncompleteUploadReturns408(t *testing.T) {
 
 func TestGzipMultiMemberTrailingAndReaderUnit(t *testing.T) {
 	e, hits, _ := newGzipTestEnv(t)
-	h := e.g.Handler()
+	h := e.requestHandler()
 
 	// Multi-member gzip bomb (two concatenated gzip streams whose combined ratio exceeds 100:1).
 	part1 := gzipBytes(t, []byte(`{"model":"gz-model","messages":[{"role":"user","content":"`+strings.Repeat(" ", 260<<10)))

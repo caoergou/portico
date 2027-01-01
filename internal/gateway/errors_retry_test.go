@@ -10,7 +10,7 @@ import (
 
 func TestUnknownModelSuggestionZeroLeakage(t *testing.T) {
 	e := setup(t)
-	h := e.g.Handler()
+	h := e.requestHandler()
 
 	// kb is entitled to mock/echo (bare name "echo").
 	// kc has no model access at all.

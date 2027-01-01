@@ -125,7 +125,7 @@ func TestManagedChannelRejectsUnsupportedTranslationBeforeCallingSupplier(t *tes
 				fmt.Sprintf(`{"model":%q,"max_tokens":20,%s}`, target, tc.request)))
 			req.Header.Set("Authorization", "Bearer kb")
 			w := httptest.NewRecorder()
-			e.g.Handler().ServeHTTP(w, req)
+			e.requestHandler().ServeHTTP(w, req)
 			e.g.Bus.Wait()
 
 			var envelope struct {
@@ -287,7 +287,7 @@ func TestMessagesToChatCodingSessionFailedToolImagesAndCacheControl(t *testing.T
 			req.Header.Set("anthropic-beta", "claude-code-20250219,context-management-2025-06-27")
 			seenBeta = nil
 			w := httptest.NewRecorder()
-			e.g.Handler().ServeHTTP(w, req)
+			e.requestHandler().ServeHTTP(w, req)
 			e.g.Bus.Wait()
 
 			if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "Fixed the failing test.") {
@@ -392,7 +392,7 @@ func TestChatViaMessagesWithDefaultThinking(t *testing.T) {
 				req := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(fmt.Sprintf(
 					`{"model":"chat-alias","messages":[{"role":"user","content":"hi"}],"stream":%t,"stream_options":{"include_usage":true}}`, stream)))
 				req.Header.Set("Authorization", "Bearer kb")
-				e.g.Handler().ServeHTTP(w, req)
+				e.requestHandler().ServeHTTP(w, req)
 				e.g.Bus.Wait()
 				result := w.Body.String()
 				if strings.Contains(result, "private-") || strings.Contains(result, "get_value") {
