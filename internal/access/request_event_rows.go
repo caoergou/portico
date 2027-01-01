@@ -20,7 +20,7 @@ func (s *SQLiteStore) RequestEventRows(ctx context.Context, from, through time.T
 	}
 	return s.readDB().QueryContext(ctx, s.rebind(`
 		SELECT created_at, request_id, user_id, principal_kind, COALESCE(client, '') AS client, capability, requested_model, status, error_code,
-			   microdollars, currency, price_source, cost_pending, deployment_id, plugin, dims_json, attempts_json, skipped_json
+			   microdollars, currency, price_source, cost_pending, cost_estimated, deployment_id, plugin, dims_json, attempts_json, skipped_json
 		FROM ledger_events
 		WHERE created_at >= ? AND created_at <= ?
 		ORDER BY created_at DESC, `+orderTie), formatTimeRFC3339Nano(from), formatTimeRFC3339Nano(through))

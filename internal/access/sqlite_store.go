@@ -96,6 +96,7 @@ type AttemptSettlement struct {
 	Currency         string
 	PriceSource      string
 	CostPending      bool
+	CostEstimated    bool
 	LatencyMS        int64
 	ErrorCode        string
 	DimsJSON         string
@@ -161,6 +162,7 @@ type LedgerEvent struct {
 	Currency         string     `json:"currency,omitempty"`
 	PriceSource      string     `json:"price_source"`
 	CostPending      bool       `json:"cost_pending"`
+	CostEstimated    bool       `json:"cost_estimated,omitempty"`
 	QuotaExempt      bool       `json:"quota_exempt,omitempty"`
 	LatencyMS        int64      `json:"latency_ms"`
 	ErrorCode        string     `json:"error_code,omitempty"`
@@ -854,6 +856,7 @@ func (s *SQLiteStore) SettleAttempt(ctx context.Context, settlement AttemptSettl
 			    currency = ?,
 			    price_source = ?,
 			    cost_pending = ?,
+			    cost_estimated = ?,
 			    latency_ms = ?,
 			    error_code = ?,
 			    dims_json = ?,
@@ -872,7 +875,7 @@ func (s *SQLiteStore) SettleAttempt(ctx context.Context, settlement AttemptSettl
 		`),
 			settlement.Status, settlement.HTTPStatus,
 			inTok, outTok, crTok, cwTok,
-			amount, currency, priceSource, boolToInt(costPending),
+			amount, currency, priceSource, boolToInt(costPending), boolToInt(settlement.CostEstimated && !costPending),
 			settlement.LatencyMS, settlement.ErrorCode,
 			settlement.DimsJSON, settlement.AttemptsJSON, settlement.SkippedJSON,
 			formatTimeRFC3339Nano(settlement.SettledAt),
@@ -1172,7 +1175,7 @@ func usageHistoryQueryForDialect(d db.Dialect, filter UsageFilter, mode historyR
 		SELECT id, request_id, user_id, key_id, key_name, COALESCE(client, ''), capability, plugin,
 		       channel_id, deployment_id, requested_model, slot_revision, COALESCE(session_key_hash, ''), COALESCE(session_source, ''), upstream_model, protocol,
 		       status, http_status, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens,
-		       microdollars, currency, price_source, cost_pending, latency_ms, error_code,
+		       microdollars, currency, price_source, cost_pending, cost_estimated, latency_ms, error_code,
 		       dims_json, ` + historyJSON + `,
 		       principal_kind, billing_group_id, run_id, created_at, settled_at, quota_exempt,
 		       COALESCE(pricing_version, ''), COALESCE(billed_service_tier, 'standard'), COALESCE(context_tier_applied, 0),
@@ -1221,7 +1224,7 @@ func walkUsageHistory(ctx context.Context, d db.Dialect, pool *sql.DB, filter Us
 			&ev.ID, &ev.RequestID, &ev.UserID, &ev.KeyID, &ev.KeyName, &ev.Client, &ev.Capability, &ev.Plugin,
 			&ev.ChannelID, &ev.DeploymentID, &ev.RequestedModel, &ev.SlotRevision, &ev.SessionKeyHash, &ev.SessionSource, &ev.UpstreamModel, &ev.Protocol,
 			&ev.Status, &httpStatus, &inTok, &outTok, &crTok, &cwTok,
-			&micro, &ev.Currency, &ev.PriceSource, &costPending, &ev.LatencyMS, &ev.ErrorCode,
+			&micro, &ev.Currency, &ev.PriceSource, &costPending, &ev.CostEstimated, &ev.LatencyMS, &ev.ErrorCode,
 			&ev.DimsJSON, &ev.AttemptsJSON, &ev.SkippedJSON,
 			&pKind, &billingGroupID, &runID, &created, &settled, &ev.QuotaExempt,
 			&ev.PricingVersion, &ev.BilledServiceTier, &ev.ContextTierApplied,
@@ -1237,6 +1240,10 @@ func walkUsageHistory(ctx context.Context, d db.Dialect, pool *sql.DB, filter Us
 		ev.CacheWriteTokens = nullInt64Ptr(cwTok)
 		ev.Microdollars = nullInt64Ptr(micro)
 		ev.CostPending = costPending != 0
+		if ev.CostEstimated {
+			_, _, _, pending := cost.Resolve(ev.Status, ev.Microdollars, ev.Currency, ev.PriceSource, ev.CostPending)
+			ev.CostEstimated = ev.Status != "pending" && !pending
+		}
 		ev.PrincipalKind = nullStringPtr(pKind)
 		ev.BillingGroupID = nullStringPtr(billingGroupID)
 		ev.RunID = nullStringPtr(runID)

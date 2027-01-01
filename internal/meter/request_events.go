@@ -57,7 +57,7 @@ func (l *Ledger) VisitRequestEvents(ctx context.Context, from, through time.Time
 		var created string
 		var dims, attempts, skipped sql.RawBytes
 		if err := rows.Scan(&created, &row.RequestID, &row.User, &row.PrincipalKind, &row.Client, &row.Capability, &row.RequestedModel, &row.Status, &row.Error,
-			&row.Microdollars, &row.Currency, &row.PriceSource, &row.CostPending, &row.DeploymentID, &row.Plugin, &dims, &attempts, &skipped); err != nil {
+			&row.Microdollars, &row.Currency, &row.PriceSource, &row.CostPending, &row.CostEstimated, &row.DeploymentID, &row.Plugin, &dims, &attempts, &skipped); err != nil {
 			return err
 		}
 		at, err := parseTimeFlexible(created)
@@ -65,7 +65,7 @@ func (l *Ledger) VisitRequestEvents(ctx context.Context, from, through time.Time
 			return err
 		}
 		row.Time = at.UTC()
-		row.Currency, row.CostPending = recordedCost(row.Currency, row.Microdollars, row.PriceSource, row.Status, row.CostPending)
+		row.Currency, row.CostPending, row.CostEstimated = recordedCost(row.Currency, row.Microdollars, row.PriceSource, row.Status, row.CostPending, row.CostEstimated)
 		if row.Time.Before(from) || row.Time.After(through) {
 			return errors.New("request timestamp outside snapshot range")
 		}

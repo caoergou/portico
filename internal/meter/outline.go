@@ -50,7 +50,7 @@ func (l *Ledger) eachOutline(ctx context.Context, filter UsageFilter, model stri
 	}
 	evidence := ""
 	if filter.Evidence {
-		evidence = ", cost_pending, microdollars, currency, price_source, dims_json, skipped_json, COALESCE(key_id, ''), COALESCE(key_name, ''), latency_ms, COALESCE(slot_revision, 0), principal_kind, quota_exempt"
+		evidence = ", cost_pending, cost_estimated, microdollars, currency, price_source, dims_json, skipped_json, COALESCE(key_id, ''), COALESCE(key_name, ''), latency_ms, COALESCE(slot_revision, 0), principal_kind, quota_exempt"
 	}
 	origin, origins := "COALESCE(origin, '')", ` LEFT JOIN (SELECT request_id AS origin_request, origin FROM request_origins) AS origins ON origin_request = request_id`
 	if filter.CostPending {
@@ -71,7 +71,7 @@ func (l *Ledger) eachOutline(ctx context.Context, filter UsageFilter, model stri
 		into := []any{&ref.id, &r.RequestID, &r.User, &r.Capability, &r.RequestedModel, &r.Client, &r.Origin, &r.Status, &r.Error, &attempts, &created}
 		var pending, exempt int
 		if filter.Evidence {
-			into = append(into, &pending, &r.Microdollars, &r.Currency, &r.PriceSource, &dims, &skipped, &r.KeyID, &r.Key, &r.LatencyMS, &r.SlotRevision, &r.PrincipalKind, &exempt)
+			into = append(into, &pending, &r.CostEstimated, &r.Microdollars, &r.Currency, &r.PriceSource, &dims, &skipped, &r.KeyID, &r.Key, &r.LatencyMS, &r.SlotRevision, &r.PrincipalKind, &exempt)
 		}
 		for rows.Next() {
 			// Scan into the same struct but give every row its own pointers and slices.
@@ -88,7 +88,7 @@ func (l *Ledger) eachOutline(ctx context.Context, filter UsageFilter, model stri
 				r.Attempts = outlineAttempts(attempts)
 			} else {
 				r.QuotaExempt = exempt != 0
-				r.Currency, r.CostPending = recordedCost(r.Currency, r.Microdollars, r.PriceSource, r.Status, pending != 0)
+				r.Currency, r.CostPending, r.CostEstimated = recordedCost(r.Currency, r.Microdollars, r.PriceSource, r.Status, pending != 0, r.CostEstimated)
 				// A damaged list reads as empty, as in eventToRow.
 				if filter.CostPending {
 					r.Attempts = verdictAttempts(attempts)
