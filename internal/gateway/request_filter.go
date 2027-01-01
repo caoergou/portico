@@ -441,9 +441,9 @@ func (g *Gateway) audit(ctx context.Context, f auditFilter) (auditPage, error) {
 			return
 		}
 		if f.finds(r, names) {
-			// Match and total only the selected account's attempt. Keep
-			// the full request for the record and its CSV export.
-			if !matchesFunding(r, f.funding, f.subscription) {
+			// A funding group belongs to the request. A subscription filter
+			// must also match the selected account's attempt.
+			if !matchesFunding(whole, f.funding, "") || !matchesFunding(r, "", f.subscription) {
 				return
 			}
 			measures := subscriptionMeasures(r, f.subscription)
@@ -479,7 +479,7 @@ func (g *Gateway) audit(ctx context.Context, f auditFilter) (auditPage, error) {
 				return
 			}
 			if f.inWindow(whole.Time) {
-				funding.add(measures, false)
+				funding.addSelection(whole, measures, false)
 			}
 			estimated := measures.CostEstimated && costVerdict(measures) == costEstimated
 			all = append(all, auditMatch{ref, r.Time, auditResult(whole, f.attemptAccount), estimated})

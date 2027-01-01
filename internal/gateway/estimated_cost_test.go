@@ -315,3 +315,38 @@ func TestEstimatedCostFundingByAccount(t *testing.T) {
 		}
 	})
 }
+
+func TestEstimatedCostMixedSubscription(t *testing.T) {
+	eachLedger(t, func(t *testing.T, e *env) {
+		row := estimateRows()[0]
+		row.Microdollars = new(int64)
+		row.Dims = []meter.Dim{
+			{Dim: "input_tokens", Quantity: 2, Currency: "USD", PriceStatus: "known"},
+			{Dim: "output_tokens", Quantity: 2, Currency: "USD", PriceStatus: "known"},
+		}
+		plan := &meter.FundingSource{Mode: "subscription_quota", SubscriptionID: "sub_0123456789abcdef0123456789abcdef", MeteredEquivalent: map[string]float64{"USD": 0.000284}}
+		row.Attempts = []meter.Attempt{
+			{ConnectionID: "first", HTTPStatus: 429, Status: "error", Funding: &meter.FundingSource{Mode: "paygo"}},
+			{ConnectionID: "backup", HTTPStatus: 200, Status: "ok", Funding: plan, Dims: row.Dims},
+		}
+		recordRequests(t, e, row)
+		for _, query := range []string{"", "attempt_account=backup", "attempt_account=backup&funding=mixed", "attempt_account=backup&subscription=" + plan.SubscriptionID} {
+			code, _, raw := e.do("GET", "/admin/api/audit?"+query, "ka", nil)
+			var got struct {
+				Matched  int
+				Funding  []fundingTotal
+				Estimate map[string]float64 `json:"subscription_estimate"`
+			}
+			if err := json.Unmarshal([]byte(raw), &got); err != nil || code != 200 || got.Matched != 1 || len(got.Funding) != 1 {
+				t.Fatalf("%s: HTTP %d, matched %d, funding groups %d, %v", query, code, got.Matched, len(got.Funding), err)
+			}
+			group := got.Funding[0]
+			if group.Mode != "mixed" || got.Estimate != nil || group.SubscriptionEstimate != nil || group.EstimatedRequests != 0 {
+				t.Errorf("%s: mixed request changed group or gained an estimate: %+v", query, got)
+			}
+		}
+		if got := listRequests(t, e, "attempt_account=first&subscription="+plan.SubscriptionID); got.Matched != 0 {
+			t.Error("the first account did not use the backup subscription")
+		}
+	})
+}
