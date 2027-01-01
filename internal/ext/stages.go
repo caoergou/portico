@@ -651,9 +651,15 @@ func (d *MeterDispatcher) worker() {
 			}
 		}
 	}()
+	// Emit already detached the attributes from the caller. The last sink
+	// can use that snapshot, but each earlier sink needs its own copy.
+	last := len(d.sinks) - 1
+	for last >= 0 && d.sinks[last] == nil {
+		last--
+	}
 	for ev := range d.queue {
-		for _, sink := range d.sinks {
-			if sink != nil && !d.call(sink, ev) {
+		for i, sink := range d.sinks {
+			if sink != nil && !d.call(sink, ev, i < last) {
 				return // Close has counted this event as dropped
 			}
 		}
@@ -662,12 +668,15 @@ func (d *MeterDispatcher) worker() {
 }
 
 // call gives ev to sink. It returns false without a call when Close has given up.
-func (d *MeterDispatcher) call(sink MeterSink, ev MeterEvent) (called bool) {
+func (d *MeterDispatcher) call(sink MeterSink, ev MeterEvent, cloneAttributes bool) (called bool) {
 	defer func() {
 		if recover() != nil {
 			d.errs.Add(1)
 		}
 	}()
+	if cloneAttributes && ev.Attributes != nil {
+		ev.Attributes = maps.Clone(ev.Attributes)
+	}
 	ctx, cancel := context.WithTimeout(d.work, MaxSyncTimeout)
 	defer cancel()
 	// Nothing may come between this check and the call. A worker that is stopped
