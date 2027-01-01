@@ -201,7 +201,7 @@ func TestW2C_FocusCSVExportColumnsTruthAndFormulaGuard(t *testing.T) {
 		badReq := httptest.NewRequest(http.MethodGet, badURL, nil)
 		badReq.AddCookie(aliceCookie)
 		badRec := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(badRec, badReq)
+		e.requestHandler().ServeHTTP(badRec, badReq)
 		if badRec.Code != http.StatusBadRequest || badRec.Header().Get("X-Tollarch-Request-Id") == "" {
 			t.Fatalf("%s = %d, want 400 with request id", badURL, badRec.Code)
 		}
@@ -848,7 +848,7 @@ func TestBillingGroupRequestSnapshot(t *testing.T) {
 	r.Header.Set("Authorization", "Bearer kb")
 	r.Header.Set("X-Tollarch-Run-Id", "fixture-task")
 	w := httptest.NewRecorder()
-	e.g.Handler().ServeHTTP(w, r)
+	e.requestHandler().ServeHTTP(w, r)
 	if w.Code != http.StatusOK {
 		t.Fatalf("model request: %d %s", w.Code, w.Body)
 	}
@@ -968,7 +968,7 @@ func TestBillingGroupReconcilesGatewayAndFOCUS(t *testing.T) {
 			r.Header.Set("X-Tollarch-Run-Id", task)
 		}
 		w := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, r)
+		e.requestHandler().ServeHTTP(w, r)
 		return w
 	}
 	event := func(model, apiKey, task string, status int) meter.LedgerEvent {
@@ -1245,7 +1245,7 @@ func TestBillingRunIDOnNonChatRequests(t *testing.T) {
 		r.Header.Set("Authorization", "Bearer kb")
 		r.Header.Set("X-Tollarch-Run-Id", "fixture-run")
 		w := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, r)
+		e.requestHandler().ServeHTTP(w, r)
 		e.g.Bus.Wait()
 		return w
 	}
@@ -1294,7 +1294,7 @@ func TestBillingGroupOnPaidMCPCall(t *testing.T) {
 		r.Header.Set("Authorization", "Bearer kc")
 		r.Header.Set("X-Tollarch-Run-Id", "mcp-run")
 		w := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, r)
+		e.requestHandler().ServeHTTP(w, r)
 		e.g.Bus.Wait()
 		ev := limitsLedgerEvent(t, e, w)
 		if w.Code != http.StatusOK || ev.Status != "ok" || ev.Microdollars == nil || *ev.Microdollars <= 0 {
@@ -1338,7 +1338,7 @@ func TestBillingGroupOnPaidSkillGET(t *testing.T) {
 			r.Header.Set("Authorization", "Bearer "+key)
 		}
 		w := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, r)
+		e.requestHandler().ServeHTTP(w, r)
 		e.g.Bus.Wait()
 		return w
 	}
@@ -1638,7 +1638,7 @@ func TestFOCUSAndBillingExportPreEgressRefusalsAsKnownZero(t *testing.T) {
 		r := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(body))
 		r.Header.Set("Authorization", "Bearer "+apiKey)
 		w := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, r)
+		e.requestHandler().ServeHTTP(w, r)
 		e.g.Bus.Wait()
 		return w
 	}
@@ -2657,7 +2657,7 @@ func TestBillingReconciliationAcrossPeriodBoundaryAndCSVAgreement(t *testing.T) 
 			r.Header.Set("X-Tollarch-Run-Id", task)
 		}
 		w := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(w, r)
+		e.requestHandler().ServeHTTP(w, r)
 		return w
 	}
 
@@ -3090,7 +3090,7 @@ func TestBillingStateFilterAndCSVAgreement(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, rawURL, nil)
 		req.AddCookie(aliceCookie)
 		rec := httptest.NewRecorder()
-		e.g.Handler().ServeHTTP(rec, req)
+		e.requestHandler().ServeHTTP(rec, req)
 		return rec
 	}
 
