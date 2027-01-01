@@ -246,6 +246,17 @@ for (const file of Object.keys(pages)) visit(file, [file.startsWith('zh/') ? 'en
                             if "tollarch-server keys" in block or "tollarch-server requests" in block]
                 self.assertEqual(commands, [prefix + action for action in actions])
 
+    def test_local_image_commands_do_not_pull(self):
+        # Missing the local build must not fetch an unrelated image of the same name.
+        for path in (DOCS.parent / 'README.md', DOCS.parent / 'README.zh-CN.md',
+                     DOCS / 'guide/install.md', DOCS / 'guide/install.zh-CN.md', DOCS / 'api.md'):
+            source = path.read_text(encoding='utf-8').replace('\\\n', ' ')
+            commands = re.findall(r'docker run [^\n`]+ (?:tollarch|<image>)(?=`|$)', source, re.M)
+            self.assertTrue(commands, path)
+            for command in commands:
+                with self.subTest(path=path, command=command):
+                    self.assertIn('--pull=never', command.split()[:-1])
+
     def test_ai_deployment_prompt(self):
         for lang, filename, anchor in (("", "README.md", "deploy-with-ai"),
                                        ("zh/", "README.zh-CN.md", "用-ai-部署")):

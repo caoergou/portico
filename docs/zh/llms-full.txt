@@ -33,7 +33,7 @@ Source: https://tollarch.itseric.dev/guide/install.zh-CN.md
 3. **使用 OIDC 时，不要运行下面这条命令。** 请改用[可选 OIDC 登录](https://tollarch.itseric.dev/zh/site-docs/install.html#可选-oidc-登录)一节的启动命令。使用本地账号时，运行下面的命令启动 Tollarch。
 
    ```sh
-   docker run -d --name tollarch -p 127.0.0.1:8080:8080 -v tollarch-data:/var/lib/tollarch -v tollarch-keys:/keys tollarch
+   docker run -d --pull=never --name tollarch -p 127.0.0.1:8080:8080 -v tollarch-data:/var/lib/tollarch -v tollarch-keys:/keys tollarch
    ```
 
    `tollarch-data` 存放数据库，`tollarch-keys` 存放自动生成的密钥。请保留这两个卷。不挂载卷时，删除容器会一并删掉数据。
@@ -72,7 +72,7 @@ Source: https://tollarch.itseric.dev/guide/install.zh-CN.md
 2. 在同一目录里，把完整命令存为 `tollarch-run.sh`。如果启动 Tollarch 时用的端口与示例不同，请在命令中换成实际的端口。原来用过的额外选项也要保留。
 
    ```sh
-   docker run -d --name tollarch \
+   docker run -d --pull=never --name tollarch \
      --read-only --cap-drop ALL --security-opt no-new-privileges \
      --restart unless-stopped --stop-timeout 20 \
      --env-file tollarch.env \
@@ -277,7 +277,7 @@ docker compose ps --all
 4. 首次启动 Tollarch。在 `tollarch.env` 所在的目录运行：
 
    ```sh
-   docker run -d --name tollarch --env-file tollarch.env -p 127.0.0.1:8080:8080 -v tollarch-data:/var/lib/tollarch -v tollarch-keys:/keys tollarch
+   docker run -d --pull=never --name tollarch --env-file tollarch.env -p 127.0.0.1:8080:8080 -v tollarch-data:/var/lib/tollarch -v tollarch-keys:/keys tollarch
    ```
 
    使用 Compose 时，改为运行 `docker compose up -d --wait --pull never`。
@@ -322,7 +322,7 @@ TOLLARCH_CREDENTIAL_SEAL_KEY=replace-with-32-byte-base64-key
 第 4 步还要挂载 `tollarch.yaml`。Tollarch 以用户 `65532` 运行，必须能读取这个文件。
 
 ```sh
-docker run -d --name tollarch --env-file tollarch.env -v "$PWD/tollarch.yaml:/etc/tollarch/tollarch.yaml:ro" -p 127.0.0.1:8080:8080 -v tollarch-data:/var/lib/tollarch -v tollarch-keys:/keys tollarch
+docker run -d --pull=never --name tollarch --env-file tollarch.env -v "$PWD/tollarch.yaml:/etc/tollarch/tollarch.yaml:ro" -p 127.0.0.1:8080:8080 -v tollarch-data:/var/lib/tollarch -v tollarch-keys:/keys tollarch
 ```
 
 使用 Compose 时，在 `compose.yaml` 所在目录的 `compose.override.yaml` 中添加这项挂载。
@@ -3068,7 +3068,7 @@ Without a config file, `tollarch-server serve` listens on `:8080`. In the Docker
 - On **`429 try_later`**, wait the number of seconds in **`Retry-After`** before retrying the first-run setup (`POST /setup`), a login, accepting an invite or resetting a password.
 - `POST /auth/logout` also works for local sessions. For a cookie with a session ID, it ends that session on the server, cancels the member's unused connect codes and approved command-line sign-ins, writes one `session.end` audit record and answers `204` (also without a session). A cookie issued before sign-in recording has no session ID, so `POST /auth/logout` removes the cookie and cancels unused connect codes (writing `connect_code.revoke_unused` when any were cancelled) but cannot end that session on the server: copies work for up to 12 hours unless ended at once with `POST /portal/api/session/sign-out-others` (**Sign out everywhere else**) or **Sign out everywhere**. `POST /auth/logout` always removes the cookie of a same-origin request. `503 session_not_ended` means that this browser is signed out, but Tollarch could not read or write its records: a copy of the cookie works until the session is over or somebody ends it, and unused connect codes stay valid until they expire.
 
-To verify a locally built image, choose two unused volume names for an isolated check. For example, run `docker run --rm -p 127.0.0.1:8080:8080 -v tollarch-check-data:/var/lib/tollarch -v tollarch-check-keys:/keys <image>`. Open `http://localhost:8080/setup`; `/healthz` should return `200` and `/v1/models` should return `503 setup_required` before setup.
+To verify a locally built image, choose two unused volume names for an isolated check. For example, run `docker run --rm --pull=never -p 127.0.0.1:8080:8080 -v tollarch-check-data:/var/lib/tollarch -v tollarch-check-keys:/keys <image>`. Open `http://localhost:8080/setup`; `/healthz` should return `200` and `/v1/models` should return `503 setup_required` before setup.
 
 ### Local account links
 

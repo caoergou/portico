@@ -27,7 +27,7 @@ The first public release target is **v0.1.0**. Nothing is released yet, so do no
 3. **For OIDC, do not run the command below.** Continue with [Optional OIDC sign-in](#optional-oidc-sign-in), which has its own start command. For local accounts, start Tollarch.
 
    ```sh
-   docker run -d --name tollarch -p 127.0.0.1:8080:8080 -v tollarch-data:/var/lib/tollarch -v tollarch-keys:/keys tollarch
+   docker run -d --pull=never --name tollarch -p 127.0.0.1:8080:8080 -v tollarch-data:/var/lib/tollarch -v tollarch-keys:/keys tollarch
    ```
 
    `tollarch-data` holds the database and `tollarch-keys` the generated keys. Keep both volumes. Without them, removing the container deletes your data.
@@ -66,7 +66,7 @@ To change a setting, you create the container again with the same options plus t
 2. Next to it, save the complete command as `tollarch-run.sh`. If you started Tollarch with another port or more options, write yours here.
 
    ```sh
-   docker run -d --name tollarch \
+   docker run -d --pull=never --name tollarch \
      --read-only --cap-drop ALL --security-opt no-new-privileges \
      --restart unless-stopped --stop-timeout 20 \
      --env-file tollarch.env \
@@ -271,7 +271,7 @@ To sign in through your organization's OpenID Connect identity provider, first d
 4. Start Tollarch for the first time. In the directory of `tollarch.env`, run:
 
    ```sh
-   docker run -d --name tollarch --env-file tollarch.env -p 127.0.0.1:8080:8080 -v tollarch-data:/var/lib/tollarch -v tollarch-keys:/keys tollarch
+   docker run -d --pull=never --name tollarch --env-file tollarch.env -p 127.0.0.1:8080:8080 -v tollarch-data:/var/lib/tollarch -v tollarch-keys:/keys tollarch
    ```
 
    With Compose, run `docker compose up -d --wait --pull never` instead.
@@ -316,7 +316,7 @@ TOLLARCH_CREDENTIAL_SEAL_KEY=replace-with-32-byte-base64-key
 In step 4, also mount `tollarch.yaml`. Tollarch runs as user `65532` and must be able to read it.
 
 ```sh
-docker run -d --name tollarch --env-file tollarch.env -v "$PWD/tollarch.yaml:/etc/tollarch/tollarch.yaml:ro" -p 127.0.0.1:8080:8080 -v tollarch-data:/var/lib/tollarch -v tollarch-keys:/keys tollarch
+docker run -d --pull=never --name tollarch --env-file tollarch.env -v "$PWD/tollarch.yaml:/etc/tollarch/tollarch.yaml:ro" -p 127.0.0.1:8080:8080 -v tollarch-data:/var/lib/tollarch -v tollarch-keys:/keys tollarch
 ```
 
 With Compose, add the mount to a `compose.override.yaml` next to `compose.yaml`:

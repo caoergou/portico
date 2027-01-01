@@ -95,7 +95,7 @@ docker build -t tollarch https://github.com/caoergou/tollarch.git && docker run 
 1. 停止演示，用同一个镜像启动自己的实例。如果没有运行过演示，先运行[体验 Tollarch](#体验-tollarch) 里命令的 `docker build` 部分。两个卷用来保存数据和密钥。首次安装要用全新的卷：如果 `docker volume ls` 里已经有 `tollarch-data` 或 `tollarch-keys`，那是以前的安装，请先看[安装指南](docs/guide/install.zh-CN.md#新建实例)。
 
    ```sh
-   docker run -d --name tollarch -p 127.0.0.1:8080:8080 -v tollarch-data:/var/lib/tollarch -v tollarch-keys:/keys tollarch
+   docker run -d --pull=never --name tollarch -p 127.0.0.1:8080:8080 -v tollarch-data:/var/lib/tollarch -v tollarch-keys:/keys tollarch
    ```
 
 2. 运行 `docker exec tollarch tollarch-server setup-token` 读取初始化口令。该命令最多等 10 秒，让服务器写入口令。打开[初始化页面](http://localhost:8080/setup)，创建管理员账号并下载凭证封存密钥。请将密钥保存在这台主机之外。
