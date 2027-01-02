@@ -48,16 +48,16 @@
 </script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Tollarch · Open-source, self-hosted AI gateway for teams</title>
-  <meta name="description" content="Self-host your gateway. Issue separate keys, set shared budgets and trace costs by request ID.">
+  <meta name="description" content="Start with one command, connect a provider and share models by group. Members use their own keys in Claude Code, Codex and other tools.">
   <meta property="og:title" content="Tollarch · Open-source, self-hosted AI gateway for teams">
-  <meta property="og:description" content="Self-host your gateway. Issue separate keys, set shared budgets and trace costs by request ID.">
+  <meta property="og:description" content="Start with one command, connect a provider and share models by group. Members use their own keys in Claude Code, Codex and other tools.">
   <meta property="og:url" content="https://tollarch.itseric.dev/">
   <meta property="og:image" content="https://tollarch.itseric.dev/media/og-card.png">
   <meta property="og:image:width" content="1280">
   <meta property="og:image:height" content="640">
   <meta property="og:image:alt" content="Tollarch · Open-source, self-hosted AI gateway for teams">
   <meta name="twitter:card" content="summary_large_image">
-  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Tollarch", "applicationCategory": "DeveloperApplication", "operatingSystem": "Linux, macOS, Windows, Docker, Kubernetes", "license": "https://www.apache.org/licenses/LICENSE-2.0", "url": "https://tollarch.itseric.dev/", "sameAs": "https://github.com/caoergou/tollarch", "inLanguage": "en", "description": "Self-host your gateway. Issue separate keys, set shared budgets and trace costs by request ID."}</script>
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Tollarch", "applicationCategory": "DeveloperApplication", "operatingSystem": "Linux, macOS, Windows, Docker, Kubernetes", "license": "https://www.apache.org/licenses/LICENSE-2.0", "url": "https://tollarch.itseric.dev/", "sameAs": "https://github.com/caoergou/tollarch", "inLanguage": "en", "description": "Start with one command, connect a provider and share models by group. Members use their own keys in Claude Code, Codex and other tools."}</script>
   <link rel="canonical" href="https://tollarch.itseric.dev/">
   <link rel="sitemap" type="application/xml" href="https://tollarch.itseric.dev/sitemap.xml">
   <link rel="alternate" hreflang="en" href="https://tollarch.itseric.dev/">
@@ -82,16 +82,20 @@
   </header>
 <main class="landing-main">
   <section class="hero">
-    <div class="pitch">
+    <div class="pitch" id="live">
       <div class="hero-copy">
         <a class="release" href="https://github.com/caoergou/tollarch/releases/tag/v0.1.0-rc.1">v0.1.0-rc.1 · Release candidate</a>
         <h1>One AI gateway<br><span>for your team.</span></h1>
-        <p>Self-host your gateway. Issue separate keys, set shared budgets and trace costs by request ID.</p>
+        <p>Start with one command, connect a provider and share models by group. Members use their own keys in Claude Code, Codex and other tools.</p>
         <div class="demo-start">
           <a class="btn btn-primary" id="try" href="https://tollarch-demo.onrender.com">Try online</a>
           <a class="btn btn-secondary tour-link" href="#why-tollarch">Explore features</a>
           <a class="btn btn-secondary install-link" href="#docker">Run locally</a>
-          <p>Shared demo. Never enter real keys. <br>On a 502, retry in a minute. <a href="#demo">Demo guide</a></p>
+          <p>Shared demo. Never enter real keys. <a href="#demo">Demo guide</a>
+            <noscript>On a 502, try again shortly.</noscript>
+            <span id="demo-status" role="status"></span>
+            <span id="demo-options" hidden><a href="#why-tollarch">Preview setup</a> · <a id="demo-direct">Open directly</a></span>
+          </p>
         </div>
       </div>
       <div class="arch" aria-hidden="true"></div>
@@ -120,28 +124,28 @@
   </section>
   <section class="section-block" id="why-tollarch">
     <div class="section-head">
-      <h2>Explore the console</h2>
+      <h2>Connect and share models</h2>
       <p>Screenshots use fictional people and simulated providers.</p>
     </div>
     <div class="tour" role="group" aria-label="Choose a feature">
-      <input type="radio" name="tour" id="show-access" checked><label for="show-access">Access</label>
-      <div class="feature"><div><h3>Who can use each model?</h3><p>Data has access to 3 models and Engineering has access to 9. People and services use separate keys that you can revoke individually.</p><a href="site-docs/member-setup.html">Set up access</a></div><figure class="shot"><a href="media/landing-groups-en.png"><picture><img src="media/landing-groups-en.png" width="215" height="475" loading="lazy" alt="Models and spending limits for Data and Engineering"></picture></a><figcaption>Groups and limits · Open full image</figcaption></figure></div>
-      <input type="radio" name="tour" id="show-limits"><label for="show-limits">Limits</label>
-      <div class="feature"><div><h3>What if the next call costs too much?</h3><p>Carol spent $4.56 of her $5.00 daily limit. The next request needs a $2.08 reserve. The gateway stops it before sending it to a provider. This request costs nothing.</p><a href="site-docs/limits-and-billing.html">Set spending limits</a></div><figure class="shot"><a href="media/landing-refused-en.png"><picture><img src="media/landing-refused-en.png" width="215" height="475" loading="lazy" alt="Carol&#x27;s request was blocked before sending and was not billed"></picture></a><figcaption>Refusal and billing status · Open full image</figcaption></figure></div>
-      <input type="radio" name="tour" id="show-usage"><label for="show-usage">Usage</label>
-      <div class="feature"><div><h3>Where did the budget go?</h3><p>See daily spend by model alongside request volume and failures. Unknown costs stay separate so you can investigate them by request ID.</p><a href="site-docs/inspect-request.html">Investigate a request</a></div><figure class="shot"><a href="media/console-overview-en.png"><picture><source media="(max-width: 760px)" srcset="media/landing-overview-phone-en.png" width="195" height="380"><img src="media/console-overview-en.png" width="640" height="400" loading="lazy" alt="Monthly spend and daily cost by model in Overview"></picture></a><figcaption>Administrator overview · Open full image</figcaption></figure></div>
-      <input type="radio" name="tour" id="show-providers"><label for="show-providers">Models</label>
+      <input type="radio" name="tour" id="show-providers" checked><label for="show-providers">Models</label>
       <div class="feature"><div><h3>Keep provider keys on the gateway</h3><p>Choose a provider, check the destination and fetch models. People keep their tools, including Claude Code and Codex, and use their own gateway keys.</p><a href="site-docs/providers-and-clients.html">Providers and clients</a></div><figure class="shot"><a href="media/landing-provider-en.png"><picture><img src="media/landing-provider-en.png" width="215" height="475" loading="lazy" alt="Adding a provider and choosing models"></picture></a><figcaption>Add provider · Open full image</figcaption></figure></div>
+      <input type="radio" name="tour" id="show-access"><label for="show-access">Access</label>
+      <div class="feature"><div><h3>Share models by group</h3><p>Data has access to 3 models and Engineering has access to 9. People and services use separate keys that you can revoke individually.</p><a href="site-docs/member-setup.html">Set up access</a></div><figure class="shot"><a href="media/landing-groups-en.png"><picture><img src="media/landing-groups-en.png" width="215" height="475" loading="lazy" alt="Models and spending limits for Data and Engineering"></picture></a><figcaption>Groups and limits · Open full image</figcaption></figure></div>
+      <input type="radio" name="tour" id="show-limits"><label for="show-limits">Limits</label>
+      <div class="feature"><div><h3>Set team budgets</h3><p>Set spending limits for members or groups. When a request would exceed a limit, the gateway stops it before forwarding it and shows the member why.</p><a href="site-docs/limits-and-billing.html">Set spending limits</a></div><figure class="shot"><a href="media/landing-refused-en.png"><picture><img src="media/landing-refused-en.png" width="215" height="475" loading="lazy" alt="Carol&#x27;s request was blocked before sending and was not billed"></picture></a><figcaption>Refusal and billing status · Open full image</figcaption></figure></div>
+      <input type="radio" name="tour" id="show-usage"><label for="show-usage">Usage</label>
+      <div class="feature"><div><h3>Review team usage</h3><p>See daily spend by model alongside request volume and failures. Unknown costs stay separate so you can investigate them by request ID.</p><a href="site-docs/inspect-request.html">Investigate a request</a></div><figure class="shot"><a href="media/console-overview-en.png"><picture><source media="(max-width: 760px)" srcset="media/landing-overview-phone-en.png" width="195" height="380"><img src="media/console-overview-en.png" width="640" height="400" loading="lazy" alt="Monthly spend and daily cost by model in Overview"></picture></a><figcaption>Administrator overview · Open full image</figcaption></figure></div>
     </div>
   </section>
   <section class="section-block guides">
     <div class="section-head"><h2>Try it yourself</h2></div>
     <details id="demo">
-      <summary>What can I try in the online demo?</summary>
+      <summary>Try the admin and member views</summary>
       <p>Choose <a href="#try">Try online at the top</a>. No account or key required. Visitors share changes and the data resets regularly.</p>
       <ol>
-        <li>Choose <strong>Bob</strong>, a member. In <strong>My usage</strong>, open a request and copy its ID.</li>
-        <li>In a private window, open the demo as <strong>Alice</strong>, the administrator. Search for the same ID in <strong>Request records</strong>.</li>
+        <li>Choose <strong>Alice</strong>, the administrator. Review the connected models in <strong>Providers</strong> and group access in <strong>Members</strong>.</li>
+        <li>Switch to <strong>Bob</strong>, a member. In <strong>Models &amp; limits</strong>, select an available model and send a trial request.</li>
       </ol>
       <a href="#one-call">Compare the screenshots</a>
     </details>
@@ -291,6 +295,76 @@ document.querySelectorAll('pre > code').forEach(code => {
   code.parentElement.appendChild(btn);
 });
 </script>
+<script id="demo-launch">
+(() => {
+  const link = document.getElementById('try');
+  const status = document.getElementById('demo-status');
+  const options = document.getElementById('demo-options');
+  document.getElementById('demo-direct').href = link.href;
+  const label = link.textContent;
+  const zh = document.documentElement.lang === 'zh-CN';
+  let active;
+  function stop(message = '') {
+    if (active) clearTimeout(active.timer);
+    active = null;
+    link.textContent = label;
+    status.textContent = message;
+    options.hidden = !message;
+  }
+  function start() {
+    const run = {};
+    active = run;
+    link.textContent = zh ? '取消等待' : 'Cancel';
+    status.textContent = zh ? '正在启动演示，准备好后自动打开。' : 'Starting the demo. It will open when ready.';
+    options.hidden = false;
+    function probe(attempt) {
+      const icon = new Image();
+      const current = () => active === run && run.icon === icon;
+      run.icon = icon;
+      function retry() {
+        if (!current()) return;
+        clearTimeout(run.timer);
+        run.icon = null;
+        if (attempt === 10) {
+          stop(zh ? '暂时无法连接。可重试或查看接入演示。' : 'The demo is unreachable. Try again or preview setup.');
+          return;
+        }
+        run.timer = setTimeout(() => probe(attempt + 1), Math.min(8000, attempt * 3000));
+      }
+      icon.onload = () => {
+        if (!current()) return;
+        if (document.hidden) {
+          stop(zh ? '演示已就绪，可直接打开控制台。' : 'The demo is ready. Open it directly.');
+          return;
+        }
+        stop();
+        location.assign(link.href);
+      };
+      icon.onerror = retry;
+      run.timer = setTimeout(retry, 5000);
+      icon.referrerPolicy = 'no-referrer';
+      icon.src = link.href.replace(/\/$/, '') + '/favicon.png?launch=' + Date.now();
+    }
+    probe(1);
+  }
+  link.addEventListener('click', event => {
+    if (event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    if (active) stop();
+    else start();
+  });
+  // Choosing another action, even an already selected fragment, cancels the redirect.
+  document.addEventListener('click', event => {
+    if (active && !link.contains(event.target) && event.target.closest('a, button, summary, label, input')) stop();
+  }, true);
+  window.addEventListener('pagehide', () => stop());
+  window.addEventListener('hashchange', () => {
+    stop();
+    if (location.hash === '#live') start();
+  });
+  if (location.hash === '#live') start();
+})();
+</script>
 <script>
 // Keep one copy of the command. On phones the console comes before setup.
 const install = document.getElementById('install-guide');
@@ -305,8 +379,6 @@ function placeInstall() {
   }
 }
 placeInstall();
-// Start wide screens with the full dashboard. Preserve the visitor's selection on resize.
-if (!phone.matches) document.getElementById('show-usage').checked = true;
 phone.addEventListener('change', placeInstall);
 
 function revealGuide() {
