@@ -132,7 +132,7 @@
 <ol>
 <li>Record the existing model name, request format and client settings. Keep the old route available. Use a test group and simulated traffic first.</li>
 <li>In Tollarch, grant one model to a member and a service account. Set a shared limit and confirm it applies to both. Keep real provider credentials out of the clients.</li>
-<li><a href="shared-budget.html">Trace the weekly report</a>. Eight simulated requests cost $0.898 in that example. The ninth was refused before dispatch. Look for the same request IDs and charges in the administrator's export.</li>
+<li><a href="shared-budget.html">Check a refused request</a>. Use its ID to compare the reason in Request records with the billing status in the CSV.</li>
 <li>For a live trial, agree on a small spend first. Run a fresh, harmless request from each client. Confirm the actual caller, model, completion status and cost. A single client action may produce several calls. Do not replay production work on two routes.</li>
 <li>Verify streaming and a harmless tool call before inviting more users. If the outputs, charges or access differ from what you expected, restore the previous client settings and revoke the trial keys.</li>
 </ol>

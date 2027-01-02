@@ -80,7 +80,7 @@
           <li><a href="install.html">安装与登录</a></li>
           <li><a href="connect-provider.html">接入供应商</a></li>
           <li><a href="member-setup.html" class="active">接入同事和服务账号</a></li>
-          <li><a href="shared-budget.html">核对共用额度下的周报费用</a></li>
+          <li><a href="shared-budget.html">核对共用额度和账单</a></li>
         </ul>
       </div>
       <div class="nav-group">
@@ -147,7 +147,7 @@
 </summary>
 <p><a id="agent"></a></p>
 <ol>
-<li><strong>个人密钥</strong> → <strong>我的服务账号</strong> → 填用途「每周调研」→ <strong>申请账号</strong>。</li>
+<li><strong>个人密钥</strong> → <strong>我的服务账号</strong> → 填用途「调研助手」→ <strong>申请账号</strong>。</li>
 <li>管理员点 <strong>成员与预算</strong> → <strong>服务账号</strong> → <strong>审批</strong> → 选调研组 → <strong>批准并创建</strong>。</li>
 <li>请管理员核对共用额度。回到 <strong>我的服务账号</strong> → <strong>签发密钥</strong> → 填名称 → <strong>签发密钥</strong> → <strong>复制密钥</strong>。</li>
 </ol>
@@ -200,7 +200,7 @@
 <p>管理员配置了搜索供应商，且你的组有 <code>tool:web-search</code> 权限时，可以用自己的密钥向 <code>POST /v1/search</code> 发送 <code>{"query":"example"}</code>。搜索可能收费。密钥的模型名单不限制搜索，密钥的花费上限仍然生效。网关先按最高费用预留额度，再按实际用量结算。结果未知时，请先凭请求 ID 核对，再决定是否重试。</p>
 <p>请求受花费上限约束时，对于已识别、已定价且同协议的供应商托管搜索，网关按有界悲观预留放行（未指定时自动注入 <code>max_uses</code> 或 <code>max_tool_calls</code> 上限）。未计价中转、自动搜索模型、混合工具、跨协议请求，以及开启 <code>hosted_search.strict_zero_overdraft: true</code> 时的无协议上限工具，仍会返回 <code>400 request_cost_unbounded</code>。如需更低成本、跨模型使用或故障切换，请改用 <code>POST /v1/search</code>。</p>
 <p>内置目录覆盖直连的 Anthropic（<code>web_search_20250305</code>、<code>web_search_20260209</code>、<code>web_search_20260318</code>）、OpenAI Responses（<code>web_search</code>）、DeepSeek Responses（<code>web_search</code>，显式 <code>$0</code>）、Gemini（<code>google_search</code>，按查询计价）及阿里云百炼中国站（<code>enable_search</code>，CNY）。管理员也可单独配置 <code>rate_card.search_per_call_microdollars</code>。<code>web_search_preview</code> 等未识别版本没有内置价格。已知 token 费用但缺少搜索费时，<code>tollarch usage</code> 会在金额旁显示“Search fee not included”。</p>
-<p>管理员可在「成员」的分组列表中点开模型权限，勾选或取消「联网搜索」并保存。配置文件授予的权限只能在配置文件里撤销。演示中，Alice 可在请求记录查看 Weekly report 服务账号的搜索，Bob 的个人用量不包含这笔费用。</p>
+<p>管理员可在「成员」的分组列表中点开模型权限，勾选或取消「联网搜索」并保存。配置文件授予的权限只能在配置文件里撤销。</p>
 <h2 id="验证与排障">验证与排障</h2>
 <details>
 <summary>
@@ -220,7 +220,7 @@
          &quot;messages&quot;:[{&quot;role&quot;:&quot;user&quot;,&quot;content&quot;:&quot;Reply OK&quot;}]}'
 </code></pre>
 <ol start="3">
-<li><strong>请求记录</strong> → <strong>单次请求</strong> → 粘贴完整请求 ID → <strong>Enter</strong>。<a href="inspect-request.html">逐条核对</a>两次成功的 <strong>客户端请求</strong>。调用方分别是同事和「每周调研」，模型都是 <code>tollarch/research</code>。</li>
+<li><strong>请求记录</strong> → <strong>单次请求</strong> → 粘贴完整请求 ID → <strong>Enter</strong>。<a href="inspect-request.html">逐条核对</a>两次成功的 <strong>客户端请求</strong>。调用方分别是同事和「调研助手」，模型都是 <code>tollarch/research</code>。</li>
 <li>刷新 <strong>分组与上限</strong>。同一周期和币种，成员不变、无其他调用或未结预留时，<strong>新增用量 = 两笔已结算费用之和</strong>。</li>
 </ol>
 <p><strong>一次任务有多笔请求？</strong> 客户端在同一次运行中发送相同的 <a href="inspect-request.html#追踪一次任务运行"><code>X-Tollarch-Run-Id</code></a>。网关为每笔请求返回单独的 <code>X-Tollarch-Request-Id</code>。</p>
@@ -724,7 +724,7 @@ print(resp.text)
 <p><a href="connect-provider.html">接入供应商</a> · <a href="limits-and-billing.html">上限与账单</a> · <a href="roadmap.html">路线图</a> · <a href="../../site-docs/member-setup.html">English</a></p>
       <nav class="docs-pager" aria-label="文章导航">
       <a class="pager-link" href="connect-provider.html"><small>上一篇</small><strong>← 接入供应商</strong></a>
-      <a class="pager-link pager-next" href="shared-budget.html"><small>下一篇</small><strong>核对共用额度下的周报费用 →</strong></a>
+      <a class="pager-link pager-next" href="shared-budget.html"><small>下一篇</small><strong>核对共用额度和账单 →</strong></a>
       </nav>
     </article>
     <aside class="docs-toc" aria-label="本页目录">

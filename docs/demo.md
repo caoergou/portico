@@ -2,29 +2,23 @@
 
 [简体中文](demo.zh-CN.md)
 
-Run `tollarch-server --demo -listen 127.0.0.1:8080` and open [localhost:8080](http://localhost:8080). A fictional team and its weekly report share the gateway. The providers are simulated. You need no provider key and pay nothing. Ctrl+C stops the demo and deletes its data.
+Run `tollarch-server --demo -listen 127.0.0.1:8080` and open [localhost:8080](http://localhost:8080). The providers are simulated. You need no provider key and pay nothing. Ctrl+C stops the demo and deletes its data.
 
-## 1. Follow the weekly report as Alice
+## 1. Find the same request as a member and an administrator
 
-Sign in as **Alice**. **Overview** opens on the last 30 UTC days. In **Members** → **Service accounts**, find **Weekly report**. Alice owns it. Under **Groups & limits**, open **Data**. The same monthly limit applies to Priya and the report.
+Sign in as **Alice**, the administrator. In a private window, sign in as **Bob**, a member.
 
-In **Request records**, search for `Weekly report`. Open the refused request. The report used the OpenAI SDK. Check the monthly limit, spending and holds at the time of the refusal. What remained could not cover the next request. No provider received it and there was no charge. Close the details and select **Task sessions**. Choose **Last 7 days** in the period menu. Open the **Weekly report** run with 9 requests. A $0.005 search and seven file requests count against the shared Data limit. The last was refused.
+In **My usage**, keep **Last 7 days**. Find Bob's refused request and copy its ID. In Alice's window, paste the ID into **Request records** and open the result. A guardrail stopped it before it reached a provider. Stay in Alice's window. Close the details, replace the ID with `Bob Builder` and open the row marked **1 redacted**. Below **What is checked**, the record explains how the gateway replaced a key and restored it in the reply.
 
 ## 2. Find out who noticed a provider problem
 
 In **Inbox**, select **Inspect provider** beside **Demo Reserve**. Alice paused that route after the provider rejected its key. **System health** shows that member requests for `demo-qwen4-max` can go to Demo OpenAI. In **Request records**, search for `Alex Rivera` and select **Several attempts**. On a phone, open **Filters**, set **Several attempts** to **Two or more** and show the results. Open the `demo-qwen4-max` row. The first attempt returned 401 and the second succeeded. Alex got an answer.
 
-## 3. Compare Bob's view
-
-In a private window, sign in as **Bob**. In the public demo, **Command line** shows how to set up a client on your own gateway. The public demo does not distribute the program.
-
-In **My usage**, keep **Last 7 days**. Find Bob's refused request and copy its ID. In Alice's window, paste the ID into **Request records** and open the result. A guardrail stopped it before it reached a provider. Stay in Alice's window. Close the details, replace the ID with `Bob Builder` and open the row marked **1 redacted**. Below **What is checked**, the record explains how the gateway replaced a key and restored it in the reply.
-
-## 4. Inspect a longer task
+## 3. Inspect a longer task
 
 In Alice's **Request records**, open **Task sessions** and choose **Last 7 days** in the period menu. Open Bob's `tollarch/coding` task with the `workshop` key and 26 requests. Bob can open the same task under **My usage** → **Task sessions**.
 
-- Open step 9. The first provider returned 429 and the backup answered.
+- Find a request where the first provider returned 429 and the backup answered.
 - Step 17 cost $1.29, 49.1% of the comparable cost. None of its 488,180 input tokens came from the cache.
 - Bob canceled step 22 before the provider reported usage. Its cost is pending. In Bob's window, **Ask an administrator** copies a message with a link to the request.
 

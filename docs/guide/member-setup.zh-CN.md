@@ -40,7 +40,7 @@
 
 <a id="agent"></a>
 
-1. **个人密钥** → **我的服务账号** → 填用途「每周调研」→ **申请账号**。
+1. **个人密钥** → **我的服务账号** → 填用途「调研助手」→ **申请账号**。
 2. 管理员点 **成员与预算** → **服务账号** → **审批** → 选调研组 → **批准并创建**。
 3. 请管理员核对共用额度。回到 **我的服务账号** → **签发密钥** → 填名称 → **签发密钥** → **复制密钥**。
 
@@ -118,7 +118,7 @@ Agent 由你运行。[服务账号](../api.md#5-service-accounts)不能登录控
 
 内置目录覆盖直连的 Anthropic（`web_search_20250305`、`web_search_20260209`、`web_search_20260318`）、OpenAI Responses（`web_search`）、DeepSeek Responses（`web_search`，显式 `$0`）、Gemini（`google_search`，按查询计价）及阿里云百炼中国站（`enable_search`，CNY）。管理员也可单独配置 `rate_card.search_per_call_microdollars`。`web_search_preview` 等未识别版本没有内置价格。已知 token 费用但缺少搜索费时，`tollarch usage` 会在金额旁显示“Search fee not included”。
 
-管理员可在「成员」的分组列表中点开模型权限，勾选或取消「联网搜索」并保存。配置文件授予的权限只能在配置文件里撤销。演示中，Alice 可在请求记录查看 Weekly report 服务账号的搜索，Bob 的个人用量不包含这笔费用。
+管理员可在「成员」的分组列表中点开模型权限，勾选或取消「联网搜索」并保存。配置文件授予的权限只能在配置文件里撤销。
 
 ## 验证与排障
 
@@ -146,7 +146,7 @@ printf 'Authorization: Bearer %s\n' "$TOLLARCH_API_KEY" |
          "messages":[{"role":"user","content":"Reply OK"}]}'
 ```
 
-3. **请求记录** → **单次请求** → 粘贴完整请求 ID → **Enter**。[逐条核对](inspect-request.zh-CN.md)两次成功的 **客户端请求**。调用方分别是同事和「每周调研」，模型都是 `tollarch/research`。
+3. **请求记录** → **单次请求** → 粘贴完整请求 ID → **Enter**。[逐条核对](inspect-request.zh-CN.md)两次成功的 **客户端请求**。调用方分别是同事和「调研助手」，模型都是 `tollarch/research`。
 4. 刷新 **分组与上限**。同一周期和币种，成员不变、无其他调用或未结预留时，**新增用量 = 两笔已结算费用之和**。
 
 **一次任务有多笔请求？** 客户端在同一次运行中发送相同的 [`X-Tollarch-Run-Id`](inspect-request.zh-CN.md#追踪一次任务运行)。网关为每笔请求返回单独的 `X-Tollarch-Request-Id`。

@@ -1,28 +1,17 @@
-# If a job hits its budget on step nine, do the first eight still count?
+# Why was a request refused?
 
-**Yes.** In this Tollarch demo, the first eight requests cost **$0.898** in total. The ninth costs **$0**. Tollarch refused it before sending it to a provider. The earlier charges still count against the team's monthly limit.
+A refusal before the first attempt costs nothing. If a provider received an earlier attempt, check that attempt separately. A missing usage report leaves the cost unknown.
 
-Priya and the **Weekly report** service account share the **Data** group budget. Before sending a request, Tollarch checks how much it needs to reserve. On step nine, the amount left after spending and existing holds was too small.
+## Find the request
 
-## Read the bill
+1. [Open the hosted demo](https://tollarch.itseric.dev/#demo) or [run it locally](https://tollarch.itseric.dev/#quickstart). The demo uses simulated providers.
+2. Sign in as **Bob**. In **My usage**, open a refused request and copy its request ID.
+3. Sign in as **Alice** in a private window. Paste the ID into **Request records**. Check the reason for the refusal and whether any attempt reached a provider.
 
-| Weekly report | Cost in USD |
-| --- | ---: |
-| Step 1 · One search | 0.005 |
-| Steps 2–8 · Seven file requests | 0.893 |
-| Step 9 · Refused before dispatch | 0.000 |
-| **Total for this run** | **0.898** |
+## Check the limit and the bill
 
-The demo simulates providers. No money changes hands. These figures come from a local run with the demo clock set to 15 December 2026 at 10:00 UTC. The billing report and CSV matched on all nine request IDs. Amounts can vary with the demo date.
+If a shared limit blocked the request, compare the amount needed with the amount left at that moment. Subtract both settled spend and outstanding holds from the group limit. A hold reserves funds while a request is in progress.
 
-## Check the nine requests yourself
-
-1. On the [demo page](https://tollarch.itseric.dev/#demo), select **Open the hosted demo**, or [run it locally](https://tollarch.itseric.dev/#quickstart). For this example, sign in as **Alice**, the administrator.
-2. Under **Members** → **Service accounts**, find **Weekly report**. Alice owns it. In **Groups & limits**, open **Data** to see the shared monthly limit.
-3. In **Request records**, search for `Weekly report`. Open the refused request, copy its request ID and check the limit, spending and holds at the time.
-4. Close the details and select **Task sessions** → **Last 7 days**. Open the **Weekly report** run with nine requests. Eight settled. Note the run date.
-5. To check the CSV locally, open **Request records** → **Billing** and choose a period that includes that run. Early in the month, it can fall in the previous month. Select **Export CSV** and find the copied ID in `x_tollarch_request_id`. That row has `not_billed` in `x_tollarch_charge`. Filter by its `x_tollarch_run_id` to see all nine rows.
-
-A request that fails **after** reaching a provider can still cost money. If the provider has yet to report usage, leave that cost pending until you can confirm it.
+In the local demo, open **Request records** → **Billing**. Choose a period that includes the request and select **Export CSV**. Find the ID in `x_tollarch_request_id`. For a request refused before any provider attempt, `x_tollarch_charge` reads `not_billed`.
 
 [Set a shared group limit](limits-and-billing.md) · [Look up a request ID](inspect-request.md) · [Take the full demo tour](../demo.md)

@@ -47,8 +47,8 @@
 })();
 </script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="同事和周报任务共用月度额度。核对八笔费用，看看第九次请求为什么被拦下。">
-  <title>核对共用额度下的周报费用 — Tollarch 文档</title>
+  <meta name="description" content="用请求 ID 查明拒绝原因，核对当时的可用额度和 CSV 中的计费状态。">
+  <title>核对共用额度和账单 — Tollarch 文档</title>
   <link rel="canonical" href="https://tollarch.itseric.dev/zh/site-docs/shared-budget.html">
   <link rel="sitemap" type="application/xml" href="https://tollarch.itseric.dev/sitemap.xml">
   <link rel="alternate" hreflang="en" href="https://tollarch.itseric.dev/site-docs/shared-budget.html">
@@ -80,7 +80,7 @@
           <li><a href="install.html">安装与登录</a></li>
           <li><a href="connect-provider.html">接入供应商</a></li>
           <li><a href="member-setup.html">接入同事和服务账号</a></li>
-          <li><a href="shared-budget.html" class="active">核对共用额度下的周报费用</a></li>
+          <li><a href="shared-budget.html" class="active">核对共用额度和账单</a></li>
         </ul>
       </div>
       <div class="nav-group">
@@ -118,46 +118,17 @@
     </aside>
     <article class="docs-article">
       <div class="docs-breadcrumb">快速上手 · <a href="https://github.com/caoergou/tollarch/blob/main/docs/guide/shared-budget.zh-CN.md">docs/guide/shared-budget.zh-CN.md</a></div>
-      <h1 id="周报跑到第九步超出预算前八步还收费吗">周报跑到第九步超出预算，前八步还收费吗？</h1>
-<p><strong>收费。</strong> 在这次 Tollarch 演示中，前八次请求合计 <strong>0.898 美元</strong>，第九次 <strong>0 美元</strong>。网关在转发前拦下了第九次请求，前八次已经结算的费用仍然计入团队的月度额度。</p>
-<p>同事 Priya 和生成周报的服务账号 <strong>Weekly report</strong> 共用 <strong>Data</strong> 组的月度额度。每次转发前，Tollarch 都要检查这次请求需要预留多少钱。到了第九步，扣除已用和已预留的金额后，余额不够这次预留。</p>
-<h2 id="这笔费用怎么算">这笔费用怎么算？</h2>
-<table>
-<thead>
-<tr>
-<th>周报任务</th>
-<th align="right">费用（美元）</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>第 1 步，搜索 1 次</td>
-<td align="right">0.005</td>
-</tr>
-<tr>
-<td>第 2 至 8 步，处理文件 7 次</td>
-<td align="right">0.893</td>
-</tr>
-<tr>
-<td>第 9 步，转发前被拦截</td>
-<td align="right">0.000</td>
-</tr>
-<tr>
-<td><strong>本次周报合计</strong></td>
-<td align="right"><strong>0.898</strong></td>
-</tr>
-</tbody>
-</table>
-<p>演示使用模拟供应商，不会实际扣款。上表来自一次本地演示，模拟时钟设为 2026 年 12 月 15 日 10:00 UTC。按请求 ID 逐笔核对，账单和导出的 CSV 中 9 笔记录一致。演示日期不同，金额可能会变化。</p>
-<h2 id="自己核对这九次请求">自己核对这九次请求</h2>
+      <h1 id="一笔请求为什么被拒绝">一笔请求为什么被拒绝？</h1>
+<p>如果网关在首次转发前就拒绝了请求，这笔请求不会产生供应商费用。如果之前已有供应商收到请求，要单独核对那次尝试的费用。供应商尚未报告用量时，费用仍待确认。</p>
+<h2 id="找到这笔请求">找到这笔请求</h2>
 <ol>
-<li>在<a href="https://tollarch.itseric.dev/zh/#demo">演示页面</a>点「打开在线演示」，也可以<a href="https://tollarch.itseric.dev/zh/#quickstart">在本机运行</a>。查看周报时，选择管理员 <strong>Alice</strong> 登录。</li>
-<li>在「成员与预算」→「服务账号」中找到 <strong>Weekly report</strong>，负责人是 Alice。再到「分组与上限」打开 <strong>Data</strong>，查看共用的月度上限。</li>
-<li>在「请求记录」中搜索 <code>Weekly report</code>，点开被拒绝的请求，复制请求 ID，核对当时的上限、已用金额和预留金额。</li>
-<li>关掉详情，切到「任务会话」，时间范围选「近 7 天」。打开有 9 次请求的 <strong>Weekly report</strong>。前 8 次已结算。记下这次周报的日期。</li>
-<li>如需在本机核对 CSV，打开「请求记录」→「计费」，选择覆盖这次周报的时间范围。月初查看时，任务可能发生在上个月。点「导出 CSV」，在 <code>x_tollarch_request_id</code> 列找到刚才复制的请求 ID。这一行的 <code>x_tollarch_charge</code> 为 <code>not_billed</code>。按同一行的 <code>x_tollarch_run_id</code> 筛选，即可看到全部 9 笔记录。</li>
+<li><a href="https://tollarch.itseric.dev/zh/#demo">打开在线演示</a>，或<a href="https://tollarch.itseric.dev/zh/#quickstart">在本机运行</a>。演示使用模拟供应商。</li>
+<li>用成员 <strong>Bob</strong> 登录。在「我的用量」中打开一笔被拒绝的请求，复制请求 ID。</li>
+<li>打开隐私窗口，用管理员 <strong>Alice</strong> 登录。在「请求记录」中粘贴这个 ID，查看拒绝原因，确认请求是否发给过供应商。</li>
 </ol>
-<p>请求如果在<strong>发给供应商之后</strong>才失败，仍可能产生费用。供应商尚未报告用量时，费用应保留为待确认，不能按零元算。</p>
+<h2 id="核对额度和账单">核对额度和账单</h2>
+<p>如果请求触发了组共用上限，先看当时还剩多少额度。用全组上限减去已结算金额，再减去进行中的请求已预留的金额。把结果与这笔请求需要预留的金额比较，就能看出额度是否足够。</p>
+<p>在本地演示中，打开「请求记录」→「计费」，选择覆盖这笔请求的时段，点「导出 CSV」。在 <code>x_tollarch_request_id</code> 列找到刚才的 ID。如果请求在首次转发前就被拒绝，<code>x_tollarch_charge</code> 列会显示 <code>not_billed</code>。</p>
 <p><a href="limits-and-billing.html">设置组共用额度</a> · <a href="inspect-request.html">按请求 ID 排查</a> · <a href="https://github.com/caoergou/tollarch/blob/main/docs/demo.zh-CN.md">体验完整演示</a></p>
       <nav class="docs-pager" aria-label="文章导航">
       <a class="pager-link" href="member-setup.html"><small>上一篇</small><strong>← 接入同事和服务账号</strong></a>
@@ -168,8 +139,8 @@
       <p class="docs-toc-title">本页目录</p>
       <div class="toc">
 <ul>
-<li><a href="#这笔费用怎么算">这笔费用怎么算？</a></li>
-<li><a href="#自己核对这九次请求">自己核对这九次请求</a></li>
+<li><a href="#找到这笔请求">找到这笔请求</a></li>
+<li><a href="#核对额度和账单">核对额度和账单</a></li>
 </ul>
 </div>
 

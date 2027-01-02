@@ -92,7 +92,7 @@
   <section class="section-block" id="why-tollarch">
     <div class="section-head"><h2>主要功能</h2></div>
 <section class="feature"><div><h3>每家供应商只需接入一次</h3><p>粘贴 API 密钥，选择向哪些分组开放模型，再运行测试。供应商密钥留在网关里，无需分发。</p><p>OpenAI、Anthropic、Gemini、DeepSeek、阿里云百炼和火山方舟等都有预设。你也可以接入自己的 OpenAI 兼容接口。</p><p>同一个模型可以再配一家备用供应商。下例中，首选供应商返回 429，Tollarch 切换到了备用供应商。</p><a href="site-docs/providers-and-clients.html">支持的供应商</a></div><figure class="shot"><picture><img src="../media/landing-provider-zh.png" width="215" height="475" loading="lazy" alt="添加供应商时可填写 API 密钥，选择向哪些分组开放模型"></picture><figcaption>「添加供应商」表单</figcaption></figure></section>
-<section class="feature"><div><h3>按分组开放模型</h3><p>同事用个人密钥。定时任务或 Agent 用服务账号，每个账号都要指定负责人。撤销一把密钥不影响其他人。</p><p>截图里，Data 组有三位同事和一个写周报的服务账号。全组每月共用 $7.00，本月已用 98%。</p><a href="site-docs/member-setup.html">为同事和服务账号授权</a></div><figure class="shot"><picture><img src="../media/landing-groups-zh.png" width="215" height="475" loading="lazy" alt="两个分组的可用模型和花费上限。Data 组的共用额度即将用完"></picture><figcaption>各组的可用模型和花费上限。「GPT 2」表示可用两个 GPT 模型。</figcaption></figure></section>
+<section class="feature"><div><h3>按分组开放模型</h3><p>同事用个人密钥。定时任务或 Agent 用服务账号，每个账号都要指定负责人。撤销一把密钥不影响其他人。</p><p>截图中，Data 组每月共用 7 美元额度，本月已用 98%。</p><a href="site-docs/member-setup.html">为同事和服务账号授权</a></div><figure class="shot"><picture><img src="../media/landing-groups-zh.png" width="215" height="475" loading="lazy" alt="两个分组的可用模型和花费上限。Data 组的共用额度即将用完"></picture><figcaption>各组的可用模型和花费上限。「GPT 2」表示可用两个 GPT 模型。</figcaption></figure></section>
 <section class="feature"><div><h3>发送请求前先检查额度</h3><p>可以给个人设花费上限，也可以让全组共用额度。Tollarch 先估算费用并预留额度。剩余额度不够预留时，网关会拦下请求。</p><p>Carol 每天的上限是 $5.00，当天已花 $4.56。这次请求需预留 $2.08。这条请求未发给供应商，没有产生费用。</p><a href="site-docs/limits-and-billing.html">设置花费上限</a></div><figure class="shot"><picture><img src="../media/landing-refused-zh.png" width="215" height="475" loading="lazy" alt="Carol 当天的上限为 5 美元，已花 4.56 美元。本次需预留 2.08 美元，请求未发给供应商"></picture><figcaption>管理员看到的请求记录</figcaption></figure></section>
 <section class="feature"><div><h3>用请求 ID 查拒绝原因</h3><p>这次请求被拒绝后，Carol 的客户端收到了错误码、上限重置时间和请求 ID。她只需把 ID 发给管理员，无需转发对话或密钥。</p><p>管理员在「请求记录」里搜索这个 ID，就能查到发送人、密钥名称和客户端。记录还列出当时的上限、已花金额和本次需预留的金额。</p><a href="site-docs/inspect-request.html">排查一条请求</a></div><figure class="shot-code"><pre><samp>HTTP/1.1 402 Payment Required
 X-Tollarch-Request-Id: efc631a5216cc4b4
@@ -230,7 +230,7 @@ claude -p "Hello"</code></pre>
 <a class="doc-link-card" href="site-docs/inspect-request.html#追踪一次任务运行"><strong>按任务 ID 对比费用</strong><span>给同一次运行的请求加上同一个任务 ID，再对比两次运行的费用。</span></a>
 <a class="doc-link-card" href="site-docs/install.html"><strong>安装与登录</strong><span>在单机上安装，配置登录方式与 HTTPS。</span></a>
 <a class="doc-link-card" href="site-docs/connect-provider.html"><strong>接入供应商</strong><span>导入已有配置，核对套餐与价格，按组开放模型。</span></a></div>
-    <nav class="more-docs" aria-label="更多文档"><a href="site-docs/shared-budget.html">核对共用额度下的周报费用</a>
+    <nav class="more-docs" aria-label="更多文档"><a href="site-docs/shared-budget.html">核对共用额度和账单</a>
 <a href="site-docs/coding-budget.html">Claude Code 和 Codex 预算</a>
 <a href="site-docs/agent-budget.html">排查 Agent 持续扣费</a>
 <a href="site-docs/upgrade-and-backup.html">升级与备份</a>

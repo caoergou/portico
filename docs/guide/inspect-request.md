@@ -136,18 +136,9 @@ The last three show **Pending** for cost. A finished request explains why.
 
 <a id="trace-one-run-of-a-job"></a>
 
-The client picks a new ID for each run. For one weekly report, the agent adds the `X-Tollarch-Run-Id: report-42` header to both requests. Tollarch returns a distinct `X-Tollarch-Request-Id` for each one.
+The client can group related requests by sending the same `X-Tollarch-Run-Id` on each one. Choose a fresh value for the next run. Each request still has its own `X-Tollarch-Request-Id`. Send that ID to your administrator to [investigate a 402](#402-which-limit-blocked-the-request).
 
-| Run ID | Step | Example request ID |
-| --- | --- | --- |
-| `report-42` | Summary succeeded | `req_week_01` |
-| `report-42` | Report refused | `req_week_02` |
-
-For the second step, send `req_week_02` to your administrator. [Got a 402? Check the limit](#402-which-limit-blocked-the-request).
-
-**Compare weekly reports** in **My usage** for your calls or **Request records** as an administrator. Ask an admin about agent runs.
-
-Pick a period covering both runs → **Task sessions** → open this run → **Compare with an earlier run** → select last week’s report from the same caller. The runs must not overlap.
+**Compare two runs.** Open **My usage** for your calls or **Request records** as an administrator. Choose a period that covers both runs. In **Task sessions**, open the current run and choose **Compare with an earlier run**. Select a run by the same caller that ended before this one began.
 
 <details markdown="1">
 <summary markdown="block">

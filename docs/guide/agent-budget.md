@@ -22,4 +22,4 @@ Use the gateway's `X-Tollarch-Request-Id` to inspect each request. If you supply
 
 ## Resume only unfinished work
 
-In the [simulated weekly report](shared-budget.md), eight requests had already cost $0.898 when the ninth was refused. Restarting from the beginning could repeat the first eight charges. After fixing the limit and checking that the first eight steps completed, resume at the refused step if the job supports it. Keep retries bounded in the job itself and [check the next request](inspect-request.md).
+Check which requests already succeeded before retrying. If the client can resume where it stopped, start with the refused request to avoid paying twice for completed work. Limit retries in the client and [check the next request](inspect-request.md).

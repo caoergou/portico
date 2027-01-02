@@ -40,7 +40,7 @@ Open **Client setup**. It opens automatically after sign-in if you have no keys 
 
 <a id="agent"></a>
 
-1. **Personal keys** → **My service accounts** → enter “Weekly research” as the purpose → **Request account**.
+1. **Personal keys** → **My service accounts** → enter “Research assistant” as the purpose → **Request account**.
 2. Ask an administrator to open **Members** → **Service accounts** → **Review** → select Research → **Approve and create**.
 3. Ask the admin to check the shared limit. Return to **My service accounts** → **Issue key** → name it → **Issue key** → **Copy key**.
 
@@ -116,7 +116,7 @@ When a spending limit applies, Tollarch allows recognized, priced, same-protocol
 
 Tollarch includes built-in prices for direct Anthropic (`web_search_20250305`, `web_search_20260209`, `web_search_20260318`), OpenAI Responses (`web_search`), DeepSeek Responses (`web_search`, explicit `$0`), Gemini (`google_search`, per query), and Bailian China (`enable_search`, CNY). Administrators can also set `rate_card.search_per_call_microdollars`. Unrecognized versions such as `web_search_preview` have no built-in price. When only the search fee is missing, `tollarch usage` shows “Search fee not included” beside the amount.
 
-In **Members**, open the model permissions of a group, change **Web search** and save. Only the configuration file can withdraw a grant it supplies. In the demo Alice can see the Weekly report service account’s search in **Request records**. Bob’s own usage excludes that cost.
+In **Members**, open the model permissions of a group, change **Web search** and save. Only the configuration file can withdraw a grant it supplies.
 
 ## Verification and help
 
@@ -144,7 +144,7 @@ printf 'Authorization: Bearer %s\n' "$TOLLARCH_API_KEY" |
          "messages":[{"role":"user","content":"Reply OK"}]}'
 ```
 
-3. **Request records** → **Individual requests** → paste the full ID → **Enter**. [Check both records](inspect-request.md) for a successful **Client request** to `tollarch/research`, one by the teammate and one by Weekly research.
+3. **Request records** → **Individual requests** → paste the full ID → **Enter**. [Check both records](inspect-request.md) for a successful **Client request** to `tollarch/research`, one by the teammate and one by Research assistant.
 4. Refresh **Groups & limits**. With the same period, currency and members, no other calls and no outstanding holds, **the increase equals both settled charges combined**.
 
 **Several requests in one run?** The client sends the same [`X-Tollarch-Run-Id`](inspect-request.md#trace-one-run-of-a-job) for that run. The gateway returns a separate `X-Tollarch-Request-Id` for each request.

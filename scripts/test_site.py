@@ -207,6 +207,14 @@ for (const file of Object.keys(pages)) visit(file, [file.startsWith('zh/') ? 'en
         result = subprocess.run(["node", "-e", runner], input=json.dumps(pages), text=True, capture_output=True)
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_no_weekly_report_walkthrough(self):
+        files = list(DOCS.parent.glob("README*.md"))
+        files.extend(p for p in DOCS.rglob("*") if p.suffix in {".md", ".html", ".txt", ".xml"})
+        for path in files:
+            self.assertIsNone(re.search(r"weekly report|周报|report-42|req_week_|tollarch-cinetic",
+                                        path.read_text(encoding="utf-8"), re.I), path)
+        self.assertFalse(list((DOCS / "media").glob("tollarch-cinetic-*")))
+
     def test_shared_budget_walkthrough(self):
         for language, suffix in (("", ""), ("zh/", ".zh-CN")):
             with self.subTest(language=language):
@@ -216,7 +224,10 @@ for (const file of Object.keys(pages)) visit(file, [file.startsWith('zh/') ? 'en
                 page = Page(path)
                 self.assertTrue(page.source_link and page.source_link.endswith(f"/guide/shared-budget{suffix}.md"))
                 article = path.read_text(encoding="utf-8").split("<article", 1)[1].split("</article>", 1)[0]
-                self.assertIn("Weekly report", article)
+                self.assertIn("x_tollarch_request_id", article)
+                self.assertIn("x_tollarch_charge", article)
+                self.assertIn("Bob", article)
+                self.assertIn("Alice", article)
                 self.assertIn("not_billed", article)
                 self.assertIn('href="limits-and-billing.html"', article)
                 self.assertIn('href="inspect-request.html"', article)

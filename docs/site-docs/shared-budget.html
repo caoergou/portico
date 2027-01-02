@@ -47,7 +47,7 @@
 })();
 </script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Follow a weekly report through eight charges and one refusal on a team budget.">
+  <meta name="description" content="Look up a refused request by ID and check its billing status in the CSV.">
   <title>Check a shared budget — Tollarch Docs</title>
   <link rel="canonical" href="https://tollarch.itseric.dev/site-docs/shared-budget.html">
   <link rel="sitemap" type="application/xml" href="https://tollarch.itseric.dev/sitemap.xml">
@@ -118,46 +118,17 @@
     </aside>
     <article class="docs-article">
       <div class="docs-breadcrumb">Get started · <a href="https://github.com/caoergou/tollarch/blob/main/docs/guide/shared-budget.md">docs/guide/shared-budget.md</a></div>
-      <h1 id="if-a-job-hits-its-budget-on-step-nine-do-the-first-eight-still-count">If a job hits its budget on step nine, do the first eight still count?</h1>
-<p><strong>Yes.</strong> In this Tollarch demo, the first eight requests cost <strong>$0.898</strong> in total. The ninth costs <strong>$0</strong>. Tollarch refused it before sending it to a provider. The earlier charges still count against the team's monthly limit.</p>
-<p>Priya and the <strong>Weekly report</strong> service account share the <strong>Data</strong> group budget. Before sending a request, Tollarch checks how much it needs to reserve. On step nine, the amount left after spending and existing holds was too small.</p>
-<h2 id="read-the-bill">Read the bill</h2>
-<table>
-<thead>
-<tr>
-<th>Weekly report</th>
-<th align="right">Cost in USD</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>Step 1 · One search</td>
-<td align="right">0.005</td>
-</tr>
-<tr>
-<td>Steps 2–8 · Seven file requests</td>
-<td align="right">0.893</td>
-</tr>
-<tr>
-<td>Step 9 · Refused before dispatch</td>
-<td align="right">0.000</td>
-</tr>
-<tr>
-<td><strong>Total for this run</strong></td>
-<td align="right"><strong>0.898</strong></td>
-</tr>
-</tbody>
-</table>
-<p>The demo simulates providers. No money changes hands. These figures come from a local run with the demo clock set to 15 December 2026 at 10:00 UTC. The billing report and CSV matched on all nine request IDs. Amounts can vary with the demo date.</p>
-<h2 id="check-the-nine-requests-yourself">Check the nine requests yourself</h2>
+      <h1 id="why-was-a-request-refused">Why was a request refused?</h1>
+<p>A refusal before the first attempt costs nothing. If a provider received an earlier attempt, check that attempt separately. A missing usage report leaves the cost unknown.</p>
+<h2 id="find-the-request">Find the request</h2>
 <ol>
-<li>On the <a href="https://tollarch.itseric.dev/#demo">demo page</a>, select <strong>Open the hosted demo</strong>, or <a href="https://tollarch.itseric.dev/#quickstart">run it locally</a>. For this example, sign in as <strong>Alice</strong>, the administrator.</li>
-<li>Under <strong>Members</strong> → <strong>Service accounts</strong>, find <strong>Weekly report</strong>. Alice owns it. In <strong>Groups &amp; limits</strong>, open <strong>Data</strong> to see the shared monthly limit.</li>
-<li>In <strong>Request records</strong>, search for <code>Weekly report</code>. Open the refused request, copy its request ID and check the limit, spending and holds at the time.</li>
-<li>Close the details and select <strong>Task sessions</strong> → <strong>Last 7 days</strong>. Open the <strong>Weekly report</strong> run with nine requests. Eight settled. Note the run date.</li>
-<li>To check the CSV locally, open <strong>Request records</strong> → <strong>Billing</strong> and choose a period that includes that run. Early in the month, it can fall in the previous month. Select <strong>Export CSV</strong> and find the copied ID in <code>x_tollarch_request_id</code>. That row has <code>not_billed</code> in <code>x_tollarch_charge</code>. Filter by its <code>x_tollarch_run_id</code> to see all nine rows.</li>
+<li><a href="https://tollarch.itseric.dev/#demo">Open the hosted demo</a> or <a href="https://tollarch.itseric.dev/#quickstart">run it locally</a>. The demo uses simulated providers.</li>
+<li>Sign in as <strong>Bob</strong>. In <strong>My usage</strong>, open a refused request and copy its request ID.</li>
+<li>Sign in as <strong>Alice</strong> in a private window. Paste the ID into <strong>Request records</strong>. Check the reason for the refusal and whether any attempt reached a provider.</li>
 </ol>
-<p>A request that fails <strong>after</strong> reaching a provider can still cost money. If the provider has yet to report usage, leave that cost pending until you can confirm it.</p>
+<h2 id="check-the-limit-and-the-bill">Check the limit and the bill</h2>
+<p>If a shared limit blocked the request, compare the amount needed with the amount left at that moment. Subtract both settled spend and outstanding holds from the group limit. A hold reserves funds while a request is in progress.</p>
+<p>In the local demo, open <strong>Request records</strong> → <strong>Billing</strong>. Choose a period that includes the request and select <strong>Export CSV</strong>. Find the ID in <code>x_tollarch_request_id</code>. For a request refused before any provider attempt, <code>x_tollarch_charge</code> reads <code>not_billed</code>.</p>
 <p><a href="limits-and-billing.html">Set a shared group limit</a> · <a href="inspect-request.html">Look up a request ID</a> · <a href="https://github.com/caoergou/tollarch/blob/main/docs/demo.md">Take the full demo tour</a></p>
       <nav class="docs-pager" aria-label="Page navigation">
       <a class="pager-link" href="member-setup.html"><small>Previous</small><strong>← Connect people and service accounts</strong></a>
@@ -168,8 +139,8 @@
       <p class="docs-toc-title">On this page</p>
       <div class="toc">
 <ul>
-<li><a href="#read-the-bill">Read the bill</a></li>
-<li><a href="#check-the-nine-requests-yourself">Check the nine requests yourself</a></li>
+<li><a href="#find-the-request">Find the request</a></li>
+<li><a href="#check-the-limit-and-the-bill">Check the limit and the bill</a></li>
 </ul>
 </div>
 
