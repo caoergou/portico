@@ -23,6 +23,6 @@ Run `tollarch status` to check limits. Restoring settings can send the next call
 
 ## Check the first bill
 
-**Live calls can cost money.** For a free walkthrough use the [simulated report](shared-budget.md). For a pilot, keep other traffic idle and have each person send a short message. A client can issue several model requests. Find each one under **My usage** and send only the request IDs privately to the administrator.
+**Live calls can cost money.** For a free walkthrough use the [demo with simulated providers](shared-budget.md). For a pilot, keep other traffic idle and have each person send a short message. A client can issue several model requests. Find each one under **My usage** and send only the request IDs privately to the administrator.
 
 After the holds clear, the administrator checks **Request records** and compares the increase in shared spend with the eligible settled amounts for the same period and currency. Exclude administrator probes. If a client succeeded but nothing appears, check the selected destination and account before trying again. If a cost is missing, [inspect the request](inspect-request.md) before drawing conclusions.

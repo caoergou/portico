@@ -16,10 +16,6 @@ docker run --rm --pull=always -p 127.0.0.1:8080:8080 ghcr.io/caoergou/tollarch:e
 
 Connect each provider once and keep its key on the gateway. Teammates use their own Tollarch keys in tools like Claude Code and Codex CLI. A scheduled job uses a service account with an owner.
 
-[![Where does your AI budget go? Follow a request through Tollarch.](docs/media/tollarch-cinetic-poster.png)](https://tollarch.itseric.dev/media/tollarch-cinetic-intro.mp4)
-
-[Watch the 31-second silent demo to see why the weekly report stopped](https://tollarch.itseric.dev/media/tollarch-cinetic-intro.mp4) · [Check the weekly report’s nine requests](docs/guide/shared-budget.md)
-
 ## What it does
 
 **Access.** Open models to a group. Turn off one person's key without touching anyone else's.
@@ -56,7 +52,7 @@ The screenshots show the demo with invented people and simulated providers.
 
 ## Try Tollarch
 
-The [hosted demo](https://tollarch-demo.onrender.com) needs no sign-up. It may take a minute to wake up. While you wait, [follow a weekly report and check its charges](docs/demo.md).
+The [hosted demo](https://tollarch-demo.onrender.com) needs no sign-up. It may take a minute to wake up. [Compare the same request as a member and an administrator](docs/demo.md).
 
 Start the local preview with the [Docker command above](#tollarch).
 

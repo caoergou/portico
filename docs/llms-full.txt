@@ -719,7 +719,7 @@ Open **Client setup**. It opens automatically after sign-in if you have no keys 
 
 <a id="agent"></a>
 
-1. **Personal keys** → **My service accounts** → enter “Weekly research” as the purpose → **Request account**.
+1. **Personal keys** → **My service accounts** → enter “Research assistant” as the purpose → **Request account**.
 2. Ask an administrator to open **Members** → **Service accounts** → **Review** → select Research → **Approve and create**.
 3. Ask the admin to check the shared limit. Return to **My service accounts** → **Issue key** → name it → **Issue key** → **Copy key**.
 
@@ -795,7 +795,7 @@ When a spending limit applies, Tollarch allows recognized, priced, same-protocol
 
 Tollarch includes built-in prices for direct Anthropic (`web_search_20250305`, `web_search_20260209`, `web_search_20260318`), OpenAI Responses (`web_search`), DeepSeek Responses (`web_search`, explicit `$0`), Gemini (`google_search`, per query), and Bailian China (`enable_search`, CNY). Administrators can also set `rate_card.search_per_call_microdollars`. Unrecognized versions such as `web_search_preview` have no built-in price. When only the search fee is missing, `tollarch usage` shows “Search fee not included” beside the amount.
 
-In **Members**, open the model permissions of a group, change **Web search** and save. Only the configuration file can withdraw a grant it supplies. In the demo Alice can see the Weekly report service account’s search in **Request records**. Bob’s own usage excludes that cost.
+In **Members**, open the model permissions of a group, change **Web search** and save. Only the configuration file can withdraw a grant it supplies.
 
 ## Verification and help
 
@@ -823,7 +823,7 @@ printf 'Authorization: Bearer %s\n' "$TOLLARCH_API_KEY" |
          "messages":[{"role":"user","content":"Reply OK"}]}'
 ```
 
-3. **Request records** → **Individual requests** → paste the full ID → **Enter**. [Check both records](https://tollarch.itseric.dev/guide/inspect-request.md) for a successful **Client request** to `tollarch/research`, one by the teammate and one by Weekly research.
+3. **Request records** → **Individual requests** → paste the full ID → **Enter**. [Check both records](https://tollarch.itseric.dev/guide/inspect-request.md) for a successful **Client request** to `tollarch/research`, one by the teammate and one by Research assistant.
 4. Refresh **Groups & limits**. With the same period, currency and members, no other calls and no outstanding holds, **the increase equals both settled charges combined**.
 
 **Several requests in one run?** The client sends the same [`X-Tollarch-Run-Id`](https://tollarch.itseric.dev/site-docs/inspect-request.html#trace-one-run-of-a-job) for that run. The gateway returns a separate `X-Tollarch-Request-Id` for each request.
@@ -1400,32 +1400,21 @@ Use `gemini-2.5-pro` or specify the provider with `gemini/gemini-2.5-pro`.
 
 Source: https://tollarch.itseric.dev/guide/shared-budget.md
 
-# If a job hits its budget on step nine, do the first eight still count?
+# Why was a request refused?
 
-**Yes.** In this Tollarch demo, the first eight requests cost **$0.898** in total. The ninth costs **$0**. Tollarch refused it before sending it to a provider. The earlier charges still count against the team's monthly limit.
+A refusal before the first attempt costs nothing. If a provider received an earlier attempt, check that attempt separately. A missing usage report leaves the cost unknown.
 
-Priya and the **Weekly report** service account share the **Data** group budget. Before sending a request, Tollarch checks how much it needs to reserve. On step nine, the amount left after spending and existing holds was too small.
+## Find the request
 
-## Read the bill
+1. [Open the hosted demo](https://tollarch.itseric.dev/#demo) or [run it locally](https://tollarch.itseric.dev/#quickstart). The demo uses simulated providers.
+2. Sign in as **Bob**. In **My usage**, open a refused request and copy its request ID.
+3. Sign in as **Alice** in a private window. Paste the ID into **Request records**. Check the reason for the refusal and whether any attempt reached a provider.
 
-| Weekly report | Cost in USD |
-| --- | ---: |
-| Step 1 · One search | 0.005 |
-| Steps 2–8 · Seven file requests | 0.893 |
-| Step 9 · Refused before dispatch | 0.000 |
-| **Total for this run** | **0.898** |
+## Check the limit and the bill
 
-The demo simulates providers. No money changes hands. These figures come from a local run with the demo clock set to 15 December 2026 at 10:00 UTC. The billing report and CSV matched on all nine request IDs. Amounts can vary with the demo date.
+If a shared limit blocked the request, compare the amount needed with the amount left at that moment. Subtract both settled spend and outstanding holds from the group limit. A hold reserves funds while a request is in progress.
 
-## Check the nine requests yourself
-
-1. On the [demo page](https://tollarch.itseric.dev/#demo), select **Open the hosted demo**, or [run it locally](https://tollarch.itseric.dev/#quickstart). For this example, sign in as **Alice**, the administrator.
-2. Under **Members** → **Service accounts**, find **Weekly report**. Alice owns it. In **Groups & limits**, open **Data** to see the shared monthly limit.
-3. In **Request records**, search for `Weekly report`. Open the refused request, copy its request ID and check the limit, spending and holds at the time.
-4. Close the details and select **Task sessions** → **Last 7 days**. Open the **Weekly report** run with nine requests. Eight settled. Note the run date.
-5. To check the CSV locally, open **Request records** → **Billing** and choose a period that includes that run. Early in the month, it can fall in the previous month. Select **Export CSV** and find the copied ID in `x_tollarch_request_id`. That row has `not_billed` in `x_tollarch_charge`. Filter by its `x_tollarch_run_id` to see all nine rows.
-
-A request that fails **after** reaching a provider can still cost money. If the provider has yet to report usage, leave that cost pending until you can confirm it.
+In the local demo, open **Request records** → **Billing**. Choose a period that includes the request and select **Export CSV**. Find the ID in `x_tollarch_request_id`. For a request refused before any provider attempt, `x_tollarch_charge` reads `not_billed`.
 
 [Set a shared group limit](https://tollarch.itseric.dev/guide/limits-and-billing.md) · [Look up a request ID](https://tollarch.itseric.dev/guide/inspect-request.md) · [Take the full demo tour](https://tollarch.itseric.dev/demo.md)
 
@@ -1772,7 +1761,7 @@ Run `tollarch status` to check limits. Restoring settings can send the next call
 
 ## Check the first bill
 
-**Live calls can cost money.** For a free walkthrough use the [simulated report](https://tollarch.itseric.dev/guide/shared-budget.md). For a pilot, keep other traffic idle and have each person send a short message. A client can issue several model requests. Find each one under **My usage** and send only the request IDs privately to the administrator.
+**Live calls can cost money.** For a free walkthrough use the [demo with simulated providers](https://tollarch.itseric.dev/guide/shared-budget.md). For a pilot, keep other traffic idle and have each person send a short message. A client can issue several model requests. Find each one under **My usage** and send only the request IDs privately to the administrator.
 
 After the holds clear, the administrator checks **Request records** and compares the increase in shared spend with the eligible settled amounts for the same period and currency. Exclude administrator probes. If a client succeeded but nothing appears, check the selected destination and account before trying again. If a cost is missing, [inspect the request](https://tollarch.itseric.dev/guide/inspect-request.md) before drawing conclusions.
 
@@ -1804,7 +1793,7 @@ Use the gateway's `X-Tollarch-Request-Id` to inspect each request. If you supply
 
 ## Resume only unfinished work
 
-In the [simulated weekly report](https://tollarch.itseric.dev/guide/shared-budget.md), eight requests had already cost $0.898 when the ninth was refused. Restarting from the beginning could repeat the first eight charges. After fixing the limit and checking that the first eight steps completed, resume at the refused step if the job supports it. Keep retries bounded in the job itself and [check the next request](https://tollarch.itseric.dev/guide/inspect-request.md).
+Check which requests already succeeded before retrying. If the client can resume where it stopped, start with the refused request to avoid paying twice for completed work. Limit retries in the client and [check the next request](https://tollarch.itseric.dev/guide/inspect-request.md).
 
 ---
 
@@ -1948,18 +1937,9 @@ The last three show **Pending** for cost. A finished request explains why.
 
 <a id="trace-one-run-of-a-job"></a>
 
-The client picks a new ID for each run. For one weekly report, the agent adds the `X-Tollarch-Run-Id: report-42` header to both requests. Tollarch returns a distinct `X-Tollarch-Request-Id` for each one.
+The client can group related requests by sending the same `X-Tollarch-Run-Id` on each one. Choose a fresh value for the next run. Each request still has its own `X-Tollarch-Request-Id`. Send that ID to your administrator to [investigate a 402](https://tollarch.itseric.dev/site-docs/inspect-request.html#402-which-limit-blocked-the-request).
 
-| Run ID | Step | Example request ID |
-| --- | --- | --- |
-| `report-42` | Summary succeeded | `req_week_01` |
-| `report-42` | Report refused | `req_week_02` |
-
-For the second step, send `req_week_02` to your administrator. [Got a 402? Check the limit](https://tollarch.itseric.dev/site-docs/inspect-request.html#402-which-limit-blocked-the-request).
-
-**Compare weekly reports** in **My usage** for your calls or **Request records** as an administrator. Ask an admin about agent runs.
-
-Pick a period covering both runs → **Task sessions** → open this run → **Compare with an earlier run** → select last week’s report from the same caller. The runs must not overlap.
+**Compare two runs.** Open **My usage** for your calls or **Request records** as an administrator. Choose a period that covers both runs. In **Task sessions**, open the current run and choose **Compare with an earlier run**. Select a run by the same caller that ended before this one began.
 
 <details markdown="1">
 <summary markdown="block">
@@ -2761,7 +2741,7 @@ Checked on 30 December 2026 for the editions in the linked documentation. “Unv
 
 ## Run the same trial
 
-In the [Tollarch weekly report example](https://tollarch.itseric.dev/guide/shared-budget.md), a job stops on step nine. The first eight requests still count against the shared limit. Try tracing the charges in each gateway you evaluate.
+Pick one request that the gateway [refused before dispatch](https://tollarch.itseric.dev/guide/shared-budget.md). Check the reason, then use the request ID to look up its billing status in the export.
 
 1. [Give a colleague and a scheduled job separate access](https://tollarch.itseric.dev/guide/member-setup.md) to the same model. Record setup time, required choices and which steps need help.
 2. Set a shared limit. Check who can see the balance and how a hold affects it. Export the bill and check one request by ID.
@@ -2794,7 +2774,7 @@ We checked the linked documentation on 30 December 2026. These are documented wo
 
 1. Record the existing model name, request format and client settings. Keep the old route available. Use a test group and simulated traffic first.
 2. In Tollarch, grant one model to a member and a service account. Set a shared limit and confirm it applies to both. Keep real provider credentials out of the clients.
-3. [Trace the weekly report](https://tollarch.itseric.dev/guide/shared-budget.md). Eight simulated requests cost $0.898 in that example. The ninth was refused before dispatch. Look for the same request IDs and charges in the administrator's export.
+3. [Check a refused request](https://tollarch.itseric.dev/guide/shared-budget.md). Use its ID to compare the reason in Request records with the billing status in the CSV.
 4. For a live trial, agree on a small spend first. Run a fresh, harmless request from each client. Confirm the actual caller, model, completion status and cost. A single client action may produce several calls. Do not replay production work on two routes.
 5. Verify streaming and a harmless tool call before inviting more users. If the outputs, charges or access differ from what you expected, restore the previous client settings and revoke the trial keys.
 
@@ -2810,7 +2790,7 @@ Source: https://tollarch.itseric.dev/gateway-trial.md
 
 [简体中文](https://tollarch.itseric.dev/gateway-trial.zh-CN.md)
 
-A teammate and a scheduled report need the same model. Only the report should lose access when its owner leaves. Pick the first trial by the decision you need to make.
+A teammate and a service account use the same model. Can you disable one without interrupting the other? Pick a gateway to try based on the decision you need to make.
 
 ## Which gateway should I try first?
 
@@ -2831,7 +2811,7 @@ For example, two $3 holds cannot both fit into $5 of remaining credit at once. W
 
 ## Before turning off the old route
 
-Revoke only the report's trial credential. Verify that the person can still call the model and that the old report's charges remain attributable. If this requires changing everyone's key, include that disruption in the decision. See [how to investigate an unexpected charge](https://tollarch.itseric.dev/guide/agent-budget.md).
+Revoke only the service account's trial credential. Verify that the person can still call the model and that the service account's previous charges remain attributable. If this requires changing everyone's key, include that disruption in the decision. See [how to investigate an unexpected charge](https://tollarch.itseric.dev/guide/agent-budget.md).
 
 ---
 

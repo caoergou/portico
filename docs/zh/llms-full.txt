@@ -706,7 +706,7 @@ Source: https://tollarch.itseric.dev/guide/member-setup.zh-CN.md
 
 <a id="agent"></a>
 
-1. **个人密钥** → **我的服务账号** → 填用途「每周调研」→ **申请账号**。
+1. **个人密钥** → **我的服务账号** → 填用途「调研助手」→ **申请账号**。
 2. 管理员点 **成员与预算** → **服务账号** → **审批** → 选调研组 → **批准并创建**。
 3. 请管理员核对共用额度。回到 **我的服务账号** → **签发密钥** → 填名称 → **签发密钥** → **复制密钥**。
 
@@ -784,7 +784,7 @@ Agent 由你运行。[服务账号](https://tollarch.itseric.dev/zh/site-docs/ap
 
 内置目录覆盖直连的 Anthropic（`web_search_20250305`、`web_search_20260209`、`web_search_20260318`）、OpenAI Responses（`web_search`）、DeepSeek Responses（`web_search`，显式 `$0`）、Gemini（`google_search`，按查询计价）及阿里云百炼中国站（`enable_search`，CNY）。管理员也可单独配置 `rate_card.search_per_call_microdollars`。`web_search_preview` 等未识别版本没有内置价格。已知 token 费用但缺少搜索费时，`tollarch usage` 会在金额旁显示“Search fee not included”。
 
-管理员可在「成员」的分组列表中点开模型权限，勾选或取消「联网搜索」并保存。配置文件授予的权限只能在配置文件里撤销。演示中，Alice 可在请求记录查看 Weekly report 服务账号的搜索，Bob 的个人用量不包含这笔费用。
+管理员可在「成员」的分组列表中点开模型权限，勾选或取消「联网搜索」并保存。配置文件授予的权限只能在配置文件里撤销。
 
 ## 验证与排障
 
@@ -812,7 +812,7 @@ printf 'Authorization: Bearer %s\n' "$TOLLARCH_API_KEY" |
          "messages":[{"role":"user","content":"Reply OK"}]}'
 ```
 
-3. **请求记录** → **单次请求** → 粘贴完整请求 ID → **Enter**。[逐条核对](https://tollarch.itseric.dev/guide/inspect-request.zh-CN.md)两次成功的 **客户端请求**。调用方分别是同事和「每周调研」，模型都是 `tollarch/research`。
+3. **请求记录** → **单次请求** → 粘贴完整请求 ID → **Enter**。[逐条核对](https://tollarch.itseric.dev/guide/inspect-request.zh-CN.md)两次成功的 **客户端请求**。调用方分别是同事和「调研助手」，模型都是 `tollarch/research`。
 4. 刷新 **分组与上限**。同一周期和币种，成员不变、无其他调用或未结预留时，**新增用量 = 两笔已结算费用之和**。
 
 **一次任务有多笔请求？** 客户端在同一次运行中发送相同的 [`X-Tollarch-Run-Id`](https://tollarch.itseric.dev/zh/site-docs/inspect-request.html#追踪一次任务运行)。网关为每笔请求返回单独的 `X-Tollarch-Request-Id`。
@@ -1387,32 +1387,21 @@ curl -q --max-redirs 0 --retry 0 -fsSL 'https://ai.example.com/v1beta/models/gem
 
 Source: https://tollarch.itseric.dev/guide/shared-budget.zh-CN.md
 
-# 周报跑到第九步超出预算，前八步还收费吗？
+# 一笔请求为什么被拒绝？
 
-**收费。** 在这次 Tollarch 演示中，前八次请求合计 **0.898 美元**，第九次 **0 美元**。网关在转发前拦下了第九次请求，前八次已经结算的费用仍然计入团队的月度额度。
+如果网关在首次转发前就拒绝了请求，这笔请求不会产生供应商费用。如果之前已有供应商收到请求，要单独核对那次尝试的费用。供应商尚未报告用量时，费用仍待确认。
 
-同事 Priya 和生成周报的服务账号 **Weekly report** 共用 **Data** 组的月度额度。每次转发前，Tollarch 都要检查这次请求需要预留多少钱。到了第九步，扣除已用和已预留的金额后，余额不够这次预留。
+## 找到这笔请求
 
-## 这笔费用怎么算？
+1. [打开在线演示](https://tollarch.itseric.dev/zh/#demo)，或[在本机运行](https://tollarch.itseric.dev/zh/#quickstart)。演示使用模拟供应商。
+2. 用成员 **Bob** 登录。在「我的用量」中打开一笔被拒绝的请求，复制请求 ID。
+3. 打开隐私窗口，用管理员 **Alice** 登录。在「请求记录」中粘贴这个 ID，查看拒绝原因，确认请求是否发给过供应商。
 
-| 周报任务 | 费用（美元） |
-| --- | ---: |
-| 第 1 步，搜索 1 次 | 0.005 |
-| 第 2 至 8 步，处理文件 7 次 | 0.893 |
-| 第 9 步，转发前被拦截 | 0.000 |
-| **本次周报合计** | **0.898** |
+## 核对额度和账单
 
-演示使用模拟供应商，不会实际扣款。上表来自一次本地演示，模拟时钟设为 2026 年 12 月 15 日 10:00 UTC。按请求 ID 逐笔核对，账单和导出的 CSV 中 9 笔记录一致。演示日期不同，金额可能会变化。
+如果请求触发了组共用上限，先看当时还剩多少额度。用全组上限减去已结算金额，再减去进行中的请求已预留的金额。把结果与这笔请求需要预留的金额比较，就能看出额度是否足够。
 
-## 自己核对这九次请求
-
-1. 在[演示页面](https://tollarch.itseric.dev/zh/#demo)点「打开在线演示」，也可以[在本机运行](https://tollarch.itseric.dev/zh/#quickstart)。查看周报时，选择管理员 **Alice** 登录。
-2. 在「成员与预算」→「服务账号」中找到 **Weekly report**，负责人是 Alice。再到「分组与上限」打开 **Data**，查看共用的月度上限。
-3. 在「请求记录」中搜索 `Weekly report`，点开被拒绝的请求，复制请求 ID，核对当时的上限、已用金额和预留金额。
-4. 关掉详情，切到「任务会话」，时间范围选「近 7 天」。打开有 9 次请求的 **Weekly report**。前 8 次已结算。记下这次周报的日期。
-5. 如需在本机核对 CSV，打开「请求记录」→「计费」，选择覆盖这次周报的时间范围。月初查看时，任务可能发生在上个月。点「导出 CSV」，在 `x_tollarch_request_id` 列找到刚才复制的请求 ID。这一行的 `x_tollarch_charge` 为 `not_billed`。按同一行的 `x_tollarch_run_id` 筛选，即可看到全部 9 笔记录。
-
-请求如果在**发给供应商之后**才失败，仍可能产生费用。供应商尚未报告用量时，费用应保留为待确认，不能按零元算。
+在本地演示中，打开「请求记录」→「计费」，选择覆盖这笔请求的时段，点「导出 CSV」。在 `x_tollarch_request_id` 列找到刚才的 ID。如果请求在首次转发前就被拒绝，`x_tollarch_charge` 列会显示 `not_billed`。
 
 [设置组共用额度](https://tollarch.itseric.dev/guide/limits-and-billing.zh-CN.md) · [按请求 ID 排查](https://tollarch.itseric.dev/guide/inspect-request.zh-CN.md) · [体验完整演示](https://tollarch.itseric.dev/demo.zh-CN.md)
 
@@ -1759,7 +1748,7 @@ Source: https://tollarch.itseric.dev/guide/coding-budget.zh-CN.md
 
 ## 核对第一笔账单
 
-**真实调用可能收费。** 如需免费演练，可以[核对模拟周报](https://tollarch.itseric.dev/guide/shared-budget.zh-CN.md)。试用时先暂停其他流量，让两个人各发一条短消息。客户端可能发出多笔模型请求。在**我的用量**里逐笔查找，只把请求 ID 私下发给管理员。
+**真实调用可能收费。** 如需免费演练，可以[用模拟供应商核对一笔请求](https://tollarch.itseric.dev/guide/shared-budget.zh-CN.md)。试用时先暂停其他流量，让两个人各发一条短消息。客户端可能发出多笔模型请求。在**我的用量**里逐笔查找，只把请求 ID 私下发给管理员。
 
 预留释放后，管理员打开**请求记录**，核对同一周期、同一币种的组花费增量和计入上限的结算金额。排除管理员测试。如果客户端显示成功却找不到记录，先检查调用地址和账号再试。若费用缺失，请先[查看请求详情](https://tollarch.itseric.dev/guide/inspect-request.zh-CN.md)。
 
@@ -1791,7 +1780,7 @@ Source: https://tollarch.itseric.dev/guide/agent-budget.zh-CN.md
 
 ## 只恢复尚未完成的工作
 
-[模拟周报](https://tollarch.itseric.dev/guide/shared-budget.zh-CN.md)中，第九次请求被拒时，前八次已花费 0.898 美元。从头运行可能让前八步再次产生费用。解决额度问题并确认前八步已经完成后，如果任务支持断点恢复，就从被拦下的那一步继续。在任务程序里限制重试次数，再[检查下一笔请求](https://tollarch.itseric.dev/guide/inspect-request.zh-CN.md)。
+重试前，先确认哪些请求已经成功。解决额度问题后，如果客户端支持断点恢复，就从被拒绝的请求继续，避免重复付费。在客户端限制重试次数，再[检查下一笔请求](https://tollarch.itseric.dev/guide/inspect-request.zh-CN.md)。
 
 ---
 
@@ -1935,18 +1924,9 @@ Source: https://tollarch.itseric.dev/guide/inspect-request.zh-CN.md
 
 <a id="追踪一次任务运行"></a>
 
-客户端每次运行选一个新任务 ID。周报 Agent 给本次两笔请求都加上请求头 `X-Tollarch-Run-Id: report-42`。网关逐笔返回 `X-Tollarch-Request-Id`。
+客户端可以给同一次运行中的请求加上相同的 `X-Tollarch-Run-Id`，下次运行时换一个值。每笔请求都有独立的 `X-Tollarch-Request-Id`。如果[收到 402](https://tollarch.itseric.dev/zh/site-docs/inspect-request.html#402-哪个上限拦住了请求)，把这笔请求的 ID 发给管理员。
 
-| 任务 ID | 步骤（示例） | 请求 ID |
-| --- | --- | --- |
-| `report-42` | 摘要成功 | `req_week_01` |
-| `report-42` | 写周报被拒 | `req_week_02` |
-
-第二步出错，发 `req_week_02` 给管理员。[收到 402？先核对上限](https://tollarch.itseric.dev/zh/site-docs/inspect-request.html#402-哪个上限拦住了请求)。
-
-**比较两次周报**　管理员在 **请求记录**、同事在 **我的用量** 查看。Agent 请管理员查。
-
-选覆盖两次运行的时段 → **任务会话** → 打开本次 → **与之前的任务比较** → 选同一调用方的上次周报。两次运行不能重叠。
+**比较两次运行。** 成员打开「我的用量」，管理员打开「请求记录」。选择覆盖两次运行的时段，在「任务会话」中打开本次运行，点「与之前的任务比较」。选择同一调用方在本次开始前就已结束的一次运行。
 
 <details markdown="1">
 <summary markdown="block">
@@ -2748,7 +2728,7 @@ Source: https://tollarch.itseric.dev/comparison.zh-CN.md
 
 ## 用同一个场景试一遍
 
-在 [Tollarch 的周报案例](https://tollarch.itseric.dev/guide/shared-budget.zh-CN.md)中，任务在第九步被拦下，前八次请求仍计入共用额度。试用其他网关时，也可以用这个场景核对费用。
+选一笔网关[在转发前拒绝的请求](https://tollarch.itseric.dev/guide/shared-budget.zh-CN.md)，先查拒绝原因，再用请求 ID 核对导出记录中的计费状态。
 
 1. 为同事和定时任务[分别开通同一模型](https://tollarch.itseric.dev/guide/member-setup.zh-CN.md)。记录配置时间、必选项和需要协助的步骤。
 2. 设置一项组共用额度。核对谁能查看余额、预留如何影响可用额度，再导出账单，凭请求 ID 核对一笔支出。
@@ -2781,7 +2761,7 @@ Source: https://tollarch.itseric.dev/litellm-alternative.zh-CN.md
 
 1. 记下原模型名、请求格式和客户端配置。保留原来的调用方式。先用测试组和模拟请求验证。
 2. 在 Tollarch 中给一名成员和一个服务账号开放一个模型。设置组共用额度，确认两个账号都受它限制。供应商密钥保留在网关。
-3. [核对周报的九次请求](https://tollarch.itseric.dev/guide/shared-budget.zh-CN.md)。示例中前八次模拟请求合计 0.898 美元，第九次在转发前被拒。管理员导出的账单应能对应到相同的请求 ID 和金额。
+3. [核对一笔被拒绝的请求](https://tollarch.itseric.dev/guide/shared-budget.zh-CN.md)。用请求 ID 查拒绝原因，再核对 CSV 中的计费状态。
 4. 实际调用前先约定小额预算。让两个客户端各发一个全新的无副作用请求，核对调用身份、模型、结果和费用。一次操作可能产生多次请求。不要让两条路径重复执行生产任务。
 5. 扩大使用范围前，验证流式输出和无副作用的工具调用。如果结果、费用或权限与预期不符，恢复原客户端设置并撤销试用密钥。
 
@@ -2797,7 +2777,7 @@ Source: https://tollarch.itseric.dev/gateway-trial.zh-CN.md
 
 [English](https://tollarch.itseric.dev/gateway-trial.md)
 
-一位同事和一个周报任务需要使用同一个模型。周报负责人离职时，只想停用任务的访问权限。可以根据最需要解决的问题选择先试哪款网关。
+一位同事和一个服务账号使用同一款模型。能否只停用其中一个，另一个照常调用？先从你最关心的问题选一款网关试用。
 
 ## 先试哪一款？
 
@@ -2818,7 +2798,7 @@ Source: https://tollarch.itseric.dev/gateway-trial.zh-CN.md
 
 ## 关闭原调用方式之前
 
-只撤销周报任务的试用凭据。确认成员还能调用模型，之前周报产生的费用仍能查到归属。若需要给所有人换密钥，就要把这项影响计入迁移成本。参阅[如何排查任务的意外开销](https://tollarch.itseric.dev/guide/agent-budget.zh-CN.md)。
+只撤销服务账号的试用凭据。确认同事还能调用模型，并能查到服务账号之前的费用。若需要给所有人换密钥，就要把这项影响计入迁移成本。参阅[如何排查任务的意外开销](https://tollarch.itseric.dev/guide/agent-budget.zh-CN.md)。
 
 ---
 

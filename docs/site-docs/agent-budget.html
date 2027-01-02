@@ -156,7 +156,7 @@
 </tbody>
 </table>
 <h2 id="resume-only-unfinished-work">Resume only unfinished work</h2>
-<p>In the <a href="shared-budget.html">simulated weekly report</a>, eight requests had already cost $0.898 when the ninth was refused. Restarting from the beginning could repeat the first eight charges. After fixing the limit and checking that the first eight steps completed, resume at the refused step if the job supports it. Keep retries bounded in the job itself and <a href="inspect-request.html">check the next request</a>.</p>
+<p>Check which requests already succeeded before retrying. If the client can resume where it stopped, start with the refused request to avoid paying twice for completed work. Limit retries in the client and <a href="inspect-request.html">check the next request</a>.</p>
       <nav class="docs-pager" aria-label="Page navigation">
       <a class="pager-link" href="coding-budget.html"><small>Previous</small><strong>← Claude Code and Codex budgets</strong></a>
       <a class="pager-link pager-next" href="inspect-request.html"><small>Next</small><strong>Investigate a request →</strong></a>

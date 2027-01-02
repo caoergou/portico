@@ -9,7 +9,7 @@
 - [Install Tollarch](https://tollarch.itseric.dev/guide/install.md) — Install on one host, configure sign-in, and set up HTTPS.
 - [Connect a provider](https://tollarch.itseric.dev/guide/connect-provider.md) — Import a configuration, check subscription pricing, and grant model access.
 - [Connect people and service accounts](https://tollarch.itseric.dev/guide/member-setup.md) — Set up Cursor or a CLI, request a service account and check usage.
-- [Check a shared budget](https://tollarch.itseric.dev/guide/shared-budget.md) — Follow a weekly report through eight charges and one refusal on a team budget.
+- [Check a shared budget](https://tollarch.itseric.dev/guide/shared-budget.md) — Look up a refused request by ID and check its billing status in the CSV.
 
 ## Operations
 

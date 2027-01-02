@@ -80,7 +80,7 @@
           <li><a href="install.html">安装与登录</a></li>
           <li><a href="connect-provider.html">接入供应商</a></li>
           <li><a href="member-setup.html">接入同事和服务账号</a></li>
-          <li><a href="shared-budget.html">核对共用额度下的周报费用</a></li>
+          <li><a href="shared-budget.html">核对共用额度和账单</a></li>
         </ul>
       </div>
       <div class="nav-group">
@@ -260,31 +260,8 @@
 <h3 id="任务-id-从哪来如何比较两次费用">任务 ID 从哪来？如何比较两次费用？</h3>
 </summary>
 <p><a id="追踪一次任务运行"></a></p>
-<p>客户端每次运行选一个新任务 ID。周报 Agent 给本次两笔请求都加上请求头 <code>X-Tollarch-Run-Id: report-42</code>。网关逐笔返回 <code>X-Tollarch-Request-Id</code>。</p>
-<table>
-<thead>
-<tr>
-<th>任务 ID</th>
-<th>步骤（示例）</th>
-<th>请求 ID</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>report-42</code></td>
-<td>摘要成功</td>
-<td><code>req_week_01</code></td>
-</tr>
-<tr>
-<td><code>report-42</code></td>
-<td>写周报被拒</td>
-<td><code>req_week_02</code></td>
-</tr>
-</tbody>
-</table>
-<p>第二步出错，发 <code>req_week_02</code> 给管理员。<a href="#402-哪个上限拦住了请求">收到 402？先核对上限</a>。</p>
-<p><strong>比较两次周报</strong>　管理员在 <strong>请求记录</strong>、同事在 <strong>我的用量</strong> 查看。Agent 请管理员查。</p>
-<p>选覆盖两次运行的时段 → <strong>任务会话</strong> → 打开本次 → <strong>与之前的任务比较</strong> → 选同一调用方的上次周报。两次运行不能重叠。</p>
+<p>客户端可以给同一次运行中的请求加上相同的 <code>X-Tollarch-Run-Id</code>，下次运行时换一个值。每笔请求都有独立的 <code>X-Tollarch-Request-Id</code>。如果<a href="#402-哪个上限拦住了请求">收到 402</a>，把这笔请求的 ID 发给管理员。</p>
+<p><strong>比较两次运行。</strong> 成员打开「我的用量」，管理员打开「请求记录」。选择覆盖两次运行的时段，在「任务会话」中打开本次运行，点「与之前的任务比较」。选择同一调用方在本次开始前就已结束的一次运行。</p>
 <details>
 <summary>
 <h4 id="按模型或步骤定位费用差异">按模型或步骤定位费用差异</h4>

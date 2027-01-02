@@ -260,31 +260,8 @@
 <h3 id="how-do-i-set-a-run-id-and-compare-costs">How do I set a run ID and compare costs?</h3>
 </summary>
 <p><a id="trace-one-run-of-a-job"></a></p>
-<p>The client picks a new ID for each run. For one weekly report, the agent adds the <code>X-Tollarch-Run-Id: report-42</code> header to both requests. Tollarch returns a distinct <code>X-Tollarch-Request-Id</code> for each one.</p>
-<table>
-<thead>
-<tr>
-<th>Run ID</th>
-<th>Step</th>
-<th>Example request ID</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>report-42</code></td>
-<td>Summary succeeded</td>
-<td><code>req_week_01</code></td>
-</tr>
-<tr>
-<td><code>report-42</code></td>
-<td>Report refused</td>
-<td><code>req_week_02</code></td>
-</tr>
-</tbody>
-</table>
-<p>For the second step, send <code>req_week_02</code> to your administrator. <a href="#402-which-limit-blocked-the-request">Got a 402? Check the limit</a>.</p>
-<p><strong>Compare weekly reports</strong> in <strong>My usage</strong> for your calls or <strong>Request records</strong> as an administrator. Ask an admin about agent runs.</p>
-<p>Pick a period covering both runs → <strong>Task sessions</strong> → open this run → <strong>Compare with an earlier run</strong> → select last week’s report from the same caller. The runs must not overlap.</p>
+<p>The client can group related requests by sending the same <code>X-Tollarch-Run-Id</code> on each one. Choose a fresh value for the next run. Each request still has its own <code>X-Tollarch-Request-Id</code>. Send that ID to your administrator to <a href="#402-which-limit-blocked-the-request">investigate a 402</a>.</p>
+<p><strong>Compare two runs.</strong> Open <strong>My usage</strong> for your calls or <strong>Request records</strong> as an administrator. Choose a period that covers both runs. In <strong>Task sessions</strong>, open the current run and choose <strong>Compare with an earlier run</strong>. Select a run by the same caller that ended before this one began.</p>
 <details>
 <summary>
 <h4 id="find-cost-differences-by-model-or-step">Find cost differences by model or step</h4>

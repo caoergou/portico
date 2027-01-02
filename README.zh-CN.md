@@ -16,10 +16,6 @@ docker run --rm --pull=always -p 127.0.0.1:8080:8080 ghcr.io/caoergou/tollarch:e
 
 每家供应商只需接入一次，密钥留在网关里。同事在 Claude Code、Codex CLI 等工具里使用自己的 Tollarch 密钥。定时任务使用有负责人的服务账号。
 
-[![团队 AI 预算花在哪儿？跟着一笔请求查清费用。](docs/media/tollarch-cinetic-poster-zh.png)](https://tollarch.itseric.dev/media/tollarch-cinetic-intro-zh.mp4)
-
-[看 31 秒无声演示，了解周报为何停在第九笔请求](https://tollarch.itseric.dev/media/tollarch-cinetic-intro-zh.mp4) · [核对九笔模拟请求](docs/guide/shared-budget.zh-CN.md)
-
 ## 能做什么
 
 **权限**：按分组开放模型。停掉一个人的密钥，不影响其他人。
@@ -56,7 +52,7 @@ docker run --rm --pull=always -p 127.0.0.1:8080:8080 ghcr.io/caoergou/tollarch:e
 
 ## 体验 Tollarch
 
-[在线演示](https://tollarch-demo.onrender.com)免注册。服务休眠后，首次打开可能要等一分钟。等待时可以先看[如何核对一份周报的费用](docs/demo.zh-CN.md)。
+[在线演示](https://tollarch-demo.onrender.com)免注册。服务休眠后，首次打开可能要等一分钟。[用成员和管理员账号核对同一笔请求](docs/demo.zh-CN.md)。
 
 用[本页开头的 Docker 命令](#tollarch)启动本地预览。
 

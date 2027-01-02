@@ -31,7 +31,7 @@ Checked on 30 December 2026 for the editions in the linked documentation. “Unv
 
 ## Run the same trial
 
-In the [Tollarch weekly report example](guide/shared-budget.md), a job stops on step nine. The first eight requests still count against the shared limit. Try tracing the charges in each gateway you evaluate.
+Pick one request that the gateway [refused before dispatch](guide/shared-budget.md). Check the reason, then use the request ID to look up its billing status in the export.
 
 1. [Give a colleague and a scheduled job separate access](guide/member-setup.md) to the same model. Record setup time, required choices and which steps need help.
 2. Set a shared limit. Check who can see the balance and how a hold affects it. Export the bill and check one request by ID.
