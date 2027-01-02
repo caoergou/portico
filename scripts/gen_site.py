@@ -891,7 +891,10 @@ if (!phone.matches) document.getElementById('show-usage').checked = true;
 phone.addEventListener('change', placeInstall);
 
 function revealGuide() {{
-  const target = document.querySelector(':target');
+  // A direct visit has a hash before the browser resolves :target.
+  let id;
+  try {{ id = decodeURIComponent(location.hash.slice(1)); }} catch {{ return; }}
+  const target = document.getElementById(id);
   if (!target) return;
   let opened = false;
   for (let node = target; node; node = node.parentElement) {{
