@@ -3714,6 +3714,63 @@ const all = { providers: [working], models: [{ availability: 'ready' }], first: 
 const half = { providers: [working], models: [{ availability: 'ready' }] }
 const marked = prefs => prefs.has('tollarch-first-request')
 
+test('first provider reviews the successful model even if another model failed', async t => {
+  const { Results } = await load('pages/vendors/results.tsx')
+  firstRun(t, { ...half, other: ({ method }) => {
+    assert.equal(method, 'GET')
+    return { revision: 1, groups: [], inherited_groups: [] }
+  } })
+  const failed = { ...route, id: 'bad', public_model: 'bad', upstream_model: 'bad', enabled: false }
+  const results = [route, failed].map(model => ({
+    public_model: model.public_model, upstream_model: model.upstream_model,
+    groups_status: model.enabled ? 'review' : 'skipped',
+    deployments: [{ status: model.enabled ? 'enabled' : 'probe_failed', protocol: 'anthropic' }],
+  }))
+  const page = await mount(t, Results, { directory, invite: true, added: true, done() {},
+    reports: [{ name: account.name, results, account: { ...account, deployments: [route, failed] } }] })
+  await settle()
+  assert.ok(page.by('data-testid', 'vendor-retest'))
+  assert.ok(page.by('data-testid', 'vendor-confirm-groups'))
+  assert.equal(page.by('data-testid', 'vendor-invite')?.getAttribute('href'), undefined)
+})
+
+for (const retry of [false, true]) test('first provider reviews access before invitation ' + (retry ? 'after a retest' : 'on success'), async t => {
+  const { Results } = await load('pages/vendors/results.tsx')
+  const writes = []
+  const enabled = { ...route, public_model: 'one', upstream_model: 'one', enabled: true }
+  const provider = { ...account, deployments: [{ ...enabled, enabled: !retry }], default_groups: ['staff'] }
+  firstRun(t, { ...half, other: ({ path, method, body }) => {
+    if (path.endsWith('/probe')) return { channel_id: enabled.id, revision: enabled.revision, request_id: 'retry' }
+    if (path === '/admin/api/connections/lab') return { ...provider, revision: 18, deployments: [enabled] }
+    assert.equal(path, '/admin/api/model-access/one')
+    if (method === 'PUT') writes.push(body)
+    return { groups: writes.length ? ['staff'] : [], inherited_groups: [], revision: writes.length + 1 }
+  } })
+  const results = [{ public_model: 'one', upstream_model: 'one', groups_status: retry ? 'skipped' : 'review',
+    deployments: [{ status: retry ? 'probe_failed' : 'enabled', protocol: 'anthropic' }] }]
+  const page = await mount(t, Results, { directory, invite: true, added: true, done() {},
+    reports: [{ name: account.name, results, account: provider }] })
+  await settle()
+  if (retry) {
+    await page.by('data-testid', 'vendor-retest').click()
+    await settle()
+  }
+  assert.deepEqual(writes, [])
+  const review = page.by('data-testid', 'vendor-access-review')
+  assert.ok(review && document.activeElement === review, 'focus the review before client setup')
+  assert.match(page.textContent, /Add · staff/)
+  assert.equal(page.by('data-testid', 'vendor-invite')?.getAttribute('href'), undefined)
+  assert.ok(page.button('Client setup'))
+  await page.by('data-testid', 'vendor-confirm-groups').click()
+  await settle()
+  assert.deepEqual(writes, [{ revision: 1, groups: ['staff'] }])
+  const invite = page.by('data-testid', 'vendor-invite')
+  assert.equal(invite.getAttribute('href'), '/people?panel=invite')
+  assert.ok(document.activeElement === invite, 'focus the invitation only after access is settled')
+  assert.match(page.textContent, /Access granted staff/)
+  assert.ok(page.button('Client setup'))
+})
+
 test('after a new provider in the first run, the main button names and opens the next open step', async t => {
   const { Results } = await load('pages/vendors/results.tsx')
   firstRun(t, { providers: [working] })

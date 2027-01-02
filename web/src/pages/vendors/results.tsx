@@ -9,7 +9,7 @@ import { useRefresh } from "@/lib/use-refresh"
 import { PortalError, portalJSON, requestId, usePortal } from "@/lib/portal"
 import { AccountSaveError, BlockedAddress } from "./actions"
 import { GrantReview } from "./grant-review"
-import { unresolvedGrants } from "./grants"
+import { unresolvedGrants, type Grant } from "./grants"
 import { RecordLink, useFailureText, useRetest } from "./outcomes"
 import { PAGE_SIZE, type Account, type Directory, type Outcome } from "./contract"
 import { buildSlotChangePreview, findExactSlot, targetState, type SlotChangePreview, type TargetState } from "../models/slot-binding"
@@ -18,7 +18,7 @@ import { ReplacementReview } from "../models/replacement-review"
 import { loadSlots, NameConflict, saveSlot, type Slot } from "../models/slot-data"
 import { SlotError } from "../models/slots"
 import type { Directory as Models } from "../models/data"
-import { guideOpen, inFirstRun } from "../setup/data"
+import { guideOpen, inFirstRun, type Step } from "../setup/data"
 import { useStartup } from "../setup/steps"
 
 // Both the full page and an interrupted batch can show provider results.
@@ -95,7 +95,9 @@ function BindProblem({ problem, busy, reload }: { problem: Problem; busy: boolea
   </div>
 }
 
-function ResultRows({ rows, directory, account }: { rows: Outcome[]; directory: Directory; account?: Account }) {
+type NextActions = (grants: Grant[], rows: Outcome[], ready: boolean) => React.ReactNode
+
+function ResultRows({ rows, directory, account, actions }: { rows: Outcome[]; directory: Directory; account?: Account; actions?: (grants: Grant[]) => React.ReactNode }) {
   const { t } = useI18n()
   const failureText = useFailureText()
   const [page, setPage] = React.useState(0)
@@ -188,11 +190,12 @@ function ResultRows({ rows, directory, account }: { rows: Outcome[]; directory: 
   }
 
   return <>
-    <GrantReview items={grants} change={setGrants} />
+    <GrantReview items={grants} change={setGrants} first={!!actions} />
     <ul className="divide-y">
       {rows.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map(row => {
         const grant = grants.find(item => item.model === row.public_model)
         const settled = grant?.status === "applied" || grant?.status === "unchanged"
+        const reviewingHere = actions && grant && !settled && row.groups_status === "review"
         const policy = policyKeys.find(k => k === (settled ? grant.status : row.groups_status))
         const isPickingHere = picker?.model === row.public_model
         const original = isPickingHere && picker.preview ? findExactSlot(picker.slots, picker.preview.name) : undefined
@@ -219,7 +222,7 @@ function ResultRows({ rows, directory, account }: { rows: Outcome[]; directory: 
           })}
           <div className="flex flex-wrap items-center gap-x-2 text-xs">
             {!settled && row.groups_status === "failed" ? <span className="text-destructive">{t("vendors.grantFailure")} {row.groupRequestId}</span> :
-              <span className="text-muted-foreground">{policy ? t(`vendors.${policy}`) : t("vendors.unknown")} {(settled ? grant.policy?.groups : row.groups)?.map(name => name === "selfhost" ? t("people.defaultGroup") : name).join(", ")}</span>}
+              !reviewingHere && <span className="text-muted-foreground">{policy ? t(`vendors.${policy}`) : t("vendors.unknown")} {(settled ? grant.policy?.groups : row.groups)?.map(name => name === "selfhost" ? t("people.defaultGroup") : name).join(", ")}</span>}
             <a className="inline-flex min-h-6 items-center text-primary underline" href={"/models?model=" + encodeURIComponent(row.public_model) + "&groups=1"}>
               {t("vendors.access")}
             </a>
@@ -278,6 +281,7 @@ function ResultRows({ rows, directory, account }: { rows: Outcome[]; directory: 
       })}
     </ul>
     <Pager page={page} onPage={setPage} total={rows.length} size={PAGE_SIZE} />
+    {actions?.(grants)}
   </>
 }
 
@@ -289,15 +293,20 @@ export function SaveFailure({ error }: { error: AccountSaveError }) {
   </div>
 }
 
-function Tested({ report, directory }: { report: Report; directory: Directory }) {
+function Tested({ report, directory, actions, onRetested }: {
+  report: Report; directory: Directory; actions?: NextActions; onRetested?: () => void
+}) {
   const { t } = useI18n()
   // A custom address that Tollarch blocks fails the same way until the rule changes.
   const blocked = isEgressBlockedReport(report)
-  const { account, rows, busy, error, run } = useRetest({ account: report.error ? undefined : report.account, rows: report.results! }, report.account?.default_groups ?? [])
+  const { account, rows, busy, error, run } = useRetest(
+    { account: report.error ? undefined : report.account, rows: report.results! }, report.account?.default_groups ?? [], onRetested)
+  const ready = !busy && !error && !testFailed({ ...report, results: rows })
   return <>
     {!report.error && !blocked && <PublishSummary rows={rows} />}
     {/* New results start their own page and access review. */}
-    <ResultRows key={account?.revision} rows={rows} directory={directory} account={account ?? report.account} />
+    <ResultRows key={account?.revision} rows={rows} directory={directory} account={account ?? report.account}
+      actions={actions && (grants => actions(grants, rows, ready))} />
     {error instanceof AccountSaveError && !error.rejected ? <SaveFailure error={error} /> : !!error && <PortalErrorView error={error} />}
     {run && <Button type="button" variant="outline" disabled={busy} data-testid="vendor-retest" onClick={run}>{t(busy ? "vendors.testing" : "vendors.retest")}</Button>}
   </>
@@ -326,14 +335,18 @@ export function Results({ fullPage, reports, directory, added, done, invite }: R
   const guided = !!added && inFirstRun()
   const startup = useStartup(guided)
   const next = guided && !startup.loading && startup.request && guideOpen(startup.request) ? startup.steps.find(step => step.state !== "done") : undefined
-  const button = React.useRef<HTMLButtonElement>(null)
-  const step = next?.label
-  React.useEffect(() => { if (step) button.current?.focus() }, [step])
-  function proceed() {
-    done()
-    if (!next) return
-    window.history.pushState(null, "", next.href)
-    window.dispatchEvent(new PopStateEvent("popstate"))
+  // Keep the action alongside the live grant decisions. A successful probe alone
+  // does not mean the selected groups received access.
+  const only = reports.length === 1 ? reports[0] : undefined
+  const handoff = invite && next?.label === "setup.useClient" && next.state === "todo" &&
+    !!only?.account && !only.error && !!only.results?.length
+  const actions: NextActions = (grants, rows, ready) => {
+    const reviewing = grants.some(g => g.status === "ready" || g.status === "pending")
+    const shared = grants.some(g => g.status === "applied" || g.status === "unchanged") ||
+      rows.some(row => row.groups_status === "applied" && !!row.groups?.length &&
+        row.deployments.some(d => d.status === "enabled" || d.status === "reenabled" || d.status === "existing"))
+    return <ResultActions next={next} done={done} invite={invite} reviewing={reviewing}
+      share={ready && !reviewing && shared} />
   }
   return <div className={fullPage ? "space-y-4 py-4 wrap-anywhere" : "space-y-4 overflow-y-auto px-4 pb-5 wrap-anywhere"} data-testid="vendor-results">
     {held.error && <PortalErrorView error={held.error} retry={held.retry} />}
@@ -361,16 +374,39 @@ export function Results({ fullPage, reports, directory, added, done, invite }: R
             )}
           </>
         )}
-        {!!report.results?.length && <Tested report={report} directory={directory} />}
+        {!!report.results?.length && <Tested report={report} directory={directory}
+          actions={handoff ? actions : undefined} onRetested={guided ? startup.refresh : undefined} />}
       </section>
     })}
-    <div className="flex flex-wrap items-center gap-2">
-      <Button ref={button} type="button" onClick={proceed} className="h-auto min-h-9 max-md:min-h-11 whitespace-normal">
-        {next ? t("setup.next", t(next.label)) : t("vendors.done")}
-      </Button>
-      {invite && <Button asChild variant="outline" className="h-auto min-h-9 max-md:min-h-11 whitespace-normal">
-        <a href="/people?panel=invite" data-testid="vendor-invite">{t("vendors.inviteMember")}</a>
-      </Button>}
-    </div>
+    {!handoff && <ResultActions next={next} done={done} invite={invite} reviewing={false} share={false} />}
+  </div>
+}
+
+function ResultActions({ next, done, invite, reviewing, share }: Pick<ResultsProps, "done" | "invite"> & {
+  next?: Step; reviewing: boolean; share: boolean
+}) {
+  const { t } = useI18n()
+  const button = React.useRef<HTMLButtonElement>(null)
+  const step = next?.label
+  const invitation = React.useRef<HTMLAnchorElement>(null)
+  React.useEffect(() => {
+    if (step && !reviewing) (share ? invitation.current : button.current)?.focus()
+  }, [step, reviewing, share])
+  function proceed() {
+    done()
+    if (!next) return
+    window.history.pushState(null, "", next.href)
+    window.dispatchEvent(new PopStateEvent("popstate"))
+  }
+  const inviteLink = invite && <Button asChild variant={share ? "default" : "outline"} className="h-auto min-h-9 max-md:min-h-11 whitespace-normal">
+    <a ref={invitation} href="/people?panel=invite" data-testid="vendor-invite">{t("vendors.inviteMember")}</a>
+  </Button>
+  return <div className="flex flex-wrap items-center gap-2">
+    {share && inviteLink}
+    <Button ref={button} type="button" variant={share || reviewing ? "outline" : "default"}
+      onClick={proceed} className="h-auto min-h-9 max-md:min-h-11 whitespace-normal">
+      {share || reviewing ? t("nav.member-connect") : next ? t("setup.next", t(next.label)) : t("vendors.done")}
+    </Button>
+    {!share && !reviewing && inviteLink}
   </div>
 }
