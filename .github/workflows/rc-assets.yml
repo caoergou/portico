@@ -1,0 +1,86 @@
+name: Stage release candidate downloads
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing RC tag with a published image and an empty prerelease draft
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rc-assets-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  stage:
+    if: github.repository == 'caoergou/tollarch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      actions: read
+      contents: write
+    env:
+      TAG: ${{ inputs.tag }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check the candidate against main CI and the registry
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$ ]]
+          revision=$(git rev-parse --verify "refs/tags/$TAG^{commit}")
+          git merge-base --is-ancestor "$revision" "$GITHUB_SHA"
+          runs="repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs"
+          run_id=$(gh api "$runs?event=push&branch=main&head_sha=$revision" |
+            jq -er --arg sha "$revision" '.workflow_runs[0] | select(.head_sha==$sha and .conclusion=="success") | .id')
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/jobs" |
+            jq -e 'any(.jobs[]; .name=="check-main" and .conclusion=="success")'
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          docker pull "$image:$TAG"
+          digest_ref=$(docker inspect -f '{{index .RepoDigests 0}}' "$image:$TAG")
+          [[ "$digest_ref" == "$image@"* && "${digest_ref#*@}" =~ ^sha256:[a-f0-9]{64}$ ]]
+          test "$(docker inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$digest_ref")" = "$revision"
+          test "$(docker inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}}' "$digest_ref")" = "$TAG"
+          echo "DIGEST_REF=$digest_ref" >> "$GITHUB_ENV"
+          echo "REVISION=$revision" >> "$GITHUB_ENV"
+
+          # Use the packaging scripts from main, but all build inputs from the tag.
+          cp scripts/release_archives.sh scripts/release_selfhost.sh "$RUNNER_TEMP/"
+          git checkout --detach "$revision"
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: make web
+      - name: Build the same archives and checksums as a formal release
+        run: |
+          test "$(git rev-parse HEAD)" = "$REVISION"
+          source "$RUNNER_TEMP/release_archives.sh"
+          source "$RUNNER_TEMP/release_selfhost.sh"
+          test "$("$RUNNER_TEMP/stage_linux_amd64/tollarch-server" version)" = "$TAG"
+          test "$("$RUNNER_TEMP/stage_connect_linux_amd64/tollarch" version)" = "$TAG"
+      - name: Attach files to an empty draft for the unchanged candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)" = "$REVISION"
+          gh release view "$TAG" --json tagName,isDraft,isPrerelease,assets |
+            jq -e --arg tag "$TAG" '.tagName==$tag and .isDraft and .isPrerelease and (.assets|length)==0'
+          cd "$RUNNER_TEMP/dist"
+          sha256sum -c SHA256SUMS.txt
+          mapfile -t files < <(cut -c67- SHA256SUMS.txt)
+          test "${#files[@]}" -eq 12
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" SHA256SUMS.txt "${files[@]}"
