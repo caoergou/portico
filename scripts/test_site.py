@@ -412,6 +412,15 @@ v.tick();
 v.images[1].onload();
 assert.deepEqual(v.visits, [v.link.href]);
 assert.equal(v.timers.size, 0);
+const hidden = visit('#live');
+hidden.browser.document.hidden = true;
+hidden.images[0].onload();
+assert.equal(hidden.visits.length, 0);
+assert.match(hidden.status.textContent, /ready/);
+const reading = visit('#live');
+reading.events['document-click']({target: { closest: () => null }});
+reading.images[0].onload();
+assert.equal(reading.visits.length, 1);
 const stalled = visit('#live');
 const late = stalled.images[0].onload;
 for (let n = 0; n < 40 && stalled.timers.size; n++) stalled.tick();
@@ -427,7 +436,7 @@ for (const action of ['pagehide', 'hashchange', 'click', 'document-click']) {
   const a = visit('#live');
   const arrive = a.images[0].onload;
   if (action === 'click') a.click();
-  else { a.browser.location.hash = '#why-tollarch'; a.events[action]({ target: {} }); }
+  else { a.browser.location.hash = '#why-tollarch'; a.events[action]({ target: { closest: () => true } }); }
   arrive();
   assert.equal(a.visits.length, 0);
   assert.equal(a.timers.size, 0);

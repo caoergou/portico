@@ -474,8 +474,12 @@ DEMO_SCRIPT: Final[str] = r"""<script id="demo-launch">
       }
       icon.onload = () => {
         if (!current()) return;
+        if (document.hidden) {
+          stop(zh ? '演示已就绪，可直接打开控制台。' : 'The demo is ready. Open it directly.');
+          return;
+        }
         stop();
-        if (!document.hidden) location.assign(link.href);
+        location.assign(link.href);
       };
       icon.onerror = retry;
       run.timer = setTimeout(retry, 5000);
@@ -492,7 +496,7 @@ DEMO_SCRIPT: Final[str] = r"""<script id="demo-launch">
   });
   // Choosing another action, even an already selected fragment, cancels the redirect.
   document.addEventListener('click', event => {
-    if (active && !link.contains(event.target)) stop();
+    if (active && !link.contains(event.target) && event.target.closest('a, button, summary, label, input')) stop();
   }, true);
   window.addEventListener('pagehide', () => stop());
   window.addEventListener('hashchange', () => {
