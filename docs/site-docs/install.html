@@ -125,13 +125,46 @@
 </blockquote>
 <p>Use Docker on one host. The steps are the same for one person, who is then the administrator. The default configuration listens on loopback. <strong>Choose how members sign in before the first start.</strong> Local accounts are the default. For corporate SSO, configure <a href="#optional-oidc-sign-in">OIDC</a> before first boot. Instances initialized with local accounts cannot switch to OIDC in place.</p>
 <h2 id="start-a-new-instance">Start a new instance</h2>
-<p>The first release target is <strong>v0.1.0</strong>. The public <code>edge</code> image follows <code>main</code> and can change on each pull. For a specific version, see <a href="https://github.com/caoergou/tollarch/releases">Releases</a>.</p>
+<p>Release candidate <strong>v0.1.0-rc.1</strong> supports Linux amd64 and arm64. Start a local Docker Engine 28+ and free port 8080. Docker pulls the image and creates two persistent volumes. For existing data, start with <a href="upgrade-and-backup.html">backup and upgrade</a>.</p>
+<p>Run this line in a private terminal (cmd or PowerShell 7+ on Windows). For a new installation only. Stop if the <code>tollarch</code> container or either volume, <code>tollarch-data</code> or <code>tollarch-keys</code>, already exists.</p>
+<pre><code class="language-sh">docker run -d --name tollarch --restart unless-stopped -p 127.0.0.1:8080:8080 -v tollarch-data:/var/lib/tollarch -v tollarch-keys:/keys ghcr.io/caoergou/tollarch:v0.1.0-rc.1 &amp;&amp; docker exec tollarch tollarch-server setup-token
+</code></pre>
+<p>Docker publishes the port on localhost. The container restarts with Docker unless stopped. Use <code>docker stop tollarch</code> and <code>docker start tollarch</code> to stop and start it. Keep both volumes. If startup takes over 10 seconds, retry just <code>docker exec tollarch tollarch-server setup-token</code> once ready.</p>
+<h3 id="make-your-first-real-call">Make your first real call</h3>
+<ol>
+<li><strong>Create your administrator and back up the key.</strong> Enter the private code from your terminal on the <a href="http://localhost:8080/setup">setup page</a>. Download the one-time credential sealing key backup and keep it safe off this computer.</li>
+<li><strong>Connect one provider.</strong> In <strong>Providers → Add provider → API access</strong>, enter your API key. Verify the destination and choose <strong>Fetch models</strong> to load the list automatically. If unsupported, enter a model ID. Pick one model, check price and access, then <strong>Save and test</strong>. Tests and requests may cost money.</li>
+<li><strong>Send your first request.</strong> In <strong>Models &amp; limits</strong>, open the model and select <strong>Try model → Send</strong>. After the reply, open <strong>My usage</strong> to check the request ID and cost. The provider test is separate. An unknown cost does not mean the request was free.</li>
+</ol>
+<p>The private setup code on the last line expires after one hour. If it expires before setup, run <code>docker restart tollarch &amp;&amp; docker exec tollarch tollarch-server setup-token</code> to get a new one. For a missed backup, see step 6 of <a href="#advanced-installation">Advanced installation</a>. Then <a href="#use-tollarch-on-your-own">configure a client</a>.</p>
+<h3 id="optional-ai-deployment-prompt">Optional AI deployment prompt</h3>
+<p>Use this only if you want an assistant with local terminal access to start a fresh instance.</p>
+<pre><code class="language-text">Deploy a new Tollarch instance on this computer with local accounts.
+Use a local Docker engine 28 or newer. Stop if Docker is unavailable or remote,
+port 8080 is busy, or the container or either volume exists.
+Do not change existing resources, open public ports or create tunnels.
+
+Use ghcr.io/caoergou/tollarch:v0.1.0-rc.1
+Run it detached as tollarch with --restart unless-stopped and without --demo.
+Publish only 127.0.0.1:8080:8080 and use two new named volumes.
+Mount tollarch-data:/var/lib/tollarch and tollarch-keys:/keys.
+
+Wait up to 90 seconds for http://localhost:8080/readyz to return
+200 with ready and /setup to return 200. Report any failure.
+On success give me http://localhost:8080/setup and show me the command
+docker exec tollarch tollarch-server setup-token without running it.
+I will create the admin and back up the sealing key myself.
+Never read or print secrets or call a provider. Show how to stop and
+restart the container while keeping both volumes.
+</code></pre>
+<h2 id="advanced-installation">Advanced installation</h2>
+<p>Use this path for a local image, a source build, or to prepare for Compose or OIDC. The public <code>edge</code> image follows <code>main</code> and can change on each pull. For a specific version, see <a href="https://github.com/caoergou/tollarch/releases">Releases</a>.</p>
 <p>A new instance needs new volumes. Keep existing databases and key volumes separate. If you have older data, read <a href="upgrade-and-backup.html">backup and compatibility</a> before making changes.</p>
 <ol>
 <li>Prepare the local <code>tollarch</code> image. Choose <strong>one</strong> command below. If <code>tollarch:latest</code> already exists, check its origin and reuse it only if it is the version you want. Skip both commands to avoid replacing it.</li>
 </ol>
-<p>Pull the public preview and give it the local name used throughout this guide.</p>
-<pre><code class="language-sh">docker pull ghcr.io/caoergou/tollarch:edge &amp;&amp; docker tag ghcr.io/caoergou/tollarch:edge tollarch</code></pre>
+<p>Pull the release candidate and give it the local name used throughout this guide.</p>
+<pre><code class="language-sh">docker pull ghcr.io/caoergou/tollarch:v0.1.0-rc.1 &amp;&amp; docker tag ghcr.io/caoergou/tollarch:v0.1.0-rc.1 tollarch</code></pre>
 
 <p>Or build from source.</p>
 <pre><code class="language-sh">docker build -t tollarch https://github.com/caoergou/tollarch.git</code></pre>
@@ -164,7 +197,7 @@
 
 <p>With Compose, run <code>docker compose cp tollarch:/keys/credential-key tollarch-credential-key.txt</code>. Move the file into your restricted secret store and delete the local copy. Without this key, saved provider keys and proxy credentials cannot be decrypted after a volume loss.</p>
 <h3 id="change-settings-later">Change settings later</h3>
-<p>To change a setting, you create the container again with the same options plus the change. The volumes keep your data. Keep the options in two files, so that none gets lost. This also adds the protections that Compose has.</p>
+<p>For the single Docker command above, first set the local image name in step 1 of <a href="#advanced-installation">Advanced installation</a> using the exact version you started with. To change a setting, you create the container again with the same options plus the change. The volumes keep your data. Keep the options in two files, so that none gets lost. This also adds the protections that Compose has.</p>
 <ol>
 <li>In a directory of its own, save your settings as <code>tollarch.env</code>. If you started with OIDC, you have this file: add the line below to it. Write values <strong>without quotes</strong>, because Docker would pass the quotes to Tollarch. The file can hold secrets, so run <code>chmod 600 tollarch.env</code>.</li>
 </ol>
@@ -186,9 +219,9 @@
 <p>To upgrade or roll back, follow <a href="upgrade-and-backup.html#upgrade-a-single-container">Upgrade a single container</a>.</p>
 <h3 id="use-compose-when-the-host-runs-for-other-people">Use Compose when the host runs for other people</h3>
 <p><strong>Already running Tollarch with <code>docker run</code>?</strong> <a href="#move-an-existing-instance-to-compose">Move the existing instance to Compose</a>. The steps below create a separate, empty instance.</p>
-<p>Compose v2 and the <code>tollarch-run.sh</code> example use the same local image with a read-only root file system. Both drop all Linux capabilities and prevent processes from gaining privileges when they run a program (<code>no-new-privileges</code>). Docker allows up to 20 seconds for shutdown and restarts the container unless you stop it. Both examples enable regular updates of the model catalog and its prices.</p>
+<p>Compose v2 and the <code>tollarch-run.sh</code> example use the same local image with a read-only root file system. Both drop all Linux capabilities and prevent processes from gaining privileges when they run a program (<code>no-new-privileges</code>). Docker allows up to 20 seconds for shutdown and restarts the container unless you stop it. Both advanced examples enable regular updates of the model catalog and its prices.</p>
 <ol>
-<li>Prepare the image as in step 1 of <a href="#start-a-new-instance">Start a new instance</a>. Copy <a href="https://github.com/caoergou/tollarch/blob/main/deploy/selfhost/compose.yaml">compose.yaml</a> into a new, empty directory.</li>
+<li>Prepare the image as in step 1 of <a href="#advanced-installation">Advanced installation</a>. Copy <a href="https://github.com/caoergou/tollarch/blob/main/deploy/selfhost/compose.yaml">compose.yaml</a> into a new, empty directory.</li>
 <li>In that directory create a new <code>.env</code> with these settings. Choose a project name unused on this host to isolate the volumes. If the shell already sets either variable, unset it or use the intended value. For OIDC, add the settings from <a href="#optional-oidc-sign-in">Optional OIDC sign-in</a> now. The source Compose file defaults to the local <code>tollarch</code> image and disables automatic pulls. The explicit image setting below matches the local tag.</li>
 </ol>
 <pre><code class="language-env">COMPOSE_PROJECT_NAME=tollarch-pilot&#10;TOLLARCH_IMAGE=tollarch</code></pre>
@@ -199,7 +232,7 @@
 <pre><code class="language-sh">docker compose up -d --wait --pull never</code></pre>
 
 <ol start="4">
-<li>With local accounts, read the setup code, then do steps 5 and 6 of <a href="#start-a-new-instance">Start a new instance</a>. With OIDC, open the public address instead.</li>
+<li>With local accounts, read the setup code, then do steps 5 and 6 of <a href="#advanced-installation">Advanced installation</a>. With OIDC, open the public address instead.</li>
 </ol>
 <pre><code class="language-sh">docker compose exec tollarch tollarch-server setup-token</code></pre>
 
@@ -307,7 +340,7 @@ docker compose ps --all
 <blockquote>
 <p>Choose OIDC <strong>before</strong> completing first-run <code>/setup</code>. An installation already initialized with local accounts cannot switch to OIDC in place.</p>
 </blockquote>
-<p>To sign in through your organization's OpenID Connect identity provider, first do steps 1 and 2 of <a href="#start-a-new-instance">Start a new instance</a>. For Compose, do steps 1 and 2 of <a href="#use-compose-when-the-host-runs-for-other-people">Use Compose</a>. Then:</p>
+<p>To sign in through your organization's OpenID Connect identity provider, first do steps 1 and 2 of <a href="#advanced-installation">Advanced installation</a>. For Compose, do steps 1 and 2 of <a href="#use-compose-when-the-host-runs-for-other-people">Use Compose</a>. Then:</p>
 <ol>
 <li>Register <code>&lt;public_url&gt;/auth/callback</code> (for example <code>https://ai.example.com/auth/callback</code>) as the redirect URI with your identity provider.</li>
 <li>Generate a session secret (at least 32 bytes, for example <code>openssl rand -hex 32</code>) and a credential sealing key (for example <code>openssl rand -base64 32</code>). When OIDC is configured before first start, Tollarch skips <code>/setup</code> and does not auto-generate these keys, so supply both explicitly.</li>
@@ -422,6 +455,11 @@ admin_groups: [platform_admin]
       <div class="toc">
 <ul>
 <li><a href="#start-a-new-instance">Start a new instance</a><ul>
+<li><a href="#make-your-first-real-call">Make your first real call</a></li>
+<li><a href="#optional-ai-deployment-prompt">Optional AI deployment prompt</a></li>
+</ul>
+</li>
+<li><a href="#advanced-installation">Advanced installation</a><ul>
 <li><a href="#change-settings-later">Change settings later</a></li>
 <li><a href="#use-compose-when-the-host-runs-for-other-people">Use Compose when the host runs for other people</a></li>
 <li><a href="#move-an-existing-instance-to-compose">Move an existing instance to Compose</a></li>

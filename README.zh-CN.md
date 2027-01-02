@@ -2,17 +2,38 @@
 
 **团队共用的自托管 AI 网关。同事和定时任务各用自己的密钥，共享一笔预算。凭请求 ID 就能查清费用。**
 
-> **预览版。** `edge` 镜像随 `main` 更新。要选择特定版本，请查看[发布页](https://github.com/caoergou/tollarch/releases)。首个正式版本目标为 v0.1.0。
+[English](README.md) · [官网](https://tollarch.itseric.dev/zh/) · [文档](#文档) · [候选版 v0.1.0-rc.1](https://github.com/caoergou/tollarch/releases/tag/v0.1.0-rc.1)
 
-[English](README.md) · [官网](https://tollarch.itseric.dev/zh/) · [打开演示](https://tollarch-demo.onrender.com) · [用 AI 部署](#用-ai-部署) · [本地体验](#体验-tollarch) · [文档](#文档)
+[在线体验](https://tollarch-demo.onrender.com)无需安装，首次唤醒可能需要一分钟。数据由所有访客共享，定期重置，请勿输入真实密钥或个人信息。
 
-共享演示休眠后，首次打开可能要等一分钟。其他人能看到你的修改。数据定期重置。请勿输入真实密钥或个人信息。
+## 一行命令在本机启动
 
-用 Docker Engine 28 或更高版本在本机体验。演示使用模拟供应商，只允许本机访问，只用虚构数据。启动后[打开本地演示](http://localhost:8080/auth/login)。
+在装有 Docker Engine 28+ 的电脑上打开终端（Windows 用 cmd 或 PowerShell 7+）。只用于全新安装。已有 Tollarch 容器、数据卷或需要公司单点登录时，请先看[安装指南](docs/guide/install.zh-CN.md)。
 
 ```sh
-docker run --rm --pull=always -p 127.0.0.1:8080:8080 ghcr.io/caoergou/tollarch:edge --demo
+docker run -d --name tollarch --restart unless-stopped -p 127.0.0.1:8080:8080 -v tollarch-data:/var/lib/tollarch -v tollarch-keys:/keys ghcr.io/caoergou/tollarch:v0.1.0-rc.1 && docker exec tollarch tollarch-server setup-token
 ```
+
+Docker 会自动拉取镜像并创建两个持久卷。只允许本机访问。最后一行是初始化口令，请勿分享。以后用 `docker stop tollarch` 停止，`docker start tollarch` 再启动。
+
+## 发出第一次真实请求
+
+1. **创建管理员并备份密钥。** 打开[初始化页面](http://localhost:8080/setup)，输入终端里的口令。下载仅提供一次的凭证封存密钥备份，安全保存在另一台设备上。
+2. **接入一个供应商。** 在「供应商 → 添加供应商 → API 接入」填入 API Key，核对目标地址，点「读取模型」自动获取列表。不支持时可手填模型 ID。选一个模型，核对价格和授权范围，再点「保存并测试」。测试和调用都可能收费。
+3. **发出第一条请求。** 在「模型与额度」打开模型，点「试用模型 → 发送」。收到回复后，去「我的用量」核对请求 ID 和费用。供应商测试不算个人请求，费用未知也不等于免费。
+
+[接入供应商的详细步骤](docs/guide/connect-provider.zh-CN.md#手动录入与模型授权) · [排查启动问题和高级安装](docs/guide/install.zh-CN.md)
+
+### 可选：配置自己的客户端
+
+1. 在「客户端接入」里选择已安装的 Claude Code、Codex CLI 等客户端，再选「命令行工具」。
+   - **第一台电脑**。复制并运行「安装命令」。打开终端给出的一次性链接，核对电脑和验证码。只有本人发起的登录才点「允许登录」。回到终端，看到要配置的客户端时输入 `y`。
+   - **本机已登录**。复制并运行「配置命令」。要在另一台电脑上安装或手动配置，请看[客户端接入指南](docs/guide/member-setup.zh-CN.md#命令行工具)。
+2. 按「验证接入」的提示从客户端发一条短消息。回到「我的用量」，按时间和模型核对新增请求的费用。一条消息可能产生多次请求。
+
+邀请同事远程访问前，先配好 HTTPS。同事用个人密钥。定时任务或 Agent 用单独的[服务账号](docs/guide/member-setup.zh-CN.md)，并指定负责人。
+
+[通过网关搜索](docs/guide/member-setup.zh-CN.md#通过网关搜索)需要先配置搜索供应商，再给分组授权。花费上限生效时，Tollarch 会拦截它能识别的供应商内置搜索。
 
 每家供应商只需接入一次，密钥留在网关里。同事在 Claude Code、Codex CLI 等工具里使用自己的 Tollarch 密钥。定时任务使用有负责人的服务账号。
 
@@ -54,69 +75,17 @@ docker run --rm --pull=always -p 127.0.0.1:8080:8080 ghcr.io/caoergou/tollarch:e
 
 [在线演示](https://tollarch-demo.onrender.com)免注册。服务休眠后，首次打开可能要等一分钟。[用成员和管理员账号核对同一笔请求](docs/demo.zh-CN.md)。
 
-用[本页开头的 Docker 命令](#tollarch)启动本地预览。
+如果只想在本机体验演示，请先停止占用 8080 端口的实例。用 Docker Engine 28 或更高版本在本机体验。演示使用模拟供应商，只允许本机访问，只用虚构数据。启动后[打开本地演示](http://localhost:8080/auth/login)。
+
+```sh
+docker run --rm --pull=always -p 127.0.0.1:8080:8080 ghcr.io/caoergou/tollarch:edge --demo
+```
 
 1. 打开[本地演示](http://localhost:8080/auth/login)，以成员 **Bob** 登录。在「我的用量」里点开一条请求，复制请求 ID。
 2. 用隐私窗口打开同一链接，以管理员 **Alice** 登录。在「请求记录」里搜索刚才的 ID，看看管理员能多查到哪些信息。
 3. 打开「成员与预算」→「分组与上限」，查看一个分组能用哪些模型、全组共用多少额度。
 
 演示仅限本机访问，请只用示例数据。停止容器后，所做的修改会清空。
-
-## 用 AI 部署
-
-如需从源码构建，请把下面的提示词交给能在这台电脑上执行终端命令的 AI 编程助手。它会启动一个使用本地账号、保留数据的实例。如果已有本地 `tollarch` 镜像、需要公司单点登录（OIDC）或准备让多人共用服务器，请按[安装指南](docs/guide/install.zh-CN.md#新建实例)操作。
-
-```text
-请在这台电脑上新部署一个使用本地账号的 Tollarch 实例。
-先确认 Docker 引擎在本机运行。若不可用、连接的是远程引擎、
-8080 端口被占用，或下列镜像标签、容器名、任一卷名已存在，就停下说明原因。
-不要改动已有资源、对外开放端口或配置隧道。
-
-从 https://github.com/caoergou/tollarch.git 构建镜像 tollarch:latest。
-用这个镜像后台启动名为 tollarch 的容器，加 --pull=never，不加 --demo。
-只映射 127.0.0.1:8080:8080，
-挂载两个新卷 tollarch-data:/var/lib/tollarch 和 tollarch-keys:/keys。
-
-最多等 90 秒，确认 http://localhost:8080/readyz 返回 200 和 ready，
-且 /setup 返回 200。失败时说明原因。成功后给我 http://localhost:8080/setup
-和这条命令 docker exec tollarch tollarch-server setup-token，只展示，不执行。
-我会自行创建管理员并备份凭证封存密钥。不要读取或输出任何密钥、初始化口令，
-也不要调用供应商。告诉我如何保留两个卷并停止、重新启动容器。
-```
-
-请在自己的终端里获取初始化口令，别把口令发到对话里。创建管理员并备份凭证封存密钥后，就可以[接入供应商](docs/guide/connect-provider.zh-CN.md)。
-
-## 发出第一次真实请求
-
-如果已用 AI 提示词部署并完成初始化，请从第 3 步继续。
-
-你可以先自己当管理员，跑通后再邀请同事。**需要 OIDC 登录时，不要按下面的步骤操作。** 请在首次启动前按[安装指南](docs/guide/install.zh-CN.md#新建实例)配置 OIDC。用本地账号初始化后，就无法切换到 OIDC。
-
-1. 停止演示。在新主机上，先为下面的命令准备名为 `tollarch` 的本地镜像。如果已有 `tollarch:latest`，请核对来源后复用，跳过下面这条拉取并打标签的命令。每次拉取的预览版可能不同。首次安装只用新卷，若已有 `tollarch-data` 或 `tollarch-keys`，请停下并阅读[安装指南](docs/guide/install.zh-CN.md#新建实例)。
-
-   ```sh
-   docker pull ghcr.io/caoergou/tollarch:edge && docker tag ghcr.io/caoergou/tollarch:edge tollarch
-   ```
-
-   启动保留数据的实例，不加演示参数。
-
-   ```sh
-   docker run -d --pull=never --name tollarch -p 127.0.0.1:8080:8080 -v tollarch-data:/var/lib/tollarch -v tollarch-keys:/keys tollarch
-   ```
-
-2. 运行 `docker exec tollarch tollarch-server setup-token` 读取初始化口令。该命令最多等 10 秒，让服务器写入口令。打开[初始化页面](http://localhost:8080/setup)，创建管理员账号并下载凭证封存密钥。请将密钥保存在这台主机之外。
-3. [接入供应商](docs/guide/connect-provider.zh-CN.md)，核对模型价格。测试和调用都可能收费。
-4. 打开「模型与额度」，点击模型名，在「试用模型」里点「发送」。收到回复后，到「我的用量」核对请求 ID 和费用。只测试供应商不会产生这条个人请求记录。
-5. 在「客户端接入」里选择已安装的 Claude Code、Codex CLI 等客户端，再选「命令行工具」。
-   - **第一台电脑**。复制并运行「安装命令」。打开终端给出的一次性链接，核对电脑和验证码。只有本人发起的登录才点「允许登录」。回到终端，看到要配置的客户端时输入 `y`。
-   - **本机已登录**。复制并运行「配置命令」。要在另一台电脑上安装或手动配置，请看[客户端接入指南](docs/guide/member-setup.zh-CN.md#命令行工具)。
-6. 按「验证接入」的提示从客户端发一条短消息。回到「我的用量」，按时间和模型核对新增请求的费用。一条消息可能产生多次请求。
-
-以后修改设置或升级，请看[安装指南](docs/guide/install.zh-CN.md#以后修改设置)。如果这台主机要为其他人提供 Tollarch 服务，请用 [Compose](docs/guide/install.zh-CN.md#给其他人使用的主机用-compose) 部署。Compose 会将容器的根文件系统设为只读，移除 Linux capability，并启用自动重启。
-
-邀请同事远程访问前，先配好 HTTPS。同事用个人密钥。定时任务或 Agent 用单独的[服务账号](docs/guide/member-setup.zh-CN.md)，并指定负责人。
-
-[通过网关搜索](docs/guide/member-setup.zh-CN.md#通过网关搜索)需要先配置搜索供应商，再给分组授权。花费上限生效时，Tollarch 会拦截它能识别的供应商内置搜索。
 
 ## 文档
 
