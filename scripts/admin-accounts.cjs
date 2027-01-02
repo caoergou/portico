@@ -3714,6 +3714,35 @@ const all = { providers: [working], models: [{ availability: 'ready' }], first: 
 const half = { providers: [working], models: [{ availability: 'ready' }] }
 const marked = prefs => prefs.has('tollarch-first-request')
 
+test('first provider reviews group access before the invitation, with no implicit grant', async t => {
+  const { Results } = await load('pages/vendors/results.tsx')
+  const writes = []
+  firstRun(t, { ...half, other: ({ path, method, body }) => {
+    assert.equal(path, '/admin/api/model-access/one')
+    if (method === 'PUT') writes.push(body)
+    return { groups: writes.length ? ['staff'] : [], inherited_groups: [], revision: writes.length + 1 }
+  } })
+  const deployments = [{ ...route, public_model: 'one', upstream_model: 'one', enabled: true }]
+  const results = [{ public_model: 'one', upstream_model: 'one', groups_status: 'review',
+    deployments: [{ status: 'enabled', protocol: 'anthropic' }] }]
+  const page = await mount(t, Results, { directory, invite: true, added: true, done() {},
+    reports: [{ name: account.name, results, account: { ...account, deployments, default_groups: ['staff'] } }] })
+  await settle()
+  assert.deepEqual(writes, [])
+  const review = page.by('data-testid', 'vendor-access-review')
+  assert.ok(review && document.activeElement === review, 'focus the review before client setup')
+  assert.match(page.textContent, /Add · staff/)
+  assert.ok(page.button('Client setup'))
+  await page.by('data-testid', 'vendor-confirm-groups').click()
+  await settle()
+  assert.deepEqual(writes, [{ revision: 1, groups: ['staff'] }])
+  const invite = page.by('data-testid', 'vendor-invite')
+  assert.equal(invite.getAttribute('href'), '/people?panel=invite')
+  assert.ok(document.activeElement === invite, 'focus the invitation only after access is settled')
+  assert.match(page.textContent, /Access granted staff/)
+  assert.ok(page.button('Client setup'))
+})
+
 test('after a new provider in the first run, the main button names and opens the next open step', async t => {
   const { Results } = await load('pages/vendors/results.tsx')
   firstRun(t, { providers: [working] })

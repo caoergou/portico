@@ -1,10 +1,11 @@
 import * as React from "react"
+import { Heading } from "@/components/heading"
 import { PortalErrorView } from "@/components/portal"
 import { Button } from "@/components/ui/button"
 import { useI18n } from "@/i18n"
 import { confirmGrants, reviewGrants, type Grant } from "./grants"
 
-export function GrantReview({ items, change }: { items: Grant[]; change: (items: Grant[]) => void }) {
+export function GrantReview({ items, change, first }: { items: Grant[]; change: (items: Grant[]) => void; first?: boolean }) {
   const { t } = useI18n()
   const groupList = (groups?: string[]) => groups?.map(name => name === "selfhost" ? t("people.defaultGroup") : name).join(", ") || "—"
   const [manualBusy, setManualBusy] = React.useState(false)
@@ -30,7 +31,14 @@ export function GrantReview({ items, change }: { items: Grant[]; change: (items:
     return () => controller.abort()
   }, [autoLoading, items, change])
 
-  if (!pending.length && !confirm) return null
+  const heading = React.useRef<HTMLHeadingElement>(null)
+  const reviewing = pending.length > 0 || confirm
+  // Focus the scope, never the button that changes access.
+  React.useEffect(() => {
+    if (first && reviewing && !busy) heading.current?.focus()
+  }, [first, reviewing, busy])
+
+  if (!reviewing) return null
 
   async function run() {
     if (busy) return
@@ -43,8 +51,14 @@ export function GrantReview({ items, change }: { items: Grant[]; change: (items:
       setManualBusy(false)
     }
   }
+  const grantLabel = first
+    ? t(ready.length === 1 ? "vendors.grantOne" : "vendors.grantMany", ready.length)
+    : t("vendors.confirmGroups", ready.length)
   return <div className="space-y-2 border-t py-3">
-    <p className="text-xs text-muted-foreground">{t("vendors.confirmHint")}</p>
+    {first && <Heading level={4} ref={heading} tabIndex={-1} data-testid="vendor-access-review">
+      {t("vendors.reviewAccess")}
+    </Heading>}
+    <p className={first ? "text-sm" : "text-xs text-muted-foreground"}>{t("vendors.confirmHint")}</p>
     {ready.map(({ model, policy, add }) => <div className="space-y-1 text-xs" key={model}>
       <code>{model}</code>
       <p>{t("vendors.currentGroups", groupList(policy?.groups))}</p>
@@ -55,9 +69,9 @@ export function GrantReview({ items, change }: { items: Grant[]; change: (items:
       <code>{item.model}</code>
       <PortalErrorView error={item.error} />
     </div>)}
-    <Button type="button" variant="outline" disabled={busy} onClick={run}
+    <Button type="button" variant={first ? "default" : "outline"} disabled={busy} onClick={run}
       data-testid={confirm ? "vendor-confirm-groups" : "vendor-retry-groups"}>
-      {busy ? t("shell.loading") : confirm ? t("vendors.confirmGroups", ready.length) : t("vendors.reviewGroups", pending.length)}
+      {busy ? t("shell.loading") : confirm ? grantLabel : t("vendors.reviewGroups", pending.length)}
     </Button>
   </div>
 }
