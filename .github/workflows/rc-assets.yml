@@ -44,12 +44,19 @@ jobs:
             jq -er --arg sha "$revision" '.workflow_runs[0] | select(.head_sha==$sha and .conclusion=="success") | .id')
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/jobs" |
             jq -e 'any(.jobs[]; .name=="check-main" and .conclusion=="success")'
+          images="repos/$GITHUB_REPOSITORY/actions/workflows/publish-image.yml/runs"
+          gh api "$images?event=push&head_sha=$revision" |
+            jq -e --arg tag "$TAG" --arg sha "$revision" '
+              [.workflow_runs[] | select(.head_branch==$tag and .head_sha==$sha)][0].conclusion=="success"'
           image="ghcr.io/${GITHUB_REPOSITORY,,}"
           docker pull "$image:$TAG"
           digest_ref=$(docker inspect -f '{{index .RepoDigests 0}}' "$image:$TAG")
           [[ "$digest_ref" == "$image@"* && "${digest_ref#*@}" =~ ^sha256:[a-f0-9]{64}$ ]]
           test "$(docker inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$digest_ref")" = "$revision"
           test "$(docker inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}}' "$digest_ref")" = "$TAG"
+          test "$(docker inspect -f '{{index .Config.Labels "org.opencontainers.image.source"}}' "$digest_ref")" = "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          docker buildx imagetools inspect --raw "$digest_ref" |
+            jq -e '[.manifests[].platform | select(.os=="linux") | .architecture] | contains(["amd64", "arm64"])'
           echo "DIGEST_REF=$digest_ref" >> "$GITHUB_ENV"
           echo "REVISION=$revision" >> "$GITHUB_ENV"
 
@@ -83,4 +90,7 @@ jobs:
           sha256sum -c SHA256SUMS.txt
           mapfile -t files < <(cut -c67- SHA256SUMS.txt)
           test "${#files[@]}" -eq 12
-          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" SHA256SUMS.txt "${files[@]}"
+          if ! gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" SHA256SUMS.txt "${files[@]}"; then
+            echo "::error::Keep the draft unpublished. Inspect its assets and remove only confirmed partial uploads from this run before staging again."
+            exit 1
+          fi
