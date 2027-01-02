@@ -20,6 +20,7 @@ import (
 )
 
 func (g *Gateway) handleModels(w http.ResponseWriter, r *http.Request) {
+	ensureRequestID(w)
 	p := principalFrom(r.Context())
 	data := []map[string]any{}
 	for _, c := range g.memberCapabilities(r.Context(), p) {

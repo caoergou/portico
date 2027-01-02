@@ -249,6 +249,33 @@ func TestAuthAndModels(t *testing.T) {
 	}
 }
 
+func TestModelListRequestIDs(t *testing.T) {
+	e := setup(t)
+	seen := make(map[string]bool)
+	for _, tc := range []struct {
+		key  string
+		want int
+	}{
+		{"", http.StatusUnauthorized},
+		{"kb", http.StatusOK},
+		{"kb", http.StatusOK},
+		{"kc", http.StatusOK}, // no models granted
+	} {
+		w := doRecordedRequest(e.requestHandler(), e.g, http.MethodGet, "/v1/models", tc.key, "", nil)
+		if w.Code != tc.want {
+			t.Fatalf("GET /v1/models: status %d, want %d", w.Code, tc.want)
+		}
+		id := strings.TrimSpace(w.Header().Get("X-Tollarch-Request-Id"))
+		if id == "" || seen[id] {
+			t.Fatalf("GET /v1/models: missing or reused request ID on status %d", w.Code)
+		}
+		seen[id] = true
+	}
+	if rows := mustLedgerRecent(t, e.g.Ledger, "bob", 1); len(rows) != 0 {
+		t.Fatal("listing models created a usage record")
+	}
+}
+
 func TestChatMetersTokens(t *testing.T) {
 	e := setup(t)
 	code, out, raw := e.do("POST", "/v1/chat/completions", "kb", map[string]any{"model": "mock/echo", "messages": []any{map[string]any{"role": "user", "content": "hi there"}}})
