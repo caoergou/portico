@@ -258,17 +258,35 @@ for (const file of Object.keys(pages)) visit(file, [file.startsWith('zh/') ? 'en
                 self.assertEqual(commands, [prefix + action for action in actions])
 
     def test_preview_image_and_first_instance(self):
-        image = "ghcr.io/caoergou/tollarch:edge"
-        demo = f"docker run --rm --pull=always -p 127.0.0.1:8080:8080 {image} --demo"
-        prepare = f"docker pull {image} && docker tag {image} tollarch"
+        tag = "v0.1.0-rc.1"
+        image = f"ghcr.io/caoergou/tollarch:{tag}"
+        demo = "docker run --rm --pull=always -p 127.0.0.1:8080:8080 ghcr.io/caoergou/tollarch:edge --demo"
+        run = ("docker run -d --name tollarch --restart unless-stopped -p 127.0.0.1:8080:8080 "
+               f"-v tollarch-data:/var/lib/tollarch -v tollarch-keys:/keys {image} "
+               "&& docker exec tollarch tollarch-server setup-token")
         for lang, suffix in (("", ""), ("zh/", ".zh-CN")):
             readme = (DOCS.parent / f"README{suffix}.md").read_text(encoding="utf-8")
             home = (DOCS / lang / "index.html").read_text(encoding="utf-8")
             guide = (DOCS / "guide" / f"install{suffix}.md").read_text(encoding="utf-8")
-            self.assertTrue(demo in readme.split("![", 1)[0], "missing preview command above screenshots")
+            hero = home.split("</section>", 1)[0].split('<section class="hero">')[1]
+            self.assertIn('href="#demo"', hero)
+            self.assertNotIn('.zip', hero)
+            self.assertNotIn('docker build', hero)
+            self.assertNotIn('docker tag', hero)
+            self.assertIn('href="http://localhost:8080/setup"', hero)
+            self.assertEqual([unescape(command) for command in
+                              re.findall(r"<pre><code>(.*?)</code></pre>", hero, re.S)], [run])
+            self.assertIn(demo, readme)
             self.assertIn(f"<code>{demo}</code>", home)
-            for source in (readme, guide):
-                self.assertLess(source.index(prepare), source.index("docker run -d --pull=never --name tollarch"))
+            self.assertEqual(unescape(home).count(f"<code>{run}</code>"), 1)
+            for source in (readme.split("![", 1)[0], guide.split("### ", 1)[0]):
+                self.assertNotIn(".zip", source)
+                self.assertIn(f"\n{run}\n", source)
+                self.assertNotIn("docker tag", source)
+                self.assertNotIn("docker build", source)
+                self.assertEqual(source.count("docker run "), 1)
+            self.assertLess(guide.index(f"docker pull {image} && docker tag {image} tollarch"),
+                            guide.index("docker run -d --pull=never --name tollarch"))
 
     def test_local_image_commands_do_not_pull(self):
         # Missing the local build must not fetch an unrelated image of the same name.
@@ -276,31 +294,31 @@ for (const file of Object.keys(pages)) visit(file, [file.startsWith('zh/') ? 'en
                      DOCS / 'guide/install.md', DOCS / 'guide/install.zh-CN.md', DOCS / 'api.md'):
             source = path.read_text(encoding='utf-8').replace('\\\n', ' ')
             commands = re.findall(r'docker run [^\n`]+ (?:tollarch|<image>)(?=`|$)', source, re.M)
-            self.assertTrue(commands, path)
+            if path.name.startswith("README"):
+                self.assertEqual(commands, [], path)
+                self.assertEqual(source.count('docker run '), 2)
+            else:
+                self.assertTrue(commands, path)
             for command in commands:
                 with self.subTest(path=path, command=command):
                     self.assertIn('--pull=never', command.split()[:-1])
 
     def test_ai_deployment_prompt(self):
-        for lang, filename, anchor in (("", "README.md", "deploy-with-ai"),
-                                       ("zh/", "README.zh-CN.md", "用-ai-部署")):
+        for lang, suffix in (("", ""), ("zh/", ".zh-CN")):
             with self.subTest(lang=lang):
                 home = (DOCS / lang / "index.html").read_text(encoding="utf-8")
-                self.assertIn('href="#ai-deploy"', home.split('</section>', 1)[0])
-                section = home.split('id="ai-deploy"', 1)[1].split('</section>', 1)[0]
-                code, = re.findall(r'<pre><code>(.*?)</code></pre>', section, re.S)
-                prompt = unescape(code)
-                readme = (DOCS.parent / filename).read_text(encoding="utf-8")
-                self.assertIn(f'](#{anchor})', readme.split('\n## ', 1)[0])
-                title = '用 AI 部署' if lang else 'Deploy with AI'
-                block = readme.split(f'## {title}\n', 1)[1].split('\n## ', 1)[0]
-                self.assertIn(f'```text\n{prompt}\n```', block)
-                # The install guide uses bare "tollarch" when recreating the container.
-                for part in ('https://github.com/caoergou/tollarch.git', 'tollarch:latest', '--pull=never',
-                             '127.0.0.1:8080:8080',
+                self.assertNotIn('href="#ai-deploy"', home.split('</section>', 1)[0])
+                guide = (DOCS / "guide" / f"install{suffix}.md").read_text(encoding="utf-8")
+                prompt = guide.split('```text\n', 1)[1].split('\n```', 1)[0]
+                page = (DOCS / lang / "site-docs/install.html").read_text(encoding="utf-8")
+                self.assertIn(prompt, unescape(page))
+                self.assertNotIn("tollarch:latest", prompt)
+                self.assertNotIn("docker build", prompt)
+                for part in ('ghcr.io/caoergou/tollarch:v0.1.0-rc.1', '127.0.0.1:8080:8080',
                              'tollarch-data:/var/lib/tollarch', 'tollarch-keys:/keys',
                              'http://localhost:8080/readyz', 'http://localhost:8080/setup',
-                             'docker exec tollarch tollarch-server setup-token'):
+                             'docker exec tollarch tollarch-server setup-token',
+                             '只展示，不执行' if lang else 'without running it'):
                     self.assertIn(part, prompt)
 
     def test_first_personal_requests(self):

@@ -82,11 +82,14 @@
     <h1>A self-hosted AI gateway for your organization</h1>
     <p>Connect each model provider once and keep its key on your gateway. People and scheduled jobs get Tollarch keys of their own. You decide which models they can use and how much they can spend, and look up a request by its ID when something goes wrong.</p>
     <div class="actions">
-      <a class="btn btn-primary" href="#quickstart">Run the demo locally</a>
-      <a class="btn btn-secondary" href="#demo">Try it online</a>
-      <a class="btn btn-secondary" href="#ai-deploy">Deploy with AI</a>
+      <a class="btn btn-primary" href="#demo">Try online</a>
+      <a class="btn btn-secondary" href="#first-request">First request</a>
+      <a class="btn btn-secondary" href="site-docs/install.html">Install guide</a>
     </div>
-    <p class="note">Open source under Apache-2.0. Try the preview image with Docker. <a href="site-docs/member-setup.html#in-the-portal">Invited by a colleague? See the setup steps</a></p>
+    <p class="note" id="docker">Start v0.1.0-rc.1 with local Docker Engine 28+ (cmd or PowerShell 7+ on Windows). New installations only. Existing data or company sign-in? Start with the <a href="site-docs/install.html">install guide</a></p>
+    <pre><code>docker run -d --name tollarch --restart unless-stopped -p 127.0.0.1:8080:8080 -v tollarch-data:/var/lib/tollarch -v tollarch-keys:/keys ghcr.io/caoergou/tollarch:v0.1.0-rc.1 &amp;&amp; docker exec tollarch tollarch-server setup-token</code></pre>
+    <p class="note">Open <a href="http://localhost:8080/setup">localhost:8080/setup</a>, enter the private code on the last line, create an admin and back up your key. Data stays in local volumes.</p>
+    <p class="note"><a href="site-docs/member-setup.html#in-the-portal">Joining a team? Set up your client</a></p>
     <figure class="shot"><picture><source media="(max-width: 760px)" srcset="media/landing-overview-phone-en.png" width="195" height="380"><img src="media/console-overview-en.png" width="640" height="400" alt="Administrator overview: confirmed spend this month, requests, failures, active members and daily spend by model"></picture><figcaption>The administrator&#x27;s overview. All pictures on this page show the demo, with invented people and simulated providers.</figcaption></figure>
   </section>
   <section class="section-block" id="why-tollarch">
@@ -198,31 +201,16 @@ claude -p "Hello"</code></pre>
     <p>Use Docker Engine 28 or newer to pull the preview and start the demo. Use fictional data only. No API key needed.</p></div>
     <pre><code>docker run --rm --pull=always -p 127.0.0.1:8080:8080 ghcr.io/caoergou/tollarch:edge --demo</code></pre>
     <p>Then open <a href="http://localhost:8080/auth/login">localhost:8080</a> and follow the steps above. Do not expose the demo to a network. Stopping the container clears its data.</p>
-    <h3>Ready to connect a real provider?</h3>
-    <p>You can start alone and invite colleagues later. <a href="site-docs/install.html">Follow the single-host installation guide</a>. The first release target is v0.1.0. The preview follows the main branch.</p>
   </section>
-  <section class="section-block" id="ai-deploy">
-    <div class="section-head"><h2>Deploy with AI</h2>
-    <p>Copy this prompt into a coding assistant with terminal access on this computer. It builds from source and starts a persistent instance with local accounts.</p></div>
-    <p class="note">Already have a local image, need company sign-in (OIDC) or sharing a server? <a href="site-docs/install.html">Use the installation guide</a></p>
-    <pre><code>Deploy a new Tollarch instance on this computer with local accounts.
-Use a local Docker engine. Stop if Docker is unavailable or remote,
-port 8080 is busy, or the image tag, container or either volume exists.
-Do not change existing resources, open public ports or create tunnels.
-
-Build tollarch:latest from https://github.com/caoergou/tollarch.git
-Run it detached as tollarch with --pull=never and without --demo.
-Publish only 127.0.0.1:8080:8080 and use two new named volumes.
-Mount tollarch-data:/var/lib/tollarch and tollarch-keys:/keys.
-
-Wait up to 90 seconds for http://localhost:8080/readyz to return
-200 with ready and /setup to return 200. Report any failure.
-On success give me http://localhost:8080/setup and show me the command
-docker exec tollarch tollarch-server setup-token without running it.
-I will create the admin and back up the sealing key myself.
-Never read or print secrets or call a provider. Show how to stop and
-restart the container while keeping both volumes.</code></pre>
-    <p>Run the setup command yourself in a private terminal. Keep the code out of chat. After creating the administrator and backing up the sealing key, <a href="site-docs/connect-provider.html">connect a provider</a>.</p>
+  <section class="section-block" id="first-request">
+    <div class="section-head"><h2>Make your first request</h2>
+    <p>Use your own instance. To start one, free port 8080 and run the <a href="#docker">command above</a>. Keep real keys out of the shared demo.</p></div>
+    <ol>
+      <li>Open <a href="http://localhost:8080/setup">localhost:8080/setup</a>, enter the private code from your terminal, create an admin and store the one-time key backup safely off this computer.</li>
+      <li>Enter an API key under <strong>Providers → Add provider → API access</strong>. Check the destination and choose <strong>Fetch models</strong> or enter a model ID. Select a model, check pricing and access, then <strong>Save and test</strong>. Tests and requests may cost money.</li>
+      <li>Open the model in <strong>Models &amp; limits</strong> and choose <strong>Try model → Send</strong>. After the reply, check the request ID and cost in <strong>My usage</strong>.</li>
+    </ol>
+    <p class="note" id="ai-deploy"><a href="site-docs/connect-provider.html#enter-a-key-manually-and-grant-access">Connect a provider</a> · <a href="site-docs/install.html#optional-ai-deployment-prompt">Deploy with an AI assistant</a> · <a href="site-docs/install.html#advanced-installation">Advanced installation</a></p>
   </section>
   <section id="docs" class="section-block">
     <div class="section-head"><h2>What do you need to do?</h2></div>

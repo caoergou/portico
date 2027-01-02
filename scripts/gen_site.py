@@ -25,45 +25,15 @@ GITHUB: Final[str] = "https://github.com/caoergou/tollarch"
 SITE: Final[str] = "https://tollarch.itseric.dev/"
 DEMO: Final[str] = "https://tollarch-demo.onrender.com"
 SOURCE: Final[str] = f"{GITHUB}/blob/main"
-RELEASE_TARGET: Final[str] = "v0.1.0"
+LOCAL_VERSION: Final[str] = "v0.1.0-rc.1"
 # The same command as in README.md. The landing page takes it from here only.
 RUN_DEMO: Final[str] = "docker run --rm --pull=always -p 127.0.0.1:8080:8080 ghcr.io/caoergou/tollarch:edge --demo"
 
-# Keep the copyable text identical to the corresponding README section.
-AI_DEPLOY: Final[dict[str, str]] = {
-    "en": """Deploy a new Tollarch instance on this computer with local accounts.
-Use a local Docker engine. Stop if Docker is unavailable or remote,
-port 8080 is busy, or the image tag, container or either volume exists.
-Do not change existing resources, open public ports or create tunnels.
-
-Build tollarch:latest from https://github.com/caoergou/tollarch.git
-Run it detached as tollarch with --pull=never and without --demo.
-Publish only 127.0.0.1:8080:8080 and use two new named volumes.
-Mount tollarch-data:/var/lib/tollarch and tollarch-keys:/keys.
-
-Wait up to 90 seconds for http://localhost:8080/readyz to return
-200 with ready and /setup to return 200. Report any failure.
-On success give me http://localhost:8080/setup and show me the command
-docker exec tollarch tollarch-server setup-token without running it.
-I will create the admin and back up the sealing key myself.
-Never read or print secrets or call a provider. Show how to stop and
-restart the container while keeping both volumes.""",
-    "zh-CN": """请在这台电脑上新部署一个使用本地账号的 Tollarch 实例。
-先确认 Docker 引擎在本机运行。若不可用、连接的是远程引擎、
-8080 端口被占用，或下列镜像标签、容器名、任一卷名已存在，就停下说明原因。
-不要改动已有资源、对外开放端口或配置隧道。
-
-从 https://github.com/caoergou/tollarch.git 构建镜像 tollarch:latest。
-用这个镜像后台启动名为 tollarch 的容器，加 --pull=never，不加 --demo。
-只映射 127.0.0.1:8080:8080，
-挂载两个新卷 tollarch-data:/var/lib/tollarch 和 tollarch-keys:/keys。
-
-最多等 90 秒，确认 http://localhost:8080/readyz 返回 200 和 ready，
-且 /setup 返回 200。失败时说明原因。成功后给我 http://localhost:8080/setup
-和这条命令 docker exec tollarch tollarch-server setup-token，只展示，不执行。
-我会自行创建管理员并备份凭证封存密钥。不要读取或输出任何密钥、初始化口令，
-也不要调用供应商。告诉我如何保留两个卷并停止、重新启动容器。""",
-}
+RUN_LOCAL: Final[str] = (
+    "docker run -d --name tollarch --restart unless-stopped -p 127.0.0.1:8080:8080 "
+    f"-v tollarch-data:/var/lib/tollarch -v tollarch-keys:/keys ghcr.io/caoergou/tollarch:{LOCAL_VERSION} "
+    "&& docker exec tollarch tollarch-server setup-token"
+)
 
 
 BRAND_SVG: Final[str] = "data:image/svg+xml," + quote(
@@ -778,11 +748,14 @@ X-Tollarch-Request-Id: 8f72723272d184bb"""
     <h1>{tr('团队共用的自托管 AI&nbsp;网关', 'A self-hosted AI gateway for your organization')}</h1>
     <p>{esc(intro)}</p>
     <div class="actions">
-      <a class="btn btn-primary" href="#quickstart">{tr('在本机运行演示', 'Run the demo locally')}</a>
-      <a class="btn btn-secondary" href="#demo">{tr('体验在线演示', 'Try it online')}</a>
-      <a class="btn btn-secondary" href="#ai-deploy">{tr('用 AI 部署', 'Deploy with AI')}</a>
+      <a class="btn btn-primary" href="#demo">{tr('在线体验', 'Try online')}</a>
+      <a class="btn btn-secondary" href="#first-request">{tr('发出第一条请求', 'First request')}</a>
+      <a class="btn btn-secondary" href="site-docs/install.html">{tr('安装指南', 'Install guide')}</a>
     </div>
-    <p class="note">{tr('按 Apache-2.0 开源。可用 Docker 拉取预览镜像。', 'Open source under Apache-2.0. Try the preview image with Docker.')} <a href="site-docs/member-setup.html#{tr('在门户中操作', 'in-the-portal')}">{tr('收到同事邀请？查看接入步骤', 'Invited by a colleague? See the setup steps')}</a></p>
+    <p class="note" id="docker">{tr(f'一行命令启动 {LOCAL_VERSION}，仅限本机全新安装。需 Docker Engine 28+，Windows 用 cmd 或 PowerShell 7+。', f'Start {LOCAL_VERSION} with local Docker Engine 28+ (cmd or PowerShell 7+ on Windows). New installations only.')} {tr('已有数据或需要公司单点登录？请先看', 'Existing data or company sign-in? Start with the ')}<a href="site-docs/install.html">{tr('安装指南', 'install guide')}</a></p>
+    <pre><code>{esc(RUN_LOCAL)}</code></pre>
+    <p class="note">{tr('打开', 'Open')} <a href="http://localhost:8080/setup">localhost:8080/setup</a>{tr('，输入终端最后一行的口令，创建管理员，立即备份密钥。数据保留在本机。', ', enter the private code on the last line, create an admin and back up your key. Data stays in local volumes.')}</p>
+    <p class="note"><a href="site-docs/member-setup.html#{tr('在门户中操作', 'in-the-portal')}">{tr('收到邀请？接入客户端', 'Joining a team? Set up your client')}</a></p>
     {picture("console-overview", tr("管理员概览：本月已确认花费、请求数、失败数、活跃成员数和各模型每日花费", "Administrator overview: confirmed spend this month, requests, failures, active members and daily spend by model"),
              tr("管理员的「概览」页。本页截图均来自演示环境，成员是虚构的，供应商由程序模拟。", "The administrator's overview. All pictures on this page show the demo, with invented people and simulated providers."),
              phone="landing-overview-phone", lazy=False)}
@@ -872,15 +845,16 @@ claude -p "Hello"</code></pre>
     <p>{tr('使用 Docker Engine 28 或更高版本。以下命令拉取预览镜像并启动演示，只用虚构数据，无需 API 密钥。', 'Use Docker Engine 28 or newer to pull the preview and start the demo. Use fictional data only. No API key needed.')}</p></div>
     <pre><code>{esc(RUN_DEMO)}</code></pre>
     <p>{tr('启动后打开', 'Then open')} <a href="http://localhost:8080/auth/login">localhost:8080</a>{tr('，按在线演示的步骤操作。请只允许本机访问。停止容器后，演示数据会清空。', ' and follow the steps above. Do not expose the demo to a network. Stopping the container clears its data.')}</p>
-    <h3>{tr('准备接入真实供应商？', 'Ready to connect a real provider?')}</h3>
-    <p>{tr('可以先自己用，再邀请同事。', 'You can start alone and invite colleagues later.')} <a href="site-docs/install.html">{tr('按单机安装指南部署', 'Follow the single-host installation guide')}</a>{tr(f'。首个正式版本目标为 {RELEASE_TARGET}。预览镜像随主分支更新。', f'. The first release target is {RELEASE_TARGET}. The preview follows the main branch.')}</p>
   </section>
-  <section class="section-block" id="ai-deploy">
-    <div class="section-head"><h2>{tr('用 AI 部署', 'Deploy with AI')}</h2>
-    <p>{tr('把这段提示词复制给能在本机执行终端命令的 AI 编程助手。它会从源码构建镜像，启动使用本地账号、保留数据的实例。', 'Copy this prompt into a coding assistant with terminal access on this computer. It builds from source and starts a persistent instance with local accounts.')}</p></div>
-    <p class="note">{tr('已有本地镜像、需要公司单点登录（OIDC）或多人共用服务器？', 'Already have a local image, need company sign-in (OIDC) or sharing a server?')} <a href="site-docs/install.html">{tr('请按安装指南操作', 'Use the installation guide')}</a></p>
-    <pre><code>{esc(AI_DEPLOY[lang])}</code></pre>
-    <p>{tr('请在自己的终端里获取初始化口令，别把口令发到对话里。创建管理员并备份凭证封存密钥后，就可以', 'Run the setup command yourself in a private terminal. Keep the code out of chat. After creating the administrator and backing up the sealing key, ')}<a href="site-docs/connect-provider.html">{tr('接入供应商', 'connect a provider')}</a>{tr('。', '.')}</p>
+  <section class="section-block" id="first-request">
+    <div class="section-head"><h2>{tr('发出第一条请求', 'Make your first request')}</h2>
+    <p>{tr('请在自己的实例中操作。若还没启动，腾出 8080 端口后运行<a href="#docker">首页命令</a>。请勿在共享演示中输入真实密钥。', 'Use your own instance. To start one, free port 8080 and run the <a href="#docker">command above</a>. Keep real keys out of the shared demo.')}</p></div>
+    <ol>
+      <li>{tr('打开', 'Open')} <a href="http://localhost:8080/setup">localhost:8080/setup</a>{tr('，输入终端里的初始化口令，创建管理员，立即下载并妥善保存密钥备份。', ', enter the private code from your terminal, create an admin and store the one-time key backup safely off this computer.')}</li>
+      <li>{tr('在「供应商 → 添加供应商 → API 接入」填入 API 密钥，核对地址，点「读取模型」或手填模型 ID。选一个模型，核对价格和权限，点「保存并测试」。测试和调用都可能收费。', 'Enter an API key under <strong>Providers → Add provider → API access</strong>. Check the destination and choose <strong>Fetch models</strong> or enter a model ID. Select a model, check pricing and access, then <strong>Save and test</strong>. Tests and requests may cost money.')}</li>
+      <li>{tr('在「模型与额度」打开模型，点「试用模型 → 发送」。收到回复后，到「我的用量」核对请求 ID 和费用。', 'Open the model in <strong>Models &amp; limits</strong> and choose <strong>Try model → Send</strong>. After the reply, check the request ID and cost in <strong>My usage</strong>.')}</li>
+    </ol>
+    <p class="note" id="ai-deploy"><a href="site-docs/connect-provider.html#{tr('手动录入与模型授权', 'enter-a-key-manually-and-grant-access')}">{tr('接入供应商', 'Connect a provider')}</a> · <a href="site-docs/install.html#{tr('可选的-ai-部署提示词', 'optional-ai-deployment-prompt')}">{tr('用 AI 助手部署', 'Deploy with an AI assistant')}</a> · <a href="site-docs/install.html#{tr('高级安装', 'advanced-installation')}">{tr('高级安装', 'Advanced installation')}</a></p>
   </section>
   <section id="docs" class="section-block">
     <div class="section-head"><h2>{tr('你要做什么？', 'What do you need to do?')}</h2></div>
