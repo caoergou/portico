@@ -58,7 +58,7 @@ One of these goals describes work in progress. A shared group limit is computed 
 
 ## First public release
 
-The target version is **v0.1.0**. It follows a period of running our own deployment and has no date. Until then, build from source.
+The target version is **v0.1.0**. It follows a period of running our own deployment and has no date. The [installation guide](docs/guide/install.md) starts with the versioned Docker release candidate. Source builds are also available.
 
 Reach comes first at launch. The hook is a team story with a one-command demo: a colleague and a service account under one shared limit, seen from the member and the administrator. A separate single-user mode is not planned.
 
