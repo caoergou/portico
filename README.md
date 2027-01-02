@@ -2,11 +2,17 @@
 
 **A self-hosted AI gateway for teams. Give people and scheduled jobs separate keys, share a spending limit and trace costs by request ID.**
 
-> **Early and moving fast.** There is no packaged release yet, so you build from source, and behavior can change between commits. The first release, v0.1.0, will cover models and web search.
+> **Preview.** The `edge` image follows development on `main`. For a specific build, check [Releases](https://github.com/caoergou/tollarch/releases). The first release target is v0.1.0.
 
 [简体中文](README.zh-CN.md) · [Website](https://tollarch.itseric.dev/) · [Open the demo](https://tollarch-demo.onrender.com) · [Deploy with AI](#deploy-with-ai) · [Try it locally](#try-tollarch) · [Documentation](#documentation)
 
 The shared demo may take a minute to wake up. Others can see your changes. Data resets regularly. Never enter real keys or personal information.
+
+Try it locally with Docker Engine 28 or newer. The demo uses simulated providers. Keep it on this computer and use fictional data only. [Open the demo](http://localhost:8080/auth/login) after startup.
+
+```sh
+docker run --rm --pull=always -p 127.0.0.1:8080:8080 ghcr.io/caoergou/tollarch:edge --demo
+```
 
 Connect each provider once and keep its key on the gateway. Teammates use their own Tollarch keys in tools like Claude Code and Codex CLI. A scheduled job uses a service account with an owner.
 
@@ -52,11 +58,7 @@ The screenshots show the demo with invented people and simulated providers.
 
 The [hosted demo](https://tollarch-demo.onrender.com) needs no sign-up. It may take a minute to wake up. While you wait, [follow a weekly report and check its charges](docs/demo.md).
 
-To run the demo on your own computer, you need Docker. One line builds it from this repository and starts it. The first build takes a few minutes. Providers are simulated, so you need no API key.
-
-```sh
-docker build -t tollarch https://github.com/caoergou/tollarch.git && docker run --rm -p 127.0.0.1:8080:8080 tollarch --demo
-```
+Start the local preview with the [Docker command above](#tollarch).
 
 1. Open the [local demo](http://localhost:8080/auth/login) as **Bob**. In **My usage**, open a request and copy its ID.
 2. Open the same link in a private window as **Alice**. Search for the ID in **Request records**. Compare what the administrator can see with Bob’s view.
@@ -66,7 +68,7 @@ Keep the demo on localhost and use only sample data. Stopping the container clea
 
 ## Deploy with AI
 
-Copy this prompt into a coding assistant with terminal access on your computer. It starts a persistent instance with local accounts. If you already built the demo image, need company sign-in (OIDC) or plan to share the server, [use the installation guide](docs/guide/install.md#start-a-new-instance).
+To build from source, copy this prompt into a coding assistant with terminal access on your computer. It starts a persistent instance with local accounts. If you already have a local `tollarch` image, need company sign-in (OIDC) or plan to share the server, [use the installation guide](docs/guide/install.md#start-a-new-instance).
 
 ```text
 Deploy a new Tollarch instance on this computer with local accounts.
@@ -96,7 +98,13 @@ If you already finished setup with the AI prompt, continue at step 3.
 
 You can be your own administrator and invite colleagues later. **To sign in through OIDC, do not follow these steps.** Use the [installation guide](docs/guide/install.md#start-a-new-instance) before the first start, because an instance set up with local accounts cannot switch.
 
-1. Stop the demo and start your own instance from the same image. If you skipped the demo, run the `docker build` part of the command in [Try Tollarch](#try-tollarch) first. The two volumes keep your data and keys. A first installation needs new ones: if `docker volume ls` already lists `tollarch-data` or `tollarch-keys`, they belong to an earlier installation, so read the [installation guide](docs/guide/install.md#start-a-new-instance) first.
+1. Stop the demo. On a fresh host, prepare a local image named `tollarch` for the commands below. If `tollarch:latest` already exists, check its origin before reusing it and skip the tagging command. The preview can change between pulls. Use new volumes only. If `tollarch-data` or `tollarch-keys` already exists, stop and read the [installation guide](docs/guide/install.md#start-a-new-instance).
+
+   ```sh
+   docker pull ghcr.io/caoergou/tollarch:edge && docker tag ghcr.io/caoergou/tollarch:edge tollarch
+   ```
+
+   Start the persistent instance without the demo flag.
 
    ```sh
    docker run -d --pull=never --name tollarch -p 127.0.0.1:8080:8080 -v tollarch-data:/var/lib/tollarch -v tollarch-keys:/keys tollarch

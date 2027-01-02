@@ -14,13 +14,19 @@ Use Docker on one host. The steps are the same for one person, who is then the a
 
 ## Start a new instance
 
-The first public release target is **v0.1.0**. Nothing is released yet, so build locally in step 1 and do not pull an image from the registry.
-
-The workflow for [preview images](https://github.com/caoergou/tollarch/issues/30) from `main` is disabled. Maintainers must enable it with package write access, publish the image to GitHub Container Registry, make the package public and verify a pull without signing in.
+The first release target is **v0.1.0**. The public `edge` image follows `main` and can change on each pull. For a specific version, see [Releases](https://github.com/caoergou/tollarch/releases).
 
 A new instance needs new volumes. Keep existing databases and key volumes separate. If you have older data, read [backup and compatibility](https://tollarch.itseric.dev/guide/upgrade-and-backup.md) before making changes.
 
-1. Build the image. The first build takes a few minutes. Skip this step if you built `tollarch` for the local demo.
+1. Prepare the local `tollarch` image. Choose **one** command below. If `tollarch:latest` already exists, check its origin and reuse it only if it is the version you want. Skip both commands to avoid replacing it.
+
+   Pull the public preview and give it the local name used throughout this guide.
+
+   ```sh
+   docker pull ghcr.io/caoergou/tollarch:edge && docker tag ghcr.io/caoergou/tollarch:edge tollarch
+   ```
+
+   Or build from source.
 
    ```sh
    docker build -t tollarch https://github.com/caoergou/tollarch.git
@@ -107,8 +113,8 @@ To upgrade or roll back, follow [Upgrade a single container](https://tollarch.it
 
 Compose v2 and the `tollarch-run.sh` example use the same local image with a read-only root file system. Both drop all Linux capabilities and prevent processes from gaining privileges when they run a program (`no-new-privileges`). Docker allows up to 20 seconds for shutdown and restarts the container unless you stop it. Both examples enable regular updates of the model catalog and its prices.
 
-1. Build the image as in step 1 of [Start a new instance](https://tollarch.itseric.dev/site-docs/install.html#start-a-new-instance). Copy [compose.yaml](https://github.com/caoergou/tollarch/blob/main/deploy/selfhost/compose.yaml) into a new, empty directory.
-2. In that directory create a new `.env` with these settings. Choose a project name unused on this host to isolate the volumes. If the shell already sets either variable, unset it or use the intended value. For OIDC, add the settings from [Optional OIDC sign-in](https://tollarch.itseric.dev/site-docs/install.html#optional-oidc-sign-in) now. The source Compose file defaults to the local `tollarch` image and disables automatic pulls. The explicit image setting below matches this build.
+1. Prepare the image as in step 1 of [Start a new instance](https://tollarch.itseric.dev/site-docs/install.html#start-a-new-instance). Copy [compose.yaml](https://github.com/caoergou/tollarch/blob/main/deploy/selfhost/compose.yaml) into a new, empty directory.
+2. In that directory create a new `.env` with these settings. Choose a project name unused on this host to isolate the volumes. If the shell already sets either variable, unset it or use the intended value. For OIDC, add the settings from [Optional OIDC sign-in](https://tollarch.itseric.dev/site-docs/install.html#optional-oidc-sign-in) now. The source Compose file defaults to the local `tollarch` image and disables automatic pulls. The explicit image setting below matches the local tag.
 
    ```env
    COMPOSE_PROJECT_NAME=tollarch-pilot
@@ -2671,7 +2677,7 @@ Tollarch is a self-hosted AI gateway for teams. An administrator connects model 
 | Decision | Current source build | Where to verify |
 | --- | --- | --- |
 | License | Apache-2.0 | [License text](https://github.com/caoergou/tollarch/blob/main/LICENSE) |
-| Server | One Go executable with an embedded console. Build from source for the first installation. | [Installation](https://tollarch.itseric.dev/guide/install.md) |
+| Server | One Go executable with an embedded console. Pull a preview image or build from source. | [Installation](https://tollarch.itseric.dev/guide/install.md) |
 | Storage | SQLite by default on one host. Use PostgreSQL for multiple replicas. | [Replica requirements](https://tollarch.itseric.dev/guide/multi-replica.md) |
 | Sign-in | Local accounts by default. Built-in OIDC requires no extra Tollarch license. Choose before first start. | [OIDC setup](https://tollarch.itseric.dev/site-docs/install.html#optional-oidc-sign-in) |
 | Access | Grant models to people and service accounts. A shared limit can cover both. | [Access and keys](https://tollarch.itseric.dev/guide/member-setup.md) |
@@ -2845,7 +2851,7 @@ Tollarch helps an organization manage model access: who may call, how much they 
 - [Replace a model behind a fixed name](https://tollarch.itseric.dev/site-docs/connect-provider.html#replace-a-model-behind-a-fixed-name). Check client needs, access and fallback order before you confirm.
 - [Compare two runs](https://tollarch.itseric.dev/site-docs/inspect-request.html#how-do-i-set-a-run-id-and-compare-costs) from the same caller by model or labelled step.
 
-**The first public release target is v0.1.0. It has no date yet.** Build from source until then. After code is merged or an issue is closed, still check that the version you installed includes the capability.
+**The first public release target is v0.1.0. It has no date yet.** Use a preview image or build from source. After code is merged or an issue is closed, still check that the version you installed includes the capability.
 
 ## Checks before the first public release
 

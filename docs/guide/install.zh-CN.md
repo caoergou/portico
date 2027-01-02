@@ -8,13 +8,19 @@
 
 ## 新建实例
 
-首个公开版本预计是 **v0.1.0**，目前尚未发布。请按第 1 步在本机构建镜像，暂时不要从镜像仓库拉取。
-
-从 `main` 发布[预览镜像](https://github.com/caoergou/tollarch/issues/30)的工作流已停用。维护者需启用工作流并授予软件包写入权限，将镜像发布到 GitHub Container Registry，公开软件包，再确认无需登录即可拉取镜像。
+首个正式版本目标为 **v0.1.0**。公开预览镜像 `edge` 随 `main` 更新，每次拉取的版本可能不同。要选择特定版本，请查看[发布页](https://github.com/caoergou/tollarch/releases)。
 
 新实例要用全新的卷。已有的数据库和密钥卷请另行保留。若有旧数据，先阅读[备份与兼容性说明](upgrade-and-backup.zh-CN.md)再操作。
 
-1. 构建镜像。首次构建要几分钟。如果运行本地演示时已经构建过 `tollarch`，可以跳过这一步。
+1. 准备本地镜像 `tollarch`。下面两条命令**只选一条**。如果已有 `tollarch:latest`，请先核对来源和版本，确认可以复用时跳过两条命令，避免覆盖。
+
+   拉取公开预览镜像，设置本指南后续命令使用的本地名称。
+
+   ```sh
+   docker pull ghcr.io/caoergou/tollarch:edge && docker tag ghcr.io/caoergou/tollarch:edge tollarch
+   ```
+
+   或者从源码构建。
 
    ```sh
    docker build -t tollarch https://github.com/caoergou/tollarch.git
@@ -101,8 +107,8 @@
 
 Compose v2 和 `tollarch-run.sh` 示例使用同一个本地镜像。两者都将容器的根文件系统设为只读，移除全部 Linux capability，并禁止进程在执行程序时获得额外权限（`no-new-privileges`）。停止容器时，Docker 最多等待 20 秒。除非你手动停止容器，否则 Docker 会自动重启它。两个示例都启用了模型目录和价格的定期更新。
 
-1. 按[新建实例](#新建实例)的第 1 步构建镜像，把 [compose.yaml](https://github.com/caoergou/tollarch/blob/main/deploy/selfhost/compose.yaml) 复制到新的空目录。
-2. 在新目录创建 `.env`，写入以下两行。选择本机未使用的项目名来隔离数据卷。若终端已设置同名环境变量，先清除或确认值一致。需要 OIDC 时，现在就把[可选 OIDC 登录](#可选-oidc-登录)一节的配置一并写入。源码仓库的 Compose 文件默认使用本地的 `tollarch` 镜像，并关闭自动拉取。下面明确写出这次构建的镜像名。
+1. 按[新建实例](#新建实例)的第 1 步准备镜像，把 [compose.yaml](https://github.com/caoergou/tollarch/blob/main/deploy/selfhost/compose.yaml) 复制到新的空目录。
+2. 在新目录创建 `.env`，写入以下两行。选择本机未使用的项目名来隔离数据卷。若终端已设置同名环境变量，先清除或确认值一致。需要 OIDC 时，现在就把[可选 OIDC 登录](#可选-oidc-登录)一节的配置一并写入。源码仓库的 Compose 文件默认使用本地的 `tollarch` 镜像，并关闭自动拉取。下面明确写出本地镜像名。
 
    ```env
    COMPOSE_PROJECT_NAME=tollarch-pilot

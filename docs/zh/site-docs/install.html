@@ -125,12 +125,15 @@
 </blockquote>
 <p>部署需要一台装有 Docker 的主机。一个人使用时步骤相同，你自己就是管理员。默认只允许从部署主机访问。<strong>首次启动前先选定登录方式。</strong> 默认使用本地账号。需要公司单点登录时，请在首次启动前配置 <a href="#可选-oidc-登录">OIDC</a>。用本地账号初始化后，无法原地切换到 OIDC。</p>
 <h2 id="新建实例">新建实例</h2>
-<p>首个公开版本预计是 <strong>v0.1.0</strong>，目前尚未发布。请按第 1 步在本机构建镜像，暂时不要从镜像仓库拉取。</p>
-<p>从 <code>main</code> 发布<a href="https://github.com/caoergou/tollarch/issues/30">预览镜像</a>的工作流已停用。维护者需启用工作流并授予软件包写入权限，将镜像发布到 GitHub Container Registry，公开软件包，再确认无需登录即可拉取镜像。</p>
+<p>首个正式版本目标为 <strong>v0.1.0</strong>。公开预览镜像 <code>edge</code> 随 <code>main</code> 更新，每次拉取的版本可能不同。要选择特定版本，请查看<a href="https://github.com/caoergou/tollarch/releases">发布页</a>。</p>
 <p>新实例要用全新的卷。已有的数据库和密钥卷请另行保留。若有旧数据，先阅读<a href="upgrade-and-backup.html">备份与兼容性说明</a>再操作。</p>
 <ol>
-<li>构建镜像。首次构建要几分钟。如果运行本地演示时已经构建过 <code>tollarch</code>，可以跳过这一步。</li>
+<li>准备本地镜像 <code>tollarch</code>。下面两条命令<strong>只选一条</strong>。如果已有 <code>tollarch:latest</code>，请先核对来源和版本，确认可以复用时跳过两条命令，避免覆盖。</li>
 </ol>
+<p>拉取公开预览镜像，设置本指南后续命令使用的本地名称。</p>
+<pre><code class="language-sh">docker pull ghcr.io/caoergou/tollarch:edge &amp;&amp; docker tag ghcr.io/caoergou/tollarch:edge tollarch</code></pre>
+
+<p>或者从源码构建。</p>
 <pre><code class="language-sh">docker build -t tollarch https://github.com/caoergou/tollarch.git</code></pre>
 
 <ol start="2">
@@ -185,8 +188,8 @@
 <p><strong>已经在用 <code>docker run</code> 运行 Tollarch？</strong> 请<a href="#把已有实例迁到-compose">把已有实例迁到 Compose</a>。下面的步骤会另外创建一个空实例。</p>
 <p>Compose v2 和 <code>tollarch-run.sh</code> 示例使用同一个本地镜像。两者都将容器的根文件系统设为只读，移除全部 Linux capability，并禁止进程在执行程序时获得额外权限（<code>no-new-privileges</code>）。停止容器时，Docker 最多等待 20 秒。除非你手动停止容器，否则 Docker 会自动重启它。两个示例都启用了模型目录和价格的定期更新。</p>
 <ol>
-<li>按<a href="#新建实例">新建实例</a>的第 1 步构建镜像，把 <a href="https://github.com/caoergou/tollarch/blob/main/deploy/selfhost/compose.yaml">compose.yaml</a> 复制到新的空目录。</li>
-<li>在新目录创建 <code>.env</code>，写入以下两行。选择本机未使用的项目名来隔离数据卷。若终端已设置同名环境变量，先清除或确认值一致。需要 OIDC 时，现在就把<a href="#可选-oidc-登录">可选 OIDC 登录</a>一节的配置一并写入。源码仓库的 Compose 文件默认使用本地的 <code>tollarch</code> 镜像，并关闭自动拉取。下面明确写出这次构建的镜像名。</li>
+<li>按<a href="#新建实例">新建实例</a>的第 1 步准备镜像，把 <a href="https://github.com/caoergou/tollarch/blob/main/deploy/selfhost/compose.yaml">compose.yaml</a> 复制到新的空目录。</li>
+<li>在新目录创建 <code>.env</code>，写入以下两行。选择本机未使用的项目名来隔离数据卷。若终端已设置同名环境变量，先清除或确认值一致。需要 OIDC 时，现在就把<a href="#可选-oidc-登录">可选 OIDC 登录</a>一节的配置一并写入。源码仓库的 Compose 文件默认使用本地的 <code>tollarch</code> 镜像，并关闭自动拉取。下面明确写出本地镜像名。</li>
 </ol>
 <pre><code class="language-env">COMPOSE_PROJECT_NAME=tollarch-pilot&#10;TOLLARCH_IMAGE=tollarch</code></pre>
 

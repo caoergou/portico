@@ -125,12 +125,15 @@
 </blockquote>
 <p>Use Docker on one host. The steps are the same for one person, who is then the administrator. The default configuration listens on loopback. <strong>Choose how members sign in before the first start.</strong> Local accounts are the default. For corporate SSO, configure <a href="#optional-oidc-sign-in">OIDC</a> before first boot. Instances initialized with local accounts cannot switch to OIDC in place.</p>
 <h2 id="start-a-new-instance">Start a new instance</h2>
-<p>The first public release target is <strong>v0.1.0</strong>. Nothing is released yet, so build locally in step 1 and do not pull an image from the registry.</p>
-<p>The workflow for <a href="https://github.com/caoergou/tollarch/issues/30">preview images</a> from <code>main</code> is disabled. Maintainers must enable it with package write access, publish the image to GitHub Container Registry, make the package public and verify a pull without signing in.</p>
+<p>The first release target is <strong>v0.1.0</strong>. The public <code>edge</code> image follows <code>main</code> and can change on each pull. For a specific version, see <a href="https://github.com/caoergou/tollarch/releases">Releases</a>.</p>
 <p>A new instance needs new volumes. Keep existing databases and key volumes separate. If you have older data, read <a href="upgrade-and-backup.html">backup and compatibility</a> before making changes.</p>
 <ol>
-<li>Build the image. The first build takes a few minutes. Skip this step if you built <code>tollarch</code> for the local demo.</li>
+<li>Prepare the local <code>tollarch</code> image. Choose <strong>one</strong> command below. If <code>tollarch:latest</code> already exists, check its origin and reuse it only if it is the version you want. Skip both commands to avoid replacing it.</li>
 </ol>
+<p>Pull the public preview and give it the local name used throughout this guide.</p>
+<pre><code class="language-sh">docker pull ghcr.io/caoergou/tollarch:edge &amp;&amp; docker tag ghcr.io/caoergou/tollarch:edge tollarch</code></pre>
+
+<p>Or build from source.</p>
 <pre><code class="language-sh">docker build -t tollarch https://github.com/caoergou/tollarch.git</code></pre>
 
 <ol start="2">
@@ -185,8 +188,8 @@
 <p><strong>Already running Tollarch with <code>docker run</code>?</strong> <a href="#move-an-existing-instance-to-compose">Move the existing instance to Compose</a>. The steps below create a separate, empty instance.</p>
 <p>Compose v2 and the <code>tollarch-run.sh</code> example use the same local image with a read-only root file system. Both drop all Linux capabilities and prevent processes from gaining privileges when they run a program (<code>no-new-privileges</code>). Docker allows up to 20 seconds for shutdown and restarts the container unless you stop it. Both examples enable regular updates of the model catalog and its prices.</p>
 <ol>
-<li>Build the image as in step 1 of <a href="#start-a-new-instance">Start a new instance</a>. Copy <a href="https://github.com/caoergou/tollarch/blob/main/deploy/selfhost/compose.yaml">compose.yaml</a> into a new, empty directory.</li>
-<li>In that directory create a new <code>.env</code> with these settings. Choose a project name unused on this host to isolate the volumes. If the shell already sets either variable, unset it or use the intended value. For OIDC, add the settings from <a href="#optional-oidc-sign-in">Optional OIDC sign-in</a> now. The source Compose file defaults to the local <code>tollarch</code> image and disables automatic pulls. The explicit image setting below matches this build.</li>
+<li>Prepare the image as in step 1 of <a href="#start-a-new-instance">Start a new instance</a>. Copy <a href="https://github.com/caoergou/tollarch/blob/main/deploy/selfhost/compose.yaml">compose.yaml</a> into a new, empty directory.</li>
+<li>In that directory create a new <code>.env</code> with these settings. Choose a project name unused on this host to isolate the volumes. If the shell already sets either variable, unset it or use the intended value. For OIDC, add the settings from <a href="#optional-oidc-sign-in">Optional OIDC sign-in</a> now. The source Compose file defaults to the local <code>tollarch</code> image and disables automatic pulls. The explicit image setting below matches the local tag.</li>
 </ol>
 <pre><code class="language-env">COMPOSE_PROJECT_NAME=tollarch-pilot&#10;TOLLARCH_IMAGE=tollarch</code></pre>
 

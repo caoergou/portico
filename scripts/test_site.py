@@ -246,6 +246,19 @@ for (const file of Object.keys(pages)) visit(file, [file.startsWith('zh/') ? 'en
                             if "tollarch-server keys" in block or "tollarch-server requests" in block]
                 self.assertEqual(commands, [prefix + action for action in actions])
 
+    def test_preview_image_and_first_instance(self):
+        image = "ghcr.io/caoergou/tollarch:edge"
+        demo = f"docker run --rm --pull=always -p 127.0.0.1:8080:8080 {image} --demo"
+        prepare = f"docker pull {image} && docker tag {image} tollarch"
+        for lang, suffix in (("", ""), ("zh/", ".zh-CN")):
+            readme = (DOCS.parent / f"README{suffix}.md").read_text(encoding="utf-8")
+            home = (DOCS / lang / "index.html").read_text(encoding="utf-8")
+            guide = (DOCS / "guide" / f"install{suffix}.md").read_text(encoding="utf-8")
+            self.assertTrue(demo in readme.split("![", 1)[0], "missing preview command above screenshots")
+            self.assertIn(f"<code>{demo}</code>", home)
+            for source in (readme, guide):
+                self.assertLess(source.index(prepare), source.index("docker run -d --pull=never --name tollarch"))
+
     def test_local_image_commands_do_not_pull(self):
         # Missing the local build must not fetch an unrelated image of the same name.
         for path in (DOCS.parent / 'README.md', DOCS.parent / 'README.zh-CN.md',

@@ -9,7 +9,7 @@ Tollarch is a self-hosted AI gateway for teams. An administrator connects model 
 | Decision | Current source build | Where to verify |
 | --- | --- | --- |
 | License | Apache-2.0 | [License text](https://github.com/caoergou/tollarch/blob/main/LICENSE) |
-| Server | One Go executable with an embedded console. Build from source for the first installation. | [Installation](guide/install.md) |
+| Server | One Go executable with an embedded console. Pull a preview image or build from source. | [Installation](guide/install.md) |
 | Storage | SQLite by default on one host. Use PostgreSQL for multiple replicas. | [Replica requirements](guide/multi-replica.md) |
 | Sign-in | Local accounts by default. Built-in OIDC requires no extra Tollarch license. Choose before first start. | [OIDC setup](guide/install.md#optional-oidc-sign-in) |
 | Access | Grant models to people and service accounts. A shared limit can cover both. | [Access and keys](guide/member-setup.md) |

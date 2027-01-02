@@ -2,11 +2,17 @@
 
 **团队共用的自托管 AI 网关。同事和定时任务各用自己的密钥，共享一笔预算。凭请求 ID 就能查清费用。**
 
-> **早期版本，迭代很快。** 目前还没有安装包，需要从源码构建，不同提交之间行为可能变化。首个正式版本 v0.1.0 会覆盖模型调用和联网搜索。
+> **预览版。** `edge` 镜像随 `main` 更新。要选择特定版本，请查看[发布页](https://github.com/caoergou/tollarch/releases)。首个正式版本目标为 v0.1.0。
 
 [English](README.md) · [官网](https://tollarch.itseric.dev/zh/) · [打开演示](https://tollarch-demo.onrender.com) · [用 AI 部署](#用-ai-部署) · [本地体验](#体验-tollarch) · [文档](#文档)
 
 共享演示休眠后，首次打开可能要等一分钟。其他人能看到你的修改。数据定期重置。请勿输入真实密钥或个人信息。
+
+用 Docker Engine 28 或更高版本在本机体验。演示使用模拟供应商，只允许本机访问，只用虚构数据。启动后[打开本地演示](http://localhost:8080/auth/login)。
+
+```sh
+docker run --rm --pull=always -p 127.0.0.1:8080:8080 ghcr.io/caoergou/tollarch:edge --demo
+```
 
 每家供应商只需接入一次，密钥留在网关里。同事在 Claude Code、Codex CLI 等工具里使用自己的 Tollarch 密钥。定时任务使用有负责人的服务账号。
 
@@ -52,11 +58,7 @@
 
 [在线演示](https://tollarch-demo.onrender.com)免注册。服务休眠后，首次打开可能要等一分钟。等待时可以先看[如何核对一份周报的费用](docs/demo.zh-CN.md)。
 
-想在自己电脑上跑演示，只需要 Docker。下面一行命令会从本仓库构建并启动，首次构建要几分钟。演示用的是模拟供应商，不需要 API 密钥。
-
-```sh
-docker build -t tollarch https://github.com/caoergou/tollarch.git && docker run --rm -p 127.0.0.1:8080:8080 tollarch --demo
-```
+用[本页开头的 Docker 命令](#tollarch)启动本地预览。
 
 1. 打开[本地演示](http://localhost:8080/auth/login)，以成员 **Bob** 登录。在「我的用量」里点开一条请求，复制请求 ID。
 2. 用隐私窗口打开同一链接，以管理员 **Alice** 登录。在「请求记录」里搜索刚才的 ID，看看管理员能多查到哪些信息。
@@ -66,7 +68,7 @@ docker build -t tollarch https://github.com/caoergou/tollarch.git && docker run 
 
 ## 用 AI 部署
 
-复制下面的提示词，交给能在这台电脑上执行终端命令的 AI 编程助手。它会启动一个使用本地账号、保留数据的实例。如果已构建过演示镜像、需要公司单点登录（OIDC）或准备让多人共用服务器，请按[安装指南](docs/guide/install.zh-CN.md#新建实例)操作。
+如需从源码构建，请把下面的提示词交给能在这台电脑上执行终端命令的 AI 编程助手。它会启动一个使用本地账号、保留数据的实例。如果已有本地 `tollarch` 镜像、需要公司单点登录（OIDC）或准备让多人共用服务器，请按[安装指南](docs/guide/install.zh-CN.md#新建实例)操作。
 
 ```text
 请在这台电脑上新部署一个使用本地账号的 Tollarch 实例。
@@ -94,7 +96,13 @@ docker build -t tollarch https://github.com/caoergou/tollarch.git && docker run 
 
 你可以先自己当管理员，跑通后再邀请同事。**需要 OIDC 登录时，不要按下面的步骤操作。** 请在首次启动前按[安装指南](docs/guide/install.zh-CN.md#新建实例)配置 OIDC。用本地账号初始化后，就无法切换到 OIDC。
 
-1. 停止演示，用同一个镜像启动自己的实例。如果没有运行过演示，先运行[体验 Tollarch](#体验-tollarch) 里命令的 `docker build` 部分。两个卷用来保存数据和密钥。首次安装要用全新的卷：如果 `docker volume ls` 里已经有 `tollarch-data` 或 `tollarch-keys`，那是以前的安装，请先看[安装指南](docs/guide/install.zh-CN.md#新建实例)。
+1. 停止演示。在新主机上，先为下面的命令准备名为 `tollarch` 的本地镜像。如果已有 `tollarch:latest`，请核对来源后复用，跳过下面这条拉取并打标签的命令。每次拉取的预览版可能不同。首次安装只用新卷，若已有 `tollarch-data` 或 `tollarch-keys`，请停下并阅读[安装指南](docs/guide/install.zh-CN.md#新建实例)。
+
+   ```sh
+   docker pull ghcr.io/caoergou/tollarch:edge && docker tag ghcr.io/caoergou/tollarch:edge tollarch
+   ```
+
+   启动保留数据的实例，不加演示参数。
 
    ```sh
    docker run -d --pull=never --name tollarch -p 127.0.0.1:8080:8080 -v tollarch-data:/var/lib/tollarch -v tollarch-keys:/keys tollarch

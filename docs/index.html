@@ -86,7 +86,7 @@
       <a class="btn btn-secondary" href="#demo">Try it online</a>
       <a class="btn btn-secondary" href="#ai-deploy">Deploy with AI</a>
     </div>
-    <p class="note">Open source, Apache-2.0. Early version: there is no packaged release yet, so you build it from source. <a href="site-docs/member-setup.html#in-the-portal">Invited by a colleague? See the setup steps</a></p>
+    <p class="note">Open source under Apache-2.0. Try the preview image with Docker. <a href="site-docs/member-setup.html#in-the-portal">Invited by a colleague? See the setup steps</a></p>
     <figure class="shot"><picture><source media="(max-width: 760px)" srcset="media/landing-overview-phone-en.png" width="195" height="380"><img src="media/console-overview-en.png" width="640" height="400" alt="Administrator overview: confirmed spend this month, requests, failures, active members and daily spend by model"></picture><figcaption>The administrator&#x27;s overview. All pictures on this page show the demo, with invented people and simulated providers.</figcaption></figure>
   </section>
   <section class="section-block" id="why-tollarch">
@@ -195,16 +195,16 @@ claude -p "Hello"</code></pre>
   </section>
   <section class="section-block" id="quickstart">
     <div class="section-head"><h2>Run the demo on your computer</h2>
-    <p>You need Docker. This command builds the same demo from source and starts it. The first build takes a few minutes. No API key needed.</p></div>
-    <pre><code>docker build -t tollarch https://github.com/caoergou/tollarch.git &amp;&amp; docker run --rm -p 127.0.0.1:8080:8080 tollarch --demo</code></pre>
+    <p>Use Docker Engine 28 or newer to pull the preview and start the demo. Use fictional data only. No API key needed.</p></div>
+    <pre><code>docker run --rm --pull=always -p 127.0.0.1:8080:8080 ghcr.io/caoergou/tollarch:edge --demo</code></pre>
     <p>Then open <a href="http://localhost:8080/auth/login">localhost:8080</a> and follow the steps above. Do not expose the demo to a network. Stopping the container clears its data.</p>
     <h3>Ready to connect a real provider?</h3>
-    <p>You can start alone and invite colleagues later. <a href="site-docs/install.html">Follow the single-host installation guide</a>. The first public release target is v0.1.0. Nothing is released yet, so you build from source.</p>
+    <p>You can start alone and invite colleagues later. <a href="site-docs/install.html">Follow the single-host installation guide</a>. The first release target is v0.1.0. The preview follows the main branch.</p>
   </section>
   <section class="section-block" id="ai-deploy">
     <div class="section-head"><h2>Deploy with AI</h2>
-    <p>Copy this prompt into a coding assistant with terminal access on this computer. It starts a persistent instance with local accounts.</p></div>
-    <p class="note">Already built the demo image, need company sign-in (OIDC) or sharing a server? <a href="site-docs/install.html">Use the installation guide</a></p>
+    <p>Copy this prompt into a coding assistant with terminal access on this computer. It builds from source and starts a persistent instance with local accounts.</p></div>
+    <p class="note">Already have a local image, need company sign-in (OIDC) or sharing a server? <a href="site-docs/install.html">Use the installation guide</a></p>
     <pre><code>Deploy a new Tollarch instance on this computer with local accounts.
 Use a local Docker engine. Stop if Docker is unavailable or remote,
 port 8080 is busy, or the image tag, container or either volume exists.

@@ -86,7 +86,7 @@
       <a class="btn btn-secondary" href="#demo">体验在线演示</a>
       <a class="btn btn-secondary" href="#ai-deploy">用 AI 部署</a>
     </div>
-    <p class="note">按 Apache-2.0 开源。目前是早期版本，还没有安装包，需要从源码构建。 <a href="site-docs/member-setup.html#在门户中操作">收到同事邀请？查看接入步骤</a></p>
+    <p class="note">按 Apache-2.0 开源。可用 Docker 拉取预览镜像。 <a href="site-docs/member-setup.html#在门户中操作">收到同事邀请？查看接入步骤</a></p>
     <figure class="shot"><picture><source media="(max-width: 760px)" srcset="../media/landing-overview-phone-zh.png" width="195" height="380"><img src="../media/console-overview-zh.png" width="640" height="400" alt="管理员概览：本月已确认花费、请求数、失败数、活跃成员数和各模型每日花费"></picture><figcaption>管理员的「概览」页。本页截图均来自演示环境，成员是虚构的，供应商由程序模拟。</figcaption></figure>
   </section>
   <section class="section-block" id="why-tollarch">
@@ -195,16 +195,16 @@ claude -p "Hello"</code></pre>
   </section>
   <section class="section-block" id="quickstart">
     <div class="section-head"><h2>在本机运行演示</h2>
-    <p>只需 Docker，无需 API 密钥。以下命令从源码构建并启动同一个演示。首次构建需要几分钟。</p></div>
-    <pre><code>docker build -t tollarch https://github.com/caoergou/tollarch.git &amp;&amp; docker run --rm -p 127.0.0.1:8080:8080 tollarch --demo</code></pre>
+    <p>使用 Docker Engine 28 或更高版本。以下命令拉取预览镜像并启动演示，只用虚构数据，无需 API 密钥。</p></div>
+    <pre><code>docker run --rm --pull=always -p 127.0.0.1:8080:8080 ghcr.io/caoergou/tollarch:edge --demo</code></pre>
     <p>启动后打开 <a href="http://localhost:8080/auth/login">localhost:8080</a>，按在线演示的步骤操作。请只允许本机访问。停止容器后，演示数据会清空。</p>
     <h3>准备接入真实供应商？</h3>
-    <p>可以先自己用，再邀请同事。 <a href="site-docs/install.html">按单机安装指南部署</a>。首个公开版本暂定为 v0.1.0。目前尚未发布，需从源码构建。</p>
+    <p>可以先自己用，再邀请同事。 <a href="site-docs/install.html">按单机安装指南部署</a>。首个正式版本目标为 v0.1.0。预览镜像随主分支更新。</p>
   </section>
   <section class="section-block" id="ai-deploy">
     <div class="section-head"><h2>用 AI 部署</h2>
-    <p>把这段提示词复制给能在本机执行终端命令的 AI 编程助手。它会启动一个使用本地账号、保留数据的实例。</p></div>
-    <p class="note">已有演示镜像、需要公司单点登录（OIDC）或多人共用服务器？ <a href="site-docs/install.html">请按安装指南操作</a></p>
+    <p>把这段提示词复制给能在本机执行终端命令的 AI 编程助手。它会从源码构建镜像，启动使用本地账号、保留数据的实例。</p></div>
+    <p class="note">已有本地镜像、需要公司单点登录（OIDC）或多人共用服务器？ <a href="site-docs/install.html">请按安装指南操作</a></p>
     <pre><code>请在这台电脑上新部署一个使用本地账号的 Tollarch 实例。
 先确认 Docker 引擎在本机运行。若不可用、连接的是远程引擎、
 8080 端口被占用，或下列镜像标签、容器名、任一卷名已存在，就停下说明原因。
